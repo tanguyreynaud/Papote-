@@ -900,7 +900,7 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
       'Quand vous le pourrez, la tablette prêtée est à nous renvoyer, sans frais, en trois gestes :',
       { etapes: ETAPES_RETOUR_QR },
       { encadre: `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` },
-      { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` },
+      montant ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : null,
     ], APPLI_RETOUR);
   }
   return message('Comment nous rendre la tablette Papote', [
@@ -911,8 +911,8 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
     { etapes: ETAPES_RETOUR_QR },
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
       ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
-      : ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.`}` },
-    retractation != null && retractation > 0 ? null : MANQUANTS,
+      : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : ''}` },
+    (retractation != null && retractation > 0) || !montant ? null : MANQUANTS,
   ], APPLI_RETOUR);
 }
 
@@ -934,7 +934,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
         ? `Aucun nouveau mois ne sera prélevé. <b>Il reste ${euros(dette.montant)} à régler</b> pour les mois passés : nous réessaierons le prélèvement dans 7 jours. Pour régler tout de suite, par carte, touchez le bouton ci-dessous.`
         : 'Aucun nouveau mois ne sera prélevé.',
       tablettePretee
-        ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` }
+        ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ».${montant ? ` Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` : ''}` }
         : null,
     ].filter(Boolean), dette && dette.montant > 0 && dette.liens && dette.liens[0]
       ? boutonDette(dette.montant, dette.liens) : APPLI_RETOUR,
@@ -1071,12 +1071,12 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
       lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
       lien ? null : { etapes: ETAPES_RETOUR_QR },
       RETOUR_DECES,
-      { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
+      { petit: `${montant ? `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ` : ''}Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
     ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
   }
   return message('Pensez à nous rendre la tablette Papote', [
     bonjour(nom),
-    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b> : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` },
+    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte` : ''}.` },
     lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
     lien ? null : { etapes: ETAPES_RETOUR_QR },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },

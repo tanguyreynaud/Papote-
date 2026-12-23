@@ -611,3 +611,14 @@ test('code promo : la confirmation dit ce qui est réglé et ce qui vient ensuit
   assert.match(papote.text, /Code promo : MAMIE2 : 100 % pour toujours/);
   assert.doesNotMatch(mail.nouvelleCommande({ nom: 'Paul' }).text, /Code promo/);
 });
+
+test('matériel offert (montant 0) : les e-mails de retour ne parlent d\'aucun prélèvement', () => {
+  const avant = Date.UTC(2027, 1, 1);
+  const textes = [
+    mail.rappelRestitution({ nom: 'Paul', avant, montant: 0 }), mail.rappelRestitution({ nom: 'Paul', avant, montant: 0, deces: true }),
+    mail.retourTablette({ nom: 'Paul', avant, montant: 0 }), mail.retourTablette({ nom: 'Paul', avant, montant: 0, deces: true }),
+    mail.resiliationEnregistree({ nom: 'Paul', le: avant, impaye: true, tablettePretee: true, montant: 0 }),
+  ].map((m) => m.text);
+  for (const t of textes) assert.doesNotMatch(t, /seront prélevés|serait facturé|0,00|\b0 €/, t);
+  assert.match(mail.rappelRestitution({ nom: 'Paul', avant, montant: 15000 }).text, /150 € seront prélevés/);
+});

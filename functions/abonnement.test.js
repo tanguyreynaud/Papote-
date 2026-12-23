@@ -523,3 +523,20 @@ test('code promo : remise déduite du dernier mois, 100 % pour toujours = rien, 
   assert.strictEqual(a.abonnementOffertParCode(r), true);
   assert.strictEqual(a.abonnementOffertParCode({ ...r, duree: 'repeating', mois: 3 }), false);
 });
+
+test('code promo 100 % pour toujours : casse, perte, non rendu et carte SIM jamais facturés ; autres codes : comme avant', () => {
+  const famille = { codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' } };
+  assert.strictEqual(a.materielOffert(famille), true);
+  assert.strictEqual(a.penaliteRestitution(famille), 0);
+  assert.strictEqual(a.montantManquants(famille, ['tablette', 'sim']), 0);
+  assert.strictEqual(a.montantRemplacement('casse', famille), 0);
+  assert.strictEqual(a.montantRemplacement('perte', famille), 0);
+  for (const autre of [{ pourcent: 100, duree: 'repeating', mois: 3 }, { pourcent: 50, duree: 'forever' }, { pourcent: 100, duree: 'once' }]) {
+    const c = { codePromo: { code: 'AMI', ...autre } };
+    assert.strictEqual(a.materielOffert(c), false, JSON.stringify(autre));
+    assert.strictEqual(a.penaliteRestitution(c), 15000);
+    assert.strictEqual(a.montantRemplacement('casse', c), 13000);
+  }
+  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
+  assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
+});

@@ -52,8 +52,12 @@ const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur et câble', si
 // commande, sauf une ancienne commande « wifi » (Wi-Fi du proche, sans carte).
 const materielPrete = (commande) => (commande && commande.formule === 'wifi'
   ? ['tablette', 'chargeur'] : ['tablette', 'chargeur', 'sim']);
+// Matériel jamais facturé (casse, perte, non rendu, carte SIM) : commande offerte, ou code promo à 100 % sans date
+// de fin, ceux que Tanguy donne à sa famille (Tanguy, 23/12/2026 : « seulement pour ces codes-là »).
+const materielOffert = (commande) => Boolean(commande && (commande.offerte || abonnementOffertParCode(commande.codePromo)));
 // Montant des éléments manquants (seulement ceux prêtés avec cette commande).
 function montantManquants(commande, manquants) {
+  if (materielOffert(commande)) return 0;
   const pretes = materielPrete(commande);
   return [...new Set(manquants || [])].filter((m) => pretes.includes(m))
     .reduce((total, m) => total + PRIX_MATERIEL[m], 0);
@@ -64,7 +68,8 @@ const PENALITE_NON_RESTITUTION = penaliteRestitution({});
 
 // Remplacement de la tablette chez un client (Tanguy, 11/11) : selon la raison, ce qui est prélevé avant l'envoi.
 //   panne : rien (défaut du matériel) ; casse : la tablette (130 €, la carte SIM revient
-//   dedans) ; perte ou vol : tout le matériel prêté (150 €, carte SIM comprise). Commande offerte : jamais rien.
+//   dedans) ; perte ou vol : tout le matériel prêté (150 €, carte SIM comprise). Commande offerte ou code promo à
+//   100 % pour toujours (materielOffert) : jamais rien.
 const RAISONS_REMPLACEMENT = {
   panne: 'panne',
   casse: 'tablette cassée',
@@ -72,7 +77,7 @@ const RAISONS_REMPLACEMENT = {
 };
 function montantRemplacement(raison, commande) {
   if (!RAISONS_REMPLACEMENT[raison]) return null;
-  if ((commande && commande.offerte) || raison === 'panne') return 0;
+  if (materielOffert(commande) || raison === 'panne') return 0;
   return raison === 'casse' ? PRIX_MATERIEL.tablette : penaliteRestitution(commande);
 }
 // Libellé du prélèvement chez Stripe (et de sa facture, gestion.js natureMouvement : « remplac »).
@@ -566,8 +571,11 @@ function codePromoResume(promo, coupon) {
   };
 }
 
-// Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »).
-const abonnementOffertParCode = (p) => Boolean(p && p.pourcent === 100 && p.duree === 'forever');
+// Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »). Fonction (pas const) : lue au
+// chargement du fichier par PENALITE_NON_RESTITUTION, plus haut.
+function abonnementOffertParCode(p) {
+  return Boolean(p && p.pourcent === 100 && p.duree === 'forever');
+}
 
 module.exports = {
   prelevementsEnPause,
@@ -648,4 +656,5 @@ module.exports = {
   apresRemises,
   codePromoResume,
   abonnementOffertParCode,
+  materielOffert,
 };

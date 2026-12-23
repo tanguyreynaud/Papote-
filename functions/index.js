@@ -2837,6 +2837,17 @@ async function restitutions() {
       }
       continue;
     }
+    // Code promo à 100 % pour toujours (Tanguy, 23/12/2026) : rien n'est prélevé ni réclamé. Papote est prévenu une
+    // fois, la tablette reste à récupérer à la main.
+    if (regles.materielOffert(snap.data())) {
+      if (!r.sansFraisLe) {
+        await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
+        await prevenirPapote(`Tablette non rendue, rien prélevé (code promo) : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
+          ['Voir avec la famille pour récupérer la tablette.', `La tablette n'a pas été rendue avant le ${mail.dateEnClair(r.avant.toMillis())}. Le code promo ${(snap.get('codePromo') || {}).code || ''} couvre le matériel : rien n'est prélevé.`])
+          .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
+      }
+      continue;
+    }
     // Une seule tentative de prélèvement par retour (Stripe oublie une clé d'idempotence au bout de 24 h) : la
     // tentative est notée avant l'appel. Tentative restée sans résultat (arrêt en plein milieu, réponse de Stripe
     // perdue ; audit du départ, 11/11) : reprise à partir d'une heure après, en regardant d'abord chez Stripe si le
