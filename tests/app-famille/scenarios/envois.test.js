@@ -457,7 +457,7 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
 // 1. La croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation continuait : son anneau
 //    revenait dans « Envoyer une photo ». La croix annule tout, et rien ne passe d'une feuille à l'autre.
 // 2. Vidéo en plein écran : aucun bouton pour en sortir. Le plein écran porte sur la boîte, avec « Fermer ».
-test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
+test('Vidéo : la croix pendant la préparation la garde, prête à la réouverture ; « Tout retirer » ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -469,7 +469,7 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.waitForTimeout(700); // en pleine préparation
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
-  // « Envoyer une photo », tout de suite puis bien après la fin qu'aurait eue la préparation : une feuille propre.
+  // « Envoyer une photo », tout de suite puis bien après la fin de la préparation : rien de la vidéo n'y arrive.
   await p.click('#view-videos .back');
   await g.attendreVue(julie, 'view-home');
   await p.click('#photo-nudge');
@@ -485,11 +485,15 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await propre('après la durée de la vidéo');
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
-  // « Envoyer une vidéo » rouverte : vide elle aussi. Une nouvelle vidéo se prépare et part normalement.
+  // « Envoyer une vidéo » rouverte : la vidéo s'est préparée fenêtre fermée, elle est prête.
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  assert.strictEqual(await p.locator('#video-review').isVisible(), true, 'l\'aperçu de la vidéo gardée');
+  // « Tout retirer », puis une autre vidéo, qui part normalement.
+  await p.click('#post-retirer');
   await p.locator('#video-hint').waitFor({ state: 'visible' });
-  assert.strictEqual(await p.locator('#video-prep').isVisible(), false);
+  assert.strictEqual(await p.locator('#video-review').isVisible(), false);
   await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   // Plein écran : la boîte (vidéo + « Fermer »), pas la vidéo seule.
@@ -505,7 +509,7 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.click('#btn-send');
   await g.toast(julie, 'Envoyé');
   await g.attendreBase(async () => (await postsDe(fid, 'video')).length === 1, 'une seule vidéo partie');
-  assert.ok((await postsDe(fid, 'video'))[0].duration < 4, 'c\'est la deuxième vidéo, pas celle annulée');
+  assert.ok((await postsDe(fid, 'video'))[0].duration < 4, 'c\'est la deuxième vidéo, pas celle retirée');
   // Dans la visionneuse aussi.
   await p.locator('#view-videos .shot').first().click();
   await p.locator('#viewer-video').waitFor({ state: 'visible' });
@@ -515,13 +519,12 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.waitForFunction(() => !document.fullscreenElement);
 });
 
-test('Photo : la croix pendant la préparation annule ; la photo n\'arrive pas dans la feuille rouverte', async () => {
+test('Photo : la croix pendant la préparation la garde ; elle est là dans la feuille rouverte', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
   await p.click('#photo-nudge');
   await p.locator('#pickers').waitFor({ state: 'visible' });
-  banc.prevoirIncidents(/feuille fermée pendant la préparation/); // la boîte noire le note, c'est voulu
   // Grande photo : sa préparation laisse le temps de fermer.
   const grande = await g.photo({ largeur: 6000, hauteur: 4500, texte: 'Grande' });
   // Pendant la préparation, une case qui respire tient la place de la photo (19/12) : la croix est touchée à ce moment.
@@ -529,9 +532,9 @@ test('Photo : la croix pendant la préparation annule ; la photo n\'arrive pas d
   await p.setInputFiles('#in-photo-gallery', grande);
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.click('#photo-nudge');
-  await p.locator('#pickers').waitFor({ state: 'visible' });
-  await p.waitForTimeout(4_000);
-  assert.strictEqual(await p.locator('#previews .preview').count(), 0, 'la photo annulée n\'arrive pas dans la feuille rouverte');
-  assert.strictEqual(await p.locator('#pickers').isVisible(), true);
+  await p.locator('#previews img').first().waitFor({ timeout: 20_000 });
+  assert.strictEqual(await p.locator('#previews .preview img').count(), 1, 'la photo est dans la feuille rouverte');
   assert.strictEqual(await p.locator('#previews .preview-attente').count(), 0, 'plus de case en préparation');
+  assert.strictEqual(await p.locator('#pickers').isVisible(), false);
+  assert.ok(await p.locator('#btn-send').isEnabled(), '« Envoyer » se touche');
 });
