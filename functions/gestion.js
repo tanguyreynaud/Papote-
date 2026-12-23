@@ -195,7 +195,10 @@ function mensuel(abo) {
     else if (rec.interval === 'week') total += (montant * 52) / (12 * n);
     else if (rec.interval === 'day') total += (montant * 365) / (12 * n);
   }
-  return Math.round(total);
+  // Code promo en cours (Tanguy, 23/12/2026) : un abonnement offert à 100 % ne rapporte rien. La liste de Stripe donne
+  // la remise avec son coupon (ancienne forme « discount ») ; sinon le montant plein reste affiché.
+  const remises = abo.discount ? [abo.discount] : (abo.discounts || []).filter((d) => d && typeof d === 'object');
+  return regles.apresRemises(Math.round(total), remises);
 }
 
 // Échéance suivante d'une dépense mensuelle : même jour le mois d'après (ou le dernier jour du mois).
@@ -3772,7 +3775,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
   for (const c of actives.filter((x) => x.restitution && x.restitution.statut === 'attendue' && x.restitution.deuilAVoirLe)) {
     // Montant du matériel prêté (Tanguy, 09/12 : la carte SIM compte, 10 €), pour l'appel ; jamais pour une offerte.
-    const du = c.offerte ? '' : ` ; matériel prêté : ${regles.penaliteRestitution(c) / 100} €${regles.materielPrete(c).includes('sim') ? ', carte SIM comprise' : ''}`;
+    const du = regles.materielOffert(c) ? '' : ` ; matériel prêté : ${regles.penaliteRestitution(c) / 100} €${regles.materielPrete(c).includes('sim') ? ', carte SIM comprise' : ''}`;
     liste.push(`Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'} (rien n'a été prélevé${du})`);
   }
   // Famille préparée : la commande a sa famille dès le paiement, c'est l'entrée de la tablette qui compte.

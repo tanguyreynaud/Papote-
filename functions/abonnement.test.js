@@ -508,3 +508,35 @@ test('SEPA : « Plus jamais de souci de carte » attend 7 jours après la fin d\
   assert.strictEqual(a.sepaAttendPause({}, T0), false, 'jamais de pause');
   assert.strictEqual(a.sepaAttendPause(null, T0), false);
 });
+
+test('code promo : remise déduite du dernier mois, 100 % pour toujours = rien, remise finie = plein tarif', () => {
+  const cent = { coupon: { percent_off: 100, duration: 'forever', valid: false } };
+  assert.strictEqual(a.apresRemises(2990, [cent], T0), 0, 'code épuisé (valid false) : la remise donnée dure');
+  assert.strictEqual(a.apresRemises(2990, [{ source: { coupon: { percent_off: 50 } } }], T0), 1495, 'nouvelle forme (source.coupon)');
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { amount_off: 1000 } }], T0), 1990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { amount_off: 5000 } }], T0), 0, 'jamais négatif');
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { percent_off: 100 }, end: T0 / 1000 - 10 }], T0), 2990, 'remise finie avant l\'arrêt');
+  assert.strictEqual(a.apresRemises(2990, [], T0), 2990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: 'co_123' }], T0), 2990, 'coupon non lu : plein tarif');
+  const r = a.codePromoResume({ code: 'MAMIE2' }, { percent_off: 100, duration: 'forever' });
+  assert.deepStrictEqual(r, { code: 'MAMIE2', pourcent: 100, montant: null, duree: 'forever', mois: null });
+  assert.strictEqual(a.abonnementOffertParCode(r), true);
+  assert.strictEqual(a.abonnementOffertParCode({ ...r, duree: 'repeating', mois: 3 }), false);
+});
+
+test('code promo 100 % pour toujours : casse, perte, non rendu et carte SIM jamais facturés ; autres codes : comme avant', () => {
+  const famille = { codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' } };
+  assert.strictEqual(a.materielOffert(famille), true);
+  assert.strictEqual(a.penaliteRestitution(famille), 0);
+  assert.strictEqual(a.montantManquants(famille, ['tablette', 'sim']), 0);
+  assert.strictEqual(a.montantRemplacement('casse', famille), 0);
+  assert.strictEqual(a.montantRemplacement('perte', famille), 0);
+  for (const autre of [{ pourcent: 100, duree: 'repeating', mois: 3 }, { pourcent: 50, duree: 'forever' }, { pourcent: 100, duree: 'once' }]) {
+    const c = { codePromo: { code: 'AMI', ...autre } };
+    assert.strictEqual(a.materielOffert(c), false, JSON.stringify(autre));
+    assert.strictEqual(a.penaliteRestitution(c), 15000);
+    assert.strictEqual(a.montantRemplacement('casse', c), 13000);
+  }
+  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
+  assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
+});

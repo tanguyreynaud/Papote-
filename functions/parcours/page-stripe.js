@@ -29,7 +29,7 @@ async function tarifsDuBacASable(api) {
 
 // Le client remplit la vraie page Stripe : e-mail déjà donné, carte 4242, nom, téléphone, pays, code postal.
 // Rend le texte de la page avant le paiement (pour vérifier ce qui est annoncé).
-async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe = '' } = {}) {
+async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe = '', codePromo = null } = {}) {
   const { chromium } = require('playwright');
   const navigateur = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   const page = await navigateur.newPage({ locale: 'fr-FR', viewport: { width: 1200, height: 1100 } });
@@ -99,6 +99,29 @@ async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe =
       if (volet) await volet.click();
     }
     await remplir(['input[autocomplete="email"]', 'input[name="email"]', '#email'], email);
+    // Code promo (23/12) : la case « Ajouter un code promotionnel » du résumé, puis « Appliquer ».
+    if (codePromo) {
+      const CHAMP_PROMO = ['#promotionCode', 'input[name="promotionCode"]', 'input[placeholder*="code" i]'];
+      if (!(await trouver(CHAMP_PROMO))) {
+        const ouvrir = await trouver(['[data-testid="add-promotion-code-button"]', 'button:has-text("code promotionnel")',
+          'button:has-text("code promo")', 'button:has-text("promotion code")'], { attendreMs: 10_000 });
+        if (!ouvrir) {
+          await tracer('code-promo-introuvable');
+          throw new Error('Case « code promotionnel » absente de la vraie page Stripe (allow_promotion_codes ?)');
+        }
+        await ouvrir.click();
+      }
+      await remplir(CHAMP_PROMO, codePromo, { obligatoire: true });
+      const appliquer = await trouver(['[data-testid="applyButton"]', 'button:has-text("Appliquer")', 'button:has-text("Apply")']);
+      if (appliquer) await appliquer.click();
+      else await page.keyboard.press('Enter');
+      // Le total passe à 0 € : la page l'écrit « 0,00 € » (ou en dollars sur GitHub, même chiffre).
+      const fin = Date.now() + 20_000;
+      while (Date.now() < fin && !/(^|\s)0[,.]00\s?(€|\$)|(€|\$)\s?0[,.]00/.test(await page.locator('body').innerText().catch(() => ''))) {
+        await page.waitForTimeout(500);
+      }
+      await tracer('code-promo-applique');
+    }
     await remplir(NUMERO, '4242424242424242', { obligatoire: true });
     await remplir(['input[autocomplete="cc-exp"]', 'input[name="expiry"]', '#cardExpiry'], '1234', { obligatoire: true });
     await remplir(['input[autocomplete="cc-csc"]', 'input[name="cvc"]', '#cardCvc'], '123', { obligatoire: true });

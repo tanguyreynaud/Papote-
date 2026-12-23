@@ -332,7 +332,27 @@ function commandeConfirmee(infos) {
   return { ...commandeConfirmeeTexte(infos), attachments: [CGV_PDF] };
 }
 
-function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, reprise, famille }) {
+// Code promo de la commande (Tanguy, 23/12/2026) : ce qui a été réglé et ce qui vient ensuite, en mots.
+// → { regle, ensuite, offert } ; null sans code promo (les textes habituels restent).
+function textesCodePromo(codePromo, payeAujourdhui) {
+  if (!codePromo) return null;
+  const regle = payeAujourdhui === 0 ? 'rien (code promo)'
+    : typeof payeAujourdhui === 'number' ? `${euros(payeAujourdhui)} de mise en service (code promo déduit)` : null;
+  if (codePromo.pourcent === 100 && codePromo.duree === 'forever') {
+    return { regle, ensuite: 'rien non plus : votre code promo couvre aussi l\'abonnement, sans limite de durée. Sans engagement.', offert: true };
+  }
+  if (codePromo.duree === 'repeating' && codePromo.mois) {
+    const remise = codePromo.pourcent === 100 ? 'offert' : 'réduit par votre code promo';
+    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis 29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
+  }
+  if (codePromo.duree === 'forever') {
+    return { regle, ensuite: '29,90 € par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.', offert: false };
+  }
+  return { regle, ensuite: null, offert: false };
+}
+
+function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, reprise, famille, codePromo, payeAujourdhui }) {
+  const promo = textesCodePromo(codePromo, payeAujourdhui) || {};
   // Offre unique (29/10/2026) : la formule n'est plus lue, les anciennes commandes Wi-Fi n'étaient que des essais.
   // Abonnement pris dans l'appli, tablette déjà installée : ni envoi ni installation à annoncer.
   if (dejaInstallee) {
@@ -342,9 +362,9 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
       { fiche: [
         // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
         ['Commande', code ? echapper(code) : null],
-        ['Réglé', reprise ? 'rien aujourd\'hui' : '60 € de mise en service'],
-        ['Ensuite', `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
-        ['Premier mois', 'prélevé dans 30 jours'],
+        ['Réglé', promo.regle || (reprise ? 'rien aujourd\'hui' : '60 € de mise en service')],
+        ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
+        promo.offert ? null : ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
     ], { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
@@ -360,8 +380,8 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
       ['Livraison', relais && relais.transporteur
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
-      ['Réglé', '60 € de mise en service'],
-      ['Ensuite', `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
+      ['Réglé', promo.regle || '60 € de mise en service'],
+      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
@@ -427,12 +447,20 @@ function lancement({ prenom, desinscription }) {
 }
 
 // Prévient Papote qu'une tablette est à préparer. commande : identifiant (page de la commande dans l'admin).
-function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule, delai, dejaInstallee, reprise, commande }) {
+// Ligne « Code promo » de l'e-mail à Papote : le code et sa remise.
+function ligneCodePromo(p) {
+  if (!p) return null;
+  const remise = p.pourcent ? `${p.pourcent} %` : p.montant ? euros(p.montant) : '?';
+  const duree = { forever: 'pour toujours', once: 'une fois (mise en service)', repeating: `pendant ${p.mois || '?'} mois` }[p.duree] || '';
+  return ['Code promo', `${echapper(p.code || 'sans nom')} : ${remise} ${duree}`.trim()];
+}
+
+function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule, delai, dejaInstallee, reprise, commande, codePromo }) {
   const bouton = commande ? { texte: 'Ouvrir la commande', lien: lienCommandeAdmin(commande) } : null;
   const client = [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')], ['Téléphone', telephone ? echapper(telephone) : null]];
   if (dejaInstallee) {
     return message(`${reprise ? 'Abonnement repris' : 'Nouvel abonnement'} ${code || ''}`.trim(), [
-      { fiche: [...client, ['Offre', OFFRE]] },
+      { fiche: [...client, ['Offre', OFFRE], ligneCodePromo(codePromo)] },
       reprise
         ? '<b>Rien à envoyer, pas de mise en service.</b> Abonnement repris après une résiliation, tablette restée chez le proche. Premier prélèvement dans 30 jours.'
         : '<b>Rien à envoyer.</b> Abonnement pris dans l\'appli, tablette déjà installée chez le proche. Premier prélèvement dans 30 jours.',
@@ -445,6 +473,7 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
     { fiche: [
       ...client,
       ['Offre', `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
+      ligneCodePromo(codePromo),
       relais && relais.transporteur
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
         : ['Livraison', relaisEnTexte(relais) || 'adresse non trouvée, voir Stripe'],
@@ -871,7 +900,7 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
       'Quand vous le pourrez, la tablette prêtée est à nous renvoyer, sans frais, en trois gestes :',
       { etapes: ETAPES_RETOUR_QR },
       { encadre: `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` },
-      { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` },
+      montant ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : null,
     ], APPLI_RETOUR);
   }
   return message('Comment nous rendre la tablette Papote', [
@@ -882,8 +911,8 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
     { etapes: ETAPES_RETOUR_QR },
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
       ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
-      : ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.`}` },
-    retractation != null && retractation > 0 ? null : MANQUANTS,
+      : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : ''}` },
+    (retractation != null && retractation > 0) || !montant ? null : MANQUANTS,
   ], APPLI_RETOUR);
 }
 
@@ -905,7 +934,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
         ? `Aucun nouveau mois ne sera prélevé. <b>Il reste ${euros(dette.montant)} à régler</b> pour les mois passés : nous réessaierons le prélèvement dans 7 jours. Pour régler tout de suite, par carte, touchez le bouton ci-dessous.`
         : 'Aucun nouveau mois ne sera prélevé.',
       tablettePretee
-        ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` }
+        ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ».${montant ? ` Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` : ''}` }
         : null,
     ].filter(Boolean), dette && dette.montant > 0 && dette.liens && dette.liens[0]
       ? boutonDette(dette.montant, dette.liens) : APPLI_RETOUR,
@@ -1042,12 +1071,12 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
       lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
       lien ? null : { etapes: ETAPES_RETOUR_QR },
       RETOUR_DECES,
-      { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
+      { petit: `${montant ? `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ` : ''}Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
     ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
   }
   return message('Pensez à nous rendre la tablette Papote', [
     bonjour(nom),
-    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b> : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` },
+    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte` : ''}.` },
     lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
     lien ? null : { etapes: ETAPES_RETOUR_QR },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },
