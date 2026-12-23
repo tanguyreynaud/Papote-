@@ -54,6 +54,27 @@ final class Installation {
             "com.google.android.apps.maps", "com.google.android.gm", "com.google.android.googlequicksearchbox", "com.google.android.apps.docs", "com.google.android.apps.photos", "com.google.android.apps.tachyon", "com.google.android.apps.meetings", "com.google.android.videos",
     };
 
+    /**
+     * Applis du fabricant cachées par un morceau de leur nom (le nom exact change d'un modèle à l'autre), à chaque
+     * démarrage de Papote, remises par removeDeviceOwner. Conso SIM :
+     *   artorial : fonds d'écran et contenus Blackview, 4 à 10 Mo par jour sur T-003 (11-12/12) ;
+     *   cplog    : journaux du modem 4G de la puce Unisoc (outil de diagnostic du fabricant), ≈ 0,35 Mo par jour sur
+     *              T-003 (relevé des 20-22/12), sans usage chez Mamie (Tanguy, 23/12).
+     */
+    static final String[] A_CACHER_PAR_NOM = {"artorial", "cplog"};
+
+    /**
+     * Faut-il cacher cette appli ? Son nom contient un morceau de A_CACHER_PAR_NOM, et ce n'est pas Papote. Jamais une
+     * appli « persistante » d'Android (téléphone, modem, système : ApplicationInfo.FLAG_PERSISTENT = 8), même si son
+     * nom contenait le morceau : la cacher pourrait couper les appels ou la 4G.
+     */
+    static boolean aCacherParNom(String paquet, int flags, String papote) {
+        if (paquet == null || paquet.equals(papote) || (flags & 8) != 0) return false;
+        String p = paquet.toLowerCase(java.util.Locale.ROOT);
+        for (String morceau : A_CACHER_PAR_NOM) if (p.contains(morceau)) return true;
+        return false;
+    }
+
     private Installation() { }
 
     private static SharedPreferences prefs(Context c) {

@@ -1991,15 +1991,16 @@ public class MainActivity extends Activity implements Sync.Listener {
                 Log.w(TAG, "Masquage de " + pkg, e);
             }
         }
-        // Conso SIM (Tanguy 15/12, chaque Mo compte) : l'appli Blackview « artorial » (fonds d'écran et contenus
-        // du fabricant) a pris 4 à 10 Mo par jour sur la carte SIM de T-003 (11-12/12). Papote n'en a pas besoin :
-        // masquée comme les autres écrans d'accueil (remise par removeDeviceOwner), quel que soit son nom exact.
+        // Conso SIM (Tanguy 15/12, chaque Mo compte) : applis du fabricant sans usage chez Mamie, trouvées par un
+        // morceau de leur nom (Installation.A_CACHER_PAR_NOM : « artorial » de Blackview, « cplog » journaux du modem
+        // Unisoc, 23/12). Masquées comme les autres écrans d'accueil (remises par removeDeviceOwner), quel que soit
+        // leur nom exact ; jamais une appli persistante d'Android (téléphone, modem).
         for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
-            if (!ai.packageName.toLowerCase(java.util.Locale.ROOT).contains("artorial")) continue;
+            if (!Installation.aCacherParNom(ai.packageName, ai.flags, getPackageName())) continue;
             try {
                 if (dpm.setApplicationHidden(admin, ai.packageName, true)) {
                     hidden.add(ai.packageName);
-                    Journal.log(this, "Appli Blackview masquée (carte SIM) : " + ai.packageName);
+                    Journal.log(this, "Appli du fabricant masquée (carte SIM) : " + ai.packageName);
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Masquage de " + ai.packageName, e);

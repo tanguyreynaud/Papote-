@@ -65,7 +65,12 @@ final class Sync {
     // Sans écoute en direct (page des appels en panne), la tablette interroge le serveur elle-même :
     // 2 min au plus serré (avant le 28/10 : 20 s, soit ≈ 780 Mo par mois sur la carte SIM).
     private static final long POLL_MS = 2 * 60_000;
-    private static final long FULL_REFRESH_MS = 6 * 3600_000; // relecture complète de sécurité
+    // Relecture complète de sécurité des 60 derniers envois, même si rien n'a changé dans la famille : une fois par jour
+    // (Tanguy 23/12, forfait SIM ; 6 h avant, ≈ 6 Mo par mois de plus). Un envoi, un rappel, un proche ou une suppression
+    // changent « rev » : relus au premier tour qui suit (réveil par le serveur, ou tour de 45 min si le réveil s'est
+    // perdu), comme avant. Ne dépendent plus que d'elle : les changements sans « rev » (« vu », cœurs) et le nouvel
+    // essai d'un fichier abandonné après 3 ratés, s'il n'arrive aucun envoi entre-temps.
+    static final long FULL_REFRESH_MS = 24 * 3600_000L;
     // Quand la page reçoit les changements en direct, ce tour ne sert qu'au signal « en ligne » (heartbeat) :
     // 20 min, pour que le serveur voie la tablette au moins toutes les 45 min (alerte « ne répond plus »)
     // même si un tour manque.
@@ -159,7 +164,7 @@ final class Sync {
     // Accès uniquement depuis le fil de synchronisation.
     private final Map<String, Post> posts = new LinkedHashMap<>();
     /** Téléchargements ratés par envoi (vocal, vidéo) : au-delà de MAX_ESSAIS_MEDIA, on n'insiste plus
-     *  avant la relecture complète (6 h) ou un redémarrage. Sinon un vocal dont le fichier n'existe plus
+     *  avant la relecture complète (24 h, ou au prochain envoi) ou un redémarrage. Sinon un vocal dont le fichier n'existe plus
      *  coûterait deux requêtes à chaque tour, et une vidéo qui rate toujours serait reprise sur la SIM. */
     private final Map<String, Integer> essaisMedia = new HashMap<>();
     private static final int MAX_ESSAIS_MEDIA = 3;
@@ -862,7 +867,7 @@ final class Sync {
                 flushPending();
                 telechargerVoixEssai(); // écrite par le serveur sans toucher « rev » : prise dès qu'elle est là
                 // Une vidéo (ou un vocal) dont le téléchargement a raté au tour précédent (réseau, 4G) :
-                // nouvel essai à chaque tour, sans attendre un nouvel envoi ni la relecture complète (6 h).
+                // nouvel essai à chaque tour, sans attendre un nouvel envoi ni la relecture complète (24 h).
                 // Vu le 28/10 : vidéo envoyée à 18h54, jamais montrée sur T-003.
                 if (mediaEnAttente()) {
                     downloadMedia(fid);
@@ -1320,7 +1325,7 @@ final class Sync {
             if ("voice".equals(p.type) && p.audioPath == null) return true;
         }
         // Une photo aussi (nuit du 02/12) : un téléchargement coupé (4G faible) n'était repris qu'au prochain envoi
-        // de la famille ou à la relecture complète (6 h), et la photo n'est pas montrée tant qu'elle n'est pas là.
+        // de la famille ou à la relecture complète (24 h), et la photo n'est pas montrée tant qu'elle n'est pas là.
         Set<String> permises = null;
         for (Post p : posts.values()) {
             if (!"photo".equals(p.type) || p.imageUrl == null || abandonne(p)) continue;
