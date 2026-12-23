@@ -16,6 +16,7 @@ import {
 } from './gestion-api.js';
 import { ouvrirParcours, fermerParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
+import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
   query, orderBy, limit, where, collectionGroup,
@@ -145,7 +146,7 @@ function cliquable(el, faire) {
 // Une pastille à 0 est cachée, sauf la première (« Toutes ») et celle choisie.
 function filtresPastilles(zone, choix, actuel, choisir) {
   // Liste entièrement vide : pas de pastille « Toutes 0 » seule au-dessus.
-  if (choix[0] && choix[0].n === 0) { zone.replaceChildren(); return; }
+  if (choix.every((c) => !c.n)) { zone.replaceChildren(); return; }
   zone.replaceChildren(...choix.filter((c, i) => i === 0 || c.n || c.valeur === actuel).map((c) => h('button', {
     type: 'button', class: c.valeur === actuel ? 'actif' : null, 'aria-pressed': String(c.valeur === actuel),
     onclick: () => choisir(c.valeur),
@@ -319,13 +320,14 @@ let prenomAdmin = ''; // prénom du compte connecté, pour « Bonjour Tanguy » 
 const TITRES = {
   accueil: 'Accueil',
   commandes: 'Clients',
+  envois: 'Envois',
   clients: 'Clients',
   stock: 'Matériel',
   compta: 'Comptabilité',
-  statistiques: 'Site',
+  statistiques: 'Site internet',
   validation: 'Validation',
   outils: 'Réglages',
-  aide: 'Que faire si…', // guide des pépins courants (admin.html, section « aide »)
+  aide: 'Aide', // guide des pépins courants (admin.html, section « aide »)
   tablette: 'Tablette',
   commande: 'Commande',
   client: 'Client',
@@ -341,7 +343,7 @@ const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes',
 const SOUS_MENUS = {
   clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Déclarations', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques']],
   site: [['Statistiques', '#statistiques', 'statistiques'], ['Contacts', '#clients/liste', 'clients', 'liste'], ['E-mail d\'information', '#clients/email', 'clients', 'email']],
-  reglages: [['Automatique', '#outils/automatique', 'outils', 'automatique'], ['Expédition', '#outils/expedition', 'outils', 'expedition'],
+  reglages: [['Automatique', '#outils/automatique', 'outils', 'automatique'], ['Personnes', '#outils/personnes', 'outils', 'personnes'], ['Expédition', '#outils/expedition', 'outils', 'expedition'],
     ['Calculs', '#outils/calculs', 'outils', 'calculs'], ['Maintenance', '#outils/maintenance', 'outils', 'maintenance'], ['Validation', '#validation', 'validation']],
 };
 // Onglets de la page Clients rangés dans la rubrique Site (contacts sans commande, e-mail d'information).
@@ -371,8 +373,12 @@ let connecte = false; // connexion admin faite (onAuthStateChanged plus bas)
 
 function pageCourante() {
   const p = location.hash.slice(1).split('/')[0];
+  // « Envois » (21/12, menu en 3 espaces) : la même page que les commandes, réduite au colis (à envoyer, en route,
+  // à récupérer). Clients garde le reste.
+  if (p === 'envois') return 'commandes';
   return TITRES[p] ? p : 'accueil';
 }
+const pageEnvois = () => location.hash.slice(1).split('/')[0] === 'envois';
 
 // Onglets d'une page (#compta/impots) : un seul bloc affiché à la fois, le dernier choisi est retenu.
 function choisirOnglet(page, nom) {
@@ -438,6 +444,8 @@ function afficherPage() {
   const ancienne = ANCIENNES[morceaux.slice(0, 2).join('/')] || ANCIENNES[morceaux[0]];
   if (ancienne) history.replaceState(null, '', `#${ancienne}`);
   if (morceaux.slice(0, 2).join('/') === 'stock/achats') filtreDepenses = 'materiel';
+  // Page hors des espaces de la personne (lien gardé, adresse tapée) : retour à l'accueil (web/js/droits.js).
+  if (!pagePermise(pageEnvois() ? 'envois' : pageCourante())) history.replaceState(null, '', '#accueil');
   const page = pageCourante();
   document.querySelectorAll('[data-panneau]').forEach((p) => { p.hidden = p.dataset.panneau !== page; });
   // Page d'une famille (#clients/familles/fid) : titre « Famille », pas « Clients ».
@@ -445,7 +453,7 @@ function afficherPage() {
   choisirOnglet(page, location.hash.slice(1).split('/')[1]);
   // Onglet vraiment montré (celui de l'adresse, ou le dernier choisi) : il dit dans quelle rubrique on est.
   const ongletVu = document.querySelector(`[data-panneau="${page}"] .onglets button[data-onglet].actif`)?.dataset.onglet || onglet;
-  const menu = page === 'clients' ? (ONGLETS_SITE.includes(ongletVu) ? 'statistiques' : 'commandes') : PARENTS[page] || page;
+  const menu = pageEnvois() ? 'envois' : page === 'clients' ? (ONGLETS_SITE.includes(ongletVu) ? 'statistiques' : 'commandes') : PARENTS[page] || page;
   document.querySelectorAll('.nav a[data-page]').forEach((a) => {
     a.classList.toggle('actif', a.dataset.page === menu);
   });
@@ -454,7 +462,7 @@ function afficherPage() {
     nav.hidden = nav.dataset.sous !== rubrique;
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('actif', a.dataset.page === page && (!a.dataset.versOnglet || a.dataset.versOnglet === ongletVu)));
   });
-  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site' : TITRES[page];
+  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site internet' : menu === 'envois' ? 'Envois' : TITRES[page];
   const texteTitre = page === 'accueil' ? `Bonjour${prenomAdmin ? ` ${prenomAdmin}` : ''}` : titre;
   // Le grand titre arrive en fondu avec sa page, seulement quand il change vraiment (pas au premier affichage).
   if ($('titre-page').textContent !== texteTitre && pageVue && pageVue !== page) {
@@ -481,6 +489,8 @@ function afficherPage() {
   // Téléphone : le menu ☰ se replie juste après et la page restait un peu descendue (titre sous la barre).
   requestAnimationFrame(placer);
   // Clients déjà lus : affichés tout de suite, relus en fond s'ils datent de plus d'une minute.
+  // Clients et Envois partagent la page : ses pastilles changent avec l'adresse.
+  if (page === 'commandes' && donnees) afficherCommandes();
   if ((page === 'clients' || page === 'client') && connecte && (!clients || Date.now() - clientsLus > 60_000)) chargerClients();
   afficherFiche();
 }
@@ -507,6 +517,8 @@ function afficherFiche() {
   if (page === 'nouveau') remplirNouveau(id);
 }
 window.addEventListener('hashchange', afficherPage);
+// Droits lus après la connexion (web/js/droits.js) : le menu, la page et « À faire » se recalent.
+window.addEventListener('droits-admin', () => { afficherPage(); if (donnees) afficherAccueil(); });
 
 // Téléphone : menu ☰ qui se déplie sous la barre du haut, refermé dès qu'on choisit une page.
 function ouvrirMenu(ouvert) {
@@ -925,7 +937,7 @@ function afficherAccueil() {
     // une seule ligne vers la liste.
     ...(aEnvoyer <= 3 ? cmd.filter((c) => etatCommande(c) === 'a-envoyer')
       .map((c) => [1, `Commande à envoyer : ${c.nom || c.email || 'client'}${c.preparation && Object.keys(c.preparation.faits || {}).length ? ', préparation commencée' : ''}`, versCommande(c), manque ? 'ko' : '', null, 'envoi'])
-      : [[aEnvoyer, `${aEnvoyer} commandes à envoyer`, '#commandes', manque ? 'ko' : '', null, 'envoi']]),
+      : [[aEnvoyer, `${aEnvoyer} commandes à envoyer`, '#envois', manque ? 'ko' : '', null, 'envoi']]),
     [manque, `Il manque ${pluriel(manque, 'tablette')} en stock pour les envoyer`, '#stock', 'ko'],
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5)
       .map((c) => [1, `Tablette pas jumelée après 20 jours : ${c.nom || c.email || 'client'}, l'appeler`, versCommande(c), 'ko']),
@@ -1042,6 +1054,8 @@ function afficherAccueil() {
     }
   };
   taches = taches.filter((t) => !masquees.has(cleTache(t)));
+  // Personnes de l'admin (21/12) : chacune ne voit que les lignes de ses espaces.
+  taches = taches.filter((t) => tachePermise(t[2], t[5], t[1]));
   // Une seule liste courte : l'urgent d'abord, le reste à un toucher (pastilles « Tout », « Clients », « Matériel »…).
   // Chaque ligne : un titre court, le détail en dessous, un point rouge si c'est urgent, sa rubrique à droite.
   const groupe = (lien) => (/^#(commande|client)/.test(lien) ? 'Clients'
@@ -1074,7 +1088,7 @@ function afficherAccueil() {
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
       h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien))),
-    menuPoints([tache[4], { libelle: 'Vu, ne plus afficher', court: 'Vu', discret: true, faire: () => masquer(cleTache(tache), 7) }], 'Actions pour cette ligne'),
+    menuPoints([tache[4], mesDroits().responsable ? { libelle: 'Vu, ne plus afficher', court: 'Vu', discret: true, faire: () => masquer(cleTache(tache), 7) } : null].filter(Boolean), 'Actions pour cette ligne'),
     h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
   };
   const vues = tachesToutes ? montrees : montrees.slice(0, COURT);
@@ -1101,7 +1115,7 @@ function afficherAccueil() {
   };
   pastille('n-accueil', taches.length);
   pastille('n-menu', taches.length);
-  pastille('n-commandes', aEnvoyer + aRecuperer);
+  pastille('n-envois', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette);
   blocEtat($('etat-papote'), donnees.etat);
   // « Alertes envoyées aux familles » n'est plus sur l'accueil (Tanguy, 08/12 : la vie des familles n'a rien à faire
@@ -1162,22 +1176,26 @@ function afficherAccueil() {
 // ---------- Commandes ----------
 
 let vueCommandes = null; // liste affichée dans Commandes (a-envoyer, en-route, retour, toutes)
+const VUES_ENVOIS = ['a-envoyer', 'en-route', 'retour'];
 
 function afficherCommandes() {
   const toutes = donnees.commandes.slice().sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0));
   const parEtat = {};
   for (const c of toutes) parEtat[etatCommande(c)] = (parEtat[etatCommande(c)] || 0) + 1;
-  // Les chiffres servent d'onglets : chaque statut montre sa liste, « au total » et « en service » le tableau.
-  if (!vueCommandes) vueCommandes = parEtat['a-envoyer'] ? 'a-envoyer' : parEtat.retour ? 'retour' : parEtat['en-route'] ? 'en-route' : 'toutes';
-  // Pastilles : chaque statut montre sa liste (à envoyer, en route, à récupérer) ; les autres filtrent le tableau.
+  // Menu en 3 espaces (21/12) : « Envois » montre les colis (à envoyer, en route, à récupérer), chacun avec sa liste ;
+  // « Clients » montre le tableau de toutes les commandes, filtré par les autres pastilles.
+  const envois = pageEnvois();
+  if (envois && !VUES_ENVOIS.includes(vueCommandes)) vueCommandes = parEtat['a-envoyer'] ? 'a-envoyer' : parEtat.retour ? 'retour' : parEtat['en-route'] ? 'en-route' : 'a-envoyer';
+  if (!envois) vueCommandes = 'toutes';
   const actuel = vueCommandes === 'toutes' ? `toutes|${$('filtre-commandes').value}` : vueCommandes;
-  filtresPastilles($('kpi-commandes'), [
-    { valeur: 'toutes|', libelle: 'Tous', n: toutes.length },
+  filtresPastilles($('kpi-commandes'), envois ? [
     { valeur: 'a-envoyer', libelle: 'À envoyer', n: parEtat['a-envoyer'] || 0 },
-    { valeur: 'toutes|paiement', libelle: 'Paiement en attente', n: parEtat.paiement || 0 },
     { valeur: 'en-route', libelle: 'En route', n: parEtat['en-route'] || 0 },
-    { valeur: 'toutes|active', libelle: 'En service', n: parEtat.active || 0 },
     { valeur: 'retour', libelle: 'À récupérer', n: parEtat.retour || 0 },
+  ] : [
+    { valeur: 'toutes|', libelle: 'Tous', n: toutes.length },
+    { valeur: 'toutes|paiement', libelle: 'Paiement en attente', n: parEtat.paiement || 0 },
+    { valeur: 'toutes|active', libelle: 'En service', n: parEtat.active || 0 },
     { valeur: 'toutes|arret', libelle: 'Arrêt prévu', n: parEtat.arret || 0 },
     { valeur: 'toutes|terminee', libelle: 'Terminées', n: parEtat.terminee || 0 },
     { valeur: 'toutes|annulee', libelle: 'Annulées', n: parEtat.annulee || 0 },
@@ -1187,6 +1205,9 @@ function afficherCommandes() {
     if (vue === 'toutes') $('filtre-commandes').value = filtre || '';
     afficherCommandes();
   });
+  // « + Commande offerte » et « Exporter » restent côté Clients.
+  $('b-offerte').hidden = envois;
+  document.querySelector('[data-panneau="commandes"] .menu-actions')?.toggleAttribute('hidden', envois);
   document.querySelectorAll('[data-panneau="commandes"] [data-vue]').forEach((c) => { c.hidden = c.dataset.vue !== vueCommandes; });
   const filtre = $('filtre-commandes').value;
   const tablettes = new Map(donnees.stock.filter((t) => t.commande).map((t) => [t.commande, t]));
@@ -2485,7 +2506,6 @@ function remplirPageSim(id) {
   const pass = estPass(l);
   const prochain = prochainRenouvellement(l);
   const jProchain = prochain ? Math.ceil((prochain - Date.now()) / JOUR_MS) : null;
-  const nBlocages = BLOCAGES_SIM.filter(([k]) => l.blocages && l.blocages[k] === true).length;
   const tuiles = l.statut === 'resiliee' ? [] : [
     conso ? stat(moOuGo(conso.mo), `utilisés sur ${moOuGo(conso.plafondMo)} ${conso.depuis ? `depuis le ${jourCourt(conso.depuis)}` : 'ce mois'}`,
       conso.niveau ? PALIERS[conso.niveau] || `${conso.pc} % du forfait` : `${conso.pc} % du forfait`, conso.pc >= 80 ? 'neg' : null) : null,
@@ -2493,7 +2513,7 @@ function remplirPageSim(id) {
       ? stat(l.prochaineRecharge ? jour(l.prochaineRecharge) : 'pas notée', 'fin du pass', jProchain == null ? null : dansJ(jProchain), jProchain != null && jProchain <= 3 ? 'neg' : null)
       : stat(prochain ? jourCourt(prochain) : 'à noter', 'prochain renouvellement', prochain ? dansJ(jProchain) : 'jour du mois à noter plus bas'),
     vue && vue.sim.reseau ? stat(vue.sim.reseau, 'réseau vu par la tablette', vue.sim.signal >= 0 ? `signal ${vue.sim.signal} / 4` : null, vue.sim.signal === 0 ? 'neg' : null) : null,
-    stat(horsForfaitBloque(l) ? 'Bloqué' : 'Pas bloqué', 'hors-forfait', `${nBlocages} autre${nBlocages > 1 ? 's' : ''} blocage${nBlocages > 1 ? 's' : ''} sur ${BLOCAGES_SIM.length}`, horsForfaitBloque(l) ? null : 'neg'),
+    // « Bloqué / hors-forfait » retiré (21/12) : la carte « Blocages chez l'opérateur » le dit juste dessous.
   ].filter(Boolean);
   tete.querySelector('h2').after(badge(donnees.statutsSim[l.statut] || l.statut, STATUT_CLASSE[l.statut]), h('span', { class: 'espace' }));
   const antennes = (() => {
@@ -4546,28 +4566,26 @@ function remplirPageDepense(id) {
   const sims = donnees.sims.filter((l) => l.depense === d.id);
   const pieces = [...(d.pieces || []).map(lienPiece),
     d.justificatif ? h('a', { href: d.justificatif, target: '_blank', rel: 'noopener' }, 'Lien') : null].filter(Boolean);
-  const valider = d.aVerifier ? h('button', { type: 'button', class: 'primary small-btn no-print', onclick: () => verifierDepense(d) }, 'Valider') : null;
-  const facture = d.confirmation ? ['Pas reçue', 'facture', 'seule la confirmation de commande est arrivée', 'neg']
-    : pieces.length ? ['Reçue', 'facture', pieces.length > 1 ? `${pieces.length} documents joints` : '1 document joint', 'pos']
-      : ['Aucun', 'justificatif', 'à ajouter pour la comptabilité', 'neg'];
+  // Dépense lue dans un e-mail (21/12, Tanguy : « Valider mal placé ») : ce qu'il faut vérifier en tête de la carte,
+  // et « Tout est juste » en bas, sous les lignes vérifiées. Plus de bandeau ni de bouton seul en haut à droite.
+  const valider = d.aVerifier ? h('div', { class: 'pied-carte no-print' },
+    h('button', { type: 'button', class: 'primary small-btn', id: 'dd-valider', onclick: () => verifierDepense(d) }, 'Tout est juste')) : null;
+  const aVerifier = d.aVerifier ? h('div', { class: 'a-verifier-tete' },
+    h('strong', {}, sourceDepense(d)),
+    h('span', {}, 'Vérifiez la date, le vendeur et le montant.'),
+    d.remarque ? h('span', {}, d.remarque) : null) : null;
   zone.replaceChildren(...[
     h('div', { class: 'tete-fiche' }, h('h2', {}, titre), d.aVerifier ? badge('à vérifier', 'ko') : null, h('span', { class: 'espace' }),
-      h('div', { class: 'tete-actions' }, valider, h('div', { class: 'no-print' }, menuPoints([
+      h('div', { class: 'tete-actions' }, h('div', { class: 'no-print' }, menuPoints([
           { libelle: 'Joindre un justificatif', faire: () => { fichierDepense = d.id; choixFichier.click(); } },
           d.recurrence ? { libelle: 'Ne plus l\'ajouter chaque mois', faire: () => arreterDepense(d) } : null,
           { libelle: 'Supprimer la dépense', danger: true, faire: async () => { if (await supprimerDepense(d)) location.hash = '#compta/depenses'; } },
         ], `Actions pour « ${d.libelle} »`)))),
     h('p', { class: 'sous-fiche muted' }, [achat ? d.libelle : d.fournisseur, jour(d.date), donnees.categories[d.categorie] || d.categorie].filter(Boolean).join(' · ')),
-    d.aVerifier ? h('div', { class: 'bandeau a-verifier' }, h('ul', { class: 'bandeau-liste' },
-      h('li', {}, sourceDepense(d), ' : vérifiez le montant, la date et le vendeur.'),
-      d.remarque ? h('li', {}, d.remarque) : null)) : null,
-    h('div', { class: 'card' }, h('div', { class: 'tuiles trois' },
-      stat(euros(d.montant), 'montant TTC', d.recurrence ? 'chaque mois' : null),
-      stat(d.tva != null ? euros(d.tva) : 'Aucune', 'TVA', d.tva != null && d.montant ? `hors taxes : ${euros(d.montant - d.tva)}` : null),
-      stat(...facture))),
+    // Plus de cases en haut (21/12) : montant, TVA et facture se lisent dans les lignes juste dessous.
     h('div', { class: 'deux-colonnes egales' },
       h('div', {},
-        h('div', { class: 'card' }, h('h2', {}, achat ? 'L\'achat' : 'La dépense'),
+        h('div', { class: 'card' }, h('h2', {}, achat ? 'L\'achat' : 'La dépense'), aVerifier,
           h('dl', { class: 'fiche kv' },
         // Chaque information se corrige avec son crayon (facture mal lue, faute de frappe).
         ...modif('Date', jour(d.date), 'date', { valeur: dateChamp(d.date), type: 'date', convertir: (v) => {
@@ -4586,7 +4604,7 @@ function remplirPageDepense(id) {
         ...modif('dont TVA', d.tva != null ? euros(d.tva) : null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', vide: 'aucune',
           convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
-        ligne('Entré au stock', (d.materiel || []).length ? d.materiel.join(', ') : null)))),
+        ligne('Entré au stock', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
       h('div', {}, ...[
         h('div', { class: 'card carte-facture' }, h('h2', {}, 'La facture'),
           h('dl', { class: 'fiche kv' },
@@ -4596,7 +4614,7 @@ function remplirPageDepense(id) {
           options: [['', 'Aucune'], ...donnees.sims.filter((l) => l.statut !== 'resiliee' || l.id === d.sim)
             .map((l) => [l.id, [l.operateur, l.numero || fin4(l.iccid)].filter(Boolean).join(' · ') || 'Carte SIM'])],
           convertir: (v) => v || null }) : []),
-          )),
+          ), piedFacture(d, pieces)),
     // Ce que l'achat a fait entrer : les tablettes (achat de tablettes) ou les cartes SIM, chacune vers sa page.
     sims.length ? h('div', { class: 'card' }, h('h2', {}, sims.length > 1 ? `Les ${sims.length} cartes SIM de cet achat` : 'La carte SIM de cet achat'),
       h('ul', { class: 'liste-liens' }, ...sims.map((l) => h('li', {}, h('span', { class: 'll-quoi' }, 'Carte SIM'),
@@ -4612,25 +4630,30 @@ function remplirPageDepense(id) {
   zone.append(carteHistorique('depense', d.id, { traduire: traduireHistorique }));
 }
 
-// Ligne « Facture » de la page d'un achat : toute la ligne et son crayon ouvrent le choix du fichier.
+// Ligne « Facture » de la page d'un achat : son état ; toucher la ligne ouvre le choix du fichier.
 function ligneFacture(d, pieces) {
-  const ajouter = d.confirmation || !pieces.length ? 'Ajouter la facture' : 'Ajouter un document';
-  const crayon = h('button', { type: 'button', class: 'crayon no-print', id: 'dd-ajouter-facture', title: ajouter, 'aria-label': ajouter }, iconeCrayon());
-  const ouvrir = () => {
-    if (crayon.classList.contains('charge')) return;
-    fichierDepense = d.id;
-    boutonFichier = crayon;
-    choixFichier.click();
-  };
-  crayon.addEventListener('click', ouvrir);
   const dd = h('dd', { class: 'modifiable' },
     h('span', { class: 'valeur' }, d.confirmation
-      ? [badge('pas encore reçue', 'info'), ' ', h('span', { class: 'small' }, 'Touchez le crayon pour ajouter la facture, ou transférez-la à factures@mapapote.fr.')]
-      : pieces.length ? [badge('reçue', 'ok'), ...(d.source ? [' ', boutonPasLaFacture(d)] : [])]
-        : h('span', { class: 'muted' }, 'aucun justificatif : touchez le crayon pour en ajouter un')),
-    crayon);
-  dd.addEventListener('click', (e) => { if (!e.target.closest('a, button')) ouvrir(); });
+      ? [badge('pas encore reçue', 'info'), ' ', h('span', { class: 'small' }, 'Ajoutez-la ici, ou transférez-la à factures@mapapote.fr.')]
+      : pieces.length ? badge('reçue', 'ok')
+        : h('span', { class: 'muted' }, 'aucun justificatif')));
+  dd.addEventListener('click', (e) => { if (!e.target.closest('a, button')) $('dd-ajouter-facture')?.click(); });
   return [h('dt', { class: 'modifiable' }, 'Facture'), dd];
+}
+
+// Pied de la carte « La facture » (21/12, Tanguy : boutons de tailles incohérentes) : « Ajouter… » et, pour une pièce
+// lue dans un e-mail, « Ce n'est pas la facture », côte à côte et de même taille.
+function piedFacture(d, pieces) {
+  const ajouter = d.confirmation || !pieces.length ? 'Ajouter la facture' : 'Ajouter un document';
+  const b = h('button', { type: 'button', class: 'secondary small-btn', id: 'dd-ajouter-facture' }, ajouter);
+  b.addEventListener('click', () => {
+    if (b.classList.contains('charge')) return;
+    fichierDepense = d.id;
+    boutonFichier = b;
+    choixFichier.click();
+  });
+  const pasLaFacture = !d.confirmation && pieces.length && d.source ? boutonPasLaFacture(d) : null;
+  return h('div', { class: `pied-carte no-print${pasLaFacture ? ' egaux' : ''}` }, b, pasLaFacture);
 }
 
 // Pièce lue automatiquement par erreur comme la facture (« Justificatif d'achat » Sosh, 8/11) : l'achat repasse

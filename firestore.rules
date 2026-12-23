@@ -150,6 +150,20 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.get('admin', false) == true;
     }
+    // Personnes de l'admin (21/12, functions/droits-admin.js) : une personne ajoutée porte « espaces » dans son badge
+    // (exploitation, stock, compta) et n'écrit que dans ces espaces ; le badge d'origine (sans « espaces ») écrit partout.
+    function adminEspace(e) {
+      return isAdmin()
+        && (!('espaces' in request.auth.token) || e in request.auth.token.espaces);
+    }
+    function adminEspaces(a, b) {
+      return adminEspace(a) || adminEspace(b);
+    }
+    // Responsable ou propriétaire : réglages et outils de Papote.
+    function adminResponsable() {
+      return isAdmin()
+        && (!('espaces' in request.auth.token) || request.auth.token.get('responsable', false) == true);
+    }
 
     // Erreurs signalées par les applis (functions/appels.js incidentAppel, écrites par le serveur seul) : l'admin les lit
     // une par une dans « État de Papote » (19/12). Personne d'autre, aucune écriture depuis une appli.
@@ -378,7 +392,7 @@ service cloud.firestore {
 
     // Espace Validation de l'admin (web/js/validation.js) : les choix de l'administrateur, lui seul.
     match /validation/{doc} {
-      allow read, write: if isAdmin();
+      allow read, write: if adminResponsable();
     }
 
     match /config/{name} {
@@ -553,16 +567,16 @@ service cloud.firestore {
             && (!payeurProtege(resource.data) || resource.data.payeurUid in request.resource.data.admins))
         );
       // L'administrateur désigne le propriétaire d'une famille (secours depuis le tableau de bord).
-      allow update: if isAdmin()
+      allow update: if adminEspace('exploitation')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdBy', 'admins']);
       // L'administrateur corrige le nom de la famille (page famille du tableau de bord).
-      allow update: if isAdmin()
+      allow update: if adminEspace('exploitation')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 40;
       // L'administrateur règle les volumes de la tablette depuis sa fiche (tableau de bord), comme la famille.
-      allow update: if isAdmin()
+      allow update: if adminEspaces('exploitation', 'stock')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['volume', 'volumeSonnerie', 'volumeAppel', 'rev'])
         && (!('volume' in request.resource.data) || (request.resource.data.volume is int && request.resource.data.volume >= 10 && request.resource.data.volume <= 100))
         && (!('volumeSonnerie' in request.resource.data) || (request.resource.data.volumeSonnerie is int && request.resource.data.volumeSonnerie >= 10 && request.resource.data.volumeSonnerie <= 100))
@@ -570,12 +584,12 @@ service cloud.firestore {
 
       // L'administrateur enlève ou remet le bouton « Raccrocher » de la tablette depuis sa fiche (13/12), comme un
       // responsable de la famille depuis ses Réglages.
-      allow update: if isAdmin()
+      allow update: if adminEspaces('exploitation', 'stock')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
         && request.resource.data.sansRaccrocher is bool;
 
       // Supprimer la famille : par l'administrateur seulement, après échange avec le client.
-      allow delete: if isAdmin();
+      allow delete: if adminEspace('exploitation');
 
       match /members/{uid} {
         // Ce champ change-t-il dans cette écriture (ajout, modification ou retrait) ?
@@ -687,12 +701,12 @@ service cloud.firestore {
               ))
           );
         // L'administrateur accepte un membre en attente (secours depuis le tableau de bord).
-        allow update: if isAdmin()
+        allow update: if adminEspace('exploitation')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'active';
         // L'administrateur note « Vu » sur l'alerte réseau mobile d'une tablette (gestion.js, marquerReseauVu) :
         // { niveau, dbm, le }, rien d'autre sur la fiche.
-        allow update: if isAdmin()
+        allow update: if adminEspaces('stock', 'exploitation')
           && resource.data.get('role', '') == 'tablette'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reseauVu'])
           && request.resource.data.reseauVu is map
@@ -792,9 +806,9 @@ service cloud.firestore {
           && get(familyPath(fid)).data.createdBy != request.auth.uid
           && !estPayeurProtege(get(familyPath(fid)).data, uid);
         // Ancienne tablette retirée par l'administrateur (remplacement).
-        allow delete: if isAdmin() && resource.data.role == 'tablette';
+        allow delete: if adminEspace('stock') && resource.data.role == 'tablette';
         // L'administrateur retire un proche (secours), jamais le propriétaire.
-        allow delete: if isAdmin() && resource.data.role == 'famille'
+        allow delete: if adminEspace('exploitation') && resource.data.role == 'famille'
           && get(familyPath(fid)).data.createdBy != uid;
         // Un responsable peut retirer ou refuser un membre (la tablette seulement en supprimant la famille),
         // jamais le propriétaire de la famille : il reste toujours responsable.
@@ -824,7 +838,8 @@ service cloud.firestore {
       match /posts/{pid} {
         allow read: if isMember(fid);
         // Transfert des anciennes photos et vidéos vers Storage, depuis le tableau de bord.
-        allow read, update: if isAdmin();
+        allow read: if isAdmin();
+        allow update: if adminResponsable();
         allow create: if isMember(fid) && abonnementOk(fid)
           && request.resource.data.keys().hasOnly(['type', 'text', 'image', 'thumb', 'hasMedia', 'audio', 'duration', 'chunks', 'mime', 'replyTo', 'authorUid', 'authorName', 'createdAt', 'seenAt', 'hearts', 'imageUrl', 'videoUrl', 'storagePath', 'photos', 'audioUrl', 'garder', 'legerUrl', 'legerPath'])
           && (!('garder' in request.resource.data) || request.resource.data.garder == false)
@@ -874,7 +889,8 @@ service cloud.firestore {
         // Photo ou son en taille réelle, chargé seulement à la demande.
         match /media/{kind} {
           allow read: if isMember(fid);
-          allow read, delete: if isAdmin();
+          allow read: if isAdmin();
+          allow delete: if adminEspace('exploitation');
           allow delete: if isFamilyAdmin(fid);
           allow create: if isMember(fid)
             && (kind in ['image', 'audio'] || kind.matches('video[0-9]+'))
@@ -990,8 +1006,9 @@ service cloud.firestore {
         // Tableau de bord (page de la tablette) : redémarrer, état, mise à jour, recharger l'écran, canal
         // des versions, remise à zéro, verrouillage et déverrouillage d'une tablette perdue (serie : le n° de série
         // attendu, la tablette refuse si ce n'est pas le sien).
-        allow read, delete: if isAdmin();
-        allow create: if isAdmin()
+        allow read: if isAdmin();
+        allow delete: if adminEspaces('stock', 'exploitation');
+        allow create: if adminEspaces('stock', 'exploitation')
           && request.resource.data.keys().hasOnly(['type', 'target', 'createdBy', 'createdAt', 'state', 'canal', 'serie'])
           && request.resource.data.type in ['restart', 'status', 'maj', 'recharger', 'bonjour', 'canal', 'usine', 'verrouiller', 'deverrouiller']
           && (request.resource.data.type != 'canal' || request.resource.data.canal in ['stable', 'test'])
