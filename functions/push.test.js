@@ -306,3 +306,20 @@ test('iPhone : « C\'est l\'anniversaire de … » ouvre l\'agenda, à sa propre
   assert.strictEqual(n.groupe, 'anniversaire-F1');
   assert.strictEqual(require('./push').pourIphone({ type: 'alerte', voir: '../x', fid: 'F1', titre: 't' }).lien, '/?famille=F1');
 });
+
+test('iPhone : « vu » et réactions ont une place par envoi ; réaction sans son (passive) ; lien vers l\'envoi', () => {
+  const { pourIphone: iph, apnsPour: apns } = require('./push');
+  const vu = iph({ type: 'alerte', groupe: 'vu', fid: 'F', titre: 'Mamie a vu votre photo', texte: 'x', voir: 'photos', place: 'p1', post: 'p1' });
+  assert.strictEqual(vu.groupe, 'vu-F-p1');
+  assert.strictEqual(vu.lien, '/?famille=F&voir=photos&post=p1');
+  assert.strictEqual(vu.discret, false);
+  assert.strictEqual(apns({ type: 'alerte', groupe: 'vu', fid: 'F', titre: 't', place: 'p1' }, 60).payload.aps.sound, 'default');
+  const r = apns({ type: 'alerte', groupe: 'reaction', fid: 'F', titre: 'Paul a réagi ❤️ à votre photo', texte: 'x', voir: 'photos', place: 'p1', post: 'p1', discret: '1' }, 60);
+  assert.strictEqual(r.headers['apns-collapse-id'], 'reaction-F-p1');
+  assert.strictEqual(r.payload.aps.sound, undefined);
+  assert.strictEqual(r.payload.aps['interruption-level'], 'passive');
+  // Un identifiant d'envoi mal formé n'entre ni dans la place ni dans le lien.
+  const mal = iph({ type: 'alerte', groupe: 'vu', fid: 'F', titre: 't', voir: 'photos', place: 'a/b', post: '<x>' });
+  assert.strictEqual(mal.groupe, 'vu-F');
+  assert.strictEqual(mal.lien, '/?famille=F&voir=photos');
+});
