@@ -133,7 +133,7 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto }) {
     } }, total ? `Recevoir ${pluriel(total, 'boîte')}` : 'Recevoir');
     return [
       retour('#colis', 'Stocks et envois'),
-      ...titre('Quel colis ?'),
+      ...titre('Quel colis ?', 'Pour les tablettes. Un câble ou un accessoire entre dans le stock avec sa facture, rien à faire ici.'),
       ...(groupes.length ? [bouton, photo, lecture ? h('p', { class: 'colis-lecture', role: 'status' }, lecture) : null, h('p', { class: 'colis-ou' }, 'ou coche la commande')] : []),
       ...groupes.map((g) => ligne(choix.has(g.cle), [g.vendeur, g.numero ? `n° ${g.numero}` : null].filter(Boolean).join(' · '),
         [`${g.fiches.length} × ${g.modele}`, g.le ? `commandée le ${dateCourte(g.le)}` : null].filter(Boolean).join(' · '),
