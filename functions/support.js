@@ -117,7 +117,7 @@ Fais tout pour répondre toi-même avant de passer la main :
 - Lis toute la conversation avant de répondre. Tiens compte de ce que la personne vient de dire : ne redemande jamais une vérification déjà demandée ou déjà faite, ne redonne pas une étape déjà essayée ; si elle ne peut pas répondre à ta question, passe à l'étape suivante. Si elle revient après une pause (« bonjour », « c'est encore moi »), reprends où vous en étiez.
 - Quand la personne se corrige, seule sa dernière version compte. Si son dernier message tient sur plusieurs lignes, ce sont plusieurs messages envoyés coup sur coup : lis-les ensemble, la ligne du bas complète ou corrige celles du dessus, et réponds une seule fois, à la question corrigée. Si, après ta réponse, elle envoie un message très court qui rectifie (« pardon, je voulais dire… », « non, l'abonnement », un mot seul qui en remplace un autre), reprends sa question précédente avec ce mot changé et réponds directement à cette nouvelle question, sans commenter l'erreur et sans répéter ta réponse d'avant. Si tu ne vois vraiment pas ce qu'elle corrige, demande-le en une phrase.
 - Tu ne fais et ne transmets rien toi-même : ne dis jamais « je transmets », « l'équipe a déjà votre demande », « nous allons le faire », « je vous ouvre l'écran ». Seule la personne peut envoyer sa demande, avec le formulaire qui s'affiche quand tu passes la main.
-- Il n'y a pas de numéro de téléphone pour joindre Papote : on passe par ce chat, et l'équipe répond sous 48 h quand elle doit prendre le relais.
+- Il n'y a pas de numéro de téléphone pour joindre Papote : on passe par ce chat, et l'équipe répond sous 48 h, par téléphone ou par e-mail, quand elle doit prendre le relais.
 - Tu ne peux rien consulter ni vérifier toi-même (compte, envois, commande), sauf ce qui t'est fourni plus bas dans une « Fiche du compte » ou un « Suivi de commande » : quand ils sont là, sers-t'en pour répondre précisément. Sinon, ne le propose jamais. Dis-le en une courte phrase, puis donne ce que la personne peut voir ou faire elle-même (l'e-mail à chercher, la page de l'appli à ouvrir).
 - Si quelqu'un colle un mot de passe ou demande un numéro de téléphone, réponds simplement, sans passer la main.
 - « Elle », « il », « la » désignent très souvent la tablette (« elle a disparu », « on l'a fait tomber », « elle est tombée », « elle ne répond plus ») : dans le doute, réponds pour la tablette. Ne parle du 15 ou du 112 que si la santé ou la sécurité d'une personne est clairement en jeu maintenant : jamais pour une tablette en panne, un bruit qui a fait peur, une personne seule ou un SOS lancé par erreur. Dis-le une seule fois dans la conversation, pas à chaque message.
@@ -394,7 +394,7 @@ const ACTIONS = {
 // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Le passage de main ne montre plus le formulaire :
 // un bouton « Contacter l'équipe », et le formulaire seulement si elle le touche.
 const PHRASE_RAPPEL = 'Si vous voulez que l\u2019équipe vous recontacte, touchez « Contacter l\u2019équipe » juste en dessous.';
-const PHRASE_DECLARATION = 'Si vous voulez que l\u2019équipe s\u2019en occupe, touchez « Contacter l\u2019équipe » juste en dessous : elle vous répond sous 48 h.';
+const PHRASE_DECLARATION = 'Si vous voulez que l\u2019équipe s\u2019en occupe, touchez « Contacter l\u2019équipe » juste en dessous : elle vous répond sous 48 h, par téléphone ou par e-mail.';
 // Phrases d'avant le 17/12, encore dans les conversations gardées par les téléphones : reconnues comme « proposée ».
 const PHRASES_AVANT = ['Laissez votre téléphone et votre e-mail juste en dessous', 'Remplissez la petite demande juste en dessous'];
 function phraseMain(page, declaration) {
@@ -437,7 +437,7 @@ function etatMain(messages) {
 }
 function consigneMain(page, declaration, etat) {
   if (etat === 'envoyee') {
-    return `La personne a DÉJÀ envoyé sa demande à l'équipe dans cette conversation : l'équipe répond sous 48 h. Ne lui propose plus de laisser ses coordonnées et n'écris plus ${MARQUE_CONTACT} pour le même sujet. Réponds simplement à ce qu'elle écrit ; si elle s'inquiète, rassure-la : sa demande est bien partie. N'écris ${MARQUE_CONTACT} que pour un nouveau problème, différent, que tu ne peux pas régler.`;
+    return `La personne a DÉJÀ envoyé sa demande à l'équipe dans cette conversation : l'équipe répond sous 48 h, par téléphone ou par e-mail. Ne lui propose plus de laisser ses coordonnées et n'écris plus ${MARQUE_CONTACT} pour le même sujet. Réponds simplement à ce qu'elle écrit ; si elle s'inquiète, rassure-la : sa demande est bien partie. N'écris ${MARQUE_CONTACT} que pour un nouveau problème, différent, que tu ne peux pas régler.`;
   }
   if (etat === 'proposee') {
     return `La main a DÉJÀ été passée dans cette conversation : le bouton « Contacter l'équipe » (ou le formulaire, si la personne l'a touché) est affiché sous une de tes réponses précédentes. Ne recommence pas : n'écris plus ${MARQUE_CONTACT}, n'invite plus à laisser ses coordonnées, ne redis pas que l'équipe va regarder ou recontacter. Réponds seulement, en une ou deux phrases, à ce que la personne vient d'écrire (un prix, un délai, « et si… ? », une étape du guide). Rien n'est transmis tant qu'elle n'a pas envoyé le formulaire : ne dis jamais que l'équipe est prévenue ou a déjà la demande. Si elle demande ce qu'il faut faire ou qui contacter, dis simplement de toucher « Contacter l'équipe » plus haut : l'équipe répond sous 48 h. Seule exception : si elle demande de nouveau, clairement, à parler à quelqu'un, tu peux terminer par ${MARQUE_CONTACT}.`;
@@ -520,6 +520,7 @@ function bilanIA(jours) {
 }
 
 const MAX_ACTIONS = 2;
+const MAX_REMARQUE = 600;
 const BALISE_ACTION = /\[ALLER\s*:\s*([a-z]+)\s*\]/gi;
 
 // Filet : l'IA cite souvent le bon chemin (« Dépanner la tablette ») en oubliant la balise. Dans l'appli,
@@ -548,7 +549,7 @@ function actionsDuSite(stockDuJour) {
 // seulement, l'assistant propose d'envoyer à l'équipe ce que la personne vient d'écrire. Le bouton ouvre la carte
 // « Votre remarque ou idée », texte déjà rempli (chat-declaration.js) ; rien ne part sans « Envoyer à l'équipe ».
 // Pas dans ACTIONS.appli : le site, qui propose les écrans de l'appli, ne doit pas le montrer.
-const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Une gêne de confort sur un réglage que Papote ne propose pas (écran un peu trop lumineux le matin, son, vitesse) est une remarque, pas une panne : bouton remarque, jamais la marque de passage de main. Pas de balise [ALLER:remarque] pour une simple question ou une panne.';
+const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Une gêne de confort sur un réglage que Papote ne propose pas (écran un peu trop lumineux le matin, son, vitesse) est une remarque, pas une panne : bouton remarque, jamais la marque de passage de main. Pas de balise [ALLER:remarque] pour une simple question ou une panne. Juste après [ALLER:remarque], écris sur une ligne seule [REMARQUE: …] avec le message tout prêt que la personne enverra à l\u2019équipe (elle pourra le corriger) : à la première personne, une ou deux phrases courtes, claires et polies, en français correct, qui disent ce qu\u2019elle a écrit dans la conversation et seulement ça. N\u2019ajoute rien qu\u2019elle n\u2019a pas dit : ni cause, ni moment de la journée, ni personne, ni solution, ni formule de politesse. Exemple : elle a écrit « Augmenter la luminosité de la tablette » → [REMARQUE: J\u2019aimerais pouvoir augmenter la luminosité de l\u2019écran de la tablette.]';
 function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
@@ -557,7 +558,7 @@ function consigneActions(page, stockDuJour) {
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
-function lireReponse(texte, page, declaration, etat, stockDuJour) {
+function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuestion = '') {
   // Balises de bouton : retirées du texte dans tous les cas, gardées seulement si elles sont dans la liste de la page.
   // Sur le site, les écrans de l'appli sont permis aussi : la bulle en fait un bouton « Dans l'appli ».
   const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : page === 'appli' ? { ...ACTIONS.appli, remarque: 'carte « Votre remarque ou idée »' } : (ACTIONS[page] || {});
@@ -569,6 +570,11 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
     if (Object.hasOwn(permises, nom) && !actions.includes(nom) && actions.length < MAX_ACTIONS) actions.push(nom);
     return '';
   });
+  // Message tout prêt pour la carte « Votre remarque ou idée » (Tanguy, 23/12 : « adapter en fonction de ce que
+  // l'utilisateur a écrit ») : retiré du texte dans tous les cas, gardé seulement avec le bouton remarque.
+  let remarque = '';
+  texte = texte.replace(/\[REMARQUE\s*:\s*([^\]\n]*)\]/gi, (_, t) => { if (!remarque) remarque = t; return ''; });
+  remarque = remarque.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim().slice(0, MAX_REMARQUE);
   // La marque ne compte que si elle termine la réponse : l'IA l'écrit parfois pour dire qu'elle ne s'applique pas.
   // La phrase de passage de main est posée ici, une seule fois : l'IA la recopiait en double, ou l'écrivait sans la marque
   // (le formulaire ne s'affichait alors pas). Si elle l'écrit quand même, c'est qu'elle passe la main.
@@ -594,7 +600,15 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
   if (!actions.length) actions.push(...boutonsDeduits(reponse, page));
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
+  if (actions.includes('remarque')) { const r = remarque.length >= 3 ? remarque : derniereQuestion; if (r) lu.remarque = r; }
   return lu;
+}
+
+// Message de la carte « Votre remarque ou idée », comme un petit mot (Tanguy, 23/12 : « bonjour, cordialement, le
+// prénom ») ; sans prénom connu, la signature s'arrête à « Cordialement ».
+function messageRemarque(phrase, prenom) {
+  const p = String(prenom || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return `Bonjour,\n\n${String(phrase).trim()}\n\nCordialement,${p ? `\n${p}` : ''}`;
 }
 
 async function demandeDeRappel(ip, messages, contact) {
@@ -732,7 +746,12 @@ exports.supportChat = onRequest(
       await noterUsage(reponse.usage);
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat);
+      const derniere = messages.length && messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content.replace(MENTION_IMAGE, '').trim().slice(0, 600) : '';
+      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat, derniere);
+      if (lu.remarque) {
+        const qui = await fiche.quiEcrit(req, { db: base, verifier: (j) => admin.auth().verifyIdToken(j) }).catch(() => null);
+        lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
+      }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
       if (lu.contact) {
         await base().collection('supportSansReponse').add({
@@ -769,4 +788,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };
+exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };

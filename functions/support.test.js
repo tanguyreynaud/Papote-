@@ -146,6 +146,25 @@ test('boutons : la passation de main reste reconnue avec une balise avant ou apr
   assert.strictEqual(lireReponse('Regardez.\n[CONTACT]\n[ALLER:abonnement]', 'appli').contact, true);
 });
 
+test('remarque : message tout prêt rendu avec le bouton, jamais affiché dans la réponse', () => {
+  const lu = lireReponse('Elle n\'est pas réglable. Vous pouvez le dire à l\'équipe.\n[ALLER:remarque]\n[REMARQUE: « J\u2019aimerais pouvoir augmenter la **luminosité** de la tablette. »]', 'appli');
+  assert.deepStrictEqual(lu, { reponse: 'Elle n\'est pas réglable. Vous pouvez le dire à l\'équipe.', contact: false, actions: ['remarque'], remarque: 'J\u2019aimerais pouvoir augmenter la luminosité de la tablette.' });
+  // Sans bouton remarque (site, ou balise oubliée) : le message est retiré du texte mais pas rendu.
+  const site = lireReponse('Bien noté.\n[ALLER:remarque]\n[REMARQUE: Je voudrais un réveil.]', 'site');
+  assert.strictEqual(site.remarque, undefined);
+  assert.strictEqual(site.reponse, 'Bien noté.');
+  assert.strictEqual(lireReponse('Voici.\n[REMARQUE: Texte]', 'appli').remarque, undefined);
+  // Bouton sans message tout prêt : la bulle reprendra les mots de la personne.
+  assert.strictEqual(lireReponse('Dites-le.\n[ALLER:remarque]', 'appli').remarque, undefined);
+  // Sans phrase de l'IA : la dernière question de la personne sert de message.
+  assert.strictEqual(lireReponse('Dites-le.\n[ALLER:remarque]', 'appli', false, undefined, undefined, 'Plus de jeux').remarque, 'Plus de jeux');
+  const { messageRemarque } = require('./support')._test;
+  assert.strictEqual(messageRemarque('J\u2019aimerais plus de jeux.', ' Anaïs '), 'Bonjour,\n\nJ\u2019aimerais plus de jeux.\n\nCordialement,\nAnaïs');
+  assert.strictEqual(messageRemarque('J\u2019aimerais plus de jeux.', ''), 'Bonjour,\n\nJ\u2019aimerais plus de jeux.\n\nCordialement,');
+  assert.ok(require('./support')._test.consigneActions('appli').includes('[REMARQUE:'));
+  assert.ok(!require('./support')._test.consigneActions('site').includes('[REMARQUE:'));
+});
+
 test('boutons : déduits du libellé cité quand l\'IA oublie la balise (appli seulement)', () => {
   assert.deepStrictEqual(lireReponse('Allez dans Réglages, « Dépanner la tablette », puis « Redémarrer la tablette ».', 'appli').actions, ['depanner']);
   assert.deepStrictEqual(lireReponse('Onglet Profil, « Gérer le paiement et les factures ». Sinon Réglages, « Changer le Wi-Fi », ou « Volumes ».', 'appli').actions, ['abonnement', 'wifi']);

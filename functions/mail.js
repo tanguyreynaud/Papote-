@@ -1345,14 +1345,16 @@ function alerteSimBloquee({ nom, famille, ref, code, depuis, duree, debloquee, c
 
 // Le visiteur a laissé ses coordonnées au chat du site (demande de rappel) : il sait que c'est bien parti.
 function rappelConfirme({ nom, telephone }) {
-  return message('Bien reçu : nous vous rappelons', [
+  // Même promesse partout (Tanguy, 23/12) : « Nous vous répondons sous 48 h, par téléphone ou par e-mail. »
+  return message('Bien reçu : votre demande à Papote', [
     bonjour(nom),
-    `<b>${telephone ? `Nous vous rappelons au ${echapper(telephone)}` : 'Votre demande est bien arrivée'}</b>, en général dans la journée (du lundi au samedi).`,
+    `<b>Votre demande est bien arrivée</b>${telephone ? `, avec votre numéro ${echapper(telephone)}` : ''}.`,
+    'Nous vous répondons sous 48 h, par téléphone ou par e-mail.',
   ], { texte: 'Découvrir Papote', lien: SITE });
 }
 
 // Déclaration faite dans l'appli ou au chat (declaration.js : chargeur perdu, écran cassé, panne…) : accusé de réception.
-// motif : le libellé choisi ; photos : nombre de photos jointes ; delai : « sous 48 h ».
+// motif : le libellé choisi ; photos : nombre de photos jointes ; delai : « sous 48 h, par téléphone ou par e-mail ».
 function declarationRecue({ prenom, motif, photos = 0, delai }) {
   return message('Bien reçu : votre demande à Papote', [
     bonjour(prenom),

@@ -13,6 +13,7 @@ const path = require('node:path');
 const { chromium, webkit, devices } = require('playwright');
 
 const BULLE = fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'chat-support.js'), 'utf8');
+const DECLARATION = fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'chat-declaration.js'), 'utf8');
 const API = 'https://europe-west1-papote-famille.cloudfunctions.net/supportChat';
 const NAVIGATEURS = (process.env.NAVIGATEURS || 'chromium').split(',').map((n) => n.trim()).filter(Boolean);
 
@@ -43,6 +44,7 @@ async function ouvrir(navigateur, nom, { hote = 'app.mapapote.fr', crochets = ''
   // Routes posées sur le contexte : elles valent pour chaque onglet et chaque page du site.
   await contexte.route(new RegExp(`^https://${hote.replace(/\./g, '\\.')}/(?:[a-z]+\\.html)?(?:#.*)?$`), (r) => r.fulfill({ contentType: 'text/html', body: page(crochets) }));
   await contexte.route(`https://${hote}/chat-support.js`, (r) => r.fulfill({ contentType: 'application/javascript', body: BULLE }));
+  await contexte.route(`https://${hote}/chat-declaration.js`, (r) => r.fulfill({ contentType: 'application/javascript', body: DECLARATION }));
   await contexte.route(API, async (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
     const req = { entetes: r.request().headers(), corps: JSON.parse(r.request().postData() || '{}') };
@@ -479,6 +481,36 @@ for (const nom of NAVIGATEURS) {
       await bulle(p);
       assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), '', 'une fois envoyé, le champ est vide au retour');
       assert.strictEqual(recues.length, 1);
+      await contexte.close();
+    });
+
+    // Tanguy, 23/12 : la carte s'ouvre sur le message tout prêt écrit d'après ce que la personne a dit, et la ligne
+    // « Une remarque ou une idée ? » se cache tant que le bouton est là (doublon), puis revient au message suivant.
+    test('appli : bouton remarque = message tout prêt dans la carte, sans la ligne en double', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        crochets: APPLI,
+        repondre: (req, route) => json(route, recues.length === 1
+          ? { reponse: 'Elle n\'est pas réglable. Si elle gêne, dites-le à l\'équipe.', actions: ['remarque'], remarque: 'J\u2019aimerais pouvoir augmenter la luminosité de l\u2019écran de la tablette.' }
+          : { reponse: 'Autre réponse.' }),
+      });
+      const ligne = p.locator('.ps-remarque');
+      await ligne.waitFor({ timeout: 3000 });
+      await envoyerQuestion(p, 'Augmenter la luminosité de la tablette');
+      await p.locator('.ps-aller-remarque').waitFor();
+      await ligne.waitFor({ state: 'hidden', timeout: 3000 });
+      await p.locator('.ps-aller-remarque').click();
+      await p.locator('.ps-remarque-carte textarea').waitFor();
+      assert.strictEqual(await p.locator('.ps-remarque-carte textarea').inputValue(), 'J\u2019aimerais pouvoir augmenter la luminosité de l\u2019écran de la tablette.');
+      // Retrouvée après rechargement : toujours la même phrase, pas les mots bruts.
+      await p.locator('.ps-remarque-carte .ps-d-annuler, .ps-remarque-carte button:has-text("Annuler")').first().click();
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-aller-remarque').click();
+      assert.strictEqual(await p.locator('.ps-remarque-carte textarea').inputValue(), 'J\u2019aimerais pouvoir augmenter la luminosité de l\u2019écran de la tablette.');
+      await p.locator('.ps-remarque-carte button:has-text("Annuler")').first().click();
+      await envoyerQuestion(p, 'Merci');
+      await p.getByText('Autre réponse.').waitFor();
+      await ligne.waitFor({ state: 'visible', timeout: 3000 });
       await contexte.close();
     });
 
