@@ -77,12 +77,22 @@ if ((Test-Path $cle) -and (Test-Path $props)) {
     $octets = New-Object byte[] 28
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($octets)
     $mdp = -join ($octets | ForEach-Object { $lettres[$_ % $lettres.Length] })
-    & $keytool -genkeypair -keystore $cle -storetype PKCS12 -alias papote -keyalg RSA -keysize 4096 -validity 10000 `
-        -storepass $mdp -keypass $mdp -dname 'CN=Papote Famille, O=Papote Famille, L=Lyon, C=FR' 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cle)) { throw 'La création de la clé a échoué.' }
+    # Mots de passe écrits AVANT la clé : jamais une clé sans son fichier.
     [IO.File]::WriteAllLines($props, [string[]]@(
         '# Clé de l''appli Android des proches (fr.mapapote.famille). À NE JAMAIS PERDRE NI PARTAGER.',
         'storeFile=papote-telephone.jks', "storePassword=$mdp", 'keyAlias=papote', "keyPassword=$mdp"), $latin1)
+    # keytool écrit sur stderr même quand tout va bien : Windows PowerShell 5.1 en ferait une erreur
+    # bloquante avec 'Stop'. On ne juge que sur son code de sortie.
+    $ErrorActionPreference = 'Continue'
+    & $keytool -genkeypair -keystore $cle -storetype PKCS12 -alias papote -keyalg RSA -keysize 4096 -validity 10000 `
+        -storepass $mdp -keypass $mdp -dname 'CN=Papote Famille, O=Papote Famille, L=Lyon, C=FR' 2>&1 | Out-Null
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -ne 0 -or -not (Test-Path $cle)) {
+        # Rien n'existait avant ce lancement (on est dans la branche « pas de clé ») : on efface ce qui a été créé à moitié.
+        Remove-Item $cle, $props -Force -ErrorAction SilentlyContinue
+        throw "La création de la clé a échoué (keytool code $code). Rien n'est gardé, le script peut être relancé."
+    }
     Remove-Variable mdp
     Write-Host "Clé créée : $cle" -ForegroundColor Green
     $sauvegarde = 'G:\Mon Drive\PapoteSauvegardes'
