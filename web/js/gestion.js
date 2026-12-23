@@ -2976,7 +2976,8 @@ function remplirPageAccessoire(id) {
     zone.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Accessoire introuvable (supprimé ?).')));
     return;
   }
-  if (saisieEnCours(zone)) return;
+  if (zone.dataset.id === id && saisieEnCours(zone)) return; // même règle que la page d'une dépense (23/12)
+  zone.dataset.id = id;
   document.title = `Papote · ${a.nom}`;
   const changer = (champs, fait) => sauverAccessoire({ action: 'modifier', id: a.id, champs }, fait);
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts, enregistrer: (v) => changer({ [champ]: v }) });
@@ -3130,7 +3131,8 @@ function remplirPageService(id) {
     zone.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Service introuvable (retiré ?).')));
     return;
   }
-  if (saisieEnCours(zone)) return;
+  if (zone.dataset.id === id && saisieEnCours(zone)) return; // même règle que la page d'une dépense (23/12)
+  zone.dataset.id = id;
   document.title = `Papote · ${x.nom}`;
   $('titre-page').textContent = x.nom;
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, {
@@ -4839,7 +4841,11 @@ function remplirPageDepense(id) {
   $('titre-page').textContent = achat ? 'Achat' : 'Dépense';
   document.title = `Papote · ${titre}`;
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
-  if (saisieEnCours(zone)) return;
+  // Une ligne en cours de modification ne garde la page que sur la MÊME fiche : venir d'une autre dépense (lien de
+  // « À faire », retour…) redessine toujours la page de celle de l'adresse (23/12 : la facture Sosh montrait encore
+  // l'achat Cdiscount laissé avec « Ce qui a été acheté » ouvert).
+  if (zone.dataset.id === id && saisieEnCours(zone)) return;
+  zone.dataset.id = id;
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts,
     enregistrer: (v) => modifierDepense(d, { [champ]: v }) });
   const tablettes = donnees.stock.filter((t) => t.depense === d.id);
