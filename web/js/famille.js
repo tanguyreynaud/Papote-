@@ -793,7 +793,7 @@ $('notifs').addEventListener('click', (e) => {
     try { openPage('settings'); } finally { panneauDemande = null; }
     reglagesPanneau = 'famille';
     majReglagesChoix('view-settings');
-    allerA(() => $('members').querySelector(`li[data-uid="${CSS.escape(membre)}"]`));
+    allerA(() => membreVisible(membre));
     return;
   }
   openPage(li.dataset.page);
@@ -6672,8 +6672,13 @@ function renderMembers(all) {
   list.replaceChildren();
   // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait, et son numéro sous la liste aussi) : seuls
   // les proches sont listés. Son numéro reste sur l'accueil (tuile « Appeler », carte « Enregistrez le numéro »).
-  for (const m of members) {
-    if (m.role === 'tablette') continue;
+  // Ordre (22/12) : vous, puis les responsables (celui qui a créé la famille d'abord), puis les autres, chaque groupe
+  // par prénom. Une famille de 30 proches faisait une liste de 30 lignes : voir membresRepli plus bas.
+  const fam = session.family || {};
+  const rang = (m) => (m.id === session.uid ? 0 : fam.createdBy === m.id ? 1 : (fam.admins || []).includes(m.id) ? 2 : 3);
+  const proches = members.filter((m) => m.role !== 'tablette')
+    .sort((a, b) => rang(a) - rang(b) || (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }));
+  for (const m of proches) {
     const li = document.createElement('li');
     li.className = 'member-row';
     if (m.face) li.append(avatar(m.face));
@@ -6737,7 +6742,60 @@ function renderMembers(all) {
     li.dataset.uid = m.id;
     list.append(li);
   }
+  membresRepli();
   glisser();
+}
+
+// Liste des membres repliée (Tanguy, 22/12 : 30 proches = une liste sans fin) : jusqu'à MEMBRES_ENTIERE membres, tout
+// est montré ; au-delà, les MEMBRES_REPLI premiers, puis un bouton au milieu de la liste. membresOuverts survit aux
+// nouvelles fiches (un proche qui arrive ne referme pas la liste qu'on lit).
+const MEMBRES_REPLI = 5;
+const MEMBRES_ENTIERE = 7;
+const MEMBRES_PAS = Infinity; // nombre de membres de plus à chaque toucher (Infinity : tous d'un coup)
+let membresOuverts = MEMBRES_REPLI;
+function membresRepli() {
+  const list = $('members');
+  const lignes = [...list.querySelectorAll('li.member-row')];
+  const n = lignes.length;
+  const montres = n <= MEMBRES_ENTIERE ? n : Math.min(n, membresOuverts);
+  lignes.forEach((li, i) => { li.hidden = i >= montres; });
+  list.classList.toggle('members-coupee', montres < n);
+  if (n <= MEMBRES_ENTIERE) return;
+  const li = document.createElement('li');
+  li.className = 'members-plus';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'secondary members-plus-btn';
+  const reste = n - montres;
+  if (reste > 0) {
+    const pas = Math.min(reste, MEMBRES_PAS);
+    b.textContent = pas >= reste && montres === MEMBRES_REPLI ? `Voir les ${n} membres` : pas >= reste ? `Voir les ${reste} autres` : `Voir ${pas} de plus`;
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', () => {
+      membresOuverts = montres + pas;
+      membresRepli();
+      // Le doigt reste sur la première ligne apparue (lecteur d'écran compris) : on lit la suite sans chercher.
+      lignes[montres]?.querySelector('button, .member-name')?.focus?.({ preventScroll: true });
+    });
+  } else {
+    b.textContent = 'Voir moins';
+    b.setAttribute('aria-expanded', 'true');
+    b.addEventListener('click', () => {
+      membresOuverts = MEMBRES_REPLI;
+      membresRepli();
+      list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }
+  li.append(b);
+  list.querySelector('li.members-plus')?.remove();
+  list.append(li);
+}
+
+// Un lien vers un membre (notification « X a rejoint la famille ») : sa ligne est peut-être repliée.
+function membreVisible(uid) {
+  const li = $('members').querySelector(`li[data-uid="${CSS.escape(uid)}"]`);
+  if (li?.hidden) { membresOuverts = Infinity; membresRepli(); }
+  return li;
 }
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »

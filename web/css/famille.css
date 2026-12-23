@@ -3598,3 +3598,8 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .reac-nom strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }
+
+/* Liste des membres repliée (22/12) : un bouton centré sous les premières lignes. */
+.members li.members-plus { display: flex; justify-content: center; padding: 14px 0 4px; border-bottom: none; }
+.members-coupee li.member-row:has(+ li[hidden]), .members li.member-row:has(+ li.members-plus) { border-bottom: none; }
+.members-plus-btn { min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 700; color: var(--accent); }
