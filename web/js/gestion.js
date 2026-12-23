@@ -1121,6 +1121,17 @@ function afficherAccueil() {
       h('button', { type: 'button', class: 'link', onclick: () => masquer(null, 0) }, 'Tout réafficher'))] : []));
   fonduApresFantomes($('a-faire'), tachesFantomes);
   fonduNouveaux($('a-faire'), [...$('a-faire').querySelectorAll(':scope > li.ligne-tache')]);
+  // Téléphone (Tanguy, 23/12) : chaque espace a son « À faire », l'accueil ne garde que ses tuiles et, s'il y en a, les
+  // lignes de fonctionnement de Papote, qui n'ont pas d'espace.
+  for (const bloc of document.querySelectorAll('[data-taches]')) {
+    const siennes = [...urgentes, ...taches.filter((t) => !urgentes.includes(t))].filter((t) => bloc.dataset.taches.split(',').includes(groupe(t[2], t)));
+    const COURTE = 3;
+    const ouvert = bloc.dataset.ouvert === 'oui' || siennes.length <= COURTE + 1;
+    bloc.hidden = !siennes.length;
+    bloc.replaceChildren(h('h2', { class: 'titre-bloc' }, bloc.dataset.taches === 'Fonctionnement' ? 'Papote a un souci' : 'À faire'), h('ul', { class: 'a-faire liste-courte' },
+      ...(ouvert ? siennes : siennes.slice(0, COURTE)).map(ligneTache),
+      ouvert ? null : h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { bloc.dataset.ouvert = 'oui'; afficherAccueil(); } }, `Voir les ${siennes.length - COURTE} autres`))));
+  }
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
@@ -1200,7 +1211,13 @@ function afficherAccueil() {
 
 // ---------- Commandes ----------
 
-const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c) });
+const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c),
+  async lirePhoto(brut) {
+    const fichier = await alleger(brut);
+    if (!/^image\/(png|jpeg|webp)$/.test(fichier.type)) throw new Error('Photo JPEG ou PNG seulement.');
+    if (fichier.size > MAX_PIECE) throw new Error('Photo trop lourde (6 Mo au plus).');
+    return appeler('gestionLireFacture', { usage: 'colis', type: fichier.type, contenu: await lireFichier(fichier) });
+  } });
 
 let vueCommandes = null; // liste affichée dans Commandes (a-envoyer, en-route, retour, toutes)
 const VUES_ENVOIS = ['a-envoyer', 'en-route', 'retour'];

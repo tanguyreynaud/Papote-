@@ -1335,12 +1335,25 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .contenu .page-colis { display: grid; gap: 12px; max-width: 520px; }
 .admin-body .contenu .page-colis > p, .admin-body .contenu .page-colis > h2 { margin: 0; }
 .admin-body #page-colis .colis-bouton { display: flex; align-items: center; gap: 18px; min-height: 96px; padding: 14px 22px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: var(--text); text-decoration: none; }
-.admin-body #page-colis .colis-bouton.principal { border-color: var(--accent); background: var(--accent); color: #fff; }
+.admin-body #page-colis button.colis-bouton { width: 100%; text-align: left; justify-content: flex-start; }
+.admin-body #page-colis .colis-bouton small { font-weight: 400; color: var(--muted); }
+.admin-body #page-colis .colis-ou { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 16px; font-weight: 600; }
+.admin-body #page-colis .colis-ou::before, .admin-body #page-colis .colis-ou::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.admin-body #page-colis .colis-lecture { padding: 12px 16px; border-radius: 14px; background: var(--indigo-fond); font-size: 16px; }
+/* « À faire » de chaque espace : au téléphone seulement, l'ordinateur garde sa liste sur l'accueil. */
+.admin-body .contenu .taches-espace { display: none; }
+@media (max-width: 860px) {
+  .admin-body .contenu .taches-accueil { display: none; }
+  .admin-body .contenu .taches-espace:not([hidden]) { display: block; margin: 0 0 18px; }
+  .admin-body .contenu .page-colis:not(.accueil) + .taches-espace { display: none; }
+  .admin-body .contenu .page-colis + .taches-espace { margin-top: 18px; }
+}
 .admin-body #page-colis .colis-dessin { flex: none; line-height: 0; }
 .admin-body #page-colis .colis-dessin svg { width: 36px; height: 36px; }
 .admin-body #page-colis .colis-bouton strong { display: block; font: 700 20px var(--display); }
 .admin-body #page-colis .colis-bouton small { display: block; margin-top: 2px; font-size: 15px; }
-.admin-body #page-colis .colis-liens { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.admin-body #page-colis .colis-liens { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.admin-body #page-colis .colis-liens a { justify-content: center; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .admin-body #page-colis .colis-liens a, .admin-body #page-colis .colis-retour a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 700; text-decoration: none; }
 .admin-body #page-colis .colis-titre { font: 700 26px var(--display); }
 .admin-body #page-colis .colis-detail { color: var(--muted); font-size: 16px; }

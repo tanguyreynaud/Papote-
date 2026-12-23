@@ -178,8 +178,9 @@
           <a href="#compta" data-espace="compta"><span class="te-dessin compta" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6.500A7 7 0 1 0 18 17.500M4 10.500h9M4 13.500h9"/></svg></span>
             <strong>Comptabilité</strong><span class="pastille" id="te-compta" hidden></span></a>
         </nav>
+        <div class="card carte-taches taches-espace no-print" data-taches="Fonctionnement" hidden></div>
         <div class="deux-colonnes">
-          <div>
+          <div class="taches-accueil">
             <!-- Dans une carte, comme « Ce mois-ci » et « Alertes » (Tanguy 27/11 : sur téléphone, « À faire » sortait du cadre). -->
             <div class="card carte-taches">
               <h2 class="titre-bloc">À faire</h2>
@@ -200,6 +201,7 @@
 
       <!-- ---------- Commandes ---------- -->
       <section data-panneau="commandes" hidden>
+        <div class="card carte-taches taches-espace no-print" data-taches="Clients" hidden></div>
         <nav class="onglets onglets-liens no-print" data-sous="clients" aria-label="Clients"></nav>
         <div class="barre-liste">
           <div class="filtres no-print" id="kpi-commandes" role="group" aria-label="Montrer"></div>
@@ -328,7 +330,8 @@
 
       <!-- ---------- Stock ---------- -->
       <!-- ---------- Stocks et envois : recevoir, envoyer (web/js/colis.js) ---------- -->
-      <section data-panneau="colis" hidden><div id="page-colis" class="page-colis"></div></section>
+      <section data-panneau="colis" hidden><div id="page-colis" class="page-colis"></div>
+        <div class="card carte-taches taches-espace no-print" data-taches="Envois,Matériel" hidden></div></section>
 
       <section data-panneau="stock" hidden>
         <p id="alerte-stock" class="bandeau-erreur" hidden></p>
@@ -397,6 +400,7 @@
 
       <!-- ---------- Comptabilité : bilan, factures, dépenses, impôts ---------- -->
       <section data-panneau="compta" hidden>
+        <div class="card carte-taches taches-espace no-print" data-taches="Comptabilité" hidden></div>
         <h2 class="titre-print" id="bilan-titre">Bilan</h2>
         <div class="onglets no-print" role="tablist">
           <button type="button" data-onglet="bilan">Bilan</button>
