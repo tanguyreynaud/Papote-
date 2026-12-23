@@ -112,6 +112,12 @@ test('geste fait dans la page (nom de famille) : relu par le serveur, noté sur 
   assert.deepStrictEqual(await h.noterGesteFamille(admin({ fid: 'f1', geste: 'inconnu' })), { ok: false });
 });
 
+test('luminosité changée dans la page famille : avant envoyé, après relu sur la fiche', async () => {
+  memoire = baseMemoire({ 'families/f1': { name: 'Dupont', luminosite: 90 } });
+  assert.deepStrictEqual(await h.noterGesteFamille(admin({ fid: 'f1', geste: 'luminosite', avant: null })), { ok: true });
+  assert.deepStrictEqual(lignes(memoire, 'famille_f1')[0].champs, [{ champ: 'luminosite', avant: 'par défaut', apres: '90 %' }]);
+});
+
 test('chaque fonction enveloppée a ses fiches connues', () => {
   const fs = require('node:fs');
   for (const fichier of ['gestion.js', 'index.js']) {

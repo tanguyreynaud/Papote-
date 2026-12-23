@@ -803,6 +803,57 @@ test('la vraie facture rejoint la confirmation ouverte du même vendeur, même s
   assert.strictEqual(g.confirmationARattacher([sosh, autre], { ...facture, montant: 800 }).depense.id, 'b');
 });
 
+test('facture d\'une dépense « chaque mois » : rangée sur le bon mois, montant de la facture (21/12)', () => {
+  const jour = 864e5;
+  const dec = { id: 'dec', depuis: 'modele', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: Date.UTC(2026, 11, 8, 12) };
+  const nov = { ...dec, id: 'nov', date: Date.UTC(2026, 10, 8, 12) };
+  const facture = { facture: true, confirmation: false, fournisseur: 'Postmark, Inc.', montant: 1420, date: dec.date + 2 * jour };
+  // Montant différent (dollar) : la copie de décembre, la plus proche, prend la facture, sans « à vérifier ».
+  assert.deepStrictEqual(g.confirmationARattacher([nov, dec], facture), { depense: dec, montantDifferent: false, montantAjuste: true, montantLoin: false });
+  assert.deepStrictEqual(g.confirmationARattacher([dec], { ...facture, montant: 1390 }), { depense: dec, montantDifferent: false, montantAjuste: false, montantLoin: false });
+  // Plus petite qu'avant (Firebase) : rangée aussi.
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 300 }).depense.id, 'dec');
+  // Très loin du montant prévu (moins de la moitié, plus du double) : rangée, mais « à vérifier » (relecture du 21/12).
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 300 }).montantLoin, true);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 9900 }).montantLoin, true);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 2000 }).montantLoin, false);
+  // Trop loin, ou autre vendeur : rien.
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, date: dec.date + 25 * jour }), null);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, fournisseur: 'Brevo' }), null);
+  // Une confirmation de commande ordinaire du même vendeur ne vole pas la facture de la copie mensuelle.
+  const commande = { id: 'cmd', confirmation: true, fournisseur: 'Postmark', montant: 1420, date: dec.date };
+  assert.strictEqual(g.confirmationARattacher([commande, dec], facture).depense.id, 'dec');
+});
+
+test('facture déjà enregistrée : même vendeur et même n°, ou même montant à 3 jours (21/12)', () => {
+  const jour = 864e5;
+  const deja = { id: 'a', fournisseur: 'Postmark', numero: 'INV-20481', montant: 1390, date: Date.UTC(2026, 11, 8) };
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'postmark', numero: 'inv-20481', montant: 999, date: deja.date + 40 * jour }).id, 'a');
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', montant: 1390, date: deja.date + 2 * jour }).id, 'a');
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', montant: 1390, date: deja.date + 5 * jour }), null);
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', montant: 1400, date: deja.date }), null);
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Brevo', numero: 'INV-20481', montant: 1390, date: deja.date }), null);
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: '', montant: 1390, date: deja.date }), null);
+  // Autre n° mais même montant le même jour : signalé (la page demande, rien n'est bloqué).
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', numero: 'INV-1', montant: 1390, date: deja.date }).id, 'a');
+});
+
+test('facture « chaque mois » qui manque : une ligne À faire pendant 3 mois, pas sans fin (relecture du 21/12)', () => {
+  const maintenant = Date.UTC(2026, 11, 21, 12);
+  const base = { commandes: [], stock: [], automatique: null, maintenant };
+  const copie = (jours) => ({ id: `c${jours}`, depuis: 'modele', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: maintenant - jours * 864e5, pieces: [{ nom: 'x' }] });
+  const lignes = (jours) => g.aFaire({ ...base, depenses: [copie(jours)] }).filter((l) => /pas reçue/.test(l)).length;
+  assert.strictEqual(lignes(3), 0);
+  assert.strictEqual(lignes(10), 1);
+  assert.strictEqual(lignes(80), 1);
+  assert.strictEqual(lignes(120), 0);
+});
+
+test('facture « chaque mois » qui manque : texte de la ligne À faire', () => {
+  assert.strictEqual(g.factureMensuelleManquante({ fournisseur: 'Postmark', date: Date.UTC(2026, 11, 8, 11) }),
+    'Facture Postmark de décembre pas reçue (attendue le 08/12) : la télécharger chez le vendeur puis l\'envoyer à factures@');
+});
+
 test('forfait d\'une carte SIM lu sur la confirmation', () => {
   const lu = g.lectureVersFormulaire({
     estUneFacture: true, confirmationCommande: true, fournisseur: 'Sosh', totalTTC: 10, categorie: 'sim',
@@ -987,4 +1038,45 @@ test('ligne « vue » de l\'accueil : ne revient pas au bout de 7 jours, seuleme
   // Toujours absente le lendemain : oubliée. Si le même problème revient plus tard, il se montre de nouveau.
   liste = g.suivreMasquees(liste, { absentes: [vue.cle] }, T + J + 60_000);
   assert.deepStrictEqual(liste, [ancienne]);
+});
+
+test('facture rangée par n° de commande avant le montant (5 commandes Cdiscount identiques, 23/12)', () => {
+  const jour = 864e5;
+  const le = Date.UTC(2026, 10, 19);
+  const cmd = (id, numero) => ({ id, confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 11759, date: le, numero });
+  const toutes = [cmd('a', '1010684644 - 2611191208PQH9G'), cmd('b', '1010679766 - 2611191137PQDHY'), cmd('c', '1010682710 - 2611191155PQFRQ')];
+  const facture = { facture: true, confirmation: false, fournisseur: 'Cdiscount', categorie: 'tablettes', numero: 'FAC-889', date: le + 3 * jour };
+  // N° de commande entier, ou une seule de ses deux parties : la bonne commande, même payée 7,59 € avec un bon.
+  assert.deepStrictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759, numeroCommande: '2611191155PQFRQ' }), { depense: toutes[2], montantDifferent: true });
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numeroCommande: '1010679766' }).depense.id, 'b');
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numero: '1010684644 - 2611191208PQH9G', numeroCommande: '' }).depense.id, 'a');
+  // Sans numéro : même montant pour plusieurs commandes → on ne devine pas ; montant payé plus bas → pas de 6e tablette.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759 }).ambigu.length, 3);
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759 }).ambigu.length, 3);
+  // Une seule commande au même montant : rangée comme avant.
+  assert.strictEqual(g.confirmationARattacher([toutes[0]], { ...facture, montant: 11759 }).depense.id, 'a');
+  // Autre vendeur : rien.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, fournisseur: 'Amazon', montant: 759 }), null);
+  assert.ok(g.memeNumero('1010684644 - 2611191208PQH9G', '2611191208pqh9g'));
+  assert.ok(!g.memeNumero('1010684644 - 2611191208PQH9G', '1010684645'));
+  assert.ok(!g.memeNumero('A - 12', 'A'));
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: null }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: { prixAchat: 11759 } }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 1518, tablettes: { prixAchat: 759 } }, 2), 759);
+});
+
+test('facture d\'un vendeur tiers Cdiscount : n° de facture qui est une date, n° de commande seul', () => {
+  const le = Date.UTC(2026, 9, 20);
+  const conf = { id: 'c', confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 12999, date: le,
+    numero: '1006396891 - 2610201554N6KT7' };
+  const autre = { ...conf, id: 'd', numero: '1006396892 - 2610201554N6KT8' };
+  // Vendeur écrit sur la facture : un autre nom que Cdiscount ; numéro de facture = une date.
+  const f = g.lectureVersFormulaire({ estUneFacture: true, confirmationCommande: false, fournisseur: 'VENDEUR TIERS', numero: '30/10/2026',
+    numeroCommande: '2610201554N6KT7', date: '2026-10-30', totalTTC: 129.99, tva: 21.67, devise: 'EUR', categorie: 'tablettes', libelle: 'Tablette',
+    tablettes: { quantite: 1, modele: 'Tab60 Pro', prixUnitaireTTC: 129.99, numerosSerie: [] }, cartesSim: null, ligneMobile: '', accessoires: [], remarque: '' });
+  assert.strictEqual(f.numero, null);
+  assert.strictEqual(f.numeroCommande, '2610201554N6KT7');
+  assert.deepStrictEqual(g.confirmationARattacher([conf, autre], f), { depense: conf, montantDifferent: false });
+  assert.ok(g.estUneDate('30/10/2026') && g.estUneDate('2026-10-30') && !g.estUneDate('F-2026-10'));
+  assert.strictEqual(g.nomFichierPourLecture('2610201554N6KT7-SP-10.30.pdf'), '2610201554N6KT7-SP-10.30.pdf');
 });

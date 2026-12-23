@@ -66,3 +66,40 @@ test('toucher un filtre (« Abonnés ») : le tableau arrive en fondu doux, sans
     assert.ok(m.min >= 0.39, `le tableau est retombé à une opacité de ${m.min.toFixed(2)}`);
   } finally { await ctx.close(); }
 });
+
+// 23/12 (Tanguy) : « Facture Sosh » touchée dans « À faire » ouvrait encore l'achat Cdiscount, laissé avec une ligne en
+// cours de modification. Une ligne ouverte ne garde la page que sur la même fiche ; une autre adresse redessine tout.
+test('ligne ouverte sur un achat, puis une autre dépense : la page montre la nouvelle, sans la ligne ouverte', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Une dépense (achat de tablettes, facture attendue)');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, scene, admin.TAILLES.pc);
+  try {
+    const titreAvant = await page.locator('#dd-corps h2').first().textContent();
+    await page.locator('#dd-corps dd.modifiable').first().click();
+    await page.locator('#dd-corps .saisie-champ').waitFor();
+    await page.evaluate(() => { location.hash = '#depense/D-M1'; });
+    await page.waitForTimeout(500);
+    const titreApres = await page.locator('#dd-corps h2').first().textContent();
+    assert.notStrictEqual(titreApres, titreAvant, `la page est restée sur « ${titreAvant} »`);
+    assert.strictEqual(await page.locator('#dd-corps .saisie-champ').count(), 0, 'la ligne ouverte de l\'autre achat est restée');
+    // Sur la même fiche, une ligne ouverte n'est pas effacée par un nouveau dessin.
+    await page.locator('#dd-corps dd.modifiable').first().click();
+    await page.locator('#dd-corps .saisie-champ').waitFor();
+    await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.locator('#dd-corps .saisie-champ').count(), 1, 'la ligne en cours a été refermée sans qu\'on le demande');
+  } finally { await ctx.close(); }
+});
+
+// 23/12 (Tanguy) : une facture à télécharger peut attendre, « Urgent » reste aux familles et aux tablettes.
+test('« À faire » : facture à télécharger et tablette reçue sans facture rangées hors de « Urgent »', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Accueil : à faire, chiffres du mois, alertes');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, scene, admin.TAILLES.pc);
+  try {
+    await page.locator('#filtres-taches button', { hasText: 'Tout' }).click();
+    await page.locator('text=/Voir les \\d+ autres/').click().catch(() => null);
+    const lignes = await page.evaluate(() => [...document.querySelectorAll('.ligne-tache')].map((l) => ({ urgent: l.querySelector('a').classList.contains('urgent'), texte: l.textContent })));
+    const factures = lignes.filter((l) => /à télécharger|sans facture/.test(l.texte));
+    assert.ok(factures.length >= 2, 'la scène doit montrer une facture à télécharger et une tablette sans facture');
+    for (const l of factures) assert.ok(!l.urgent, `rangée en urgent : ${l.texte.slice(0, 60)}`);
+  } finally { await ctx.close(); }
+});

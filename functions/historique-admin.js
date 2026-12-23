@@ -64,6 +64,7 @@ const CIBLES = {
     ...fiche('tablette', 'stock', lu && lu.simTablette),
   ],
   gestionAccessoire: (d, r) => fiche('accessoire', 'accessoires', d.id || (r && r.id)),
+  gestionService: (d, r) => fiche('service', 'services', d.id || (r && r.id)),
   gestionDepense: (d, r) => fiche('depense', 'depenses', d.id || (r && r.id)),
   gestionCommande: commandeEt,
   gestionAnnulerCommande: commandeEt,
@@ -174,6 +175,7 @@ const GESTES_FAMILLE = {
   proprietaire: 'Propriétaire changé',
   accepte: 'Proche accepté',
   retire: 'Proche retiré',
+  luminosite: 'Luminosité de la tablette changée',
 };
 async function noterGesteFamille(request) {
   const d = request.data || {};
@@ -185,6 +187,7 @@ async function noterGesteFamille(request) {
   const texte = (v) => (typeof v === 'string' ? v.slice(0, 80) : null);
   const champs = [];
   if (d.geste === 'nom') champs.push({ champ: 'name', avant: texte(d.avant), apres: court(snap.get('name')) });
+  else if (d.geste === 'luminosite') champs.push({ champ: 'luminosite', avant: Number.isInteger(d.avant) ? `${d.avant} %` : 'par défaut', apres: Number.isInteger(snap.get('luminosite')) ? `${snap.get('luminosite')} %` : 'par défaut' });
   else champs.push({ champ: 'proche', avant: d.geste === 'retire' ? texte(d.nom) : null, apres: d.geste === 'retire' ? null : texte(d.nom) });
   const ref = db().collection('historiqueAdmin').doc(cleFiche('famille', fid));
   await ref.set({ dernierLe: Date.now() }, { merge: true });
@@ -193,7 +196,7 @@ async function noterGesteFamille(request) {
 }
 
 // Les 60 derniers changements d'une fiche, les plus récents d'abord (fiche de l'admin, « Historique des changements »).
-const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'reglages']);
+const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'service', 'reglages']);
 async function lireHistorique(request) {
   const d = request.data || {};
   const id = idPropre(d.id);

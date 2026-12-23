@@ -592,3 +592,33 @@ test('colis perdu par Mondial Relay : e-mail court, rien à faire, rien facturé
   assert.match(m.text, /une autre tablette/);
   assert.match(m.text, /rien ne vous est facturé/);
 });
+
+test('code promo : la confirmation dit ce qui est réglé et ce qui vient ensuite, l\'e-mail à Papote donne le code', () => {
+  const offert = mail.commandeConfirmee({ nom: 'Paul', code: 'AB-12', codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' }, payeAujourdhui: 0 });
+  assert.match(offert.text, /Réglé : rien \(code promo\)/);
+  assert.match(offert.text, /Ensuite : rien non plus : votre code promo couvre aussi l'abonnement/);
+  assert.doesNotMatch(offert.text, /60 €|29,90 €/);
+  const trois = mail.commandeConfirmee({ nom: 'Paul', codePromo: { code: 'AMI', pourcent: 100, duree: 'repeating', mois: 3 }, payeAujourdhui: 0 });
+  assert.match(trois.text, /Ensuite : offert pendant 3 mois, puis 29,90 € par mois/);
+  const moitie = mail.commandeConfirmee({ nom: 'Paul', codePromo: { code: 'COLLAB', pourcent: 50, duree: 'once' }, payeAujourdhui: 3000 });
+  assert.match(moitie.text, /Réglé : 30,00 € de mise en service \(code promo déduit\)|Réglé : 30 € de mise en service \(code promo déduit\)/);
+  assert.match(moitie.text, /Ensuite : 29,90 € par mois, tout compris/);
+  const installee = mail.commandeConfirmee({ nom: 'Paul', dejaInstallee: true, codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' }, payeAujourdhui: 0 });
+  assert.doesNotMatch(installee.text, /Premier mois/);
+  const sans = mail.commandeConfirmee({ nom: 'Paul' });
+  assert.match(sans.text, /Réglé : 60 € de mise en service/);
+  const papote = mail.nouvelleCommande({ nom: 'Paul', code: 'AB-12', codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' } });
+  assert.match(papote.text, /Code promo : MAMIE2 : 100 % pour toujours/);
+  assert.doesNotMatch(mail.nouvelleCommande({ nom: 'Paul' }).text, /Code promo/);
+});
+
+test('matériel offert (montant 0) : les e-mails de retour ne parlent d\'aucun prélèvement', () => {
+  const avant = Date.UTC(2027, 1, 1);
+  const textes = [
+    mail.rappelRestitution({ nom: 'Paul', avant, montant: 0 }), mail.rappelRestitution({ nom: 'Paul', avant, montant: 0, deces: true }),
+    mail.retourTablette({ nom: 'Paul', avant, montant: 0 }), mail.retourTablette({ nom: 'Paul', avant, montant: 0, deces: true }),
+    mail.resiliationEnregistree({ nom: 'Paul', le: avant, impaye: true, tablettePretee: true, montant: 0 }),
+  ].map((m) => m.text);
+  for (const t of textes) assert.doesNotMatch(t, /seront prélevés|serait facturé|0,00|\b0 €/, t);
+  assert.match(mail.rappelRestitution({ nom: 'Paul', avant, montant: 15000 }).text, /150 € seront prélevés/);
+});

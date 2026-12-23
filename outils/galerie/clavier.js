@@ -68,7 +68,7 @@ function examiner(i) {
     if (c) pb.push(`le champ est ${c}`);
   }
   // Bouton qui envoie : dans le même formulaire, la même feuille ou la même page.
-  const boite = el.closest('form, dialog, [role=dialog], .sheet, .modal, .page, section, main') || document.body;
+  const boite = el.closest('form, dialog, [role=dialog], [role=alertdialog], .sheet, .modal, .page, section, main') || document.body;
   const boutons = [...boite.querySelectorAll('button[type=submit], button.primary, .send-btn, button.btn-primary')]
     .filter((b) => !b.closest('[hidden]') && b.getBoundingClientRect().width > 0 && getComputedStyle(b).visibility !== 'hidden');
   const bouton = boutons.find((b) => (el.form && b.form === el.form)) || boutons[0];

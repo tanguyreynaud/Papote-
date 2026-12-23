@@ -389,7 +389,7 @@ async function gerer(data, db, store) {
 }
 
 exports.gestionDeclarations = onCall({ maxInstances: 2 }, async (request) => {
-  if (!request.auth || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+  require('./droits-admin').exigerDroit(request, 'gestionDeclarations', HttpsError);
   return gerer(request.data, base(), stockage);
 });
 

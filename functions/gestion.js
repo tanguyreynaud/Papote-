@@ -32,6 +32,7 @@ const { onDocumentUpdated } = require('./base').declencheurs;
 const { logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
+const droitsAdmin = require('./droits-admin');
 const mail = require('./mail');
 const { avecHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
 const sendcloud = require('./sendcloud');
@@ -194,7 +195,10 @@ function mensuel(abo) {
     else if (rec.interval === 'week') total += (montant * 52) / (12 * n);
     else if (rec.interval === 'day') total += (montant * 365) / (12 * n);
   }
-  return Math.round(total);
+  // Code promo en cours (Tanguy, 23/12/2026) : un abonnement offert à 100 % ne rapporte rien. La liste de Stripe donne
+  // la remise avec son coupon (ancienne forme « discount ») ; sinon le montant plein reste affiché.
+  const remises = abo.discount ? [abo.discount] : (abo.discounts || []).filter((d) => d && typeof d === 'object');
+  return regles.apresRemises(Math.round(total), remises);
 }
 
 // Échéance suivante d'une dépense mensuelle : même jour le mois d'après (ou le dernier jour du mois).
@@ -208,7 +212,14 @@ function moisSuivant(le, jour) {
 
 // Réglages modifiables depuis la page (gestion/reglages). Montants en centimes.
 const REGLAGES = {
-  seuilTva: 3750000, // franchise en base de TVA des prestations de services (à vérifier chaque année)
+  // Franchise en base de TVA des prestations de services (service-public.fr F21746, vérifié le 21/12/2026 : inchangés en
+  // 2026, rien de voté pour 2027) : seuil de l'année passée, puis seuil majoré qui fait payer la TVA dès le jour du
+  // dépassement. À vérifier chaque année, après le vote de la loi de finances.
+  seuilTva: 3750000,
+  seuilTvaMajore: 4125000,
+  // Premier jour d'activité (ms, 0 = pas encore connu) : l'année de création, le chiffre d'affaires est ramené sur 12 mois
+  // pour savoir si la franchise continue l'année suivante.
+  debutActivite: 0,
   // Papote Famille est une SASU à l'impôt sur les sociétés (Tanguy 28/11/2026) : plus aucune cotisation URSSAF sur le
   // chiffre d'affaires. Taux réduit des petites sociétés, sur le bénéfice (à vérifier chaque année).
   tauxIs: 15,
@@ -218,6 +229,10 @@ const REGLAGES = {
   miseEnService: 6000, // payée une fois par chaque nouveau client
   fraisEnvoi: 799, // colis aller (Mondial Relay)
   fraisRetour: 800, // colis retour en fin d'abonnement
+  // Alertes de stock (Tanguy, 21/12) : « À faire » quand il ne reste que ce nombre (ou moins) de tablettes libres ou
+  // de cartes SIM en stock, commandes à envoyer déduites. 0 = pas d'alerte.
+  seuilTablettes: 2,
+  seuilSim: 2,
 };
 // Adresse de Papote pour les étiquettes : départ des colis et arrivée des retours.
 const CHAMPS_EXPEDITEUR = ['nom', 'adresse', 'cp', 'ville', 'telephone', 'email'];
@@ -632,6 +647,14 @@ function euros(valeur) {
   return centimes(Math.round(valeur * 100));
 }
 
+function estUneDate(x) {
+  return /^\s*\d{1,4}[/.\-]\d{1,2}[/.\-]\d{1,4}\s*$/.test(String(x || ''));
+}
+// Nom du fichier joint à la lecture (il porte souvent le n° de commande) : caractères simples, 120 au plus.
+function nomFichierPourLecture(nom) {
+  return String(nom || '').replace(/[^\w.\- ]/g, '').slice(0, 120);
+}
+
 // Ce que Claude renvoie (SCHEMA_FACTURE) → valeurs des formulaires d'achat et de dépense.
 function lectureVersFormulaire(o) {
   o = o || {};
@@ -642,7 +665,9 @@ function lectureVersFormulaire(o) {
     facture: o.estUneFacture !== false,
     confirmation: o.confirmationCommande === true,
     fournisseur: texte(o.fournisseur),
-    numero: texte(o.numero, 80),
+    // Un « numéro de facture » qui n'est qu'une date (vendeurs Cdiscount : « 30/10/2026 ») ne distingue rien.
+    numero: estUneDate(o.numero) ? null : texte(o.numero, 80),
+    numeroCommande: texte(o.numeroCommande, 80),
     date: Number.isFinite(date) ? date : null,
     montant: euros(o.totalTTC),
     tva: euros(o.tva),
@@ -717,13 +742,14 @@ function champsDeuxTypes(schema) {
 const SCHEMA_FACTURE = {
   type: 'object',
   additionalProperties: false,
-  required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'date', 'totalTTC', 'tva', 'devise', 'categorie',
+  required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'numeroCommande', 'date', 'totalTTC', 'tva', 'devise', 'categorie',
     'libelle', 'tablettes', 'cartesSim', 'ligneMobile', 'accessoires', 'remarque'],
   properties: {
     estUneFacture: { type: 'boolean', description: 'Faux si le document n\'est ni une facture, ni un ticket de caisse, ni une confirmation de commande avec le montant payé.' },
     confirmationCommande: { type: 'boolean', description: 'Vrai si c\'est une confirmation de commande d\'un site marchand et non la facture elle-même.' },
     fournisseur: texteOuVide('Nom du vendeur.'),
     numero: texteOuVide('Numéro de la facture.'),
+    numeroCommande: texteOuVide('Numéro de la commande s\'il est écrit à part (facture d\'un site marchand : Cdiscount, Amazon…), tel qu\'imprimé ; sinon celui du nom du fichier s\'il en contient un (ex. « 2610201554N6KT7-SP-10.30.pdf » → 2610201554N6KT7).'),
     date: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }], description: 'Date de la facture (AAAA-MM-JJ).' },
     totalTTC: { ...nul('number'), description: 'Total payé, toutes taxes comprises, en euros.' },
     tva: { ...nul('number'), description: 'Montant total de la TVA en euros, null si aucune.' },
@@ -792,9 +818,9 @@ const SCHEMA_FACTURE = {
 
 // ---------- Accès ----------
 
-function verifierAdmin(request) {
-  const token = request.auth && request.auth.token;
-  if (!token || token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+// fonction : son nom (droits-admin.js FONCTIONS) ; une personne ajoutée n'entre que dans les espaces qu'on lui a donnés.
+function verifierAdmin(request, fonction) {
+  droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
 exports.verifierAdmin = verifierAdmin;
 
@@ -827,7 +853,7 @@ function effacerPieces(pieces) {
 // ---------- Lecture ----------
 
 exports.gestionDonnees = onCall(async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionDonnees');
   // Tout est lu en même temps : « à vendre » et les batteries (qui attendent seulement le stock) ne font plus
   // deux allers-retours de plus vers la base après les autres lectures.
   const lectureStock = db().collection('stock').get();
@@ -865,6 +891,8 @@ exports.gestionDonnees = onCall(async (request) => {
     // Attestations fiscales NOVA (attestations.js) : envoyées ou en attente d'une adresse ; vide sans numéro NOVA.
     db().collection('attestations').get().catch((e) => { logger.warn('Attestations', e.message); return { docs: [] }; }),
   ]);
+  // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
+  const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
   const parFid = new Map(familles.docs.map((f) => [f.id, f.data()]));
   // Compte de la tablette -> sa fiche de stock (T-…), pour compter les alertes sur la page de la tablette.
   const ficheParCompte = new Map(stock.docs.filter((d) => d.get('tabletUid')).map((d) => [d.get('tabletUid'), d.id]));
@@ -952,6 +980,7 @@ exports.gestionDonnees = onCall(async (request) => {
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
     sims: sims.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     accessoires: accessoires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
+    services: services.map(aplatir),
     statutsSim: STATUTS_SIM,
     envoisAccessoire: ENVOIS_ACCESSOIRE,
     alertes: alertes.docs.map((d) => {
@@ -1424,7 +1453,7 @@ async function remplacer(d, qui) {
 }
 
 exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionStock', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionStock');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const qui = request.auth.token.email || request.auth.uid;
@@ -1891,7 +1920,7 @@ exports.simTablette = simTablette;
 exports.enregistrerSim = enregistrerSim;
 
 exports.gestionSim = onCall(avecHistorique('gestionSim', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionSim');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const qui = request.auth.token.email || request.auth.uid;
@@ -1959,7 +1988,7 @@ function champsAccessoire(c) {
 }
 
 exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionAccessoire');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const qui = request.auth.token.email || request.auth.uid;
@@ -2078,11 +2107,22 @@ function moisDeParis(t) {
 }
 
 exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionDepense');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   if (d.action === 'ajouter') {
     const qui = request.auth.token.email || request.auth.uid;
+    // Déjà enregistrée ? La page le demande d'abord (« Voir l'autre » / « Ajouter quand même » = memeSiDoublon).
+    if (d.memeSiDoublon !== true && texte(d.fournisseur)) {
+      // Les 13 derniers mois suffisent (une facture plus vieille ressaisie se voit dans la liste).
+      const proches = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs;
+      const deja = doublonDepense(proches.map((x) => ({ id: x.id, ...x.data(), date: ms(x.get('date')) })),
+        { fournisseur: texte(d.fournisseur), numero: texte(d.numero, 80), montant: centimes(d.montant), date: ms(d.date) || Date.now() });
+      if (deja) {
+        return { ok: false, doublon: { id: deja.id, fournisseur: deja.fournisseur || null, numero: deja.numero || null,
+          montant: deja.montant, date: deja.date || null, attendue: !!deja.confirmation } };
+      }
+    }
     const r = await ajouterDepense(d, qui);
     r.materiel = await entrerMateriel(materielLu(d.materiel, true), { depense: r.id, numeroFacture: d.numero }, qui);
     return r;
@@ -2222,7 +2262,7 @@ function sansEssaisEffaces({ factures, mouvements, abonnements, test, commandes 
 }
 
 exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionStripe');
   const { debut, fin } = request.data || {};
   if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin <= debut) {
     throw new HttpsError('invalid-argument', 'Période invalide.');
@@ -2309,7 +2349,7 @@ async function rembourserMois(snap, qui) {
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
 exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('gestionCommande', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCommande');
   if (reveil(request)) return { ok: true };
   const { commande } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -2419,7 +2459,7 @@ async function enregistrerPiece(collection, id, nomBrut, type, contenu, genre) {
 }
 
 exports.gestionPiece = onCall({ memory: '512MiB' }, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionPiece');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const bucket = stockage();
@@ -2501,11 +2541,13 @@ function corpsDuMail(m) {
   t = reparerAccents(t).replace(/&#(\d+);/g, (x, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (x, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/\u00ad/g, '');
+  // Liens de suivi (souvent des centaines de caractères chacun) : inutiles pour lire une commande, coûteux en jetons.
+  t = t.replace(/<?https?:\/\/\S+>?/g, ' ').replace(/\[(?:image|cid):[^\]]*\]/gi, ' ');
   t = t.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   if (t.length < 150) return null;
   const entete = [`De : ${(m.from && m.from.text) || ''}`, `Objet : ${m.subject || ''}`,
     m.date ? `Date : ${new Date(m.date).toISOString().slice(0, 10)}` : ''].filter(Boolean).join('\n');
-  const contenu = Buffer.from(`${entete}\n\n${t.slice(0, 60000)}`, 'utf8');
+  const contenu = Buffer.from(`${entete}\n\n${t.slice(0, 20000)}`, 'utf8');
   return { filename: 'confirmation-commande.txt', contentType: 'text/plain', content: contenu, size: contenu.length };
 }
 
@@ -2519,6 +2561,29 @@ function memeFournisseur(a, b) {
   return x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x)));
 }
 
+// Facture déjà enregistrée ? (Tanguy 21/12, « anti-doublon vendeur + n° + montant ») : même vendeur et même n°, ou
+// même vendeur et même montant à 3 jours près. Rend la dépense trouvée (la plus proche en date) ou null.
+const JOURS_DOUBLON = 3;
+function doublonDepense(depenses, d) {
+  if (!d || !d.fournisseur) return null;
+  const num = (x) => String(x || '').replace(/\s/g, '').toLowerCase();
+  const quand = (x) => Math.abs((x.date || 0) - (d.date || 0));
+  const trouvees = depenses.filter((x) => x && memeFournisseur(x.fournisseur, d.fournisseur) && (
+    (num(d.numero) && num(x.numero) === num(d.numero))
+    || (d.montant != null && x.montant === d.montant && quand(x) <= JOURS_DOUBLON * 864e5)));
+  return trouvees.sort((a, b) => quand(a) - quand(b))[0] || null;
+}
+
+// « Facture Postmark de décembre pas reçue (attendue le 08/12) … » : même texte que l'admin (factureMensuelle).
+const JOURS_FACTURE_MANQUANTE = 7;
+function factureMensuelleManquante(d) {
+  const t = ms(d.date);
+  const p = new Date(t + decalageParis(t));
+  const jj = `${String(p.getUTCDate()).padStart(2, '0')}/${String(p.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `Facture ${d.fournisseur || d.libelle} de ${MOIS_NOMS[p.getUTCMonth()]} pas reçue (attendue le ${jj}) : `
+    + 'la télécharger chez le vendeur puis l\'envoyer à factures@';
+}
+
 // Une facture qui arrive après la confirmation de commande du même achat (même vendeur, même montant, à 30 jours).
 function memeAchat(depense, r) {
   return !!depense.confirmation && !!r.fournisseur && memeFournisseur(depense.fournisseur, r.fournisseur)
@@ -2527,13 +2592,55 @@ function memeAchat(depense, r) {
 // Confirmation de commande encore sans facture à laquelle rattacher une facture reçue : même montant d'abord ;
 // sinon la seule confirmation ouverte du même vendeur depuis 45 jours, si la facture est d'un montant au moins égal
 // (la 1re facture Sosh = 10 € d'activation + le forfait, 8/11). Renvoie { depense, montantDifferent } ou null.
+// Dépense « chaque mois » (copie automatique, depuis) : sa facture la rejoint quel que soit son montant (Firebase, crédit
+// d'IA… changent chaque mois), si elle est du même vendeur à 20 jours près ; la plus proche en date. Le montant de la
+// dépense devient celui de la facture (montantAjuste), sans la marquer « à vérifier ».
+const JOURS_FACTURE_MENSUELLE = 20;
+// Morceaux d'un n° de commande : « 1010684644 - 2611191208PQH9G » donne les deux parties, qui suffisent chacune
+// (une facture Cdiscount n'en imprime parfois qu'une). Les morceaux de moins de 5 caractères ne comptent pas.
+function morceauxNumero(n) {
+  return String(n || '').toUpperCase().split(/[\s\-/,;:#]+/).filter((x) => x.length >= 5);
+}
+function memeNumero(a, b) {
+  const x = morceauxNumero(a);
+  const y = new Set(morceauxNumero(b));
+  return x.some((m) => y.has(m));
+}
 function confirmationARattacher(depenses, r) {
   if (!r || r.confirmation || !r.fournisseur || r.montant == null) return null;
-  const meme = depenses.find((d) => memeAchat(d, r));
-  if (meme) return { depense: meme, montantDifferent: false };
+  const quand = (d) => Math.abs((d.date || 0) - (r.date || d.date || 0));
+  const mensuelles = depenses.filter((d) => d.confirmation && d.depuis && memeFournisseur(d.fournisseur, r.fournisseur)
+    && quand(d) <= JOURS_FACTURE_MENSUELLE * 864e5).sort((a, b) => quand(a) - quand(b));
+  if (mensuelles.length) {
+    // Montant très loin de celui prévu (plus du double, ou moins de la moitié) : c'est peut-être une autre facture du même
+    // vendeur (OVH en envoie plusieurs par mois). Rangée quand même, mais marquée « à vérifier » (relecture du 21/12).
+    const prevu = mensuelles[0].montant;
+    const loin = prevu > 0 && (r.montant > 2 * prevu || r.montant < prevu / 2);
+    return { depense: mensuelles[0], montantDifferent: false, montantAjuste: prevu !== r.montant, montantLoin: loin };
+  }
+  depenses = depenses.filter((d) => !d.depuis);
+  // 1. Le n° de commande décide (23/12 : 5 commandes Cdiscount identiques à 117,59 €, payées 7,59 € avec un bon) :
+  // la facture rejoint SA commande, même si le montant payé diffère.
+  const vendeur = depenses.filter((d) => d.confirmation && memeFournisseur(d.fournisseur, r.fournisseur)
+    && quand(d) <= 90 * 864e5);
+  // Par n° sans exiger le même vendeur : la facture d'une place de marché porte le nom du vendeur tiers
+  // (« PLUMEGRACE » pour une commande Cdiscount, 23/12).
+  const parNumero = depenses.filter((d) => d.confirmation && d.numero && quand(d) <= 90 * 864e5
+    && (memeNumero(d.numero, r.numeroCommande) || memeNumero(d.numero, r.numero)));
+  if (parNumero.length === 1) return { depense: parNumero[0], montantDifferent: parNumero[0].montant !== r.montant };
+  if (parNumero.length > 1) return { ambigu: parNumero };
+  // 2. Sinon le vendeur et le montant, seulement s'il n'y a qu'une commande possible.
+  const memes = depenses.filter((d) => memeAchat(d, r));
+  if (memes.length === 1) return { depense: memes[0], montantDifferent: false };
+  if (memes.length > 1) return { ambigu: memes };
   const ouvertes = depenses.filter((d) => d.confirmation && memeFournisseur(d.fournisseur, r.fournisseur)
     && Math.abs((d.date || 0) - (r.date || d.date || 0)) <= 45 * 864e5 && d.montant != null && r.montant >= d.montant);
-  return ouvertes.length === 1 ? { depense: ouvertes[0], montantDifferent: true } : null;
+  if (ouvertes.length === 1) return { depense: ouvertes[0], montantDifferent: true };
+  // 3. Une facture de tablettes alors que des commandes de tablettes du même vendeur attendent leur facture : on ne
+  // crée ni tablette ni dépense en silence, Tanguy la range à la main.
+  const tablettes = (r.tablettes || r.categorie === 'tablettes')
+    ? vendeur.filter((d) => d.categorie === 'tablettes' && quand(d) <= 45 * 864e5) : [];
+  return tablettes.length ? { ambigu: tablettes } : null;
 }
 
 const CONSIGNE_LECTURE = `Tu lis une facture d'achat (ou un ticket) reçue par Papote, une petite entreprise française
@@ -2563,7 +2670,21 @@ Pour des cartes SIM, relève aussi le forfait : Go par mois, renouvellement auto
 // (429, 5xx, 529, délai, connexion, crédit épuisé, clé refusée) : l'e-mail est repris à l'heure suivante ;
 // 'failed-precondition' pour un 400/413 (paramètre ou document refusé), qui se reproduirait à l'identique.
 // client : pour les tests seulement.
-async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
+// Jetons de chaque lecture de facture, par jour (iaFactures/AAAA-MM-JJ) : le coût devient visible (23/12).
+// Prix Sonnet 5.5 en dollars par million de jetons : 2 en entrée, 10 en sortie (réflexion comprise).
+async function noterJetonsLecture(u) {
+  if (!u) return;
+  const entree = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  const sortie = u.output_tokens || 0;
+  const jour = new Date(Date.now()).toISOString().slice(0, 10);
+  logger.info('Lecture de facture', { entree, sortie, dollars: Math.round((entree * 2 + sortie * 10) / 1e4) / 100 });
+  await db().doc(`iaFactures/${jour}`).set({
+    lectures: FieldValue.increment(1), entree: FieldValue.increment(entree), sortie: FieldValue.increment(sortie),
+    microDollars: FieldValue.increment(entree * 2 + sortie * 10),
+  }, { merge: true }).catch((e) => logger.warn('Compteur de jetons des factures', e.message));
+}
+
+async function lireDocument(contenu, type, { client: clientTest = null, nom = '' } = {}) {
   const document = type === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: contenu } }
     : type === 'text/plain'
@@ -2579,9 +2700,10 @@ async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: CONSIGNE_LECTURE,
-      messages: [{ role: 'user', content: [document, { type: 'text', text: 'Lis ce document.' }] }],
+      messages: [{ role: 'user', content: [document, { type: 'text', text: nomFichierPourLecture(nom) ? `Lis ce document. Nom du fichier : ${nomFichierPourLecture(nom)}` : 'Lis ce document.' }] }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA_FACTURE } },
     });
+    if (!clientTest) await noterJetonsLecture(reponse.usage);
   } catch (e) {
     const cleIA = require('./cle-ia');
     const cause = cleIA.causeErreurIA(e);
@@ -2609,7 +2731,7 @@ async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
 exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
-    verifierAdmin(request);
+    verifierAdmin(request, 'gestionLireFacture');
     const d = request.data || {};
     if (!TYPES_LECTURE.test(d.type || '')) throw new HttpsError('invalid-argument', 'PDF, JPEG ou PNG seulement.');
     const contenu = String(d.contenu || '');
@@ -2718,9 +2840,13 @@ async function depensesRecurrentes(maintenant, bilan) {
             libelle: m.libelle,
             montant: m.montant,
             tva: m.tva == null ? null : m.tva,
+            sim: m.sim || null,
             justificatif: null,
             recurrence: null,
             depuis: snap.id,
+            // Facture du mois attendue (Tanguy 21/12) : celle reçue par e-mail vient s'y ranger (confirmationARattacher),
+            // sinon une ligne « À faire » 7 jours après la date.
+            confirmation: true,
             creeLe: FieldValue.serverTimestamp(),
             creePar: 'automatique',
           });
@@ -2898,20 +3024,57 @@ async function automatiser(qui) {
 exports.gestionAutomatique = () => automatiser('automatique');
 
 exports.gestionAutomatiser = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionAutomatiser');
   return automatiser(request.auth.token.email || request.auth.uid);
 });
+
+// ---------- Services (services.js) ----------
+
+// { action: 'modifier', id, champs } : fiche écrite sous son id (départ compris) ; { action: 'ajouter', champs } ;
+// { action: 'retirer', id } : la fiche ne se montre plus (un service de départ ne revient pas).
+exports.gestionService = onCall(avecHistorique('gestionService', async (request) => {
+  verifierAdmin(request, 'gestionService');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  const services = require('./services');
+  const qui = request.auth.token.email || request.auth.uid;
+  if (d.action === 'ajouter') {
+    const champs = services.champsService({ auto: false, ...(d.champs || {}) });
+    if (!champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
+    const ref = await db().collection('services').add({ ...champs, creeLe: FieldValue.serverTimestamp(), par: qui });
+    return { ok: true, id: ref.id };
+  }
+  const id = typeof d.id === 'string' && /^[\w-]{1,60}$/.test(d.id) ? d.id : null;
+  if (!id) throw new HttpsError('invalid-argument', 'Service inconnu.');
+  const ref = db().doc(`services/${id}`);
+  const depart = services.DEPART.find((s) => s.id === id);
+  if (!depart && !(await ref.get()).exists) throw new HttpsError('not-found', 'Service introuvable.');
+  if (d.action === 'modifier') {
+    const champs = services.champsService(d.champs || {});
+    if ('nom' in champs && !champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
+    // Un service de départ est écrit en entier la première fois : la fiche ne dépend plus de la liste du code.
+    await ref.set({ ...(depart || {}), ...champs, majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
+    return { ok: true };
+  }
+  if (d.action === 'retirer') {
+    await ref.set({ retire: true, majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
+    return { ok: true };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+}));
 
 // ---------- Réglages ----------
 
 exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionReglages');
   const d = request.data || {};
   const maj = {};
   for (const k of Object.keys(REGLAGES)) {
     if (!(k in d)) continue;
     const v = Number(d[k]);
-    if (!Number.isFinite(v) || v < 0 || v > 1e9) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
+    // Une date (debutActivite, en ms) dépasse le plafond des montants : entre 2020 et 2100.
+    const plafond = k === 'debutActivite' ? Date.UTC(2100, 0, 1) : 1e9;
+    if (!Number.isFinite(v) || v < 0 || v > plafond || (k === 'debutActivite' && v && v < Date.UTC(2020, 0, 1))) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
     maj[k] = v;
   }
   // { masquer: { cle, sansFin: true } } : ligne vue, masquée tant que rien de nouveau ne se passe ; { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
@@ -3103,7 +3266,7 @@ exports.etiquetteRetourClient = (commande, qui) => creerEtiquette(commande, 'ret
 // { commande, sens: 'aller' | 'retour' } : crée l'étiquette Mondial Relay chez Sendcloud.
 // Aller : renvoie le n° de suivi pour le formulaire d'envoi. Retour : le client la reçoit par e-mail.
 exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, avecHistorique('gestionEtiquette', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionEtiquette');
   const qui = request.auth.token.email || request.auth.uid;
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande || !['aller', 'retour'].includes(d.sens)) {
@@ -3120,7 +3283,7 @@ exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
 
 // { commande, sens } : annule l'étiquette chez Sendcloud (ou constate qu'elle l'est déjà) pour pouvoir en refaire une.
 exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, avecHistorique('gestionAnnulerEtiquette', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionAnnulerEtiquette');
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande || !['aller', 'retour'].includes(d.sens)) {
     throw new HttpsError('invalid-argument', 'Commande ou sens manquant.');
@@ -3146,7 +3309,7 @@ exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, avecHisto
 // ou à une autre adresse donnée par téléphone.
 // Ligne « e-mail perdu » réglée par Tanguy (client appelé, adresse corrigée à la main…) : elle quitte « À faire ».
 exports.gestionCourrielTraite = onCall(async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCourrielTraite');
   if (reveil(request)) return { ok: true };
   const { id } = request.data || {};
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'E-mail perdu manquant.');
@@ -3157,7 +3320,7 @@ exports.gestionCourrielTraite = onCall(async (request) => {
 // Bandeau « Un e-mail à ce client n'est pas arrivé » d'une commande réglé par Tanguy (bouton « Réglé ») : il s'en va,
 // avec les lignes « À faire » de la même commande (Tanguy, 09/12 : « j'ai rien pour l'enlever »).
 exports.gestionMailErreurRegle = onCall(avecHistorique('gestionMailErreurRegle', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionMailErreurRegle');
   if (reveil(request)) return { ok: true };
   const { commande } = request.data || {};
   if (typeof commande !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(commande)) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3166,7 +3329,7 @@ exports.gestionMailErreurRegle = onCall(avecHistorique('gestionMailErreurRegle',
 }));
 
 exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionRenvoyerCode', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionRenvoyerCode');
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   const snap = await db().doc(`commandes/${d.commande}`).get();
@@ -3218,7 +3381,7 @@ async function arreterEtRembourser(id, motif = 'admin') {
 // (tout remboursé, mois prélevé compris), la tablette revient au stock « à vérifier ». Seulement si aucune
 // famille n'est reliée : la tablette n'a jamais servi.
 exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionAnnulerCommande', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionAnnulerCommande');
   const id = texte((request.data || {}).commande, 100);
   const colisRevenu = (request.data || {}).colisRevenu === true;
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3312,7 +3475,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // détachées de la commande ; le parcours d'envoi repart de « Choisir la tablette », sans étiquette ni suivi (une nouvelle
 // étiquette est payée, et le nouveau numéro part par e-mail au client : colisRepris.mailSuivi garde l'ancien).
 exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionReprendreColis', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionReprendreColis');
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
   const perdu = (request.data || {}).perdu === true;
@@ -3649,7 +3812,13 @@ const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t
 // courriels : e-mails perdus (courriels-perdus.js, enAttente) ; seuls ceux « a-faire » font une ligne.
 // sauvegarde : le relevé interne/sauvegarde (sauvegarde-alerte.js) ; plus de 8 jours sans sauvegarde réussie = une ligne.
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [] }) {
+// Texte de l'alerte de stock bas, le même dans l'admin (gestion.js de l'appli) et le récap.
+function stockBasTexte(quoi, n) {
+  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : 'Stock bas : plus aucune tablette libre, à commander';
+  return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
+}
+
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [] }) {
   const liste = [];
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
@@ -3675,7 +3844,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
   for (const c of actives.filter((x) => x.restitution && x.restitution.statut === 'attendue' && x.restitution.deuilAVoirLe)) {
     // Montant du matériel prêté (Tanguy, 09/12 : la carte SIM compte, 10 €), pour l'appel ; jamais pour une offerte.
-    const du = c.offerte ? '' : ` ; matériel prêté : ${regles.penaliteRestitution(c) / 100} €${regles.materielPrete(c).includes('sim') ? ', carte SIM comprise' : ''}`;
+    const du = regles.materielOffert(c) ? '' : ` ; matériel prêté : ${regles.penaliteRestitution(c) / 100} €${regles.materielPrete(c).includes('sim') ? ', carte SIM comprise' : ''}`;
     liste.push(`Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'} (rien n'a été prélevé${du})`);
   }
   // Famille préparée : la commande a sa famille dès le paiement, c'est l'entrée de la tablette qui compte.
@@ -3690,6 +3859,14 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   const dispo = stock.filter((t) => ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
   ajouter(aEnvoyer, 'tablette(s) à envoyer');
   ajouter(Math.max(0, aEnvoyer - dispo), 'tablette(s) manquante(s) en stock pour les envoyer');
+  // Stock bas (Tanguy, 21/12) : tablettes libres une fois les commandes à envoyer servies, sous le seuil réglé.
+  // Sans réglages donnés (anciens appels, essais), pas de seuil : pas de ligne.
+  if (reglages) {
+    const libres = dispo - aEnvoyer;
+    if (reglages.seuilTablettes > 0 && libres >= 0 && libres <= reglages.seuilTablettes) liste.push(stockBasTexte('tablette', libres));
+    const simsLibres = sims.filter((l) => l.statut === 'stock' && !l.tablette).length;
+    if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim) liste.push(stockBasTexte('sim', simsLibres));
+  }
   ajouter(actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe)
     && maintenant - ms(c.envoyeeLe) > JOURS(20)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
   // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
@@ -3722,7 +3899,14 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(depenses.filter((d) => ms(d.date) > maintenant - JOURS(90) && !(d.pieces || []).length && !d.justificatif).length,
     'dépense(s) des 3 derniers mois sans justificatif');
   // Achat enregistré depuis la confirmation de commande : la facture est à télécharger chez le vendeur.
-  const attendues = depenses.filter((d) => d.confirmation && ms(d.date) < maintenant - JOURS(5));
+  const attendues = depenses.filter((d) => d.confirmation && !d.depuis && ms(d.date) < maintenant - JOURS(5));
+  // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12).
+  // Seulement les 3 derniers mois (comme « sans justificatif ») : une dépense mensuelle sans facture (il y en a) ne
+  // rajoute pas une ligne de plus chaque mois, sans fin (relecture du 21/12).
+  for (const d of depenses.filter((x) => x.confirmation && x.depuis && ms(x.date) < maintenant - JOURS(JOURS_FACTURE_MANQUANTE)
+    && ms(x.date) > maintenant - JOURS(90))) {
+    liste.push(factureMensuelleManquante(d));
+  }
   if (attendues.length) {
     liste.push(`Facture à télécharger chez le vendeur puis à envoyer à factures@ : ${attendues
       .map((d) => `${d.fournisseur || d.libelle}${d.numero ? ` (commande ${d.numero})` : ''}`).join(', ')}`);
@@ -3742,6 +3926,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   liste.push(...require('./sim-hors-service').lignesAFaire(pannesSim));
   // Déclarations des familles pas encore traitées (textes de declaration.js, lignesAFaire).
   liste.push(...declarations);
+  // Services à renouveler à la main dans les 30 jours (services.js).
+  liste.push(...require('./services').lignesAFaire(services, maintenant));
   return liste;
 }
 
@@ -3751,7 +3937,7 @@ async function recapitulatif() {
   const maintenant = Date.now();
   const debutAnnee = new Date(new Date(maintenant).getFullYear(), 0, 1).getTime();
   const [commandesSnap, stockSnap, depensesSnap, familles, automatique, reglagesSnap, semaine, annee, abonnes, simsSnap,
-    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations] = await Promise.all([
+    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services] = await Promise.all([
     db().collection('commandes').get(),
     db().collection('stock').get(),
     db().collection('depenses').get(),
@@ -3767,6 +3953,7 @@ async function recapitulatif() {
     db().doc(require('./sauvegarde-alerte').DOCUMENT).get(),
     db().doc(require('./sim-hors-service').DOCUMENT).get(),
     require('./declaration').lireAFaire(db()),
+    require('./services').lire(db()).catch(() => []),
   ]);
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
@@ -3788,6 +3975,8 @@ async function recapitulatif() {
     sauvegarde: sauvegarde.exists ? sauvegarde.data() : null,
     pannesSim: pannesSim.exists ? pannesSim.data() : null,
     declarations,
+    reglages: lireReglages(reglagesSnap.data()),
+    services,
     maintenant,
   });
   const nouvelles = commandes.filter((c) => ms(c.creeLe) > maintenant - JOURS(7)).length;
@@ -3801,7 +3990,9 @@ async function recapitulatif() {
       `${abonnes.length} abonnement${abonnes.length > 1 ? 's' : ''} payant${abonnes.length > 1 ? 's' : ''} en cours`,
     ].filter(Boolean)],
     ['À faire', liste.length ? liste : ['Rien, tout est à jour.']],
-    ['Franchise de TVA', [`${eurosTexte(ca)} encaissés depuis le 1er janvier, soit ${part} % du seuil de ${eurosTexte(reglages.seuilTva)}.`]],
+    ['Franchise de TVA', [`${eurosTexte(ca)} encaissés depuis le 1er janvier, soit ${part} % du seuil de ${eurosTexte(reglages.seuilTva)}.`,
+      ...(reglages.seuilTvaMajore && ca > reglages.seuilTvaMajore ? [`Seuil majoré de ${eurosTexte(reglages.seuilTvaMajore)} dépassé : TVA due dès le jour du dépassement, voir le comptable.`]
+        : reglages.seuilTva && ca > reglages.seuilTva ? [`Seuil de ${eurosTexte(reglages.seuilTva)} dépassé : TVA à partir du 1er janvier prochain.`] : [])]],
     ...(chat ? [mail.bilanSupport(chat)] : []),
   ];
   await mail.envoyer({
@@ -3818,7 +4009,7 @@ async function recapitulatif() {
 exports.gestionRecap = () => recapitulatif();
 
 exports.gestionRecapMaintenant = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionRecapMaintenant');
   try {
     return await recapitulatif();
   } catch (e) {
@@ -4050,7 +4241,7 @@ const OPTIONS_CLOTURE = { secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], memory: '
 exports.gestionCloture = () => cloturer(Date.now());
 
 exports.gestionCloturer = onCall(OPTIONS_CLOTURE, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCloturer');
   return cloturer(Date.now(), (request.data || {}).mois || null);
 });
 
@@ -4075,6 +4266,12 @@ async function completerSims(depense, r) {
   await Promise.all(sims.slice(0, libres.length).map((d, i) => d.ref.update({ numero: libres[i] })));
 }
 
+// Prix d'une tablette d'après la facture : prix unitaire lu, sinon total partagé entre les fiches de la commande.
+function prixParTablette(r, nombre) {
+  if (r.tablettes && r.tablettes.prixAchat != null && (!r.montant || r.tablettes.prixAchat <= r.montant)) return r.tablettes.prixAchat;
+  return r.montant != null && nombre > 0 ? Math.round(r.montant / nombre) : null;
+}
+
 async function rangerFacture(r, piece, source) {
   if (r.numero) {
     // Même n° (de commande ou de facture) chez le même vendeur : rien de nouveau, sauf la vraie facture d'une
@@ -4089,22 +4286,39 @@ async function rangerFacture(r, piece, source) {
   if (r.montant != null && r.confirmation) {
     // Deuxième preuve du même achat (justificatif, récapitulatif) : rien de nouveau, le numéro de ligne complète la SIM.
     const memeMontant = await db().collection('depenses').where('montant', '==', r.montant).get();
-    const precedente = memeMontant.docs.find((d) => memeAchat({ ...d.data(), confirmation: true, date: ms(d.get('date')) }, r));
+    // Deux commandes distinctes au même prix (n° différents) restent deux achats (5 tablettes Cdiscount, 23/12).
+    const precedente = memeMontant.docs.find((d) => memeAchat({ ...d.data(), confirmation: true, date: ms(d.get('date')) }, r)
+      && !(d.get('numero') && r.numero && !memeNumero(d.get('numero'), r.numero)));
     if (precedente) {
       await completerSims(precedente.id, r);
       return `déjà enregistrée (${r.fournisseur || ''}, même montant)`;
     }
   }
+  if (r.numeroCommande && !r.confirmation) {
+    // Commande déjà facturée (ou saisie à la main) : sa facture n'ajoute ni tablette ni dépense.
+    const recentes = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs;
+    const facturee = recentes.find((d) => !d.get('confirmation')
+      && (memeNumero(d.get('numero'), r.numeroCommande) || memeNumero(d.get('numeroCommande'), r.numeroCommande)));
+    if (facturee) return `déjà enregistrée (commande ${r.numeroCommande})`;
+  }
   if (r.montant != null && !r.confirmation) {
     const ouvertes = (await db().collection('depenses').where('confirmation', '==', true).get()).docs
       .map((d) => ({ ...d.data(), id: d.id, ref: d.ref, date: ms(d.get('date')) }));
     const trouvee = confirmationARattacher(ouvertes, r);
+    if (trouvee && trouvee.ambigu) {
+      const liste = trouvee.ambigu.slice(0, 6).map((d) => d.numero || eurosTexte(d.montant)).join(', ');
+      return `facture ${r.fournisseur || ''}${r.numero ? ` n° ${r.numero}` : ''} (${eurosTexte(r.montant)}) : plusieurs commandes possibles `
+        + `(${liste}), rien créé. Rangez-la à la main sur la bonne commande.`;
+    }
     if (trouvee) {
       // La vraie facture remplace la confirmation de commande : pièce jointe ajoutée, rien n'entre deux fois au stock.
       // Montant différent (activation + 1er mois) : la dépense prend celui de la facture et reste à vérifier.
       const p = trouvee.depense;
       await p.ref.update({
         confirmation: false, numero: r.numero || p.numero || null,
+        ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero } : {}),
+        ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
+        ...(trouvee.montantLoin ? { aVerifier: true, remarque: `Montant prévu ${eurosTexte(p.montant)}, facture de ${eurosTexte(r.montant)} : vérifier que c'est bien la facture de cette dépense.` } : {}),
         ...(trouvee.montantDifferent ? {
           montant: r.montant, tva: r.tva, aVerifier: true,
           ...(r.date ? { date: Timestamp.fromMillis(r.date) } : {}),
@@ -4112,9 +4326,17 @@ async function rangerFacture(r, piece, source) {
             + `(${(p.montant / 100).toFixed(2).replace('.', ',')} €) : vérifiez qu'il s'agit bien du même achat.`,
         } : {}),
       });
+      // Montant payé différent (bon de réduction…) : le prix d'achat des tablettes de cette commande suit la facture.
+      if (trouvee.montantDifferent && p.categorie === 'tablettes') {
+        const fiches = (await db().collection('stock').where('depense', '==', p.id).get()).docs;
+        const prix = prixParTablette(r, fiches.length);
+        if (prix != null) await Promise.all(fiches.map((f) => f.ref.update({ prixAchat: prix, majLe: FieldValue.serverTimestamp() })));
+      }
       await enregistrerPiece('depenses', p.id, piece.filename || 'facture', piece.contentType, piece.content);
       await completerSims(p.id, r);
-      return { materiel: [], rattachee: true, montantDifferent: trouvee.montantDifferent };
+      // Facture d'un forfait reçue pour sa dépense du mois : la ligne SIM suit, comme pour une facture nouvelle.
+      if (p.depuis && p.sim) await noterRecharge(p.sim, r.date || Date.now());
+      return { materiel: [], rattachee: true, montantDifferent: trouvee.montantDifferent, mensuelle: !!p.depuis };
     }
   }
   let id;
@@ -4134,10 +4356,20 @@ async function rangerFacture(r, piece, source) {
     const sims = r.categorie === 'sim' && !r.cartesSim
       ? (await db().collection('sims').get()).docs.map((x) => ({ id: x.id, ...x.data() })) : [];
     ligneSim = sims.length ? simDeFacture(sims, r) : null;
+    // Même vendeur et même montant à 3 jours près (une facture sans n°, ou saisie à la main avant) : rangée quand même,
+    // mais la remarque le dit (deux achats identiques le même jour existent : on ne jette rien).
+    const recentes = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs
+      .map((x) => ({ id: x.id, ...x.data(), date: ms(x.get('date')) }));
+    const peutEtre = doublonDepense(recentes, { fournisseur: r.fournisseur, montant: r.montant, date: r.date || Date.now() });
     ({ id } = await ajouterDepense({
       date: r.date, categorie: r.categorie, fournisseur: r.fournisseur, numero: r.numero, sim: ligneSim && ligneSim.id,
       libelle: r.libelle || 'Facture reçue par e-mail', montant: r.montant, tva: r.tva, aVerifier: true, source,
     }, 'e-mail'));
+    if (peutEtre) {
+      const jj = new Date((peutEtre.date || 0) + decalageParis(peutEtre.date || 0)).toISOString().slice(0, 10).split('-').reverse().join('/');
+      await db().doc(`depenses/${id}`).update({ doublonDe: peutEtre.id,
+        remarque: `Peut-être déjà enregistrée : même vendeur et même montant le ${jj}. Si c'est la même facture, supprimez l'une des deux.` });
+    }
     if (ligneSim) await noterRecharge(ligneSim.id, r.date || Date.now());
   }
   if (r.confirmation) await db().doc(`depenses/${id}`).update({ confirmation: true });
@@ -4227,7 +4459,7 @@ async function releverFactures() {
           for (const piece of [...pieces, ...(corps ? [corps] : [])]) {
             if (piece === corps && trouvee) break;
             try {
-              const r = confirmationSelonTitre(await lireDocument(piece.content.toString('base64'), piece.contentType), piece.filename);
+              const r = confirmationSelonTitre(await lireDocument(piece.content.toString('base64'), piece.contentType, { nom: piece.filename }), piece.filename);
               if (!r.facture) {
                 bilan.ignorees.push(`${piece.filename || 'pièce'} (« ${sujet} ») : pas une facture`);
                 continue;
@@ -4287,7 +4519,7 @@ const OPTIONS_COURRIER = {
 exports.gestionCourrier = () => releverFactures();
 
 exports.gestionCourrierMaintenant = onCall(OPTIONS_COURRIER, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCourrierMaintenant');
   return releverFactures();
 });
 
@@ -4381,7 +4613,7 @@ async function lireContacts() {
 const emailInformation = mail.information;
 
 exports.gestionClients = onCall(async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionClients');
   const [contacts, campagnes] = await Promise.all([
     lireContacts(),
     db().collection('campagnes').orderBy('le', 'desc').limit(20).get(),
@@ -4391,7 +4623,7 @@ exports.gestionClients = onCall(async (request) => {
 
 // { email, consentement } : l'admin note un accord donné de vive voix ou par écrit (ou le retire).
 exports.gestionConsentement = onCall(async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionConsentement');
   const d = request.data || {};
   const email = emailPropre(d.email);
   if (!email || typeof d.consentement !== 'boolean') throw new HttpsError('invalid-argument', 'E-mail ou choix manquant.');
@@ -4404,7 +4636,7 @@ exports.gestionConsentement = onCall(async (request) => {
 
 // { objet, message, emails, test } : test → à l'admin seulement ; sinon aux e-mails choisis qui ont accepté.
 exports.gestionCampagne = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCampagne');
   const d = request.data || {};
   const objet = typeof d.objet === 'string' ? d.objet.trim().slice(0, 150) : '';
   const message = typeof d.message === 'string' ? d.message.trim().slice(0, 10000) : '';
@@ -4495,7 +4727,7 @@ exports.desinscription = onRequest(async (req, res) => {
 
 // { fid, offerte } : famille offerte (celle de Tanguy) : jamais en pause, jamais supprimable ; ou retour à « aucun ».
 exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionFamilleOfferte');
   const { fid, offerte } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid) || typeof offerte !== 'boolean') {
     throw new HttpsError('invalid-argument', 'Famille ou choix manquant.');
@@ -4529,7 +4761,7 @@ exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', a
 // proche choisi devient responsable principal ; la commande, la famille et le client Stripe passent à son adresse
 // (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif.
 exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionChangerPayeur');
   if (reveil(request)) return { ok: true };
   const { fid, uid } = request.data || {};
   const bon = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -4547,7 +4779,7 @@ exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 
 // Double appui sur « Nouveau code » : un seul code (le même est rendu dans la minute tant qu'il n'a pas servi).
 const codeRemplacement = require('./code-remplacement').brancher({ db, codeAuHasard: require('./installation').regles.codeAuHasard });
 exports.gestionCodeRemplacement = onCall(avecHistorique('gestionCodeRemplacement', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCodeRemplacement');
   if (reveil(request)) return { ok: true };
   const { fid, action } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid) || !['lire', 'nouveau'].includes(action)) {
@@ -4564,7 +4796,7 @@ exports.gestionCodeRemplacement = onCall(avecHistorique('gestionCodeRemplacement
 // La famille choisie passe « offerte » (jamais en pause) ; la tablette choisie est rattachée à la commande.
 // { nom, email?, telephone?, fid?, tablette?, dejaInstallee? } (formule ignorée : toujours 'sim')
 exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionCommandeOfferte');
   const d = request.data || {};
   const nom = texte(d.nom, 100);
   if (!nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
@@ -4631,7 +4863,7 @@ function refusSuppression(famille, nomTape) {
 }
 
 exports.gestionSupprimerFamille = onCall({ timeoutSeconds: 540, memory: '512MiB' }, avecHistorique('gestionSupprimerFamille', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionSupprimerFamille');
   const { fid, nom } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid)) throw new HttpsError('invalid-argument', 'Famille manquante.');
   const ref = db().doc(`families/${fid}`);
@@ -4778,7 +5010,7 @@ async function lierInstallation(id, numero, qui) {
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
 // | { type: 'lier', id, ref }
 exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionParcours');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const qui = request.auth.token.email || request.auth.uid;
@@ -4817,8 +5049,8 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
 
 exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
-  lireReglages, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
-  registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
+  lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
+  registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, estUneDate, nomFichierPourLecture, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };
 
@@ -4826,7 +5058,7 @@ exports.regles = { masqueesActives, suivreMasquees,
 // (nom de la famille, responsables, proche accepté ou retiré) est noté ici, après coup, sur la fiche de la famille ;
 // { action: 'lire', type, id } rend les derniers changements d'une fiche.
 exports.gestionHistorique = onCall(async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionHistorique');
   if (reveil(request)) return { ok: true };
   if (request.data && request.data.action === 'lire') return lireHistorique(request);
   return noterGesteFamille(request);

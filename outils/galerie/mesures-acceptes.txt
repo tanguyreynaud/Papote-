@@ -22,6 +22,7 @@ admin | doublon | pc | La tablette dans le carton | préparation de l'envoi : le
 admin | doublon | * | Mis en route par le client | même mention sur plusieurs commandes de la liste, pas un doublon de rédaction
 admin | doublon | * | Le Village N Jaunac | la même donnée dans le titre ou l'alerte et dans la fiche (adresse, libellé, montant) : voulu
 admin | doublon | * | N,N € à rembourser depuis Stripe | la même donnée dans le titre ou l'alerte et dans la fiche (adresse, libellé, montant) : voulu
+admin | doublon | * | Nom de domaine mapapote.fr | fiche Service : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger (comme la fiche famille) : voulu
 admin | gras | * | #f-installer > p.large.avertissement-qr|Sans wifi, l'installation pass | avertissement volontairement fort avant d'afficher le QR code (carte SIM sans code PIN)
 admin | long | tel | div.bloc-hors-forfait > p.small|Tant que cette case n'est pas cochée, | consigne de sécurité sous la case « Hors-forfait bloqué », 4 lignes sur téléphone
 admin | long | * | #courrier|Dernier relevé le N octobre N à N:N | compte rendu du dernier passage automatique (une liste de ce qui a été fait), pas une explication

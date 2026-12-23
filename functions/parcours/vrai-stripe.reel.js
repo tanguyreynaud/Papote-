@@ -164,4 +164,90 @@ if (!CLE) {
     assert.deepStrictEqual(s.erreurs, [], 'erreurs des fonctions pendant la vraie commande');
     assert.deepStrictEqual(accrocs, [], `accrocs du 05/12 encore là :\n- ${accrocs.join('\n- ')}`);
   });
+  // Code promo (Tanguy, 23/12/2026) : un code à 100 % pour toujours, utilisable une seule fois, tapé sur la vraie page.
+  // Rien n'est payé ni aujourd'hui ni ensuite : 0 € à la commande, factures de l'abonnement à 0 €, pas de dernier mois à
+  // l'arrêt (facture faite à part par Papote, que Stripe ne remise pas seul). Le code ne sert pas deux fois.
+  test('vrai Stripe : code promo 100 % pour toujours, une seule utilisation : 0 € à la commande, 0 € les mois suivants, rien à l\'arrêt', async () => {
+    await s.remettreAZero();
+    const email = `promo.${Date.now()}@exemple.fr`;
+    await s.compte('Tanguy', email);
+    const t = await a.tablettePreparee();
+    await a.afficherCode(t);
+    const coupon = await api.coupons.create({ percent_off: 100, duration: 'forever', name: 'Essai Papote 100 %' });
+    const nomCode = `ESSAI${Date.now().toString(36).toUpperCase()}`;
+    const code = await api.promotionCodes.create({ coupon: coupon.id, code: nomCode, max_redemptions: 1 });
+
+    try {
+      const r = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email } });
+      assert.strictEqual(r.statut, 303, `commander : ${r.statut}`);
+      assert.match(r.redirection || '', /^https:\/\/checkout\.stripe\.com\//, 'page de paiement ouverte');
+      const sessionId = (await s.db.collection('reservations').get()).docs.map((d) => d.get('session')).find(Boolean);
+      s.stripeReel.nos.add(sessionId);
+      try {
+        await payerSurLaVraiePage(r.redirection, { email, codePromo: nomCode });
+      } finally {
+        const fin = await api.checkout.sessions.retrieve(sessionId);
+        if (fin.customer) { clients.push(fin.customer); s.stripeReel.nos.add(fin.customer); }
+        if (fin.status === 'open') await api.checkout.sessions.expire(sessionId).catch(() => null);
+      }
+      const session = await api.checkout.sessions.retrieve(sessionId);
+      assert.strictEqual(session.status, 'complete');
+      assert.strictEqual(session.amount_total, 0, '0 € aujourd\'hui avec le code');
+      // Stripe écrit « paid » pour un abonnement à 0 € (« no_payment_required » ailleurs) : jamais « unpaid ».
+      assert.ok(['paid', 'no_payment_required'].includes(session.payment_status), `paiement : ${session.payment_status}`);
+
+      // Le webhook crée la commande « à préparer », comme une commande payée, avec le code noté.
+      let trouvee = null;
+      for (let i = 0; i < 10 && !trouvee; i += 1) {
+        await s.calme();
+        trouvee = (await s.db.collection('commandes').where('email', '==', email).get()).docs[0] || null;
+      }
+      assert.ok(trouvee, 'commande créée par le webhook');
+      const id = trouvee.id;
+      let c = trouvee.data();
+      assert.strictEqual(c.expedition, 'a-preparer', 'commande à 0 € à préparer');
+      assert.ok(c.fid && c.famillePreparee, 'famille préparée');
+      assert.strictEqual(c.payeAujourdhui, 0);
+      assert.deepStrictEqual({ code: c.codePromo.code, pourcent: c.codePromo.pourcent, duree: c.codePromo.duree },
+        { code: nomCode, pourcent: 100, duree: 'forever' }, `code promo noté : ${JSON.stringify(c.codePromo)}`);
+      const confirmation = s.boite.find((m) => m.a === email && /Merci pour votre commande/.test(m.sujet || ''));
+      assert.ok(confirmation, 'e-mail de confirmation');
+      assert.match(confirmation.texte || '', /Réglé : rien \(code promo\)/);
+      assert.doesNotMatch(confirmation.texte || '', /60 €/);
+      const encaisse = (await api.charges.list({ customer: session.customer, limit: 10 })).data.filter((x) => x.status === 'succeeded');
+      assert.deepStrictEqual(encaisse, [], 'rien encaissé');
+      // La carte est quand même enregistrée (payment_method_collection « always »).
+      const abo = (await api.subscriptions.list({ customer: session.customer, limit: 3 })).data[0];
+      assert.ok(abo && abo.default_payment_method, 'carte enregistrée sur l\'abonnement malgré les 0 €');
+
+      // Le code ne sert qu'une fois.
+      assert.strictEqual((await api.promotionCodes.retrieve(code.id)).times_redeemed, 1);
+      await assert.rejects(api.checkout.sessions.create({
+        mode: 'subscription', line_items: [{ price: abo.items.data[0].price.id, quantity: 1 }],
+        discounts: [{ promotion_code: code.id }], success_url: 'https://mapapote.fr/merci.html', cancel_url: 'https://mapapote.fr/',
+      }), 'deuxième utilisation du code refusée par Stripe');
+
+      // Envoi, puis prochaine facture de l'abonnement : 0 €.
+      await a.preparerEtEnvoyer(id, t);
+      const apercu = await api.invoices.createPreview({ subscription: abo.id });
+      assert.strictEqual(apercu.amount_due, 0, `mois suivant : ${apercu.amount_due} centimes dus`);
+
+      // Résiliation (arrêt demandé) : le dernier mois facturé à part par Papote tient compte du code, rien n'est prélevé.
+      await api.subscriptions.cancel(abo.id);
+      await s.calme();
+      c = await commande(id);
+      assert.deepStrictEqual([c.dernierMois && c.dernierMois.statut, c.dernierMois && c.dernierMois.motif], ['aucun', 'code promo'],
+        `dernier mois : ${JSON.stringify(c.dernierMois)}`);
+      const factures = (await api.invoices.list({ customer: session.customer, limit: 20 })).data;
+      assert.ok(factures.every((f) => f.amount_due === 0 && f.amount_paid === 0), `factures : ${factures.map((f) => `${f.id} ${f.amount_due}`).join(', ')}`);
+      assert.deepStrictEqual((await api.charges.list({ customer: session.customer, limit: 10 })).data, [], 'toujours rien encaissé');
+
+      await s.calme();
+      s.secretsLus.forEach((m) => s.erreurs.splice(s.erreurs.indexOf(m), 1));
+      assert.deepStrictEqual(s.erreurs, [], 'erreurs des fonctions pendant la commande avec code promo');
+    } finally {
+      await api.promotionCodes.update(code.id, { active: false }).catch(() => null);
+      await api.coupons.del(coupon.id).catch(() => null);
+    }
+  });
 }
