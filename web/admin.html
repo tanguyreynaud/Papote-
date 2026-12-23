@@ -100,6 +100,9 @@
           <a href="#compta" data-page="compta">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h3.5v-9H4zm6.25 0h3.5V5h-3.5zM16.5 20H20v-6h-3.5z"/></svg>
             Comptabilité</a>
+          <a href="#services" data-page="services" data-espace="compta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10M18 16v4M16 18h4"/></svg>
+            Services<span class="pastille" id="n-services" hidden></span></a>
         </div>
         <a href="#outils" data-page="outils" class="nav-reglages" data-responsable>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>
@@ -197,6 +200,7 @@
             <option value="">Toutes</option>
             <option value="a-envoyer">À envoyer</option>
             <option value="paiement">Paiement en attente (SEPA)</option>
+            <option value="impayes">Impayés</option>
             <option value="en-route">Envoyées, pas jumelées</option>
             <option value="active">En service</option>
             <option value="arret">Arrêt prévu</option>
@@ -305,6 +309,7 @@
           <button type="button" data-onglet="accessoires">Accessoires</button>
         </div>
         <div data-onglet="tablettes">
+          <p id="alerte-stock-bas" class="bandeau-erreur" hidden></p>
           <div class="barre-liste">
             <div class="filtres no-print" id="filtres-stock" role="group" aria-label="Filtrer les tablettes"></div>
             <span class="espace"></span>
@@ -316,11 +321,13 @@
           </div>
           <select id="filtre-stock" aria-label="Filtrer" hidden><option value="">Toutes</option></select>
           <div class="table courte"><table id="t-stock"></table></div>
+          <dl class="fiche kv seuil-stock no-print" id="seuil-stock"></dl>
           <p class="small muted kpi-suite" id="kpi-stock-suite"></p>
           <!-- L'export seul ne mérite pas un bouton ⋮ en haut (Tanguy 27/11) : un lien discret sous la liste. -->
           <p class="small no-print export-liste"><button type="button" class="link" id="x-stock">Exporter la liste pour Excel</button></p>
         </div>
         <div data-onglet="sim">
+          <p id="alerte-sim" class="bandeau-erreur" hidden></p>
           <div class="barre-liste">
             <div class="filtres no-print" id="filtres-sim" role="group" aria-label="Filtrer les cartes SIM"></div>
             <span class="espace"></span>
@@ -328,6 +335,7 @@
           </div>
           <select id="filtre-sim" aria-label="Filtrer" hidden><option value="">Toutes sauf résiliées</option></select>
           <div class="table courte"><table id="t-sim"></table></div>
+          <dl class="fiche kv seuil-stock no-print" id="seuil-sim"></dl>
           <p class="muted small kpi-suite" id="sim-resume"></p>
         </div>
         <div data-onglet="accessoires">
@@ -341,6 +349,21 @@
           </div>
           <div class="table courte"><table id="t-accessoires"></table></div>
         </div>
+      </section>
+
+      <!-- ---------- Services payants ou limités (21/12) : prix, limite, échéance ---------- -->
+      <section data-panneau="services" hidden>
+        <div class="barre-liste">
+          <p class="muted small" style="margin:0">Notez l'échéance de ce qui se renouvelle à la main : vous êtes prévenu 30 jours avant.</p>
+          <span class="espace"></span>
+          <button type="button" class="primary small-btn no-print" id="btn-service">+ Ajouter</button>
+        </div>
+        <div class="table courte"><table id="t-services"></table></div>
+      </section>
+
+      <section data-panneau="service" hidden>
+        <p class="no-print"><a href="#services" class="retour">Services</a></p>
+        <div id="ds-corps"></div>
       </section>
 
       <!-- ---------- Comptabilité : bilan, factures, dépenses, impôts ---------- -->

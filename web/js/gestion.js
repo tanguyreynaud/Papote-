@@ -334,10 +334,12 @@ const TITRES = {
   depense: 'Dépense',
   sim: 'Carte SIM',
   accessoire: 'Accessoire',
+  services: 'Services',
+  service: 'Service',
   nouveau: 'Ajouter',
 };
 // Pages d'une fiche (#tablette/id, #commande/id) : le menu garde sa section allumée.
-const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes', depense: 'compta', sim: 'stock', accessoire: 'stock', nouveau: 'compta', validation: 'outils' };
+const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes', depense: 'compta', sim: 'stock', accessoire: 'stock', service: 'services', nouveau: 'compta', validation: 'outils' };
 // Six rubriques (organisation du 20/11) : certaines rassemblent plusieurs pages, reliées par une barre d'onglets-liens
 // en haut (<nav data-sous>). [libellé, adresse, page, onglet] ; l'onglet allumé est celui de l'adresse en cours.
 const SOUS_MENUS = {
@@ -432,7 +434,7 @@ prevoirSuites();
 function montrerRecherche(page) {
   const onglet = document.querySelector(`[data-panneau="${page}"] .onglets button[data-onglet].actif`)?.dataset.onglet;
   const site = page === 'statistiques' || (page === 'clients' && ONGLETS_SITE.includes(onglet));
-  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses');
+  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service'].includes(page);
 }
 
 // Adresses qui ouvrent une page sur un bloc précis (id de l'élément) plutôt qu'en haut.
@@ -514,6 +516,7 @@ function afficherFiche() {
   if (page === 'depense') remplirPageDepense(decodeURIComponent(id));
   if (page === 'sim') remplirPageSim(decodeURIComponent(id));
   if (page === 'accessoire') remplirPageAccessoire(decodeURIComponent(id));
+  if (page === 'service') remplirPageService(decodeURIComponent(id));
   if (page === 'nouveau') remplirNouveau(id);
 }
 window.addEventListener('hashchange', afficherPage);
@@ -537,7 +540,7 @@ afficherPage();
 // Tant que les données ne sont pas arrivées, chaque page montre des lignes fantômes sous ses onglets (comme l'accueil),
 // au lieu d'une page blanche ou de cartes vides avec leur seul titre (revue des écrans de chargement, 1/12). La
 // comptabilité attend aussi Stripe. statistiques.js pose la même classe « attend » sur sa page.
-const PAGES_QUI_ATTENDENT = ['stock', 'compta', 'statistiques', 'outils', 'tablette', 'client', 'sim', 'nouveau', 'accessoire', 'depense', 'commande'];
+const PAGES_QUI_ATTENDENT = ['stock', 'compta', 'statistiques', 'outils', 'tablette', 'client', 'sim', 'nouveau', 'accessoire', 'depense', 'commande', 'services', 'service'];
 for (const nom of PAGES_QUI_ATTENDENT) {
   const page = document.querySelector(`[data-panneau="${nom}"]`);
   if (!page || page.querySelector(':scope > .fantome-page')) continue;
@@ -630,6 +633,7 @@ function afficherTout() {
     afficherStock();
     afficherSim();
     afficherAccessoires();
+    afficherServices();
     afficherCommandes();
     afficherExpediteur();
     afficherReglagesCalculs();
@@ -899,6 +903,8 @@ function afficherAccueil() {
     && ['envoyee', 'chez-client', 'en-retour'].includes(parCommande.get(c.id).etat) && !parCommande.get(c.id).sim).length;
   const simsSansTablette = donnees.sims.filter((l) => l.statut === 'active' && !l.tablette).length;
   const accessoires = accessoiresAPrevoir().filter((a) => a.manque || a.bas);
+  const bas = stockBas();
+  const services = servicesAFaire();
   // Achats enregistrés depuis la confirmation de commande : facture à télécharger chez le vendeur (après 5 jours).
   const jumelagesAVoir = donnees.stock.filter(alerteJumelage);
   // Même règle que aFaire (functions/gestion.js) : batterie usée, la tablette revenue ne repart pas.
@@ -986,6 +992,11 @@ function afficherAccueil() {
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
     [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
     ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, '#stock/accessoires', a.manque ? 'ko' : '']),
+    // Stock bas sous le seuil réglé sur la page Matériel (Tanguy, 21/12).
+    [bas.tablette ? 1 : 0, bas.tablette, '#stock', ''],
+    [bas.sim ? 1 : 0, bas.sim, '#stock/sim', ''],
+    // Services à renouveler à la main dans les 30 jours (page Services).
+    ...services.map((x) => [1, x.texte, `#service/${encodeURIComponent(x.id)}`, x.passe ? 'ko' : '']),
     ...jumelagesAVoir.map((t) => [1, `${nomT(t)} ${alerteJumelage(t)}`, versTablette(t), 'ko']),
     ...usees.map((t) => [1, `${nomT(t)} revenue : ${t.usure}, à retirer du parc`, versTablette(t), 'ko']),
     // Une ligne par achat, qui ouvre la page de cet achat.
@@ -1062,7 +1073,7 @@ function afficherAccueil() {
   // Une seule liste courte : l'urgent d'abord, le reste à un toucher (pastilles « Tout », « Clients », « Matériel »…).
   // Chaque ligne : un titre court, le détail en dessous, un point rouge si c'est urgent, sa rubrique à droite.
   const groupe = (lien) => (/^#(commande|client)/.test(lien) ? 'Clients'
-    : /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
+    : /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
   const urgentes = [...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi')];
@@ -1119,7 +1130,8 @@ function afficherAccueil() {
   pastille('n-accueil', taches.length);
   pastille('n-menu', taches.length);
   pastille('n-envois', aEnvoyer + aRecuperer);
-  pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette);
+  pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
+  pastille('n-services', services.length);
   blocEtat($('etat-papote'), donnees.etat);
   // « Alertes envoyées aux familles » n'est plus sur l'accueil (Tanguy, 08/12 : la vie des familles n'a rien à faire
   // chez lui, à 1 000 familles) : les siennes restent sur la page de chaque tablette. Une panne des notifications se
@@ -1181,10 +1193,14 @@ function afficherAccueil() {
 let vueCommandes = null; // liste affichée dans Commandes (a-envoyer, en-route, retour, toutes)
 const VUES_ENVOIS = ['a-envoyer', 'en-route', 'retour'];
 
+// Abonnement impayé ou en pause pour impayé, sur une commande pas encore terminée (même règle que blocImpaye).
+const commandeImpayee = (c) => !c.offerte && estImpaye(c.abonnement) && ['active', 'arret', 'en-route'].includes(etatCommande(c));
+
 function afficherCommandes() {
   const toutes = donnees.commandes.slice().sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0));
   const parEtat = {};
   for (const c of toutes) parEtat[etatCommande(c)] = (parEtat[etatCommande(c)] || 0) + 1;
+  const impayes = toutes.filter(commandeImpayee).length;
   // Menu en 3 espaces (21/12) : « Envois » montre les colis (à envoyer, en route, à récupérer), chacun avec sa liste ;
   // « Clients » montre le tableau de toutes les commandes, filtré par les autres pastilles.
   const envois = pageEnvois();
@@ -1199,6 +1215,8 @@ function afficherCommandes() {
     { valeur: 'toutes|', libelle: 'Tous', n: toutes.length },
     { valeur: 'toutes|paiement', libelle: 'Paiement en attente', n: parEtat.paiement || 0 },
     { valeur: 'toutes|active', libelle: 'En service', n: parEtat.active || 0 },
+    // Impayés, pauses comprises (Tanguy, 21/12) : rien n'est à faire (relances et pause automatiques), mais on les voit.
+    ...(impayes || $('filtre-commandes').value === 'impayes' ? [{ valeur: 'toutes|impayes', libelle: 'Impayés', n: impayes }] : []),
     { valeur: 'toutes|arret', libelle: 'Arrêt prévu', n: parEtat.arret || 0 },
     { valeur: 'toutes|terminee', libelle: 'Terminées', n: parEtat.terminee || 0 },
     { valeur: 'toutes|annulee', libelle: 'Annulées', n: parEtat.annulee || 0 },
@@ -1217,8 +1235,8 @@ function afficherCommandes() {
   remplirTable($('t-commandes'), [
     { titre: 'Client' }, { titre: 'État' }, { titre: 'Famille', classe: 'pc' }, { titre: 'Tablette', classe: 'pc' },
     { titre: 'Commandé le', classe: 'pc court' },
-  ], toutes.filter((c) => !filtre || etatCommande(c) === filtre).map((c) => {
-    const [texte, classe] = ETATS_COMMANDE[etatCommande(c)];
+  ], toutes.filter((c) => !filtre || (filtre === 'impayes' ? commandeImpayee(c) : etatCommande(c) === filtre)).map((c) => {
+    const [texte, classe] = commandeImpayee(c) ? [c.abonnement === 'suspendu' ? 'En pause, impayé' : 'Impayé', 'ko'] : ETATS_COMMANDE[etatCommande(c)];
     const t = tablettes.get(c.id);
     return {
       onclick: () => ouvrirCommande(c),
@@ -2196,6 +2214,39 @@ function parcoursCommande(c) {
   return etapes.filter(([, texte]) => texte).sort((a, b) => (a[0] || Infinity) - (b[0] || Infinity));
 }
 
+// ---------- Stock bas (Tanguy, 21/12) ----------
+
+// Mêmes règles et mêmes textes que le récap (functions/gestion.js, aFaire et stockBasTexte) : tablettes libres une
+// fois les commandes à envoyer servies, cartes SIM en stock reliées à aucune tablette, au seuil réglé ou en dessous.
+function stockBasTexte(quoi, n) {
+  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : 'Stock bas : plus aucune tablette libre, à commander';
+  return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
+}
+function stockBas() {
+  const r = donnees.reglages || {};
+  const aEnvoyer = donnees.commandes.filter((c) => etatCommande(c) === 'a-envoyer').length;
+  const tablettes = tablettesPretes().length - aEnvoyer;
+  const sims = (donnees.sims || []).filter((l) => l.statut === 'stock' && !l.tablette).length;
+  return {
+    tablette: r.seuilTablettes > 0 && tablettes >= 0 && tablettes <= r.seuilTablettes ? stockBasTexte('tablette', tablettes) : null,
+    sim: r.seuilSim > 0 && sims <= r.seuilSim ? stockBasTexte('sim', sims) : null,
+  };
+}
+// Bandeau : « Stock bas » en gras, la suite en texte normal (une alerte = une ligne en gras puis du texte noir).
+const bandeauStockBas = (texte) => (texte ? [h('strong', {}, 'Stock bas'), ` : ${texte.replace(/^Stock bas : /, '')}.`] : []);
+// Ligne « Alerte de stock bas » sous la liste (tablettes ou cartes SIM), modifiable au crayon. 0 = pas d'alerte.
+function afficherSeuil(zone, cle, un, plusieurs) {
+  if (saisieEnCours(zone)) return;
+  const n = (donnees.reglages || {})[cle];
+  zone.hidden = n == null; // serveur pas encore à jour : pas de ligne
+  if (n == null) return;
+  zone.replaceChildren(...ligneModifiable('Alerte de stock bas', n > 0 ? `quand il reste ${n} ${n > 1 ? plusieurs : un} ou moins` : null, {
+    valeur: n, mode: 'numeric', suffixe: plusieurs, vide: 'pas d\'alerte', aide: '0 = pas d\'alerte',
+    convertir: (v) => nombreSaisi(v, { entier: true, max: 100 }),
+    enregistrer: (v) => sauverReglages({ [cle]: v }, v ? 'Alerte enregistrée' : 'Alerte retirée'),
+  }));
+}
+
 // ---------- Stock ----------
 
 // Regroupements du filtre de la liste des tablettes (les chiffres du haut) : [libellé, états, condition].
@@ -2238,9 +2289,14 @@ function afficherStock() {
       : 'le site n\'a plus rien à vendre (il propose « Être prévenu »)',
   ].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase());
   const manque = aEnvoyer - dispo;
+  const bas = stockBas();
   $('alerte-stock').hidden = manque <= 0;
   $('alerte-stock').textContent = manque > 0
     ? `Il manque ${pluriel(manque, 'tablette')} pour envoyer toutes les commandes.` : '';
+  // Stock bas (21/12) : dans l'onglet Tablettes seulement, et pas en plus du « il manque ».
+  $('alerte-stock-bas').hidden = manque > 0 || !bas.tablette;
+  $('alerte-stock-bas').replaceChildren(...bandeauStockBas(bas.tablette));
+  afficherSeuil($('seuil-stock'), 'seuilTablettes', 'tablette libre', 'tablettes libres');
 
   const parId = new Map(donnees.commandes.map((c) => [c.id, c]));
   $('x-stock').parentElement.hidden = !stock.length;
@@ -2387,6 +2443,10 @@ function afficherSim() {
   const n = actives.length + anciennes.length;
   const aucuneSim = !donnees.sims.length && !anciennes.length;
   $('sim-resume').hidden = aucuneSim;
+  const bas = stockBas();
+  $('alerte-sim').hidden = !bas.sim;
+  $('alerte-sim').replaceChildren(...bandeauStockBas(bas.sim));
+  afficherSeuil($('seuil-sim'), 'seuilSim', 'carte SIM en stock', 'cartes SIM en stock');
   $('sim-resume').textContent = `${n} ligne${n > 1 ? 's actives' : ' active'}, ${euros(total)} par mois · `
     + `${pluriel(donnees.sims.filter((l) => l.statut === 'stock').length, 'carte')} en stock`;
   const nomTab = (t) => (t ? t.ref || t.numero || t.modele || 'tablette' : '');
@@ -2975,6 +3035,146 @@ function remplirPageAccessoire(id) {
       ...modif('Note', a.note || null, 'note', { valeur: a.note || '', long: true, vide: 'aucune' }),
         )))));
   zone.append(carteHistorique('accessoire', a.id, { traduire: traduireHistorique }));
+}
+
+// ---------- Services (Tanguy, 21/12) ----------
+// Ce que Papote paie ou qui a une limite (functions/services.js) : prix, limite, échéance. Une échéance à renouveler
+// à la main donne une ligne « À faire » 30 jours avant (mêmes textes que le récap, services.lignesAFaire).
+
+const SERVICE_PREVENIR_JOURS = 30;
+const jourLong = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
+const joursAvant = (t) => Math.ceil((t - Date.now()) / 864e5);
+
+function servicesAFaire() {
+  return (donnees.services || []).filter((x) => x.echeance && !x.auto && joursAvant(x.echeance) <= SERVICE_PREVENIR_JOURS).map((x) => {
+    const j = joursAvant(x.echeance);
+    const nom = `${x.nom}${x.fournisseur ? ` (${x.fournisseur})` : ''}`;
+    return {
+      id: x.id, passe: j < 0,
+      texte: j < 0 ? `${nom} : échéance passée le ${jourLong(x.echeance)}, à renouveler`
+        : j === 0 ? `${nom} : à renouveler aujourd'hui`
+          : `${nom} : à renouveler avant le ${jourLong(x.echeance)} (dans ${j} jour${j > 1 ? 's' : ''})`,
+    };
+  });
+}
+
+// Échéance en une courte valeur : « Automatique », la date (en rouge si elle approche), ou « à noter ».
+function echeanceService(x) {
+  if (x.auto) return h('span', { class: 'muted' }, x.echeance ? `automatique, le ${jour(x.echeance)}` : 'automatique');
+  if (!x.echeance) return h('span', { class: 'muted' }, 'à noter');
+  const j = joursAvant(x.echeance);
+  return j <= SERVICE_PREVENIR_JOURS
+    ? h('span', { class: 'texte-ko' }, j < 0 ? `passée le ${jour(x.echeance)}` : `${jour(x.echeance)} (dans ${pluriel(Math.max(j, 0), 'jour')})`)
+    : jour(x.echeance);
+}
+
+function afficherServices() {
+  const liste = (donnees.services || []).slice();
+  remplirTable($('t-services'), [
+    { titre: 'Service' }, { titre: 'Échéance' }, { titre: 'Prix', classe: 'pc' }, { titre: 'Limite', classe: 'pc' },
+  ], liste.map((x) => ({
+    onclick: () => { location.hash = `#service/${encodeURIComponent(x.id)}`; },
+    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—'),
+      x.limite || h('span', { class: 'muted' }, '—')],
+  })), { aucun: ['Aucun service pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
+}
+$('btn-service').addEventListener('click', () => { location.hash = '#service/nouveau'; });
+
+async function sauverService(donneesAppel, fait = 'Enregistré', attente) {
+  const travail = async () => {
+    const r = await appeler('gestionService', donneesAppel);
+    donnees = await lireDonnees(true);
+    return r;
+  };
+  try {
+    const r = await (attente ? patienter(attente, travail) : travail());
+    afficherTout();
+    annoncer(fait);
+    return r || true;
+  } catch (e) {
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
+    return false;
+  }
+}
+
+function remplirPageService(id) {
+  const zone = $('ds-corps');
+  if (id === 'nouveau') {
+    $('titre-page').textContent = 'Nouveau service';
+    if (zone.querySelector('form')) return;
+    const f = h('form', { class: 'grille', novalidate: true },
+      h('label', {}, 'Nom ', h('input', { name: 'nom', required: true, maxlength: '80', placeholder: 'Ex. : Canva' })),
+      h('label', {}, 'Fournisseur ', h('input', { name: 'fournisseur', maxlength: '60' })),
+      h('label', {}, 'Prix ', h('input', { name: 'prix', maxlength: '80', placeholder: 'Ex. : 12 € par mois' })),
+      h('label', {}, 'Prochaine échéance (facultatif) ', h('input', { name: 'echeance', type: 'date' })),
+      h('label', { class: 'case large' }, h('input', { name: 'auto', type: 'checkbox' }), ' Se renouvelle tout seul (rien ne vous sera rappelé)'),
+      h('div', { class: 'large boutons' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer'),
+        h('button', { type: 'button', class: 'secondary', onclick: () => { location.hash = '#services'; } }, 'Annuler')),
+      h('p', { class: 'f-msg small', hidden: true }));
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!f.nom.value.trim()) return message(f, 'Il manque le nom.');
+      const r = await sauverService({ action: 'ajouter', champs: {
+        nom: f.nom.value, fournisseur: f.fournisseur.value, prix: f.prix.value,
+        echeance: f.echeance.value ? dateSaisie(f.echeance.value) : null, auto: f.auto.checked,
+      } }, 'Service ajouté', 'Enregistrement…');
+      if (r && r.id) location.hash = `#service/${encodeURIComponent(r.id)}`;
+    });
+    zone.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Nouveau service'), f));
+    f.nom.focus();
+    return;
+  }
+  const x = (donnees.services || []).find((y) => y.id === id);
+  if (!x) {
+    zone.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Service introuvable (retiré ?).')));
+    return;
+  }
+  if (saisieEnCours(zone)) return;
+  document.title = `Papote · ${x.nom}`;
+  $('titre-page').textContent = x.nom;
+  const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, {
+    valeur: x[champ] ?? '', ...opts, enregistrer: (v) => sauverService({ action: 'modifier', id: x.id, champs: { [champ]: v } }),
+  });
+  const texteLibre = (libelle, champ, opts) => modif(libelle, x[champ] || null, champ, opts);
+  const menu = menuPoints([
+    { libelle: 'Retirer de la liste', court: 'Retirer', danger: true, discret: true, faire: async () => {
+      if (!await demander(`Retirer « ${x.nom} » de la liste des services ?`, { oui: 'Retirer', danger: true })) return;
+      if (await sauverService({ action: 'retirer', id: x.id }, 'Service retiré', 'Retrait du service…')) location.hash = '#services';
+    } },
+  ], `Actions pour ${x.nom}`);
+  const j = x.echeance ? joursAvant(x.echeance) : null;
+  zone.replaceChildren(
+    h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, x.nom),
+      !x.auto && j != null && j <= SERVICE_PREVENIR_JOURS ? badge(j < 0 ? 'échéance passée' : `dans ${pluriel(Math.max(j, 0), 'jour')}`, 'ko') : null,
+      h('span', { class: 'espace' }), h('div', { class: 'tete-actions no-print' }, menu)),
+    x.fournisseur || x.sert ? h('p', { class: 'sous-fiche muted' }, [x.fournisseur, x.sert].filter(Boolean).join(' · ')) : null,
+    h('div', { class: 'deux-colonnes egales' },
+      h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Échéance'),
+        h('dl', { class: 'fiche kv' },
+          ...modif('Prochaine échéance', x.echeance ? jour(x.echeance) : null, 'echeance', {
+            valeur: dateChamp(x.echeance), type: 'date', vide: 'à noter', convertir: (v) => (v ? dateSaisie(v) : null),
+          }),
+          ...modif('Renouvellement', x.auto ? 'Automatique' : 'À la main', 'auto', {
+            valeur: x.auto ? 'oui' : 'non', options: [['oui', 'Automatique'], ['non', 'À la main']], convertir: (v) => v === 'oui',
+          }),
+          ...texteLibre('Prix', 'prix'),
+        ),
+        h('p', { class: 'small muted' }, x.auto
+          ? 'Renouvelé tout seul : rien ne vous est rappelé.'
+          : `Vous êtes prévenu dans « À faire » ${SERVICE_PREVENIR_JOURS} jours avant l'échéance.`))),
+      h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le service'),
+        h('dl', { class: 'fiche kv' },
+          ...texteLibre('Nom', 'nom', { convertir: (v) => { if (!v.trim()) throw new Error('Il manque le nom.'); return v; } }),
+          ...texteLibre('Fournisseur', 'fournisseur'),
+          ...texteLibre('Sert à', 'sert'),
+          ...texteLibre('Limite', 'limite'),
+          ...texteLibre('Si ça s\'arrête', 'siBloque'),
+          ...modif('Compte', x.lien ? h('a', { href: x.lien, target: '_blank', rel: 'noopener' }, 'Ouvrir le compte') : null, 'lien', {
+            type: 'url', aide: 'https://…', convertir: (v) => { if (v.trim() && !/^https:\/\//.test(v.trim())) throw new Error('Une adresse qui commence par https://'); return v.trim(); },
+          }),
+          ...texteLibre('Note', 'note', { long: true }),
+        )))),
+  );
 }
 
 async function sauverAccessoire(donneesAppel, fait = 'Enregistré', attente) {
