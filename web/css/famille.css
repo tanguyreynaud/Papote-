@@ -3633,3 +3633,54 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .af-chev { flex: none; width: 20px; height: 20px; color: var(--accent); }
 .af .contact-suite { display: block; margin: 0; font-size: 14px; line-height: 1.35; }
 .af .contact-suite[hidden] { display: none; }
+
+/* ---------- Écran Messages refait (Tanguy 23/12 : « elle est pas à notre niveau ») ---------- */
+/* Chaque message est un envoi à la tablette : une carte comme celles des photos (qui, heure, « Envoyé, pas vu » /
+   « Vu ✓ »), tous dans la même colonne. Les jours séparent les cartes. Les miennes : une touche de bleu. */
+#messages.chat { gap: 10px; padding: 6px 16px 20px; }
+.msg-jour {
+  align-self: center; margin: 10px 0 2px; padding: 3px 12px; border-radius: 999px;
+  font-size: 14px; font-weight: 700; color: var(--muted); background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+.msg {
+  list-style: none; box-sizing: border-box; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 12px 14px 14px; -webkit-user-select: none; user-select: none;
+}
+.msg.mine { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+.msg.reply { border-color: color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.msg-tete { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.msg-rond {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; display: grid; place-items: center;
+  font: 700 14px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.msg-qui { flex: 1 1 0; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.msg-qui strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-heure { flex: none; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#messages .msg-vu { font-size: 13px; padding: 3px 10px; }
+.msg-texte { margin: 6px 0 0 42px; font-size: 18px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg > .shot-reac {
+  display: flex; align-items: center; gap: 8px; margin: 10px 0 -4px 42px; padding: 0; min-height: 32px; border: 0;
+  background: none; color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; max-width: calc(100% - 42px);
+}
+.msg > .shot-reac .shot-reac-pastille { height: 26px; font-size: 15px; }
+.msg.en-route { background: transparent; border-style: dashed; color: var(--muted); }
+.msg.en-route .msg-texte { margin-left: 0; margin-top: 0; }
+.msg-etat { margin: 6px 0 0; font-size: 14px; text-align: right; }
+.msg.reac-copie { width: auto; }
+
+/* Appui long sur un message : sous la carte, Copier / Supprimer. */
+.reac-menu {
+  position: fixed; display: grid; min-width: 200px; padding: 6px; border-radius: 18px; background: #fff; color: #24212f;
+  box-shadow: 0 10px 30px rgba(20, 16, 30, .25), 0 1px 3px rgba(20, 16, 30, .12);
+  animation: reac-barre .2s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+.reac-menu[hidden] { display: none; }
+.reac-action {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: none; color: inherit; font: inherit; font-size: 17px; font-weight: 600; text-align: left; cursor: pointer;
+  justify-content: flex-start; width: 100%;
+}
+.reac-action + .reac-action { border-top: 1px solid #efeaf3; border-radius: 0 0 12px 12px; }
+.reac-action svg { width: 20px; height: 20px; flex: none; }
+.reac-action.danger { color: #c62828; }
+.reac-action:active { background: #f4f1f7; }
