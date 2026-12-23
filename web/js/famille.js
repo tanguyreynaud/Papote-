@@ -7709,6 +7709,27 @@ const carteReglages = (id) => () => {
   if (cible.tagName === 'DETAILS') cible.open = true; // « Dépanner » : la ligne s'ouvre
   cible.scrollIntoView({ block: 'start' });
 };
+// Tanguy, 23/12 : le bouton du chat ouvre directement le réglage (« Météo » déjà déplié, sans clavier) ; une ligne
+// sans fenêtre à déplier (interrupteur, « Vérifier la caméra ») s'éclaire doucement pour qu'on la voie tout de suite.
+// Une seule fois, l'écran posé (sinon le retour en cours refermerait le réglage).
+const deplierOuEclairer = (id) => () => {
+  const debut = Date.now();
+  const essayer = () => {
+    const carte = $(id);
+    const pret = carte && !carte.hidden && carte.offsetParent && !$('view-settings').hidden;
+    if (!pret) { if (Date.now() - debut < 2500) setTimeout(essayer, 100); return; }
+    const modifier = carte.classList.contains('setting') && carte.querySelector('.setting-modify');
+    if (modifier) { if (!carte.classList.contains('editing')) modifier.click(); return; }
+    // Ligne basse de la page : amenée au milieu de l'écran, pas sous l'en-tête fixe.
+    carte.scrollIntoView({ block: 'center' });
+    carte.classList.remove('eclaire');
+    void carte.offsetWidth; // l'éclairage repart s'il était déjà là
+    carte.classList.add('eclaire');
+    setTimeout(() => carte.classList.remove('eclaire'), 2200);
+  };
+  essayer();
+};
+const ALLER_REGLAGE = (id) => ({ ...ALLER_PAGE('settings', carteReglages(id)), ensuite: deplierOuEclairer(id) });
 const ALLER_PAGE = (nom, apres) => ({ etat: { page: nom, onglet: false }, montrer: () => openPage(nom, false), apres });
 const ALLER_ONGLET = (vue, carte) => ({
   etat: carte ? { vue, carte } : { vue },
@@ -7717,10 +7738,35 @@ const ALLER_ONGLET = (vue, carte) => ({
 });
 const ECRANS_ALLER = {
   depanner: ALLER_PAGE('settings', carteReglages('remote-card')),
-  wifi: ALLER_PAGE('settings', carteReglages('wifi-card')),
+  wifi: ALLER_REGLAGE('wifi-card'),
   membres: ALLER_PAGE('settings', () => { reglagesPanneau = 'famille'; majReglagesChoix('view-settings'); (!$('requests-card').hidden ? $('requests-card') : $('members').closest('.card')).scrollIntoView({ block: 'start' }); }),
-  volumes: ALLER_PAGE('settings', carteReglages('volume-card')),
-  nuit: ALLER_PAGE('settings', carteReglages('sleep-card')),
+  volumes: ALLER_REGLAGE('volume-card'),
+  nuit: ALLER_REGLAGE('sleep-card'),
+  // Tanguy, 23/12 : chaque bouton du chat mène droit au réglage cité (la météo, pas le haut des réglages).
+  sonnerie: ALLER_REGLAGE('sons-card'),
+  lecture: ALLER_REGLAGE('opt-lecture-ligne'),
+  camera: ALLER_REGLAGE('btn-verif-camera'),
+  qualite: ALLER_REGLAGE('qualite-visio-card'),
+  accueil: ALLER_REGLAGE('accueil-card'),
+  defilement: ALLER_REGLAGE('diaporama-card'),
+  meteo: ALLER_REGLAGE('meteo-card'),
+  jeux: ALLER_REGLAGE('opt-jeux-ligne'),
+  sos: ALLER_REGLAGE('sos-ordre-card'),
+  alerte: ALLER_REGLAGE('alerte-pas-vue-card'),
+  // « Redémarrer la tablette » : « Dépanner » ouvert, puis la fenêtre « Redémarrer la tablette de … ? » du bouton
+  // lui-même (c'est la personne qui confirme). Tablette injoignable : le bouton est caché, « Dépanner » le dit.
+  redemarrer: { ...ALLER_PAGE('settings', carteReglages('remote-card')), ensuite: () => {
+    // Réglages s'affiche en fondu : on attend (2,5 s au plus) que « Dépanner » soit ouvert et son bouton visible.
+    const debut = Date.now();
+    const essayer = () => {
+      const b = document.querySelector('#remote-card [data-cmd="restart"]');
+      const pret = b && !b.hidden && !b.disabled && $('remote-card').open && !$('view-settings').hidden && b.offsetParent;
+      if (document.querySelector('.dialog-back:not(.closing)')) return;
+      if (pret) { b.click(); return; }
+      if (Date.now() - debut < 2500) setTimeout(essayer, 100);
+    };
+    essayer();
+  } },
   options: ALLER_PAGE('settings', carteReglages('group-tablet')),
   inviter: ALLER_PAGE('invite'),
   abonnement: ALLER_ONGLET('profile', 'abo-card'),
@@ -7759,7 +7805,8 @@ function papoteAller(nom) {
   goHome(); // ferme feuilles et visionneuse ; au-dessus de l'accueil, lance history.go(-n)
   ecran.montrer();
   requestAnimationFrame(() => ecran.apres?.());
-  if (!attendre) { empiler(ecran.etat); return true; }
+  // ensuite (« Redémarrer ») : une seule fois, l'historique calme, sinon le retour en cours fermerait sa fenêtre.
+  if (!attendre) { empiler(ecran.etat); requestAnimationFrame(() => requestAnimationFrame(() => ecran.ensuite?.())); return true; }
   const enCours = { ecran };
   allerEnAttente = enCours;
   const debut = Date.now();
@@ -7778,7 +7825,7 @@ function papoteAller(nom) {
     if (niveau()) return;
     empiler(enCours.ecran.etat);
     // Le retour de l'historique a pu remettre la page en haut (défilement restauré) : la carte revient sous les yeux.
-    requestAnimationFrame(() => enCours.ecran.apres?.());
+    requestAnimationFrame(() => { enCours.ecran.apres?.(); requestAnimationFrame(() => enCours.ecran.ensuite?.()); });
   };
   window.addEventListener('popstate', finir);
   enCours.secours = setTimeout(finir, 3000);

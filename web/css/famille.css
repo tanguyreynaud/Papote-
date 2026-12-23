@@ -3688,3 +3688,9 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .reac-action svg { width: 20px; height: 20px; flex: none; }
 .reac-action.danger { color: #c62828; }
 .reac-action:active { background: #f4f1f7; }
+
+/* Réglage amené par un bouton du chat (Tanguy, 23/12) : la ligne s'éclaire un instant en bleu clair. */
+@keyframes eclaire { 0%, 60% { background-color: color-mix(in srgb, var(--accent, #4f46e5) 14%, transparent); } }
+.eclaire { animation: eclaire 2.2s ease-out; border-radius: 12px; }
+@supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
+@media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
