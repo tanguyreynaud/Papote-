@@ -2602,16 +2602,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .sheet-body { transition: transform .2s ease-in, opacity .2s ease-in; }
 .sheet[hidden] .sheet-body { transform: translateY(40px); opacity: 0; }
 details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation: fade-in .2s ease-out; }
-/* Lot X (23/12, balayage fluide) : une carte de message qui arrive, les membres dévoilés par « Voir les N membres » et la
-   ligne « Ordre d'appel » qui revient viennent en fondu, pas d'un coup. */
-#messages > li.msg, #members > li.member-row:not([hidden]), #appels-telephones > .ordre-appel-btn { animation: fade-in .18s ease-out; }
 /* Onglets Rappels / Anniversaires : la liste de l'onglet choisi arrive en fondu, pas d'un coup (balayage fluide, 22/12). */
 #view-agenda :is(#reminders, #reminders-empty, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday):not([hidden]) { animation: fade-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .toast, .sheet, .sheet-body { transition: none; }
   details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation: none; }
   #view-agenda :is(#reminders, #reminders-empty, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday) { animation: none; }
-  #messages > li.msg, #members > li.member-row, #appels-telephones > .ordre-appel-btn { animation: none; }
 }
 
 /* Lot 1 validé par Tanguy le 23/11 : croix des petits menus, date des envois sur une ligne */
