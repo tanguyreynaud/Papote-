@@ -651,6 +651,14 @@ test('personnes de l\'admin : chacune écrit dans son espace seulement ; le badg
   const lea = personneAdmin('lea', ['stock']);
   const marc = personneAdmin('marc', ['compta']);
   const anna = personneAdmin('anna', ['exploitation']);
+  // Photos, vidéos et messages des familles : exploitation (ou le badge d'origine), ni le stock ni la compta.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/posts/pa1`), { ...envoi('julie'), createdAt: Timestamp.now() }));
+  await assertFails(getDoc(doc(lea, `families/${FID}/posts/pa1`)));
+  await assertFails(getDoc(doc(marc, `families/${FID}/posts/pa1`)));
+  await assertFails(getDoc(doc(marc, `families/${FID}/posts/pa1/media/image`)));
+  await assertSucceeds(getDoc(doc(anna, `families/${FID}/posts/pa1`)));
+  await assertSucceeds(getDoc(doc(admin(), `families/${FID}/posts/pa1`)));
+  await assertSucceeds(getDoc(doc(admin(), `families/${FID}/posts/pa1/media/image`)));
   // Ordres à la tablette : stock ou exploitation, pas la compta.
   await assertSucceeds(setDoc(doc(lea, `families/${FID}/commands/s1`), ordre('lea')));
   await assertSucceeds(setDoc(doc(anna, `families/${FID}/commands/s2`), ordre('anna')));

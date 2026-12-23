@@ -838,7 +838,9 @@ service cloud.firestore {
       match /posts/{pid} {
         allow read: if isMember(fid);
         // Transfert des anciennes photos et vidéos vers Storage, depuis le tableau de bord.
-        allow read: if isAdmin();
+        // Photos, vidéos et messages des familles : dans l'admin, lus par l'espace Exploitation seulement (ou le badge
+        // d'origine). Une personne « Stock » ou « Compta » n'a pas à pouvoir les ouvrir (relecture du 21/12).
+        allow read: if adminEspace('exploitation');
         allow update: if adminResponsable();
         allow create: if isMember(fid) && abonnementOk(fid)
           && request.resource.data.keys().hasOnly(['type', 'text', 'image', 'thumb', 'hasMedia', 'audio', 'duration', 'chunks', 'mime', 'replyTo', 'authorUid', 'authorName', 'createdAt', 'seenAt', 'hearts', 'imageUrl', 'videoUrl', 'storagePath', 'photos', 'audioUrl', 'garder', 'legerUrl', 'legerPath'])
@@ -889,7 +891,7 @@ service cloud.firestore {
         // Photo ou son en taille réelle, chargé seulement à la demande.
         match /media/{kind} {
           allow read: if isMember(fid);
-          allow read: if isAdmin();
+          allow read: if adminEspace('exploitation');
           allow delete: if adminEspace('exploitation');
           allow delete: if isFamilyAdmin(fid);
           allow create: if isMember(fid)
