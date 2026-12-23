@@ -74,7 +74,8 @@ test('M5 : sans photo ni numéro, une seule fenêtre « Continuer sans numéro n
 // propose de l'enregistrer ; « C'est déjà fait » la ferme sur ce téléphone, un nouveau numéro la fait revenir.
 test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la tablette a son numéro', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  // Carte SIM sans numéro noté : sinon il arrive avec la tablette (23/12).
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
   assert.ok(await julie.page.locator('#contact-encart').isHidden(), 'pas de numéro : pas de carte');
   await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '06 98 76 54 32' });
   await julie.page.locator('#contact-encart').waitFor({ state: 'visible' });

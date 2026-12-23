@@ -11243,8 +11243,16 @@ const FENETRE_TEL_APRES_MS = 1200; // après les fenêtres de l'ouverture (petit
 const FENETRE_TEL_CODE_RECENT_MS = 10 * 60_000;
 function fenetreTelOuverture() {
   const ouverte = session;
-  setTimeout(async () => {
+  const depuis = performance.now();
+  // Les fiches du serveur d'abord (8 s au plus) : « Réglons la tablette » et le petit guide en dépendent, ils passent
+  // avant elle même sur un réseau lent (lot du 23/12 : elle s'ouvrait à leur place, et sur la question d'appel).
+  Promise.race([membresServeur, new Promise((ok) => { setTimeout(ok, 8000); })]).then(() => setTimeout(async () => {
     if (session !== ouverte || !session?.member || !accueilLibre()) return;
+    // Un geste déjà commencé (« Appel vidéo » qui attend le serveur, appel qui démarre) ou « Réglons la tablette »
+    // encore dû : elle attend l'ouverture suivante, comme par-dessus une autre fenêtre.
+    // La personne a déjà touché l'écran depuis l'ouverture (fiches lentes à venir) : elle ne vient pas sous son doigt.
+    if (dernierGeste > depuis || callStarting || $('tile-call').classList.contains('tile-attente') || $('tile-call').classList.contains('tile-demande')) return;
+    if (!window.PapoteNatif && introAFaire()) return;
     if (!(telAVerifier() || telEnGrace()) || session.family?.abonnement?.statut === 'resilie') return;
     if (Date.now() < codeEnvoyeLe + FENETRE_TEL_CODE_RECENT_MS) return;
     const cle = `${session.uid}|${new Date().toLocaleDateString('fr-CA')}`;
@@ -11253,7 +11261,7 @@ function fenetreTelOuverture() {
       localStorage.setItem(CLE_FENETRE_TEL, cle);
     } catch (e) { return; }
     fenetreConfirmerNumero();
-  }, FENETRE_TEL_APRES_MS);
+  }, FENETRE_TEL_APRES_MS));
 }
 // « Confirmez votre numéro » : à l'ouverture (ci-dessus) et au toucher de la carte de l'accueil.
 async function fenetreConfirmerNumero() {

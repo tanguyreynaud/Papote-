@@ -493,13 +493,24 @@ async function fermerAccueil(t) {
  * Famille prête : le proche s'inscrit, commande (même adresse), installe la tablette, ferme le guide.
  * Renvoie { fid, tab }.
  */
-async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true, code = 'taper' }) {
+async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true, code = 'taper', numeroTablette = true }) {
   await inscrire(t, email, prenom, { genre, code });
   const tab = await tabletteAllumee({ commande: { email } });
+  if (!numeroTablette) await tabletteSansNumero(tab);
   const fid = await installer(t, tab, { nom });
   await fermerAccueil(t);
   if (verifier) await verifierNumero(t, fid, email);
   return { fid, tab };
+}
+
+/**
+ * Tablette dont la carte SIM n'a pas encore de numéro noté (fiche SIM sans numéro) : depuis le 23/12, le serveur
+ * recopie le numéro de la SIM dans la famille dès l'arrivée de la tablette (functions/gestion.js, numeroALArrivee).
+ * Les essais qui regardent l'appli AVANT que la tablette ait un numéro l'appellent avant l'installation.
+ */
+async function tabletteSansNumero(tab) {
+  const { simId } = (await s.db.doc(`stock/${tab.fiche}`).get()).data() || {};
+  if (simId) await s.db.doc(`sims/${simId}`).update({ numero: null });
 }
 
 /** Compteurs « SMS par numéro et par jour » remis à zéro (essais seulement, voir remplirMoi). */
@@ -1098,6 +1109,6 @@ module.exports = {
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
-  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
+  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };

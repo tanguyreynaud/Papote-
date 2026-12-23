@@ -75,7 +75,8 @@ test('Trois proches envoient une photo puis un message au même instant : tout a
   for (const t of tels) await t.page.fill('#message-text', `Bisous de ${t.nom}`);
   await Promise.all(tels.map((t) => t.page.click('#btn-message')));
   await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).filter((p) => /^Bisous de/.test(p.text || '')).length === 3, '3 messages', 60_000);
-  for (const t of tels) await t.page.waitForFunction(() => document.querySelectorAll('#messages li').length === 3, null, { timeout: 30_000 });
+  // Écran Messages refait (23/12) : une ligne « Aujourd'hui » au-dessus des cartes ; on compte les cartes arrivées.
+  for (const t of tels) await t.page.waitForFunction(() => document.querySelectorAll('#messages li.msg:not(.en-route)').length === 3, null, { timeout: 30_000 });
 });
 
 test('Deux proches appellent la tablette au même instant : un seul appel sonne, l\'autre entend « déjà en communication »', async () => {

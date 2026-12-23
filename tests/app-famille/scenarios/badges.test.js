@@ -352,7 +352,7 @@ test('Navigateur : notifications pas encore demandées, pas de carte ni d\'essai
 
 test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt attend qu\'il soit levé', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false }); // SIM sans numéro noté (23/12)
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
