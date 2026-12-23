@@ -1,0 +1,30 @@
+# Banc des boutons du chat (23/12, temporaire : retiré avant la fusion). Se lance quand outils/banc-boutons/lancer.txt
+# change sur la branche du fil ; écrit outils/banc-boutons/resultats.json sur la même branche. Clé : secret BANC_ANTHROPIC.
+name: Banc boutons du chat
+on:
+  push:
+    branches: [claude/project-thread-pj0rkd]
+    paths: ['outils/banc-boutons/lancer.txt']
+permissions:
+  contents: write
+jobs:
+  banc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd functions && npm ci --no-audit --no-fund
+      - name: Banc
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.BANC_ANTHROPIC }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo '{"erreur":"secret BANC_ANTHROPIC absent"}' > outils/banc-boutons/resultats.json; else node outils/banc-boutons/banc.js; fi
+      - name: Ranger
+        if: always()
+        run: |
+          git config user.name "banc-boutons"; git config user.email "banc-boutons@users.noreply.github.com"
+          git add outils/banc-boutons/resultats.json && git commit -qm "Banc boutons : résultats" || exit 0
+          for i in 1 2 3; do git push origin HEAD:claude/project-thread-pj0rkd && break; sleep 5; done
