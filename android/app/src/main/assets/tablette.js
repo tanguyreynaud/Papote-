@@ -4211,11 +4211,12 @@
     }, SOS_VEILLE_GSM_MS);
   }
 
-  // SOS par la carte SIM : un SMS à tous les numéros de la famille, puis un vrai appel au responsable,
-  // puis aux autres un à un (18 s sans réponse chacun) jusqu'à ce que quelqu'un décroche. Personne : l'appel par
-  // internet d'avant (2e essai), qui fait prévenir toute la famille par le serveur.
-  // Grande famille (Tanguy, 27/11) : le SMS part à tous, mais seuls les 5 premiers de l'ordre du SOS sont
-  // appelés (1 min 30 au pire) ; à 30 proches la ligne restait occupée 10 minutes pour ceux qui rappelaient.
+  // SOS par la carte SIM : un SMS aux 5 premiers proches de l'ordre du SOS, puis un vrai appel au premier (le
+  // responsable par défaut), puis aux autres un à un (18 s sans réponse chacun) jusqu'à ce que quelqu'un décroche.
+  // Personne : l'appel par internet d'avant (2e essai), qui fait prévenir la famille par le serveur.
+  // Tanguy, 22/12 : le SMS ET les appels vont aux 5 premiers de l'ordre du SOS seulement, jamais à toute la
+  // famille (« on va pas prévenir toute la famille » ; avant, le SMS partait à tous les numéros). Le message de
+  // fin (« a répondu », « s'en occupe », « a arrêté ») va aux mêmes. Moins de 5 proches avec un numéro : ceux-là.
   var SOS_APPELS_MAX = 5;
   // Deux tours de la liste (Tanguy, 11/12), 5 s entre les deux, avant l'appel par internet.
   var SOS_TOURS = 2, SOS_ENTRE_TOURS_MS = 5000;
@@ -4228,11 +4229,11 @@
     var gens = phonePeople();
     if (!gens.length && sosEtat && (sosEtat.tous || sosEtat.liste)) gens = sosEtat.tous || sosEtat.liste;
     var liste = [];
+    for (var i = 0; i < gens.length; i++) liste.push({ uid: gens[i].uid, name: gens[i].name, tel: gens[i].tel });
+    // Les 5 premiers de l'ordre : eux seuls reçoivent le SMS, les appels et le message de fin.
+    var appeles = liste.slice(0, SOS_APPELS_MAX);
     var tels = [];
-    for (var i = 0; i < gens.length; i++) {
-      liste.push({ uid: gens[i].uid, name: gens[i].name, tel: gens[i].tel });
-      tels.push(gens[i].tel);
-    }
+    for (var k = 0; k < appeles.length; k++) if (appeles[k].tel && tels.indexOf(appeles[k].tel) < 0) tels.push(appeles[k].tel);
     // Ne jamais dire « la famille a reçu votre SOS » si le SMS n'est pas parti (audit Fable, 5/11).
     // Un SMS de SOS déjà parti il y a moins de 10 min (appuis répétés) : pas de deuxième, la famille l'a.
     // 18/12 : « parti » seulement quand le réseau l'a pris (accusé d'envoi d'Android, SmsEnvoi.java), pas quand il
@@ -4252,10 +4253,9 @@
         sosSmsSuivre();
       }
     }
-    var appeles = liste.slice(0, SOS_APPELS_MAX);
     sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0, tour: 1 });
-    sosSuiviDemarrer(liste); // le message de fin va à tous ceux qui ont reçu le SMS
-    if (liste.length > appeles.length) noterAppel('SOS : SMS à ' + liste.length + ' proches, appels aux ' + appeles.length + ' premiers');
+    sosSuiviDemarrer(appeles); // le message de fin va à ceux qui ont reçu le SMS : les mêmes 5
+    if (liste.length > appeles.length) noterAppel('SOS : SMS et appels aux ' + appeles.length + ' premiers proches sur ' + liste.length);
     renderSos('starting', 'SOS : on prévient la famille…', null, null);
     sosChaine(appeles, 0)(false);
   }

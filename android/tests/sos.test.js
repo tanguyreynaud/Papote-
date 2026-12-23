@@ -294,8 +294,10 @@ test('SOS : ordre retiré dans l\'app (sosOrdre null) : retour à l\'ordre par d
   } finally { await b.fermer(); }
 });
 
-// Tanguy, 27/11 (revue des règles, grande famille) : SMS à tous, appels aux 5 premiers seulement.
-test('SOS, 7 proches : le SMS part aux 7, les 5 premiers sont appelés, puis la ligne est libre', async () => {
+// Tanguy, 22/12 : SMS ET appels aux 5 premiers de l'ordre seulement, jamais à toute la famille (avant, depuis le
+// 27/11, le SMS partait à tous).
+const CINQ = ['0600000000', '0600000001', '0600000002', '0600000003', '0600000004'];
+test('SOS, 7 proches : le SMS et les appels vont aux 5 premiers seulement, puis la ligne est libre', async () => {
   const b = await tablette();
   try {
     const sept = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Fanny', 'Gaël'].map((name, i) => ({ uid: 'p' + i, name, tel: '060000000' + i, responsable: i === 0 }));
@@ -304,17 +306,61 @@ test('SOS, 7 proches : le SMS part aux 7, les 5 premiers sont appelés, puis la 
     await b.avancer(5500);
     const sms = await b.appels('sendSms');
     assert.strictEqual(sms.length, 1);
-    assert.strictEqual(sms[0].args[0].split(',').length, 7, 'SMS aux 7');
+    assert.deepStrictEqual(sms[0].args[0].split(','), CINQ, 'SMS aux 5 premiers, pas à Fanny ni à Gaël');
     for (let i = 0; i < 5; i++) {
       await b.avancer(19000); // sans réponse : raccroché à 18 s
       await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'raccroche' });
       await b.avancer(1000);
     }
-    assert.deepStrictEqual(await appelsTel(b), ['0600000000', '0600000001', '0600000002', '0600000003', '0600000004'], 'les 5 premiers, pas les 2 derniers');
+    assert.deepStrictEqual(await appelsTel(b), CINQ, 'les 5 premiers, pas les 2 derniers');
     // Deux tours depuis le 11/12 (Tanguy) : le 2e tour reprend Alice, jamais Fanny ni Gaël.
     await b.avancer(5000);
     assert.deepStrictEqual((await appelsTel(b)).slice(5), ['0600000000'], '2e tour : Alice, pas Fanny');
-    assert.ok((await b.appels('logAppel')).some((a) => /SMS à 7 proches, appels aux 5 premiers/.test(a.args[0])), 'journal');
+    assert.ok((await b.appels('logAppel')).some((a) => /SMS et appels aux 5 premiers proches sur 7/.test(a.args[0])), 'journal');
+  } finally { await b.fermer(); }
+});
+
+test('SOS, 7 proches, ordre choisi dans l\'appli : les 5 premiers de CET ordre reçoivent le SMS et les appels', async () => {
+  const b = await tablette();
+  try {
+    const sept = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Fanny', 'Gaël'].map((name, i) => ({ uid: 'p' + i, name, tel: '060000000' + i, responsable: i === 0 }));
+    await b.android('onFamily', { faces: {}, birthdays: [], people: sept, sosOrdre: ['p6', 'p5'] });
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    const sms = await b.appels('sendSms');
+    assert.strictEqual(sms.length, 1);
+    assert.deepStrictEqual(sms[0].args[0].split(','), ['0600000006', '0600000005', '0600000000', '0600000001', '0600000002'], 'Gaël et Fanny en tête, David et Emma hors des 5');
+    assert.deepStrictEqual(await appelsTel(b), ['0600000006'], 'Gaël appelé en premier');
+  } finally { await b.fermer(); }
+});
+
+test('SOS, 7 proches, Mamie raccroche : « a arrêté son SOS » part aux 5 qui ont reçu l\'alerte, pas aux 2 autres', async () => {
+  const b = await tablette();
+  try {
+    const sept = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Fanny', 'Gaël'].map((name, i) => ({ uid: 'p' + i, name, tel: '060000000' + i, responsable: i === 0 }));
+    await b.android('onFamily', { faces: {}, birthdays: [], people: sept });
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    await b.android('onGsm', { etat: 'appel', sortant: true, numero: '0600000000', uid: 'p0', name: 'Alice' });
+    await b.avancer(3000);
+    await b.toucher('.call-hangup');
+    await b.avancer(1000);
+    const fins = (await b.appels('sendSms')).filter((a) => /a arrêté son SOS/.test(a.args[1]));
+    assert.strictEqual(fins.length, 1, 'un message de fin');
+    assert.deepStrictEqual(fins[0].args[0].split(','), CINQ, 'aux 5 premiers seulement');
+  } finally { await b.fermer(); }
+});
+
+test('SOS, 3 proches avec un numéro : le SMS et les appels vont aux 3', async () => {
+  const b = await tablette();
+  try {
+    const trois = ['Alice', 'Bruno', 'Chloé'].map((name, i) => ({ uid: 'p' + i, name, tel: '060000000' + i, responsable: i === 0 }));
+    await b.android('onFamily', { faces: {}, birthdays: [], people: [...trois, { uid: 'sansnum', name: 'Zoé' }] });
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    const sms = await b.appels('sendSms');
+    assert.strictEqual(sms.length, 1);
+    assert.deepStrictEqual(sms[0].args[0].split(','), ['0600000000', '0600000001', '0600000002']);
   } finally { await b.fermer(); }
 });
 

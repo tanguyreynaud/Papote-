@@ -286,7 +286,7 @@ test('la nuit, un appel téléphone rallume l’écran le temps de l’appel', a
   } finally { await b.fermer(); }
 });
 
-test('SOS par téléphone : un SMS à tous, Paul (responsable) appelé d’abord, puis Julie, qui décroche', async () => {
+test('SOS par téléphone : un SMS aux proches de l’ordre, Paul (responsable) appelé d’abord, puis Julie, qui décroche', async () => {
   const b = await tablette();
   try {
     await b.toucher('#sos-btn');
