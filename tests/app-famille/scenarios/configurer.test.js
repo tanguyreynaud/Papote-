@@ -69,7 +69,12 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
     assert.match(await page.locator('h1').innerText(), /Tout est prêt/);
     await page.locator('.configurer-action').click();
   } else {
+    // Le numéro du proche : « Déjà fait » à la place de « Plus tard », puis « Tout est prêt ! ».
+    assert.strictEqual(await page.getAttribute('data-etape'), 'contact');
+    assert.strictEqual((await page.locator('.configurer-tard').innerText()).trim(), 'Déjà fait');
     await page.locator('.configurer-tard').click();
+    await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape === 'fin', null, { timeout: 5_000 });
+    await page.locator('.configurer-action').click();
   }
   await page.waitFor({ state: 'detached', timeout: 5_000 });
 
@@ -90,9 +95,10 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
     await julie.page.reload();
     await page.waitFor({ timeout: 30_000 });
     // « Plus tard » passe d'étape en étape, la dernière ferme la page.
-    for (let i = 0; i < 4 && await page.count(); i++) {
-      await page.locator('.configurer-tard').click();
-      await julie.page.waitForTimeout(500);
+    for (let i = 0; i < 6 && await page.count(); i++) {
+      const fin = await julie.page.locator('#configurer[data-etape="fin"]').count();
+      await page.locator(fin ? '.configurer-action' : '.configurer-tard').click();
+      await julie.page.waitForTimeout(1200);
     }
     await page.waitFor({ state: 'detached', timeout: 5_000 });
   }

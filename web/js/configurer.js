@@ -7,7 +7,7 @@
 //
 // L'appli parle par window.PapoteAndroid (Ouverture.java) ou window.PapoteiOS + messageHandlers (ios/, Pont.swift).
 
-import { fenetreAutoriser, dialog } from './ui.js';
+import { fenetreAutoriser } from './ui.js';
 import { dansAppliAndroid, reglagesPuis } from './appli-android.js';
 import { inIosApp, ouvrirReglagesIos, appliIosPrete } from './push.js';
 import { messageNotifications, messageMedia, appareil } from './autorisations.js';
@@ -144,6 +144,8 @@ export function ouvrirConfigurer(d) {
     action.classList.toggle('attente', occupe);
     action.classList.remove('fait');
     // Caché sans bouger le reste : la place reste prise, rien ne saute.
+    // Le numéro du proche : peut-être déjà dans ses contacts → « Déjà fait » à la place de « Plus tard » (Tanguy 23/12).
+    tard.textContent = !fin && lignes[ici] === 'contact' ? 'Déjà fait' : 'Plus tard';
     tard.style.visibility = fin ? 'hidden' : '';
     tard.tabIndex = fin ? -1 : 0;
   }
@@ -267,14 +269,10 @@ export function ouvrirConfigurer(d) {
     const intl = `+33${String(tel).replace(/\D/g, '').slice(1)}`;
     const nomContact = `${nom} (Papote)`;
     return new Promise((fini) => {
-      const sur = async (e) => {
+      const sur = (e) => {
         window.removeEventListener('papote-contact', sur);
-        if (e.detail?.ok) { d.noterContact(); fini(); return; }
-        const r = await dialog(`Le numéro de ${nom} est déjà dans vos contacts ?`, [
-          { label: 'Oui, il y est déjà', value: true, cls: 'primary' },
-          { label: 'Non, réessayer', value: false, cls: 'secondary' },
-        ], { title: 'Contact pas enregistré', stack: true });
-        if (r) d.noterContact();
+        // Fiche fermée sans enregistrer : on reste sur l'étape (« Déjà fait » dessous s'il y est déjà).
+        if (e.detail?.ok) d.noterContact();
         fini();
       };
       window.addEventListener('papote-contact', sur);
@@ -307,6 +305,10 @@ export function ouvrirConfigurer(d) {
     fini();
   }
   action.addEventListener('click', () => { if (ici >= lignes.length) fermer(); else agir(lignes[ici]); });
-  tard.addEventListener('click', () => { if (!enRelais && !occupe) aller(prochaine()); });
+  tard.addEventListener('click', () => {
+    if (enRelais || occupe) return;
+    if (lignes[ici] === 'contact') { d.noterContact(); relire(); return; }
+    aller(prochaine());
+  });
   return promesse;
 }

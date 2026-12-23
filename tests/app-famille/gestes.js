@@ -470,7 +470,13 @@ async function fermerAccueil(t) {
     if (await t.page.locator('.intro-back').count()) { await t.page.click('.intro-back .intro-prev'); continue; }
     if (await t.page.locator('.guide-back').count()) { await t.page.click('.guide-back .guide-skip'); continue; }
     // Applis Papote : « Configurer votre téléphone » (23/12), laissé pour plus tard.
-    if (await t.page.locator('#configurer').count()) { await t.page.click('#configurer .configurer-tard'); await t.page.waitForTimeout(300); continue; }
+    // « Plus tard » d'étape en étape (« Déjà fait » sur le numéro du proche mène à « Tout est prêt ! »).
+    if (await t.page.locator('#configurer').count()) {
+      const fin = await t.page.locator('#configurer[data-etape="fin"]').count();
+      await t.page.click(fin ? '#configurer .configurer-action' : '#configurer .configurer-tard');
+      await t.page.waitForTimeout(fin ? 300 : 1200);
+      continue;
+    }
     return;
   }
 }
