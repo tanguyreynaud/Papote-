@@ -43,3 +43,39 @@ test('Colis : deux commandes dans un carton, rejeu sans doublon, boîtes sans fa
   await assert.rejects(colis({ ids: [seule.id] }), /plus à recevoir/);
   assert.strictEqual((await s.lire('gestion/compteurs')).tablettes, 5);
 });
+
+test('Colis : câbles et cartes SIM « commandés » avec la facture, en stock seulement à la réception', async () => {
+  const accessoire = async (nom) => (await s.db.collection('accessoires').where('nom', '==', nom).get()).docs[0];
+  const avant = await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Câble USB-C', quantite: 2 } }, TANGUY);
+  const facture = (numero, quantite) => s.appeler('gestionDepense', { action: 'ajouter', memeSiDoublon: true, date: Date.now(), categorie: 'materiel', fournisseur: 'Amazon', numero,
+    libelle: 'Câbles', montant: 1990, materiel: { accessoires: [{ nom: 'Câble USB-C', quantite, prixUnitaire: 199 }], cartesSim: numero === 'M1' ? { quantite: 2, operateur: 'Sosh', iccids: [], numeros: [] } : null } }, TANGUY);
+  const f = await facture('M1', 10);
+  let cable = await accessoire('Câble USB-C');
+  assert.strictEqual(cable.id, avant.id);
+  assert.strictEqual(cable.get('quantite'), 2, 'pas encore en stock');
+  assert.deepStrictEqual(cable.get('attendus').map((a) => [a.quantite, a.depense]), [[10, f.id]]);
+  const cartes = async () => (await s.db.collection('sims').where('depense', '==', f.id).get()).docs;
+  assert.deepStrictEqual((await cartes()).map((x) => x.get('statut')), ['commandee', 'commandee']);
+
+  // Six câbles et une carte dans le premier carton ; le même envoi rejoué ne compte pas deux fois.
+  const [une, deux] = (await cartes()).map((x) => x.id);
+  const attendu = cable.get('attendus')[0].cle;
+  const premier = { sims: [une], accessoires: [{ id: cable.id, cle: attendu, quantite: 6 }], cle: 'colis-mixte-1' };
+  assert.deepStrictEqual((await colis(premier)).boites, []);
+  await colis(premier);
+  cable = await accessoire('Câble USB-C');
+  assert.deepStrictEqual([cable.get('quantite'), cable.get('attendus')[0].quantite], [8, 4]);
+  assert.strictEqual((await s.lire(`sims/${une}`)).statut, 'stock');
+  assert.strictEqual((await s.lire(`sims/${deux}`)).statut, 'commandee');
+  await colis({ sims: [deux], accessoires: [{ id: cable.id, cle: attendu, quantite: 4 }], cle: 'colis-mixte-2' });
+  cable = await accessoire('Câble USB-C');
+  assert.deepStrictEqual([cable.get('quantite'), cable.get('attendus')], [12, []]);
+  await assert.rejects(colis({ accessoires: [{ id: cable.id, cle: attendu, quantite: 4 }], cle: 'colis-mixte-3' }), /déjà reçu/);
+
+  // Commande annulée : plus attendue, le stock ne bouge pas.
+  await facture('M2', 5);
+  cable = await accessoire('Câble USB-C');
+  await s.appeler('gestionAccessoire', { action: 'oublier', id: cable.id, cle: cable.get('attendus')[0].cle }, TANGUY);
+  cable = await accessoire('Câble USB-C');
+  assert.deepStrictEqual([cable.get('quantite'), cable.get('attendus')], [12, []]);
+});
