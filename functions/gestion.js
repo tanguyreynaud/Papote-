@@ -5417,11 +5417,11 @@ async function signalerProbleme(d, qui) {
       return { ok: true };
     }
     if (p) return { ok: true, deja: true }; // renvoyé après une coupure
-    if (!GENRES_PROBLEME.includes(d.genre)) throw new HttpsError('invalid-argument', 'Pas arrivé ou abîmé ?');
     const produits = (Array.isArray(d.produits) ? d.produits : []).slice(0, 30).map((q) => ({
-      genre: ['tablette', 'sim', 'accessoire'].includes(q && q.genre) ? q.genre : null, id: texte(q && q.id, 100) || null, nom: texte(q && q.nom, 120), n: Number(q && q.n) }));
+      probleme: q && q.probleme, genre: ['tablette', 'sim', 'accessoire'].includes(q && q.genre) ? q.genre : null, id: texte(q && q.id, 100) || null, nom: texte(q && q.nom, 120), n: Number(q && q.n) }));
     if (!produits.length || produits.some((q) => !q.genre || !q.nom || !Number.isInteger(q.n) || q.n < 1 || q.n > 10000)) throw new HttpsError('invalid-argument', 'Quantité invalide.');
-    tx.update(ref, { problemes: [...problemes, { cle, genre: d.genre, produits, le: Date.now(), par: qui }].slice(-50) });
+    if (produits.some((q) => !GENRES_PROBLEME.includes(q.probleme))) throw new HttpsError('invalid-argument', 'Pas arrivé ou abîmé ?');
+    tx.update(ref, { problemes: [...problemes, { cle, produits, le: Date.now(), par: qui }].slice(-50) });
     return { ok: true };
   });
 }
@@ -5490,7 +5490,7 @@ async function recevoirColis(d, qui) {
 }
 
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
-// | { type: 'probleme', depense, cle, genre, produits } | { type: 'probleme', depense, cle, action: 'fini', fin }
+// | { type: 'probleme', depense, cle, produits: [{ probleme, genre, id, nom, n }] } | { type: 'probleme', depense, cle, action: 'fini', fin }
 // | { type: 'lier', id, ref } | { type: 'colis', ids, sims, accessoires: [{ id, cle, quantite }], cle }
 exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
   verifierAdmin(request, 'gestionParcours');

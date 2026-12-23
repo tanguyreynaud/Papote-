@@ -147,11 +147,11 @@ test('Commande pas arrivée ou abîmée : signalée, puis remboursée, plus rien
   for (let i = 0; i < 2; i++) await s.db.collection('stock').add({ etat: 'commandee', depense: achat });
   const cable = (await s.db.collection('accessoires').add({ nom: 'Câble PB', quantite: 3, attendus: [{ cle: 'x', depense: achat, quantite: 5, le: 1 }] })).id;
   const envoyer = (o) => s.appeler('gestionParcours', { type: 'probleme', depense: achat, cle: 'pb-1', ...o }, TANGUY);
-  const produits = [{ genre: 'tablette', nom: 'Tablette', n: 1 }, { genre: 'accessoire', id: cable, nom: 'Câble PB', n: 2 }];
-  await assert.rejects(envoyer({ genre: 'manquant', produits: [] }), /Quantité/);
-  await assert.rejects(envoyer({ genre: 'x', produits }), /abîmé/);
-  await envoyer({ genre: 'manquant', produits });
-  await envoyer({ genre: 'manquant', produits });
+  const produits = [{ probleme: 'manquant', genre: 'tablette', nom: 'Tablette', n: 1 }, { probleme: 'abime', genre: 'accessoire', id: cable, nom: 'Câble PB', n: 2 }];
+  await assert.rejects(envoyer({ produits: [] }), /Quantité/);
+  await assert.rejects(envoyer({ produits: [{ ...produits[0], probleme: 'x' }] }), /abîmé/);
+  await envoyer({ produits });
+  await envoyer({ produits });
   assert.strictEqual((await s.lire(`depenses/${achat}`)).problemes.length, 1);
   assert.strictEqual((await s.db.collection('stock').where('depense', '==', achat).get()).size, 2);
   await envoyer({ action: 'fini', fin: 'rembourse' });
