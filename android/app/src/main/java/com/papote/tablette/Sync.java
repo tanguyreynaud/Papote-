@@ -298,7 +298,7 @@ final class Sync {
             // Rappels, visages et proches connus : renvoyés tout de suite (sinon rien pendant 10 min
             // après un rechargement de la page), puis relus au prochain tour.
             try {
-                if (lastRemindersJson != null) listener.onReminders(new JSONObject(lastRemindersJson));
+                if (lastRemindersJson != null) rappelsPourLaPage(new JSONObject(lastRemindersJson));
                 if (lastFamilyJson != null) listener.onFamily(new JSONObject(lastFamilyJson));
             } catch (JSONException ignored) { }
             lastReminders = 0;
@@ -485,8 +485,9 @@ final class Sync {
                     restoreCache();
                     if (!posts.isEmpty()) publishPosts();
                     envoyerMeteoGardee();
+                    demarrerChezPapote();
                     try {
-                        if (lastRemindersJson != null) listener.onReminders(new JSONObject(lastRemindersJson));
+                        if (lastRemindersJson != null) rappelsPourLaPage(new JSONObject(lastRemindersJson));
                         if (lastFamilyJson != null) listener.onFamily(new JSONObject(lastFamilyJson));
                     } catch (JSONException ignored) { }
                 }
@@ -522,6 +523,8 @@ final class Sync {
                 long reste = avantNouveauCode();
                 if (reste > 0) delai = Math.min(delai, reste + 1_000);
             }
+            // Premier allumage : le serveur la dit arrivée en quelques secondes ; un message perdu ne la laisse pas attendre.
+            if (!offline && "voyage".equals(ecranChezPapote()) && android.os.SystemClock.elapsedRealtime() < 10 * 60_000L) delai = Math.min(delai, 15_000);
             delai = delaiJumelageRate(delai, pairingActive() && jumelageRate);
             // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 45 min).
             // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
@@ -687,7 +690,7 @@ final class Sync {
         boolean premier = c.vide();
         c.noter(constat, System.currentTimeMillis());
         boolean refus = constat == SortieFamille.Constat.REFUS;
-        if (SortieFamille.quitter(c, refus, prefs.getBoolean("installEnCours", false))) {
+        if (SortieFamille.quitter(c, refus, prefs.getBoolean("installEnCours", false) || chezPapote())) {
             garderCompteurSortie(new SortieFamille.Compteur(0, 0));
             return true;
         }
@@ -771,13 +774,14 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher", "naissance");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher", "naissance", "chezPapote");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                lireChezPapote(ff);
                 naissancePersonne = naissance(ff.optJSONObject("naissance"));
                 naissanceLue = true;
                 // Pour la réponse aux SMS d'un proche (SmsRecu), qui tourne sans Sync.
@@ -886,6 +890,7 @@ final class Sync {
                 Journal.log(context, "Plus dans la famille : retour à l'écran d'attente");
                 prefs.edit().remove("fid").remove("pairing").remove("pairingExpires").remove("pairingFait")
                         .remove("installEnCours").remove("installPar").remove("installDepuis").apply();
+                oublierChezPapote();
                 posts.clear();
                 dropCache();
                 oublierFamille();
@@ -920,6 +925,7 @@ final class Sync {
             JSONObject doc = result.getJSONObject(i).optJSONObject("document");
             if (doc == null) continue;
             Post p = parse(doc);
+            if (p.seenAt == 0 && ChezPapote.avantArrivee(p.createdAt, prefs.getLong(ChezPapote.ARRIVEE, 0))) p.diaporama = true;
             // Non gardé, déjà vu : absent de seenIds, donc oublié avec ses fichiers au prochain tour complet (et
             // jamais retéléchargé).
             if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
@@ -967,7 +973,7 @@ final class Sync {
             handler.postDelayed(relireVoix, 3_000);
         }
         heartbeat(fid, "lastOnline");
-        if (newArrival && !paused()) listener.onNewArrival();
+        if (newArrival && !paused() && !chezPapote()) listener.onNewArrival();
     }
 
     private JSONObject postsQuery(boolean full) throws JSONException {
@@ -1586,7 +1592,7 @@ final class Sync {
             // les téléphones de la famille au lieu de trois (26/10).
             JSONObject fields = new JSONObject().put("appVersion", new JSONObject().put("stringValue", appVersion()));
             JSONArray mask = new JSONArray().put("appVersion");
-            boolean avecMaj = false;
+            boolean avecMaj = false, avecColis = false;
             if (enLigne) {
                 JSONObject battery = batteryValue();
                 if (battery != null) { fields.put("battery", battery); mask.put("battery"); }
@@ -1604,6 +1610,8 @@ final class Sync {
                     JSONObject maj = majValue();
                     if (maj != null) { fields.put("maj", maj); mask.put("maj"); avecMaj = true; }
                 }
+                JSONObject colis = colisValue();
+                if (colis != null) { fields.put("colis", colis); mask.put("colis"); avecColis = true; }
                 // Signes de vie retenus depuis le dernier envoi : dans la même écriture, à leur vraie heure.
                 if (vueEnAttente > 0) { fields.put("lastSeen", horodatage(vueEnAttente)); mask.put("lastSeen"); }
                 if (toucheeEnAttente > 0) { fields.put("lastActive", horodatage(toucheeEnAttente)); mask.put("lastActive"); }
@@ -1614,10 +1622,11 @@ final class Sync {
             } catch (Firebase.ApiException e) {
                 // Règles en ligne qui ne connaissent pas encore « maj » : le même envoi repart sans lui (batterie,
                 // carte SIM et signes de vie compris), et « maj » n'est plus tenté pendant 6 h.
-                if (!avecMaj) throw e;
+                if (!avecMaj && !avecColis) throw e;
                 majRefuseLe = now;
                 fields.remove("maj");
-                firebase.commit(new JSONArray().put(memberWrite(fid, fields, sans(mask, "maj"), field)));
+                fields.remove("colis");
+                firebase.commit(new JSONArray().put(memberWrite(fid, fields, sans(sans(mask, "maj"), "colis"), field)));
             }
             lastHeartbeat.put(field, now);
             if (enLigne && retenueADire) { retenueADire = false; retenueAnnoncee = true; }
@@ -2054,6 +2063,7 @@ final class Sync {
                 Log.w(TAG, "Départ de la famille", e);
             }
             prefs.edit().remove("fid").remove("code").apply();
+            oublierChezPapote();
             posts.clear();
             dropCache();
             oublierFamille();
@@ -2080,6 +2090,7 @@ final class Sync {
             subscription = "";
             prefs.edit().remove("installEnCours").remove("installPar").remove("installDepuis").remove("bienvenueVue")
                     .remove("bonjourADire").apply();
+            oublierChezPapote();
             lastPostsJson = null;
             lastStatusJson = null;
             lastRev = Long.MIN_VALUE;
@@ -2185,6 +2196,7 @@ final class Sync {
             Collections.sort(list, (a, b) -> Long.compare(b.createdAt, a.createdAt));
             JSONArray arr = new JSONArray();
             for (Post p : list) {
+                if (chezPapote()) break; // chez Papote : rien à l'écran, donc jamais « vu » (le reste se charge en silence)
                 if ("reply".equals(p.type)) continue; // les réponses de Mamie ne s'affichent que chez la famille
                 arr.put(new JSONObject()
                         .put("id", p.id)
@@ -2369,7 +2381,7 @@ final class Sync {
             String json = payload.toString();
             if (json.equals(lastRemindersJson)) return;
             lastRemindersJson = json;
-            listener.onReminders(payload);
+            rappelsPourLaPage(payload);
             saveCache();
         } catch (Exception e) {
             Log.w(TAG, "Rappels", e);
@@ -3873,6 +3885,8 @@ final class Sync {
             welcome(new JSONObject().put("step", "pair").put("code", code));
         } else if ("confirmed".equals(state) && Firebase.str(f, "fid") != null) {
             String famille = nz(Firebase.str(f, "familyName"));
+            JSONObject ici = f.optJSONObject("chezPapote");
+            boolean chez = ici != null && ici.optBoolean("booleanValue", false);
             if (!joinFamily(code, Firebase.str(f, "fid"), famille.isEmpty() ? name : famille)) {
                 // Jumelage confirmé pendant que la tablette s'éteignait (coupure juste après la confirmation),
                 // rallumée plus de 24 h après : les règles refusent pour toujours d'entrer avec ce code. Sans
@@ -3884,6 +3898,16 @@ final class Sync {
                     jumelageVif();
                 }
             } else {
+                // Entrée pendant la préparation du colis : « Bonjour » attend l'allumage chez le client.
+                if (chez) {
+                    entrerChezPapote("preparation");
+                    if (!famille.isEmpty()) familyName = famille;
+                    prefs.edit().putString("pairingFait", code).remove("pairing").remove("pairingExpires").apply();
+                    Journal.log(context, "Tablette reliée à « " + famille + " », chez Papote");
+                    status("ok", null);
+                    poke();
+                    return;
+                }
                 long reservedAt = Firebase.timestamp(f, "reservedAt");
                 prefs.edit().putBoolean("installEnCours", true)
                         .putString("installPar", nz(Firebase.str(f, "claimedName")))
@@ -3921,6 +3945,89 @@ final class Sync {
         });
     }
 
+    // ---------- Chez Papote (ChezPapote.java) ----------
+
+    private boolean chezPapote() {
+        return prefs.getString(ChezPapote.MOTIF, null) != null;
+    }
+
+    private int numeroDemarrage() {
+        try {
+            return android.provider.Settings.Global.getInt(context.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private String ecranChezPapote() {
+        return ChezPapote.ecran(prefs.getString(ChezPapote.MOTIF, null), prefs.getInt(ChezPapote.DEMARRAGE, -2), numeroDemarrage());
+    }
+
+    private void entrerChezPapote(String motif) {
+        prefs.edit().putString(ChezPapote.MOTIF, motif).putInt(ChezPapote.DEMARRAGE, numeroDemarrage())
+                .remove(ChezPapote.ETEINTE).remove(ChezPapote.BONJOUR).remove(ChezPapote.ARRIVEE).remove("bonjourADire").apply();
+        lastStatusJson = null;
+        lastPostsJson = null;
+    }
+
+    private void oublierChezPapote() {
+        prefs.edit().remove(ChezPapote.MOTIF).remove(ChezPapote.DEMARRAGE).remove(ChezPapote.ETEINTE)
+                .remove(ChezPapote.BONJOUR).remove(ChezPapote.ARRIVEE).apply();
+    }
+
+    /** Papote démarre : si la tablette a été rallumée depuis l'atelier, « Bonjour » tout de suite, même sans internet. */
+    private void demarrerChezPapote() {
+        String ecran = ecranChezPapote();
+        if (ecran == null) return;
+        if ("voyage".equals(ecran) && !prefs.getBoolean(ChezPapote.BONJOUR, false)) prefs.edit().putBoolean("bonjourADire", true).apply();
+        status("ok", null);
+    }
+
+    /** Le statut lu sur la famille : elle y entre (réparation), ou le serveur vient de voir son premier allumage. */
+    private void lireChezPapote(JSONObject ff) {
+        String code = prefs.getString("pairingFait", prefs.getString("pairing", null));
+        String motif = ChezPapote.motif(ff, code, firebase.uid());
+        if (motif != null) {
+            if (!chezPapote()) {
+                entrerChezPapote(motif);
+                Journal.log(context, "Chez Papote (" + motif + ") : rien ne sonne et rien ne s'affiche");
+                listener.onRecharger(); // photos et rappels déjà à l'écran : partis
+            } else if (!motif.equals(prefs.getString(ChezPapote.MOTIF, null))) {
+                prefs.edit().putString(ChezPapote.MOTIF, motif).apply();
+            }
+            return;
+        }
+        if (!chezPapote()) return;
+        boolean dit = prefs.getBoolean(ChezPapote.BONJOUR, false);
+        long maintenant = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
+        oublierChezPapote();
+        prefs.edit().putLong(ChezPapote.ARRIVEE, maintenant).putBoolean("bonjourADire", !dit).apply();
+        for (Post p : posts.values()) if (p.seenAt == 0) p.diaporama = true;
+        lastPostsJson = null;
+        lastStatusJson = null;
+        lastRemindersJson = null;
+        lastReminders = 0;
+        lastRev = Long.MIN_VALUE; // tout relu dans ce même tour
+        Journal.log(context, "Arrivée chez sa famille");
+    }
+
+    /** Chez Papote, aucun rappel ne sonne ni ne s'affiche. */
+    private void rappelsPourLaPage(JSONObject payload) {
+        if (!chezPapote()) listener.onReminders(payload);
+    }
+
+    /** members/{uid}.colis : dernier démarrage et dernier « Éteindre pour le colis », pour que le serveur voie l'arrivée. */
+    private JSONObject colisValue() throws JSONException {
+        if (!chezPapote()) return null;
+        long maintenant = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
+        long demarre = ChezPapote.demarreLe(maintenant, android.os.SystemClock.elapsedRealtime());
+        JSONObject f = new JSONObject();
+        if (demarre > 0) f.put("demarreLe", horodatage(demarre));
+        long eteinte = prefs.getLong(ChezPapote.ETEINTE, 0);
+        if (eteinte > 0) f.put("eteinteLe", horodatage(eteinte));
+        return new JSONObject().put("mapValue", new JSONObject().put("fields", f));
+    }
+
     /** La tablette vient d'entrer dans sa famille et n'a pas encore dit « Bonjour ». */
     boolean bonjourADire() {
         return prefs.getBoolean("bonjourADire", false) && prefs.getString("fid", null) != null;
@@ -3928,7 +4035,7 @@ final class Sync {
 
     /** « Bonjour » vu jusqu'au bout : plus jamais redit (jusqu'à une prochaine entrée dans une famille). */
     void bonjourDit() {
-        prefs.edit().remove("bonjourADire").apply();
+        prefs.edit().remove("bonjourADire").putBoolean(ChezPapote.BONJOUR, true).apply();
     }
 
     /** Ancien bouton « Commencer » (retiré le 09/12), gardé pour une page d'avant la mise à jour. */
@@ -4195,6 +4302,14 @@ final class Sync {
         if (!state.equals(lastState)) {
             Journal.log(context, "Synchronisation : " + state + (message == null ? "" : " (" + message + ")"));
             lastState = state;
+        }
+        String ecran = ecranChezPapote();
+        if (ecran != null && ("ok".equals(state) || "offline".equals(state))) {
+            try {
+                welcome(new JSONObject().put("step", ecran).put("nom", nz(familyName)).put("ref", prefs.getString("refStock", ""))
+                        .put("motif", nz(prefs.getString(ChezPapote.MOTIF, null))).put("sansInternet", "voyage".equals(ecran) && "offline".equals(state)));
+            } catch (JSONException ignored) { }
+            return;
         }
         if (ecranInstallationGarde(state, prefs.getBoolean("installEnCours", false))) {
             // Famille rejointe, mais le proche finit les réglages : on garde « On prépare… ».

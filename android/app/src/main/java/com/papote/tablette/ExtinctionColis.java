@@ -35,9 +35,9 @@ final class ExtinctionColis {
     /**
      * Wi-Fi enregistrés oubliés au moment où la tablette s'éteint pour le colis (Tanguy, 23/12 : le Wi-Fi de Papote,
      * mot de passe compris, ne part pas chez le client). Seulement une vraie extinction pendant la fenêtre ouverte, sur
-     * une tablette sans famille : « Annuler », un refus (batterie) ou 10 min passées ne touchent à rien.
+     * une tablette pas encore chez sa famille (ChezPapote.extinctionPermise) : « Annuler », un refus (batterie) ou 10 min passées ne touchent à rien.
      *
-     * @param sansFamille  la tablette n'est reliée à aucune famille
+     * @param sansFamille  la tablette n'est pas chez sa famille
      * @param fenetre      la fenêtre « Éteindre pour le colis » est encore valable (valable)
      */
     static boolean oublierWifi(boolean sansFamille, boolean fenetre) {

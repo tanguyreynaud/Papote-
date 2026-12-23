@@ -1,0 +1,82 @@
+package com.papote.tablette;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Statut « chez Papote » (Tanguy, 23/12) : la tablette entre dans sa famille pendant la préparation du colis (ou y
+ * reste pendant une réparation), muette : ni photo, ni rappel, ni appel. Le serveur (functions/chez-papote.js) le
+ * retire à son premier allumage chez le client ; tout commence alors.
+ *
+ *   atelier  écran « Prête pour Mamie Jeanne » avec « Éteindre pour le colis » : le jour où elle entre dans la famille
+ *   voyage   rallumée depuis : « Bonjour Mamie Jeanne » (même sans internet), puis « On prépare votre tablette… » le
+ *            temps que le serveur la dise arrivée. Jamais l'écran de l'atelier chez le client.
+ *
+ * Les décisions sans Android, essayées par ChezPapoteTest. Le reste est dans Sync et MainActivity.
+ */
+final class ChezPapote {
+    /** Réglages gardés sur la tablette. MOTIF absent : chez sa famille (toutes les tablettes d'avant). */
+    static final String MOTIF = "chezPapote", DEMARRAGE = "chezPapoteDemarrage", ETEINTE = "colisEteintLe",
+            BONJOUR = "chezPapoteBonjour", ARRIVEE = "arriveeLe";
+
+    private ChezPapote() { }
+
+    /**
+     * Motif noté pour CETTE tablette dans families/{fid}.chezPapote (champs Firestore), ou null : chez sa famille.
+     * Retrouvée par son code de jumelage, sinon par ses comptes.
+     */
+    static String motif(JSONObject famille, String code, String uid) {
+        JSONObject tout = carte(famille, "chezPapote");
+        if (tout == null) return null;
+        JSONObject sienne = code == null ? null : carte(tout, code);
+        if (sienne == null && uid != null) {
+            for (java.util.Iterator<String> it = tout.keys(); sienne == null && it.hasNext(); ) {
+                JSONObject e = carte(tout, it.next());
+                JSONObject u = e == null ? null : e.optJSONObject("uids");
+                JSONObject l = u == null ? null : u.optJSONObject("arrayValue");
+                JSONArray v = l == null ? null : l.optJSONArray("values");
+                for (int i = 0; v != null && i < v.length(); i++) {
+                    JSONObject x = v.optJSONObject(i);
+                    if (x != null && uid.equals(x.optString("stringValue", ""))) sienne = e;
+                }
+            }
+        }
+        if (sienne == null) return null;
+        JSONObject m = sienne.optJSONObject("motif");
+        String motif = m == null ? "" : m.optString("stringValue", "");
+        return motif.isEmpty() ? "preparation" : motif;
+    }
+
+    private static JSONObject carte(JSONObject champs, String cle) {
+        JSONObject v = champs == null ? null : champs.optJSONObject(cle);
+        JSONObject m = v == null ? null : v.optJSONObject("mapValue");
+        return m == null ? null : m.optJSONObject("fields") == null ? new JSONObject() : m.optJSONObject("fields");
+    }
+
+    /**
+     * L'écran à montrer, ou null (accueil normal).
+     *
+     * @param motif      null : chez sa famille
+     * @param demarrage  numéro du démarrage où le statut a commencé
+     * @param boot       numéro du démarrage en cours (-1 : illisible)
+     */
+    static String ecran(String motif, int demarrage, int boot) {
+        if (motif == null) return null;
+        return demarrage == boot ? "atelier" : "voyage";
+    }
+
+    /** Envoi fait avant l'arrivée et jamais vu : directement dans le diaporama, jamais en grand (Tanguy, 17 et 23/12). */
+    static boolean avantArrivee(long createdAt, long arriveeLe) {
+        return arriveeLe > 0 && createdAt > 0 && createdAt <= arriveeLe;
+    }
+
+    /** Heure du démarrage : l'heure du serveur moins le temps écoulé depuis l'allumage. */
+    static long demarreLe(long maintenant, long ecoule) {
+        return maintenant > ecoule && ecoule >= 0 ? maintenant - ecoule : 0;
+    }
+
+    /** « Éteindre pour le colis » : une tablette sans famille, ou chez Papote. Jamais chez la personne. */
+    static boolean extinctionPermise(boolean dansUneFamille, String motif) {
+        return !dansUneFamille || motif != null;
+    }
+}

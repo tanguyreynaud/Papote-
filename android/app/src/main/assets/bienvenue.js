@@ -435,6 +435,21 @@
     }
   }
 
+  // ---------- Chez Papote (Tanguy, 23/12) ----------
+  // Reliée à sa famille, pas encore partie : cet écran n'est jamais vu chez le client (Android ne l'envoie que le jour
+  // de l'atelier, ChezPapote.java).
+  function showAtelier(s) {
+    art = '';
+    var nom = String(s.nom || '').trim();
+    if (nom === 'Votre proche') nom = '';
+    var titre = s.motif === 'reparation' ? 'En réparation' : nom ? 'Prête pour ' + nom : 'Prête à partir';
+    var box = screen(titre, (s.motif === 'reparation' && nom ? 'Tablette ' + deOuD(nom) + nom + '. ' : '')
+      + (s.ref ? s.ref + ', chez' : 'Chez') + ' Papote. Rien ne sonne et rien ne s’affiche avant son arrivée.');
+    muet = true;
+    box.appendChild(button('Éteindre pour le colis', 'primary', function () { if (window.Papote && window.Papote.eteindreColis) window.Papote.eteindreColis(); }));
+  }
+  function deOuD(nom) { return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(nom) ? 'd’' : 'de '; }
+
   // ---------- 3. « Bonjour » ----------
   // Une fois, quand la tablette vient d'entrer dans sa famille (Sync : « bonjourADire ») : le prénom en bleu, les
   // visages de la famille, sans voix. Rien à toucher : 6 s, puis l'accueil (toucher l'écran y
@@ -516,8 +531,8 @@
       // L'attente de la famille ne dépend que de « internet ou pas » : un nouveau code (toutes les 15 min)
       // ne redessine pas l'écran.
       // « confirm » (ancien parcours, plus jamais écrit) : le même écran d'attente, plus de « C'est bien vous ? ».
-      var attente = s.step === 'pair' || s.step === 'prepare' || s.step === 'confirm';
-      var key = attente ? 'attente|' + (s.sansInternet || s.error ? 1 : 0) + '|' + (s.step === 'pair' ? 'pair' : 'prepare') : s.step;
+      var attente = s.step === 'pair' || s.step === 'prepare' || s.step === 'confirm' || s.step === 'voyage';
+      var key = attente ? 'attente|' + (s.sansInternet || s.error ? 1 : 0) + '|' + (s.step === 'pair' ? 'pair' : 'prepare') : s.step === 'atelier' ? 'atelier|' + s.nom + '|' + s.ref + '|' + s.motif : s.step;
       if (key === current) return; // déjà affiché (et la saisie en cours n'est pas effacée)
       current = key;
       clearInterval(wifiTimer);
@@ -525,6 +540,7 @@
       if (!attente) attenteEnCours = null;
       if (s.step === 'wifi' || s.step === 'start' || s.step === 'name') showWifi();
       else if (attente) showWaiting(s);
+      else if (s.step === 'atelier') showAtelier(s);
     },
     openWifi: openRepair,
     bonjour: showBonjour,

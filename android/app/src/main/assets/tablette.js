@@ -1740,7 +1740,14 @@
     // Première installation chez le client : nom, wifi, puis appairage (bienvenue.js).
     if (window.PapoteBienvenue) {
       // Pas encore de famille (ou remise sur Bienvenue) : pas d'écran « en pause » d'une famille d'avant.
-      if (status.state === 'welcome') { setPaused(''); window.PapoteBienvenue.show(status); return; }
+      chezPapote = status.state === 'welcome' && (status.step === 'atelier' || status.step === 'voyage') ? status : null;
+      if (status.state === 'welcome') {
+        setPaused('');
+        // Premier allumage chez le client : « Bonjour Mamie Jeanne » d'abord, même sans internet (23/12).
+        if (status.step === 'voyage') bonjourSiDemande();
+        if (bonjourEtat !== 2) window.PapoteBienvenue.show(status);
+        return;
+      }
       // La tablette vient d'entrer dans sa famille : « Bonjour Emma », une fois, puis l'accueil (09/12).
       // Redit à la demande de Papote (« Redire Bonjour » dans l'admin, 10/12 : remise en main propre d'une tablette
       // installée avant) : jamais par-dessus un appel ou un SOS ; il attend le « ok » suivant.
@@ -1771,17 +1778,22 @@
   // 3 fini. Android ne l'oublie (bonjourDit) qu'une fois l'écran vu jusqu'au bout : éteinte en plein « Bonjour »,
   // la tablette le redit au rallumage.
   var bonjourEtat = 0;
+  // Encore chez Papote (préparation, réparation) : rien ne s'affiche, rien ne sonne (Sync.java, ChezPapote.java).
+  var chezPapote = null;
   var bonjourVoix = null;
   var bonjourTexte = '';
   var bonjourRetard = null;
   var bonjourRetenuA = 0;
   function bonjourSiDemande() {
     clearTimeout(bonjourRetard);
-    if (etatAvant !== 'ok' || !(bonjourEtat === 0 || bonjourEtat === 3)) return;
+    if ((etatAvant !== 'ok' && !(chezPapote && chezPapote.step === 'voyage')) || !(bonjourEtat === 0 || bonjourEtat === 3)) return;
     var a = android();
     var demande = false;
     try { demande = !!(a && a.bonjourADire && a.bonjourADire()); } catch (e) { demande = false; }
     if (!demande) { bonjourRetenuA = 0; return; }
+    // Au premier allumage, jamais « Bonjour » sans prénom (Tanguy, 23/12) : il viendra une fois la famille lue.
+    var connu = familyName || (chezPapote && chezPapote.nom);
+    if (chezPapote && (!connu || connu === 'Votre proche')) return;
     // Écran éteint (veille du soir), abonnement en pause ou tablette verrouillée, ou un envoi, un rappel, la carte
     // d'anniversaire, « Redémarrer ? » à l'écran : il attend, sans être oublié (journée de Mamie rejouée, 5e passe,
     // 10/12). Avant, touché le soir, il était dit à voix haute dans le noir puis oublié ; touché pendant une photo,
@@ -1806,7 +1818,7 @@
     }
     bonjourRetenuA = 0;
     bonjourEtat = 1;
-    setTimeout(function () { bonjourMontre(true); }, 5000);
+    setTimeout(function () { bonjourMontre(true); }, chezPapote ? 1500 : 5000); // premier allumage : tout de suite, le prénom est connu
     bonjourMontre(false);
   }
   function bonjourMontre(force) {
@@ -1824,13 +1836,15 @@
     }
     // Nom du proche pas encore donné dans l'appli : la famille porte son nom d'attente (« Votre proche », serveur :
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
-    var nom = familyName === 'Votre proche' ? '' : familyName;
+    var nom = familyName || (chezPapote && chezPapote.nom) || '';
+    if (nom === 'Votre proche') nom = '';
     window.PapoteBienvenue.bonjour({ nom: nom, proches: proches }, function () {
       // Seulement le « Bonjour » encore à l'écran : pas celui qu'un appel a interrompu, ni celui que le filet a repris.
       if (bonjourEtat !== 2) return;
       clearTimeout(bonjourGarde);
       bonjourEtat = 3;
       try { android().bonjourDit(); } catch (e) { }
+      if (chezPapote) { window.PapoteBienvenue.show(chezPapote); return; } // le serveur ne l'a pas encore dite arrivée
       window.PapoteBienvenue.hide();
       apresBonjour();
     });
@@ -2119,6 +2133,7 @@
   }
 
   function checkReminders() {
+    if (chezPapote) return;
     if (isShown('view-home')) renderFrame();
     if (!heureSure()) return; // horloge pas à l'heure : pas de rappel au mauvais moment
     var now = new Date();
@@ -2394,6 +2409,7 @@
   }
 
   function checkBirthdays() {
+    if (chezPapote) return;
     renderBirthdayBanner();
     majAccueil();
     if (isShown('bday-alert') || asleep || !heureSure() || window.papotePaused) return;
@@ -5222,6 +5238,9 @@
     onLeave: function () { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
     // Famille supprimée ou installation annulée : le compte des appels oublie l'ancienne famille et
     // attendra le prochain jumelage (sa fiche a déjà disparu avec la famille).
+    chezPapote: function () { return !!chezPapote; },
+    // Bouton « Éteindre pour le colis » de l'écran « Prête pour… » (bienvenue.js) : le même cadre que l'appui de 5 s.
+    eteindreColis: function () { ouvrirIdentite(); extinctionColis($('identite')); },
     onFamilyLost: function () { if (window.papoteAppelsForget) window.papoteAppelsForget(); },
     // Réveil par le serveur (Push.java) : un proche appelle, un ordre, la famille a changé.
     onPush: function (p) { if (window.papoteReveil) window.papoteReveil(p && p.type, p && p.id); },

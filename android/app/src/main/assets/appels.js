@@ -1399,7 +1399,7 @@ function traiterAppels(snap) {
       return !mine && !data.calleeUid && data.createdAt && now - data.createdAt.toMillis() < FRESH_MS;
     });
     // Abonnement suspendu : la tablette est en pause, aucun appel. L'appelant voit « Pas de réponse ».
-    if (paused()) {
+    if (paused() || (window.Papote && window.Papote.chezPapote && window.Papote.chezPapote())) { // chez Papote (23/12) : pareil
       fresh.forEach((d) => refuseCall(d.id));
       return;
     }
