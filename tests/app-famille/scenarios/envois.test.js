@@ -422,7 +422,7 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
   await g.inscrire(paul, 'paul@exemple.fr', 'Paul', { genre: 'homme', suite: `?code=${code}` });
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
-  await julie.page.locator('#badges-liste .join-ok').click();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);

@@ -132,7 +132,10 @@ const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view
 // au-dessus, trois demandes prenaient plus de la moitié de l'écran et poussaient les cases dessous). On glisse de l'une
 // à l'autre ; « Accepter » ou « Refuser » fait partir la carte, la suivante prend sa place.
 // « Installer Papote » (Tanguy, 04/12) : une carte de la liste, la première tant que l'appli n'est pas installée.
-const BADGES = ['btn-install', 'tel-encart', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
+// Ordre (Tanguy, 23/12) : Installer, accepter un proche (les demandes), confirmer son numéro par SMS, enregistrer le
+// numéro de la tablette, puis le reste. Plus de carte pour les notifications (« ça pollue plus qu'autre chose ») : elles
+// se règlent dans Réglages > Ce téléphone, et l'appli des stores les demandera elle-même au premier lancement.
+const BADGES = ['btn-install', 'tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
@@ -164,6 +167,8 @@ function poserBadges(dus) {
     points.replaceChildren(...dus.map(() => document.createElement('span')));
   }
   points.hidden = dus.length < 2;
+  // « À faire » et le nombre en pastille rouge, dans chaque carte : on voit qu'il reste quelque chose sans glisser.
+  for (const n of $('badges-liste').querySelectorAll('.badges-nombre')) n.textContent = String(dus.length);
   badgesPoses = dus.join(' ');
   pointerBadge();
 }
@@ -213,8 +218,9 @@ function majBadges() {
   const slot = $('badges');
   // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
   const horsLigne = !$('hors-ligne-bandeau').hidden;
+  const autres = BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
   const dus = session?.member?.role === 'tablette' ? []
-    : [...demandesDues, ...BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'))];
+    : autres[0] === 'btn-install' ? ['btn-install', ...demandesDues, ...autres.slice(1)] : [...demandesDues, ...autres];
   const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
@@ -4627,7 +4633,7 @@ async function renderPhoneCard() {
   push.checked = pushAllowed();
   push.disabled = false;
   if (nativeNotificationsOff()) {
-    $('phone-push-text').textContent = `Sur l'accueil, touchez « Recevoir les appels de ${nom} ».`;
+    $('phone-push-text').textContent = 'Bloquées pour Papote sur ce téléphone. Touchez ici pour les autoriser.';
     push.disabled = true;
   } else if (sonnerieAVerifier()) {
     // Autorisées pour le navigateur, mais Android peut les bloquer pour l'appli installée sans que la page le voie
@@ -4703,7 +4709,6 @@ async function lancerEssai() {
   clearTimeout(essai.minuterie);
   essai.etat = 'envoi';
   renderEssaiSonnerie();
-  renderPushNudge();
   const ouverte = session;
   let r;
   try {
@@ -4723,7 +4728,7 @@ async function lancerEssai() {
   if (r.ok) {
     essai.etat = 'attente';
     essai.minuterie = setTimeout(() => {
-      if (essai.etat === 'attente') { essai.etat = 'rien'; renderEssaiSonnerie(); renderPushNudge(); }
+      if (essai.etat === 'attente') { essai.etat = 'rien'; renderEssaiSonnerie(); }
     }, ESSAI_ATTENTE_MS);
   } else if (['rien', 'inconnu', 'refuse'].includes(r.raison)) essai.etat = 'rien'; // jeton refusé par Google : pareil
   else {
@@ -4733,7 +4738,6 @@ async function lancerEssai() {
       : 'L\'essai n\'a pas pu partir. Vérifiez la connexion, puis touchez Réessayer.';
   }
   renderEssaiSonnerie();
-  renderPushNudge();
 }
 // Notification d'essai touchée (?sonnerie=ok, à l'ouverture ou appli déjà ouverte).
 function sonnerieConfirmee() {
@@ -4742,7 +4746,6 @@ function sonnerieConfirmee() {
   essai.etat = 'repos';
   if (!session) return;
   renderPhoneCard();
-  renderPushNudge();
   toast(`C'est bon : ce téléphone sonne quand ${session.family.name} appelle.`);
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
@@ -4751,12 +4754,19 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
   e.preventDefault();
   const push = $('phone-push');
   push.checked = pushAllowed();
-  if (!pushAllowed() && pushRefused() && !nativeNotificationsOff()) fenetreEtapes(messageNotifications(session.family.name));
+  // Appli Android aux notifications bloquées : la ligne ouvre leur réglage dans Android (lien intent, voir
+  // telephone/ReglageNotifs), une seule fois pendant qu'il s'ouvre (avant le 23/12, c'était une carte de l'accueil).
+  if (nativeNotificationsOff()) {
+    if (Date.now() - (ouvrirReglageNotifs.le || 0) < 3000) return;
+    ouvrirReglageNotifs.le = Date.now();
+    ouvrirReglageNotifs();
+  } else if (!pushAllowed() && pushRefused()) fenetreEtapes(messageNotifications(session.family.name));
   else if (push.disabled) toast($('phone-push-text').textContent);
   else if (sonnerieAVerifier()) $('phone-essai-btn').click(); // « Pas encore vérifié » : le toucher lance l'essai (11/12)
   else if (pushAllowed()) toast('Pour couper les notifications, passez par les réglages du téléphone.');
-  else $('push-nudge').click();
+  else activerNotifications();
 });
+function ouvrirReglageNotifs() { location.href = 'intent://notifications#Intent;scheme=papote;package=fr.mapapote.famille;end'; }
 $('phone-pause').addEventListener('click', (e) => {
   e.preventDefault();
   let pause = null;
@@ -5823,7 +5833,6 @@ function suivreAutorisationNotifs() {
   if (maintenant === etatNotifs) return;
   etatNotifs = maintenant;
   if (maintenant === 'oui') enablePush(fidsDuCompte(), session.uid);
-  renderPushNudge();
   renderPhoneCard();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') suivreAutorisationNotifs(); });
@@ -5831,70 +5840,10 @@ try {
   navigator.permissions?.query({ name: 'notifications' }).then((p) => { p.onchange = suivreAutorisationNotifs; }, () => { /* navigateur sans ce suivi */ });
 } catch (e) { /* rien */ }
 
-// Notifications : sans elles, la tablette ne peut faire sonner le téléphone que si l'app est ouverte.
-// Tanguy 17/12 (Pixel 9a, Papote installée) : Chrome disait « autorisées », Android avait coupé les notifications de
-// l'appli, la carte était cachée et rien n'avait jamais été demandé. Une page web ne peut pas lire ce blocage (voir
-// sonnerieAVerifier, push.js) : tant qu'un essai n'a pas été reçu ET touché sur ce téléphone, la carte reste en haut de
-// l'accueil, et l'essai part tout seul à l'ouverture (une fois par jour au plus). Refusées : la carte reste aussi.
-// États : 'demander' (le toucher fait apparaître la question du téléphone), 'essai' (notification d'essai en route),
-// 'pas-parti' (l'essai n'a pas pu partir), 'muet' (refusées, ou essai jamais touché).
-function etatCarteSonnerie() {
-  if (inNativeApp() || inIosApp()) return !pushAllowed() && !pushRefused() ? 'demander' : null;
-  if (pushRefused()) return 'muet';
-  if (!pushAllowed()) return 'demander';
-  if (!sonnerieAVerifier()) return null;
-  if (pushEnCours || essai.etat === 'envoi' || essai.etat === 'attente') return 'essai';
-  if (essai.etat === 'erreur') return 'pas-parti';
-  return 'muet';
-}
-async function renderPushNudge() {
-  const etat = session && await pushSupported() ? etatCarteSonnerie() : null;
-  badgeDu('push-nudge', !!etat);
-  if (!etat) return;
-  const nom = session.family.name;
-  const [titre, texte] = {
-    // iPhone : une notification avec un seul son, pas une sonnerie qui dure comme sur Android.
-    demander: ['Faire sonner ce téléphone', `Pour les appels de ${nom}. Touchez ici, puis « Autoriser ».`],
-    essai: ['Essai de sonnerie en cours', 'Touchez la notification en haut de l\'écran.'],
-    'pas-parti': ['Essai de sonnerie pas parti', 'Vérifiez la connexion, puis touchez ici.'],
-    muet: ['Ce téléphone ne sonne pas', `Les appels de ${nom} n'arrivent pas. Touchez ici pour régler.`],
-  }[etat];
-  const carte = $('push-nudge');
-  carte.dataset.etat = etat;
-  carte.querySelector('strong').textContent = titre;
-  $('push-nudge-text').textContent = texte;
-}
-// Essai automatique à l'ouverture : une fois par jour au plus et par téléphone, tant que la sonnerie n'est pas vérifiée.
-const CLE_ESSAI_AUTO = 'papote.essaiAuto';
+// Notifications (Tanguy, 23/12) : plus de carte sur l'accueil ni d'essai de sonnerie envoyé tout seul à l'ouverture
+// (« ça pollue plus qu'autre chose »). Elles se demandent et se vérifient dans Réglages > Ce téléphone ; l'appli des
+// stores les demandera elle-même au premier lancement.
 let sonnerieOkPending = false; // ouverte par la notification d'essai touchée (appli fermée) : le dire à l'accueil
-function essaiAutomatique() {
-  if (!session || !sonnerieAVerifier() || essai.etat !== 'repos') return;
-  const jour = new Date().toLocaleDateString('fr-CA');
-  try {
-    if (localStorage.getItem(CLE_ESSAI_AUTO) === jour) return;
-    localStorage.setItem(CLE_ESSAI_AUTO, jour);
-  } catch (e) { return; }
-  lancerEssai();
-}
-// Carte touchée : selon son état, la question du téléphone, un rappel de toucher la notification, un nouvel essai ou
-// la marche à suivre pour rallumer les notifications de Papote (avec « Réessayer » qui relance l'essai).
-function toucherCarteSonnerie() {
-  const etat = $('push-nudge').dataset.etat;
-  if (etat === 'essai') { toast('Touchez la notification d\'essai, en haut de l\'écran.'); return; }
-  if (etat === 'pas-parti') { lancerEssai(); return; }
-  if (etat === 'muet' && !pushRefused() && sonnerieAVerifier()) {
-    const nom = session.family.name;
-    const etapes = messageNotifications(nom).etapes.slice(0, -1);
-    etapes.push({ icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Puis touchez « Réessayer ».' });
-    fenetreReessayer({
-      titre: 'Faire sonner ce téléphone',
-      texte: `Les notifications de Papote ne sont pas autorisées sur ce téléphone. Pour qu'il sonne quand ${nom} appelle :`,
-      etapes,
-    }, lancerEssai);
-    return;
-  }
-  activerNotifications();
-}
 let pushEnCours = false;
 let toursPush = 0; // seule la dernière demande (un « Réessayer » pendant qu'une autre attend encore) agit sur l'écran
 let fenetrePush = null; // fenêtre « pas de réponse » ou « Réessayer » ouverte, refermée si l'autorisation arrive
@@ -5912,7 +5861,7 @@ async function activerNotifications() {
   fenetrePush = null;
   const ouverte = session;
   const nom = session.family.name;
-  const carte = $('push-nudge');
+  const carte = $('phone-push').closest('.toggle-row');
   carte.setAttribute('aria-busy', 'true');
   let fini = false;
   // enAttente : la question n'a toujours pas de réponse (sinon : fenêtre du téléphone fermée sans choisir).
@@ -5937,8 +5886,6 @@ async function activerNotifications() {
   let ok = false;
   try {
     ok = await enablePush(fidsDuCompte(), session.uid, () => {
-      // Navigateur : la carte ne disparaît pas, elle passe à l'essai de sonnerie (sans clignoter, Tanguy 17/12).
-      renderPushNudge();
       fenetrePush?.fermer();
       fenetrePush = null;
     });
@@ -5955,7 +5902,6 @@ async function activerNotifications() {
   if (session !== ouverte) return;
   if (tour !== toursPush) { if (ok) toast(`Notifications activées : ${nom} pourra vous appeler.`); return; }
   if (etatNotifs !== null) etatNotifs = etatAutorisationNotifs();
-  renderPushNudge();
   await renderPhoneCard();
   if (ok) {
     fenetrePush?.fermer();
@@ -5981,7 +5927,6 @@ async function activerNotifications() {
     notice($('phone-push-text').textContent);
   } else if (!fenetrePush) sansReponse(); // fenêtre fermée sans choisir, ou question jamais affichée
 }
-$('push-nudge').addEventListener('click', toucherCarteSonnerie);
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner
 // si on ne l'ouvre pas pendant quelques mois. La carte ouvre le bon réglage par l'app elle-même.
 function renderPauseNudge() {
@@ -5999,21 +5944,6 @@ function ouvrirReglagePause(depuis) {
   location.href = `intent://sans-pause?depuis=${depuis}#Intent;scheme=papote;package=fr.mapapote.famille;end`;
 }
 $('pause-nudge').addEventListener('click', () => ouvrirReglagePause('accueil'));
-// App Android aux notifications bloquées (?notifs=0) : elle ne peut pas sonner. La carte indigo
-// (un lien intent://notifications, voir telephone/ReglageNotifs) ouvre leur réglage dans Android.
-function renderNotifsNudge() {
-  let ouvertParApp = false;
-  try { ouvertParApp = sessionStorage.getItem('papote.app') === '1'; } catch (e) { /* rien */ }
-  badgeDu('notifs-nudge', !!session && ouvertParApp && nativeNotificationsOff());
-}
-// Elle reste là tant qu'Android n'a pas rouvert l'app avec les notifications permises ; l'appui la fait pâlir
-// 3 secondes, le temps qu'Android ouvre son réglage, et un 2e appui pendant ce temps n'ouvre rien de plus.
-$('notifs-nudge').addEventListener('click', (e) => {
-  const carte = $('notifs-nudge');
-  if (carte.getAttribute('aria-busy') === 'true') { e.preventDefault(); return; }
-  carte.setAttribute('aria-busy', 'true');
-  setTimeout(() => carte.removeAttribute('aria-busy'), 3000);
-});
 // « Plus tard » : la sonnerie s'arrête ici, les autres proches peuvent encore répondre.
 // « Refuser » : l'appel s'arrête tout de suite, la tablette affiche que vous n'avez pas pu répondre.
 $('incoming-decline').addEventListener('click', () => {
@@ -6910,7 +6840,8 @@ function poserDemandes(pending) {
   const liste = $('badges-liste');
   const garde = new Map([...liste.querySelectorAll(':scope > .join-card')].map((c) => [c.id, c]));
   const ids = [];
-  let avant = liste.firstElementChild;
+  // Juste après « Installer Papote », avant toutes les autres (Tanguy, 23/12).
+  let avant = $('btn-install').nextElementSibling;
   for (const m of pending) {
     const id = `demande-${m.id}`;
     ids.push(id);
@@ -6922,7 +6853,6 @@ function poserDemandes(pending) {
       carte.dataset.badge = '';
       carte.hidden = true; // montrée par poserBadges, à son tour
     }
-    else carte.querySelector('.join-ok').disabled = familyFull;
     if (carte !== avant) liste.insertBefore(carte, avant); else avant = carte.nextElementSibling;
   }
   for (const carte of garde.values()) carte.remove();
@@ -6930,77 +6860,67 @@ function poserDemandes(pending) {
   majBadges();
 }
 
+// Demande pour rejoindre la famille : carte compacte comme les autres (Tanguy, 23/12), sa photo ou son initiale dans
+// le rond. Le toucher ouvre une petite fenêtre « Refuser / Accepter » : elle tient lieu de la question d'avant.
 function requestCard(m) {
-  const card = document.createElement('article');
-  card.className = 'join-card';
-  const head = document.createElement('div');
-  head.className = 'join-head';
-  const av = document.createElement('span');
-  av.className = 'avatar join-avatar';
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card af join-card';
+  card.innerHTML = '<span class="af-titre">À faire <span class="badges-nombre"></span></span><span class="af-ligne">'
+    + '<span class="af-icone" aria-hidden="true"></span><span class="af-texte"><strong></strong>'
+    + '<span class="small">Accepter ou refuser</span></span><svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg></span>';
+  const rond = card.querySelector('.af-icone');
   if (m.face) {
     const img = document.createElement('img');
     img.src = m.face;
     img.alt = '';
-    av.append(img);
-  } else {
-    av.textContent = (m.name || '?').trim().charAt(0).toUpperCase();
-  }
-  const txt = document.createElement('div');
-  txt.className = 'join-text';
-  const who = document.createElement('strong');
-  who.textContent = m.name;
-  const what = document.createElement('span');
-  what.textContent = 'veut rejoindre la famille.';
-  txt.append(who, what);
-  if (m.email) {
-    const mail = document.createElement('span');
-    mail.className = 'join-mail';
-    mail.textContent = m.email;
-    txt.append(mail);
-  }
-  head.append(av, txt);
-  const actions = document.createElement('div');
-  actions.className = 'join-actions';
-  const no = document.createElement('button');
-  no.type = 'button';
-  no.className = 'secondary join-no';
-  no.textContent = 'Refuser';
-  no.addEventListener('click', async () => {
-    if (!await askConfirm(`Refuser la demande ${deOuD(m.name)}${m.name} ?`, 'Refuser')) return;
-    // Un autre responsable a pu accepter pendant que la question était ouverte (audit du 19/11) : on ne retire jamais
-    // un proche déjà entré, seulement une demande encore en attente.
-    const ref = doc(db, 'families', session.fid, 'members', m.id);
-    try {
-      const etat = await runTransaction(db, async (tx) => {
-        const d = await tx.get(ref);
-        if (!d.exists()) return 'parti';
-        if (d.data().status !== 'pending') return 'entre';
-        tx.delete(ref);
-        return 'refuse';
-      });
-      toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
-    } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
-  });
-  const ok = document.createElement('button');
-  ok.type = 'button';
-  ok.className = 'primary join-ok';
-  ok.textContent = 'Accepter';
-  ok.disabled = familyFull;
-  ok.addEventListener('click', async () => {
-    if (familyFull) { notice('La famille est complète : 30 proches au maximum.'); return; }
-    if (!await askConfirm(`Accepter ${m.name} dans la famille ? Cette personne verra les photos et pourra en envoyer sur la tablette.`, 'Accepter')) return;
-    ok.disabled = true;
-    try { await acceptMember(session.fid, m.id); toast(`${m.name} a rejoint la famille.`); } catch (err) {
-      // Demande refusée entre-temps par un autre responsable : rien à accepter.
-      const parti = err?.code === 'not-found'
-        || !(await getDoc(doc(db, 'families', session.fid, 'members', m.id)).then((d) => d.exists()).catch(() => true));
-      if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été déclinée par un autre responsable.`); return; }
-      console.error(err); notice("L'acceptation a échoué."); ok.disabled = false;
-    }
-  });
-  actions.append(no, ok);
-  card.append(head, actions);
+    rond.append(img);
+  } else rond.textContent = (m.name || '?').trim().charAt(0).toUpperCase();
+  card.querySelector('strong').textContent = `${m.name} veut nous rejoindre`;
+  card.addEventListener('click', () => fenetreDemande(m));
   return card;
+}
+async function fenetreDemande(m) {
+  const fid = session?.fid;
+  if (!fid) return;
+  const ref = doc(db, 'families', fid, 'members', m.id);
+  // Son adresse e-mail sous la phrase, entière, dans sa pastille (comme dans les autres fenêtres).
+  let adresse = null;
+  if (m.email) {
+    adresse = document.createElement('p');
+    adresse.className = 'dialog-adresse';
+    adresse.textContent = m.email;
+  }
+  const r = await fenetreChamp(`${m.name} veut rejoindre la famille`,
+    'Cette personne verra les photos et pourra en envoyer sur la tablette.', adresse, [
+    { label: 'Accepter', cls: 'primary', action: (b, api) => {
+      if (familyFull) { api.fermer(false); notice('La famille est complète : 30 proches au maximum.'); return; }
+      occupe(b, 'Un instant…', async () => {
+        try { await acceptMember(fid, m.id); api.fermer(false); toast(`${m.name} a rejoint la famille.`); } catch (err) {
+          // Demande refusée entre-temps par un autre responsable : rien à accepter.
+          const parti = err?.code === 'not-found'
+            || !(await getDoc(ref).then((d) => d.exists()).catch(() => true));
+          api.fermer(false);
+          if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été déclinée par un autre responsable.`); return; }
+          console.error(err); notice("L'acceptation a échoué.");
+        }
+      });
+    } },
+    { label: 'Refuser', value: 'refuser', cls: 'secondary' },
+  ], 'user-plus');
+  if (r !== 'refuser') return;
+  // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
+  // un proche déjà entré, seulement une demande encore en attente.
+  try {
+    const etat = await runTransaction(db, async (tx) => {
+      const d = await tx.get(ref);
+      if (!d.exists()) return 'parti';
+      if (d.data().status !== 'pending') return 'entre';
+      tx.delete(ref);
+      return 'refuse';
+    });
+    toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
+  } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
 }
 
 // Invitations par e-mail pas encore utilisées (refonte du 23/11, Tanguy) : l'adresse tient sur une ligne, la date
@@ -7711,23 +7631,30 @@ function renderSepa() {
   const enCours = envoyeLe && Date.now() - envoyeLe < 3600e3;
   const voir = du && Date.now() >= masqueJusqua && !enCours;
   badgeDu('sepa-encart', voir);
-  if (!voir) return;
-  const nom = fam?.name;
-  $('sepa-texte').textContent = 'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.';
 }
-$('sepa-oui').addEventListener('click', async () => {
-  $('sepa-erreur').hidden = true;
-  try {
-    // La page Stripe met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
-    await passerAuSepa(session.fid);
-  } catch (err) {
-    console.error(err);
-    $('sepa-erreur').textContent = messageServeur(err) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.";
-    $('sepa-erreur').hidden = false;
-  }
-});
-$('sepa-plus-tard').addEventListener('click', () => {
-  ecrireSepa(SEPA_PLUS_TARD_KEY, session.fid, Date.now() + SEPA_PLUS_TARD_MS);
+// La carte compacte ouvre la question en petite fenêtre (Tanguy, 23/12) : les deux boutons d'avant, la phrase en dessus.
+$('sepa-encart').addEventListener('click', async () => {
+  const fid = session?.fid;
+  const err = document.createElement('p');
+  err.className = 'error';
+  err.setAttribute('role', 'alert');
+  err.hidden = true;
+  const r = await fenetreChamp('Plus jamais de souci de carte',
+    'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.', err, [
+      { label: 'Passer au prélèvement', cls: 'primary', action: (b) => occupe(b, 'Un instant…', async () => {
+        showError(err, '');
+        try {
+          // La page Stripe met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
+          await passerAuSepa(fid);
+        } catch (e) {
+          console.error(e);
+          showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
+        }
+      }) },
+      { label: 'Plus tard', value: 'plus-tard', cls: 'secondary' },
+    ], 'carte');
+  if (r !== 'plus-tard' || session?.fid !== fid) return;
+  ecrireSepa(SEPA_PLUS_TARD_KEY, fid, Date.now() + SEPA_PLUS_TARD_MS);
   renderSepa();
   toast('D\'accord, nous vous le reproposerons dans quelques jours.');
 });
@@ -10881,22 +10808,19 @@ function renderTelEncart() {
   badgeDu('tel-encart', voir);
   if (!voir) return;
   const nom = nomDuProche() || 'votre proche';
-  const aDemander = codeTelADemander();
-  // Le champ du code arrive en fondu quand le SMS vient de partir (rien ne surgit, balayage « fluide » du 18/12).
-  const formCode = $('form-tel-code');
-  if (formCode.hidden && !(grace || aDemander)) { formCode.classList.remove('arrive'); formCode.offsetWidth; formCode.classList.add('arrive'); }
-  formCode.hidden = grace || aDemander;
-  $('tel-recevoir-actions').hidden = !(grace || aDemander);
-  if (grace || aDemander) {
+  // Carte compacte (Tanguy, 23/12) : le toucher ouvre la fenêtre « Confirmez votre numéro », ou celle du code s'il
+  // est déjà parti.
+  if (grace || codeTelADemander()) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
-    $('tel-texte').replaceChildren(`Pour que ${nom} puisse vous appeler, confirmez le `,
-      numeroEnGras(grace ? telPropre(session.member.telephone) : aVerif), ' avec un code reçu par SMS.');
+    $('tel-texte').textContent = `Pour les appels de ${nom}`;
     return;
   }
   $('tel-titre').textContent = 'Tapez le code reçu par SMS';
-  $('tel-texte').replaceChildren('Code envoyé par SMS au ', numeroEnGras(aVerif), '.');
-  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS) attenteRenvoi($('tel-renvoyer'));
+  $('tel-texte').replaceChildren('Envoyé au ', numeroEnGras(aVerif));
 }
+$('tel-encart').addEventListener('click', () => {
+  if (telEnGrace() || codeTelADemander()) fenetreConfirmerNumero(); else fenetreCodeTel();
+});
 // Vérifie le code tapé. '' si le numéro est vérifié (fiche, tuile et cartes remises à jour), sinon le message.
 async function verifierCodeTel(saisi) {
   const code = String(saisi || '').replace(/\D/g, '');
@@ -10911,7 +10835,6 @@ async function verifierCodeTel(saisi) {
     session.member.telephoneVerifieLe = true;
     delete session.member.telephoneAVerifier;
     delete session.member.telephoneCodeLe;
-    $('tel-code').value = '';
     rememberTel(r.telephone);
     renderTel();
     renderTuileTelephone();
@@ -11017,12 +10940,6 @@ async function occupe(bouton, mot, faire) {
   bouton.textContent = mot;
   try { return await faire(); } finally { bouton.disabled = false; bouton.textContent = texte; }
 }
-$('form-tel-code').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  showError($('tel-code-error'), '');
-  const erreur = await occupe($('tel-valider'), 'Vérification…', () => verifierCodeTel($('tel-code').value));
-  if (erreur) showError($('tel-code-error'), erreur);
-});
 
 // Fenêtres du numéro (Tanguy, 17/12 : la tuile « Appeler » n'est plus grisée, elle ouvre ces fenêtres) : le numéro,
 // puis le code reçu par SMS. Les mêmes que la carte de l'accueil, pour qui touche « Appeler » ou enregistre dans Profil.
@@ -11081,18 +10998,45 @@ async function fenetreCodeTel() {
       }).then(() => attenteRenvoi(b)) },
     ]);
 }
-async function redemanderCodeTel(bouton, tel) {
-  if (!tel) return;
-  showError($('tel-code-error'), '');
-  const erreur = await occupe(bouton, 'Envoi…', () => demanderCodeTel(tel));
-  if (erreur === undefined) return;
-  if (erreur && !$('form-tel-code').hidden) showError($('tel-code-error'), erreur);
-  else if (erreur) toast(erreur, 5000);
-  else toast('Nouveau code envoyé par SMS.');
-  if (!erreur && bouton.id === 'tel-renvoyer') attenteRenvoi(bouton);
+// « Confirmez votre numéro » en petite fenêtre à l'ouverture (Tanguy, 23/12 : son frère n'avait pas vu la carte, il
+// faisait ce qu'il voulait sans la regarder). Une phrase et un bouton ; « Plus tard » la ferme et la carte reste sur
+// l'accueil. Une fois par jour au plus et par téléphone, seulement sur l'accueil libre (pas par-dessus le petit guide,
+// un appel ou une autre fenêtre : elle attend alors l'ouverture suivante), jamais juste après un code demandé.
+const CLE_FENETRE_TEL = 'papote.fenetreTel';
+const FENETRE_TEL_APRES_MS = 1200; // après les fenêtres de l'ouverture (petit guide, « Réglons la tablette »…)
+const FENETRE_TEL_CODE_RECENT_MS = 10 * 60_000;
+function fenetreTelOuverture() {
+  const ouverte = session;
+  setTimeout(async () => {
+    if (session !== ouverte || !session?.member || !accueilLibre()) return;
+    if (!(telAVerifier() || telEnGrace()) || session.family?.abonnement?.statut === 'resilie') return;
+    if (Date.now() < codeEnvoyeLe + FENETRE_TEL_CODE_RECENT_MS) return;
+    const cle = `${session.uid}|${new Date().toLocaleDateString('fr-CA')}`;
+    try {
+      if (localStorage.getItem(CLE_FENETRE_TEL) === cle) return;
+      localStorage.setItem(CLE_FENETRE_TEL, cle);
+    } catch (e) { return; }
+    fenetreConfirmerNumero();
+  }, FENETRE_TEL_APRES_MS);
 }
-$('tel-renvoyer').addEventListener('click', () => redemanderCodeTel($('tel-renvoyer'), telAVerifier()));
-$('tel-recevoir').addEventListener('click', () => redemanderCodeTel($('tel-recevoir'), telPropre(session?.member?.telephone) || telAVerifier()));
+// « Confirmez votre numéro » : à l'ouverture (ci-dessus) et au toucher de la carte de l'accueil.
+async function fenetreConfirmerNumero() {
+  const ouverte = session;
+  const nom = nomDuProche() || 'votre proche';
+  const tel = telPropre(session.member.telephone) || telAVerifier();
+  let erreur = '';
+  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, null, [
+    { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
+      erreur = await demanderCodeTel(tel);
+      api.fermer('code');
+    }) },
+    { label: 'Plus tard', value: false, cls: 'link' },
+  ]);
+  if (r !== 'code' || session !== ouverte) return;
+  if (erreur) toast(erreur, 5000);
+  else if (telAVerifier()) fenetreCodeTel();
+  else toast('Numéro vérifié'); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
+}
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.
@@ -11116,24 +11060,27 @@ function renderContact() {
   if (voir && !suite) $('contact-suite').hidden = true;
   badgeDu('contact-encart', voir);
   if (!voir) return;
-  const nom = session.family.name;
-  // Deux lignes seulement (test des 5 secondes, oui de Tanguy le 30/11) : le numéro dans le titre, d'un seul
-  // tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
-  const numero = document.createElement('span');
-  numero.className = 'numero';
-  numero.textContent = tel;
-  $('contact-titre').replaceChildren(`${nom} vous appelle du `, numero);
+  $('contact-sous').textContent = 'Pour reconnaître ses appels';
 }
-$('contact-oui').addEventListener('click', () => {
+// Carte compacte (Tanguy, 23/12) : le numéro et les deux boutons d'avant dans une petite fenêtre. Le numéro d'un
+// seul tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
+$('contact-encart').addEventListener('click', async () => {
   const tel = numeroTablette();
-  if (!tel) return;
-  enregistrerContact(session.family.name, tel, $('contact-oui'));
-  noterContact(session.fid, tel);
-  setTimeout(renderContact, 1500);
-});
-$('contact-fait').addEventListener('click', () => {
+  if (!tel || !session?.fid) return;
+  const fid = session.fid;
+  const nom = session.family.name;
+  const r = await fenetreChamp(`${nom} vous appelle du ${tel.replace(/ /g, '\u00a0')}`,
+    'Enregistrez ce numéro dans vos contacts pour reconnaître ses appels.', null, [
+      { label: 'Enregistrer', cls: 'primary', action: (b, api) => {
+        enregistrerContact(nom, tel, b);
+        noterContact(fid, tel);
+        setTimeout(() => { api.fermer('oui'); renderContact(); }, 600);
+      } },
+      { label: 'C\'est déjà fait', value: 'fait', cls: 'secondary' },
+    ], 'user-plus');
+  if (r !== 'fait' || session?.fid !== fid) return;
   contactSuiteVue = null;
-  noterContact(session.fid, numeroTablette());
+  noterContact(fid, tel);
   renderContact();
   toast('C\'est noté.');
 });
@@ -12675,13 +12622,10 @@ async function entrerDansLAppli() {
   stopIncoming?.();
   stopIncoming = watchIncomingCalls(session.fid, session.uid,
     (uid) => tabletMembers.some((m) => m.id === uid), appelsEntrants);
-  const nudge = renderPushNudge();
   renderPauseNudge();
   // App Android aux notifications coupées : enablePush retire son jeton (le serveur prévient autrement).
   if (pushAllowed() || inNativeApp()) enablePush(fidsDuCompte(), session.uid);
   etatNotifs = etatAutorisationNotifs();
-  renderNotifsNudge();
-  essaiAutomatique();
   if (sonnerieOkPending) {
     sonnerieOkPending = false;
     toast(`C'est bon : ce téléphone sonne quand ${session.family.name} appelle.`);
@@ -12695,7 +12639,7 @@ async function entrerDansLAppli() {
   // L'accueil s'affiche une fois complet (état de la tablette, cartes, bouton « Installer l'app ») :
   // rien ne s'ajoute ensuite au-dessus des tuiles. 1,5 s au plus, même sans réseau.
   const ouverte = session;
-  await Promise.race([Promise.all([membresServeur, nudge, install]), new Promise((ok) => setTimeout(ok, 1500))]);
+  await Promise.race([Promise.all([membresServeur, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
   goHome();
   prechargerQr();
@@ -12734,6 +12678,7 @@ async function entrerDansLAppli() {
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
   else if (voirPending) { const nom = voirPending; voirPending = null; voirDesQuePossible(nom); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
+  if (!parLien) fenetreTelOuverture();
 }
 
 // « Donner mon avis » (e-mail « Papote, un mois après », Tanguy 16/12) : la page Aide s'ouvre, puis l'assistant sur

@@ -459,67 +459,66 @@
            en a. La plus importante d'abord, toutes de la même couleur (blanc cassé) ; l'ordre ici est celui de la liste
            (famille.js, majBadges). -->
       <div id="badges" class="badges">
+        <!-- Cartes « à faire » compactes (Tanguy, 23/12 : son frère n'avait pas vu qu'il avait quelque chose à faire) :
+             « À faire » et le nombre en pastille rouge DANS la carte, fond bleu clair, une ligne (dessin, titre, phrase
+             courte, chevron), moitié moins haute qu'avant. Les cartes à deux boutons ouvrent une petite fenêtre au toucher. -->
         <div id="badges-liste" class="badges-liste">
         <!-- « Installer Papote » : tant que l'appli n'est pas sur l'écran d'accueil. Une carte de la liste comme les
              autres, la première (Tanguy, 04/12) : on glisse vers les suivantes. Sur iPhone, sans installation, pas de
              notification et Safari vide le téléphone après 7 jours sans visite. -->
-        <button type="button" id="btn-install" class="card nudge install-encart" data-badge hidden>
-          <span class="install-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
-          <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
-          <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+        <button type="button" id="btn-install" class="card af install-encart" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
+            <span class="af-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
         </button>
-        <a id="notifs-nudge" class="card nudge prioritaire" data-badge href="intent://notifications#Intent;scheme=papote;package=fr.mapapote.famille;end" hidden>
-          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-bell"/></svg></span>
-          <span><strong>Recevoir les appels de <span class="grand-name"></span></strong><br><span class="small">Touchez ici, puis autorisez les notifications.</span></span>
-        </a>
-        <button type="button" id="push-nudge" class="card nudge" data-badge hidden>
-          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-bell"/></svg></span>
-          <span><strong>Faire sonner ce téléphone</strong><br><span class="muted small" id="push-nudge-text">Touchez ici, puis « Autoriser ».</span></span>
-        </button>
-        <button type="button" id="pause-nudge" class="card nudge" data-badge hidden>
-          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>
-          <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
-        </button>
-        <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro s'affiche, à enregistrer pour décrocher. -->
         <!-- Numéro vérifié par un code SMS envoyé par Papote (Tanguy, 17/12) : sans lui, la tablette n'appelle pas ce
-             proche et refuse ses appels. -->
-        <section id="tel-encart" class="card contact-encart tel-encart" data-badge aria-labelledby="tel-titre" hidden>
-          <h2 id="tel-titre"></h2>
-          <p id="tel-texte" class="tel-texte"></p>
-          <form id="form-tel-code" class="tel-code" novalidate>
-            <input id="tel-code" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="7" placeholder="Code à 6 chiffres" aria-label="Code reçu par SMS">
-            <p id="tel-code-error" class="error" hidden></p>
-            <div class="contact-actions">
-              <button type="button" id="tel-renvoyer" class="secondary">Renvoyer un code</button>
-              <button type="submit" id="tel-valider" class="secondary">Valider</button>
-            </div>
-          </form>
-          <div id="tel-recevoir-actions" class="contact-actions" hidden>
-            <button type="button" id="tel-recevoir" class="secondary">Recevoir le code</button>
-          </div>
-        </section>
-        <section id="contact-encart" class="card contact-encart" data-badge aria-labelledby="contact-titre" hidden>
-          <h2 id="contact-titre"></h2>
-          <div class="contact-actions">
-            <button type="button" id="contact-oui" class="secondary">Enregistrer</button>
-            <button type="button" id="contact-fait" class="secondary">C'est déjà fait</button>
-          </div>
-          <p id="contact-suite" class="contact-suite" role="status" hidden></p>
-        </section>
-        <button type="button" id="face-nudge" class="card nudge" data-badge hidden>
-          <span class="avatar avatar-empty"><svg><use href="#i-user"/></svg></span>
-          <span><strong>Ajoutez votre photo</strong><br><span class="muted small">Pour que <span class="grand-name"></span> vous reconnaisse</span></span>
+             proche et refuse ses appels. Le toucher ouvre « Confirmez votre numéro » ou « Tapez le code reçu par SMS ». -->
+        <button type="button" id="tel-encart" class="card af" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>
+            <span class="af-texte"><strong id="tel-titre">Confirmez votre numéro</strong><span class="small" id="tel-texte"></span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
+        </button>
+        <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro, à enregistrer pour décrocher. -->
+        <button type="button" id="contact-encart" class="card af" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-user-plus"/></svg></span>
+            <span class="af-texte"><strong>Enregistrez son numéro</strong><span class="small" id="contact-sous"></span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
+          <span id="contact-suite" class="contact-suite" role="status" hidden></span>
+        </button>
+        <button type="button" id="pause-nudge" class="card af" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>
+            <span class="af-texte"><strong>Ne manquer aucun appel</strong><span class="small">Désactivez la pause d'Android</span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
+        </button>
+        <button type="button" id="face-nudge" class="card af" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-user"/></svg></span>
+            <span class="af-texte"><strong>Ajoutez votre photo</strong><span class="small"><span class="grand-name"></span> vous reconnaîtra</span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
         </button>
         <!-- Passer de la carte au prélèvement SEPA (Tanguy 10/11) : responsables, 15 jours après le premier prélèvement par carte. -->
-        <section id="sepa-encart" class="sepa-encart" data-badge aria-labelledby="sepa-titre" hidden>
-          <h2 id="sepa-titre">Plus jamais de souci de carte</h2>
-          <p id="sepa-texte"></p>
-          <div class="sepa-actions">
-            <button type="button" id="sepa-oui" class="primary">Passer au prélèvement</button>
-            <button type="button" id="sepa-plus-tard" class="secondary">Plus tard</button>
-          </div>
-          <p id="sepa-erreur" class="sepa-erreur" role="alert" hidden></p>
-        </section>
+        <button type="button" id="sepa-encart" class="card af" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-carte"/></svg></span>
+            <span class="af-texte"><strong>Passer au prélèvement</strong><span class="small">Plus jamais de souci de carte</span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
+        </button>
         </div>
         <!-- Un point par carte, celui de la carte à l'écran en couleur ; rien quand il n'y a qu'une carte. -->
         <div id="badges-points" class="badges-points" aria-hidden="true" hidden></div>

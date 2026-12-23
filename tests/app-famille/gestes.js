@@ -56,6 +56,22 @@ async function repondre(t, libelle) {
   await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
 }
 
+/**
+ * Carte « à faire » compacte de l'accueil (Tanguy, 23/12) : un toucher l'ouvre en petite fenêtre (les deux boutons
+ * d'avant). Comme une main : au moins 0,52 s après le toucher précédent, puis le temps que la fenêtre accepte un toucher
+ * (ui.js ignore ceux qui suivent de trop près celui qui l'a ouverte). Rend la fenêtre.
+ */
+async function ouvrirCarte(t, selecteur) {
+  await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
+  await t.page.locator(selecteur).click();
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog').first();
+  await fenetre.waitFor();
+  await t.page.waitForTimeout(550);
+  return fenetre;
+}
+/** Sélecteur d'un bouton de la fenêtre ouverte, par son texte (pour doubleAppui). */
+const boutonFenetre = (libelle) => `.dialog-back:not(.closing) .dialog button:has-text("${libelle}")`;
+
 /** Texte de la fenêtre ouverte (notice, confirmation). */
 async function texteFenetre(t) {
   const d = t.page.locator('.dialog-back:not(.closing) .dialog').first();
@@ -524,8 +540,11 @@ async function verifierNumero(t, fid, email) {
     await fenetre.locator('button', { hasText: 'Valider' }).click();
     await fenetre.waitFor({ state: 'detached' });
   } else {
-    await t.page.fill('#tel-code', code);
-    await t.page.click('#tel-valider');
+    // Carte « Tapez le code reçu par SMS » de l'accueil : son toucher rouvre la fenêtre du code (23/12).
+    await ouvrirCarte(t, '#tel-encart');
+    await t.page.fill('#fen-code', code);
+    await fenetre.locator('button', { hasText: 'Valider' }).click();
+    await fenetre.waitFor({ state: 'detached' });
   }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
   await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
@@ -558,8 +577,9 @@ async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme', 
   await attendreVue(t, 'view-join');
   await t.page.click('#form-join button[type=submit]');
   await attendreVue(t, 'view-pending');
-  await responsable.page.locator('#badges-liste > .join-card', { hasText: prenom }).locator('.join-ok').click();
-  await repondre(responsable, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  // La carte compacte de la demande ouvre sa fenêtre « Accepter / Refuser » (23/12).
+  await ouvrirCarte(responsable, `#badges-liste > .join-card:has-text("${prenom}")`);
+  await repondre(responsable, 'Accepter');
   await attendreVue(t, 'view-home');
   await fermerAccueil(t);
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email), 'membre');
@@ -1065,6 +1085,8 @@ async function toutTelecharger(t, { ligne = 0, bouton = null, parties = 1 } = {}
 }
 
 module.exports = {
+  ouvrirCarte,
+  boutonFenetre,
   toutTelecharger,
   verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
   fermerAppli,

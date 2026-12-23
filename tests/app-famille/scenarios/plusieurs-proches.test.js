@@ -204,10 +204,10 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   };
   const ana = await banc.telephone('Ana');
   await demande(ana, 'ana@exemple.fr', 'Ana');
-  // Paul touche « Refuser », la question est ouverte ; Julie accepte ; Paul confirme le refus.
-  await paul.page.locator('#badges-liste > .join-card', { hasText: 'Ana' }).locator('.join-no').click();
-  await paul.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Refuser la demande' }).waitFor();
-  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Ana' }).locator('.join-ok').click();
+  // Paul ouvre la demande, la fenêtre est ouverte ; Julie accepte ; Paul touche « Refuser ».
+  await g.ouvrirCarte(paul, '#badges-liste > .join-card:has-text("Ana")');
+  await paul.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Ana veut rejoindre la famille' }).waitFor();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Ana")');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.toast(julie, 'Ana a rejoint la famille');
   await g.attendreVue(ana, 'view-home');
@@ -222,12 +222,12 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   const zoe = await banc.telephone('Zoe');
   await demande(zoe, 'zoe@exemple.fr', 'Zoe');
   await julie.page.evaluate(() => { window.__carteZoe = [...document.querySelectorAll('#badges-liste > .join-card')].find((c) => c.textContent.includes('Zoe')); });
-  await paul.page.locator('#badges-liste > .join-card', { hasText: 'Zoe' }).locator('.join-no').click();
+  await g.ouvrirCarte(paul, '#badges-liste > .join-card:has-text("Zoe")');
   await g.repondre(paul, 'Refuser');
   await g.toast(paul, 'Demande non acceptée');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'zoe@exemple.fr'), 'demande de Zoé retirée');
   // La carte a disparu chez Julie, ou elle a eu le temps de toucher « Accepter » : jamais « L'acceptation a échoué ».
-  await julie.page.evaluate(() => { const c = window.__carteZoe; if (c) c.querySelector('.join-ok').click(); });
+  await julie.page.evaluate(() => { const c = window.__carteZoe; if (c) c.click(); });
   await julie.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Accepter' }).click({ timeout: 2000 }).catch(() => {});
   await new Promise((r) => setTimeout(r, 1500));
   assert.strictEqual(await julie.page.locator('.dialog-back', { hasText: 'acceptation a échoué' }).count(), 0);
@@ -269,7 +269,7 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await julie.page.click('#view-invite .page-head .back').catch(() => {});
-  await julie.page.locator('#badges-liste .join-ok').click();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await paul.page.locator('.guide-back').waitFor();
