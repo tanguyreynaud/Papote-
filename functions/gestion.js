@@ -2515,11 +2515,13 @@ function corpsDuMail(m) {
   t = reparerAccents(t).replace(/&#(\d+);/g, (x, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (x, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/\u00ad/g, '');
+  // Liens de suivi (souvent des centaines de caractères chacun) : inutiles pour lire une commande, coûteux en jetons.
+  t = t.replace(/<?https?:\/\/\S+>?/g, ' ').replace(/\[(?:image|cid):[^\]]*\]/gi, ' ');
   t = t.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   if (t.length < 150) return null;
   const entete = [`De : ${(m.from && m.from.text) || ''}`, `Objet : ${m.subject || ''}`,
     m.date ? `Date : ${new Date(m.date).toISOString().slice(0, 10)}` : ''].filter(Boolean).join('\n');
-  const contenu = Buffer.from(`${entete}\n\n${t.slice(0, 60000)}`, 'utf8');
+  const contenu = Buffer.from(`${entete}\n\n${t.slice(0, 20000)}`, 'utf8');
   return { filename: 'confirmation-commande.txt', contentType: 'text/plain', content: contenu, size: contenu.length };
 }
 
@@ -2639,6 +2641,20 @@ Pour des cartes SIM, relève aussi le forfait : Go par mois, renouvellement auto
 // (429, 5xx, 529, délai, connexion, crédit épuisé, clé refusée) : l'e-mail est repris à l'heure suivante ;
 // 'failed-precondition' pour un 400/413 (paramètre ou document refusé), qui se reproduirait à l'identique.
 // client : pour les tests seulement.
+// Jetons de chaque lecture de facture, par jour (iaFactures/AAAA-MM-JJ) : le coût devient visible (23/12).
+// Prix Sonnet 5.5 en dollars par million de jetons : 2 en entrée, 10 en sortie (réflexion comprise).
+async function noterJetonsLecture(u) {
+  if (!u) return;
+  const entree = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  const sortie = u.output_tokens || 0;
+  const jour = new Date(Date.now()).toISOString().slice(0, 10);
+  logger.info('Lecture de facture', { entree, sortie, dollars: Math.round((entree * 2 + sortie * 10) / 1e4) / 100 });
+  await db().doc(`iaFactures/${jour}`).set({
+    lectures: FieldValue.increment(1), entree: FieldValue.increment(entree), sortie: FieldValue.increment(sortie),
+    microDollars: FieldValue.increment(entree * 2 + sortie * 10),
+  }, { merge: true }).catch((e) => logger.warn('Compteur de jetons des factures', e.message));
+}
+
 async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
   const document = type === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: contenu } }
@@ -2658,6 +2674,7 @@ async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
       messages: [{ role: 'user', content: [document, { type: 'text', text: 'Lis ce document.' }] }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA_FACTURE } },
     });
+    if (!clientTest) await noterJetonsLecture(reponse.usage);
   } catch (e) {
     const cleIA = require('./cle-ia');
     const cause = cleIA.causeErreurIA(e);
