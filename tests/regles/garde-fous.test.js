@@ -218,7 +218,13 @@ test('envois : « vu » et bisous seulement ; fichier ajouté par l\'auteur de l
   await famille();
   await sansRegles((db) => setDoc(doc(db, `families/${FID}/posts/p1`), { type: 'message', text: 'Bonjour', authorUid: 'julie', authorName: 'Julie', seenAt: null, hearts: 0 }));
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/posts/p1`), { hearts: 1, text: 'Autre texte' }));
-  await assertSucceeds(updateDoc(doc(proche('paul'), `families/${FID}/posts/p1`), { hearts: 1, seenAt: serverTimestamp() }));
+  // « Vu » et bisou : la tablette seulement, à l'heure du serveur (23/12) ; un proche ne peut plus les poser.
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/posts/p1`), { hearts: 1, seenAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/posts/p1`), { seenAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/posts/p1`), { seenAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}/posts/p1`), { seenAt: Timestamp.fromMillis(Date.now() - 86400e3) }));
+  await assertSucceeds(updateDoc(doc(tablette('tab'), `families/${FID}/posts/p1`), { seenAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(tablette('tab'), `families/${FID}/posts/p1`), { hearts: 1, seenAt: serverTimestamp() }));
   await assertFails(setDoc(doc(proche('paul'), `families/${FID}/posts/p1/media/image`), { data: 'x' }));
   await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/posts/p1/media/image`), { data: 'x' }));
 });

@@ -79,6 +79,18 @@
       "indexes": []
     },
     {
+      "collectionGroup": "limites",
+      "fieldPath": "expireLe",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "codesTel",
+      "fieldPath": "expireLe",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "members",
       "fieldPath": "role",
       "indexes": [
@@ -213,6 +225,28 @@
     {
       "collectionGroup": "private",
       "fieldPath": "natifs",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "DESCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "arrayConfig": "CONTAINS",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "arrayConfig": "CONTAINS",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "private",
+      "fieldPath": "ios",
       "indexes": [
         {
           "order": "ASCENDING",

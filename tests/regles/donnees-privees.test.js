@@ -68,7 +68,6 @@ function ecritures(db, uid) {
     ['créer un anniversaire', () => setDoc(doc(db, `${f}/birthdays/n-${uid}`), anniversaire(uid))],
     ['appeler la tablette', () => setDoc(doc(db, `${f}/calls/n-${uid}`), appel(uid))],
     ['ajouter une adresse réseau à un appel', () => setDoc(doc(db, `${f}/calls/c1/callerCandidates/n-${uid}`), { candidate: 'x' })],
-    ['mettre « vu » et un bisou sur un envoi', () => updateDoc(doc(db, `${f}/posts/p1`), { seenAt: serverTimestamp(), hearts: 1 })],
     ['noter un rappel « c\'est fait »', () => updateDoc(doc(db, `${f}/reminders/r1`), { lastAck: '2026-12-04' })],
     ['changer l\'état d\'un appel', () => updateDoc(doc(db, `${f}/calls/c1`), { state: 'ended', endedAt: serverTimestamp() })],
     ['effacer un rappel', () => deleteDoc(doc(db, `${f}/reminders/r2`))],

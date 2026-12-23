@@ -853,7 +853,11 @@ service cloud.firestore {
           && (request.resource.data.type != 'message'
             || (request.resource.data.createdAt == request.time && limiteOuverte(fid, 'bloqueJusqua')));
         // La tablette marque « vu » et envoie des bisous.
+        // « Vu » et bisou : seule la tablette les pose (Sync.markSeen, heure du serveur), jamais un proche : sinon un proche
+        // pouvait faire croire que Mamie a vu un envoi et couper l'alerte « pas vue » (relecture sécurité 23/12).
         allow update: if isMember(fid)
+          && get(memberPath(fid)).data.get('role', '') == 'tablette'
+          && request.resource.data.seenAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt', 'hearts'])
           && request.resource.data.hearts is int
           && request.resource.data.hearts >= resource.data.hearts
