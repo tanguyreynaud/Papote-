@@ -3164,7 +3164,7 @@ function closeSheets() {
       lireFeuilleDans(b);
       b.ouverte = false;
       ecrireCommence(b, false);
-      toast('Gardé pour plus tard.', 3000);
+      toast('Gardé pour plus tard', 3000);
     } else if (b && !b.fini) oublierCommence(b);
     noterFilmParti(false);
   }
@@ -3224,7 +3224,7 @@ $('post-retirer').addEventListener('click', () => {
   textesGarder(b.kind, true);
   setStatus('');
   syncAddSheet();
-  toast('Tout est retiré.', 2500);
+  toast('Tout est retiré', 2500);
 });
 
 function oublierApercuVideo() {

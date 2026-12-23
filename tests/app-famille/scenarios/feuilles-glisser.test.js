@@ -93,7 +93,7 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   assert.strictEqual(await p.locator('#previews img').count(), 1, 'toujours là');
   // « Tout retirer » : la fenêtre redevient neuve.
   await p.click('#post-retirer');
-  await g.toast(julie, 'Tout est retiré.');
+  await g.toast(julie, 'Tout est retiré');
   await p.locator('#pickers').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#previews img').count(), 0, 'plus de photo');
   assert.strictEqual(await p.inputValue('#post-text'), '', 'plus de légende');
