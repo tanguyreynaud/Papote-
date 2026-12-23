@@ -48,9 +48,17 @@ export async function demanderMedia(contraintes, pendantUnToucher = false) {
   if (premier.flux) return premier.flux;
   if (!refusDAutorisation(premier.err)) throw premier.err;
 
-  const su = { camera: veut.camera ? await lire('camera') : null, micro: veut.micro ? await lire('microphone') : null };
   const media = {};
   const noms = ['camera', 'micro'].filter((n) => veut[n]);
+  // Appli Android Papote : c'est elle qui demande à Android, et elle sait si sa question peut encore s'afficher.
+  const natif = etatAndroid();
+  if (natif) {
+    for (const n of noms) media[n] = natif(n);
+    if (noms.some((n) => media[n] === 'bloque')) premier.err.telephone = true;
+    premier.err.media = media;
+    throw premier.err;
+  }
+  const su = { camera: veut.camera ? await lire('camera') : null, micro: veut.micro ? await lire('microphone') : null };
   const prouve = noms.some((n) => su[n] === 'denied');
   for (const n of noms) {
     if (su[n] === 'denied') media[n] = 'bloque';
@@ -89,6 +97,17 @@ export async function demanderMedia(contraintes, pendantUnToucher = false) {
   throw premier.err;
 }
 
+// Appli Android Papote (telephone/, PapoteAndroid.autorisation) : 'autorise', 'a-autoriser' ou 'bloque' par appareil.
+function etatAndroid() {
+  const pont = window.PapoteAndroid;
+  if (!pont || typeof pont.autorisation !== 'function') return null;
+  return (n) => {
+    let e = '';
+    try { e = pont.autorisation(n); } catch (err) { /* rien */ }
+    return e === 'autorise' ? 'autorise' : e === 'bloque' ? 'bloque' : 'a-autoriser';
+  };
+}
+
 /**
  * Deuxième demande de suite restée sans autorisation, sans preuve d'un blocage (17/12) : le téléphone a montré sa
  * fenêtre, la personne a touché « Autoriser », et le téléphone refuse quand même, parce qu'il bloque la caméra ou le
@@ -118,8 +137,10 @@ export function appareil(ua = navigator.userAgent) {
   else if (android) nav = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /EdgA/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : 'Chrome';
   const version = /OS (\d+)[_.]/.exec(ua);
   const iosAncien = ios && !!version && Number(version[1]) < 18;
-  // App iPhone Papote (ios/) : caméra, micro et notifications ont leur ligne « Papote » dans les Réglages.
-  const appli = ios && /PapoteiOS\//.test(ua);
+  // Applis Papote (ios/, telephone/) : caméra, micro et notifications ont leur ligne « Papote » dans les Réglages,
+  // et l'appli Android ouvre elle-même la bonne page (« Ouvrir les réglages de Papote »).
+  const appli = (ios && /PapoteiOS\//.test(ua)) || (android && /PapoteAndroid\//.test(ua));
+  if (appli && android) nav = 'appli';
   return { ios, android, installee, nav, iosAncien, appli };
 }
 
@@ -191,6 +212,7 @@ function etapes(noms, a = appareil(), recharge = true) {
       finIos,
     ];
   }
+  if (a.android && a.appli) return etapesAppliAndroid(noms);
   if (a.android && a.installee) {
     return [
       { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
@@ -238,6 +260,8 @@ export function messageNotifications(nom, a = appareil()) {
       { icone: cloche, titre: 'Autoriser les notifications', texte: 'Activez l\'interrupteur.' },
       fin,
     ];
+  } else if (a.android && a.appli) {
+    return { titre: 'Notifications non autorisées', texte: `Pour savoir quand ${nom} voit vos photos :`, etapes: etapesAppliAndroid(['notifications']), bouton: BOUTON_REGLAGES_ANDROID };
   } else if (a.android && a.installee) {
     pas = [
       { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
@@ -280,6 +304,19 @@ function etapesTelephone(noms, a) {
   ];
 }
 
+// Appli Android Papote : le bouton ouvre directement la page « Papote » des réglages d'Android (maquette 3, 23/12).
+export const BOUTON_REGLAGES_ANDROID = 'Ouvrir les réglages de Papote';
+function etapesAppliAndroid(noms) {
+  const quoi = noms.map((n) => (n === 'micro' ? 'Micro' : n === 'notifications' ? 'Notifications' : 'Appareil photo')).join(' et ');
+  return [
+    { icone: 'i-settings', titre: `Touchez « ${BOUTON_REGLAGES_ANDROID} »`, texte: 'Le bouton ci-dessous.' },
+    noms.includes('notifications')
+      ? { icone: 'i-bell', titre: 'Notifications', texte: 'Activez l\'interrupteur « Toutes les notifications ».' }
+      : { icone: icone(noms), titre: `Autorisations, puis ${quoi}`, texte: 'Choisissez « Autoriser pendant l\'utilisation de l\'appli ».' },
+    { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'C\'est pris en compte tout seul.' },
+  ];
+}
+
 const maj = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const USAGES = { appel: 'l\'appel vidéo', video: 'passer en vidéo', micro: 'répondre', film: 'filmer', photo: 'prendre une photo' };
 
@@ -294,6 +331,9 @@ export function messageMedia(media, usage, a = appareil(), telephone = false) {
   const deja = dejaOk.length ? ` ${maj(NOMS[dejaOk[0]])} est déjà ${dejaOk[0] === 'camera' ? 'autorisée' : 'autorisé'}.` : '';
   if (bloques.length) {
     const titre = bloques.length === 2 ? 'Caméra et micro non autorisés' : bloques[0] === 'camera' ? 'Caméra non autorisée' : 'Micro non autorisé';
+    if (a.android && a.appli) {
+      return { titre, texte: `${deja} Pour ${bloques.length === 2 ? 'les ' : 'l\''}autoriser :`.trim(), etapes: etapesAppliAndroid(bloques), bouton: BOUTON_REGLAGES_ANDROID, reglages: true };
+    }
     // Bloqué par le téléphone lui-même (Android) : on le dit, avec le chemin de ses Paramètres.
     if (telephone && a.android) {
       return {

@@ -68,6 +68,11 @@ export function rememberNativeToken(jeton, notifsOff = false) {
   } catch (e) { /* rien */ }
 }
 
+/** L'appli Android vient d'obtenir les notifications (page « Configurer votre téléphone ») : elle peut sonner. */
+export function notifsNativesAutorisees() {
+  try { localStorage.removeItem(CLE_MUET); } catch (e) { /* rien */ }
+}
+
 // Ouvert dans l'app Android : c'est elle qui fait sonner le téléphone.
 export function inNativeApp() {
   return !!nativeToken();

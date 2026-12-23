@@ -60,6 +60,32 @@ async function lire(video, ctx, demanderToucher) {
 }
 
 /**
+ * Aperçu et durée d'une vidéo, sans la rejouer (vidéo préparée par l'appli Android, 23/12) : { thumb, duration }.
+ */
+export async function apercuVideo(file, maxSeconds = MAX_SECONDS) {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = url;
+    await waitFor(video, 'loadedmetadata');
+    const duration = Number.isFinite(video.duration) ? Math.min(video.duration, maxSeconds) : maxSeconds;
+    const scale = Math.min(1, MAX_SIDE / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(((video.videoWidth || 2) * scale) / 2) * 2;
+    canvas.height = Math.round(((video.videoHeight || 2) * scale) / 2) * 2;
+    video.currentTime = Number.isFinite(video.duration) ? Math.min(0.5, duration / 2) : 0.1;
+    await waitFor(video, 'seeked');
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return { thumb: canvas.toDataURL('image/jpeg', 0.7), duration };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
  * Renvoie { blob, mime, thumb, duration }. onProgress(secondes traitées, durée totale).
  * onThumb(image, largeur, hauteur) : appelé dès que l'aperçu est prêt, avant le traitement.
  * Le traitement se fait en temps réel : une vidéo de 20 s prend environ 20 s.

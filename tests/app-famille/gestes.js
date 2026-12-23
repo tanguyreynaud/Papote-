@@ -469,6 +469,8 @@ async function fermerAccueil(t) {
     if (await fenetre.count()) throw new Error(`[${t.nom}] fenêtre inattendue sur l'accueil : « ${await fenetre.first().innerText()} »`);
     if (await t.page.locator('.intro-back').count()) { await t.page.click('.intro-back .intro-prev'); continue; }
     if (await t.page.locator('.guide-back').count()) { await t.page.click('.guide-back .guide-skip'); continue; }
+    // Applis Papote : « Configurer votre téléphone » (23/12), laissé pour plus tard.
+    if (await t.page.locator('#configurer').count()) { await t.page.click('#configurer .configurer-tard'); await t.page.waitForTimeout(300); continue; }
     return;
   }
 }

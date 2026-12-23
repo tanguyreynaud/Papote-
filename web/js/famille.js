@@ -1,6 +1,8 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
 import './vieux-navigateur.js';
+import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative } from './appli-android.js';
+import { configurerAFaire, ouvrirConfigurer } from './configurer.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
 // Version du code qui tourne sur CE téléphone, écrite à la publication par outils/web/version.mjs (« dev » ailleurs).
@@ -37,8 +39,8 @@ import {
 } from './abonnement.js';
 import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
-import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
-import { prepareVideo, unlockVideo } from './video.js';
+import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush, notifsNativesAutorisees } from './push.js';
+import { prepareVideo, unlockVideo, apercuVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
@@ -60,6 +62,8 @@ function ouvrirSelecteur(id) {
   // Appareil photo du téléphone : l'iPhone ne prête pas la caméra à deux endroits à la fois. Hors appel, ce que la
   // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
   if (input.hasAttribute('capture') && !currentCall && !callStarting) libererCameras();
+  // Appli Android : la galerie d'Android bloque elle-même au nombre de photos qui reste (5 par envoi, Tanguy 18/12).
+  if (id === 'in-photo-gallery') limiterGalerie(MAX_PHOTOS - pendingPhotos.length);
   suivreSelecteur(input);
   if (input.hasAttribute('capture')) guetterAppareilPasOuvert(input);
   input.click();
@@ -3537,6 +3541,29 @@ async function addVideoFile(file) {
     preparationVideo(0, image);
   };
   try {
+    // Appli Android : le téléphone prépare la vidéo lui-même, même Papote quittée (23/12). Sinon, la page (video.js).
+    const natif = preparerVideoNative(file, MAX_VIDEO_SECONDS, session?.family?.name, (part) => {
+      if (!ici()) return false;
+      preparationVideo(part);
+      return true;
+    });
+    if (natif) {
+      const apercu = await apercuVideo(file, MAX_VIDEO_SECONDS).catch(() => null);
+      if (apercu) montrer(apercu.thumb); else montrer(null);
+      // Échec du téléphone (format qu'il ne sait pas lire) : la page la prépare elle-même, comme avant.
+      const blob = await natif.catch((e) => (/feuille/.test(e?.message || '') ? Promise.reject(e) : null));
+      if (!ici()) return;
+      if (blob) {
+        pendingVideo = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
+        oublierApercuVideo();
+        $('video-preview').src = URL.createObjectURL(blob);
+        setStatus('');
+        feuille.classList.remove('video-attend');
+        preparationVideo(null);
+        syncAddSheet();
+        return;
+      }
+    }
     // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
     // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
     const result = await prepareVideo(file, (done, total) => {
@@ -3797,6 +3824,14 @@ function envoyerGarde(item) {
   ]);
   enVol.set(pid, garde);
   const envoi = sendItem(item);
+  // Appli Android : l'envoi continue appli quittée, son avancée reste dans le volet du téléphone (appli-android.js).
+  if (item.kind === 'video' || item.kind === 'photo' || item.photos) {
+    const quoi = item.kind === 'video' ? 'video' : 'photos';
+    const n = (item.photos || []).length || 1;
+    const qui = session?.family?.name || 'la tablette';
+    envoiCommence(quoi, n, qui);
+    envoi.then(() => envoiFini(true, quoi, n, qui), () => envoiFini(false, quoi, n, qui));
+  }
   // Un autre onglet (ou l'appli installée, qui partage la même mémoire) ne reprend pas cet envoi tant qu'il est en
   // route ici ; le verrou tombe tout seul si cette page disparaît.
   try { navigator.locks?.request(`papote-envoi-${pid}`, () => envoi.then(() => {}, () => {})); } catch (e) { /* vieux navigateur */ }
@@ -4153,6 +4188,7 @@ async function upload(blob, ext, avancement, st = storage, longtemps = false, re
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
 function avancementEnvoi(quoi, part) {
   if (part > 0) dernierProgres = Date.now(); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
+  envoiAvance(quoi, part); // appli Android : barre dans le volet du téléphone, même feuille fermée
   if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
@@ -5236,7 +5272,10 @@ async function cameraAllowed() {
 async function autoriserMedia(err, contraintes, usage, repli = null, garde = null) {
   let manque = err;
   for (;;) {
-    const r = await fenetreAutoriser(messageMedia(manque.media, usage, undefined, !!manque.telephone), () => demanderMedia(contraintes, true), repli, garde);
+    const msg = messageMedia(manque.media, usage, undefined, !!manque.telephone);
+    // Appli Android : « Ouvrir les réglages de Papote » ouvre la bonne page d'Android ; au retour, on redemande.
+    const demander = msg.reglages ? () => reglagesPuis(() => demanderMedia(contraintes, false)) : () => demanderMedia(contraintes, true);
+    const r = await fenetreAutoriser(msg, demander, repli, garde);
     if (!r) return null;
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
@@ -10995,6 +11034,28 @@ async function redemanderCodeTel(bouton, tel) {
 $('tel-renvoyer').addEventListener('click', () => redemanderCodeTel($('tel-renvoyer'), telAVerifier()));
 $('tel-recevoir').addEventListener('click', () => redemanderCodeTel($('tel-recevoir'), telPropre(session?.member?.telephone) || telAVerifier()));
 
+// Ce que la page « Configurer votre téléphone » (configurer.js) doit savoir de la famille et de ce compte.
+function configurationTelephone() {
+  return {
+    uid: session?.uid,
+    nom: nomDuProche() || session?.family?.name || '',
+    monNumero: () => telPropre(session?.member?.telephone),
+    ajouterNumero: () => (telAVerifier() ? fenetreCodeTel() : fenetreMonNumero()),
+    contactAFaire: () => {
+      const tel = numeroTablette();
+      return !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
+        && session.family?.abonnement?.statut !== 'resilie' && lireContact()[session.fid] !== tel);
+    },
+    telTablette: () => numeroTablette(),
+    noterContact: () => { noterContact(session.fid, numeroTablette()); renderContact(); },
+    notifsAutorisees: () => {
+      notifsNativesAutorisees();
+      if (!session) return null;
+      return enablePush(fidsDuCompte(), session.uid).then(() => { etatNotifs = etatAutorisationNotifs(); renderNotifsNudge(); }).catch(() => {});
+    },
+  };
+}
+
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.
 const CONTACT_KEY = 'papote.contactTablette';
@@ -12611,7 +12672,13 @@ async function entrerDansLAppli() {
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   const parLien = sharedPending || sepaOkPending || payeurOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || !!voirPending || avisPending || retourPaiement;
-  if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
+  if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) {
+    // Applis Papote : « Configurer votre téléphone » une fois, avant tout le reste (Tanguy, 23/12) ; le petit guide
+    // vient ensuite, s'il a encore lieu d'être.
+    const config = configurationTelephone();
+    if (configurerAFaire(config)) ouvrirConfigurer(config).then(() => { if (session === ouverte && accueilLibre()) accueilPremiereFois(); });
+    else accueilPremiereFois();
+  }
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
   if (sharedPending) { sharedPending = false; openShared(); }
