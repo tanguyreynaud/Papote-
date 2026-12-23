@@ -1152,7 +1152,6 @@ function afficherAccueil() {
     $(id).textContent = n || '';
   };
   pastille('n-accueil', taches.length);
-  pastille('n-menu', taches.length);
   // Tuiles du téléphone : autant que de lignes « À faire » de chaque espace.
   pastille('te-stock', parGroupe('Envois').length + parGroupe('Matériel').length);
   pastille('te-clients', parGroupe('Clients').length);
