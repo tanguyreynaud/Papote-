@@ -1039,3 +1039,44 @@ test('ligne « vue » de l\'accueil : ne revient pas au bout de 7 jours, seuleme
   liste = g.suivreMasquees(liste, { absentes: [vue.cle] }, T + J + 60_000);
   assert.deepStrictEqual(liste, [ancienne]);
 });
+
+test('facture rangée par n° de commande avant le montant (5 commandes Cdiscount identiques, 23/12)', () => {
+  const jour = 864e5;
+  const le = Date.UTC(2026, 10, 19);
+  const cmd = (id, numero) => ({ id, confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 11759, date: le, numero });
+  const toutes = [cmd('a', '1010684644 - 2611191208PQH9G'), cmd('b', '1010679766 - 2611191137PQDHY'), cmd('c', '1010682710 - 2611191155PQFRQ')];
+  const facture = { facture: true, confirmation: false, fournisseur: 'Cdiscount', categorie: 'tablettes', numero: 'FAC-889', date: le + 3 * jour };
+  // N° de commande entier, ou une seule de ses deux parties : la bonne commande, même payée 7,59 € avec un bon.
+  assert.deepStrictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759, numeroCommande: '2611191155PQFRQ' }), { depense: toutes[2], montantDifferent: true });
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numeroCommande: '1010679766' }).depense.id, 'b');
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numero: '1010684644 - 2611191208PQH9G', numeroCommande: '' }).depense.id, 'a');
+  // Sans numéro : même montant pour plusieurs commandes → on ne devine pas ; montant payé plus bas → pas de 6e tablette.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759 }).ambigu.length, 3);
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759 }).ambigu.length, 3);
+  // Une seule commande au même montant : rangée comme avant.
+  assert.strictEqual(g.confirmationARattacher([toutes[0]], { ...facture, montant: 11759 }).depense.id, 'a');
+  // Autre vendeur : rien.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, fournisseur: 'Amazon', montant: 759 }), null);
+  assert.ok(g.memeNumero('1010684644 - 2611191208PQH9G', '2611191208pqh9g'));
+  assert.ok(!g.memeNumero('1010684644 - 2611191208PQH9G', '1010684645'));
+  assert.ok(!g.memeNumero('A - 12', 'A'));
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: null }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: { prixAchat: 11759 } }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 1518, tablettes: { prixAchat: 759 } }, 2), 759);
+});
+
+test('facture d\'un vendeur tiers Cdiscount : n° de facture qui est une date, n° de commande seul', () => {
+  const le = Date.UTC(2026, 9, 20);
+  const conf = { id: 'c', confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 12999, date: le,
+    numero: '1006396891 - 2610201554N6KT7' };
+  const autre = { ...conf, id: 'd', numero: '1006396892 - 2610201554N6KT8' };
+  // Vendeur écrit sur la facture : un autre nom que Cdiscount ; numéro de facture = une date.
+  const f = g.lectureVersFormulaire({ estUneFacture: true, confirmationCommande: false, fournisseur: 'VENDEUR TIERS', numero: '30/10/2026',
+    numeroCommande: '2610201554N6KT7', date: '2026-10-30', totalTTC: 129.99, tva: 21.67, devise: 'EUR', categorie: 'tablettes', libelle: 'Tablette',
+    tablettes: { quantite: 1, modele: 'Tab60 Pro', prixUnitaireTTC: 129.99, numerosSerie: [] }, cartesSim: null, ligneMobile: '', accessoires: [], remarque: '' });
+  assert.strictEqual(f.numero, null);
+  assert.strictEqual(f.numeroCommande, '2610201554N6KT7');
+  assert.deepStrictEqual(g.confirmationARattacher([conf, autre], f), { depense: conf, montantDifferent: false });
+  assert.ok(g.estUneDate('30/10/2026') && g.estUneDate('2026-10-30') && !g.estUneDate('F-2026-10'));
+  assert.strictEqual(g.nomFichierPourLecture('2610201554N6KT7-SP-10.30.pdf'), '2610201554N6KT7-SP-10.30.pdf');
+});
