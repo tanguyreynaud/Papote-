@@ -520,6 +520,7 @@ function bilanIA(jours) {
 }
 
 const MAX_ACTIONS = 2;
+const MAX_REMARQUE = 600;
 const BALISE_ACTION = /\[ALLER\s*:\s*([a-z]+)\s*\]/gi;
 
 // Filet : l'IA cite souvent le bon chemin (« Dépanner la tablette ») en oubliant la balise. Dans l'appli,
@@ -548,7 +549,7 @@ function actionsDuSite(stockDuJour) {
 // seulement, l'assistant propose d'envoyer à l'équipe ce que la personne vient d'écrire. Le bouton ouvre la carte
 // « Votre remarque ou idée », texte déjà rempli (chat-declaration.js) ; rien ne part sans « Envoyer à l'équipe ».
 // Pas dans ACTIONS.appli : le site, qui propose les écrans de l'appli, ne doit pas le montrer.
-const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Une gêne de confort sur un réglage que Papote ne propose pas (écran un peu trop lumineux le matin, son, vitesse) est une remarque, pas une panne : bouton remarque, jamais la marque de passage de main. Pas de balise [ALLER:remarque] pour une simple question ou une panne.';
+const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Une gêne de confort sur un réglage que Papote ne propose pas (écran un peu trop lumineux le matin, son, vitesse) est une remarque, pas une panne : bouton remarque, jamais la marque de passage de main. Pas de balise [ALLER:remarque] pour une simple question ou une panne. Juste après [ALLER:remarque], écris sur une ligne seule [REMARQUE: …] avec le message tout prêt que la personne enverra à l\u2019équipe (elle pourra le corriger) : à la première personne, une ou deux phrases courtes, claires et polies, en français correct, qui disent ce qu\u2019elle a écrit dans la conversation et seulement ça. N\u2019ajoute rien qu\u2019elle n\u2019a pas dit : ni cause, ni moment de la journée, ni personne, ni solution, ni formule de politesse. Exemple : elle a écrit « Augmenter la luminosité de la tablette » → [REMARQUE: J\u2019aimerais pouvoir augmenter la luminosité de l\u2019écran de la tablette.]';
 function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
@@ -569,6 +570,11 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
     if (Object.hasOwn(permises, nom) && !actions.includes(nom) && actions.length < MAX_ACTIONS) actions.push(nom);
     return '';
   });
+  // Message tout prêt pour la carte « Votre remarque ou idée » (Tanguy, 23/12 : « adapter en fonction de ce que
+  // l'utilisateur a écrit ») : retiré du texte dans tous les cas, gardé seulement avec le bouton remarque.
+  let remarque = '';
+  texte = texte.replace(/\[REMARQUE\s*:\s*([^\]\n]*)\]/gi, (_, t) => { if (!remarque) remarque = t; return ''; });
+  remarque = remarque.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim().slice(0, MAX_REMARQUE);
   // La marque ne compte que si elle termine la réponse : l'IA l'écrit parfois pour dire qu'elle ne s'applique pas.
   // La phrase de passage de main est posée ici, une seule fois : l'IA la recopiait en double, ou l'écrivait sans la marque
   // (le formulaire ne s'affichait alors pas). Si elle l'écrit quand même, c'est qu'elle passe la main.
@@ -594,6 +600,7 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
   if (!actions.length) actions.push(...boutonsDeduits(reponse, page));
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
+  if (remarque.length >= 3 && actions.includes('remarque')) lu.remarque = remarque;
   return lu;
 }
 

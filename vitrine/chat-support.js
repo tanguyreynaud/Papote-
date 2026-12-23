@@ -797,7 +797,7 @@
     // conversation plus tard : rien de ce qui était proposé ne manque au retour.
     function suites(m) {
       if (m.erreur) { boutonReessayer(); return; }
-      boutonsAller(m.actions);
+      boutonsAller(m.actions, m.remarque);
       if (m.contact) {
         // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Un bouton, et la demande (ou « Être
         // rappelé » sur le site) seulement si elle le touche ; touché une fois, elle revient ouverte au retour.
@@ -868,23 +868,26 @@
     // remarque) se remplit dans le fil ; elle revient quand la carte s'en va (envoyée, Retour, nouvelle conversation).
     function majLigneRemarque() {
       var carte = fil.querySelector('.ps-decl, .ps-rappel');
-      var cacher = !remarquePossible() || !!carte;
+      // Tanguy, 23/12 : avec le bouton « Envoyer ma remarque à l'équipe » sous la dernière réponse, la ligne ferait
+      // doublon ; elle revient au message suivant (les boutons de la réponse précédente sont alors retirés).
+      var cacher = !remarquePossible() || !!carte || !!fil.querySelector('.ps-aller-remarque');
       if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
     }
     if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
 
     // Un bouton par action proposée, sous la dernière réponse seulement.
-    function boutonsAller(actions) {
+    function boutonsAller(actions, remarque) {
       (Array.isArray(actions) ? actions : []).slice(0, 2).forEach(function (nom) {
         var b;
         if (nom === 'remarque') {
-          // Idée ou frustration écrite dans le chat (Tanguy, 16/12) : la carte s'ouvre avec ce que la personne a écrit.
+          // Idée ou frustration écrite dans le chat (Tanguy, 16/12) : la carte s'ouvre avec le message tout prêt écrit
+          // par l'assistant d'après ce que la personne a dit (Tanguy, 23/12), sinon avec ses propres mots.
           if (!remarquePossible()) return;
-          b = el('button', 'ps-aller', 'Envoyer ma remarque à l’équipe');
+          b = el('button', 'ps-aller ps-aller-remarque', 'Envoyer ma remarque à l’équipe');
           b.type = 'button';
           b.onclick = function () {
-            var dite = '';
-            for (var i = historique.length - 1; i >= 0; i--) if (historique[i].role === 'user') { dite = historique[i].content; break; }
+            var dite = typeof remarque === 'string' ? remarque : '';
+            if (!dite) for (var i = historique.length - 1; i >= 0; i--) if (historique[i].role === 'user') { dite = historique[i].content; break; }
             ouvrirRemarque(dite, 'assistant');
           };
           fil.appendChild(b);
@@ -1270,6 +1273,7 @@
             if (d.contact) entree.contact = true;
             if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
+            if (typeof d.remarque === 'string' && d.remarque.trim()) entree.remarque = d.remarque.trim().slice(0, 600);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
