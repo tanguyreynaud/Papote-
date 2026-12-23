@@ -34,12 +34,20 @@
   // Sur le site : de simples liens. Dans l'appli : l'appli déclare window.papoteAller(nom), qui ouvre
   // l'écran et rend true ; sans elle (ancienne version de l'appli), aucun bouton n'est affiché.
   // Aucun bouton n'agit à la place de la personne : il ouvre l'écran, c'est elle qui appuie ensuite.
+  // Tanguy, 23/12 : le bouton dit ce qu'il fait (« Redémarrer la tablette », « Régler la météo »), pas « Ouvrir … ».
   var ECRANS = {
-    depanner: 'Ouvrir « Dépanner la tablette »', abonnement: 'Ouvrir mon abonnement', wifi: 'Ouvrir le réglage du Wi-Fi',
-    inviter: 'Ouvrir « Inviter »', membres: 'Voir les membres', volumes: 'Ouvrir « Volumes »', nuit: 'Ouvrir « Écran éteint la nuit »',
-    options: 'Ouvrir les options de la tablette', notifications: 'Ouvrir les notifications', photos: 'Ouvrir les photos',
-    messages: 'Ouvrir les messages', agenda: 'Ouvrir l’agenda', profil: 'Ouvrir mon profil',
+    redemarrer: 'Redémarrer la tablette', depanner: 'Ouvrir « Dépanner la tablette »', abonnement: 'Ouvrir mon abonnement',
+    wifi: 'Régler le Wi-Fi', inviter: 'Inviter un proche', membres: 'Voir les membres', volumes: 'Régler les volumes',
+    sonnerie: 'Choisir la sonnerie', lecture: 'Régler la lecture à voix haute', camera: 'Vérifier la caméra',
+    qualite: 'Régler la qualité des appels', nuit: 'Régler la nuit', accueil: 'Choisir l’écran d’accueil',
+    defilement: 'Régler le défilement des photos', meteo: 'Régler la météo', jeux: 'Régler les jeux',
+    sos: 'Régler l’ordre d’appel et le SOS', alerte: 'Régler l’alerte d’inactivité',
+    options: 'Ouvrir les réglages de la tablette', notifications: 'Ouvrir les notifications', photos: 'Ouvrir les photos',
+    messages: 'Ouvrir les messages', agenda: 'Ouvrir l’agenda', anniversaires: 'Ouvrir les anniversaires', profil: 'Ouvrir mon profil',
   };
+  // Appli d'avant ces boutons précis (papoteAller ne les connaît pas) : l'écran qui les contient.
+  var REPLI = { redemarrer: 'depanner', sonnerie: 'options', lecture: 'options', camera: 'options', qualite: 'options',
+    accueil: 'options', defilement: 'options', meteo: 'options', jeux: 'options', sos: 'options', alerte: 'options' };
   var LIENS = {
     // « Être prévenu » quand toutes les tablettes sont parties (le serveur choisit entre les deux d'après le stock, 10/12).
     commander: ['Commander', 'commande.html'], prevenir: ['Être prévenu', '/?complet=1#prevenir'], resilier: ['Ouvrir la page pour résilier', 'resilier.html'],
@@ -902,6 +910,7 @@
             b.disabled = true;
             var fait = false;
             try { fait = window.papoteAller(nom) === true; } catch (e) { fait = false; }
+            if (!fait && REPLI[nom]) { try { fait = window.papoteAller(REPLI[nom]) === true; } catch (e) { fait = false; } }
             // L'écran est ouvert derrière : on replie la bulle pour le montrer. Sinon le bouton disparaît.
             if (fait) ouvrir(false); else b.remove();
           };

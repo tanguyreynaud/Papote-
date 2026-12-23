@@ -366,14 +366,27 @@ const REFUS = /\s*Je ne peux vous aider que pour Papote\s*[.:,]?\s*(Avez-vous|av
 // l'argent) : le bouton ouvre seulement le bon écran, c'est la personne qui appuie ensuite.
 const ACTIONS = {
   appli: {
-    depanner: 'Réglages, « La tablette », « Dépanner »',
+    // Tanguy, 23/12 : le bouton doit aller droit au but (« Redémarrer la tablette » plutôt que « Ouvrir Dépanner »,
+    // la météo plutôt que tous les réglages de la tablette). Un bouton par réglage ; « options » en dernier recours.
+    redemarrer: 'redémarrer la tablette à distance : le bouton ouvre Réglages, « La tablette », « Dépanner » et la fenêtre « Redémarrer la tablette ? », c\u2019est la personne qui confirme',
+    depanner: 'Réglages, « La tablette », « Dépanner » (vérifier la tablette, voir son écran)',
     abonnement: 'Réglages, « Mon profil », partie « Abonnement » (« Régler le paiement », « Factures et résiliation », renvoi de la tablette)',
     wifi: 'Réglages, « La tablette », « Wi-Fi »',
     inviter: 'page « Inviter »',
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
-    volumes: 'Réglages, « La tablette », « Volumes »',
+    volumes: 'Réglages, « La tablette », « Volumes de la tablette »',
+    sonnerie: 'Réglages, « La tablette », « Sonnerie »',
+    lecture: 'Réglages, « La tablette », « Lecture à voix haute »',
+    camera: 'Réglages, « La tablette », « Vérifier la caméra »',
+    qualite: 'Réglages, « La tablette », « Qualité des appels vidéo »',
     nuit: 'Réglages, « La tablette », « Nuit »',
-    options: 'Réglages, « La tablette » (lecture à voix haute, vérifier la caméra, durée d\u2019un envoi, écran d\u2019accueil, défilement des photos, météo, prochain rappel, jeux, SOS)',
+    accueil: 'Réglages, « La tablette », « Écran d\u2019accueil »',
+    defilement: 'Réglages, « La tablette », « Défilement des photos »',
+    meteo: 'Réglages, « La tablette », « Météo » (l\u2019afficher ou non, la ville)',
+    jeux: 'Réglages, « La tablette », « Jeux »',
+    sos: 'Réglages, « La tablette », « Ordre d\u2019appel et SOS »',
+    alerte: 'Réglages, « La tablette », « Alerte d\u2019inactivité »',
+    options: 'Réglages, « La tablette », en haut (seulement si aucun bouton plus précis ne convient, par exemple « Prochain rappel » ou « Bouton Raccrocher »)',
     notifications: 'page Notifications',
     photos: 'page Photos',
     messages: 'page Messages',
@@ -526,15 +539,39 @@ const BALISE_ACTION = /\[ALLER\s*:\s*([a-z]+)\s*\]/gi;
 // Filet : l'IA cite souvent le bon chemin (« Dépanner la tablette ») en oubliant la balise. Dans l'appli,
 // quand elle n'a mis aucun bouton, on le déduit du libellé exact de l'écran qu'elle a cité.
 const LIBELLES_ECRANS = [
-  [/Dépanner la tablette|«\s*Dépanner\s*»/i, 'depanner'], [/Changer le Wi-?Fi|«\s*Wi-?Fi\s*»/i, 'wifi'], [/«\s*Volumes\s*»/i, 'volumes'],
-  [/Écran éteint la nuit|«\s*Nuit\s*»/i, 'nuit'], [/Options de la tablette|Sur l[’']accueil de la tablette|«\s*Lecture à voix haute\s*»|«\s*Durée d[’']un envoi|«\s*Écran d[’']accueil\s*»|«\s*Vérifier la caméra\s*»|«\s*Défilement des photos\s*»/i, 'options'],
+  [/«\s*Redémarrer la tablette\s*»|«\s*Redémarrer\s*»/i, 'redemarrer'],
+  [/Dépanner la tablette|«\s*Dépanner\s*»/i, 'depanner'], [/Changer le Wi-?Fi|«\s*Wi-?Fi\s*»/i, 'wifi'], [/«\s*Volumes(?: de la tablette)?\s*»/i, 'volumes'],
+  [/«\s*Sonnerie\s*»/i, 'sonnerie'], [/«\s*Lecture à voix haute\s*»/i, 'lecture'], [/«\s*Vérifier la caméra\s*»/i, 'camera'],
+  [/«\s*Qualité des appels vidéo\s*»/i, 'qualite'], [/Écran éteint la nuit|«\s*Nuit\s*»/i, 'nuit'], [/«\s*Écran d[’']accueil\s*»/i, 'accueil'],
+  [/«\s*Défilement des photos\s*»/i, 'defilement'], [/«\s*Météo\s*»/i, 'meteo'], [/«\s*Jeux\s*»/i, 'jeux'],
+  [/«\s*Ordre d[’']appel et SOS\s*»/i, 'sos'], [/«\s*Alerte d[’']inactivité\s*»/i, 'alerte'],
+  [/Options de la tablette|Sur l[’']accueil de la tablette/i, 'options'],
   [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
   [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'], [/onglet\s*«?\s*Anniversaires/i, 'anniversaires'],
 ];
+// Boutons « larges » et les boutons plus précis qu'ils contiennent : quand la réponse cite l'un de ceux-ci, il
+// remplace le large (« Dépanner » puis « Redémarrer la tablette » → bouton « Redémarrer la tablette »).
+const REGLAGES_TABLETTE = ['wifi', 'volumes', 'sonnerie', 'lecture', 'camera', 'qualite', 'nuit', 'accueil', 'defilement', 'meteo', 'jeux', 'sos', 'alerte', 'depanner', 'redemarrer'];
+const PLUS_PRECIS = { depanner: ['redemarrer'], options: REGLAGES_TABLETTE };
 function boutonsDeduits(reponse, page) {
   if (page !== 'appli') return [];
   const trouves = LIBELLES_ECRANS.map(([motif, nom]) => ({ nom, ou: reponse.search(motif) })).filter((x) => x.ou >= 0);
-  return trouves.sort((a, b) => a.ou - b.ou).map((x) => x.nom).filter((n, i, t) => t.indexOf(n) === i).slice(0, MAX_ACTIONS);
+  const noms = trouves.sort((a, b) => a.ou - b.ou).map((x) => x.nom).filter((n, i, t) => t.indexOf(n) === i);
+  // Un bouton large dont un bouton plus précis est aussi cité s'efface devant lui.
+  return noms.filter((n) => !(PLUS_PRECIS[n] || []).some((p) => noms.includes(p))).slice(0, MAX_ACTIONS);
+}
+// L'IA a mis un bouton large (« depanner », « options ») alors que sa phrase cite l'écran exact : on prend l'exact.
+function affinerBoutons(actions, reponse, page) {
+  if (page !== 'appli' && page !== 'site') return actions;
+  const cites = LIBELLES_ECRANS.map(([motif, nom]) => ({ nom, ou: reponse.search(motif) })).filter((x) => x.ou >= 0)
+    .sort((a, b) => a.ou - b.ou).map((x) => x.nom);
+  const fin = [];
+  for (const nom of actions) {
+    const precis = cites.find((c) => (PLUS_PRECIS[nom] || []).includes(c) && !actions.includes(c) && !fin.includes(c));
+    const choisi = precis || nom;
+    if (!fin.includes(choisi)) fin.push(choisi);
+  }
+  return fin;
 }
 
 // Consigne ajoutée après le bloc mis en cache, selon la page.
@@ -554,7 +591,7 @@ function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
   if (page === 'site') liste += `. Si la personne est clairement déjà cliente et doit faire quelque chose dans l'appli, tu peux aussi mettre un écran de l'appli (le bouton ouvrira l'appli au bon endroit, avec la conversation) : ${enListe(ACTIONS.appli)}`;
-  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
+  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. Prends toujours le bouton le plus précis, celui qui mène droit à ce que la personne veut faire : pour redémarrer la tablette, [ALLER:redemarrer] (pas « depanner ») ; pour la météo, [ALLER:meteo] (pas « options ») ; « options » seulement si aucun autre ne convient. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
@@ -597,7 +634,8 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   if (sansRefus) reponse = sansRefus;
   // Formulaire déjà proposé plus haut : il se réaffiche, mais la phrase n'est pas répétée à chaque message.
   if (contact && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
-  if (!actions.length) actions.push(...boutonsDeduits(reponse, page));
+  if (actions.length) actions.splice(0, actions.length, ...affinerBoutons(actions, reponse, page));
+  else actions.push(...boutonsDeduits(reponse, page));
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
   if (actions.includes('remarque')) { const r = remarque.length >= 3 ? remarque : derniereQuestion; if (r) lu.remarque = r; }

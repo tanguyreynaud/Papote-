@@ -514,6 +514,25 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // Tanguy, 23/12 : le bouton va droit au but (« Redémarrer la tablette », « Régler la météo ») ; une appli d'avant
+    // qui ne connaît pas ces écrans ouvre celui qui les contient (« Dépanner », réglages de la tablette).
+    test('appli : boutons précis, et repli sur l\'écran qui les contient avec une ancienne appli', async () => {
+      const appels = [];
+      const { p, contexte } = await ouvrir(navigateur, nom, {
+        crochets: APPLI + " window.papoteAller = (n) => { window.appels = (window.appels || []).concat(n); return n === 'depanner' || n === 'options'; };",
+        repondre: (req, route) => json(route, { reponse: 'Touchez « Redémarrer la tablette ».', actions: ['redemarrer', 'meteo'] }),
+      });
+      await envoyerQuestion(p, 'Comment redémarrer la tablette ?');
+      const redem = p.locator('button.ps-aller', { hasText: 'Redémarrer la tablette' });
+      await redem.waitFor();
+      assert.strictEqual(await p.locator('button.ps-aller', { hasText: 'Régler la météo' }).count(), 1);
+      await redem.click();
+      await p.locator('.ps-panneau.ps-ouvert').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+      appels.push(...await p.evaluate(() => window.appels));
+      assert.deepStrictEqual(appels, ['redemarrer', 'depanner']);
+      await contexte.close();
+    });
+
     test('appli : un autre compte sur le même téléphone ne retrouve pas la conversation du précédent', async () => {
       const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI });
       await envoyerQuestion(p, 'Ma tablette est-elle en ligne ?');
