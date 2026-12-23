@@ -114,7 +114,7 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-bas .jx-poser, .jx-bas .jx-jeter { width: 30vmin; }
 /* Rami : quatre boutons en bas (Accueil, Changer de jeu, Aide-moi, Poser ou Jeter) : un peu plus étroits. */
 .jeux.jx-rami .jx-bas .jx-btn { width: 30vmin; }
-.jeux.jx-rami .jx-bas .jx-btn:nth-child(2) { width: 36vmin; }
+.jeux.jx-rami .jx-bas .jx-btn:nth-child(2) { width: 40vmin; }
 .jx-conseil { box-shadow: 0 0 0 .8vmin #fbbf24 !important; border-radius: 2.4vmin; }
 .jx-rami-jeu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
 .jx-rami-haut { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-height: 0; }
