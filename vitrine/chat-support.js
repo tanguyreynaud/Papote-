@@ -1273,7 +1273,7 @@
             if (d.contact) entree.contact = true;
             if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
-            if (typeof d.remarque === 'string' && d.remarque.trim()) entree.remarque = d.remarque.trim().slice(0, 600);
+            if (typeof d.remarque === 'string' && d.remarque.trim()) entree.remarque = d.remarque.trim().slice(0, 800);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'

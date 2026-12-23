@@ -558,7 +558,7 @@ function consigneActions(page, stockDuJour) {
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
-function lireReponse(texte, page, declaration, etat, stockDuJour) {
+function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuestion = '') {
   // Balises de bouton : retirées du texte dans tous les cas, gardées seulement si elles sont dans la liste de la page.
   // Sur le site, les écrans de l'appli sont permis aussi : la bulle en fait un bouton « Dans l'appli ».
   const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : page === 'appli' ? { ...ACTIONS.appli, remarque: 'carte « Votre remarque ou idée »' } : (ACTIONS[page] || {});
@@ -600,8 +600,15 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
   if (!actions.length) actions.push(...boutonsDeduits(reponse, page));
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
-  if (remarque.length >= 3 && actions.includes('remarque')) lu.remarque = remarque;
+  if (actions.includes('remarque')) { const r = remarque.length >= 3 ? remarque : derniereQuestion; if (r) lu.remarque = r; }
   return lu;
+}
+
+// Message de la carte « Votre remarque ou idée », comme un petit mot (Tanguy, 23/12 : « bonjour, cordialement, le
+// prénom ») ; sans prénom connu, la signature s'arrête à « Cordialement ».
+function messageRemarque(phrase, prenom) {
+  const p = String(prenom || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return `Bonjour,\n\n${String(phrase).trim()}\n\nCordialement,${p ? `\n${p}` : ''}`;
 }
 
 async function demandeDeRappel(ip, messages, contact) {
@@ -739,7 +746,12 @@ exports.supportChat = onRequest(
       await noterUsage(reponse.usage);
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat);
+      const derniere = messages.length && messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content.replace(MENTION_IMAGE, '').trim().slice(0, 600) : '';
+      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat, derniere);
+      if (lu.remarque) {
+        const qui = await fiche.quiEcrit(req, { db: base, verifier: (j) => admin.auth().verifyIdToken(j) }).catch(() => null);
+        lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
+      }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
       if (lu.contact) {
         await base().collection('supportSansReponse').add({
@@ -776,4 +788,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };
+exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };

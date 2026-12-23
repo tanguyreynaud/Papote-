@@ -79,7 +79,9 @@ async function quiEcrit(req, { db, verifier }) {
     const createdBy = famille.get('createdBy');
     const admins = famille.get('admins') || [];
     const role = createdBy === uid ? 'proprietaire' : (Array.isArray(admins) && admins.includes(uid) ? 'responsable' : 'membre');
-    return { uid, fid, role, famille };
+    // Prénom (« Vos informations ») : sert à signer la remarque préremplie du chat (Tanguy, 23/12).
+    const prenom = String(membre.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    return { uid, fid, role, famille, prenom };
   } catch (e) {
     return null;
   }

@@ -727,7 +727,7 @@
     if (r) {
       r.outils = outils;
       if (!o.reprise) {
-        if (o.texte && !r.champ.value.trim()) { r.champ.value = o.texte; garderRemarque(r); }
+        if (o.texte && !r.champ.value.trim()) { r.champ.value = o.texte; r.champ.rows = Math.min(9, Math.max(4, o.texte.split('\n').length + 2)); garderRemarque(r); }
         if (o.origine) r.origine = o.origine;
       }
     } else {
@@ -771,6 +771,8 @@
     r.champ.maxLength = 1500;
     r.champ.placeholder = 'Écrivez ici';
     r.champ.value = o.texte || '';
+    // Petit mot prérempli (« Bonjour, … Cordialement, prénom », Tanguy 23/12) : le champ s'agrandit pour tout montrer.
+    r.champ.rows = Math.min(9, Math.max(4, r.champ.value.split('\n').length + 2));
     r.champ.oninput = function () { if (r.erreur.textContent) dire(r, ''); garderRemarque(r); };
     champ.appendChild(r.champ);
     carte.appendChild(champ);

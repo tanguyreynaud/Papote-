@@ -156,6 +156,11 @@ test('remarque : message tout prêt rendu avec le bouton, jamais affiché dans l
   assert.strictEqual(lireReponse('Voici.\n[REMARQUE: Texte]', 'appli').remarque, undefined);
   // Bouton sans message tout prêt : la bulle reprendra les mots de la personne.
   assert.strictEqual(lireReponse('Dites-le.\n[ALLER:remarque]', 'appli').remarque, undefined);
+  // Sans phrase de l'IA : la dernière question de la personne sert de message.
+  assert.strictEqual(lireReponse('Dites-le.\n[ALLER:remarque]', 'appli', false, undefined, undefined, 'Plus de jeux').remarque, 'Plus de jeux');
+  const { messageRemarque } = require('./support')._test;
+  assert.strictEqual(messageRemarque('J\u2019aimerais plus de jeux.', ' Anaïs '), 'Bonjour,\n\nJ\u2019aimerais plus de jeux.\n\nCordialement,\nAnaïs');
+  assert.strictEqual(messageRemarque('J\u2019aimerais plus de jeux.', ''), 'Bonjour,\n\nJ\u2019aimerais plus de jeux.\n\nCordialement,');
   assert.ok(require('./support')._test.consigneActions('appli').includes('[REMARQUE:'));
   assert.ok(!require('./support')._test.consigneActions('site').includes('[REMARQUE:'));
 });
