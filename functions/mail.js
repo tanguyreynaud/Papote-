@@ -699,7 +699,8 @@ function attestationFiscale({ nom, annee, montant, pdf }) {
   const m = message(`Votre attestation fiscale ${annee} Papote`, [
     bonjour(nom),
     `<b>Voici votre attestation fiscale ${annee} : ${echapper(montant)} payés pour Papote.</b>`,
-    'Au printemps, dans votre déclaration de revenus, reportez ce montant dans la rubrique « Emploi d\'un salarié à domicile / services à la personne » (case 7DB en général). Les impôts vous rendent la moitié, même si vous ne payez pas d\'impôts, selon votre situation.',
+    'Au printemps, dans votre déclaration de revenus, reportez ce montant dans la rubrique « Emploi d\'un salarié à domicile / services à la personne » (case 7DB en général). Les impôts vous rendent la moitié, même si vous ne payez pas d\'impôts, si la tablette est chez vous, ou chez votre parent qui touche l\'APA.',
+    '<b>Pour les mois passés en EHPAD</b>, demandez d\'abord à votre centre des impôts. Et retirez du montant les aides reçues pour payer Papote (APA, caisse de retraite, employeur).',
     'L\'attestation est jointe à cet e-mail (PDF), à garder. Elle est aussi dans l\'appli, Réglages, « Mon profil », « Factures et résiliation ».',
     'Merci de votre confiance,<br>Tanguy, de Papote',
   ]);

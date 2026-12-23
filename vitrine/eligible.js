@@ -1,10 +1,16 @@
 // « Suis-je éligible ? » (Tanguy 21/12 : « un truc rapide qui pousse à commander plutôt qu'un truc qui perd »).
 // Chargé seulement quand la page a son numéro NOVA (var NOVA dans accueil.html et commande.html) : avant, rien de ce
-// texte n'est dans le site. Une ou deux questions, toujours une fin qui mène à la commande, sans « Question 1 sur 2 »
+// texte n'est dans le site. Deux ou trois questions, toujours une fin qui mène à la commande, sans « Question 1 sur 2 »
 // (Tanguy 21/12). Le crédit revient à la personne chez qui le service est rendu ; à l'enfant qui paie seulement si le
-// parent touche l'APA (BOFiP BOI-IR-RICI-150-20). Ouvert par tout bouton .elig-btn de la page.
+// parent (ou grand-parent) touche l'APA (BOFiP BOI-IR-RICI-150-10 §90 à 130) ; jamais à un neveu, un ami, un voisin.
+// Où vit la personne (Tanguy 23/12) : chez elle ou en résidence seniors, oui (même BOFiP §70) ; en EHPAD, aucun texte
+// ne l'interdit ni ne le permet clairement : plein tarif annoncé, « à confirmer avec vos impôts », jamais 14,95 €.
+// Ouvert par tout bouton .elig-btn de la page.
 (function () {
   if (!window.NOVA || document.getElementById('elig')) return;
+  // Oui écrit de l'administration pour les EHPAD : passer à true ici, et retirer « EHPAD » de accueil.html, commande.html,
+  // functions/nova.js, functions/attestations.js et functions/mail.js (attestationFiscale).
+  var EHPAD_OK = false;
   var surCommande = /commande\.html$/.test(location.pathname) || document.body.classList.contains('page-commande');
   var go = surCommande
     ? '<button type="button" class="btn btn-primary elig-go elig-fin">Continuer ma commande</button>'
@@ -51,10 +57,14 @@
   fond.hidden = true;
   fond.innerHTML = '<div class="elig-boite" role="dialog" aria-modal="true" aria-labelledby="elig-titre">' +
     '<button type="button" class="elig-x" aria-label="Fermer">×</button>' +
-    '<div class="elig-etape" data-e="1"><h3 id="elig-titre">Qui paiera l\u2019abonnement&nbsp;?</h3>' +
+    '<div class="elig-etape" data-e="1"><h3 id="elig-titre">Où vit la personne qui aura la tablette&nbsp;?</h3>' +
+      '<button type="button" class="elig-choix" data-va="2">Chez elle, ou en résidence seniors</button>' +
+      '<button type="button" class="elig-choix" data-va="' + (EHPAD_OK ? '2' : 'ehpad') + '">En EHPAD</button></div>' +
+    '<div class="elig-etape" data-e="2" hidden><h3>Qui paiera l\u2019abonnement&nbsp;?</h3>' +
       '<button type="button" class="elig-choix" data-va="ok-lui">La personne qui aura la tablette</button>' +
-      '<button type="button" class="elig-choix" data-va="2">Moi, pour mon parent</button></div>' +
-    '<div class="elig-etape" data-e="2" hidden><h3>Votre parent touche-t-il l\u2019APA&nbsp;?</h3>' +
+      '<button type="button" class="elig-choix" data-va="3">Son enfant ou petit-enfant</button>' +
+      '<button type="button" class="elig-choix" data-va="ok-nom">Quelqu\u2019un d\u2019autre</button></div>' +
+    '<div class="elig-etape" data-e="3" hidden><h3>Cette personne touche-t-elle l\u2019APA&nbsp;?</h3>' +
       '<p class="elig-aide">L\u2019allocation personnalisée d\u2019autonomie, versée par le département.</p>' +
       '<button type="button" class="elig-choix" data-va="ok-apa">Oui</button>' +
       '<button type="button" class="elig-choix" data-va="ok-nom">Non, ou je ne sais pas</button></div>' +
@@ -64,15 +74,20 @@
     '<div class="elig-etape" data-e="ok-apa" hidden><p class="elig-bravo">Bonne nouvelle</p><h3>Papote vous revient à moitié prix&nbsp;!</h3>' + prix +
       '<ul class="elig-liste"><li>Même si vous ne payez pas d\u2019impôts&nbsp;: la moitié vous est versée.</li>' +
       '<li>Papote vous envoie l\u2019attestation chaque année. Rien à calculer.</li></ul>' + go + '</div>' +
+    '<div class="elig-etape" data-e="ehpad" hidden><h3>Papote marche aussi en EHPAD</h3>' +
+      '<p class="elig-prix"><b>29,90&nbsp;€</b> par mois</p>' +
+      '<ul class="elig-liste"><li>60&nbsp;€ de mise en service, une seule fois.</li>' +
+      '<li>Tout compris, sans engagement.</li>' +
+      '<li>Crédit d\u2019impôt possible, à confirmer avec vos impôts.</li></ul>' + go + '</div>' +
     // Pas d'APA (Tanguy 21/12 : l'« astuce » laissait croire qu'on ne pouvait pas simplement payer le plein tarif) :
     // deux façons de payer, côte à côte, la moins chère en premier.
     '<div class="elig-etape" data-e="ok-nom" hidden><p class="elig-bravo">Bon à savoir</p><h3>Deux façons de payer, à vous de choisir</h3>' +
       '<div class="elig-deux">' +
-        '<div class="elig-option elig-mieux"><p><b>14,95&nbsp;€</b> par mois*</p><p><b>Au nom de votre parent.</b> Le prélèvement se fait sur son compte&nbsp;: les impôts lui rendent la moitié, même s\u2019il n\u2019est pas imposable.</p></div>' +
+        '<div class="elig-option elig-mieux"><p><b>14,95&nbsp;€</b> par mois*</p><p><b>Au nom de la personne équipée.</b> Le prélèvement se fait sur son compte&nbsp;: les impôts lui rendent la moitié, même si elle n\u2019est pas imposable.</p></div>' +
         '<div class="elig-option"><p><b>29,90&nbsp;€</b> par mois</p><p><b>À votre nom.</b> Tout compris, sans engagement.</p></div>' +
       '</div>' +
       '<p class="elig-aide">Dans les deux cas, vous commandez et vous gérez tout depuis votre téléphone.</p>' + go + '</div>' +
-    '<p class="elig-note">* Crédit d\u2019impôt de 50&nbsp;% des services à la personne, selon votre situation. Papote est déclarée sous le n°&nbsp;<span class="nova-numero"></span>.</p>' +
+    '<p class="elig-note">* Crédit d\u2019impôt de 50&nbsp;% des services à la personne, selon votre situation' + (EHPAD_OK ? '' : ' (en EHPAD, à confirmer avec vos impôts)') + '. Papote est déclarée sous le n°&nbsp;<span class="nova-numero"></span>.</p>' +
     '</div>';
   fond.querySelector('.nova-numero').textContent = window.NOVA;
   document.body.appendChild(fond);
@@ -81,7 +96,7 @@
   function etape(e) {
     fond.querySelectorAll('.elig-etape').forEach(function (x) { x.hidden = x.getAttribute('data-e') !== e; });
     // La mention du crédit d'impôt et du numéro seulement sous un prix (Tanguy 21/12 : inutile sous les questions).
-    fond.querySelector('.elig-note').hidden = e === '1' || e === '2';
+    fond.querySelector('.elig-note').hidden = /^(1|2|3|ehpad)$/.test(e);
     var b = fond.querySelector('.elig-etape:not([hidden]) button, .elig-etape:not([hidden]) a');
     if (b) b.focus({ preventScroll: true });
   }
