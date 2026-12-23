@@ -23,9 +23,15 @@ service firebase.storage {
         return request.auth != null
           && request.auth.token.get('admin', false) == true;
       }
+      // Personnes de l'admin (21/12) : lire, déposer ou effacer un média des familles = espace Exploitation (ou badge d'origine).
+      function adminExploitation() {
+        return isAdmin()
+          && (!('espaces' in request.auth.token) || 'exploitation' in request.auth.token.espaces);
+      }
       // Responsable : le propriétaire (createdBy) ou un responsable désigné (admins), membre actif.
       function isResponsable() { return badge('r') && isMember(); }
-      allow read: if isMember() || isAdmin();
+      // Dans l'admin : les fichiers des familles se lisent depuis l'espace Exploitation seulement (relecture du 21/12).
+      allow read: if isMember() || adminExploitation();
       // Abonnement en cours (comme abonnementOk de firestore.rules, calculé par le serveur dans stk.e) : une famille
       // résiliée, suspendue ou jamais abonnée ne dépose plus rien (audit 8, S4).
       function abonnementOk() { return badge('e'); }
@@ -34,7 +40,7 @@ service firebase.storage {
       // vrai, 3,2 Mo au pire mesuré (image carrée de pur bruit). Si l'appli envoie un jour plus grand, monter ici.
       // « auteur », s'il est donné, est le compte qui envoie (la tablette n'en met pas : ses réponses vocales
       // sont effacées par un responsable).
-      allow create: if (isAdmin() || (isMember() && abonnementOk()))
+      allow create: if (adminExploitation() || (isMember() && abonnementOk()))
         && request.resource.size < 30 * 1024 * 1024
         && (!request.resource.contentType.matches('image/.*') || request.resource.size < 5 * 1024 * 1024)
         && request.resource.contentType.matches('image/.*|video/.*|audio/.*')
@@ -42,7 +48,7 @@ service firebase.storage {
           || request.resource.metadata.get('auteur', request.auth.uid) == request.auth.uid);
       allow update: if false;
       // L'auteur doit encore être membre : retiré de la famille, il n'efface plus ses anciennes photos (04/12).
-      allow delete: if isAdmin() || isResponsable()
+      allow delete: if adminExploitation() || isResponsable()
         || (isMember() && resource.metadata != null
           && resource.metadata.get('auteur', '') == request.auth.uid);
     }

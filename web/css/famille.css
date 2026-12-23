@@ -1952,6 +1952,23 @@ a { text-decoration: none; }
 .facture-quand small { display: block; color: var(--muted); font-size: 15px; }
 .facture-montant { font-weight: 700; }
 .facture-lien { color: var(--accent); font-weight: 700; text-decoration: none; padding: 6px 0; }
+/* Le PDF : un rond doux avec la flèche (Tanguy, 23/12 : le mot « Télécharger » en bleu faisait « très admin »).
+   « Régler » (facture à payer) : une petite pastille pleine, c'est une action à faire. */
+.facture-pdf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+.facture-pdf svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ligne-touchable:active .facture-pdf { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.facture-regler { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 16px; }
+/* Factures qui chargent : la forme des lignes, en gris qui respire doucement. */
+.factures-squelette li { min-height: 68px; }
+.factures-squelette .sq { display: block; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.factures-squelette .sq-date { flex: 0 1 150px; height: 16px; margin-right: auto; box-shadow: 0 22px 0 -3px color-mix(in srgb, var(--muted) 10%, transparent); transform: translateY(-9px); }
+.factures-squelette .sq-montant { width: 44px; }
+.factures-squelette .sq-rond { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .factures-squelette .sq { animation: sq-respire 1.4s ease-in-out infinite; }
+  .factures-squelette li + li .sq { animation-delay: .2s; }
+}
+@keyframes sq-respire { 50% { opacity: .45; } }
 #view-abonnement .abo-sortie { margin-left: 4px; }
 #view-abonnement .abo-sortie-info { margin: 18px 4px 0; }
 .retour-qr { margin: 4px 0 8px; text-align: center; }
@@ -2109,6 +2126,15 @@ a { text-decoration: none; }
 .rg-bouton:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .rg-danger .rg-titre { color: var(--danger); }
 .rg-danger .rg-ico { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+/* « Se déconnecter » en rouge : « Supprimer mon compte » est maintenant sur la page « Vos données », les deux ne se
+   confondent plus (Tanguy, 23/12). */
+/* Page « Vos données » : des lignes qui se lisent sans rien ouvrir ; l'icône reste en face de la première ligne. */
+.donnees-liste .rg-fixe { align-items: flex-start; }
+.donnees-liste .rg-fixe .rg-texte { gap: 3px; }
+.donnees-liste .rg-fixe .rg-valeur { line-height: 1.4; }
+.donnees-famille { margin: 0 4px 18px; }
+.donnees-famille a { color: var(--accent); font-weight: 700; }
+#view-donnees .rg-danger .rg-valeur { line-height: 1.4; }
 .rg-liste > .rg-bouton[hidden] { display: none; }
 /* « Tester la sonnerie » sous la ligne Notifications (Tanguy, 11/12) : aligné sur le texte de la ligne, sans trait entre les deux. */
 .rg-liste > .phone-essai { border-top: none; padding: 0 14px 14px 64px; }

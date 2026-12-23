@@ -394,7 +394,7 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
   const defauts = [];
   let vus = 0;
   // 3e passe (10/12) : toutes les pages du menu, pas seulement les quatre premières (l'assistant de l'Aide compris).
-  for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
+  for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#envois', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
     await p.evaluate((h) => { location.hash = h; }, page);
     await p.waitForTimeout(900);
     const champs = await p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && !e.disabled && !e.readOnly)

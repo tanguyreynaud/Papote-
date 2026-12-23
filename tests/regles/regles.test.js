@@ -641,6 +641,67 @@ const admin = (uid = 'tanguy') => env.authenticatedContext(uid, {
   email: `${uid}@exemple.fr`, email_verified: true, admin: true, firebase: { sign_in_provider: 'google.com' },
 }).firestore();
 
+// Personnes de l'admin (21/12) : une personne ajoutée porte « espaces » dans son badge et n'écrit que là.
+const personneAdmin = (uid, espaces, extra = {}) => env.authenticatedContext(uid, {
+  email: `${uid}@exemple.fr`, email_verified: true, admin: true, espaces, ...extra, firebase: { sign_in_provider: 'google.com' },
+}).firestore();
+
+test('personnes de l\'admin : chacune écrit dans son espace seulement ; le badge d\'origine partout', async () => {
+  await famille();
+  const lea = personneAdmin('lea', ['stock']);
+  const marc = personneAdmin('marc', ['compta']);
+  const anna = personneAdmin('anna', ['exploitation']);
+  // Photos, vidéos et messages des familles : exploitation (ou le badge d'origine), ni le stock ni la compta.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/posts/pa1`), { ...envoi('julie'), createdAt: Timestamp.now() }));
+  await assertFails(getDoc(doc(lea, `families/${FID}/posts/pa1`)));
+  await assertFails(getDoc(doc(marc, `families/${FID}/posts/pa1`)));
+  await assertFails(getDoc(doc(marc, `families/${FID}/posts/pa1/media/image`)));
+  await assertSucceeds(getDoc(doc(anna, `families/${FID}/posts/pa1`)));
+  await assertSucceeds(getDoc(doc(admin(), `families/${FID}/posts/pa1`)));
+  await assertSucceeds(getDoc(doc(admin(), `families/${FID}/posts/pa1/media/image`)));
+  // Ordres à la tablette : stock ou exploitation, pas la compta.
+  await assertSucceeds(setDoc(doc(lea, `families/${FID}/commands/s1`), ordre('lea')));
+  await assertSucceeds(setDoc(doc(anna, `families/${FID}/commands/s2`), ordre('anna')));
+  await assertFails(setDoc(doc(marc, `families/${FID}/commands/s3`), ordre('marc')));
+  // Nom de la famille et proche retiré : exploitation seulement.
+  await assertFails(updateDoc(doc(lea, `families/${FID}`), { name: 'Mamie Rose' }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { name: 'Mamie Rose' }));
+  await assertSucceeds(updateDoc(doc(anna, `families/${FID}`), { name: 'Mamie Rose' }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
+  await assertFails(deleteDoc(doc(lea, `families/${FID}/members/paul`)));
+  // Volumes : exploitation ou stock.
+  await assertSucceeds(updateDoc(doc(lea, `families/${FID}`), { volume: 50 }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { volume: 60 }));
+  // Ancienne tablette retirée : stock seulement.
+  await assertFails(deleteDoc(doc(anna, `families/${FID}/members/tab`)));
+  await assertSucceeds(deleteDoc(doc(lea, `families/${FID}/members/tab`)));
+  // Supprimer la famille : exploitation seulement.
+  await assertFails(deleteDoc(doc(lea, `families/${FID}`)));
+  await assertSucceeds(deleteDoc(doc(anna, `families/${FID}`)));
+  // Espace Validation : responsable ou propriétaire.
+  await assertFails(setDoc(doc(anna, 'validation/etat'), { e: {} }, { merge: true }));
+  await assertSucceeds(setDoc(doc(personneAdmin('zoe', ['exploitation', 'stock', 'compta'], { responsable: true }), 'validation/etat'), { e: {} }, { merge: true }));
+  await assertSucceeds(setDoc(doc(admin(), 'validation/etat'), { e: {} }, { merge: true }));
+  // La liste des personnes de l'admin ne se lit ni ne s'écrit depuis un navigateur (serveur seulement).
+  for (const db of [admin(), lea, proche('julie')]) {
+    await assertFails(getDoc(doc(db, 'adminPersonnes/lea@exemple.fr')));
+    await assertFails(setDoc(doc(db, 'adminPersonnes/eve@exemple.fr'), { prenom: 'Ève', espaces: ['compta'] }));
+  }
+});
+
+test('luminosité de jour changée depuis l\'admin (23/12) : exploitation ou badge d\'origine, 40 à 100, rien d\'autre', async () => {
+  await famille();
+  const lea = personneAdmin('lea', ['stock']);
+  const marc = personneAdmin('marc', ['compta']);
+  const anna = personneAdmin('anna', ['exploitation']);
+  await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { luminosite: 100, rev: increment(1) }));
+  await assertSucceeds(updateDoc(doc(anna, `families/${FID}`), { luminosite: 40, rev: increment(1) }));
+  await assertFails(updateDoc(doc(lea, `families/${FID}`), { luminosite: 80, rev: increment(1) }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { luminosite: 80, rev: increment(1) }));
+  for (const v of [39, 101, 70.5, '70', null]) await assertFails(updateDoc(doc(admin(), `families/${FID}`), { luminosite: v, rev: increment(1) }));
+  await assertFails(updateDoc(doc(admin(), `families/${FID}`), { luminosite: 70, abonnement: { statut: 'offert' } }));
+});
+
 test('erreurs signalées par les applis : l\'admin les lit une par une ; ni un proche ni la tablette, et personne n\'écrit', async () => {
   await famille();
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'incidentsAppels/i1'), { uid: 'julie', cote: 'famille', raison: 'erreur-appli', detail: 'stockage : x', le: Timestamp.now() }));

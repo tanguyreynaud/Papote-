@@ -13,7 +13,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   getFirestore, collection, collectionGroup, query, where, orderBy, limit,
-  getDocs, getDoc, doc, writeBatch, getCountFromServer, deleteDoc, updateDoc,
+  getDocs, getDoc, doc, writeBatch, getCountFromServer, deleteDoc, updateDoc, increment,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
   getStorage, ref, uploadBytes, getDownloadURL,
@@ -23,6 +23,7 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet, messageErreur } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
+import { poserDroits, roleAffiche, appliquerDroits } from './droits.js';
 import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 
@@ -130,9 +131,19 @@ document.addEventListener('visibilitychange', () => {
 // Seul un compte avec le badge administrateur (claim admin, posé côté serveur) entre dans l'admin. Un autre compte
 // Google est déconnecté tout de suite et revient à l'écran de connexion avec une phrase claire (Tanguy, 20/11),
 // au lieu d'arriver sur un tableau de bord vide. Les fonctions du serveur refusent de toute façon ses demandes.
-const estAdmin = async (user) => !!user && (await user.getIdTokenResult().catch(() => null))?.claims?.admin === true;
+// Personne ajoutée dans Réglages > Personnes de l'admin (21/12) : à sa 1re connexion, son badge n'est pas encore posé ;
+// adminActiver le pose si son adresse (vérifiée par Google) est sur la liste, puis le jeton est relu.
+const badge = async (user, relire = false) => (await user.getIdTokenResult(relire).catch(() => null))?.claims || {};
+async function badgeAdmin(user) {
+  let claims = await badge(user);
+  if (claims.admin === true) return claims;
+  const r = await httpsCallable(functions, 'adminActiver')({}).catch(() => null);
+  if (r && r.data && r.data.ok) claims = await badge(user, true);
+  return claims;
+}
 onAuthStateChanged(auth, async (user) => {
-  if (user && !(await estAdmin(user))) {
+  const claims = user ? await badgeAdmin(user) : {};
+  if (user && claims.admin !== true) {
     $('dashboard').hidden = true;
     $('signin').hidden = false;
     faitEnGras($('signin-error'), `Le compte ${user.email || ''} n'a pas accès à l'administration. Connectez-vous avec le compte administrateur.`);
@@ -144,6 +155,16 @@ onAuthStateChanged(auth, async (user) => {
   $('signin').hidden = !!user;
   $('dashboard').hidden = !user;
   $('who').textContent = user ? user.email : '';
+  // Bas du menu (21/12, Tanguy) : qui est connecté, en clair (prénom et nom, rôle), l'adresse en petit dessous.
+  const nom = user ? ((user.displayName || '').trim() || user.email.split('@')[0]) : '';
+  if ($('who-nom')) $('who-nom').textContent = nom;
+  if ($('who-initiale')) $('who-initiale').textContent = nom ? nom.charAt(0).toUpperCase() : '';
+  if (user) {
+    poserDroits(claims);
+    if ($('who-role')) $('who-role').textContent = roleAffiche();
+    appliquerDroits();
+    window.dispatchEvent(new Event('droits-admin'));
+  }
   if (user) load();
 });
 
@@ -1330,8 +1351,8 @@ function el(tag, classe, texte) {
   if (texte != null) e.textContent = texte;
   return e;
 }
-// Luminosité de l'écran en journée (families/{fid}.luminosite, 40 à 100 %, réglée par un responsable dans l'app) :
-// affichée seulement. Absente ou hors bornes : « 70 % (par défaut) ».
+// Luminosité de l'écran en journée (families/{fid}.luminosite, 40 à 100 %). Plus réglable dans l'appli (14/12) :
+// l'admin la change à la demande d'une famille (23/12). Absente ou hors bornes : « 70 % (par défaut) ».
 function luminositeTexte(v) {
   return Number.isInteger(v) && v >= 40 && v <= 100 ? `${v} %` : '70 % (par défaut)';
 }
@@ -1395,10 +1416,36 @@ function carteFamille(f) {
   for (const [k, v] of [
     ['Code de la famille', f.code ? `${f.code.slice(0, 4)}-${f.code.slice(4)}` : '–'],
     ['Version de Papote', f.version || '–'],
-    ['Luminosité de jour', luminositeTexte(f.luminosite)],
     ['Créée', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'],
-    ['Identifiant', f.id],
   ]) dl.append(el('dt', null, k), el('dd', null, v));
+  // Luminosité : touchée, la ligne ouvre la liste de 40 à 100 %. La tablette la prend tout de suite (rev).
+  const lumActuelle = Number.isInteger(f.luminosite) && f.luminosite >= 40 && f.luminosite <= 100 ? f.luminosite : null;
+  const placeLum = dl.querySelectorAll('dt')[3] || null;
+  const ligneLum = ligneModifiable('Luminosité de jour', luminositeTexte(f.luminosite), {
+    valeur: String(lumActuelle ?? 70),
+    titreListe: 'Luminosité de la tablette le jour',
+    liste: [100, 90, 80, 70, 60, 50, 40].map((n) => ({ valeur: String(n), titre: `${n} %`,
+      detail: n === 70 ? 'Le réglage de départ' : n === 100 ? 'Plein soleil, vue fragile' : n === 40 ? 'Le plus doux' : null })),
+    convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 40 || n > 100) throw new Error('Choisissez une valeur de 40 à 100 %.'); return n; },
+    confirmer: (v) => `Mettre l'écran de « ${f.name} » à ${v} % le jour ?\n\nLa tablette change tout de suite. Le soir, elle baisse toujours toute seule.`,
+    enregistrer: async (v) => {
+      try {
+        if (v !== f.luminosite) {
+          const avant = Number.isInteger(f.luminosite) ? f.luminosite : null;
+          await patienter('Changement de la luminosité…', () => updateDoc(doc(db, 'families', f.id), { luminosite: v, rev: increment(1) }));
+          noterGeste(f.id, 'luminosite', { avant });
+        }
+        f.luminosite = v;
+        delete $('famille-fiche').dataset.fid;
+        render();
+        annoncer('Luminosité changée');
+        return true;
+      } catch (err) {
+        prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
+        return false;
+      }
+    } });
+  if (placeLum) dl.insertBefore(ligneLum[0], placeLum), dl.insertBefore(ligneLum[1], placeLum); else dl.append(...ligneLum);
   tete.append(titre, placeImpaye, tuiles, dl);
 
   // Membres affichés d'office, avec les demandes « veut rejoindre » en tête.
@@ -1450,7 +1497,8 @@ function menuFamille(f, tete, commandes) {
     aRendre || enCours || ['actif', 'impaye', 'suspendu'].includes(statut) ? null
       : { libelle: 'Supprimer la famille et ses données', danger: true, faire: (b) => supprimerFamille(f, tete, b, commandes) },
   ].filter(Boolean);
-  return items.length ? menuPoints(items, `Actions pour la famille ${f.name}`) : el('span');
+  // Toujours un ⋮, comme sur les autres fiches (23/12), même pour une seule action.
+  return items.length ? menuPoints(items, `Actions pour la famille ${f.name}`, { menu: true }) : el('span');
 }
 
 // Résultat d'une action (code de remplacement) sous les membres.

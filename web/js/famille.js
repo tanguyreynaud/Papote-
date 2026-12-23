@@ -120,7 +120,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-donnees', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -578,6 +578,7 @@ const PAGES = {
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
   invite: () => { renderSettings(); return null; },
   abonnement: () => { renderFactures(); return null; },
+  donnees: () => { majSupprimerCompte(); return null; },
 };
 
 // onglet : ouverte depuis la barre du bas (Photos, Messages) : la barre reste, sans flèche retour.
@@ -5143,6 +5144,9 @@ async function supprimerMonCompte() {
   }
 }
 $('btn-supprimer-compte').addEventListener('click', supprimerMonCompte);
+// « Vos données » : une page à part, « Supprimer mon compte » tout en bas (Tanguy, 23/12).
+$('btn-donnees').addEventListener('click', () => { if ($('view-donnees').hidden) openPage('donnees'); });
+$('btn-donnees-aide').addEventListener('click', () => ouvrirOnglet('support'));
 document.querySelectorAll('[data-action=supprimer-compte]').forEach((btn) => btn.addEventListener('click', supprimerMonCompte));
 
 $('btn-leave').addEventListener('click', async () => {
@@ -7636,6 +7640,14 @@ $('btn-abo-page').addEventListener('click', () => {
   openPage('abonnement');
 });
 
+// Le PDF d'une facture : un rond avec la flèche de téléchargement, comme dans les applis de banque, au lieu du mot
+// « Télécharger » en bleu (Tanguy, 23/12 : « ça fait très admin »). La ligne entière reste touchable.
+function lienPdf(lien, nom) {
+  const a = Object.assign(document.createElement('a'), { className: 'facture-lien facture-pdf', href: lien, target: '_blank', rel: 'noopener' });
+  a.setAttribute('aria-label', nom);
+  a.innerHTML = '<svg aria-hidden="true"><use href="#i-download"/></svg>';
+  return a;
+}
 // Factures de la famille, avec leur PDF (page « Abonnement et paiement »).
 async function renderFactures() {
   const liste = $('factures-liste');
@@ -7667,10 +7679,9 @@ async function renderFactures() {
     li.append(quand, Object.assign(document.createElement('span'), { className: 'facture-montant', textContent: euros(f.montant || 0) }));
     const lien = f.statut === 'a-payer' ? f.page : (f.pdf || f.page);
     if (lien) {
-      li.append(Object.assign(document.createElement('a'), {
-        className: 'facture-lien', href: lien, target: '_blank', rel: 'noopener',
-        textContent: f.statut === 'a-payer' ? 'Régler' : 'Télécharger',
-      }));
+      li.append(f.statut === 'a-payer'
+        ? Object.assign(document.createElement('a'), { className: 'facture-lien facture-regler', href: lien, target: '_blank', rel: 'noopener', textContent: 'Régler' })
+        : lienPdf(lien, `Télécharger la facture du ${jourMois(f.le)}`));
       // La ligne entière touchée : comme son lien (audit des touchers, 17/11).
       li.classList.add('ligne-touchable');
       li.addEventListener('click', (e) => { if (!e.target.closest('a')) li.querySelector('.facture-lien').click(); });
@@ -7696,7 +7707,7 @@ async function renderAttestations(liste) {
     quand.append(Object.assign(document.createElement('small'), { textContent: 'Pour votre déclaration de revenus' }));
     li.append(quand, Object.assign(document.createElement('span'), { className: 'facture-montant', textContent: a.montant }));
     const lien = a.lien; // PDF dans Storage : un autre site, il s'ouvre dehors
-    li.append(Object.assign(document.createElement('a'), { className: 'facture-lien', href: lien, target: '_blank', rel: 'noopener', textContent: 'Télécharger' }));
+    li.append(lienPdf(lien, `Télécharger l'attestation fiscale ${a.annee}`));
     li.classList.add('ligne-touchable', 'arrive');
     li.addEventListener('click', (e) => { if (!e.target.closest('a')) li.querySelector('.facture-lien').click(); });
     liste.prepend(li);

@@ -79,7 +79,7 @@ test('admin : un colis parti mais pas encore installé reste « en route » (pas
   await p.keyboard.press('Escape');
 
   // La liste des colis en route (suivi, « Le client a reçu le colis ») contient cette commande.
-  await p.goto(`${banc.origine}/admin.html#commandes`);
+  await p.goto(`${banc.origine}/admin.html#envois`);
   await aFaire(t);
   // La liste est lue à part dans la base (admin.js, loadShipped) : on lui laisse le temps d'arriver.
   await p.waitForFunction(() => /Paul Martin/.test(document.querySelector('#shipped').textContent), null, { timeout: 10_000 }).catch(() => {});
@@ -110,7 +110,7 @@ test('admin : « Le client a reçu le colis » demande d\'abord, et « Annuler �
   const { abonnement: id } = await a.commanderEtPayer({ email: paul.email, nom: 'Paul Martin' });
   await a.preparerEtEnvoyer(id, tablette);
   s.avancer(1);
-  const t = await ouvrirAdmin('ordinateur', { hash: '#commandes' });
+  const t = await ouvrirAdmin('ordinateur', { hash: '#envois' });
   const p = t.page;
   await p.waitForFunction(() => /Paul Martin/.test(document.querySelector('#shipped').textContent), null, { timeout: 10_000 });
   const bouton = p.locator('#shipped button', { hasText: 'Le client a reçu le colis' });
