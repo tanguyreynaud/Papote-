@@ -233,7 +233,7 @@ function brancher({ db, logger, verifierAdmin, chercher }) {
       ...releve, ref, numero: serie, etat: 'preparee', preparee: maintenant, commande: null, prixAchat: null, acheteeLe: null, sim: null,
       enVente: false,
       notes: choix.ambigu
-        ? 'Installée par QR : plusieurs achats possibles. Reliez-la à son achat depuis « Recevoir une tablette ».'
+        ? 'Installée par QR : plusieurs achats possibles. Choisissez son achat sur sa page.'
         : 'Créée à l\'installation par QR : aucun achat en stock à rattacher (ajoutez la facture).',
       historique: [trace('preparee')], creeLe: FieldValue.serverTimestamp(),
     });

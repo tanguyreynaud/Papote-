@@ -157,7 +157,7 @@ function gestionDonnees(o = {}) {
     ],
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
-    statutsSim: { stock: 'En stock, pas activée', active: 'Active', suspendue: 'Suspendue', resiliee: 'Résiliée' },
+    statutsSim: { commandee: 'Commandée', stock: 'En stock, pas activée', active: 'Active', suspendue: 'Suspendue', resiliee: 'Résiliée' },
     envoisAccessoire: { wifi: 'Wi-Fi', sim: 'Carte SIM', tous: 'Tous les envois' },
     // Page « Services » (functions/services.js) : la liste de départ, le domaine à renouveler dans 12 jours.
     services: require('../../functions/services').fusionner([
@@ -191,10 +191,15 @@ function colisDuJour(recu = false) {
   const d = gestionDonnees({});
   const boite = (i, depense, fournisseur, le) => ({ id: `N-${i}`, numero: null, modele: 'Blackview Tab 60 Pro', fournisseur, etat: 'commandee', commande: null, prixAchat: 12999, acheteeLe: il(le), depense, creeLe: il(le), enVente: false });
   const neuves = [boite(13, 'D-C1', 'Cdiscount', 8), boite(14, 'D-C1', 'Cdiscount', 8), boite(15, 'D-C1', 'Cdiscount', 8), boite(16, 'D-C1', 'Cdiscount', 8), boite(17, 'D-C2', 'Cdiscount', 7), boite(18, 'D-C3', 'Amazon', 5)];
+  // Dans le même colis Amazon : dix câbles ; une carte SIM Sosh à part.
+  if (!recu) {
+    d.accessoires[0].attendus = [{ cle: 'A-1', depense: 'D-C3', quantite: 10, le: il(5) }];
+    d.sims.push({ id: 'SIM-C', statut: 'commandee', operateur: 'Sosh', iccid: null, numero: null, depense: 'D-C4', creeLe: il(3) });
+  }
   if (recu) for (const [i, t] of neuves.slice(0, 5).entries()) Object.assign(t, { ref: `T-0${20 + i}`, etat: i === 3 ? 'a-reparer' : 'en-stock', recueLe: il(0) });
   d.stock.push(...neuves, { ...boite(19, 'D-A2', 'Cdiscount', 6), id: 'T-019', ref: 'T-019', numero: 'BV60P-0019', serieAndroid: 'BV60P-0019', etat: 'preparee', preparee: il(1) });
   const achat = (id, numero, fournisseur, le, n) => ({ id, numero, fournisseur, categorie: 'tablettes', libelle: `${n} tablettes`, montant: 12999 * n, date: il(le) });
-  d.depenses.push(achat('D-C1', '4471', 'Cdiscount', 8, 4), achat('D-C2', '4472', 'Cdiscount', 7, 1), achat('D-C3', '902-118', 'Amazon', 5, 1));
+  d.depenses.push(achat('D-C1', '4471', 'Cdiscount', 8, 4), achat('D-C2', '4472', 'Cdiscount', 7, 1), achat('D-C3', '902-118', 'Amazon', 5, 1), { ...achat('D-C4', 'X0415', 'Sosh', 3, 1), categorie: 'sim', libelle: 'Carte SIM' });
   return donnees({ donnees: d });
 }
 
@@ -707,6 +712,7 @@ const SCENES = [
   { groupe: 'Colis', titre: 'Colis reçu : quelles commandes', page: '#colis/recu', tailles: ['tel'], donnees: () => colisDuJour(), async faire(p) {
     await p.locator('.colis-ligne label', { hasText: 'n° 4471' }).click();
     await p.locator('.colis-ligne label', { hasText: 'n° 4472' }).click();
+    await p.locator('.colis-ligne label', { hasText: 'n° 902-118' }).click();
     await pause(p);
   } },
   { groupe: 'Colis', titre: 'Colis reçu : papier lu en photo', page: '#colis/recu', tailles: ['tel'], donnees: () => colisDuJour(), async faire(p) {
