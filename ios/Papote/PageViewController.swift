@@ -1,6 +1,8 @@
 import UIKit
 import WebKit
 import AVFoundation
+import Contacts
+import ContactsUI
 import Network
 
 /// L'appli des proches (https://app.mapapote.fr) dans une vue web, plein écran, comme l'appli Android. Tout le
@@ -14,7 +16,8 @@ import Network
 ///   (comme la tablette et l'appli Android, setTextZoom(100)), et les textes de l'appli elle-même sont en points fixes ;
 /// - les fichiers de la page (fiche contact, zip « Vos données », photo à garder) remis à iOS (Telechargements) ;
 /// - un écran calme quand il n'y a pas de réseau au lancement (HorsLigneView), qui se rouvre seul.
-final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler,
+    CNContactViewControllerDelegate {
     private let depart: URL
     private var page: WKWebView!
     private let horsLigne = HorsLigneView()
@@ -128,7 +131,25 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
         case .reglages:
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         case .pret: etatChange()
+        case .camera:
+            Autorisations.demander([.video, .audio]) { [weak self] _ in self?.etatChange() }
+        case let .contact(nom, tel):
+            let c = CNMutableContact()
+            c.givenName = nom
+            c.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: tel))]
+            c.note = "Tablette Papote"
+            let fiche = CNContactViewController(forNewContact: c)
+            fiche.delegate = self
+            present(UINavigationController(rootViewController: fiche), animated: true)
         }
+    }
+
+    /// « Enregistrer » (contact non nil) ou « Annuler » : la page le sait (évènement « papote-contact »).
+    func contactViewController(_ viewController: CNContactViewController, didCompleteWith contact: CNContact?) {
+        viewController.dismiss(animated: true)
+        let ok = contact != nil ? "true" : "false"
+        page.evaluateJavaScript("window.dispatchEvent(new CustomEvent('papote-contact',{detail:{ok:\(ok)}}))",
+                                completionHandler: nil)
     }
 
     // MARK: Navigation
@@ -282,6 +303,14 @@ private final class Pont: NSObject, WKScriptMessageHandler {
 
 /// Autorisations caméra et micro d'iOS, demandées dans l'ordre, une à une.
 enum Autorisations {
+    /// « autorisees » si tout est permis, « refusees » si iOS ne demandera plus (réglages), sinon « a-demander ».
+    static func etat(_ medias: [AVMediaType]) -> String {
+        let statuts = medias.map { AVCaptureDevice.authorizationStatus(for: $0) }
+        if statuts.allSatisfy({ $0 == .authorized }) { return "autorisees" }
+        if statuts.contains(where: { $0 == .denied || $0 == .restricted }) { return "refusees" }
+        return "a-demander"
+    }
+
     static func demander(_ medias: [AVMediaType], fin: @escaping (Bool) -> Void) {
         guard let premier = medias.first else { fin(true); return }
         let reste = Array(medias.dropFirst())

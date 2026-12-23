@@ -45,6 +45,10 @@ final class LiensTests: XCTestCase {
     func testDemandesDeLaPage() {
         XCTAssertEqual(DemandePage(message: ["action": "notifications"]), .notifications)
         XCTAssertEqual(DemandePage(message: ["action": "reglages"]), .reglages)
+        XCTAssertEqual(DemandePage(message: ["action": "camera"]), .camera)
+        XCTAssertEqual(DemandePage(message: ["action": "contact", "nom": "Mamie Emma (Papote)", "tel": "+33612345678"]),
+                       .contact(nom: "Mamie Emma (Papote)", tel: "+33612345678"))
+        XCTAssertNil(DemandePage(message: ["action": "contact", "nom": "Mamie", "tel": "+33112345678"]))
         XCTAssertNil(DemandePage(message: ["action": "effacer"]))
         XCTAssertNil(DemandePage(message: "notifications"))
     }
