@@ -31,7 +31,7 @@ export function roleAffiche(d = droits) {
 // Espaces qui ouvrent chaque page (« responsable » : Réglages et outils). Une page absente est ouverte à tous.
 const PAGES = {
   commandes: ['exploitation'], clients: ['exploitation'], client: ['exploitation'], statistiques: ['exploitation'],
-  envois: ['stock'], colis: ['stock'], stock: ['stock'], sim: ['stock'], accessoire: ['stock'],
+  envois: ['stock'], colis: ['stock'], stock: ['stock'], sim: ['stock'], accessoire: ['stock'], inventaire: ['stock'],
   tablette: ['stock', 'exploitation'], commande: ['stock', 'exploitation'],
   compta: ['compta'], services: ['compta'], service: ['compta'], depense: ['compta', 'stock'], nouveau: ['compta', 'stock'],
   outils: 'responsable', validation: 'responsable',
@@ -47,7 +47,7 @@ export function pagePermise(page) {
 // Une ligne « À faire » : par son lien (fiche client = Exploitation, matériel = Stock, dépense = Compta), sauf les
 // colis (à envoyer, en route, en retour), qui vont à Stock et envois même quand le lien ouvre la commande.
 const ESPACE_LIEN = { commande: 'exploitation', client: 'exploitation', clients: 'exploitation', commandes: 'exploitation', statistiques: 'exploitation',
-  tablette: 'stock', stock: 'stock', sim: 'stock', accessoire: 'stock', envois: 'stock', colis: 'stock', depense: 'compta', compta: 'compta', services: 'compta', service: 'compta', nouveau: 'compta' };
+  tablette: 'stock', stock: 'stock', sim: 'stock', accessoire: 'stock', inventaire: 'stock', envois: 'stock', colis: 'stock', depense: 'compta', compta: 'compta', services: 'compta', service: 'compta', nouveau: 'compta' };
 export function tachePermise(lien, sorte, texte = '') {
   if (droits.responsable) return true;
   if (sorte === 'envoi' || /^#envois/.test(lien) || /\b(colis|étiquette|à envoyer)\b/i.test(texte)) return aEspace('stock');

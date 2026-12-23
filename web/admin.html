@@ -169,7 +169,7 @@
       <!-- ---------- Accueil ---------- -->
       <section data-panneau="accueil">
         <p id="sous-accueil" class="sous-titre"></p>
-        <!-- Téléphone : trois grandes tuiles, les mêmes noms que le menu de l'ordinateur (Tanguy, 23/12). -->
+        <!-- Téléphone : quatre grandes tuiles, les mêmes noms que le menu de l'ordinateur (Tanguy, 23/12). -->
         <nav class="tuiles-espaces no-print" aria-label="Espaces">
           <a href="#colis" data-espace="stock"><span class="te-dessin stock" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg></span>
             <strong>Stocks et envois</strong><span class="pastille" id="te-stock" hidden></span></a>
@@ -177,6 +177,8 @@
             <strong>Clients</strong><span class="pastille" id="te-clients" hidden></span></a>
           <a href="#compta" data-espace="compta"><span class="te-dessin compta" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6.500A7 7 0 1 0 18 17.500M4 10.500h9M4 13.500h9"/></svg></span>
             <strong>Comptabilité</strong><span class="pastille" id="te-compta" hidden></span></a>
+          <a href="#services" data-espace="compta"><span class="te-dessin services" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"/></svg></span>
+            <strong>Services</strong><span class="pastille" id="te-services" hidden></span></a>
         </nav>
         <div class="card carte-taches taches-espace no-print" data-taches="Fonctionnement" hidden></div>
         <div class="deux-colonnes">
@@ -337,7 +339,7 @@
         <p id="alerte-stock" class="bandeau-erreur" hidden></p>
         <div class="onglets no-print" role="tablist">
           <button type="button" data-onglet="tablettes">Tablettes</button>
-          <button type="button" data-onglet="sim">Cartes SIM</button>
+          <button type="button" data-onglet="sim"><span class="long">Cartes </span>SIM</button>
           <button type="button" data-onglet="accessoires">Accessoires</button>
           <button type="button" data-onglet="emballage">Emballage</button>
         </div>
@@ -387,6 +389,12 @@
           </div>
           <div class="table courte"><table id="t-emballage"></table></div>
         </div>
+        <a class="lien-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
+      </section>
+
+      <!-- ---------- Inventaire (#inventaire, web/js/inventaire.js) ---------- -->
+      <section data-panneau="inventaire" hidden>
+        <div id="page-inventaire" class="page-colis"></div>
       </section>
 
       <!-- ---------- Services payants ou limités (21/12) : prix, limite, échéance ---------- -->

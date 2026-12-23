@@ -20,8 +20,9 @@ import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
-import { creerPageColis } from './colis.js';
+import { creerPageColis, problemesOuverts, problemeEnClair } from './colis.js';
 import { listeQuantites } from './quantites.js';
+import { creerPageInventaire, inventaireAFaire } from './inventaire.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
@@ -336,12 +337,13 @@ const TITRES = {
   depense: 'Dépense',
   sim: 'Carte SIM',
   accessoire: 'Article',
+  inventaire: 'Inventaire',
   services: 'Services',
   service: 'Service',
   nouveau: 'Ajouter',
 };
 // Pages d'une fiche (#tablette/id, #commande/id) : le menu garde sa section allumée.
-const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes', depense: 'compta', sim: 'stock', accessoire: 'stock', service: 'services', nouveau: 'compta', validation: 'outils' };
+const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes', depense: 'compta', sim: 'stock', accessoire: 'stock', inventaire: 'stock', service: 'services', nouveau: 'compta', validation: 'outils' };
 // Six rubriques (organisation du 20/11) : certaines rassemblent plusieurs pages, reliées par une barre d'onglets-liens
 // en haut (<nav data-sous>). [libellé, adresse, page, onglet] ; l'onglet allumé est celui de l'adresse en cours.
 const SOUS_MENUS = {
@@ -436,7 +438,7 @@ prevoirSuites();
 function montrerRecherche(page) {
   const onglet = document.querySelector(`[data-panneau="${page}"] .onglets button[data-onglet].actif`)?.dataset.onglet;
   const site = page === 'statistiques' || (page === 'clients' && ONGLETS_SITE.includes(onglet));
-  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service', 'colis'].includes(page);
+  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service', 'colis', 'inventaire'].includes(page);
 }
 
 // Adresses qui ouvrent une page sur un bloc précis (id de l'élément) plutôt qu'en haut.
@@ -453,6 +455,7 @@ function afficherPage() {
   const page = pageCourante();
   document.querySelectorAll('[data-panneau]').forEach((p) => { p.hidden = p.dataset.panneau !== page; });
   if (page === 'colis' && donnees) dessinerColis(donnees);
+  if (page === 'inventaire' && donnees) dessinerInventaire(donnees);
   // Page d'une famille (#clients/familles/fid) : titre « Famille », pas « Clients ».
   const [, onglet, fiche] = location.hash.slice(1).split('/');
   choisirOnglet(page, location.hash.slice(1).split('/')[1]);
@@ -467,7 +470,7 @@ function afficherPage() {
     nav.hidden = nav.dataset.sous !== rubrique;
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('actif', a.dataset.page === page && (!a.dataset.versOnglet || a.dataset.versOnglet === ongletVu)));
   });
-  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site internet' : menu === 'envois' ? 'Envois' : page === 'colis' && onglet ? (onglet === 'envoi' ? 'J\'envoie un colis' : 'J\'ai reçu un colis') : TITRES[page];
+  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site internet' : menu === 'envois' ? 'Envois' : page === 'colis' && onglet ? (onglet === 'envoi' ? 'J\'envoie un colis' : onglet === 'probleme' ? 'Un problème' : 'J\'ai reçu un colis') : TITRES[page];
   const texteTitre = page === 'accueil' ? `Bonjour${prenomAdmin ? ` ${prenomAdmin}` : ''}` : titre;
   // Le grand titre arrive en fondu avec sa page, seulement quand il change vraiment (pas au premier affichage).
   if ($('titre-page').textContent !== texteTitre && pageVue && pageVue !== page) {
@@ -543,7 +546,7 @@ afficherPage();
 // Tant que les données ne sont pas arrivées, chaque page montre des lignes fantômes sous ses onglets (comme l'accueil),
 // au lieu d'une page blanche ou de cartes vides avec leur seul titre (revue des écrans de chargement, 1/12). La
 // comptabilité attend aussi Stripe. statistiques.js pose la même classe « attend » sur sa page.
-const PAGES_QUI_ATTENDENT = ['stock', 'compta', 'statistiques', 'outils', 'tablette', 'client', 'sim', 'nouveau', 'accessoire', 'depense', 'commande', 'services', 'service'];
+const PAGES_QUI_ATTENDENT = ['stock', 'compta', 'statistiques', 'outils', 'tablette', 'client', 'sim', 'nouveau', 'accessoire', 'inventaire', 'depense', 'commande', 'services', 'service'];
 for (const nom of PAGES_QUI_ATTENDENT) {
   const page = document.querySelector(`[data-panneau="${nom}"]`);
   if (!page || page.querySelector(':scope > .fantome-page')) continue;
@@ -634,6 +637,7 @@ function afficherTout() {
   if (donnees) {
     afficherAccueil();
     dessinerColis(donnees);
+    dessinerInventaire(donnees);
     afficherStock();
     afficherSim();
     afficherAccessoires();
@@ -1016,6 +1020,9 @@ function afficherAccueil() {
     // Chaque carte SIM et chaque accessoire doit avoir son achat (Tanguy, 2026-10-22).
     [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
+    // Commande pas arrivée ou abîmée : à réclamer au vendeur jusqu'à ce que ce soit réglé.
+    ...problemesOuverts(donnees.depenses).map((x) => [1, `${problemeEnClair(x)} : à réclamer au vendeur`, `#colis/probleme/${encodeURIComponent(x.achat.id)}`, '']),
+    [inventaireAFaire(donnees.inventaires) ? 1 : 0, inventaireAFaire(donnees.inventaires), '#inventaire', ''],
     [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 5 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
     ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}, reçue par e-mail`.replace('  ', ' '),
       `#depense/${encodeURIComponent(d.id)}`, '']),
@@ -1226,6 +1233,8 @@ const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => 
     if (fichier.size > MAX_PIECE) throw new Error('Document trop lourd (6 Mo au plus).');
     return appeler('gestionLireFacture', { usage: 'commande', nom: fichier.name, type: fichier.type, contenu: await lireFichier(fichier) });
   } });
+
+const dessinerInventaire = creerPageInventaire($('page-inventaire'), { h, euros, jour, csv, csvMontant, rayonDe: (a) => rayonDe(a), RAYONS: { tablette: 'Accessoires', emballage: 'Emballage' }, annoncer });
 
 let vueCommandes = null; // liste affichée dans Commandes (a-envoyer, en-route, retour, toutes)
 const VUES_ENVOIS = ['a-envoyer', 'en-route', 'retour'];
@@ -3156,7 +3165,7 @@ function afficherServices() {
     { titre: 'Service' }, { titre: 'Échéance' }, { titre: 'Prix', classe: 'pc' }, { titre: 'Limite', classe: 'pc' },
   ], liste.map((x) => ({
     onclick: () => { location.hash = `#service/${encodeURIComponent(x.id)}`; },
-    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—'),
+    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null, x.lien ? h('a', { href: x.lien, target: '_blank', rel: 'noopener', class: 'service-ouvrir', onclick: (e) => e.stopPropagation() }, 'Ouvrir ↗') : null), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—'),
       x.limite || h('span', { class: 'muted' }, '—')],
   })), { aucun: ['Aucun service pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
 }
