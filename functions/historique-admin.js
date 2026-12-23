@@ -74,6 +74,7 @@ const CIBLES = {
   gestionRenvoyerCode: commandeEt,
   gestionCommandeOfferte: (d, r) => fiche('commande', 'commandes', r && (r.commande || r.id)),
   gestionParcours: (d) => [...fiche('commande', 'commandes', d.commande), ...fiche('tablette', 'stock', d.id),
+    ...(d.type === 'probleme' ? fiche('depense', 'depenses', d.depense) : []),
     ...(d.type === 'colis' && Array.isArray(d.ids) ? d.ids.flatMap((id) => fiche('tablette', 'stock', id)) : []),
     ...(d.type === 'colis' && Array.isArray(d.accessoires) ? d.accessoires.flatMap((a) => fiche('accessoire', 'accessoires', a && a.id)) : [])],
   gestionFamilleOfferte: (d) => fiche('famille', 'families', d.fid),
