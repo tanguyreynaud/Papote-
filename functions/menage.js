@@ -27,6 +27,7 @@ const { logger } = require('firebase-functions/v2');
 const { FieldValue } = require('firebase-admin/firestore');
 const { db: base } = require('./base');
 const { STRIPE_VIVANTS } = require('./abonnement');
+const { effacerNumeroDuCompte } = require('./suppression-compte');
 
 const JOUR = 86400e3;
 const DUREE_JOURNAUX_MS = 90 * JOUR;
@@ -172,9 +173,13 @@ async function effacerComptesSansFamille(db, auth, maintenant, fin) {
   } while (page && verifies < COMPTES_MAX && Date.now() < fin);
   let n = 0;
   for (let i = 0; i < aEffacer.length; i += 1000) {
-    const r = await auth.deleteUsers(aEffacer.slice(i, i + 1000));
+    const lot = aEffacer.slice(i, i + 1000);
+    const r = await auth.deleteUsers(lot);
     n += r.successCount;
     r.errors.forEach((e) => logger.warn(`Ménage : compte ${aEffacer[i + e.index]} non effacé`, e.error && e.error.message));
+    // Numéro confirmé et dernier code SMS de chaque compte effacé partent avec lui (suppression-compte.js).
+    const rates = new Set(r.errors.map((e) => e.index));
+    for (const [j, uid] of lot.entries()) if (!rates.has(j)) await effacerNumeroDuCompte(db, uid, logger);
   }
   if (n) logger.info(`Ménage : ${n} compte(s) de connexion sans famille depuis plus de 3 mois effacé(s)`);
   return n;
