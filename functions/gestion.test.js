@@ -938,6 +938,15 @@ test('identifiant client par défaut : l\'adresse qui a reçu l\'e-mail du vende
   assert.strictEqual(g.destinataireDuMail({}, boite), null);
 });
 
+test('lirePapierColis : n° de commande et vendeur ; une réponse illisible renvoie au choix à la main', async () => {
+  const client = (texte, fin = 'end_turn') => ({ beta: { messages: { create: async () => ({ stop_reason: fin, content: [{ type: 'text', text: texte }] }) } } });
+  const lu = await g.lirePapierColis('aaaa', 'image/jpeg', { client: client('{"numeros":[" 4471 ",""],"expediteur":"Cdiscount"}') });
+  assert.deepStrictEqual(lu, { numeros: ['4471'], expediteur: 'Cdiscount' });
+  for (const c of [client('pas du JSON'), client('{"numeros":[],"expediteur":null}', 'max_tokens')]) {
+    await assert.rejects(g.lirePapierColis('aaaa', 'image/jpeg', { client: c }), (e) => e.code === 'failed-precondition' && /à la main/.test(e.message));
+  }
+});
+
 // ---- lireDocument : cause exacte de l'échec, reprise seulement pour une panne passagère (19/11) ----
 
 test('lireDocument : cause exacte dans le message ; 400 sans reprise, 529/délai/crédit repris', async () => {

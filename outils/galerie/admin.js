@@ -655,6 +655,12 @@ const SCENES = [
     await p.locator('.colis-ligne label', { hasText: 'n° 4472' }).click();
     await pause(p);
   } },
+  { groupe: 'Colis', titre: 'Colis reçu : papier lu en photo', page: '#colis/recu', tailles: ['tel'], donnees: () => colisDuJour(), async faire(p) {
+    await p.evaluate(() => { const D = window.__donnees; D.fonctions = { ...(D.fonctions || {}), gestionLireFacture: { numeros: ['4471', '4472'], expediteur: 'Cdiscount' } }; });
+    await p.locator('#page-colis input[type=file]').setInputFiles({ name: 'papier.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64') });
+    await p.locator('.colis-lecture').waitFor();
+    await pause(p);
+  } },
   { groupe: 'Colis', titre: 'Colis reçu : numéros à écrire', page: '#colis/boites/T-020,T-021,T-022,T-023,T-024', tailles: ['tel'], donnees: () => colisDuJour(true) },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle famille', page: '#colis/envoi', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle tablette', page: '#colis/envoi/CMD-CD34', tailles: ['tel'], donnees: () => colisDuJour() },
