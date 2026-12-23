@@ -113,6 +113,8 @@ test('consignes courtes : une seule ligne en haut, sur chaque écran des jeux', 
       if (quoi) { await b.toucher('[data-jeu=' + quoi + ']'); await b.avancer(400); }
       const { texte, lignes } = await b.page.evaluate(() => { const e = document.querySelector('.jx-aide'); return { texte: e.textContent, lignes: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) }; });
       assert.ok(texte.length <= 36, `« ${texte} » : quelques mots`);
+      // Menu des jeux : rien d'écrit en haut (Tanguy 23/12 : « le texte gris pour expliquer est inutile »).
+      if (!quoi) { assert.strictEqual(texte, ''); continue; }
       assert.strictEqual(lignes, 1, `« ${texte} » tient sur une ligne`);
       if (quoi === 'mots') {
         // La consigne suit le doigt : première lettre, puis dernière.

@@ -200,7 +200,7 @@
 
   function menu(liste) {
     titreEl.textContent = 'Jeux';
-    aide('Choisissez un jeu');
+    aide('');
     boutonsDuBas(null);
     var rang = el('div', 'jx-tuiles' + (liste.length > 4 ? ' six' : liste.length > 3 ? ' quatre' : ''));
     var photos = hote.photos ? hote.photos() : [];
@@ -211,7 +211,6 @@
         t.appendChild(el('span', 'jx-dessin', dessinDuMenu(j.id, photos)));
         var texte = el('span', 'jx-texte');
         texte.appendChild(el('span', 'jx-nom', j.nom));
-        texte.appendChild(el('span', 'jx-mot', j.id === 'paires' && !photos.length ? 'Des dessins à retrouver' : j.mot));
         t.appendChild(texte);
         on(t, 'click', function () { montrer(j.id); });
         rang.appendChild(t);
@@ -561,7 +560,6 @@
       var table = el('div', 'jx-zone jx-table');
       table.appendChild(el('p', 'jx-lab', 'Sur la table'));
       var combis = el('div', 'jx-combis');
-      if (!s.table.length) combis.appendChild(el('p', 'jx-table-vide', 'Rien pour l’instant. Pour poser la première fois, il faut ' + window.PapoteRami.PREMIERE_POSE + ' points.'));
       for (var n = 0; n < s.table.length; n++) {
         (function (n) {
           var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : ''));
@@ -961,7 +959,6 @@
       var table = el('div', 'jx-zone jx-table');
       table.appendChild(el('p', 'jx-lab', 'Sur la table'));
       var combis = el('div', 'jx-combis');
-      if (!s.table.length) combis.appendChild(el('p', 'jx-table-vide', 'Rien pour l’instant. Pour poser la première fois, il faut ' + window.PapoteJetons.PREMIERE_POSE + ' points.'));
       for (var n = 0; n < s.table.length; n++) {
         (function (n) {
           var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : ''));

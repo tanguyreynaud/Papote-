@@ -50,7 +50,6 @@
 .jx-tuile:active { -webkit-transform: scale(.98); transform: scale(.98); }
 .jx-dessin { height: 27vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .jx-nom { margin-top: 2.5vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
-.jx-mot { margin-top: 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 700; line-height: 1.25; color: #57534e; text-align: center; }
 .jx-mini-cartes { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
 .jx-mini-cartes i { display: block; width: 11.5vmin; height: 15.5vmin; margin: 0 .8vmin; border-radius: 2vmin; border: .5vmin solid #fff; background: #fff center / cover no-repeat; box-shadow: 0 .6vmin 2vmin rgba(0, 0, 0, .14); }
 .jx-mini-cartes i.jx-mini-dos { background: #4f46e5; }
@@ -96,7 +95,7 @@
 
 body.night .view.jeux { background: #1a1828; }
 body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case { color: #e6e3f0; }
-body.night .jx-aide, body.night .jx-mot, body.night .jx-theme { color: #aaa4c2; }
+body.night .jx-aide, body.night .jx-theme { color: #aaa4c2; }
 body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille { background: #252238; color: #c7c2f0; border-color: #3a3556; }
 body.night .jx-mot-a-trouver.trouve { color: #4ade80; }
 body.night .jx-case.trouve { color: #1a1828; }
@@ -134,7 +133,6 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-vide { display: block; width: 13vmin; height: 18.4vmin; border: .5vmin dashed #d6d3d1; border-radius: 1.8vmin; }
 .jx-table { -webkit-flex: 1; flex: 1; min-width: 0; overflow: hidden; }
 .jx-combis { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-.jx-table-vide { margin: 1vmin 0 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; line-height: 1.3; color: #78716c; }
 .jx-combi { display: -webkit-flex; display: flex; padding: .8vmin; margin: 0 1.6vmin 1.4vmin 0; border: .4vmin solid #e8e6fd; border-radius: 2.4vmin; background: #f5f3ff; }
 .jx-combi.ordi { background: #fafaf9; border-color: #e7e5e4; }
 .jx-combi .jx-c + .jx-c { margin-left: -3.6vmin; }
@@ -219,7 +217,6 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-tuiles.quatre .jx-mini-cartes i { width: 9.5vmin; height: 13vmin; }
 .jx-tuiles.quatre .jx-texte { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: flex-start; align-items: flex-start; margin-left: 2.5vmin; text-align: left; }
 .jx-tuiles.quatre .jx-nom { margin-top: 0; }
-.jx-tuiles.quatre .jx-mot { text-align: left; }
 
 /* ---------- Rami à jetons (23/12) ---------- */
 /* Jetons crème, gros nombre de couleur (bleu, rouge, vert, noir) : notre dessin à nous. */
@@ -251,11 +248,12 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-tuiles.six { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: flex-start; justify-content: flex-start; }
 .jx-tuiles.six .jx-tuile { -webkit-flex: none; flex: none; width: 31.8%; max-width: none; height: 48.5%; margin: 0 2.3% 0 0; padding: 1.6vmin; }
 .jx-tuiles.six .jx-tuile:nth-child(3n) { margin-right: 0; }
-.jx-tuiles.six .jx-dessin { height: 18vmin; }
-.jx-tuiles.six .jx-mini-grille { -webkit-transform: scale(.62); transform: scale(.62); }
-.jx-tuiles.six .jx-mini-cartes i { width: 8.4vmin; height: 11.4vmin; }
-.jx-tuiles.six .jx-mini-rami .jx-c { width: 10vmin; height: 14vmin; }
-.jx-tuiles.six .jx-mini-rami .jx-c b { font-size: 4.6vmin; }
-.jx-tuiles.six .jx-mini-rami .jx-c i { font-size: 5.6vmin; }
-.jx-tuiles.six .jx-nom { margin-top: 1.2vmin; font-size: 5vmin; }
-.jx-tuiles.six .jx-mot { margin-top: .4vmin; font-size: 3.4vmin; }
+.jx-tuiles.six .jx-dessin { height: 21vmin; }
+.jx-tuiles.six .jx-mini-grille { -webkit-transform: scale(.66); transform: scale(.66); }
+.jx-tuiles.six .jx-mini-cartes i { width: 10vmin; height: 13.6vmin; }
+.jx-tuiles.six .jx-mini-rami .jx-c { width: 11.6vmin; height: 16.2vmin; }
+.jx-tuiles.six .jx-mini-rami .jx-c b { font-size: 5.4vmin; }
+.jx-tuiles.six .jx-mini-rami .jx-c i { font-size: 6.6vmin; }
+.jx-tuiles.six .jx-nom { margin-top: 2.4vmin; font-size: 6.4vmin; }
+.jx-tuiles.six .jx-mini-jetons .jx-j { width: 11.4vmin; height: 15.4vmin; }
+.jx-tuiles.six .jx-mini-jetons .jx-j b { font-size: 8vmin; }
