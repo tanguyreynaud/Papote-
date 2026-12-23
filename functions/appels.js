@@ -83,6 +83,7 @@ async function sosSansProche(db, fid, appel) {
     db.doc(`families/${fid}/members/${appel.callerUid}`).get(), db.doc(`families/${fid}`).get(),
   ]);
   if (!tablette.exists || tablette.get('role') !== 'tablette' || !fam.exists) return;
+  if (require('./chez-papote').estChezPapote(fam.data(), appel.callerUid, tablette.data())) return;
   const nom = fam.get('nomAChoisir') ? null : (fam.get('name') || null);
   const reglages = { smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value() };
   const envois = [];
@@ -102,9 +103,11 @@ const DOC = 'families/{fid}/calls/{cid}';
 
 // L'appel vient-il d'une tablette de la famille ? Renvoie les proches à prévenir.
 async function destinataires(db, fid, appel) {
-  const membres = await db.collection(`families/${fid}/members`).get();
+  const [membres, fam] = await Promise.all([db.collection(`families/${fid}/members`).get(), db.doc(`families/${fid}`).get()]);
   const appelant = membres.docs.find((m) => m.id === appel.callerUid);
   if (!appelant || appelant.get('role') !== 'tablette') return [];
+  // Essai pendant la préparation du colis ou une réparation : aucun téléphone ne sonne.
+  if (fam.exists && require('./chez-papote').estChezPapote(fam.data(), appelant.id, appelant.data())) return [];
   return membres.docs
     .filter((m) => m.get('role') === 'famille' && m.get('status') !== 'pending')
     .filter((m) => !appel.calleeUid || m.id === appel.calleeUid)

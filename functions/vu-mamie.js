@@ -118,7 +118,8 @@ const donneesVu = (fid, m, pid) => ({ type: 'alerte', groupe: 'vu', fid, ...m, .
 // La tablette vient de marquer l'envoi vu : notification tout de suite si c'est la première depuis 2 heures, sinon
 // l'envoi rejoint la fenêtre (vusGroupes l'annonce avec les autres) ; la nuit, il attend 8 h.
 async function envoiVu({ db = base(), fid, pid, avant, apres, maintenant = Date.now(), pousser = envoyer }) {
-  if (!apres || (avant && avant.seenAt) || !apres.seenAt) return 'rien';
+  // Envoi fait avant l'arrivée de la tablette (chez-papote.js) : compté vu, sans le dire.
+  if (!apres || (avant && avant.seenAt) || !apres.seenAt || apres.vuAvantArrivee) return 'rien';
   const fam = await db.doc(`families/${fid}`).get();
   const m = message(apres, fam.exists ? fam.get('name') : '', maintenant);
   if (!m || !(await toujoursLa(db, fid, apres.authorUid))) return 'rien';

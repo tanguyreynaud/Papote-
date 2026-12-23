@@ -59,9 +59,11 @@ function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
   if (c.expedition === 'annulee') return 'Cette commande est annulée.';
   if (c.expedition !== 'envoyee') return "Le colis n'est pas noté déposé : rien à reprendre.";
   if (perdu && c.remise === 'main-propre') return 'La tablette a été remise en main propre : il n\'y a pas de colis perdu.';
-  if (dansLaFamille) return 'La tablette est déjà entrée dans sa famille : elle est chez le client. Le colis ne peut plus être repris.';
+  // Entrée chez Papote (23/12) et colis jamais noté retiré par le transporteur : allumée ici après « Colis déposé ».
+  const allumeeIci = c.tabletteEntreeLe && ['tablette allumée', 'remise en main propre'].includes((c.preparation || {}).recuPar);
+  if (dansLaFamille && !(allumeeIci && !perdu)) return 'La tablette est déjà entrée dans sa famille : elle est chez le client. Le colis ne peut plus être repris.';
   const p = c.preparation || {};
-  if (p.recuLe != null && p.recuPar !== 'remise en main propre') {
+  if (p.recuLe != null && p.recuPar !== 'remise en main propre' && !allumeeIci) {
     return 'Le colis est noté arrivé chez le client : il ne peut plus être repris. S\'il revient chez vous, touchez « Colis revenu ».';
   }
   return '';

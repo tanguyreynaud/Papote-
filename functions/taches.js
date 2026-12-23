@@ -22,6 +22,7 @@ const TOUTES_LES_HEURES = 'toutes les heures';
 const PLANNING = {
   relancesPaniers: TOUTES_LES_HEURES, //       (every 60 minutes)
   finDeGrace: TOUTES_LES_HEURES, //            (every 1 hours)
+  suivreChezPapote: TOUTES_LES_HEURES, //      (nouvelle, 23/12 : tablettes chez Papote, chez-papote.js)
   gestionCourrier: TOUTES_LES_HEURES, //       (every 60 minutes)
   gestionAutomatique: { heure: 4 }, //         (every day 04:00)
   gestionCopieVentes: { heure: 6 }, //         (nouvelle, 10/11 : copie des PDF des factures de vente)

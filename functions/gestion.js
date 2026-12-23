@@ -42,6 +42,7 @@ const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const regles = require('./abonnement');
 const statuts = require('./statuts');
 const simInstallation = require('./sim-installation');
+const chezPapote = require('./chez-papote');
 // Même clé que le chat de support (outils/support/installer-support.bat), jamais dans le dépôt.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // Sonnet : recopier montant, date et vendeur d'une facture est simple, et chaque fiche reste « à vérifier ».
@@ -1397,6 +1398,86 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
   return { ok: true, montant: 0, retour: false };
 }
 
+// Test de la carte SIM d'abord : il passe par le code de la tablette, fermé une fois dans la famille.
+async function relierChezPapote(stock, commande) {
+  if (!stock || !commande) throw new HttpsError('invalid-argument', 'Tablette ou commande manquante.');
+  const [t, c] = await Promise.all([db().doc(`stock/${stock}`).get(), db().doc(`commandes/${commande}`).get()]);
+  if (t.exists && c.exists && !t.get('fid') && c.get('formule') !== 'wifi') {
+    const ligne = t.get('simId') ? (await db().doc(`sims/${t.get('simId')}`).get()).data() || null : null;
+    const refus = require('./sim-installation').refusSimNonTestee(t.data(), ligne);
+    if (refus) return { ok: false, etat: 'sim', message: refus };
+  }
+  return require('./famille-preparee').relier(db(), { stock, commande }, logger);
+}
+
+// Panne : « Réparée, je renvoie la même » (Tanguy, 23/12). La tablette reçue reste dans sa famille, avec sa carte SIM, et
+// passe « chez Papote » : muette ici, « Bonjour » à son retour. Les 30 jours ne repartent pas. Réparation ratée :
+// « J'envoie une autre tablette » reste possible (remplacerPanne, 2e temps).
+async function garderPourReparation(commande, qui) {
+  if (!commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  const kit = (await db().collection('stock').where('commande', '==', commande).limit(1).get()).docs[0];
+  if (!kit) throw new HttpsError('failed-precondition', 'Aucune tablette n\'est notée chez ce client.');
+  const t = kit.data();
+  if (!t.fid || !t.tabletUid) throw new HttpsError('failed-precondition', 'Cette tablette n\'est plus dans sa famille : envoyez-en une autre.');
+  const membre = await db().doc(`families/${t.fid}/members/${t.tabletUid}`).get();
+  if (!membre.exists) throw new HttpsError('failed-precondition', 'Cette tablette n\'est plus dans sa famille : envoyez-en une autre.');
+  const cle = membre.get('pairing') || t.tabletUid;
+  const ref = db().doc(`commandes/${commande}`);
+  const famRef = db().doc(`families/${t.fid}`);
+  await db().runTransaction(async (tx) => {
+    const [c, fam] = await Promise.all([tx.get(ref), tx.get(famRef)]);
+    const refus = c.exists ? statuts.refusRemplacement(c.data()) : 'Commande introuvable.';
+    if (refus) throw new HttpsError('failed-precondition', refus);
+    const r = c.get('remplacement') || {};
+    if (r.statut === 'reparation') return;
+    if (r.statut !== 'attente-retour' || !fam.exists) throw new HttpsError('failed-precondition', 'Aucune panne en attente sur cette commande : rechargez la page.');
+    // L'étiquette de retour a servi : rangée à part, comme pour une remplaçante (remplacerPanne).
+    const etiquette = c.get('etiquettes.retour');
+    // nouvelle : son étiquette d'envoi se fait comme celle d'une remplaçante (etiquetteRemplacement).
+    tx.update(ref, { remplacement: { ...r, statut: 'reparation', nouvelle: kit.id, recueLe: Date.now(), par: qui },
+      ...(etiquette && etiquette.colis && !c.get('restitution') ? {
+        'etiquettes.retour': FieldValue.delete(),
+        'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue, réparée' }),
+      } : {}) });
+    chezPapote.poser(tx, famRef, fam.data(), cle, { motif: 'reparation', stock: kit.id, commande, uids: [t.tabletUid, t.callsUid || null] });
+    tx.update(kit.ref, {
+      majLe: FieldValue.serverTimestamp(), remplaceePour: FieldValue.delete(),
+      historique: FieldValue.arrayUnion({ le: Date.now(), etat: t.etat, par: qui, commande, motif: 'reçue, en réparation : la même repart' }),
+    });
+  });
+  return { ok: true };
+}
+
+// « Colis déposé » d'une tablette réparée ou d'une remplaçante : à son prochain allumage, elle est chez le client.
+async function renvoyee(commande, qui) {
+  const ref = db().doc(`commandes/${commande || '-'}`);
+  const c = (await ref.get()).data();
+  const r = c && c.remplacement;
+  if (!r || !r.nouvelle || !c.fid) throw new HttpsError('failed-precondition', 'Aucune tablette à renvoyer sur cette commande.');
+  if (r.renvoyeeLe) return { ok: true, deja: true };
+  const maintenant = Date.now();
+  const famRef = db().doc(`families/${c.fid}`);
+  await db().runTransaction(async (tx) => {
+    const fam = await tx.get(famRef);
+    const [cle, entree] = Object.entries((fam.data() || {}).chezPapote || {}).find(([, e]) => e.stock === r.nouvelle) || [];
+    tx.update(ref, { 'remplacement.renvoyeeLe': maintenant, alerteDepot: FieldValue.delete() });
+    // Pas encore allumée ici : elle entrera avec cette date (famille-preparee.js jumeler).
+    if (cle) chezPapote.poser(tx, famRef, fam.data(), cle, { ...entree, renvoyeeLe: maintenant });
+  });
+  const fiche = db().doc(`stock/${r.nouvelle}`);
+  if ((await fiche.get()).get('etat') !== 'envoyee') {
+    await fiche.update({
+      etat: 'envoyee', majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: maintenant, etat: 'envoyee', par: qui, commande, motif: 'colis déposé' }),
+    });
+  }
+  return { ok: true };
+}
+
+// Suivi du statut « chez Papote » (chez-papote.js) : une famille, ou toutes (chaque heure).
+const depsChezPapote = () => ({ db: db(), logger, retirer: retirerDeLaFamille });
+exports.suivreChezPapote = (fid) => (fid ? chezPapote.regarder(depsChezPapote(), fid) : chezPapote.tour(depsChezPapote()));
+
 // Remplacement d'un élément du kit chez un client : la tablette, la carte SIM ou un accessoire.
 // La tablette remplacée passe « en retour » (à récupérer) et laisse sa carte SIM à la nouvelle ;
 // la carte SIM remplacée passe « suspendue » (à résilier) ; l'accessoire sort du stock.
@@ -1514,6 +1595,12 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
   if (d.action === 'simEtat') return simTablette().etat({ stock: d.stock || d.id });
   // « Elle trouvera sa famille » (Préparer l'envoi, 07/12) : ce que fera le serveur à son allumage chez le client.
   if (d.action === 'avantColis') return require('./famille-preparee').avantColis(db(), { stock: texte(d.stock, 100), commande: texte(d.commande, 100) }, logger);
+  // « Relier à la famille » (23/12) : elle y entre pour de bon, avec le statut « chez Papote » (chez-papote.js).
+  if (d.action === 'relier') return relierChezPapote(texte(d.stock, 100), texte(d.commande, 100));
+  // Panne, l'ancienne reçue chez Papote (Tanguy, 23/12) : la même est réparée et repart, sans quitter la famille ;
+  // puis « Colis déposé », pour elle comme pour une remplaçante.
+  if (d.action === 'reparee') return garderPourReparation(texte(d.commande, 100), qui);
+  if (d.action === 'renvoyee') return renvoyee(texte(d.commande, 100), qui);
   // Numéro d'essai (17/11) : la tablette lui envoie un SMS et l'appelle pendant le test de la carte.
   if (d.action === 'simNumero') return simTablette().noterNumero({ numero: d.numero });
 
@@ -1673,6 +1760,8 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
       }
     }
     await ref.update(maj);
+    // Changée de commande ou sortie du parcours pendant qu'elle était chez Papote : elle quitte aussi sa famille.
+    if (snap.get('fid') && ('commande' in maj || 'etat' in maj)) await exports.suivreChezPapote(snap.get('fid')).catch((e) => logger.error(`Tablette ${ref.id} : statut « chez Papote » non suivi`, e.message));
     return { ok: true, accessoires: sortis };
   }
 
@@ -3930,13 +4019,18 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
     const c = snap.data();
     const refus = statuts.refusReprise(c, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(c), perdu });
+    // Allumée chez Papote après « Colis déposé » : comptée arrivée par erreur, elle redevient « chez Papote ».
+    const comptee = !!(c.tabletteEntreeLe && c.tabletteRelieeLe);
+    const fam = comptee && c.fid ? await tx.get(db().doc(`families/${c.fid}`)) : null;
+    const parti = comptee ? (await tx.get(db().collection('stock').where('commande', '==', id))).docs.find((x) => x.get('fid') === c.fid && x.get('tabletUid')) : null;
+    const membre = parti ? await tx.get(db().doc(`families/${c.fid}/members/${parti.get('tabletUid')}`)) : null;
     if (refus) throw new HttpsError('failed-precondition', refus);
     const enMain = c.remise === 'main-propre';
     // Colis perdu : tout est à refaire avec une autre tablette, sauf le choix « envoi ou main propre ».
     const mode = c.preparation && c.preparation.faits && c.preparation.faits.mode;
     const refaire = perdu ? {
       preparation: { etape: mode ? 1 : 0, faits: mode ? { mode } : {}, fini: null, tablette: '', sim: '', suivi: '', tabletteLue: '', majLe: maintenant, par: qui },
-      suivi: FieldValue.delete(), 'etiquettes.aller': FieldValue.delete(),
+      suivi: FieldValue.delete(), 'etiquettes.aller': FieldValue.delete(), tabletteEntreeLe: FieldValue.delete(),
       colisPerdu: FieldValue.arrayUnion({ le: maintenant, par: qui, suivi: c.suivi || null }),
     } : {};
     const maj = {
@@ -3945,7 +4039,8 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
       alerteConnexion: FieldValue.delete(), alerteJumelage: FieldValue.delete(),
       // Le parcours d'envoi se rouvre à sa dernière étape (« Déposer au relais » ou « Remettre la tablette »).
       'preparation.faits.depot': FieldValue.delete(), 'preparation.faits.remise': FieldValue.delete(), 'preparation.fini': null,
-      ...(enMain ? { 'preparation.recuLe': FieldValue.delete(), 'preparation.recuPar': FieldValue.delete() } : {}),
+      ...(enMain || comptee ? { 'preparation.recuLe': FieldValue.delete(), 'preparation.recuPar': FieldValue.delete() } : {}),
+      ...(comptee ? { tabletteRelieeLe: FieldValue.delete(), allumeeLe: FieldValue.delete() } : {}), alerteDepot: FieldValue.delete(),
       colisRepris: {
         le: maintenant, par: qui, fois: ((c.colisRepris && c.colisRepris.fois) || 0) + 1,
         mailSuivi: c.mailEnvoiLe ? c.suivi || (enMain ? 'main-propre' : null) : null,
@@ -3955,6 +4050,11 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     // Colis perdu : la préparation est remplacée d'un bloc (pas de chemins « preparation.x » dans la même écriture).
     if (perdu) for (const k of Object.keys(maj)) if (k.startsWith('preparation.')) delete maj[k];
     tx.update(ref, maj);
+    if (fam && fam.exists && membre && membre.exists && !perdu) {
+      chezPapote.poser(tx, fam.ref, fam.data(), membre.get('pairing') || membre.id, {
+        motif: 'preparation', stock: parti.id, commande: id, uids: [parti.get('tabletUid'), parti.get('callsUid') || null],
+      });
+    }
     return c;
   });
   // La tablette partie avec ce colis revient « Préparée », toujours réservée à la commande ; ce qui était sorti
@@ -3964,7 +4064,10 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   if (perdu) {
     let perdues = null;
     for (const t of tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')))) {
+      // Déjà dans sa famille (reliée avant l'envoi, 23/12) : elle en sort, et s'effacera dès qu'elle aura internet.
+      if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
       await t.ref.update({
+        ...(t.get('fid') ? { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() } : {}),
         etat: 'perdue', commande: null, articlesPartis: [], majLe: FieldValue.serverTimestamp(),
         historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande: id, motif: 'colis perdu par le transporteur' }),
       });
@@ -3987,7 +4090,7 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     }
     return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe, mailPerte };
   }
-  for (const t of tablettes.docs.filter((x) => x.get('etat') === 'envoyee')) {
+  for (const t of tablettes.docs.filter((x) => ['envoyee', 'chez-client'].includes(x.get('etat')))) {
     // Tablette partie avant le 23/12 : seulement les noms, un de chaque.
     const partis = t.get('articlesPartis') || await (async () => {
       const noms = t.get('accessoires') || [];
@@ -4075,7 +4178,9 @@ async function appliquerJumelage(p, pairingRef) {
     tabletUid: p.tabletUid || null, callsUid: p.callsUid || null, fid: p.fid,
     jumeleeLe: Date.now(), alerteJumelage: suite.alerte || null,
   };
-  if (t.etat === 'envoyee') maj.etat = 'chez-client';
+  // « Chez Papote » (23/12) : entrée pendant la préparation, elle n'est ni chez le client ni reçue.
+  const ici = p.chezPapote === true;
+  if (t.etat === 'envoyee' && !ici) maj.etat = 'chez-client';
   await fiche.ref.update(maj);
   // La tablette arrive chez sa famille : le garde-fou du forfait suit sa carte SIM, et son numéro
   // rejoint sa fiche dans la famille (l'app le montre aux proches, qui peuvent l'appeler par téléphone).
@@ -4087,7 +4192,7 @@ async function appliquerJumelage(p, pairingRef) {
   if (t.commande && commande && commande.relieeParEmail && commande.fid === p.fid) {
     await db().doc(`commandes/${t.commande}`).update({ relieeParEmail: FieldValue.delete() });
   }
-  if (t.commande && commande && commande.envoyeeLe && !(commande.preparation && commande.preparation.recuLe)) {
+  if (!ici && t.commande && commande && commande.envoyeeLe && !(commande.preparation && commande.preparation.recuLe)) {
     await db().doc(`commandes/${t.commande}`).update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': 'tablette reliée' });
   }
   if (suite.relier && vitrine.appliquer) {
@@ -4208,6 +4313,8 @@ async function retirerDeLaFamille(t, fiche) {
   }
   await Promise.all([t.tabletUid, t.callsUid].filter(Boolean)
     .map((uid) => db().doc(`families/${t.fid}/members/${uid}`).delete()));
+  await chezPapote.oublier(db(), t.fid, { uids: [t.tabletUid, t.callsUid].filter(Boolean) })
+    .catch((e) => logger.warn(`Famille ${t.fid} : statut « chez Papote » non retiré`, e.message));
   await fermerJumelages(t);
   return true;
 }
@@ -4314,6 +4421,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     && maintenant - ms(c.envoyeeLe) > JOURS(20)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
   // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
   // me contacteront »). Celui qui a payé reçoit toujours sa relance ; alerteSansProche reste noté sur la commande.
+  // Rallumée après « Éteindre pour le colis », et le colis n'est pas noté déposé (chez-papote.js).
+  for (const c of actives.filter((x) => x.alerteDepot)) {
+    liste.push(`Tablette de ${c.nom || c.email || c.id} rallumée, colis pas noté déposé : partie ? touchez « Colis déposé »`);
+  }
   for (const c of actives.filter((x) => horsFamille(x) && x.alerteConnexion && !(ms(x.envoyeeLe) && maintenant - ms(x.envoyeeLe) > JOURS(20)))) {
     const arrivee = livraison.arriveeTablette(c);
     liste.push(livraison.alerteConnexion(c, arrivee ? arrivee.comment : 'retrait').aFaire);

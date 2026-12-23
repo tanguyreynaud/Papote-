@@ -187,7 +187,7 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     ? 'Rien à régler aujourd\'hui. Premier prélèvement dans 30 jours, puis chaque mois pour le mois écoulé. Sans engagement.'
     : dejaInstallee
       ? 'Aujourd\'hui : la mise en service. Premier prélèvement de l\'abonnement dans 30 jours, puis chaque mois pour le mois écoulé. Sans engagement.'
-      : 'Aujourd\'hui : la mise en service. L\'abonnement est compté à partir de la réception de la tablette : premier prélèvement 30 jours après, puis chaque mois pour le mois écoulé. Sans engagement.';
+      : 'Aujourd\'hui : la mise en service. L\'abonnement est compté à partir du premier allumage de la tablette : premier prélèvement 30 jours après, puis chaque mois pour le mois écoulé. Sans engagement.';
   const params = {
     mode: 'subscription',
     line_items: await tarifs(formule, tablette, { reprise }),
@@ -306,8 +306,10 @@ async function repriseRefusee(fid, abonnement) {
 async function tabletteInstallee(fid) {
   const jumelages = await db.collection('pairings').where('fid', '==', fid).get();
   if (!jumelages.docs.some((d) => d.get('status') === 'confirmed')) return false;
-  const tablettes = await db.collection(`families/${fid}/members`).where('role', '==', 'tablette').limit(1).get();
-  return !tablettes.empty;
+  const [tablettes, fam] = await Promise.all([db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get(), db.doc(`families/${fid}`).get()]);
+  // Tablette encore chez Papote, pas livrée : pas « déjà installée ». En réparation, elle reste la sienne.
+  const { entreeDe } = require('./chez-papote');
+  return tablettes.docs.some((d) => { const e = entreeDe(fam.data(), d.id, d.data()); return !e || e[1].motif !== 'preparation'; });
 }
 
 // La tablette du stock jumelée à cette famille (« jumelée sans commande ») prend la nouvelle commande,
@@ -3293,6 +3295,13 @@ exports.commandeModifiee = onDocumentUpdated(
 // Pas pour un colis : la tablette voyage dans le carton (allumée pendant la préparation, elle reste hors famille).
 // Heure du passage « envoyee » : celle du serveur.
 async function tabletteAuDepart(event, avant, apres) {
+  // Statut « chez Papote » : commande annulée avant l'arrivée (la tablette quitte la famille), ou colis noté déposé
+  // alors qu'elle est déjà allumée chez le client.
+  if (apres.fid && apres.tabletteEntreeLe && !apres.tabletteRelieeLe && avant.expedition !== apres.expedition) {
+    await gestion.suivreChezPapote(apres.fid)
+      .catch((e) => logger.error(`Commande ${event.params.id} : statut « chez Papote » non suivi`, e.message));
+    return;
+  }
   if (apres.expedition !== 'envoyee' || avant.expedition === 'envoyee' || apres.remise !== 'main-propre') return;
   if (!apres.famillePreparee || apres.tabletteRelieeLe) return;
   const ecrite = event.data.after.updateTime;
@@ -3867,6 +3876,7 @@ exports.tachesHoraires = require('./taches').planifier({
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);
     if (rappels.status === 'rejected') throw rappels.reason;
   },
+  suivreChezPapote: () => gestion.suivreChezPapote(),
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,
   gestionRecap: gestion.gestionRecap, gestionCloture: gestion.gestionCloture,
   // + les attestations fiscales annuelles (NOVA, attestations.js) : rien sans numéro, du 10 janvier au 31 mars sinon.

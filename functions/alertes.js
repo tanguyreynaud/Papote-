@@ -193,13 +193,14 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
   // Seulement les familles concernées, et seulement les champs utiles.
   const fids = [...parFamille.keys()];
   const familles = await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)),
-    { fieldMask: ['abonnement', 'name', 'createdBy', 'admins', 'veille', 'forfaitSim'] });
+    { fieldMask: ['abonnement', 'name', 'createdBy', 'admins', 'veille', 'forfaitSim', 'chezPapote'] });
   await Promise.all(familles.map(async (fam) => {
     if (!fam.exists) return;
     const famille = fam.data();
     // Abonnement suspendu : la tablette est en pause, pas d'alerte. Hospitalisation : pas d'alerte non plus.
     if (!estActif(famille.abonnement) || enPause.has(fam.id)) return;
-    for (const t of parFamille.get(fam.id)) {
+    // Tablette chez Papote (préparation, réparation) : éteinte ou débranchée, c'est normal.
+    for (const t of require('./chez-papote').chezLaFamille(famille, parFamille.get(fam.id))) {
       if (enRetour.has(t.id)) continue; // en panne, dans le carton du retour
       const tablette = t.data();
       const type = etatAlerte(tablette, maintenant, famille.veille);
@@ -334,7 +335,7 @@ async function matinPour(db, fam, maintenant, enPause) {
         .catch((e) => logger.warn(`Famille ${fam.id}, tablette ${t.id} : numéro non retrouvé`, e.message));
     }
     if (!estActif(famille.abonnement) || enPause.has(fam.id)) return;
-    const docsTablettes = membres.docs.filter((m) => m.get('role') === 'tablette');
+    const docsTablettes = require('./chez-papote').chezLaFamille(famille, membres.docs.filter((m) => m.get('role') === 'tablette'));
     const idsTablettes = docsTablettes.map((t) => t.id);
     const tablettes = docsTablettes.map((t) => t.data());
     const jours = joursPasVue(famille.alertePasVueJours);
@@ -492,8 +493,9 @@ exports.alerteNonVus = async () => {
     if (!estActif(famille.abonnement) || enPause.has(fam.id)) continue;
     try {
       const membres = await fam.ref.collection('members').where('role', '==', 'tablette').get();
-      if (membres.empty) continue;
-      const tablettes = membres.docs.map((t) => ({ ...t.data(), uid: t.id }));
+      const ici = require('./chez-papote').chezLaFamille(famille, membres.docs);
+      if (!ici.length) continue;
+      const tablettes = ici.map((t) => ({ ...t.data(), uid: t.id }));
       const depuisLe = new Date(maintenant - NON_VUS_FENETRE_MS);
       const [envois, rappels] = await Promise.all([
         fam.ref.collection('posts').where('createdAt', '>=', depuisLe).get(),
