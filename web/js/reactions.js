@@ -125,9 +125,16 @@ export function fenetreQuiAReagi(post, moi, visage = () => '') {
  * (ou dessous s'il n'y a pas la place), « + » ouvre les autres emojis. Rend l'emoji choisi, null pour retirer le mien,
  * ou undefined si on ferme (toucher à côté, Retour du téléphone, Échap).
  */
-export function barreReactions(carte, actuel) {
+export function barreReactions(carte, actuel, actions = []) {
   return new Promise((resolve) => {
-    const rect = carte.getBoundingClientRect();
+    // La carte est un peu rétrécie pendant l'appui (.appui) : sa vraie taille, recentrée sur sa place, sinon la copie
+    // sort plus petite et son texte passe à la ligne.
+    const r0 = carte.getBoundingClientRect();
+    const w0 = carte.offsetWidth || r0.width;
+    const h0 = carte.offsetHeight || r0.height;
+    const rect = { left: r0.left + (r0.width - w0) / 2, top: r0.top + (r0.height - h0) / 2, width: w0, height: h0 };
+    rect.right = rect.left + w0;
+    rect.bottom = rect.top + h0;
     const voile = document.createElement('div');
     voile.className = 'reac-voile';
     const copie = carte.cloneNode(true);
@@ -169,6 +176,24 @@ export function barreReactions(carte, actuel) {
     for (const e of [...REACTIONS, ...AUTRES]) grille.append(bouton(e));
     voile.append(grille);
 
+    // Messages écrits (Tanguy 23/12) : sous la carte, un petit menu « Copier » / « Supprimer », comme les messageries.
+    // Rend alors { action }.
+    let menu = null;
+    if (actions.length) {
+      menu = document.createElement('div');
+      menu.className = 'reac-menu';
+      for (const a of actions) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `reac-action${a.danger ? ' danger' : ''}`;
+        b.innerHTML = `<svg aria-hidden="true"><use href="#i-${a.icone}"/></svg>`;
+        b.append(a.label);
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); finir({ action: a.value }); });
+        menu.append(b);
+      }
+      voile.append(menu);
+    }
+
     // Au-dessus de la carte si la place y est, sinon dessous, toujours dans l'écran (carte plus haute que l'écran :
     // en haut de l'écran, par-dessus la carte).
     const placer = (el) => {
@@ -197,6 +222,7 @@ export function barreReactions(carte, actuel) {
     plus.addEventListener('click', (ev) => {
       ev.stopPropagation();
       barre.hidden = true;
+      if (menu) menu.hidden = true;
       grille.hidden = false;
       placer(grille);
       grille.querySelector('.reac-emoji')?.focus({ preventScroll: true });
@@ -206,6 +232,13 @@ export function barreReactions(carte, actuel) {
     const relacher = garderOuverte(fermer);
     document.body.append(voile);
     placer(barre);
+    if (menu) {
+      // Sous la carte ; sans la place, en bas de l'écran (la carte reste visible au-dessus).
+      const h = menu.offsetHeight;
+      const bas = (window.visualViewport?.height || innerHeight) - 12;
+      menu.style.top = `${Math.round(Math.min(rect.bottom + 10, bas - h))}px`;
+      menu.style.left = `${Math.round(Math.max(8, Math.min(rect.left + rect.width - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)))}px`;
+    }
     barre.querySelector(actuel ? '.reac-emoji.mien' : '.reac-emoji')?.focus({ preventScroll: true });
   });
 }

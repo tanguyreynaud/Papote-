@@ -1474,11 +1474,12 @@ function galleryItem(post, what, onOpen) {
     li.append(bonjour);
   }
   // Réactions des proches (ap11) : « ❤️ 😂 Julie et Paul », en bas de la carte ; touchée, qui a mis quoi.
-  const reac = ligneReactions(post, session.uid, async () => {
-    if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
-  });
+  const reac = ligneReactions(post, session.uid, () => voirReactions(post));
   if (reac) li.append(reac);
   return li;
+}
+async function voirReactions(post) {
+  if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
 }
 
 // Ma réaction posée (ou retirée) : la ligne de la carte change tout de suite (la base répond d'abord sur ce téléphone).
@@ -1941,59 +1942,98 @@ $('viewer-save').addEventListener('click', async () => {
 
 // ---------- Messages ----------
 
+// Écran refait (Tanguy, 23/12 : « elle est pas à notre niveau ») : chaque message est un envoi à la tablette, posé
+// comme une carte de photo (qui, quand, « Envoyé, pas vu » / « Vu ✓ »), dans une seule colonne : plus de bulles à
+// gauche et à droite qui faisaient croire à une conversation entre proches. Les jours sont séparés (« Hier »,
+// « Aujourd'hui »), l'heure seule reste sur la carte. Plus de corbeille sur chaque message : appui long = réactions
+// (comme les photos) + Copier / Supprimer.
+function jourDe(date) {
+  if (!date) return '';
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return "Aujourd'hui";
+  const hier = new Date(now);
+  hier.setDate(now.getDate() - 1);
+  if (date.toDateString() === hier.toDateString()) return 'Hier';
+  const j = date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
+  return j.charAt(0).toUpperCase() + j.slice(1);
+}
+
+function carteMessage(post, grand) {
+  const mine = post.authorUid === session.uid;
+  const li = document.createElement('li');
+  li.className = `msg ${mine ? 'mine' : 'theirs'}${post.type === 'reply' ? ' reply' : ''}`;
+  li.dataset.post = post.id; // touché sur la cloche : ce message s'éclaire (allerA)
+  const tete = document.createElement('div');
+  tete.className = 'msg-tete';
+  const nom = post.type === 'reply' ? grand : mine ? 'Vous' : post.authorName;
+  const rond = faces[post.authorUid] ? avatar(faces[post.authorUid]) : document.createElement('span');
+  rond.classList.add('msg-rond');
+  if (!faces[post.authorUid]) { rond.textContent = (nom || '?').trim().charAt(0).toUpperCase(); rond.setAttribute('aria-hidden', 'true'); }
+  const qui = document.createElement('p');
+  qui.className = 'msg-qui';
+  const prenom = document.createElement('strong');
+  prenom.textContent = nom;
+  const heure = document.createElement('span');
+  heure.className = 'msg-heure';
+  heure.textContent = post.createdAt ? heureFr(toDate(post.createdAt)) : '';
+  qui.append(prenom, heure);
+  tete.append(rond, qui);
+  if (post.type === 'message') {
+    const badge = document.createElement('span');
+    badge.className = `read-badge msg-vu ${post.seenAt ? 'read' : 'unread'}`;
+    badge.textContent = post.seenAt ? 'Vu ✓' : 'Envoyé, pas vu';
+    badge.setAttribute('role', 'button');
+    badge.tabIndex = 0;
+    badge.addEventListener('click', () => toast(post.seenAt
+      ? `Vu par ${grand} ${timeLabel(toDate(post.seenAt))}.`
+      : `${grand} ne l'a pas encore vu.`));
+    tete.append(badge);
+  }
+  li.append(tete);
+  if (post.text) {
+    const text = document.createElement('p');
+    text.className = 'msg-texte';
+    text.textContent = post.text;
+    li.append(text);
+  }
+  const reac = ligneReactions(post, session.uid, () => voirReactions(post));
+  if (reac) { reac.classList.add('msg-reac'); li.append(reac); }
+  // Appui long : les réactions (comme sur une photo) et, dessous, Copier / Supprimer (Tanguy, 07/12 puis 23/12).
+  appuiLong(li, async () => {
+    const actions = [];
+    if (post.text && navigator.clipboard?.writeText) actions.push({ label: 'Copier', value: 'copier', icone: 'copie' });
+    if (canDelete(post)) actions.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+    const actuel = listeReactions(post).find((x) => x.uid === session.uid)?.e || null;
+    const choix = await barreReactions(li, actuel, actions);
+    if (choix && typeof choix === 'object') {
+      if (choix.action === 'copier') navigator.clipboard.writeText(post.text).then(() => toast('Message copié'), () => toast("Le message n'a pas pu être copié."));
+      else if (choix.action === 'supprimer') confirmDelete(post, 'ce message', li);
+    } else if (choix !== undefined) poserReaction(post, choix);
+  });
+  return li;
+}
+
 function renderMessages(posts) {
   const list = $('messages');
   const grand = session.family.name;
   // Les messages vocaux n'existent plus : les anciens ne sont pas montrés.
   const shown = posts.filter((p) => p.type !== 'voice');
-  const items = shown.slice().reverse().map((post) => {
-    const mine = post.authorUid === session.uid;
-    const li = document.createElement('li');
-    li.className = `bubble ${mine ? 'mine' : 'theirs'}${post.type === 'reply' ? ' reply' : ''}`;
-    li.dataset.post = post.id; // touché sur la cloche : ce message s'éclaire (allerA)
-    if (!mine && post.type !== 'reply' && faces[post.authorUid]) {
-      li.classList.add('with-face');
-      li.append(avatar(faces[post.authorUid]));
+  const items = [];
+  const cles = [];
+  let jour = null;
+  for (const post of shown.slice().reverse()) {
+    const j = jourDe(post.createdAt ? toDate(post.createdAt) : new Date());
+    if (j !== jour) {
+      jour = j;
+      const sep = document.createElement('li');
+      sep.className = 'msg-jour';
+      sep.textContent = j;
+      items.push(sep);
+      cles.push(null);
     }
-    if (!mine) {
-      const who = document.createElement('p');
-      who.className = 'bubble-who';
-      who.textContent = post.type === 'reply' ? grand : post.authorName;
-      li.append(who);
-    }
-    if (post.text) {
-      const text = document.createElement('p');
-      text.className = 'bubble-text';
-      text.textContent = post.text;
-      li.append(text);
-    }
-    const foot = document.createElement('p');
-    foot.className = 'bubble-foot';
-    let label = timeLabel(toDate(post.createdAt));
-    if (post.type === 'message') label += post.seenAt ? ' · Vu' : '';
-    foot.textContent = label;
-    if (canDelete(post)) {
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'bubble-del';
-      del.setAttribute('aria-label', 'Supprimer ce message');
-      del.append(icon('trash'));
-      del.addEventListener('click', () => confirmDelete(post, 'ce message', del.closest('li')));
-      foot.prepend(del);
-    }
-    li.append(foot);
-    // Appui long sur une bulle : « Copier le message » et, si on a le droit, « Supprimer » (Tanguy, 07/12).
-    appuiLong(li, async () => {
-      const options = [];
-      if (post.text && navigator.clipboard?.writeText) options.push({ label: 'Copier le message', value: 'copier', icone: 'copie' });
-      if (canDelete(post)) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
-      if (!options.length) return;
-      const choix = await chooseAction('Ce message', options);
-      if (choix === 'copier') navigator.clipboard.writeText(post.text).then(() => toast('Message copié'), () => toast("Le message n'a pas pu être copié."));
-      else if (choix === 'supprimer') confirmDelete(post, 'ce message', li);
-    });
-    return li;
-  });
+    items.push(carteMessage(post, grand));
+    cles.push(post.authorUid === session.uid && post.type !== 'reply' ? null : post.id);
+  }
   // Un message en route que la base renvoie (le mien, même texte) : sa bulle grise s'efface.
   for (const b of bullesEnRoute.slice()) {
     const arrive = shown.some((p) => p.authorUid === session.uid && p.type === 'message' && p.text === b.text
@@ -2002,7 +2042,7 @@ function renderMessages(posts) {
   }
   list.replaceChildren(...items);
   // Mon propre message était déjà là en gris (« en route ») : seuls ceux des autres arrivent en fondu.
-  fonduNouveaux(list, shown.slice().reverse().map((p) => (p.authorUid === session.uid && p.type !== 'reply' ? null : p.id)));
+  fonduNouveaux(list, cles);
   $('messages-empty').hidden = shown.length > 0;
   montrerBullesEnRoute();
   requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
@@ -2102,13 +2142,14 @@ let messagesEnRoute = 0;
 // relecture du 28/10). Sans réseau, la bulle reste avec « En attente de réseau ».
 const bullesEnRoute = [];
 function bulleEnRoute(text, etat) {
+  // Même carte que les messages partis (écran refait le 23/12), en pointillés, avec « Envoi… » à la place de « Vu ».
   const li = document.createElement('li');
-  li.className = 'bubble mine en-route';
+  li.className = 'msg mine en-route';
   const t = document.createElement('p');
-  t.className = 'bubble-text';
+  t.className = 'msg-texte';
   t.textContent = text;
   const foot = document.createElement('p');
-  foot.className = 'bubble-foot';
+  foot.className = 'msg-etat';
   foot.textContent = etat;
   li.append(t, foot);
   return li;
@@ -2116,7 +2157,7 @@ function bulleEnRoute(text, etat) {
 // Mon message en attente de réseau (19/11 : sans réseau, on ne pouvait pas supprimer ses propres messages, alors que
 // la poubelle restait sur ceux des autres pour un responsable) : on peut le retirer avant qu'il ne parte.
 function poubelleEnAttente(bulle, id) {
-  const foot = bulle.li.querySelector('.bubble-foot');
+  const foot = bulle.li.querySelector('.msg-etat');
   const del = document.createElement('button');
   del.type = 'button';
   del.className = 'bubble-del';
