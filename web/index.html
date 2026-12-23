@@ -977,7 +977,12 @@
         </div>
         <div class="card">
           <h2>Factures</h2>
-          <p id="factures-chargement" class="muted small"><span class="spinner-inline"></span>Chargement…</p>
+          <!-- Pendant le chargement : la forme des lignes qui arrivent, en gris qui respire, au lieu de « Chargement… » et sa
+               roue (Tanguy, 23/12 : « ça fait très admin »). -->
+          <ul id="factures-chargement" class="factures factures-squelette" role="status" aria-label="Chargement des factures">
+            <li><span class="sq sq-date"></span><span class="sq sq-montant"></span><span class="sq sq-rond"></span></li>
+            <li><span class="sq sq-date"></span><span class="sq sq-montant"></span><span class="sq sq-rond"></span></li>
+          </ul>
           <ul id="factures-liste" class="factures"></ul>
           <p id="factures-vide" class="muted small" hidden>Aucune facture pour l'instant.</p>
         </div>
@@ -1121,18 +1126,31 @@
         <p class="compte-email" id="account-email" translate="no"></p>
         <div class="rg-liste">
           <button type="button" class="rg-ligne rg-bouton" data-action="other-family"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-user-plus"/></svg></span><span class="rg-titre">Rejoindre une autre famille</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-          <details class="card data-card rg">
-            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bouclier"/></svg></span><span class="rg-titre">Vos données</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
-            <p class="muted"><strong>Ce qui est gardé</strong> : les prénoms, adresses e-mail, numéros de portable et dates de naissance des membres, leur photo de profil, les photos, vidéos et messages envoyés, les rappels et les anniversaires, l'historique des appels, et l'heure à laquelle la tablette a vu ou senti <span class="grand-name">votre proche</span> pour la dernière fois.</p>
-            <p class="muted"><strong>Qui les voit</strong> : les membres de la famille et la tablette. Papote n'y accède que pour vous dépanner. Aucune publicité, rien n'est revendu.</p>
-            <p class="muted"><strong>Combien de temps</strong> : les 1 000 dernières photos et les 150 dernières vidéos ; les plus anciennes s'effacent toutes seules. Un envoi supprimé disparaît aussi de la tablette.</p>
-            <p class="muted"><strong>Où</strong> : sur les serveurs Google Firebase.</p>
-            <p class="muted"><strong>Une question, une demande</strong> : posez-la depuis la page Aide.</p>
-            <p id="delete-family-info" class="muted" hidden><strong>Effacer toutes les données</strong> : écrivez-nous à <a id="btn-delete-family" href="mailto:contact@mapapote.fr">contact@mapapote.fr</a>. Nous en parlons ensemble avant d'effacer, car c'est définitif pour toute la famille.</p>
-          </details>
-          <button type="button" class="rg-ligne rg-bouton" data-action="logout"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-sortie"/></svg></span><span class="rg-titre">Se déconnecter</span></button>
+          <!-- Une page à part au lieu d'un pavé déplié, avec « Supprimer mon compte » tout en bas (Tanguy, 23/12). -->
+          <button type="button" id="btn-donnees" class="rg-ligne rg-bouton"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bouclier"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vos données</strong><span class="rg-valeur">Ce qui est gardé, supprimer mon compte</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <!-- Une couleur à elle, ni l'indigo des réglages ni le rouge de « Supprimer » (Tanguy, 23/12). -->
+          <button type="button" class="rg-ligne rg-bouton rg-sortie" data-action="logout"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-sortie"/></svg></span><span class="rg-titre">Se déconnecter</span></button>
           <button type="button" id="btn-leave" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-close"/></svg></span><span class="rg-titre">Quitter cette famille</span></button>
-          <button type="button" id="btn-supprimer-compte" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-trash"/></svg></span><span class="rg-titre">Supprimer mon compte</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Vos données : page à part, comme Notifications (Tanguy, 23/12 : « une page dédiée plutôt qu'un gros pavé »).
+         Quatre lignes courtes, puis « Supprimer mon compte » seul en bas, loin de « Se déconnecter ». -->
+    <section id="view-donnees" class="page" hidden>
+      <header class="page-head"><button type="button" class="icon-btn back" aria-label="Retour"><svg><use href="#i-back"/></svg></button><h1>Vos données</h1></header>
+      <div class="page-pad">
+        <div class="rg-liste donnees-liste">
+          <div class="rg-ligne rg-fixe"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><span class="rg-texte"><strong class="rg-titre">Ce qui est gardé</strong><span class="rg-valeur">Les photos, vidéos et messages, les rappels, les appels, la fiche de chaque membre (prénom, numéro, anniversaire, photo), et quand la tablette a vu <span class="grand-name">votre proche</span> pour la dernière fois.</span></span></div>
+          <div class="rg-ligne rg-fixe"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-famille"/></svg></span><span class="rg-texte"><strong class="rg-titre">Qui les voit</strong><span class="rg-valeur">La famille et la tablette. Papote n'y accède que pour vous dépanner. Aucune publicité, rien n'est revendu.</span></span></div>
+          <div class="rg-ligne rg-fixe"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-chrono"/></svg></span><span class="rg-texte"><strong class="rg-titre">Combien de temps</strong><span class="rg-valeur">Les 1 000 dernières photos et les 150 dernières vidéos, les plus anciennes s'effacent seules. Un envoi supprimé disparaît aussi de la tablette.</span></span></div>
+          <div class="rg-ligne rg-fixe"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lock"/></svg></span><span class="rg-texte"><strong class="rg-titre">Où</strong><span class="rg-valeur">Sur les serveurs Google Firebase.</span></span></div>
+          <button type="button" id="btn-donnees-aide" class="rg-ligne rg-bouton"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-help"/></svg></span><span class="rg-texte"><strong class="rg-titre">Une question, une demande</strong><span class="rg-valeur">Posez-la depuis l'Aide</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        </div>
+        <p id="delete-family-info" class="muted small donnees-famille" hidden>Pour effacer toutes les données de la famille, écrivez à <a id="btn-delete-family" href="mailto:contact@mapapote.fr">contact@mapapote.fr</a> : c'est définitif pour tous, nous en parlons ensemble avant.</p>
+        <h3 class="settings-group">Mon compte</h3>
+        <div class="rg-liste">
+          <button type="button" id="btn-supprimer-compte" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-trash"/></svg></span><span class="rg-texte"><strong class="rg-titre">Supprimer mon compte</strong><span class="rg-valeur">Vous quittez toutes vos familles. Vos envois restent sur la tablette.</span></span></button>
         </div>
       </div>
     </section>
