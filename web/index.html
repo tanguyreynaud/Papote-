@@ -459,6 +459,9 @@
            en a. La plus importante d'abord, toutes de la même couleur (blanc cassé) ; l'ordre ici est celui de la liste
            (famille.js, majBadges). -->
       <div id="badges" class="badges">
+        <!-- « À faire » et le nombre dans une pastille rouge (Tanguy, 23/12 : son frère n'avait pas vu qu'il avait
+             quelque chose à faire, il n'avait pas besoin de glisser pour faire ce qu'il voulait). -->
+        <p id="badges-titre" class="badges-titre" hidden>À faire <span id="badges-nombre" class="badges-nombre"></span></p>
         <div id="badges-liste" class="badges-liste">
         <!-- « Installer Papote » : tant que l'appli n'est pas sur l'écran d'accueil. Une carte de la liste comme les
              autres, la première (Tanguy, 04/12) : on glisse vers les suivantes. Sur iPhone, sans installation, pas de
@@ -467,18 +470,6 @@
           <span class="install-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
           <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
           <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-        </button>
-        <a id="notifs-nudge" class="card nudge prioritaire" data-badge href="intent://notifications#Intent;scheme=papote;package=fr.mapapote.famille;end" hidden>
-          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-bell"/></svg></span>
-          <span><strong>Recevoir les appels de <span class="grand-name"></span></strong><br><span class="small">Touchez ici, puis autorisez les notifications.</span></span>
-        </a>
-        <button type="button" id="push-nudge" class="card nudge" data-badge hidden>
-          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-bell"/></svg></span>
-          <span><strong>Faire sonner ce téléphone</strong><br><span class="muted small" id="push-nudge-text">Touchez ici, puis « Autoriser ».</span></span>
-        </button>
-        <button type="button" id="pause-nudge" class="card nudge" data-badge hidden>
-          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>
-          <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
         </button>
         <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro s'affiche, à enregistrer pour décrocher. -->
         <!-- Numéro vérifié par un code SMS envoyé par Papote (Tanguy, 17/12) : sans lui, la tablette n'appelle pas ce
@@ -506,6 +497,10 @@
           </div>
           <p id="contact-suite" class="contact-suite" role="status" hidden></p>
         </section>
+        <button type="button" id="pause-nudge" class="card nudge" data-badge hidden>
+          <span class="avatar avatar-empty" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>
+          <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
+        </button>
         <button type="button" id="face-nudge" class="card nudge" data-badge hidden>
           <span class="avatar avatar-empty"><svg><use href="#i-user"/></svg></span>
           <span><strong>Ajoutez votre photo</strong><br><span class="muted small">Pour que <span class="grand-name"></span> vous reconnaisse</span></span>

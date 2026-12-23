@@ -40,12 +40,13 @@ async function navigateur(t, mode, jetonRate = false) {
 
 const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog');
 
-async function carteVisible(t) {
-  await t.page.waitForFunction(() => {
-    const c = document.getElementById('push-nudge');
-    return c && !c.hidden;
-  }, null, { timeout: 15000 });
+// Plus de carte sur l'accueil (Tanguy, 23/12) : la demande part de Réglages > Ce téléphone, ligne des notifications.
+async function ligneReglages(t) {
+  await g.ouvrirProfil(t);
+  await t.page.locator('#phone-push-text').evaluate((el) => el.scrollIntoView({ block: 'center' }));
 }
+const toucherLigne = (t) => t.page.evaluate(() => document.getElementById('phone-push').closest('.toggle-row').click());
+const ligneOccupee = (t) => t.page.evaluate(() => document.getElementById('phone-push').closest('.toggle-row').getAttribute('aria-busy'));
 
 test('Question jamais affichée par le téléphone : au bout de quelques secondes, où les autoriser + Réessayer', async () => {
   const julie = await banc.telephone('Julie');
@@ -53,16 +54,16 @@ test('Question jamais affichée par le téléphone : au bout de quelques seconde
   await g.familleInstallee(julie, { email: 'julie-rep1@exemple.fr', prenom: 'Julie' });
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
-  await carteVisible(julie);
-  await julie.page.evaluate(() => document.getElementById('push-nudge').click());
-  assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), 'true', 'la carte pâlit tout de suite');
+  await ligneReglages(julie);
+  await toucherLigne(julie);
+  assert.strictEqual(await ligneOccupee(julie), 'true', 'la ligne pâlit tout de suite');
   await fenetre(julie).waitFor({ state: 'visible', timeout: 10000 });
   const texte = await fenetre(julie).innerText();
   assert.match(texte, /Autoriser les notifications/);
   assert.match(texte, /n'a pas affiché la demande/);
   assert.doesNotMatch(texte, /Gérer/, 'jamais un bouton qui n\'existe peut-être pas');
-  assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), null, 'la carte redevient touchable');
-  // Réessayer : la demande repart (pendant le toucher), et la carte se retouche aussi.
+  assert.strictEqual(await ligneOccupee(julie), null, 'la ligne redevient touchable');
+  // Réessayer : la demande repart (pendant le toucher), et la ligne se retouche aussi.
   await julie.page.waitForTimeout(600);
   await fenetre(julie).getByRole('button', { name: 'Réessayer' }).click();
   await julie.page.waitForFunction(() => window.__demandes === 2);
@@ -71,8 +72,8 @@ test('Question jamais affichée par le téléphone : au bout de quelques seconde
   await julie.page.waitForTimeout(7000); // la 2e attente se termine sur la fenêtre
   await fenetre(julie).getByRole('button', { name: 'Réessayer' }).click();
   await g.toast(julie, 'Notifications activées');
-  // Autorisées : la carte ne redemande plus rien, elle suit l'essai de sonnerie parti tout seul (Tanguy 17/12).
-  await julie.page.waitForFunction(() => ['essai', 'muet', 'pas-parti'].includes(document.getElementById('push-nudge').dataset.etat));
+  // Autorisées : Réglages propose l'essai de sonnerie (parti tout seul après l'autorisation, Tanguy 17/12).
+  await julie.page.locator('#phone-essai').waitFor({ state: 'visible' });
 });
 
 test('Fenêtre du téléphone fermée sans choisir : la marche à suivre s\'affiche aussitôt', async () => {
@@ -81,8 +82,8 @@ test('Fenêtre du téléphone fermée sans choisir : la marche à suivre s\'affi
   await g.familleInstallee(julie, { email: 'julie-rep2@exemple.fr', prenom: 'Julie' });
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
-  await carteVisible(julie);
-  await julie.page.evaluate(() => document.getElementById('push-nudge').click());
+  await ligneReglages(julie);
+  await toucherLigne(julie);
   await fenetre(julie).waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await fenetre(julie).innerText(), /pas encore autorisées/);
   assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1);
@@ -94,8 +95,8 @@ test('Autorisées mais inscription ratée : « Presque fini » + Réessayer, pas
   await g.familleInstallee(julie, { email: 'julie-rep3@exemple.fr', prenom: 'Julie' });
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
-  await carteVisible(julie);
-  await julie.page.evaluate(() => document.getElementById('push-nudge').click());
+  await ligneReglages(julie);
+  await toucherLigne(julie);
   await fenetre(julie).waitFor({ state: 'visible', timeout: 10000 });
   assert.match(await fenetre(julie).innerText(), /Presque fini/);
   assert.ok(!(await julie.page.evaluate(() => (window.__toastsVus || []).some((v) => /Notifications activées/.test(v.texte)))), 'pas de faux succès');

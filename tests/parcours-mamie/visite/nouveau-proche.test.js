@@ -252,7 +252,6 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
       await shot(paul, `carte-${id}`);
       const cible = id === 'contact-encart' ? p.locator('#contact-oui') : id === 'sepa-encart' ? null : el;
       if (!cible) continue;
-      if (id === 'notifs-nudge') { notes.cartesTouchees[id] = 'lien intent (appli Android)'; continue; }
       await cible.click({ timeout: 5000 }).catch((e) => { notes.cartesTouchees[id] = `toucher impossible : ${e.message.split('\n')[0]}`; });
       await p.waitForTimeout(1200);
       notes.cartesTouchees[id] = notes.cartesTouchees[id] || await texte(paul);

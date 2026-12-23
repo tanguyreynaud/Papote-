@@ -1,12 +1,12 @@
 // Choses à faire de l'accueil (Tanguy, 13/11, puis 03/12) : une seule carte à l'écran, on glisse du doigt vers la suivante,
 // des points disent combien il y en a ; la plus importante d'abord, toutes de la même couleur ; quand la première est faite (ou repoussée par « Plus tard »),
-// la suivante prend sa place. Ordre : notifications bloquées (app Android),
-// « Recevoir les appels », mise en pause d'Android, numéro de la tablette, photo de profil, prélèvement (responsables).
-// Dans la vraie vie, les deux premières et la 3e ne se croisent pas : « Recevoir les appels » est pour le navigateur,
-// les notifications bloquées et la mise en pause pour l'app Android. D'où deux enchaînements : 1 → 3 → 4 → 5 → 6
-// (app Android) et 2 → 4 → 6 (navigateur). À chaque fois : une seule carte visible à tout moment (relevé à chaque image),
-// le compteur « 1 / N », le double appui qui ne fait qu'une chose. Chaque carte garde sa taille : les tuiles ne bougent
-// jamais pendant un toucher ni dans l'instant qui suit (700 ms), puis glissent en douceur (au plus PAS_MAX px par image).
+// la suivante prend sa place. Ordre (Tanguy, 23/12) : « Installer Papote », les demandes pour rejoindre la famille, le
+// numéro à confirmer par SMS, le numéro de la tablette, la mise en pause d'Android, la photo de profil, le prélèvement
+// (responsables). Plus de carte pour les notifications (23/12, « ça pollue ») : elles se règlent dans Réglages.
+// Au-dessus des cartes, « À faire » et leur nombre dans une pastille rouge (23/12). À chaque fois : une seule carte
+// visible à tout moment (relevé à chaque image), les points, le double appui qui ne fait qu'une chose. Chaque carte garde
+// sa taille : les tuiles ne bougent jamais pendant un toucher ni dans l'instant qui suit (700 ms), puis glissent en
+// douceur (au plus PAS_MAX px par image).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -18,7 +18,7 @@ const { s } = banc;
 
 banc.brancher();
 
-const BADGES = ['notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
+const BADGES = ['tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
 const JETON = 'cJetonBadges:APA91b' + 'B'.repeat(140);
 const JOUR = 24 * 3600 * 1000;
 // Glissement de 250 ms : jusqu'à ~200 px de différence entre deux cartes, soit ~15 px par image en moyenne (60 images/s),
@@ -124,6 +124,17 @@ async function seule(t, id, compte) {
   assert.deepStrictEqual(forme.points, total > 1 ? { vus: true, nombre: total, ici: 0 } : { vus: false, nombre: forme.points.nombre, ici: forme.points.ici }, 'points sous la carte');
   assert.strictEqual(new Set(forme.hauteurs).size, 1, `cartes de la même hauteur (${forme.hauteurs})`);
   assert.strictEqual(new Set(forme.fonds).size, 1, `cartes de la même couleur (${forme.fonds})`);
+  // « À faire » et le nombre de cartes (« Installer Papote » comprise) dans la pastille, juste au-dessus de la carte.
+  const titre = await t.page.evaluate(() => {
+    const p = document.getElementById('badges-titre');
+    const n = document.getElementById('badges-nombre');
+    const carte = [...document.querySelectorAll('#badges-liste > [data-badge]')].find((e) => !e.hidden);
+    return { vu: p.checkVisibility(), texte: p.innerText.replace(/\s+/g, ' ').trim(), fond: getComputedStyle(n).backgroundColor, bas: p.getBoundingClientRect().bottom, haut: carte.getBoundingClientRect().top };
+  });
+  assert.ok(titre.vu, '« À faire » au-dessus des cartes');
+  assert.strictEqual(titre.texte, `À faire ${total}`);
+  assert.strictEqual(titre.fond, 'rgb(220, 38, 38)', 'pastille rouge');
+  assert.ok(titre.bas <= titre.haut, `« À faire » au-dessus de la carte (${JSON.stringify(titre)})`);
   // La carte à faire passe avant « Envoyer une photo » (Tanguy 17/11) : au-dessus, jamais en dessous. Jugé une fois
   // la place de la carte ouverte (pendant qu'elle s'ouvre, la carte peut déborder sur la photo).
   await t.page.waitForFunction(() => !document.getElementById('badges').classList.contains('figee'), null, { timeout: 5_000 }).catch(() => {});
@@ -167,7 +178,7 @@ function liensAndroid(t) {
   return liste;
 }
 
-test('App Android : notifications bloquées → pause → numéro → photo → prélèvement, une carte à la fois', async () => {
+test('App Android : numéro → pause → photo → prélèvement, une carte à la fois ; notifications bloquées : pas de carte, le réglage dans Réglages', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab, uid } = await famillePayee(julie);
   await avecNumero(fid, tab);
@@ -176,16 +187,10 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.attendreVue(julie, 'view-home', 30_000);
   await surveiller(julie);
 
-  // 1. « Recevoir les appels de Mamie » (notifications Android coupées), la première de 4 choses à faire.
-  await seule(julie, 'notifs-nudge', '1 / 4');
-  const style = await julie.page.evaluate(() => {
-    const st = getComputedStyle(document.getElementById('notifs-nudge'));
-    return { fond: st.backgroundColor, texte: st.color, titre: getComputedStyle(document.querySelector('#notifs-nudge strong')).color };
-  });
-  // Plus d'indigo plein (Tanguy, 03/12) : il se confondait avec « Envoyer une photo », juste dessous.
-  assert.notStrictEqual(style.fond, 'rgb(79, 70, 229)', 'carte de la même couleur que les autres');
-  assert.notStrictEqual(style.texte, 'rgb(255, 255, 255)');
-  await capture(julie, '1-notifs');
+  // 1. Notifications d'Android coupées : plus de carte (Tanguy, 23/12). « Enregistrez le numéro de Mamie » d'abord.
+  await seule(julie, 'contact-encart', '1 / 3');
+  assert.strictEqual(await julie.page.locator('#notifs-nudge, #push-nudge').count(), 0, 'aucune carte des notifications');
+  await capture(julie, '1-numero');
   // On glisse vers la carte suivante : la liste s'arrête sur elle, entière à l'écran, et le 2e point s'allume.
   await julie.page.evaluate(() => { const l = document.getElementById('badges-liste'); l.scrollTo({ left: l.clientWidth - 20 }); });
   await julie.page.waitForFunction(() => [...document.getElementById('badges-points').children].findIndex((e) => e.classList.contains('ici')) === 1);
@@ -195,40 +200,42 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
     const r = vues[1].getBoundingClientRect();
     return { id: vues[1].id, gauche: Math.round(r.left), droite: Math.round(r.right), largeur: innerWidth, premiere: Math.round(vues[0].getBoundingClientRect().right) };
   }, BADGES);
+  assert.strictEqual(deuxieme.id, 'pause-nudge');
   assert.ok(deuxieme.gauche >= 0 && deuxieme.droite <= deuxieme.largeur && deuxieme.premiere <= 0, `2e carte seule à l'écran (${JSON.stringify(deuxieme)})`);
   await capture(julie, '1b-suivante');
   await julie.page.evaluate(() => document.getElementById('badges-liste').scrollTo({ left: 0 }));
   await julie.page.waitForFunction(() => document.getElementById('badges-liste').scrollLeft === 0);
   await julie.page.waitForTimeout(700); // au-delà de la pause qui suit un geste
-  // Double appui : le réglage d'Android ne s'ouvre qu'une fois, la carte pâlit tout de suite.
-  await g.doubleAppui(julie, '#notifs-nudge');
-  assert.strictEqual(await julie.page.locator('#notifs-nudge').getAttribute('aria-busy'), 'true');
+
+  // Réglages > Ce téléphone : la ligne des notifications ouvre leur réglage d'Android, une seule fois au double appui.
+  await g.ouvrirProfil(julie);
+  await julie.page.locator('#phone-push-text').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  assert.match(await julie.page.locator('#phone-push-text').innerText(), /Touchez ici pour les autoriser/);
+  await g.doubleAppui(julie, '#phone-push-text');
   await julie.page.waitForTimeout(500);
-  assert.deepStrictEqual(intents.filter((u) => u.startsWith('intent://notifications')).length, 1, 'un seul réglage ouvert');
-  // Notifications permises : Android rouvre l'app sans ?notifs=0.
-  await g.ouvrir(julie, `?natif=${JETON}&pause=1`);
-  await g.attendreVue(julie, 'view-home', 30_000);
-  await surveiller(julie);
+  assert.strictEqual(intents.filter((u) => u.startsWith('intent://notifications')).length, 1, 'un seul réglage ouvert');
+  await g.retourAccueil(julie);
 
-  // 3. « Ne manquer aucun appel de Mamie » (Android peut mettre Papote en pause) : double appui, un seul réglage, la carte part tout de suite.
-  await seule(julie, 'pause-nudge', '1 / 3');
-  // La photo de Julie retirée de sa fiche : « Ajoutez votre photo » prend son rang, derrière.
-  await sansPhoto(fid, uid);
-  await seule(julie, 'pause-nudge', '1 / 4');
-  await surveiller(julie);
-  await g.doubleAppui(julie, '#pause-nudge');
-  assert.deepStrictEqual(await visibles(julie), [], 'partie tout de suite, la suivante attend le doigt levé');
-  await remplacee(julie, 'contact-encart', '1 / 3', 'pause → numéro');
-  assert.strictEqual(intents.filter((u) => u.startsWith('intent://sans-pause')).length, 1, 'un seul réglage ouvert');
-
-  // 4. « C'est déjà fait » en double appui : la carte part, le 2e appui ne touche pas la carte suivante.
+  // 2. « C'est déjà fait » en double appui : la carte part, le 2e appui ne touche pas la carte suivante.
+  await seule(julie, 'contact-encart', '1 / 3');
   await surveiller(julie);
   await g.doubleAppui(julie, '#contact-fait');
   await g.toast(julie, 'C\'est noté.');
-  await remplacee(julie, 'face-nudge', '1 / 2', 'numéro → photo');
+  await remplacee(julie, 'pause-nudge', '1 / 2', 'numéro → pause');
+  assert.strictEqual(intents.filter((u) => u.startsWith('intent://sans-pause')).length, 0, 'le 2e appui n\'a pas touché la pause');
+
+  // 3. « Ne manquer aucun appel de Mamie » (Android peut mettre Papote en pause) : double appui, un seul réglage, la carte part tout de suite.
+  // La photo de Julie retirée de sa fiche : « Ajoutez votre photo » prend son rang, derrière.
+  await sansPhoto(fid, uid);
+  await seule(julie, 'pause-nudge', '1 / 3');
+  await surveiller(julie);
+  await g.doubleAppui(julie, '#pause-nudge');
+  assert.deepStrictEqual(await visibles(julie), [], 'partie tout de suite, la suivante attend le doigt levé');
+  await remplacee(julie, 'face-nudge', '1 / 2', 'pause → photo');
+  assert.strictEqual(intents.filter((u) => u.startsWith('intent://sans-pause')).length, 1, 'un seul réglage ouvert');
   assert.strictEqual(await g.vue(julie), 'view-home', 'le 2e appui n\'a pas ouvert la photo de profil');
 
-  // 5. « Ajoutez votre photo » : double appui, le profil s'ouvre, rien d'autre.
+  // 4. « Ajoutez votre photo » : double appui, le profil s'ouvre, rien d'autre.
   let fichiers = 0;
   julie.page.on('filechooser', () => { fichiers++; });
   await g.doubleAppui(julie, '#face-nudge');
@@ -243,7 +250,7 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.toast(julie, 'Photo enregistrée');
   await g.retourAccueil(julie);
 
-  // 6. Le prélèvement, seul, sans compteur ; « Plus tard » en double appui : plus rien, un seul effet.
+  // 5. Le prélèvement, seul, sans points ; « Plus tard » en double appui : plus rien, un seul effet.
   await seule(julie, 'sepa-encart', null);
   await surveiller(julie);
   await g.doubleAppui(julie, '#sepa-plus-tard');
@@ -251,8 +258,9 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), []);
   assert.strictEqual(g.nbAppels('passerAuSepa'), 0, 'le 2e appui n\'a pas touché « Passer au prélèvement »');
-  // Plus rien de dû : la place se referme en glissant, rien ne reste réservé.
+  // Plus rien de dû : la place se referme en glissant, rien ne reste réservé, « À faire » part avec.
   await julie.page.waitForFunction(() => document.getElementById('badges').offsetHeight === 0);
+  assert.strictEqual(await julie.page.locator('#badges-titre').isVisible(), false, 'plus de « À faire »');
   const fin = await releve(julie);
   assert.strictEqual(fin.max, 1);
   glissement(fin, 'prélèvement → rien');
@@ -260,7 +268,7 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await capture(julie, '6-plus-rien');
 });
 
-test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; double appui sur chaque bouton = un seul effet', async () => {
+test('Navigateur : notifications pas encore demandées, pas de carte ni d\'essai tout seul ; numéro → prélèvement ; double appui = un seul effet', async () => {
   const julie = await banc.telephone('Julie');
   // Navigateur où les notifications sont possibles mais pas encore demandées (le banc les coupe d'habitude).
   await julie.context.route('https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js', (route) => route.fulfill({
@@ -289,22 +297,14 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
   await g.attendreVue(julie, 'view-home', 30_000);
   await surveiller(julie);
 
-  // 2. « Recevoir les appels de Mamie Emma » : une seule demande d'autorisation, la carte pâlit pendant la question.
-  await seule(julie, 'push-nudge', '1 / 3');
-  await capture(julie, '2-push');
-  await surveiller(julie);
-  await g.doubleAppui(julie, '#push-nudge');
-  assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), 'true');
-  await g.toast(julie, 'Notifications activées');
-  // Autorisées par le navigateur : la carte reste tant que l'essai de sonnerie n'a pas été touché (Tanguy 17/12).
-  await julie.page.waitForFunction(() => document.getElementById('push-nudge').dataset.etat !== 'demander');
-  await julie.page.locator('#push-nudge').waitFor({ state: 'visible', timeout: 5000 }); // la carte attend l'essai touché
-  // La notification d'essai touchée, appli ouverte : le service worker le dit à l'appli, la carte s'en va.
-  await julie.page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'appel-ouvert', url: '/?sonnerie=ok' } })));
-  await remplacee(julie, 'contact-encart', '1 / 2', 'appels → numéro');
-  assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1, 'une seule demande');
+  // Notifications jamais demandées : rien sur l'accueil à leur sujet (Tanguy, 23/12), aucune question posée.
+  await seule(julie, 'contact-encart', '1 / 2');
+  await capture(julie, '2-navigateur');
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 0, 'aucune demande sans toucher');
+  assert.strictEqual(g.nbAppels('essaiSonnerie'), 0, 'aucun essai de sonnerie envoyé tout seul');
 
-  // 4. « Enregistrer le numéro » en double appui : une seule fiche contact.
+  // « Enregistrer le numéro » en double appui : une seule fiche contact.
   let fiches = 0;
   julie.page.on('download', () => { fiches++; });
   await surveiller(julie);
@@ -322,7 +322,16 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
   await remplacee(julie, 'sepa-encart', null, 'numéro → prélèvement');
   assert.strictEqual(fiches, 1, 'une seule fiche contact');
 
-  // 6. « Passer au prélèvement » en double appui : une seule page Stripe.
+  // Réglages > Ce téléphone : la ligne des notifications pose la question (une seule fois au double appui).
+  await g.ouvrirProfil(julie);
+  await julie.page.locator('#phone-push-text').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await g.doubleAppui(julie, '#phone-push-text');
+  await g.toast(julie, 'Notifications activées');
+  assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1, 'une seule demande');
+  await g.retourAccueil(julie);
+  await seule(julie, 'sepa-encart', null);
+
+  // « Passer au prélèvement » en double appui : une seule page Stripe.
   const [requete] = await Promise.all([
     julie.page.waitForRequest((r) => r.url().startsWith('https://checkout.stripe.test/')),
     g.doubleAppui(julie, '#sepa-oui'),
