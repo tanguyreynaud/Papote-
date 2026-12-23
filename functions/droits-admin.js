@@ -1,0 +1,219 @@
+// Personnes de l'admin et leurs droits (21/12, Tanguy : « une personne pour les colis, une pour le stock, une pour la
+// compta », « un rôle responsable qui est diffusable à d'autres personnes »).
+//
+// Badges posés sur le compte Google de chaque personne (custom claims) :
+//   - propriétaire (Tanguy) : { admin: true } sans « espaces » : tout, ne peut être ni retiré ni changé ici ;
+//   - personne ajoutée : { admin: true, espaces: ['exploitation' | 'stock' | 'compta', …], responsable: bool }.
+//     « responsable » : les trois espaces, les Réglages et l'ajout ou le retrait des personnes.
+// La fiche de chaque personne ajoutée est dans adminPersonnes/{adresse en minuscules} (écrite par le serveur seul).
+// Une personne ajoutée reçoit ses badges à sa première connexion (adminActiver), avec l'adresse vérifiée par Google.
+//
+// Les droits sont vérifiés ici, sur le serveur, à chaque appel : cacher un bouton dans la page ne suffit pas.
+
+'use strict';
+
+const ESPACES = ['exploitation', 'stock', 'compta'];
+const NOMS_ESPACES = { exploitation: 'Exploitation', stock: 'Stock et envois', compta: 'Compta' };
+const MESSAGE_REFUS = 'Votre accès à l\'admin ne comprend pas cette partie. Demandez au responsable de l\'ajouter.';
+
+// Ce que chaque fonction de l'admin demande : la liste des espaces qui y donnent accès (un seul suffit),
+// 'tous' (toute personne de l'admin) ou 'responsable'. Une fonction absente d'ici est fermée aux personnes ajoutées
+// (seul le propriétaire passe) : une nouvelle fonction oubliée ne s'ouvre jamais à tout le monde par accident.
+const E = 'exploitation';
+const S = 'stock';
+const C = 'compta';
+const FONCTIONS = {
+  // Lectures communes : l'accueil, les chiffres du mois, l'historique, l'aide, une erreur d'e-mail notée « Réglé ».
+  gestionDonnees: 'tous',
+  gestionStripe: 'tous',
+  gestionHistorique: 'tous',
+  gestionMailErreurRegle: 'tous',
+  iaAdmin: 'tous',
+  // Exploitation : clients, familles, abonnements (résiliation, remboursement, pause), site internet.
+  gestionClients: [E],
+  gestionConsentement: [E],
+  gestionCampagne: [E],
+  gestionCourrielTraite: [E],
+  gestionRenvoyerCode: [E],
+  gestionAnnulerCommande: [E],
+  gestionFamilleOfferte: [E],
+  gestionChangerPayeur: [E],
+  gestionCommandeOfferte: [E],
+  gestionSupprimerFamille: [E],
+  gestionStatistiques: [E],
+  lancementListeAttente: [E],
+  resilierAbonnement: [E],
+  annulerResiliation: [E],
+  pauseHospitalisation: [E],
+  retracter: [E],
+  familleAdmin: [E], // gestes de l'admin sur une famille (fonctions de l'appli faites « par Papote »)
+  gestionDeclarations: [E, C],
+  // Stock et envois : tablettes, cartes SIM, accessoires, colis, retours.
+  gestionStock: [S],
+  gestionSim: [S],
+  gestionAccessoire: [S],
+  gestionEtiquette: [S],
+  gestionAnnulerEtiquette: [S],
+  gestionReprendreColis: [S, E],
+  gestionParcours: [S, E],
+  gestionCommande: [S, E],
+  gestionCodeRemplacement: [S, E],
+  tabletteEnvoyee: [S],
+  tabletteRendue: [S, E],
+  etiquetteRetour: [S, E],
+  tabletteVolee: [S, E],
+  installationQr: [S],
+  // Achats : vus depuis Stock et envois et depuis Compta (Tanguy, 21/12).
+  gestionDepense: [S, C],
+  gestionPiece: [S, C],
+  gestionLireFacture: [S, C],
+  // Compta.
+  gestionCloturer: [C],
+  gestionCourrierMaintenant: [C],
+  gestionService: [C], // page Services (crédits, domaine, échéances), fil « alertes de stock et page Services »
+  // Réglages de l'admin et personnes : responsables seulement.
+  gestionAutomatiser: 'responsable',
+  gestionReglages: 'responsable',
+  gestionRecapMaintenant: 'responsable',
+  adminPersonnes: 'responsable',
+};
+
+const estAdmin = (token) => !!token && token.admin === true;
+// Propriétaire : le badge d'origine, sans liste d'espaces.
+const estProprietaire = (token) => estAdmin(token) && !Array.isArray(token.espaces);
+const estResponsable = (token) => estProprietaire(token) || (estAdmin(token) && token.responsable === true);
+function espacesDe(token) {
+  if (!estAdmin(token)) return [];
+  if (estResponsable(token)) return ESPACES.slice();
+  return token.espaces.filter((e) => ESPACES.includes(e));
+}
+
+// Vrai si le badge ouvre cette fonction de l'admin.
+function peut(token, fonction) {
+  if (!estAdmin(token)) return false;
+  if (estResponsable(token)) return true;
+  const regle = FONCTIONS[fonction];
+  if (regle === 'tous') return true;
+  if (!Array.isArray(regle)) return false;
+  const siens = espacesDe(token);
+  return regle.some((e) => siens.includes(e));
+}
+
+// Lève l'erreur permission-denied de Firebase (classe passée par l'appelant, pour garder ce fichier testable seul).
+function exigerDroit(request, fonction, HttpsError) {
+  const token = request && request.auth && request.auth.token;
+  if (!estAdmin(token)) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+  if (fonction && !peut(token, fonction)) throw new HttpsError('permission-denied', MESSAGE_REFUS);
+}
+
+// ---------- Fiches des personnes ----------
+
+const adresse = (v) => String(v || '').trim().toLowerCase();
+const ADRESSE_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Ce que l'écran envoie, nettoyé : { prenom, nom, email, espaces, responsable }.
+function lirePersonne(d) {
+  const email = adresse(d && d.email);
+  if (!ADRESSE_OK.test(email) || email.length > 200) throw new Error('Adresse e-mail à vérifier.');
+  const prenom = String((d && d.prenom) || '').trim().slice(0, 60);
+  if (!prenom) throw new Error('Le prénom manque.');
+  const nom = String((d && d.nom) || '').trim().slice(0, 60);
+  const responsable = d && d.responsable === true;
+  const espaces = responsable ? ESPACES.slice() : [...new Set((Array.isArray(d && d.espaces) ? d.espaces : []).filter((e) => ESPACES.includes(e)))];
+  if (!espaces.length) throw new Error('Cochez au moins un espace.');
+  return { prenom, nom, email, espaces, responsable };
+}
+
+const badgesDe = (p) => ({ admin: true, espaces: p.espaces, responsable: p.responsable === true });
+
+// Libellé du rôle, écrit sous le nom (menu de l'admin, liste des personnes).
+function roleDe(token) {
+  if (estProprietaire(token)) return 'Propriétaire';
+  if (estResponsable(token)) return 'Responsable';
+  return espacesDe(token).map((e) => NOMS_ESPACES[e]).join(', ');
+}
+
+// Fonction appelable « adminPersonnes » : lister, ajouter, modifier, retirer.
+// deps : { db, auth, HttpsError, maintenant? }
+function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now() }) {
+  const col = () => db().collection('adminPersonnes');
+  const appliquer = async (p) => {
+    // Compte déjà connu de Google : badges posés tout de suite, sa session relit ses droits sous une heure (ou au
+    // retrait, tout de suite). Sinon ils seront posés à sa première connexion (activer).
+    const u = await auth().getUserByEmail(p.email).catch(() => null);
+    if (!u) return null;
+    const actuels = u.customClaims || {};
+    if (estProprietaire(actuels)) throw new HttpsError('failed-precondition', 'Ce compte est celui du propriétaire : il garde tous les droits.');
+    await auth().setCustomUserClaims(u.uid, { ...actuels, ...badgesDe(p) });
+    return u.uid;
+  };
+  return async (request) => {
+    exigerDroit(request, 'adminPersonnes', HttpsError);
+    const d = request.data || {};
+    const qui = request.auth.token.email || request.auth.uid;
+    if (d.action === 'reveil') return { ok: true };
+    if (d.action === 'lister') {
+      const snap = await col().get();
+      return { personnes: snap.docs.map((x) => ({ id: x.id, ...x.data() })).sort((a, b) => (a.prenom || '').localeCompare(b.prenom || '', 'fr')) };
+    }
+    if (d.action === 'ajouter' || d.action === 'modifier') {
+      let p;
+      try { p = lirePersonne(d); } catch (e) { throw new HttpsError('invalid-argument', e.message); }
+      if (p.email === adresse(request.auth.token.email) && d.action === 'modifier' && !estProprietaire(request.auth.token)) {
+        // Un responsable ne retire pas ses propres droits par mégarde (il se fermerait la porte).
+        if (!p.responsable) throw new HttpsError('failed-precondition', 'Vous ne pouvez pas retirer vos propres droits de responsable.');
+      }
+      const ref = col().doc(p.email);
+      const avant = await ref.get();
+      if (d.action === 'ajouter' && avant.exists) throw new HttpsError('already-exists', 'Cette personne a déjà accès à l\'admin.');
+      if (d.action === 'modifier' && !avant.exists) throw new HttpsError('not-found', 'Personne introuvable.');
+      const uid = await appliquer(p);
+      const fiche = { ...p, ...(uid ? { uid } : {}), modifieLe: maintenant(), modifiePar: qui };
+      if (!avant.exists) Object.assign(fiche, { ajouteLe: maintenant(), ajoutePar: qui });
+      await ref.set(fiche, { merge: true });
+      return { ok: true, active: !!uid };
+    }
+    if (d.action === 'retirer') {
+      const email = adresse(d.email);
+      if (email === adresse(request.auth.token.email)) throw new HttpsError('failed-precondition', 'Vous ne pouvez pas vous retirer vous-même.');
+      const ref = col().doc(email);
+      if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Personne introuvable.');
+      const u = await auth().getUserByEmail(email).catch(() => null);
+      if (u) {
+        if (estProprietaire(u.customClaims || {})) throw new HttpsError('failed-precondition', 'Le propriétaire ne peut pas être retiré.');
+        const { admin, espaces, responsable, ...reste } = u.customClaims || {};
+        await auth().setCustomUserClaims(u.uid, reste);
+        // Sa session en cours perd l'accès tout de suite (sinon jusqu'à une heure).
+        await auth().revokeRefreshTokens(u.uid);
+      }
+      await ref.delete();
+      return { ok: true };
+    }
+    throw new HttpsError('invalid-argument', 'Action inconnue.');
+  };
+}
+
+// Fonction appelable « adminActiver » : à la connexion d'un compte sans badge, l'admin demande si son adresse
+// (vérifiée par Google) a été ajoutée ; si oui, ses badges sont posés et la page relit son jeton.
+function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now() }) {
+  return async (request) => {
+    const token = request.auth && request.auth.token;
+    if (!token) throw new HttpsError('unauthenticated', 'Connexion nécessaire.');
+    if (estAdmin(token)) return { ok: true, deja: true };
+    if (token.email_verified !== true || !token.email) return { ok: false };
+    const ref = db().collection('adminPersonnes').doc(adresse(token.email));
+    const snap = await ref.get();
+    if (!snap.exists) return { ok: false };
+    const p = snap.data();
+    const u = await auth().getUser(request.auth.uid);
+    await auth().setCustomUserClaims(request.auth.uid, { ...(u.customClaims || {}), ...badgesDe(p) });
+    await ref.set({ uid: request.auth.uid, activeLe: maintenant() }, { merge: true });
+    return { ok: true };
+  };
+}
+
+module.exports = {
+  ESPACES, NOMS_ESPACES, FONCTIONS, MESSAGE_REFUS,
+  estAdmin, estProprietaire, estResponsable, espacesDe, peut, exigerDroit, lirePersonne, roleDe,
+  brancherPersonnes, brancherActiver,
+};
