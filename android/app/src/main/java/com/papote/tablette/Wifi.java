@@ -59,6 +59,25 @@ final class Wifi {
         }
     }
 
+    /**
+     * « Éteindre pour le colis » (Tanguy, 23/12) : tous les Wi-Fi enregistrés sont oubliés, pour que celui de Papote
+     * (et son mot de passe) ne parte pas chez le client. Rallumée chez Papote (« Reprendre le colis »), une tablette
+     * sans carte SIM redemande son Wi-Fi à l'écran de démarrage. → nombre de réseaux oubliés, -1 si Android refuse.
+     */
+    int oublierTout() {
+        try {
+            WifiManager wm = wm();
+            List<WifiConfiguration> confs = wm.getConfiguredNetworks();
+            if (confs == null) return 0;
+            int n = 0;
+            for (WifiConfiguration c : confs) if (wm.removeNetwork(c.networkId)) n++;
+            return n;
+        } catch (Exception e) {
+            Log.w(TAG, "Oubli des Wi-Fi pour le colis", e);
+            return -1;
+        }
+    }
+
     /** Réseaux autour, du plus fort au plus faible : [{ssid, secure, level}]. */
     @SuppressWarnings("deprecation")
     String scan() {

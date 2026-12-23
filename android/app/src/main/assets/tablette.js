@@ -1825,7 +1825,7 @@
     // Nom du proche pas encore donné dans l'appli : la famille porte son nom d'attente (« Votre proche », serveur :
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
     var nom = familyName === 'Votre proche' ? '' : familyName;
-    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, voix: bonjourVoix, voixTexte: bonjourTexte, jouer: voixForte }, function () {
+    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches }, function () {
       // Seulement le « Bonjour » encore à l'écran : pas celui qu'un appel a interrompu, ni celui que le filet a repris.
       if (bonjourEtat !== 2) return;
       clearTimeout(bonjourGarde);
@@ -5611,7 +5611,7 @@
       ligneIdentite(cadre, 'identite-titre', 'Prête pour le colis');
       // Encore sur son chargeur : le dire d'abord (elle part dans le carton sans son câble branché).
       ligneIdentite(cadre, '', (r.branchee ? 'Débranchez-la, puis appuyez' : 'Appuyez') + ' 3 secondes sur le bouton marche/arrêt, sur le côté, puis touchez «\u00a0Éteindre\u00a0».');
-      ligneIdentite(cadre, 'identite-version', pourcent + 'Possible pendant ' + (r.minutes || 10) + ' minutes. Au rallumage, Papote revient seule.');
+      ligneIdentite(cadre, 'identite-version', pourcent + 'Possible pendant ' + (r.minutes || 10) + ' minutes. Le Wi-Fi est oublié en s’éteignant. Au rallumage, Papote revient seule.');
       boutonIdentite(cadre, 'Annuler', false, function () {
         try { android().annulerExtinction(); } catch (e) { }
         fermerIdentite();

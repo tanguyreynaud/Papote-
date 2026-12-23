@@ -1772,6 +1772,11 @@ public class MainActivity extends Activity implements Sync.Listener {
     private final android.content.BroadcastReceiver arretTablette = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            // Vraie extinction pour le colis : le Wi-Fi de Papote ne part pas chez le client (Tanguy, 23/12).
+            if (ExtinctionColis.oublierWifi(prefs.getString("fid", null) == null, extinctionValable()) && wifi != null) {
+                int n = wifi.oublierTout();
+                Journal.log(MainActivity.this, "Éteindre pour le colis : " + (n < 0 ? "Wi-Fi pas oubliés (Android refuse)" : n + " Wi-Fi oubliés"));
+            }
             fermerExtinction("la tablette s'éteint");
         }
     };
