@@ -102,7 +102,9 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $env:USERPROFILE = $dossier
     $env:TEMP = $dossier
     $pwsh = (Get-Process -Id $PID).Path
-    $sortie = ($entree | & $pwsh -NoProfile -File $lanceur $installeur @options 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    # « <EOF> » : entrée standard fermée sans rien (la fenêtre qui se ferme en pleine question).
+    $donnees = if ($entree -eq '<EOF>') { @() } else { $entree }
+    $sortie = ($donnees | & $pwsh -NoProfile -File $lanceur $installeur @options 2>&1 | ForEach-Object { "$_" }) -join "`n"
     $code = $LASTEXITCODE
     $s = @{}
     foreach ($f in Get-ChildItem (Join-Path $etat 's') -File -ErrorAction SilentlyContinue) { $s[$f.Name] = (Get-Content $f.FullName -Raw).Trim() }
@@ -235,6 +237,62 @@ Test-Cas 'réponse illisible de la tablette : message clair et code 1, pas une f
     Assert-Vrai ($r.Sortie -match 'erreur imprévue') "message (sortie : $($r.Sortie))"
     Assert-Vrai ($r.Sortie -match 'relancez installer-tablette.bat') 'dit de relancer'
     Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+# Fenêtre « Installer une tablette » (23/12) : PAPOTE_FENETRE=1, tout passe en lignes « @@PAPOTE {json} », les
+# réponses arrivent par l'entrée standard. Rien d'autre ne doit s'afficher, et aucune attente « Entrée pour fermer ».
+function Messages-Fenetre($r) {
+    return @($r.Sortie -split "`n" | Where-Object { $_ -like '@@PAPOTE *' } | ForEach-Object { $_.Substring(9) | ConvertFrom-Json })
+}
+function Installer-Fenetre([hashtable]$faux = @{}, [string]$entree = "O") {
+    $env:PAPOTE_FENETRE = '1'
+    try { return Installer $faux @('-SansControle') $entree } finally { Remove-Item env:PAPOTE_FENETRE -ErrorAction SilentlyContinue }
+}
+
+Test-Cas 'fenêtre : installation normale → étapes 2 à 5, question « Installer ? », fin réussie, rien en texte brut' {
+    $r = Installer-Fenetre
+    $m = Messages-Fenetre $r
+    Assert-Complete $r
+    $etapes = @($m | Where-Object { $_.t -eq 'etape' } | ForEach-Object { [int]$_.n })
+    Assert-Vrai (($etapes -join ',') -eq '2,3,4,5') "étapes 2,3,4,5 (reçu $($etapes -join ','))"
+    $q = @($m | Where-Object { $_.t -eq 'question' })
+    Assert-Vrai ($q.Count -eq 1 -and $q[0].id -eq 'confirmer' -and $q[0].x -match 'Tab 60 Pro') "une seule question, avec le modèle (reçu $($q | ConvertTo-Json -Compress -Depth 4))"
+    Assert-Vrai (@($q[0].choix).Count -eq 2) 'deux boutons'
+    $fin = @($m | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $true) "une fin réussie (sortie : $($r.Sortie))"
+    Assert-Vrai ($r.Code -eq 0) "code 0 (reçu $($r.Code))"
+    $brut = @($r.Sortie -split "`n" | Where-Object { $_.Trim() -and $_ -notlike '@@PAPOTE *' })
+    Assert-Vrai ($brut.Count -eq 0) "aucune ligne hors protocole (reçu : $($brut -join ' | '))"
+    Assert-Vrai (@($m | Where-Object { $_.t -eq 'ligne' -and $_.x -match 'Terminé !' }).Count -eq 1) 'le « Terminé ! » passe aussi en ligne'
+}
+
+Test-Cas 'fenêtre : « Non, annuler » → fin non réussie « Installation annulée », rien installé' {
+    $r = Installer-Fenetre @{} 'N'
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $false -and ($fin[0].raisons -join ' ') -match 'annulée') "fin annulée (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match '^install')) 'rien installé'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+Test-Cas 'fenêtre : carte SIM à code PIN → fin non réussie avec la raison' {
+    $r = Installer-Fenetre @{ FAKE_SIM = 'PIN_REQUIRED' }
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $false -and ($fin[0].raisons -join ' ') -match 'code PIN') "raison code PIN (sortie : $($r.Sortie))"
+}
+
+Test-Cas 'fenêtre : pas de Wi-Fi → question « wifi », « C''est fait » attend le Wi-Fi, « Continuer sans Wi-Fi » passe' {
+    $r = Installer-Fenetre @{ FAKE_WIFI = '0' } "passer`nO"
+    $q = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'question' })
+    Assert-Vrai ($q[0].id -eq 'wifi' -and @($q[0].choix | Where-Object { $_.v -eq 'passer' }).Count -eq 1) "question wifi (reçu $($q | ConvertTo-Json -Compress -Depth 4))"
+    Assert-Vrai ($q[1].id -eq 'confirmer') 'puis la confirmation'
+}
+
+Test-Cas 'fenêtre fermée en pleine question (entrée standard coupée) → arrêt propre, code 1' {
+    $r = Installer-Fenetre @{} '<EOF>'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and ($fin[0].raisons -join ' ') -match 'fenêtre a été fermée') "fin qui le dit (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match 'set-device-owner')) 'kiosque jamais posé'
 }
 
 Remove-Item -Recurse -Force $dossier -ErrorAction SilentlyContinue

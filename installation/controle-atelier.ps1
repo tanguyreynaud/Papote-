@@ -20,6 +20,8 @@ $Activite = "$Package/.ControleActivity"
 $Fichier = "/sdcard/Android/data/$Package/files/controle.txt"
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
+# Fenêtre « Installer une tablette » (23/12) : sans elle, rien ne change (voir fenetre-liaison.ps1).
+. (Join-Path $PSScriptRoot 'fenetre-liaison.ps1')
 if (-not $script:AdbExe) {
     $cmd = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $script:AdbExe = if ($cmd) { $cmd.Path } else { Join-Path $PSScriptRoot 'platform-tools\adb.exe' }
@@ -45,7 +47,7 @@ function Resultat($nom, $secondes) {
 }
 function Oui($question) {
     while ($true) {
-        $r = Read-Host "$question (O/N)"
+        $r = Demander 'controle' $question @(@{ v = 'O'; x = 'Oui' }, @{ v = 'N'; x = 'Non' }) "$question (O/N)"
         if ($r -match '^[oOyY]') { return $true }
         if ($r -match '^[nN]') { return $false }
     }
@@ -110,7 +112,7 @@ if (-not (Casque)) {
 
 # 3. Micro : 4 s enregistrées puis réécoutées ; le niveau mesuré écarte un micro muet
 Say "`n3. Micro : quand l'écran dit « Parlez maintenant », dites une phrase près de la tablette."
-Read-Host 'Appuyez sur Entrée pour commencer' | Out-Null
+Demander 'micro-pret' 'Prêt à parler près de la tablette ?' @(@{ v = ''; x = 'Je suis prêt' }) 'Appuyez sur Entrée pour commencer' | Out-Null
 Etape micro
 $niveau = Resultat 'micro' 20
 $crete = if ($niveau -match 'niveau (\d+)') { [int]$Matches[1] } else { 0 }
