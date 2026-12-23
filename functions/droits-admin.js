@@ -13,7 +13,7 @@
 'use strict';
 
 const ESPACES = ['exploitation', 'stock', 'compta'];
-const NOMS_ESPACES = { exploitation: 'Exploitation', stock: 'Stock et envois', compta: 'Compta' };
+const NOMS_ESPACES = { exploitation: 'Clients', stock: 'Stocks et envois', compta: 'Comptabilité' };
 const MESSAGE_REFUS = 'Votre accès à l\'admin ne comprend pas cette partie. Demandez au responsable de l\'ajouter.';
 
 // Ce que chaque fonction de l'admin demande : la liste des espaces qui y donnent accès (un seul suffit),

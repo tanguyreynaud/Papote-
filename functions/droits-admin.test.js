@@ -19,7 +19,7 @@ test('le propriétaire (badge d\'origine) entre partout, même dans une fonction
 test('une personne « Stock et envois » : colis, tablettes, achats ; ni résiliation, ni compta, ni réglages', () => {
   for (const f of ['gestionDonnees', 'gestionStock', 'gestionSim', 'gestionEtiquette', 'gestionParcours', 'gestionDepense', 'installationQr']) assert.ok(d.peut(COLIS, f), f);
   for (const f of ['resilierAbonnement', 'familleAdmin', 'gestionCloturer', 'gestionReglages', 'adminPersonnes', 'gestionClients', 'fonctionInconnue']) assert.ok(!d.peut(COLIS, f), f);
-  assert.strictEqual(d.roleDe(COLIS), 'Stock et envois');
+  assert.strictEqual(d.roleDe(COLIS), 'Stocks et envois');
   assert.throws(() => d.exigerDroit(req(COLIS), 'resilierAbonnement', HttpsError), (e) => e.code === 'permission-denied' && /ne comprend pas/.test(e.message));
 });
 

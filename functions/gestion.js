@@ -5169,8 +5169,53 @@ async function lierInstallation(id, numero, qui) {
   return { id, ref };
 }
 
+// Colis reçu du vendeur (Papote Admin, 23/12) : chaque boîte reçoit tout de suite son numéro T-0xx, écrit au feutre
+// dessus. ids : les fiches des commandes cochées ; sansFacture : nombre de boîtes d'un achat pas encore enregistré
+// (fiches sans achat, que la facture complétera : fichesARattacher). Tout ou rien, et rejouable : une boîte déjà
+// numérotée garde son numéro, et `cle` (une par colis) évite de créer deux fois les mêmes boîtes.
+async function recevoirColis(d, qui) {
+  const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => texte(x, 100)).filter((x) => x && !x.includes('/')))];
+  const enPlus = Number(d.sansFacture) || 0;
+  if (!Number.isInteger(enPlus) || enPlus < 0 || ids.length + enPlus < 1 || ids.length + enPlus > MAX_QUANTITE) {
+    throw new HttpsError('invalid-argument', `Entre 1 et ${MAX_QUANTITE} boîtes par colis.`);
+  }
+  const cle = String(d.cle || '');
+  if (enPlus && !/^[a-z0-9-]{8,40}$/i.test(cle)) throw new HttpsError('invalid-argument', 'Colis illisible : recommencez.');
+  const compteurs = db().doc('gestion/compteurs');
+  const refs = ids.map((id) => db().doc(`stock/${id}`));
+  const nouvelles = Array.from({ length: enPlus }, (_, i) => db().doc(`stock/colis-${cle}-${i + 1}`));
+  const boites = await db().runTransaction(async (tx) => {
+    const [compteur, ...fiches] = await tx.getAll(compteurs, ...refs, ...nouvelles);
+    let n = compteur.get('tablettes') || 0;
+    const maintenant = Date.now();
+    const trace = { le: maintenant, etat: 'en-stock', par: qui, motif: 'reçue' };
+    const sorties = fiches.map((x, i) => {
+      const achat = i < refs.length;
+      if (achat && !x.exists) throw new HttpsError('not-found', 'Une de ces tablettes n\'est plus dans le stock : rechargez la page.');
+      if (x.exists && x.get('ref')) return { id: x.id, ref: x.get('ref') };
+      if (achat && (!['commandee', 'en-stock'].includes(x.get('etat')) || x.get('commande') || x.get('essai') === true)) {
+        throw new HttpsError('failed-precondition', 'Une de ces tablettes n\'est plus à recevoir : rechargez la page.');
+      }
+      n += 1;
+      const ref = `T-${String(n).padStart(3, '0')}`;
+      if (achat) {
+        tx.update(x.ref, { ref, etat: 'en-stock', recueLe: maintenant, majLe: FieldValue.serverTimestamp(),
+          ...(x.get('etat') === 'commandee' ? { historique: FieldValue.arrayUnion(trace) } : {}) });
+      } else {
+        tx.set(x.ref, { ref, etat: 'en-stock', recueLe: maintenant, numero: null, modele: null, fournisseur: null, prixAchat: null, acheteeLe: null,
+          commande: null, sim: null, enVente: false, notes: 'Reçue avant sa facture : transférez la facture du vendeur à factures@mapapote.fr.',
+          historique: [trace], creeLe: FieldValue.serverTimestamp(), majLe: FieldValue.serverTimestamp() });
+      }
+      return { id: x.id, ref };
+    });
+    if (n !== (compteur.get('tablettes') || 0)) tx.set(compteurs, { tablettes: n }, { merge: true });
+    return sorties;
+  });
+  return { ok: true, boites };
+}
+
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
-// | { type: 'lier', id, ref }
+// | { type: 'lier', id, ref } | { type: 'colis', ids, sansFacture, cle }
 exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
   verifierAdmin(request, 'gestionParcours');
   if (reveil(request)) return { ok: true };
@@ -5205,6 +5250,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
     await ref.update({ reception: { ...avancementPropre(d.reception), majLe: Date.now(), par: qui }, ...arrivee });
     return { ok: true };
   }
+  if (d.type === 'colis') return recevoirColis(d, qui);
   if (d.type === 'lier') return lierInstallation(texte(d.id, 100), d.ref, qui);
   throw new HttpsError('invalid-argument', 'Parcours inconnu.');
 }));
