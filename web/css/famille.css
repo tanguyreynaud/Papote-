@@ -3602,3 +3602,11 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .reac-nom strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }
+
+/* Cartes « à faire » plus visibles (Tanguy, 23/12 : « pas assez visible littéralement ») : bleu très clair et contour
+   bleu, pour ne plus se confondre avec les cases blanches de l'accueil. Le prélèvement garde son encart doré. */
+.badges-liste > [data-badge]:not(.sepa-encart) {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 18%, transparent);
+}
