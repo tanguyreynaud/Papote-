@@ -807,7 +807,7 @@ $('notifs').addEventListener('click', (e) => {
     try { openPage('settings'); } finally { panneauDemande = null; }
     reglagesPanneau = 'famille';
     majReglagesChoix('view-settings');
-    allerA(() => $('members').querySelector(`li[data-uid="${CSS.escape(membre)}"]`));
+    allerA(() => membreVisible(membre));
     return;
   }
   openPage(li.dataset.page);
@@ -6627,8 +6627,13 @@ function renderTelephonesAppels(members) {
   // ce lien y mène depuis la liste de la famille (6 proches sur 9 le cherchaient ici, banc du 30/11).
   // Un vrai petit bouton, pour les responsables seulement (la carte leur est réservée).
   if (n && amFamilyAdmin()) {
+    // Une ligne calme comme celles de « La tablette » (icône, titre, chevron), pas un bouton (Tanguy, 23/12 : il
+    // ressemblait trop à « Voir les 30 membres » et « Gérer » stressait).
     const lien = document.createElement('button');
-    lien.type = 'button'; lien.className = 'secondary small-btn ordre-appel-btn'; lien.textContent = 'Gérer l\'ordre d\'appel';
+    lien.type = 'button'; lien.className = 'ordre-appel-btn';
+    lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>'
+      + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Pour les appels et le SOS</span></span>'
+      + '<svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
     // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
     lien.addEventListener('click', () => {
       carteReglages('sos-ordre-card')();
@@ -6694,8 +6699,13 @@ function renderMembers(all) {
   list.replaceChildren();
   // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait, et son numéro sous la liste aussi) : seuls
   // les proches sont listés. Son numéro reste sur l'accueil (tuile « Appeler », carte « Enregistrez le numéro »).
-  for (const m of members) {
-    if (m.role === 'tablette') continue;
+  // Ordre (22/12) : vous, puis les responsables (celui qui a créé la famille d'abord), puis les autres, chaque groupe
+  // par prénom. Une famille de 30 proches faisait une liste de 30 lignes : voir membresRepli plus bas.
+  const fam = session.family || {};
+  const rang = (m) => (m.id === session.uid ? 0 : fam.createdBy === m.id ? 1 : (fam.admins || []).includes(m.id) ? 2 : 3);
+  const proches = members.filter((m) => m.role !== 'tablette')
+    .sort((a, b) => rang(a) - rang(b) || (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }));
+  for (const m of proches) {
     const li = document.createElement('li');
     li.className = 'member-row';
     if (m.face) li.append(avatar(m.face));
@@ -6759,7 +6769,48 @@ function renderMembers(all) {
     li.dataset.uid = m.id;
     list.append(li);
   }
+  membresRepli();
   glisser();
+}
+
+// Liste des membres repliée (Tanguy, 22/12 : 30 proches = une liste sans fin ; version choisie le 23/12) : jusqu'à
+// MEMBRES_ENTIERE membres, tout est montré ; au-delà, les MEMBRES_REPLI premiers, puis un seul bouton centré
+// « Voir les N membres » qui ouvre tout, et « Voir moins » en bas pour refermer. membresOuverts survit aux nouvelles
+// fiches (un proche qui arrive ne referme pas la liste qu'on lit).
+const MEMBRES_REPLI = 5;
+const MEMBRES_ENTIERE = 7;
+let membresOuverts = false;
+function membresRepli() {
+  const list = $('members');
+  list.querySelector('li.members-plus')?.remove();
+  const lignes = [...list.querySelectorAll('li.member-row')];
+  const n = lignes.length;
+  const replie = n > MEMBRES_ENTIERE && !membresOuverts;
+  lignes.forEach((li, i) => { li.hidden = replie && i >= MEMBRES_REPLI; });
+  list.classList.toggle('members-coupee', replie);
+  if (n <= MEMBRES_ENTIERE) return;
+  const li = document.createElement('li');
+  li.className = 'members-plus';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'secondary members-plus-btn';
+  b.textContent = replie ? `Voir les ${n} membres` : 'Voir moins';
+  b.setAttribute('aria-expanded', String(!replie));
+  b.addEventListener('click', () => {
+    membresOuverts = replie;
+    membresRepli();
+    if (replie) lignes[MEMBRES_REPLI]?.querySelector('button')?.focus({ preventScroll: true });
+    else list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  li.append(b);
+  list.append(li);
+}
+
+// Un lien vers un membre (notification « X a rejoint la famille ») : sa ligne est peut-être repliée.
+function membreVisible(uid) {
+  const li = $('members').querySelector(`li[data-uid="${CSS.escape(uid)}"]`);
+  if (li?.hidden) { membresOuverts = true; membresRepli(); }
+  return li;
 }
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
