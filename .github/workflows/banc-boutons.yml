@@ -21,10 +21,13 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.BANC_ANTHROPIC }}
         run: |
+          # Espaces ou retour à la ligne collés avec la clé : retirés. On n'affiche que sa forme (début, longueur).
+          export ANTHROPIC_API_KEY=$(printf '%s' "$ANTHROPIC_API_KEY" | tr -d '[:space:]')
+          echo "forme de la clé : ${ANTHROPIC_API_KEY:0:7}… (${#ANTHROPIC_API_KEY} caractères)" > outils/banc-boutons/forme.txt
           if [ -z "$ANTHROPIC_API_KEY" ]; then echo '{"erreur":"secret BANC_ANTHROPIC absent"}' > outils/banc-boutons/resultats.json; else node outils/banc-boutons/banc.js; fi
       - name: Ranger
         if: always()
         run: |
           git config user.name "banc-boutons"; git config user.email "banc-boutons@users.noreply.github.com"
-          git add outils/banc-boutons/resultats.json && git commit -qm "Banc boutons : résultats" || exit 0
+          git add outils/banc-boutons/resultats.json outils/banc-boutons/forme.txt && git commit -qm "Banc boutons : résultats" || exit 0
           for i in 1 2 3; do git push origin HEAD:claude/project-thread-pj0rkd && break; sleep 5; done
