@@ -123,7 +123,10 @@ self.addEventListener('fetch', (event) => {
 //                                ?sonnerie=ok (l'accueil) et l'appli note que ce téléphone sonne (Tanguy, 11/12)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
 // « anniversaire » (16/12) : « C'est l'anniversaire de … » a sa propre place.
-const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire', 'vu'];
+// « reaction » (23/12) : « Paul a réagi ❤️ à votre photo » (functions/vu-mamie.js). place : une notification par envoi
+// dans son groupe (« Mamie a vu vos 4 photos » ne remplace plus « Mamie a vu votre photo »), discret : sans son.
+const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire', 'vu', 'reaction'];
+const ID_ENVOI = /^[A-Za-z0-9_-]{1,64}$/;
 // Une place par famille (première semaine rejouée, 10/12) : un proche de deux familles (ou Tanguy et sa famille d'essai)
 // perdait « La tablette de Mamie Emma est débranchée » dès qu'arrivait « La tablette de Papi Jean ne répond plus » (même
 // place « alerte-tablette »), et le SOS d'une famille remplaçait celui de l'autre. Dans une même famille, rien ne change.
@@ -255,13 +258,17 @@ async function montrer(event) {
     });
   } else {
     // Alerte sur la tablette (débranchée, hors ligne…) : { type: 'alerte', titre, texte }.
+    const place = data.type === 'alerte' && data.relance !== 'photo' && ID_ENVOI.test(String(data.place || '')) ? `-${data.place}` : '';
+    const post = ID_ENVOI.test(String(data.post || '')) ? `&post=${data.post}` : '';
     shown = self.registration.showNotification(data.titre || 'Papote', {
       body: data.texte || '',
+      // Réactions des proches (23/12) : ni son ni vibration ; la mise à jour d'une même photo ne refait rien sonner.
+      silent: data.discret === '1',
       // Relance « Une photo pour Mamie ? » (relances-photos.js) : sa propre place, elle ne remplace pas une alerte.
       // Chaque sujet d'alerte a sa place (data.groupe, functions/push.js, 09/12) : « Le paiement a échoué » ou « n'a pas
       // vu vos 3 derniers envois » ne disparaît plus quand arrive « La tablette est débranchée ».
       tag: data.relance === 'photo' ? parFamille('relance-photo', fid)
-        : data.type === 'alerte' ? parFamille(GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette', fid) : undefined,
+        : data.type === 'alerte' ? parFamille(GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette', fid) + place : undefined,
       icon: 'icons/icon-192.png',
       badge: 'icons/badge-96.png',
       // fid : l'appli s'ouvre sur la bonne famille ; abonnement : sur son abonnement (paiement en retard, pause).
@@ -269,7 +276,8 @@ async function montrer(event) {
       data: { url: data.relance === 'photo' && fid ? `/?famille=${encodeURIComponent(fid)}&envoyer=photo`
         : data.type === 'demande' && fid ? `/?famille=${encodeURIComponent(fid)}&voir=membres`
           // Un écran précis (« C'est l'anniversaire de … » : l'agenda, 16/12), comme functions/push.js et l'appli Android.
-          : fid && /^[a-z]{1,20}$/.test(String(data.voir || '')) ? `/?famille=${encodeURIComponent(fid)}&voir=${data.voir}`
+          // + l'envoi à faire briller (« Mamie a vu votre photo », réactions, 23/12).
+          : fid && /^[a-z]{1,20}$/.test(String(data.voir || '')) ? `/?famille=${encodeURIComponent(fid)}&voir=${data.voir}${post}`
           : `/${fid ? `?famille=${encodeURIComponent(fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
     });
   }

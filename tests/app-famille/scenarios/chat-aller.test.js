@@ -261,3 +261,22 @@ test('Lien d\'un e-mail (?voir=…) : l\'appli s\'ouvre sur l\'écran dit, retou
   assert.ok(await julie.page.locator('#view-home').isVisible(), 'nom inconnu : on reste sur l\'accueil');
   assert.strictEqual(await niveau(julie), 0);
 });
+
+// Notification « Mamie a vu votre photo » ou « Paul a réagi ❤️ à votre photo » (23/12) : ?voir=photos&post=… ouvre
+// les photos et fait briller CETTE photo, comme une ligne de la cloche ; un post inconnu laisse simplement sur Photos.
+test('Lien d\'une notification (?voir=photos&post=…) : la photo dite s\'éclaire', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.post@exemple.fr', prenom: 'Julie' });
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.name === 'Julie').id;
+  const ajout = (n) => s.db.collection(`families/${fid}/posts`).add({
+    type: 'photo', authorUid: uid, authorName: 'Julie', image: PNG, seenAt: null, hearts: 0, caption: `photo ${n}`, createdAt: s.FieldValue.serverTimestamp(),
+  });
+  const ancienne = await ajout(1);
+  await ajout(2);
+  await g.ouvrir(julie, `?famille=${fid}&voir=photos&post=${ancienne.id}`);
+  await g.attendreVue(julie, 'view-photos');
+  await julie.page.locator(`#photos li.eclaire-notif[data-post="${ancienne.id}"]`).waitFor({ timeout: 6000 });
+  await g.ouvrir(julie, `?famille=${fid}&voir=photos&post=inconnu`);
+  await g.attendreVue(julie, 'view-photos');
+});

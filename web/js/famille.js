@@ -6399,6 +6399,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     abonnementPending = url.includes('abonnement=1');
     envoyerPending = url.includes('envoyer=photo');
     voirPending = voirDe(new URL(url, location.origin).searchParams);
+    postPending = postDe(new URL(url, location.origin).searchParams);
     rappelerPending = url.includes('rappeler=1');
     sosPending = sosDe(new URL(url, location.origin).searchParams);
     // Appel d'une autre famille (passe notifications, 10/12) : on bascule, puis on répond comme à l'ouverture.
@@ -6413,7 +6414,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (url.includes('envoyer=photo') && session && !sansAbonnement()) openAdd('photo');
   // « X veut rejoindre la famille », appli déjà ouverte sur cette famille : l'écran des proches (10/12).
   const voir = url && voirDe(new URL(url, location.origin).searchParams);
-  if (voir && session) voirDesQuePossible(voir);
+  if (voir && session) voirDesQuePossible(voir, 12, postDe(new URL(url, location.origin).searchParams));
   const cid = url && new URL(url, location.origin).searchParams.get('appel');
   if (cid && session) answerOnArrival(cid);
 });
@@ -11846,13 +11847,22 @@ let abonnementPending = false; // notification d'abonnement (paiement en retard,
 // « Vos photos seront effacées ») : l'appli s'ouvre sur cet écran, pas sur l'accueil (lien direct, Tanguy 07/12).
 let voirPending = null;
 const voirDe = (params) => { const nom = params.get('voir'); return nom && aEcran(nom) ? nom : null; };
+// + l'envoi précis à faire briller sur Photos, Vidéos ou Messages (?post=… : « Mamie a vu votre photo », « Paul a réagi ❤️ à
+// votre photo », 23/12), comme une ligne de la cloche.
+let postPending = null;
+const postDe = (params) => { const p = params.get('post'); return p && /^[A-Za-z0-9_-]{1,64}$/.test(p) ? p : null; };
+const PAGES_ENVOIS = ['photos', 'videos', 'messages'];
 // L'accueil finit de s'installer (fondu, fenêtre qui se ferme) : papoteAller rend false tant que ce n'est pas possible,
 // on réessaie quelques secondes puis on laisse l'accueil. Un appel, un autre écran ouvert entre-temps : on s'arrête.
-function voirDesQuePossible(nom, essais = 12) {
+function voirDesQuePossible(nom, essais = 12, post = null) {
   const ici = session;
   const essayer = () => {
     if (session !== ici || page || !$('call').hidden || !$('incoming').hidden) return;
-    if (papoteAller(nom) === true || (essais -= 1) <= 0) return;
+    if (papoteAller(nom) === true) {
+      if (post && PAGES_ENVOIS.includes(nom)) allerA(() => $(nom).querySelector(`li[data-post="${CSS.escape(post)}"]`), nom);
+      return;
+    }
+    if ((essais -= 1) <= 0) return;
     setTimeout(essayer, 500);
   };
   essayer();
@@ -12717,7 +12727,7 @@ async function entrerDansLAppli() {
   else if (reglagesPending) { reglagesPending = false; ouvrirReglages('profil'); } // « Arrière-plan » est dans Mon profil
   else if (abonnementPending) { abonnementPending = false; ouvrirAbonnement(); }
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
-  else if (voirPending) { const nom = voirPending; voirPending = null; voirDesQuePossible(nom); }
+  else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
   if (!parLien) fenetreTelOuverture();
 }
@@ -12814,6 +12824,7 @@ async function start() {
   abonnementPending = params.get('abonnement') === '1';
   envoyerPending = params.get('envoyer') === 'photo';
   voirPending = voirDe(params);
+  postPending = postDe(params);
   avisPending = params.get('avis') === '1';
   // Retiré de l'adresse : la carte ne se rouvre pas à chaque rechargement de la page.
   if (avisPending) {
