@@ -2119,13 +2119,8 @@ a { text-decoration: none; }
 .rg-bouton:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .rg-danger .rg-titre { color: var(--danger); }
 .rg-danger .rg-ico { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
-/* « Se déconnecter » : une couleur à elle, ambre, ni l'indigo des réglages ni le rouge de « Supprimer » (Tanguy, 23/12). */
-.rg-sortie { --sortie: #b45309; }
-.rg-sortie .rg-titre { color: var(--sortie); }
-.rg-sortie .rg-ico { background: color-mix(in srgb, var(--sortie) 12%, transparent); color: var(--sortie); }
-.rg-sortie:active { background: color-mix(in srgb, var(--sortie) 8%, transparent); }
-:root[data-theme="dark"] .rg-sortie { --sortie: #fbbf24; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rg-sortie { --sortie: #fbbf24; } }
+/* « Se déconnecter » en rouge : « Supprimer mon compte » est maintenant sur la page « Vos données », les deux ne se
+   confondent plus (Tanguy, 23/12). */
 /* Page « Vos données » : des lignes qui se lisent sans rien ouvrir ; l'icône reste en face de la première ligne. */
 .donnees-liste .rg-fixe { align-items: flex-start; }
 .donnees-liste .rg-fixe .rg-texte { gap: 3px; }
