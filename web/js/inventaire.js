@@ -46,7 +46,8 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
       h('a', { class: 'colis-bouton', href: '#inventaire/comptage' }, h('span', {}, h('strong', {}, commence ? 'Continuer le comptage' : 'Compter le stock'),
         h('small', {}, 'Une fois par an, le 31 décembre, ou quand tu veux'))),
       h('h2', { class: 'colis-titre' }, 'Inventaires faits'),
-      ...(faits.length ? faits.map((i) => h('div', { class: 'colis-carte' }, h('strong', {}, `${jour(i.le)} · ${euros(i.valeur)}`),
+      ...(faits.length ? faits.map((i) => h('div', { class: 'colis-carte' }, h('strong', {}, `Inventaire du ${jour(i.le)}`),
+        h('span', {}, `Valeur du stock : ${euros(i.valeur)}`),
         h('small', {}, [i.ecarts ? `${i.ecarts} écart${i.ecarts > 1 ? 's' : ''}` : 'aucun écart', i.sansPrix ? `${i.sansPrix} sans prix d'achat` : null].filter(Boolean).join(' · ')),
         h('button', { type: 'button', class: 'secondary', onclick: () => telecharger(i) }, 'Télécharger pour Excel')))
         : [h('p', { class: 'colis-detail' }, 'Aucun pour l\'instant.')]));

@@ -1128,8 +1128,8 @@ function afficherAccueil() {
       h('button', { type: 'button', class: 'link', onclick: () => masquer(null, 0) }, 'Tout réafficher'))] : []));
   fonduApresFantomes($('a-faire'), tachesFantomes);
   fonduNouveaux($('a-faire'), [...$('a-faire').querySelectorAll(':scope > li.ligne-tache')]);
-  // Téléphone (Tanguy, 23/12) : chaque espace a son « À faire », l'accueil ne garde que ses tuiles et, s'il y en a, les
-  // lignes de fonctionnement de Papote, qui n'ont pas d'espace.
+  // Téléphone (Tanguy, 23/12) : chaque espace a son « À faire », l'accueil ne garde que ses tuiles. Les
+  // soucis de fonctionnement de Papote sont dans « Services ».
   for (const bloc of document.querySelectorAll('[data-taches]')) {
     const siennes = [...urgentes, ...taches.filter((t) => !urgentes.includes(t))].filter((t) => bloc.dataset.taches.split(',').includes(groupe(t[2], t)));
     const COURTE = 3;
@@ -1157,6 +1157,7 @@ function afficherAccueil() {
   pastille('te-stock', parGroupe('Envois').length + parGroupe('Matériel').length);
   pastille('te-clients', parGroupe('Clients').length);
   pastille('te-compta', parGroupe('Comptabilité').length);
+  pastille('te-services', parGroupe('Fonctionnement').length);
   pastille('n-envois', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
   pastille('n-services', services.length);

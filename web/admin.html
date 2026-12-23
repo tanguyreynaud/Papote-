@@ -180,7 +180,6 @@
           <a href="#services" data-espace="compta"><span class="te-dessin services" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"/></svg></span>
             <strong>Services</strong><span class="pastille" id="te-services" hidden></span></a>
         </nav>
-        <div class="card carte-taches taches-espace no-print" data-taches="Fonctionnement" hidden></div>
         <div class="deux-colonnes">
           <div class="taches-accueil">
             <!-- Dans une carte, comme « Ce mois-ci » et « Alertes » (Tanguy 27/11 : sur téléphone, « À faire » sortait du cadre). -->
@@ -190,7 +189,7 @@
               <ul id="a-faire" class="a-faire liste-courte"></ul>
             </div>
           </div>
-          <div>
+          <div class="cote-accueil">
             <!-- État de Papote (04/12, fil « Être prévenu si quelque chose casse ») : ce que le serveur surveille. -->
             <div class="card" id="etat-papote" hidden></div>
             <div class="card" data-espace="compta">
@@ -399,6 +398,7 @@
 
       <!-- ---------- Services payants ou limités (21/12) : prix, limite, échéance ---------- -->
       <section data-panneau="services" hidden>
+        <div class="card carte-taches taches-espace no-print" data-taches="Fonctionnement" hidden></div>
         <div class="barre-liste">
           <p class="muted small" style="margin:0">Notez l'échéance de ce qui se renouvelle à la main : vous êtes prévenu 30 jours avant.</p>
           <span class="espace"></span>

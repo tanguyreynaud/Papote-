@@ -84,17 +84,21 @@ const dateCourte = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: '2-di
 // Trait d'union insécable : « T-005 » ne se coupe jamais.
 const numeroAffiche = (ref) => String(ref).replace(/-/g, '\u2011');
 
-const TITRES_PROBLEME = { manquant: 'Pas arrivé', abime: 'Arrivé abîmé' };
-const produitsEnClair = (p) => p.produits.map((q) => `${q.n} × ${q.nom}`).join(', ');
+const LIBELLES_PROBLEME = { manquant: 'pas arrivé', abime: 'abîmé' };
+const siens = (p, genre) => p.produits.filter((q) => q.probleme === genre).map((q) => `${q.n} × ${q.nom}`).join(', ');
 // Problèmes pas encore réglés, les plus anciens d'abord : [{ achat, probleme }].
 export const problemesOuverts = (depenses) => depenses.flatMap((d) => (d.problemes || []).filter((p) => !p.finiLe).map((p) => ({ achat: d, probleme: p })))
   .sort((a, b) => a.probleme.le - b.probleme.le);
-export const problemeEnClair = ({ achat, probleme }) => `${achat.fournisseur || 'Vendeur'} : ${produitsEnClair(probleme)}, ${probleme.genre === 'abime' ? 'abîmé à l\'arrivée' : 'pas arrivé'}`;
+const lignesProbleme = (p) => Object.entries(LIBELLES_PROBLEME).map(([g, mot]) => [mot, siens(p, g)]).filter(([, l]) => l);
+export const problemeEnClair = ({ achat, probleme }) => `${achat.fournisseur || 'Vendeur'} : ${lignesProbleme(probleme).map(([mot, l]) => `${l} ${mot}`).join(', ')}`;
+// Un seul message par commande, même s'il manque un produit et qu'un autre est abîmé.
 export function messageVendeur({ achat, probleme: p }) {
-  const commande = achat.numero ? `la commande n° ${achat.numero}` : 'ma commande';
-  return p.genre === 'abime'
-    ? `Bonjour,\n\nJ'ai reçu ${commande}, mais ceci est arrivé abîmé : ${produitsEnClair(p)}.\n\nPouvez-vous l'échanger ou me rembourser ? Je peux vous envoyer des photos.\n\nMerci d'avance.`
-    : `Bonjour,\n\nDans ${commande}, il manque ceci : ${produitsEnClair(p)}.\n\nPouvez-vous me dire où se trouve le colis, me le renvoyer ou me rembourser ?\n\nMerci d'avance.`;
+  const manquant = siens(p, 'manquant');
+  const abime = siens(p, 'abime');
+  return ['Bonjour,', `J'ai un problème avec ${achat.numero ? `la commande n° ${achat.numero}` : 'ma commande'}.`,
+    manquant ? `Pas arrivé : ${manquant}. Pouvez-vous me dire où se trouve le colis, me le renvoyer ou me rembourser ?` : null,
+    abime ? `Arrivé abîmé : ${abime}. Pouvez-vous l'échanger ou me rembourser ? Je peux vous envoyer des photos.` : null,
+    'Merci d\'avance.'].filter(Boolean).join('\n\n');
 }
 
 // outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), joindreCommande (fichier → { fait }), releverMails, annoncer }.
@@ -293,36 +297,35 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreComman
     const ouverts = problemesOuverts([achat]);
     const groupe = groupes.find((g) => g.cle === achat.id);
     const cartes = ouverts.map((x) => h('div', { class: 'colis-carte' },
-      h('strong', {}, `${TITRES_PROBLEME[x.probleme.genre]} : ${produitsEnClair(x.probleme)}`),
+      ...lignesProbleme(x.probleme).map(([mot, l]) => h('strong', {}, `${mot.charAt(0).toUpperCase()}${mot.slice(1)} : ${l}`)),
       h('small', {}, `Signalé le ${dateCourte(x.probleme.le)}. Rappelé dans « À faire ».`),
       h('button', { type: 'button', class: 'primary', onclick: async () => {
         try { await navigator.clipboard.writeText(messageVendeur(x)); annoncer('Message copié : colle-le chez le vendeur'); } catch { prevenir(messageVendeur(x)); }
       } }, 'Copier le message pour le vendeur'),
       h('div', { class: 'colis-deux' },
-        h('button', { type: 'button', class: 'secondary', onclick: () => envoyer({ cle: x.probleme.cle, action: 'fini', fin: 'arrive' }, 'Problème réglé') }, 'Réglé'),
+        // Arrivé (ou échangé) : le rappel s'arrête, et la réception s'ouvre pour le faire entrer en stock.
         h('button', { type: 'button', class: 'secondary', onclick: async () => {
-          if (await demander(`Le vendeur t'a remboursé ?\n\n${produitsEnClair(x.probleme)} : Papote ne l'attendra plus.`, { oui: 'Oui, remboursé' })) {
-            await envoyer({ cle: x.probleme.cle, action: 'fini', fin: 'rembourse' }, 'Problème réglé');
+          if (await envoyer({ cle: x.probleme.cle, action: 'fini', fin: 'arrive' }, 'Coche ce qui est arrivé')) location.hash = '#colis/recu';
+        } }, 'C\'est arrivé'),
+        h('button', { type: 'button', class: 'secondary', onclick: async () => {
+          if (await demander(`Le vendeur t'a remboursé ?\n\nPapote n'attendra plus : ${x.probleme.produits.map((q) => `${q.n} × ${q.nom}`).join(', ')}.`, { oui: 'Oui, remboursé' })) {
+            await envoyer({ cle: x.probleme.cle, action: 'fini', fin: 'rembourse' }, 'Remboursement noté');
           }
         } }, 'Remboursé'))));
-    if (!groupe) return [retour('#colis', 'Stocks et envois'), ...titre(nom, ouverts.length ? null : 'Plus rien n\'est attendu dans cette commande.'), ...cartes];
-    if (!signalement || signalement.achat !== achat.id) {
-      signalement = { achat: achat.id, genre: null, cle: crypto.randomUUID(), n: Object.fromEntries(groupe.produits.map((p) => [p.cle, groupe.produits.length === 1 && p.max === 1 ? 1 : 0])) };
-    }
+    if (ouverts.length || !groupe) return [retour('#colis', 'Stocks et envois'), ...titre(nom, ouverts.length ? null : 'Plus rien n\'est attendu dans cette commande.'), ...cartes];
+    if (!signalement || signalement.achat !== achat.id) signalement = { achat: achat.id, cle: crypto.randomUUID(), manquant: {}, abime: {} };
     const s = signalement;
-    const redessiner = () => dessiner(d);
-    const genre = (cle, detail) => h('label', { class: `colis-ligne${s.genre === cle ? ' choisie' : ''}` }, h('input', { type: 'radio', name: 'genre-probleme', checked: s.genre === cle,
-      onchange: () => { s.genre = cle; redessiner(); } }), h('span', {}, h('strong', {}, TITRES_PROBLEME[cle]), h('small', {}, detail)));
-    const produits = groupe.produits.filter((p) => s.n[p.cle] > 0).map((p) => ({ genre: p.genre, id: p.accessoire || null, nom: p.nom, n: Math.min(p.max, s.n[p.cle]) }));
+    const nombre = (g, p) => s[g][p.cle] || 0;
+    const compte = (g, p) => compteur(nombre(g, p), p.max - nombre(g === 'manquant' ? 'abime' : 'manquant', p), (n) => { s[g][p.cle] = n; dessiner(d); }, g === 'manquant' ? 'Pas arrivé' : 'Abîmé', 0);
+    const produits = ['manquant', 'abime'].flatMap((g) => groupe.produits.filter((p) => nombre(g, p))
+      .map((p) => ({ probleme: g, genre: p.genre, id: p.accessoire || null, nom: p.nom, n: nombre(g, p) })));
     return [
-      retour(ouverts.length ? '#colis' : '#colis/probleme', ouverts.length ? 'Stocks et envois' : 'Les commandes'),
-      h('p', { class: 'colis-detail' }, nom), ...cartes,
-      ...titre(ouverts.length ? 'Un autre problème ?' : 'Que s\'est-il passé ?'),
-      genre('manquant', 'Le colis ou une partie n\'est pas là'), genre('abime', 'La boîte ou le produit est cassé'),
-      s.genre ? h('div', { class: 'colis-carte serre' }, ...groupe.produits.map((p) => compteur(Math.min(p.max, s.n[p.cle] || 0), p.max, (n) => { s.n[p.cle] = n; redessiner(); }, p.nom, 0))) : null,
-      s.genre === 'abime' ? h('p', { class: 'colis-lecture' }, 'Ne le compte pas dans « J\'ai reçu un colis » : Papote attend l\'échange. Prends des photos avant de le renvoyer.') : null,
-      h('div', { class: 'colis-pied' }, h('button', { type: 'button', class: 'primary', disabled: !s.genre || !produits.length, onclick: async () => {
-        if (await envoyer({ cle: s.cle, genre: s.genre, produits }, 'Problème signalé')) scrollTo(0, 0);
+      retour('#colis/probleme', 'Les commandes'),
+      ...titre('Qu\'est-ce qui ne va pas ?', nom),
+      ...groupe.produits.map((p) => h('div', { class: 'colis-carte serre' }, h('strong', {}, `${p.max} × ${p.nom}`), compte('manquant', p), compte('abime', p))),
+      produits.some((q) => q.probleme === 'abime') ? h('p', { class: 'colis-lecture' }, 'Abîmé : prends des photos, et ne le compte pas dans « J\'ai reçu un colis ». Papote attend l\'échange.') : null,
+      h('div', { class: 'colis-pied' }, h('button', { type: 'button', class: 'primary', disabled: !produits.length, onclick: async () => {
+        if (await envoyer({ cle: s.cle, produits }, 'Problème signalé')) scrollTo(0, 0);
       } }, 'Signaler')),
     ];
   }
