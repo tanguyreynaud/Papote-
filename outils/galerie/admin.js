@@ -121,6 +121,12 @@ function gestionDonnees(o = {}) {
       source: 'e-mail de "Sosh" <facture@sosh.fr>', remarque: 'Montant de la facture (12,99 €) différent de la commande (10,00 €) : vérifiez qu\'il s\'agit bien du même achat.',
       pieces: [{ nom: 'confirmation-commande.txt', chemin: 'z3', type: 'text/plain', le: il(5) }, { nom: 'Facture.pdf', chemin: 'z4', type: 'application/pdf', le: il(1) }] },
     { id: 'D-M1', date: il(1), categorie: 'accessoires', fournisseur: 'Amazon', libelle: 'Supports de tablette', montant: 3596, aVerifier: true, pieces: [{ nom: 'facture-amazon.pdf', chemin: 'y', type: 'application/pdf', le: il(1) }] },
+    // Dépenses « chaque mois » (21/12) : modèle + copies du mois ajoutées par le serveur (depuis), facture attendue.
+    { id: 'D-R1', date: il(48), categorie: 'logiciel', fournisseur: 'Postmark', libelle: 'Envoi des e-mails', montant: 1390, numero: 'INV-20481', recurrence: 'mensuelle', jourRecurrence: 8, pieces: [{ nom: 'postmark-septembre.pdf', chemin: 'r1', type: 'application/pdf', le: il(48) }] },
+    { id: 'D-R1b', date: il(18), categorie: 'logiciel', fournisseur: 'Postmark', libelle: 'Envoi des e-mails', montant: 1390, depuis: 'D-R1', confirmation: true, creePar: 'automatique', pieces: [] },
+    { id: 'D-R2', date: il(53), categorie: 'logiciel', fournisseur: 'Google', libelle: 'Hébergement Firebase', montant: 820, recurrence: 'mensuelle', jourRecurrence: 3, pieces: [{ nom: 'firebase-sept.pdf', chemin: 'r2', type: 'application/pdf', le: il(53) }] },
+    { id: 'D-R2b', date: il(23), categorie: 'logiciel', fournisseur: 'Google', libelle: 'Hébergement Firebase', montant: 1050, depuis: 'D-R2', creePar: 'automatique', pieces: [{ nom: 'firebase-oct.pdf', chemin: 'r3', type: 'application/pdf', le: il(21) }] },
+    { id: 'D-R3', date: il(24), categorie: 'logiciel', fournisseur: 'Anthropic', libelle: 'Abonnement Claude', montant: 10800, recurrence: 'mensuelle', jourRecurrence: 2, pieces: [{ nom: 'claude-oct.pdf', chemin: 'r4', type: 'application/pdf', le: il(24) }] },
   ];
   const familles = [
     { id: FID, nom: 'Mamie Jeanne', statut: 'actif', formule: 'sim', majLe: il(5) },
@@ -161,7 +167,7 @@ function gestionDonnees(o = {}) {
     genresAlerte: { debranchee: 'Tablette débranchée', neRepondPlus: 'Tablette qui ne répond plus', pasVue: 'Photo pas vue depuis 48 h', sos: 'SOS famille', forfait: 'Forfait internet presque épuisé' },
     alertesJours: 90,
     genresGardeFou: { ecran: 'écran bloqué', page: 'page rechargée', appli: 'appli relancée', redemarrage: 'tablette redémarrée', autre: 'autre' },
-    reglages: { seuilTva: 3750000, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
+    reglages: { seuilTva: 3750000, seuilTvaMajore: 4125000, debutActivite: 0, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
     automatique: { le: il(0.2), factures: ['PAP-0004'], avoirs: [], depenses: 1, stock: ['T-001 chez le client'], etiquettes: [], livres: ['Sophie Bernard'],
       erreurs: ['Relance du colis CMD-RT22 : Sendcloud n’a pas répondu'] },
     courrier: { le: il(0.1), boite: 'factures@mapapote.fr', recus: 5, pourFactures: 2, rangees: ['Lyca, recharge 4,99 €'], ignorees: ['Publicité Cdiscount'], erreurs: [], precedent: null },
@@ -540,6 +546,17 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Bilan', page: '#compta/bilan', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Factures', page: '#compta/factures', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Dépenses', page: '#compta/depenses', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Comptabilité', titre: 'Dépenses : ce qui revient chaque mois, facture du mois reçue ou pas', page: '#compta/depenses', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#filtres-depenses button:has-text("Chaque mois")') },
+  { groupe: 'Comptabilité', titre: 'Ajouter une dépense déjà enregistrée : « Déjà enregistrée ? »', page: '#nouveau/depense', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
+    const f = p.locator('#f-depense');
+    await f.locator('[name="fournisseur"]').fill('Postmark');
+    await f.locator('[name="libelle"]').fill('Envoi des e-mails');
+    await f.locator('[name="numero"]').fill('INV-20481');
+    await f.locator('[name="montant"]').fill('13,90');
+    await f.locator('button[type="submit"]').click();
+    await p.waitForSelector('.dialog-back:not(.closing)', { timeout: 5000 });
+    await pause(p, 700);
+  } },
   { groupe: 'Comptabilité', titre: 'Une dépense (achat de tablettes, facture attendue)', page: '#depense/D-A2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Vérifie aussi que le bouton ouvre bien le choix du fichier (Tanguy, 29/10 : « je ne peux pas ajouter une facture »).
   { groupe: 'Comptabilité', titre: 'Achat : « Ajouter la facture » ouvre le choix du fichier', page: '#depense/D-A2', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {

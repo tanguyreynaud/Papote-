@@ -209,7 +209,14 @@ function moisSuivant(le, jour) {
 
 // Réglages modifiables depuis la page (gestion/reglages). Montants en centimes.
 const REGLAGES = {
-  seuilTva: 3750000, // franchise en base de TVA des prestations de services (à vérifier chaque année)
+  // Franchise en base de TVA des prestations de services (service-public.fr F21746, vérifié le 21/12/2026 : inchangés en
+  // 2026, rien de voté pour 2027) : seuil de l'année passée, puis seuil majoré qui fait payer la TVA dès le jour du
+  // dépassement. À vérifier chaque année, après le vote de la loi de finances.
+  seuilTva: 3750000,
+  seuilTvaMajore: 4125000,
+  // Premier jour d'activité (ms, 0 = pas encore connu) : l'année de création, le chiffre d'affaires est ramené sur 12 mois
+  // pour savoir si la franchise continue l'année suivante.
+  debutActivite: 0,
   // Papote Famille est une SASU à l'impôt sur les sociétés (Tanguy 28/11/2026) : plus aucune cotisation URSSAF sur le
   // chiffre d'affaires. Taux réduit des petites sociétés, sur le bénéfice (à vérifier chaque année).
   tauxIs: 15,
@@ -2077,6 +2084,17 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
   const d = request.data || {};
   if (d.action === 'ajouter') {
     const qui = request.auth.token.email || request.auth.uid;
+    // Déjà enregistrée ? La page le demande d'abord (« Voir l'autre » / « Ajouter quand même » = memeSiDoublon).
+    if (d.memeSiDoublon !== true && texte(d.fournisseur)) {
+      // Les 13 derniers mois suffisent (une facture plus vieille ressaisie se voit dans la liste).
+      const proches = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs;
+      const deja = doublonDepense(proches.map((x) => ({ id: x.id, ...x.data(), date: ms(x.get('date')) })),
+        { fournisseur: texte(d.fournisseur), numero: texte(d.numero, 80), montant: centimes(d.montant), date: ms(d.date) || Date.now() });
+      if (deja) {
+        return { ok: false, doublon: { id: deja.id, fournisseur: deja.fournisseur || null, numero: deja.numero || null,
+          montant: deja.montant, date: deja.date || null, attendue: !!deja.confirmation } };
+      }
+    }
     const r = await ajouterDepense(d, qui);
     r.materiel = await entrerMateriel(materielLu(d.materiel, true), { depense: r.id, numeroFacture: d.numero }, qui);
     return r;
@@ -2513,6 +2531,29 @@ function memeFournisseur(a, b) {
   return x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x)));
 }
 
+// Facture déjà enregistrée ? (Tanguy 21/12, « anti-doublon vendeur + n° + montant ») : même vendeur et même n°, ou
+// même vendeur et même montant à 3 jours près. Rend la dépense trouvée (la plus proche en date) ou null.
+const JOURS_DOUBLON = 3;
+function doublonDepense(depenses, d) {
+  if (!d || !d.fournisseur) return null;
+  const num = (x) => String(x || '').replace(/\s/g, '').toLowerCase();
+  const quand = (x) => Math.abs((x.date || 0) - (d.date || 0));
+  const trouvees = depenses.filter((x) => x && memeFournisseur(x.fournisseur, d.fournisseur) && (
+    (num(d.numero) && num(x.numero) === num(d.numero))
+    || (d.montant != null && x.montant === d.montant && quand(x) <= JOURS_DOUBLON * 864e5)));
+  return trouvees.sort((a, b) => quand(a) - quand(b))[0] || null;
+}
+
+// « Facture Postmark de décembre pas reçue (attendue le 08/12) … » : même texte que l'admin (factureMensuelle).
+const JOURS_FACTURE_MANQUANTE = 7;
+function factureMensuelleManquante(d) {
+  const t = ms(d.date);
+  const p = new Date(t + decalageParis(t));
+  const jj = `${String(p.getUTCDate()).padStart(2, '0')}/${String(p.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `Facture ${d.fournisseur || d.libelle} de ${MOIS_NOMS[p.getUTCMonth()]} pas reçue (attendue le ${jj}) : `
+    + 'la télécharger chez le vendeur puis l\'envoyer à factures@';
+}
+
 // Une facture qui arrive après la confirmation de commande du même achat (même vendeur, même montant, à 30 jours).
 function memeAchat(depense, r) {
   return !!depense.confirmation && !!r.fournisseur && memeFournisseur(depense.fournisseur, r.fournisseur)
@@ -2521,8 +2562,17 @@ function memeAchat(depense, r) {
 // Confirmation de commande encore sans facture à laquelle rattacher une facture reçue : même montant d'abord ;
 // sinon la seule confirmation ouverte du même vendeur depuis 45 jours, si la facture est d'un montant au moins égal
 // (la 1re facture Sosh = 10 € d'activation + le forfait, 8/11). Renvoie { depense, montantDifferent } ou null.
+// Dépense « chaque mois » (copie automatique, depuis) : sa facture la rejoint quel que soit son montant (Firebase, crédit
+// d'IA… changent chaque mois), si elle est du même vendeur à 20 jours près ; la plus proche en date. Le montant de la
+// dépense devient celui de la facture (montantAjuste), sans la marquer « à vérifier ».
+const JOURS_FACTURE_MENSUELLE = 20;
 function confirmationARattacher(depenses, r) {
   if (!r || r.confirmation || !r.fournisseur || r.montant == null) return null;
+  const quand = (d) => Math.abs((d.date || 0) - (r.date || d.date || 0));
+  const mensuelles = depenses.filter((d) => d.confirmation && d.depuis && memeFournisseur(d.fournisseur, r.fournisseur)
+    && quand(d) <= JOURS_FACTURE_MENSUELLE * 864e5).sort((a, b) => quand(a) - quand(b));
+  if (mensuelles.length) return { depense: mensuelles[0], montantDifferent: false, montantAjuste: mensuelles[0].montant !== r.montant };
+  depenses = depenses.filter((d) => !d.depuis);
   const meme = depenses.find((d) => memeAchat(d, r));
   if (meme) return { depense: meme, montantDifferent: false };
   const ouvertes = depenses.filter((d) => d.confirmation && memeFournisseur(d.fournisseur, r.fournisseur)
@@ -2712,9 +2762,13 @@ async function depensesRecurrentes(maintenant, bilan) {
             libelle: m.libelle,
             montant: m.montant,
             tva: m.tva == null ? null : m.tva,
+            sim: m.sim || null,
             justificatif: null,
             recurrence: null,
             depuis: snap.id,
+            // Facture du mois attendue (Tanguy 21/12) : celle reçue par e-mail vient s'y ranger (confirmationARattacher),
+            // sinon une ligne « À faire » 7 jours après la date.
+            confirmation: true,
             creeLe: FieldValue.serverTimestamp(),
             creePar: 'automatique',
           });
@@ -2940,7 +2994,9 @@ exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (reques
   for (const k of Object.keys(REGLAGES)) {
     if (!(k in d)) continue;
     const v = Number(d[k]);
-    if (!Number.isFinite(v) || v < 0 || v > 1e9) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
+    // Une date (debutActivite, en ms) dépasse le plafond des montants : entre 2020 et 2100.
+    const plafond = k === 'debutActivite' ? Date.UTC(2100, 0, 1) : 1e9;
+    if (!Number.isFinite(v) || v < 0 || v > plafond || (k === 'debutActivite' && v && v < Date.UTC(2020, 0, 1))) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
     maj[k] = v;
   }
   // { masquer: { cle, sansFin: true } } : ligne vue, masquée tant que rien de nouveau ne se passe ; { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
@@ -3765,7 +3821,11 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(depenses.filter((d) => ms(d.date) > maintenant - JOURS(90) && !(d.pieces || []).length && !d.justificatif).length,
     'dépense(s) des 3 derniers mois sans justificatif');
   // Achat enregistré depuis la confirmation de commande : la facture est à télécharger chez le vendeur.
-  const attendues = depenses.filter((d) => d.confirmation && ms(d.date) < maintenant - JOURS(5));
+  const attendues = depenses.filter((d) => d.confirmation && !d.depuis && ms(d.date) < maintenant - JOURS(5));
+  // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12).
+  for (const d of depenses.filter((x) => x.confirmation && x.depuis && ms(x.date) < maintenant - JOURS(JOURS_FACTURE_MANQUANTE))) {
+    liste.push(factureMensuelleManquante(d));
+  }
   if (attendues.length) {
     liste.push(`Facture à télécharger chez le vendeur puis à envoyer à factures@ : ${attendues
       .map((d) => `${d.fournisseur || d.libelle}${d.numero ? ` (commande ${d.numero})` : ''}`).join(', ')}`);
@@ -3849,7 +3909,9 @@ async function recapitulatif() {
       `${abonnes.length} abonnement${abonnes.length > 1 ? 's' : ''} payant${abonnes.length > 1 ? 's' : ''} en cours`,
     ].filter(Boolean)],
     ['À faire', liste.length ? liste : ['Rien, tout est à jour.']],
-    ['Franchise de TVA', [`${eurosTexte(ca)} encaissés depuis le 1er janvier, soit ${part} % du seuil de ${eurosTexte(reglages.seuilTva)}.`]],
+    ['Franchise de TVA', [`${eurosTexte(ca)} encaissés depuis le 1er janvier, soit ${part} % du seuil de ${eurosTexte(reglages.seuilTva)}.`,
+      ...(reglages.seuilTvaMajore && ca > reglages.seuilTvaMajore ? [`Seuil majoré de ${eurosTexte(reglages.seuilTvaMajore)} dépassé : TVA due dès le jour du dépassement, voir le comptable.`]
+        : reglages.seuilTva && ca > reglages.seuilTva ? [`Seuil de ${eurosTexte(reglages.seuilTva)} dépassé : TVA à partir du 1er janvier prochain.`] : [])]],
     ...(chat ? [mail.bilanSupport(chat)] : []),
   ];
   await mail.envoyer({
@@ -4153,6 +4215,7 @@ async function rangerFacture(r, piece, source) {
       const p = trouvee.depense;
       await p.ref.update({
         confirmation: false, numero: r.numero || p.numero || null,
+        ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
         ...(trouvee.montantDifferent ? {
           montant: r.montant, tva: r.tva, aVerifier: true,
           ...(r.date ? { date: Timestamp.fromMillis(r.date) } : {}),
@@ -4162,7 +4225,9 @@ async function rangerFacture(r, piece, source) {
       });
       await enregistrerPiece('depenses', p.id, piece.filename || 'facture', piece.contentType, piece.content);
       await completerSims(p.id, r);
-      return { materiel: [], rattachee: true, montantDifferent: trouvee.montantDifferent };
+      // Facture d'un forfait reçue pour sa dépense du mois : la ligne SIM suit, comme pour une facture nouvelle.
+      if (p.depuis && p.sim) await noterRecharge(p.sim, r.date || Date.now());
+      return { materiel: [], rattachee: true, montantDifferent: trouvee.montantDifferent, mensuelle: !!p.depuis };
     }
   }
   let id;
@@ -4182,10 +4247,20 @@ async function rangerFacture(r, piece, source) {
     const sims = r.categorie === 'sim' && !r.cartesSim
       ? (await db().collection('sims').get()).docs.map((x) => ({ id: x.id, ...x.data() })) : [];
     ligneSim = sims.length ? simDeFacture(sims, r) : null;
+    // Même vendeur et même montant à 3 jours près (une facture sans n°, ou saisie à la main avant) : rangée quand même,
+    // mais la remarque le dit (deux achats identiques le même jour existent : on ne jette rien).
+    const recentes = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs
+      .map((x) => ({ id: x.id, ...x.data(), date: ms(x.get('date')) }));
+    const peutEtre = doublonDepense(recentes, { fournisseur: r.fournisseur, montant: r.montant, date: r.date || Date.now() });
     ({ id } = await ajouterDepense({
       date: r.date, categorie: r.categorie, fournisseur: r.fournisseur, numero: r.numero, sim: ligneSim && ligneSim.id,
       libelle: r.libelle || 'Facture reçue par e-mail', montant: r.montant, tva: r.tva, aVerifier: true, source,
     }, 'e-mail'));
+    if (peutEtre) {
+      const jj = new Date((peutEtre.date || 0) + decalageParis(peutEtre.date || 0)).toISOString().slice(0, 10).split('-').reverse().join('/');
+      await db().doc(`depenses/${id}`).update({ doublonDe: peutEtre.id,
+        remarque: `Peut-être déjà enregistrée : même vendeur et même montant le ${jj}. Si c'est la même facture, supprimez l'une des deux.` });
+    }
     if (ligneSim) await noterRecharge(ligneSim.id, r.date || Date.now());
   }
   if (r.confirmation) await db().doc(`depenses/${id}`).update({ confirmation: true });
@@ -4866,7 +4941,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
 exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
-  registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
+  registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };
 
