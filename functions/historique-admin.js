@@ -175,6 +175,7 @@ const GESTES_FAMILLE = {
   proprietaire: 'Propriétaire changé',
   accepte: 'Proche accepté',
   retire: 'Proche retiré',
+  luminosite: 'Luminosité de la tablette changée',
 };
 async function noterGesteFamille(request) {
   const d = request.data || {};
@@ -186,6 +187,7 @@ async function noterGesteFamille(request) {
   const texte = (v) => (typeof v === 'string' ? v.slice(0, 80) : null);
   const champs = [];
   if (d.geste === 'nom') champs.push({ champ: 'name', avant: texte(d.avant), apres: court(snap.get('name')) });
+  else if (d.geste === 'luminosite') champs.push({ champ: 'luminosite', avant: Number.isInteger(d.avant) ? `${d.avant} %` : 'par défaut', apres: Number.isInteger(snap.get('luminosite')) ? `${snap.get('luminosite')} %` : 'par défaut' });
   else champs.push({ champ: 'proche', avant: d.geste === 'retire' ? texte(d.nom) : null, apres: d.geste === 'retire' ? null : texte(d.nom) });
   const ref = db().collection('historiqueAdmin').doc(cleFiche('famille', fid));
   await ref.set({ dernierLe: Date.now() }, { merge: true });
