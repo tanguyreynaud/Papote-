@@ -644,6 +644,14 @@ function euros(valeur) {
   return centimes(Math.round(valeur * 100));
 }
 
+function estUneDate(x) {
+  return /^\s*\d{1,4}[/.\-]\d{1,2}[/.\-]\d{1,4}\s*$/.test(String(x || ''));
+}
+// Nom du fichier joint à la lecture (il porte souvent le n° de commande) : caractères simples, 120 au plus.
+function nomFichierPourLecture(nom) {
+  return String(nom || '').replace(/[^\w.\- ]/g, '').slice(0, 120);
+}
+
 // Ce que Claude renvoie (SCHEMA_FACTURE) → valeurs des formulaires d'achat et de dépense.
 function lectureVersFormulaire(o) {
   o = o || {};
@@ -654,7 +662,8 @@ function lectureVersFormulaire(o) {
     facture: o.estUneFacture !== false,
     confirmation: o.confirmationCommande === true,
     fournisseur: texte(o.fournisseur),
-    numero: texte(o.numero, 80),
+    // Un « numéro de facture » qui n'est qu'une date (vendeurs Cdiscount : « 30/10/2026 ») ne distingue rien.
+    numero: estUneDate(o.numero) ? null : texte(o.numero, 80),
     numeroCommande: texte(o.numeroCommande, 80),
     date: Number.isFinite(date) ? date : null,
     montant: euros(o.totalTTC),
@@ -737,7 +746,7 @@ const SCHEMA_FACTURE = {
     confirmationCommande: { type: 'boolean', description: 'Vrai si c\'est une confirmation de commande d\'un site marchand et non la facture elle-même.' },
     fournisseur: texteOuVide('Nom du vendeur.'),
     numero: texteOuVide('Numéro de la facture.'),
-    numeroCommande: texteOuVide('Numéro de la commande s\'il est écrit à part (facture d\'un site marchand : Cdiscount, Amazon…), tel qu\'imprimé.'),
+    numeroCommande: texteOuVide('Numéro de la commande s\'il est écrit à part (facture d\'un site marchand : Cdiscount, Amazon…), tel qu\'imprimé ; sinon celui du nom du fichier s\'il en contient un (ex. « 2610201554N6KT7-SP-10.30.pdf » → 2610201554N6KT7).'),
     date: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }], description: 'Date de la facture (AAAA-MM-JJ).' },
     totalTTC: { ...nul('number'), description: 'Total payé, toutes taxes comprises, en euros.' },
     tva: { ...nul('number'), description: 'Montant total de la TVA en euros, null si aucune.' },
@@ -2597,7 +2606,10 @@ function confirmationARattacher(depenses, r) {
   // la facture rejoint SA commande, même si le montant payé diffère.
   const vendeur = depenses.filter((d) => d.confirmation && memeFournisseur(d.fournisseur, r.fournisseur)
     && quand(d) <= 90 * 864e5);
-  const parNumero = vendeur.filter((d) => d.numero && (memeNumero(d.numero, r.numeroCommande) || memeNumero(d.numero, r.numero)));
+  // Par n° sans exiger le même vendeur : la facture d'une place de marché porte le nom du vendeur tiers
+  // (« PLUMEGRACE » pour une commande Cdiscount, 23/12).
+  const parNumero = depenses.filter((d) => d.confirmation && d.numero && quand(d) <= 90 * 864e5
+    && (memeNumero(d.numero, r.numeroCommande) || memeNumero(d.numero, r.numero)));
   if (parNumero.length === 1) return { depense: parNumero[0], montantDifferent: parNumero[0].montant !== r.montant };
   if (parNumero.length > 1) return { ambigu: parNumero };
   // 2. Sinon le vendeur et le montant, seulement s'il n'y a qu'une commande possible.
@@ -2655,7 +2667,7 @@ async function noterJetonsLecture(u) {
   }, { merge: true }).catch((e) => logger.warn('Compteur de jetons des factures', e.message));
 }
 
-async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
+async function lireDocument(contenu, type, { client: clientTest = null, nom = '' } = {}) {
   const document = type === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: contenu } }
     : type === 'text/plain'
@@ -2671,7 +2683,7 @@ async function lireDocument(contenu, type, { client: clientTest = null } = {}) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: CONSIGNE_LECTURE,
-      messages: [{ role: 'user', content: [document, { type: 'text', text: 'Lis ce document.' }] }],
+      messages: [{ role: 'user', content: [document, { type: 'text', text: nomFichierPourLecture(nom) ? `Lis ce document. Nom du fichier : ${nomFichierPourLecture(nom)}` : 'Lis ce document.' }] }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA_FACTURE } },
     });
     if (!clientTest) await noterJetonsLecture(reponse.usage);
@@ -4265,6 +4277,13 @@ async function rangerFacture(r, piece, source) {
       return `déjà enregistrée (${r.fournisseur || ''}, même montant)`;
     }
   }
+  if (r.numeroCommande && !r.confirmation) {
+    // Commande déjà facturée (ou saisie à la main) : sa facture n'ajoute ni tablette ni dépense.
+    const recentes = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs;
+    const facturee = recentes.find((d) => !d.get('confirmation')
+      && (memeNumero(d.get('numero'), r.numeroCommande) || memeNumero(d.get('numeroCommande'), r.numeroCommande)));
+    if (facturee) return `déjà enregistrée (commande ${r.numeroCommande})`;
+  }
   if (r.montant != null && !r.confirmation) {
     const ouvertes = (await db().collection('depenses').where('confirmation', '==', true).get()).docs
       .map((d) => ({ ...d.data(), id: d.id, ref: d.ref, date: ms(d.get('date')) }));
@@ -4423,7 +4442,7 @@ async function releverFactures() {
           for (const piece of [...pieces, ...(corps ? [corps] : [])]) {
             if (piece === corps && trouvee) break;
             try {
-              const r = confirmationSelonTitre(await lireDocument(piece.content.toString('base64'), piece.contentType), piece.filename);
+              const r = confirmationSelonTitre(await lireDocument(piece.content.toString('base64'), piece.contentType, { nom: piece.filename }), piece.filename);
               if (!r.facture) {
                 bilan.ignorees.push(`${piece.filename || 'pièce'} (« ${sujet} ») : pas une facture`);
                 continue;
@@ -5014,7 +5033,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
 exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
-  registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
+  registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, estUneDate, nomFichierPourLecture, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };
 

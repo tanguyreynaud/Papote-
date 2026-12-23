@@ -1064,3 +1064,19 @@ test('facture rangée par n° de commande avant le montant (5 commandes Cdiscoun
   assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: { prixAchat: 11759 } }, 1), 759);
   assert.strictEqual(g.prixParTablette({ montant: 1518, tablettes: { prixAchat: 759 } }, 2), 759);
 });
+
+test('facture d\'un vendeur tiers Cdiscount : n° de facture qui est une date, n° de commande seul', () => {
+  const le = Date.UTC(2026, 9, 20);
+  const conf = { id: 'c', confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 12999, date: le,
+    numero: '1006396891 - 2610201554N6KT7' };
+  const autre = { ...conf, id: 'd', numero: '1006396892 - 2610201554N6KT8' };
+  // Vendeur écrit sur la facture : un autre nom que Cdiscount ; numéro de facture = une date.
+  const f = g.lectureVersFormulaire({ estUneFacture: true, confirmationCommande: false, fournisseur: 'VENDEUR TIERS', numero: '30/10/2026',
+    numeroCommande: '2610201554N6KT7', date: '2026-10-30', totalTTC: 129.99, tva: 21.67, devise: 'EUR', categorie: 'tablettes', libelle: 'Tablette',
+    tablettes: { quantite: 1, modele: 'Tab60 Pro', prixUnitaireTTC: 129.99, numerosSerie: [] }, cartesSim: null, ligneMobile: '', accessoires: [], remarque: '' });
+  assert.strictEqual(f.numero, null);
+  assert.strictEqual(f.numeroCommande, '2610201554N6KT7');
+  assert.deepStrictEqual(g.confirmationARattacher([conf, autre], f), { depense: conf, montantDifferent: false });
+  assert.ok(g.estUneDate('30/10/2026') && g.estUneDate('2026-10-30') && !g.estUneDate('F-2026-10'));
+  assert.strictEqual(g.nomFichierPourLecture('2610201554N6KT7-SP-10.30.pdf'), '2610201554N6KT7-SP-10.30.pdf');
+});
