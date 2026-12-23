@@ -38,10 +38,8 @@ const MORCEAUX = [
     'appels-sim-cloche.test.js', // 18/12 (appels SIM dans la cloche)
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
-    'fenetre-numero.test.js', // 23/12 (fenêtre « Confirmez votre numéro » à l'ouverture)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
     'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
-    'reactions.test.js', // 21/12 (réactions entre proches, ap11)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
@@ -91,6 +89,8 @@ const MORCEAUX = [
     'enregistrer-changements.test.js',
     'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
     // venus du 5 (24 min 49, run 50307550113)
+    // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
+    'fenetre-numero.test.js', 'reactions.test.js',
   ],
 ];
 
