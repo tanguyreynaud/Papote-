@@ -809,10 +809,14 @@ test('facture d\'une dépense « chaque mois » : rangée sur le bon mois, monta
   const nov = { ...dec, id: 'nov', date: Date.UTC(2026, 10, 8, 12) };
   const facture = { facture: true, confirmation: false, fournisseur: 'Postmark, Inc.', montant: 1420, date: dec.date + 2 * jour };
   // Montant différent (dollar) : la copie de décembre, la plus proche, prend la facture, sans « à vérifier ».
-  assert.deepStrictEqual(g.confirmationARattacher([nov, dec], facture), { depense: dec, montantDifferent: false, montantAjuste: true });
-  assert.deepStrictEqual(g.confirmationARattacher([dec], { ...facture, montant: 1390 }), { depense: dec, montantDifferent: false, montantAjuste: false });
+  assert.deepStrictEqual(g.confirmationARattacher([nov, dec], facture), { depense: dec, montantDifferent: false, montantAjuste: true, montantLoin: false });
+  assert.deepStrictEqual(g.confirmationARattacher([dec], { ...facture, montant: 1390 }), { depense: dec, montantDifferent: false, montantAjuste: false, montantLoin: false });
   // Plus petite qu'avant (Firebase) : rangée aussi.
   assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 300 }).depense.id, 'dec');
+  // Très loin du montant prévu (moins de la moitié, plus du double) : rangée, mais « à vérifier » (relecture du 21/12).
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 300 }).montantLoin, true);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 9900 }).montantLoin, true);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 2000 }).montantLoin, false);
   // Trop loin, ou autre vendeur : rien.
   assert.strictEqual(g.confirmationARattacher([dec], { ...facture, date: dec.date + 25 * jour }), null);
   assert.strictEqual(g.confirmationARattacher([dec], { ...facture, fournisseur: 'Brevo' }), null);
@@ -832,6 +836,17 @@ test('facture déjà enregistrée : même vendeur et même n°, ou même montant
   assert.strictEqual(g.doublonDepense([deja], { fournisseur: '', montant: 1390, date: deja.date }), null);
   // Autre n° mais même montant le même jour : signalé (la page demande, rien n'est bloqué).
   assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', numero: 'INV-1', montant: 1390, date: deja.date }).id, 'a');
+});
+
+test('facture « chaque mois » qui manque : une ligne À faire pendant 3 mois, pas sans fin (relecture du 21/12)', () => {
+  const maintenant = Date.UTC(2026, 11, 21, 12);
+  const base = { commandes: [], stock: [], automatique: null, maintenant };
+  const copie = (jours) => ({ id: `c${jours}`, depuis: 'modele', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: maintenant - jours * 864e5, pieces: [{ nom: 'x' }] });
+  const lignes = (jours) => g.aFaire({ ...base, depenses: [copie(jours)] }).filter((l) => /pas reçue/.test(l)).length;
+  assert.strictEqual(lignes(3), 0);
+  assert.strictEqual(lignes(10), 1);
+  assert.strictEqual(lignes(80), 1);
+  assert.strictEqual(lignes(120), 0);
 });
 
 test('facture « chaque mois » qui manque : texte de la ligne À faire', () => {

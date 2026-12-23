@@ -113,7 +113,9 @@ function brancher(deps) {
   // lien ?tablette= : un lien piégé ne peut plus faire entrer un inconnu (L2), ni un scan créer une deuxième famille (M2).
   async function reserverTablette(request) {
     const { uid, email } = compteVerifie(request);
-    if (!(request.auth && request.auth.token && request.auth.token.admin === true)) {
+    // Vieux chemin gardé pour Papote seul : propriétaire ou responsable de l'admin (droits-admin.js, pas de règle = fermé
+    // aux personnes ajoutées), plus « tout badge admin » (relecture du 21/12).
+    if (!require('./droits-admin').peut(request.auth && request.auth.token, 'reserverTablette')) {
       throw new HttpsError('permission-denied', 'La tablette retrouve sa famille toute seule : il n\'y a rien à scanner.');
     }
     const code = normaliserCode(request.data && request.data.code);
@@ -204,7 +206,7 @@ function brancher(deps) {
     // M2 (Tanguy 12/11) : seul Papote relie une tablette. Ce vieux chemin (code scanné → « Comment l'appelez-vous ? »)
     // ne crée plus de famille pour un compte client, même avec une réservation d'avant A29 restée ouverte ; et jamais
     // une deuxième famille pour une tablette dont la commande a déjà la sienne (famille préparée au paiement).
-    const admin = !!(request.auth && request.auth.token && request.auth.token.admin === true);
+    const admin = require('./droits-admin').peut(request.auth && request.auth.token, 'nommerFamille');
     if (!avant.fid && !admin) {
       throw new HttpsError('permission-denied', 'La tablette retrouve sa famille toute seule : il n\'y a rien à installer.');
     }

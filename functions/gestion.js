@@ -2571,7 +2571,13 @@ function confirmationARattacher(depenses, r) {
   const quand = (d) => Math.abs((d.date || 0) - (r.date || d.date || 0));
   const mensuelles = depenses.filter((d) => d.confirmation && d.depuis && memeFournisseur(d.fournisseur, r.fournisseur)
     && quand(d) <= JOURS_FACTURE_MENSUELLE * 864e5).sort((a, b) => quand(a) - quand(b));
-  if (mensuelles.length) return { depense: mensuelles[0], montantDifferent: false, montantAjuste: mensuelles[0].montant !== r.montant };
+  if (mensuelles.length) {
+    // Montant très loin de celui prévu (plus du double, ou moins de la moitié) : c'est peut-être une autre facture du même
+    // vendeur (OVH en envoie plusieurs par mois). Rangée quand même, mais marquée « à vérifier » (relecture du 21/12).
+    const prevu = mensuelles[0].montant;
+    const loin = prevu > 0 && (r.montant > 2 * prevu || r.montant < prevu / 2);
+    return { depense: mensuelles[0], montantDifferent: false, montantAjuste: prevu !== r.montant, montantLoin: loin };
+  }
   depenses = depenses.filter((d) => !d.depuis);
   const meme = depenses.find((d) => memeAchat(d, r));
   if (meme) return { depense: meme, montantDifferent: false };
@@ -2955,7 +2961,7 @@ exports.gestionAutomatiser = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API, MA
 // { action: 'modifier', id, champs } : fiche écrite sous son id (départ compris) ; { action: 'ajouter', champs } ;
 // { action: 'retirer', id } : la fiche ne se montre plus (un service de départ ne revient pas).
 exports.gestionService = onCall(avecHistorique('gestionService', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'gestionService');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const services = require('./services');
@@ -3823,7 +3829,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Achat enregistré depuis la confirmation de commande : la facture est à télécharger chez le vendeur.
   const attendues = depenses.filter((d) => d.confirmation && !d.depuis && ms(d.date) < maintenant - JOURS(5));
   // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12).
-  for (const d of depenses.filter((x) => x.confirmation && x.depuis && ms(x.date) < maintenant - JOURS(JOURS_FACTURE_MANQUANTE))) {
+  // Seulement les 3 derniers mois (comme « sans justificatif ») : une dépense mensuelle sans facture (il y en a) ne
+  // rajoute pas une ligne de plus chaque mois, sans fin (relecture du 21/12).
+  for (const d of depenses.filter((x) => x.confirmation && x.depuis && ms(x.date) < maintenant - JOURS(JOURS_FACTURE_MANQUANTE)
+    && ms(x.date) > maintenant - JOURS(90))) {
     liste.push(factureMensuelleManquante(d));
   }
   if (attendues.length) {
@@ -4216,6 +4225,7 @@ async function rangerFacture(r, piece, source) {
       await p.ref.update({
         confirmation: false, numero: r.numero || p.numero || null,
         ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
+        ...(trouvee.montantLoin ? { aVerifier: true, remarque: `Montant prévu ${eurosTexte(p.montant)}, facture de ${eurosTexte(r.montant)} : vérifier que c'est bien la facture de cette dépense.` } : {}),
         ...(trouvee.montantDifferent ? {
           montant: r.montant, tva: r.tva, aVerifier: true,
           ...(r.date ? { date: Timestamp.fromMillis(r.date) } : {}),

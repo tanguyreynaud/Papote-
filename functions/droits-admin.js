@@ -103,13 +103,16 @@ function peut(token, fonction) {
 function exigerDroit(request, fonction, HttpsError) {
   const token = request && request.auth && request.auth.token;
   if (!estAdmin(token)) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
-  if (fonction && !peut(token, fonction)) throw new HttpsError('permission-denied', MESSAGE_REFUS);
+  // Sans nom de fonction (oubli dans une nouvelle fonction) : fermé aux personnes ajoutées, comme une fonction absente
+  // de la table (relecture du 21/12 : avant, un appel sans nom laissait entrer toute personne de l'admin).
+  if (!peut(token, fonction)) throw new HttpsError('permission-denied', MESSAGE_REFUS);
 }
 
 // ---------- Fiches des personnes ----------
 
 const adresse = (v) => String(v || '').trim().toLowerCase();
-const ADRESSE_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Pas de « / » : l'adresse sert d'identifiant de fiche (adminPersonnes/{adresse}).
+const ADRESSE_OK = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
 
 // Ce que l'écran envoie, nettoyé : { prenom, nom, email, espaces, responsable }.
 function lirePersonne(d) {
@@ -124,7 +127,14 @@ function lirePersonne(d) {
   return { prenom, nom, email, espaces, responsable };
 }
 
-const badgesDe = (p) => ({ admin: true, espaces: p.espaces, responsable: p.responsable === true });
+// Toujours une liste d'espaces dans le badge d'une personne ajoutée : un badge admin SANS « espaces » est celui du
+// propriétaire (tout). Une fiche abîmée (espaces absent) donnerait sinon tous les droits : elle ne donne rien (null).
+function badgesDe(p) {
+  const responsable = !!p && p.responsable === true;
+  const espaces = responsable ? ESPACES.slice() : (Array.isArray(p && p.espaces) ? p.espaces : []).filter((e) => ESPACES.includes(e));
+  if (!espaces.length) return null;
+  return { admin: true, espaces, responsable };
+}
 
 // Libellé du rôle, écrit sous le nom (menu de l'admin, liste des personnes).
 function roleDe(token) {
@@ -144,7 +154,9 @@ function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now()
     if (!u) return null;
     const actuels = u.customClaims || {};
     if (estProprietaire(actuels)) throw new HttpsError('failed-precondition', 'Ce compte est celui du propriétaire : il garde tous les droits.');
-    await auth().setCustomUserClaims(u.uid, { ...actuels, ...badgesDe(p) });
+    const badges = badgesDe(p);
+    if (!badges) throw new HttpsError('invalid-argument', 'Cochez au moins un espace.');
+    await auth().setCustomUserClaims(u.uid, { ...actuels, ...badges });
     return u.uid;
   };
   return async (request) => {
@@ -204,9 +216,10 @@ function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now() }
     const ref = db().collection('adminPersonnes').doc(adresse(token.email));
     const snap = await ref.get();
     if (!snap.exists) return { ok: false };
-    const p = snap.data();
+    const badges = badgesDe(snap.data());
+    if (!badges) return { ok: false }; // fiche sans espace valable : aucun droit
     const u = await auth().getUser(request.auth.uid);
-    await auth().setCustomUserClaims(request.auth.uid, { ...(u.customClaims || {}), ...badgesDe(p) });
+    await auth().setCustomUserClaims(request.auth.uid, { ...(u.customClaims || {}), ...badges });
     await ref.set({ uid: request.auth.uid, activeLe: maintenant() }, { merge: true });
     return { ok: true };
   };
@@ -214,6 +227,6 @@ function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now() }
 
 module.exports = {
   ESPACES, NOMS_ESPACES, FONCTIONS, MESSAGE_REFUS,
-  estAdmin, estProprietaire, estResponsable, espacesDe, peut, exigerDroit, lirePersonne, roleDe,
+  estAdmin, estProprietaire, estResponsable, espacesDe, peut, exigerDroit, lirePersonne, roleDe, badgesDe,
   brancherPersonnes, brancherActiver,
 };

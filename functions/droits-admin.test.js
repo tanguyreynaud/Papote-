@@ -106,3 +106,40 @@ test('1re connexion : badges posés seulement pour une adresse ajoutée et véri
   assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, { admin: true, espaces: ['stock'], responsable: false });
   assert.strictEqual(b.docs.get('lea@exemple.fr').uid, 'l');
 });
+
+// Relecture du 21/12.
+test('sans nom de fonction : fermé aux personnes ajoutées (propriétaire et responsable seuls)', () => {
+  assert.throws(() => d.exigerDroit(req(COLIS), undefined, HttpsError), (e) => e.code === 'permission-denied');
+  assert.throws(() => d.exigerDroit(req(COMPTA), '', HttpsError), (e) => e.code === 'permission-denied');
+  assert.doesNotThrow(() => d.exigerDroit(req(PROPRIO), undefined, HttpsError));
+  assert.doesNotThrow(() => d.exigerDroit(req(RESP), undefined, HttpsError));
+});
+
+test('fiche abîmée (sans espaces) : aucun badge, jamais celui du propriétaire', async () => {
+  assert.strictEqual(d.badgesDe({ prenom: 'X' }), null);
+  assert.strictEqual(d.badgesDe({ espaces: ['autre'] }), null);
+  assert.deepStrictEqual(d.badgesDe({ espaces: ['stock', 'autre'] }), { admin: true, espaces: ['stock'], responsable: false });
+  assert.deepStrictEqual(d.badgesDe({ responsable: true }), { admin: true, espaces: d.ESPACES, responsable: true });
+  const b = banc();
+  b.docs.set('lea@exemple.fr', { prenom: 'Léa', email: 'lea@exemple.fr' });
+  b.comptes.set('lea@exemple.fr', { uid: 'l', customClaims: {} });
+  const activer = d.brancherActiver({ db: b.db, auth: b.auth, HttpsError });
+  assert.deepStrictEqual(await activer({ auth: { uid: 'l', token: { email: 'lea@exemple.fr', email_verified: true } } }), { ok: false });
+  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, {});
+});
+
+test('adresse avec « / » refusée (elle sert d\'identifiant de fiche)', () => {
+  assert.throws(() => d.lirePersonne({ prenom: 'X', email: 'a/b@exemple.fr', espaces: ['stock'] }), /Adresse/);
+});
+
+test('vieux chemin d\'installation (reserverTablette, nommerFamille) : fermé aux personnes ajoutées', () => {
+  for (const f of ['reserverTablette', 'nommerFamille']) {
+    assert.strictEqual(d.peut(COLIS, f), false);
+    assert.strictEqual(d.peut(COMPTA, f), false);
+    assert.strictEqual(d.peut(PROPRIO, f), true);
+    assert.strictEqual(d.peut(undefined, f), false);
+  }
+  // Plus aucun « token.admin === true » écrit à la main dans installation.js.
+  const texte = require('node:fs').readFileSync(require('node:path').join(__dirname, 'installation.js'), 'utf8');
+  assert.ok(!/token\.admin\s*===\s*true/.test(texte));
+});
