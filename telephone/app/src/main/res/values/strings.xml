@@ -21,10 +21,6 @@
     <string name="appel_video">Appel Papote</string>
     <string name="appel_manque">Appel manqué de %1$s</string>
     <string name="appel_manque_texte">Touchez pour rappeler</string>
-    <string name="notifs_titre">Être prévenu</string>
-    <string name="notifs_pourquoi">Papote vous prévient quand vos photos ont été vues, et si la tablette a un souci.</string>
-    <string name="notifs_android">Le téléphone va vous demander d\'autoriser les notifications : touchez « Autoriser ».</string>
-    <string name="notifs_continuer">Continuer</string>
     <string name="pause_titre">Ne manquez aucun appel</string>
     <string name="pause_pourquoi">Si vous n\'ouvrez pas Papote pendant quelques mois, Android peut le mettre en pause, et votre téléphone ne sonnerait plus. Ça se règle une fois pour toutes :</string>
     <string name="pause_etape1">Descendez tout en bas de la page.</string>
@@ -49,4 +45,7 @@
     <string name="appel_video_en_cours">Appel vidéo en cours</string>
     <string name="canal_envois">Envois en cours</string>
     <string name="canal_envois_texte">Avancée des photos et vidéos envoyées à la tablette</string>
+    <string name="video_titre">Préparation de la vidéo</string>
+    <string name="video_titre_pour">Vidéo pour %1$s</string>
+    <string name="video_texte">Papote la rend plus légère, même si vous quittez l\'appli.</string>
 </resources>

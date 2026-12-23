@@ -3,7 +3,6 @@ package fr.mapapote.famille;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
@@ -17,7 +16,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.Settings;
-import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -33,6 +31,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
@@ -54,8 +53,8 @@ import java.util.Map;
  * galerie (pas de limite à 5 photos), l'envoi (arrêté dès qu'on quittait l'appli) et les autorisations (fenêtres
  * « Chrome » qui perdaient les proches). Ici, c'est l'appli qui demande, choisit et garde l'envoi en vie.
  *
- * Avant la page, au premier lancement : écran Papote puis autorisation des notifications (Android 13+) et de l'écran
- * d'appel plein écran (Android 14+). L'adresse reçoit ?natif=<jeton> : l'app famille range ce jeton avec le compte
+ * Plus d'écran natif au premier lancement : la page montre « Configurer votre téléphone » juste après la connexion
+ * (web/js/configurer.js, Tanguy 23/12) et demande chaque autorisation par PapoteAndroid.demander. L'adresse reçoit ?natif=<jeton> : l'app famille range ce jeton avec le compte
  * (web/js/push.js), le serveur fait sonner ce téléphone par lui. La page reconnaît l'appli par son « referrer »
  * android-app://fr.mapapote.famille (comme dans Chrome) et par window.PapoteAndroid.
  *
@@ -72,8 +71,8 @@ public class Ouverture extends Activity {
 
     private static final String PREFS = "ouverture";
     private static final String JETON = "jeton";
-    private static final String NOTIFS_DEMANDEES = "notifsDemandees";
-    private static final String PLEIN_ECRAN_DEMANDE = "pleinEcranDemande";
+    /** Autorisation déjà demandée une fois : sans réponse possible d'Android ensuite, elle est « bloquée ». */
+    private static final String DEMANDEE = "demandee.";
     /**
      * Paramètres que seule l'app donne à la page. Retirés de l'adresse reçue (lien
      * https://app.mapapote.fr/?natif=… ouvert par l'app) avant d'ajouter les siens : un lien ne doit
@@ -84,6 +83,8 @@ public class Ouverture extends Activity {
     private static final long ATTENTE_JETON_MS = 4000;
 
     private static final int DEMANDE_NOTIFS = 1;
+    private static final int DEMANDE_PAGE_MEDIA = 4;
+    private static final int CONTACT = 11;
     private static final int DEMANDE_MEDIA = 2;
     private static final int DEMANDE_CAMERA_FICHIER = 3;
     private static final int CHOIX_FICHIERS = 10;
@@ -93,7 +94,6 @@ public class Ouverture extends Activity {
 
     WebView page;
     private FrameLayout cadre;
-    private View premierLancement;
     private boolean chargee;
     private boolean jetonAttendu;
     /** Étape suivante, au retour d'un écran de réglages ouvert par l'app. */
@@ -106,6 +106,8 @@ public class Ouverture extends Activity {
     /** Partage reçu d'une autre appli (Galerie, WhatsApp…) : servi à la page par /__natif/partage/… */
     private final List<Uri> partage = new ArrayList<>();
     private String textePartage;
+    /** Vidéos rendues légères par le téléphone (voir {@link VideoPrete}). */
+    private VideoPrete videos;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -125,6 +127,7 @@ public class Ouverture extends Activity {
             v.setPadding(barres.left, barres.top, barres.right, Math.max(barres.bottom, clavier.bottom));
             return WindowInsetsCompat.CONSUMED;
         });
+        videos = new VideoPrete(this);
         page = new WebView(this);
         page.setBackgroundColor(getColor(R.color.creme));
         // L'envoi continue quand l'appli passe derrière : Android garde le moteur de la page prioritaire.
@@ -142,7 +145,7 @@ public class Ouverture extends Activity {
             recupererJeton();
             return;
         }
-        demanderNotifications();
+        recupererJeton();
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
@@ -170,7 +173,8 @@ public class Ouverture extends Activity {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
-                return servirPartage(req.getUrl());
+                WebResourceResponse video = servirVideo(req.getUrl());
+                return video != null ? video : servirPartage(req.getUrl());
             }
 
             @Override
@@ -205,44 +209,6 @@ public class Ouverture extends Activity {
         });
     }
 
-    // ---------- Premier lancement : notifications, écran d'appel plein écran ----------
-
-    private void demanderNotifications() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                && !prefs(this).getBoolean(NOTIFS_DEMANDEES, false)) {
-            // Une seule demande d'Android (refusée deux fois, il ne la montre plus) : on dit d'abord pourquoi, sur un
-            // écran Papote. Refusée quand même : carte rouge dans l'app famille (?notifs=0).
-            premierLancement = getLayoutInflater().inflate(R.layout.premier_lancement, cadre, false);
-            cadre.addView(premierLancement);
-            premierLancement.findViewById(R.id.continuer).setOnClickListener(b -> {
-                b.setEnabled(false);
-                prefs(this).edit().putBoolean(NOTIFS_DEMANDEES, true).apply();
-                requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, DEMANDE_NOTIFS);
-            });
-            return;
-        }
-        demanderPleinEcran();
-    }
-
-    // Android 14+ : sans cette autorisation, l'appel n'apparaît qu'en bandeau, sans écran plein.
-    private void demanderPleinEcran() {
-        if (Build.VERSION.SDK_INT >= 34
-                && !getSystemService(NotificationManager.class).canUseFullScreenIntent()
-                && !prefs(this).getBoolean(PLEIN_ECRAN_DEMANDE, false)) {
-            prefs(this).edit().putBoolean(PLEIN_ECRAN_DEMANDE, true).apply();
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                        Uri.parse("package:" + getPackageName())));
-                auRetour = this::recupererJeton;
-                return;
-            } catch (Exception e) {
-                // Réglage absent sur ce téléphone : tant pis, le bandeau sonnera quand même.
-            }
-        }
-        recupererJeton();
-    }
-
     // onRestart et non onResume : la fermeture d'une demande d'autorisation relance aussi onResume.
     @Override
     protected void onRestart() {
@@ -273,10 +239,6 @@ public class Ouverture extends Activity {
     private void charger() {
         if (chargee || isFinishing()) return;
         chargee = true;
-        if (premierLancement != null) {
-            cadre.removeView(premierLancement);
-            premierLancement = null;
-        }
         // Sans réseau : écran Papote qui attend le réseau (la page peut aussi répondre hors ligne une fois visitée).
         if (!HorsLigne.connecte(this) && !prefs(this).getBoolean("dejaOuverte", false)) {
             startActivity(new Intent(this, HorsLigne.class).setData(getIntent().getData()));
@@ -428,7 +390,9 @@ public class Ouverture extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] resultats) {
         super.onRequestPermissionsResult(code, perms, resultats);
         if (code == DEMANDE_NOTIFS) {
-            demanderPleinEcran();
+            direEtat("notifications");
+        } else if (code == DEMANDE_PAGE_MEDIA) {
+            direEtat("camera");
         } else if (code == DEMANDE_MEDIA && enAttente != null) {
             PermissionRequest demande = enAttente;
             enAttente = null;
@@ -528,6 +492,10 @@ public class Ouverture extends Activity {
     @Override
     protected void onActivityResult(int code, int resultat, Intent data) {
         super.onActivityResult(code, resultat, data);
+        if (code == CONTACT) {
+            direContact(resultat == RESULT_OK);
+            return;
+        }
         if (code != CHOIX_FICHIERS) return;
         if (resultat != RESULT_OK) {
             rendreFichiers(null);
@@ -543,6 +511,7 @@ public class Ouverture extends Activity {
         }
         // Ancien téléphone sans sélecteur limité : on ne garde que le nombre permis (la page le dit aussi).
         if (choisis.size() > limitePhotos && choisis.size() > 1) choisis = new ArrayList<>(choisis.subList(0, limitePhotos));
+        videos.noter(choisis);
         rendreFichiers(choisis.isEmpty() ? null : choisis.toArray(new Uri[0]));
     }
 
@@ -566,6 +535,7 @@ public class Ouverture extends Activity {
             Uri u = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
             if (u != null) partage.add(u);
         }
+        videos.noter(partage);
         // Le lien de la page reste l'accueil : le partage arrive par donnerPartage.
         intent.setData(null);
     }
@@ -583,6 +553,19 @@ public class Ouverture extends Activity {
                 + "await c.put('/partage/'+i,new Response(b,{headers:{'Content-Type':b.type,'X-Name':r.headers.get('X-Name')||('partage-'+i)}}));}"
                 + "await c.put('/partage/meta',new Response(JSON.stringify({count:" + n + ",text:'" + texte + "'})));"
                 + "location.replace('/?partage=1');}catch(e){console.error('partage',e);}})()", null);
+    }
+
+    private WebResourceResponse servirVideo(Uri u) {
+        if (!HOTE.equals(u.getHost()) || u.getPath() == null || !u.getPath().startsWith("/__natif/video/")) return null;
+        File f = videos.fichier(u.getLastPathSegment());
+        try {
+            if (f == null) throw new java.io.FileNotFoundException();
+            Map<String, String> entetes = new HashMap<>();
+            entetes.put("Cache-Control", "no-store");
+            return new WebResourceResponse("video/mp4", null, 200, "OK", entetes, new java.io.FileInputStream(f));
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Introuvable", null, null);
+        }
     }
 
     private WebResourceResponse servirPartage(Uri u) {
@@ -664,16 +647,158 @@ public class Ouverture extends Activity {
             return versionAppli();
         }
 
-        /** 'autorise' | 'a-autoriser' | 'bloque' pour 'camera', 'micro' ou 'notifications'. */
+        /**
+         * 'autorise' | 'a-demander' (la question d'Android peut s'afficher) | 'bloque' (refusée pour de bon : seuls
+         * les réglages de Papote) pour 'notifications', 'camera' (appareil photo ET micro), 'micro'.
+         */
         @JavascriptInterface
         public String autorisation(String quoi) {
-            String perm = "camera".equals(quoi) ? Manifest.permission.CAMERA
-                    : "micro".equals(quoi) ? Manifest.permission.RECORD_AUDIO : null;
-            if ("notifications".equals(quoi)) return Appels.peutSonner(Ouverture.this) ? "autorise" : "bloque";
-            if (perm == null) return "";
-            if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return "autorise";
-            return "a-autoriser";
+            return etat(quoi);
         }
+
+        /**
+         * « Autoriser » de la page « Configurer votre téléphone » : la question d'Android, tout de suite. La réponse
+         * revient par l'évènement 'papote-autorisation' {quoi, etat}. Déjà bloquée : la page ouvre sa fenêtre
+         * « Ouvrir les réglages de Papote » sans appeler ceci.
+         */
+        @JavascriptInterface
+        public void demander(String quoi) {
+            runOnUiThread(() -> demanderPourPage(quoi));
+        }
+
+        /**
+         * « Enregistrer » le numéro de la tablette : « Créer un contact » d'Android, rempli, sans aucune autorisation
+         * sur les contacts. L'évènement 'papote-contact' {ok} dit si la fiche a été enregistrée.
+         */
+        @JavascriptInterface
+        public void contact(String nom, String tel) {
+            runOnUiThread(() -> creerContact(nom, tel));
+        }
+
+        /**
+         * Vidéo choisie (nom et taille du fichier vus par la page) rendue légère par le téléphone, même appli quittée.
+         * Renvoie un identifiant, ou "" si l'appli ne connaît pas ce fichier (la page la prépare alors elle-même).
+         */
+        @JavascriptInterface
+        public String preparerVideo(String nom, double taille, int maxSecondes, String pour) {
+            final String[] id = {""};
+            java.util.concurrent.CountDownLatch fait = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    id[0] = videos.preparer(nom, (long) taille, Math.max(1, Math.min(60, maxSecondes)), suiviVideo(pour));
+                } finally {
+                    fait.countDown();
+                }
+            });
+            try {
+                fait.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return id[0];
+        }
+
+        /** La croix de la feuille d'envoi : la préparation s'arrête. */
+        @JavascriptInterface
+        public void annulerVideo() {
+            runOnUiThread(() -> {
+                videos.annuler();
+                EnvoiService.suivre(Ouverture.this, "aucun", 0, 0, "", "");
+            });
+        }
+    }
+
+    private VideoPrete.Suivi suiviVideo(String pour) {
+        String titre = pour == null || pour.isEmpty() ? getString(R.string.video_titre) : getString(R.string.video_titre_pour, pour);
+        return new VideoPrete.Suivi() {
+            @Override
+            public void avance(String id, float part) {
+                int pct = Math.round(part * 100);
+                EnvoiService.suivre(Ouverture.this, "envoi", pct, 100, titre, getString(R.string.video_texte));
+                page.evaluateJavascript("window.dispatchEvent(new CustomEvent('papote-video',{detail:{id:'" + id
+                        + "',part:" + part + "}}))", null);
+            }
+
+            @Override
+            public void fini(String id, boolean ok) {
+                EnvoiService.suivre(Ouverture.this, "aucun", 0, 0, "", "");
+                page.evaluateJavascript("window.dispatchEvent(new CustomEvent('papote-video',{detail:{id:'" + id + "',"
+                        + (ok ? "fini" : "erreur") + ":true}}))", null);
+            }
+        };
+    }
+
+    // ---------- Autorisations demandées par la page (« Configurer votre téléphone ») ----------
+
+    private static String[] permissions(String quoi) {
+        if ("notifications".equals(quoi)) {
+            return Build.VERSION.SDK_INT >= 33 ? new String[] {Manifest.permission.POST_NOTIFICATIONS} : new String[0];
+        }
+        if ("camera".equals(quoi)) return new String[] {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO};
+        if ("micro".equals(quoi)) return new String[] {Manifest.permission.RECORD_AUDIO};
+        return null;
+    }
+
+    String etat(String quoi) {
+        String[] perms = permissions(quoi);
+        if (perms == null) return "";
+        if ("notifications".equals(quoi) && !NotificationManagerCompat.from(this).areNotificationsEnabled()
+                && perms.length == 0) {
+            return "bloque"; // Android 12 et avant : coupées dans les réglages, aucune question possible.
+        }
+        boolean manque = false;
+        boolean bloque = false;
+        for (String p : perms) {
+            if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) continue;
+            manque = true;
+            if (prefs(this).getBoolean(DEMANDEE + p, false) && !shouldShowRequestPermissionRationale(p)) bloque = true;
+        }
+        if (!manque && "notifications".equals(quoi) && !NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            return "bloque"; // Autorisées, mais coupées à la main dans les réglages.
+        }
+        return !manque ? "autorise" : bloque ? "bloque" : "a-demander";
+    }
+
+    private void demanderPourPage(String quoi) {
+        String[] perms = permissions(quoi);
+        if (perms == null) return;
+        List<String> manque = new ArrayList<>();
+        SharedPreferences.Editor e = prefs(this).edit();
+        for (String p : perms) {
+            if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) continue;
+            manque.add(p);
+            e.putBoolean(DEMANDEE + p, true);
+        }
+        e.apply();
+        if (manque.isEmpty()) {
+            direEtat(quoi);
+            return;
+        }
+        requestPermissions(manque.toArray(new String[0]), "notifications".equals(quoi) ? DEMANDE_NOTIFS : DEMANDE_PAGE_MEDIA);
+    }
+
+    private void direEtat(String quoi) {
+        String js = "window.dispatchEvent(new CustomEvent('papote-autorisation',{detail:{quoi:'" + quoi + "',etat:'"
+                + etat(quoi) + "'}}))";
+        page.evaluateJavascript(js, null);
+    }
+
+    private void creerContact(String nom, String tel) {
+        String intl = Contact.international(tel);
+        String propre = Contact.nom(nom);
+        if (intl == null || propre == null) {
+            direContact(false);
+            return;
+        }
+        try {
+            startActivityForResult(Contact.creer(propre, intl), CONTACT);
+        } catch (ActivityNotFoundException | SecurityException ex) {
+            direContact(false);
+        }
+    }
+
+    private void direContact(boolean ok) {
+        page.evaluateJavascript("window.dispatchEvent(new CustomEvent('papote-contact',{detail:{ok:" + ok + "}}))", null);
     }
 
     static void memoriserJeton(Context ctx, String jeton) {

@@ -96,6 +96,10 @@ dependencies {
     // Reçoit « Mamie vous appelle » même téléphone en veille
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     implementation("androidx.core:core:1.13.1")
+    // Vidéo rendue légère par l'encodeur du téléphone, même appli quittée (VideoPrete, 23/12)
+    implementation("androidx.media3:media3-transformer:1.6.1")
+    implementation("androidx.media3:media3-effect:1.6.1")
+    implementation("androidx.media3:media3-common:1.6.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
