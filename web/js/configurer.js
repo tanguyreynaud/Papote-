@@ -83,11 +83,11 @@ export function ouvrirConfigurer(d) {
     notifs: { icone: 'i-bell', titre: `Sachez quand ${nom} voit vos photos`,
       texte: 'Papote vous prévient dès qu\'elles sont vues.',
       bouton: 'Autoriser les notifications' },
-    camera: { icone: 'i-camera', titre: `Que ${nom} vous voie et vous entende`,
-      texte: 'Pour les appels vidéo, et pour envoyer photos et vidéos.', bouton: 'Autoriser la caméra et le micro' },
-    tel: { icone: 'i-phone', titre: `Que ${nom} puisse vous appeler`,
+    camera: { icone: 'i-camera', titre: `Appelez ${nom} en vidéo`,
+      texte: 'Papote a besoin de la caméra et du micro, aussi pour envoyer photos et vidéos.', bouton: 'Autoriser la caméra et le micro' },
+    tel: { icone: 'i-phone', titre: `${nom} pourra vous appeler`,
       texte: 'Sa tablette appellera ce numéro. Un code par SMS le confirme.', bouton: 'Ajouter mon numéro' },
-    contact: { icone: 'i-user-plus', titre: 'Reconnaître ses appels',
+    contact: { icone: 'i-user-plus', titre: 'Reconnaissez ses appels',
       texte: `Le nom de ${nom} s'affichera quand sa tablette vous appelle.`, bouton: 'Enregistrer son numéro' },
   };
   const bouger = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -142,6 +142,7 @@ export function ouvrirConfigurer(d) {
     $('.configurer-texte').textContent = fin ? `${nom} peut vous appeler, et vous ne raterez rien.` : DEF[lignes[ici]].texte;
     action.textContent = fin ? 'Aller à l\'accueil' : DEF[lignes[ici]].bouton;
     action.classList.toggle('attente', occupe);
+    action.classList.remove('fait');
     // Caché sans bouger le reste : la place reste prise, rien ne saute.
     tard.style.visibility = fin ? 'hidden' : '';
     tard.tabIndex = fin ? -1 : 0;
@@ -177,7 +178,8 @@ export function ouvrirConfigurer(d) {
   async function reussie() {
     if (enRelais) return;
     enRelais = true;
-    action.classList.add('attente');
+    action.classList.add('attente', 'fait');
+    action.textContent = 'C\'est fait';
     rond.classList.add('ok');
     rond.innerHTML = icone('i-check');
     points[ici].className = 'fait';

@@ -3637,6 +3637,7 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 }
 /* Pendant la question du téléphone ou la coche verte : le bouton garde sa couleur (pas de bouton « éteint »), il ne réagit juste plus. */
 #configurer .configurer-action.attente { pointer-events: none; }
+#configurer .configurer-action.fait { background: var(--ok); box-shadow: 0 6px 16px color-mix(in srgb, var(--ok) 28%, transparent); transition: background-color .25s; }
 #configurer .configurer-tard { display: inline-block; width: auto; margin-top: 10px; padding: 10px 14px; background: none; color: var(--muted); font-size: 16px; text-decoration: underline; }
 #configurer.configurer-sort { animation: configurer-sort .2s ease-in forwards; }
 @keyframes configurer-entre { from { opacity: 0; } to { opacity: 1; } }
