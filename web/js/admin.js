@@ -4,6 +4,7 @@
 // Une app Firebase à part (« admin ») : la connexion Google ne touche pas à la famille de ce navigateur.
 import './retour.js';
 import './clavier.js';
+import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
@@ -295,7 +296,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         // Une tablette jumelée à une autre famille (tablette de test) n'est jamais proposée : pas à vendre.
         // Seulement les tablettes préparées, avec leur numéro T-… (Tanguy, 13/11) : une tablette pas encore installée
         // n'apparaît plus.
-        const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !t.commande && (!t.fid || t.fid === c.fid))));
+        const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !pasInstallee(t) && !t.commande && (!t.fid || t.fid === c.fid))));
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
@@ -311,7 +312,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
-          alerte.textContent = dispo.length ? '' : 'Installez d\'abord une tablette : Matériel, « + Ajouter », « Recevoir une tablette ».';
+          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
@@ -818,7 +819,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
 }
 
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
-document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton));
+document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton, e.detail.tablette));
 
 // Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
 // (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
@@ -830,7 +831,8 @@ function reseauDeCarte(operateur) {
   return null;
 }
 
-async function preparerEnvoi(c, bouton) {
+// tablette : celle déjà choisie dans « J'envoie un colis » (colis.js).
+async function preparerEnvoi(c, bouton, tablette = null) {
   // Le bouton le dit tout de suite (« Préparation… » et une roue) : le stock et les accessoires mettent
   // 1 à 2 s à arriver avant que l'assistant s'ouvre (relecture du 28/10).
   const texte = bouton.textContent;
@@ -851,7 +853,7 @@ async function preparerEnvoi(c, bouton) {
   bouton.textContent = texte;
   const etat = { etape: 0, faits: {}, ...(c.preparation || {}) };
   etat.suivi = etat.suivi || c.etiquettes?.aller?.suivi || null;
-  if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || null;
+  if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || tablette;
   const fini = await ouvrirParcours({
     titre: `Envoi à ${c.livraison?.destinataire || c.nom || c.email}`,
     etapes: etapesEnvoi(c, ctx),

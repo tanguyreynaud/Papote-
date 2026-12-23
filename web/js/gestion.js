@@ -14,13 +14,14 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
 import {
   appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
-import { ouvrirParcours, fermerParcours } from './parcours.js';
+import { ouvrirParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
 import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { creerPageColis } from './colis.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
@@ -321,6 +322,7 @@ const TITRES = {
   accueil: 'Accueil',
   commandes: 'Clients',
   envois: 'Envois',
+  colis: 'Stocks et envois',
   clients: 'Clients',
   stock: 'Matériel',
   compta: 'Comptabilité',
@@ -434,7 +436,7 @@ prevoirSuites();
 function montrerRecherche(page) {
   const onglet = document.querySelector(`[data-panneau="${page}"] .onglets button[data-onglet].actif`)?.dataset.onglet;
   const site = page === 'statistiques' || (page === 'clients' && ONGLETS_SITE.includes(onglet));
-  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service'].includes(page);
+  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service', 'colis'].includes(page);
 }
 
 // Adresses qui ouvrent une page sur un bloc précis (id de l'élément) plutôt qu'en haut.
@@ -450,6 +452,7 @@ function afficherPage() {
   if (!pagePermise(pageEnvois() ? 'envois' : pageCourante())) history.replaceState(null, '', '#accueil');
   const page = pageCourante();
   document.querySelectorAll('[data-panneau]').forEach((p) => { p.hidden = p.dataset.panneau !== page; });
+  if (page === 'colis' && donnees) dessinerColis(donnees);
   // Page d'une famille (#clients/familles/fid) : titre « Famille », pas « Clients ».
   const [, onglet, fiche] = location.hash.slice(1).split('/');
   choisirOnglet(page, location.hash.slice(1).split('/')[1]);
@@ -464,7 +467,7 @@ function afficherPage() {
     nav.hidden = nav.dataset.sous !== rubrique;
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('actif', a.dataset.page === page && (!a.dataset.versOnglet || a.dataset.versOnglet === ongletVu)));
   });
-  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site internet' : menu === 'envois' ? 'Envois' : TITRES[page];
+  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site internet' : menu === 'envois' ? 'Envois' : page === 'colis' && onglet ? (onglet === 'envoi' ? 'J\'envoie un colis' : 'J\'ai reçu un colis') : TITRES[page];
   const texteTitre = page === 'accueil' ? `Bonjour${prenomAdmin ? ` ${prenomAdmin}` : ''}` : titre;
   // Le grand titre arrive en fondu avec sa page, seulement quand il change vraiment (pas au premier affichage).
   if ($('titre-page').textContent !== texteTitre && pageVue && pageVue !== page) {
@@ -474,7 +477,7 @@ function afficherPage() {
   }
   pageVue = page;
   $('titre-page').textContent = texteTitre;
-  document.title = `Papote · ${titre}`;
+  document.title = `Papote Admin · ${titre}`;
   // Fiche (commande, tablette, carte SIM…) : son propre titre suffit, le lien « ‹ Clients » remonte à la place du grand titre.
   document.querySelector('.contenu').classList.toggle('page-fiche', !!document.querySelector(`[data-panneau="${page}"] > p > a.retour`));
   $('periode').hidden = !AVEC_PERIODE.includes(page);
@@ -630,6 +633,7 @@ function afficherTout() {
   majAttente();
   if (donnees) {
     afficherAccueil();
+    dessinerColis(donnees);
     afficherStock();
     afficherSim();
     afficherAccessoires();
@@ -1131,6 +1135,10 @@ function afficherAccueil() {
   };
   pastille('n-accueil', taches.length);
   pastille('n-menu', taches.length);
+  // Tuiles du téléphone : autant que de lignes « À faire » de chaque espace.
+  pastille('te-stock', parGroupe('Envois').length + parGroupe('Matériel').length);
+  pastille('te-clients', parGroupe('Clients').length);
+  pastille('te-compta', parGroupe('Comptabilité').length);
   pastille('n-envois', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
   pastille('n-services', services.length);
@@ -1191,6 +1199,8 @@ function afficherAccueil() {
 }
 
 // ---------- Commandes ----------
+
+const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c) });
 
 let vueCommandes = null; // liste affichée dans Commandes (a-envoyer, en-route, retour, toutes)
 const VUES_ENVOIS = ['a-envoyer', 'en-route', 'retour'];
@@ -1332,7 +1342,7 @@ async function remplirCommande(id) {
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
   const [texte, classe] = ETATS_COMMANDE[etatCommande(c)];
-  document.title = `Papote · Commande ${codeCommande(c.code)}`;
+  document.title = `Papote Admin · Commande ${codeCommande(c.code)}`;
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const factures = h('div', {}, h('p', { class: 'muted small' }, 'Lecture des factures…'));
   const partie = !['a-preparer', 'paiement-en-attente', 'annulee'].includes(c.expedition);
@@ -2505,7 +2515,7 @@ function remplirPageSim(id) {
   zone.dataset.id = id;
   if (id === 'nouvelle') {
     if (simEdition !== 'nouvelle') { modifierSim(null); return; }
-    document.title = 'Papote · Nouvelle carte SIM';
+    document.title = 'Papote Admin · Nouvelle carte SIM';
     zone.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Nouvelle carte SIM'), $('f-sim')));
     $('f-sim').operateur.focus();
     return;
@@ -2516,7 +2526,7 @@ function remplirPageSim(id) {
     return;
   }
   const titre = `Carte SIM ${l.numero || fin4(l.iccid) || ''}`.trim();
-  document.title = `Papote · ${titre}`;
+  document.title = `Papote Admin · ${titre}`;
   const t = l.tablette && donnees.stock.find((x) => x.id === l.tablette);
   const c = t && t.commande && donnees.commandes.find((x) => x.id === t.commande);
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
@@ -2979,7 +2989,7 @@ function remplirPageAccessoire(id) {
   }
   if (zone.dataset.id === id && saisieEnCours(zone)) return; // même règle que la page d'une dépense (23/12)
   zone.dataset.id = id;
-  document.title = `Papote · ${a.nom}`;
+  document.title = `Papote Admin · ${a.nom}`;
   const changer = (champs, fait) => sauverAccessoire({ action: 'modifier', id: a.id, champs }, fait);
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts, enregistrer: (v) => changer({ [champ]: v }) });
   const nombre = (v, vide) => {
@@ -3134,7 +3144,7 @@ function remplirPageService(id) {
   }
   if (zone.dataset.id === id && saisieEnCours(zone)) return; // même règle que la page d'une dépense (23/12)
   zone.dataset.id = id;
-  document.title = `Papote · ${x.nom}`;
+  document.title = `Papote Admin · ${x.nom}`;
   $('titre-page').textContent = x.nom;
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, {
     valeur: x[champ] ?? '', ...opts, enregistrer: (v) => sauverService({ action: 'modifier', id: x.id, champs: { [champ]: v } }),
@@ -4089,7 +4099,7 @@ function remplirTablette(id) {
   $('dt-titre').textContent = t.ref ? `Tablette ${t.ref}` : `Tablette ${nom}`;
   const etatAffiche = etatTablette(t);
   $('dt-etat').replaceChildren(badge(donnees.etats[etatAffiche] || etatAffiche, classeEtat(etatAffiche)));
-  document.title = `Papote · Tablette ${t.ref || ''}`.trim();
+  document.title = `Papote Admin · Tablette ${t.ref || ''}`.trim();
   const c = t.commande && donnees.commandes.find((x) => x.id === t.commande);
   // Chaque information se modifie seule (petit crayon) ; l'état change par les boutons d'action.
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
@@ -4444,8 +4454,8 @@ function actionsTablette(t, c) {
   const retour = c && c.restitution && ['attendue', 'echec', 'a-recuperer'].includes(c.restitution.statut);
   let principal = null;
   if (t.etat === 'commandee') {
-    // La vraie réception : vérification du carton, n° de série, installation ; elle passe « En stock » au passage.
-    principal = ['Le colis est arrivé', () => recevoirTablette(t.id)];
+    // Réception de tout le colis : un numéro par boîte ; l'installation se fait ensuite, avec le PC.
+    principal = ['Le colis est arrivé', () => { location.hash = '#colis/recu'; }];
   } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'a-preparer') {
     principal = ['Préparer l\'envoi', (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } }))];
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && retour) {
@@ -4842,7 +4852,7 @@ function remplirPageDepense(id) {
   const achat = ACHATS.includes(d.categorie) || (d.materiel || []).length;
   const titre = achat ? `Achat chez ${d.fournisseur || 'le vendeur'}` : d.libelle || 'Dépense';
   $('titre-page').textContent = achat ? 'Achat' : 'Dépense';
-  document.title = `Papote · ${titre}`;
+  document.title = `Papote Admin · ${titre}`;
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   // Une ligne en cours de modification ne garde la page que sur la MÊME fiche : venir d'une autre dépense (lien de
   // « À faire », retour…) redessine toujours la page de celle de l'adresse (23/12 : la facture Sosh montrait encore
@@ -5112,7 +5122,7 @@ function remplirNouveau(cle) {
   }
   delete f.dataset.pret;
   $('titre-page').textContent = n.titre;
-  document.title = `Papote · ${n.titre}`;
+  document.title = `Papote Admin · ${n.titre}`;
   $('nv-titre').textContent = n.titre;
   $('nv-retour').href = retourNouveau || `#${n.menu}`;
   document.querySelectorAll('.nav a[data-page]').forEach((a) => a.classList.toggle('actif', a.dataset.page === n.menu));
@@ -6288,7 +6298,7 @@ async function remplirClient(email) {
   // Mêmes informations déjà affichées : garder les paiements déjà lus.
   if (clientAffiche === cle && zone.children.length) return;
   clientAffiche = cle;
-  document.title = `Papote · ${c.nom || c.email}`;
+  document.title = `Papote Admin · ${c.nom || c.email}`;
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const accepte = c.consentement && !c.desinscrit;
   const familles = commandes.filter((x) => x.fid);
@@ -6441,158 +6451,9 @@ $('lancement-envoyer').addEventListener('click', () => envoyerLancement(false));
 $('f-campagne').addEventListener('submit', (e) => { e.preventDefault(); return envoyerCampagne(false); });
 
 
-// ---------- Réception d'une tablette, pas à pas ----------
-// Vérifier, noter le n° de série, préparer, installer Papote (qui donne le numéro T-…), vérifier, ranger.
-
-const libelleTablette = (t) => [t.ref, t.numero, t.modele, t.fournisseur, t.acheteeLe ? `achetée le ${jour(t.acheteeLe)}` : null]
-  .filter(Boolean).join(' · ') || 'Tablette sans nom';
-
-function etapesReceptionTablette() {
-  const fiche = (e) => donnees.stock.find((t) => t.id === e.id);
-  return [
-    {
-      cle: 'reception',
-      titre: 'Réception',
-      texte: 'Ouvrez le carton du vendeur. Quel achat est-ce ?',
-      contenu(zone, e, maj) {
-        const achats = donnees.stock.filter((t) => t.id === e.id || (['commandee', 'en-stock'].includes(t.etat) && !t.ref && !t.commande))
-          .sort((a, b) => (a.acheteeLe || 0) - (b.acheteeLe || 0));
-        if (e.id === undefined) e.id = achats.length ? achats[0].id : null;
-        const choix = h('select', { 'aria-label': 'Achat' },
-          ...achats.map((t) => h('option', { value: t.id, selected: t.id === e.id }, libelleTablette(t))),
-          h('option', { value: '', selected: !e.id }, 'Pas dans la liste (facture pas encore enregistrée)'));
-        const abimee = h('button', { type: 'button', class: 'link small danger' }, 'La tablette est abîmée');
-        choix.addEventListener('change', () => { e.id = choix.value || null; maj(); });
-        abimee.addEventListener('click', async () => {
-          if (!e.id) { prevenir('Ajoutez d\'abord l\'achat de cette tablette.\n\nAvec sa facture, vous pourrez ensuite la noter « À réparer ».'); return; }
-          if (!await demander('Noter cette tablette « À réparer » ?\n\nContactez ensuite le vendeur pour l\'échanger.', { oui: 'Mettre à réparer' })) return;
-          await appeler('gestionStock', { action: 'modifier', id: e.id, champs: { etat: 'a-reparer' } });
-          signalerChangement();
-          fermerParcours();
-        });
-        e.id = choix.value || null;
-        zone.append(choix, abimee);
-      },
-      cases: ['L\'écran n\'est ni rayé ni fissuré', 'La coque n\'est pas abîmée', 'Le chargeur et le câble sont dans la boîte'],
-    },
-    {
-      cle: 'donnees',
-      titre: 'Les informations',
-      texte: 'Notez le numéro de série (sur la boîte, ou dans Paramètres > À propos de la tablette).',
-      contenu(zone, e, maj) {
-        const t = fiche(e) || {};
-        e.numero = e.numero || t.numero || '';
-        e.modele = e.modele || t.modele || '';
-        e.fournisseur = e.fournisseur || t.fournisseur || '';
-        const form = h('form', { class: 'grille', onsubmit: (ev) => ev.preventDefault() },
-          h('label', {}, 'N° de série ', h('span', { class: 'avec-bouton' }, h('input', { name: 'numero', value: e.numero, autocomplete: 'off' }),
-            'BarcodeDetector' in window ? h('button', { type: 'button', class: 'secondary small-btn', onclick: () => scanner(form, 'numero') }, 'Scanner') : null)),
-          h('label', {}, 'Modèle ', h('input', { name: 'modele', value: e.modele, placeholder: 'Ex. : M107' })),
-          h('label', {}, 'Vendeur ', h('input', { name: 'fournisseur', value: e.fournisseur, placeholder: 'Ex. : Cdiscount' })));
-        const lire = () => {
-          e.numero = form.numero.value.trim(); e.modele = form.modele.value.trim(); e.fournisseur = form.fournisseur.value.trim(); maj();
-        };
-        form.addEventListener('input', lire);
-        $('d-scan').addEventListener('close', lire);
-        zone.append(form);
-      },
-      pret: (e) => !!e.numero,
-      async valider(e) {
-        if (e.id) await appeler('gestionStock', { action: 'modifier', id: e.id, champs: { numero: e.numero, modele: e.modele, ...(e.fournisseur ? { fournisseur: e.fournisseur } : {}) } });
-        // Facture pas encore là : une fiche sans achat, que l'installation reprendra et que la facture complétera.
-        else e.id = (await appeler('gestionStock', { action: 'recue', numero: e.numero, modele: e.modele, fournisseur: e.fournisseur })).id;
-      },
-    },
-    {
-      cle: 'preparer',
-      titre: 'Préparer la tablette',
-      texte: 'Allumez la tablette et faites la configuration de départ.',
-      cases: [
-        'Configuration passée SANS ajouter de compte Google ni Samsung',
-        'Paramètres > À propos > « Numéro de build » : touché 7 fois',
-        'Paramètres > Options pour les développeurs > « Débogage USB » : activé',
-      ],
-    },
-    {
-      cle: 'installation',
-      titre: 'Installer Papote',
-      texte: 'Branchez la tablette au PC en USB. Dans PowerShell, dans le dossier Papote, lancez :',
-      contenu(zone, e, maj) {
-        const commande = '.\\installation\\installer-tablette.bat';
-        const copier = h('button', { type: 'button', class: 'secondary small-btn' }, 'Copier');
-        // Copie refusée par le navigateur : le bouton le dit aussi (avant, il ne se passait rien).
-        copier.addEventListener('click', () => navigator.clipboard.writeText(commande).then(() => { copier.textContent = 'Copié'; })
-          .catch(() => { copier.textContent = 'Copie impossible : recopiez la ligne'; }));
-        const ref = h('input', { placeholder: 'T-012', value: e.ref || '', autocomplete: 'off', 'aria-label': 'Numéro donné par l\'installation' });
-        ref.addEventListener('input', () => { e.ref = ref.value.trim(); maj(); });
-        // L'installation note le T-0… sur la fiche de cette réception (preparer-tablette.js) : il s'affiche tout seul.
-        const attente = h('p', { class: 'small muted' }, 'En attente de la fin de l\'installation…');
-        const chercher = async () => {
-          if (!zone.isConnected || /^T-\d+$/.test(e.ref || '')) return;
-          const t = e.id && (await lireDonnees(true).catch(() => null))?.stock.find((x) => x.id === e.id);
-          if (t && t.ref) {
-            e.ref = t.ref;
-            ref.value = t.ref;
-            attente.textContent = `Installation terminée : ${t.ref}.`;
-            maj();
-            return;
-          }
-          setTimeout(chercher, 6000);
-        };
-        if (e.id) setTimeout(chercher, 6000);
-        else attente.hidden = true;
-        zone.append(
-          h('div', { class: 'pc-commande' }, h('code', {}, commande), copier),
-          h('ol', { class: 'pc-liste' },
-            h('li', {}, 'Sur la tablette, acceptez « Autoriser le débogage USB » (cochez « Toujours »).'),
-            h('li', {}, 'Quand le script demande un code, appuyez sur Entrée sans rien taper.'),
-            h('li', {}, 'À la fin, il affiche « Écrivez T-0… sur le carton ». Le numéro arrive ici tout seul (sinon, tapez-le) :')),
-          ref, attente);
-      },
-      pret: (e) => /^T-?\d{1,5}$/i.test(e.ref || ''),
-      async valider(e) {
-        const r = await appeler('gestionParcours', { type: 'lier', id: e.id || null, ref: e.ref });
-        const sansFiche = !e.id;
-        e.id = r.id;
-        e.ref = r.ref;
-        if (sansFiche && e.numero) await appeler('gestionStock', { action: 'modifier', id: e.id, champs: { numero: e.numero, modele: e.modele } });
-      },
-    },
-    {
-      cle: 'verification',
-      titre: 'Vérifier la tablette',
-      texte: 'Bientôt ici : une vérification guidée de toutes les fonctions (appel vidéo, photos, son). Pour l\'instant :',
-      cases: ['La tablette affiche l\'écran de Papote « On prépare votre tablette… » (sans carte SIM : le choix du Wi-Fi)'],
-    },
-    {
-      cle: 'rangement',
-      titre: 'Ranger la tablette',
-      texte: 'Écrivez ce numéro au feutre au dos de la tablette (sur un autocollant) et sur sa boîte :',
-      contenu(zone, e) { zone.append(h('p', { class: 'pc-gros' }, e.ref || '')); },
-      cases: ['Numéro écrit au dos de la tablette', 'Numéro écrit sur la boîte', 'Tablette rangée dans sa boîte avec son chargeur'],
-      bouton: 'Terminer',
-    },
-  ];
-}
-
-// id : la tablette commandée dont on fait la réception (depuis sa page) ; sinon on la choisit dans le parcours.
-async function recevoirTablette(id) {
-  if (!donnees) return;
-  const pour = typeof id === 'string' ? id : null;
-  const enCours = donnees.stock.find((t) => t.reception && !t.reception.fini && (!pour || t.id === pour));
-  const reprendre = enCours && (pour || await demander(`Reprendre la réception de ${libelleTablette(enCours)} ?`));
-  const etat = reprendre
-    ? { ...enCours.reception, id: enCours.id, ref: enCours.ref || '', numero: enCours.numero || '', modele: enCours.modele || '' }
-    : { etape: 0, faits: {}, ...(pour ? { id: pour } : {}) };
-  await ouvrirParcours({
-    titre: 'Recevoir une tablette',
-    etapes: etapesReceptionTablette(),
-    etat,
-    sauver: (e) => (e.id ? appeler('gestionParcours', { type: 'reception', id: e.id, reception: e }) : null),
-  });
-  signalerChangement();
-}
-$('btn-recevoir').addEventListener('click', recevoirTablette);
+// Réception d'un colis de tablettes : « Stocks et envois » (web/js/colis.js). L'ancien parcours pas à pas, qui mêlait
+// réception et installation, est retiré (Tanguy, 23/12) : l'installation se fait avec la fenêtre du PC.
+$('btn-recevoir').addEventListener('click', () => { location.hash = '#colis/recu'; });
 
 // ---------- Installer une tablette par QR code (provisionnement Android, functions/installation-qr.js) ----------
 // Le serveur donne le contenu du QR (APK de la dernière version, jeton de 24 h) ; le wifi, tapé ici, est ajouté
