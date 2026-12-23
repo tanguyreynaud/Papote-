@@ -120,3 +120,44 @@ test('Articles : combien partent, reviennent, cassent ; chaque mouvement est not
   assert.deepStrictEqual(await lire(support), [9, [[-1, 'Casse'], [-1, 'Envoi'], [1, 'Retour d\'un client']]]);
   assert.strictEqual((await lire(pastille))[0], 17);
 });
+
+test('Inventaire : corrige les écarts, note ce qui est introuvable, ne se fait pas deux fois', async () => {
+  const id = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Sachet zip', quantite: 10, prixAchat: 20 } }, TANGUY)).id;
+  const tous = (await s.db.collection('accessoires').get()).docs;
+  const articles = Object.fromEntries(tous.map((x) => [x.id, { n: x.get('quantite') || 0, attendu: x.get('quantite') || 0 }]));
+  const vue = (await s.db.collection('stock').add({ ref: 'T-801', etat: 'en-stock', prixAchat: 9000 })).id;
+  const absente = (await s.db.collection('stock').add({ ref: 'T-802', etat: 'en-stock', prixAchat: 9000 })).id;
+  await s.db.collection('stock').add({ etat: 'commandee', prixAchat: 9000 });
+  const faire = (plus) => s.appeler('gestionAccessoire', { action: 'inventaire', cle: 'inv-1', tablettes: [vue], sims: [], articles, ...plus }, TANGUY);
+  await assert.rejects(faire({ articles: {} }), /pas compté/);
+  await assert.rejects(faire({ articles: { ...articles, [id]: { n: 8, attendu: 9 } } }), /a changé/);
+  await faire({ articles: { ...articles, [id]: { n: 8, attendu: 10 } } });
+  await faire({ articles: { ...articles, [id]: { n: 8, attendu: 10 } } });
+  const fiche = await s.lire(`accessoires/${id}`);
+  assert.deepStrictEqual([fiche.quantite, fiche.mouvements.map((m) => [m.n, m.motif])], [8, [[-2, 'Inventaire']]]);
+  const i = (await s.appeler('gestionDonnees', {}, TANGUY)).inventaires;
+  assert.strictEqual(i.length, 1);
+  assert.deepStrictEqual(i[0].articles.find((a) => a.id === id), { id, nom: 'Sachet zip', attendu: 10, compte: 8, prix: 20 });
+  assert.deepStrictEqual([vue, absente].map((x) => i[0].tablettes.find((t) => t.id === x).la), [true, false]);
+  assert.ok(!i[0].tablettes.some((t) => t.etat.startsWith('Commandée')));
+});
+
+test('Commande pas arrivée ou abîmée : signalée, puis remboursée, plus rien n\'est attendu', async () => {
+  const achat = (await s.db.collection('depenses').add({ fournisseur: 'Cdiscount', numero: 'PB-1', montant: 9000, date: new Date() })).id;
+  for (let i = 0; i < 2; i++) await s.db.collection('stock').add({ etat: 'commandee', depense: achat });
+  const cable = (await s.db.collection('accessoires').add({ nom: 'Câble PB', quantite: 3, attendus: [{ cle: 'x', depense: achat, quantite: 5, le: 1 }] })).id;
+  const envoyer = (o) => s.appeler('gestionParcours', { type: 'probleme', depense: achat, cle: 'pb-1', ...o }, TANGUY);
+  const produits = [{ genre: 'tablette', nom: 'Tablette', n: 1 }, { genre: 'accessoire', id: cable, nom: 'Câble PB', n: 2 }];
+  await assert.rejects(envoyer({ genre: 'manquant', produits: [] }), /Quantité/);
+  await assert.rejects(envoyer({ genre: 'x', produits }), /abîmé/);
+  await envoyer({ genre: 'manquant', produits });
+  await envoyer({ genre: 'manquant', produits });
+  assert.strictEqual((await s.lire(`depenses/${achat}`)).problemes.length, 1);
+  assert.strictEqual((await s.db.collection('stock').where('depense', '==', achat).get()).size, 2);
+  await envoyer({ action: 'fini', fin: 'rembourse' });
+  await envoyer({ action: 'fini', fin: 'rembourse' });
+  assert.strictEqual((await s.db.collection('stock').where('depense', '==', achat).get()).size, 1);
+  const a = await s.lire(`accessoires/${cable}`);
+  assert.deepStrictEqual([a.quantite, a.attendus[0].quantite], [3, 3]);
+  assert.strictEqual((await s.lire(`depenses/${achat}`)).problemes[0].fin, 'rembourse');
+});

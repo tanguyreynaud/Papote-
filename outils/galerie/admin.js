@@ -188,7 +188,8 @@ function gestionDonnees(o = {}) {
 }
 
 // Deux commandes Cdiscount attendues (5 boîtes) et une Amazon ; recu : les cinq boîtes numérotées, une abîmée.
-function colisDuJour(recu = false) {
+// probleme : une boîte Cdiscount signalée pas arrivée.
+function colisDuJour(recu = false, probleme = false) {
   const d = gestionDonnees({});
   const boite = (i, depense, fournisseur, le) => ({ id: `N-${i}`, numero: null, modele: 'Blackview Tab 60 Pro', fournisseur, etat: 'commandee', commande: null, prixAchat: 12999, acheteeLe: il(le), depense, creeLe: il(le), enVente: false });
   const neuves = [boite(13, 'D-C1', 'Cdiscount', 8), boite(14, 'D-C1', 'Cdiscount', 8), boite(15, 'D-C1', 'Cdiscount', 8), boite(16, 'D-C1', 'Cdiscount', 8), boite(17, 'D-C2', 'Cdiscount', 7), boite(18, 'D-C3', 'Amazon', 5)];
@@ -201,6 +202,7 @@ function colisDuJour(recu = false) {
   d.stock.push(...neuves, { ...boite(19, 'D-A2', 'Cdiscount', 6), id: 'T-019', ref: 'T-019', numero: 'BV60P-0019', serieAndroid: 'BV60P-0019', etat: 'preparee', preparee: il(1) });
   const achat = (id, numero, fournisseur, le, n) => ({ id, numero, fournisseur, categorie: 'tablettes', libelle: `${n} tablettes`, montant: 12999 * n, date: il(le) });
   d.depenses.push(achat('D-C1', '4471', 'Cdiscount', 8, 4), achat('D-C2', '4472', 'Cdiscount', 7, 1), achat('D-C3', '902-118', 'Amazon', 5, 1), { ...achat('D-C4', 'X0415', 'Sosh', 3, 1), categorie: 'sim', libelle: 'Carte SIM' });
+  if (probleme) d.depenses.find((x) => x.id === 'D-C1').problemes = [{ cle: 'pb-1', genre: 'manquant', le: il(1), produits: [{ genre: 'tablette', id: null, nom: 'Tab 60 Pro', n: 1 }] }];
   return donnees({ donnees: d });
 }
 
@@ -576,6 +578,8 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Carte SIM active reliée à aucune tablette, sans achat', page: '#sim/S8', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Nouvelle carte SIM', page: '#sim/nouvelle', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Article : entrées et sorties', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Inventaire : compter', page: '#inventaire/comptage', tailles: ['pc', 'tel'], donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Inventaire : ceux déjà faits', page: '#inventaire', tailles: ['tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), inventaires: [{ id: 'inv-1', le: il(20), valeur: 84320, ecarts: 2, sansPrix: 1, articles: [], tablettes: [], sims: [], clients: { nombre: 1, valeur: 9900 } }] } }) },
   { groupe: 'Stock', titre: 'Stock : emballage', page: '#stock/emballage', tailles: ['pc', 'tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -725,6 +729,10 @@ const SCENES = [
     await p.locator('.colis-lecture').waitFor();
     await pause(p);
   } },
+  { groupe: 'Colis', titre: 'Problème : quelle commande', page: '#colis/probleme', tailles: ['tel'], donnees: () => colisDuJour() },
+  { groupe: 'Colis', titre: 'Problème : pas arrivé ou abîmé', page: '#colis/probleme/D-C1', tailles: ['tel'], donnees: () => colisDuJour(), faire: toucher('text=Le colis ou une partie', '.colis-compte button >> nth=1') },
+  { groupe: 'Colis', titre: 'Problème : signalé, message pour le vendeur', page: '#colis/probleme/D-C1', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
+  { groupe: 'Colis', titre: 'Problème : rappelé à l’accueil des colis', page: '#colis', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
   { groupe: 'Colis', titre: 'Colis reçu : commande à joindre', page: '#colis/commande', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis reçu : numéros à écrire', page: '#colis/boites/T-020,T-021,T-022,T-023,T-024', tailles: ['tel'], donnees: () => colisDuJour(true) },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle famille', page: '#colis/envoi', tailles: ['tel'], donnees: () => colisDuJour() },
