@@ -3058,32 +3058,41 @@ async function expliquerCameraNoire() {
 }
 $('camera-noire').addEventListener('click', expliquerCameraNoire);
 
-// repris : la feuille commencée avant que l'appli ne soit fermée ou rechargée (voir lireBrouillonEnvoi).
-function openAdd(kind, titre, repris = null) {
+// L'envoi commencé de cette sorte (photos, vidéo prête ou en préparation, légende) revient tel qu'il a été laissé,
+// fenêtre refermée ou appli fermée (24 h, voir « Envois commencés »). repris : rouverte toute seule à l'ouverture
+// de l'appli, parce qu'elle était ouverte quand l'appli a été fermée ou rechargée.
+function openAdd(kind, titre, repris = false) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
   if (!$('sheet-post').hidden) { notePhoto('déjà ouverte'); return; } // double toucher : une seule entrée d'historique
   feuillePhoto = true;
   notePhoto(`ouverte ${kind}`);
   ouverturePhoto = performance.now();
   addMode = kind;
-  pendingPhotos = [];
-  photosAPreparer = 0;
-  pendingVideo = null;
-  $('post-title').textContent = titre || (kind === 'photo' ? 'Envoyer une photo' : 'Envoyer une vidéo');
+  const b = commenceDe(kind);
+  commence = b;
+  b.titre = titre || (kind === 'photo' ? 'Envoyer une photo' : 'Envoyer une vidéo');
+  pendingPhotos = b.photos;
+  photosAPreparer = b.aPreparer;
+  pendingVideo = b.video;
+  $('post-title').textContent = b.titre;
   $('pick-camera-label').textContent = kind === 'photo' ? 'Appareil photo' : 'Filmer';
   $('pick-gallery-label').textContent = 'Galerie';
-  $('post-text').value = '';
-  textesGarder(kind, repris?.meta.garder !== false);
-  brouillonPid = repris?.meta.pid || nouvelIdEnvoi();
-  if (repris) {
-    notePhoto('reprise');
-    pendingPhotos = Array.isArray(repris.medias?.photos) ? repris.medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
-    pendingVideo = kind === 'video' && repris.medias?.video?.blob instanceof Blob ? repris.medias.video : null;
-    $('post-text').value = String(repris.meta.text || '').slice(0, LEGENDE_MAX);
-    if (pendingVideo) { oublierApercuVideo(); $('video-preview').src = URL.createObjectURL(pendingVideo.blob); }
-  }
+  $('post-text').value = String(b.text || '').slice(0, LEGENDE_MAX);
+  textesGarder(kind, b.garder !== false);
+  brouillonPid = b.pid;
+  if (aDuContenu(b)) notePhoto('reprise');
+  oublierApercuVideo();
+  if (pendingVideo) $('video-preview').src = URL.createObjectURL(pendingVideo.blob);
   compterLegende();
-  setStatus('');
+  setStatus(b.erreur || '');
+  b.erreur = '';
+  // Vidéo encore en préparation (fenêtre refermée entre-temps) : l'anneau reprend où elle en est.
+  if (b.prep) {
+    $('pickers').hidden = true;
+    $('video-hint').hidden = true;
+    preparationVideo(b.prep.part, b.prep.image);
+  }
+  if (b.toucher) { $('video-prep').hidden = true; $('video-go').hidden = false; }
   $('camera-noire').hidden = true;
   cameraSue = null;
   cameraVerifieeLe = -Infinity;
@@ -3097,8 +3106,7 @@ function openAdd(kind, titre, repris = null) {
   if (repris && kind === 'photo' && !pendingPhotos.length && filmPartiSansRetour('photo')) setStatus('La photo n\'est pas arrivée. Touchez « Appareil photo » pour la reprendre.');
   noterFilmParti(false);
   $('sheet-post').hidden = false;
-  brouillonReprise = !!repris;
-  brouillonRepriseLe = repris ? repris.meta.le : 0;
+  brouillonReprise = true; // remis en place, pas retouché : l'envoi commencé garde son heure
   syncAddSheet();
   brouillonReprise = false;
   empiler({ page, sheet: true });
@@ -3115,9 +3123,11 @@ $('post-text').addEventListener('input', () => garderBrouillonEnvoi(false));
 // Avant le choix : les deux boutons ; après : l'aperçu, la légende et « Envoyer ».
 function syncAddSheet() {
   const chosen = addMode === 'photo' ? pendingPhotos.length + photosAPreparer > 0 : !!pendingVideo;
-  $('pickers').hidden = chosen;
+  // Vidéo en préparation (son anneau est affiché) : les deux choix restent cachés.
+  const enPreparation = addMode === 'video' && !chosen && !!(commence?.prep || commence?.toucher);
+  $('pickers').hidden = chosen || enPreparation;
   if (chosen) $('camera-noire').hidden = true;
-  $('video-hint').hidden = addMode !== 'video' || chosen;
+  $('video-hint').hidden = addMode !== 'video' || chosen || enPreparation;
   // « Filmer » ouvre l'appareil photo du téléphone, qui ne s'arrête pas seul à 1 minute : on le dit avant (Tanguy, 07/12).
   $('video-hint').textContent = '1 minute au maximum, le reste est coupé.';
   $('post-extra').hidden = !chosen;
@@ -3126,6 +3136,7 @@ function syncAddSheet() {
   renderPreviews();
   // Photos encore en préparation : « Envoyer » attend qu'elles soient toutes prêtes.
   if (!$('form-post').classList.contains('busy')) $('btn-send').disabled = addMode === 'photo' && photosAPreparer > 0;
+  $('post-retirer').hidden = !aDuContenu(commence) || $('form-post').classList.contains('busy');
   garderBrouillonEnvoi(true);
 }
 
@@ -3133,14 +3144,23 @@ function syncAddSheet() {
 function closeSheets() {
   if (!$('sheet-post').hidden) {
     notePhoto(`fermée${pendingPhotos.length ? ` avec ${pendingPhotos.length} photo(s)` : ''}`);
-    if (preparationPhoto) alertePhoto('feuille fermée pendant la préparation');
     choixAttendu = 0;
     finFeuillePhoto();
     // Fermée pendant « Envoi… » : l'envoi continue derrière ; la feuille, elle, se rouvrira neuve.
     feuilleNo++;
     if ($('form-post').classList.contains('busy')) setBusy('');
-    // Refermée par la personne, ou envoi parti : il n'y a plus rien à reprendre.
-    oublierBrouillonEnvoi();
+    // Refermée par la personne (croix, Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
+    // vidéo prête ou qui se prépare encore, légende : tout est gardé 24 h et revient en rouvrant « Envoyer une
+    // photo » ou « Envoyer une vidéo ». « Tout retirer » dans la fenêtre, lui, efface. Envoi parti : plus rien à garder.
+    const b = commence;
+    commence = null;
+    if (b && !b.fini && aDuContenu(b)) {
+      clearTimeout(brouillonEnvoiTimer);
+      lireFeuilleDans(b);
+      b.ouverte = false;
+      ecrireCommence(b, false);
+      toast('Gardé pour plus tard.', 3000);
+    } else if (b && !b.fini) oublierCommence(b);
     noterFilmParti(false);
   }
   $('sheet-post').hidden = true;
@@ -3164,29 +3184,42 @@ document.querySelectorAll('.fab[data-add]').forEach((fab) => {
 });
 $('photo-nudge').addEventListener('click', () => openAdd('photo'));
 $('post-close').addEventListener('click', () => history.back());
-// Un toucher à côté (ou un glissement vers le bas) ne jette jamais ce qui est en cours : vidéo ou photo qui se
-// prépare, photo ou vidéo choisie, légende tapée, envoi qui part (13/12 : la préparation d'une vidéo disparaissait
-// sans un mot). La fenêtre fait un petit rebond et un message dit comment fermer ; la croix et le Retour du
-// téléphone, eux, ferment toujours. Fenêtre vide : un toucher à côté la ferme, comme avant.
-function feuillePostOccupee() {
-  return !$('video-prep').hidden || preparationPhoto > 0 || pendingPhotos.length > 0 || !!pendingVideo
-    || $('post-text').value.trim() !== '' || $('form-post').classList.contains('busy');
-}
-function feuilleRetenue(feuille) {
-  const bloc = feuille.querySelector('.defil') || feuille.querySelector('.sheet-body');
-  if (bloc?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    bloc.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(12px)' }, { transform: 'translateY(0)' }], { duration: 260, easing: 'ease-out' });
-  }
-  toast('Pour fermer sans envoyer, touchez la croix.', 3000);
-}
-const gardesFeuille = new Map([['sheet-post', feuillePostOccupee]]);
+// Un toucher à côté (ou un glissement vers le bas) ferme la fenêtre, comme la croix : ce qui est commencé est gardé
+// (Tanguy, 22/12, à la place de « Pour fermer sans envoyer, touchez la croix »). Une vidéo qui se prépare continue
+// derrière, tant que Papote est à l'écran.
+const gardesFeuille = new Map();
 // À côté : tout ce qui n'est pas la fenêtre elle-même. Le cadre de la barre de défilement (.defil) peut dépasser un
 // instant au-dessus de la fenêtre quand elle change de taille : un toucher là tombait sur lui et ne faisait rien.
 const aCoteDeLaFeuille = (e) => !e.target.closest('.sheet-body');
 $('sheet-post').addEventListener('click', (e) => {
-  if (!aCoteDeLaFeuille(e)) return;
-  if (feuillePostOccupee()) feuilleRetenue($('sheet-post'));
-  else history.back();
+  // Un bouton retiré de la page par son propre toucher (la croix d'une photo, aussitôt redessinée) n'est plus dans la
+  // fenêtre quand le toucher arrive ici : ce n'est pas un toucher à côté.
+  if (!e.target.isConnected || !aCoteDeLaFeuille(e)) return;
+  history.back();
+});
+// « Tout retirer » : photos, vidéo (même en préparation) et légende sont effacés, la fenêtre redevient neuve.
+$('post-retirer').addEventListener('click', () => {
+  const b = commence;
+  if (!b || $('form-post').classList.contains('busy')) return;
+  notePhoto('tout retiré');
+  oublierCommence(b);
+  const neuf = commenceDe(b.kind);
+  neuf.titre = b.titre;
+  commence = neuf;
+  brouillonPid = neuf.pid;
+  pendingPhotos = neuf.photos;
+  photosAPreparer = 0;
+  pendingVideo = null;
+  oublierApercuVideo();
+  preparationVideo(null);
+  $('video-go').hidden = true;
+  $('form-post').classList.remove('video-attend');
+  $('post-text').value = '';
+  compterLegende();
+  textesGarder(b.kind, true);
+  setStatus('');
+  syncAddSheet();
+  toast('Tout est retiré.', 2500);
 });
 
 function oublierApercuVideo() {
@@ -3368,21 +3401,24 @@ $('pick-gallery').addEventListener('click', () => {
   ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
 });
 
-// iPhone : si le téléphone bloque la lecture de la vidéo (son), un toucher la relance.
-function demanderToucherVideo(lancer) {
+// iPhone : si le téléphone bloque la lecture de la vidéo (son), un toucher la relance. Fenêtre refermée entre-temps :
+// le bouton attend dans l'envoi commencé (b.toucher) et revient à la réouverture.
+function demanderToucherVideo(lancer, b) {
   return new Promise((resolve, reject) => {
-    const btn = $('video-go');
-    setStatus('');
-    $('video-prep').hidden = true;
-    btn.hidden = false;
-    btn.onclick = () => {
-      btn.hidden = true;
-      btn.onclick = null;
-      $('video-prep').hidden = false;
+    b.toucher = () => {
+      b.toucher = null;
+      $('video-go').hidden = true;
+      if (commence === b) $('video-prep').hidden = false;
       lancer().then(resolve, reject);
     };
+    if (commence === b && !$('sheet-post').hidden) {
+      setStatus('');
+      $('video-prep').hidden = true;
+      $('video-go').hidden = false;
+    }
   });
 }
+$('video-go').addEventListener('click', () => commence?.toucher?.());
 
 // La vidéo choisie se prépare (elle est relue en entier : 20 s de vidéo = 20 s d'attente). Aucun chiffre (Tanguy,
 // 05/12 : « 10 s sur 20 » n'était pas beau) : l'image de la vidéo vient déjà à la place de l'aperçu, et un anneau
@@ -3475,53 +3511,65 @@ async function addPhotoFiles(all) {
   }
   setStatus('');
   preparationPhoto++;
-  // La feuille fermée pendant la préparation (croix, Retour) : ce qui finit de se préparer est jeté, il n'arrive ni
-  // dans la feuille rouverte, ni dans « Envoyer une vidéo » (Tanguy, 10/12 : rien ne passe d'une fenêtre à l'autre).
-  const ici = memeFeuille();
+  // La fenêtre refermée pendant la préparation (croix, Retour, toucher à côté) : les photos continuent de se préparer
+  // dans l'envoi commencé et seront là à la réouverture (Tanguy, 22/12). Elles n'arrivent jamais dans « Envoyer une
+  // vidéo », ni dans un envoi parti ou retiré entre-temps (Tanguy, 10/12 : rien ne passe d'une fenêtre à l'autre).
+  const b = commence;
+  const { ici, vivant } = suiviCommence(b);
   const tropLong = setTimeout(() => alertePhoto('préparation de plus de 20 s'), 20_000);
-  photosAPreparer = files.length;
+  let restantes = files.length;
+  b.aPreparer += restantes;
+  photosAPreparer = b.aPreparer;
   syncAddSheet();
   for (const file of files) {
-    if (!ici()) break;
+    if (!vivant()) break;
     try {
       const photo = await compressPhoto(file);
-      if (ici()) pendingPhotos.push(photo);
+      if (vivant()) b.photos.push(photo);
     } catch (err) {
       console.error(err);
-      if (!ici()) break;
+      if (!vivant()) break;
       alertePhoto(`photo illisible (${file.type || '?'}, ${Math.round(file.size / 1000)} ko)`);
-      noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
+      if (ici()) noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
     }
-    if (!ici()) break;
-    photosAPreparer = Math.max(0, photosAPreparer - 1); // sa case se remplit
-    syncAddSheet();
+    restantes--;
+    b.aPreparer = Math.max(0, b.aPreparer - 1); // sa case se remplit
+    if (ici()) { photosAPreparer = b.aPreparer; syncAddSheet(); }
   }
+  b.aPreparer = Math.max(0, b.aPreparer - restantes);
   clearTimeout(tropLong);
   preparationPhoto--;
-  if (!ici()) return;
-  photosAPreparer = 0;
-  notePhoto(`prêtes ${pendingPhotos.length}`);
-  syncAddSheet();
+  if (!vivant()) return;
+  notePhoto(`prêtes ${b.photos.length}`);
+  if (ici()) { photosAPreparer = b.aPreparer; syncAddSheet(); return; }
+  // Prêtes fenêtre fermée : gardées sur le téléphone, pour la réouverture même après une fermeture de l'appli.
+  b.le = Date.now();
+  ecrireCommence(b, true);
 }
 
 function onVideoChosen(e) {
   return avecFichiers(e, ([file]) => addVideoFile(file));
 }
 
-// La feuille d'envoi telle qu'elle est ouverte maintenant : faux dès qu'elle est fermée, même rouverte ensuite.
-function memeFeuille() {
-  const no = feuilleNo;
-  return () => feuilleNo === no && !$('sheet-post').hidden;
+// Une préparation (photos, vidéo) appartient à un envoi commencé. vivant : il n'a été ni retiré, ni envoyé, ni remplacé
+// (déconnexion, 24 h passées) ; ici : il est en plus à l'écran, dans la fenêtre ouverte (rouverte compte aussi).
+function suiviCommence(b) {
+  const vivant = () => !!b && commences[b.kind] === b && !b.fini;
+  return { vivant, ici: () => vivant() && commence === b && !$('sheet-post').hidden };
 }
 
 async function addVideoFile(file) {
   if (!file) return;
   if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
-  // Vrai essai de Tanguy (10/12) : la croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation
-  // continuait et son anneau revenait dans « Envoyer une photo ». La croix annule tout : la préparation s'arrête, et
-  // rien de cette vidéo n'arrive dans la feuille rouverte.
-  const ici = memeFeuille();
+  // Fenêtre refermée pendant « Votre vidéo se prépare » : la préparation continue tant que Papote est à l'écran, et
+  // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Tout retirer » ou un envoi parti l'arrêtent.
+  // Elle n'arrive jamais dans « Envoyer une photo » (vrai essai de Tanguy du 10/12).
+  const b = commence;
+  const { ici, vivant } = suiviCommence(b);
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
+  b.video = null;
+  b.enCours = true;
+  b.erreur = '';
   pendingVideo = null;
   oublierApercuVideo();
   syncAddSheet();
@@ -3530,6 +3578,8 @@ async function addVideoFile(file) {
   const feuille = $('form-post');
   feuille.classList.add('video-attend');
   const montrer = (image) => {
+    if (!vivant()) return;
+    b.prep = { part: 0, image };
     if (!ici()) return;
     feuille.classList.remove('video-attend');
     $('pickers').hidden = true;
@@ -3540,23 +3590,40 @@ async function addVideoFile(file) {
     // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
     // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
     const result = await prepareVideo(file, (done, total) => {
-      if (!ici()) return false; // feuille fermée : la préparation s'arrête (video.js)
-      preparationVideo(total > 0 ? done / total : 0);
+      if (!vivant()) return false; // retirée ou envoi parti : la préparation s'arrête (video.js)
+      const part = total > 0 ? done / total : 0;
+      if (b.prep) b.prep.part = part;
+      if (ici()) preparationVideo(part);
       return true;
-    }, MAX_VIDEO_SECONDS, (lancer) => (ici() ? demanderToucherVideo(lancer) : Promise.reject(new Error('feuille fermée'))), montrer);
-    if (!ici()) return;
-    pendingVideo = { blob: result.blob, mime: result.mime, thumb: result.thumb, duration: result.duration };
-    oublierApercuVideo();
-    $('video-preview').src = URL.createObjectURL(result.blob);
-    setStatus('');
+    }, MAX_VIDEO_SECONDS, (lancer) => (vivant() ? demanderToucherVideo(lancer, b) : Promise.reject(new Error('vidéo retirée'))), montrer);
+    if (!vivant()) return;
+    b.video = { blob: result.blob, mime: result.mime, thumb: result.thumb, duration: result.duration };
+    b.le = Date.now();
+    if (ici()) {
+      pendingVideo = b.video;
+      oublierApercuVideo();
+      $('video-preview').src = URL.createObjectURL(result.blob);
+      setStatus('');
+    }
   } catch (err) {
-    if (!ici()) return; // annulée par la croix, ou échec après la fermeture : plus rien à dire
+    if (!vivant()) return; // retirée, ou échec après un envoi : plus rien à dire
     console.error(err);
-    setStatus("Cette vidéo n'a pas pu être préparée.");
+    if (ici()) setStatus("Cette vidéo n'a pas pu être préparée.");
+    else b.erreur = "Cette vidéo n'a pas pu être préparée.";
+  } finally {
+    b.enCours = false;
+    b.prep = null;
+    b.toucher = null;
   }
-  feuille.classList.remove('video-attend');
-  preparationVideo(null);
-  syncAddSheet();
+  if (ici()) {
+    feuille.classList.remove('video-attend');
+    preparationVideo(null);
+    syncAddSheet();
+  } else if (vivant()) {
+    if (aDuContenu(b)) ecrireCommence(b, true);
+    else oublierCommence(b);
+    if (b.video && session) toast('Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.', 5000);
+  }
 }
 
 $('in-photo-camera').addEventListener('change', onPhotosChosen);
@@ -3615,6 +3682,14 @@ $('form-post').addEventListener('submit', async (e) => {
   const author = { authorUid: session.uid, authorName: session.member.name, ...(garderChoisi() ? {} : { garder: false }) };
   setStatus('');
   if (kind === 'video' ? !pendingVideo : !pendingPhotos.length) return;
+  // Parti : l'envoi commencé n'est plus à garder (la fenêtre refermée ne le remet pas de côté). Il est effacé du
+  // téléphone une fois l'envoi noté dans papote-envois, plus bas.
+  const commenceEnvoye = commence;
+  if (commenceEnvoye) {
+    commenceEnvoye.fini = true;
+    if (commences[kind] === commenceEnvoye) commences[kind] = null;
+    clearTimeout(brouillonEnvoiTimer);
+  }
   // Une photo à la fois : en cas de coupure, seules les photos restantes sont mises en attente.
   const items = kind === 'video'
     ? [{ kind, text, video: pendingVideo, author, pid: brouillonPid }]
@@ -3633,7 +3708,7 @@ $('form-post').addEventListener('submit', async (e) => {
       setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
       const envoi = envoyerGarde(item);
       // L'envoi est noté sur le téléphone (papote-envois) : c'est lui qui repartira, plus le brouillon de la feuille.
-      enVol.get(item.pid)?.then(oublierBrouillonEnvoi);
+      enVol.get(item.pid)?.then(() => oublierCommence(commenceEnvoye));
       if (await serveurMuet(envoi)) {
         fermer();
         toast(TOAST_SERVEUR_MUET);
@@ -3672,16 +3747,21 @@ $('form-post').addEventListener('submit', async (e) => {
   }
 });
 
-// ---------- Feuille d'envoi commencée : gardée sur le téléphone ----------
-// Photos choisies, vidéo préparée, légende : gardées (papote-brouillons, mémoire du téléphone) tant que la feuille
-// est ouverte. L'appli fermée, rechargée par le téléphone ou tuée derrière une autre : à la prochaine ouverture la
-// feuille revient comme elle était, il reste à toucher « Envoyer » (Tanguy, 04/12). Refermée par la personne ou
-// envoi parti : oubliée. Deux lignes : la légende (réécrite à chaque lettre) et les images (seulement quand elles
-// changent, elles sont lourdes). pid : l'identifiant du futur envoi ; s'il est déjà dans papote-envois, c'est que
-// « Envoyer » a été touché juste avant la fermeture : l'envoi part tout seul et la feuille ne revient pas (pas de doublon).
+// ---------- Envois commencés : gardés sur le téléphone ----------
+// Photos choisies, vidéo préparée, légende : un envoi commencé par sorte (photo, vidéo), gardé 24 h depuis la dernière
+// retouche. Fenêtre refermée (croix, Retour, toucher à côté), il attend : en rouvrant « Envoyer une photo » ou
+// « Envoyer une vidéo », tout est là (Tanguy, 22/12 : « la prochaine fois qu'il ouvre vidéo ou photo elle est déjà
+// prête »). Une vidéo ou des photos qui se préparent continuent derrière, tant que Papote est à l'écran. Il est aussi
+// écrit dans la mémoire du téléphone (papote-brouillons) : l'appli fermée, rechargée par le téléphone ou tuée derrière
+// une autre, il revient pareil ; si la fenêtre était ouverte à ce moment-là, elle se rouvre toute seule (Tanguy, 04/12).
+// Effacé par « Tout retirer », par l'envoi, à la déconnexion, et après 24 h. Deux lignes par sorte : la légende
+// (réécrite à chaque lettre) et les images (seulement quand elles changent, elles sont lourdes). pid : l'identifiant du
+// futur envoi ; s'il est déjà dans papote-envois, c'est que « Envoyer » a été touché juste avant la fermeture : l'envoi
+// part tout seul et rien ne revient (pas de doublon).
+const commences = { photo: null, video: null };
+let commence = null; // celui de la fenêtre ouverte
 let brouillonPid = null;
-let brouillonReprise = false; // openAdd est en train de remettre la feuille en place
-let brouillonRepriseLe = 0;
+let brouillonReprise = false; // openAdd est en train de remettre la fenêtre en place
 let fileBrouillons = Promise.resolve();
 let baseBrouillons = null;
 function brouillons(mode, fn) {
@@ -3707,61 +3787,123 @@ function brouillons(mode, fn) {
   fileBrouillons = op.catch(() => {});
   return op;
 }
+function nouveauCommence(kind) {
+  return { kind, uid: session?.uid, fid: session?.fid, pid: nouvelIdEnvoi(), le: Date.now(), titre: '', text: '', garder: true,
+    photos: [], video: null, aPreparer: 0, enCours: false, prep: null, toucher: null, erreur: '', ouverte: false, fini: false };
+}
+const commenceValable = (b) => !!b && !!session && b.uid === session.uid && b.fid === session.fid && Date.now() - b.le < BROUILLON_MS;
+/** L'envoi commencé de cette sorte pour ce compte et cette famille, ou un neuf. */
+function commenceDe(kind) {
+  const b = commences[kind];
+  if (commenceValable(b) && !b.fini) return b;
+  if (b) b.fini = true; // 24 h passées, autre compte ou autre famille : ses préparations s'arrêtent
+  commences[kind] = nouveauCommence(kind);
+  return commences[kind];
+}
+/** Quelque chose à garder : photo ou vidéo (prête ou en préparation), légende. */
+function aDuContenu(b) {
+  return !!b && (b.photos.length > 0 || b.aPreparer > 0 || !!b.video || b.enCours || String(b.text || '').trim() !== '');
+}
+// La fenêtre ouverte recopiée dans son envoi commencé (légende, choix « diaporama », titre).
+function lireFeuilleDans(b) {
+  b.text = $('post-text').value;
+  b.garder = garderChoisi();
+  b.titre = $('post-title').textContent;
+}
+// Une ligne par sorte (envoi-photo, envoi-video) ; l'ancienne ligne unique (« envoi », avant le 22/12) est remplacée.
+function ecrireCommence(b, avecMedias) {
+  if (!b || b.fini || !b.uid) return;
+  const meta = { cle: `envoi-${b.kind}`, uid: b.uid, fid: b.fid, kind: b.kind, pid: b.pid, le: b.le, text: b.text, titre: b.titre,
+    garder: b.garder, ouverte: b.ouverte };
+  const lourd = avecMedias ? { cle: `envoi-medias-${b.kind}`, pid: b.pid, photos: b.photos.slice(0, MAX_PHOTOS), video: b.video } : null;
+  brouillons('readwrite', (store) => {
+    store.delete('envoi');
+    store.delete('envoi-medias');
+    store.put(meta);
+    if (lourd) store.put(lourd);
+  }).catch(() => {});
+}
 let brouillonEnvoiTimer = 0;
 // medias : les photos ou la vidéo ont changé (sinon seule la légende est réécrite, un tiers de seconde après la frappe).
 function garderBrouillonEnvoi(medias) {
-  if (!session || $('sheet-post').hidden || $('form-post').classList.contains('busy') || !brouillonPid) return;
+  const b = commence;
+  if (!session || !b || b.fini || $('sheet-post').hidden || $('form-post').classList.contains('busy')) return;
   const ecrire = (avecMedias) => {
-    if (!session || $('sheet-post').hidden || $('form-post').classList.contains('busy')) return;
-    // Feuille reprise et pas encore retouchée : elle garde l'heure où elle a été laissée.
-    const meta = { cle: 'envoi', uid: session.uid, fid: session.fid, kind: addMode, pid: brouillonPid, le: brouillonRepriseLe || Date.now(),
-      text: $('post-text').value, titre: $('post-title').textContent, garder: garderChoisi() };
-    const lourd = avecMedias ? { cle: 'envoi-medias', pid: brouillonPid, photos: pendingPhotos.slice(0, MAX_PHOTOS), video: pendingVideo } : null;
-    brouillons('readwrite', (store) => { store.put(meta); if (lourd) store.put(lourd); }).catch(() => {});
+    if (commence !== b || b.fini || $('sheet-post').hidden || $('form-post').classList.contains('busy')) return;
+    lireFeuilleDans(b);
+    b.ouverte = true;
+    ecrireCommence(b, avecMedias);
   };
   clearTimeout(brouillonEnvoiTimer);
-  if (!brouillonReprise) brouillonRepriseLe = 0;
+  // Fenêtre remise en place et pas encore retouchée : l'envoi commencé garde l'heure où il a été laissé.
+  if (!brouillonReprise) b.le = Date.now();
   if (medias) ecrire(true);
   else brouillonEnvoiTimer = setTimeout(() => ecrire(false), 300);
 }
+/** Oublie cet envoi commencé (retiré, envoyé), sur le téléphone aussi, sans toucher à celui qui l'aurait remplacé. */
+function oublierCommence(b) {
+  if (!b) return Promise.resolve();
+  b.fini = true;
+  if (commences[b.kind] === b) commences[b.kind] = null;
+  if (commence === b) clearTimeout(brouillonEnvoiTimer);
+  return brouillons('readwrite', (store) => {
+    for (const cle of [`envoi-${b.kind}`, `envoi-medias-${b.kind}`, 'envoi', 'envoi-medias']) {
+      const req = store.get(cle);
+      req.onsuccess = () => { if (req.result?.pid === b.pid) store.delete(cle); };
+    }
+  }).catch(() => {});
+}
+/** Oublie tous les envois commencés (déconnexion). */
 function oublierBrouillonEnvoi() {
   clearTimeout(brouillonEnvoiTimer);
+  for (const kind of ['photo', 'video']) { if (commences[kind]) commences[kind].fini = true; commences[kind] = null; }
+  commence = null;
   brouillonPid = null;
   return brouillons('readwrite', (store) => store.clear()).catch(() => {});
 }
-/** La feuille d'envoi commencée par ce compte dans cette famille (moins de 24 h, pas encore envoyée), ou null. */
-async function lireBrouillonEnvoi() {
+/** Remet en mémoire les envois commencés gardés sur le téléphone (ouverture de l'appli). Rend la liste chargée. */
+async function chargerCommences() {
   const ouverte = session;
-  let meta = null;
-  let medias = null;
+  let lignes = [];
   try {
     // 2 s au plus : une mémoire du téléphone qui ne répond pas ne retarde pas l'accueil.
-    [meta, medias] = await Promise.race([
-      Promise.all([brouillons('readonly', (store) => store.get('envoi')), brouillons('readonly', (store) => store.get('envoi-medias'))]),
-      new Promise((r) => setTimeout(() => r([null, null]), 2000)),
-    ]);
-  } catch (e) { return null; }
-  if (!meta || session !== ouverte || !session) return null;
-  if (meta.uid !== session.uid || meta.fid !== session.fid || !(Date.now() - meta.le < BROUILLON_MS) || !['photo', 'video'].includes(meta.kind)) {
-    oublierBrouillonEnvoi();
-    return null;
-  }
+    lignes = await Promise.race([
+      brouillons('readonly', (store) => store.getAll()),
+      new Promise((r) => setTimeout(() => r([]), 2000)),
+    ]) || [];
+  } catch (e) { return []; }
+  if (!session || session !== ouverte) return [];
   const partis = await outbox('readonly', (store) => store.getAll()).catch(() => []);
-  if (session !== ouverte) return null;
-  if ((partis || []).some((i) => i.pid === meta.pid)) { oublierBrouillonEnvoi(); return null; }
-  return { meta, medias: medias && medias.pid === meta.pid ? medias : null };
+  if (session !== ouverte) return [];
+  const charges = [];
+  for (const meta of lignes) {
+    if (!meta || !/^envoi(-photo|-video)?$/.test(meta.cle) || !['photo', 'video'].includes(meta.kind)) continue;
+    const medias = lignes.find((l) => l && /^envoi-medias/.test(l.cle) && l.pid === meta.pid) || null;
+    const b = { ...nouveauCommence(meta.kind), uid: meta.uid, fid: meta.fid, pid: meta.pid, le: meta.le, titre: meta.titre || '',
+      text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false };
+    b.photos = Array.isArray(medias?.photos) ? medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
+    b.video = meta.kind === 'video' && medias?.video?.blob instanceof Blob ? medias.video : null;
+    if (!commenceValable(b) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
+    // Déjà en mémoire (fenêtre ouverte ou fermée depuis le chargement de la page) : c'est la plus récente.
+    if (commences[b.kind] && !commences[b.kind].fini) continue;
+    commences[b.kind] = b;
+    charges.push(b);
+  }
+  return charges;
 }
-/** À l'ouverture de l'appli : la feuille d'envoi commencée se rouvre. Rend true si elle est rouverte. */
+/** À l'ouverture de l'appli : la fenêtre d'envoi ouverte au moment de la fermeture se rouvre. Rend true si elle est rouverte. */
 async function rouvrirEnvoiCommence() {
-  const b = await lireBrouillonEnvoi();
+  const charges = await chargerCommences();
+  // La plus récente des fenêtres laissées ouvertes ; une fenêtre refermée par la personne attend qu'on la rouvre.
+  const b = charges.filter((c) => c.ouverte).sort((x, y) => y.le - x.le)[0];
   if (!b) return false;
-  const aDesMedias = !!(b.medias && ((b.medias.photos || []).length || b.medias.video));
-  // Feuille restée vide (rien de choisi) : elle ne revient que dans l'heure.
-  if (!aDesMedias && !brouillonRecent(b.meta)) { oublierBrouillonEnvoi(); return false; }
+  const aDesMedias = b.photos.length > 0 || !!b.video;
+  // Fenêtre restée vide (rien de choisi) : elle ne revient que dans l'heure.
+  if (!aDesMedias && !brouillonRecent(b)) { oublierCommence(b); return false; }
   // Abonnement en pause ou arrêté : rien ne se rouvre, en silence (paused() montrerait sa fenêtre à l'ouverture).
   if (!$('sheet-post').hidden || !abonnementOk(session?.family) || sansAbonnement() || $('view-home').hidden) return false;
   if (document.querySelector('.dialog-back:not(.closing), .guide-back') || !$('call').hidden || !$('incoming').hidden) return false;
-  openAdd(b.meta.kind, /^Message vidéo pour /.test(b.meta.titre || '') ? b.meta.titre : undefined, b);
+  openAdd(b.kind, /^Message vidéo pour /.test(b.titre || '') ? b.titre : undefined, true);
   return !$('sheet-post').hidden;
 }
 

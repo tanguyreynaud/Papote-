@@ -69,23 +69,36 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
-  // Une photo choisie : ni le glissement ni un toucher à côté ne la jettent ; la fenêtre rebondit et le dit.
+  // Une photo choisie : le glissement ferme la fenêtre, comme la croix, et la photo est gardée (Tanguy, 22/12).
   await p.click('.fab[data-add="photo"]');
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Gardée' }));
   await p.locator('#previews img').first().waitFor();
+  await p.fill('#post-text', 'Pour plus tard');
   await p.waitForTimeout(500);
   h = await poignee(julie, 'sheet-post');
   await glisser(julie, h.x, h.y, h.y + 260);
-  await g.toast(julie, 'Pour fermer sans envoyer, touchez la croix.');
-  await p.waitForTimeout(500);
-  assert.strictEqual(await p.locator('#sheet-post').isVisible(), true, 'photo choisie : le glissement ne ferme pas');
-  assert.ok(Math.abs((await poignee(julie, 'sheet-post')).haut - h.haut) <= 1, 'remontée à sa place');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.toast(julie, 'Gardé pour plus tard');
+  await p.click('.fab[data-add="photo"]');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#previews img').count(), 1, 'la photo est revenue');
+  assert.strictEqual(await p.inputValue('#post-text'), 'Pour plus tard', 'la légende aussi');
+  // Un toucher à côté ferme aussi, sans rien jeter.
+  await p.waitForTimeout(400);
   await p.touchscreen.tap(h.x, Math.max(5, h.haut - 60)); // à côté, sur le fond gris
-  await p.waitForTimeout(500);
-  assert.strictEqual(await p.locator('#sheet-post').isVisible(), true, 'photo choisie : un toucher à côté ne ferme pas');
-  assert.strictEqual(await p.locator('#previews img').count(), 1, 'la photo est toujours là');
-  await p.click('#post-close'); // la croix, elle, ferme
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.click('.fab[data-add="photo"]');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#previews img').count(), 1, 'toujours là');
+  // « Tout retirer » : la fenêtre redevient neuve.
+  await p.click('#post-retirer');
+  await g.toast(julie, 'Tout est retiré.');
+  await p.locator('#pickers').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#previews img').count(), 0, 'plus de photo');
+  assert.strictEqual(await p.inputValue('#post-text'), '', 'plus de légende');
+  assert.ok(await p.locator('#post-retirer').isHidden(), '« Tout retirer » caché quand il n\'y a rien');
+  await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
   // Vide : un toucher à côté la ferme, comme avant.
@@ -124,7 +137,7 @@ test('Wi-Fi de la tablette : la feuille se ferme aussi en la glissant vers le ba
   await p.locator('#sheet-wifi').waitFor({ state: 'hidden' });
 });
 
-test('Vidéo qui se prépare : un toucher à côté ne l\'annule pas ; partie sur l\'accueil du téléphone, elle attend puis reprend', async () => {
+test('Vidéo qui se prépare : un toucher à côté ferme sans l\'annuler ; partie sur l\'accueil du téléphone, elle attend puis reprend', async () => {
   // Un téléphone Android (Chromium même sous WebKit) : le WebKit de Playwright (Linux) n'a pas MediaRecorder, la
   // vidéo n'y serait jamais préparée (lot z, 13/12). Le cas vu par Tanguy est sur Android.
   const julie = await banc.telephone('Julie', { android: true });
@@ -136,11 +149,16 @@ test('Vidéo qui se prépare : un toucher à côté ne l\'annule pas ; partie su
   await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 6, page: julie.page }));
   await p.locator('#video-prep').waitFor({ state: 'visible', timeout: 20_000 });
 
-  // Un toucher sur le fond gris : la préparation continue, la fenêtre le dit.
+  // Un toucher sur le fond gris ferme la fenêtre ; la préparation continue derrière et reprend sa place à la réouverture.
   const b = await p.locator('#sheet-post .sheet-body').boundingBox();
   await p.touchscreen.tap(b.x + b.width / 2, Math.max(5, b.y - 60));
-  await g.toast(julie, 'Pour fermer sans envoyer, touchez la croix.');
-  assert.strictEqual(await p.locator('#video-prep').isVisible(), true, 'toujours en préparation');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.toast(julie, 'Gardé pour plus tard');
+  await p.waitForTimeout(800);
+  await p.click('.fab[data-add="video"]');
+  await p.locator('#video-prep').waitFor({ state: 'visible' });
+  assert.ok(await p.locator('#pickers').isHidden(), 'pas de choix pendant la préparation reprise');
+  assert.notStrictEqual(await p.locator('#prep-pct').innerText(), '0 %', 'la préparation a avancé fenêtre fermée');
 
   // L'accueil du téléphone : la page est cachée, la préparation se met en pause.
   const visibilite = (cachee) => p.evaluate((c) => {

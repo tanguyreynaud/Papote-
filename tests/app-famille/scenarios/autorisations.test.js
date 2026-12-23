@@ -329,6 +329,7 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   await p.locator('#previews img').first().waitFor();
   assert.strictEqual(await ligne.isHidden(), true);
   assert.strictEqual(await fenetre(julie).count(), 0, 'la fenêtre est refermée');
+  await p.click('#post-retirer'); // sinon la photo est gardée et revient à la réouverture (Tanguy, 22/12)
   await p.click('#post-close');
   if (await p.locator('.dialog').count()) await g.repondre(julie, /Fermer|Quitter|Oui/);
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });

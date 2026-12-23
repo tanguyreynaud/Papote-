@@ -1303,6 +1303,8 @@
         <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
       </div>
       <p id="post-status" class="muted small" hidden></p>
+      <!-- Fenêtre refermée, tout est gardé 24 h (Tanguy, 22/12) : ce lien efface photos, vidéo et légende. -->
+      <button type="button" class="link wide post-retirer" id="post-retirer" hidden>Tout retirer</button>
       <!-- Dans la page (invisibles) plutôt que « hidden » : certains iPhone n'ouvrent pas l'appareil photo ou la galerie
            depuis un champ retiré de la page (précaution du 2/12, « Envoyer une photo » sans effet à la première connexion). -->
       <input id="in-photo-camera" type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Prendre une photo">
