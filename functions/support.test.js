@@ -166,11 +166,27 @@ test('remarque : message tout prêt rendu avec le bouton, jamais affiché dans l
 });
 
 test('boutons : déduits du libellé cité quand l\'IA oublie la balise (appli seulement)', () => {
-  assert.deepStrictEqual(lireReponse('Allez dans Réglages, « Dépanner la tablette », puis « Redémarrer la tablette ».', 'appli').actions, ['depanner']);
+  // Tanguy, 23/12 : le bouton va droit au but, « Redémarrer la tablette » plutôt que « Dépanner ».
+  assert.deepStrictEqual(lireReponse('Allez dans Réglages, « Dépanner la tablette », puis « Redémarrer la tablette ».', 'appli').actions, ['redemarrer']);
+  assert.deepStrictEqual(lireReponse('Réglages, « La tablette », « Météo », champ « Ville ou code postal ».', 'appli').actions, ['meteo']);
+  assert.deepStrictEqual(lireReponse('Sous « Sur l\'accueil de la tablette », touchez « Défilement des photos ».', 'appli').actions, ['defilement']);
   assert.deepStrictEqual(lireReponse('Onglet Profil, « Gérer le paiement et les factures ». Sinon Réglages, « Changer le Wi-Fi », ou « Volumes ».', 'appli').actions, ['abonnement', 'wifi']);
   assert.strictEqual(lireReponse('Allez dans Réglages, « Dépanner la tablette ».', 'site').actions, undefined);
   assert.strictEqual(lireReponse('Bonjour, comment puis-je vous aider ?', 'appli').actions, undefined);
   assert.deepStrictEqual(lireReponse('Réglages, « Dépanner la tablette ».\n[ALLER:nuit]', 'appli').actions, ['nuit']);
+});
+
+test('boutons : un bouton large devient le bouton précis que la phrase cite (Tanguy, 23/12)', () => {
+  assert.deepStrictEqual(lireReponse('Touchez « Dépanner », puis « Redémarrer la tablette » et confirmez.\n[ALLER:depanner]', 'appli').actions, ['redemarrer']);
+  assert.deepStrictEqual(lireReponse('Dans Réglages, « La tablette », « Météo », changez la ville.\n[ALLER:options]', 'appli').actions, ['meteo']);
+  // Rien de plus précis cité : le bouton reste tel quel.
+  assert.deepStrictEqual(lireReponse('Touchez « Vérifier la tablette ».\n[ALLER:depanner]', 'appli').actions, ['depanner']);
+  assert.deepStrictEqual(lireReponse('Activez « Prochain rappel ».\n[ALLER:options]', 'appli').actions, ['options']);
+  // Le bon bouton directement : gardé, sans doublon.
+  assert.deepStrictEqual(lireReponse('« Redémarrer la tablette ».\n[ALLER:redemarrer]\n[ALLER:depanner]', 'appli').actions, ['redemarrer', 'depanner']);
+  assert.match(consigneActions('appli'), /\[ALLER:redemarrer\]/);
+  assert.match(consigneActions('appli'), /\[ALLER:meteo\]/);
+  assert.match(consigneActions('appli'), /le plus précis/);
 });
 
 test('boutons : aucune action ne touche à l\'argent, et la consigne le dit', () => {
