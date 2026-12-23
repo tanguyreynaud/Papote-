@@ -1,7 +1,7 @@
 // « Stocks et envois » de Papote Admin (23/12, maquettes validées par Tanguy) : deux gros boutons, « J'ai reçu un
 // colis » et « J'envoie un colis », faits pour le téléphone, une question par écran.
 //   #colis                 les deux boutons
-//   #colis/recu            quelle(s) commande(s) dans ce carton ? Photo du papier du colis, ou à la main, ou « Je ne sais pas »
+//   #colis/recu            tablettes, cartes SIM, câbles… quelle(s) commande(s) dans ce carton ? Photo du papier du colis, ou à la main, ou « Je ne sais pas »
 //   #colis/boites/T-005,…  les numéros à écrire sur les étiquettes à coller (gardés dans l'adresse : page rechargée, rien de perdu)
 //   #colis/envoi[/id]      quelle famille ? puis quelle tablette ? puis les étapes de « Préparer l'envoi »
 // Recevoir une boîte et l'installer sont deux choses séparées : seul le numéro écrit sur la boîte fait le lien, avec
@@ -14,16 +14,39 @@ export const pasInstallee = (t) => t.etat === 'en-stock' && !!t.recueLe && !t.se
 // Boîte achetée qui attend encore son numéro.
 const aNumeroter = (t) => ['commandee', 'en-stock'].includes(t.etat) && !t.ref && !t.serieAndroid && !t.commande && t.essai !== true;
 
-// Fiches regroupées par commande chez le vendeur (la même dépense), les plus anciennes d'abord.
-export function commandesAttendues({ stock, depenses }) {
+// Tout ce qui est commandé et pas encore reçu, regroupé par commande chez le vendeur (la même dépense), les plus
+// anciennes d'abord : tablettes, cartes SIM et accessoires ensemble, un carton mélange souvent les trois.
+// Chaque produit : { cle, genre, nom, max, … } ; fiches = les tablettes du groupe.
+export function commandesAttendues({ stock, depenses, sims = [], accessoires = [] }) {
   const groupes = new Map();
-  for (const t of stock.filter(aNumeroter)) {
-    const cle = t.depense || [t.fournisseur, t.acheteeLe, t.prixAchat].join('|');
+  const groupe = (cle, idDepense, { vendeur, le }) => {
     if (!groupes.has(cle)) {
-      const d = depenses.find((x) => x.id === t.depense) || {};
-      groupes.set(cle, { cle, vendeur: t.fournisseur || d.fournisseur || 'Vendeur inconnu', numero: d.numero || null, modele: String(t.modele || 'Tablette').replace(/^Blackview /i, ''), le: t.acheteeLe || d.date || null, fiches: [] });
+      const d = depenses.find((x) => x.id === idDepense) || {};
+      groupes.set(cle, { cle, vendeur: vendeur || d.fournisseur || 'Vendeur inconnu', numero: d.numero || null, le: le || d.date || null, fiches: [], produits: [] });
     }
-    groupes.get(cle).fiches.push(t);
+    return groupes.get(cle);
+  };
+  const ajouter = (g, cle, genre, nom, un) => {
+    let p = g.produits.find((x) => x.cle === cle);
+    if (!p) g.produits.push(p = { cle, genre, nom, max: 0, ids: [] });
+    p.max += un.quantite || 1;
+    if (un.id) p.ids.push(un.id);
+    return p;
+  };
+  for (const t of stock.filter(aNumeroter)) {
+    const g = groupe(t.depense || [t.fournisseur, t.acheteeLe, t.prixAchat].join('|'), t.depense, { vendeur: t.fournisseur, le: t.acheteeLe });
+    const nom = String(t.modele || 'Tablette').replace(/^Blackview /i, '');
+    g.fiches.push(t);
+    ajouter(g, `tablette:${nom}`, 'tablette', nom, { id: t.id });
+  }
+  for (const l of sims.filter((x) => x.statut === 'commandee')) {
+    ajouter(groupe(l.depense || `sim:${l.id}`, l.depense, l.depense ? {} : { vendeur: l.operateur }), 'sim', 'sim', `Carte SIM ${l.operateur || ''}`.trim(), { id: l.id });
+  }
+  for (const a of accessoires) {
+    for (const x of a.attendus || []) {
+      Object.assign(ajouter(groupe(x.depense || `accessoire:${x.cle}`, x.depense, { le: x.depense ? null : x.le }), `accessoire:${a.id}:${x.cle}`, 'accessoire', a.nom, { quantite: x.quantite }),
+        { accessoire: a.id, attendu: x.cle });
+    }
   }
   return [...groupes.values()].sort((a, b) => (a.le || 0) - (b.le || 0));
 }
@@ -54,9 +77,9 @@ const dateCourte = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: '2-di
 // Trait d'union insécable : « T-005 » ne se coupe jamais.
 const numeroAffiche = (ref) => String(ref).replace(/-/g, '\u2011');
 
-// outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }) }.
-export function creerPageColis(zone, { h, etatCommande, lirePhoto }) {
-  let choix = new Map(); // commande cochée → nombre de boîtes dans ce carton
+// outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), annoncer }.
+export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
+  let choix = new Map(); // commande cochée → { produit → nombre dans ce carton }
   let sansFacture = 0; // boîtes « Pas dans la liste »
   let inconnues = 0; // boîtes « Je ne sais pas » : les commandes les plus anciennes
   let lecture = null; // ce que la photo du papier a donné
@@ -84,11 +107,11 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto }) {
     ];
   }
 
-  // Plusieurs boîtes possibles : on dit combien sont vraiment dans ce carton (une commande arrive parfois en deux fois).
-  function compteur(n, max, changer) {
-    const b = (texte, nom, vers) => h('button', { type: 'button', 'aria-label': nom, disabled: vers < 1 || vers > max, onclick: () => changer(vers) }, texte);
-    return h('div', { class: 'colis-compte' }, h('span', {}, 'Boîtes dans ce carton'),
-      b('−', 'Une boîte de moins', n - 1), h('strong', { 'aria-live': 'polite' }, String(n)), b('+', 'Une boîte de plus', n + 1));
+  // Plusieurs exemplaires : on dit combien sont vraiment dans ce carton (une commande arrive parfois en deux fois).
+  function compteur(n, max, changer, nom = 'Boîtes dans ce carton', min = 1) {
+    const b = (texte, nom, vers) => h('button', { type: 'button', 'aria-label': nom, disabled: vers < min || vers > max, onclick: () => changer(vers) }, texte);
+    return h('div', { class: 'colis-compte' }, h('span', {}, nom),
+      b('−', `${nom} : un de moins`, n - 1), h('strong', { 'aria-live': 'polite' }, String(n)), b('+', `${nom} : un de plus`, n + 1));
   }
 
   function reception(d) {
@@ -96,6 +119,8 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto }) {
     const connus = new Set(groupes.map((g) => g.cle));
     choix = new Map([...choix].filter(([k]) => connus.has(k)));
     const redessiner = () => dessiner(d);
+    const tout = (g) => Object.fromEntries(g.produits.map((p) => [p.cle, p.max]));
+    const pris = (g, p) => Math.min(p.max, choix.get(g.cle)?.[p.cle] || 0);
     // « Je ne sais pas » : les boîtes les plus anciennes des commandes pas cochées.
     const libres = groupes.filter((g) => !choix.has(g.cle)).flatMap((g) => g.fiches);
     inconnues = Math.min(inconnues, libres.length);
@@ -104,8 +129,8 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto }) {
       if (!fichier) return;
       try {
         const trouvees = commandesDuPapier(groupes, await patienter('Lecture du papier…', () => lirePhoto(fichier)));
-        for (const g of trouvees) if (!choix.has(g.cle)) choix.set(g.cle, g.fiches.length);
-        lecture = trouvees.length ? `${pluriel(trouvees.length, 'commande')} reconnue${trouvees.length > 1 ? 's' : ''}. Vérifie le nombre de boîtes.`
+        for (const g of trouvees) if (!choix.has(g.cle)) choix.set(g.cle, tout(g));
+        lecture = trouvees.length ? `${pluriel(trouvees.length, 'commande')} reconnue${trouvees.length > 1 ? 's' : ''}. Vérifie les quantités.`
           : 'Pas reconnu. Essaie avec le papier glissé dans le carton, ou choisis « Je ne sais pas ».';
       } catch (e) {
         lecture = `La photo n'a pas pu être lue. ${messageErreur(e)}`;
@@ -116,32 +141,43 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto }) {
       h('span', {}, h('strong', {}, 'Prendre le papier en photo'), h('small', {}, 'Étiquette du carton ou bon de livraison')));
     const ligne = (coche, texte, detail, basculer, suite) => h('div', { class: `colis-ligne${coche ? ' choisie' : ''}` },
       h('label', {}, h('input', { type: 'checkbox', checked: coche, onchange: basculer }), h('span', {}, h('strong', {}, texte), h('small', {}, detail))), suite);
-    const total = [...choix.values()].reduce((a, b) => a + b, 0) + sansFacture + inconnues;
+    const coches = groupes.filter((g) => choix.has(g.cle)).flatMap((g) => g.produits.map((p) => ({ p, n: pris(g, p) }))).filter((x) => x.n);
+    const nombre = (genre) => coches.filter((x) => x.p.genre === genre).reduce((a, x) => a + x.n, 0);
+    const nBoites = nombre('tablette') + sansFacture + inconnues;
+    const nAutres = nombre('sim') + nombre('accessoire');
+    const total = nBoites + nAutres;
     const recevoir = h('button', { type: 'button', class: 'primary colis-valider', disabled: !total, onclick: async () => {
       recevoir.disabled = true;
-      const ids = groupes.flatMap((g) => g.fiches.slice(0, choix.get(g.cle) || 0).map((t) => t.id)).concat(libres.slice(0, inconnues).map((t) => t.id));
+      const arrives = (genre) => coches.filter((x) => x.p.genre === genre);
+      const sims = arrives('sim').flatMap(({ p, n }) => p.ids.slice(0, n));
+      const accessoires = arrives('accessoire').map(({ p, n }) => ({ id: p.accessoire, cle: p.attendu, quantite: n }));
+      const ids = arrives('tablette').flatMap(({ p, n }) => p.ids.slice(0, n)).concat(libres.slice(0, inconnues).map((t) => t.id));
       cle = cle || crypto.randomUUID();
       try {
-        const r = await patienter('Numéros en préparation…', () => appeler('gestionParcours', { type: 'colis', ids, sansFacture, cle }));
+        const r = await patienter('Entrée en stock…', () => appeler('gestionParcours', { type: 'colis', ids, sims, accessoires, sansFacture, cle }));
         choix = new Map(); sansFacture = 0; inconnues = 0; lecture = null; cle = null;
-        location.hash = `#colis/boites/${r.boites.map((b) => b.ref).join(',')}`;
+        // Des tablettes : leurs numéros à coller. Sinon rien d'autre à faire.
+        location.hash = r.boites.length ? `#colis/boites/${r.boites.map((b) => b.ref).join(',')}` : '#colis';
+        if (nAutres) annoncer(`${pluriel(nAutres, 'produit')} en stock`);
         signalerChangement();
       } catch (e) {
         recevoir.disabled = false;
         prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(e)}`);
       }
-    } }, total ? `Recevoir ${pluriel(total, 'boîte')}` : 'Recevoir');
+    } }, !total ? 'Recevoir' : nAutres ? `Recevoir ${pluriel(total, 'produit')}` : `Recevoir ${pluriel(total, 'tablette')}`);
     return [
       retour('#colis', 'Stocks et envois'),
-      ...titre('Quel colis ?', 'Pour les tablettes. Un câble ou un accessoire entre dans le stock avec sa facture, rien à faire ici.'),
+      ...titre('Qu\'y a-t-il dans le carton ?', 'Coche tout ce que tu as reçu.'),
       ...(groupes.length ? [bouton, photo, lecture ? h('p', { class: 'colis-lecture', role: 'status' }, lecture) : null, h('p', { class: 'colis-ou' }, 'ou coche la commande')] : []),
       ...groupes.map((g) => ligne(choix.has(g.cle), [g.vendeur, g.numero ? `n° ${g.numero}` : null].filter(Boolean).join(' · '),
-        [`${g.fiches.length} × ${g.modele}`, g.le ? `commandée le ${dateCourte(g.le)}` : null].filter(Boolean).join(' · '),
-        () => { if (choix.has(g.cle)) choix.delete(g.cle); else choix.set(g.cle, g.fiches.length); redessiner(); },
-        choix.has(g.cle) && g.fiches.length > 1 ? compteur(choix.get(g.cle), g.fiches.length, (n) => { choix.set(g.cle, n); redessiner(); }) : null)),
-      libres.length ? ligne(inconnues > 0, 'Je ne sais pas', 'Papote prend la commande la plus ancienne', () => { inconnues = inconnues ? 0 : 1; redessiner(); },
+        [g.produits.map((p) => `${p.max} × ${p.nom}`).join(', '), g.le ? `commandée le ${dateCourte(g.le)}` : null].filter(Boolean).join(' · '),
+        () => { if (choix.has(g.cle)) choix.delete(g.cle); else choix.set(g.cle, tout(g)); redessiner(); },
+        !choix.has(g.cle) ? null : g.produits.length > 1
+          ? h('div', {}, ...g.produits.map((p) => compteur(pris(g, p), p.max, (n) => { choix.get(g.cle)[p.cle] = n; redessiner(); }, p.nom, 0)))
+          : g.produits[0].max > 1 ? compteur(pris(g, g.produits[0]), g.produits[0].max, (n) => { choix.get(g.cle)[g.produits[0].cle] = n; redessiner(); }, 'Dans ce carton') : null)),
+      libres.length ? ligne(inconnues > 0, 'Je ne sais pas', 'Tablettes : la commande la plus ancienne', () => { inconnues = inconnues ? 0 : 1; redessiner(); },
         inconnues && libres.length > 1 ? compteur(inconnues, libres.length, (n) => { inconnues = n; redessiner(); }) : null) : null,
-      ligne(sansFacture > 0, 'Pas dans la liste', 'Facture pas encore reçue', () => { sansFacture = sansFacture ? 0 : 1; redessiner(); },
+      ligne(sansFacture > 0, 'Pas dans la liste', 'Tablettes sans facture pour l\'instant', () => { sansFacture = sansFacture ? 0 : 1; redessiner(); },
         sansFacture ? compteur(sansFacture, 50, (n) => { sansFacture = n; redessiner(); }) : null),
       h('div', { class: 'colis-pied' }, recevoir),
     ];

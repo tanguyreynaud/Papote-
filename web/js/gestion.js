@@ -1212,6 +1212,7 @@ function afficherAccueil() {
 // ---------- Commandes ----------
 
 const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c),
+  annoncer,
   async lirePhoto(brut) {
     const fichier = await alleger(brut);
     if (!/^image\/(png|jpeg|webp)$/.test(fichier.type)) throw new Error('Photo JPEG ou PNG seulement.');
@@ -2443,7 +2444,7 @@ function alerteRecharge(l) {
   if (j === 0) return 'à recharger aujourd\'hui';
   return j <= 3 ? `à recharger dans ${j} j` : null;
 }
-const STATUT_CLASSE = { active: 'ok', stock: 'info', suspendue: 'ko', resiliee: '' };
+const STATUT_CLASSE = { commandee: '', active: 'ok', stock: 'info', suspendue: 'ko', resiliee: '' };
 const fin4 = (iccid) => (iccid ? `…${String(iccid).slice(-4)}` : '');
 
 function afficherSim() {
@@ -2456,7 +2457,7 @@ function afficherSim() {
     { valeur: '', libelle: 'En cours', n: donnees.sims.filter((l) => l.statut !== 'resiliee').length },
     ...Object.entries(donnees.statutsSim).map(([k, v]) => ({ valeur: k, libelle: v, n: nStatut(k) })),
   ], filtre, (v) => { $('filtre-sim').value = v; afficherSim(); });
-  const ordre = { active: 0, suspendue: 1, stock: 2, resiliee: 3 };
+  const ordre = { active: 0, suspendue: 1, stock: 2, commandee: 3, resiliee: 4 };
   const lignes = donnees.sims.filter((l) => (filtre ? l.statut === filtre : l.statut !== 'resiliee'))
     .map((l) => {
       const t = l.tablette && parTablette.get(l.tablette);
@@ -2558,16 +2559,17 @@ function remplirPageSim(id) {
     retirerAnnuler();
     const avant = Object.fromEntries(Object.keys(champs).map((k) => [k, l[k] ?? null]));
     // Une ligne activée ne repasse pas « en stock », une ligne résiliée ne revient pas : pas d'« Annuler » pour elles.
-    if (await modifierChampsSim(l.id, champs, fait, 'Enregistrement…') && champs.statut !== 'resiliee' && avant.statut !== 'stock') {
+    if (await modifierChampsSim(l.id, champs, fait, 'Enregistrement…') && champs.statut !== 'resiliee' && !['stock', 'commandee'].includes(avant.statut)) {
       proposerAnnuler(() => modifierChampsSim(l.id, avant, 'Changement annulé', 'Retour en arrière…'));
     }
   };
   const actions = [
-    l.statut === 'stock' ? { libelle: 'Activer la ligne', faire: changer({ statut: 'active', ...(l.activation ? {} : { activation: Date.now() }) }, 'La ligne est activée chez l\'opérateur ?\n\nElle passe « Active », activée aujourd\'hui.', undefined, { oui: 'Activer la ligne' }) } : null,
+    l.statut === 'commandee' ? { libelle: 'Je l\'ai reçue…', faire: () => { location.hash = '#colis/recu'; } } : null,
+    ['commandee', 'stock'].includes(l.statut) ? { libelle: 'Activer la ligne', faire: changer({ statut: 'active', ...(l.activation ? {} : { activation: Date.now() }) }, 'La ligne est activée chez l\'opérateur ?\n\nElle passe « Active », activée aujourd\'hui.', undefined, { oui: 'Activer la ligne' }) } : null,
     l.statut === 'suspendue' ? { libelle: 'Réactiver la ligne', faire: changer({ statut: 'active' }, 'La ligne est réactivée chez l\'opérateur ?\n\nElle repasse « Active ».', undefined, { oui: 'Réactiver la ligne' }) } : null,
     l.statut === 'active' ? { libelle: 'Suspendre la ligne', faire: changer({ statut: 'suspendue' }, 'La ligne est suspendue chez l\'opérateur ?\n\nElle passe « Suspendue ».', undefined, { oui: 'Suspendre la ligne' }) } : null,
     l.tablette ? { libelle: 'Retirer de la tablette', faire: changer({ tablette: null }, 'Retirer cette carte de sa tablette ?\n\nLa tablette n\'aura plus de carte SIM notée.', undefined, { oui: 'Retirer la carte' }) } : null,
-    ['active', 'suspendue', 'stock'].includes(l.statut) ? { libelle: 'Résilier la ligne', danger: true, faire: changer({ statut: 'resiliee' }, 'La ligne est résiliée chez l\'opérateur ?\n\nElle sort de sa tablette. **Une ligne résiliée ne revient pas.**', undefined, { oui: 'Résilier la ligne', danger: true }) } : null,
+    ['active', 'suspendue', 'stock', 'commandee'].includes(l.statut) ? { libelle: 'Résilier la ligne', danger: true, faire: changer({ statut: 'resiliee' }, 'La ligne est résiliée chez l\'opérateur ?\n\nElle sort de sa tablette. **Une ligne résiliée ne revient pas.**', undefined, { oui: 'Résilier la ligne', danger: true }) } : null,
     { libelle: 'Supprimer la carte (erreur de saisie)', danger: true, faire: () => supprimerSim(l.id) },
   ];
   // Le numéro ne se coupe jamais en deux lignes (« 07 45 12 34 » puis « 56 »).
@@ -2957,7 +2959,8 @@ function accessoiresAPrevoir() {
     const besoin = a.parEnvoi ? aEnvoyer.filter((c) => a.parEnvoi === 'tous' || a.parEnvoi === c.formule).length : 0;
     const manque = Math.max(0, besoin - (a.quantite || 0));
     const bas = !manque && a.seuil != null && (a.quantite || 0) - besoin <= a.seuil;
-    return { ...a, besoin, manque, bas };
+    const commandes = (a.attendus || []).reduce((n, x) => n + x.quantite, 0); // commandés, pas encore reçus
+    return { ...a, besoin, manque, bas, commandes };
   });
 }
 
@@ -2966,9 +2969,10 @@ function afficherAccessoires() {
     { titre: 'Accessoire' }, { titre: 'En stock', n: 1 }, { titre: 'Part avec', classe: 'pc' }, { titre: 'À savoir', classe: 'pc' },
   ], accessoiresAPrevoir().sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((a) => {
     const alerte = a.manque ? `il en manque ${a.manque} pour les envois` : a.bas ? 'stock bas' : null;
+    const enRoute = a.commandes ? h('span', { class: 'muted' }, `${a.commandes} commandé${a.commandes > 1 ? 's' : ''}`) : null;
     return {
       onclick: () => ouvrirAccessoire(a.id),
-      cellules: [nomEtDetail(a.nom, donnees.envoisAccessoire[a.parEnvoi || ''], alerte ? h('span', { class: 'texte-ko' }, alerte) : null),
+      cellules: [nomEtDetail(a.nom, donnees.envoisAccessoire[a.parEnvoi || ''], alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute),
         h('strong', {}, String(a.quantite || 0)), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
         alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
     };
@@ -3030,7 +3034,10 @@ function remplirPageAccessoire(id) {
     await enregistrer(livraison, () => appeler('gestionAccessoire', { action: 'entree', id: a.id, quantite }), `+${quantite} au stock`);
   });
   const menu = menuPoints([
-    { libelle: 'Livraison reçue…', faire: () => { livraison.hidden = false; livraison.quantite.focus(); } },
+    ...(a.attendus || []).map((x) => ({ libelle: `Commande de ${x.quantite} annulée`, faire: async () => {
+      if (await demander(`Les ${x.quantite} « ${a.nom} » commandés n'arriveront pas ?\n\nIls ne sont plus attendus. Le stock ne change pas.`, { oui: 'Ne plus attendre' })) await sauverAccessoire({ action: 'oublier', id: a.id, cle: x.cle }, 'Plus attendu', 'Enregistrement…');
+    } })),
+    a.commandes ? { libelle: 'J\'ai reçu le colis…', faire: () => { location.hash = '#colis/recu'; } } : { libelle: 'Livraison reçue…', faire: () => { livraison.hidden = false; livraison.quantite.focus(); } },
     { libelle: 'Supprimer l\'accessoire', danger: true, faire: async () => {
       if (!await demander(`Supprimer « ${a.nom} » de la liste des accessoires ?`, { oui: 'Supprimer', danger: true })) return;
       if (await sauverAccessoire({ action: 'supprimer', id: a.id }, 'Accessoire supprimé', 'Suppression de l\'accessoire…')) location.hash = '#stock/accessoires';
@@ -3050,6 +3057,7 @@ function remplirPageAccessoire(id) {
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le stock'),
         h('dl', { class: 'fiche kv' },
       ...modif('En stock', String(a.quantite || 0), 'quantite', { valeur: a.quantite || 0, mode: 'numeric', convertir: (v) => nombre(v) }),
+      ...(a.commandes ? [h('dt', {}, 'Commandé'), h('dd', {}, `${a.commandes}, pas encore reçu${a.commandes > 1 ? 's' : ''}`)] : []),
       ...(a.besoin ? [h('dt', {}, 'Pour les envois'), h('dd', {}, `${a.besoin} à prévoir pour les commandes à envoyer`)] : []),
       ...modif('Alerte sous', a.seuil != null ? String(a.seuil) : null, 'seuil', { valeur: a.seuil ?? '', mode: 'numeric', vide: 'pas d\'alerte', convertir: (v) => nombre(v, true) }),
       ...modif('Prix unitaire', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
@@ -4920,7 +4928,7 @@ function remplirPageDepense(id) {
         ...modif('dont TVA', d.tva != null ? euros(d.tva) : null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', vide: 'aucune',
           convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
-        ligne('Entré au stock', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
+        ligne('Matériel acheté', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
       h('div', {}, ...[
         h('div', { class: 'card carte-facture' }, h('h2', {}, 'La facture'),
           h('dl', { class: 'fiche kv' },
