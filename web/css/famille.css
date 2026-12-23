@@ -1065,9 +1065,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    entre deux cartes cache la suivante hors de l'écran.
    Quand la liste change, sa place glisse vers la nouvelle hauteur (famille.js, figerCase). */
 .badges { display: flow-root; }
-/* « À faire » + le nombre dans une pastille rouge (Tanguy, 23/12), juste au-dessus de la carte. */
-.badges-titre { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 700; color: var(--text); }
-.badges-titre[hidden] { display: none; }
 .badges-nombre { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 .4em; border-radius: .75em; background: #dc2626; color: #fff; font-size: .85em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .badges-liste {
   display: flex; align-items: stretch; gap: 20px;
@@ -2544,11 +2541,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 @media (min-height: 816px) and (max-height: 960px) and (min-width: 341px) and (max-width: 460px) {
   #view-home:has(> .tiles.souple:not(.serre)):not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) > .photo-cta { height: 120px; }
 }
-/* Petit écran : la carte « Installer Papote » resserrée quand elle est seule. */
-@media (max-height: 659px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .badges-liste > .install-encart { margin-bottom: 10px; padding: 8px 12px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .install-icone { width: 40px; height: 40px; }
-}
 
 /* ---------- Sonneries de la tablette (Réglages > Son, Tanguy 23/11) ---------- */
 /* Trois sons par usage : une ligne par son (rond, nom, aide), « Écouter » à droite comme dans Volumes. */
@@ -3603,10 +3595,27 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }
 
-/* Cartes « à faire » plus visibles (Tanguy, 23/12 : « pas assez visible littéralement ») : bleu très clair et contour
-   bleu, pour ne plus se confondre avec les cases blanches de l'accueil. Le prélèvement garde son encart doré. */
-.badges-liste > [data-badge]:not(.sepa-encart) {
+/* Cartes « à faire » compactes (Tanguy, 23/12 : « pas assez visible littéralement », puis « la carte est super grosse
+   c'est horrible ») : « À faire » et le nombre en pastille rouge DANS la carte, bleu très clair et contour bleu, une
+   ligne (dessin, titre, phrase courte, chevron), moitié moins haute qu'avant. */
+.badges-liste > .af {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 16px 14px; text-align: left;
+  font: inherit; font-weight: 400; color: var(--text); white-space: normal; cursor: pointer; border-radius: 20px;
   background: color-mix(in srgb, var(--accent) 9%, var(--surface));
   border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: transform .12s;
 }
+.badges-liste > .af[hidden] { display: none; }
+.badges-liste > .af:active { transform: scale(.98); }
+.af-titre { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; line-height: 1.2; color: var(--text); }
+.af-ligne { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.af-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 18px; font-weight: 800; }
+.af-icone svg { width: 20px; height: 20px; }
+.af-icone img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.af-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.af-texte strong { font-size: 16px; color: var(--accent); }
+.af-texte .small { font-size: 14px; color: var(--muted); }
+.af-chev { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.af .contact-suite { display: block; margin: 0; font-size: 14px; line-height: 1.35; }
+.af .contact-suite[hidden] { display: none; }

@@ -3,7 +3,8 @@
 // la suivante prend sa place. Ordre (Tanguy, 23/12) : « Installer Papote », les demandes pour rejoindre la famille, le
 // numéro à confirmer par SMS, le numéro de la tablette, la mise en pause d'Android, la photo de profil, le prélèvement
 // (responsables). Plus de carte pour les notifications (23/12, « ça pollue ») : elles se règlent dans Réglages.
-// Au-dessus des cartes, « À faire » et leur nombre dans une pastille rouge (23/12). À chaque fois : une seule carte
+// Cartes compactes (23/12) : « À faire » et leur nombre dans une pastille rouge DANS la carte ; les cartes à deux
+// boutons (numéro de la tablette, prélèvement) ouvrent une petite fenêtre au toucher. À chaque fois : une seule carte
 // visible à tout moment (relevé à chaque image), les points, le double appui qui ne fait qu'une chose. Chaque carte garde
 // sa taille : les tuiles ne bougent jamais pendant un toucher ni dans l'instant qui suit (700 ms), puis glissent en
 // douceur (au plus PAS_MAX px par image).
@@ -124,17 +125,21 @@ async function seule(t, id, compte) {
   assert.deepStrictEqual(forme.points, total > 1 ? { vus: true, nombre: total, ici: 0 } : { vus: false, nombre: forme.points.nombre, ici: forme.points.ici }, 'points sous la carte');
   assert.strictEqual(new Set(forme.hauteurs).size, 1, `cartes de la même hauteur (${forme.hauteurs})`);
   assert.strictEqual(new Set(forme.fonds).size, 1, `cartes de la même couleur (${forme.fonds})`);
-  // « À faire » et le nombre de cartes (« Installer Papote » comprise) dans la pastille, juste au-dessus de la carte.
-  const titre = await t.page.evaluate(() => {
-    const p = document.getElementById('badges-titre');
-    const n = document.getElementById('badges-nombre');
-    const carte = [...document.querySelectorAll('#badges-liste > [data-badge]')].find((e) => !e.hidden);
-    return { vu: p.checkVisibility(), texte: p.innerText.replace(/\s+/g, ' ').trim(), fond: getComputedStyle(n).backgroundColor, bas: p.getBoundingClientRect().bottom, haut: carte.getBoundingClientRect().top };
-  });
-  assert.ok(titre.vu, '« À faire » au-dessus des cartes');
+  // « À faire » et le nombre de cartes (« Installer Papote » comprise) dans la pastille rouge, dans la carte (23/12).
+  const titre = await t.page.evaluate((id) => {
+    const carte = document.getElementById(id);
+    const p = carte.querySelector('.af-titre');
+    const n = p.querySelector('.badges-nombre');
+    const r = p.getBoundingClientRect();
+    const c = carte.getBoundingClientRect();
+    return { vu: p.checkVisibility(), texte: p.innerText.replace(/\s+/g, ' ').trim(), fond: getComputedStyle(n).backgroundColor, dedans: r.top >= c.top && r.bottom <= c.bottom, hauteur: Math.round(c.height) };
+  }, id);
+  assert.ok(titre.vu, '« À faire » sur la carte');
   assert.strictEqual(titre.texte, `À faire ${total}`);
   assert.strictEqual(titre.fond, 'rgb(220, 38, 38)', 'pastille rouge');
-  assert.ok(titre.bas <= titre.haut, `« À faire » au-dessus de la carte (${JSON.stringify(titre)})`);
+  assert.ok(titre.dedans, `« À faire » dans la carte (${JSON.stringify(titre)})`);
+  // Compacte : une ligne sous « À faire », moitié moins haute que les cartes d'avant (≈ 190 px).
+  assert.ok(titre.hauteur <= 120, `carte compacte (${titre.hauteur} px)`);
   // La carte à faire passe avant « Envoyer une photo » (Tanguy 17/11) : au-dessus, jamais en dessous. Jugé une fois
   // la place de la carte ouverte (pendant qu'elle s'ouvre, la carte peut déborder sur la photo).
   await t.page.waitForFunction(() => !document.getElementById('badges').classList.contains('figee'), null, { timeout: 5_000 }).catch(() => {});
@@ -218,8 +223,9 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
 
   // 2. « C'est déjà fait » en double appui : la carte part, le 2e appui ne touche pas la carte suivante.
   await seule(julie, 'contact-encart', '1 / 3');
+  await g.ouvrirCarte(julie, '#contact-encart');
   await surveiller(julie);
-  await g.doubleAppui(julie, '#contact-fait');
+  await g.doubleAppui(julie, g.boutonFenetre('C\'est déjà fait'));
   await g.toast(julie, 'C\'est noté.');
   await remplacee(julie, 'pause-nudge', '1 / 2', 'numéro → pause');
   assert.strictEqual(intents.filter((u) => u.startsWith('intent://sans-pause')).length, 0, 'le 2e appui n\'a pas touché la pause');
@@ -252,15 +258,16 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
 
   // 5. Le prélèvement, seul, sans points ; « Plus tard » en double appui : plus rien, un seul effet.
   await seule(julie, 'sepa-encart', null);
+  await g.ouvrirCarte(julie, '#sepa-encart');
   await surveiller(julie);
-  await g.doubleAppui(julie, '#sepa-plus-tard');
+  await g.doubleAppui(julie, g.boutonFenetre('Plus tard'));
   await g.toast(julie, 'reproposerons');
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), []);
   assert.strictEqual(g.nbAppels('passerAuSepa'), 0, 'le 2e appui n\'a pas touché « Passer au prélèvement »');
   // Plus rien de dû : la place se referme en glissant, rien ne reste réservé, « À faire » part avec.
   await julie.page.waitForFunction(() => document.getElementById('badges').offsetHeight === 0);
-  assert.strictEqual(await julie.page.locator('#badges-titre').isVisible(), false, 'plus de « À faire »');
+  assert.strictEqual(await julie.page.locator('#badges-liste .af-titre').filter({ visible: true }).count(), 0, 'plus de « À faire »');
   const fin = await releve(julie);
   assert.strictEqual(fin.max, 1);
   glissement(fin, 'prélèvement → rien');
@@ -307,17 +314,19 @@ test('Navigateur : notifications pas encore demandées, pas de carte ni d\'essai
   // « Enregistrer le numéro » en double appui : une seule fiche contact.
   let fiches = 0;
   julie.page.on('download', () => { fiches++; });
+  await g.ouvrirCarte(julie, '#contact-encart');
   await surveiller(julie);
-  await g.doubleAppui(julie, '#contact-oui');
-  assert.strictEqual(await julie.page.locator('#contact-oui').innerText(), 'Un instant…', 'réaction visible tout de suite');
+  await g.doubleAppui(julie, g.boutonFenetre('Enregistrer'));
+  assert.ok(await julie.page.locator(g.boutonFenetre('Un instant…')).isVisible(), 'réaction visible tout de suite');
   if (!banc.WEBKIT) {
-    // Android : pas de fenêtre en plus du téléchargement, la marche à suivre est sous les boutons (05/12) ; la carte
-    // reste le temps de la lire, « C'est déjà fait » la range.
+    // Android : pas de fenêtre en plus du téléchargement, la fenêtre se referme et la marche à suivre est sur la
+    // carte (05/12) ; la carte reste le temps de la lire, « C'est déjà fait » la range.
     await julie.page.locator('#contact-suite').waitFor({ state: 'visible' });
-    assert.strictEqual(await julie.page.locator('.dialog-back .dialog').count(), 0, 'aucune fenêtre Papote');
+    await julie.page.locator('.dialog-back').first().waitFor({ state: 'detached' });
     await julie.page.waitForTimeout(1600);
+    await g.ouvrirCarte(julie, '#contact-encart');
     await surveiller(julie);
-    await julie.page.click('#contact-fait');
+    await g.repondre(julie, 'C\'est déjà fait');
   }
   await remplacee(julie, 'sepa-encart', null, 'numéro → prélèvement');
   assert.strictEqual(fiches, 1, 'une seule fiche contact');
@@ -332,9 +341,10 @@ test('Navigateur : notifications pas encore demandées, pas de carte ni d\'essai
   await seule(julie, 'sepa-encart', null);
 
   // « Passer au prélèvement » en double appui : une seule page Stripe.
+  await g.ouvrirCarte(julie, '#sepa-encart');
   const [requete] = await Promise.all([
     julie.page.waitForRequest((r) => r.url().startsWith('https://checkout.stripe.test/')),
-    g.doubleAppui(julie, '#sepa-oui'),
+    g.doubleAppui(julie, g.boutonFenetre('Passer au prélèvement')),
   ]);
   assert.ok(requete);
   assert.strictEqual(g.nbAppels('passerAuSepa'), 1);
@@ -386,11 +396,13 @@ test('Proche qui n\'est pas responsable : jamais le prélèvement ; la responsab
   }
   await seule(julie, 'contact-encart', '1 / 2');
   await seule(paul, 'contact-encart', null);
-  await g.doubleAppui(paul, '#contact-fait');
+  await g.ouvrirCarte(paul, '#contact-encart');
+  await g.doubleAppui(paul, g.boutonFenetre('C\'est déjà fait'));
   await g.toast(paul, 'C\'est noté.');
   await paul.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(paul), [], 'pas de prélèvement pour Paul');
-  await g.doubleAppui(julie, '#contact-fait');
+  await g.ouvrirCarte(julie, '#contact-encart');
+  await g.doubleAppui(julie, g.boutonFenetre('C\'est déjà fait'));
   await seule(julie, 'sepa-encart', null);
 });
 

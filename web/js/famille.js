@@ -167,9 +167,8 @@ function poserBadges(dus) {
     points.replaceChildren(...dus.map(() => document.createElement('span')));
   }
   points.hidden = dus.length < 2;
-  // « À faire » et le nombre en pastille rouge, au-dessus de la carte : on voit qu'il reste quelque chose sans glisser.
-  $('badges-titre').hidden = !dus.length;
-  $('badges-nombre').textContent = String(dus.length);
+  // « À faire » et le nombre en pastille rouge, dans chaque carte : on voit qu'il reste quelque chose sans glisser.
+  for (const n of $('badges-liste').querySelectorAll('.badges-nombre')) n.textContent = String(dus.length);
   badgesPoses = dus.join(' ');
   pointerBadge();
 }
@@ -6746,7 +6745,6 @@ function poserDemandes(pending) {
       carte.dataset.badge = '';
       carte.hidden = true; // montrée par poserBadges, à son tour
     }
-    else carte.querySelector('.join-ok').disabled = familyFull;
     if (carte !== avant) liste.insertBefore(carte, avant); else avant = carte.nextElementSibling;
   }
   for (const carte of garde.values()) carte.remove();
@@ -6754,77 +6752,67 @@ function poserDemandes(pending) {
   majBadges();
 }
 
+// Demande pour rejoindre la famille : carte compacte comme les autres (Tanguy, 23/12), sa photo ou son initiale dans
+// le rond. Le toucher ouvre une petite fenêtre « Refuser / Accepter » : elle tient lieu de la question d'avant.
 function requestCard(m) {
-  const card = document.createElement('article');
-  card.className = 'join-card';
-  const head = document.createElement('div');
-  head.className = 'join-head';
-  const av = document.createElement('span');
-  av.className = 'avatar join-avatar';
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card af join-card';
+  card.innerHTML = '<span class="af-titre">À faire <span class="badges-nombre"></span></span><span class="af-ligne">'
+    + '<span class="af-icone" aria-hidden="true"></span><span class="af-texte"><strong></strong>'
+    + '<span class="small">Accepter ou refuser</span></span><svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg></span>';
+  const rond = card.querySelector('.af-icone');
   if (m.face) {
     const img = document.createElement('img');
     img.src = m.face;
     img.alt = '';
-    av.append(img);
-  } else {
-    av.textContent = (m.name || '?').trim().charAt(0).toUpperCase();
-  }
-  const txt = document.createElement('div');
-  txt.className = 'join-text';
-  const who = document.createElement('strong');
-  who.textContent = m.name;
-  const what = document.createElement('span');
-  what.textContent = 'veut rejoindre la famille.';
-  txt.append(who, what);
-  if (m.email) {
-    const mail = document.createElement('span');
-    mail.className = 'join-mail';
-    mail.textContent = m.email;
-    txt.append(mail);
-  }
-  head.append(av, txt);
-  const actions = document.createElement('div');
-  actions.className = 'join-actions';
-  const no = document.createElement('button');
-  no.type = 'button';
-  no.className = 'secondary join-no';
-  no.textContent = 'Refuser';
-  no.addEventListener('click', async () => {
-    if (!await askConfirm(`Refuser la demande ${deOuD(m.name)}${m.name} ?`, 'Refuser')) return;
-    // Un autre responsable a pu accepter pendant que la question était ouverte (audit du 19/11) : on ne retire jamais
-    // un proche déjà entré, seulement une demande encore en attente.
-    const ref = doc(db, 'families', session.fid, 'members', m.id);
-    try {
-      const etat = await runTransaction(db, async (tx) => {
-        const d = await tx.get(ref);
-        if (!d.exists()) return 'parti';
-        if (d.data().status !== 'pending') return 'entre';
-        tx.delete(ref);
-        return 'refuse';
-      });
-      toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
-    } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
-  });
-  const ok = document.createElement('button');
-  ok.type = 'button';
-  ok.className = 'primary join-ok';
-  ok.textContent = 'Accepter';
-  ok.disabled = familyFull;
-  ok.addEventListener('click', async () => {
-    if (familyFull) { notice('La famille est complète : 30 proches au maximum.'); return; }
-    if (!await askConfirm(`Accepter ${m.name} dans la famille ? Cette personne verra les photos et pourra en envoyer sur la tablette.`, 'Accepter')) return;
-    ok.disabled = true;
-    try { await acceptMember(session.fid, m.id); toast(`${m.name} a rejoint la famille.`); } catch (err) {
-      // Demande refusée entre-temps par un autre responsable : rien à accepter.
-      const parti = err?.code === 'not-found'
-        || !(await getDoc(doc(db, 'families', session.fid, 'members', m.id)).then((d) => d.exists()).catch(() => true));
-      if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été déclinée par un autre responsable.`); return; }
-      console.error(err); notice("L'acceptation a échoué."); ok.disabled = false;
-    }
-  });
-  actions.append(no, ok);
-  card.append(head, actions);
+    rond.append(img);
+  } else rond.textContent = (m.name || '?').trim().charAt(0).toUpperCase();
+  card.querySelector('strong').textContent = `${m.name} veut nous rejoindre`;
+  card.addEventListener('click', () => fenetreDemande(m));
   return card;
+}
+async function fenetreDemande(m) {
+  const fid = session?.fid;
+  if (!fid) return;
+  const ref = doc(db, 'families', fid, 'members', m.id);
+  // Son adresse e-mail sous la phrase, entière, dans sa pastille (comme dans les autres fenêtres).
+  let adresse = null;
+  if (m.email) {
+    adresse = document.createElement('p');
+    adresse.className = 'dialog-adresse';
+    adresse.textContent = m.email;
+  }
+  const r = await fenetreChamp(`${m.name} veut rejoindre la famille`,
+    'Cette personne verra les photos et pourra en envoyer sur la tablette.', adresse, [
+    { label: 'Accepter', cls: 'primary', action: (b, api) => {
+      if (familyFull) { api.fermer(false); notice('La famille est complète : 30 proches au maximum.'); return; }
+      occupe(b, 'Un instant…', async () => {
+        try { await acceptMember(fid, m.id); api.fermer(false); toast(`${m.name} a rejoint la famille.`); } catch (err) {
+          // Demande refusée entre-temps par un autre responsable : rien à accepter.
+          const parti = err?.code === 'not-found'
+            || !(await getDoc(ref).then((d) => d.exists()).catch(() => true));
+          api.fermer(false);
+          if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été déclinée par un autre responsable.`); return; }
+          console.error(err); notice("L'acceptation a échoué.");
+        }
+      });
+    } },
+    { label: 'Refuser', value: 'refuser', cls: 'secondary' },
+  ], 'user-plus');
+  if (r !== 'refuser') return;
+  // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
+  // un proche déjà entré, seulement une demande encore en attente.
+  try {
+    const etat = await runTransaction(db, async (tx) => {
+      const d = await tx.get(ref);
+      if (!d.exists()) return 'parti';
+      if (d.data().status !== 'pending') return 'entre';
+      tx.delete(ref);
+      return 'refuse';
+    });
+    toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
+  } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
 }
 
 // Invitations par e-mail pas encore utilisées (refonte du 23/11, Tanguy) : l'adresse tient sur une ligne, la date
@@ -7535,23 +7523,30 @@ function renderSepa() {
   const enCours = envoyeLe && Date.now() - envoyeLe < 3600e3;
   const voir = du && Date.now() >= masqueJusqua && !enCours;
   badgeDu('sepa-encart', voir);
-  if (!voir) return;
-  const nom = fam?.name;
-  $('sepa-texte').textContent = 'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.';
 }
-$('sepa-oui').addEventListener('click', async () => {
-  $('sepa-erreur').hidden = true;
-  try {
-    // La page Stripe met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
-    await passerAuSepa(session.fid);
-  } catch (err) {
-    console.error(err);
-    $('sepa-erreur').textContent = messageServeur(err) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.";
-    $('sepa-erreur').hidden = false;
-  }
-});
-$('sepa-plus-tard').addEventListener('click', () => {
-  ecrireSepa(SEPA_PLUS_TARD_KEY, session.fid, Date.now() + SEPA_PLUS_TARD_MS);
+// La carte compacte ouvre la question en petite fenêtre (Tanguy, 23/12) : les deux boutons d'avant, la phrase en dessus.
+$('sepa-encart').addEventListener('click', async () => {
+  const fid = session?.fid;
+  const err = document.createElement('p');
+  err.className = 'error';
+  err.setAttribute('role', 'alert');
+  err.hidden = true;
+  const r = await fenetreChamp('Plus jamais de souci de carte',
+    'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.', err, [
+      { label: 'Passer au prélèvement', cls: 'primary', action: (b) => occupe(b, 'Un instant…', async () => {
+        showError(err, '');
+        try {
+          // La page Stripe met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
+          await passerAuSepa(fid);
+        } catch (e) {
+          console.error(e);
+          showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
+        }
+      }) },
+      { label: 'Plus tard', value: 'plus-tard', cls: 'secondary' },
+    ], 'carte');
+  if (r !== 'plus-tard' || session?.fid !== fid) return;
+  ecrireSepa(SEPA_PLUS_TARD_KEY, fid, Date.now() + SEPA_PLUS_TARD_MS);
   renderSepa();
   toast('D\'accord, nous vous le reproposerons dans quelques jours.');
 });
@@ -10714,22 +10709,19 @@ function renderTelEncart() {
   badgeDu('tel-encart', voir);
   if (!voir) return;
   const nom = nomDuProche() || 'votre proche';
-  const aDemander = codeTelADemander();
-  // Le champ du code arrive en fondu quand le SMS vient de partir (rien ne surgit, balayage « fluide » du 18/12).
-  const formCode = $('form-tel-code');
-  if (formCode.hidden && !(grace || aDemander)) { formCode.classList.remove('arrive'); formCode.offsetWidth; formCode.classList.add('arrive'); }
-  formCode.hidden = grace || aDemander;
-  $('tel-recevoir-actions').hidden = !(grace || aDemander);
-  if (grace || aDemander) {
+  // Carte compacte (Tanguy, 23/12) : le toucher ouvre la fenêtre « Confirmez votre numéro », ou celle du code s'il
+  // est déjà parti.
+  if (grace || codeTelADemander()) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
-    $('tel-texte').replaceChildren(`Pour que ${nom} puisse vous appeler, confirmez le `,
-      numeroEnGras(grace ? telPropre(session.member.telephone) : aVerif), ' avec un code reçu par SMS.');
+    $('tel-texte').textContent = `Pour les appels de ${nom}`;
     return;
   }
   $('tel-titre').textContent = 'Tapez le code reçu par SMS';
-  $('tel-texte').replaceChildren('Code envoyé par SMS au ', numeroEnGras(aVerif), '.');
-  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS) attenteRenvoi($('tel-renvoyer'));
+  $('tel-texte').replaceChildren('Envoyé au ', numeroEnGras(aVerif));
 }
+$('tel-encart').addEventListener('click', () => {
+  if (telEnGrace() || codeTelADemander()) fenetreConfirmerNumero(); else fenetreCodeTel();
+});
 // Vérifie le code tapé. '' si le numéro est vérifié (fiche, tuile et cartes remises à jour), sinon le message.
 async function verifierCodeTel(saisi) {
   const code = String(saisi || '').replace(/\D/g, '');
@@ -10744,7 +10736,6 @@ async function verifierCodeTel(saisi) {
     session.member.telephoneVerifieLe = true;
     delete session.member.telephoneAVerifier;
     delete session.member.telephoneCodeLe;
-    $('tel-code').value = '';
     rememberTel(r.telephone);
     renderTel();
     renderTuileTelephone();
@@ -10850,12 +10841,6 @@ async function occupe(bouton, mot, faire) {
   bouton.textContent = mot;
   try { return await faire(); } finally { bouton.disabled = false; bouton.textContent = texte; }
 }
-$('form-tel-code').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  showError($('tel-code-error'), '');
-  const erreur = await occupe($('tel-valider'), 'Vérification…', () => verifierCodeTel($('tel-code').value));
-  if (erreur) showError($('tel-code-error'), erreur);
-});
 
 // Fenêtres du numéro (Tanguy, 17/12 : la tuile « Appeler » n'est plus grisée, elle ouvre ces fenêtres) : le numéro,
 // puis le code reçu par SMS. Les mêmes que la carte de l'accueil, pour qui touche « Appeler » ou enregistre dans Profil.
@@ -10932,33 +10917,27 @@ function fenetreTelOuverture() {
       if (localStorage.getItem(CLE_FENETRE_TEL) === cle) return;
       localStorage.setItem(CLE_FENETRE_TEL, cle);
     } catch (e) { return; }
-    const nom = nomDuProche() || 'votre proche';
-    let erreur = '';
-    const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, null, [
-      { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
-        erreur = await demanderCodeTel(telPropre(session.member.telephone) || telAVerifier());
-        api.fermer('code');
-      }) },
-      { label: 'Plus tard', value: false, cls: 'link' },
-    ]);
-    if (r !== 'code' || session !== ouverte) return;
-    if (erreur) toast(erreur, 5000);
-    else if (telAVerifier()) fenetreCodeTel();
-    else toast('Numéro vérifié'); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
+    fenetreConfirmerNumero();
   }, FENETRE_TEL_APRES_MS);
 }
-async function redemanderCodeTel(bouton, tel) {
-  if (!tel) return;
-  showError($('tel-code-error'), '');
-  const erreur = await occupe(bouton, 'Envoi…', () => demanderCodeTel(tel));
-  if (erreur === undefined) return;
-  if (erreur && !$('form-tel-code').hidden) showError($('tel-code-error'), erreur);
-  else if (erreur) toast(erreur, 5000);
-  else toast('Nouveau code envoyé par SMS.');
-  if (!erreur && bouton.id === 'tel-renvoyer') attenteRenvoi(bouton);
+// « Confirmez votre numéro » : à l'ouverture (ci-dessus) et au toucher de la carte de l'accueil.
+async function fenetreConfirmerNumero() {
+  const ouverte = session;
+  const nom = nomDuProche() || 'votre proche';
+  const tel = telPropre(session.member.telephone) || telAVerifier();
+  let erreur = '';
+  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, null, [
+    { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
+      erreur = await demanderCodeTel(tel);
+      api.fermer('code');
+    }) },
+    { label: 'Plus tard', value: false, cls: 'link' },
+  ]);
+  if (r !== 'code' || session !== ouverte) return;
+  if (erreur) toast(erreur, 5000);
+  else if (telAVerifier()) fenetreCodeTel();
+  else toast('Numéro vérifié'); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
 }
-$('tel-renvoyer').addEventListener('click', () => redemanderCodeTel($('tel-renvoyer'), telAVerifier()));
-$('tel-recevoir').addEventListener('click', () => redemanderCodeTel($('tel-recevoir'), telPropre(session?.member?.telephone) || telAVerifier()));
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.
@@ -10982,24 +10961,27 @@ function renderContact() {
   if (voir && !suite) $('contact-suite').hidden = true;
   badgeDu('contact-encart', voir);
   if (!voir) return;
-  const nom = session.family.name;
-  // Deux lignes seulement (test des 5 secondes, oui de Tanguy le 30/11) : le numéro dans le titre, d'un seul
-  // tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
-  const numero = document.createElement('span');
-  numero.className = 'numero';
-  numero.textContent = tel;
-  $('contact-titre').replaceChildren(`${nom} vous appelle du `, numero);
+  $('contact-sous').textContent = 'Pour reconnaître ses appels';
 }
-$('contact-oui').addEventListener('click', () => {
+// Carte compacte (Tanguy, 23/12) : le numéro et les deux boutons d'avant dans une petite fenêtre. Le numéro d'un
+// seul tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
+$('contact-encart').addEventListener('click', async () => {
   const tel = numeroTablette();
-  if (!tel) return;
-  enregistrerContact(session.family.name, tel, $('contact-oui'));
-  noterContact(session.fid, tel);
-  setTimeout(renderContact, 1500);
-});
-$('contact-fait').addEventListener('click', () => {
+  if (!tel || !session?.fid) return;
+  const fid = session.fid;
+  const nom = session.family.name;
+  const r = await fenetreChamp(`${nom} vous appelle du ${tel.replace(/ /g, '\u00a0')}`,
+    'Enregistrez ce numéro dans vos contacts pour reconnaître ses appels.', null, [
+      { label: 'Enregistrer', cls: 'primary', action: (b, api) => {
+        enregistrerContact(nom, tel, b);
+        noterContact(fid, tel);
+        setTimeout(() => { api.fermer('oui'); renderContact(); }, 600);
+      } },
+      { label: 'C\'est déjà fait', value: 'fait', cls: 'secondary' },
+    ], 'user-plus');
+  if (r !== 'fait' || session?.fid !== fid) return;
   contactSuiteVue = null;
-  noterContact(session.fid, numeroTablette());
+  noterContact(fid, tel);
   renderContact();
   toast('C\'est noté.');
 });
