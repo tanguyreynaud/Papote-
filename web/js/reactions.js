@@ -127,7 +127,18 @@ export function fenetreQuiAReagi(post, moi, visage = () => '') {
  */
 export function barreReactions(carte, actuel) {
   return new Promise((resolve) => {
-    const rect = carte.getBoundingClientRect();
+    // La place de la carte au repos : sans l'enfoncement de l'appui (scale .97, famille.css), sinon la copie, un peu
+    // plus petite, laissait dépasser les bords de la vraie carte derrière elle.
+    const placeCarte = () => {
+      const { transform, transition } = carte.style;
+      carte.style.transition = 'none';
+      carte.style.transform = 'none';
+      const r = carte.getBoundingClientRect();
+      carte.style.transform = transform;
+      carte.style.transition = transition;
+      return r;
+    };
+    let rect = placeCarte();
     const voile = document.createElement('div');
     voile.className = 'reac-voile';
     const copie = carte.cloneNode(true);
@@ -189,6 +200,7 @@ export function barreReactions(carte, actuel) {
       fini = true;
       relacher();
       document.removeEventListener('keydown', echap, true);
+      document.removeEventListener('scroll', suivre, true);
       voile.classList.add('ferme');
       setTimeout(() => voile.remove(), 180);
       resolve(v);
@@ -201,6 +213,15 @@ export function barreReactions(carte, actuel) {
       placer(grille);
       grille.querySelector('.reac-emoji')?.focus({ preventScroll: true });
     });
+    // Si la page bouge quand même (le téléphone avait déjà commencé à défiler), la copie suit la carte : jamais la même
+    // photo deux fois, décalée, l'une derrière l'autre (Tanguy, 22/12).
+    const suivre = () => {
+      if (fini || !carte.isConnected) return;
+      rect = placeCarte();
+      Object.assign(copie.style, { top: `${rect.top}px`, left: `${rect.left}px` });
+      placer(barre.hidden ? grille : barre);
+    };
+    document.addEventListener('scroll', suivre, { capture: true, passive: true });
     voile.addEventListener('click', (e) => { if (e.target === voile || e.target === copie || copie.contains(e.target)) fermer(); });
     document.addEventListener('keydown', echap, true);
     const relacher = garderOuverte(fermer);
