@@ -1,7 +1,7 @@
 // « Configurer votre téléphone » (Tanguy, 23/12) : dans l'appli Android (ici, une fausse appli qui pose
 // window.PapoteAndroid comme Ouverture.java), une fois par téléphone, juste après la connexion. Seulement ce qui
 // reste à faire ; « Autoriser » pose la question du téléphone et la ligne passe au vert ; refusée pour de bon :
-// la fenêtre « Ouvrir les réglages de Papote » ; « Plus tard » laisse entrer, et la page ne revient pas.
+// la fenêtre « Ouvrir les réglages de Papote » ; « Plus tard » laisse entrer ; la page revient le lendemain, 3 fois au plus.
 // Dans le navigateur, rien ne change.
 
 const test = require('node:test');
@@ -32,7 +32,7 @@ async function dansLAppliAndroid(t, { notifications = 'a-demander', camera = 'bl
   }, { notifications, camera });
 }
 
-test('Appli Android : la page s\'ouvre une fois, « Autoriser » passe au vert, refus pour de bon = réglages, « Plus tard » ne revient pas', async () => {
+test('Appli Android : la page s\'ouvre une fois, « Autoriser » passe au vert, refus pour de bon = réglages, « Plus tard » revient le lendemain, 3 fois au plus', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie.config@exemple.fr', prenom: 'Julie' });
 
@@ -67,11 +67,30 @@ test('Appli Android : la page s\'ouvre une fois, « Autoriser » passe au vert, 
   await page.locator('.configurer-continuer, .configurer-tard').first().click();
   await page.waitFor({ state: 'detached', timeout: 5_000 });
 
-  // Une seule fois sur ce téléphone.
+  // Pas deux fois le même jour.
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(2_000);
-  assert.strictEqual(await page.count(), 0, 'la page ne revient pas');
+  assert.strictEqual(await page.count(), 0, 'la page ne revient pas le même jour');
+
+  // Le lendemain, s'il reste quelque chose à faire, elle revient (trois fois en tout).
+  const vieillir = () => julie.page.evaluate(() => {
+    const v = JSON.parse(localStorage.getItem('papote.configure'));
+    for (const k of Object.keys(v)) v[k].t -= 21 * 3600 * 1000;
+    localStorage.setItem('papote.configure', JSON.stringify(v));
+  });
+  for (const fois of [2, 3]) {
+    await vieillir();
+    await julie.page.reload();
+    await page.waitFor({ timeout: 30_000 });
+    await page.locator('.configurer-tard').click();
+    await page.waitFor({ state: 'detached', timeout: 5_000 });
+  }
+  await vieillir();
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await julie.page.waitForTimeout(2_000);
+  assert.strictEqual(await page.count(), 0, 'plus après la 3e fois');
 });
 
 test('Navigateur : pas de page « Configurer votre téléphone »', async () => {

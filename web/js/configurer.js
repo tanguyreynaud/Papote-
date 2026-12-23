@@ -29,9 +29,15 @@ export function etatAutorisation(quoi) {
 }
 
 function vus() { try { return JSON.parse(localStorage.getItem(VU_KEY) || '{}') || {}; } catch (e) { return {}; } }
+// « Plus tard » ou fermée avec des réglages encore à faire : la page revient aux ouvertures suivantes, au plus une
+// fois par jour et trois fois en tout (Tanguy 23/12 : un proche n'avait rien fait la première fois).
+const FOIS_MAX = 3;
+const ECART = 20 * 3600 * 1000;
 function noterVu(uid) {
   const v = vus();
-  v[uid] = Date.now();
+  const avant = v[uid];
+  const n = (typeof avant === 'number' ? 1 : (avant && avant.n) || 0) + 1;
+  v[uid] = { n, t: Date.now() };
   try { localStorage.setItem(VU_KEY, JSON.stringify(v)); } catch (e) { /* rien */ }
 }
 
@@ -48,7 +54,12 @@ function aFaire(d) {
 /** La page doit-elle s'ouvrir sur ce téléphone, pour ce compte ? */
 export function configurerAFaire(d) {
   if (!dansAppli() || window.PapoteNatif || !d.uid) return false;
-  if (vus()[d.uid]) return false;
+  const vu = vus()[d.uid];
+  if (vu) {
+    const n = typeof vu === 'number' ? 1 : vu.n || 0;
+    const t = typeof vu === 'number' ? vu : vu.t || 0;
+    if (n >= FOIS_MAX || Date.now() - t < ECART) return false;
+  }
   return aFaire(d).length > 0;
 }
 
