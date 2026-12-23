@@ -915,6 +915,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .clavier-dessus :is(.sheet, .dialog-back, .guide-back) { inset: auto 0; top: var(--vue-dessus, 0); height: var(--vue-haut, 100%); }
 .clavier-dessus .sheet-body { max-height: 100%; }
 .clavier-dessus .sheet-valider { position: static; box-shadow: none; }
+/* « Tout retirer » (envoi gardé, 23/12) se range le temps d'écrire la légende : sur iPhone, ses 50 px faisaient défiler
+   la feuille et cachaient sa croix et son titre au-dessus de la partie visible. Il revient clavier refermé. */
+.clavier-dessus #post-retirer { display: none; }
 .clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
 /* Tout ce qui est fixé en bas suit la même règle (4e passe clavier, 10/12) : le petit message (« Pas de connexion »,
    « Message envoyé »), « Enregistré ✓ » de l'admin et les fenêtres de l'admin (<dialog>) restaient au bas de la page ou
