@@ -105,7 +105,7 @@ export const FLUX = [
     resume: 'Mamie appuie sur SOS : qui est prévenu, dans quel ordre, et ce qui se passe si personne ne répond.',
     etapes: [
       { qui: 'mamie', titre: 'Appuie sur SOS', detail: 'Un décompte laisse le temps d\'annuler un appui par erreur.', cout: 'Gratuit', test: ['auto', 'Galerie tablette et double clic tablette'] },
-      { qui: 'tablette', titre: 'Envoie un SMS à tous et appelle', detail: 'SMS à tous les proches depuis la carte SIM, puis appels téléphone dans l\'ordre choisi par la famille.', cout: 'Dans le forfait de la ligne (SMS et appels illimités)', test: ['main', 'À essayer sur T-003 avec la vraie carte SIM'] },
+      { qui: 'tablette', titre: 'Envoie un SMS aux 5 premiers et les appelle', detail: 'SMS aux 5 premiers proches de l\'ordre choisi par la famille, depuis la carte SIM, puis appels téléphone à ces 5, un par un.', cout: 'Dans le forfait de la ligne (SMS et appels illimités)', test: ['main', 'À essayer sur T-003 avec la vraie carte SIM'] },
       { qui: 'papote', titre: 'Fait sonner les téléphones', detail: '« SOS : Mamie vous appelle ». Sans réponse au 2e essai, toute la famille reçoit « Mamie a appuyé sur SOS ». Aucun téléphone ne peut sonner : e-mail SOS à tous.', emails: ['appelSansTelephone'], cout: 'Gratuit', test: ['auto', 'Parcours « SOS sans réponse au 2e essai »'] },
     ],
   },

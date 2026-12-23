@@ -2330,7 +2330,7 @@ function showIntroTablette() {
         <h2>Les options</h2>
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient la famille par SMS, puis appelle les proches. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
@@ -9515,8 +9515,8 @@ $('opt-jeux').addEventListener('change', async () => {
 // posés par le serveur à la création de la famille, adoucis le soir.
 
 // Ordre d'appel du SOS (Tanguy, 18/11) : families/{fid}.sosOrdre = [uid…], choisi par un responsable dans Réglages.
-// La tablette (tablette.js, startSosTelephone) envoie un SMS à tous puis appelle un par un les proches qui ont un
-// portable enregistré. Par défaut : les responsables d'abord, puis l'ordre de « Qui voulez-vous appeler ? » (ceux mis
+// La tablette (tablette.js, startSosTelephone) envoie un SMS aux 5 premiers proches qui ont un portable enregistré,
+// puis les appelle un par un (Tanguy, 22/12 : SMS et appels aux 5 premiers seulement). Par défaut : les responsables d'abord, puis l'ordre de « Qui voulez-vous appeler ? » (ceux mis
 // en tête, le créateur, puis les prénoms par ordre alphabétique : Sync.trierProches). Un proche absent de sosOrdre
 // (arrivé après, numéro ajouté après) est appelé après ceux de la liste, dans l'ordre par défaut. Rien d'enregistré
 // (« Revenir à l'ordre par défaut ») : le champ est effacé. firestore.rules (sosOrdreOk) borne la liste.
@@ -9571,14 +9571,15 @@ function renderSosOrdre() {
     return;
   }
   // Replié, une seule information : « SOS activé » ou « SOS désactivé » (Tanguy, 18/12 : la liste des proches est de
-  // trop ici). L'ordre d'appel et qui ne reçoit que le SMS se voient en dépliant.
+  // trop ici). L'ordre d'appel et qui est hors des 5 premiers se voient en dépliant.
   const etat = document.createElement('p');
   etat.className = 'sos-etat';
   etat.textContent = actif ? 'SOS activé' : 'SOS désactivé';
   val.replaceChildren(etat);
 }
 
-// La tablette appelle les 5 premiers de l'ordre ; tout le monde reçoit le SMS (Tanguy, 27/11 ; tablette.js SOS_APPELS_MAX).
+// SMS et appels du SOS : les 5 premiers de l'ordre seulement (Tanguy, 22/12 ; tablette.js SOS_APPELS_MAX). Les suivants
+// ne sont prévenus que par l'appli, si aucun des 5 n'a répondu (Tanguy, 23/12 : dernier recours gardé).
 const SOS_APPELS_MAX = 5;
 let sosOrdreEdit = []; // uids dans l'ordre affiché pendant la modification
 let sosOrdreDefautDemande = false;
@@ -9620,10 +9621,10 @@ function dessinerSosOrdre(focus) {
       nom.append(fin);
     }
     if (i >= SOS_APPELS_MAX) {
-      const sms = document.createElement('span');
-      sms.className = 'sos-ordre-sms';
-      sms.textContent = 'SMS seulement';
-      nom.append(sms);
+      const apres = document.createElement('span');
+      apres.className = 'sos-ordre-apres';
+      apres.textContent = 'Dernier recours';
+      nom.append(apres);
     }
     const fleches = document.createElement('span');
     fleches.className = 'sos-ordre-fleches';
