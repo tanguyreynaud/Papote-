@@ -107,3 +107,72 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 
 /* ---------- Bouton « Jeux » de l'accueil : à côté d'« Appeler » ---------- */
 
+
+/* ---------- Rami (23/12) ---------- */
+/* Grandes cartes blanches lisibles de loin : valeur et couleur en haut à gauche, grand signe en bas à droite. */
+.jx-bas .jx-espace { -webkit-flex: 1; flex: 1; }
+.jx-bas .jx-poser, .jx-bas .jx-jeter { width: 30vmin; }
+/* Rami : quatre boutons en bas (Accueil, Changer de jeu, Aide-moi, Poser ou Jeter) : un peu plus étroits. */
+.jeux.jx-rami .jx-bas .jx-btn { width: 30vmin; }
+.jeux.jx-rami .jx-bas .jx-btn:nth-child(2) { width: 36vmin; }
+.jx-conseil { box-shadow: 0 0 0 .8vmin #fbbf24 !important; border-radius: 2.4vmin; }
+.jx-rami-jeu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
+.jx-rami-haut { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-height: 0; }
+.jx-zone { background: #fff; border: .5vmin solid #e8e6fd; border-radius: 4vmin; padding: 1.6vmin 2.4vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.jx-lab { margin: 0 0 1.2vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.3vmin; font-weight: 700; color: #57534e; }
+.jx-gauche { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-right: 2.5vmin; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.jx-dos-c { display: block; background: #4f46e5; border: .5vmin solid #fff; border-radius: 1.6vmin; box-shadow: 0 .4vmin 1.2vmin rgba(0, 0, 0, .15); }
+.jx-ordi-nb .jx-dos-c { display: inline-block; vertical-align: middle; width: 4.4vmin; height: 6vmin; margin-right: 1.6vmin; border-radius: 1vmin; }
+.jx-dos-c.grand { position: relative; width: 13vmin; height: 18.4vmin; margin: 0; }
+.jx-dos-c.grand:after { content: ''; position: absolute; left: 50%; top: 50%; width: 5vmin; height: 5vmin; margin: -2.5vmin 0 0 -2.5vmin; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+.jx-ordi-nb { margin: 0 0 2vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; color: #3730a3; white-space: nowrap; }
+.jx-tas { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
+.jx-pile { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; padding: 1vmin; margin-right: 1vmin; border: .5vmin solid transparent; border-radius: 3vmin; background: none; }
+.jx-pile .jx-lab { margin: 1vmin 0 0; }
+.jx-pile.a-toucher { border-color: #c7d2fe; background: #eef2ff; }
+.jx-pile:active { -webkit-transform: scale(.97); transform: scale(.97); }
+.jx-vide { display: block; width: 13vmin; height: 18.4vmin; border: .5vmin dashed #d6d3d1; border-radius: 1.8vmin; }
+.jx-table { -webkit-flex: 1; flex: 1; min-width: 0; overflow: hidden; }
+.jx-combis { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.jx-table-vide { margin: 1vmin 0 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; line-height: 1.3; color: #78716c; }
+.jx-combi { display: -webkit-flex; display: flex; padding: .8vmin; margin: 0 1.6vmin 1.4vmin 0; border: .4vmin solid #e8e6fd; border-radius: 2.4vmin; background: #f5f3ff; }
+.jx-combi.ordi { background: #fafaf9; border-color: #e7e5e4; }
+.jx-combi .jx-c + .jx-c { margin-left: -3.6vmin; }
+/* Table pleine : deux crans plus petits (la valeur reste lisible en haut à gauche). */
+.jx-table.serre .jx-c.p { width: 7.2vmin; height: 10vmin; }
+.jx-table.serre .jx-c.p b { font-size: 3.8vmin; }
+.jx-table.serre .jx-c.p i { font-size: 3.8vmin; }
+.jx-table.serre .jx-combi .jx-c + .jx-c { margin-left: -3vmin; }
+.jx-table.tres-serre .jx-c.p { width: 6vmin; height: 8.4vmin; }
+.jx-table.tres-serre .jx-c.p b { font-size: 3.4vmin; }
+.jx-table.tres-serre .jx-c.p em { font-size: 2.6vmin; }
+.jx-table.tres-serre .jx-c.p i { display: none; }
+.jx-table.tres-serre .jx-combi { margin: 0 1vmin 1vmin 0; padding: .6vmin; }
+.jx-table.tres-serre .jx-combi .jx-c + .jx-c { margin-left: -1.8vmin; }
+/* Au-delà (plus de 15 combinaisons, presque jamais) : la table se fait défiler du doigt plutôt que de cacher des cartes. */
+.jx-table.defile { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.jx-combi:active { -webkit-transform: scale(.97); transform: scale(.97); }
+
+.jx-c { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-flex-direction: column; flex-direction: column; -webkit-flex-shrink: 0; flex-shrink: 0; width: 13vmin; height: 18.4vmin; padding: .6vmin 1vmin; background: #fff; border: .35vmin solid #d6d3d1; border-radius: 1.8vmin; box-shadow: 0 .5vmin 1.4vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; text-align: left; }
+.jx-c b { font-size: 6vmin; }
+.jx-c em { font-style: normal; font-size: 4.6vmin; }
+.jx-c i { position: absolute; right: 1vmin; bottom: .6vmin; font-style: normal; font-size: 7.5vmin; }
+.jx-c.r { color: #c81e1e; }
+.jx-c.n { color: #1c1917; }
+.jx-c.joker { color: #7c3aed; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.jx-c.joker b { font-size: 7vmin; }
+.jx-c.joker i { position: static; margin-top: 1vmin; font-size: 3.2vmin; }
+.jx-c.p { width: 8.6vmin; height: 12vmin; padding: .5vmin .7vmin; }
+.jx-c.p b { font-size: 4.4vmin; }
+.jx-c.p em { font-size: 3.2vmin; }
+.jx-c.p i { font-size: 4.6vmin; }
+.jx-c.p.joker b { font-size: 5vmin; }
+.jx-c.p.joker i { font-size: 2.4vmin; }
+
+.jx-main { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; height: 23vmin; margin-top: 1.6vmin; padding-top: 2.8vmin; }
+.jx-carte-main { padding: 0; border: 0; background: none; -webkit-transition: -webkit-transform .15s ease; transition: transform .15s ease; }
+.jx-carte-main.choisie { -webkit-transform: translateY(-2.6vmin); transform: translateY(-2.6vmin); }
+.jx-carte-main.choisie .jx-c { border-color: #4f46e5; box-shadow: 0 0 0 .6vmin #c7d2fe, 0 1vmin 2vmin rgba(55, 48, 163, .25); }
+.jx-carte-main.nouvelle .jx-c { border-color: #15803d; }
+.jx-mini-rami { display: -webkit-flex; display: flex; }
+.jx-mini-rami .jx-c + .jx-c { margin-left: -4vmin; }

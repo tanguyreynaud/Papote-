@@ -62,7 +62,7 @@
   }
 
   function groupe(cartes, vraies, jokers) {
-    if (cartes.length > 4) return { ok: false, raison: 'Quatre cartes au plus pour des cartes de même valeur' };
+    if (cartes.length > 4) return { ok: false, raison: 'Quatre cartes au plus de même valeur' };
     if (!memeValeur(vraies)) return { ok: false, raison: 'Ces cartes n’ont pas la même valeur' };
     var vues = {};
     for (var i = 0; i < vraies.length; i++) {
@@ -77,7 +77,7 @@
   // Suite : les vraies cartes sont rangées par valeur ; le joker bouche le trou s'il y en a un, sinon il prolonge
   // la suite vers le haut (vers le bas quand le haut est déjà l'as).
   function suite(cartes, vraies, jokers) {
-    for (var i = 1; i < vraies.length; i++) if (vraies[i].c !== vraies[0].c) return { ok: false, raison: 'Une suite se fait dans une seule couleur' };
+    for (var i = 1; i < vraies.length; i++) if (vraies[i].c !== vraies[0].c) return { ok: false, raison: 'Une suite est d’une seule couleur' };
     // Avec un as : as en bas d'abord (A-2-3), puis en haut. Sans as : le joker peut aller jusqu'à l'as (D-R-joker).
     var asPresent = false;
     for (i = 0; i < vraies.length; i++) if (vraies[i].v === 1) asPresent = true;
@@ -92,7 +92,7 @@
         if (vals[i] === vals[i - 1]) doublon = true;
         else trous += vals[i] - vals[i - 1] - 1;
       }
-      if (doublon) return { ok: false, raison: 'Deux fois la même carte dans une suite' };
+      if (doublon) return { ok: false, raison: 'Deux fois la même carte' };
       if (trous > jokers) continue;
       var bas = vals[0], fin = vals[vals.length - 1], reste = jokers - trous;
       while (reste > 0) { if (fin < 14 && (fin < 13 || haut)) fin++; else bas--; reste--; }
@@ -188,7 +188,7 @@
       combis.push(ranger(cartes, c));
       total += c.points;
     }
-    if (!s.aPose[joueur] && total < PREMIERE_POSE) return erreur('Pour poser la première fois, il faut ' + PREMIERE_POSE + ' points (vous en avez ' + total + ')');
+    if (!s.aPose[joueur] && total < PREMIERE_POSE) return erreur('Il faut ' + PREMIERE_POSE + ' points (vous en avez ' + total + ')');
     for (var id2 in pris) if (pris.hasOwnProperty(id2)) main.splice(trouver(main, +id2), 1);
     for (i = 0; i < combis.length; i++) s.table.push({ cartes: combis[i].cartes, places: combis[i].places, joueur: joueur });
     s.aPose[joueur] = true;
@@ -225,7 +225,7 @@
     }
     var essai = combi.cartes.concat([carte]);
     var c = combinaison(essai);
-    if (!c.ok) return erreur('Cette carte ne va pas avec ces cartes-là');
+    if (!c.ok) return erreur('Cette carte ne va pas ici');
     var r = ranger(essai, c);
     combi.cartes = r.cartes; combi.places = r.places;
     main.splice(at, 1);
@@ -253,7 +253,7 @@
     if (e) return e;
     var main = s.mains[joueur], at = trouver(main, idCarte);
     if (at < 0) return erreur('Cette carte n’est pas dans votre main');
-    if (s.prise === idCarte && main.length > 1) return erreur('Vous venez de prendre cette carte : jetez-en une autre');
+    if (s.prise === idCarte && main.length > 1) return erreur('Gardez la carte prise ce tour-ci');
     var carte = main.splice(at, 1)[0];
     s.jetees.push(carte);
     s.prise = null;
@@ -335,28 +335,51 @@
     return u;
   }
 
-  function ordiJoue(s, hasard) {
+  // La carte jetée sert-elle au joueur (elle fait ou allonge une combinaison de sa main, ou va sur la table) ?
+  function jeteeUtile(s, joueur) {
+    var dessus = s.jetees[s.jetees.length - 1];
+    if (!dessus) return false;
+    if (estJoker(dessus)) return true;
+    var main = s.mains[joueur];
+    var avant = chercherCombinaisons(main.slice()), apres = chercherCombinaisons(main.concat([dessus]));
+    var sert = totalPoints(apres) > totalPoints(avant) && apres.some(function (g) { return g.indexOf(dessus) >= 0; });
+    if (!sert && s.aPose[joueur]) sert = vaSurLaTable(s, dessus) >= 0;
+    return sert;
+  }
+
+  // La carte la moins utile de la main (la plus forte à utilité égale, pour ne pas garder de points), hors carte prise.
+  function moinsUtiles(s, joueur) {
+    var main = s.mains[joueur], liste = [];
+    for (var k = 0; k < main.length; k++) {
+      if (main[k].id === s.prise && main.length > 1) continue;
+      liste.push({ carte: main[k], u: utilite(main, main[k]) * 20 - points(main[k].v) });
+    }
+    liste.sort(function (a, b) { return a.u - b.u; });
+    return liste.map(function (x) { return x.carte; });
+  }
+
+  // niveau : 'facile' (par défaut, Tanguy 23/12) ou 'normal'. En facile, l'ordinateur ne prend la carte jetée qu'une
+  // fois sur deux, ne complète la table qu'une fois sur deux, attend parfois un tour pour poser, et jette de temps en
+  // temps une carte qui lui aurait servi. Il reste honnête : il ne regarde que sa main, la table et la carte jetée.
+  function ordiJoue(s, hasard, niveau) {
+    hasard = hasard || Math.random;
+    var facile = niveau !== 'normal';
     var moi = 1, coups = [];
     if (s.tour !== moi || s.gagnant >= 0) return coups;
-    // 1. Piocher : la carte jetée si elle complète une combinaison de la main ou de la table (après première pose).
-    var dessus = s.jetees[s.jetees.length - 1], source = 'pioche';
-    if (dessus && !estJoker(dessus)) {
-      var avant = chercherCombinaisons(s.mains[moi].slice()), apres = chercherCombinaisons(s.mains[moi].concat([dessus]));
-      var sert = totalPoints(apres) > totalPoints(avant) && apres.some(function (g) { return g.indexOf(dessus) >= 0; });
-      if (s.aPose[moi] && !sert) sert = vaSurLaTable(s, dessus) >= 0;
-      if (sert) source = 'jetee';
-    } else if (dessus && estJoker(dessus)) source = 'jetee';
+    // 1. Piocher : la carte jetée si elle lui sert.
+    var source = jeteeUtile(s, moi) && (!facile || hasard() < 0.5) ? 'jetee' : 'pioche';
     var r = piocher(s, moi, source, hasard);
     coups.push({ coup: 'piocher', source: source, carte: r.carte });
-    // 2. Poser ce qu'il peut (51 points la première fois), en gardant une carte à jeter.
+    // 2. Poser ce qu'il peut (51 points la première fois).
     var groupes = chercherCombinaisons(s.mains[moi].slice());
-    if (groupes.length && (s.aPose[moi] || totalPoints(groupes) >= PREMIERE_POSE)) {
+    var attend = facile && hasard() < 0.35 && s.mains[moi].length > 4;
+    if (groupes.length && !attend && (s.aPose[moi] || totalPoints(groupes) >= PREMIERE_POSE)) {
       var p = poser(s, moi, groupes.map(ids));
       if (p.ok) coups.push({ coup: 'poser', groupes: groupes });
       if (s.gagnant >= 0) return coups; // tout posé : fini
     }
     // 3. Compléter la table, carte par carte, tant qu'il garde de quoi jeter.
-    if (s.aPose[moi]) {
+    if (s.aPose[moi] && (!facile || hasard() < 0.5)) {
       var encore = true;
       while (encore && s.mains[moi].length > 1) {
         encore = false;
@@ -368,16 +391,38 @@
         }
       }
     }
-    // 4. Jeter la carte la moins utile (la plus forte à utilité égale, pour ne pas garder de points en main).
-    var main = s.mains[moi], pire = null, score = Infinity;
-    for (var k = 0; k < main.length; k++) {
-      if (main[k].id === s.prise && main.length > 1) continue;
-      var u = utilite(main, main[k]) * 20 - points(main[k].v);
-      if (u < score) { score = u; pire = main[k]; }
-    }
+    // 4. Jeter la carte la moins utile ; en facile, une fois sur quatre, l'une des trois moins utiles au hasard.
+    var choix = moinsUtiles(s, moi), pire = choix[0];
+    if (facile && choix.length > 1 && hasard() < 0.25) pire = choix[Math.floor(hasard() * Math.min(3, choix.length))];
     jeter(s, moi, pire.id);
     coups.push({ coup: 'jeter', carte: pire });
     return coups;
+  }
+
+  // « Aide-moi » (Tanguy, 23/12) : un conseil pour le joueur, sans jouer à sa place.
+  //  { quoi: 'jetee' | 'pioche' }                     avant de piocher : laquelle prendre ;
+  //  { quoi: 'poser', ids: [...] }                     des cartes qu'il peut poser maintenant (51 points la 1re fois) ;
+  //  { quoi: 'completer', id, combinaison: n }         une carte qui va sur la table ;
+  //  { quoi: 'jeter', id }                             rien à poser : la carte la moins utile.
+  function conseil(s, joueur) {
+    if (s.gagnant >= 0 || s.tour !== joueur) return null;
+    if (s.etape === 'piocher') return { quoi: jeteeUtile(s, joueur) ? 'jetee' : 'pioche' };
+    var main = s.mains[joueur];
+    var groupes = chercherCombinaisons(main.slice());
+    if (groupes.length && (s.aPose[joueur] || totalPoints(groupes) >= PREMIERE_POSE)) {
+      var tout = [];
+      for (var g = 0; g < groupes.length; g++) tout = tout.concat(ids(groupes[g]));
+      return { quoi: 'poser', ids: tout, points: totalPoints(groupes) };
+    }
+    if (s.aPose[joueur]) {
+      for (var i = 0; i < main.length; i++) {
+        if (estJoker(main[i])) continue;
+        var n = vaSurLaTable(s, main[i]);
+        if (n >= 0) return { quoi: 'completer', id: main[i].id, combinaison: n };
+      }
+    }
+    var jet = moinsUtiles(s, joueur)[0];
+    return jet ? { quoi: 'jeter', id: jet.id } : null;
   }
   // Numéro d'une combinaison de la table où la carte va (ou remplace un joker), sinon -1.
   function vaSurLaTable(s, carte) {
@@ -399,7 +444,7 @@
     PREMIERE_POSE: PREMIERE_POSE,
     paquet: paquet, melanger: melanger, combinaison: combinaison, nouvellePartie: nouvellePartie,
     piocher: piocher, poser: poser, completer: completer, jeter: jeter, ordiJoue: ordiJoue,
-    chercherCombinaisons: chercherCombinaisons, trierMain: trierMain, points: points
+    chercherCombinaisons: chercherCombinaisons, trierMain: trierMain, points: points, conseil: conseil
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.PapoteRami = api;

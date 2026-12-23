@@ -1,6 +1,7 @@
 /*
- * Jeux de la tablette (07/12) : Les paires, Mots mêlés (Solitaire retiré le 09/12, Tanguy).
- * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }), éteints sans réglage.
+ * Jeux de la tablette (07/12) : Rami contre l'ordinateur (23/12), Les paires, Mots mêlés (Solitaire retiré le 09/12).
+ * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }, un seul interrupteur dans l'appli), éteints
+ * sans réglage. Le rami suit le même interrupteur ; ses règles sont dans rami.js (PapoteRami).
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
  * Règles de Tanguy : ni chrono, ni score, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
@@ -20,6 +21,7 @@
   var aideTimer = null;
 
   var JEUX = [
+    { id: 'rami', nom: 'Rami', mot: 'Contre l’ordinateur' },
     { id: 'paires', nom: 'Les paires', mot: 'Avec les photos de la famille' },
     { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' }
   ];
@@ -61,6 +63,10 @@
         }
         out.parties.mots = { theme: m.theme, lettres: m.lettres, places: places, couleur: m.couleur, commence: m.commence, fini: m.fini };
       }
+      if (parties.rami) {
+        var r = parties.rami;
+        out.parties.rami = { s: r.s, commence: r.commence, fini: r.fini };
+      }
       localStorage.setItem(CLE, JSON.stringify(out));
     } catch (e) { /* sans stockage : gardée tant que la page vit, comme avant */ }
   }
@@ -74,6 +80,10 @@
       }
       if (m && m.lettres && m.places) {
         parties.mots = { theme: m.theme, lettres: m.lettres, places: m.places, debut: -1, couleur: m.couleur || 0, commence: !!m.commence, fini: !!m.fini };
+      }
+      var r = g.parties.rami;
+      if (r && r.s && r.s.mains && window.PapoteRami) {
+        parties.rami = { s: r.s, sel: [], commence: !!r.commence, fini: !!r.fini, timer: null };
       }
       if (g.ecran === 'menu' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
@@ -194,6 +204,9 @@
     if (id === 'paires') {
       var face = photos.length ? '<i style="background-image:url(\'' + photos[0] + '\')"></i>' : '<i class="jx-motif">' + MOTIFS[0] + '</i>';
       return '<span class="jx-mini-cartes">' + face + '<i class="jx-mini-dos"></i>' + face + '</span>';
+    }
+    if (id === 'rami') {
+      return '<span class="jx-mini-rami">' + Rami.carteHtml({ v: 9, c: 'C' }) + Rami.carteHtml({ v: 9, c: 'P' }) + Rami.carteHtml({ v: 9, c: 'K' }) + '</span>';
     }
     if (id === 'mots') {
       var l = 'SOLEILAMOURTJARDINEPCHATO', h = '<span class="jx-mini-grille">';
@@ -454,13 +467,269 @@
     }
   };
 
-  var MOTEURS = { paires: Paires, mots: Mots };
+  // ---------- Rami contre l'ordinateur ----------
+  // Les règles sont dans rami.js (PapoteRami) ; ici seulement l'écran. Mamie touche ses cartes pour les choisir
+  // (elles montent), puis « Poser » (3 cartes ou plus) ou « Jeter » (une carte). Une carte choisie puis une combinaison
+  // de la table : elle s'y ajoute. Jamais « perdu » : quand l'ordinateur finit, on le dit simplement.
+
+  var RANGS_CARTE = { 1: 'A', 11: 'V', 12: 'D', 13: 'R' };
+  var SIGNES = { P: '♠', C: '♥', K: '♦', T: '♣' };
+  var NOMS_COULEUR = { P: 'pique', C: 'cœur', K: 'carreau', T: 'trèfle' };
+  var NOMS_VALEUR = { 1: 'l’as', 11: 'le valet', 12: 'la dame', 13: 'le roi' };
+  function nomCarte(c) {
+    if (c.c === 'J') return 'un joker';
+    return (NOMS_VALEUR[c.v] || 'le ' + c.v) + ' de ' + NOMS_COULEUR[c.c];
+  }
+  var ATTENTE_ORDI = 1400; // le temps de voir que c'est à l'ordinateur, puis ce qu'il a fait
+
+  var Rami = {
+    carteHtml: function (c, cls) {
+      if (c.c === 'J') return '<span class="jx-c joker' + (cls ? ' ' + cls : '') + '"><b>★</b><i>Joker</i></span>';
+      var rouge = c.c === 'C' || c.c === 'K';
+      return '<span class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b><em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
+    },
+    aide: function () {
+      var p = parties.rami;
+      if (!p) return '';
+      var s = p.s;
+      if (s.gagnant === 0) return 'Bravo, vous avez fini !';
+      if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
+      if (s.tour === 1) return 'L’ordinateur joue…';
+      if (s.etape === 'piocher') return 'Prenez une carte';
+      var n = p.sel.length;
+      if (!n) return 'Choisissez des cartes';
+      if (n === 1) return s.aPose[0] && s.table.length ? 'Jetez-la, ou ajoutez-la à la table' : 'Touchez « Jeter » pour la jeter';
+      if (n === 2) return 'Il faut au moins 3 cartes pour poser';
+      return 'Touchez « Poser »';
+    },
+    perime: function () { return false; },
+    creer: function () {
+      return { s: window.PapoteRami.nouvellePartie(), sel: [], commence: false, fini: false, timer: null };
+    },
+    dessiner: function (p) {
+      var s = p.s;
+      var zone = el('div', 'jx-rami-jeu');
+      var haut = el('div', 'jx-rami-haut');
+      // À gauche : combien de cartes il reste à l'ordinateur, puis la pioche et la carte jetée. Tout le reste de la
+      // largeur va à la table, qui se remplit vers la fin de la partie (Tanguy, 23/12).
+      var gauche = el('div', 'jx-gauche');
+      var nb = s.mains[1].length;
+      gauche.appendChild(el('p', 'jx-ordi-nb', '<span class="jx-dos-c"></span>L’ordinateur : ' + nb + (nb > 1 ? ' cartes' : ' carte')));
+      var tas = el('div', 'jx-tas');
+      var pioche = el('button', 'jx-pile');
+      pioche.setAttribute('data-rami', 'pioche');
+      pioche.appendChild(el('span', 'jx-dos-c grand'));
+      pioche.appendChild(el('span', 'jx-lab', 'Pioche'));
+      on(pioche, 'click', function () { Rami.piocher(p, 'pioche'); });
+      var jetee = el('button', 'jx-pile');
+      jetee.setAttribute('data-rami', 'jetee');
+      var dessus = s.jetees[s.jetees.length - 1];
+      jetee.appendChild(dessus ? el('span', 'jx-pile-c', Rami.carteHtml(dessus)) : el('span', 'jx-vide'));
+      jetee.appendChild(el('span', 'jx-lab', 'Carte jetée'));
+      on(jetee, 'click', function () { Rami.piocher(p, 'jetee'); });
+      if (s.tour === 0 && s.etape === 'piocher' && s.gagnant < 0) { pioche.className += ' a-toucher'; if (dessus) jetee.className += ' a-toucher'; }
+      tas.appendChild(pioche); tas.appendChild(jetee);
+      gauche.appendChild(tas);
+      haut.appendChild(gauche);
+      // La table.
+      var table = el('div', 'jx-zone jx-table');
+      table.appendChild(el('p', 'jx-lab', 'Sur la table'));
+      var combis = el('div', 'jx-combis');
+      if (!s.table.length) combis.appendChild(el('p', 'jx-table-vide', 'Rien pour l’instant. Pour poser la première fois, il faut ' + window.PapoteRami.PREMIERE_POSE + ' points.'));
+      for (var n = 0; n < s.table.length; n++) {
+        (function (n) {
+          var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : ''));
+          b.setAttribute('data-combi', String(n));
+          var h = '';
+          for (var k = 0; k < t.cartes.length; k++) h += Rami.carteHtml(t.cartes[k], 'p');
+          b.innerHTML = h;
+          on(b, 'click', function () { Rami.completer(p, n); });
+          combis.appendChild(b);
+        })(n);
+      }
+      table.appendChild(combis);
+      haut.appendChild(table);
+      zone.appendChild(haut);
+      // La main de Mamie, rangée comme on la tient.
+      var main = el('div', 'jx-main');
+      var cartes = window.PapoteRami.trierMain(s.mains[0]);
+      // Les cartes se chevauchent juste ce qu'il faut pour tenir sur la largeur de l'écran.
+      var pas = cartes.length > 1 ? Math.min(11, (150 - 13) / (cartes.length - 1)) : 0;
+      for (var j = 0; j < cartes.length; j++) {
+        (function (c, j) {
+          var b = el('button', Rami.classe(p, c.id), Rami.carteHtml(c));
+          b.setAttribute('data-carte', String(c.id));
+          if (j) b.style.marginLeft = (pas - 13) + 'vmin';
+          on(b, 'click', function () { Rami.choisir(p, c.id, b); });
+          main.appendChild(b);
+        })(cartes[j], j);
+      }
+      zone.appendChild(main);
+      corps.appendChild(zone);
+      p.mainEl = main;
+      // Table trop pleine pour sa place : les cartes posées rapetissent (deux crans), rien ne passe sous le bord.
+      var crans = ['serre', 'tres-serre'];
+      for (var c = 0; c < crans.length && table.scrollHeight > table.clientHeight + 2; c++) {
+        table.className = 'jx-zone jx-table ' + crans[c];
+      }
+      if (table.scrollHeight > table.clientHeight + 2) table.className += ' defile';
+      Rami.boutons(p);
+      // Partie reprise au tour de l'ordinateur (Papote relancée pendant qu'il « réfléchissait ») : il rejoue.
+      if (s.tour === 1 && s.gagnant < 0 && !p.timer) Rami.tourOrdi(p);
+    },
+    redessiner: function (p) {
+      if (ecran !== 'rami' || parties.rami !== p) return;
+      corps.innerHTML = '';
+      Rami.dessiner(p);
+      aide(Rami.aide());
+      marquerFin(p);
+      garder();
+    },
+    // « Poser » et « Jeter » à droite de la barre du bas, seulement quand ils servent.
+    boutons: function (p) {
+      var s = p.s, n = p.sel.length, jouer = s.tour === 0 && s.etape === 'jouer' && s.gagnant < 0;
+      var poser = bas.querySelector('.jx-poser'), jeter = bas.querySelector('.jx-jeter'), aideMoi = bas.querySelector('.jx-aide-moi');
+      if (!poser) {
+        bas.appendChild(el('span', 'jx-espace'));
+        aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Rami.aideMoi(parties.rami); });
+        bas.appendChild(aideMoi);
+        poser = bouton('Poser', 'jx-poser plein', function () { Rami.poser(parties.rami); });
+        jeter = bouton('Jeter', 'jx-jeter plein', function () { Rami.jeter(parties.rami); });
+        bas.appendChild(poser); bas.appendChild(jeter);
+      }
+      if (jouer && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
+      if (jouer && n === 1) jeter.removeAttribute('hidden'); else jeter.setAttribute('hidden', '');
+      if (s.tour === 0 && s.gagnant < 0) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+    },
+    classe: function (p, id) {
+      return 'jx-carte-main' + (p.sel.indexOf(id) >= 0 ? ' choisie' : '') + (p.nouvelle === id ? ' nouvelle' : '');
+    },
+    // « Aide-moi » (Tanguy, 23/12) : montre un coup possible (cartes levées, pile ou combinaison entourée), ne le joue pas.
+    aideMoi: function (p) {
+      var s = p.s, c = window.PapoteRami.conseil(s, 0);
+      if (!c) return;
+      var entourer = function (sel) {
+        var e = corps.querySelector(sel);
+        if (!e) return;
+        e.classList.add('jx-conseil');
+        signe(e);
+      };
+      if (c.quoi === 'jetee' || c.quoi === 'pioche') {
+        entourer('[data-rami=' + c.quoi + ']');
+        aide(c.quoi === 'jetee' ? 'La carte jetée vous sert : prenez-la' : 'Prenez une carte dans la pioche', true);
+        return;
+      }
+      p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];
+      Rami.redessiner(p);
+      if (c.quoi === 'poser') aide('Ces cartes se posent : touchez « Poser »', true);
+      else if (c.quoi === 'completer') { entourer('[data-combi="' + c.combinaison + '"]'); aide('Elle va sur la table : touchez l’entourée', true); }
+      else aide('Rien à poser : jetez celle-ci', true);
+    },
+    erreur: function (p, raison) {
+      aide(raison, true);
+      if (p.mainEl) signe(p.mainEl, 'jx-non');
+    },
+    piocher: function (p, source) {
+      var s = p.s;
+      if (s.gagnant >= 0 || s.tour !== 0) { signe(corps.querySelector('[data-rami=' + source + ']')); return; }
+      if (s.etape !== 'piocher') { Rami.erreur(p, 'Vous avez déjà pris une carte'); return; }
+      var r = window.PapoteRami.piocher(s, 0, source);
+      if (!r.ok) { Rami.erreur(p, r.raison); return; }
+      p.commence = true;
+      p.nouvelle = r.carte.id; // la carte prise est entourée : on voit tout de suite laquelle c'est
+      Rami.redessiner(p);
+    },
+    choisir: function (p, id, b) {
+      var s = p.s;
+      if (s.gagnant >= 0 || s.tour !== 0) { signe(b); return; }
+      if (s.etape === 'piocher') { Rami.erreur(p, 'Prenez d’abord une carte'); return; }
+      var i = p.sel.indexOf(id);
+      if (i >= 0) p.sel.splice(i, 1); else p.sel.push(id);
+      b.className = Rami.classe(p, id);
+      Rami.boutons(p);
+      aide(Rami.aide());
+      garder();
+    },
+    poser: function (p) {
+      var s = p.s, cartes = [];
+      for (var i = 0; i < s.mains[0].length; i++) if (p.sel.indexOf(s.mains[0][i].id) >= 0) cartes.push(s.mains[0][i]);
+      var groupes = Rami.decouper(cartes);
+      if (!groupes) {
+        var c = window.PapoteRami.combinaison(cartes);
+        Rami.erreur(p, c.raison || 'Ces cartes ne forment pas une combinaison');
+        return;
+      }
+      var r = window.PapoteRami.poser(s, 0, groupes.map(function (g) { return g.map(function (c) { return c.id; }); }));
+      if (!r.ok) { Rami.erreur(p, r.raison); return; }
+      p.sel = [];
+      if (s.gagnant === 0) p.fini = true;
+      Rami.redessiner(p);
+    },
+    completer: function (p, n) {
+      var s = p.s;
+      if (s.gagnant >= 0 || s.tour !== 0 || s.etape !== 'jouer') { signe(corps.querySelector('[data-combi="' + n + '"]')); return; }
+      if (p.sel.length !== 1) { Rami.erreur(p, 'Choisissez une seule carte'); return; }
+      var r = window.PapoteRami.completer(s, 0, p.sel[0], n);
+      if (!r.ok) { Rami.erreur(p, r.raison); return; }
+      p.sel = [];
+      if (s.gagnant === 0) p.fini = true;
+      Rami.redessiner(p);
+      if (r.joker) aide('Le joker revient dans votre main', true);
+    },
+    jeter: function (p) {
+      var s = p.s;
+      if (p.sel.length !== 1) { Rami.erreur(p, 'Choisissez une seule carte à jeter'); return; }
+      var r = window.PapoteRami.jeter(s, 0, p.sel[0]);
+      if (!r.ok) { Rami.erreur(p, r.raison); return; }
+      p.sel = []; p.nouvelle = null;
+      if (r.fini) p.fini = true;
+      Rami.redessiner(p);
+      if (!r.fini) Rami.tourOrdi(p);
+    },
+    tourOrdi: function (p) {
+      clearTimeout(p.timer);
+      p.timer = setTimeout(function () {
+        p.timer = null;
+        var coups = window.PapoteRami.ordiJoue(p.s, null, 'facile'); // niveau facile pour tous (Tanguy, 23/12)
+        if (p.s.gagnant === 1) p.fini = true;
+        garder();
+        if (ecran !== 'rami' || parties.rami !== p) return; // il a joué ; l'écran se refera à la prochaine ouverture
+        Rami.redessiner(p);
+        var dernier = coups[coups.length - 1];
+        if (!p.fini && dernier && dernier.coup === 'jeter') {
+          var posees = coups.some(function (c) { return c.coup === 'poser' || c.coup === 'completer'; });
+          aide((posees ? 'L’ordinateur a posé, puis jeté ' : 'L’ordinateur a jeté ') + nomCarte(dernier.carte), true);
+        }
+      }, ATTENTE_ORDI);
+    },
+    // Les cartes choisies, découpées en combinaisons justes (toutes les cartes servent), sinon null.
+    decouper: function (cartes) {
+      var R = window.PapoteRami;
+      if (cartes.length < 3) return null;
+      if (R.combinaison(cartes).ok) return [cartes];
+      // Essais de toutes les façons de faire un premier groupe contenant la première carte (14 cartes au plus).
+      var premiere = cartes[0], reste = cartes.slice(1), n = reste.length;
+      for (var masque = 0; masque < (1 << n); masque++) {
+        var g = [premiere], autres = [];
+        for (var k = 0; k < n; k++) ((masque >> k) & 1 ? g : autres).push(reste[k]);
+        if (g.length < 3 || autres.length < 3 && autres.length) continue;
+        if (!R.combinaison(g).ok) continue;
+        var suite = Rami.decouper(autres);
+        if (suite) return [g].concat(suite);
+      }
+      return null;
+    }
+  };
+
+  var MOTEURS = { rami: Rami, paires: Paires, mots: Mots };
 
   // ---------- Ce que tablette.js appelle ----------
 
   function appliquer(o) {
     permis = {};
     for (var i = 0; i < JEUX.length; i++) if (o && o[JEUX[i].id]) permis[JEUX[i].id] = true;
+    // Le rami suit l'interrupteur « Jeux » de l'appli (qui allume les paires et les mots ensemble).
+    if (o && (o.paires || o.mots) && window.PapoteRami) permis.rami = true;
   }
 
   window.PapoteJeux = {

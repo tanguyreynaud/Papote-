@@ -71,7 +71,7 @@ test('la carte prise dans les jetées ne peut pas être rejetée tout de suite',
   const dessus = C(6, 'C');
   const s = partie([C(2, 'P'), C(5, 'C'), C(9, 'K')], null, dessus);
   assert.ok(R.piocher(s, 0, 'jetee').ok);
-  assert.match(R.jeter(s, 0, dessus.id).raison, /venez de prendre/);
+  assert.match(R.jeter(s, 0, dessus.id).raison, /carte prise ce tour/);
   assert.ok(R.jeter(s, 0, s.mains[0][0].id).ok);
 });
 
@@ -151,10 +151,10 @@ test('l\'ordinateur ne joue qu\'à son tour, finit toujours son tour, et ne tric
   assert.ok(s.pioche.length === avant - 1 || coups[0].source === 'jetee');
 });
 
-test('l\'ordinateur prend la carte jetée qui lui fait une combinaison', () => {
+test('l\'ordinateur (normal) prend la carte jetée qui lui fait une combinaison', () => {
   const s = partie([C(2, 'P')], [C(13, 'P'), C(13, 'C'), C(4, 'T'), C(7, 'K')], C(13, 'K'));
   s.tour = 1;
-  const coups = R.ordiJoue(s, graine(5));
+  const coups = R.ordiJoue(s, graine(5), 'normal');
   assert.strictEqual(coups[0].source, 'jetee');
 });
 
@@ -183,4 +183,68 @@ test('des parties entières ordinateur contre ordinateur se terminent, sans cart
 test('la main se range par couleur puis valeur, jokers au bout', () => {
   const m = R.trierMain([J(), C(5, 'C'), C(2, 'P'), C(1, 'C')]);
   assert.deepStrictEqual(m.map((c) => c.c + c.v), ['P2', 'C1', 'C5', 'J0']);
+});
+
+// Fait jouer une partie : joueur 0 au niveau n0, joueur 1 au niveau n1. Rend le gagnant.
+function duel(h, n0, n1) {
+  const s = R.nouvellePartie(h);
+  let tours = 0;
+  while (s.gagnant < 0 && tours < 2000) {
+    if (s.tour === 0) {
+      s.mains.reverse(); s.aPose.reverse(); s.tour = 1;
+      R.ordiJoue(s, h, n0);
+      s.mains.reverse(); s.aPose.reverse();
+      if (s.gagnant >= 0) s.gagnant = 1 - s.gagnant; else s.tour = 1;
+    } else R.ordiJoue(s, h, n1);
+    tours++;
+  }
+  return s.gagnant;
+}
+
+test('niveau facile (par défaut) : l\'ordinateur normal le bat nettement plus souvent', () => {
+  const h = graine(2024);
+  let normal = 0;
+  const N = 200;
+  for (let g = 0; g < N; g++) if (duel(h, 'normal', 'facile') === 0) normal++;
+  assert.ok(normal > N * 0.6, 'normal gagne ' + normal + ' fois sur ' + N);
+});
+
+test('« Aide-moi » : quelle carte prendre, quoi poser, où compléter, quoi jeter', () => {
+  // Avant de piocher : la carte jetée qui fait un brelan.
+  const s = partie([C(13, 'P'), C(13, 'C'), C(4, 'T'), C(7, 'K')], null, C(13, 'K'));
+  assert.deepStrictEqual(R.conseil(s, 0), { quoi: 'jetee' });
+  const s2 = partie([C(13, 'P'), C(2, 'C'), C(4, 'T')], null, C(9, 'K'));
+  assert.deepStrictEqual(R.conseil(s2, 0), { quoi: 'pioche' });
+  // Après la pioche : 51 points possibles → les cartes à poser.
+  const g1 = [C(13, 'P'), C(13, 'C'), C(13, 'K')], g2 = [C(8, 'T'), C(9, 'T'), C(10, 'T'), C(11, 'T')];
+  const s3 = partie([...g1, ...g2, C(4, 'C'), C(6, 'P')]);
+  R.piocher(s3, 0, 'pioche');
+  const c3 = R.conseil(s3, 0);
+  assert.strictEqual(c3.quoi, 'poser');
+  assert.deepStrictEqual(new Set(c3.ids), new Set([...g1, ...g2].map((c) => c.id)));
+  assert.ok(R.poser(s3, 0, [g1.map((c) => c.id), g2.map((c) => c.id)]).ok, 'le conseil est jouable');
+  // Moins de 51 points : pas de pose proposée, une carte à jeter.
+  const s4 = partie([C(2, 'P'), C(2, 'C'), C(2, 'K'), C(13, 'T')]);
+  R.piocher(s4, 0, 'pioche');
+  assert.strictEqual(R.conseil(s4, 0).quoi, 'jeter');
+  assert.ok(R.jeter(s4, 0, R.conseil(s4, 0).id).ok);
+  // Après sa première pose : une carte qui va sur la table.
+  const s5 = partie([C(7, 'T'), C(4, 'C')]);
+  s5.aPose[0] = true;
+  s5.table = [{ cartes: [C(8, 'T'), C(9, 'T'), C(10, 'T')], joueur: 1 }];
+  s5.table[0].places = R.combinaison(s5.table[0].cartes).places;
+  R.piocher(s5, 0, 'pioche');
+  const c5 = R.conseil(s5, 0);
+  if (c5.quoi === 'poser') return; // la carte piochée a pu faire une combinaison : conseil juste aussi
+  assert.strictEqual(c5.quoi, 'completer');
+  assert.strictEqual(c5.combinaison, 0);
+  assert.ok(R.completer(s5, 0, c5.id, 0).ok);
+});
+
+test('« Aide-moi » : aucun conseil quand ce n\'est pas son tour ou que la partie est finie', () => {
+  const s = R.nouvellePartie(graine(8));
+  s.tour = 1;
+  assert.strictEqual(R.conseil(s, 0), null);
+  s.tour = 0; s.gagnant = 1;
+  assert.strictEqual(R.conseil(s, 0), null);
 });
