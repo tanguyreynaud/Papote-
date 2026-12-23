@@ -38,7 +38,7 @@ test('sans réglage de la famille : pas de bouton « Jeux », l\'accueil ne chan
   } finally { await b.fermer(); }
 });
 
-test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le rami suit l\'interrupteur des jeux', async () => {
+test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le rami et la belote suivent l\'interrupteur des jeux', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
@@ -53,14 +53,14 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await b.toucher('.jeux-btn');
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'paires', 'mots'], 'trois jeux au choix, le rami en premier');
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'paires', 'mots'], 'quatre jeux au choix, les cartes en premier');
     await b.toucher('.jx-bas .jx-btn'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : le rami vient avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
     await b.toucher('.jeux-btn');
     await b.avancer(400);
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'mots']);
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'mots']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -359,6 +359,43 @@ test('Rami : « Aide-moi » montre un coup sans le jouer, et l\'ordinateur joue 
     assert.ok(!(await b.visible('.jx-aide-moi')));
     await b.avancer(1500);
     assert.ok(await b.visible('.jx-aide-moi'));
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+// ---------- Belote avec l'ordinateur (23/12) ----------
+test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; une carte interdite est refusée en le disant', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await b.toucher('.jeux-btn');
+    await b.toucher('[data-jeu=belote]');
+    await b.avancer(400);
+    let refusVu = false, fin = '';
+    for (let i = 0; i < 300 && !fin; i++) {
+      const e = await b.page.evaluate(() => ({
+        prendre: !!document.querySelector('[data-prendre]'),
+        permise: (document.querySelector('.jx-bel-main .jx-carte-main:not(.interdite)') || { getAttribute: () => null }).getAttribute('data-carte'),
+        interdite: (document.querySelector('.jx-bel-main .jx-carte-main.interdite') || { getAttribute: () => null }).getAttribute('data-carte'),
+        aide: document.querySelector('.jx-aide').textContent,
+        autre: !!document.querySelector('.jx-autre:not([hidden])'),
+      }));
+      if (e.autre) { fin = e.aide; break; }
+      if (e.prendre) { await b.toucher('[data-prendre]'); continue; }
+      if (/^À vous/.test(e.aide) && e.permise) {
+        if (e.interdite && !refusVu) {
+          await b.toucher(`.jx-bel-main [data-carte="${e.interdite}"]`);
+          assert.match(await b.texte('.jx-aide'), /^Il faut /, 'la raison du refus est dite');
+          refusVu = true;
+        }
+        await b.toucher(`.jx-bel-main [data-carte="${e.permise}"]`);
+        continue;
+      }
+      await b.avancer(1000);
+    }
+    assert.match(fin, /^(Bravo|L’autre équipe a fait)/, 'la donne se termine par une phrase simple : ' + fin);
+    assert.ok(!/perdu/i.test(fin), 'jamais « perdu »');
+    assert.strictEqual((await etat(b)).fini, true);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

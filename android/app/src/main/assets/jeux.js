@@ -1,7 +1,7 @@
 /*
  * Jeux de la tablette (07/12) : Rami contre l'ordinateur (23/12), Les paires, Mots mêlés (Solitaire retiré le 09/12).
  * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }, un seul interrupteur dans l'appli), éteints
- * sans réglage. Le rami suit le même interrupteur ; ses règles sont dans rami.js (PapoteRami).
+ * sans réglage. Le rami et la belote suivent le même interrupteur ; leurs règles sont dans rami.js et belote.js.
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
  * Règles de Tanguy : ni chrono, ni score, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
@@ -22,6 +22,7 @@
 
   var JEUX = [
     { id: 'rami', nom: 'Rami', mot: 'Contre l’ordinateur' },
+    { id: 'belote', nom: 'Belote', mot: 'Avec l’ordinateur' },
     { id: 'paires', nom: 'Les paires', mot: 'Avec les photos de la famille' },
     { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' }
   ];
@@ -67,6 +68,10 @@
         var r = parties.rami;
         out.parties.rami = { s: r.s, commence: r.commence, fini: r.fini };
       }
+      if (parties.belote) {
+        var bl = parties.belote;
+        out.parties.belote = { s: bl.s, commence: bl.commence, fini: bl.fini };
+      }
       localStorage.setItem(CLE, JSON.stringify(out));
     } catch (e) { /* sans stockage : gardée tant que la page vit, comme avant */ }
   }
@@ -84,6 +89,10 @@
       var r = g.parties.rami;
       if (r && r.s && r.s.mains && window.PapoteRami) {
         parties.rami = { s: r.s, sel: [], commence: !!r.commence, fini: !!r.fini, timer: null };
+      }
+      var bl = g.parties.belote;
+      if (bl && bl.s && bl.s.mains && window.PapoteBelote) {
+        parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, timer: null, vuPli: 0 };
       }
       if (g.ecran === 'menu' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
@@ -184,15 +193,17 @@
     titreEl.textContent = 'Jeux';
     aide('Choisissez un jeu');
     boutonsDuBas(null);
-    var rang = el('div', 'jx-tuiles');
+    var rang = el('div', 'jx-tuiles' + (liste.length > 3 ? ' quatre' : ''));
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
       (function (j) {
         var t = el('button', 'jx-tuile');
         t.setAttribute('data-jeu', j.id);
         t.appendChild(el('span', 'jx-dessin', dessinDuMenu(j.id, photos)));
-        t.appendChild(el('span', 'jx-nom', j.nom));
-        t.appendChild(el('span', 'jx-mot', j.id === 'paires' && !photos.length ? 'Des dessins à retrouver' : j.mot));
+        var texte = el('span', 'jx-texte');
+        texte.appendChild(el('span', 'jx-nom', j.nom));
+        texte.appendChild(el('span', 'jx-mot', j.id === 'paires' && !photos.length ? 'Des dessins à retrouver' : j.mot));
+        t.appendChild(texte);
         on(t, 'click', function () { montrer(j.id); });
         rang.appendChild(t);
       })(liste[i]);
@@ -207,6 +218,9 @@
     }
     if (id === 'rami') {
       return '<span class="jx-mini-rami">' + Rami.carteHtml({ v: 9, c: 'C' }) + Rami.carteHtml({ v: 9, c: 'P' }) + Rami.carteHtml({ v: 9, c: 'K' }) + '</span>';
+    }
+    if (id === 'belote') {
+      return '<span class="jx-mini-rami">' + Rami.carteHtml({ v: 11, c: 'C' }) + Rami.carteHtml({ v: 9, c: 'C' }) + Rami.carteHtml({ v: 1, c: 'C' }) + '</span>';
     }
     if (id === 'mots') {
       var l = 'SOLEILAMOURTJARDINEPCHATO', h = '<span class="jx-mini-grille">';
@@ -721,7 +735,179 @@
     }
   };
 
-  var MOTEURS = { rami: Rami, paires: Paires, mots: Mots };
+  // ---------- Belote contre l'ordinateur (23/12) ----------
+  // Les règles sont dans belote.js (PapoteBelote). Mamie (en bas) joue avec l'ordinateur en face, contre deux
+  // ordinateurs à gauche et à droite. Une donne à la fois, sans tableau des scores : à la fin, on dit simplement qui a
+  // fait le plus de points. Les cartes qu'elle n'a pas le droit de jouer sont pâlies.
+
+  var PLACES = ['Vous', 'À droite', 'Votre partenaire', 'À gauche']; // ordre de jeu 0 → 1 → 2 → 3 (vers la droite)
+  var NOMS_JOUEUR = ['vous', 'l’adversaire de droite', 'votre partenaire', 'l’adversaire de gauche'];
+  var ATTENTE_BELOTE = 900;   // entre deux cartes des ordinateurs
+  var ATTENTE_PLI = 1500;     // le temps de voir le pli fini avant qu'il soit ramassé
+
+  function majuscule(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function couleurHtml(c) { return '<span class="' + (c === 'C' || c === 'K' ? 'jx-rouge' : 'jx-noir') + '">' + SIGNES[c] + '</span>'; }
+
+  var Belote = {
+    aide: function () {
+      var p = parties.belote;
+      if (!p) return '';
+      var s = p.s;
+      if (s.etape === 'rien') return 'Personne n’a pris : on redistribue';
+      if (s.etape === 'fini') return Belote.fin(s);
+      if (s.etape === 'enchere') {
+        if (s.tour !== 0) return majuscule(NOMS_JOUEUR[s.tour]) + ' réfléchit…';
+        return s.tourEnchere === 1 ? 'Prenez-vous à ' + NOMS_COULEUR[s.retournee.c] + ' ?' : 'Choisissez l’atout, ou passez';
+      }
+      if (p.vuPli) {
+        var g = s.plis[s.plis.length - 1].gagnant;
+        return g === 0 ? 'Vous gagnez le pli' : majuscule(NOMS_JOUEUR[g]) + ' gagne le pli';
+      }
+      if (s.tour !== 0) return majuscule(NOMS_JOUEUR[s.tour]) + ' joue…';
+      return s.pli.length ? 'À vous : touchez une carte' : 'À vous de commencer';
+    },
+    fin: function (s) {
+      var r = s.resultat, nous = r.marque[0], eux = r.marque[1];
+      if (r.capot === 0) return 'Bravo, tous les plis pour vous !';
+      if (nous > eux) return 'Bravo ! ' + nous + ' points contre ' + eux;
+      return 'L’autre équipe a fait ' + eux + ' points contre ' + nous;
+    },
+    perime: function () { return false; },
+    creer: function (donneur) {
+      return { s: window.PapoteBelote.nouvelleDonne(donneur == null ? 3 : donneur), commence: false, fini: false, timer: null, vuPli: 0 };
+    },
+    dessiner: function (p) {
+      var s = p.s, B = window.PapoteBelote;
+      var zone = el('div', 'jx-belote');
+      // En haut : l'atout et qui a pris, le partenaire, les plis de chaque équipe.
+      var haut = el('div', 'jx-bel-haut');
+      var info = s.atout ? 'Atout : ' + couleurHtml(s.atout) + ' ' + NOMS_COULEUR[s.atout] + '<small>Pris par ' + NOMS_JOUEUR[s.preneur] + '</small>' : 'On choisit l’atout';
+      haut.appendChild(el('p', 'jx-bel-info', info));
+      haut.appendChild(Belote.joueur(s, 2));
+      var plis = [0, 0];
+      for (var i = 0; i < s.plis.length; i++) plis[B.equipe(s.plis[i].gagnant)]++;
+      haut.appendChild(el('p', 'jx-bel-plis', 'Plis : vous ' + plis[0] + ' · eux ' + plis[1]));
+      zone.appendChild(haut);
+      // Au milieu : à gauche, le tapis (pli en cours ou choix de l'atout), à droite.
+      var milieu = el('div', 'jx-bel-milieu');
+      milieu.appendChild(Belote.joueur(s, 3));
+      var tapis = el('div', 'jx-tapis');
+      if (s.etape === 'enchere' || s.etape === 'rien') tapis.appendChild(Belote.enchere(p));
+      else {
+        var cartes = s.pli.length ? s.pli : (p.vuPli ? s.plis[s.plis.length - 1].cartes : []);
+        for (var k = 0; k < cartes.length; k++) {
+          var place = el('span', 'jx-pli j' + cartes[k].joueur, Rami.carteHtml(cartes[k].carte));
+          tapis.appendChild(place);
+        }
+      }
+      milieu.appendChild(tapis);
+      milieu.appendChild(Belote.joueur(s, 1));
+      zone.appendChild(milieu);
+      // En bas : la main de Mamie, atout d'abord ; ce qu'elle ne peut pas jouer est pâli.
+      var main = el('div', 'jx-main jx-bel-main');
+      var tri = B.trierMain(s.mains[0], s.atout);
+      var aMoi = s.etape === 'jeu' && s.tour === 0 && !p.vuPli;
+      var permis = aMoi ? B.coupsPermis(s, 0).map(function (c) { return c.id; }) : [];
+      for (var j = 0; j < tri.length; j++) {
+        (function (c, j) {
+          var b = el('button', 'jx-carte-main' + (aMoi && permis.indexOf(c.id) < 0 ? ' interdite' : ''), Rami.carteHtml(c));
+          b.setAttribute('data-carte', String(c.id));
+          if (j) b.style.marginLeft = '-1vmin';
+          on(b, 'click', function () { Belote.jouer(p, c.id, b); });
+          main.appendChild(b);
+        })(tri[j], j);
+      }
+      zone.appendChild(main);
+      corps.appendChild(zone);
+      p.mainEl = main;
+      Belote.suite(p);
+    },
+    // Un ordinateur : son nom et le dos de ses cartes (combien il lui en reste).
+    joueur: function (s, j) {
+      var n = s.mains[j].length, dos = '';
+      for (var i = 0; i < Math.min(n, 8); i++) dos += '<span class="jx-dos-c"></span>';
+      var e = el('div', 'jx-bel-joueur j' + j + (s.etape === 'jeu' && s.tour === j ? ' joue' : ''));
+      e.appendChild(el('p', 'jx-lab', PLACES[j]));
+      e.appendChild(el('div', 'jx-bel-dos', dos));
+      return e;
+    },
+    // Le choix de l'atout : la carte retournée au milieu, et les boutons quand c'est à Mamie.
+    enchere: function (p) {
+      var s = p.s, box = el('div', 'jx-bel-enchere');
+      box.appendChild(el('span', 'jx-pile-c', Rami.carteHtml(s.retournee)));
+      if (s.etape !== 'enchere' || s.tour !== 0) return box;
+      var choix = el('div', 'jx-bel-choix');
+      var couleurs = s.tourEnchere === 1 ? [s.retournee.c] : ['P', 'C', 'K', 'T'].filter(function (c) { return c !== s.retournee.c; });
+      for (var i = 0; i < couleurs.length; i++) {
+        (function (c) {
+          var b = bouton('Prendre ' + couleurHtml(c), 'jx-prendre plein', function () { Belote.encherir(p, c); });
+          b.setAttribute('data-prendre', c);
+          choix.appendChild(b);
+        })(couleurs[i]);
+      }
+      var passe = bouton('Passer', 'jx-passer', function () { Belote.encherir(p, 'passe'); });
+      choix.appendChild(passe);
+      box.appendChild(choix);
+      return box;
+    },
+    redessiner: function (p) {
+      if (ecran !== 'belote' || parties.belote !== p) { garder(); return; }
+      corps.innerHTML = '';
+      Belote.dessiner(p);
+      aide(Belote.aide());
+      marquerFin(p);
+      garder();
+    },
+    encherir: function (p, choix) {
+      var r = window.PapoteBelote.encherir(p.s, 0, choix);
+      if (!r.ok) { aide(r.raison, true); return; }
+      p.commence = true;
+      Belote.redessiner(p);
+    },
+    jouer: function (p, id, b) {
+      var s = p.s;
+      if (s.etape !== 'jeu' || s.tour !== 0 || p.vuPli) { signe(b); return; }
+      var r = window.PapoteBelote.jouer(s, 0, id);
+      if (!r.ok) { aide(r.raison, true); signe(p.mainEl, 'jx-non'); return; }
+      p.commence = true;
+      Belote.apres(p, r);
+    },
+    // Après une carte jouée : pli fini à montrer, annonce de belote, fin de donne.
+    apres: function (p, r) {
+      if (r.pli) p.vuPli = 1;
+      if (p.s.etape === 'fini') p.fini = true;
+      Belote.redessiner(p);
+      if (r.annonce) aide(r.annonce + ' !', true);
+    },
+    // Ce qui doit se passer tout seul ensuite (ordinateurs, pli ramassé, nouvelle donne), un pas à la fois.
+    suite: function (p) {
+      var s = p.s;
+      if (p.timer || s.etape === 'fini') return;
+      var pas = null, delai = ATTENTE_BELOTE;
+      if (p.vuPli) { pas = function () { p.vuPli = 0; }; delai = ATTENTE_PLI; }
+      else if (s.etape === 'rien') {
+        pas = function () { var d = (s.donneur + 1) % 4; p.s = window.PapoteBelote.nouvelleDonne(d); };
+        delai = ATTENTE_PLI;
+      } else if (s.tour !== 0) {
+        pas = function () {
+          var r = window.PapoteBelote.ordiJoue(p.s);
+          if (r && r.pli) p.vuPli = 1;
+          if (p.s.etape === 'fini') p.fini = true;
+          p.annonce = r && r.annonce;
+        };
+      }
+      if (!pas) return;
+      p.timer = setTimeout(function () {
+        p.timer = null;
+        pas();
+        Belote.redessiner(p);
+        if (p.annonce) { aide(p.annonce + ' !', true); p.annonce = null; }
+        if (ecran !== 'belote' || parties.belote !== p) Belote.suite(p); // hors écran : la donne continue quand même
+      }, delai);
+    }
+  };
+
+  var MOTEURS = { rami: Rami, belote: Belote, paires: Paires, mots: Mots };
 
   // ---------- Ce que tablette.js appelle ----------
 
@@ -730,6 +916,7 @@
     for (var i = 0; i < JEUX.length; i++) if (o && o[JEUX[i].id]) permis[JEUX[i].id] = true;
     // Le rami suit l'interrupteur « Jeux » de l'appli (qui allume les paires et les mots ensemble).
     if (o && (o.paires || o.mots) && window.PapoteRami) permis.rami = true;
+    if (o && (o.paires || o.mots) && window.PapoteBelote) permis.belote = true;
   }
 
   window.PapoteJeux = {

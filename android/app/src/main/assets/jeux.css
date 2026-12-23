@@ -46,6 +46,7 @@
   padding: 3vmin; background: #fff; border: .5vmin solid #e8e6fd; border-radius: 5vmin; box-shadow: 0 1vmin 3vmin rgba(55, 48, 163, .08);
 }
 .jx-tuile + .jx-tuile { margin-left: 4vmin; }
+.jx-texte { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
 .jx-tuile:active { -webkit-transform: scale(.98); transform: scale(.98); }
 .jx-dessin { height: 27vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .jx-nom { margin-top: 2.5vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
@@ -176,3 +177,47 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-carte-main.nouvelle .jx-c { border-color: #15803d; }
 .jx-mini-rami { display: -webkit-flex; display: flex; }
 .jx-mini-rami .jx-c + .jx-c { margin-left: -4vmin; }
+
+/* ---------- Belote (23/12) ---------- */
+.jx-belote { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
+.jx-bel-haut { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-bel-info, .jx-bel-plis { width: 40vmin; margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.8vmin; font-weight: 700; color: #22201d; line-height: 1.2; }
+.jx-bel-info small { display: block; font-size: 3vmin; color: #57534e; }
+.jx-bel-plis { text-align: right; color: #57534e; font-size: 3.4vmin; }
+.jx-rouge { color: #c81e1e; }
+.jx-noir { color: #1c1917; }
+.jx-bel-milieu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; min-height: 0; }
+.jx-bel-joueur { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; padding: 1vmin 1.6vmin; border: .5vmin solid transparent; border-radius: 3vmin; }
+.jx-bel-joueur .jx-lab { margin: 0 0 .8vmin; }
+.jx-bel-joueur.joue { border-color: #c7d2fe; background: #eef2ff; }
+.jx-bel-milieu .jx-bel-joueur { width: 26vmin; }
+.jx-bel-dos { display: -webkit-flex; display: flex; padding-right: 3vmin; }
+.jx-bel-dos .jx-dos-c { width: 5vmin; height: 7vmin; margin-right: -2.6vmin; }
+.jx-tapis { position: relative; -webkit-flex: 1; flex: 1; height: 100%; }
+.jx-pli { position: absolute; left: 50%; top: 50%; }
+.jx-pli .jx-c { width: 9.6vmin; height: 13.6vmin; }
+.jx-pli .jx-c b { font-size: 5vmin; }
+.jx-pli .jx-c em { font-size: 4vmin; }
+.jx-pli .jx-c i { font-size: 5.6vmin; }
+/* Chaque carte du pli devant celui qui l'a jouée : en croix, sans se cacher. */
+.jx-pli.j0 { margin: .6vmin 0 0 -4.8vmin; }
+.jx-pli.j2 { margin: -14.2vmin 0 0 -4.8vmin; }
+.jx-pli.j1 { margin: -6.8vmin 0 0 6.4vmin; }
+.jx-pli.j3 { margin: -6.8vmin 0 0 -16vmin; }
+.jx-bel-enchere { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.jx-bel-choix { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-left: 4vmin; }
+.jx-bel-choix .jx-btn { min-height: 9vmin; width: 34vmin; font-size: 4.6vmin; margin-bottom: 1.6vmin; }
+.jx-bel-choix .jx-btn span { margin-left: 1.4vmin; }
+.jx-bel-choix .plein span { color: #fff; }
+.jx-bel-main .jx-carte-main.interdite .jx-c { opacity: .38; }
+.jx-main.jx-bel-main { height: 19.6vmin; margin-top: .6vmin; padding-top: .6vmin; }
+
+/* Plus de trois jeux : deux rangées de deux, dessin à gauche et nom à droite. */
+.jx-tuiles.quatre { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-tuiles.quatre .jx-tuile { -webkit-flex: none; flex: none; width: 48.6%; max-width: none; height: 48%; margin: 0; -webkit-flex-direction: row; flex-direction: row; -webkit-justify-content: flex-start; justify-content: flex-start; padding: 2vmin 3vmin; }
+.jx-tuiles.quatre .jx-dessin { width: 30vmin; height: 22vmin; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.jx-tuiles.quatre .jx-mini-grille { -webkit-transform: scale(.78); transform: scale(.78); }
+.jx-tuiles.quatre .jx-mini-cartes i { width: 9.5vmin; height: 13vmin; }
+.jx-tuiles.quatre .jx-texte { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: flex-start; align-items: flex-start; margin-left: 2.5vmin; text-align: left; }
+.jx-tuiles.quatre .jx-nom { margin-top: 0; }
+.jx-tuiles.quatre .jx-mot { text-align: left; }
