@@ -2809,6 +2809,49 @@ async function lireDocument(contenu, type, { client: clientTest = null, nom = ''
   }
 }
 
+// Papier d'un colis reçu, en photo (« J'ai reçu un colis », Papote Admin, 23/12) : les n° de commande imprimés et le
+// vendeur, rien d'autre. La page retrouve la commande attendue ; rien n'est enregistré ici.
+const CONSIGNE_COLIS = `Tu lis la photo du papier d'un colis reçu (étiquette du transporteur, bon de livraison ou facture).
+« numeros » : chaque numéro de commande, référence client ou référence d'expédition imprimé, recopié exactement, sans
+code postal, téléphone ni date. « expediteur » : le nom du site marchand ou du vendeur, jamais celui du transporteur ni
+du destinataire ; null s'il n'est pas lisible. N'invente rien.`;
+const SCHEMA_COLIS = {
+  type: 'object', additionalProperties: false, required: ['numeros', 'expediteur'],
+  properties: { numeros: { type: 'array', items: { type: 'string' } }, expediteur: { type: ['string', 'null'] } },
+};
+
+async function lirePapierColis(contenu, type, { client: clientTest = null } = {}) {
+  const illisible = 'Ce papier n\'a pas pu être lu. Choisissez la commande à la main.';
+  let reponse;
+  try {
+    const Anthropic = clientTest ? null : require('@anthropic-ai/sdk');
+    const client = clientTest || new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
+    reponse = await client.beta.messages.create({
+      model: MODELE_LECTURE,
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: CONSIGNE_COLIS,
+      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: contenu } }, { type: 'text', text: 'Lis ce papier.' }] }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA_COLIS } },
+    });
+    if (!clientTest) await noterJetonsLecture(reponse.usage);
+  } catch (e) {
+    const cleIA = require('./cle-ia');
+    logger.warn('Lecture du papier d\'un colis impossible', cleIA.causeErreurIA(e));
+    await cleIA.signalerCleIA(e, { source: 'la lecture des colis', db });
+    throw new HttpsError(cleIA.erreurDefinitive(e) ? 'failed-precondition' : 'unavailable', illisible);
+  }
+  const bloc = (reponse.content || []).find((b) => b.type === 'text');
+  try {
+    if (reponse.stop_reason !== 'end_turn') throw new Error(reponse.stop_reason);
+    const lu = JSON.parse(bloc.text);
+    return { numeros: lu.numeros.map((n) => texte(n, 60)).filter(Boolean).slice(0, 20), expediteur: texte(lu.expediteur, 80) || null };
+  } catch {
+    throw new HttpsError('failed-precondition', illisible);
+  }
+}
+
 exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
@@ -2817,6 +2860,10 @@ exports.gestionLireFacture = onCall(
     if (!TYPES_LECTURE.test(d.type || '')) throw new HttpsError('invalid-argument', 'PDF, JPEG ou PNG seulement.');
     const contenu = String(d.contenu || '');
     if (!contenu || contenu.length > MAX_PIECE * 1.4) throw new HttpsError('invalid-argument', 'Fichier vide ou trop lourd.');
+    if (d.usage === 'colis') {
+      if (!/^image\/(png|jpeg|webp)$/.test(d.type)) throw new HttpsError('invalid-argument', 'Photo JPEG ou PNG seulement.');
+      return lirePapierColis(contenu, d.type);
+    }
     // Même règle que pour les e-mails : un long PDF n'est pas une facture et coûte cher à lire.
     const pages = d.type === 'application/pdf' ? pagesPdf(Buffer.from(contenu, 'base64')) : null;
     if (pages > MAX_PAGES_PDF) {
@@ -5259,7 +5306,7 @@ exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
   registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, estUneDate, nomFichierPourLecture, rangerFacture, deposerFacture, commentaireDuMail, mailDeLAdmin, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
-  avancementPropre, gardeFous, lireDocument, aReessayer,
+  avancementPropre, gardeFous, lireDocument, lirePapierColis, aReessayer,
 };
 
 // Historique des changements de l'admin (historique-admin.js) : un geste fait directement dans la base par la page
