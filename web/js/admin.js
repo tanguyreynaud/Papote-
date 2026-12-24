@@ -315,8 +315,12 @@ function cinqEtapes(parties) {
     etapeGroupee('g-tablette', 'La tablette', 'Prenez une tablette installée, avec son numéro T-… collé dessus.', [p.mode, p.tablette]),
     etapeGroupee('g-sim', 'La carte SIM', 'Mettez la carte dans la tablette, puis testez-la.', [p.sim, p['sim-installer'], p.operateur]),
     // Sans famille préparée (commande offerte) : seulement « Éteindre la tablette ».
-    etapeGroupee('g-relier', (e) => (p.famille.saute(e) ? 'Éteindre la tablette' : 'Relier et éteindre'),
-      (e) => (p.famille.saute(e) ? null : 'Laissez la tablette allumée et connectée à internet.'), [p.famille, p.eteindre]),
+    // En main propre, rien à éteindre : seulement « Relier à la famille ».
+    etapeGroupee('g-relier', (e) => {
+      const relier = !p.famille.saute(e);
+      const eteindre = !(p.eteindre.saute && p.eteindre.saute(e));
+      return relier && eteindre ? 'Relier et éteindre' : relier ? 'Relier à la famille' : 'Éteindre la tablette';
+    }, (e) => (p.famille.saute(e) ? null : 'Laissez la tablette allumée et connectée à internet.'), [p.famille, p.eteindre]),
     etapeGroupee('g-colis', 'Le colis', null, [p.colis, p.articles]),
     etapeGroupee('g-envoi', 'Étiquette et dépôt', null, [p.etiquette, p.depot], { bouton: p.depot.bouton }),
     etapeGroupee('g-remise', 'Remettre la tablette', null, [p.remise], { bouton: p.remise.bouton }),

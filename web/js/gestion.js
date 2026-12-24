@@ -823,10 +823,21 @@ function bilanMensuel() {
 // l'entrée de la tablette qui compte (tabletteRelieeLe) ; avant, la commande reliée (audit du 11/11, point 1).
 const tabletteDansLaFamille = (c) => !!c && (c.famillePreparee ? !!c.tabletteRelieeLe : !!c.fid);
 
+// Colis noté parti mais sa tablette encore « Préparée » (sortie du stock ratée) : la tablette, sinon null. Même règle
+// que « Finir le départ » sur la page de la tablette.
+function departPasFini(c) {
+  if (!c || c.expedition !== 'envoyee' || !donnees) return null;
+  const liees = donnees.stock.filter((x) => x.commande === c.id);
+  if (liees.some((x) => !['en-stock', 'preparee'].includes(x.etat))) return null;
+  return liees.find((x) => x.etat === 'preparee') || null;
+}
+
 // État d'une commande pour le suivi.
 function etatCommande(c) {
   if (c.expedition === 'annulee') return 'annulee';
   const r = c.restitution && c.restitution.statut;
+  // Matériel reçu mais ce qui manquait pas payé (recueLe, 24/12) : la tablette n'est plus à récupérer.
+  if (r === 'echec' && c.restitution.recueLe) return 'terminee';
   if (r === 'attendue' || r === 'echec') return 'retour';
   // Commande offerte d'une famille supprimée : finie dès que sa tablette n'est plus chez le proche.
   if (r === 'a-recuperer') {
@@ -1016,8 +1027,12 @@ function afficherAccueil() {
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
+    // Colis noté déposé mais la tablette pas sortie du stock (réseau coupé, fenêtre fermée ; 24/12).
+    ...cmd.filter((c) => departPasFini(c)).map((c) => [1, `Départ pas fini : ${nomT(departPasFini(c))} est encore « Préparée » alors que le colis de ${c.nom || c.email || 'la commande'} est déposé`, versTablette(departPasFini(c)), 'ko']),
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec')
-      .map((c) => [1, `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
+      .map((c) => [1, c.restitution.recueLe
+        ? `Matériel manquant pas payé (${euros(c.restitution.montant || 0)}) : ${c.nom || c.email || 'client'}, le contacter`
+        : `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
     ...cmd.filter((c) => (c.contestations || []).some((x) => Date.now() - x.le < 60 * 864e5))
       .map((c) => [1, `Prélèvement contesté à la banque : ${c.nom || c.email || 'client'}, voir le litige dans Stripe`, versCommande(c), 'ko']),
     [simsAResilier, `${pluriel(simsAResilier, 'forfait SIM')} payé${simsAResilier > 1 ? 's' : ''} depuis 30 jours pour une tablette sans client : à résilier ou suspendre`, '#stock/sim', 'ko'],
@@ -1049,6 +1064,8 @@ function afficherAccueil() {
     // Chaque carte SIM et chaque accessoire doit avoir son achat (Tanguy, 2026-10-22).
     [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
+    // Plus sortis que comptés en stock (24/12) : le stock s'est arrêté à 0, à recompter.
+    ...(donnees.accessoires || []).filter((x) => x.aRecompter).map((x) => [1, `${x.nom || 'Article'} : plus sortis que le stock n'en comptait, à recompter`, `#accessoire/${encodeURIComponent(x.id)}`, '']),
     // Commande pas arrivée ou abîmée : à réclamer au vendeur jusqu'à ce que ce soit réglé.
     ...problemesOuverts(donnees.depenses).map((x) => [1, `${problemeEnClair(x)} : à réclamer au vendeur`, `#colis/probleme/${encodeURIComponent(x.achat.id)}`, '']),
     [inventaireAFaire(donnees.inventaires) ? 1 : 0, inventaireAFaire(donnees.inventaires), '#inventaire', ''],
@@ -1669,7 +1686,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     } } : null,
     // Retour en main propre : seulement ici, jamais proposé à la famille (Tanguy, 31/10). Le noter, c'est que la
     // tablette est déjà dans les mains de Papote (Tanguy, 4/11) : on enregistre le retour tout de suite, rien à facturer.
-    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && zoneReceptionAffichee
+    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && !c.restitution.recueLe && zoneReceptionAffichee
       ? { libelle: 'Reçue en main propre…', faire: () => zoneReceptionAffichee.ouvrir(true) } : null,
     // Retour PRÉVU en main propre (30/11, proposé après les tests : le client dit « je vous la rends samedi » et rien
     // ne permettait de le noter sans valider une réception). La date limite ne bouge pas : la confirmation le dit.
@@ -1680,7 +1697,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
         return retourEnMain(c, true);
       }) } : null,
     // Retour prévu en main propre : on peut encore revenir à Mondial Relay.
-    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.restitution.mainPropreLe
+    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && !c.restitution.recueLe && c.restitution.mainPropreLe
       ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(async () => {
         if (!await demander(`Repasser le retour par Mondial Relay ?\n\n${c.nom || 'Le client'} renverra la tablette en point relais, avec le QR code de son appli.`, { oui: 'Passer par Mondial Relay' })) throw 'non';
         return retourEnMain(c, false);
@@ -2324,6 +2341,25 @@ const majuscule = (x) => (typeof x === 'string' && x ? x.charAt(0).toUpperCase()
 // La carte « À faire » d'une commande : ce que disait « Prochaine étape » du Parcours, avec son bouton. La tablette qui
 // revient a la sienne : le client crée lui-même le QR code dans l'appli, l'admin n'a rien à envoyer (Tanguy, 24/12).
 function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }) {
+  const restit = c.restitution || {};
+  const pasFinie = departPasFini(c);
+  if (pasFinie) {
+    return carteAFaire({ urgent: true, titre: 'Finir le départ', texte: `Le colis est noté déposé, mais ${nomTablette(pasFinie)} n'est pas encore sortie du stock.`,
+      actions: h('a', { class: 'primary', href: `#tablette/${encodeURIComponent(pasFinie.id)}` }, 'Ouvrir la tablette') });
+  }
+  // Matériel reçu, mais le prélèvement de ce qui manquait a été refusé (24/12) : rien à récupérer, de l'argent à demander.
+  if (restit.statut === 'echec' && restit.recueLe) {
+    const noms = { tablette: 'tablette', chargeur: 'chargeur', cable: 'câble', sim: 'carte SIM' };
+    const quoi = (restit.manquants || []).map((m) => noms[m] || m).join(', ');
+    return carteAFaire({ urgent: true, titre: 'Matériel manquant pas payé',
+      texte: `Retour reçu le ${jour(restit.recueLe)}${quoi ? ` sans : ${quoi}` : ''}. Le prélèvement de ${euros(restit.montant || 0)} a été refusé${restit.erreur ? ` (${restit.erreur})` : ''} : contactez le client.`,
+      actions: [
+        c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${c.telephone}`) : null,
+        h('div', { class: 'a-faire-deux' },
+          c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null,
+          c.stripeCustomerId ? h('a', { class: 'secondary', href: `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}`, target: '_blank', rel: 'noopener' }, 'Stripe') : null),
+      ] });
+  }
   if (aRecuperer) {
     const rest = c.restitution || {};
     const r = c.etiquettes && c.etiquettes.retour;
@@ -4743,7 +4779,9 @@ function actionsTablette(t, c) {
       if (!await demander(`${nom} est bien partie chez le client ?\n\nElle sort du stock avec ses accessoires.`, { oui: 'Elle est partie' })) return;
       await enregistrerTablette(async () => {
         if (sim) await appeler('gestionSim', { action: 'modifier', id: sim, champs: { tablette: t.id } });
-        await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id } });
+        // Les quantités choisies à l'étape « Le colis » (24/12), sinon celles prévues par colis.
+        const articles = c.preparation && c.preparation.articles && typeof c.preparation.articles === 'object' ? c.preparation.articles : null;
+        await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id, ...(articles ? { articles } : {}) } });
       }, 'Tablette sortie du stock', 'Sortie du stock…');
     }];
   } else if (t.etat === 'revenue') {
