@@ -9,7 +9,7 @@ import {
 } from './vendor/firebase/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where,
-  onSnapshot, serverTimestamp, runTransaction,
+  onSnapshot, serverTimestamp, runTransaction, disableNetwork, enableNetwork,
 } from './vendor/firebase/firebase-firestore.js';
 
 const app = initializeApp({
@@ -1758,7 +1758,7 @@ function closeView() {
 //   sos : 1 ou 2 (2e essai) pour le bouton SOS : toute la famille, marqué dans calleeName
 //         ('SOS', 'SOS 2') pour que le serveur affiche « SOS » et prévienne si personne ne répond.
 //   onState(state, info) : 'ringing' { names } | 'connected' { uid, name, face } | 'ended'
-//                          | 'missed' | 'busy' | 'failed'.
+//                          | 'missed' | 'busy' | 'failed' { reseau } (reseau : l'appel n'a pas atteint le serveur).
 // Le proche qui décroche écrit son uid et son prénom dans answer (seul champ modifiable).
 
 const OUT_RING_MS = 60_000; // le temps qu'un téléphone ouvre l'app depuis la notification
@@ -1769,6 +1769,9 @@ async function familyPeople() {
     .map((d) => ({ uid: d.id, ...d.data() }))
     .filter((m) => m.role === 'famille' && (m.status === undefined || m.status === 'active'));
 }
+
+// Un SOS vient d'échouer faute de réseau : le suivant reconnecte Firestore d'abord.
+let reseauCoupe = false;
 
 window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => {} } = {}) => {
   let done = false;
@@ -1808,6 +1811,11 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
   };
 
   (async () => {
+    if (sos && !paused() && (!fid || !auth.currentUser)) {
+      start(); // tablette démarrée sans réseau, pas encore connectée : tout de suite, sans attendre la minute
+      finish('failed', null, { reseau: true });
+      return;
+    }
     if (paused() || !fid || !auth.currentUser) { finish('failed'); return; }
     if (active || ringing) { finish('busy'); return; }
     stopPresence();
@@ -1818,12 +1826,15 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     // L'appel est écrit TOUT DE SUITE, sans offre : les téléphones sonnent pendant que la tablette
     // ouvre le micro et prépare la liaison. L'offre suit dans le même document (le proche l'attend
     // s'il répond très vite).
+    // SOS : si la coupure vient de finir, Firestore attend parfois jusqu'à une minute avant de se reconnecter (la
+    // réponse du proche arriverait en retard) ; éteint puis rallumé, il se reconnecte aussitôt.
+    if (sos && reseauCoupe) { reseauCoupe = false; disableNetwork(db).then(() => enableNetwork(db)).catch(() => {}); }
     const t0 = performance.now();
     const ref = doc(collection(db, 'families', fid, 'calls'));
     call.ref = ref;
     active.id = ref.id;
     const familyName = familyNameCache || 'Mamie';
-    call.ready = setDoc(ref, {
+    const fiche = {
       callerUid: auth.currentUser.uid,
       callerName: familyName,
       calleeUid: sos ? null : to || null, // jamais toute la famille par erreur
@@ -1833,7 +1844,13 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       answer: null,
       createdAt: serverTimestamp(),
       endedAt: null,
-    });
+    };
+    // SOS : écrit tout de suite au serveur ou refusé (24/12). setDoc, hors ligne, garde l'appel en mémoire sans rien dire :
+    // Mamie croyait la famille appelée, et l'appel partait bien plus tard, déjà fini (« appel manqué »).
+    call.ready = sos
+      ? runTransaction(db, async (tx) => { if (done) throw new Error('SOS abandonné'); tx.set(ref, fiche); }, { maxAttempts: 1 })
+      : setDoc(ref, fiche);
+    call.ready.then(() => { call.ecrit = true; }, () => { if (sos) reseauCoupe = true; });
 
     // En même temps : micro, relais (déjà en mémoire) et la fiche du proche appelé.
     // La liste de la famille (avec les photos, lourde) se lit à côté.
@@ -1844,13 +1861,15 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       emit('ringing', { names: toName ? [toName] : [] });
       call.timer = setTimeout(() => finish('missed', 'missed'), OUT_RING_MS);
     }).catch(() => {});
-    const [, stream, ice, target] = await Promise.all([
+    const [, stream, relais, target] = await Promise.all([
       call.ready,
       navigator.mediaDevices.getUserMedia({ audio: CAMERA.audio, video: false }),
       iceServers(),
       to ? getDoc(doc(db, 'families', fid, 'members', to)).then((d) => (d.exists() ? { uid: d.id, ...d.data() } : null)).catch(() => null) : null,
     ]);
     call.stream = stream;
+    // Relais demandés pendant la coupure : pas reçus, on les redemande maintenant que le serveur répond.
+    const ice = sos && relais.iceServers.length <= STUN.length ? await iceServers() : relais;
     if (done) { call.stream.getTracks().forEach((t) => t.stop()); return; }
     const tEcrit = Math.round(performance.now() - t0);
     peopleP.then((people) => { if (!done && !call.answered) emit('ringing', { names: (target ? [target] : people).map((m) => m.name) }); });
@@ -2002,12 +2021,14 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
   })().catch((e) => {
     console.warn('Appel sortant', e);
     reportCallIncident('depart-audio', `${e && e.name}: ${e && e.message}`, call && call.ref ? call.ref.id : null);
-    finish('failed', call && call.ref ? 'ended' : null);
+    // L'écriture de l'appel a échoué (et pas le micro) : c'est le réseau.
+    const reseau = !!sos && !!call && !!call.ready && !!e && /(^|\/)(unavailable|deadline-exceeded|cancelled|internal|unknown|network-request-failed)$/.test(String(e.code || ''));
+    finish('failed', call && call.ref ? 'ended' : null, { reseau });
   });
 
   // abandon : SOS par internet laissé de côté au profit de la carte SIM (A47) ; noté « missed », pas « ended »,
   // pour que le serveur ne l'annonce pas comme un appel manqué ordinaire (essai 1 : rien ; essai 2 : l'alerte SOS).
-  return { hangup: () => finish('ended', 'ended'), abandon: () => finish('missed', 'missed') };
+  return { hangup: () => finish('ended', 'ended'), abandon: () => { if (sos && call && !call.ecrit) reseauCoupe = true; finish('missed', 'missed'); } };
 };
 
 // ---------- Garde-fou (tablette.js, gardeFouEcrans) ----------

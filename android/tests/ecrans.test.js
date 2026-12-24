@@ -320,7 +320,7 @@ test('SOS : décompte de 5 s, deux essais, puis « La famille est prévenue »',
     assert.doesNotMatch(await b.texte('.call-out'), /va vous rappeler/);
     // Tanguy, 27/11 : personne n'a répondu, l'écran dit quoi faire. Ap16 (18/12) : il reste jusqu'à « Fermer »
     // (sans carte SIM, comme ici : pas de bouton du 15, la phrase reste).
-    assert.match(await b.texte('.call-out'), /Si c’est grave, appelez le 15\./);
+    assert.match(await b.texte('.call-out'), /Si c’est grave, appelez le 15 avec un téléphone\./);
     await b.avancer(21000);
     assert.ok(await b.visible('.call-out'), 'encore à l\'écran après 21 s');
     await b.toucher('.urgence-fermer');

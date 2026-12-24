@@ -101,7 +101,7 @@ for (const [nom, cas] of Object.entries(RESEAUX)) {
         // Rien ne passe : le SOS attend le réseau téléphonique (10 min au plus), il n'est pas perdu.
         await b.avancer(2000);
         const ecran = (await b.texte('.call-out')).replace(/\s+/g, ' ');
-        assert.match(ecran, /Pas de réseau pour le moment/, 'l\'écran dit ce qui se passe');
+        assert.match(ecran, /SOS pas encore parti.*Pas de réseau/, 'l\'écran dit ce qui se passe');
         assert.match(ecran, /Appeler le 15/, 'le 15 en un toucher (ap16)');
         assert.doesNotMatch(ecran, /L’appel part dans|On réessaie/, 'pas d\'écran figé');
         await b.avancer(20000);
@@ -109,7 +109,7 @@ for (const [nom, cas] of Object.entries(RESEAUX)) {
         await b.toucher('.urgence-fermer');
         assert.ok(!(await b.visible('.call-out')), 'Fermer : retour à l\'accueil');
         assert.deepStrictEqual(sms, []);
-        assert.strictEqual((await sosGarde(b)).phase, 'attente-gsm', 'le SOS attend le réseau téléphonique');
+        assert.strictEqual((await sosGarde(b)).phase, 'attente-reseau', 'le SOS attend le réseau');
         assert.deepStrictEqual(await b.appels('gardeFou'), [], 'pas besoin du garde-fou des 3 minutes');
         await b.etat({ telephone: true });
         await b.avancer(4000);
@@ -225,9 +225,9 @@ test('SOS sans rien du tout, page des appels pas chargée : pas d\'écran figé 
     await b.toucher('#sos-btn');
     await b.avancer(5500);
     const ecran = (await b.texte('.call-out')).replace(/\s+/g, ' ');
-    assert.match(ecran, /Pas de réseau pour le moment/);
+    assert.match(ecran, /SOS pas encore parti.*Pas de réseau/);
     assert.doesNotMatch(ecran, /L’appel part dans/, 'le décompte ne reste pas figé à « 1 seconde »');
-    assert.strictEqual((await sosGarde(b)).phase, 'attente-gsm');
+    assert.strictEqual((await sosGarde(b)).phase, 'attente-reseau');
     // Le réseau téléphonique revient pendant que l'écran est encore là : le SOS part, l'écran passe au SOS.
     await b.etat({ telephone: true });
     await b.avancer(3500);

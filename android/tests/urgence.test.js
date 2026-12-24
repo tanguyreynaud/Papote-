@@ -121,7 +121,7 @@ test('Le 15 ne répond pas, ou Mamie raccroche avant : l’écran « Appeler le 
   } finally { await b.fermer(); }
 });
 
-test('Tablette sans carte SIM : pas de bouton du 15, la phrase « Si c’est grave, appelez le 15. » reste', async () => {
+test('Tablette sans carte SIM : pas de bouton du 15, la phrase « Si c’est grave, appelez le 15 avec un téléphone. » reste', async () => {
   const b = await tablette({ telephone: false, reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' } });
   try {
     await b.page.evaluate(() => {
@@ -131,7 +131,7 @@ test('Tablette sans carte SIM : pas de bouton du 15, la phrase « Si c’est gra
     await b.avancer(5500);
     await b.avancer(2000);
     await b.avancer(5000);
-    assert.match(await ecran(b), /Si c’est grave, appelez le 15\./);
+    assert.match(await ecran(b), /Si c’est grave, appelez le 15 avec un téléphone\./);
     assert.ok(!(await b.visible('.urgence-15')), 'pas de bouton');
     assert.ok(await b.visible('.urgence-fermer'));
     await sansErreur(b);
