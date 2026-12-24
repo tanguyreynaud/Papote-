@@ -1,6 +1,7 @@
 /* Tableaux à dévoiler du « Défi du jour », dans l’ordre. Tous dans le domaine public (fichiers : Wikimedia Commons). */
 window.PapoteDefiTableaux = [
   { f: 'defi/canotiers.jpg', titre: 'Le Déjeuner des canotiers', peintre: 'Auguste Renoir', date: '1881', mot: 'La dame au petit chien est devenue madame Renoir.' },
+  { f: 'defi/angelus.jpg', titre: 'L’Angélus', peintre: 'Jean-François Millet', date: '1859', mot: 'Un souvenir de sa grand-mère, aux champs.' },
   { f: 'defi/rhone.jpg', titre: 'La Nuit étoilée sur le Rhône', peintre: 'Vincent van Gogh', date: '1888', mot: 'Peinte à Arles, au bord du fleuve.' },
   { f: 'defi/galette.jpg', titre: 'Bal du moulin de la Galette', peintre: 'Auguste Renoir', date: '1876', mot: 'Un dimanche de bal à Montmartre.' },
   { f: 'defi/impression.jpg', titre: 'Impression, soleil levant', peintre: 'Claude Monet', date: '1872', mot: 'Ce titre a donné leur nom aux impressionnistes.' },
@@ -15,6 +16,7 @@ window.PapoteDefiTableaux = [
   { f: 'defi/montmartre.jpg', titre: 'Boulevard Montmartre', peintre: 'Camille Pissarro', date: '1897', mot: 'Peint depuis la fenêtre de son hôtel.' },
   { f: 'defi/amandier.jpg', titre: 'Amandier en fleurs', peintre: 'Vincent van Gogh', date: '1890', mot: 'Un cadeau pour la naissance de son neveu.' },
   { f: 'defi/raboteurs.jpg', titre: 'Les Raboteurs de parquet', peintre: 'Gustave Caillebotte', date: '1875', mot: 'Le Salon l’a refusé : le sujet choquait.' },
+  { f: 'defi/mortefontaine.jpg', titre: 'Souvenir de Mortefontaine', peintre: 'Camille Corot', date: '1864', mot: 'Acheté sous Napoléon III pour Fontainebleau.' },
   { f: 'defi/folies.jpg', titre: 'Un bar aux Folies Bergère', peintre: 'Édouard Manet', date: '1882', mot: 'Le dernier grand tableau de Manet.' },
   { f: 'defi/adresse.jpg', titre: 'Terrasse à Sainte-Adresse', peintre: 'Claude Monet', date: '1867', mot: 'Le monsieur assis est le père du peintre.' },
   { f: 'defi/tigre.jpg', titre: 'Surpris !', peintre: 'Henri Rousseau', date: '1891', mot: 'Ses jungles venaient du Jardin des Plantes.' },
@@ -22,5 +24,6 @@ window.PapoteDefiTableaux = [
   { f: 'defi/nuit.jpg', titre: 'La Nuit étoilée', peintre: 'Vincent van Gogh', date: '1889', mot: 'La vue de sa chambre, à Saint-Rémy-de-Provence.' },
   { f: 'defi/jatte.jpg', titre: 'Un dimanche à la Grande Jatte', peintre: 'Georges Seurat', date: '1886', mot: 'Deux ans de travail, en petits points.' },
   { f: 'defi/temeraire.jpg', titre: 'Le Dernier Voyage du Téméraire', peintre: 'William Turner', date: '1839', mot: 'Un héros de Trafalgar remorqué vers la casse.' },
+  { f: 'defi/arearea.jpg', titre: 'Arearea', peintre: 'Paul Gauguin', date: '1892', mot: '« Joyeusetés », en tahitien.' },
   { f: 'defi/cypres.jpg', titre: 'Champ de blé avec cyprès', peintre: 'Vincent van Gogh', date: '1889', mot: 'Il trouvait aux cyprès la beauté d’un obélisque.' }
 ];
