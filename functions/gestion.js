@@ -1033,7 +1033,7 @@ exports.gestionDonnees = onCall(async (request) => {
         // Panne confirmée : la ligne « À faire » qui propose de rembourser un mois (mois-panne.js).
         moisPanne: (() => {
           const texteLigne = moisPanne.ligne(c, estCourante(famille, d.id) ? famille.abonnement : null, Date.now());
-          return texteLigne ? { le: c.moisPanne.panneLe, texte: texteLigne } : null;
+          return texteLigne ? { le: c.moisPanne.panneLe, avant: c.moisPanne.avant || [], texte: texteLigne } : null;
         })(),
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,
