@@ -159,6 +159,12 @@ async function purger(db, maintenant = Date.now()) {
 }
 
 // Lancée par taches.js (tachesHoraires) le 1er du mois à 4 h.
-exports.purgeMensuelle = () => purger(base());
+// Une étape en erreur n'empêche pas les autres, mais la tâche est dite ratée : taches.js la relance (tout est rejouable).
+exports.purgeMensuelle = async () => {
+  const bilan = await purger(base());
+  const ratees = Object.keys(bilan).filter((k) => bilan[k] === 'erreur');
+  if (ratees.length) throw new Error(`étapes en erreur : ${ratees.join(', ')}`);
+  return bilan;
+};
 
 exports._test = { perime, contactChatAPurger, familleAPurger, avisEffacementDu, purger, DUREE_MS, DUREE_FAMILLE_MS, AVIS_DELAI_MS };

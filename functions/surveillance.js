@@ -13,6 +13,7 @@
 //    de son sujet, ou problème « du jour » qui va et vient : gardé, voir bilanSurveillance). Ce qui a déjà son
 //    propre e-mail (clé IA, sauvegarde, carte SIM…) n'en reçoit pas un deuxième. Ce qu'il regarde :
 //      - alertesTablettes ne tourne plus (dernier battement de plus de 20 min) ;
+//      - une tâche de tachesHoraires en erreur (ou coupée) deux fois de suite ou plus (champ taches.rates, taches.js) ;
 //      - beaucoup de tablettes muettes EN MÊME TEMPS (seuil proportionnel au parc, SEUILS_SYSTEME) : panne de
 //        Papote (serveur, réseau), pas une famille ;
 //      - beaucoup d'alertes qui n'atteignent AUCUN téléphone, dans plusieurs familles (même seuil) : notifications
@@ -50,6 +51,17 @@ const JOUR = 24 * HEURE;
 // plus 30 min de marge (un 1er du mois à 4 h, ses tâches peuvent durer 25 min avant le battement de fin).
 const RETARDS = { alertesTablettes: 20 * MINUTE, tachesHoraires: 2 * HEURE + 30 * MINUTE };
 const NOMS_TACHES = { alertesTablettes: 'la surveillance des tablettes (toutes les 5 min)', tachesHoraires: 'les tâches de chaque heure' };
+const ECHECS_DE_SUITE = 2; // une seule erreur : taches.js relance l'heure d'après, rien à dire
+const NOMS_TACHES_HORAIRES = {
+  relancesPaniers: 'les relances de panier', finDeGrace: 'la fin du délai de paiement', suivreChezPapote: 'le suivi des tablettes chez Papote',
+  gestionCourrier: 'la lecture des factures reçues par e-mail', gestionAutomatique: 'les automatismes de gestion de la nuit',
+  gestionCopieVentes: 'la copie des factures de vente', restitutions: 'les rappels de retour et les prélèvements du matin',
+  alerteSauvegarde: 'le contrôle de la sauvegarde', relancesSepa: 'l\'e-mail « passer au prélèvement »', rappelsJumelage: 'les rappels d\'installation et le ménage',
+  alerteMatin: 'l\'alerte « pas de nouvelles » aux familles', vusDuMatin: 'les « a vu vos photos » du matin', anniversaires: 'les anniversaires',
+  alerteNonVus: 'l\'alerte « n\'a pas vu vos envois »', relancesPhotos: 'les rappels « une photo »', bilanSurveillance: 'le bilan de surveillance',
+  courrielsAReessayer: 'le nouvel essai des e-mails', alerteForfait: 'l\'alerte de forfait', gestionRecap: 'le récap du lundi',
+  purgeMensuelle: 'l\'effacement mensuel des vieilles données', gestionCloture: 'la clôture du mois',
+};
 const COURRIELS_EN_PANNE = 3; // e-mails importants en attente d'un nouvel essai : Brevo ne répond sans doute plus
 // Plafond du jour de Brevo (quota-courriels.js, seulement avec BREVO_PLAFOND_JOUR) : alerte à 80 %. Sans plafond
 // (Postmark, 21/12) : alerte quand le nombre d'e-mails du jour est anormal (ALERTE_EMBALLEMENT, 2 000 : un bug qui boucle).
@@ -58,7 +70,7 @@ const QUOTA_ALERTE = PLAFOND_JOUR > 0 ? Math.round(PLAFOND_JOUR * 0.8) : ALERTE_
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj', 'depenses-jamais': 'depenses', 'depenses-silence': 'depenses', 'depenses-droit': 'depenses' };
+const SUJET_DE_CLE = { tache: 'taches', 'tache-ratee': 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj', 'depenses-jamais': 'depenses', 'depenses-silence': 'depenses', 'depenses-droit': 'depenses' };
 const ERREURS_APPLI = 'erreur-appli';
 // Appel dont la liaison ne s'est jamais faite (appli des proches et tablette : reportCallIncident).
 const LIAISON = ['liaison-video', 'liaison-audio'];
@@ -92,6 +104,12 @@ async function battre(db, nom, { maintenant = Date.now(), logger = console } = {
 function tachesArretees(battements, maintenant, noms = Object.keys(RETARDS)) {
   return noms.map((nom) => ({ nom, depuis: ms((battements || {})[nom]) }))
     .filter(({ nom, depuis }) => depuis && maintenant - depuis > RETARDS[nom]);
+}
+
+// Tâches de tachesHoraires en erreur plusieurs fois de suite (taches.js) : [{ nom, titre, n, le }].
+function tachesEnEchec(doc) {
+  return Object.entries(((doc || {}).taches || {}).rates || {}).filter(([, r]) => r && r.n >= ECHECS_DE_SUITE)
+    .map(([nom, r]) => ({ nom, titre: NOMS_TACHES_HORAIRES[nom] || nom, n: r.n, le: r.le }));
 }
 
 // Ce que dit la page santé, d'après le document de surveillance seul (une lecture). Les raisons sont des mots
@@ -192,6 +210,11 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   {
     const arretees = tachesArretees(doc.battements, maintenant);
     const jamais = Object.keys(RETARDS).filter((n) => !ms((doc.battements || {})[n]));
+    const enEchec = tachesEnEchec(doc);
+    for (const t of enEchec) {
+      problemes.push({ cle: `tache-ratee:${t.nom}`, titre: `Une tâche automatique échoue : ${t.titre}`,
+        detail: `${t.n} échecs de suite, le dernier le ${heureParis(t.le)}. Regarder le journal de la fonction tachesHoraires dans la console Firebase (« Tâche planifiée ${t.nom} en erreur »).` });
+    }
     if (!surv.ok) illisible('taches', 'Tâches automatiques');
     else if (arretees.length) {
       lignes.push({ sujet: 'taches', titre: 'Tâches automatiques', etat: 'panne', texte: arretees.map((a) => `Arrêtée : ${NOMS_TACHES[a.nom]}, dernier passage le ${heureParis(a.depuis)}.`).join(' ') });
@@ -202,6 +225,8 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
             detail: `Plus aucune alerte « débranchée » ou « ne répond plus » ne part. Dernier passage le ${heureParis(a.depuis)}. Regarder les journaux de la fonction alertesTablettes dans la console Firebase.` });
         }
       }
+    } else if (enEchec.length) {
+      lignes.push({ sujet: 'taches', titre: 'Tâches automatiques', etat: 'panne', texte: enEchec.map((t) => `En échec : ${t.titre} (${t.n} fois de suite, la dernière le ${heureParis(t.le)}).`).join(' ') });
     } else if (jamais.length === Object.keys(RETARDS).length) {
       lignes.push({ sujet: 'taches', titre: 'Tâches automatiques', etat: 'attention', texte: 'Pas encore de nouvelles : la surveillance démarre à la prochaine publication.' });
     } else {

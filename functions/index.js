@@ -1110,6 +1110,12 @@ exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
     if (deces) await noterDeces(id);
     return { le: Date.now(), annulee: true, ...await annulerSurDemande({ id, ref: db.doc(`commandes/${id}`), fid, deces }) };
   }
+  // Déjà annulée avant l'envoi (bouton retouché) : pas de résiliation en plus, ni son e-mail.
+  if (!parPapote && c && c.expedition === 'annulee' && c.retractation) {
+    throw new HttpsError('failed-precondition', c.remboursement && c.remboursement.statut === 'echec'
+      ? 'La commande est déjà annulée. Le remboursement n\'est pas encore fait : nous le faisons à la main.'
+      : 'La commande est déjà annulée.');
+  }
   return arreterAbonnement({
     fid, fam, id, auteur: await auteurDuGeste(fid, request),
     // Arrêté depuis l'admin (impayé, abus…) : le client ne peut pas le reprendre seul (Tanguy, 30/10).
@@ -1628,21 +1634,33 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
     logger.error(`Commande ${id} : annulation, abonnement Stripe non arrêté`, e.message);
     throw new HttpsError('unavailable', 'L\'annulation n\'a pas pu se terminer. Réessayez dans un instant : rien ne sera prélevé ni remboursé deux fois.');
   }
-  await ref.update({ 'retractation.enCours': FieldValue.delete() });
-  if (fid) await appliquer(fid, id);
-  if (partie) return { ok: true, remboursement: 'au-retour', montant };
+  // La famille suit aussi par le message « abonnement supprimé » de Stripe : un raté ici n'arrête pas le remboursement.
+  if (fid) await appliquer(fid, id).catch((e) => logger.error(`Commande ${id} : annulée, famille ${fid} pas remise à jour`, e.message));
+  if (partie) {
+    await ref.update({ 'retractation.enCours': FieldValue.delete() });
+    return { ok: true, remboursement: 'au-retour', montant };
+  }
 
-  // Tablette déjà choisie pour cette commande dans l'admin (« Préparer l'envoi ») : de nouveau libre,
-  // comme pour une annulation faite par l'admin (gestionAnnulerCommande).
-  const tablettes = await db.collection('stock').where('commande', '==', id).get();
-  await Promise.all(tablettes.docs.filter((t) => ['en-stock', 'preparee'].includes(t.get('etat'))).map((t) => t.ref.update({
-    commande: null, majLe: FieldValue.serverTimestamp(),
-    historique: FieldValue.arrayUnion({ le: maintenant, etat: t.get('etat'), par: 'client', commande: null, motif: 'commande annulée par le client' }),
-  })));
-  const c = (await ref.get()).data();
+  // retractation.enCours reste jusqu'au remboursement noté, fait ou refusé : coupée avant, l'annulation se rejoue
+  // (« Annuler » retouché, ou reprendreCeQuiEstEnPlan à l'heure suivante) sans rembourser deux fois.
+  let c;
+  try {
+    // Tablette déjà choisie pour cette commande dans l'admin (« Préparer l'envoi ») : de nouveau libre,
+    // comme pour une annulation faite par l'admin (gestionAnnulerCommande).
+    const tablettes = await db.collection('stock').where('commande', '==', id).get();
+    await Promise.all(tablettes.docs.filter((t) => ['en-stock', 'preparee'].includes(t.get('etat'))).map((t) => t.ref.update({
+      commande: null, majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: maintenant, etat: t.get('etat'), par: 'client', commande: null, motif: 'commande annulée par le client' }),
+    })));
+    c = (await ref.get()).data();
+  } catch (e) {
+    await ref.update({ 'retractation.enCours': 0 }).catch(() => null);
+    logger.error(`Commande ${id} : annulation interrompue avant le remboursement`, e.message);
+    throw new HttpsError('unavailable', 'L\'annulation n\'a pas pu se terminer. Réessayez dans un instant : rien ne sera prélevé ni remboursé deux fois.');
+  }
   try {
     const rembourse = await rembourser(id);
-    await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
+    await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() }, 'retractation.enCours': FieldValue.delete() });
     const envois = [envoyerMail(EMAIL_PAPOTE, mail.annulationAvantEnvoi({
       nom: c.nom, email: c.email, code: c.code ? regles.afficherCode(c.code) : null, commande: id,
     }))];
@@ -1652,11 +1670,39 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
     return { ok: true, remboursement: 'fait', montant: rembourse };
   } catch (e) {
     logger.error(`Commande ${id} : remboursement refusé`, e.message);
-    await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message });
+    await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'retractation.enCours': FieldValue.delete() });
     // Papote est prévenu (audit argent, 11/11, A2) : le client vient de lire « nous le faisons à la main ».
     await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, await ref.get(),
       [`Rembourser ${mail.euros(montant)} depuis Stripe.`, `La commande est annulée (avant l'envoi), mais Stripe a refusé le remboursement (${e.message}).`]);
     throw new HttpsError('internal', 'La commande est annulée, mais le remboursement a échoué : nous le faisons à la main.');
+  }
+}
+
+// Chaque heure (avec finDeGrace) : ce qu'une coupure a laissé en plan entre la base et Stripe est terminé tout seul.
+// Tout est rejouable : l'arrêt et le remboursement déjà faits chez Stripe ne se refont pas.
+async function reprendreCeQuiEstEnPlan() {
+  const maintenant = Date.now();
+  // Annulations commencées, pas finies (annulerSurDemande).
+  for (const d of (await db.collection('commandes').where('retractation.enCours', '>=', 0).get()).docs) {
+    if (regles.retractationOccupee(d.data(), maintenant)) continue;
+    logger.warn(`Commande ${d.id} : annulation restée en plan, reprise.`);
+    await annulerSurDemande({ id: d.id, ref: d.ref, fid: d.get('fid') || null })
+      .catch((e) => logger.error(`Commande ${d.id} : annulation toujours en plan`, e.message));
+  }
+  // Tablette revenue, remboursement jamais parti (suiviRetour coupé au milieu).
+  for (const d of (await db.collection('commandes').where('remboursement.statut', '==', 'au-retour').get()).docs) {
+    if (d.get('restitution.statut') !== 'rendue' || maintenant - (d.get('restitution.recueLe') || 0) < 30 * 60 * 1000) continue;
+    logger.warn(`Commande ${d.id} : tablette revenue, remboursement resté en plan, repris.`);
+    await finirRetour(d).catch((e) => logger.error(`Commande ${d.id} : remboursement au retour toujours en plan`, e.message));
+  }
+  // Contrôle des doublons raté au paiement (Stripe ne répondait pas).
+  for (const d of (await db.collection('commandes').where('doublonAVerifier', '>', '').get()).docs) {
+    try {
+      await verifierDoublon(d.ref, await stripe().checkout.sessions.retrieve(d.get('doublonAVerifier')), d.get('email') || null);
+      await d.ref.update({ doublonAVerifier: FieldValue.delete() });
+    } catch (e) {
+      logger.warn(`Commande ${d.id} : doublon toujours pas vérifié`, e.message);
+    }
   }
 }
 
@@ -2004,7 +2050,10 @@ async function paiementTermine(session) {
   await stripe().customers.update(session.customer, {
     invoice_settings: { custom_fields: [{ name: 'Code de commande Papote', value: code }] },
   });
-  await verifierDoublon(ref, session, email).catch((e) => logger.warn(`Commande ${ref.id} : doublon non vérifié`, e.message));
+  await verifierDoublon(ref, session, email).catch(async (e) => {
+    logger.warn(`Commande ${ref.id} : doublon non vérifié, nouvel essai dans l'heure`, e.message);
+    await ref.update({ doublonAVerifier: session.id });
+  });
   if (meta.dejaInstallee !== '1') await noterCouvertureAVerifier(ref).catch((e) => logger.warn(`Commande ${ref.id} : couverture à vérifier non calculée`, e.message));
   if (!paye) return;
   // Commande annulée pendant que la banque confirmait le prélèvement SEPA : remboursée, pas confirmée.
@@ -3719,31 +3768,38 @@ async function suiviRetour(event, rAvant, r, c) {
     }
   }
 
-  if (r.statut === 'rendue' && rAvant.statut !== 'rendue') {
-    let rembourse = 0;
-    if (retractation != null) {
-      try {
-        rembourse = await rembourser(id, r.retenue || 0);
-        await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
-      } catch (e) {
-        logger.error(`Commande ${id} : remboursement refusé`, e.message);
-        const aRendre = retractation - (r.retenue || 0);
-        await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': aRendre });
-        await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, event.data.after,
-          [`Rembourser ${mail.euros(aRendre)} depuis Stripe.`, `La tablette est revenue, mais Stripe a refusé le remboursement (${e.message}).`]);
-        return;
-      }
-    }
-    // Commande offerte (famille supprimée, matériel repris par Papote) : pas d'e-mail au proche.
-    if (!c.email || c.offerte) return;
+  if (r.statut === 'rendue' && rAvant.statut !== 'rendue') await finirRetour(event.data.after);
+}
+
+// Tablette revenue : ce qui est à rendre est remboursé, puis le client reçoit « tablette reçue ».
+async function finirRetour(snap) {
+  const { ref, id } = snap;
+  const c = snap.data();
+  const r = c.restitution;
+  const retractation = c.remboursement && c.remboursement.statut === 'au-retour' ? c.remboursement.montant : null;
+  let rembourse = 0;
+  if (retractation != null) {
     try {
-      await envoyerMail(c.email, mail.tabletteRecue({
-        nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
-        deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null,
-      }));
+      rembourse = await rembourser(id, r.retenue || 0);
+      await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     } catch (e) {
-      logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
+      logger.error(`Commande ${id} : remboursement refusé`, e.message);
+      const aRendre = retractation - (r.retenue || 0);
+      await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': aRendre });
+      await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, snap,
+        [`Rembourser ${mail.euros(aRendre)} depuis Stripe.`, `La tablette est revenue, mais Stripe a refusé le remboursement (${e.message}).`]);
+      return;
     }
+  }
+  // Commande offerte (famille supprimée, matériel repris par Papote) : pas d'e-mail au proche.
+  if (!c.email || c.offerte) return;
+  try {
+    await envoyerMail(c.email, mail.tabletteRecue({
+      nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
+      deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null,
+    }));
+  } catch (e) {
+    logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
   }
 }
 
@@ -4128,7 +4184,11 @@ exports.brevoWebhook = onRequest({ secrets: [BREVO_WEBHOOK_SECRET], maxInstances
 // Les autres tâches planifiées, regroupées dans une seule fonction lancée toutes les heures (taches.js : Cloud
 // Scheduler est gratuit jusqu'à 3 tâches). Chacune garde son heure : voir taches.PLANNING.
 exports.tachesHoraires = require('./taches').planifier({
-  relancesPaniers, finDeGrace, restitutions, relancesSepa,
+  relancesPaniers, restitutions, relancesSepa,
+  finDeGrace: async () => {
+    const [grace, reprise] = await Promise.allSettled([finDeGrace(), reprendreCeQuiEstEnPlan()]);
+    for (const r of [grace, reprise]) if (r.status === 'rejected') throw r.reason;
+  },
   // Chaque jour à 10 h : rappels de jumelage, e-mails « première photo » (07/12), et dans le même créneau le ménage quotidien (menage.js : journaux de
   // plus de 90 jours, comptes sans famille depuis 3 mois). Pas de nouvelle tâche planifiée (règle de coûts) ; une
   // erreur du ménage est journalisée sans toucher aux rappels.
