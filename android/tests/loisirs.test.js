@@ -338,3 +338,31 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
     } finally { await b.fermer(); }
   }
 });
+
+test('quiz : « Retour » au milieu d\'une partie ne perd rien, même si on en commence une autre', async () => {
+  const b = await demarrer(null, METEO);
+  try {
+    const repondre = async () => { await b.avancer(600); const { bonne } = await b.page.evaluate(() => window.PapoteLoisirs.etatQuiz()); await b.page.evaluate((k) => document.querySelectorAll('.lz-reponse')[k].click(), bonne); };
+    const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
+    const etat = () => b.page.evaluate(() => window.PapoteLoisirs.etatQuiz());
+    await b.toucher('[data-loisir=quiz]');
+    await b.toucher('[data-niveau=facile]');
+    await b.toucher('[data-partie="1"]');
+    await repondre(); await b.avancer(600); await b.toucher('.jx-bas .plein');
+    await repondre(); // deux étoiles, question 2 répondue
+    const avant = await etat(), question = await b.texte('.lz-question h2');
+    await retour();
+    assert.strictEqual(await b.texte('[data-partie="1"] .lz-reprendre'), 'Reprendre');
+    await b.toucher('[data-partie="2"]');
+    await repondre();
+    await b.toucher('.jx-accueil');
+    await b.toucher('.jeux-btn');
+    assert.strictEqual((await etat()).etoiles, 1, 'la partie 2, rouverte directement');
+    await retour(); await retour(); await retour();
+    await b.toucher('[data-loisir=quiz]');
+    await b.toucher('[data-niveau=facile]');
+    await b.toucher('[data-partie="1"]');
+    assert.deepStrictEqual(await etat(), avant);
+    assert.strictEqual(await b.texte('.lz-question h2'), question);
+  } finally { await b.fermer(); }
+});
