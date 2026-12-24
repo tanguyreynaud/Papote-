@@ -18,7 +18,7 @@
   var hote = {};         // { photos: function () -> adresses, accueil: function () }
   var permis = {};       // jeux allumés par la famille
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
-  var ecran = 'loisirs'; // 'loisirs', 'meteo', 'quiz' (loisirs.js), 'menu' (choix du jeu) ou l'identifiant d'un jeu
+  var ecran = 'loisirs'; // 'loisirs', 'meteo', 'quiz' (loisirs.js), 'defi' (defi.js), 'menu' (choix du jeu) ou l'identifiant d'un jeu
   var parties = {};      // partie en cours de chaque jeu, gardée aussi quand Papote se relance (garder/reprendre)
   var titreEl, aideEl, corps, bas;
   var aideTimer = null;
@@ -116,7 +116,7 @@
         if (p) parties[id] = p;
         for (var n in mises || {}) if (p = relire(id, mises[n])) (attente[id] = attente[id] || {})[n] = p;
       }
-      if (g.ecran === 'quiz' || parties[g.ecran]) ecran = g.ecran;
+      if (g.ecran === 'quiz' || g.ecran === 'defi' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
   }
 
@@ -1726,7 +1726,7 @@
       if (!listePermis().length) { hote.accueil(); return; }
       var p = parties[ecran], L = window.PapoteLoisirs;
       if (p && !p.fini) montrer(ecran);
-      else montrer(!L ? 'menu' : ecran === 'quiz' && L.quizEnCours() ? 'quiz' : 'loisirs');
+      else montrer(!L ? 'menu' : L.enCours(ecran) ? ecran : 'loisirs');
     },
     // Nouvelle météo reçue pendant que l'écran Météo est ouvert.
     meteoChangee: function () { if (ecran === 'meteo' && corps && corps.firstChild) montrer('meteo', true); },
