@@ -824,10 +824,21 @@ function bilanMensuel() {
 // l'entrée de la tablette qui compte (tabletteRelieeLe) ; avant, la commande reliée (audit du 11/11, point 1).
 const tabletteDansLaFamille = (c) => !!c && (c.famillePreparee ? !!c.tabletteRelieeLe : !!c.fid);
 
+// Colis noté parti mais sa tablette encore « Préparée » (sortie du stock ratée) : la tablette, sinon null. Même règle
+// que « Finir le départ » sur la page de la tablette.
+function departPasFini(c) {
+  if (!c || c.expedition !== 'envoyee' || !donnees) return null;
+  const liees = donnees.stock.filter((x) => x.commande === c.id);
+  if (liees.some((x) => !['en-stock', 'preparee'].includes(x.etat))) return null;
+  return liees.find((x) => x.etat === 'preparee') || null;
+}
+
 // État d'une commande pour le suivi.
 function etatCommande(c) {
   if (c.expedition === 'annulee') return 'annulee';
   const r = c.restitution && c.restitution.statut;
+  // Matériel reçu mais ce qui manquait pas payé (recueLe, 24/12) : la tablette n'est plus à récupérer.
+  if (r === 'echec' && c.restitution.recueLe) return 'terminee';
   if (r === 'attendue' || r === 'echec') return 'retour';
   // Commande offerte d'une famille supprimée : finie dès que sa tablette n'est plus chez le proche.
   if (r === 'a-recuperer') {
@@ -868,6 +879,8 @@ const FORMULES = { sim: 'Tout compris', wifi: 'Wi-Fi (ancienne formule)' };
 const formuleTexte = (c) => [FORMULES[c.formule] || c.formule, c.tablette === 'achetee' ? 'tablette achetée' : null,
   c.offerte ? 'offerte' : null]
   .filter(Boolean).join(', ');
+// Matériel reçu mais manquant pas payé : la tablette est rendue, seul ce qui manque reste dû.
+const retourTexte = (r) => (r.statut === 'echec' && r.recueLe ? 'Revenue, matériel manquant pas payé' : RETOURS[r.statut] || r.statut);
 const nomCommande = (c) => [codeCommande(c.code), c.nom || c.email].filter(Boolean).join(' · ') || c.id;
 
 // État affiché d'une tablette : « Envoyée » devient « Chez le client » dès qu'elle est entrée dans la famille.
@@ -1017,8 +1030,12 @@ function afficherAccueil() {
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
+    // Colis noté déposé mais la tablette pas sortie du stock (réseau coupé, fenêtre fermée ; 24/12).
+    ...cmd.filter((c) => departPasFini(c)).map((c) => [1, `Départ pas fini : ${nomT(departPasFini(c))} est encore « Préparée » alors que le colis de ${c.nom || c.email || 'la commande'} est déposé`, versTablette(departPasFini(c)), 'ko']),
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec')
-      .map((c) => [1, `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
+      .map((c) => [1, c.restitution.recueLe
+        ? `Matériel manquant pas payé (${euros(c.restitution.montant || 0)}) : ${c.nom || c.email || 'client'}, le contacter`
+        : `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
     ...cmd.filter((c) => (c.contestations || []).some((x) => Date.now() - x.le < 60 * 864e5))
       .map((c) => [1, `Prélèvement contesté à la banque : ${c.nom || c.email || 'client'}, voir le litige dans Stripe`, versCommande(c), 'ko']),
     [simsAResilier, `${pluriel(simsAResilier, 'forfait SIM')} payé${simsAResilier > 1 ? 's' : ''} depuis 30 jours pour une tablette sans client : à résilier ou suspendre`, '#stock/sim', 'ko'],
@@ -1050,6 +1067,8 @@ function afficherAccueil() {
     // Chaque carte SIM et chaque accessoire doit avoir son achat (Tanguy, 2026-10-22).
     [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
+    // Plus sortis que comptés en stock (24/12) : le stock s'est arrêté à 0, à recompter.
+    ...(donnees.accessoires || []).filter((x) => x.aRecompter).map((x) => [1, `${x.nom || 'Article'} : plus sortis que le stock n'en comptait, à recompter`, `#accessoire/${encodeURIComponent(x.id)}`, '']),
     // Commande pas arrivée ou abîmée : à réclamer au vendeur jusqu'à ce que ce soit réglé.
     ...problemesOuverts(donnees.depenses).map((x) => [1, `${problemeEnClair(x)} : à réclamer au vendeur`, `#colis/probleme/${encodeURIComponent(x.achat.id)}`, '']),
     [inventaireAFaire(donnees.inventaires) ? 1 : 0, inventaireAFaire(donnees.inventaires), '#inventaire', ''],
@@ -1397,7 +1416,7 @@ $('x-commandes').addEventListener('click', () => {
     const t = tablettes.get(c.id);
     return [jour(c.creeLe), codeCommande(c.code), c.nom, c.email, c.telephone, formuleTexte(c),
       ETATS_COMMANDE[etatCommande(c)][0], c.suivi, jour(c.envoyeeLe), c.famille, ABONNEMENTS[c.abonnement] || c.abonnement,
-      t ? t.numero || t.modele : '', c.restitution ? RETOURS[c.restitution.statut] || c.restitution.statut : '',
+      t ? t.numero || t.modele : '', c.restitution ? retourTexte(c.restitution) : '',
       c.remboursement ? `${csvMontant(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}` : ''];
   }), false);
 });
@@ -1450,9 +1469,6 @@ async function remplirCommande(id) {
   const zoneReception = aRecuperer ? zoneMaterielRecu(c, t) : null;
   zoneReceptionAffichee = zoneReception;
   const sansEtiquette = !(c.etiquettes && c.etiquettes.retour) && !(c.restitution && c.restitution.etiquette);
-  const rest = c.restitution || {};
-  const etiquetteDabord = etatCommande(c) === 'retour' && sansEtiquette && !c.offerte && !rest.mainPropreLe
-    && !['a-recuperer', 'echec'].includes(rest.statut);
   const annonce = annonceCommande;
   annonceCommande = null;
   const doublon = c.alerteDoublon;
@@ -1471,16 +1487,15 @@ async function remplirCommande(id) {
     annonce ? h('p', { class: 'annonce', role: 'status' }, annonce) : null,
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
     h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email || `Commande ${codeCommande(c.code)}`), badge(texte, classe),
+      // Passe téléphone (24/12) : plus de boutons sur la ligne du nom, seulement l'état et le ⋮. Ce qu'il y a à faire
+      // est dans la carte « À faire » juste dessous ; l'étiquette de retour (secours : le client la crée dans l'appli) est dans le ⋮.
       h('div', { class: 'tete-actions' },
-        // Le bouton plein est celui de « Prochaine étape » : l'étiquette tant qu'elle manque, sinon « Matériel reçu ».
-        aRecuperer ? h('button', { type: 'button', class: `${etiquetteDabord ? 'secondary' : 'primary'} small-btn no-print`, onclick: () => zoneReception.ouvrir(false) }, 'Matériel reçu') : null,
-        // L'étiquette de retour est créée toute seule ; ce bouton ne sert que si elle manque.
-        aRecuperer && sansEtiquette && !c.offerte ? boutonEtiquetteRetour(c, etiquetteDabord) : null,
         menuCommande(c, t && partie && ['active', 'en-route'].includes(etatCommande(c)) ? zoneRemplacement : null,
-          partie && !aRecuperer && sansEtiquette && t && t.etat === 'en-retour'))),
+          partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour'))))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
+    // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
+    impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }),
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
-    impaye,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? blocMailErreur(c) : null,
     doublon ? h('div', { class: `alerte-doublon${doublon.mauvaisPayeur ? ' grave' : ''}`, role: 'alert' },
@@ -1513,12 +1528,11 @@ async function remplirCommande(id) {
       // À gauche ce qui avance (parcours, paiements) ; à droite ce qui ne bouge pas (client, livraison, matériel).
       h('div', {},
         h('div', { class: 'card' }, h('h2', {}, 'Parcours'),
-          // Frise : l'étape, sa date dessous ; la prochaine étape en dernier, avec son bouton.
+          // Frise : ce qui s'est passé, chaque étape avec sa date. Ce qui vient est dans la carte « À faire » (24/12).
           h('ol', { class: 'frise' }, ...parcoursCommande(c).map(([le, texteEtape, date]) => {
             const quand = Number.isFinite(le) ? le : date;
             return h('li', {}, h('span', { class: 'frise-date' }, quand ? jour(quand) : ''), h('span', { class: 'frise-texte' }, texteEtape));
-          }), etape ? h('li', { class: 'frise-suite' }, h('span', { class: 'frise-date' }, 'À venir'),
-            h('span', { class: 'frise-texte' }, h('strong', {}, 'Prochaine étape : '), etape[0], etape[1] ? h('span', { class: 'frise-action' }, etape[1]) : null)) : null)),
+          }))),
         h('div', { class: 'card' }, h('h2', {}, 'Paiements'), factures)),
       h('div', {},
         blocFiche('Client',
@@ -1550,10 +1564,11 @@ async function remplirCommande(id) {
             ? (c.motif === 'deces' || (c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee')
               // Arrêt demandé depuis la panne (4e passe, 10/12) : aucune nouvelle tablette ne part (refusé par le serveur).
               ? `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : abonnement arrêté, pas de nouvelle tablette ; à sa réception, « Matériel reçu »`
-              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, « Remplacer » → la tablette → Panne → « Ancienne reçue : envoyer la nouvelle » ; si elle remarche, ⋮ « La tablette remarche »`)
+              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, deux choix en haut de la page ; si elle remarche, ⋮ « La tablette remarche »`)
+            : c.remplacement && c.remplacement.statut === 'reparation' ? `tablette en réparation chez Papote (reçue le ${jour(c.remplacement.recueLe)})`
             : c.remplacement && c.remplacement.annulePar === 'la tablette remarche' ? `panne annulée le ${jour(c.remplacement.annuleLe)} : la tablette remarchait` : null)),
         blocFiche('Retour et remboursements',
-          ligne('Retour', c.restitution ? `${RETOURS[c.restitution.statut] || c.restitution.statut}${c.restitution.avant && c.restitution.statut === 'attendue' ? ` avant le ${jour(c.restitution.avant)}${c.restitution.prolongations ? ' (délai prolongé)' : ''}` : ''}` : null),
+          ligne('Retour', c.restitution ? `${retourTexte(c.restitution)}${c.restitution.avant && c.restitution.statut === 'attendue' ? ` avant le ${jour(c.restitution.avant)}${c.restitution.prolongations ? ' (délai prolongé)' : ''}` : ''}` : null),
           ligne('Suivi du retour', suiviRetourDe(c)),
           ligne('Remboursement', c.remboursement ? `${euros(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}` : null),
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
@@ -1656,6 +1671,8 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     // entrée dans sa famille et que le suivi ne dit pas le colis arrivé (même règle que le serveur, refusReprise).
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && !(c.preparation && c.preparation.recuLe && c.remise !== 'main-propre')
       ? { libelle: 'Reprendre le colis', faire: () => lancer(() => reprendreColis(c)) } : null,
+    // Rallumée ou dite arrivée alors qu'elle est sur l'établi (24/12) : elle redevient « chez Papote », muette.
+    encoreChezMoiPossible(c) ? { libelle: 'Elle est encore chez moi', faire: () => lancer(() => encoreChezMoi(c)) } : null,
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis revenu (jamais retiré)', danger: true, faire: () => lancer(() => colisRevenu(c)) } : null,
     // Panne déclarée puis la tablette remarche (5e passe « états de transition », 10/12) : on revient en arrière.
@@ -1684,7 +1701,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     } } : null,
     // Retour en main propre : seulement ici, jamais proposé à la famille (Tanguy, 31/10). Le noter, c'est que la
     // tablette est déjà dans les mains de Papote (Tanguy, 4/11) : on enregistre le retour tout de suite, rien à facturer.
-    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && zoneReceptionAffichee
+    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && !c.restitution.recueLe && zoneReceptionAffichee
       ? { libelle: 'Reçue en main propre…', faire: () => zoneReceptionAffichee.ouvrir(true) } : null,
     // Retour PRÉVU en main propre (30/11, proposé après les tests : le client dit « je vous la rends samedi » et rien
     // ne permettait de le noter sans valider une réception). La date limite ne bouge pas : la confirmation le dit.
@@ -1695,7 +1712,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
         return retourEnMain(c, true);
       }) } : null,
     // Retour prévu en main propre : on peut encore revenir à Mondial Relay.
-    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.restitution.mainPropreLe
+    c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && !c.restitution.recueLe && c.restitution.mainPropreLe
       ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(async () => {
         if (!await demander(`Repasser le retour par Mondial Relay ?\n\n${c.nom || 'Le client'} renverra la tablette en point relais, avec le QR code de son appli.`, { oui: 'Passer par Mondial Relay' })) throw 'non';
         return retourEnMain(c, false);
@@ -1858,11 +1875,27 @@ async function annulerCommande(c) {
 // dans « À préparer » ; la tablette peut être rallumée sans entrer dans la famille (gestionReprendreColis).
 async function reprendreColis(c) {
   const enMain = c.remise === 'main-propre';
-  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande revient dans « À préparer ». Vous pouvez rallumer la tablette : elle n'entrera pas dans la famille.`,
+  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande revient dans « À préparer ». Vous pouvez rallumer la tablette : elle ne sonnera pas, et rien ne change pour la famille.`,
     { oui: 'Reprendre le colis', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
   return ['Colis repris : la commande est de nouveau dans « À préparer ».',
     r.mailDejaParti ? 'Le client a déjà reçu l\'e-mail de départ : il n\'en recevra pas un deuxième.' : null].filter(Boolean).join(' ');
+}
+
+// Mêmes cas que le serveur (functions/chez-papote.js encoreIci) : ligne « partie ? », ou réparée / remplaçante notée
+// déposée ou arrivée depuis moins de 30 jours. Le premier colis déjà noté parti passe par « Reprendre le colis ».
+function encoreChezMoiPossible(c) {
+  const r = c.remplacement || {};
+  const repart = r.nouvelle && ['fait', 'reparation'].includes(r.statut);
+  if (repart && (r.renvoyeeLe || r.arriveeLe)) return !r.arriveeLe || Date.now() - r.arriveeLe < 30 * 86400e3;
+  return c.alerteDepot === true && (repart || c.expedition !== 'envoyee');
+}
+async function encoreChezMoi(c) {
+  if (!await demander(`La tablette de ${c.famille || c.nom || 'ce client'} est encore chez vous ?\n\nElle reste dans la famille, mais rien ne sonne. Quand elle part, touchez « Colis déposé ».`,
+    { oui: 'Elle est chez moi', non: 'Ne rien changer' })) throw 'non';
+  const r = await patienter('Enregistrement…', () => appeler('gestionStock', { action: 'encoreIci', commande: c.id }));
+  if (!r.ok) { prevenir(r.message); throw 'non'; }
+  return 'C\'est noté : la tablette est chez vous.';
 }
 
 // Colis perdu par le transporteur (10/12) : la tablette partie passe « Perdue » et sa carte SIM « suspendue » ; la
@@ -1988,7 +2021,7 @@ function suiviRetourDe(c) {
 // Étiquettes Sendcloud de la commande, en liens PDF.
 function etiquettesDe(c) {
   const e = c.etiquettes || {};
-  const liens = [['aller', 'Envoi'], ['retour', 'Retour']].filter(([k]) => e[k] && e[k].url)
+  const liens = [['aller', 'Envoi'], ['remplacement', 'Renvoi'], ['retour', 'Retour']].filter(([k]) => e[k] && e[k].url)
     .map(([k, nom]) => h('a', { href: e[k].url, target: '_blank', rel: 'noopener' }, `${nom} du ${jour(e[k].le)}`));
   return liens.length ? liens.flatMap((a, i) => (i ? [' · ', a] : [a])) : null;
 }
@@ -2092,35 +2125,6 @@ function zoneMaterielRecu(c, t) {
   return zone;
 }
 
-// Étiquette de retour Sendcloud (élément remplacé, fin de contrat) : envoyée au client par e-mail.
-function boutonEtiquetteRetour(c, plein) {
-  const msg = h('p', { class: 'small muted', hidden: true });
-  const bouton = h('button', { type: 'button', class: `${plein ? 'primary' : 'secondary'} small-btn` }, 'Étiquette de retour au client');
-  bouton.addEventListener('click', async () => {
-    if (!await demander(`Envoyer l'étiquette de retour au client ?\n\nUne étiquette Mondial Relay part à ${c.email || 'son adresse'}.`, { oui: 'Envoyer l\'étiquette' })) return;
-    const fenetre = window.open('', '_blank');
-    bouton.disabled = true;
-    msg.hidden = false;
-    msg.className = 'small muted';
-    msg.textContent = '';
-    try {
-      const r = await patienter('Création de l\'étiquette de retour…', async () => {
-        const res = await appeler('gestionEtiquette', { commande: c.id, sens: 'retour' });
-        donnees = await lireDonnees(true);
-        return res;
-      });
-      if (fenetre) fenetre.location = r.url;
-      msg.textContent = r.envoyee ? 'Étiquette créée et envoyée au client.' : 'Étiquette créée (pas d\'e-mail client connu).';
-    } catch (err) {
-      if (fenetre) fenetre.close();
-      msg.className = 'small error';
-      afficherErreur(msg, err);
-      bouton.disabled = false;
-    }
-  });
-  return h('div', { class: 'bouton-message no-print' }, bouton, msg);
-}
-
 // Client qui a perdu son code de commande (pour relier la tablette avec une autre adresse e-mail).
 function boutonRenvoyerCode(c) {
   const msg = h('p', { class: 'small muted', hidden: true });
@@ -2201,8 +2205,8 @@ function formulaireRemplacement(c, t) {
     msg.textContent = k ? AIDE[k] : '';
   });
   // Panne (Tanguy, 12/11, A9) : 1er temps « Demander le retour » (pas de nouvelle tablette à choisir), puis, l'ancienne
-  // reçue, « Ancienne reçue : envoyer la nouvelle ».
-  const attenteRetour = !!(c.remplacement && c.remplacement.statut === 'attente-retour');
+  // reçue, « Ancienne reçue : envoyer la nouvelle ». Réparation ratée (23/12) : une autre tablette part, même 2e temps.
+  const attenteRetour = !!(c.remplacement && ['attente-retour', 'reparation'].includes(c.remplacement.statut));
   const panneSansNouvelle = () => choix.value === 'tablette' && raison.value === 'panne' && !attenteRetour;
   const majPanne = () => {
     avec.hidden = choix.value !== 'tablette' || !raison.value || panneSansNouvelle() || !donnees.accessoires.length;
@@ -2287,6 +2291,37 @@ function formulaireRemplacement(c, t) {
 const DETTES = { due: 'à régler (essai et rappel à 7 et 21 jours)', 'a-voir': 'pas réglés après 30 jours : appeler la famille', reglee: 'réglés' };
 const DERNIER_MOIS = { 'en-cours': 'en cours de prélèvement', 'en-attente': 'prélevé, en attente de la banque', fait: 'prélevé', echec: 'non autorisé par la banque' };
 
+// Tablette en panne reçue (Tanguy, 23/12 : « il faut pouvoir faire les deux ») : la même repart réparée, ou une autre.
+const boutonAction = (texte, faire, classe = 'secondary') => h('button', { type: 'button', class: `${classe} small-btn`, onclick: () => lancerActionCommande(faire) }, texte);
+const boutonAutreTablette = () => h('button', { type: 'button', class: 'secondary small-btn', onclick: () => {
+  const zone = document.querySelector('#dc-corps .zone-remplacement');
+  zone.hidden = false;
+  zone.scrollIntoView({ block: 'center' });
+  zone.querySelector('select').focus();
+} }, 'J\'envoie une autre tablette');
+function choixPanne(c) {
+  return h('span', { class: 'choix-panne' }, boutonAction('Réparée, je renvoie la même', async () => {
+    if (!await demander(`Renvoyer la même tablette à ${c.famille || c.nom || 'ce client'} ?\n\nElle reste dans la famille, avec sa carte SIM. Rien ne sonne tant qu'elle est chez vous.`,
+      { oui: 'Renvoyer la même', non: 'Ne rien changer' })) throw 'non';
+    await patienter('Enregistrement…', () => appeler('gestionStock', { action: 'reparee', commande: c.id }));
+    return 'Tablette en réparation chez vous. L\'appli de la famille le dit.';
+  }, 'primary'), boutonAutreTablette());
+}
+function boutonsRenvoi(c, reparee) {
+  return h('span', { class: 'choix-panne' },
+    boutonAction('Colis déposé', async () => {
+      if (!await demander(`Le colis de ${c.nom || c.famille || 'ce client'} est déposé au relais ?\n\nAu prochain allumage, la tablette dira « Bonjour » et reprendra sa place dans la famille.`,
+        { oui: 'Colis déposé', non: 'Pas encore' })) throw 'non';
+      await patienter('Enregistrement…', () => appeler('gestionStock', { action: 'renvoyee', commande: c.id }));
+      return 'Colis déposé : la tablette est en route.';
+    }, 'primary'),
+    boutonAction('Créer l\'étiquette d\'envoi', async () => {
+      const r = await patienter('Création de l\'étiquette…', () => appeler('gestionEtiquette', { commande: c.id, sens: 'aller' }));
+      return r.url ? 'Étiquette prête : ouvrez-la dans « Étiquettes », plus bas.' : 'Étiquette prête.';
+    }),
+    reparee ? boutonAutreTablette() : null);
+}
+
 // Ce qu'il reste à faire sur la commande, d'après son état : [texte, bouton éventuel], ou null si rien.
 function prochaineEtape(c, t) {
   const nom = t ? [t.ref, t.modele || t.numero].filter(Boolean).join(' ') : '';
@@ -2300,7 +2335,7 @@ function prochaineEtape(c, t) {
         new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } })) },
       c.preparation && Object.keys(c.preparation.faits || {}).length ? 'Reprendre la préparation' : 'Préparer l\'envoi');
       // La 4G se vérifie sur la commande, avant le colis (30/11) : le Parcours le dit tant que ce n'est pas vu.
-      const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'vérifier d\'abord la couverture 4G (encadré en haut de la page), puis ' : '';
+      const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'vérifier d\'abord la couverture 4G (encadré ci-dessous), puis ' : '';
       const sim = carteSimConseillee(c) ? `carte SIM ${carteSimConseillee(c)}` : 'carte SIM';
       return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
         : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
@@ -2309,11 +2344,16 @@ function prochaineEtape(c, t) {
       : 'attendre que la famille relie la tablette avec son code de commande.', c.code ? boutonRenvoyerCode(c) : null];
     case 'active':
       if (c.resiliationLe) return [`l'abonnement s'arrête le ${jour(c.resiliationLe)}. Le client recevra alors l'étiquette pour rendre la tablette.`];
-      if (estImpaye(c.abonnement)) return ['faire régler le client : voir « Impayé » en haut de la page.'];
+      if (estImpaye(c.abonnement)) return ['faire régler le client.'];
       // Panne déclarée (5e passe « états de transition », 10/12) : avant, « rien à faire » pendant qu'on attend la tablette.
       if (c.remplacement && c.remplacement.statut === 'attente-retour') {
-        return [r && r.colis ? 'attendre la tablette en panne (étiquette de retour envoyée au client), puis « Remplacer » → Panne → « Ancienne reçue : envoyer la nouvelle ». Si elle remarche : ⋮ « La tablette remarche ».'
-          : 'envoyer au client l\'étiquette de retour de la tablette en panne (⋮ « Créer l\'étiquette de retour »), ou, si elle remarche, ⋮ « La tablette remarche ».'];
+        return [r && r.colis ? 'attendre la tablette en panne (étiquette de retour envoyée au client). Vous l\'avez reçue ?'
+          : 'envoyer au client l\'étiquette de retour de la tablette en panne (⋮ « Créer l\'étiquette de retour »), ou, si elle remarche, ⋮ « La tablette remarche ». Vous avez déjà la tablette ?', choixPanne(c)];
+      }
+      // Réparée ou remplacée (23/12) : elle est « chez Papote » jusqu'à son premier allumage après « Colis déposé ».
+      if (c.remplacement && c.remplacement.nouvelle && !c.remplacement.renvoyeeLe && ['reparation', 'fait'].includes(c.remplacement.statut)) {
+        const reparee = c.remplacement.statut === 'reparation';
+        return [`${reparee ? 'réparer la tablette' : `envoyer la tablette ${nom}`}, l'éteindre avec « Éteindre pour le colis », puis la déposer au relais.`, boutonsRenvoi(c, reparee)];
       }
       if (t && !t.jumeleeLe && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
       return ['rien à faire, la tablette est chez le client.'];
@@ -2321,9 +2361,84 @@ function prochaineEtape(c, t) {
       if (c.restitution.statut === 'a-recuperer') return ['reprendre la tablette et ses accessoires chez le proche, puis, sur la page de la tablette, « Modifier » et choisir « Revenue, à vérifier ».'];
       if (c.restitution.statut === 'echec') return ['la tablette n\'a pas été rendue et le prélèvement a échoué : contacter le client.'];
       if (c.restitution.mainPropreLe && !(r && r.colis)) return ['récupérer la tablette en main propre chez le client, puis « Matériel reçu ».'];
-      return [r && r.colis ? 'attendre le colis de retour (suivi ci-dessus).' : 'envoyer au client l\'étiquette de retour (bouton en haut).'];
+      return [r && r.colis ? 'attendre le colis de retour.' : 'attendre que le client renvoie la tablette.'];
     default: return null;
   }
+}
+
+// Carte « À faire » (passe téléphone, 24/12) : en haut de chaque fiche, la question et ses boutons. « Rien pour
+// l'instant » quand on attend quelqu'un d'autre. Fond blanc, bord violet ; rouge quand c'est urgent (impayé).
+function carteAFaire({ rien = false, urgent = false, titre = null, texte = null, corps = [], actions = [], apres = [], note = null, classe = '' }) {
+  const boutons = [].concat(actions).filter(Boolean);
+  return h('div', { class: `card carte-a-faire${urgent ? ' urgent' : ''}${classe ? ` ${classe}` : ''}`, role: 'region', 'aria-label': 'À faire' },
+    h('p', { class: 'a-faire-quoi' }, rien ? 'À faire : rien pour l\'instant' : 'À faire'),
+    titre ? h('h2', {}, titre) : null,
+    texte ? h('p', { class: 'a-faire-texte' }, texte) : null,
+    ...[].concat(corps).filter(Boolean),
+    boutons.length ? h('div', { class: 'a-faire-actions no-print' }, ...boutons) : null,
+    ...[].concat(apres).filter(Boolean),
+    note ? h('p', { class: 'small muted a-faire-note' }, note) : null);
+}
+
+const majuscule = (x) => (typeof x === 'string' && x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+
+// La carte « À faire » d'une commande : ce que disait « Prochaine étape » du Parcours, avec son bouton. La tablette qui
+// revient a la sienne : le client crée lui-même le QR code dans l'appli, l'admin n'a rien à envoyer (Tanguy, 24/12).
+function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }) {
+  const restit = c.restitution || {};
+  const pasFinie = departPasFini(c);
+  if (pasFinie) {
+    return carteAFaire({ urgent: true, titre: 'Finir le départ', texte: `Le colis est noté déposé, mais ${nomTablette(pasFinie)} n'est pas encore sortie du stock.`,
+      actions: h('a', { class: 'primary', href: `#tablette/${encodeURIComponent(pasFinie.id)}` }, 'Ouvrir la tablette') });
+  }
+  // Matériel reçu, mais le prélèvement de ce qui manquait a été refusé (24/12) : rien à récupérer, de l'argent à demander.
+  if (restit.statut === 'echec' && restit.recueLe) {
+    const noms = { tablette: 'tablette', chargeur: 'chargeur', cable: 'câble', sim: 'carte SIM' };
+    const quoi = (restit.manquants || []).map((m) => noms[m] || m).join(', ');
+    return carteAFaire({ urgent: true, titre: 'Matériel manquant pas payé',
+      texte: `Retour reçu le ${jour(restit.recueLe)}${quoi ? ` sans : ${quoi}` : ''}. Le prélèvement de ${euros(restit.montant || 0)} a été refusé${restit.erreur ? ` (${restit.erreur})` : ''} : contactez le client.`,
+      actions: [
+        c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${c.telephone}`) : null,
+        h('div', { class: 'a-faire-deux' },
+          c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null,
+          c.stripeCustomerId ? h('a', { class: 'secondary', href: `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}`, target: '_blank', rel: 'noopener' }, 'Stripe') : null),
+      ] });
+  }
+  if (aRecuperer) {
+    const rest = c.restitution || {};
+    const r = c.etiquettes && c.etiquettes.retour;
+    const recu = h('button', { type: 'button', class: 'primary', onclick: () => zoneReception.ouvrir(false) }, 'Matériel reçu');
+    const titre = `La tablette ${t && t.ref ? `${t.ref} ` : ''}revient`;
+    const avant = rest.avant && rest.statut === 'attendue' && !c.offerte ? ` avant le ${jour(rest.avant)}` : '';
+    const menuMain = ['attendue', 'echec'].includes(rest.statut) ? 'main propre : dans le ⋮.' : null;
+    if (recueApres) {
+      return carteAFaire({ rien: true, titre, texte: 'Le matériel non rendu a déjà été prélevé. Si la tablette arrive quand même, « Matériel reçu » rembourse le client.', actions: recu });
+    }
+    if (rest.statut === 'a-recuperer') return carteAFaire({ titre, texte: majuscule(etape && etape[0]), actions: recu });
+    if (rest.statut === 'echec') {
+      return carteAFaire({ urgent: true, titre: 'Tablette pas rendue', texte: 'Le prélèvement du matériel a échoué : contactez le client. Si elle arrive :', actions: [
+        c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${c.telephone}`) : null, recu], note: menuMain && `Étiquette, ${menuMain}` });
+    }
+    if (rest.mainPropreLe && !(r && r.colis)) {
+      return carteAFaire({ titre: 'Récupérer la tablette', texte: `${c.nom || 'Le client'} vous la rend en main propre${avant}. Quand vous l'avez :`, actions: recu,
+        note: 'Repasser par Mondial Relay : dans le ⋮.' });
+    }
+    if (r && r.colis) {
+      // Étiquette déjà créée (le plus souvent par le client, dans l'appli) : le serveur en refuserait une 2e.
+      const parClient = !!r.qr || (r.par && c.email && String(r.par).toLowerCase() === c.email.toLowerCase());
+      const etapeColis = r.livre ? 'arrivé chez Papote' : r.etape ? (ETAPES_COLIS[r.etape] || r.etape) : '';
+      const ou = `colis ${!etapeColis || /^étiquette/.test(etapeColis) ? 'pas encore déposé' : etapeColis}`;
+      const suivi = r.lienSuivi ? h('a', { href: r.lienSuivi, target: '_blank', rel: 'noopener' }, r.suivi || 'Suivre le colis') : r.suivi;
+      return carteAFaire({ rien: !r.livre, titre, texte: [`Étiquette créée ${parClient ? 'par le client' : 'par vous'}${r.le ? ` le ${jour(r.le)}` : ''}, ${ou}`,
+        suivi ? ['. Suivi ', suivi] : null, '. Quand elle arrive :'].flat().filter(Boolean), actions: recu,
+      note: menuMain && majuscule(menuMain) });
+    }
+    return carteAFaire({ rien: true, titre, texte: `Le client la renvoie depuis l'appli (QR code Mondial Relay)${avant}. Quand elle arrive :`, actions: recu,
+      note: c.offerte ? null : `Étiquette envoyée par vous, ${menuMain || 'dans le ⋮.'}` });
+  }
+  if (!etape) return null;
+  const [texte, action] = etape;
+  return carteAFaire({ rien: /^(attendre|rien à faire)/.test(texte), texte: majuscule(texte), actions: action });
 }
 
 // Grandes étapes d'une commande, de la commande au retour de la tablette (seulement ce qui s'est passé).
@@ -2355,7 +2470,7 @@ function parcoursCommande(c) {
   if (c.expedition === 'annulee') etapes.push([null, 'Commande annulée']);
   if (c.restitution?.mainPropreLe) etapes.push([c.restitution.mainPropreLe, 'Retour en main propre prévu']);
   // La date du retour est une date limite, pas celle d'un événement : à la suite, dans le texte.
-  if (c.restitution) etapes.push([null, `${RETOURS[c.restitution.statut] || c.restitution.statut}${c.restitution.avant && c.restitution.statut === 'attendue' ? `, à rendre avant le ${jour(c.restitution.avant)}` : ''}`]);
+  if (c.restitution) etapes.push([null, `${retourTexte(c.restitution)}${c.restitution.avant && c.restitution.statut === 'attendue' ? `, à rendre avant le ${jour(c.restitution.avant)}` : ''}`]);
   if (c.remboursement) etapes.push([null, `${euros(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}`]);
   // Étapes sans date (jumelage, remboursement) à la suite des autres.
   return etapes.filter(([, texte]) => texte).sort((a, b) => (a[0] || Infinity) - (b[0] || Infinity));
@@ -4413,7 +4528,7 @@ function remplirTablette(id) {
       groupe(TITRE_ARTICLES[t.etat] || 'Accessoires', ...articlesDe(t).map(([nom, n]) => [h('dt', { class: 'article' }, nom), h('dd', {}, n)])),
     ].filter(Boolean));
   }
-  $('dt-frise').replaceChildren(friseTablette(t, actions.bouton));
+  $('dt-frise').replaceChildren(...[friseTablette(t), actions.carte].filter(Boolean));
   // Changements faits dans l'admin : gardés tant que c'est la même tablette (la carte ne se referme pas à chaque relecture).
   const changements = $('dt-changements');
   if (changements.dataset.id !== t.id) { changements.dataset.id = t.id; changements.replaceChildren(carteHistorique('tablette', t.id, { traduire: traduireHistorique })); }
@@ -4497,19 +4612,16 @@ function ligneInstallation(t) {
 // Hors de ce parcours (retour, réparation, perdue…), son état seul.
 const PARCOURS_TABLETTE = [['commandee', 'Commandée'], ['en-stock', 'En stock'], ['preparee', 'Préparée'], ['envoyee', 'Envoyée'], ['chez-client', 'Chez le client']];
 // bouton : l'action qui fait passer à l'étape suivante, placée juste après l'étape actuelle.
-function friseTablette(t, bouton) {
+function friseTablette(t) {
   const etat = etatTablette(t);
   const i = PARCOURS_TABLETTE.findIndex(([k]) => k === etat);
-  if (i < 0) {
-    // L'état est déjà écrit à côté du nom (en-tête de la page) : ici, seulement l'action.
-    return h('div', { class: 'frise-tablette' }, bouton);
-  }
+  // L'état est déjà écrit à côté du nom (en-tête de la page) : pas de frise hors du parcours.
+  if (i < 0) return null;
   // Étapes en ronds reliés (✓ pour les étapes passées), l'action suivante en dessous.
   return h('div', { class: 'etapes-tablette' },
     h('ol', { class: 'stepper' }, ...PARCOURS_TABLETTE.map(([, texte], j) => h('li', {
       class: j < i ? 'fait' : j === i ? 'actuelle' : null, 'aria-current': j === i ? 'step' : null,
-    }, h('span', { class: 'rond', 'aria-hidden': 'true' }, j < i ? '✓' : String(j + 1)), h('span', { class: 'libelle' }, texte)))),
-    bouton ? h('div', { class: 'etape-action' }, bouton) : null);
+    }, h('span', { class: 'rond', 'aria-hidden': 'true' }, j < i ? '✓' : String(j + 1)), h('span', { class: 'libelle' }, texte)))));
 }
 
 // Changements d'état permis, en miroir de SUITES dans functions/gestion.js.
@@ -4705,35 +4817,37 @@ function actionsTablette(t, c) {
   let principal = null;
   if (t.etat === 'commandee') {
     // Réception de tout le colis : un numéro par boîte ; l'installation se fait ensuite, avec le PC.
-    principal = ['Le colis est arrivé', () => { location.hash = '#colis/recu'; }];
+    principal = ['Le colis est arrivé', 'Pas encore reçue. Quand le colis arrive :', () => { location.hash = '#colis/recu'; }];
   } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'a-preparer') {
-    principal = ['Préparer l\'envoi', (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } }))];
+    principal = ['Préparer l\'envoi', `La commande ${codeCommande(c.code)} de ${c.nom || 'ce client'} attend son colis.`, (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } }))];
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && retour) {
     // Le colis se coche sur la page de la commande (ce qui manque y est prélevé au client).
-    principal = ['Tablette revenue', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
+    principal = ['Tablette revenue', 'Elle revient du client. Le colis se coche sur la page de la commande :', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && c && c.restitution && ['rendue', 'echec'].includes(c.restitution.statut)) {
     // Retour déjà enregistré sur la commande, mais la fiche n'a pas suivi (coupure pendant « Enregistrer le retour ») :
     // de quoi la remettre d'accord sans passer par la base. Les manquants ne sont pas lus ici (gestionDonnees ne les
     // donne pas) : la question rappelle « Déclarer perdue » si la tablette n'est pas revenue (relecture du 04/12).
-    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez vous ?\n\nElle passe « Revenue », à vérifier avant de repartir.\nPas dans le colis ? Choisissez plutôt ⋮ « Déclarer perdue ».`, {}, { oui: 'Elle est revenue' })];
+    principal = ['Revenue, à vérifier', 'Le retour est noté sur la commande, mais pas encore ici.', changer('revenue', `${nom} est bien revenue chez vous ?\n\nElle passe « Revenue », à vérifier avant de repartir.\nPas dans le colis ? Choisissez plutôt ⋮ « Déclarer perdue ».`, {}, { oui: 'Elle est revenue' })];
   } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'envoyee'
     && !donnees.stock.some((x) => x.id !== t.id && x.commande === c.id && !['en-stock', 'preparee'].includes(x.etat))) {
     // Départ noté (« Colis déposé », « Tablette remise ») mais la sortie du stock a échoué et le parcours a été fermé
     // avant de réessayer : la commande n'est plus dans « À préparer », c'est ici qu'on finit (relecture du 04/12).
     // Seulement si aucune autre tablette de la commande n'est déjà partie (remplacement, tablette changée en route).
     const sim = !t.simId && c.preparation && c.preparation.sim;
-    principal = ['Finir le départ', async () => {
+    principal = ['Finir le départ', 'Le colis est noté déposé, mais la tablette n\'est pas encore sortie du stock.', async () => {
       if (!await demander(`${nom} est bien partie chez le client ?\n\nElle sort du stock avec ses accessoires.`, { oui: 'Elle est partie' })) return;
       await enregistrerTablette(async () => {
         if (sim) await appeler('gestionSim', { action: 'modifier', id: sim, champs: { tablette: t.id } });
-        await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id } });
+        // Les quantités choisies à l'étape « Le colis » (24/12), sinon celles prévues par colis.
+        const articles = c.preparation && c.preparation.articles && typeof c.preparation.articles === 'object' ? c.preparation.articles : null;
+        await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id, ...(articles ? { articles } : {}) } });
       }, 'Tablette sortie du stock', 'Sortie du stock…');
     }];
   } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
-    principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nSans remise à zéro, **les photos de l'ancienne famille restent dessus**.\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
+    principal = ['Remise à zéro faite, remettre en stock', 'Remettez-la à zéro : les photos de l\'ancienne famille sont encore dessus. Puis :', changer('en-stock', `${nom} est remise à zéro ?\n\nSans remise à zéro, **les photos de l'ancienne famille restent dessus**.\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   } else if (t.etat === 'a-reparer') {
-    principal = ['Réparée, remettre en stock', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
+    principal = ['Réparée, remettre en stock', 'Réparez-la et remettez-la à zéro, puis :', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   }
   const jamaisServi = t.etat === 'en-stock' && !t.commande && (t.historique || []).length <= 1;
   const peut = (etat) => t.etat !== etat && transitionPermise(t.etat, etat);
@@ -4746,8 +4860,9 @@ function actionsTablette(t, c) {
     peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
   ], `Actions pour ${nom}`);
-  // L'étape suivante se place dans la frise « Où est-elle ? », le reste dans le ⋮ en haut.
-  return { bouton: principal ? h('button', { type: 'button', class: 'primary small-btn no-print', onclick: principal[1] }, principal[0], ' ›') : null, menu };
+  // L'étape suivante dans la carte « À faire » sous la frise (passe téléphone, 24/12), le reste dans le ⋮ en haut.
+  return { carte: principal ? carteAFaire({ texte: principal[1],
+    actions: h('button', { type: 'button', class: 'primary no-print', onclick: principal[2] }, principal[0]) }) : null, menu };
 }
 $('dt-annuler').addEventListener('click', () => {
   const f = $('f-tablette');
@@ -5115,32 +5230,38 @@ function remplirPageDepense(id) {
   // l'achat Cdiscount laissé avec « Ce qui a été acheté » ouvert).
   if (zone.dataset.id === id && saisieEnCours(zone)) return;
   zone.dataset.id = id;
-  const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts,
-    enregistrer: (v) => modifierDepense(d, { [champ]: v }) });
+  // Lignes vides (« aucun ») rangées dans « + Ajouter : … » sous la carte (passe téléphone, 24/12).
+  const repliees = [];
+  const modif = (libelle, affiche, champ, opts = {}) => {
+    const l = ligneModifiable(libelle, affiche, { ...opts, enregistrer: (v) => modifierDepense(d, { [champ]: v }) });
+    if (opts.vide && !affiche && !opts.garder) {
+      l.forEach((x) => { x.hidden = true; });
+      repliees.push([libelle, l]);
+    }
+    return l;
+  };
   const tablettes = donnees.stock.filter((t) => t.depense === d.id);
   const sims = donnees.sims.filter((l) => l.depense === d.id);
   const pieces = [...(d.pieces || []).map(lienPiece),
     d.justificatif ? h('a', { href: d.justificatif, target: '_blank', rel: 'noopener' }, 'Lien') : null].filter(Boolean);
-  // Dépense lue dans un e-mail (21/12, Tanguy : « Valider mal placé ») : ce qu'il faut vérifier en tête de la carte,
-  // et « Tout est juste » en bas, sous les lignes vérifiées. Plus de bandeau ni de bouton seul en haut à droite.
-  const valider = d.aVerifier ? h('div', { class: 'pied-carte no-print' },
-    h('button', { type: 'button', class: 'primary small-btn', id: 'dd-valider', onclick: () => verifierDepense(d) }, 'Tout est juste')) : null;
-  const aVerifier = d.aVerifier ? h('div', { class: 'a-verifier-tete' },
-    h('strong', {}, sourceDepense(d)),
-    h('span', {}, 'Vérifiez la date, le vendeur et le montant.'),
-    d.remarque ? h('span', {}, d.remarque) : null) : null;
+  // Carte « À faire » en haut (passe téléphone, 24/12) : la facture lue dans un e-mail à vérifier, ou la facture qui
+  // manque à ajouter. Elle remplace la carte « La facture » (sauf s'il faut y choisir la carte SIM concernée).
+  const carteDepense = h('div', { class: 'card' });
+  const aFaire = d.aVerifier ? carteVerifierDepense(d, carteDepense) : d.confirmation || !pieces.length ? carteAjouterFacture(d) : null;
+  const choixSim = d.categorie === 'sim' && !sims.length;
   zone.replaceChildren(...[
-    h('div', { class: 'tete-fiche' }, h('h2', {}, titre), d.aVerifier ? badge('à vérifier', 'ko') : null, h('span', { class: 'espace' }),
+    h('div', { class: 'tete-fiche' }, h('h2', {}, titre), h('span', { class: 'espace' }),
       h('div', { class: 'tete-actions' }, h('div', { class: 'no-print' }, menuPoints([
           { libelle: 'Joindre un justificatif', faire: () => { fichierDepense = d.id; choixFichier.click(); } },
           d.recurrence ? { libelle: 'Ne plus l\'ajouter chaque mois', faire: () => arreterDepense(d) } : null,
           { libelle: 'Supprimer la dépense', danger: true, faire: async () => { if (await supprimerDepense(d)) location.hash = '#compta/depenses'; } },
         ], `Actions pour « ${d.libelle} »`)))),
     h('p', { class: 'sous-fiche muted' }, [achat ? d.libelle : d.fournisseur, jour(d.date), donnees.categories[d.categorie] || d.categorie].filter(Boolean).join(' · ')),
+    aFaire,
     // Plus de cases en haut (21/12) : montant, TVA et facture se lisent dans les lignes juste dessous.
     h('div', { class: 'deux-colonnes egales' },
       h('div', {},
-        h('div', { class: 'card' }, h('h2', {}, achat ? 'L\'achat' : 'La dépense'), aVerifier,
+        remplirCarte(carteDepense, h('h2', {}, achat ? 'L\'achat' : 'La dépense'),
           h('dl', { class: 'fiche kv' },
         // Chaque information se corrige avec son crayon (facture mal lue, faute de frappe).
         ...modif('Date', jour(d.date), 'date', { valeur: dateChamp(d.date), type: 'date', convertir: (v) => {
@@ -5164,17 +5285,18 @@ function remplirPageDepense(id) {
           ? modif('Service', d.serviceLie ? nomService(d.serviceLie) : null, 'service', { valeur: d.service || d.serviceLie || '', vide: 'aucun',
             options: [['', 'Automatique'], ['aucun', 'Aucun service'], ...(donnees.services || []).map((x) => [x.id, x.nom])], convertir: (v) => v || null }) : []),
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
-        ligne('Matériel acheté', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
+        ligne('Matériel acheté', (d.materiel || []).length ? d.materiel.join(', ') : null)), ajouterRepliees(repliees))),
       h('div', {}, ...[
-        h('div', { class: 'card carte-facture' }, h('h2', {}, 'La facture'),
+        // Carte « À faire » en haut : il ne reste ici que le choix de la carte SIM concernée, s'il le faut.
+        aFaire && !choixSim ? null : h('div', { class: 'card carte-facture' }, h('h2', {}, aFaire ? 'La carte SIM' : 'La facture'),
           h('dl', { class: 'fiche kv' },
-            ...ligneFacture(d, pieces),
-            ligne('Documents', pieces.length ? h('div', { class: 'pieces-liste' }, pieces) : null),
-        ...(d.categorie === 'sim' && !sims.length ? modif('Carte SIM concernée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune',
+            ...(aFaire ? [] : ligneFacture(d, pieces)),
+            aFaire ? null : ligne('Documents', pieces.length ? h('div', { class: 'pieces-liste' }, pieces) : null),
+        ...(choixSim ? modif('Carte SIM concernée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune', garder: true,
           options: [['', 'Aucune'], ...donnees.sims.filter((l) => l.statut !== 'resiliee' || l.id === d.sim)
             .map((l) => [l.id, [l.operateur, l.numero || fin4(l.iccid)].filter(Boolean).join(' · ') || 'Carte SIM'])],
           convertir: (v) => v || null }) : []),
-          ), piedFacture(d, pieces)),
+          ), aFaire ? null : piedFacture(d, pieces)),
     // Ce que l'achat a fait entrer : les tablettes (achat de tablettes) ou les cartes SIM, chacune vers sa page.
     sims.length ? h('div', { class: 'card' }, h('h2', {}, sims.length > 1 ? `Les ${sims.length} cartes SIM de cet achat` : 'La carte SIM de cet achat'),
       h('ul', { class: 'liste-liens' }, ...sims.map((l) => h('li', {}, h('span', { class: 'll-quoi' }, 'Carte SIM'),
@@ -5201,17 +5323,80 @@ function ligneFacture(d, pieces) {
   return [h('dt', { class: 'modifiable' }, 'Facture'), dd];
 }
 
-// Pied de la carte « La facture » (21/12, Tanguy : boutons de tailles incohérentes) : « Ajouter… » et, pour une pièce
-// lue dans un e-mail, « Ce n'est pas la facture », côte à côte et de même taille.
-function piedFacture(d, pieces) {
-  const ajouter = d.confirmation || !pieces.length ? 'Ajouter la facture' : 'Ajouter un document';
-  const b = h('button', { type: 'button', class: 'secondary small-btn', id: 'dd-ajouter-facture' }, ajouter);
+const remplirCarte = (carte, ...enfants) => { carte.append(...enfants.filter(Boolean)); return carte; };
+
+// « + Ajouter : n° de commande, commentaire » : un toucher montre les lignes vides rangées.
+function ajouterRepliees(repliees) {
+  if (!repliees.length) return null;
+  const p = h('p', { class: 'small ajouter-replie no-print' });
+  p.append(h('button', { type: 'button', class: 'link', onclick: () => {
+    repliees.forEach(([, l]) => l.forEach((x) => { x.hidden = false; }));
+    p.remove();
+  } }, `+ Ajouter : ${repliees.map(([n]) => n.charAt(0).toLowerCase() + n.slice(1)).join(', ')}`));
+  return p;
+}
+
+// Bouton qui ouvre le choix du fichier de la facture (plusieurs fichiers possibles).
+function boutonAjouterFacture(d, libelle, classe) {
+  const b = h('button', { type: 'button', class: classe, id: 'dd-ajouter-facture' }, libelle);
   b.addEventListener('click', () => {
     if (b.classList.contains('charge')) return;
     fichierDepense = d.id;
     boutonFichier = b;
     choixFichier.click();
   });
+  return b;
+}
+
+// À faire : vérifier la dépense lue dans un e-mail. Le résumé, le document, puis « Tout est juste » ou « Corriger ».
+function carteVerifierDepense(d, carteDepense) {
+  const pieces = [...(d.pieces || []).map(lienPiece),
+    d.justificatif ? h('a', { href: d.justificatif, target: '_blank', rel: 'noopener' }, 'Lien') : null].filter(Boolean);
+  const corriger = h('button', { type: 'button', class: 'secondary', onclick: () => {
+    carteDepense.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // La première ligne s'ouvre en saisie : on corrige tout de suite (la suite avec les autres crayons).
+    const crayon = carteDepense.querySelector('dd.modifiable:not([hidden]) button.crayon');
+    if (crayon) crayon.click();
+  } }, 'Corriger');
+  return carteAFaire({
+    titre: 'Vérifier cette facture',
+    texte: `${sourceDepense(d)} : comparez avec le document.`,
+    corps: [
+      h('div', { class: 'a-faire-resume' },
+        h('span', {}, h('strong', {}, d.fournisseur || d.libelle || 'Vendeur ?'), h('br'),
+          h('small', { class: 'muted' }, [jour(d.date), donnees.categories[d.categorie] || d.categorie].filter(Boolean).join(' · '))),
+        h('strong', { class: 'montant' }, euros(d.montant))),
+      d.remarque ? h('p', { class: 'small' }, d.remarque) : null,
+      pieces.length ? h('div', { class: 'pieces-liste a-faire-doc' }, ...pieces) : null,
+    ],
+    actions: [
+      h('div', { class: 'a-faire-deux' },
+        h('button', { type: 'button', class: 'primary', id: 'dd-valider', onclick: () => verifierDepense(d) }, 'Tout est juste'), corriger),
+      pieces.length && d.source ? boutonPasLaFacture(d) : null,
+    ],
+  });
+}
+
+// À faire : la facture manque. Le fichier (PDF ou photo), ou le mail du vendeur transféré à factures@.
+const ADRESSE_FACTURES = 'factures@mapapote.fr';
+function carteAjouterFacture(d) {
+  const copier = h('button', { type: 'button', class: 'secondary', onclick: async () => {
+    try { await navigator.clipboard.writeText(ADRESSE_FACTURES); annoncer('Adresse copiée'); } catch { prevenir(`Adresse : ${ADRESSE_FACTURES}`); }
+  } }, 'Copier');
+  return carteAFaire({
+    titre: 'Ajouter la facture',
+    texte: `${d.confirmation ? 'Pas encore reçue. ' : ''}Téléchargez-la ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`,
+    actions: boutonAjouterFacture(d, '📄 Choisir le PDF ou une photo', 'primary'),
+    apres: [h('p', { class: 'small muted a-faire-ou' }, 'ou transférez le mail du vendeur à'),
+      h('div', { class: 'a-faire-adresse' }, h('strong', {}, ADRESSE_FACTURES), copier)],
+  });
+}
+
+// Pied de la carte « La facture » (21/12, Tanguy : boutons de tailles incohérentes) : « Ajouter… » et, pour une pièce
+// lue dans un e-mail, « Ce n'est pas la facture », côte à côte et de même taille.
+function piedFacture(d, pieces) {
+  const ajouter = d.confirmation || !pieces.length ? 'Ajouter la facture' : 'Ajouter un document';
+  const b = boutonAjouterFacture(d, ajouter, 'secondary small-btn');
   const pasLaFacture = !d.confirmation && pieces.length && d.source ? boutonPasLaFacture(d) : null;
   return h('div', { class: `pied-carte no-print${pasLaFacture ? ' egaux' : ''}` }, b, pasLaFacture);
 }

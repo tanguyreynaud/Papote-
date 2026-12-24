@@ -373,6 +373,11 @@ body.depot-actif::after {
 .pc-sim-message { margin: 0; padding: 10px 14px; border-left: 4px solid var(--accent); border-radius: 8px; background: var(--bg); font-size: 16px; }
 .pc-sim-message.ok { border-left-color: var(--ok); font-weight: 600; }
 .pc-sim-message.attente { color: var(--muted); }
+.pc-reliee { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.pc-reliee[hidden] { display: none; }
+.pc-reliee-coche { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(21, 128, 61, .1); color: var(--ok); font-weight: 700; }
+.pc-reliee strong, .pc-reliee div span { display: block; }
+.pc-reliee div span { margin-top: 2px; color: var(--muted); font-size: 14px; }
 @media (max-width: 520px) { .pc-sim-boutons { grid-template-columns: 1fr; } }
 
 /* Commandes à envoyer : où en est la préparation ; envoyées : la suite (reçue, mise en route). */
@@ -950,3 +955,6 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .bloc-casse label.casse-titre { display: block; }
 .bloc-casse .casse-groupe .small.muted { margin: 0 0 6px; }
 .bloc-casse #casse-precision { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; resize: vertical; }
+
+/* Tablette en panne reçue : la même réparée, ou une autre (23/12). */
+.choix-panne { display: flex; flex-wrap: wrap; gap: 8px; }
