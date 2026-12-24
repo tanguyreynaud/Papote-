@@ -35,8 +35,6 @@ final class Sync {
         void onStatus(JSONObject status);
         void onPosts(JSONObject payload);
         void onWeather(JSONObject weather);
-        /** « Nouvelles d'aujourd'hui » (Loisirs) : { date, liste } (Nouvelles.java). */
-        void onNouvelles(JSONObject nouvelles);
         /** Un nouvel envoi vient d'arriver (pas au premier chargement). */
         void onNewArrival();
         void onReminders(JSONObject payload);
@@ -306,7 +304,6 @@ final class Sync {
             lastReminders = 0;
             lastFamilyExtras = 0;
             envoyerMeteoGardee();
-            envoyerNouvellesGardees();
             lastWeather = 0;
             refreshWeather();
         });
@@ -324,22 +321,6 @@ final class Sync {
             JSONObject w = new JSONObject(json);
             listener.onWeather(w);
         } catch (JSONException ignored) { }
-    }
-
-    private void envoyerNouvellesGardees() {
-        JSONObject n = Nouvelles.gardees(prefs);
-        if (n != null) listener.onNouvelles(n);
-    }
-
-    /** Une lecture par jour, le matin, seulement si la famille a allumé « Loisirs » (aucun Mo sinon). */
-    private void refreshNouvelles() {
-        if (!options.has("jeux") || nuit() || !Horloge.sure()) return;
-        try {
-            JSONObject n = Nouvelles.rafraichir(context, http, firebase, prefs, System.currentTimeMillis());
-            if (n != null) listener.onNouvelles(n);
-        } catch (Exception e) {
-            Log.w(TAG, "Nouvelles", e);
-        }
     }
 
     // ---------- Copie sur la tablette (redémarrage sans internet) ----------
@@ -504,7 +485,6 @@ final class Sync {
                     restoreCache();
                     if (!posts.isEmpty()) publishPosts();
                     envoyerMeteoGardee();
-                    envoyerNouvellesGardees();
                     try {
                         if (lastRemindersJson != null) listener.onReminders(new JSONObject(lastRemindersJson));
                         if (lastFamilyJson != null) listener.onFamily(new JSONObject(lastFamilyJson));
@@ -526,7 +506,6 @@ final class Sync {
                 syncPosts();
                 syncReminders();
                 syncFamilyExtras();
-                refreshNouvelles();
                 ecrireJetonPush();
             } catch (Exception e) {
                 Log.w(TAG, "Synchronisation", e);
@@ -2095,7 +2074,6 @@ final class Sync {
                     .remove("tabletName").remove("wifiDone").apply();
             Meteo.forget(context);
             prefs.edit().remove("meteoDerniere").remove("meteoDerniereA").apply();
-            Nouvelles.oublier(prefs);
             firebase.forgetAll();
             posts.clear();
             dropCache();

@@ -1050,7 +1050,6 @@ public class MainActivity extends Activity implements Sync.Listener {
     @Override public void onStatus(JSONObject status) { callPage("onStatus", status); }
     @Override public void onPosts(JSONObject payload) { callPage("onPosts", payload); }
     @Override public void onWeather(JSONObject weather) { callPage("onWeather", weather); }
-    @Override public void onNouvelles(JSONObject nouvelles) { callPage("onNouvelles", nouvelles); }
 
     private void startVideo(String url) {
         startVideo(url, null, true);

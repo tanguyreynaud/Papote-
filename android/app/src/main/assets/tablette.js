@@ -453,12 +453,6 @@
 
   var weatherReady = false;
   var meteoRecue = null; // gardée pour l'écran Météo de « Loisirs »
-  // « Nouvelles d'aujourd'hui » (Loisirs) : { date, liste }, lues une fois par jour (Nouvelles.java).
-  var nouvellesRecues = null;
-  function onNouvelles(data) {
-    nouvellesRecues = data;
-    if (window.PapoteJeux && isShown('view-jeux')) window.PapoteJeux.nouvellesChangees();
-  }
   function onWeather(data) {
     try {
       var now = WEATHER[data.current.weather_code] || ['cloudy', ''];
@@ -4682,7 +4676,6 @@
             dessin: function (code, jour) { return weatherSvg((WEATHER[code] || ['cloudy'])[0], jour); }
           };
         },
-        nouvelles: function () { return nouvellesRecues; },
         // Les photos déjà dans la tablette, sans doublon, les plus récentes d'abord.
         // Une même photo envoyée deux fois (ou deux photos presque pareilles) n'y est qu'une fois : sinon deux cartes
         // identiques ne faisaient pas une paire (journée de Mamie rejouée, 10/12). L'empreinte de chaque photo est
@@ -5233,7 +5226,6 @@
     onStatus: onStatus,
     onPosts: onPosts,
     onWeather: onWeather,
-    onNouvelles: onNouvelles,
     onReminders: onReminders,
     onFamily: onFamily,
     onVoiceEnded: voiceEnded,

@@ -339,109 +339,63 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
   }
 });
 
-// ---------- Nouvelles d'aujourd'hui (loisirs-nouvelles.js) ----------
-const N = (theme, titre, texte, plus = {}) => ({ theme, titre, texte, le: '2026-12-29', source: 'Le Dauphiné Libéré', ...plus });
-const NOUVELLES = { date: '2026-12-29', liste: [
-  N('sport', 'Basket : grand match de Rudy Gobert', 'Le Français a marqué 23 points en Amérique. Son équipe, Minnesota, a battu Milwaukee 104 à 96.', { dessin: 'basket' }),
-  N('nature', 'Deux nouveaux pandas arrivent en janvier', 'Ziyu, un mâle de 4 ans, et Xingyun, une femelle de 3 ans, vont vivre au zoo de Beauval.', { dessin: 'panda', le: '2026-12-28' }),
-  N('nature', 'La mésange bleue', 'Onze grammes à peine.', { dessin: 'inconnu' }),
-  N('region', 'Le marché de Noël d’Aubenas', 'Il est installé place de l’Hôtel-de-Ville.', { dessin: 'sapin' }),
-  N('culture', 'Astérix remplit les cinémas', 'Plus de 540 000 personnes en une semaine.', { dessin: 'cinema' }),
-  N('pratique', 'Une semaine de soldes en plus cet hiver', 'Ils dureront cinq semaines au lieu de quatre : du mercredi 6 janvier au mardi 9 février.'),
-  N('jour', '1919 : naissance de Pierre Soulages', 'Le peintre du noir est né à Rodez.'),
-  N('inconnu', 'Thème du futur', 'Pas montré.'), null,
-] };
-const entrerNouvelles = async (b) => { await b.toucher('[data-loisir=nouvelles]'); await b.avancer(500); };
+// ---------- Journal du jour (loisirs-journal.js, loisirs-journal-textes.js) ----------
+const jrn = { window: {} };
+for (const f of ['loisirs-journal-textes.js', 'loisirs-journal.js']) vm.runInNewContext(fs.readFileSync(path.join(ASSETS, f), 'utf8'), jrn);
+const { PapoteJournalTextes: TEXTES, PapoteJournal: JOURNAL } = jrn.window;
+const DATES = Object.keys(TEXTES);
 
-test('nouvelles : la tuile arrive avec elles ; six thèmes ; on lit tout de suite en suite, sans texte coupé', async () => {
-  const b = await demarrer(null, METEO);
-  try {
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz'], 'pas de nouvelles : pas de tuile');
-    await b.android('onNouvelles', NOUVELLES);
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz', 'Nouvelles']);
-    await capture(b, 'nouvelles-1-menu');
-    await entrerNouvelles(b);
-    assert.strictEqual(await b.texte('.jx-titre'), 'Nouvelles d’aujourd’hui');
-    assert.deepStrictEqual(await textes(b, '.jx-tuile'), ['Ma région', 'Nature', 'Sport', 'Culture', 'Vie pratique', '29Ce jour-là']);
-    await capture(b, 'nouvelles-2-themes');
-    await b.toucher('[data-theme=region]');
-    await b.avancer(500);
-    const vus = [];
-    for (let i = 0; i < 7; i++) {
-      vus.push([await b.texte('.jx-titre'), await b.texte('.lz-texte h2'), await b.texte('.lz-source')]);
-      await capture(b, 'nouvelles-3-article-' + (i + 1));
-      if (i < 6) { await b.toucher('.lz-fort'); await b.avancer(500); }
+test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apostrophes françaises', () => {
+  const titres = new Set();
+  for (const d of DATES) {
+    assert.match(d, /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+    assert.deepStrictEqual(Object.keys(TEXTES[d]).sort(), [...JOURNAL.rubriques].map((r) => r[0]).sort(), d);
+    for (const [id, h] of Object.entries(TEXTES[d])) {
+      assert.ok(JOURNAL.dessins[h.dessin], d + ' ' + id + ' : dessin ' + h.dessin);
+      assert.strictEqual(h.pages.length, 2, d + ' ' + id);
+      for (const [titre, texte] of h.pages) {
+        assert.ok(titre.length <= 38 && texte.length <= 235, `${d} ${id} « ${titre} » : ${titre.length}, ${texte.length}`);
+        assert.ok(!/['"<>]/.test(titre + texte), d + ' ' + id + ' : ' + titre);
+        assert.match(texte, /[.!?]$/);
+      }
+      assert.ok(!titres.has(h.pages[0][0]), 'en double : ' + h.pages[0][0]);
+      titres.add(h.pages[0][0]);
     }
-    assert.deepStrictEqual(vus.map((v) => v[0]), ['Ma région', 'Nature', 'Nature', 'Sport', 'Culture', 'Vie pratique', 'Ce jour-là']);
-    assert.strictEqual(vus[1][2], 'Lundi 28 décembre · D’après Le Dauphiné Libéré');
-    assert.strictEqual(vus[6][2], 'D’après Le Dauphiné Libéré');
-    assert.ok(!(await b.visible('.lz-fort')), 'la dernière : plus de « Nouvelle suivante »');
-    await b.toucher('.lz-retour');
-    assert.strictEqual(await b.texte('.jx-titre'), 'Nouvelles d’aujourd’hui');
-    await b.toucher('.lz-retour');
-    assert.strictEqual((await textes(b, '.lz-tuile')).length, 4);
-    assert.deepStrictEqual(await erreurs(b), []);
-  } finally { await b.fermer(); }
+  }
 });
 
-test('nouvelles : les textes les plus longs tiennent ; du code dans un texte reste du texte', async () => {
-  const b = await demarrer(null, METEO);
-  try {
-    const mots = 'Le grand village fleuri accueille tous ses visiteurs autour du château ';
-    const long = (n) => mots.repeat(5).slice(0, n - 1).replace(/ $/, 'e') + '.';
-    const liste = [[40, 165], [41, 166], [52, 200]].map(([t, x]) => N('culture', long(t), long(x), { source: 'x'.repeat(40) }));
-    liste.push(N('culture', 'Un <b>gros</b> & beau titre', '<img src=x onerror=alert(1)> fin'));
-    await b.android('onNouvelles', { date: '2026-12-29', liste });
-    await entrerNouvelles(b);
-    await capture(b, 'nouvelles-4-un-theme');
-    await b.toucher('[data-theme=culture]');
-    for (let i = 0; i < 3; i++) {
+test('journal : on lit tout de suite en suite, page par page, rien de coupé ; un jour sans histoires : pas de tuile', async () => {
+  for (const d of DATES) {
+    const b = await demarrer(`2027-${d}T10:00:00`, METEO);
+    try {
+      assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz', 'Journal']);
+      await capture(b, `journal-${d}-00`);
+      await b.toucher('[data-loisir=journal]');
       await b.avancer(500);
-      // Le titre, le texte et la source ne se touchent pas.
-      const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom]; }));
-      assert.ok(r[0][1] < r[1][0] && r[1][1] < r[2][0], JSON.stringify(r));
-      await capture(b, 'nouvelles-5-long-' + (i + 1));
-      await b.toucher('.lz-fort');
-    }
-    assert.strictEqual(await b.texte('.lz-texte h2'), 'Un <b>gros</b> & beau titre');
-    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.lz-texte img, .lz-texte b').length), 0);
-    assert.deepStrictEqual(await erreurs(b), []);
-  } finally { await b.fermer(); }
-});
-
-test('nouvelles : hier s\'appelle hier, plus vieilles elles s\'en vont ; rien ne bouge pendant la lecture ; 1 à 5 thèmes tiennent', async () => {
-  const b = await demarrer(null, METEO);
-  try {
-    await b.android('onNouvelles', { ...NOUVELLES, date: '2026-12-28' });
-    await entrerNouvelles(b);
-    assert.strictEqual(await b.texte('.jx-titre'), 'Nouvelles d’hier');
-    assert.ok(!(await textes(b, '.jx-nom')).includes('Ce jour-là'));
-    await b.toucher('[data-theme=sport]');
-    await b.avancer(300);
-    await b.android('onNouvelles', { date: '2026-12-29', liste: [N('sport', 'Une neuve', 'Texte.')] });
-    assert.match(await b.texte('.lz-texte h2'), /Rudy Gobert/);
-    await b.toucher('.lz-retour');
-    assert.deepStrictEqual(await textes(b, '.jx-nom'), ['Sport']);
-    for (const nb of [1, 2, 3, 4, 5]) {
-      await b.android('onNouvelles', { date: '2026-12-29', liste: ['nature', 'sport', 'culture', 'pratique', 'jour'].slice(0, nb).map((t) => N(t, 'Titre', 'Texte.')) });
+      assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
+      assert.strictEqual((await textes(b, '.jx-tuile')).length, 6);
+      await capture(b, `journal-${d}-01`);
+      await b.toucher('[data-rubrique=femme]');
+      let n = 0;
+      for (const [id, nom] of JOURNAL.rubriques) for (let p = 0; p < 2; p++) {
+        await b.avancer(500);
+        assert.strictEqual(await b.texte('.jx-titre'), nom);
+        assert.strictEqual((await b.texte('.lz-texte h2')).replace(/\u00a0/g, ' '), TEXTES[d][id].pages[p][0]);
+        assert.strictEqual(await b.texte('.lz-page-num'), `Page ${p + 1} sur 2`);
+        // Titre, texte et numéro de page ne se touchent pas.
+        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom]; }));
+        assert.ok(r[0][1] + 4 < r[1][0] && r[1][1] + 4 < r[2][0], TEXTES[d][id].pages[p][0] + ' ' + JSON.stringify(r));
+        await capture(b, `journal-${d}-${10 + n++}`);
+        if (n < 12) { assert.strictEqual(await b.texte('.lz-fort'), p ? 'Histoire suivante' : 'Lire la suite'); await b.toucher('.lz-fort'); }
+      }
+      assert.ok(!(await b.visible('.lz-fort')), 'la dernière page : plus de bouton');
       await b.toucher('.lz-retour');
-      await entrerNouvelles(b);
-      assert.strictEqual((await textes(b, '.jx-tuile')).length, nb);
-      await capture(b, 'nouvelles-6-themes-' + nb);
-    }
-    await b.toucher('.lz-retour');
-    for (const vieille of [{ ...NOUVELLES, date: '2026-12-27' }, { date: '2026-12-29', liste: [] }, {}, { date: '2026-12-29', liste: [N('futur', 'a', 'b')] }]) {
-      await b.android('onNouvelles', vieille);
-      assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz']);
-    }
-    assert.deepStrictEqual(await erreurs(b), []);
-  } finally { await b.fermer(); }
-});
-
-test('nouvelles : les dessins du serveur existent tous dans la tablette', async () => {
-  const w = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(ASSETS, 'loisirs-nouvelles.js'), 'utf8'), w);
-  for (const d of ['panda', 'oiseau', 'fleur', 'sapin', 'neige', 'soleil', 'velo', 'football', 'basket', 'rugby', 'tennis', 'ski', 'cinema', 'musique', 'livre', 'theatre']) assert.ok(w.window.PapoteNouvelles.dessins[d], d);
-  // Planche de contrôle, avec CAPTURES.
-  if (process.env.CAPTURES) fs.writeFileSync(path.join(process.env.CAPTURES, 'dessins.html'), Object.entries(w.window.PapoteNouvelles.dessins).map(([, s]) => `<svg width="150" viewBox="0 0 100 100">${s}</svg>`).join(''));
+      assert.strictEqual(await b.texte('.lz-page-num'), 'Page 1 sur 2');
+      await b.toucher('.lz-retour');
+      assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
+      await b.toucher('.lz-retour');
+      assert.strictEqual((await textes(b, '.lz-tuile')).length, 4);
+      assert.deepStrictEqual(await erreurs(b), []);
+    } finally { await b.fermer(); }
+  }
 });

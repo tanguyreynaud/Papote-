@@ -17,7 +17,7 @@
   var hote = {};         // { photos: function () -> adresses, accueil: function () }
   var permis = {};       // jeux allumés par la famille
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
-  var ecran = 'loisirs'; // 'loisirs', 'meteo', 'quiz', 'nouvelles', 'nouvelle' (loisirs.js), 'menu' (choix du jeu) ou l'identifiant d'un jeu
+  var ecran = 'loisirs'; // 'loisirs', 'meteo', 'quiz', 'journal', 'histoire' (loisirs.js), 'menu' (choix du jeu) ou l'identifiant d'un jeu
   var parties = {};      // partie en cours de chaque jeu, gardée aussi quand Papote se relance (garder/reprendre)
   var titreEl, aideEl, corps, bas;
   var aideTimer = null;
@@ -335,7 +335,6 @@
     titre: function (t) { titreEl.textContent = t; },
     enHaut: function (e) { enHaut = e; titreEl.parentNode.appendChild(e); },
     meteo: function () { return hote.meteo ? hote.meteo() : { data: null, dessin: function () { return ''; } }; },
-    nouvelles: function () { return hote.nouvelles ? hote.nouvelles() : null; },
     autorise: function (quoi) { return quoi === 'jeux' ? listePermis().length > 0 : !!hote.meteo && hote.meteo().permise; }
   };
 
@@ -1348,8 +1347,6 @@
     },
     // Nouvelle météo reçue pendant que l'écran Météo est ouvert.
     meteoChangee: function () { if (ecran === 'meteo' && corps && corps.firstChild) montrer('meteo', true); },
-    // Premières nouvelles du jour reçues pendant qu'on regarde le menu Loisirs : la tuile arrive.
-    nouvellesChangees: function () { if (ecran === 'loisirs' && corps && corps.firstChild) montrer('loisirs', true); },
     // Pour les essais (android/tests/jeux.test.js) : où en est-on, sans rien changer.
     etat: function () {
       var p = parties[ecran];
