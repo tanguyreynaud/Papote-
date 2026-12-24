@@ -244,6 +244,27 @@ test('Téléphone tourné au milieu d\'un envoi : photo et légende gardées, «
   assert.strictEqual(await g.vue(julie), 'view-photos');
 });
 
+test('« Envoyer une photo » laissée vide, appli fermée : l\'accueil à la réouverture ; fermée par le téléphone pendant le choix dans la galerie : la fenêtre revient', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.click('.photo-cta');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await pause(1000);
+  await g.fermerAppli(julie);
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await pause(2500);
+  assert.strictEqual(await julie.page.locator('#sheet-post').isVisible(), false, 'la fenêtre vide ne revient pas');
+  // La galerie est ouverte quand le téléphone ferme Papote.
+  await julie.page.click('.photo-cta');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await Promise.all([julie.page.waitForEvent('filechooser'), julie.page.click('#pick-gallery')]);
+  await pause(1000);
+  await g.fermerAppli(julie);
+  await g.ouvrir(julie);
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible', timeout: 30_000 });
+});
+
 test('Message commencé, page rechargée par le téléphone : le texte revient ; une fois envoyé, il ne revient plus', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });

@@ -61,6 +61,7 @@ function ouvrirSelecteur(id) {
   // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
   if (input.hasAttribute('capture') && !currentCall && !callStarting) libererCameras();
   suivreSelecteur(input);
+  if (/^in-(photo|video)-/.test(id)) noterChoix(true);
   if (input.hasAttribute('capture')) guetterAppareilPasOuvert(input);
   input.click();
 }
@@ -3172,6 +3173,18 @@ document.addEventListener('pointerup', (e) => {
     alertePhoto(`toucher sans effet (dessus : ${decrire(dessus)}${bouton.contains(dessus) ? '' : ', hors du bouton'})`);
   }, 800);
 }, { capture: true, passive: true });
+// Galerie ou appareil photo du téléphone ouvert depuis la fenêtre d'envoi : noté sur le téléphone. S'il ferme Papote
+// pendant ce temps, la fenêtre revient (rouvrirEnvoiCommence) ; effacé si la personne revient sans rien choisir.
+function noterChoix(ouvert) {
+  if (!commence || $('sheet-post').hidden) return;
+  commence.choixLe = ouvert ? Date.now() : 0;
+  if (ouvert) commence.le = Date.now();
+  garderBrouillonEnvoi(false);
+  if (ouvert) { lireFeuilleDans(commence); commence.ouverte = true; ecrireCommence(commence, false); } // tout de suite : Papote passe derrière
+}
+for (const id of ['in-photo-camera', 'in-photo-gallery', 'in-video-camera', 'in-video-gallery']) {
+  $(id).addEventListener('cancel', () => noterChoix(false));
+}
 // Galerie ou appareil photo demandés : si l'on retouche l'appli sans qu'aucune photo ni annulation ne soit arrivée.
 let choixAttendu = 0;
 function attendreChoix(quoi) {
@@ -3184,6 +3197,7 @@ document.addEventListener('pointerdown', () => {
   setTimeout(() => {
     if (choixAttendu !== depuis) return;
     choixAttendu = 0;
+    noterChoix(false);
     alertePhoto('galerie ou appareil photo refermés sans photo ni annulation');
     if (dernierChoix === 'camera') appareilPhotoSansPhoto();
   }, 1500);
@@ -3963,7 +3977,7 @@ function brouillons(mode, fn) {
 }
 function nouveauCommence(kind) {
   return { kind, uid: session?.uid, fid: session?.fid, pid: nouvelIdEnvoi(), le: Date.now(), titre: '', text: '', garder: true,
-    photos: [], video: null, aPreparer: 0, enCours: false, prep: null, toucher: null, erreur: '', ouverte: false, fini: false };
+    choixLe: 0, photos: [], video: null, aPreparer: 0, enCours: false, prep: null, toucher: null, erreur: '', ouverte: false, fini: false };
 }
 const commenceValable = (b) => !!b && !!session && b.uid === session.uid && b.fid === session.fid && Date.now() - b.le < BROUILLON_MS;
 /** L'envoi commencé de cette sorte pour ce compte et cette famille, ou un neuf. */
@@ -3988,7 +4002,7 @@ function lireFeuilleDans(b) {
 function ecrireCommence(b, avecMedias) {
   if (!b || b.fini || !b.uid) return;
   const meta = { cle: `envoi-${b.kind}`, uid: b.uid, fid: b.fid, kind: b.kind, pid: b.pid, le: b.le, text: b.text, titre: b.titre,
-    garder: b.garder, ouverte: b.ouverte };
+    garder: b.garder, ouverte: b.ouverte, choixLe: b.choixLe };
   const lourd = avecMedias ? { cle: `envoi-medias-${b.kind}`, pid: b.pid, photos: b.photos.slice(0, MAX_PHOTOS), video: b.video } : null;
   brouillons('readwrite', (store) => {
     store.delete('envoi');
@@ -4054,7 +4068,7 @@ async function chargerCommences() {
     if (!meta || !/^envoi(-photo|-video)?$/.test(meta.cle) || !['photo', 'video'].includes(meta.kind)) continue;
     const medias = lignes.find((l) => l && /^envoi-medias/.test(l.cle) && l.pid === meta.pid) || null;
     const b = { ...nouveauCommence(meta.kind), uid: meta.uid, fid: meta.fid, pid: meta.pid, le: meta.le, titre: meta.titre || '',
-      text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false };
+      text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false, choixLe: Number(meta.choixLe) || 0 };
     b.photos = Array.isArray(medias?.photos) ? medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
     b.video = meta.kind === 'video' && medias?.video?.blob instanceof Blob ? medias.video : null;
     if (!commenceValable(b) || pidsPartis.has(b.pid) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
@@ -4072,8 +4086,10 @@ async function rouvrirEnvoiCommence() {
   const b = charges.filter((c) => c.ouverte).sort((x, y) => y.le - x.le)[0];
   if (!b) return false;
   const aDesMedias = b.photos.length > 0 || !!b.video;
-  // Fenêtre restée vide (rien de choisi) : elle ne revient que dans l'heure.
-  if (!aDesMedias && !brouillonRecent(b)) { oublierCommence(b); return false; }
+  // Pas de photo ni de vidéo : elle ne revient que dans l'heure, et seulement avec une légende, ou si le téléphone a
+  // fermé Papote pendant que la galerie ou l'appareil photo était ouvert (24/12 : la fenêtre ouverte puis laissée vide
+  // revenait à l'ouverture suivante, même par une notification sans rapport).
+  if (!aDesMedias && (!brouillonRecent(b) || !(b.text.trim() || b.choixLe))) { oublierCommence(b); return false; }
   // Abonnement en pause ou arrêté : rien ne se rouvre, en silence (paused() montrerait sa fenêtre à l'ouverture).
   if (!$('sheet-post').hidden || !abonnementOk(session?.family) || sansAbonnement() || $('view-home').hidden) return false;
   if (document.querySelector('.dialog-back:not(.closing), .guide-back') || !$('call').hidden || !$('incoming').hidden) return false;
@@ -6731,7 +6747,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (url.includes('envoyer=photo') && session && !sansAbonnement()) openAdd('photo');
   // « X veut rejoindre la famille », appli déjà ouverte sur cette famille : l'écran des proches (10/12).
   const voir = url && voirDe(new URL(url, location.origin).searchParams);
-  if (voir && session) voirDesQuePossible(voir, 12, postDe(new URL(url, location.origin).searchParams));
+  if (voir && session) voirDesQuePossible(voir, 12, postDe(new URL(url, location.origin).searchParams), true);
   const cid = url && new URL(url, location.origin).searchParams.get('appel');
   if (cid && session) answerOnArrival(cid);
 });
@@ -12320,12 +12336,23 @@ const voirDe = (params) => { const nom = params.get('voir'); return nom && aEcra
 let postPending = null;
 const postDe = (params) => { const p = params.get('post'); return p && /^[A-Za-z0-9_-]{1,64}$/.test(p) ? p : null; };
 const PAGES_ENVOIS = ['photos', 'videos', 'messages'];
+const fenetreCommencee = () => [...document.querySelectorAll('.sheet:not([hidden])')]
+  .some((f) => f.id !== 'sheet-post' || $('form-post').classList.contains('busy') || aDuContenu(commence) || !!$('post-text').value.trim());
 // L'accueil finit de s'installer (fondu, fenêtre qui se ferme) : papoteAller rend false tant que ce n'est pas possible,
 // on réessaie quelques secondes puis on laisse l'accueil. Un appel, un autre écran ouvert entre-temps : on s'arrête.
-function voirDesQuePossible(nom, essais = 12, post = null) {
+// appliOuverte : notification touchée, l'appli déjà à l'écran sur n'importe quelle page (24/12 : hors de l'accueil, le
+// toucher ne menait nulle part). Une fenêtre où quelque chose est commencé reste ouverte : rien n'est perdu.
+function voirDesQuePossible(nom, essais = 12, post = null, appliOuverte = false) {
   const ici = session;
+  const pageIci = appliOuverte ? page : null;
   const essayer = () => {
-    if (session !== ici || page || !$('call').hidden || !$('incoming').hidden) return;
+    if (session !== ici || page !== pageIci || !$('call').hidden || !$('incoming').hidden || callStarting) return;
+    if (appliOuverte) {
+      if (fenetreCommencee()) return;
+      // Un réglage modifié, pas enregistré : la même question que pour quitter la page, puis on y va.
+      const card = reglageModifie();
+      if (card) { deciderReglage(card).then((ok) => { if (ok && session === ici) voirDesQuePossible(nom, essais, post, true); }); return; }
+    }
     if (papoteAller(nom) === true) {
       if (post && PAGES_ENVOIS.includes(nom)) allerA(() => $(nom).querySelector(`li[data-post="${CSS.escape(post)}"]`), nom);
       return;
@@ -13472,7 +13499,9 @@ barreDefilement(document.querySelector('#sheet-zip .sheet-body'));
     cases.classList.remove('serre');
     const bord = cases.getBoundingClientRect().right + 1;
     const deborde = cases.scrollWidth > cases.clientWidth + 1
-      || [...cases.children].some((c) => c.getBoundingClientRect().right > bord || c.scrollWidth > c.clientWidth + 1);
+      || [...cases.children].some((c) => c.getBoundingClientRect().right > bord || c.scrollWidth > c.clientWidth + 1
+        // Affichage agrandi (300 px utiles au plus) : « Appel vidéo » sur deux lignes sortait par le bas de sa case (24/12).
+        || (window.innerWidth <= 300 && c.scrollHeight > c.clientHeight + 1));
     cases.classList.toggle('serre', deborde);
   };
   // Les cases prennent la place qui reste sur l'accueil (Tanguy, 04/12 ; famille.css, « .souple ») : leur dessin suit

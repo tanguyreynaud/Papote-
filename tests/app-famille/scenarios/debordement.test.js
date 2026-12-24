@@ -239,3 +239,29 @@ test('V9 : « Installer l\'app » ne cache jamais rien, et le message du bas ne 
   }
   assert.deepStrictEqual(echecs, []);
 });
+
+test('Affichage agrandi : les mots de la barre du bas (« Réglages ») sur une ligne, ceux des cases de l\'accueil dans leur case, de 246 à 412 px', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const echecs = [];
+  // 277 : 360 px à 130 % ; 246 : 320 px à 130 %.
+  for (const width of [246, 277, 300, 320, 360, 412]) {
+    await julie.page.setViewportSize({ width, height: 640 });
+    await julie.page.waitForTimeout(400);
+    if (process.env.PAPOTE_IMAGES_BARRE) await julie.page.screenshot({ path: `${process.env.PAPOTE_IMAGES_BARRE}-${width}.png` }); // images pour Tanguy
+    echecs.push(...await julie.page.evaluate((l) => {
+      const mots = [...document.querySelectorAll('#nav .nav-item span')].map((el) => {
+        const r = document.createRange(); r.selectNodeContents(el);
+        return { mot: el.textContent, lignes: new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size, g: r.getBoundingClientRect().left, d: r.getBoundingClientRect().right };
+      });
+      const cases = [...document.querySelectorAll('#view-home .tiles .tile')].filter((c) => c.scrollHeight > c.clientHeight + 1)
+        .map((c) => `${l} px : « ${c.innerText.trim()} » sort de sa case`);
+      return cases.concat(mots.flatMap((m, i) => [
+        m.lignes > 1 && `${l} px : « ${m.mot} » sur ${m.lignes} lignes`,
+        (m.g < 0 || m.d > innerWidth) && `${l} px : « ${m.mot} » hors de l'écran`,
+        i > 0 && m.g < mots[i - 1].d + 3 && `${l} px : « ${m.mot} » touche « ${mots[i - 1].mot} »`,
+      ].filter(Boolean)));
+    }, width));
+  }
+  assert.deepStrictEqual(echecs, []);
+});
