@@ -324,6 +324,7 @@
     for (var i = 0; i < JEUX.length; i++) if (JEUX[i].id === quoi) infos = JEUX[i];
     titreEl.textContent = infos.nom;
     if (auChoix) { niveaux(infos); signe(corps, 'jx-entre'); garder(); return; }
+    if (parties[quoi] && MOTEURS[quoi].trier) MOTEURS[quoi].trier(parties[quoi]);
     boutonsDuBas(infos);
     var neuve = !parties[quoi] || MOTEURS[quoi].perime(parties[quoi]);
     if (neuve) { var niv = parties[quoi] && parties[quoi].niveau; parties[quoi] = MOTEURS[quoi].creer(niv); parties[quoi].niveau = niv; }
@@ -434,7 +435,12 @@
       if (p && p.fini) return 'Tout est trouvé en ' + p.coups + ' coups';
       return 'Trouvez deux photos pareilles';
     },
-    perime: function () { return false; },
+    // Photo supprimée par la famille ou sortie du diaporama : la partie commencée avec elle ne se reprend pas (relecture
+    // du 24/12). Les images de l'APK n'ont rien à voir avec la famille ; une photo toujours là dont le fichier manque
+    // est remplacée (verifier).
+    perime: function (p) {
+      return p.cartes.some(function (c) { return IMAGES.indexOf(c.image) < 0 && !hote.photoLa(c.image); });
+    },
     gagne: function () { return true; },
     entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-carte'), 45); },
     creer: function (niv) {
@@ -1386,6 +1392,13 @@
       return p.jeu.poses.length < 3 ? 'Touchez une pièce, puis sa place' : '';
     },
     perime: function () { return false; },
+    // Photo supprimée par la famille ou sortie du diaporama : ses puzzles, commencés ou proposés, partent avec elle.
+    trier: function (p) {
+      function la(g) { return hote.photoLa(g.photo || g); }
+      if (p.jeu && !la(p.jeu)) { p.jeu = null; p.etape = 'choix'; p.sel = -1; p.fini = p.fete = false; }
+      p.gardes = p.gardes.filter(la);
+      if (!p.liste.every(la)) p.liste = Puzzle.photos(p.gardes, '');
+    },
     gagne: function () { return true; },
     creer: function () {
       var avant = parties.puzzle, gardes = avant ? avant.gardes : [];

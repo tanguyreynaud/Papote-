@@ -1233,7 +1233,7 @@ async function startPresence() {
   try {
     // « ideal » seulement : une caméra qui ne sait pas faire 5 images par seconde donne ce qu'elle peut.
     const stream = await navigator.mediaDevices.getUserMedia({ video: { ...CAMERA.video, frameRate: { ideal: PRESENCE_IMAGES_S } }, audio: false });
-    if (!presence.watchers.size || ringing || active) {
+    if (!presence.watchers.size || ringing || active || verif) {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
@@ -1399,7 +1399,7 @@ function traiterAppels(snap) {
       return !mine && !data.calleeUid && data.createdAt && now - data.createdAt.toMillis() < FRESH_MS;
     });
     // Abonnement suspendu : la tablette est en pause, aucun appel. L'appelant voit « Pas de réponse ».
-    if (paused()) {
+    if (paused() || (window.Papote && window.Papote.chezPapote && window.Papote.chezPapote())) { // chez Papote (23/12) : pareil
       fresh.forEach((d) => refuseCall(d.id));
       return;
     }

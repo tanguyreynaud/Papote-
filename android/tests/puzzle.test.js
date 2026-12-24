@@ -12,7 +12,8 @@ async function demarrer(b, posts) {
   await b.android('onFamily', PROCHES);
   await b.avancer(2500);
 }
-async function ouvrirJeu(b, jeu, posts = vues(8)) {
+const HUIT = vues(8), DOUZE = vues(12); // les mêmes photos après un redémarrage : une photo absente du lot a été supprimée
+async function ouvrirJeu(b, jeu, posts = HUIT) {
   await demarrer(b, posts);
   await b.toucher('.jeux-btn'); await b.toucher('[data-loisir=jeux]'); await b.toucher(`[data-jeu=${jeu}]`);
   await b.avancer(400);
@@ -92,7 +93,7 @@ test('Puzzle : les bords d\'abord ; mauvaise place sans effet, bonne place posé
     await b.avancer(6 * 60000);
     assert.ok(await b.visible('#view-home'));
     await b.page.reload();
-    await demarrer(b, vues(8));
+    await demarrer(b, HUIT);
     await b.avancer(6000);
     await b.toucher('.jeux-btn');
     await b.page.waitForSelector('.jx-pz-piece');
@@ -148,7 +149,7 @@ test('Puzzle : commencer une autre photo ne perd pas le puzzle commencé', async
 test('Puzzle : « Retour » mène aux photos, puis aux jeux ; six puzzles commencés, « Accueil » et un redémarrage : aucun perdu', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
-    await ouvrirJeu(b, 'puzzle', vues(12));
+    await ouvrirJeu(b, 'puzzle', DOUZE);
     for (let n = 1; n <= 6; n++) {
       await b.toucher(`.jx-pz-photo:nth-child(${n})`); // les commencés sont devant
       await b.page.waitForSelector('.jx-pz-piece');
@@ -163,7 +164,7 @@ test('Puzzle : « Retour » mène aux photos, puis aux jeux ; six puzzles commen
     await b.toucher('[data-jeu=puzzle]');
     await b.toucher('.jx-accueil');
     await b.page.reload();
-    await demarrer(b, vues(12));
+    await demarrer(b, DOUZE);
     await b.toucher('.jeux-btn'); // rouvre directement le puzzle
     assert.strictEqual(await gardes(), avant);
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-photo span').length), 6);
@@ -215,11 +216,32 @@ test('Puzzle : sans photo il n\'est pas au menu ; photo effacée depuis, on en c
     await poserPiece(b, (await pieces(b))[0]);
     await b.page.evaluate(() => { const g = JSON.parse(localStorage.getItem('papote.jeux')), z = g.parties.puzzle; z.jeu.photo = z.gardes[0].photo = 'https://appassets.androidplatform.net/disparue.jpg'; localStorage.setItem('papote.jeux', JSON.stringify(g)); });
     await b.page.reload();
-    await demarrer(b, vues(8));
+    await demarrer(b, HUIT);
     await b.avancer(6000);
     await b.toucher('.jeux-btn');
     await b.page.waitForSelector('.jx-pz-photo');
     assert.strictEqual(await b.texte('.jx-aide'), 'Choisissez une photo');
     assert.ok(!(await b.page.evaluate(() => document.querySelector('.jx-corps').textContent)).includes('Continuer'));
+  } finally { await b.fermer(); }
+});
+
+test('Puzzle : une photo supprimée par la famille ne se propose plus, et son puzzle commencé part avec elle', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await ouvrirJeu(b, 'puzzle');
+    await b.toucher('.jx-pz-photo');
+    await b.patienter(700);
+    const { photo } = (await garde(b, 'puzzle')).jeu;
+    const reste = HUIT.filter((p) => p.image !== photo);
+    await b.toucher('.jx-accueil');
+    await b.page.reload();
+    await demarrer(b, reste);
+    await b.toucher('.jeux-btn');
+    await b.avancer(400);
+    const vues = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-pz-photo')].map((e) => e.style.backgroundImage));
+    assert.strictEqual((await vues()).length, 6, 'le choix d\'une photo');
+    assert.ok(!(await vues()).some((v) => v.includes(photo)));
+    assert.ok(!JSON.stringify(await garde(b, 'puzzle')).includes(photo));
+    assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

@@ -80,7 +80,6 @@
   // (état qui se rafraîchit) ne clignote pas.
   var dernierEcran = '';
   function screen(title, subtitle) {
-    var sansVoix = muet;
     muet = false;
     root.innerHTML = '';
     var card = el('div', 'welcome-card' + (art ? ' with-art' : '') + (title + '|' + subtitle !== dernierEcran ? ' welcome-entre' : ''));
@@ -101,22 +100,6 @@
     logo.alt = '';
     head.appendChild(logo);
     head.appendChild(el('span', 'welcome-brand', 'Papote'));
-    if (!repair && !sansVoix) {
-      // Haut-parleur : réécouter la phrase du guide de cet écran.
-      var listen = el('button', 'welcome-listen');
-      listen.setAttribute('aria-label', 'Réécouter');
-      listen.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">' +
-        '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>' +
-        '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      listen.addEventListener('click', function () {
-        if (!lastGuide) return;
-        playGuide(lastGuide);
-        // L'appui se voit aussi (revue des boutons du 04/12) : le haut-parleur reste éclairé le temps de la phrase.
-        listen.className = 'welcome-listen parle';
-        setTimeout(function () { listen.className = 'welcome-listen'; }, 2500);
-      }, false);
-      head.appendChild(listen);
-    }
     box.appendChild(head);
     box.appendChild(el('h1', 'welcome-title', title));
     if (subtitle) box.appendChild(el('p', 'welcome-sub', subtitle));
@@ -124,33 +107,8 @@
     return box;
   }
 
-  // Voix du guide (demande de Tanguy) : une phrase courte à l'arrivée sur chaque écran, une seule
-  // fois par écran (pas de répétition quand l'écran se redessine). Uniquement pendant l'installation.
-  // Les phrases sont des fichiers MP3 (voix naturelle, outils/voix/generer-voix-guide.py) : pas besoin
-  // du moteur de voix d'Android, pas encore prêt au démarrage. Sans fichier, la voix d'Android lit le texte.
-  var lastGuide = null;
-  var guideAudio = null;
-  function playGuide(g) {
-    if (guideAudio) guideAudio.pause();
-    var audio = new Audio('bienvenue/voix/' + g.id + '.mp3');
-    guideAudio = audio;
-    // Fichier de voix absent ou illisible : onerror ET le refus de play() arrivent tous les deux ; la voix
-    // d'Android ne doit parler qu'une fois (balayage --double / --appui, 13/11 : « wifi-cherche » dit deux fois).
-    var dite = false;
-    var fallback = function () {
-      if (dite || guideAudio !== audio) return;
-      dite = true;
-      try { (android().speakGuide ? android().speakGuide(g.text) : android().speak(g.text)); } catch (e) {}
-    };
-    audio.onerror = fallback;
-    var p = audio.play();
-    if (p && p.catch) p.catch(fallback);
-  }
-  function sayGuide(id, text) {
-    if (repair || (lastGuide && lastGuide.id === id)) return;
-    lastGuide = { id: id, text: text };
-    playGuide(lastGuide);
-  }
+  // Plus de voix du guide ni de haut-parleur (Tanguy, 23/12 : au premier allumage, une voix « fait plus peur
+  // qu'autre chose »). Les écrans se lisent seuls.
 
   // Un bouton d'installation ne fait qu'une étape : touché deux fois de suite (double clic), la 2e touche est ignorée
   // pendant 1,5 s, pour ne jamais envoyer deux fois le même ordre à Android (vérifié par node galerie.js --double).
@@ -345,7 +303,6 @@
     chosen = net;
     if (!net.secure) { connect(''); return; }
     var box = screen('«\u00a0' + net.ssid + '\u00a0»', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
-    sayGuide('wifi-mdp', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
     var input = el('input', 'welcome-input');
     input.type = 'text';
     input.setAttribute('aria-label', 'Mot de passe du Wi-Fi');
@@ -478,9 +435,24 @@
     }
   }
 
+  // ---------- Chez Papote (Tanguy, 23/12) ----------
+  // Reliée à sa famille, pas encore partie : cet écran n'est jamais vu chez le client (Android ne l'envoie que le jour
+  // de l'atelier, ChezPapote.java).
+  function showAtelier(s) {
+    art = '';
+    var nom = String(s.nom || '').trim();
+    if (nom === 'Votre proche') nom = '';
+    var titre = s.motif === 'reparation' ? 'En réparation' : nom ? 'Prête pour ' + nom : 'Prête à partir';
+    var box = screen(titre, (s.motif === 'reparation' && nom ? 'Tablette ' + deOuD(nom) + nom + '. ' : '')
+      + (s.ref ? s.ref + ', chez' : 'Chez') + ' Papote. Rien ne sonne et rien ne s’affiche avant son arrivée.');
+    muet = true;
+    box.appendChild(button('Éteindre pour le colis', 'primary', function () { if (window.Papote && window.Papote.eteindreColis) window.Papote.eteindreColis(); }));
+  }
+  function deOuD(nom) { return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(nom) ? 'd’' : 'de '; }
+
   // ---------- 3. « Bonjour » ----------
   // Une fois, quand la tablette vient d'entrer dans sa famille (Sync : « bonjourADire ») : le prénom en bleu, les
-  // visages de la famille, la phrase dite à voix haute. Rien à toucher : 6 s, puis l'accueil (toucher l'écran y
+  // visages de la famille, sans voix. Rien à toucher : 6 s, puis l'accueil (toucher l'écran y
   // va tout de suite). Sans prénom : « Bienvenue sur Papote ». Sans proche : pas de rond vide.
   var BONJOUR_MS = 6000;
   var bonjourTimer = null;
@@ -548,23 +520,8 @@
     // Toucher l'écran : l'accueil tout de suite (pas avant 1 s : un doigt posé à l'arrivée ne l'efface pas).
     setTimeout(function () { page.addEventListener('click', terminer, false); }, 1000);
     bonjourTimer = setTimeout(terminer, BONJOUR_MS);
-    var dire = (nom ? 'Bonjour ' + nom + '. ' : 'Bienvenue sur Papote. ') + 'Votre famille vous souhaite la bienvenue.';
-    var parler = function () { try { (android().speakGuide ? android().speakGuide(dire) : android().speak(dire)); } catch (e) { } };
-    // Voix Google (Tanguy, 11/12 : « c'est une voix robotique ») : le serveur prépare ce même texte (functions/voix.js),
-    // la tablette garde le fichier. Fichier absent, d'un autre texte (prénom changé) ou illisible : la voix d'Android.
-    var voix = null;
-    try { voix = info.voix && info.voixTexte === dire && typeof info.jouer === 'function' ? info.jouer(info.voix) : null; } catch (e) { voix = null; }
-    if (!voix) { parler(); return; }
-    if (guideAudio) guideAudio.pause();
-    guideAudio = voix; // « hide » la fait taire, comme la voix du guide
-    var dite = false;
-    var secours = function () {
-      if (dite || guideAudio !== voix || current !== 'bonjour') return;
-      dite = true;
-      parler();
-    };
-    voix.onerror = secours;
-    try { var pr = voix.play(); if (pr && pr.catch) pr.catch(secours); } catch (e) { secours(); }
+    // Rien de dit à voix haute (Tanguy, 23/12 : au premier allumage, une voix « fait plus peur qu'autre chose ») :
+    // le prénom en bleu, les visages et l'arrivée en fondu suffisent.
   }
 
   window.PapoteBienvenue = {
@@ -574,8 +531,8 @@
       // L'attente de la famille ne dépend que de « internet ou pas » : un nouveau code (toutes les 15 min)
       // ne redessine pas l'écran.
       // « confirm » (ancien parcours, plus jamais écrit) : le même écran d'attente, plus de « C'est bien vous ? ».
-      var attente = s.step === 'pair' || s.step === 'prepare' || s.step === 'confirm';
-      var key = attente ? 'attente|' + (s.sansInternet || s.error ? 1 : 0) + '|' + (s.step === 'pair' ? 'pair' : 'prepare') : s.step;
+      var attente = s.step === 'pair' || s.step === 'prepare' || s.step === 'confirm' || s.step === 'voyage';
+      var key = attente ? 'attente|' + (s.sansInternet || s.error ? 1 : 0) + '|' + (s.step === 'pair' ? 'pair' : 'prepare') : s.step === 'atelier' ? 'atelier|' + s.nom + '|' + s.ref + '|' + s.motif : s.step;
       if (key === current) return; // déjà affiché (et la saisie en cours n'est pas effacée)
       current = key;
       clearInterval(wifiTimer);
@@ -583,12 +540,12 @@
       if (!attente) attenteEnCours = null;
       if (s.step === 'wifi' || s.step === 'start' || s.step === 'name') showWifi();
       else if (attente) showWaiting(s);
+      else if (s.step === 'atelier') showAtelier(s);
     },
     openWifi: openRepair,
     bonjour: showBonjour,
     hide: function () {
       if (repair) return; // le réglage du wifi en cours reste affiché
-      if (guideAudio) guideAudio.pause();
       if (!root) return;
       root.setAttribute('hidden', '');
       current = '';
