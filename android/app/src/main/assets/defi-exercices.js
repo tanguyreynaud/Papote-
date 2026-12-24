@@ -57,9 +57,9 @@
   // ---------- Mémoire ----------
 
   function table(r, niv, n, m) {
-    // Les mêmes convives pour toutes les manches, une autre place à chaque question.
+    // Les mêmes convives pour toutes les manches, une autre place à chaque question ; jamais le même face-à-face retourné.
     var cote = niv ? 4 : 3, g = gens(r, cote * 2), deja = [], d;
-    for (var i = 0; i <= m; i++) { do { d = place(r, niv, g, cote); } while (deja.indexOf(d.place) >= 0); deja.push(d.place); }
+    for (var i = 0; i <= m; i++) { do { d = place(r, niv, g, cote); } while (deja.indexOf(d.place) >= 0); deja.push(d.place); if (d.voit.length === 1) deja.push(d.voit[0]); }
     return d;
   }
   function place(r, niv, g, cote) {
