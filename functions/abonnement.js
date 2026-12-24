@@ -545,22 +545,30 @@ function finDemandee(c) {
 // toujours et utilisable une seule fois, pour une mamie de la famille ou un ami). Stripe applique la remise à la
 // mise en service et à chaque mois de l'abonnement ; ce qui est facturé à part par Papote (dernier mois à l'arrêt)
 // passe par ici. `remises` : remises Stripe (« discount ») avec leur coupon lu, ancienne forme (discount.coupon)
-// ou nouvelle (discount.source.coupon). Une remise finie avant `finMs` ne compte plus. → centimes, jamais négatif.
-function apresRemises(montant, remises, finMs = Date.now()) {
+// ou nouvelle (discount.source.coupon). Une remise finie avant `finMs` ne compte plus. Un coupon limité à certains
+// produits (« s'applique à », coupon.applies_to) ne compte que si `produit`, celui de l'abonnement, en fait partie.
+// → centimes, jamais négatif.
+function couponVise(coupon, produit) {
+  const produits = (coupon && coupon.applies_to && coupon.applies_to.products) || [];
+  return !produits.length || produits.includes(produit);
+}
+function apresRemises(montant, remises, finMs = Date.now(), produit = null) {
   let reste = montant;
   for (const r of remises || []) {
     const coupon = r && (r.coupon || (r.source && r.source.coupon));
     // coupon.valid passe à false dès que le code est épuisé (une seule utilisation) : la remise déjà donnée, elle, dure.
     if (!coupon || typeof coupon !== 'object') continue;
     if (r.end && r.end * 1000 < finMs) continue;
+    if (!couponVise(coupon, produit)) continue;
     if (coupon.percent_off) reste -= Math.round((reste * coupon.percent_off) / 100);
     else if (coupon.amount_off) reste -= coupon.amount_off;
   }
   return Math.max(0, reste);
 }
 
-// Code promo d'une commande, gardé sur commandes/{id}.codePromo (admin, e-mails) : { code, pourcent, montant, duree, mois }.
-function codePromoResume(promo, coupon) {
+// Code promo d'une commande, gardé sur commandes/{id}.codePromo (admin, e-mails) : { code, pourcent, montant, duree, mois },
+// et horsAbonnement : true quand le coupon est limité à d'autres produits (la mise en service seule, par exemple).
+function codePromoResume(promo, coupon, produitAbonnement = null) {
   if (!coupon) return null;
   return {
     code: (promo && promo.code) || null,
@@ -568,13 +576,14 @@ function codePromoResume(promo, coupon) {
     montant: coupon.amount_off || null,
     duree: coupon.duration || null, // once, repeating, forever
     mois: coupon.duration_in_months || null,
+    ...(couponVise(coupon, produitAbonnement) ? {} : { horsAbonnement: true }),
   };
 }
 
 // Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »). Fonction (pas const) : lue au
 // chargement du fichier par PENALITE_NON_RESTITUTION, plus haut.
 function abonnementOffertParCode(p) {
-  return Boolean(p && p.pourcent === 100 && p.duree === 'forever');
+  return Boolean(p && p.pourcent === 100 && p.duree === 'forever' && !p.horsAbonnement);
 }
 
 module.exports = {

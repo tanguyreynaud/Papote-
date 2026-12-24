@@ -142,6 +142,8 @@ test('deux commandes pour la même famille : « Arrêter » et « Reprendre » d
   const { abonnement: id2 } = await a.commanderEtPayer({ email: paul.email });
   await a.commandeDAvant(id2);
   await s.db.doc(`commandes/${id2}`).update({ fid });
+  // Tablette partie : avant, « Arrêter » est refusé (il faut annuler la commande).
+  await a.preparerEtEnvoyer(id2, await a.tablettePreparee());
   const ligne = async (x) => (await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((c) => c.id === x);
 
   // Seul Tanguy choisit une commande précise, et seulement une commande de cette famille.

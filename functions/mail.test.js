@@ -622,3 +622,19 @@ test('matériel offert (montant 0) : les e-mails de retour ne parlent d\'aucun p
   for (const t of textes) assert.doesNotMatch(t, /seront prélevés|serait facturé|0,00|\b0 €/, t);
   assert.match(mail.rappelRestitution({ nom: 'Paul', avant, montant: 15000 }).text, /150 € seront prélevés/);
 });
+
+test('« Tablette reçue » après un changement d\'avis : l\'élément manquant est retiré du remboursement, jamais « prélevé »', () => {
+  const m = mail.tabletteRecue({ nom: 'Julie', rembourse: 5000, manquants: ['chargeur', 'câble'], montant: 1000, retenue: 1000 }).text;
+  assert.match(m, /Comme prévu, 10\s€ sont retirés de votre remboursement/);
+  assert.match(m, /rembourser 50\s€/);
+  assert.doesNotMatch(m, /prélevés sur votre compte/);
+  const reste = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: ['tablette'], montant: 13000, retenue: 6000 }).text;
+  assert.match(reste, /60\s€ sont retirés de votre remboursement\. Le reste \(70\s€\) a été prélevé/);
+});
+
+test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « ne pas envoyer », l\'abonnement se reprend dans l\'appli', () => {
+  const client = mail.sepaRefuse({ nom: 'Julie', installee: true }).text;
+  assert.match(client, /l'abonnement est arrêté et rien ne vous a été prélevé/);
+  assert.match(client, /reprenez l'abonnement dans l'appli/);
+  assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
+});
