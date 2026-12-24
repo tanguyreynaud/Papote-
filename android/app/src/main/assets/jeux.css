@@ -64,6 +64,8 @@
 /* « Retour » et « Accueil » : même taille et même place sur tous les écrans ; « Autre partie » au milieu. */
 .jeux.retour-a-gauche .jx-bas .jx-btn { width: 33vmin; padding: 0 2vmin; }
 .jeux.retour-a-gauche .jx-bas .jx-autre { margin-left: auto; width: 42vmin; }
+.jeux.jx-puzzle .jx-bas .jx-aide-moi { margin-left: 3vmin; }
+.jeux.jx-puzzle .jx-bas .jx-pz-nb { margin-left: auto; }
 .jx-niveaux.deux { -webkit-justify-content: center; justify-content: center; }
 .jx-niveaux.deux .lz-carte { width: 40%; }
 .jx-niveaux.deux .lz-carte + .lz-carte { margin-left: 5%; }
