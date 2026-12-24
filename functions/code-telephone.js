@@ -10,13 +10,14 @@
 //   verifierCodeTelephone  onCall { fid, code } -> { ok: true, telephone } | { ok: false, restants }
 //     Bon code : members/{uid}.telephone = le numéro (seul le serveur l'écrit désormais, firestore.rules), puis
 //     families/{fid}.rev + 1 pour que la tablette relise ses proches.
-// Le code n'est gardé que haché, dans codesTel/{fid}_{uid}, que personne ne lit (aucune règle) : le proche ne peut pas
+// Le code n'est gardé que haché, dans codesTel/{uid}, que personne ne lit (aucune règle) : le proche ne peut pas
 // le retrouver sans le SMS. 5 essais par code, 5 codes par jour et par proche (comptés dans une transaction).
 
 const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { telNormalise } = require('./tel-unique');
+const { jourParis } = require('./limites');
 
 const VALIDITE_MS = 24 * 3600 * 1000; // 24 h, 5 essais, 5 codes par jour (Tanguy, 17/12)
 const ATTENTE_MS = 60 * 1000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
@@ -73,7 +74,7 @@ const hacher = (texte) => crypto.createHash('sha256').update(String(texte)).dige
 // « 0612345678 » → « 06 12 34 56 78 » : la forme de members/{uid}.telephone (firestore.rules, telephoneValide).
 const espace = (t) => t.replace(/(\d{2})(?=\d)/g, '$1 ');
 const empreinte = (uid, code) => crypto.createHash('sha256').update(`${uid}:${code}`).digest('hex');
-const jourDe = (ms) => new Date(ms).toISOString().slice(0, 10);
+const jourDe = (ms) => jourParis(ms); // les plafonds repartent à minuit à Paris (24/12 : c'était 1 h ou 2 h du matin)
 
 // Prénom de l'autre proche qui a déjà ce numéro, sinon ''. Seul un numéro en service (telephone) compte : un numéro
 // seulement « à vérifier » chez un autre (faute de frappe jamais confirmée) ne doit pas bloquer son vrai titulaire ;

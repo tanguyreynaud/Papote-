@@ -159,10 +159,19 @@ async function vusGroupes({ db = base(), maintenant = Date.now(), pousser = envo
   const finies = await db.collection('vusFenetre').where('fin', '<=', maintenant).get();
   let n = 0;
   for (const d of finies.docs) {
-    const { fid, uid, pids } = d.data() || {};
     try {
-      // Effacée AVANT l'envoi : un raté d'effacement ne renvoie pas la même notification 5 minutes plus tard.
-      await d.ref.delete();
+      // Effacée AVANT l'envoi : un raté d'effacement ne renvoie pas la même notification 5 minutes plus tard. Relue au
+      // même instant (24/12) : un envoi vu depuis la lecture a pu ouvrir une nouvelle fenêtre au même endroit ; elle
+      // reste, et les envois de la fenêtre finie partent quand même.
+      const ref = db.doc(`vusFenetre/${d.id}`);
+      const { fid, uid, pids } = await db.runTransaction(async (tx) => {
+        const f = await tx.get(ref);
+        if (!f.exists) return {}; // déjà traitée
+        if (Number(f.get('fin')) > maintenant) return d.data();
+        const finie = f.data();
+        tx.delete(ref);
+        return finie;
+      });
       if (!fid || !uid || !Array.isArray(pids) || !pids.length) continue;
       if (laNuit(maintenant)) {
         await Promise.all(pids.filter((p) => ID.test(p || '')).map((pid) => db.doc(`vusEnAttente/${fid}_${pid}`).set({ fid, pid, uid, le: maintenant })));

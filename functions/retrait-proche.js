@@ -87,4 +87,22 @@ async function nettoyerResponsables(db, arrayRemove) {
   return n;
 }
 
-module.exports = { fautPrevenir, surSuppression, oublierAnniversaire, oublierInvitation, responsablesPartis, nettoyerResponsables };
+// Les jetons de notification de ses téléphones (members/{uid}/private) partent avec sa fiche (24/12) : effacer la fiche
+// n'efface pas ce qui est rangé dessous. Revenu dans la famille entre-temps : sa nouvelle fiche garde les siens.
+// Lus puis effacés par lots (pas recursiveDelete : son écrivain partagé refuse une horloge qui recule, parcours du 24/12).
+async function oublierTelephones({ db, fid, uid }) {
+  if (!fid || !uid) return false;
+  const membre = db.doc(`families/${fid}/members/${uid}`);
+  if ((await membre.get()).exists) return false;
+  for (;;) {
+    const lot = await membre.collection('private').limit(400).get();
+    if (lot.empty) break;
+    const b = db.batch();
+    lot.docs.forEach((d) => b.delete(d.ref));
+    await b.commit();
+    if (lot.size < 400) break;
+  }
+  return true;
+}
+
+module.exports = { fautPrevenir, surSuppression, oublierAnniversaire, oublierInvitation, oublierTelephones, responsablesPartis, nettoyerResponsables };

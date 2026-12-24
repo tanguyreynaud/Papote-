@@ -3378,6 +3378,11 @@ exports.procheRetire = onDocumentDeletedWithAuthContext(
   { document: 'families/{fid}/members/{uid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE] },
   async (event) => {
     const fiche = event.data && event.data.exists ? event.data.data() : null;
+    try {
+      await require('./retrait-proche').oublierTelephones({ db, fid: event.params.fid, uid: event.params.uid });
+    } catch (e) {
+      logger.warn(`Famille ${event.params.fid} : téléphones de ${event.params.uid} non oubliés`, e.message);
+    }
     // Son anniversaire ajouté tout seul quitte l'agenda de la famille, qu'il parte, soit retiré ou supprime son compte.
     try {
       await require('./retrait-proche').oublierAnniversaire({ db, fid: event.params.fid, uid: event.params.uid, fiche, increment: FieldValue.increment });

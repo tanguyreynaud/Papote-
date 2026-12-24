@@ -17,7 +17,7 @@ function base(docs) {
     docs,
     doc: d,
     getAll: async (...refs) => refs.map((r) => snap(r.chemin)),
-    runTransaction: (fn) => (file = file.then(() => fn({ get: (r) => r.get(), set: (r, v) => { docs[r.chemin] = v; }, update: (r, v) => { docs[r.chemin] = { ...docs[r.chemin], ...v }; } }))),
+    runTransaction: (fn) => (file = file.then(() => fn({ get: (r) => r.get(), set: (r, v) => { docs[r.chemin] = v; }, update: (r, v) => { docs[r.chemin] = { ...docs[r.chemin], ...v }; }, delete: (r) => { delete docs[r.chemin]; } }))),
     collection: (nom) => ({
       get: async () => lister(nom),
       where: (champ, op, val) => ({ get: async () => lister(nom, (v) => v && v[champ] <= val) }),
@@ -123,6 +123,27 @@ test('fenêtre avec un seul envoi en plus : son texte habituel ; fenêtre vide :
   assert.strictEqual(envois[0].titre, 'Mamie a vu votre vidéo');
   assert.strictEqual(envois[0].texte, 'Envoyée aujourd\'hui à 9 h 00');
   assert.ok(!db.docs['vusFenetre/F_k']);
+});
+
+test('fenêtre rouverte pendant la tâche des 5 minutes : la nouvelle reste, les envois de l\'ancienne partent', async () => {
+  const db = base({
+    'families/F': { name: 'Mamie' }, 'families/F/members/j': { status: 'active' },
+    'families/F/posts/a': { type: 'photo', authorUid: 'j', createdAt: paris('09:00'), seenAt: paris('10:30') },
+    'vusFenetre/F_j': { fid: 'F', uid: 'j', debut: paris('10:00'), fin: paris('12:00'), pids: ['a'] },
+  });
+  // Un envoi vu juste après la lecture des fenêtres finies.
+  const lire = db.collection;
+  const nouvelle = { fid: 'F', uid: 'j', debut: paris('12:00'), fin: paris('14:00'), pids: [] };
+  db.collection = (nom) => ({ ...lire(nom), where: (...q) => ({ get: async () => {
+    const snap = await lire(nom).where(...q).get();
+    const lus = snap.docs.map((x) => ({ ...x, data: ((v) => () => v)(x.data()) }));
+    db.docs['vusFenetre/F_j'] = nouvelle;
+    return { docs: lus };
+  } }) });
+  const envois = [];
+  assert.strictEqual(await vusGroupes({ db, maintenant: paris('12:00'), pousser: async (_d, _f, _u, data) => { envois.push(data); } }), 1);
+  assert.strictEqual(envois.length, 1);
+  assert.deepStrictEqual(db.docs['vusFenetre/F_j'], nouvelle);
 });
 
 test('fenêtre finie la nuit : ses envois rejoignent ceux de 8 h ; le matin, une seule notification « Vues cette nuit »', async () => {

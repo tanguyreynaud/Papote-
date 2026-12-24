@@ -32,6 +32,7 @@ const stock = require('./stock');
 const fiche = require('./fiche-chat');
 // Nouvelles fraîches de la tablette (ordre « status »), quand la question parle d'elle : etat-frais.js.
 const etatFrais = require('./etat-frais');
+const { jourParis } = require('./limites');
 
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const SITE_VITRINE = defineString('SITE_VITRINE', { default: 'https://mapapote.fr' });
@@ -310,7 +311,7 @@ async function plafondDuJour(champ) {
 
 async function quotaOk(ip, champ = 'n') {
   const plafondJour = await plafondDuJour(champ);
-  const jour = new Date(Date.now()).toISOString().slice(0, 10);
+  const jour = jourParis();
   const visiteur = crypto.createHash('sha256').update(jour + ip).digest('hex').slice(0, 24);
   const db = base();
   const refVisiteur = db.doc(`supportQuota/${jour}/visiteurs/${visiteur}`);
@@ -323,7 +324,7 @@ async function quotaOk(ip, champ = 'n') {
     const nJ = (j.get(champ) || 0) + 1;
     if (nV > QUOTAS[champ]) return false;
     if (nJ > plafondJour) {
-      if (nJ === plafondJour + 1) logger.warn(`Chat : plafond du jour atteint (${plafondJour} ${champ === 'n' ? 'questions' : champ}), le chat est fermé jusqu'à minuit (UTC).`);
+      if (nJ === plafondJour + 1) logger.warn(`Chat : plafond du jour atteint (${plafondJour} ${champ === 'n' ? 'questions' : champ}), le chat est fermé jusqu'à minuit.`);
       t.set(refJour, { [champ]: nJ }, { merge: true });
       return false;
     }
@@ -512,7 +513,7 @@ async function noterUsage(usage, db = base()) {
   if (!usage) return;
   const n = (v) => Math.max(0, Number(v) || 0);
   const inc = admin.firestore.FieldValue.increment;
-  const jour = new Date(Date.now()).toISOString().slice(0, 10);
+  const jour = jourParis();
   const ia = { reponses: inc(1), lu: inc(n(usage.cache_read_input_tokens)), ecrit: inc(n(usage.cache_creation_input_tokens)),
     entree: inc(n(usage.input_tokens)), sortie: inc(n(usage.output_tokens)) };
   logger.info('supportChat jetons', { lu: n(usage.cache_read_input_tokens), ecrit: n(usage.cache_creation_input_tokens),
@@ -817,7 +818,7 @@ exports.chiffresSemaine = async () => {
   const db = base();
   const depuis = new Date(Date.now() - 7 * 86400e3);
   const jours = [];
-  for (let i = 1; i <= 7; i++) jours.push(new Date(Date.now() - i * 86400e3).toISOString().slice(0, 10));
+  for (let i = 1; i <= 7; i++) jours.push(jourParis(Date.now() - i * 86400e3));
   const quotas = await Promise.all(jours.map((j) => db.doc(`supportQuota/${j}`).get()));
   const questions = quotas.reduce((n, d) => n + (d.get('n') || 0), 0);
   const rappels = quotas.reduce((n, d) => n + (d.get('rappels') || 0), 0);
