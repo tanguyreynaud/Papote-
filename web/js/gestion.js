@@ -4865,8 +4865,14 @@ function afficherCompta() {
     { valeur: 'sans-piece', libelle: 'Sans justificatif', n: nb('sans-piece') },
   ], filtreDepenses, (v) => { filtreDepenses = v; afficherCompta(); });
   const mensuel = filtreDepenses === 'mois';
-  // La carte « Chaque mois » arrive en fondu quand on touche la pastille (balayage « rien de brusque », 23/12).
-  if (mensuel && $('carte-mensuelles').hidden) { $('carte-mensuelles').classList.remove('arrive-tout'); void $('carte-mensuelles').offsetWidth; $('carte-mensuelles').classList.add('arrive-tout'); }
+  // En touchant la pastille « Chaque mois », sa carte et les chiffres du haut arrivent en fondu (« rien de brusque »).
+  if (mensuel === $('carte-mensuelles').hidden) {
+    for (const zone of [$('kpi-depenses'), ...(mensuel ? [$('carte-mensuelles')] : [])]) {
+      zone.classList.remove('arrive-tout');
+      void zone.offsetWidth;
+      zone.classList.add('arrive-tout');
+    }
+  }
   $('carte-mensuelles').hidden = !mensuel;
   $('carte-categories').hidden = mensuel;
   if (mensuel) {
