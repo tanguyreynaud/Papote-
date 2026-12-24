@@ -141,7 +141,7 @@
       ], { duration: 1500 + (i * 71) % 900, delay: (i * 43) % 700, easing: poses ? DOUX : 'linear', fill: poses ? 'backwards' : 'both' });
     }
   }
-  // Partie gagnée : « Bravo ! » et confettis par-dessus le jeu, sans gêner les touchers, puis tout s'en va.
+  // Partie gagnée : « Gagné ! » et confettis par-dessus le jeu, sans gêner les touchers, puis tout s'en va.
   function feter(racine, texte) {
     if (!possible()) return;
     var vieux = racine.querySelector('.an-fete');
@@ -151,7 +151,7 @@
     f.setAttribute('aria-hidden', 'true');
     var t = document.createElement('span');
     t.className = 'an-bravo';
-    t.textContent = texte || 'Bravo !';
+    t.textContent = texte || 'Gagné !';
     confettis(f, 45, false);
     f.appendChild(t);
     racine.appendChild(f);

@@ -60,11 +60,28 @@
 .jx-mini-grille i.t1 { border-radius: 3vmin 0 0 3vmin; }
 .jx-mini-grille i.t2 { border-radius: 0 3vmin 3vmin 0; }
 
+/* ---------- Choix du niveau (cartes du quiz, loisirs.css) ---------- */
+
+/* Rami et jetons : les boutons gardent la même taille au choix du niveau. */
+.jeux.retour-a-gauche .jx-bas .jx-btn { width: 33vmin; }
+.jx-niveaux.deux { -webkit-justify-content: center; justify-content: center; }
+.jx-niveaux.deux .lz-carte { width: 40%; }
+.jx-niveaux.deux .lz-carte + .lz-carte { margin-left: 5%; }
+.jx-apercu { display: block; width: 42vmin; height: 28vmin; }
+.jx-apercu rect { fill: #d9dcfb; }
+.jx-apercu rect.p { fill: #4f46e5; }
+body.night .jx-apercu rect { fill: #3a3556; }
+body.night .jx-apercu rect.p { fill: #6d66c9; }
+
 /* ---------- Les paires ---------- */
 
 .jx-plateau { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: space-between; justify-content: space-between; }
 /* La carte se retourne vraiment (24/12) : deux faces dos à dos, chacune cachée quand elle regarde ailleurs. */
-.jx-carte { position: relative; width: 23.6%; height: 31.2%; border-radius: 3vmin; }
+.jx-carte { position: relative; width: 15.6%; height: 31.2%; border-radius: 3vmin; }
+.jx-plateau.n-releve .jx-carte { width: 11.6%; }
+.jx-plateau.n-expert .jx-carte { width: 10.3%; height: 23.2%; }
+.jx-plateau.n-expert .jx-dos, .jx-plateau.n-expert .jx-face { border-radius: 2.2vmin; }
+.jx-plateau.n-expert .jx-dos:before { border-radius: 1.4vmin; }
 .jx-carte .jx-dos, .jx-carte .jx-face { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 3vmin; -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-transition: -webkit-transform .42s cubic-bezier(.4, .1, .3, 1); transition: transform .42s cubic-bezier(.4, .1, .3, 1); box-shadow: 0 .6vmin 1.6vmin rgba(55, 48, 163, .16); }
 .jx-carte .jx-dos { background: #4f46e5; -webkit-transform: perspective(120vmin) rotateY(0); transform: perspective(120vmin) rotateY(0); }
 .jx-carte .jx-dos:before { content: ''; position: absolute; top: 1.1vmin; right: 1.1vmin; bottom: 1.1vmin; left: 1.1vmin; border: .4vmin solid rgba(255, 255, 255, .35); border-radius: 2.1vmin; }
@@ -88,8 +105,18 @@
 .jx-case.trouve.c3 { background: #fce7f3; color: #831843; }
 .jx-case.trouve.c4 { background: #e8e6fd; color: #3730a3; }
 .jx-liste { width: 40vmin; -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 4vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-mots.n-classique .jx-case { font-size: 5.6vmin; }
+.jx-mots.n-classique .jx-mot-a-trouver { font-size: 5vmin; }
+.jx-mots.n-releve .jx-case { margin: .25vmin; font-size: 5.1vmin; }
+.jx-mots.n-expert .jx-case { margin: .2vmin; border-radius: 1.6vmin; font-size: 4.7vmin; }
+.jx-mots.n-expert .jx-grille { padding: 1vmin; }
+.jx-mots.n-releve .jx-mot-a-trouver { font-size: 4.5vmin; line-height: 1.1; }
+.jx-mots.n-expert .jx-liste { width: 65vmin; margin-left: 3vmin; }
+.jx-mots.n-expert .jx-mots-liste { -webkit-flex-direction: row; flex-direction: row; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-around; align-content: space-around; }
+.jx-mots.n-expert .jx-mot-a-trouver { width: 50%; font-size: 3.8vmin; letter-spacing: 0; }
+.jx-mots-liste { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-around; justify-content: space-around; }
 .jx-theme { margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 700; color: #57534e; }
-.jx-mot-a-trouver { margin: 0; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 800; letter-spacing: .06em; color: #22201d; -webkit-transition: color .3s; transition: color .3s; }
+.jx-mot-a-trouver { margin: 0; white-space: nowrap; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 800; letter-spacing: .06em; color: #22201d; -webkit-transition: color .3s; transition: color .3s; }
 .jx-mot-a-trouver.trouve { color: #15803d; }
 .jx-mot-a-trouver.trouve:after { content: ' ✓'; }
 

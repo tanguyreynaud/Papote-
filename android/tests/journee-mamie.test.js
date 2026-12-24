@@ -111,6 +111,7 @@ test('journée avec des prénoms et des textes longs : aucun texte ni bouton ne 
     await b.avancer(800);
     await verifier(b, 'choix des jeux');
     await b.toucher('[data-jeu=mots]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(800);
     await verifier(b, 'mots mêlés');
     const erreurs = (await b.appels('erreurJS')).concat(await b.appels('logError'));
@@ -231,17 +232,18 @@ test('jeu des paires : la même photo envoyée plusieurs fois n\'y est qu\'une f
     });
     await b.avancer(500);
     await b.toucher('[data-jeu=paires]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage));
-    assert.strictEqual(faces.length, 12);
+    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage || f.innerHTML)); // six photos, trois cartes à jouer
+    assert.strictEqual(faces.length, 18);
     const comptes = {};
-    faces.forEach((f) => { const n = /coul-(\d+)/.exec(f)[1]; comptes[n] = (comptes[n] || 0) + 1; });
-    assert.deepStrictEqual(Object.values(comptes).sort(), [2, 2, 2, 2, 2, 2], `chaque image exactement en paire (${JSON.stringify(comptes)})`);
+    faces.forEach((f) => { const n = (/coul-(\d+)/.exec(f) || [0, f])[1]; comptes[n] = (comptes[n] || 0) + 1; });
+    assert.deepStrictEqual(Object.values(comptes).sort(), Array(9).fill(2), `chaque image exactement en paire (${JSON.stringify(comptes)})`);
     assert.strictEqual(liste, null);
   } finally { await b.fermer(); }
 });
 
-test('jeu des paires : la même image 9 fois (une seule vraie photo) → les dessins à la place', async () => {
+test('jeu des paires : la même image 9 fois (une seule vraie photo) → des cartes à jouer complètent', async () => {
   const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true });
   try {
     const posts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => envoi({ seen: true, image: `${ORIGIN}/photos/meme-${i}.jpg` }));
@@ -254,8 +256,9 @@ test('jeu des paires : la même image 9 fois (une seule vraie photo) → les des
     await b.toucher('[data-loisir=jeux]');
     await b.avancer(500);
     await b.toucher('[data-jeu=paires]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux dessins pareils');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux cartes pareilles');
   } finally { await b.fermer(); }
 });
 
@@ -322,17 +325,18 @@ test('Papote relancé en pleine partie : les mots déjà trouvés sont toujours 
     await b.toucher('[data-loisir=jeux]');
     await b.avancer(500);
     await b.toucher('[data-jeu=mots]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
     // Trouve le premier mot par ses deux lettres de bout.
     const grille = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-case')].map((c) => c.textContent).join(''));
     const mots = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-mot-a-trouver')].map((m) => m.textContent));
     let trouve = null;
-    const COLS = 9;
+    const COLS = 11;
     for (const mot of mots) {
       for (let i = 0; i < grille.length && !trouve; i++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1]]) {
         const r = Math.floor(i / COLS), c = i % COLS;
         let ok = true;
-        for (let k = 0; k < mot.length; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr > 6 || cc > 8 || grille[rr * COLS + cc] !== mot[k]) { ok = false; break; } }
+        for (let k = 0; k < mot.length; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr > 7 || cc > 10 || grille[rr * COLS + cc] !== mot[k]) { ok = false; break; } }
         if (ok) { trouve = [i, (r + dr * (mot.length - 1)) * COLS + c + dc * (mot.length - 1), mot]; break; }
       }
       if (trouve) break;
