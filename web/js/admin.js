@@ -10,7 +10,7 @@ import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } fro
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   getFirestore, collection, collectionGroup, query, where, orderBy, limit,
@@ -140,7 +140,11 @@ async function badgeAdmin(user) {
   let claims = await badge(user);
   if (claims.admin === true) return claims;
   const r = await httpsCallable(functions, 'adminActiver')({}).catch(() => null);
-  if (r && r.data && r.data.ok) claims = await badge(user, true);
+  if (r && r.data && r.data.ok) {
+    // Le serveur ferme les autres connexions du compte avant de poser le badge : il en rend une neuve pour cette page.
+    if (r.data.jeton) await signInWithCustomToken(auth, r.data.jeton).catch(() => null);
+    claims = await badge(auth.currentUser || user, true);
+  }
   return claims;
 }
 onAuthStateChanged(auth, async (user) => {
