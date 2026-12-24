@@ -89,7 +89,7 @@ test('« Changer le payeur » dans l\'admin : le proche choisi devient responsab
   assert.strictEqual((await famille(fid)).createdBy, paul.uid, 'rien n\'a changé');
 
   const r = await s.appeler('gestionChangerPayeur', { fid, uid: lea.uid, nom: 'Léa Durand' }, a.TANGUY);
-  assert.deepStrictEqual(r, { ok: true, email: lea.email, commande: id, stripe: 'fait' });
+  assert.deepStrictEqual(r, { ok: true, email: lea.email, commande: id, stripe: 'fait', carte: true });
   const fam = await famille(fid);
   assert.strictEqual(fam.createdBy, lea.uid);
   assert.deepStrictEqual(fam.admins, [paul.uid], 'l\'ancien payeur reste simple responsable');
@@ -145,6 +145,9 @@ test('changement de payeur (admin, puis « Payer à la place ») : la commande p
   assert.strictEqual((await surLeSite(lea.email, premier)).statut, 404);
   assert.strictEqual((await surLeSite(paul.email, premier)).statut, 404);
   assert.strictEqual((await surLeSite(lea.email, affiche(c.code))).statut, 200, 'le nouveau payeur, avec son numéro');
+  const client = (await s.lire(`families/${fid}`)).abonnement.stripeCustomerId;
+  assert.strictEqual((await s.stripe.api.customers.retrieve(client)).invoice_settings.custom_fields[0].value, affiche(c.code), 'les prochaines factures portent le nouveau numéro');
+  assert.deepStrictEqual((await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((x) => x.id === id).anciensCodes, [premier]);
   assert.strictEqual((await merci()).statut, 404, 'la page « Merci » du premier paiement ne donne plus rien');
 
   // Paul reprend le paiement depuis l'appli : encore un nouveau numéro, dans son e-mail, pas dans celui de Léa.
@@ -156,6 +159,7 @@ test('changement de payeur (admin, puis « Payer à la place ») : la commande p
   assert.ok(![premier, c.code].includes(apres));
   assert.ok(s.boite.find((m) => m.a === paul.email).texte.includes(affiche(apres)));
   assert.ok(!s.boite.find((m) => m.a === lea.email).texte.includes(affiche(apres)));
+  assert.match(s.boite.find((m) => m.a === lea.email).texte, /plus de carte à ajouter/, 'la sienne était encore attendue');
 });
 
 test('demande refusée, puis redemandée avec le code famille : les responsables sont prévenus de nouveau', async () => {

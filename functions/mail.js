@@ -1014,15 +1014,27 @@ function resiliationAnnulee({ nom, famille, par = null, copie = false, payeur = 
 
 // « Payer à la place de… » dans l'appli (Tanguy, 09/12) : un autre responsable a mis son moyen de paiement.
 // À l'ancien payeur : il n'est plus prélevé, il reste responsable.
-function payeurRemplace({ nom, famille, par }) {
+// sansCarte : on attendait encore sa carte, rien n'a jamais été prélevé chez lui.
+function payeurRemplace({ nom, famille, par, sansCarte = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Vous ne payez plus l\'abonnement Papote', [
     bonjour(nom),
-    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.`,
+    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> ${sansCarte ? 'Vous n\'avez plus de carte à ajouter : rien ne sera prélevé chez vous.' : 'Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.'}`,
     'Rien d\'autre ne change : vous restez responsable de la famille, et la tablette continue comme avant.',
     // L'assistant d'abord (règle des e-mails) ; « Aide » est le bouton de la barre du bas de l'appli.
     'Ce n\'était pas prévu ? Parlez-en en famille, ou posez la question à notre assistant : bouton « Aide », en bas de l\'appli.',
   ], APPLI_RETOUR);
+}
+// Au nouveau payeur choisi dans l'admin (carte-attendue.js) : sa carte manque, celle de l'ancien sert encore.
+function carteDemandee({ nom, famille, ancien, code = null, relance = false }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message(relance ? 'Rappel : ajoutez votre carte pour Papote' : 'Ajoutez votre carte pour l\'abonnement Papote', [
+    bonjour(nom),
+    `<b>Vous payez maintenant l'abonnement Papote${de}. Il reste à ajouter votre carte ou votre compte bancaire.</b>`,
+    `En attendant, les prélèvements se font encore chez ${ancien ? echapper(ancien) : 'l\'ancien payeur'}.`,
+    'Cela prend une minute, sur la page sécurisée de Stripe. Rien n\'est prélevé tout de suite : même montant, même date.',
+    numeroDuPayeur(code),
+  ], { texte: 'Ajouter ma carte', lien: LIEN_ABONNEMENT });
 }
 // Au nouveau payeur : c'est noté.
 function payeurConfirme({ nom, famille, code = null }) {
@@ -1681,7 +1693,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

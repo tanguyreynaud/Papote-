@@ -88,6 +88,7 @@ const CIBLES = {
   // Matériel rendu cassé (casse.js, 21/12) : annonce, contestation notée, prélèvement, annulation, remboursement.
   gestionCasse: commandeEt,
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
+  gestionCartePayeur: commandeEt,
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.
   tabletteEnvoyee: commandeEt,
   tabletteRendue: commandeEt,

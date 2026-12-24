@@ -70,6 +70,7 @@ const stock = require('./stock');
 const couverture = require('./couverture');
 const simHorsService = require('./sim-hors-service');
 const push = require('./push');
+const carteAttendue = require('./carte-attendue');
 const { responsablesActifs } = require('./responsables');
 
 // Bucket Europe après la migration (BUCKET_STORAGE dans .env), sinon celui du projet.
@@ -987,10 +988,17 @@ async function verifierPayeur(fam, { uid, email }) {
   if (!ok) throw new HttpsError('permission-denied', PAS_LE_PAYEUR);
 }
 
+// Nouveau payeur choisi dans l'admin, sa carte pas encore ajoutée (carte-attendue.js) : la page Stripe montre encore la
+// carte et l'adresse de l'ancien. Il ajoute d'abord la sienne (payerALaPlace).
+function verifierSaCarte(fam) {
+  if (carteAttendue.deLaFamille(fam)) throw new HttpsError('failed-precondition', 'Ajoutez d\'abord votre carte : page « Abonnement et paiement », « Ajouter ma carte ».');
+}
+
 exports.portailClient = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const fam = await familleDuResponsable((request.data || {}).fid, uid);
   await verifierPayeur(fam, { uid, email });
+  verifierSaCarte(fam);
   const client = fam.abonnement && fam.abonnement.stripeCustomerId;
   if (!client) throw new HttpsError('failed-precondition', "Cette famille n'a pas encore d'abonnement.");
   const session = await stripe().billingPortal.sessions.create({
@@ -1025,6 +1033,7 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
   const fam = await familleDuResponsable(fid, uid);
   // Le compte bancaire devient celui de l'abonnement : à celui qui paie seulement (sinon : « Payer à la place »).
   await verifierPayeur(fam, { uid, email });
+  verifierSaCarte(fam);
   const abo = fam.abonnement || {};
   if (!abo.stripeCustomerId || !abo.stripeSubscriptionId) throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement.");
   const session = await stripe().checkout.sessions.create({
@@ -1049,7 +1058,9 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
   const { fid } = request.data || {};
   const fam = await familleDuResponsable(fid, uid);
   const abo = fam.abonnement || {};
-  if (fam.createdBy === uid) throw new HttpsError('failed-precondition', 'C\'est déjà vous qui payez l\'abonnement.');
+  // Choisi comme payeur dans l'admin : il ajoute sa carte par le même chemin.
+  const attendue = carteAttendue.deLaFamille(fam);
+  if (fam.createdBy === uid && !(attendue && attendue.uid === uid)) throw new HttpsError('failed-precondition', 'C\'est déjà vous qui payez l\'abonnement.');
   if (!abo.stripeCustomerId || !abo.stripeSubscriptionId || !['actif', 'impaye', 'suspendu'].includes(abo.statut)) {
     throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement en cours.");
   }
@@ -1916,7 +1927,10 @@ exports.stripeWebhook = onRequest(
         await abonnementModifie(event.data.object);
       } else if (['invoice.paid', 'invoice.payment_failed', 'payment_intent.payment_failed'].includes(event.type)) {
         await paiementAPart(event.type, event.data.object);
-        if (event.type === 'invoice.paid') await noterMoyenPaiement(event.data.object);
+        if (event.type === 'invoice.paid') {
+          await noterMoyenPaiement(event.data.object);
+          await noterAncienneCarte(event.data.object);
+        }
       } else if (event.type === 'charge.dispute.created') {
         await contestation(event.data.object);
       } else if (event.type === 'refund.failed') {
@@ -2228,6 +2242,16 @@ async function noterMoyenPaiement(facture) {
   });
 }
 
+// Mois d'abonnement prélevé alors que la carte du nouveau payeur est attendue : c'est l'ancien qui a payé.
+async function noterAncienneCarte(facture) {
+  const meta = facture.metadata || {};
+  const lien = (meta.dernierMois === '1' && meta.commande) || facture.subscription
+    || (facture.parent && facture.parent.subscription_details && facture.parent.subscription_details.subscription);
+  const id = typeof lien === 'object' && lien ? lien.id : lien;
+  if (!id || !/^[A-Za-z0-9_]{5,80}$/.test(id)) return;
+  await carteAttendue.preleve({ db, commandeId: id, montant: facture.amount_paid || 0, quoi: 'mois d\'abonnement', prevenirPapote, logger });
+}
+
 // Moyen de paiement enregistré par « Payer à la place de… » (payerALaPlace). Dans l'ordre : ce responsable devient le
 // payeur (famille, commande, fiche du client chez Stripe : payeur.changer), son moyen de paiement devient celui de
 // l'abonnement, ceux de l'ancien payeur sont retirés de la fiche, puis un e-mail part à chacun des deux.
@@ -2259,6 +2283,9 @@ async function payeurEnregistre(session) {
   const nom = String((moyen && moyen.billing_details && moyen.billing_details.name)
     || (session.customer_details && session.customer_details.name) || (membre.exists && membre.get('name')) || '').trim().slice(0, 80) || null;
   const deja = fam.get('createdBy') === meta.uid;
+  // Payeur choisi avant dans l'admin : sa carte, ou celle d'un autre responsable, remplace enfin celle de l'ancien.
+  const suivie = await db.doc(`commandes/${abo.id}`).get();
+  const note = suivie.get('carteAttendue') || null;
   const r = deja ? { ancien: null } : await require('./payeur').changer({ db, stripe: stripe(), fid: meta.fid, uid: meta.uid, nom, qui: `appli:${meta.uid}`, logger });
   await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
   await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
@@ -2273,11 +2300,23 @@ async function payeurEnregistre(session) {
     logger.error(`Famille ${meta.fid} : ancien moyen de paiement pas retiré du client ${session.customer}`, e && e.message);
   }
   await ref.update({ 'paiement.moyen': regles.moyenDe(moyen && moyen.type), 'paiement.majLe': FieldValue.serverTimestamp() });
-  if (!r.ancien) return; // déjà fait (événement rejoué) : pas de 2e e-mail
+  if (note) await carteAttendue.effacer(db, abo.id, meta.fid);
+  if (!r.ancien && !note) return; // déjà fait (événement rejoué) : pas de 2e e-mail
   const famille = require('./nom-famille').nomDonne(fam.data());
   const prenom = (membre.exists && membre.get('name')) || null;
-  const envois = [envoyerMail(r.email, mail.payeurConfirme({ nom: prenom, famille, code: r.code ? regles.afficherCode(r.code) : null }))];
-  if (r.avant && r.avant.email && r.avant.email.toLowerCase() !== r.email) {
+  const code = r.code || (r.ancien ? null : suivie.get('code')) || null;
+  const envois = [envoyerMail(r.email || note.email, mail.payeurConfirme({ nom: prenom, famille, code: code ? regles.afficherCode(code) : null }))];
+  if (note) {
+    // Celui qui était vraiment prélevé, s'il est encore dans la famille (jamais après un décès ou un départ).
+    const lui = await ref.collection('members').doc(note.ancien.uid).get();
+    if (note.ancien.uid !== meta.uid && note.ancien.email && lui.exists) {
+      envois.push(envoyerMail(note.ancien.email, mail.payeurRemplace({ nom: note.ancien.nom, famille, par: prenom })));
+    }
+    // Un autre a mis sa carte avant celui à qui on la demandait : il n'a plus rien à ajouter.
+    if (note.uid !== meta.uid && (await ref.collection('members').doc(note.uid).get()).exists) {
+      envois.push(envoyerMail(note.email, mail.payeurRemplace({ nom: note.prenom || note.nom, famille, par: prenom, sansCarte: true })));
+    }
+  } else if (r.avant && r.avant.email && r.avant.email.toLowerCase() !== r.email) {
     envois.push(envoyerMail(r.avant.email, mail.payeurRemplace({ nom: r.avant.nom, famille, par: prenom })));
   }
   (await Promise.allSettled(envois)).filter((x) => x.status === 'rejected')
@@ -2922,6 +2961,8 @@ async function restitutions() {
   // Mois impayés après l'arrêt : nouvel essai et rappel à J+7 et J+21, Papote prévenu à J+30 (dette.js, Tanguy 10/12).
   await require('./dette').reclamer({ db, stripe: stripe(), mail, envoyerMail, prevenirPapote, logger })
     .catch((e) => logger.error('Mois impayés : relances non faites', e.message));
+  // Payeur changé dans l'admin, sa carte pas encore ajoutée : rappels à J+3 et J+10.
+  await carteAttendue.relancer({ db, mail, envoyerMail, logger }).catch((e) => logger.error('Cartes attendues : relances non faites', e.message));
   await premiersPrelevementsRepousses();
   await pausesHospitalisation();
   await remboursementsMaterielAFaire();
@@ -3086,7 +3127,7 @@ async function manquantsPreleves(id) {
 // Chacun est prélevé à son prix (tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €).
 // retrouves (facultatif) : après un refus de la banque, éléments notés manquants qui sont finalement là. Un élément déjà
 // noté manquant et absent des deux listes est un oubli : rien n'est enregistré, la somme reste due.
-exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('tabletteRendue', async (request) => {
+exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('tabletteRendue', async (request) => {
   verifierAdmin(request, 'tabletteRendue');
   const { commande, manquants, retrouves } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3900,6 +3941,7 @@ exports.gestionSupprimerFamille = gestion.gestionSupprimerFamille;
 exports.gestionFamilleOfferte = gestion.gestionFamilleOfferte;
 exports.gestionCodeRemplacement = gestion.gestionCodeRemplacement;
 exports.gestionChangerPayeur = gestion.gestionChangerPayeur;
+exports.gestionCartePayeur = gestion.gestionCartePayeur;
 exports.gestionCommandeOfferte = gestion.gestionCommandeOfferte;
 exports.gestionAnnulerCommande = gestion.gestionAnnulerCommande;
 exports.gestionReprendreColis = gestion.gestionReprendreColis;

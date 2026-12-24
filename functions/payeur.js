@@ -8,8 +8,8 @@
 //   changer            « Changer le payeur » dans l'admin (gestionChangerPayeur), à la demande de la famille : payeur
 //                      décédé, adresse fausse à la commande, enfant qui reprend le paiement. Le proche choisi devient
 //                      le principal ; la commande, la famille et le client Stripe passent à son adresse (et à son nom
-//                      s'il est donné). L'abonnement et le moyen de paiement ne bougent pas : le nouveau payeur met sa
-//                      carte dans « Abonnement et paiement ».
+//                      s'il est donné). L'abonnement et le moyen de paiement ne bougent pas : l'appli et un e-mail demandent
+//                      sa carte au nouveau payeur, et l'admin garde une ligne « À faire » (carte-attendue.js).
 //                      La commande qui change d'adresse prend aussi un nouveau numéro (XXXX-XXXX) : il va avec celui
 //                      qui paie, son e-mail le lui donne. L'ancien reste dans `payeurs`, l'historique de la commande.
 //   « Payer à la place de… » dans l'appli (Tanguy, 09/12 : « Oui, le nouveau payeur le fait ») : payerALaPlace ouvre la
@@ -18,7 +18,8 @@
 //                      reçoit un e-mail.
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue } = require('firebase-admin/firestore');
-const { nouveauCode } = require('./abonnement');
+const { nouveauCode, afficherCode } = require('./abonnement');
+const carteAttendue = require('./carte-attendue');
 
 const ADMINS_MAX = 10;
 const minuscules = (t) => String(t || '').trim().toLowerCase();
@@ -96,10 +97,11 @@ async function numeroDuNouveauPayeur(tx, db, commande, email) {
 
 /**
  * « Changer le payeur » (admin). stripe : client Stripe ou null (famille sans abonnement Stripe) ; nom : nom complet
- * pour les factures (facultatif) ; qui : l'administrateur. → { ok, email, code, stripe: 'fait' | 'aucun' | 'echec' }.
+ * pour les factures (facultatif) ; qui : l'administrateur. demanderCarte : le moyen de paiement reste celui de l'ancien,
+ * noter que celui du nouveau est attendu (carte-attendue.js). → { ok, email, code, stripe: 'fait' | 'aucun' | 'echec', carte }.
  * code : le nouveau numéro de la commande, null s'il n'a pas changé (même adresse, commande offerte ou absente).
  */
-async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger = console }) {
+async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', demanderCarte = false, logger = console }) {
   const famRef = db.doc(`families/${fid}`);
   const membreRef = famRef.collection('members').doc(uid);
   const resultat = await db.runTransaction(async (tx) => {
@@ -118,21 +120,36 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger
     const code = suivie ? await numeroDuNouveauPayeur(tx, db, commande, email) : null; // lecture : avant toute écriture
     ecrirePrincipal(tx, db, fam, uid, ancienne, { email });
     let avant = null;
+    let carte = null;
     if (suivie) {
       avant = { email: commande.get('email') || null, nom: commande.get('nom') || null, ...(code ? { code: commande.get('code') || null } : {}) };
       tx.update(commande.ref, {
         email, ...(nom ? { nom } : {}), ...(code ? { code } : {}),
         payeurs: FieldValue.arrayUnion({ le: Date.now(), par: qui, avant, apres: { email, nom: nom || avant.nom } }),
       });
+      if (demanderCarte && stripe && abo.stripeSubscriptionId && abo.stripeCustomerId && ['actif', 'impaye', 'suspendu'].includes(abo.statut) && ancien) {
+        carte = carteAttendue.apresChangement({
+          avant: commande.get('carteAttendue') || null,
+          ancien: { uid: ancien, nom: avant.nom, prenom: (ancienne && ancienne.exists && ancienne.get('name')) || null, email: avant.email },
+          nouveau: { uid, nom: nom || membre.get('name') || null, prenom: membre.get('name') || null, email },
+          maintenant: Date.now(),
+        });
+        tx.update(commande.ref, { carteAttendue: carte || FieldValue.delete() });
+        tx.update(famRef, { carteAttendue: carte ? { commande: commandeId, uid, ancien: carte.ancien.prenom || null, ancienUid: carte.ancien.uid } : FieldValue.delete() });
+      }
     }
-    return { email, code, client: abo.stripeCustomerId || null, commande: avant ? commandeId : null, avant, ancien: ancien !== uid ? ancien : null };
+    return { email, code, client: abo.stripeCustomerId || null, commande: avant ? commandeId : null, avant, ancien: ancien !== uid ? ancien : null, carte: !!carte };
   });
   // Stripe après la base : factures et reçus à la nouvelle adresse. S'il refuse, la base est déjà juste et
   // l'admin le dit : l'adresse se corrige alors sur la fiche du client dans Stripe.
   let etat = 'aucun';
   if (resultat.client && stripe) {
     try {
-      await stripe.customers.update(resultat.client, { email: resultat.email, ...(nom ? { name: nom } : {}) });
+      await stripe.customers.update(resultat.client, {
+        email: resultat.email, ...(nom ? { name: nom } : {}),
+        // Le numéro écrit sur les prochaines factures (posé au premier paiement, index.js).
+        ...(resultat.code ? { invoice_settings: { custom_fields: [{ name: 'Code de commande Papote', value: afficherCode(resultat.code) }] } } : {}),
+      });
       etat = 'fait';
     } catch (e) {
       etat = 'echec';
@@ -140,7 +157,7 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger
     }
   }
   logger.info(`Famille ${fid} : payeur changé par ${qui}, ${uid} est responsable principal (Stripe : ${etat}).`);
-  return { ok: true, email: resultat.email, code: resultat.code, commande: resultat.commande, stripe: etat, avant: resultat.avant, ancien: resultat.ancien };
+  return { ok: true, email: resultat.email, code: resultat.code, commande: resultat.commande, stripe: etat, avant: resultat.avant, ancien: resultat.ancien, carte: resultat.carte };
 }
 
 module.exports = { adminsApres, refusPayeur, devenirPrincipal, changer };

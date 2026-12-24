@@ -39,6 +39,7 @@ const FONCTIONS = {
   gestionAnnulerCommande: [E],
   gestionFamilleOfferte: [E],
   gestionChangerPayeur: [E],
+  gestionCartePayeur: [E],
   gestionCommandeOfferte: [E],
   gestionSupprimerFamille: [E],
   gestionStatistiques: [E],
