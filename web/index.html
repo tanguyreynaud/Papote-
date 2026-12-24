@@ -533,7 +533,12 @@
         </button>
         </div>
         <!-- Un point par carte, celui de la carte à l'écran en couleur ; rien quand il n'y a qu'une carte. -->
-        <div id="badges-points" class="badges-points" aria-hidden="true" hidden></div>
+        <!-- Une flèche de chaque côté des points (Tanguy, 22 et 24/12) ; à la souris, les points se cliquent aussi. -->
+        <div class="badges-pied">
+          <button type="button" id="badges-prec" class="badges-fleche" aria-label="Chose à faire précédente"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div id="badges-points" class="badges-points" aria-hidden="true" hidden></div>
+          <button type="button" id="badges-suiv" class="badges-fleche" aria-label="Chose à faire suivante"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>
+        </div>
       </div>
       <button type="button" id="photo-nudge" class="card nudge photo-cta">
         <span class="avatar photo-cta-icon" aria-hidden="true"><svg><use href="#il-camera"/></svg></span>

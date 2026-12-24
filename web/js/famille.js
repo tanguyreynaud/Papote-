@@ -175,12 +175,72 @@ function poserBadges(dus) {
 let badgesPoses = '';
 // Le point de la carte à l'écran.
 function pointerBadge() {
-  const liste = $('badges-liste');
-  const pas = Math.max(1, liste.clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
-  const n = Math.round(Math.abs(liste.scrollLeft) / pas);
+  const n = numeroBadge();
   [...$('badges-points').children].forEach((p, i) => p.classList.toggle('ici', i === n));
 }
+const pasBadge = () => Math.max(1, $('badges-liste').clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
+const numeroBadge = () => Math.round(Math.abs($('badges-liste').scrollLeft) / pasBadge());
 $('badges-liste').addEventListener('scroll', pointerBadge, { passive: true });
+
+// Les flèches, partout (Tanguy, 22 et 24/12) ; à la souris, aussi les points ou la carte tirée. Au doigt, la liste
+// glisse toute seule comme avant.
+let badgeVise = null; // la carte vers laquelle une flèche emmène : deux touchers rapides avancent bien de deux cartes
+let badgeViseFin = null;
+const oublierVise = () => { clearTimeout(badgeViseFin); badgeVise = null; };
+$('badges-liste').addEventListener('touchstart', oublierVise, { passive: true });
+function allerBadge(n) {
+  const cible = Math.max(0, Math.min(n, $('badges-points').children.length - 1));
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  oublierVise();
+  badgeVise = cible;
+  badgeViseFin = setTimeout(oublierVise, 600);
+  $('badges-liste').scrollTo({ left: cible * pasBadge(), behavior: calme ? 'auto' : 'smooth' });
+}
+// Après la dernière, la première : une flèche fait toujours quelque chose.
+const tournerBadge = (sens) => { const total = $('badges-points').children.length; allerBadge(((badgeVise ?? numeroBadge()) + sens + total) % total); };
+$('badges-prec').addEventListener('click', () => tournerBadge(-1));
+$('badges-suiv').addEventListener('click', () => tournerBadge(1));
+$('badges-points').addEventListener('click', (e) => {
+  const n = [...$('badges-points').children].indexOf(e.target);
+  if (n >= 0) allerBadge(n);
+});
+{
+  const liste = $('badges-liste');
+  let tire = null; // { x, depart, n, bouge }
+  let pose = null;
+  const poser = () => { clearTimeout(pose); pose = null; liste.classList.remove('tiree'); };
+  liste.addEventListener('dragstart', (e) => e.preventDefault());
+  liste.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || $('badges-points').children.length < 2) return;
+    poser();
+    oublierVise();
+    tire = { x: e.clientX, depart: liste.scrollLeft, n: numeroBadge(), bouge: false };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!tire) return;
+    const dx = e.clientX - tire.x;
+    if (!tire.bouge && Math.abs(dx) < 6) return; // un clic qui tremble reste un clic
+    tire.bouge = true;
+    liste.classList.add('tiree');
+    liste.scrollLeft = tire.depart - dx;
+  });
+  const lacher = (e) => {
+    if (!tire) return;
+    const { x, n, bouge } = tire;
+    tire = null;
+    if (!bouge) return;
+    // Le relâché d'un glissement n'ouvre pas la carte.
+    const avaler = (c) => { c.preventDefault(); c.stopPropagation(); };
+    window.addEventListener('click', avaler, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', avaler, { capture: true }), 0);
+    const dx = e.clientX - x;
+    allerBadge(e.type === 'pointercancel' || Math.abs(dx) < 40 ? n : n + (dx < 0 ? 1 : -1));
+    // L'arrêt sur une carte revient une fois arrivé : remis tout de suite, il ferait sauter la liste.
+    pose = setTimeout(poser, 500);
+  };
+  window.addEventListener('pointerup', lacher);
+  window.addEventListener('pointercancel', lacher);
+}
 
 // Hauteur exacte : offsetHeight l'arrondit au pixel ; figer la place (ou le bouton « Un instant… ») à cet entier
 // faisait bouger les tuiles d'un demi-pixel sous le doigt.
