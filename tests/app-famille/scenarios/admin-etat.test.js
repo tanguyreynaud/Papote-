@@ -5,6 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const banc = require('../banc');
 
@@ -41,8 +42,17 @@ const battre = () => s.db.doc('interne/surveillance').set({ battements: {
   alertesTablettes: s.Timestamp.fromMillis(Date.now() - 2 * 60e3), tachesHoraires: s.Timestamp.fromMillis(Date.now() - 10 * 60e3),
 } }, { merge: true });
 
+// Relevé de Google reçu il y a une heure (coupe-circuit des dépenses, functions/budget.js) : sans lui, la ligne
+// « Dépenses Google » est rouge, le réglage de la console n'est pas fait.
+const HEURE = 3600e3;
+const releve = (plus = {}) => s.db.doc('interne/budget').set({
+  periode: new Date().toISOString().slice(0, 7), cout: 12, devise: 'EUR', plafond: 150, familles: 3,
+  dernierAvis: Date.now() - HEURE, palier: null, economie: null, relance: null, urgence: null, droit: { ok: true, le: Date.now() }, ...plus,
+});
+
 test('admin : « État de Papote » dit « Tout va bien », puis met une sauvegarde ratée en premier, en rouge (un impayé, non)', async () => {
   await battre();
+  await releve();
   const t = await ouvrirAdmin('ordinateur');
   const carte = t.page.locator('#etat-papote');
   await carte.waitFor({ state: 'visible' });
@@ -123,4 +133,33 @@ test('admin : « Voir les 50 dernières » lit chaque erreur en clair (prénom, 
   await capture(t, 'erreurs-pc');
   await fenetre.locator('.dialog-buttons button', { hasText: 'Fermer' }).click();
   await fenetre.waitFor({ state: 'detached' });
+});
+
+test('admin : « Dépenses Google » au plafond, « Relancer » sort du mode économie ; au double, « J\'ai vu, ne coupe pas » arrête le compte à rebours', async (ctx) => {
+  if (!fs.existsSync(path.join(process.env.PAPOTE_FONCTIONS || path.join(__dirname, '..', '.fonctions', 'functions'), 'economie.js'))) {
+    ctx.skip('fonctions sans le coupe-circuit à paliers');
+    return;
+  }
+  await battre();
+  await releve({ cout: 152, palier: 'economie', economie: { depuis: Date.now() - 2 * HEURE, cout: 152 } });
+  const t = await ouvrirAdmin('telephone', { largeur: 390, hauteur: 844 });
+  // Au téléphone, l'état se lit dans « Services ».
+  await t.page.locator('#te-services').click();
+  const ligne = t.page.locator('#etat-papote-tel .etat-ligne', { hasText: 'Dépenses Google' });
+  await ligne.waitFor({ state: 'visible' });
+  assert.match(await ligne.innerText(), /Mode économie depuis le[\s\S]*152 € ce mois-ci sur 150 €[\s\S]*Les appels, le SOS, les photos/);
+  await capture(t, 'depenses-economie');
+  await ligne.getByRole('button', { name: 'Relancer (prochain arrêt à 225 €)' }).click();
+  await t.page.waitForFunction(() => !/Mode économie depuis/.test(document.querySelector('#etat-papote-tel').innerText), null, { timeout: 20_000 });
+  assert.strictEqual((await s.db.doc('interne/budget').get()).get('economie'), null);
+
+  await releve({ cout: 301, palier: 'urgence', economie: { depuis: Date.now() - 9 * HEURE, cout: 152 }, urgence: { depuis: Date.now() - HEURE, vu: null, rappelJour: null, coupeeLe: null } });
+  await t.page.reload();
+  await ligne.waitFor({ state: 'visible' });
+  assert.match(await ligne.innerText(), /le double du plafond\. Sans réponse de votre part, tout sera coupé le/);
+  await capture(t, 'depenses-urgence');
+  await ligne.getByRole('button', { name: 'J\'ai vu, ne coupe pas' }).click();
+  await ligne.getByText('Rien ne sera coupé tout seul ce mois-ci').waitFor({ state: 'visible' });
+  assert.ok((await s.db.doc('interne/budget').get()).get('urgence').vu);
+  assert.deepStrictEqual(t.erreurs || [], []);
 });
