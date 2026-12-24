@@ -650,6 +650,77 @@ test('Rami à jetons : une partie entière en suivant « Aide-moi », jusqu\'à 
   } finally { await b.fermer(); }
 });
 
+// ---------- Table trop pleine : des pages, jamais de défilement (Tanguy, 24/12) ----------
+for (const jeu of ['rami', 'jetons']) {
+  test(`Table pleine (${jeu}) : « Précédent » et « Suivant », tout se voit, rien ne défile ; « Aide-moi » ouvre la bonne page`, async () => {
+    const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+    const vue = () => b.page.evaluate(() => {
+      document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } });
+      const t = document.querySelector('.jx-table'), r = t.getBoundingClientRect();
+      const l = [...t.querySelectorAll('.jx-combi')].filter((e) => e.offsetWidth);
+      return {
+        montrees: l.map((e) => +e.getAttribute('data-combi')),
+        dedans: l.every((e) => { const q = e.getBoundingClientRect(); return q.bottom <= r.bottom + 1 && q.right <= r.right + 1 && q.top >= r.top; }),
+        defile: t.scrollHeight > t.clientHeight + 2 || /auto|scroll/.test(getComputedStyle(t).overflowY),
+        nb: (t.querySelector('.jx-pages-nb') || { textContent: '' }).textContent,
+        avant: !!t.querySelector('.jx-avant:not([disabled])'), suite: !!t.querySelector('.jx-suite:not([disabled])'),
+      };
+    });
+    try {
+      await demarrer(b, vues(8));
+      await ouvrirJeux(b);
+      await ouvrirNiveau(b, jeu);
+      await b.avancer(400);
+      // Vingt-quatre combinaisons sur la table, plus qu'une vraie partie n'en montre jamais, et de quoi compléter la dernière.
+      await b.page.evaluate((jeu) => {
+        const g = JSON.parse(localStorage.getItem('papote.jeux')), s = g.parties[jeu].s, R = window[jeu === 'rami' ? 'PapoteRami' : 'PapoteJetons'];
+        const couleurs = jeu === 'rami' ? ['P', 'C', 'K', 'T'] : [...new Set(s.pioche.map((j) => j.c))].filter((c) => c !== 'J');
+        let id = 2000;
+        s.table = Array.from({ length: 24 }, (_, i) => {
+          const cartes = [0, 1, 2, 3, 4].map((k) => ({ id: id++, v: 3 + k, c: couleurs[i % 4] })), c = R.combinaison(cartes);
+          return { [jeu === 'rami' ? 'cartes' : 'jetons']: c.cartes || c.jetons || cartes, places: c.places, joueur: i % 2 };
+        });
+        const der = couleurs[3];
+        s.table.forEach((t, i) => { if (i < 23 && i % 4 === 3) s.table[i] = s.table[i - 1]; });
+        s.mains[0] = [{ id: 900, v: 8, c: der }, { id: 901, v: 13, c: couleurs[0] }];
+        s.aPose = [true, true]; s.tour = 0; s.etape = 'jouer';
+        g.parties[jeu].commence = true;
+        localStorage.setItem('papote.jeux', JSON.stringify(g));
+      }, jeu);
+      await b.page.reload();
+      await demarrer(b, vues(8));
+      await b.avancer(6000);
+      await b.toucher('.jeux-btn');
+      await b.avancer(400);
+      const toutes = [];
+      let v = await vue();
+      assert.strictEqual(v.avant, false, 'première page : pas de « Précédent »');
+      for (let i = 1; ; i++) {
+        assert.ok(v.dedans && !v.defile, `page ${v.nb} : tout tient ${JSON.stringify(v)}`);
+        assert.match(v.nb, new RegExp(`^${i} sur \\d+$`));
+        toutes.push(...v.montrees);
+        if (process.env.CAPTURES) await b.page.screenshot({ path: `${process.env.CAPTURES}/table-${jeu}-${i}.png` });
+        if (!v.suite) break;
+        await b.toucher('.jx-suite');
+        v = await vue();
+      }
+      assert.deepStrictEqual(toutes, Array.from({ length: 24 }, (_, i) => i), 'chaque combinaison est sur une page, une seule fois');
+      while ((await vue()).avant) await b.toucher('.jx-avant');
+      assert.ok(!(await vue()).montrees.includes(23));
+      // « Aide-moi » : la carte va sur la dernière combinaison, on y arrive tout seul.
+      await b.toucher('.jx-aide-moi');
+      assert.match(await b.texte('.jx-aide'), /touchez l’entourée/);
+      assert.ok((await vue()).montrees.includes(23), 'la bonne page est ouverte');
+      await b.toucher('.jx-combi.jx-conseil');
+      await b.avancer(100);
+      v = await vue();
+      assert.ok(v.montrees.includes(23), 'on reste où l\'on vient de poser');
+      assert.ok(v.dedans && !v.defile);
+      assert.deepStrictEqual(await erreurs(b), []);
+    } finally { await b.fermer(); }
+  });
+}
+
 // ---------- Belote avec l'ordinateur (23/12) ----------
 test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; une carte interdite est refusée en le disant', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });

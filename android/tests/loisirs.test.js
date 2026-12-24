@@ -93,6 +93,13 @@ test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes dif
   assert.strictEqual(SAINTS.du(11, 25), 'Noël');
 });
 
+// Règle de Tanguy (24/12) : jamais de défilement au doigt, toujours des boutons. Ce qui ne tient pas passe en pages.
+test('jamais de défilement au doigt dans Loisirs et les jeux', () => {
+  for (const f of ['loisirs.css', 'jeux.css']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ASSETS, f), 'utf8'), /overflow(-[xy])?\s*:\s*(auto|scroll)|overflow-scrolling/, f);
+  }
+});
+
 test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » en haut à droite, « Retour » en bas à gauche, partout au même endroit ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {

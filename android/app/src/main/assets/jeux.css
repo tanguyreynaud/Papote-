@@ -179,8 +179,13 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-table.tres-serre .jx-c.p i { display: none; }
 .jx-table.tres-serre .jx-combi { margin: 0 1vmin 1vmin 0; padding: .6vmin; }
 .jx-table.tres-serre .jx-combi .jx-c + .jx-c { margin-left: -1.8vmin; }
-/* Au-delà (plus de 15 combinaisons, presque jamais) : la table se fait défiler du doigt plutôt que de cacher des cartes. */
-.jx-table.defile { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* Au-delà : la table passe en pages, avec « Précédent » et « Suivant ». Jamais de défilement au doigt (Tanguy, 24/12). */
+.jx-table.en-pages .jx-combis { -webkit-flex: 1; flex: 1; min-height: 0; -webkit-align-content: flex-start; align-content: flex-start; }
+.jx-pages { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 1.2vmin; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.jx-pages .jx-lab { -webkit-flex: 1; flex: 1; margin: 0; }
+.jx-pages .jx-btn { width: 27vmin; min-height: 9vmin; padding: 0 2vmin; font-size: 4.4vmin; }
+.jx-pages .jx-btn[disabled] { visibility: hidden; }
+.jx-pages-nb { min-width: 17vmin; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4vmin; font-weight: 700; color: #fff; }
 .jx-combi:active { -webkit-transform: scale(.97); transform: scale(.97); }
 
 .jx-c { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-flex-direction: column; flex-direction: column; -webkit-flex-shrink: 0; flex-shrink: 0; width: 13vmin; height: 18.4vmin; padding: .6vmin 1vmin; background: #fff; border: .35vmin solid #d6d3d1; border-radius: 1.8vmin; box-shadow: 0 .5vmin 1.4vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; text-align: left; }

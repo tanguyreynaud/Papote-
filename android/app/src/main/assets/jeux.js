@@ -228,6 +228,52 @@
   function dansMaMain(e) { return e.parentNode.className.indexOf('jx-carte-main') >= 0; }
   function dataId(c) { return c.id == null ? '' : ' data-id="' + c.id + '"'; }
 
+  /*
+   * La table du rami et des jetons, vers la fin d'une partie : les cartes posées rapetissent (deux crans), puis la
+   * table passe en pages, avec « Précédent » et « Suivant ». Jamais de défilement au doigt (Tanguy, 24/12).
+   */
+  function rangerTable(p, table, combis, jetons, redessiner) {
+    var crans = ['serre', 'tres-serre'], l = combis.children, i, page = 0;
+    var trop = function () { return table.scrollHeight > table.clientHeight + 2; };
+    for (i = 0; i < crans.length && trop(); i++) table.className = 'jx-zone jx-table ' + crans[i];
+    // La combinaison qui vient de changer (posée ou complétée, par l'un ou l'autre) : c'est sa page qu'on montre.
+    var tailles = p.tailles, neuve = -1;
+    p.tailles = [];
+    for (i = 0; i < l.length; i++) {
+      p.tailles.push(jetons[i].length);
+      if (tailles && tailles[i] !== jetons[i].length) neuve = i;
+    }
+    if (p.montrer != null) { neuve = p.montrer; p.montrer = null; }
+    if (!trop()) { p.page = 0; return; }
+    // En pages, la place ne manque plus : les cartes reprennent une taille lisible.
+    table.className = 'jx-zone jx-table serre en-pages';
+    var tete = el('div', 'jx-pages'), nb = el('span', 'jx-pages-nb');
+    var aller = function (texte, pas) {
+      var b = bouton(texte, pas < 0 ? 'jx-avant' : 'jx-suite', function () { p.page += pas; corps.innerHTML = ''; redessiner(p); });
+      tete.appendChild(b);
+      return b;
+    };
+    tete.appendChild(table.firstChild);
+    var avant = aller('Précédent', -1);
+    tete.appendChild(nb);
+    var suite = aller('Suivant', 1);
+    table.insertBefore(tete, combis);
+    var place = combis.clientHeight, debut = l.length ? l[0].offsetTop : 0, pages = [];
+    for (i = 0; i < l.length; i++) {
+      if (i && l[i].offsetTop > debut && l[i].offsetTop + l[i].offsetHeight - debut > place) { page++; debut = l[i].offsetTop; }
+      pages.push(page);
+    }
+    p.page = Math.max(0, Math.min(neuve >= 0 ? pages[neuve] : p.page || 0, page));
+    for (i = 0; i < l.length; i++) {
+      if (pages[i] !== p.page) l[i].style.display = 'none';
+      else if (i !== neuve) l[i].className += ' deja'; // déjà posée : elle ne revient pas de chez l'ordinateur
+    }
+    nb.innerHTML = (p.page + 1) + ' sur ' + (page + 1);
+    if (!p.page) avant.disabled = true;
+    if (p.page === page) suite.disabled = true;
+  }
+  function dejaPosee(e) { return e.parentNode.className.indexOf(' deja') >= 0; }
+
   function bouton(texte, cls, fn) {
     var b = el('button', 'jx-btn' + (cls ? ' ' + cls : ''), texte);
     on(b, 'click', fn);
@@ -746,7 +792,7 @@
     gagne: function (p) { return p.s.gagnant === 0; },
     entrer: function () { distribuer(corps.querySelector('[data-rami=pioche] .jx-dos-c')); },
     // Une carte neuve vient de la pioche si elle arrive dans la main de Mamie, sinon de chez l'ordinateur.
-    origine: function (e) { return corps.querySelector(dansMaMain(e) ? '[data-rami=pioche] .jx-dos-c' : '.jx-ordi-nb .jx-dos-c'); },
+    origine: function (e) { return dejaPosee(e) ? null : corps.querySelector(dansMaMain(e) ? '[data-rami=pioche] .jx-dos-c' : '.jx-ordi-nb .jx-dos-c'); },
     creer: function () {
       return { s: window.PapoteRami.nouvellePartie(), sel: [], commence: false, fini: false, timer: null };
     },
@@ -810,12 +856,7 @@
       zone.appendChild(main);
       corps.appendChild(zone);
       p.mainEl = main;
-      // Table trop pleine pour sa place : les cartes posées rapetissent (deux crans), rien ne passe sous le bord.
-      var crans = ['serre', 'tres-serre'];
-      for (var c = 0; c < crans.length && table.scrollHeight > table.clientHeight + 2; c++) {
-        table.className = 'jx-zone jx-table ' + crans[c];
-      }
-      if (table.scrollHeight > table.clientHeight + 2) table.className += ' defile';
+      rangerTable(p, table, combis, s.table.map(function (t) { return t.cartes; }), Rami.dessiner);
       Rami.boutons(p);
       // Partie reprise au tour de l'ordinateur (Papote relancée pendant qu'il « réfléchissait ») : il rejoue.
       if (s.tour === 1 && s.gagnant < 0 && !p.timer) Rami.tourOrdi(p);
@@ -861,6 +902,7 @@
         return;
       }
       p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];
+      if (c.quoi === 'completer') p.montrer = c.combinaison; // la bonne page de la table
       Rami.redessiner(p);
       if (c.quoi === 'poser') aide('Ces cartes se posent : touchez « Poser »', true);
       else if (c.quoi === 'completer') { entourer('[data-combi="' + c.combinaison + '"]'); aide('Elle va sur la table : touchez l’entourée', true); }
@@ -1168,7 +1210,7 @@
       if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
       if (s.tour === 1) return 'L’ordinateur joue…';
       var n = p.sel.length;
-      if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : 'Choisissez des jetons, ou piochez';
+      if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : 'Posez, ou piochez';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
       return 'Touchez « Poser »';
@@ -1176,7 +1218,7 @@
     perime: function () { return false; },
     gagne: function (p) { return p.s.gagnant === 0; },
     entrer: function () { distribuer(corps.querySelector('.jx-pioche-nb')); },
-    origine: function (e) { return corps.querySelector(dansMaMain(e) ? '.jx-pioche-nb' : '.jx-ordi-nb .dos'); },
+    origine: function (e) { return dejaPosee(e) ? null : corps.querySelector(dansMaMain(e) ? '.jx-pioche-nb' : '.jx-ordi-nb .dos'); },
     creer: function () { return { s: window.PapoteJetons.nouvellePartie(), sel: [], commence: false, fini: false, timer: null }; },
     dessiner: function (p) {
       var s = p.s;
@@ -1220,9 +1262,7 @@
       zone.appendChild(main);
       corps.appendChild(zone);
       p.mainEl = main;
-      var crans = ['serre', 'tres-serre'];
-      for (var c = 0; c < crans.length && table.scrollHeight > table.clientHeight + 2; c++) table.className = 'jx-zone jx-table ' + crans[c];
-      if (table.scrollHeight > table.clientHeight + 2) table.className += ' defile';
+      rangerTable(p, table, combis, s.table.map(function (t) { return t.jetons; }), Jetons.dessiner);
       Jetons.boutons(p);
       if (s.tour === 1 && s.gagnant < 0 && !p.timer) Jetons.tourOrdi(p);
     },
@@ -1311,6 +1351,7 @@
         return;
       }
       p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];
+      if (c.quoi === 'completer') p.montrer = c.combinaison; // la bonne page de la table
       Jetons.redessiner(p);
       if (c.quoi === 'poser') aide('Ces jetons se posent : touchez « Poser »', true);
       else {
