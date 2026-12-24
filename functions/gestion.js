@@ -954,6 +954,8 @@ exports.gestionDonnees = onCall(async (request) => {
         // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
+          // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
+          recueLe: ms(c.restitution.recueLe) || null, manquants: c.restitution.recueLe ? (c.restitution.manquants || []) : [], montant: c.restitution.recueLe ? c.restitution.montant || 0 : null, erreur: c.restitution.recueLe ? c.restitution.erreur || null : null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
@@ -1691,6 +1693,12 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
         // Déjà prévue pour une autre commande encore vivante (deux préparations en même temps, deux onglets ; 2e passe,
         // 10/12) : la seconde la prenait en silence et la première découvrait au « Colis déposé » qu'elle n'avait plus
         // de tablette. Pour changer de commande, retirer d'abord la tablette de l'autre.
+        // Colis déjà parti avec une autre tablette (deux personnes, écran pas à jour, 24/12) : pas une 2e tablette.
+        if (cmd.get('expedition') === 'envoyee') {
+          const dejaPartie = (await db().collection('stock').where('commande', '==', commande).get()).docs
+            .some((x) => x.id !== snap.id && ['preparee', 'envoyee', 'chez-client'].includes(x.get('etat')));
+          if (dejaPartie) throw new HttpsError('failed-precondition', 'Le colis de cette commande est déjà parti avec une autre tablette : actualisez la page.');
+        }
         const autre = snap.get('commande') ? await db().doc(`commandes/${snap.get('commande')}`).get() : null;
         if (autre && autre.exists && autre.get('expedition') !== 'annulee') {
           const code = autre.get('code') ? regles.afficherCode(autre.get('code')) : autre.id.slice(-6);
@@ -1736,7 +1744,21 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
         if (champs.etat === 'envoyee' && commande) {
           const refusSim = await refusSimAvantDepart(commande, snap.data());
           if (refusSim) throw erreurSim(refusSim, snap.data(), snap.id);
-          const partis = await sortirAccessoires(commande, quantitesPropres(champs.articles), qui);
+          // Deux appuis en même temps (deux personnes, 24/12) : le premier réserve le départ, le second n'y touche plus.
+          const premier = await db().runTransaction(async (tx) => {
+            const x = await tx.get(ref);
+            if (x.get('etat') === 'envoyee') return false;
+            tx.update(ref, { etat: 'envoyee', departLe: Date.now() });
+            return true;
+          });
+          if (!premier) return { ok: true, accessoires: [], deja: true };
+          let partis;
+          try {
+            partis = await sortirAccessoires(commande, quantitesPropres(champs.articles), qui);
+          } catch (e) {
+            await ref.update({ etat: snap.get('etat'), departLe: FieldValue.delete() });
+            throw e;
+          }
           sortis = nomsArticles(partis);
           maj.articlesPartis = partis;
           // Partie chez un client : à son retour, elle ne se revend qu'une fois remise en vente à la main.
@@ -1817,7 +1839,14 @@ async function bougerArticles(quantites, sens, ligne) {
   if (!ids.length) return [];
   return db().runTransaction(async (tx) => {
     const fiches = (await tx.getAll(...ids.map((id) => db().doc(`accessoires/${id}`)))).filter((x) => x.exists);
-    for (const x of fiches) tx.update(x.ref, avecMouvement(x, sens * quantites[x.id], ligne));
+    for (const x of fiches) {
+      // Sortie de plus qu'il n'en reste : le stock s'arrête à 0 et l'article est à recompter (À faire), au lieu
+      // d'un nombre négatif (24/12).
+      const reste = x.get('quantite') || 0;
+      const manque = sens < 0 && quantites[x.id] > reste;
+      tx.update(x.ref, { ...avecMouvement(x, sens < 0 ? -Math.min(quantites[x.id], reste) : quantites[x.id], manque ? { ...ligne, note: `${quantites[x.id]} sortis, ${reste} comptés en stock` } : ligne),
+        ...(manque ? { aRecompter: true } : {}) });
+    }
     return fiches.map((x) => ({ id: x.id, nom: x.get('nom'), n: quantites[x.id] }));
   });
 }
@@ -2276,7 +2305,9 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     for (const x of champs.depenses || []) await depenseExistante(x);
     // Quantité corrigée au crayon : la différence est un mouvement comme un autre.
     const ecart = 'quantite' in champs ? champs.quantite - (snap.get('quantite') || 0) : 0;
-    await ref.update({ ...champs, majLe: FieldValue.serverTimestamp(), ...(ecart ? avecMouvement(snap, ecart, { motif: MOTIFS_ARTICLE.compte, par: qui }) : {}) });
+    await ref.update({ ...champs, majLe: FieldValue.serverTimestamp(), ...(ecart ? avecMouvement(snap, ecart, { motif: MOTIFS_ARTICLE.compte, par: qui }) : {}),
+      // Quantité retapée : l'article est recompté.
+      ...('quantite' in champs && snap.get('aRecompter') ? { aRecompter: FieldValue.delete() } : {}) });
     return { ok: true };
   }
   // Casse, perte, sortie hors envoi, recompte : { n (négatif : sorti), motif, note }.
@@ -4066,7 +4097,11 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   let tablette = null;
   if (perdu) {
     let perdues = null;
-    for (const t of tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')))) {
+    // Départ noté mais sortie du stock pas encore faite (réseau coupé, 24/12) : la tablette « Préparée » de la
+    // commande était dans le colis, elle est perdue avec lui.
+    const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
+    const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
+    for (const t of dansLeColis) {
       // Déjà dans sa famille (reliée avant l'envoi, 23/12) : elle en sort, et s'effacera dès qu'elle aura internet.
       if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
       await t.ref.update({
@@ -5802,8 +5837,13 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
       await ref.update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': qui });
     }
     else {
+      // Colis déjà parti (autre personne, vieille fenêtre restée ouverte) : la préparation notée ne change plus.
+      if (!['a-preparer', 'paiement-en-attente'].includes(snap.get('expedition') || 'a-preparer')) return { ok: true, ignoree: true };
       const preparation = avancementPropre(d.preparation, ['tablette', 'sim', 'suivi', 'tabletteLue']);
       preparation.articles = quantitesPropres(d.preparation && d.preparation.articles);
+      // Colis ou main propre : gardé, sinon une fenêtre rouverte repartait en colis.
+      const mode = d.preparation && d.preparation.mode;
+      if (['colis', 'main'].includes(mode)) preparation.mode = mode;
       // Date de réception déjà notée (suivi du colis, jumelage, « Le client a reçu le colis ») : gardée, car elle
       // fait partir les 30 jours pour changer d'avis et le premier prélèvement.
       const avant = snap.get('preparation') || {};
