@@ -5257,8 +5257,9 @@ function carteVerifierDepense(d, carteDepense) {
     d.justificatif ? h('a', { href: d.justificatif, target: '_blank', rel: 'noopener' }, 'Lien') : null].filter(Boolean);
   const corriger = h('button', { type: 'button', class: 'secondary', onclick: () => {
     carteDepense.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const crayon = carteDepense.querySelector('button.crayon');
-    if (crayon) crayon.focus({ preventScroll: true });
+    // La première ligne s'ouvre en saisie : on corrige tout de suite (la suite avec les autres crayons).
+    const crayon = carteDepense.querySelector('dd.modifiable:not([hidden]) button.crayon');
+    if (crayon) crayon.click();
   } }, 'Corriger');
   return carteAFaire({
     titre: 'Vérifier cette facture',
