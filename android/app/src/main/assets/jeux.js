@@ -52,10 +52,10 @@
   function figer(id, p) {
     var o = { niveau: p.niveau, commence: p.commence, fini: p.fini };
     if (id === 'paires') {
-      o.cartes = []; o.dessins = p.dessins; o.coups = p.coups;
+      o.cartes = []; o.coups = p.coups;
       for (var i = 0; i < p.cartes.length; i++) {
         var c = p.cartes[i];
-        o.cartes.push({ cle: c.cle, image: c.image, motif: c.motif, etat: c.etat === 'trouvee' ? 'trouvee' : 'dos' });
+        o.cartes.push({ cle: c.cle, image: c.image, etat: c.etat === 'trouvee' ? 'trouvee' : 'dos' });
       }
     } else if (id === 'mots') {
       o.theme = p.theme; o.lettres = p.lettres; o.couleur = p.couleur; o.places = [];
@@ -77,8 +77,8 @@
     }
     var p = { niveau: niv ? niv.id : undefined, commence: !!g.commence, fini: !!g.fini, fete: !!g.fini, timer: null };
     if (id === 'paires') {
-      if (!g.cartes || g.cartes.length !== niv.paires * 2) return null;
-      p.cartes = g.cartes; p.ouvertes = []; p.dessins = !!g.dessins; p.coups = g.coups || 0;
+      if (!g.cartes || g.cartes.length !== niv.paires * 2 || !g.cartes.every(function (c) { return c.image; })) return null;
+      p.cartes = g.cartes; p.ouvertes = []; p.coups = g.coups || 0;
     } else if (id === 'mots') {
       if (!g.places || !g.lettres || g.lettres.length !== niv.cols * niv.rangs) return null;
       p.theme = g.theme; p.lettres = g.lettres; p.places = g.places; p.couleur = g.couleur || 0; p.debut = -1;
@@ -389,7 +389,7 @@
 
   function dessinDuMenu(id, photos) {
     if (id === 'paires') {
-      var face = photos.length ? '<i style="background-image:url(\'' + photos[0] + '\')"></i>' : '<i class="jx-motif">' + figure(12, 'C') + '</i>';
+      var face = '<i style="background-image:url(\'' + (photos[0] || IMAGES[0]) + '\')"></i>';
       return '<span class="jx-mini-cartes">' + face + '<i class="jx-mini-dos"></i>' + face + '</span>';
     }
     if (id === 'rami') {
@@ -411,35 +411,25 @@
 
   // ---------- Les paires ----------
 
-  // Pas assez de photos dans la tablette : des figures de jeu de cartes complètent (jamais de dessins d'enfant).
-  var SIGNES_FIGURE = { P: '♠', C: '♥', K: '♦', T: '♣' };
-  function figure(v, c) {
-    return '<svg viewBox="0 0 24 24"><text x="12" y="11.5" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="12.5" fill="' + (c === 'C' || c === 'K' ? '#c81e1e' : '#1c1917') + '">' + ({ 1: 'A', 11: 'V', 12: 'D', 13: 'R' }[v] || v) + '</text>'
-      + '<text x="12" y="22.5" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="' + (c === 'C' || c === 'K' ? '#c81e1e' : '#1c1917') + '">' + SIGNES_FIGURE[c] + '</text></svg>';
-  }
-  function figures() {
-    var out = [], v = [1, 13, 12, 11, 10], c = ['P', 'C', 'K', 'T'];
-    for (var i = 0; i < 20; i++) out.push(figure(v[Math.floor(i / 4)], c[i % 4]));
-    return out;
-  }
+  // Pas assez de photos de la famille : de belles images très différentes complètent (Tanguy, 24/12 : pas de cartes à
+  // jouer, trop pareilles, ni de dessins d'enfant). Elles sont dans l'APK ; sources et droits : LICENCES-IMAGES.md.
+  var IMAGES = 'amandier baiser chardonneret danse dejeuner fuji glaneuses iris joconde laitiere lievre neige nuit-etoilee nympheas ombrelle parapluies perle terre vague venise voilier voyageur'.split(' ').map(function (n) { return 'images-paires/' + n + '.jpg'; });
 
   var Paires = {
     aide: function () {
       var p = parties.paires;
       if (p && p.fini) return 'Tout est trouvé en ' + p.coups + ' coups';
-      return p && p.dessins ? 'Trouvez deux cartes pareilles' : 'Trouvez deux photos pareilles';
+      return 'Trouvez deux photos pareilles';
     },
     perime: function () { return false; },
     gagne: function () { return true; },
     entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-carte'), 45); },
     creer: function (niv) {
       var n = niveauDe('paires', niv).paires;
-      var photos = melanger((hote.photos ? hote.photos() : []).slice(0, 60)).slice(0, n);
-      var dessins = photos.length < n, cartes = [], fig = melanger(figures());
-      for (var i = 0; i < n; i++) {
-        for (var k = 0; k < 2; k++) cartes.push({ cle: i, image: photos[i] || '', motif: photos[i] ? '' : fig[i], etat: 'dos' });
-      }
-      return { cartes: melanger(cartes), ouvertes: [], dessins: dessins, coups: 0, timer: null, commence: false, fini: false };
+      var photos = (hote.photosVariees ? hote.photosVariees() : []).slice(0, n), cartes = [];
+      photos = photos.concat(melanger(IMAGES.slice()).slice(0, n - photos.length));
+      for (var i = 0; i < n; i++) for (var k = 0; k < 2; k++) cartes.push({ cle: i, image: photos[i], etat: 'dos' });
+      return { cartes: melanger(cartes), ouvertes: [], coups: 0, timer: null, commence: false, fini: false };
     },
     dessiner: function (p) {
       var plateau = el('div', 'jx-plateau n-' + p.niveau);
@@ -450,8 +440,8 @@
           var b = el('button', 'jx-carte ' + c.etat);
           b.setAttribute('aria-label', 'Carte ' + (i + 1));
           b.appendChild(el('span', 'jx-dos'));
-          var face = el('span', 'jx-face', c.motif);
-          if (c.image) face.style.backgroundImage = 'url(\'' + c.image + '\')';
+          var face = el('span', 'jx-face');
+          face.style.backgroundImage = 'url(\'' + c.image + '\')';
           b.appendChild(face);
           on(b, 'click', function () { Paires.toucher(p, i); garder(); });
           p.els.push(b);
@@ -459,6 +449,28 @@
         })(i);
       }
       corps.appendChild(plateau);
+      Paires.verifier(p);
+    },
+    // Photo effacée de la tablette depuis (partie laissée longtemps) : une image de l'APK prend sa place, des deux côtés.
+    verifier: function (p) {
+      var vues = {};
+      p.cartes.forEach(function (c) {
+        var adresse = c.image;
+        if (vues[adresse] || IMAGES.indexOf(adresse) >= 0) return;
+        vues[adresse] = true;
+        var essai = new Image();
+        essai.onerror = function () {
+          var libre = melanger(IMAGES.filter(function (x) { return !p.cartes.some(function (y) { return y.image === x; }); }))[0];
+          if (!libre) return;
+          for (var i = 0; i < p.cartes.length; i++) {
+            if (p.cartes[i].cle !== c.cle) continue;
+            p.cartes[i].image = libre;
+            p.els[i].querySelector('.jx-face').style.backgroundImage = 'url(\'' + libre + '\')';
+          }
+          garder();
+        };
+        essai.src = adresse;
+      });
     },
     etat: function (p, i, etat) { p.cartes[i].etat = etat; p.els[i].className = 'jx-carte ' + etat; },
     refermer: function (p) {

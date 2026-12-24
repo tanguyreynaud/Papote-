@@ -53,7 +53,6 @@
 .jx-mini-cartes { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
 .jx-mini-cartes i { display: block; width: 11.5vmin; height: 15.5vmin; margin: 0 .8vmin; border-radius: 2vmin; border: .5vmin solid #fff; background: #fff center / cover no-repeat; box-shadow: 0 .6vmin 2vmin rgba(0, 0, 0, .14); }
 .jx-mini-cartes i.jx-mini-dos { background: #4f46e5; }
-.jx-mini-cartes i.jx-motif svg { display: block; width: 70%; height: 70%; margin: 15%; }
 .jx-mini-grille { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; width: 27.5vmin; }
 .jx-mini-grille i { width: 5.5vmin; height: 5.5vmin; line-height: 5.5vmin; text-align: center; font-style: normal; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.8vmin; font-weight: 700; color: #22201d; }
 .jx-mini-grille i.t { background: #e8e6fd; color: #3730a3; }
@@ -88,7 +87,6 @@ body.night .jx-apercu rect.p { fill: #6d66c9; }
 .jx-carte .jx-dos:before { content: ''; position: absolute; top: 1.1vmin; right: 1.1vmin; bottom: 1.1vmin; left: 1.1vmin; border: .4vmin solid rgba(255, 255, 255, .35); border-radius: 2.1vmin; }
 .jx-carte .jx-dos:after { content: ''; position: absolute; left: 50%; top: 50%; width: 7vmin; height: 7vmin; margin: -3.5vmin 0 0 -3.5vmin; border-radius: 50%; background: rgba(255, 255, 255, .16); }
 .jx-carte .jx-face { -webkit-transform: perspective(120vmin) rotateY(-180deg); transform: perspective(120vmin) rotateY(-180deg); background: #fff center / cover no-repeat; border: .9vmin solid #fff; }
-.jx-carte .jx-face svg { display: block; height: 76%; margin: 6% auto 0; }
 .jx-carte.vue .jx-face, .jx-carte.trouvee .jx-face { -webkit-transform: perspective(120vmin) rotateY(0); transform: perspective(120vmin) rotateY(0); }
 .jx-carte.vue .jx-dos, .jx-carte.trouvee .jx-dos { -webkit-transform: perspective(120vmin) rotateY(180deg); transform: perspective(120vmin) rotateY(180deg); }
 .jx-carte.trouvee .jx-face { border-color: #15803d; }

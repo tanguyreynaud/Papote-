@@ -62,6 +62,7 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-parties .lz-carte:nth-child(5n) { margin-right: 0; }
 .lz-num { font-size: 9vmin; line-height: 1.05; }
 .lz-parties .lz-medaille, .lz-parties .lz-etoile { width: 15vmin; height: 16.5vmin; }
+.lz-reprendre { height: 16.5vmin; line-height: 16.5vmin; font-size: 4.4vmin; }
 .lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
 .lz-suite .lz-creux { fill: #3730a3; }
 

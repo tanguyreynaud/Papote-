@@ -4634,7 +4634,7 @@
   function empreintePhotos() {
     if (empreinteEnCours || !options.jeux) return;
     var u = null;
-    for (var i = 0; i < photos.length && i < 40 && !u; i++) {
+    for (var i = 0; i < photos.length && i < 60 && !u; i++) {
       var x = photos[i] && photos[i].image;
       if (x && empreintes[x] === undefined) u = x;
     }
@@ -4661,6 +4661,16 @@
     };
     img.onerror = function () { fin(''); };
     img.src = u;
+  }
+  // Deux empreintes de photos sans rapport ont une trentaine de cases différentes sur 64. Le même jour, plus sévère.
+  function seRessemblent(a, b) {
+    if (a.image === b.image) return true;
+    var x = empreintes[a.image], y = empreintes[b.image];
+    var memeJour = !!a.createdAt && !!b.createdAt && new Date(a.createdAt).toDateString() === new Date(b.createdAt).toDateString();
+    if (!x || !y) return memeJour; // empreinte pas encore connue
+    var ecart = 0;
+    for (var i = 1; i < x.length; i++) if (x.charAt(i) !== y.charAt(i)) ecart++; // le 1er signe : couchée ou debout
+    return ecart <= (memeJour ? 20 : 12);
   }
   function setupJeux() {
     var J = window.PapoteJeux;
@@ -4691,6 +4701,20 @@
             out.push(u);
           }
           return out;
+        },
+        // Pour les paires : au hasard, sans deux photos qui se ressemblent (même scène, même jour), sinon le jeu
+        // devient pénible (Tanguy, 24/12).
+        photosVariees: function () {
+          var out = [], tirage = [], j, t;
+          for (var i = 0; i < photos.length && i < 60; i++) {
+            if (photos[i] && photos[i].image && photos[i].garder !== false) tirage.push(photos[i]);
+          }
+          for (i = tirage.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = tirage[i]; tirage[i] = tirage[j]; tirage[j] = t; }
+          for (i = 0; i < tirage.length; i++) {
+            for (j = 0; j < out.length; j++) if (seRessemblent(tirage[i], out[j])) break;
+            if (j === out.length) out.push(tirage[i]);
+          }
+          return out.map(function (p) { return p.image; });
         }
       });
     }

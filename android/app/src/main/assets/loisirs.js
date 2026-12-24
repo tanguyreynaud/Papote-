@@ -157,10 +157,14 @@
   var etape = 'niveaux'; // niveaux, parties, question, fin
   var niveau = 'facile';
   var jeu = null;     // { k, questions: [{theme, q, choix, bonne}], i, etoiles: [bool], repondu, retire, fini, record }
+  // Les parties commencées, une par numéro (Tanguy, 24/12 : « Retour » ne fait jamais rien perdre).
+  var commencees = {}; // { 'facile:3': jeu }
   var dessineA = 0;
+  function numero(k) { return niveau + ':' + k; }
+  function commencee(k) { var j = commencees[numero(k)]; return j && (j.i > 0 || j.repondu >= 0 || j.retire >= 0) ? j : null; }
 
   function garder() {
-    try { localStorage.setItem(CLE, JSON.stringify({ scores: scores, etape: etape, niveau: niveau, jeu: jeu })); } catch (e) { /* sans stockage : gardé tant que la page vit */ }
+    try { localStorage.setItem(CLE, JSON.stringify({ scores: scores, etape: etape, niveau: niveau, jeu: jeu, commencees: commencees })); } catch (e) { /* sans stockage : gardé tant que la page vit */ }
   }
   function reprendre() {
     try {
@@ -168,7 +172,8 @@
       if (!g) return;
       scores = g.scores || {};
       if (nomNiveau(g.niveau)) niveau = g.niveau;
-      if (g.jeu && g.jeu.questions && g.jeu.questions.length && g.jeu.i < g.jeu.questions.length) { jeu = g.jeu; etape = g.etape; }
+      commencees = g.commencees || {};
+      if (g.jeu && g.jeu.questions && g.jeu.questions.length && g.jeu.i < g.jeu.questions.length) { jeu = g.jeu; etape = g.etape; if (!jeu.fini) commencees[numero(jeu.k)] = jeu; }
     } catch (e) { /* rien de lisible : quiz neuf */ }
   }
   function nomNiveau(id) {
@@ -190,13 +195,16 @@
   function ouvrirQuiz() { if (!enCours()) etape = 'niveaux'; }
   function aller(e) { etape = e; C.montrer('quiz'); }
 
-  function commencer(k) {
+  function commencer(k, neuve) {
+    var avant = !neuve && commencee(k);
+    if (avant) { jeu = avant; aller('question'); return; }
     var brutes = window.PapoteQuestions.partie(niveau, k), qs = [];
     for (var i = 0; i < brutes.length; i++) {
       var choix = melanger([brutes[i].bonne].concat(brutes[i].autres));
       qs.push({ theme: brutes[i].theme, q: brutes[i].q, choix: choix, bonne: choix.indexOf(brutes[i].bonne) });
     }
     jeu = { k: k, questions: qs, i: 0, etoiles: [], repondu: -1, retire: -1, fini: false, record: false };
+    commencees[numero(k)] = jeu;
     aller('question');
   }
 
@@ -239,8 +247,9 @@
   var page = 0; // dizaine de parties montrée : 1 à 10, 11 à 20, 21 à 30
   function allerParties() { page = Math.floor(jeu.k / 10); aller('parties'); }
 
-  // La première partie pas encore jouée : mise en avant, c'est la suite naturelle.
+  // Une partie commencée, sinon la première pas encore jouée : mise en avant, c'est la suite naturelle.
   function prochaine() {
+    for (var c = 0; c < window.PapoteQuestions.parties; c++) if (commencee(c)) return c;
     for (var k = 0; k < window.PapoteQuestions.parties; k++) if (score(niveau, k) < 0) return k;
     return -1;
   }
@@ -255,7 +264,7 @@
         b.setAttribute('data-partie', k + 1);
         b.setAttribute('aria-label', 'Partie ' + (k + 1));
         b.appendChild(C.el('span', 'lz-num', String(k + 1)));
-        b.appendChild(C.el('span', '', s < 0 ? medaille('') : metal(s) ? medaille(metal(s)) : etoile(true)));
+        b.appendChild(commencee(k) ? C.el('span', 'lz-reprendre', 'Reprendre') : C.el('span', '', s < 0 ? medaille('') : metal(s) ? medaille(metal(s)) : etoile(true)));
         C.on(b, 'click', function () { commencer(k); });
         rang.appendChild(b);
       })(k);
@@ -349,6 +358,7 @@
     }
     var s = total(jeu), avant = score(niveau, jeu.k);
     jeu.fini = true;
+    delete commencees[numero(jeu.k)];
     jeu.record = avant >= 0 && s > avant;
     if (s > avant) {
       if (!scores[niveau]) scores[niveau] = [];
@@ -377,7 +387,7 @@
       Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 900, delay: 150, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
       arriver(carte, '.lz-bravo, .lz-score, .lz-record', 220, 700);
     }
-    var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k); })];
+    var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k, true); })];
     if (k + 1 < window.PapoteQuestions.parties) boutons.push(C.bouton('Partie suivante', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } commencer(k + 1); }));
     bas(boutons);
   }
