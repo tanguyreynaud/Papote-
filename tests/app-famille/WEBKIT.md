@@ -125,10 +125,11 @@ n'a pas de cible de partage web et l'app Android n'existe pas sur iPhone
 Raison : appui long : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP) ; le doigt simulé (pointer/touch)
 n'engendre aucun clic, donc « au plus une page » est vérifié mais pas « la page s'ouvre »
 
-### premiere-visite (2 essais sur 2)
+### premiere-visite (3 essais sur 3)
 
 - `une seule visite, puis plus de réseau : l'appli se rouvre quand même (rien ne manque dans la copie gardée)`
 - `première connexion avec le service worker actif : « Envoyer une photo » marche du premier coup ; appli rouverte sans réseau : l'accueil est là`
+- `première ouverture après une publication, réseau lent : ancienne page et scripts neufs, l'appli s'ouvre`
 
 Raison : service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js
 

@@ -66,7 +66,7 @@ test('première connexion avec le service worker actif : « Envoyer une photo »
 
 // Relecture du 24/12 : au-delà de 6 s, sw.js rend l'ancienne page gardée, avec les scripts neufs. Juste après une
 // publication, agenda.js écrivait la date dans une tuile que l'ancienne page n'a pas : l'appli ne démarrait plus.
-test('première ouverture après une publication, réseau lent : ancienne page et scripts neufs, l\'appli s\'ouvre', { skip: banc.nonCouvert('webkit', 'service worker : voir plus haut') }, async () => {
+test('première ouverture après une publication, réseau lent : ancienne page et scripts neufs, l\'appli s\'ouvre', { skip: banc.nonCouvert('webkit', 'service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js') }, async () => {
   const lea = await banc.telephone('Léa', { serviceWorker: true });
   await g.ouvrir(lea);
   await g.attendreVue(lea, 'view-login');

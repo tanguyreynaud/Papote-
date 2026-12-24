@@ -1493,7 +1493,8 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .carte-a-faire .a-faire-actions > .bouton-message { display: block; }
 .admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { width: 100%; min-height: 44px; }
 .admin-body .carte-a-faire ~ * .ajouter-replie, .admin-body .ajouter-replie { text-align: left; }
-.admin-body .quantite-ligne .quantite-nom { display: flex; align-items: center; gap: 10px; }
+/* Nom sur deux lignes au téléphone (« Carton blanc 313 × 217 ») : la case reste en face de la première. */
+.admin-body .quantite-ligne .quantite-nom { display: flex; align-items: flex-start; gap: 10px; }
 .admin-body .carte-a-faire .a-faire-texte + .a-faire-texte { margin-top: -8px; }
 .admin-body .ajouter-replie button.link { text-align: left; width: auto; padding: 0; }
 .admin-body .carte-a-faire .a-faire-doc { margin: 0 0 12px; }

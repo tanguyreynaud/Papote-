@@ -173,7 +173,9 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   // Carte changée : la deuxième touche ne prélève que le reste.
   s.stripe.carteChangee(id);
   await bouton(tg, 'Matériel reçu').click();
-  await corps(tg).locator('label', { hasText: 'la tablette (130' }).click();
+  // « Matériel reçu » rouvert garde la case déjà cochée (la toucher la décocherait : tablette retrouvée).
+  const caseTablette = corps(tg).locator('label', { hasText: 'la tablette (130' }).locator('input');
+  assert.ok(await caseTablette.isChecked(), 'la case de la tablette est restée cochée');
   await enregistrer(/Prélever 80\s€/);
   assert.strictEqual((await s.lire(`commandes/${id}`)).restitution.statut, 'rendue');
 });
