@@ -338,6 +338,8 @@ function textesCodePromo(codePromo, payeAujourdhui) {
   if (!codePromo) return null;
   const regle = payeAujourdhui === 0 ? 'rien (code promo)'
     : typeof payeAujourdhui === 'number' ? `${euros(payeAujourdhui)} de mise en service (code promo déduit)` : null;
+  // Code limité à la mise en service : les mois restent au prix habituel.
+  if (codePromo.horsAbonnement) return { regle, ensuite: null, offert: false };
   if (codePromo.pourcent === 100 && codePromo.duree === 'forever') {
     return { regle, ensuite: 'rien non plus : votre code promo couvre aussi l\'abonnement, sans limite de durée. Sans engagement.', offert: true };
   }
@@ -859,12 +861,22 @@ function passerAuSepa({ nom, famille, relance, lien }) {
 }
 
 // Prélèvement SEPA de la commande refusé par la banque : commande annulée (papote : message pour Papote).
-function sepaRefuse({ nom, email, papote, commande }) {
+// installee : abonnement pris dans l'appli, la tablette est déjà chez le proche (rien à envoyer ni à recommander).
+function sepaRefuse({ nom, email, papote, commande, installee = false }) {
   if (papote) {
     return message('Commande annulée : prélèvement refusé par votre banque', [
       { fiche: [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')]] },
-      '<b>Ne pas envoyer la tablette.</b> La banque a refusé le prélèvement de la mise en service : la commande et l\'abonnement sont annulés.',
+      installee
+        ? '<b>La tablette est déjà chez le client.</b> La banque a refusé le prélèvement de la mise en service : l\'abonnement est arrêté et la tablette est en pause. Sans nouveau paiement, voyez avec la famille pour la récupérer.'
+        : '<b>Ne pas envoyer la tablette.</b> La banque a refusé le prélèvement de la mise en service : la commande et l\'abonnement sont annulés.',
     ], commande ? { texte: 'Ouvrir la commande', lien: lienCommandeAdmin(commande) } : null, { interne: true });
+  }
+  if (installee) {
+    return message('Votre paiement Papote n\'a pas abouti', [
+      bonjour(nom),
+      '<b>Votre banque a refusé le prélèvement : l\'abonnement est arrêté et rien ne vous a été prélevé.</b> La tablette est en pause.',
+      'Pour la remettre en marche, reprenez l\'abonnement dans l\'appli Papote : Réglages, « Mon profil », Abonnement, par carte bancaire ou avec un autre compte.',
+    ], { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT });
   }
   return message('Votre paiement Papote n\'a pas abouti', [
     bonjour(nom),
@@ -899,7 +911,8 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
       'L\'abonnement Papote est maintenant arrêté. Nous pensons bien à vous.',
       'Quand vous le pourrez, la tablette prêtée est à nous renvoyer, sans frais, en trois gestes :',
       { etapes: ETAPES_RETOUR_QR },
-      { encadre: `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` },
+      { encadre: `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>.${retractation > 0
+        ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b>.` : ''} ${RETOUR_DECES}` },
       montant ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : null,
     ], APPLI_RETOUR);
   }
@@ -1102,20 +1115,24 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 
 // rembourse : montant remboursé (centimes), 0 ou null s'il n'y a rien à rembourser.
 // manquants : noms des éléments absents du colis, montant : ce qu'ils ont coûté (centimes), echec : prélèvement refusé.
+// retenue : part de ce montant retirée du remboursement (changement d'avis) au lieu d'être prélevée.
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
 // dette : { montant, liens } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
-function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = false, dette = null }) {
+function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null }) {
   const reste = dette && dette.montant > 0;
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
+  const preleve = montant - retenue;
+  const deduit = !retenue ? '' : `${deces ? ' ' : ' Comme prévu, '}<b>${euros(retenue)}</b> ${deces ? 'ont été' : 'sont'} retirés de votre remboursement.`;
   return message('Nous avons bien reçu la tablette', [
     bonjour(nom),
     deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
-      ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${echec
-        ? ` Le prélèvement de ${euros(montant)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
+      ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${deduit}${retenue && !preleve ? '' : echec
+        ? ` Le prélèvement de ${euros(preleve)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
         // Deuil (3e relecture, 10/12) : pas de « Comme prévu » sec, la même tournure que le prélèvement refusé.
-        : deces ? ` Le prélèvement de <b>${euros(montant)}</b> prévu pour cela a été fait.`
-          : ` Comme prévu, <b>${euros(montant)}</b> ont été prélevés sur votre compte.`}` }
+        : deces ? ` Le prélèvement de <b>${euros(preleve)}</b> prévu pour cela a été fait.`
+          : retenue ? ` Le reste (<b>${euros(preleve)}</b>) a été prélevé sur votre compte.`
+            : ` Comme prévu, <b>${euros(preleve)}</b> ont été prélevés sur votre compte.`}` }
       : null,
     rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.` : null,
     reste ? `Il reste seulement <b>${euros(dette.montant)}</b> d'abonnement à régler, pour les mois passés : touchez le bouton ci-dessous pour régler par carte.`

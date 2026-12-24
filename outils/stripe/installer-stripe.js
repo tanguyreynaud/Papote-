@@ -36,7 +36,12 @@ const EVENEMENTS = [
   'invoice.payment_failed',
   'payment_intent.payment_failed',
   'charge.dispute.created',
+  // Remboursement refusé plus tard par la banque du client.
+  'refund.failed',
 ];
+// Forme des messages : celle de la bibliothèque Stripe des fonctions (functions/node_modules/stripe), pas celle du
+// compte, qui peut être plus récente. Vérifiée par functions/version-stripe.test.js.
+const VERSION_API = '2025-02-24.acacia';
 
 // Seuls les deux tarifs vendus (functions/abonnement.js : formule « sim », tablette incluse, plus la mise en service).
 // Les anciens (Wi-Fi à 20 €, tablette achetée à 120 €) ne se vendent plus depuis le 29/10/2026 : le script ne les
@@ -175,6 +180,7 @@ async function webhook(stripe) {
   const w = await stripe.webhookEndpoints.create({
     url: URL_WEBHOOK,
     enabled_events: EVENEMENTS,
+    api_version: VERSION_API,
     description: 'Papote : abonnements des familles',
   });
   console.log('  Webhook : prêt');

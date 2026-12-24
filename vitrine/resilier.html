@@ -105,8 +105,9 @@ main a:not([class]) { font-weight: 700; }
   <section class="etape" id="confirmer" hidden>
     <div class="carte">
       <p>Abonnement <b id="pour"></b></p>
-      <p>Il s'arrêtera le <b id="date"></b>. Jusque-là, tout continue de marcher, et aucun mois n'est prélevé après cette date.</p>
-      <p>Le retour de la tablette prêtée est offert : la marche à suivre arrive par e-mail.</p>
+      <p id="arret-resilier">Il s'arrêtera le <b id="date"></b>. Jusque-là, tout continue de marcher, et aucun mois n'est prélevé après cette date.</p>
+      <p id="arret-annuler" hidden><b>Votre commande peut encore être annulée : vous ne payez rien.</b> <span id="annuler-texte"></span></p>
+      <p id="retour-tablette">Le retour de la tablette prêtée est offert : la marche à suivre arrive par e-mail.</p>
     </div>
     <p class="alerte" id="erreur2" role="alert" hidden></p>
     <div class="boutons">
@@ -120,7 +121,7 @@ main a:not([class]) { font-weight: 700; }
       <p id="fait-titre">Votre résiliation est enregistrée.</p>
       <p id="fait-texte"></p>
     </div>
-    <p>Vous changez d'avis ? Dans l'appli : Réglages, « Mon profil », « Garder mon abonnement », ou <button type="button" class="ps-lien" data-ouvrir-chat>écrivez-nous</button>.</p>
+    <p id="fait-garder">Vous changez d'avis ? Dans l'appli : Réglages, « Mon profil », « Garder mon abonnement », ou <button type="button" class="ps-lien" data-ouvrir-chat>écrivez-nous</button>.</p>
   </section>
 
   <p>Une question ? <button type="button" class="ps-lien" data-ouvrir-chat>Écrivez-nous dans le chat</button>. Les conditions sont dans les <a href="cgv.html" target="_blank" rel="noopener">conditions de vente</a>.</p>
@@ -129,6 +130,8 @@ main a:not([class]) { font-weight: 700; }
   // Résiliation sans compte (audit A13, Tanguy 12/11) : resilierSansCompte vérifie l'adresse et le numéro, montre la
   // date d'arrêt, puis arrête l'abonnement sur « Confirmer ». Chaque bouton change tout de suite (texte, grisé) et ne
   // peut pas envoyer deux demandes à la fois.
+  // Commande encore annulable (avant l'envoi, puis 30 jours après la réception ; conditions de vente, article 6) : le
+  // serveur répond « annulation », la page propose « Annuler ma commande », tout est remboursé.
   (function () {
     var ADRESSE = 'https://europe-west1-papote-famille.cloudfunctions.net/resilierSansCompte';
     var $ = function (id) { return document.getElementById(id); };
@@ -151,6 +154,21 @@ main a:not([class]) { font-weight: 700; }
     function dateFr(ms) { return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
     // Le fait en gras, la suite en écriture normale (revue mesurée du 24/11) : plus de pavé tout en gras.
     function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte || ''); el.textContent = m ? m[1] : (texte || ''); if (m) { var s = document.createElement('small'); s.textContent = m[2]; el.appendChild(s); } } // 1re ligne en gras, la suite en <small> (style .alerte, 5/12)
+    function euros(centimes) { return (centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0, maximumFractionDigits: 2 }) + '\u00a0€'; }
+    // Ce que l'annulation fait, avant de confirmer. a : { partie, montant, enAttente } (resilierSansCompte).
+    function texteAnnulation(a) {
+      var somme = a.montant ? 'Les ' + euros(a.montant) + ' déjà payés vous sont remboursés ' : '';
+      if (a.partie) return 'L\'abonnement s\'arrête tout de suite et aucun mois n\'est prélevé. ' + (somme ? somme + 'dès que la tablette nous revient.' : '');
+      if (a.enAttente) return 'La tablette ne partira pas. Si votre banque passe quand même le premier prélèvement, il vous est remboursé aussitôt.';
+      return 'La tablette ne partira pas et aucun mois n\'est prélevé. ' + (somme ? somme + 'tout de suite.' : '');
+    }
+    function texteAnnulee(d) {
+      if (d.remboursement === 'au-retour') return (d.montant ? euros(d.montant) + ' vous sont remboursés dès que la tablette nous revient. ' : '') + 'La marche à suivre pour le retour, offert, arrive par e-mail.';
+      if (d.remboursement === 'fait' && d.montant) return euros(d.montant) + ' vous sont remboursés : la somme apparaît sur votre compte sous 5 à 10 jours.';
+      if (d.montant) return 'Nous vous remboursons ' + euros(d.montant) + ' nous-mêmes, dans les prochains jours.';
+      return 'Plus rien ne sera prélevé.';
+    }
+    var LIBELLE = 'Confirmer la résiliation';
     function erreur(id, texte) { faitEnGras($(id), texte); $(id).hidden = !texte; }
     function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     function demander(corps) {
@@ -164,7 +182,11 @@ main a:not([class]) { font-weight: 700; }
       // téléphone quitte alors la page comme d'habitude, au lieu de ne rien faire une première fois.
       try { if (history.state && history.state.papoteEtape) history.back(); } catch (_) {}
       $('identifier').hidden = true; $('confirmer').hidden = true; $('fait').hidden = false;
-      if (d.etat === 'termine') {
+      $('fait-garder').hidden = d.etat === 'annulee' || d.etat === 'termine';
+      if (d.etat === 'annulee') {
+        $('fait-titre').textContent = d.deja ? 'Votre commande est déjà annulée.' : 'Votre commande est annulée.';
+        $('fait-texte').textContent = texteAnnulee(d);
+      } else if (d.etat === 'termine') {
         $('fait-titre').textContent = 'Cet abonnement est déjà terminé.';
         $('fait-texte').textContent = 'Rien ne sera plus prélevé.';
       } else {
@@ -189,6 +211,12 @@ main a:not([class]) { font-weight: 700; }
             saisie = { email: email, code: numero };
             $('pour').textContent = d.famille ? '« ' + d.famille + ' »' : 'Papote';
             $('date').textContent = dateFr(d.le);
+            var a = d.annulation;
+            LIBELLE = a ? 'Annuler ma commande' : 'Confirmer la résiliation';
+            $('valider').textContent = LIBELLE;
+            $('arret-resilier').hidden = !!a; $('arret-annuler').hidden = !a;
+            $('retour-tablette').hidden = !!a && !a.partie;
+            if (a) $('annuler-texte').textContent = texteAnnulation(a);
             $('identifier').hidden = true; $('confirmer').hidden = false;
             // Une marche dans l'historique : le Retour du téléphone, ou « Retour » en haut, ramène à l'adresse et au
             // numéro (toujours remplis) au lieu de quitter la page (07/12).
@@ -221,7 +249,7 @@ main a:not([class]) { font-weight: 700; }
           if (d.etat) fini(d);
           else erreur('erreur2', d.erreur || 'La résiliation n\'a pas abouti. Réessayez.');
         }, function () { erreur('erreur2', 'Pas de connexion internet. Réessayez dans un instant.'); })
-        .then(function () { b.disabled = false; b.textContent = 'Confirmer la résiliation'; });
+        .then(function () { b.disabled = false; b.textContent = LIBELLE; });
     });
   })();
 </script>

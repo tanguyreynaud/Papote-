@@ -908,6 +908,32 @@ test('Page Merci : réseau qui flanche au retour de Stripe, le code, le récapit
   await ctx.close();
 });
 
+test('Résilier : commande encore annulable, la page propose « Annuler ma commande » et dit ce qui est remboursé', async () => {
+  for (const [annulation, reponse, avant, apres] of [
+    [{ partie: true, montant: 6000, enAttente: false }, { remboursement: 'au-retour', montant: 6000 }, /60\s€ déjà payés vous sont remboursés dès que la tablette nous revient/, /60\s€ vous sont remboursés dès que la tablette nous revient/],
+    [{ partie: false, montant: 6000, enAttente: false }, { remboursement: 'fait', montant: 6000 }, /La tablette ne partira pas.*60\s€ déjà payés vous sont remboursés tout de suite/, /sous 5 à 10 jours/],
+    [{ partie: false, montant: 0, enAttente: true }, { remboursement: 'fait', montant: 0 }, /Si votre banque passe quand même le premier prélèvement, il vous est remboursé/, /Plus rien ne sera prélevé/],
+  ]) {
+    const { ctx, page, erreurs } = await ouvrir('resilier.html?code=ABCD-EFGH');
+    await page.route('**/resilierSansCompte**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+      body: JSON.stringify(JSON.parse(r.request().postData() || '{}').confirmer ? { etat: 'annulee', le: Date.now(), ...reponse } : { etat: 'a-confirmer', le: Date.now(), famille: 'Mamie Emma', annulation }) }));
+    await page.fill('#email', 'marie@exemple.fr');
+    await page.click('#verifier');
+    await page.locator('#valider').waitFor({ state: 'visible' });
+    assert.strictEqual(await page.textContent('#valider'), 'Annuler ma commande');
+    assert.ok(!await visible(page, '#arret-resilier'));
+    assert.strictEqual(await visible(page, '#retour-tablette'), annulation.partie);
+    assert.match(await page.textContent('#arret-annuler'), avant);
+    await page.click('#valider');
+    await page.locator('#fait').waitFor({ state: 'visible' });
+    assert.strictEqual(await page.textContent('#fait-titre'), 'Votre commande est annulée.');
+    assert.match(await page.textContent('#fait-texte'), apres);
+    assert.ok(!await visible(page, '#fait-garder'));
+    assert.deepStrictEqual(erreurs, []);
+    await ctx.close();
+  }
+});
+
 test('Résilier : les exemples dans les champs ne sont pas en gras (ils ressemblaient à une adresse déjà remplie)', async () => {
   const { ctx, page } = await ouvrir('resilier.html');
   const poids = await page.$$eval('#email, #code', (l) => l.map((e) => getComputedStyle(e).fontWeight));

@@ -198,7 +198,24 @@ function mensuel(abo) {
   // Code promo en cours (Tanguy, 23/12/2026) : un abonnement offert à 100 % ne rapporte rien. La liste de Stripe donne
   // la remise avec son coupon (ancienne forme « discount ») ; sinon le montant plein reste affiché.
   const remises = abo.discount ? [abo.discount] : (abo.discounts || []).filter((d) => d && typeof d === 'object');
-  return regles.apresRemises(Math.round(total), remises);
+  const produit = (((abo.items && abo.items.data) || []).find((i) => i.price && i.price.recurring) || { price: {} }).price.product;
+  return regles.apresRemises(Math.round(total), remises, Date.now(), (produit && typeof produit === 'object' ? produit.id : produit) || null);
+}
+
+// Limite « s'applique à » des coupons (applies_to), absente des listes de Stripe : lue une fois par coupon et posée sur
+// les abonnements. Coupon effacé ou illisible : le montant remisé reste affiché comme avant.
+async function lireLimitesCoupons(api, abonnements) {
+  const avecCoupon = abonnements.filter((a) => a.discount && a.discount.coupon && a.discount.coupon.id);
+  const lus = new Map();
+  for (const id of new Set(avecCoupon.map((a) => a.discount.coupon.id))) {
+    const lu = await api.coupons.retrieve(id, { expand: ['applies_to'] }).catch(() => null);
+    if (lu && lu.applies_to) lus.set(id, lu.applies_to);
+  }
+  for (const a of avecCoupon) {
+    const limite = lus.get(a.discount.coupon.id);
+    if (limite) a.discount.coupon.applies_to = limite;
+  }
+  return abonnements;
 }
 
 // Échéance suivante d'une dépense mensuelle : même jour le mois d'après (ou le dernier jour du mois).
@@ -608,6 +625,9 @@ function csvTexte(entetes, lignes) {
 const montantCsv = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
 const jourParis = (t) => (t == null ? '' : new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }));
 
+// Moyen de paiement d'un mouvement Stripe (charge.payment_method_details.type), en mots.
+const REGLEMENTS = { card: 'Carte bancaire (Stripe)', link: 'Carte bancaire (Stripe)', sepa_debit: 'Prélèvement SEPA (Stripe)' };
+
 // Livre des recettes : chaque paiement reçu et chaque remboursement, dans l'ordre des dates.
 // numeros : Map id de facture Stripe → numéro.
 function livreDesRecettes(mouvements, numeros = new Map()) {
@@ -621,7 +641,7 @@ function livreDesRecettes(mouvements, numeros = new Map()) {
     csv: csvTexte(
       ['Date', 'Facture', 'Client', 'E-mail', 'Nature', 'Mode de règlement', 'Montant', 'Frais Stripe', 'Net', 'Référence Stripe'],
       [...lignes.map((m) => [jourParis(m.le), numeros.get(m.facture) || '', m.client, m.email, NATURES[m.nature],
-        'Carte bancaire (Stripe)', montantCsv(m.montant), montantCsv(m.frais), montantCsv(m.net), m.source || m.id]),
+        REGLEMENTS[m.reglement] || 'Stripe', montantCsv(m.montant), montantCsv(m.frais), montantCsv(m.net), m.source || m.id]),
       ['', '', '', '', 'Total encaissé moins remboursements', '', montantCsv(total), '', '', '']]),
   };
 }
@@ -2238,6 +2258,7 @@ async function lireMouvements(periode) {
       frais: bt.fee,
       net: bt.net,
       description: bt.description || source.description || null,
+      reglement: (charge.payment_method_details && charge.payment_method_details.type) || null,
       client: facturation.name || null,
       email: facturation.email || charge.receipt_email || null,
       facture: typeof charge.invoice === 'string' ? charge.invoice
@@ -2280,6 +2301,7 @@ exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }
     test: !STRIPE_SECRET.value().startsWith('sk_live_'), commandes: new Set(commandes.docs.map((d) => d.id)),
   });
 
+  await lireLimitesCoupons(stripe(), abonnements);
   return {
     factures,
     mouvements,
@@ -3368,7 +3390,7 @@ async function arreterEtRembourser(id, motif = 'admin') {
     if (pi.status !== 'succeeded' || !charge) continue;
     const reste = charge.amount - (charge.amount_refunded || 0);
     if (reste <= 0) continue;
-    const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id } },
+    const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id, motif: 'annulation' } },
       { idempotencyKey: `annulation-${f.id}-${reste}` });
     rembourse += r.amount;
   }

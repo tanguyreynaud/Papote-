@@ -20,12 +20,12 @@ function creerFauxStripe(horloge) {
   const secondes = () => Math.floor(horloge() / 1000);
   const etat = {
     sessions: new Map(), abonnements: new Map(), clients: new Map(), factures: new Map(),
-    paiements: new Map(), mandats: new Map(), remboursements: [], lignes: [], evenements: [], avoirs: [],
+    paiements: new Map(), mandats: new Map(), coupons: new Map(), remboursements: [], lignes: [], evenements: [], avoirs: [],
   };
   const charges = () => [...etat.paiements.values()].map((p) => p.latest_charge).filter(Boolean);
   const prix = new Map(Object.entries(TARIFS).map(([cle, t]) => [`price_${cle}`, {
     id: `price_${cle}`, lookup_key: cle, unit_amount: t.montant, currency: 'eur', active: true,
-    recurring: t.recurrent ? { interval: 'month' } : null,
+    recurring: t.recurrent ? { interval: 'month' } : null, product: `prod_${cle}`,
   }]));
   const introuvable = (quoi, x) => Object.assign(new Error(`No such ${quoi}: '${x}'`), { code: 'resource_missing', statusCode: 404 });
   const lire = (table, quoi, x) => {
@@ -81,6 +81,13 @@ function creerFauxStripe(horloge) {
   const api = {
     prices: {
       list: ({ lookup_keys: cles }) => liste([...prix.values()].filter((p) => cles.includes(p.lookup_key))),
+    },
+    // Comme Stripe : la limite « s'applique à » (applies_to) n'est donnée que si on la demande.
+    coupons: {
+      retrieve: async (x, options = {}) => {
+        const { applies_to: limite, ...c } = copie(lire('coupons', 'coupon', x));
+        return (options.expand || []).includes('applies_to') && limite ? { ...c, applies_to: limite } : c;
+      },
     },
     checkout: {
       sessions: {
@@ -199,6 +206,12 @@ function creerFauxStripe(horloge) {
         f.status = 'open';
         return copie(f);
       },
+      voidInvoice: async (x) => {
+        const f = lire('factures', 'invoice', x);
+        if (f.status !== 'open') throw new Error(`You can only void open invoices (${f.status})`);
+        f.status = 'void';
+        return copie(f);
+      },
       pay: async (x) => {
         const f = lire('factures', 'invoice', x);
         const client = lire('clients', 'customer', f.customer);
@@ -271,7 +284,7 @@ function creerFauxStripe(horloge) {
       list: ({ created } = {}) => liste(etat.remboursements.filter((r) => !created || !created.gte || r.created >= created.gte)
         .map((r) => ({ ...r, charge: charges().find((c) => c.id === r.charge) || r.charge }))),
       update: async (x, maj) => { const r = etat.remboursements.find((r2) => r2.id === x); if (!r) throw introuvable('refund', x); Object.assign(r, copie(maj)); return copie(r); },
-      create: async ({ payment_intent: x, amount }, options = {}) => {
+      create: async ({ payment_intent: x, amount, metadata = {} }, options = {}) => {
         const cle = options.idempotencyKey;
         const deja = cle && etat.remboursements.find((r) => r.cle === cle);
         if (deja) return copie(deja);
@@ -281,7 +294,7 @@ function creerFauxStripe(horloge) {
         if (montant > reste || montant <= 0) throw new Error(`Charge ${pi.latest_charge.id} has already been refunded.`);
         pi.latest_charge.amount_refunded += montant;
         pi.latest_charge.refunded = pi.latest_charge.amount_refunded >= pi.latest_charge.amount;
-        const r = { id: id('re'), object: 'refund', amount: montant, payment_intent: x, charge: pi.latest_charge.id, status: 'succeeded', metadata: {}, created: secondes(), cle };
+        const r = { id: id('re'), object: 'refund', amount: montant, payment_intent: x, charge: pi.latest_charge.id, status: 'succeeded', metadata: copie(metadata), created: secondes(), cle };
         etat.remboursements.push(r);
         return copie(r);
       },
@@ -329,7 +342,7 @@ function creerFauxStripe(horloge) {
   // ---------- Ce que font le client et sa banque ----------
 
   // Le client remplit la page de paiement : IBAN, nom, e-mail. sepaEnAttente : la banque confirme plus tard.
-  function payerSession(sessionId, { email, nom = 'Julie Martin', telephone = '+33612345678', iban = 'FR76-1234', sepaEnAttente = false, carte = false } = {}) {
+  function payerSession(sessionId, { email, nom = 'Julie Martin', telephone = '+33612345678', iban = 'FR76-1234', sepaEnAttente = false, carte = false, coupon = null } = {}) {
     const s = lire('sessions', 'checkout.session', sessionId);
     if (s.status !== 'open') throw new Error(`Session ${sessionId} déjà ${s.status}`);
     const p = s.params;
@@ -363,7 +376,15 @@ function creerFauxStripe(horloge) {
     etat.abonnements.set(a.id, a);
     // Première facture : la mise en service (60 €), payée tout de suite (sauf SEPA en attente de la banque).
     const unique = lignes.filter((l) => !l.recurring);
-    const f = nouvelleFacture(client, { lignes: unique.map((l) => ({ amount: l.unit_amount, price: l.id })), abonnement: a.id, raison: 'subscription_create' });
+    // Code promo tapé sur la page (coupon : son identifiant dans etat.coupons) : remise en pourcentage, sur les produits visés.
+    const c = coupon ? lire('coupons', 'coupon', coupon) : null;
+    const vise = (l) => c && (!c.applies_to || c.applies_to.products.includes(l.product));
+    const f = nouvelleFacture(client, { lignes: unique.map((l) => ({ amount: vise(l) ? l.unit_amount - Math.round((l.unit_amount * c.percent_off) / 100) : l.unit_amount, price: l.id })), abonnement: a.id, raison: 'subscription_create' });
+    if (c) {
+      const { applies_to: _, ...sansLimite } = copie(c);
+      a.discounts = [{ id: id('di'), coupon: sansLimite, end: null }];
+      s.discounts = [{ coupon: c.id, promotion_code: null }];
+    }
     if (!sepaEnAttente) payer(f, client);
     else { numeroter(f); f.status = 'open'; }
     Object.assign(s, {
@@ -536,7 +557,13 @@ function creerFauxStripe(horloge) {
       && (etat.factures.get(etat.paiements.get(r.payment_intent).invoice) || {}).subscription === abonnement)
     .reduce((t, r) => t + r.amount, 0);
 
-  return { api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  // La banque du client refuse, plus tard, un remboursement accepté par Stripe.
+  function remboursementRefuse(r) {
+    r.status = 'failed';
+    evenement('refund.failed', r);
+  }
+
+  return { remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };

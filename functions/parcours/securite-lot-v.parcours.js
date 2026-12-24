@@ -49,6 +49,11 @@ test('« Payer à la place » : Léa paie, Paul n\'est plus noté comme celui qu
 
 test('reprise par la principale après l\'arrêt, puis l\'ancien payeur revient : ni protégé, ni responsable d\'office', async () => {
   const { paul, julie, fid, id } = await julieInstallePaulPaie();
+  // Tablette reçue depuis plus de 30 jours : avant, « Résilier » annule la commande (conditions de vente, article 6).
+  await a.preparerEtEnvoyer(id, await a.tablettePreparee());
+  s.avancer(40);
+  s.stripe.finirEssai(id);
+  await s.calme();
   const { le } = await s.appeler('resilierAbonnement', { fid }, paul);
   s.avancer((le - Date.now()) / s.JOUR + 0.1);
   s.stripe.arreterALaDate(id);
