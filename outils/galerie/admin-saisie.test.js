@@ -257,3 +257,28 @@ test('une seule facture glissée sur « Ajouter une dépense » ouvert : elle re
     assert.strictEqual(await page.evaluate(() => location.hash), '#nouveau/depense');
   } finally { await ctx.close(); }
 });
+
+// 24/12 : changer un nombre redessinait tout l'écran ; le bouton touché perdait la main et tout clignotait.
+test('colis reçu : changer un nombre garde l\'écran en place, le bouton la main, et reçoit les bons nombres', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Colis reçu : quelles commandes');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, scene, admin.TAILLES.tel);
+  try {
+    const carte = page.locator('.colis-ligne', { hasText: 'n° 4471' });
+    const avant = await carte.elementHandle();
+    const moins = carte.locator('.colis-compte button').first();
+    await moins.click();
+    await moins.click();
+    assert.strictEqual(await carte.locator('.colis-compte strong').innerText(), '2', 'deux touchers, deux de moins');
+    assert.ok(await avant.evaluate((el) => el.isConnected), 'la ligne a été refaite');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Dans ce carton : un de moins');
+    assert.match(await page.locator('.colis-valider').innerText(), /^Recevoir 14 produits$/);
+    // Décochée puis recochée : son nombre part puis revient entier.
+    await carte.locator('label').click();
+    assert.strictEqual(await carte.locator('.colis-compte').count(), 0);
+    assert.strictEqual(await carte.locator('input').isChecked(), false);
+    assert.match(await page.locator('.colis-valider').innerText(), /^Recevoir 12 produits$/);
+    await carte.locator('label').click();
+    assert.strictEqual(await carte.locator('.colis-compte strong').innerText(), '4');
+    assert.match(await page.locator('.colis-valider').innerText(), /^Recevoir 16 produits$/);
+  } finally { await ctx.close(); }
+});

@@ -547,8 +547,15 @@ const SCENES = [
     await p.waitForTimeout(500);
   } },
   { groupe: 'Comptabilité', titre: 'Dépenses : facture en dollars, montant en euros à écrire', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: EN_DOLLARS } }), faire: async (p) => {
-    await p.click('#filtres-taches button:has-text("Comptabilité")');
-    await p.click('button:has-text("Écrire le montant")');
+    if (p.viewportSize().width > 860) await p.click('#filtres-taches button:has-text("Comptabilité")');
+    else {
+      // Au téléphone, cette ligne est dans le « À faire » de Comptabilité (23/12).
+      await p.evaluate(() => { location.hash = '#compta/depenses'; });
+      await p.locator('[data-taches="Comptabilité"]').waitFor({ timeout: 5000 });
+      const suite = p.locator('[data-taches="Comptabilité"] .voir-plus button');
+      if (await suite.count()) await suite.click();
+    }
+    await p.locator('button:has-text("Écrire le montant"):visible').first().click({ timeout: 8000 });
     await p.locator('.df-montant').waitFor({ timeout: 5000 });
     await p.waitForTimeout(500);
   } },
