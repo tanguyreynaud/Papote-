@@ -73,7 +73,15 @@ test('admin : « État de Papote » dit « Tout va bien », puis met une sauvega
   await capture(t, 'etat-impaye-pc');
 
   const tel = await ouvrirAdmin('telephone', { largeur: 390, hauteur: 844 });
-  const carteTel = tel.page.locator('#etat-papote');
+  // Au téléphone, l'accueil n'a que ses tuiles (Tanguy, 23/12) : le souci se compte sur « Services » et s'y lit.
+  assert.strictEqual(await tel.page.locator('#etat-papote').isVisible(), false);
+  const tuile = tel.page.locator('#te-services');
+  await tuile.waitFor({ state: 'visible' });
+  assert.strictEqual(await tuile.innerText(), '1');
+  await tuile.click();
+  const carteTel = tel.page.locator('#etat-papote-tel');
+  await carteTel.waitFor({ state: 'visible' });
+  assert.match(await carteTel.innerText(), /Sauvegarde de la base[\s\S]*Échec le/);
   await carteTel.scrollIntoViewIfNeeded();
   const boite = await carteTel.boundingBox();
   assert.ok(boite.width <= 390, 'la carte tient dans la largeur du téléphone');

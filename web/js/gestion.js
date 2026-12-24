@@ -1203,11 +1203,16 @@ function afficherAccueil() {
   pastille('te-stock', parGroupe('Envois').length + parGroupe('Matériel').length);
   pastille('te-clients', parGroupe('Clients').length);
   pastille('te-compta', parGroupe('Comptabilité').length);
-  pastille('te-services', parGroupe('Fonctionnement').length);
+  // Pannes de Papote : comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
+  const pannes = ((donnees.etat && donnees.etat.lignes) || []).filter((l) => l.etat === 'panne' && !(l.sujet === 'sauvegarde' && donnees.sauvegardeAFaire));
+  pastille('te-services', parGroupe('Fonctionnement').length + pannes.length);
   pastille('n-envois', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
   pastille('n-services', services.length);
   blocEtat($('etat-papote'), donnees.etat);
+  // Téléphone : la carte n'est plus sur l'accueil ; elle est dans « Services », seulement quand quelque chose ne va pas.
+  const souci = donnees.etat && (donnees.etat.lignes || []).some((l) => l.etat !== 'ok');
+  blocEtat($('etat-papote-tel'), souci ? donnees.etat : null);
   // « Alertes envoyées aux familles » n'est plus sur l'accueil (Tanguy, 08/12 : la vie des familles n'a rien à faire
   // chez lui, à 1 000 familles) : les siennes restent sur la page de chaque tablette. Une panne des notifications se
   // voit dans « État de Papote » (seuil proportionnel, functions/surveillance.js).
