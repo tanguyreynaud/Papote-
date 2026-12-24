@@ -47,4 +47,13 @@ test('NOVA : guide du chat inchangé sans numéro ; avec, plus de « aucun avant
   assert.match(g, /n° SAP123456789/);
   assert.match(g, /14,95 € par mois/);
   assert.match(g, /APA/);
+  assert.match(g, /En EHPAD .*à confirmer avec le centre des impôts/);
+});
+
+test('NOVA : EHPAD « à confirmer » partout où le site montre le prix après crédit d\'impôt (Tanguy 23/12)', () => {
+  const lire = (f) => fs.readFileSync(path.join(__dirname, '..', 'vitrine', f), 'utf8');
+  assert.match(lire('eligible.js'), /EHPAD_OK = false/);
+  assert.match(lire('eligible.js'), /Où vit la personne/);
+  assert.match(accueil, /En EHPAD, à confirmer avec vos impôts/i);
+  assert.match(lire('commande.html'), /En EHPAD, à confirmer avec vos impôts/);
 });
