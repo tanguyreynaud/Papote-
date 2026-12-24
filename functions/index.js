@@ -1443,8 +1443,8 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
       });
       return enCours(p);
     });
-    await ajusterPauseStripe(commande);
-    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille }));
+    const suite = await ajusterPauseStripe(commande);
+    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: suite.date && !regles.materielOffert(snap.data()) ? { le: suite.date, offert: suite.offert } : null, montant: suite.montant }));
     return { ok: true, reprise: true };
   }
   const fin = Number(jusqua);
@@ -1459,6 +1459,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
   const nouvelle = await db.runTransaction(async (tx) => {
     const p = (await tx.get(ref)).get('pause');
     if (enCours(p)) {
+      if (mail.dateEnClair(regles.enMillis(p.jusqua)) === mail.dateEnClair(fin)) return null; // même jour, deux appuis : pas de 2e e-mail
       tx.update(ref, { 'pause.jusqua': Timestamp.fromMillis(fin), hospitalisationJusqua: fin });
       return false;
     }
@@ -1470,8 +1471,9 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     });
     return true;
   });
-  const { offert } = await ajusterPauseStripe(commande);
-  if (nouvelle) await prevenir(mail.pausePrelevements({ nom: snap.get('nom'), famille, jusqua: fin }));
+  const { offert, prelevements, montant } = await ajusterPauseStripe(commande);
+  // Date de sortie changée : l'e-mail repart avec les nouvelles dates, les premières ne sont plus vraies.
+  if (nouvelle !== null) await prevenir(mail.pausePrelevements({ nom: snap.get('nom'), famille, jusqua: fin, montant, change: !nouvelle, prelevements: regles.materielOffert(snap.data()) ? [] : prelevements }));
   return { ok: true, jusqua: fin, prochainOffert: offert };
 }));
 
@@ -1480,14 +1482,20 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
 // Rejouable : ne touche Stripe que si ce qui est en place diffère de ce qu'il faut. → { offert, date }.
 async function ajusterPauseStripe(commande) {
   const abo = await stripe().subscriptions.retrieve(commande);
-  if (!['active', 'past_due'].includes(abo.status)) return { offert: false, date: null };
+  if (!['active', 'past_due'].includes(abo.status)) return { offert: false, date: null, prelevements: [], montant: null };
   const date = finDePeriodeMs(abo);
   const c = (await db.doc(`commandes/${commande}`).get()).data() || {};
   // Abonnement qui s'arrête à cette date : pas de prélèvement chez Stripe, le dernier mois suit la même règle
   // (prelevementDernierMois).
   const offert = Boolean(date) && regles.moisOffertHospitalisation(c, date);
+  const prelevements = regles.prelevementsHospitalisation(c, date, {
+    ancreMs: abo.billing_cycle_anchor ? abo.billing_cycle_anchor * 1000 : date, arretMs: abo.cancel_at ? abo.cancel_at * 1000 : null,
+  });
+  // Le prix du mois, seulement sans réduction en cours : avec un code promo, l'e-mail dit « comme d'habitude ».
+  const prix = abo.items && abo.items.data[0] && abo.items.data[0].price;
+  const montant = !c.codePromo && !(abo.discounts || []).length && prix && prix.unit_amount ? prix.unit_amount : null;
   // Date déjà passée de plus d'un jour (prélèvement fait ou annulé, Stripe pas encore à jour) : rien à poser.
-  if (date && date + JOUR_MS <= Date.now()) return { offert, date };
+  if (date && date + JOUR_MS <= Date.now()) return { offert, date, prelevements, montant };
   const voulu = offert ? Math.ceil((date + JOUR_MS) / 1000) : null;
   const pc = abo.pause_collection;
   const actuel = pc && (!pc.resumes_at || pc.resumes_at * 1000 > Date.now()) ? (pc.resumes_at || -1) : null;
@@ -1495,7 +1503,7 @@ async function ajusterPauseStripe(commande) {
     await stripe().subscriptions.update(commande, { pause_collection: voulu ? { behavior: 'void', resumes_at: voulu } : '' });
   }
   if (offert) await db.doc(`commandes/${commande}`).update({ moisOffertsHospitalisation: FieldValue.arrayUnion(date) });
-  return { offert, date };
+  return { offert, date, prelevements, montant };
 }
 
 // Chaque matin : les commandes hospitalisées (ou sorties depuis moins de 40 jours, leur mois peut encore compter)
@@ -1670,6 +1678,15 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
   }
 }
 
+// Hospitalisation en cours : date du premier prélèvement qui ne sera pas offert, sans appel à Stripe (fin de période notée
+// sur la famille). null hors pause, sans date, ou pour un abonnement offert.
+async function prochainPendantPause(c) {
+  if (!c.pause || !c.fid || !(regles.enMillis(c.pause.jusqua) > Date.now()) || regles.materielOffert(c)) return null;
+  const fin = (await db.doc(`families/${c.fid}`).get()).get('abonnement.finPeriode');
+  const p = regles.prelevementsHospitalisation(c, regles.enMillis(fin)).find((x) => !x.offert && x.le > Date.now());
+  return p ? p.le : null;
+}
+
 // Ce que l'appli affiche dans Abonnement : annulation possible, tablette à rendre, remboursement.
 exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
   const { id, snap } = await commandeDeLaFamille((request.data || {}).fid, request);
@@ -1698,6 +1715,8 @@ exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
     remboursement: c.remboursement ? { statut: c.remboursement.statut, montant: c.remboursement.montant || 0 } : null,
     // Pause hospitalisation en cours : l'appli le dit à la place de « Prochain prélèvement le … » (2e passe, 09/12).
     pause: c.pause && ms(c.pause.jusqua) > Date.now() ? ms(c.pause.jusqua) : null,
+    // Le premier prélèvement qui aura vraiment lieu (la même règle des 2 semaines que l'e-mail), null si inconnu.
+    pauseProchain: await prochainPendantPause(c),
     // Sans adresse utilisable, l'appli la demande avant de créer le QR code.
     adresse: Boolean(sendcloud.adresseRetour(c)),
   };

@@ -835,12 +835,21 @@ function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
   ], { texte: 'Régler le paiement', lien });
 }
 
-// Hospitalisation du proche (pauseHospitalisation) : prélèvements en pause jusqu'à une date, puis repris.
-function pausePrelevements({ nom, famille, jusqua }) {
-  return message('Vos prélèvements Papote sont en pause', [
+// Hospitalisation du proche (pauseHospitalisation) : la date de sortie prévue et chaque prélèvement qu'elle touche. Avant
+// (24/12) : « Rien ne sera prélevé jusqu'au… », faux quand la pause est à cheval sur deux mois (CGV art. 5 : un mois
+// n'est pas prélevé s'il compte plus de 2 semaines d'hôpital).
+//   prelevements : abonnement.prelevementsHospitalisation ; montant : prix du mois (centimes), null s'il n'est pas sûr
+//   (code promo) ; change : date de sortie changée depuis le premier e-mail.
+function pausePrelevements({ nom, famille, jusqua, prelevements = [], montant = null, change = false }) {
+  const paye = montant ? euros(montant) : 'prélevé comme d\'habitude';
+  return message(change ? 'Hospitalisation : la nouvelle date est notée' : 'Hospitalisation : c\'est noté', [
     bonjour(nom),
-    `<b>Rien ne sera prélevé jusqu'au ${dateEnClair(jusqua)}</b> pour l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}. La tablette continue de fonctionner normalement.`,
-    'Si la situation change avant cette date, répondez à cet e-mail : nous adaptons.',
+    `<b>Nous avons noté l'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} jusqu'au ${dateEnClair(jusqua)}.</b> La tablette continue de fonctionner normalement.`,
+    prelevements.length ? (prelevements.some((p) => p.offert)
+      ? 'Un mois avec plus de 2 semaines à l\'hôpital n\'est pas prélevé. Voici ce que cela donne :'
+      : 'Seul un mois avec plus de 2 semaines à l\'hôpital n\'est pas prélevé. Ici, ce n\'est le cas d\'aucun mois. Vos prochains prélèvements :') : null,
+    prelevements.length ? { fiche: prelevements.map((p) => [dateEnClair(p.le), p.offert ? '<b>rien à payer</b>' : paye]) } : null,
+    'Si la date de sortie change, répondez à cet e-mail : nous recalculons.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
@@ -853,10 +862,14 @@ function moisRembourse({ nom, famille, montant }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
-function reprisePrelevements({ nom, famille }) {
-  return message('Vos prélèvements Papote reprennent', [
+// prochain : { le, offert } du prochain prélèvement (les jours passés à l'hôpital comptent encore pour ce mois).
+function reprisePrelevements({ nom, famille, prochain = null, montant = null }) {
+  return message('Hospitalisation terminée : la suite', [
     bonjour(nom),
-    `<b>La pause de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est terminée.</b> Les prélèvements reprennent : ${OFFRE}, sans engagement. Rien à faire de votre côté.`,
+    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> Rien à faire de votre côté.`,
+    prochain ? (prochain.offert
+      ? `Le mois qui finit le <b>${dateEnClair(prochain.le)}</b> compte plus de 2 semaines à l'hôpital : <b>il n'est pas prélevé</b>. L'abonnement reprend normalement ensuite.`
+      : `Prochain prélèvement : le <b>${dateEnClair(prochain.le)}</b>${montant ? `, ${euros(montant)}` : ''}.`) : 'L\'abonnement reprend normalement.',
     'Nous espérons que tout va bien.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }

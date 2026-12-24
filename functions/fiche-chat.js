@@ -137,7 +137,7 @@ function lireChamps(snap, champs) {
 }
 
 const CHAMPS_COMMANDE = ['code', 'expedition', 'envoyeeLe', 'suivi', 'livraison.cp', 'remise', 'preparation.recuLe',
-  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause.jusqua', 'creeLe', 'motif', 'remplacement.statut',
+  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause', 'hospitalisations', 'creeLe', 'motif', 'remplacement.statut',
   'allumeeLe', 'tabletteEntreeLe'];
 
 async function lireDocCommande(base, id) {
@@ -146,7 +146,7 @@ async function lireDocCommande(base, id) {
   return {
     code: s.get('code'), expedition: s.get('expedition'), envoyeeLe: s.get('envoyeeLe'), suivi: s.get('suivi'), cp: s.get('livraison.cp'),
     remise: s.get('remise'), recuLe: s.get('preparation.recuLe'), restitution: s.get('restitution.statut') ? { statut: s.get('restitution.statut'), avant: s.get('restitution.avant'), qr: !!s.get('restitution.etiquetteLe') } : null,
-    pauseJusqua: s.get('pause.jusqua'), creeLe: s.get('creeLe'),
+    pauseJusqua: s.get('pause.jusqua'), pause: s.get('pause') || null, hospitalisations: s.get('hospitalisations') || [], creeLe: s.get('creeLe'),
     // Départ des 30 jours : premier allumage, au plus tard 7 jours après le retrait (abonnement.js, 23/12).
     reception: require('./abonnement').receptionDe({ allumeeLe: s.get('allumeeLe'), tabletteEntreeLe: s.get('tabletteEntreeLe'), preparation: { recuLe: s.get('preparation.recuLe') } }),
     deces: s.get('motif') === 'deces', remplacement: s.get('remplacement.statut') || null,
@@ -243,6 +243,18 @@ function ligneTablette(t, maintenant, veille) {
   return `Tablette : ${m.join(' ; ')}.`;
 }
 
+// Prochain prélèvement vraiment pris : un mois offert pour hospitalisation (abonnement.js, plus de 2 semaines) est annoncé
+// comme tel, au lieu de « prochain prélèvement le … » pour une date où rien n'est pris.
+function prochainPrelevement(c, fin) {
+  const regles = require('./abonnement');
+  const dates = c ? regles.prelevementsHospitalisation(c, fin) : [];
+  const liste = dates.length ? dates : [{ le: fin, offert: Boolean(c) && regles.moisOffertHospitalisation(c, fin) }];
+  const offerts = liste.filter((x) => x.offert).map((x) => date(x.le));
+  const suivant = liste.find((x) => !x.offert);
+  return (offerts.length ? `, rien n’est prélevé le ${offerts.join(' ni le ')} (mois avec plus de 2 semaines à l’hôpital)` : '')
+    + (suivant ? `, prochain prélèvement le ${date(suivant.le)}` : '');
+}
+
 // Fiche pour l'IA, en quelques lignes. d : lireFamille ; qui : quiEcrit.
 function resumeFamille(d, qui, maintenant) {
   const l = [];
@@ -265,7 +277,7 @@ function resumeFamille(d, qui, maintenant) {
       const fin = enMillis(abo.finPeriode);
       const essai = enMillis(abo.essaiJusqua);
       if (abo.statut === 'actif' && !arret && essai && essai > maintenant) a += `, premier prélèvement le ${date(essai)}`;
-      else if (abo.statut === 'actif' && !arret && fin && fin > maintenant) a += `, prochain prélèvement le ${date(fin)}`;
+      else if (abo.statut === 'actif' && !arret && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
     }
     l.push(`${a}.`);
     if (!responsable && ['impaye', 'suspendu', 'resilie'].includes(abo.statut)) {
