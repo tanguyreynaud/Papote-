@@ -703,6 +703,8 @@ test('offre sur la box : chaque e-mail d\'arrivée annonce le code Wi-Fi, jamais
     assert.doesNotMatch(t, /aucun code|rien à régler/);
   }
   for (const t of tous('sim')) assert.doesNotMatch(t, /Wi-Fi|box/);
+});
+
 // Relecture du 24/12 : ce qui se coupait en bout de ligne sur un téléphone.
 test('« e-mail », « 1 000 € » et « 10 h 30 » ne se coupent jamais en fin de ligne', () => {
   const retour = mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.fr/a.pdf', qr: false, fin: true, avant: Date.UTC(2027, 0, 20), montant: 15000 });

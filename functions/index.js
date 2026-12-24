@@ -1464,7 +1464,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     });
     const suite = await ajusterPauseStripe(commande);
     await rendreMoisHopital(ref, suite.finLe, qui);
-    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: suite.date && !regles.materielOffert(snap.data()) ? { le: suite.date, offert: suite.offert } : null, montant: suite.montant }));
+    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, formule: snap.get('formule'), prochain: suite.date && !regles.materielOffert(snap.data()) ? { le: suite.date, offert: suite.offert } : null, montant: suite.montant }));
     return { ok: true, reprise: true };
   }
   const fin = Number(jusqua);
@@ -1509,7 +1509,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     const rendu = await rendreMoisHopital(ref, suite.finLe, qui);
     // Un seul e-mail : celui du mois rendu dit déjà tout.
     if (nouveau && !rendu.rembourses.length && !rendu.annules.length && suite.date && !regles.materielOffert(snap.data())) {
-      await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
+      await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, formule: snap.get('formule'), prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
     }
     return { ok: true, jusqua: fin, passee: true, prochainOffert: suite.offert, ...rendu };
   }
