@@ -926,3 +926,25 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .tva-repere { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--texte, #1f2937); }
 .tva-repere.majore { background: var(--danger); }
 .tva-seuils { margin-top: 10px; }
+/* Casse au retour (casse.js, 21/12) : « Facturer la casse » sur la commande, puis son suivi. */
+.bloc-casse h2 { margin-bottom: 6px; }
+.bloc-casse .casse-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bloc-casse .casse-tete p { margin: 0; }
+.bloc-casse .casse-groupe { border: 0; padding: 0; margin: 12px 0 0; }
+.bloc-casse .casse-groupe legend, .bloc-casse .casse-titre { font-weight: 700; padding: 0; margin: 0 0 4px; }
+.bloc-casse label.case { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; margin: 6px 0; }
+.bloc-casse label.case input { width: auto; margin: 3px 0 0; }
+.bloc-casse .casse-photos { margin: 4px 0 8px; }
+.bloc-casse .casse-photo { display: grid; gap: 4px; justify-items: center; }
+.bloc-casse .casse-photo img { width: 120px; height: 120px; object-fit: cover; border: 1px solid var(--line); border-radius: 10px; display: block; }
+.bloc-casse .casse-total { margin: 14px 0 4px; }
+.bloc-casse .casse-quoi { margin: 0 0 6px; }
+.bloc-casse .casse-citation { margin: 4px 0 0; font-style: italic; }
+.bloc-casse .boutons { margin-top: 12px; }
+.zone-remplacement label.case-abime { margin-top: 10px; }
+.bloc-casse .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+/* « Matériel reçu » : boutons espacés, et de l'air avant le Parcours en dessous (Tanguy 21/12). */
+.zone-remplacement > .boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; margin-bottom: 20px; }
+.bloc-casse label.casse-titre { display: block; }
+.bloc-casse .casse-groupe .small.muted { margin: 0 0 6px; }
+.bloc-casse #casse-precision { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; resize: vertical; }
