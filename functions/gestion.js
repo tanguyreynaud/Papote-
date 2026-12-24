@@ -2532,6 +2532,24 @@ function reparerAccents(t) {
   });
 }
 
+// Longueur lue au plus dans un e-mail sans facture jointe (Tanguy 24/12). Le total et le n° de commande sont souvent
+// tout en bas : après DEBUT_LU caractères, seules restent les lignes qui en parlent, avec la ligne d'avant (« Total »
+// et son montant sont parfois sur deux lignes).
+const MAX_CORPS = 8000;
+const DEBUT_LU = 5000;
+const LIGNE_UTILE = /€|\beur(os?)?\b|\btotal|\bmontant|\btva\b|\bcommande\b|\bfacture\b|\bpay[ée]/i;
+function raccourcirCorps(t) {
+  if (t.length <= MAX_CORPS) return t;
+  const lignes = t.slice(DEBUT_LU).split('\n');
+  const montant = (l) => /\d/.test(l) && /€|\beur(os?)?\b/i.test(l);
+  const garder = (test) => lignes.filter((l, i) => test(l) || (i + 1 < lignes.length && test(lignes[i + 1])))
+    .map((l) => l.slice(0, 300)).join('\n');
+  let fin = garder((l) => LIGNE_UTILE.test(l));
+  if (fin.length > MAX_CORPS - DEBUT_LU) fin = garder(montant);
+  // Encore trop long : la fin, là où se trouve le total.
+  return `${t.slice(0, DEBUT_LU)}\n[…]\n${fin.slice(-(MAX_CORPS - DEBUT_LU))}`;
+}
+
 // Texte d'un e-mail sans facture jointe (confirmation de commande Cdiscount, Temu…), lu comme un justificatif.
 function corpsDuMail(m) {
   let t = m && m.text ? m.text : '';
@@ -2548,7 +2566,7 @@ function corpsDuMail(m) {
   if (t.length < 150) return null;
   const entete = [`De : ${(m.from && m.from.text) || ''}`, `Objet : ${m.subject || ''}`,
     m.date ? `Date : ${new Date(m.date).toISOString().slice(0, 10)}` : ''].filter(Boolean).join('\n');
-  const contenu = Buffer.from(`${entete}\n\n${t.slice(0, 20000)}`, 'utf8');
+  const contenu = Buffer.from(`${entete}\n\n${raccourcirCorps(t)}`, 'utf8');
   return { filename: 'confirmation-commande.txt', contentType: 'text/plain', content: contenu, size: contenu.length };
 }
 

@@ -1081,6 +1081,18 @@ test('facture d\'un vendeur tiers Cdiscount : n° de facture qui est une date, n
   assert.strictEqual(g.nomFichierPourLecture('2610201554N6KT7-SP-10.30.pdf'), '2610201554N6KT7-SP-10.30.pdf');
 });
 
+test('corpsDuMail : un long e-mail est raccourci sans perdre le total ni le n° de commande (24/12)', () => {
+  const lire = (text) => g.corpsDuMail({ text, subject: 'Fwd: Votre commande' }).content.toString('utf8');
+  const blabla = 'Découvrez nos conseils et nos services.\n'.repeat(400);
+  const lu = lire(`Pour la tablette de Mamie\nBonjour\n${blabla}Commande n° 26122407ABC\nTotal payé\n129,90 €\n${blabla}`);
+  assert.ok(lu.length < 8100, String(lu.length));
+  for (const x of ['Pour la tablette de Mamie', 'Commande n° 26122407ABC', 'Total payé\n129,90 €']) assert.ok(lu.includes(x), x);
+  // Beaucoup de montants : la fin est gardée, là où se trouve le total.
+  assert.ok(lire(`${'Câble 1,99 €\n'.repeat(2000)}Total : 3 980,00 €`).endsWith('Total : 3 980,00 €'));
+  // Un e-mail ordinaire reste entier.
+  assert.ok(lire('Merci pour votre achat. '.repeat(200)).endsWith('achat.'));
+});
+
 test('commentaireDuMail : ce que la personne a écrit, sans le message transféré, la citation ni la signature (24/12)', () => {
   const transfere = g.commentaireDuMail({ subject: 'Fwd: Votre facture Cdiscount', text: 'Supports pour les\u00a0tablettes d\'essai\n\n---------- Forwarded message ---------\nDe : Cdiscount <x@cdiscount.com>\nVotre facture' });
   assert.deepStrictEqual(transfere, { corps: 'Supports pour les tablettes d\'essai', indication: 'Supports pour les tablettes d\'essai' });
