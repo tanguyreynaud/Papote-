@@ -1371,6 +1371,9 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body .contenu .page-colis:not(.accueil) + .taches-espace { display: none; }
   .admin-body .contenu .page-colis + .taches-espace { margin-top: 18px; }
 }
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .admin-body .contenu .page-colis.accueil + .taches-espace:not([hidden]) { animation: admin-fondu .25s ease-out; }
+}
 .admin-body :is(#page-colis, #page-inventaire) .colis-dessin { flex: none; line-height: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-dessin svg { width: 36px; height: 36px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-bouton strong { display: block; font: 700 20px var(--display); }
@@ -1399,7 +1402,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-pied a.primary { background: var(--accent); color: #fff; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-ok { display: flex; align-items: center; gap: 10px; color: #047857; font-weight: 700; font-size: 17px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-ok span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #047857; color: #fff; font-size: 15px; }
-.admin-body :is(#page-colis, #page-inventaire) .colis-numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-numeros button, .admin-body :is(#page-colis, #page-inventaire) .colis-numeros button:disabled { display: grid; place-content: center; justify-items: center; min-height: 66px; margin: 0; padding: 6px; border: 3px dashed #10b981; border-radius: 16px; background: #fff; color: var(--text); font: 700 28px var(--display); opacity: 1; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-numeros button small { font-size: 14px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-numeros button.abimee { border-color: var(--danger); color: var(--danger); }

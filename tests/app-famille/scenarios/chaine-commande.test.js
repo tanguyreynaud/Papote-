@@ -351,11 +351,12 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await capture(marie, 'appli-accueil-avant-colis');
   const accueilAvant = await p.locator('#view-home').innerText();
 
-  // Tanguy, au téléphone : « À faire » → la commande → Préparer l'envoi → étiquette → colis déposé.
+  // Tanguy, au téléphone : « Stocks et envois », son « À faire » → la commande → Préparer l'envoi → étiquette → colis déposé.
   const tg = await ouvrirAdmin('Tanguy (admin)');
   assert.match(await aFaire(tg), /Commande à envoyer/);
   await capture(tg, 'admin-a-faire');
-  await tg.page.locator('#a-faire a', { hasText: 'Commande à envoyer' }).click();
+  await tg.page.goto(`${tg.page.url().split('#')[0]}#colis`, { waitUntil: 'commit' });
+  await tg.page.locator('[data-taches="Envois,Matériel"] a', { hasText: 'Commande à envoyer' }).click();
   await tg.page.waitForURL(new RegExp(`#commande/${id}$`), { waitUntil: 'commit' });
   await tg.page.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(tg).waitFor();

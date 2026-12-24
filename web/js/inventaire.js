@@ -95,7 +95,7 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
         } }));
     };
     const carte = (titre, texte, lignes) => (lignes.length ? [h('h2', { class: 'colis-titre' }, titre), h('p', { class: 'colis-detail' }, texte), h('div', { class: 'inventaire-carte' }, ...lignes)] : []);
-    const rayon = (r) => carte(RAYONS[r], 'Écris le nombre que tu comptes.', d.accessoires.filter((a) => rayonDe(a) === r).sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(article));
+    const rayon = (r) => carte(RAYONS[r], r === 'emballage' ? 'Écris combien il t\'en reste.' : 'Écris combien tu en comptes.', d.accessoires.filter((a) => rayonDe(a) === r).sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(article));
 
     const terminer = h('button', { type: 'button', class: 'primary', onclick: async () => {
       const manquants = [...tablettes.filter((t) => !b.tablettes.includes(t.id)).map((t) => t.ref || 'une tablette sans numéro'),
@@ -117,17 +117,25 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
     } }, 'Terminer');
     page.replaceChildren(...[
       h('p', { class: 'colis-retour' }, h('a', { href: '#inventaire' }, '‹ Inventaire')),
-      ...carte('Tablettes', 'Coche celles que tu as devant toi.', cases(tablettes, 'tablettes', (t) => t.ref || 'Sans numéro', (t) => d.etats[t.etat])),
-      ...carte('Cartes SIM', 'Coche celles que tu as devant toi.', cases(sims, 'sims', (s) => s.numero || (s.iccid ? `ICCID ${s.iccid.slice(-4)}` : 'Sans numéro'), (s) => s.operateur || '')),
+      ...carte('Tablettes', 'Coche les tablettes que tu as devant toi.', cases(tablettes, 'tablettes', (t) => t.ref || 'Sans numéro', (t) => d.etats[t.etat])),
+      ...carte('Cartes SIM', 'Coche les cartes que tu as devant toi.', cases(sims, 'sims', (s) => s.numero || (s.iccid ? `ICCID ${s.iccid.slice(-4)}` : 'Sans numéro'), (s) => s.operateur || '')),
       ...rayon('tablette'), ...rayon('emballage'),
       h('div', { class: 'colis-pied' }, reste, terminer)]);
     maj();
   }
 
+  let vueAvant = null;
   return (d) => {
     const compte = location.hash.split('/')[1] === 'comptage';
     // Relecture des données pendant la saisie : la page en cours n'est pas redessinée sous les doigts.
     if (compte && page.contains(document.activeElement) && document.activeElement.type === 'text') return;
     if (compte) comptage(d); else accueil(d);
+    // Écran suivant : il arrive en fondu ; le même écran redessiné ne bouge pas.
+    if (vueAvant !== null && vueAvant !== compte) {
+      page.classList.remove('arrive-tout');
+      void page.offsetWidth;
+      page.classList.add('arrive-tout');
+    }
+    vueAvant = compte;
   };
 }

@@ -247,6 +247,7 @@ body.depot-actif::after {
 #df-pied button { margin: 0; }
 .df-choix { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .df-choix button { margin: 0; }
+.df-choix .df-montant { width: 230px; margin: 0; }
 .df-etat { flex: none; display: flex; align-items: center; gap: 12px; min-height: 26px; }
 .df-etat .df-roue { width: 20px; height: 20px; }
 /* Téléphone : l'état en haut à droite, le reste sur toute la largeur. */

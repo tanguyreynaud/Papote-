@@ -101,8 +101,46 @@ export function messageVendeur({ achat, probleme: p }) {
     'Merci d\'avance.'].filter(Boolean).join('\n\n');
 }
 
+// Même écran redessiné (nombre changé, case cochée) : les éléments déjà là restent en place, avec leurs nouveaux textes et
+// gestes. Rien ne clignote et le bouton touché garde la main ; seul ce qui est nouveau arrive en fondu.
+const sorte = (el) => [...(el.classList || [])].find((c) => c !== 'arrive-tout');
+const memeElement = (a, b) => a.nodeName === b.nodeName && a.type !== 'file' && sorte(a) === sorte(b)
+  && Object.keys(a.gestes || {}).join() === Object.keys(b.gestes || {}).join();
+function fusionner(ancien, nouveau) {
+  if (ancien.nodeType !== 1) { if (ancien.data !== nouveau.data) ancien.data = nouveau.data; return; }
+  for (const { name } of [...ancien.attributes]) if (name !== 'class' && !nouveau.hasAttribute(name)) ancien.removeAttribute(name);
+  for (const { name, value } of nouveau.attributes) if (ancien.getAttribute(name) !== value) ancien.setAttribute(name, value);
+  for (const k of ['checked', 'disabled']) if (k in nouveau && ancien[k] !== nouveau[k]) ancien[k] = nouveau[k];
+  ancien.gestes = nouveau.gestes;
+  fusionnerEnfants(ancien, [...nouveau.childNodes]);
+}
+function fusionnerEnfants(zone, nouveaux) {
+  let place = zone.firstChild;
+  for (const n of nouveaux) {
+    let garde = place;
+    while (garde && !memeElement(garde, n)) garde = garde.nextSibling;
+    if (!garde) {
+      zone.insertBefore(n, place);
+      if (n.nodeType === 1) n.classList.add('arrive-tout');
+      continue;
+    }
+    while (place !== garde) { const suivant = place.nextSibling; place.remove(); place = suivant; }
+    fusionner(garde, n);
+    place = garde.nextSibling;
+  }
+  while (place) { const suivant = place.nextSibling; place.remove(); place = suivant; }
+}
+
 // outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), joindreCommande (fichier → { fait }), releverMails, annoncer }.
-export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer }) {
+export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer }) {
+  // Les gestes sont relus à chaque toucher : un élément gardé (fusionner) suit toujours le dernier dessin.
+  const h = (tag, attrs, ...enfants) => {
+    const paires = Object.entries(attrs || {});
+    const el = element(tag, Object.fromEntries(paires.filter(([k]) => !k.startsWith('on'))), ...enfants);
+    el.gestes = Object.fromEntries(paires.filter(([k, v]) => k.startsWith('on') && v));
+    for (const k of Object.keys(el.gestes)) el.addEventListener(k.slice(2), (e) => el.gestes[k](e));
+    return el;
+  };
   let choix = new Map(); // commande cochée → { produit → nombre dans ce carton }
   let connues = null; // commandes d'avant celle qu'on vient de joindre : la nouvelle est cochée d'office
   let manque = null; // reçu moins que commandé : ce qui reste attendu, rappelé après « Recevoir »
@@ -187,8 +225,9 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreComman
     // Chargeur et câble fournis dans chaque boîte (Tanguy, 24/12) : en stock avec la tablette, sauf ceux qui manquent.
     const trouve = (k) => Math.max(0, nBoites - (absents[k] || 0));
     const total = nBoites + nAutres;
-    const recevoir = h('button', { type: 'button', class: 'primary colis-valider', disabled: !total, onclick: async () => {
-      recevoir.disabled = true;
+    const recevoir = h('button', { type: 'button', class: 'primary colis-valider', disabled: !total, onclick: async (e) => {
+      const touche = e.currentTarget;
+      touche.disabled = true;
       const arrives = (genre) => coches.filter((x) => x.p.genre === genre);
       const sims = arrives('sim').flatMap(({ p, n }) => p.ids.slice(0, n));
       const accessoires = arrives('accessoire').map(({ p, n }) => ({ id: p.accessoire, cle: p.attendu, quantite: n }));
@@ -205,7 +244,7 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreComman
         if (nAutres) annoncer(`${pluriel(nAutres, 'produit')} en stock`);
         signalerChangement();
       } catch (e) {
-        recevoir.disabled = false;
+        touche.disabled = false;
         prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(e)}`);
       }
     } }, !total ? 'Recevoir' : nAutres ? `Recevoir ${pluriel(total, 'produit')}` : `Recevoir ${pluriel(total, 'tablette')}`);
@@ -403,10 +442,18 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreComman
       : vue === 'boites' && refs.length ? boites(d, refs)
       : vue === 'envoi' ? envoi(d, reste ? decodeURIComponent(reste) : null) : accueil(d);
     zone.classList.toggle('accueil', !vue);
-    zone.replaceChildren(...contenu.filter(Boolean));
     const ici = `${vue || ''}/${reste || ''}`;
-    if (vueAvant !== null && vueAvant !== ici) scrollTo(0, 0);
+    if (vueAvant === ici && ['recu', 'probleme'].includes(vue)) return fusionnerEnfants(zone, contenu.filter(Boolean));
+    zone.replaceChildren(...contenu.filter(Boolean));
+    if (vueAvant !== null && vueAvant !== ici) {
+      scrollTo(0, 0);
+      // Écran suivant : il arrive en fondu ; le même écran redessiné ne bouge pas.
+      zone.classList.remove('arrive-tout');
+      void zone.offsetWidth;
+      zone.classList.add('arrive-tout');
+    }
     vueAvant = ici;
+    return undefined;
   }
   return dessiner;
 }
