@@ -27,7 +27,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
+import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR, MAMIE } from './reactions.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -1714,7 +1714,7 @@ function galleryItem(post, what, onOpen) {
     li.append(bonjour);
   }
   // Réactions des proches (ap11) : « ❤️ 😂 Julie et Paul », en bas de la carte ; touchée, qui a mis quoi.
-  const reac = ligneReactions(post, session.uid, () => voirReactions(post));
+  const reac = ligneReactions(post, session.uid, () => voirReactions(post), session.family.name);
   if (reac) li.append(reac);
   return li;
 }
@@ -1735,7 +1735,7 @@ function aimerAuDouble(li, post, cible = () => li) {
   });
 }
 async function voirReactions(post) {
-  if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
+  if (await fenetreQuiAReagi(post, session.uid, (uid) => (uid === MAMIE ? tabletMembers.map((m) => m.face).find(Boolean) : faces[uid]) || '', session.family.name) === 'retirer') poserReaction(post, null);
 }
 
 // Ma réaction posée (ou retirée) : la ligne de la carte change tout de suite (la base répond d'abord sur ce téléphone).
@@ -2299,7 +2299,7 @@ function carteMessage(post, grand) {
     text.textContent = post.text;
     li.append(text);
   }
-  const reac = ligneReactions(post, session.uid, () => voirReactions(post));
+  const reac = ligneReactions(post, session.uid, () => voirReactions(post), session.family.name);
   if (reac) { reac.classList.add('msg-reac'); li.append(reac); }
   // Appui long : les réactions (comme sur une photo) et, dessous, Copier / Supprimer (Tanguy, 07/12 puis 23/12).
   appuiLong(li, async () => {

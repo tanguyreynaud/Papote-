@@ -3694,9 +3694,9 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 }
 
 /* Cloche : « Julie a réagi ❤️ à votre photo », l'emoji dans la pastille. */
-.n-reaction { --c: var(--surface); }
-.notif.n-reaction .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
-.notif.n-reaction .notif-icon:not(.avec-visage) { font-size: 22px; }
+.n-reaction, .n-coeur { --c: var(--surface); }
+.notif:is(.n-reaction, .n-coeur) .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.notif:is(.n-reaction, .n-coeur) .notif-icon:not(.avec-visage) { font-size: 22px; }
 
 /* Qui a mis quoi : une ligne par proche (photo, prénom, emoji en grand à droite), la mienne en tête. */
 .dialog-reactions > p:empty { display: none; }
