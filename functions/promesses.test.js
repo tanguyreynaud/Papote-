@@ -67,7 +67,7 @@ test('l\'alerte « pas vue » annoncée a le délai du code', () => {
   assert.ok(m, 'PAS_VUE_MS introuvable dans alertes.js');
   assert.strictEqual(Number(m[1]), 120, 'si le délai change, changer « 5 jours » dans le guide du chat');
   assert.match(SOURCES['functions/support-connaissances.md'], /depuis 5 jours/);
-  assert.match(SOURCES['vitrine/accueil.html'], /ne voit plus vos envois/);
+  assert.match(SOURCES['vitrine/accueil.html'], /envois pas encore vus : l'appli vous le dit/);
   assert.match(lire('functions/alertes.js'), /const NON_VUS_SEUIL = 3;/, 'si le seuil change, changer « 3 envois » dans le guide du chat');
   assert.match(SOURCES['functions/support-connaissances.md'], /3 envois ou rappels de suite/);
 });
