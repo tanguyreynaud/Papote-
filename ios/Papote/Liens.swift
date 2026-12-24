@@ -16,6 +16,21 @@ enum Liens {
         return domainesAppli.contains(hote)
     }
 
+    /// Pages de paiement (Stripe : abonnement, prélèvement, portail, « payer à la place de ») : ouvertes dans une
+    /// fenêtre posée sur l'appli, qui se referme toute seule quand Stripe renvoie vers Papote (relecture 24/12, A7).
+    static func paiement(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let hote = url.host?.lowercased() else { return false }
+        return hote == "stripe.com" || hote.hasSuffix(".stripe.com")
+    }
+
+    /// Une chaîne prête à être mise dans du JavaScript (entre guillemets, échappée), ou nil.
+    static func texteJS(_ texte: String) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: [texte]),
+              let tableau = String(data: data, encoding: .utf8) else { return nil }
+        return String(tableau.dropFirst().dropLast())
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028").replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+    }
+
     /// Adresses internes de la page (pièces jointes, vidéos en mémoire) : jamais envoyées à Safari.
     static func interne(_ url: URL) -> Bool {
         ["about", "blob", "data"].contains(url.scheme?.lowercased() ?? "")

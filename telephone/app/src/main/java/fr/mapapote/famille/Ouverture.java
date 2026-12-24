@@ -85,6 +85,7 @@ public class Ouverture extends Activity {
     private static final int DEMANDE_NOTIFS = 1;
     private static final int DEMANDE_PAGE_MEDIA = 4;
     private static final int CONTACT = 11;
+    private static final int PAIEMENT = 12;
     private static final int DEMANDE_MEDIA = 2;
     private static final int DEMANDE_CAMERA_FICHIER = 3;
     private static final int CHOIX_FICHIERS = 10;
@@ -268,7 +269,17 @@ public class Ouverture extends Activity {
             donnerPartage();
             return;
         }
-        // Lien (e-mail, notification) ou retour d'un réglage : la page est rouverte à cette adresse, avec ses paramètres.
+        // Notification ou lien touché, page déjà affichée (relecture 24/12, A8) : la page fait elle-même ce qu'il dit,
+        // sans se recharger (un rechargement coupait l'appel ou l'envoi en cours). Elle répond non (connexion par lien,
+        // adresse qu'elle ne connaît pas, ancienne page) : rechargement, comme avant.
+        if (data != null && "https".equals(data.getScheme()) && HOTE.equals(data.getHost())
+                && intent.getStringExtra(Contact.EXTRA_FAIT) == null) {
+            String texte = org.json.JSONObject.quote(data.toString());
+            page.evaluateJavascript("typeof window.papoteOuvrir === 'function' && window.papoteOuvrir(" + texte + ") === true",
+                    r -> { if (!"true".equals(r)) ouvrir(intent); });
+            return;
+        }
+        // Retour d'un réglage : la page est rouverte à cette adresse, avec ses paramètres.
         ouvrir(intent);
     }
 
@@ -319,6 +330,11 @@ public class Ouverture extends Activity {
         String schema = u.getScheme() == null ? "" : u.getScheme();
         if ("https".equals(schema) && HOTES.contains(u.getHost())) return false;
         if ("blob".equals(schema) || "data".equals(schema) || "about".equals(schema)) return false;
+        // Paiement (Stripe) : fenêtre de l'appli qui rend la main au retour (relecture 24/12, A7).
+        if (Paiement.estPaiement(u)) {
+            startActivityForResult(new Intent(this, Paiement.class).putExtra(Paiement.EXTRA_URL, u.toString()), PAIEMENT);
+            return true;
+        }
         if ("papote".equals(schema) && "reglages-appli".equals(u.getHost())) {
             ouvrirReglagesAppli();
             return true;
@@ -494,6 +510,11 @@ public class Ouverture extends Activity {
         super.onActivityResult(code, resultat, data);
         if (code == CONTACT) {
             direContact(resultat == RESULT_OK);
+            return;
+        }
+        // Retour de Stripe (« Merci, c'est réglé ») : la page de Papote s'ouvre à cette adresse, connectée.
+        if (code == PAIEMENT) {
+            if (resultat == RESULT_OK && data != null && data.getData() != null) ouvrir(new Intent(Intent.ACTION_VIEW, data.getData()));
             return;
         }
         if (code != CHOIX_FICHIERS) return;

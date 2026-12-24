@@ -48,4 +48,6 @@
     <string name="video_titre">Préparation de la vidéo</string>
     <string name="video_titre_pour">Vidéo pour %1$s</string>
     <string name="video_texte">Papote la rend plus légère, même si vous quittez l\'appli.</string>
+    <string name="paiement_titre">Paiement</string>
+    <string name="paiement_fermer">Fermer</string>
 </resources>

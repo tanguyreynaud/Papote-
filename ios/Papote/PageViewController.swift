@@ -119,7 +119,13 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     @objc private func ouvrirDemande(_ note: Notification) {
         guard let url = note.object as? URL, Liens.dansAppli(url) else { return }
         Notifications.shared.aOuvrir = nil
-        page.load(URLRequest(url: url))
+        // Relecture 24/12 (A8) : la page déjà affichée fait elle-même ce que dit la notification, sans se recharger
+        // (un rechargement coupait l'appel vidéo ou l'envoi en cours). Elle répond non (connexion par lien, adresse
+        // qu'elle ne connaît pas, ancienne page sans papoteOuvrir) : rechargement, comme avant.
+        guard dejaAffichee, let texte = Liens.texteJS(url.absoluteString) else { page.load(URLRequest(url: url)); return }
+        page.evaluateJavaScript("typeof window.papoteOuvrir === 'function' && window.papoteOuvrir(\(texte)) === true") { [weak self] r, _ in
+            if (r as? Bool) != true { self?.page.load(URLRequest(url: url)) }
+        }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -165,7 +171,13 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
             decisionHandler(.allow)
             return
         }
-        // Tout le reste (site vitrine, paiement, mailto:, tel:, sms:) s'ouvre hors de l'appli, une fois touché.
+        // Paiement (Stripe) : fenêtre posée sur l'appli, qui rend la main au retour (A7, relecture 24/12).
+        if Liens.paiement(url), navigationAction.targetFrame?.isMainFrame != false {
+            decisionHandler(.cancel)
+            ouvrirPaiement(url)
+            return
+        }
+        // Tout le reste (site vitrine, mailto:, tel:, sms:) s'ouvre hors de l'appli, une fois touché.
         decisionHandler(.cancel)
         if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false {
             UIApplication.shared.open(url)
@@ -196,9 +208,21 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url {
-            if Liens.dansAppli(url) { webView.load(URLRequest(url: url)) } else if !Liens.interne(url) { UIApplication.shared.open(url) }
+            if Liens.dansAppli(url) { webView.load(URLRequest(url: url)) } else if Liens.paiement(url) { ouvrirPaiement(url) } else if !Liens.interne(url) { UIApplication.shared.open(url) }
         }
         return nil
+    }
+
+    /// La page de paiement, par-dessus l'appli ; au retour de Stripe, l'appli ouvre l'adresse de retour (« Merci »).
+    private func ouvrirPaiement(_ url: URL) {
+        guard presentedViewController == nil else { return }
+        let paiement = PaiementViewController(url: url) { [weak self] retour in
+            guard let self = self, let retour = retour else { return }
+            self.page.load(URLRequest(url: retour))
+        }
+        let fenetre = UINavigationController(rootViewController: paiement)
+        fenetre.modalPresentationStyle = .fullScreen
+        present(fenetre, animated: true)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

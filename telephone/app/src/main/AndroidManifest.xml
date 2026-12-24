@@ -75,6 +75,13 @@
             android:taskAffinity="fr.mapapote.famille.appel" />
 
         <!-- Pas de réseau au lancement : Papote s'ouvre tout seul dès que la connexion revient -->
+        <!-- Paiement Stripe dans une fenêtre de l'appli, qui rend la main au retour (Paiement.java, relecture 24/12) -->
+        <activity
+            android:name=".Paiement"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".HorsLigne"
             android:exported="false"

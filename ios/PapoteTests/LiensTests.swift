@@ -53,6 +53,21 @@ final class LiensTests: XCTestCase {
         XCTAssertNil(DemandePage(message: "notifications"))
     }
 
+    func testPaiementDansLAppli() {
+        XCTAssertTrue(Liens.paiement(URL(string: "https://checkout.stripe.com/c/pay/cs_test_123")!))
+        XCTAssertTrue(Liens.paiement(URL(string: "https://billing.stripe.com/p/session/abc")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "http://checkout.stripe.com/")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "https://faux-stripe.com/")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "https://stripe.com.exemple.fr/")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "https://app.mapapote.fr/?abonnement=ok")!))
+    }
+
+    func testAdressePasseeALaPage() {
+        let t = Liens.texteJS("https://app.mapapote.fr/?famille=a&voir=agenda")!
+        XCTAssertTrue(t.hasPrefix("\"") && t.hasSuffix("\"") && t.contains("famille=a&voir=agenda"))
+        XCTAssertFalse(Liens.texteJS("x\"); alert(1); (\"")!.contains("\"); alert"))
+    }
+
     func testFichiersRemisAIOS() {
         XCTAssertTrue(Liens.aTelecharger(type: "text/vcard"))
         XCTAssertTrue(Liens.aTelecharger(type: "application/zip"))
