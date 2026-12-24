@@ -790,6 +790,29 @@ document.querySelectorAll('[data-aide]').forEach((b) => b.addEventListener('clic
   else ouvrirAssistant(b.dataset.aide || undefined);
 }));
 
+// « Un gros problème avec la tablette ? » (ap59, Tanguy 21/12) : écran cassé, tablette éteinte pour de bon, perdue ou
+// volée. La demande guidée à l'équipe s'ouvre tout droit sur le bon sujet (photo demandée pour la casse) ; « Elle ne
+// s'allume plus » montre d'abord les deux gestes à faire sur place. Chat ancien ou pas chargé : l'assistant, avec la
+// phrase toute prête.
+const GROS_PB = {
+  ecran: { motif: 'ecran', question: 'L\u2019écran de la tablette est cassé ou la tablette est abîmée. Que faire ?' },
+  allume: { motif: 'panne', question: 'La tablette ne s\u2019allume plus. Que faire ?' },
+  vol: { motif: 'vol', question: 'La tablette est perdue ou a été volée. Que faire ?' },
+};
+function prevenirEquipe(cas) {
+  const c = GROS_PB[cas];
+  try { if (window.papoteChat?.contacter && window.papoteChat.contacter(c.motif)) return; } catch (e) { /* plus bas */ }
+  ouvrirAssistant(c.question);
+}
+document.querySelectorAll('[data-gros-pb]').forEach((b) => b.addEventListener('click', async () => {
+  const cas = b.dataset.grosPb;
+  if (cas === 'allume') {
+    const ok = await askConfirm('La tablette ne s\u2019allume plus ?\nÀ faire par quelqu\u2019un à côté d\u2019elle. Toujours rien après ? Prévenez l\u2019équipe.\n1. Branchez-la sur son chargeur et attendez 30 minutes.\n2. Gardez le doigt 3 secondes sur le bouton d\u2019allumage, sur le côté.', 'Prévenir l\u2019équipe', 'Fermer');
+    if (!ok) return;
+  }
+  prevenirEquipe(cas);
+}));
+
 // Un message d'alerte ou d'erreur ne s'affiche plus en un pavé tout en gras (contrôle mesuré du 24/11 : jusqu'à 5
 // lignes) : la première phrase, le fait, reste en gras ; la suite passe en texte normal. Fait une fois pour tous les
 // messages, quel que soit l'endroit qui les écrit ; le texte lu (textContent) ne change pas.
@@ -2007,7 +2030,7 @@ $('viewer-save').addEventListener('click', async () => {
         // toucher et le refuse (NotAllowedError). Avant : « L'enregistrement a échoué », à chaque essai. Le fichier
         // est là : un toucher de plus suffit (nuit du 02/12).
         if (err.name !== 'NotAllowedError') throw err;
-        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer')) await navigator.share({ files: [file] });
+        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer sur ce téléphone')) await navigator.share({ files: [file] });
       }
     } else {
       const a = document.createElement('a');
@@ -4965,7 +4988,11 @@ async function renderPhoneCard() {
   }
   else if (pushRefused()) {
     // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
-    $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
+    // Une ligne courte et un « Comment faire ? » qui se voit touchable (Tanguy, 21/12 : « limite un truc cliquable »).
+    const lien = document.createElement('span');
+    lien.className = 'rg-lien';
+    lien.textContent = 'Comment faire ?';
+    $('phone-push-text').replaceChildren('Non autorisées. ', lien);
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = iphoneSansNotifs()
       ? `Votre iPhone est trop ancien pour sonner quand ${nom} appelle. Mettez-le à jour si c'est possible (Réglages, Général, Mise à jour logicielle).`
@@ -5108,7 +5135,7 @@ async function renderRappelsPhotos() {
   if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? `Après 7 jours sans envoi à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}, ou 14 jours sans envoi de votre part`
+    ? `Pour penser à envoyer à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}`
     : 'Coupés';
 }
 // Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »
@@ -5119,12 +5146,12 @@ $('rappels-photos').addEventListener('change', async () => {
   if (!actif) {
     el.disabled = true;
     const qui = session.family.nomAChoisir ? 'votre proche' : session.family.name;
-    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`);
+    const ok = await askConfirm(`Couper ces rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`);
     el.disabled = false;
     if (!ok) { el.checked = true; return; }
   }
   if (await enregistrerOuReessayer(() => ecrireReglage(setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true })))) {
-    toast(actif ? 'Petits rappels activés' : 'Petits rappels coupés');
+    toast(actif ? 'Rappels d\'envoi activés' : 'Rappels d\'envoi coupés');
   } else $('rappels-photos').checked = !actif;
   renderRappelsPhotos();
 });
@@ -10739,7 +10766,7 @@ function cheminInstaller(ua, iphone) {
   const autre = /FxiOS|EdgiOS|OPiOS|OPT\/|OPR\/|EdgA|Firefox|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|GSA\//.test(ua);
   const repli = (nav, intro, detail) => [intro, [
     e('i-expand', `Copiez le lien, puis ouvrez ${nav}`, detail),
-    e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
+    e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer Papote » : Papote vous guide.'),
   ], nav];
   if (iphone) {
     const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');

@@ -1427,6 +1427,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 /* Place sous le dernier élément pour la barre du bas et le bouton du chat. */
 .support-pad { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 .support-ou { margin: 22px 0 16px; font-size: 16px; }
+.support-pad .gros-pb-titre { margin: 26px 4px 10px; }
+.support-pad .gros-pb { margin-bottom: 0; }
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
@@ -3719,3 +3721,4 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .eclaire { animation: eclaire 2.2s ease-out; border-radius: 12px; }
 @supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
 @media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
+.rg-liste .toggle-text .rg-lien { color: var(--accent); font-weight: 700; white-space: nowrap; }
