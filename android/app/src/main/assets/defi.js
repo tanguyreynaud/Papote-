@@ -395,7 +395,7 @@
     },
     commun: function () {
       page.className += ' colonne';
-      if (d.choix) page.appendChild(question(d.question));
+      page.appendChild(question(d.question));
       var r = el('div', 'df-expressions');
       d.expressions.forEach(function (t) { r.appendChild(el('div', 'lz-carte df-arrive', '<span>' + t.replace('…', e.fait ? '<b>' + d.reponse + '</b>' : '<i></i>') + '</span>')); });
       page.appendChild(r);

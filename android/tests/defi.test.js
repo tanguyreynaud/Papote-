@@ -181,6 +181,7 @@ test('mots : bien formés, sans doublon ; rien ne revient avant plusieurs mois ;
   for (const t of MOTS.lettres) for (const m of t.split('|').slice(1)) { const y = X.majuscules(m); assert.ok(!vus.has(y), m); vus.add(y); assert.ok(y.length >= 5 && y.length <= 11, m); }
   for (const t of MOTS.communs) { const p = t.split('|'); assert.strictEqual(p.length, 4, t); for (const x of p.slice(1)) assert.strictEqual(x.split('…').length, 2, t); }
   assert.strictEqual(new Set(MOTS.communs.map((t) => t.split('|')[0])).size, MOTS.communs.length);
+  for (let n = 0; n < 130; n++) for (let v = 0; v < 3; v++) assert.strictEqual(new Set([0, 1, 2].map((m) => X.creer(n, 'lettres', n, v, m).theme)).size, 3, `lettres ${n}, ${v} : trois thèmes`);
   // Les autres réponses du mot commun : trois par mot, dans le même ordre, jamais la bonne.
   assert.deepStrictEqual([...MOTS.pieges].map((t) => t.split(' ')[0]), [...MOTS.communs].map((t) => t.split('|')[0]));
   for (const t of MOTS.pieges) assert.strictEqual(new Set(t.split(' ')).size, 4, t);

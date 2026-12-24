@@ -235,8 +235,17 @@
           if (l >= 9) piles[2].push(m);
         }
       });
+      // Trois thèmes différents dans la même partie.
+      piles = piles.map(function (l) {
+        l = Hasard(7930).melange(l); l = l.slice(0, l.length - l.length % 3);
+        for (var i = 0; i < l.length; i++) for (var j = i; j < l.length; j++) {
+          if (l.slice(i - i % 3, i).some(function (x) { return x[0] === l[j][0]; })) continue;
+          var t = l[i]; l[i] = l[j]; l[j] = t; break;
+        }
+        return l;
+      });
     }
-    var m = tour(piles[niv], n * 3 + manche, 11), mot = majuscules(m[1]);
+    var m = piles[niv][(n * 3 + manche) % piles[niv].length], mot = majuscules(m[1]);
     return { theme: m[0], reponse: m[1], mot: mot, tirage: brouiller(r, mot.split(''), mot) };
   }
 
