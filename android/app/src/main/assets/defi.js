@@ -52,6 +52,9 @@
     } catch (e) { defi = null; /* rien de lisible : défi neuf */ }
   }
 
+  // Le défi qui suit le dernier terminé, pas celui du calendrier : qui ne joue qu'un jour sur trois voit tout de même toutes les familles.
+  var PREMIER = 357;
+  function serie() { return defi.serie === undefined ? defi.jour : defi.serie; }
   function faits() { var n = 0; for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] !== null) n++; return n; }
   function etoiles() { var n = 0; for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === 1) n++; return n; }
   function commence() { return !defi.fini && (faits() > 0 || defi.ex.some(function (e) { return !!e; })); }
@@ -61,7 +64,7 @@
     if (defi && (defi.jour === j || commence())) return;
     // Une date qui recule (horloge remise à l'heure) ne redonne pas un défi déjà terminé.
     if (defi && defi.fini && defi.jour > j && defi.jour - j < 3) return;
-    defi = { jour: j, date: JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()], exos: X.journee(j), res: [null, null, null, null], ex: [null, null, null, null], fini: false };
+    defi = { jour: j, serie: PREMIER + finis, date: JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()], exos: X.journee(PREMIER + finis), res: [null, null, null, null], ex: [null, null, null, null], fini: false };
   }
   function suivant() { for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null && defi.ex[i]) return i; for (i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null) return i; return -1; }
 
@@ -139,7 +142,7 @@
 
   function ouvrirExercice(i) {
     rang = i;
-    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(defi.jour, defi.exos[i].id, defi.exos[i].n, niveau, 0, enCours() % TABLEAUX.length), e: {}, m: 0, juste: 0, niv: niveau };
+    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(serie(), defi.exos[i].id, defi.exos[i].n, niveau, 0, enCours() % TABLEAUX.length), e: {}, m: 0, juste: 0, niv: niveau };
     aller('exercice');
   }
 
@@ -154,7 +157,7 @@
     var x = defi.ex[rang], q = defi.exos[rang];
     x.m = (x.m || 0) + 1;
     x.e = q.id === 'table' || q.id === 'commande' ? { vu: true } : {};
-    x.d = X.creer(defi.jour, q.id, q.n, x.niv === undefined ? niveau : x.niv, x.m, enCours() % TABLEAUX.length);
+    x.d = X.creer(serie(), q.id, q.n, x.niv === undefined ? niveau : x.niv, x.m, enCours() % TABLEAUX.length);
     aller('exercice');
   }
   function exercice() {
@@ -184,7 +187,7 @@
     aller('fin');
   }
 
-  var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
+  var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !', 'Tout à fait !', 'Bien joué !', 'Parfait !', 'Voilà !', 'Excellent !'];
   function finir(bon, depuis) {
     if (e.fait) return;
     var x = defi.ex[rang];
@@ -201,7 +204,7 @@
     Anime.voler(etoile(true), de, document.querySelector('.lz-etoiles .lz-etoile:nth-child(' + etoiles() + ')'), C.vue());
   }
   // La question ; une fois trouvé, un mot gentil prend sa place.
-  function question(texte) { return el('h2', '', e.fait && e.bon ? GENTILS[(defi.jour + rang + (defi.ex[rang].m || 0)) % GENTILS.length] : texte.replace(/ ([?!:»])/g, '\u00a0$1')); }
+  function question(texte) { return el('h2', '', e.fait && e.bon ? GENTILS[(serie() * 7 + rang * 3 + (defi.ex[rang].m || 0)) % GENTILS.length] : texte.replace(/ ([?!:»])/g, '\u00a0$1')); }
 
   // Les réponses à toucher.
   function reponses(cls) {
@@ -231,7 +234,9 @@
   function aChoix(scene, texte) {
     page.appendChild(scene);
     var dr = el('div', 'df-droite');
-    dr.appendChild(question(texte || d.question));
+    var q = question(texte || d.question);
+    if (d.choix.length > 3 || d.question && d.question.length > 34) q.className += ' dense';
+    dr.appendChild(q);
     dr.appendChild(reponses());
     page.appendChild(dr);
   }
@@ -621,10 +626,11 @@
 
   // ---------- La fin ----------
 
-  // Un exercice du lendemain, celui où l'on pose ou cherche.
+  // Un exercice du défi suivant, celui où l'on pose ou cherche. Un défi fini en retard : le suivant est déjà là.
   function demain() {
-    return X.journee(X.jour(new Date()) + 1).filter(function (x) { return X.poser.indexOf(x.id) >= 0; })[0].nom;
+    return X.journee(PREMIER + finis).filter(function (x) { return X.poser.indexOf(x.id) >= 0; })[0].nom;
   }
+  var COMPLET = ['Superbe !', 'Quatre étoiles !', 'Magnifique !', 'Épatant !'], REUSSI = ['Joli défi !', 'Défi réussi !', 'Belle partie !'];
   function fin() {
     var n = etoiles(), k = Math.floor((finis - 1) / MORCEAUX), m = finis % MORCEAUX || MORCEAUX, t = TABLEAUX[k % TABLEAUX.length], neuf = !!defi.neuf;
     C.titre(defi.date);
@@ -632,7 +638,7 @@
     p.appendChild(tableau(k, m, neuf));
     // Seulement les étoiles gagnées, et ce qui attend demain.
     for (var i = 0; i < n; i++) h += etoile(true);
-    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Quatre étoiles !' : n ? 'Défi réussi !' : 'Défi terminé !') + '</span>' + (h ? '<span class="e">' + h + '</span>' : '') + '<span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span><span class="d">Demain :<b>' + demain() + '</b></span>');
+    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? COMPLET[finis % COMPLET.length] : n ? REUSSI[finis % REUSSI.length] : 'Défi terminé !') + '</span>' + (h ? '<span class="e">' + h + '</span>' : '') + '<span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : m === 1 ? 'Un nouveau tableau<br>commence' : m === MORCEAUX - 1 ? 'Plus qu’un morceau<br>à découvrir' : 'Encore ' + (MORCEAUX - m) + ' morceaux<br>à découvrir') + '</span><span class="d">' + (defi.jour < X.jour(new Date()) ? 'À suivre :' : 'Demain :') + '<b>' + demain() + '</b></span>');
     p.appendChild(c);
     C.corps(p);
     var cache = p.querySelector('i.neuf');

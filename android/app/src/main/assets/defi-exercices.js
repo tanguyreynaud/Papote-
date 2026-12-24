@@ -40,8 +40,11 @@
   function voyelle(m) { return /^[aeiouyhàâéèêîôûœ]/i.test(m); }
   // Des réponses proches, dans l'ordre : on ne devine pas la bonne à sa place.
   function proches(r, bonne, ecarts, n, dit, mini) {
-    var l = [bonne], e = r.melange(ecarts);
-    for (var i = 0; i < e.length && l.length < n; i++) if (bonne + e[i] >= mini && l.indexOf(bonne + e[i]) < 0) l.push(bonne + e[i]);
+    // La bonne est aussi souvent en haut, au milieu ou en bas : son rang est tiré d'abord.
+    var e = r.melange(ecarts).filter(function (x) { return bonne + x >= mini; });
+    var bas = e.filter(function (x) { return x < 0; }), haut = e.filter(function (x) { return x > 0; });
+    var sous = Math.max(n - 1 - haut.length, Math.min(bas.length, r.entre(0, n - 1)));
+    var l = [0].concat(bas.slice(0, sous), haut.slice(0, n - 1 - sous)).map(function (x) { return bonne + x; });
     l.sort(function (a, b) { return a - b; });
     return { choix: l.map(dit), bonne: l.indexOf(bonne) };
   }
@@ -145,6 +148,8 @@
 
   // Le porte-monnaie : poser exactement la somme.
   var PIECES = [1000, 500, 200, 100, 50, 20, 10, 5];
+  // Ce qu'on achète, et entre quels prix c'est vraisemblable.
+  var ACHATS = [['La boulangerie', 250, 1500], ['Un magazine', 250, 900], ['Un carnet', 250, 900], ['Le glacier', 300, 1500], ['Un pot de miel', 400, 1200], ['La papeterie', 250, 1500], ['Le marché', 600, 9999], ['Un livre', 600, 3000], ['Le fromager', 500, 4000], ['Un bouquet', 900, 5000], ['Le fleuriste', 900, 5000], ['Le poissonnier', 900, 9999], ['La pharmacie', 300, 3000], ['La librairie', 700, 9999]];
   function appoint(r, niv) {
     var n = [8, 10, 12][niv], garde = [4, 5, 6][niv], sorte = niv ? PIECES : PIECES.slice(1, 7), l = [], i;
     for (i = 0; i < n; i++) l.push(r.un(sorte));
@@ -157,10 +162,10 @@
     // Ni une seule pièce qui suffit, ni presque tout le porte-monnaie.
     if (l.indexOf(prix) >= 0 || prix > tout * 0.8 || prix < 250) return appoint(r, niv);
     var tri = ordre.slice().sort(function (a, b) { return l[b] - l[a]; });
-    return { pieces: tri.map(function (k) { return l[k]; }), solution: sol.map(function (k) { return tri.indexOf(k); }).sort(function (a, b) { return a - b; }), prix: prix, compte: niv < 2, quoi: r.un(['Un bouquet', 'Un magazine', 'Le marché', 'Un livre', 'La boulangerie', 'Le fromager']) };
+    return { pieces: tri.map(function (k) { return l[k]; }), solution: sol.map(function (k) { return tri.indexOf(k); }).sort(function (a, b) { return a - b; }), prix: prix, compte: niv < 2, quoi: r.un(ACHATS.filter(function (a) { return prix >= a[1] && prix <= a[2]; }))[0] };
   }
 
-  var PRODUITS = [['le fromage', 1200], ['le café', 1400], ['la confiture', 800], ['les cerises', 700], ['le miel', 1300], ['les fraises', 900], ['le chocolat', 1500], ['les noix', 1000], ['le beurre', 1000], ['le jambon', 1600]];
+  var PRODUITS = [['le fromage', 1200], ['le café', 1400], ['la confiture', 800], ['les cerises', 700], ['le miel', 1300], ['les fraises', 900], ['le chocolat', 1500], ['les noix', 1000], ['le beurre', 1000], ['le jambon', 1600], ['les olives', 1100], ['les amandes', 1500], ['les pruneaux', 900], ['le raisin', 500], ['les clémentines', 400], ['le saucisson', 1900], ['les tomates', 450]];
   // Des poids qui se comparent de tête : le double, la moitié, le triple.
   var POIDS = [[250, 500, 1000, 2000], [200, 400, 800, 1000], [250, 500, 750, 1500]], CHERTE = [0, 1.25, 1.6, 1.9];
   function affaire(r, niv, passage, m) {
@@ -185,14 +190,23 @@
     ['Le match commence à', 'Il dure', 'À quelle heure finit-il ?', 860, 1260, 95, 125],
     ['On prend la route à', 'Il faut rouler', 'À quelle heure arrive-t-on ?', 480, 960, 75, 290],
     ['La sieste commence à', 'Elle dure', 'À quelle heure se lève-t-on ?', 780, 890, 40, 95],
-    ['La promenade démarre à', 'Elle dure', 'À quelle heure rentre-t-on ?', 545, 900, 50, 190]
+    ['La promenade démarre à', 'Elle dure', 'À quelle heure rentre-t-on ?', 545, 900, 50, 190],
+    ['Le bateau part à', 'La traversée dure', 'À quelle heure arrive-t-on ?', 480, 1000, 70, 230],
+    ['Le concert commence à', 'Il dure', 'À quelle heure finit-il ?', 1140, 1245, 80, 150],
+    ['La lessive démarre à', 'Elle dure', 'À quelle heure est-elle finie ?', 520, 1000, 65, 155],
+    ['La belote commence à', 'Elle dure', 'À quelle heure finit-elle ?', 840, 930, 65, 160]
   ];
   var DEPARTS = [
-    ['Le train part à', 'Il faut pour aller à la gare', 'À quelle heure partir de la maison ?', 500, 1080, 25, 95],
+    ['Le train est à', 'Il faut pour aller à la gare', 'À quelle heure partir de la maison ?', 500, 1080, 25, 95],
     ['On déjeune à', 'Le gratin cuit pendant', 'À quelle heure le mettre au four ?', 735, 780, 50, 110],
     ['Il faut être à l’aéroport à', 'Le taxi met', 'À quelle heure partir de la maison ?', 660, 1100, 45, 130],
     ['Les invités arrivent à', 'Le rôti cuit pendant', 'À quelle heure le mettre au four ?', 1140, 1200, 65, 130],
-    ['Le spectacle commence à', 'Il faut pour s’y rendre', 'À quelle heure partir ?', 1140, 1230, 35, 95]
+    ['Le spectacle commence à', 'Il faut pour s’y rendre', 'À quelle heure partir ?', 1140, 1230, 35, 95],
+    ['On dîne à', 'Le pot-au-feu cuit pendant', 'À quelle heure le mettre au feu ?', 1155, 1215, 125, 215],
+    ['Le goûter est à', 'Le cake cuit pendant', 'À quelle heure le mettre au four ?', 945, 1000, 40, 75],
+    ['Le mariage est à', 'Il faut rouler', 'À quelle heure partir ?', 840, 960, 70, 200],
+    ['Le ferry est à', 'Il faut pour aller au port', 'À quelle heure partir ?', 540, 1020, 35, 100],
+    ['On pique-nique à', 'Il faut marcher', 'À quelle heure partir ?', 720, 780, 50, 130]
   ];
   function horaire(r, niv, passage, m) {
     // Classique : la troisième remonte le temps, en heures et demi-heures.
@@ -286,6 +300,8 @@
     for (var essai = 0; essai < 400 && mieux.length < but; essai++) {
       var g = {}, pris = [], ordre = r.melange(l);
       for (var i = 0; i < ordre.length && pris.length < but; i++) {
+        // Jamais deux mots dont l'un donne l'autre (« le trésor de l'huître » avec HUITRE).
+        if (pris.some(function (q) { return cite(q, ordre[i]) || cite({ mot: ordre[i][0], def: ordre[i][1] }, [q.mot]); })) continue;
         var p = i ? croiser(r, g, pris, ordre[i][0]) : { x: 0, y: 0, bas: false };
         if (!p) continue;
         p.mot = ordre[i][0]; p.def = ordre[i][1]; pris.push(p);
@@ -304,6 +320,9 @@
       p.lettres = p.mot.split('').concat(trop); p.tirage = r.melange(rangs);
     });
     return { mots: mieux, large: b.x1 - b.x0 + 1, haut: b.y1 - b.y0 + 1 };
+  }
+  function cite(p, autre) {
+    return p.def.split(/[^A-Za-zÀ-ÿœŒ]+/).some(function (m) { m = majuscules(m); return m === autre[0] || m === autre[0] + 'S'; });
   }
   function bornes(l) {
     var b = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -348,7 +367,11 @@
     for (var essai = 0; ; essai++) {
       if (essai === 60) { ecart--; essai = 0; }
       l = [];
-      r.melange(part(culture().dates, n, 13, 53)).forEach(function (t) {
+      // Quand la même part revient, des mois plus tard, d'abord les événements pas encore vus.
+      var liste = part(culture().dates, n, 13, 53), deja = Math.floor(n / Math.floor(culture().dates.length / 13)) * but % 13;
+      liste = Hasard(7940 + n % Math.floor(culture().dates.length / 13)).melange(liste);
+      if (essai) liste = r.melange(liste.slice(deja).concat(liste.slice(0, deja)).slice(0, 7 + essai % 7)); else liste = liste.slice(deja).concat(liste.slice(0, deja));
+      liste.forEach(function (t) {
         var i = t.indexOf('|'), a = +t.slice(0, i);
         if (l.length < but && l.every(function (x) { return Math.abs(x.an - a) >= ecart; })) l.push({ an: a, t: t.slice(i + 1) });
       });

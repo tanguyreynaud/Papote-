@@ -206,14 +206,27 @@ test('culture : bien formée, sans doublon ; chaque famille tient des semaines a
   // Les mots croisés : aucun mot ne revient dans les douze grilles suivantes, à chaque niveau.
   for (let v = 0; v < 3; v++) cles(Array.from({ length: 12 }, (_, n) => [...X.creer(n, 'croises', n, v).mots].map((p) => p.mot)).flat());
   for (let v = 0; v < 3; v++) cles(Array.from({ length: 33 }, (_, i) => X.creer(i, 'intrus', Math.floor(i / 3), v, i % 3).reponse + X.creer(i, 'intrus', Math.floor(i / 3), v, i % 3).raison));
-  for (let n = 0; n < 30; n++) for (let v = 0; v < 3; v++) assert.strictEqual(X.creer(n, 'croises', n, v).mots.length >= [5, 6, 6][v], true);
+  for (let n = 0; n < 60; n++) for (let v = 0; v < 3; v++) {
+    const l = [...X.creer(n, 'croises', n, v).mots]; assert.ok(l.length >= [5, 6, 6][v], `grille ${n} : ${l.length}`);
+    for (const p of l) for (const q of l) assert.ok(p === q || !p.def.split(/[^\p{L}]+/u).map(X.majuscules).some((m) => m === q.mot || m === q.mot + 'S'), `${p.mot} donne ${q.mot}`);
+  }
+  // Aucune définition ne contient son propre mot ; un événement ne revient pas avant deux mois.
+  for (const t of CULTURE.croises) { const [m, def] = t.split('|'); assert.ok(!def.split(/[^\p{L}]+/u).map(X.majuscules).some((x) => x.length > 3 && x.slice(0, 4) === m.slice(0, 4)), t); }
+});
+
+test('la bonne réponse n’a pas de place préférée', () => {
+  for (const id of ['horaire', 'addition', 'affaire', 'commande', 'table', 'commun', 'detail', 'intrus', 'voisins', 'main']) for (let v = 0; v < 3; v++) {
+    const c = {}; let t = 0, k = 0;
+    for (let n = 0; n < 300; n++) for (let m = 0; m < X.manches(id); m++) { const d = X.creer(n, id, n, v, m); if (d.bonne === undefined) continue; c[d.bonne] = (c[d.bonne] || 0) + 1; t++; k = (d.choix || d.lots || d.avant).length; }
+    for (let i = 0; i < (t ? k : 0); i++) assert.ok(c[i] / t > 0.7 / k && c[i] / t < 1.35 / k, `${id} ${v} : ${JSON.stringify(c)}`);
+  }
 });
 
 // ---------- À l'écran ----------
 
 const PROCHES = { faces: {}, birthdays: [], people: [{ uid: 'julie', name: 'Julie', tel: '0612345678', responsable: true }] };
 const OPTIONS = { options: { lecture: true, sos: true, meteo: true, rappelsAccueil: true, jeux: { paires: true, mots: true } } };
-async function demarrer(quand) {
+async function demarrer(quand, finis) {
   const b = await ouvrir(quand, { telephone: true });
   await b.android('onStatus', { state: 'ok' });
   await b.android('onPosts', lot(Array.from({ length: 4 }, () => envoi({ seen: true })), OPTIONS));
@@ -221,6 +234,7 @@ async function demarrer(quand) {
   await b.avancer(2500);
   await b.toucher('.jeux-btn');
   await b.avancer(500);
+  if (finis) await relancer(b, JSON.stringify({ finis }));
   await b.toucher('[data-loisir=defi]');
   await b.avancer(600);
   await b.page.evaluate(() => { const x = document.getElementById('boot'); if (x) x.remove(); });
@@ -269,6 +283,13 @@ async function manche(b, { juste = true, parAide = false, nom, derniere } = {}) 
     const pris = [];
     for (const c of cible) { const k = l.findIndex((x, i) => x === c && !pris.includes(i)); pris.push(k); await clic(b, '.df-tuile', k); }
   };
+  // Celle qui se trompe pose d'abord tout à l'envers : ce qui n'est pas à sa place redescend, rien n'est fini.
+  if (!juste && ['file', 'dates', 'duos', 'phrase'].includes(d.id)) {
+    const l = d.id === 'file' ? d.gens : d.tirage, cible = d.phrase || d.ordre;
+    await suite([...cible].reverse(), l); await b.avancer(1100);
+    const x = (await etat(b)).ex; assert.ok(!x.e.fait && x.e.pose.length < cible.length, d.id + ' : à l’envers');
+    while (await b.page.evaluate(() => document.querySelector('.df-case.plein'))) await clic(b, '.df-case.plein', 0);
+  }
   const milieu = async () => { if (nom) await capture(b, nom + '-3'); };
   if (parAide && !d.choix && d.id !== 'main') {
     for (let i = 0; i < 40 && !(await etat(b)).ex.e.fait; i++) { await clic(b, '.lz-aide'); await b.avancer(1000); }
@@ -329,18 +350,48 @@ const JOURS = Number(process.env.JOURS) || 4;
 for (let niv = 0; niv < 3; niv++) test(`niveau ${X.niveaux[niv]} : ${JOURS} journées jouées en entier, rien ne dépasse, le tableau avance`, async () => {
   for (let j = 0; j < JOURS; j++) {
     const quand = new Date(2026, 11, 24 + niv * JOURS + j, 10), iso = `${quand.getFullYear()}-${String(quand.getMonth() + 1).padStart(2, '0')}-${String(quand.getDate()).padStart(2, '0')}`;
-    const b = await demarrer(iso + 'T10:00:00');
+    const b = await demarrer(iso + 'T10:00:00', niv * JOURS + j);
     try {
       if (j === 0) await capture(b, `jour-${niv}`);
       if (niv) { await clic(b, '.df-niveau'); await b.avancer(600); if (j === 0) await capture(b, 'niveaux'); await clic(b, '.lz-niveaux .lz-carte', niv); await b.avancer(600); }
       await clic(b, '.lz-fort');
       for (let i = 0; i < 4; i++) { const { exos, rang } = await etat(b); await resoudre(b, { nom: `${X.niveaux[niv].slice(0, 1)}-${iso.slice(5)}-${exos[rang].id}` }); }
       const e = await etat(b);
-      assert.strictEqual(e.etape, 'fin'); assert.strictEqual(e.finis, 1);
+      assert.strictEqual(e.etape, 'fin'); assert.strictEqual(e.finis, niv * JOURS + j + 1);
       await capture(b, `fin-${niv}-${j}`);
       assert.deepStrictEqual(await erreurs(b), []);
     } finally { await b.fermer(); }
   }
+});
+
+// Trois joueuses, la même tablette de jour en jour : une réussit tout, une se trompe partout où c'est possible, une ne vient
+// qu'un jour sur trois. MOIS=30 joue le mois entier (3 défis chacune sinon), NIVEAU=2 : Expert.
+for (const [qui, pas, choix] of [['réussit tout', 1, {}], ['se trompe souvent', 1, { juste: false }], ['vient un jour sur trois', 3, {}]]) test(`joueuse qui ${qui} : jamais deux fois la même chose de suite, tout avance`, async () => {
+  const jours = Math.max(3, Math.ceil((Number(process.env.MOIS) || 3) / pas)), niv = Number(process.env.NIVEAU) || 0, familles = {}, fins = [];
+  let garde, hier = [];
+  for (let k = 0; k < jours; k++) {
+    const iso = new Date(Date.UTC(2026, 11, 24 + k * pas)).toISOString().slice(0, 10), b = await demarrer(iso + 'T10:00:00');
+    try {
+      await relancer(b, garde || JSON.stringify({ niveau: niv }));
+      await b.toucher('[data-loisir=defi]'); await b.avancer(600);
+      const jour = (await etat(b)).exos.map((e) => e.id);
+      assert.strictEqual((await etat(b)).niveau, niv);
+      assert.ok(!jour.some((id) => hier.includes(id)), `défi ${k + 1} : ${jour} après ${hier}`);
+      hier = jour; for (const id of jour) familles[id] = (familles[id] || 0) + 1;
+      await clic(b, '.lz-fort');
+      for (let i = 0; i < 4; i++) await resoudre(b, { ...choix, nom: `mois-${pas}${choix.juste === false ? 'f' : ''}${niv}-${String(k + 1).padStart(2, '0')}-${jour[i]}` });
+      const e = await etat(b);
+      assert.strictEqual(e.etape, 'fin'); assert.strictEqual(e.finis, k + 1);
+      if (choix.juste !== false) assert.strictEqual([...e.res].join(), '1,1,1,1');
+      await capture(b, `mois-${pas}${choix.juste === false ? 'f' : ''}${niv}-${String(k + 1).padStart(2, '0')}-z`);
+      const f = await b.page.evaluate(() => document.querySelector('.df-fin').innerText.replace(/\s+/g, ' '));
+      assert.ok(!/faux|perdu|raté|dommage|undefined/i.test(f)); assert.notStrictEqual(f, fins[k - 1], 'la fin change chaque jour'); fins.push(f);
+      assert.deepStrictEqual(await erreurs(b), []);
+      garde = await b.page.evaluate(() => localStorage.getItem('papote.defi'));
+    } finally { await b.fermer(); }
+  }
+  if (jours >= 10) assert.ok(Object.keys(familles).length >= (jours >= 20 ? 20 : 18), JSON.stringify(familles));
+  if (process.env.MOIS) console.log('#', qui, JSON.stringify(familles), fins.join(' / '));
 });
 
 test('on quitte et on revient : rien ne se perd, même le lendemain ; « Aide-moi » mène toujours au bout ; jamais « faux »', async () => {
@@ -461,7 +512,7 @@ test('les textes les plus longs : rien ne dépasse, à deux tailles d’écran, 
           const d = X.creer(j, ex.id, ex.n, v, m), t = d.tirage || d.pieces || d.gens || [], cible = d.phrase || d.mot || d.ordre || d.pieces || t;
           // Tout posé, les plus longs d'abord ; toutes les pièces sorties du porte-monnaie.
           const pose = [...t.keys()].sort((x, y) => String(t[y]).length - String(t[x]).length).slice(0, cible.length);
-          for (const e of d.mots ? [...d.mots.map((_, ici) => ({ ici })), { fait: true, bon: true, trouve: [...d.mots.keys()] }] : [{}, { vu: true }, { pose }, { vu: true, fait: true, bon: true, pose: d.pieces ? d.solution : pose }]) {
+          for (const e of d.mots ? [...d.mots.map((_, ici) => ({ ici })), { fait: true, bon: true, trouve: [...d.mots.keys()] }] : [{}, { vu: true }, { pose }, { vu: true, fait: true, bon: true, pose: d.pieces ? d.solution : pose }, ...(d.bonne === undefined ? [] : [{ vu: true, fait: true, bon: false, choisi: d.bonne ? 0 : 1, pose }])]) {
             const { ex: ici } = P.etat();
             poser(ici.d, d); poser(ici.e, { ...e, ...(e.pose ? { pose: [...e.pose] } : {}) });
             window.__cadre('defi', true);

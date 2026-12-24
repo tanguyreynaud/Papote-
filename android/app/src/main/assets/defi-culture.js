@@ -68,11 +68,11 @@
         'Belgique|Espagne|Pays-Bas|Portugal|Des royaumes', 'Paris-brest|Saint-honoré|Opéra|Pissaladière|Des gâteaux', 'Amandine|Charlotte|Ratte|Reinette|Des pommes de terre', 'Golden|Reinette|Gala|Williams|Des pommes',
         'Comté|Beaufort|Cantal|Feta|Du lait de vache', 'Safran|Cannelle|Muscade|Ciboulette|Des épices', 'Cobalt|Outremer|Turquoise|Vermillon|Des bleus', 'Carmin|Écarlate|Garance|Indigo|Des rouges',
         'Colette|Sagan|Duras|Prévert|Des romancières', 'Ajaccio|Bastia|Calvi|Cagliari|Des villes de Corse', 'Ré|Oléron|Yeu|Porquerolles|Des îles de l’Atlantique', 'Tarn|Lot|Dordogne|Durance|Des rivières du Sud-Ouest',
-        'Fémur|Tibia|Cubitus|Aorte|Des os', 'Gémeaux|Balance|Verseau|Centaure|Des signes du zodiaque', 'Tennis|Volley|Badminton|Escrime|Un filet au milieu', 'Rodin|Maillol|Bourdelle|Ravel|Des sculpteurs'
+        'Fémur|Tibia|Cubitus|Aorte|Des os', 'Gémeaux|Sagittaire|Verseau|Centaure|Des signes du zodiaque', 'Tennis|Volley|Badminton|Escrime|Un filet au milieu', 'Rodin|Maillol|Bourdelle|Ravel|Des sculpteurs'
       ]
     },
     croises: [
-      'PLAGE|On y pose sa serviette', 'LIVRE|Il se dévore sans fourchette', 'RADIO|Elle parle dans la cuisine', 'SABLE|Il s’écoule dans le sablier', 'MARCHE|On y va le panier au bras',
+      'PLAGE|On y pose sa serviette', 'LIVRE|Il se dévore sans fourchette', 'RADIO|Elle parle dans la cuisine', 'SABLE|On en fait des châteaux', 'MARCHE|On y va le panier au bras',
       'VALSE|Elle se danse à trois temps', 'BOUGIE|On la souffle à son anniversaire', 'JARDIN|On y cultive son bonheur', 'FACTEUR|Il passe avec le courrier', 'PHARE|Il guide les marins',
       'POMME|Newton la vit tomber', 'ORANGE|Fruit et couleur à la fois', 'CITRON|On le presse, même sans être en retard', 'MOULIN|Daudet en a envoyé des lettres', 'TRAIN|Il ne passe pas toujours à l’heure',
       'GARE|Lieu des retrouvailles', 'QUAI|Au bord du train ou du fleuve', 'OPERA|On y chante au lieu de parler', 'PIANO|Il a des touches noires et blanches', 'VIOLON|Il ne va pas sans archet',
