@@ -2,11 +2,13 @@
 // chez Tanguy, et y reste muette jusqu'à son premier allumage chez le client. Même statut en réparation. En dépendent
 // les 30 jours, les alertes, le « Bonjour » et « en ligne » dans l'appli des proches.
 //
-// families/{fid}.chezPapote = { [clé]: { motif, depuis, stock, commande, uids, renvoyeeLe? } }
+// families/{fid}.chezPapote = { [clé]: { motif, depuis, stock, commande, uids, renvoyeeLe?, encoreIciLe? } }
 //   clé      code de jumelage de la tablette (members/{uid}.pairing, le même sur ses deux comptes), sinon son uid
 //   motif    'preparation' (premier colis), 'reparation' (la même revient réparée), 'remplacement' (une autre part)
 //   uids     ses comptes, pour une fiche sans code
 //   renvoyeeLe  réparation ou remplacement : « Colis déposé » (la commande, elle, est « envoyee » depuis longtemps)
+//   encoreIciLe Tanguy a dit qu'elle est encore chez lui (« Elle est encore chez moi », « Reprendre le colis ») : une
+//              extinction d'avant ne compte plus pour la ligne « partie ? »
 // PAR TABLETTE : pendant un remplacement, l'ancienne peut encore être chez le client. Écrit par le serveur seulement
 // (firestore.rules : les champs de la famille modifiables par une appli sont une liste fermée). Champ absent = chez la
 // famille : les tablettes déjà livrées ne changent pas.
@@ -28,8 +30,8 @@ const ALLUMEE_SANS_DEMARRAGE_MS = 6 * HEURE;
 const SIGNE_RECENT_MS = 65 * 60e3;
 // Ligne « À faire » : rallumée depuis une heure après « Éteindre pour le colis » sans que le colis soit noté déposé.
 const SANS_DEPOT_MS = HEURE;
-// Un colis met au moins une nuit.
-const VOYAGE_MIN_MS = 20 * HEURE;
+// « Elle est encore chez moi » après une arrivée dite à tort (allumée sur l'établi après « Colis déposé »).
+const RATTRAPAGE_MS = 30 * 24 * HEURE;
 const MAX_ENVOIS = 500;
 
 const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : Number.isFinite(t) ? t : null);
@@ -53,7 +55,11 @@ function chezLaFamille(famille, docs) {
 // Quand le colis est-il parti ? null : la tablette est encore chez Papote, allumée ou pas.
 function departDe(entree, commande) {
   if (!entree) return null;
-  if (entree.motif !== 'preparation') return ms(entree.renvoyeeLe);
+  if (entree.motif !== 'preparation') {
+    // La date est sur la ligne ; sinon sur la commande (tablette remise à zéro pendant la réparation : nouvelle ligne).
+    const r = (commande && commande.remplacement) || {};
+    return ms(entree.renvoyeeLe) || (r.nouvelle && r.nouvelle === entree.stock ? ms(r.renvoyeeLe) : null);
+  }
   return commande && commande.expedition === 'envoyee' ? ms(commande.envoyeeLe) : null;
 }
 
@@ -62,11 +68,9 @@ function arrivee({ entree, commande, membre }) {
   if (!membre) return null;
   const depart = departDe(entree, commande);
   const demarree = ms(membre.colis && membre.colis.demarreLe);
-  if (depart == null) {
-    // Réparée ou remplaçante, « Colis déposé » oublié : éteinte pour le colis puis rallumée le lendemain ou plus tard.
-    const eteinte = ms(membre.colis && membre.colis.eteinteLe);
-    return entree.motif !== 'preparation' && eteinte != null && demarree != null && demarree - eteinte > VOYAGE_MIN_MS ? demarree : null;
-  }
+  // « Colis déposé » pas touché : jamais dite arrivée toute seule, réparée ou remplaçante comprises (relecture du 24/12 :
+  // rallumée le lundi à l'atelier, elle passait « chez le client »). Une ligne « À faire » le demande (allumeeSansDepot).
+  if (depart == null) return null;
   const signe = ms(membre.lastOnline);
   if (demarree != null && demarree > depart) return demarree;
   if (signe == null) return null;
@@ -87,7 +91,7 @@ function allumeeSansDepot({ entree, commande, membre, maintenant }) {
   if (departDe(entree, commande) != null || !membre || !membre.colis) return false;
   const eteinte = ms(membre.colis.eteinteLe);
   const demarree = ms(membre.colis.demarreLe);
-  return eteinte != null && demarree != null && demarree > eteinte && maintenant - demarree > SANS_DEPOT_MS
+  return eteinte != null && eteinte > (ms(entree.encoreIciLe) || 0) && demarree != null && demarree > eteinte && maintenant - demarree > SANS_DEPOT_MS
     && (ms(membre.lastOnline) || 0) >= demarree;
 }
 
@@ -117,6 +121,14 @@ async function membreDe(db, fid, cle, entree) {
 function poser(tx, famRef, famille, cle, entree) {
   tx.update(famRef, { chezPapote: { ...(famille.chezPapote || {}), [cle]: { depuis: Date.now(), ...entree } }, rev: FieldValue.increment(1) });
 }
+// Les lignes de cette tablette du stock (deux après une remise à zéro pendant la réparation : un code chacune).
+const lignesDuStock = (famille, stock) => Object.entries((famille && famille.chezPapote) || {}).filter(([, e]) => stock && e.stock === stock);
+// « Colis déposé » : la date va sur toutes ses lignes. → la carte chezPapote à écrire, ou null (pas encore entrée).
+function dater(famille, stock, le) {
+  const siennes = lignesDuStock(famille, stock);
+  if (!siennes.length) return null;
+  return { ...famille.chezPapote, ...Object.fromEntries(siennes.map(([k, e]) => [k, { ...e, renvoyeeLe: le }])) };
+}
 function sansLaCle(famille, cles) {
   const reste = Object.fromEntries(Object.entries(famille.chezPapote || {}).filter(([k]) => !cles.includes(k)));
   return Object.keys(reste).length ? reste : FieldValue.delete();
@@ -144,7 +156,7 @@ async function arriver({ db, logger }, fid, cle, le) {
           ...(d.preparation && d.preparation.recuLe ? {} : { 'preparation.recuLe': le, 'preparation.recuPar': 'tablette allumée' }),
         });
       } else {
-        tx.update(cRef, { alerteDepot: FieldValue.delete(), ...((d.remplacement || {}).statut === 'reparation' ? { 'remplacement.statut': 'fait' } : {}) });
+        tx.update(cRef, { alerteDepot: FieldValue.delete(), ...(d.remplacement ? { 'remplacement.arriveeLe': le } : {}), ...((d.remplacement || {}).statut === 'reparation' ? { 'remplacement.statut': 'fait' } : {}) });
       }
     }
     if (s && s.exists && ['preparee', 'envoyee', 'en-retour'].includes(s.get('etat'))) {
@@ -176,11 +188,12 @@ async function alertesOubliees(db, fid, cle, entree) {
   }
 }
 
-// Envois faits avant le « Bonjour » (règle de Tanguy, 17 et 23/12) : jamais en grand, directement dans le diaporama,
-// comptés comme vus, et personne ne reçoit « Mamie a vu… » (vuAvantArrivee : vu-mamie.js).
+// Photos et vidéos envoyées avant le « Bonjour » (règle de Tanguy, 17 et 23/12) : jamais en grand, directement dans le
+// diaporama, comptées comme vues, et personne ne reçoit « Mamie a vu… » (vuAvantArrivee : vu-mamie.js). Un message écrit
+// ou vocal n'a pas de place dans le diaporama : la tablette le montre en grand après « Bonjour », il est vu à ce moment-là.
 async function envoisDejaVus(db, fid) {
   const envois = await db.collection(`families/${fid}/posts`).orderBy('createdAt', 'desc').limit(MAX_ENVOIS).get();
-  const aNoter = envois.docs.filter((d) => !d.get('seenAt') && d.get('type') !== 'reply');
+  const aNoter = envois.docs.filter((d) => !d.get('seenAt') && ['photo', 'video'].includes(d.get('type')));
   for (let i = 0; i < aNoter.length; i += 400) {
     const lot = db.batch();
     for (const d of aNoter.slice(i, i + 400)) lot.update(d.ref, { seenAt: FieldValue.serverTimestamp(), vuAvantArrivee: true });
@@ -216,6 +229,51 @@ async function regarder(deps, fid, { cle = null, maintenant = Date.now() } = {})
     }
   }
   return faits;
+}
+
+// « Elle est encore chez moi » (admin, relecture du 24/12) : la ligne « partie ? » s'en va ; « Colis déposé » touché trop
+// tôt pour une réparée ou une remplaçante est oublié ; dite arrivée à tort (allumée sur l'établi), elle redevient « chez
+// Papote ». Le premier colis d'une commande déjà notée partie passe par « Reprendre le colis » (gestion.js).
+// → { ok: true } ou { ok: false, message }.
+async function encoreIci({ db }, commande, qui, maintenant = Date.now()) {
+  const cRef = db.doc(`commandes/${commande || '-'}`);
+  const non = (message) => ({ ok: false, message });
+  return db.runTransaction(async (tx) => {
+    const cSnap = await tx.get(cRef);
+    const c = cSnap.exists ? cSnap.data() : null;
+    if (!c || !c.fid) return non('Aucune tablette dans la famille de cette commande.');
+    const r = c.remplacement || {};
+    const repart = !!r.nouvelle && ['fait', 'reparation'].includes(r.statut);
+    const famRef = db.doc(`families/${c.fid}`);
+    const sRef = repart ? db.doc(`stock/${r.nouvelle}`) : null;
+    const [fam, fiche] = await Promise.all([tx.get(famRef), sRef ? tx.get(sRef) : null]);
+    if (!fam.exists) return non('La famille de cette commande n\'existe plus.');
+    const siennes = Object.entries(fam.data().chezPapote || {}).filter(([, e]) => e.commande === commande);
+    const oubliee = { alerteDepot: FieldValue.delete(), ...(r.renvoyeeLe ? { 'remplacement.renvoyeeLe': FieldValue.delete() } : {}) };
+    if (siennes.length) {
+      if (siennes.some(([, e]) => e.motif === 'preparation') && c.expedition === 'envoyee') return non('Ce colis est noté parti : touchez « Reprendre le colis ».');
+      const lignes = siennes.map(([k, { renvoyeeLe, ...e }]) => [k, { ...e, encoreIciLe: maintenant }]);
+      tx.update(famRef, { chezPapote: { ...fam.data().chezPapote, ...Object.fromEntries(lignes) }, rev: FieldValue.increment(1) });
+      tx.update(cRef, oubliee);
+      return { ok: true };
+    }
+    if (!repart || !(maintenant - ms(r.arriveeLe) < RATTRAPAGE_MS)) return non('Cette tablette est notée chez le client.');
+    const t = fiche && fiche.exists ? fiche.data() : {};
+    if (t.commande !== commande || t.fid !== c.fid || !t.tabletUid) return non('Cette tablette n\'est plus dans sa famille.');
+    const membre = await tx.get(db.doc(`families/${c.fid}/members/${t.tabletUid}`));
+    if (!membre.exists) return non('Cette tablette n\'est plus dans sa famille.');
+    const reparee = !!r.recueLe; // seulement noté par « Réparée, je renvoie la même »
+    poser(tx, famRef, fam.data(), membre.data().pairing || t.tabletUid, {
+      motif: reparee ? 'reparation' : 'remplacement', stock: r.nouvelle, commande, uids: [t.tabletUid, t.callsUid || null], encoreIciLe: maintenant,
+    });
+    tx.update(cRef, { ...oubliee, 'remplacement.arriveeLe': FieldValue.delete(), ...(reparee ? { 'remplacement.statut': 'reparation' } : {}) });
+    const etat = reparee ? 'en-retour' : 'envoyee';
+    tx.update(sRef, {
+      etat, majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: maintenant, etat, par: qui || null, commande, motif: 'encore chez Papote' }),
+    });
+    return { ok: true, remise: true };
+  });
 }
 
 // Colis perdu, autre tablette choisie, commande annulée : ses comptes sortent de la famille, et la tablette s'efface
@@ -259,6 +317,6 @@ async function tour(deps) {
 }
 
 module.exports = {
-  regarder, arriver, oublier, tour, poser, sansLaCle, envoisDejaVus,
+  regarder, arriver, oublier, tour, poser, sansLaCle, envoisDejaVus, encoreIci, lignesDuStock, dater,
   entreeDe, estChezPapote, chezLaFamille, departDe, arrivee, aEcarter, allumeeSansDepot, vientDeDemarrer,
 };

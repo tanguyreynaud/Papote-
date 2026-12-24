@@ -157,7 +157,7 @@ async function afficherCode(t) {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const code = Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join('');
   await s.db.doc(`pairings/${code}`).set({
-    status: 'waiting', tabletUid: t.tabletUid, callsUid: t.callsUid, name: 'Tablette', serie: t.serie,
+    status: 'waiting', tabletUid: t.tabletUid, callsUid: t.callsUid, name: 'Tablette', serie: t.serie, version: 255,
     expiresAt: s.Timestamp.fromMillis(Date.now() + 20 * 60 * 1000), createdAt: s.FieldValue.serverTimestamp(),
   });
   t.code = code;

@@ -43,7 +43,7 @@ function fausseBase(docs) {
   });
   return {
     base, doc: ref, collection: (n) => requete(n), batch: () => { const f = []; return { update: (r, x) => f.push([r.path, x]), commit: async () => f.forEach(([c, x]) => maj(c, x)) }; },
-    runTransaction: async (fn) => fn({ get: async (r) => r.get(), update: (r, x) => maj(r.path, x) }),
+    runTransaction: async (fn) => fn({ get: async (r) => r.get(), update: (r, x) => maj(r.path, x), delete: (r) => { base.delete(r.path); } }),
   };
 }
 
@@ -51,7 +51,7 @@ const preparation = (plus = {}) => ({
   'stock/k4': { ref: 'T-004', etat: 'preparee', commande: 'sub_1', tabletUid: 'tab', serieAndroid: 'S4' },
   'commandes/sub_1': { fid: 'F1', expedition: 'a-preparer', famillePreparee: true, nom: 'Julie' },
   'families/F1': { name: 'Mamie Jeanne', installation: { preparee: true } },
-  'pairings/CODE': { status: 'waiting', tabletUid: 'tab', callsUid: 'app', createdAt: Date.now() - 60e3 },
+  'pairings/CODE': { status: 'waiting', tabletUid: 'tab', callsUid: 'app', version: 255, createdAt: Date.now() - 60e3 },
   'families/F1/members/tab': { role: 'tablette', pairing: 'CODE' },
   'families/F1/members/app': { role: 'tablette', pairing: 'CODE' },
   ...plus,
@@ -116,7 +116,8 @@ test('arrivée d\'une tablette réparée : après son propre départ, pas celui 
   const membre = { colis: { demarreLe: T0, eteinteLe: T0 - H }, lastOnline: T0 };
   assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation' }, commande, membre }), null, 'allumée sur l\'établi');
   assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation', renvoyeeLe: T0 - 2 * H }, commande, membre }), T0);
-  assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation' }, commande, membre: { colis: { eteinteLe: T0 - 2 * J, demarreLe: T0 } } }), T0, '« Colis déposé » oublié');
+  assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation' }, commande, membre: { colis: { eteinteLe: T0 - 3 * J, demarreLe: T0 } } }), null,
+    'rallumée le lundi à l\'atelier : sans « Colis déposé », jamais dite arrivée toute seule (relecture du 24/12)');
 });
 
 test('premier allumage : tout démarre, une seule fois ; envois d\'avant comptés vus sans le dire', async () => {
@@ -127,6 +128,7 @@ test('premier allumage : tout démarre, une seule fois ; envois d\'avant compté
     'families/F1': { name: 'Mamie Jeanne', chezPapote: { CODE: { motif: 'preparation', stock: 'k4', commande: 'sub_1', uids: ['tab', 'app'] } } },
     'families/F1/members/tab': { role: 'tablette', pairing: 'CODE', lastOnline: le, colis: { demarreLe: le }, simHorsService: { sansAlerte: 'chez-papote' } },
     'families/F1/posts/p1': { type: 'photo', authorUid: 'julie' }, 'families/F1/posts/p2': { type: 'photo', seenAt: 5 },
+    'families/F1/posts/v1': { type: 'video' }, 'families/F1/posts/t1': { type: 'message', text: 'Bienvenue Mamie' }, 'families/F1/posts/a1': { type: 'voice' },
   }));
   assert.deepStrictEqual(await cp.regarder(deps(db), 'F1'), [['CODE', 'arrivee']]);
   const c = db.base.get('commandes/sub_1');
@@ -137,6 +139,8 @@ test('premier allumage : tout démarre, une seule fois ; envois d\'avant compté
   const p1 = db.base.get('families/F1/posts/p1');
   assert.ok(p1.seenAt && p1.vuAvantArrivee);
   assert.strictEqual(db.base.get('families/F1/posts/p2').vuAvantArrivee, undefined);
+  // Message écrit ou vocal : pas dans le diaporama, la tablette le montre après « Bonjour » ; il sera vu à ce moment-là.
+  assert.deepStrictEqual(['v1', 't1', 'a1'].map((p) => !!db.base.get(`families/F1/posts/${p}`).seenAt), [true, false, false]);
   assert.deepStrictEqual(await cp.regarder(deps(db), 'F1'), []);
   const vu = await require('./vu-mamie').envoiVu({ db, fid: 'F1', pid: 'p1', avant: {}, apres: p1, pousser: () => { throw new Error('notification'); } });
   assert.strictEqual(vu, 'rien', 'pas de « Mamie a vu »');
@@ -222,4 +226,94 @@ test('un démarrage se voit une fois, pas à chaque signe de vie', () => {
   assert.strictEqual(cp.vientDeDemarrer({ role: 'tablette' }, m(T0)), true);
   assert.strictEqual(cp.vientDeDemarrer(m(T0), m(T0 + 30e3)), false);
   assert.strictEqual(cp.vientDeDemarrer(m(T0), { role: 'tablette' }), false);
+});
+
+test('relier : tablette restée sur une version d\'avant « chez Papote » : refusé, rien n\'est écrit', async () => {
+  for (const version of [undefined, 254]) {
+    const db = fausseBase(preparation());
+    db.base.get('pairings/CODE').version = version;
+    const r = await fp.relier(db, { stock: 'k4', commande: 'sub_1', attendre: 0 }, logger);
+    assert.deepStrictEqual([r.ok, r.etat], [false, 'ancienne-version']);
+    assert.strictEqual(db.base.get('families/F1').chezPapote, undefined);
+    assert.strictEqual(db.base.get('pairings/CODE').status, 'waiting');
+  }
+});
+
+const enReparation = (plus = {}) => preparation({
+  'commandes/sub_1': { fid: 'F1', expedition: 'envoyee', envoyeeLe: 1, famillePreparee: true, tabletteEntreeLe: 1, tabletteRelieeLe: 5, remplacement: { statut: 'reparation', nouvelle: 'k4', recueLe: 6 } },
+  'stock/k4': { etat: 'en-retour', commande: 'sub_1', fid: 'F1', tabletUid: 'vieux', callsUid: 'vieuxA', serieAndroid: 'S4' },
+  'families/F1': { installation: { preparee: true }, chezPapote: { ANCIEN: { motif: 'reparation', stock: 'k4', commande: 'sub_1', uids: ['vieux', 'vieuxA'] } } },
+  'families/F1/members/vieux': { role: 'tablette', pairing: 'ANCIEN' }, 'families/F1/members/vieuxA': { role: 'tablette', pairing: 'ANCIEN' },
+  'families/F1/members/julie': { role: 'famille' },
+  'clesTablettes/x': { serie: 'S4', tabletUid: 'tab' },
+  ...plus,
+});
+
+test('réparation avec remise à zéro : une seule ligne, dateese au dépôt, et elle arrive même 18 h après', async () => {
+  const db = fausseBase(enReparation());
+  db.base.get('pairings/CODE').serie = 'S4';
+  const b = fp.brancher({ db, logger, villeAvecCoordonnees: async () => null });
+  assert.strictEqual((await b.jumeler(db.doc('pairings/CODE'), db.base.get('pairings/CODE'))).etat, 'jumeler');
+  const fam = db.base.get('families/F1');
+  assert.deepStrictEqual(Object.keys(fam.chezPapote), ['CODE']);
+  assert.ok(!db.base.has('families/F1/members/vieux') && !db.base.has('families/F1/members/vieuxA'), 'comptes d\'avant la remise à zéro partis');
+  assert.ok(db.base.has('families/F1/members/julie') && db.base.has('families/F1/members/tab'));
+  // « Colis déposé » (gestion.js renvoyee), puis allumée le lendemain midi.
+  const depot = T0;
+  const datees = cp.dater(fam, 'k4', depot);
+  assert.strictEqual(datees.CODE.renvoyeeLe, depot);
+  const membre = { colis: { eteinteLe: depot - H, demarreLe: depot + 18 * H }, lastOnline: depot + 18 * H };
+  assert.strictEqual(cp.arrivee({ entree: datees.CODE, commande: db.base.get('commandes/sub_1'), membre }), depot + 18 * H);
+  // La date de la commande suffit, si la ligne ne la porte pas.
+  const commande = { remplacement: { nouvelle: 'k4', renvoyeeLe: depot } };
+  assert.strictEqual(cp.arrivee({ entree: fam.chezPapote.CODE, commande, membre }), depot + 18 * H);
+  assert.strictEqual(cp.arrivee({ entree: { ...fam.chezPapote.CODE, stock: 'k9' }, commande, membre }), null, 'pas celle d\'une autre tablette');
+});
+
+test('« Colis déposé » date toutes les lignes de la tablette, et elle seule', () => {
+  const fam = { chezPapote: { A: { stock: 'k4' }, B: { stock: 'k4' }, C: { stock: 'k5' } } };
+  assert.deepStrictEqual(cp.dater(fam, 'k4', 9), { A: { stock: 'k4', renvoyeeLe: 9 }, B: { stock: 'k4', renvoyeeLe: 9 }, C: { stock: 'k5' } });
+  assert.strictEqual(cp.dater(fam, 'k6', 9), null);
+  assert.strictEqual(cp.dater({}, 'k4', 9), null);
+});
+
+test('réparée rallumée à l\'atelier sans « Colis déposé » : la ligne « partie ? », puis « Elle est encore chez moi » la lève', async () => {
+  const t = Date.now();
+  const colis = { eteinteLe: t - 60 * H, demarreLe: t - 2 * H };
+  const db = fausseBase(enReparation({ 'families/F1/members/vieux': { role: 'tablette', pairing: 'ANCIEN', lastOnline: t, colis } }));
+  assert.deepStrictEqual(await cp.regarder(deps(db), 'F1'), []);
+  assert.strictEqual(db.base.get('commandes/sub_1').alerteDepot, true);
+  assert.deepStrictEqual(await cp.encoreIci({ db }, 'sub_1', 'tanguy'), { ok: true });
+  assert.strictEqual(db.base.get('commandes/sub_1').alerteDepot, undefined);
+  await cp.regarder(deps(db), 'F1');
+  assert.strictEqual(db.base.get('commandes/sub_1').alerteDepot, undefined, 'l\'extinction d\'avant ne compte plus');
+  assert.ok(db.base.get('families/F1').chezPapote.ANCIEN, 'toujours chez Papote');
+});
+
+test('« Elle est encore chez moi » après une arrivée dite à tort : de nouveau chez Papote, puis elle repart', async () => {
+  const t = Date.now();
+  const db = fausseBase(enReparation({ 'families/F1/members/vieux': { role: 'tablette', pairing: 'ANCIEN', lastOnline: t, colis: { eteinteLe: t - 5 * H, demarreLe: t - H } } }));
+  db.base.get('commandes/sub_1').remplacement.renvoyeeLe = t - 4 * H; // « Colis déposé », puis allumée pour vérifier
+  assert.deepStrictEqual(await cp.regarder(deps(db), 'F1'), [['ANCIEN', 'arrivee']]);
+  assert.strictEqual(db.base.get('commandes/sub_1').remplacement.statut, 'fait');
+  assert.strictEqual((await cp.encoreIci({ db }, 'sub_1', 'tanguy')).ok, true);
+  const c = db.base.get('commandes/sub_1');
+  assert.deepStrictEqual([c.remplacement.statut, c.remplacement.renvoyeeLe, c.remplacement.arriveeLe], ['reparation', undefined, undefined]);
+  assert.strictEqual(db.base.get('stock/k4').etat, 'en-retour');
+  const e = db.base.get('families/F1').chezPapote.ANCIEN;
+  assert.deepStrictEqual([e.motif, e.stock, e.uids], ['reparation', 'k4', ['vieux', 'vieuxA']]);
+  assert.deepStrictEqual(await cp.regarder(deps(db), 'F1'), [], 'elle y reste');
+});
+
+test('« Elle est encore chez moi » refusé : premier colis noté parti, ou tablette chez le client depuis longtemps', async () => {
+  const colis = fausseBase(preparation({
+    'commandes/sub_1': { fid: 'F1', expedition: 'envoyee' },
+    'families/F1': { chezPapote: { CODE: { motif: 'preparation', stock: 'k4', commande: 'sub_1', uids: ['tab'] } } },
+  }));
+  assert.match((await cp.encoreIci({ db: colis }, 'sub_1', 't')).message, /Reprendre le colis/);
+  for (const arriveeLe of [undefined, Date.now() - 40 * J]) {
+    const db = fausseBase(enReparation({ 'families/F1': {}, 'commandes/sub_1': { fid: 'F1', expedition: 'envoyee', remplacement: { statut: 'fait', nouvelle: 'k4', arriveeLe } } }));
+    assert.strictEqual((await cp.encoreIci({ db }, 'sub_1', 't')).ok, false);
+    assert.strictEqual(db.base.get('families/F1').chezPapote, undefined);
+  }
 });

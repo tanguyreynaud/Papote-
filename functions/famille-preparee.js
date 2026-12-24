@@ -223,6 +223,9 @@ async function avantColis(db, { stock, commande, maintenant = Date.now() }, logg
 // oui) : la tablette entre dans sa famille pendant la préparation, avec le statut « chez Papote » (chez-papote.js).
 // Rejoué : une tablette déjà entrée répond pareil. attendre : le temps laissé à la tablette pour écrire sa fiche.
 // → { ok: true, famille, client, prete } (prete : elle est vraiment dedans, on peut l'éteindre) ou { ok: false, etat, message }.
+// Première version de la tablette qui connaît « chez Papote » (la publiée d'avant : 254, 2.99.147). Plus ancienne, reliée
+// ici, elle afficherait les photos sur l'établi et la famille lirait « Mamie a vu » (relecture du 24/12).
+const VERSION_CHEZ_PAPOTE = 255;
 async function relier(db, { stock, commande, attendre = 20000, pause = 1000 }, logger) {
   const dejaLa = async () => {
     const c = commande ? (await db.doc(`commandes/${commande}`).get()).data() : null;
@@ -234,6 +237,10 @@ async function relier(db, { stock, commande, attendre = 20000, pause = 1000 }, l
   if (!la) {
     const v = await avantColis(db, { stock, commande }, logger);
     if (!v.ok) return v;
+    // Écrite par la tablette avec son code (Sync.newPairing) ; absente : version d'avant.
+    if (!(((await db.doc(`pairings/${v.code}`).get()).data() || {}).version >= VERSION_CHEZ_PAPOTE)) {
+      return { ok: false, etat: 'ancienne-version', message: 'Cette tablette n\'a pas encore la dernière version de Papote. Mettez-la à jour, attendez son nouveau code (15 min au plus), puis recommencez.' };
+    }
     const fait = await db.runTransaction(async (tx) => {
       const cRef = db.doc(`commandes/${commande}`);
       const pRef = db.doc(`pairings/${v.code}`);
@@ -358,7 +365,15 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
         const famRef = db.doc(`families/${d.fid}`);
         const fam = await tx.get(famRef);
         if (!fam.exists) return false;
-        chezPapote.poser(tx, famRef, fam.data(), ref.id, {
+        // Remise à zéro pendant une réparation : sa ligne d'avant (ancien code) s'en va avec ses anciens comptes, que plus
+        // aucune tablette ne porte. Avant (relecture du 24/12), deux lignes : « Colis déposé » datait la mauvaise.
+        const anciennes = chezPapote.lignesDuStock(fam.data(), fiche.id).filter(([k]) => k !== ref.id);
+        const reste = Object.fromEntries(Object.entries(fam.data().chezPapote || {}).filter(([k]) => !anciennes.some(([a]) => a === k)));
+        const neufs = [p.tabletUid, p.callsUid];
+        for (const uid of new Set(anciennes.flatMap(([, e]) => e.uids || []))) {
+          if (uid && !neufs.includes(uid)) tx.delete(db.doc(`families/${d.fid}/members/${uid}`));
+        }
+        chezPapote.poser(tx, famRef, { ...fam.data(), chezPapote: reste }, ref.id, {
           motif: 'remplacement', stock: fiche.id, commande: t.commande, uids: [p.tabletUid || null, p.callsUid || null],
           ...(commande.remplacement.renvoyeeLe ? { renvoyeeLe: commande.remplacement.renvoyeeLe } : {}),
         });

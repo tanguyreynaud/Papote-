@@ -944,6 +944,8 @@ exports.gestionDonnees = onCall(async (request) => {
         tabletteRelieeLe: c.tabletteRelieeLe || null,
         // Chez Papote (23/12) : entrée dans sa famille pendant la préparation du colis.
         tabletteEntreeLe: c.tabletteEntreeLe || null,
+        // Rallumée après l'extinction pour le colis, colis pas noté déposé (chez-papote.js) : « Elle est encore chez moi ».
+        alerteDepot: c.alerteDepot === true,
         famille: famille ? famille.name || null : null,
         // Commande dont l'abonnement est celui de la famille : l'état de la famille ; une autre (2e commande pour la
         // même famille) : son propre état chez Stripe et son propre arrêt prévu.
@@ -960,7 +962,7 @@ exports.gestionDonnees = onCall(async (request) => {
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
-          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null } : null,
+          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
         moisRembourses: c.moisRembourses || null,
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,
@@ -1464,10 +1466,10 @@ async function renvoyee(commande, qui) {
   const famRef = db().doc(`families/${c.fid}`);
   await db().runTransaction(async (tx) => {
     const fam = await tx.get(famRef);
-    const [cle, entree] = Object.entries((fam.data() || {}).chezPapote || {}).find(([, e]) => e.stock === r.nouvelle) || [];
+    const lignes = chezPapote.dater(fam.data(), r.nouvelle, maintenant);
     tx.update(ref, { 'remplacement.renvoyeeLe': maintenant, alerteDepot: FieldValue.delete() });
     // Pas encore allumée ici : elle entrera avec cette date (famille-preparee.js jumeler).
-    if (cle) chezPapote.poser(tx, famRef, fam.data(), cle, { ...entree, renvoyeeLe: maintenant });
+    if (lignes) tx.update(famRef, { chezPapote: lignes, rev: FieldValue.increment(1) });
   });
   const fiche = db().doc(`stock/${r.nouvelle}`);
   if ((await fiche.get()).get('etat') !== 'envoyee') {
@@ -1606,6 +1608,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
   // puis « Colis déposé », pour elle comme pour une remplaçante.
   if (d.action === 'reparee') return garderPourReparation(texte(d.commande, 100), qui);
   if (d.action === 'renvoyee') return renvoyee(texte(d.commande, 100), qui);
+  if (d.action === 'encoreIci') return chezPapote.encoreIci({ db: db() }, texte(d.commande, 100), qui);
   // Numéro d'essai (17/11) : la tablette lui envoie un SMS et l'appelle pendant le test de la carte.
   if (d.action === 'simNumero') return simTablette().noterNumero({ numero: d.numero });
 
@@ -4055,7 +4058,7 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     const refus = statuts.refusReprise(c, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(c), perdu });
     // Allumée chez Papote après « Colis déposé » : comptée arrivée par erreur, elle redevient « chez Papote ».
     const comptee = !!(c.tabletteEntreeLe && c.tabletteRelieeLe);
-    const fam = comptee && c.fid ? await tx.get(db().doc(`families/${c.fid}`)) : null;
+    const fam = c.tabletteEntreeLe && c.fid ? await tx.get(db().doc(`families/${c.fid}`)) : null;
     const parti = comptee ? (await tx.get(db().collection('stock').where('commande', '==', id))).docs.find((x) => x.get('fid') === c.fid && x.get('tabletUid')) : null;
     const membre = parti ? await tx.get(db().doc(`families/${c.fid}/members/${parti.get('tabletUid')}`)) : null;
     if (refus) throw new HttpsError('failed-precondition', refus);
@@ -4086,8 +4089,12 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     tx.update(ref, maj);
     if (fam && fam.exists && membre && membre.exists && !perdu) {
       chezPapote.poser(tx, fam.ref, fam.data(), membre.get('pairing') || membre.id, {
-        motif: 'preparation', stock: parti.id, commande: id, uids: [parti.get('tabletUid'), parti.get('callsUid') || null],
+        motif: 'preparation', stock: parti.id, commande: id, uids: [parti.get('tabletUid'), parti.get('callsUid') || null], encoreIciLe: maintenant,
       });
+    } else if (fam && fam.exists && !perdu) {
+      // Jamais comptée arrivée : son extinction pour ce colis-là ne compte plus (ligne « partie ? », chez-papote.js).
+      const siennes = Object.entries(fam.get('chezPapote') || {}).filter(([, e]) => e.commande === id);
+      if (siennes.length) tx.update(fam.ref, { chezPapote: { ...fam.get('chezPapote'), ...Object.fromEntries(siennes.map(([k, e]) => [k, { ...e, encoreIciLe: maintenant }])) } });
     }
     return c;
   });
@@ -4461,7 +4468,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // me contacteront »). Celui qui a payé reçoit toujours sa relance ; alerteSansProche reste noté sur la commande.
   // Rallumée après « Éteindre pour le colis », et le colis n'est pas noté déposé (chez-papote.js).
   for (const c of actives.filter((x) => x.alerteDepot)) {
-    liste.push(`Tablette de ${c.nom || c.email || c.id} rallumée, colis pas noté déposé : partie ? touchez « Colis déposé »`);
+    liste.push(`Tablette de ${c.nom || c.email || c.id} rallumée, colis pas noté déposé : partie ? touchez « Colis déposé », sinon « Elle est encore chez moi »`);
   }
   for (const c of actives.filter((x) => horsFamille(x) && x.alerteConnexion && !(ms(x.envoyeeLe) && maintenant - ms(x.envoyeeLe) > JOURS(20)))) {
     const arrivee = livraison.arriveeTablette(c);
