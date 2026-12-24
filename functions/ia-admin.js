@@ -140,7 +140,7 @@ const ETATS_TABLETTE = {
   'chez-client': 'chez le client', 'en-retour': 'en retour', revenue: 'revenue, à vérifier', 'a-reparer': 'à réparer', perdue: 'perdue', 'hors-service': 'hors service',
 };
 const ETATS_PARTIS = ['envoyee', 'chez-client', 'en-retour'];
-const STATUTS_SIM = { stock: 'en stock, pas activée', active: 'active', suspendue: 'suspendue', resiliee: 'résiliée' };
+const STATUTS_SIM = { commandee: 'commandée, pas encore reçue', stock: 'en stock, pas activée', active: 'active', suspendue: 'suspendue', resiliee: 'résiliée' };
 const GENRES_ALERTE = {
   debranchee: 'tablette débranchée', silence: 'tablette qui ne répond plus', 'pas-vue': 'pas vue depuis plusieurs jours',
   'non-vus': 'trois envois de suite pas vus', sos: 'SOS', 'sos-sans-reponse': 'SOS sans réponse', 'appel-manque': 'appel manqué de la tablette',

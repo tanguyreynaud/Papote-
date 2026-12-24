@@ -290,6 +290,7 @@ function simAResilier(tablette, commande, ligne, maintenant = Date.now()) {
 
 // Cartes SIM (registre sims/{id}) et accessoires (accessoires/{id}).
 const STATUTS_SIM = {
+  commandee: 'Commandée',
   stock: 'En stock, pas activée',
   active: 'Active',
   suspendue: 'Suspendue',
@@ -415,7 +416,7 @@ function simDeFacture(sims, r) {
 // Accessoires qui manquent pour les commandes à envoyer, ou sous leur seuil d'alerte.
 function accessoiresAPrevoir(accessoires, aEnvoyer) {
   return accessoires.map((a) => {
-    const besoin = a.parEnvoi ? aEnvoyer.filter((c) => a.parEnvoi === 'tous' || a.parEnvoi === c.formule).length : 0;
+    const besoin = a.parEnvoi ? aEnvoyer.filter((c) => a.parEnvoi === 'tous' || a.parEnvoi === c.formule).length * (a.parColis || 1) : 0;
     const manque = Math.max(0, besoin - (a.quantite || 0));
     const bas = !manque && a.seuil != null && (a.quantite || 0) - besoin <= a.seuil;
     return { ...a, besoin, manque, bas };
@@ -802,8 +803,9 @@ const SCHEMA_FACTURE = {
       + 'ou l\'ICCID concerné, tel qu\'imprimé. Chaîne vide sinon, ou s\'il n\'y figure pas.' },
     accessoires: {
       type: 'array',
-      description: 'Petit matériel envoyé avec les tablettes, à suivre en stock (clé ou routeur 4G, prise USB, chargeur, '
-        + 'câble, support…), une entrée par article. Vide sinon (pas les tablettes ni les cartes SIM).',
+      description: 'Petit matériel à suivre en stock : envoyé avec les tablettes (clé ou routeur 4G, prise USB, chargeur, câble, '
+        + 'support, notice…) ou emballage du colis (cartons, pochettes, étiquettes…), une entrée par article, quantité en '
+        + 'pièces (un lot de 25 cartons = 25). Vide sinon (pas les tablettes ni les cartes SIM).',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -869,7 +871,7 @@ exports.gestionDonnees = onCall(async (request) => {
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
-  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, documentsATrier] = await Promise.all([
+  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, documentsATrier, inventaires] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
@@ -903,6 +905,8 @@ exports.gestionDonnees = onCall(async (request) => {
     // Documents reçus à factures@ à trier (factures-a-trier.js) : pour la comptabilité seulement.
     droitsAdmin.peut(request.auth.token, 'gestionCourrierMaintenant')
       ? require('./factures-a-trier').lister(db).catch((e) => { logger.warn('Documents à trier', e.message); return []; }) : [],
+    // Inventaires, du plus récent au plus ancien.
+    db().collection('inventaires').orderBy('le', 'desc').limit(10).get().catch((e) => { logger.warn('Inventaires', e.message); return { docs: [] }; }),
   ]);
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
@@ -999,6 +1003,7 @@ exports.gestionDonnees = onCall(async (request) => {
     accessoires: accessoires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     services: relies.services.map(aplatir),
     paiementsService: require('./services').PAIEMENTS,
+    inventaires: inventaires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     statutsSim: STATUTS_SIM,
     envoisAccessoire: ENVOIS_ACCESSOIRE,
     alertes: alertes.docs.map((d) => {
@@ -1315,6 +1320,16 @@ async function annulerPanne(commande, qui) {
 //   2e temps ({ ancienneRecue: true, nouveau }) : l'ancienne est notée « revenue » (à vérifier) et quitte la commande,
 //     la nouvelle part avec la carte SIM de l'ancienne. Rejoué juste après : la même réponse, rien ne bouge deux fois.
 //   Tablette déjà dans les mains de Papote (rapportée en main propre) : le 2e temps directement.
+// Tablette remplacée : ce qui était parti avec l'ancienne reste noté sur la nouvelle (il reviendra avec elle), et les
+// articles choisis pour ce nouveau colis sortent du stock.
+async function articlesRemplacement(d, qui, kit, neuve, commande) {
+  const partis = await bougerArticles(quantitesPropres(d.articles) || {}, -1, { motif: 'Remplacement', par: qui, commande });
+  const total = new Map((kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
+  for (const a of partis) total.set(a.id, { ...a, n: a.n + ((total.get(a.id) || {}).n || 0) });
+  await neuve.ref.update({ articlesPartis: [...total.values()] });
+  await kit.ref.update({ articlesPartis: [] });
+}
+
 async function remplacerPanne(d, qui, kit, commande, motif) {
   const ref = db().doc(`commandes/${commande}`);
   const trace = (etat, extra = {}) => ({ le: Date.now(), etat, par: qui, commande, motif, remplacement: true, raison: 'panne', ...extra });
@@ -1368,6 +1383,7 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
       historique: FieldValue.arrayUnion(trace('envoyee')),
     });
   });
+  await articlesRemplacement(d, qui, kit, neuve, commande);
   // Revenue chez Papote : elle sort de la famille, comme une tablette notée « Revenue » à la main.
   if (kit.get('fid')) {
     await retirerDeLaFamille(kit.data(), kit.ref);
@@ -1406,6 +1422,7 @@ async function remplacer(d, qui) {
     }
     if (refus) throw new HttpsError('failed-precondition', refus);
   }
+  if (d.element === 'tablette') quantitesPropres(d.articles); // illisible : refusé avant le paiement
   if (d.element === 'tablette' && d.raison === 'panne') return remplacerPanne(d, qui, kit, commande, motif);
   if (d.element === 'tablette') {
     const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
@@ -1436,6 +1453,7 @@ async function remplacer(d, qui) {
       etat: 'envoyee', enVente: false, commande, accessoires: kit.get('accessoires') || [], majLe: FieldValue.serverTimestamp(),
       historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
     });
+    await articlesRemplacement(d, qui, kit, neuve, commande);
     if (perdue && kit.get('simId')) await enregistrerSim(kit.get('simId'), { statut: 'suspendue', tablette: null }, qui);
     else if (kit.get('simId') && !neuve.get('simId')) await enregistrerSim(kit.get('simId'), { tablette: neuve.id }, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
@@ -1461,9 +1479,11 @@ async function remplacer(d, qui) {
   if (d.element === 'accessoire') {
     const a = await db().doc(`accessoires/${d.nouveau || '-'}`).get();
     if (!a.exists) throw new HttpsError('not-found', 'Accessoire introuvable.');
-    await a.ref.update({ quantite: FieldValue.increment(-1), majLe: FieldValue.serverTimestamp() });
+    const n = d.quantite == null ? 1 : Number(d.quantite);
+    if (!Number.isInteger(n) || n < 1 || n > 100) throw new HttpsError('invalid-argument', 'Quantité invalide.');
+    const partis = await bougerArticles({ [a.id]: n }, -1, { motif: 'Remplacement', par: qui, commande, note: texte(d.motif, 200) });
     await kit.ref.update({
-      historique: FieldValue.arrayUnion({ ...trace(kit.get('etat')), accessoires: [a.get('nom')], remplacement: true }),
+      historique: FieldValue.arrayUnion({ ...trace(kit.get('etat')), accessoires: nomsArticles(partis), remplacement: true }),
     });
     return { ok: true };
   }
@@ -1614,7 +1634,9 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
         if (champs.etat === 'envoyee' && commande) {
           const refusSim = await refusSimAvantDepart(commande, snap.data());
           if (refusSim) throw erreurSim(refusSim, snap.data(), snap.id);
-          sortis = await sortirAccessoires(commande);
+          const partis = await sortirAccessoires(commande, quantitesPropres(champs.articles), qui);
+          sortis = nomsArticles(partis);
+          maj.articlesPartis = partis;
           // Partie chez un client : à son retour, elle ne se revend qu'une fois remise en vente à la main.
           maj.enVente = false;
           // Le kit du client : ce qui est parti avec la tablette.
@@ -1625,6 +1647,11 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
           if (sim && sim.exists && sim.get('statut') === 'stock') {
             await sim.ref.update({ statut: 'active', activation: sim.get('activation') || Date.now(), majLe: FieldValue.serverTimestamp() });
           }
+        }
+        // Matériel revenu : ce qui est bien là rentre en stock, le reste du kit est oublié.
+        if (champs.etat === 'revenue' && snap.get('articlesPartis')) {
+          await bougerArticles(quantitesPropres(champs.articlesRevenus) || {}, 1, { motif: 'Retour d\'un client', par: qui, commande });
+          maj.articlesPartis = [];
         }
         maj.historique = FieldValue.arrayUnion({
           le: Date.now(), etat: champs.etat, par: qui, commande, ...(sortis.length ? { accessoires: sortis } : {}),
@@ -1655,22 +1682,57 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
   throw new HttpsError('invalid-argument', 'Action inconnue.');
 }));
 
-async function sortirAccessoires(commandeId) {
+// ---------- Entrées et sorties des articles (accessoires et emballage ; Tanguy, 23/12) ----------
+// Tout ce qui change une quantité passe par ici et laisse une ligne dans accessoires/{id}.mouvements (les 100 dernières) :
+// { le, n (négatif : sorti), motif, par, commande?, note? }.
+const MOTIFS_ARTICLE = { casse: 'Casse', perte: 'Perte', utilise: 'Utilisé hors envoi', compte: 'Recompté' };
+
+const avecMouvement = (x, n, ligne) => ({
+  quantite: (x.get('quantite') || 0) + n,
+  mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-100),
+  majLe: FieldValue.serverTimestamp(),
+});
+
+// Quantités choisies par la page { id d'article → nombre } : nombres entiers de 0 à 100, null si rien n'est choisi.
+function quantitesPropres(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const propres = {};
+  for (const [id, n] of Object.entries(o).slice(0, 100)) {
+    if (!/^[\w-]{1,100}$/.test(id) || !Number.isInteger(n) || n < 0 || n > 100) throw new HttpsError('invalid-argument', 'Quantité invalide.');
+    propres[id] = n;
+  }
+  return propres;
+}
+
+// quantites { id → n }, sens 1 (entrée) ou -1 (sortie). Un article supprimé entre-temps est sauté. → [{ id, nom, n }].
+async function bougerArticles(quantites, sens, ligne) {
+  const ids = Object.keys(quantites).filter((id) => quantites[id] > 0);
+  if (!ids.length) return [];
+  return db().runTransaction(async (tx) => {
+    const fiches = (await tx.getAll(...ids.map((id) => db().doc(`accessoires/${id}`)))).filter((x) => x.exists);
+    for (const x of fiches) tx.update(x.ref, avecMouvement(x, sens * quantites[x.id], ligne));
+    return fiches.map((x) => ({ id: x.id, nom: x.get('nom'), n: quantites[x.id] }));
+  });
+}
+const nomsArticles = (partis) => partis.map((a) => (a.n > 1 ? `${a.n} × ${a.nom}` : a.nom));
+
+// Ce qui part avec un colis : les quantités choisies à « Ce qui part », sinon ce que prévoit chaque fiche (parColis).
+async function sortirAccessoires(commandeId, choisies, par) {
   const commande = await db().doc(`commandes/${commandeId}`).get();
   const formule = commande.get('formule');
   const accessoires = await db().collection('accessoires').get();
-  const sortis = [];
+  const prevues = {};
   for (const a of accessoires.docs) {
     const envoi = a.get('parEnvoi');
     if (!envoi || (envoi !== 'tous' && envoi !== formule)) continue;
-    await a.ref.update({ quantite: FieldValue.increment(-1), majLe: FieldValue.serverTimestamp() });
-    sortis.push(a.get('nom'));
+    prevues[a.id] = a.get('parColis') || 1;
   }
-  return sortis;
+  return bougerArticles(choisies || prevues, -1, { motif: 'Envoi', par, commande: commandeId });
 }
 
-// Cartes SIM et accessoires lus sur une facture : cartes « en stock », accessoires ajoutés au stock
-// (à un accessoire du même nom, sinon nouveau). Renvoie ce qui a été fait, en clair.
+// Cartes SIM et accessoires lus sur une facture : « commandés » jusqu'à « J'ai reçu un colis » (recevoirColis), comme les
+// tablettes (Tanguy, 23/12). Un accessoire du même nom garde sa fiche, avec la livraison attendue dans `attendus` ; sa
+// quantité en stock ne bouge qu'à la réception. Renvoie ce qui est commandé, en clair.
 async function entrerMateriel(m, { depense, numeroFacture, source }, qui) {
   const fait = [];
   const c = m && m.cartesSim;
@@ -1686,7 +1748,7 @@ async function entrerMateriel(m, { depense, numeroFacture, source }, qui) {
       if (dejaLa(i)) continue;
       nouvelles += 1;
       batch.set(db().collection('sims').doc(), {
-        statut: 'stock', operateur: c.operateur, iccid: c.iccids[i] || null, numero: c.numeros[i] || null,
+        statut: 'commandee', operateur: c.operateur, iccid: c.iccids[i] || null, numero: c.numeros[i] || null,
         prix: c.forfait, tablette: null, depense: depense || null,
         // Forfait lu sur la confirmation ou la facture (Tanguy, 8/11) : ce qui n'y est pas reste à remplir à la main.
         ...(c.go != null ? { go: c.go } : {}),
@@ -1701,21 +1763,22 @@ async function entrerMateriel(m, { depense, numeroFacture, source }, qui) {
       });
     }
     await batch.commit();
-    if (nouvelles) fait.push(`${nouvelles} carte${nouvelles > 1 ? 's' : ''} SIM en stock`);
+    if (nouvelles) fait.push(`${nouvelles} carte${nouvelles > 1 ? 's' : ''} SIM`);
   }
   const accessoires = m && m.accessoires && m.accessoires.length ? await db().collection('accessoires').get() : null;
   for (const a of (m && m.accessoires) || []) {
+    const attendu = { cle: db().collection('accessoires').doc().id, depense: depense || null, quantite: a.quantite, le: Date.now() };
     const existant = accessoires.docs.find((d) => memeAccessoire(d.get('nom'), a.nom));
     if (existant) {
       await existant.ref.update({
-        quantite: FieldValue.increment(a.quantite),
+        attendus: FieldValue.arrayUnion(attendu),
         ...(a.prixUnitaire != null ? { prixAchat: a.prixUnitaire } : {}),
         majLe: FieldValue.serverTimestamp(),
       });
       fait.push(`${a.quantite} × ${existant.get('nom')}`);
     } else {
       await db().collection('accessoires').add({
-        nom: a.nom, quantite: a.quantite, prixAchat: a.prixUnitaire, parEnvoi: '', seuil: null,
+        nom: a.nom, quantite: 0, attendus: [attendu], prixAchat: a.prixUnitaire, parEnvoi: '', seuil: null,
         creeLe: FieldValue.serverTimestamp(), par: qui,
       });
       fait.push(`${a.quantite} × ${a.nom} (nouvel accessoire)`);
@@ -1991,8 +2054,12 @@ exports.gestionSim = onCall(avecHistorique('gestionSim', async (request) => {
 function champsAccessoire(c) {
   const champs = {};
   if ('nom' in c) champs.nom = texte(c.nom, 80);
+  // Rayon du stock (Tanguy, 23/12) : ce qui reste chez la personne, ou l'emballage du colis.
+  if ('rayon' in c) champs.rayon = c.rayon === 'emballage' ? 'emballage' : 'tablette';
   if ('parEnvoi' in c) champs.parEnvoi = c.parEnvoi in ENVOIS_ACCESSOIRE ? c.parEnvoi : '';
   if ('quantite' in c) champs.quantite = Number.isInteger(c.quantite) && Math.abs(c.quantite) <= 10000 ? c.quantite : 0;
+  // Combien partent dans un colis (1 par défaut), modifiable à chaque envoi.
+  if ('parColis' in c) champs.parColis = Number.isInteger(c.parColis) && c.parColis >= 1 && c.parColis <= 100 ? c.parColis : 1;
   if ('seuil' in c) champs.seuil = Number.isInteger(c.seuil) && c.seuil >= 0 ? c.seuil : null;
   if ('prixAchat' in c) champs.prixAchat = centimes(c.prixAchat);
   // Revient avec la tablette et repart chez le client suivant (chargeur, housse), sinon consommé à chaque envoi.
@@ -2007,12 +2074,59 @@ function champsAccessoire(c) {
   return champs;
 }
 
+// ---------- Inventaire (Tanguy, 23/12 : une fois par an, exercice clos le 31 décembre) ----------
+// inventaires/{cle} : photo de ce qui est chez Papote au moment du comptage, avec les prix d'achat ; jamais modifiée.
+const CHEZ_PAPOTE = ['en-stock', 'preparee', 'revenue', 'a-reparer'];
+const CHEZ_LES_CLIENTS = ['envoyee', 'chez-client', 'en-retour'];
+// Achetée mais pas encore reçue (boîte sans numéro) : pas à compter. Même règle que aNumeroter (web/js/colis.js).
+const aCompter = (t) => CHEZ_PAPOTE.includes(t.etat) && !!(t.ref || t.serieAndroid || t.commande || t.essai === true);
+
+// d : { cle, articles: { id → { n, attendu } }, tablettes: [ids vus], sims: [ids vus] }.
+async function faireInventaire(d, qui) {
+  const cle = texte(d.cle, 60);
+  if (!cle || !/^[\w-]+$/.test(cle)) throw new HttpsError('invalid-argument', 'Rechargez la page.');
+  const comptes = d.articles && typeof d.articles === 'object' ? d.articles : {};
+  const vues = new Set(Array.isArray(d.tablettes) ? d.tablettes : []);
+  const cartes = new Set(Array.isArray(d.sims) ? d.sims : []);
+  const ref = db().doc(`inventaires/${cle}`);
+  return db().runTransaction(async (tx) => {
+    const [deja, articles, stock, sims] = await Promise.all([tx.get(ref), tx.get(db().collection('accessoires')),
+      tx.get(db().collection('stock')), tx.get(db().collection('sims'))]);
+    if (deja.exists) return { ok: true, deja: true }; // renvoyé après une coupure
+    const lignes = articles.docs.map((x) => {
+      const c = comptes[x.id] || {};
+      const attendu = x.get('quantite') || 0;
+      if (!Number.isInteger(c.n) || c.n < 0 || c.n > 10000) throw new HttpsError('invalid-argument', `« ${x.get('nom')} » n'est pas compté.`);
+      if (c.attendu !== attendu) throw new HttpsError('failed-precondition', `Le stock de « ${x.get('nom')} » a changé pendant le comptage : recomptez cet article.`);
+      return { id: x.id, nom: x.get('nom') || null, attendu, compte: c.n, prix: x.get('prixAchat') ?? null };
+    });
+    const tablettes = stock.docs.filter((x) => aCompter(x.data())).map((x) => ({
+      id: x.id, nom: x.get('ref') || x.get('numero') || x.get('modele') || null, etat: ETATS[x.get('etat')], la: vues.has(x.id), prix: x.get('prixAchat') ?? null }));
+    const libres = sims.docs.filter((x) => x.get('statut') === 'stock' && !x.get('tablette')).map((x) => ({
+      id: x.id, nom: x.get('numero') || x.get('iccid') || x.get('operateur') || null, la: cartes.has(x.id) }));
+    const clients = stock.docs.filter((x) => CHEZ_LES_CLIENTS.includes(x.get('etat')));
+    const somme = (l) => l.reduce((s, v) => s + (v || 0), 0);
+    lignes.forEach((l, i) => {
+      if (l.compte !== l.attendu) tx.update(articles.docs[i].ref, avecMouvement(articles.docs[i], l.compte - l.attendu, { motif: 'Inventaire', par: qui }));
+    });
+    tx.create(ref, {
+      le: Date.now(), par: qui, articles: lignes, tablettes, sims: libres,
+      valeur: somme(lignes.map((l) => l.compte * (l.prix || 0))) + somme(tablettes.filter((t) => t.la).map((t) => t.prix)),
+      sansPrix: lignes.filter((l) => l.compte && l.prix == null).length + tablettes.filter((t) => t.la && t.prix == null).length,
+      ecarts: lignes.filter((l) => l.compte !== l.attendu).length + [...tablettes, ...libres].filter((x) => !x.la).length,
+      clients: { nombre: clients.length, valeur: somme(clients.map((x) => x.get('prixAchat'))) },
+    });
+    return { ok: true };
+  });
+}
+
 exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (request) => {
   verifierAdmin(request, 'gestionAccessoire');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const qui = request.auth.token.email || request.auth.uid;
 
+  if (d.action === 'inventaire') return faireInventaire(d, qui);
   if (d.action === 'ajouter') {
     const champs = champsAccessoire({ quantite: 0, parEnvoi: '', ...(d.champs || {}) });
     if (!champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
@@ -2027,7 +2141,20 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     const champs = champsAccessoire(d.champs || {});
     if ('nom' in champs && !champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
     for (const x of champs.depenses || []) await depenseExistante(x);
-    await ref.update({ ...champs, majLe: FieldValue.serverTimestamp() });
+    // Quantité corrigée au crayon : la différence est un mouvement comme un autre.
+    const ecart = 'quantite' in champs ? champs.quantite - (snap.get('quantite') || 0) : 0;
+    await ref.update({ ...champs, majLe: FieldValue.serverTimestamp(), ...(ecart ? avecMouvement(snap, ecart, { motif: MOTIFS_ARTICLE.compte, par: qui }) : {}) });
+    return { ok: true };
+  }
+  // Casse, perte, sortie hors envoi, recompte : { n (négatif : sorti), motif, note }.
+  if (d.action === 'mouvement') {
+    if (!Number.isInteger(d.n) || !d.n || Math.abs(d.n) > 10000) throw new HttpsError('invalid-argument', 'Quantité invalide.');
+    if (!MOTIFS_ARTICLE[d.motif]) throw new HttpsError('invalid-argument', 'Choisissez la raison.');
+    await db().runTransaction(async (tx) => {
+      const x = await tx.get(ref);
+      if ((x.get('quantite') || 0) + d.n < 0) throw new HttpsError('failed-precondition', `Il n'y en a que ${x.get('quantite') || 0} en stock.`);
+      tx.update(ref, avecMouvement(x, d.n, { motif: MOTIFS_ARTICLE[d.motif], par: qui, note: texte(d.note, 200) }));
+    });
     return { ok: true };
   }
   // Livraison reçue : quantité ajoutée au stock, et la dépense si un montant est donné.
@@ -2036,7 +2163,7 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     if (!Number.isInteger(n) || n < 1 || n > 10000) throw new HttpsError('invalid-argument', 'Quantité invalide.');
     const montant = centimes(d.montant);
     await ref.update({
-      quantite: FieldValue.increment(n),
+      ...avecMouvement(snap, n, { motif: 'Livraison', par: qui }),
       ...(montant ? { prixAchat: Math.round(montant / n) } : {}),
       majLe: FieldValue.serverTimestamp(),
     });
@@ -2046,6 +2173,14 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
       }, qui);
       await ref.update({ depenses: FieldValue.arrayUnion(dep.id) });
     }
+    return { ok: true };
+  }
+  // Livraison qui n'arrivera pas (commande annulée, facture lue de travers) : plus attendue, le stock ne bouge pas.
+  if (d.action === 'oublier') {
+    await db().runTransaction(async (tx) => {
+      const x = await tx.get(ref);
+      tx.update(ref, { attendus: (x.get('attendus') || []).filter((a) => a.cle !== d.cle), majLe: FieldValue.serverTimestamp() });
+    });
     return { ok: true };
   }
   if (d.action === 'supprimer') {
@@ -2746,7 +2881,7 @@ Pour des cartes SIM achetées (kits, nouvelles lignes), remplis « cartesSim » 
 une facture mensuelle de forfaits reste une simple dépense (cartesSim null), avec le numéro de ligne ou l'ICCID
 concerné dans « ligneMobile ». Un e-mail de recharge ou de renouvellement de forfait (Lyca…) qui donne le montant payé
 est une facture : confirmationCommande faux. Le petit matériel qui part avec les
-tablettes (clé ou routeur 4G, prise, chargeur, câble, support) va dans « accessoires ».
+tablettes (clé ou routeur 4G, prise, chargeur, câble, support) et l'emballage des colis (cartons, pochettes, étiquettes) vont dans « accessoires », en nombre de pièces.
 Une confirmation de commande d'un site marchand (Cdiscount, Temu, Amazon…) qui donne le montant payé compte comme
 justificatif : estUneFacture vrai et confirmationCommande vrai, numero = numéro de commande. Une publicité, une lettre
 d'information ou un avis d'expédition sans montant payé n'est pas une facture.
@@ -2840,6 +2975,64 @@ async function partieDe(piece, [debut, fin]) {
 
 const aTrier = require('./factures-a-trier');
 const outilsTri = { db, stockage };
+// Papier d'un colis reçu, en photo (« J'ai reçu un colis », Papote Admin, 23/12) : les n° de commande imprimés et le
+// vendeur, rien d'autre. La page retrouve la commande attendue ; rien n'est enregistré ici.
+const CONSIGNE_COLIS = `Tu lis la photo du papier d'un colis reçu (étiquette du transporteur, bon de livraison ou facture).
+« numeros » : chaque numéro de commande, référence client ou référence d'expédition imprimé, recopié exactement, sans
+code postal, téléphone ni date. « expediteur » : le nom du site marchand ou du vendeur, jamais celui du transporteur ni
+du destinataire ; null s'il n'est pas lisible. N'invente rien.`;
+const SCHEMA_COLIS = {
+  type: 'object', additionalProperties: false, required: ['numeros', 'expediteur'],
+  properties: { numeros: { type: 'array', items: { type: 'string' } }, expediteur: { type: ['string', 'null'] } },
+};
+
+async function lirePapierColis(contenu, type, { client: clientTest = null } = {}) {
+  const illisible = 'Ce papier n\'a pas pu être lu. Choisissez la commande à la main.';
+  let reponse;
+  try {
+    const Anthropic = clientTest ? null : require('@anthropic-ai/sdk');
+    const client = clientTest || new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
+    reponse = await client.beta.messages.create({
+      model: MODELE_LECTURE,
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: CONSIGNE_COLIS,
+      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: contenu } }, { type: 'text', text: 'Lis ce papier.' }] }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA_COLIS } },
+    });
+    if (!clientTest) await noterJetonsLecture(reponse.usage);
+  } catch (e) {
+    const cleIA = require('./cle-ia');
+    logger.warn('Lecture du papier d\'un colis impossible', cleIA.causeErreurIA(e));
+    await cleIA.signalerCleIA(e, { source: 'la lecture des colis', db });
+    throw new HttpsError(cleIA.erreurDefinitive(e) ? 'failed-precondition' : 'unavailable', illisible);
+  }
+  const bloc = (reponse.content || []).find((b) => b.type === 'text');
+  try {
+    if (reponse.stop_reason !== 'end_turn') throw new Error(reponse.stop_reason);
+    const lu = JSON.parse(bloc.text);
+    return { numeros: lu.numeros.map((n) => texte(n, 60)).filter(Boolean).slice(0, 20), expediteur: texte(lu.expediteur, 80) || null };
+  } catch {
+    throw new HttpsError('failed-precondition', illisible);
+  }
+}
+
+// Commande absente de la liste quand le colis arrive (« J'ai reçu un colis ») : sa facture ou son mail, joint sur place,
+// est rangé comme s'il était arrivé à factures@ (mêmes doublons évités, produits « commandés »). fait : ce qui a été
+// fait quand rien n'est créé (« déjà enregistrée… »).
+async function rangerCommande(lu, { contenu, type, nom }) {
+  if (!lu.facture) throw new HttpsError('failed-precondition', 'Ce document ne ressemble pas à une facture ni à une commande.');
+  const piece = { filename: texte(nom, 80) || 'commande', contentType: type, content: Buffer.from(contenu, 'base64') };
+  let r;
+  try {
+    r = await rangerFacture(lu, piece, 'Papote Admin');
+  } catch (e) {
+    logger.warn('Commande jointe à la réception', e.message);
+    throw new HttpsError('failed-precondition', 'Cette commande n\'a pas pu être enregistrée : le montant ou les produits ne sont pas lisibles.');
+  }
+  return { ok: true, fait: typeof r === 'string' ? r : null };
+}
 
 exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
@@ -2851,13 +3044,17 @@ exports.gestionLireFacture = onCall(
     if (!TYPES_LECTURE.test(d.type || '')) throw new HttpsError('invalid-argument', 'PDF, JPEG ou PNG seulement.');
     const contenu = String(d.contenu || '');
     if (!contenu || contenu.length > MAX_PIECE * 1.4) throw new HttpsError('invalid-argument', 'Fichier vide ou trop lourd.');
+    if (d.usage === 'colis') {
+      if (!/^image\/(png|jpeg|webp)$/.test(d.type)) throw new HttpsError('invalid-argument', 'Photo JPEG ou PNG seulement.');
+      return lirePapierColis(contenu, d.type);
+    }
     const piece = { filename: texte(d.nom, 120) || 'facture', contentType: d.type, content: Buffer.from(contenu, 'base64') };
     if (d.ranger === true) return deposerFacture(d, piece, qui);
     // Fiche remplie d'après son document : la personne a choisi ce fichier, rien n'est écarté.
     const lu = await lirePiece({ ...piece, filename: d.type === 'application/pdf' && !d.nom ? '' : piece.filename }, { force: true });
     if (lu.aTrier) throw new HttpsError('failed-precondition', `Ce PDF n'a pas pu être lu (${lu.aTrier}). Remplissez la fiche à la main.`);
     if (lu.parties) throw new HttpsError('failed-precondition', `Ce PDF contient ${lu.parties.length} factures : glissez-le dans Dépenses, chacune sera rangée à part.`);
-    return lu.r;
+    return d.usage === 'commande' ? rangerCommande(lu.r, d) : lu.r;
   });
 
 // Document « à trier » (factures-a-trier.js), d.trier : son identifiant. action « ecarter » (« Pas pour Papote »),
@@ -3749,16 +3946,15 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe, mailPerte };
   }
   for (const t of tablettes.docs.filter((x) => x.get('etat') === 'envoyee')) {
-    const sortis = t.get('accessoires') || [];
-    if (sortis.length) {
-      const accessoires = await db().collection('accessoires').get();
-      for (const nom of sortis) {
-        const a = accessoires.docs.find((x) => x.get('nom') === nom);
-        if (a) await a.ref.update({ quantite: FieldValue.increment(1), majLe: FieldValue.serverTimestamp() });
-      }
-    }
+    // Tablette partie avant le 23/12 : seulement les noms, un de chaque.
+    const partis = t.get('articlesPartis') || await (async () => {
+      const noms = t.get('accessoires') || [];
+      const tous = noms.length ? (await db().collection('accessoires').get()).docs : [];
+      return tous.filter((x) => noms.includes(x.get('nom'))).map((x) => ({ id: x.id, n: 1 }));
+    })();
+    await bougerArticles(Object.fromEntries(partis.map((a) => [a.id, a.n])), 1, { motif: 'Colis repris avant le départ', par: qui, commande: id });
     await t.ref.update({
-      etat: 'preparee', accessoires: [], majLe: FieldValue.serverTimestamp(),
+      etat: 'preparee', accessoires: [], articlesPartis: [], majLe: FieldValue.serverTimestamp(),
       historique: FieldValue.arrayUnion({ le: maintenant, etat: 'preparee', par: qui, commande: id, motif: 'colis repris avant le départ' }),
     });
     tablette = t.get('ref') || t.get('numero') || t.id;
@@ -5290,8 +5486,131 @@ async function lierInstallation(id, numero, qui) {
   return { id, ref };
 }
 
+// Colis reçu du vendeur (Papote Admin, 23/12) : chaque boîte reçoit tout de suite son numéro T-0xx, écrit sur une
+// étiquette collée dessus. ids : les tablettes des commandes cochées ; toujours une commande enregistrée (sa facture ou
+// son mail se joint avant, usage 'commande' de gestionLireFacture). Tout ou rien, et rejouable : une boîte déjà
+// numérotée garde son numéro, et `cle` (une par colis) évite de compter deux fois les mêmes accessoires.
+// Problème signalé sur une commande (Tanguy, 23/12) : pas arrivé, ou arrivé abîmé. Gardé sur l'achat (depenses/{id}.problemes)
+// et rappelé dans « À faire » jusqu'à « Arrivé ou échangé » ou « Remboursé ». Le stock ne bouge pas : le produit reste attendu.
+const GENRES_PROBLEME = ['manquant', 'abime'];
+async function signalerProbleme(d, qui) {
+  const ref = db().doc(`depenses/${texte(d.depense, 100) || '-'}`);
+  const cle = texte(d.cle, 60);
+  if (!cle) throw new HttpsError('invalid-argument', 'Rechargez la page.');
+  return db().runTransaction(async (tx) => {
+    const x = await tx.get(ref);
+    if (!x.exists) throw new HttpsError('not-found', 'Commande introuvable.');
+    const problemes = x.get('problemes') || [];
+    const p = problemes.find((y) => y.cle === cle);
+    if (d.action === 'fini') {
+      if (!p) throw new HttpsError('not-found', 'Problème introuvable : rechargez la page.');
+      if (p.finiLe) return { ok: true, deja: true };
+      const fin = ['arrive', 'rembourse'].includes(d.fin) ? d.fin : null;
+      if (!fin) throw new HttpsError('invalid-argument', 'Arrivé ou remboursé ?');
+      // Remboursé : ces produits ne viendront plus, ils sortent de la liste attendue (boîtes jamais reçues seulement).
+      if (fin === 'rembourse') {
+        const [stock, sims, accessoires] = await Promise.all([
+          tx.get(db().collection('stock').where('depense', '==', ref.id)), tx.get(db().collection('sims').where('depense', '==', ref.id)),
+          tx.get(db().collection('accessoires'))]);
+        const retirer = (docs, genre, attendu) => {
+          const n = p.produits.filter((q) => q.genre === genre).reduce((s, q) => s + q.n, 0);
+          for (const y of docs.filter((z) => attendu(z)).slice(0, n)) tx.delete(y.ref);
+        };
+        retirer(stock.docs, 'tablette', (y) => !y.get('ref') && !y.get('serieAndroid') && !y.get('commande') && ['commandee', 'en-stock'].includes(y.get('etat')));
+        retirer(sims.docs, 'sim', (y) => y.get('statut') === 'commandee' && !y.get('tablette'));
+        const parArticle = new Map();
+        for (const q of p.produits.filter((y) => y.genre === 'accessoire')) parArticle.set(q.id, (parArticle.get(q.id) || 0) + q.n);
+        for (const [idArticle, n] of parArticle) {
+          const a = accessoires.docs.find((y) => y.id === idArticle);
+          if (!a) continue;
+          let reste = n;
+          const attendus = (a.get('attendus') || []).map((y) => {
+            const pris = y.depense === ref.id ? Math.min(reste, y.quantite) : 0;
+            reste -= pris;
+            return { ...y, quantite: y.quantite - pris };
+          }).filter((y) => y.quantite > 0);
+          tx.update(a.ref, { attendus, majLe: FieldValue.serverTimestamp() });
+        }
+      }
+      tx.update(ref, { problemes: problemes.map((y) => (y.cle === cle ? { ...y, fin, finiLe: Date.now(), finiPar: qui } : y)) });
+      return { ok: true };
+    }
+    if (p) return { ok: true, deja: true }; // renvoyé après une coupure
+    const produits = (Array.isArray(d.produits) ? d.produits : []).slice(0, 30).map((q) => ({
+      probleme: q && q.probleme, genre: ['tablette', 'sim', 'accessoire'].includes(q && q.genre) ? q.genre : null, id: texte(q && q.id, 100) || null, nom: texte(q && q.nom, 120), n: Number(q && q.n) }));
+    if (!produits.length || produits.some((q) => !q.genre || !q.nom || !Number.isInteger(q.n) || q.n < 1 || q.n > 10000)) throw new HttpsError('invalid-argument', 'Quantité invalide.');
+    if (produits.some((q) => !GENRES_PROBLEME.includes(q.probleme))) throw new HttpsError('invalid-argument', 'Pas arrivé ou abîmé ?');
+    tx.update(ref, { problemes: [...problemes, { cle, produits, le: Date.now(), par: qui }].slice(-50) });
+    return { ok: true };
+  });
+}
+
+async function recevoirColis(d, qui) {
+  const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => texte(x, 100)).filter((x) => x && !x.includes('/')))];
+  // Cartes SIM commandées et accessoires attendus arrivés dans le même carton.
+  const sims = [...new Set((Array.isArray(d.sims) ? d.sims : []).map((x) => texte(x, 100)).filter((x) => x && !x.includes('/')))];
+  const recus = new Map(); // accessoire → { clé de la livraison attendue → quantité reçue }
+  for (const a of Array.isArray(d.accessoires) ? d.accessoires : []) {
+    const id = texte(a && a.id, 100);
+    const n = Number(a && a.quantite);
+    if (!id || id.includes('/') || !texte(a.cle, 100) || !Number.isInteger(n) || n < 1 || n > 10000) throw new HttpsError('invalid-argument', 'Quantité invalide.');
+    recus.set(id, { ...recus.get(id), [a.cle]: n });
+  }
+  const autres = sims.length + recus.size;
+  if (autres > 200) throw new HttpsError('invalid-argument', 'Trop de produits en une fois.');
+  if ((!ids.length && !autres) || ids.length > MAX_QUANTITE) {
+    throw new HttpsError('invalid-argument', `Entre 1 et ${MAX_QUANTITE} tablettes par colis.`);
+  }
+  const cle = String(d.cle || '');
+  if (recus.size && !/^[a-z0-9-]{8,40}$/i.test(cle)) throw new HttpsError('invalid-argument', 'Colis illisible : recommencez.');
+  const compteurs = db().doc('gestion/compteurs');
+  const refs = ids.map((id) => db().doc(`stock/${id}`));
+  const refsSim = sims.map((id) => db().doc(`sims/${id}`));
+  const refsAccessoire = [...recus.keys()].map((id) => db().doc(`accessoires/${id}`));
+  const boites = await db().runTransaction(async (tx) => {
+    const [compteur, ...lues] = await tx.getAll(compteurs, ...refs, ...refsSim, ...refsAccessoire);
+    const fiches = lues.slice(0, refs.length);
+    const cartes = lues.slice(fiches.length, fiches.length + refsSim.length);
+    const accessoires = lues.slice(fiches.length + refsSim.length);
+    if ([...cartes, ...accessoires].some((x) => !x.exists)) throw new HttpsError('not-found', 'Un de ces produits n\'est plus dans la liste : rechargez la page.');
+    let n = compteur.get('tablettes') || 0;
+    const maintenant = Date.now();
+    const trace = { le: maintenant, etat: 'en-stock', par: qui, motif: 'reçue' };
+    const sorties = fiches.map((x) => {
+      if (!x.exists) throw new HttpsError('not-found', 'Une de ces tablettes n\'est plus dans le stock : rechargez la page.');
+      if (x.get('ref')) return { id: x.id, ref: x.get('ref') };
+      if (!['commandee', 'en-stock'].includes(x.get('etat')) || x.get('commande') || x.get('essai') === true) {
+        throw new HttpsError('failed-precondition', 'Une de ces tablettes n\'est plus à recevoir : rechargez la page.');
+      }
+      n += 1;
+      const ref = `T-${String(n).padStart(3, '0')}`;
+      tx.update(x.ref, { ref, etat: 'en-stock', recueLe: maintenant, majLe: FieldValue.serverTimestamp(),
+        ...(x.get('etat') === 'commandee' ? { historique: FieldValue.arrayUnion(trace) } : {}) });
+      return { id: x.id, ref };
+    });
+    // Déjà reçue (réponse perdue, on retouche le bouton) : rien ne change.
+    for (const x of cartes) if (x.get('statut') === 'commandee') tx.update(x.ref, { statut: 'stock', recueLe: maintenant, majLe: FieldValue.serverTimestamp() });
+    for (const x of accessoires) {
+      if ((x.get('colisRecus') || []).includes(cle)) continue;
+      let arrives = 0;
+      const attendus = (x.get('attendus') || []).map((a) => {
+        const pris = Math.min(a.quantite, recus.get(x.id)[a.cle] || 0);
+        arrives += pris;
+        return { ...a, quantite: a.quantite - pris };
+      });
+      if (!arrives) throw new HttpsError('failed-precondition', 'Un de ces accessoires est déjà reçu : rechargez la page.');
+      tx.update(x.ref, { ...avecMouvement(x, arrives, { motif: 'Colis reçu', par: qui }), attendus: attendus.filter((a) => a.quantite > 0),
+        colisRecus: [...(x.get('colisRecus') || []), cle].slice(-20), majLe: FieldValue.serverTimestamp() });
+    }
+    if (n !== (compteur.get('tablettes') || 0)) tx.set(compteurs, { tablettes: n }, { merge: true });
+    return sorties;
+  });
+  return { ok: true, boites };
+}
+
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
-// | { type: 'lier', id, ref }
+// | { type: 'probleme', depense, cle, produits: [{ probleme, genre, id, nom, n }] } | { type: 'probleme', depense, cle, action: 'fini', fin }
+// | { type: 'lier', id, ref } | { type: 'colis', ids, sims, accessoires: [{ id, cle, quantite }], cle }
 exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
   verifierAdmin(request, 'gestionParcours');
   if (reveil(request)) return { ok: true };
@@ -5308,6 +5627,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
     }
     else {
       const preparation = avancementPropre(d.preparation, ['tablette', 'sim', 'suivi', 'tabletteLue']);
+      preparation.articles = quantitesPropres(d.preparation && d.preparation.articles);
       // Date de réception déjà notée (suivi du colis, jumelage, « Le client a reçu le colis ») : gardée, car elle
       // fait partir les 30 jours pour changer d'avis et le premier prélèvement.
       const avant = snap.get('preparation') || {};
@@ -5316,6 +5636,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
     }
     return { ok: true };
   }
+  if (d.type === 'probleme') return signalerProbleme(d, qui);
   if (d.type === 'reception') {
     const ref = db().doc(`stock/${texte(d.id, 100) || '-'}`);
     const snap = await ref.get();
@@ -5326,6 +5647,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
     await ref.update({ reception: { ...avancementPropre(d.reception), majLe: Date.now(), par: qui }, ...arrivee });
     return { ok: true };
   }
+  if (d.type === 'colis') return recevoirColis(d, qui);
   if (d.type === 'lier') return lierInstallation(texte(d.id, 100), d.ref, qui);
   throw new HttpsError('invalid-argument', 'Parcours inconnu.');
 }));
@@ -5334,7 +5656,7 @@ exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
   registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, estUneDate, nomFichierPourLecture, rangerFacture, deposerFacture, commentaireDuMail, mailDeLAdmin, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
-  avancementPropre, gardeFous, lireDocument, aReessayer,
+  avancementPropre, gardeFous, lireDocument, lirePapierColis, rangerCommande, aReessayer,
 };
 
 // Historique des changements de l'admin (historique-admin.js) : un geste fait directement dans la base par la page

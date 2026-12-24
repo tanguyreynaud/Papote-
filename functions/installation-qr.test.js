@@ -87,7 +87,8 @@ test('fiche d\'achat : réception ouverte, n° tapé, un seul achat ; plusieurs 
   assert.deepStrictEqual(q.choisirFiche([a1, a2], 'S1', 'Tab 60 Pro'), { id: 'a1', ambigu: false });
   assert.deepStrictEqual(q.choisirFiche([a1, b1], 'S1', 'Tab 60 Pro'), { id: null, ambigu: true });
   assert.deepStrictEqual(q.choisirFiche([a1, { ...b1, numero: 's 1' }], 'S1', 'x'), { id: 'b1', ambigu: false });
-  assert.deepStrictEqual(q.choisirFiche([a1, { ...b1, reception: { etape: 2 } }], 'S1', 'x'), { id: 'b1', ambigu: false });
+  // Une réception ouverte ne relie plus rien (Tanguy, 23/12) : seul le numéro écrit sur la boîte compte.
+  assert.deepStrictEqual(q.choisirFiche([a1, { ...b1, reception: { etape: 2 } }], 'S1', 'x'), { id: null, ambigu: true });
   assert.deepStrictEqual(q.choisirFiche([a1, { ...b1, modele: 'M107' }], 'S1', 'M107'), { id: 'b1', ambigu: false });
   assert.deepStrictEqual(q.choisirFiche([], 'S1', 'M107'), { id: null, ambigu: false });
 });

@@ -13,7 +13,7 @@
 'use strict';
 
 const ESPACES = ['exploitation', 'stock', 'compta'];
-const NOMS_ESPACES = { exploitation: 'Exploitation', stock: 'Stock et envois', compta: 'Compta' };
+const NOMS_ESPACES = { exploitation: 'Clients', stock: 'Stocks et envois', compta: 'Comptabilité' };
 const MESSAGE_REFUS = 'Votre accès à l\'admin ne comprend pas cette partie. Demandez au responsable de l\'ajouter.';
 
 // Ce que chaque fonction de l'admin demande : la liste des espaces qui y donnent accès (un seul suffit),
@@ -67,9 +67,9 @@ const FONCTIONS = {
   gestionDepense: [S, C],
   gestionPiece: [S, C],
   gestionLireFacture: [S, C],
+  gestionCourrierMaintenant: [S, C], // aussi depuis « J'ai reçu un colis », commande transférée à l'instant
   // Compta.
   gestionCloturer: [C],
-  gestionCourrierMaintenant: [C],
   gestionService: [C], // page Services (crédits, domaine, échéances), fil « alertes de stock et page Services »
   // Réglages de l'admin et personnes : responsables seulement.
   gestionAutomatiser: 'responsable',

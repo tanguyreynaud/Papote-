@@ -194,12 +194,13 @@ function refusLienCommande(tablette, etat, c) {
 
 // Cartes SIM : la vie d'une ligne, sans retour en arrière une fois résiliée.
 const SUITES_SIM = {
+  commandee: ['stock', 'active', 'resiliee'],
   stock: ['active', 'resiliee'],
   active: ['suspendue', 'resiliee'],
   suspendue: ['active', 'resiliee'],
   resiliee: [],
 };
-const NOMS_SIM = { stock: 'en stock', active: 'active', suspendue: 'suspendue', resiliee: 'résiliée' };
+const NOMS_SIM = { commandee: 'commandée', stock: 'en stock', active: 'active', suspendue: 'suspendue', resiliee: 'résiliée' };
 function refusStatutSim(de, vers) {
   if (!de || !vers || de === vers || (SUITES_SIM[de] || []).includes(vers)) return '';
   return `Une ligne ${NOMS_SIM[de] || de} ne peut pas passer ${NOMS_SIM[vers] || vers}.`;

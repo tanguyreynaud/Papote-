@@ -123,12 +123,12 @@ const memeModele = (a, b) => {
 };
 
 // Quelle fiche d'achat libre est cette tablette ? Même règle que preparer-tablette.js, sans question possible :
-// réception ouverte dans l'admin, sinon n° de série tapé, sinon (même modèle) un seul achat → sa plus ancienne fiche.
+// n° de série tapé, sinon (même modèle) un seul achat → sa plus ancienne fiche.
 // Plusieurs achats possibles → null : la tablette a sa propre fiche, à relier depuis « Recevoir une tablette »
 // (gestionParcours, type 'lier'). libres : [{ id, ...données }]. Pure, testée.
 function choisirFiche(libres, serie, modele) {
   const n = (x) => String(x || '').replace(/\s/g, '').toUpperCase();
-  const sure = libres.find((t) => t.reception && !t.reception.fini) || libres.find((t) => n(t.numero) === n(serie));
+  const sure = libres.find((t) => n(t.numero) === n(serie));
   if (sure) return { id: sure.id, ambigu: false };
   const possibles = libres.filter((t) => memeModele(t.modele, modele));
   const parAchat = new Map();
@@ -216,9 +216,10 @@ function brancher({ db, logger, verifierAdmin, chercher }) {
       .map((x) => ({ id: x.id, ...x.data() }))
       .sort((a, b) => (a.etat === 'commandee') - (b.etat === 'commandee') || (ms(a.acheteeLe) || 0) - (ms(b.acheteeLe) || 0));
     const choix = choisirFiche(libres, serie, modele);
-    const ref = await prochaineRef();
-    if (choix.id) {
-      const t = libres.find((x) => x.id === choix.id);
+    const t = choix.id ? libres.find((x) => x.id === choix.id) : null;
+    // Boîte déjà numérotée à la réception du colis (23/12) : elle garde son numéro.
+    const ref = (t && t.ref) || await prochaineRef();
+    if (t) {
       await stock.doc(choix.id).update({
         ...releve, ref, etat: 'preparee', preparee: maintenant,
         ...(t.modele ? { modele: t.modele } : {}), ...(t.numero ? {} : { numero: serie }),
@@ -232,7 +233,7 @@ function brancher({ db, logger, verifierAdmin, chercher }) {
       ...releve, ref, numero: serie, etat: 'preparee', preparee: maintenant, commande: null, prixAchat: null, acheteeLe: null, sim: null,
       enVente: false,
       notes: choix.ambigu
-        ? 'Installée par QR : plusieurs achats possibles. Reliez-la à son achat depuis « Recevoir une tablette ».'
+        ? 'Installée par QR : plusieurs achats possibles. Choisissez son achat sur sa page.'
         : 'Créée à l\'installation par QR : aucun achat en stock à rattacher (ajoutez la facture).',
       historique: [trace('preparee')], creeLe: FieldValue.serverTimestamp(),
     });
