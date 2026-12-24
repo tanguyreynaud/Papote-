@@ -15,7 +15,8 @@
 ```
 
 ## Janvier est écrit en entier (186 histoires). Idées gardées pour les mois suivants
-- Nature : houx, étoile polaire, mouflon, buis, sapin
+- Nature : étoile polaire, mouflon, buis, sapin
 - Personnes : Paul Newman (26/01), Tom Selleck (29/01), Oprah Winfrey (29/01), Carol Channing (31/01), Anna Pavlova (12/02, date de notre calendrier)
-- Régions : volcans d'Auvergne, cigales de Provence, parapluies d'Aurillac
+- Régions : volcans d'Auvergne, cigales de Provence
 - Attention aux dates russes d'avant 1918 : toujours prendre la date de notre calendrier.
+- Avant d'écrire un mois : relire la liste des titres déjà écrits, pour ne pas raconter deux fois la même histoire.

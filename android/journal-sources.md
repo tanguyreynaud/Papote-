@@ -24,7 +24,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Alaska : smithsonianmag.com ; history.com
 - Périhélie : meteomedia.com ; buzzwebzine.fr
 - Le Petit Prince : leclaireur.fnac.com (80 ans) ; lepetitjournal.com (75 ans)
-- Pont du Gard : france.fr (5 chiffres) ; en.wikipedia.org/wiki/Pont_du_Gard
+- Pont du Gard : france.fr (5 chiffres) ; en.wikipedia.org/wiki/Pont_du_Gard ; pontdugard.fr (dénivelé de 12 mètres)
 
 ## 4 janvier
 - Grace Bumbry : en.wikipedia.org/wiki/Grace_Bumbry ; npr.org
@@ -60,7 +60,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 
 ## 8 janvier
 - Shirley Bassey : en.wikipedia.org ; biography.com
-- Elvis Presley : history.com (guitare, 8 janvier 1946) ; lalibre.be
+- Elvis Presley : history.com (guitare, 8 janvier 1946) ; lalibre.be ; en.wikipedia.org (Cadillac offerte à sa mère)
 - Anne de Bretagne : metropole.nantes.fr ; en.wikipedia.org
 - Hérisson : larousse.fr ; vikidia.org ; jardiner-malin.fr
 - Solex : en.wikipedia.org (VéloSoleX) ; techno-science.net
@@ -119,8 +119,8 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Molière : lalibre.be ; en.wikipedia.org
 - Wikipédia : history.com (15 janvier) ; time.com
 - Castor : ofb.gouv.fr ; vikidia.org
-- DS : largus.fr ; historytoday.com
-- Bêtise de Cambrai : france.fr ; en.wikipedia.org
+- DS : largus.fr ; historytoday.com (743 ou 750 commandes selon les sites : on dit « plus de 700 »)
+- Citron de Menton : france.fr ; futura-sciences.com
 
 ## 16 janvier
 - Dian Fossey : mentalfloss.com ; larousse.fr
@@ -159,7 +159,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Buzz Aldrin : mentalfloss.com ; livescience.com
 - Montagnes russes : historyandheadlines.com (20 janvier 1885) ; aps.org
 - Saint-bernard : smithsonianmag.com ; en.wikipedia.org (Barry)
-- La Piste aux étoiles : univ-montp3.fr ; cirque-cnac.bnf.fr ; circopedia.org ; ina.fr (dates des émissions)
+- La Piste aux étoiles : univ-montp3.fr ; cirque-cnac.bnf.fr ; circopedia.org ; ina.fr (dates des émissions) (1954 ou 1956 selon les sites : aucune année donnée)
 - Puy de Dôme : tourmag.com ; techno-science.net
 
 ## 21 janvier
@@ -179,7 +179,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Porcelaine de Limoges : futura-sciences.com ; en.wikipedia.org
 
 ## 23 janvier
-- Jeanne Moreau : bfi.org.uk ; rtbf.be
+- Jeanne Moreau : bfi.org.uk ; rtbf.be ; festival-cannes.com ; unifrance.org (César 1992)
 - Django Reinhardt : larousse.fr ; npr.org
 - Trieste : futura-sciences.com ; swissinfo.ch
 - Lièvre variable : vikidia.org ; fr.ch
@@ -198,7 +198,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Nellie Bly : mentalfloss.com ; en.wikipedia.org
 - Robert Burns : mentalfloss.com ; blog.stir.ac.uk
 - Chamonix 1924 : olympics.com ; slate.fr
-- Flocons : espace-sciences.org ; mentalfloss.com
+- Houx : humanite-biodiversite.fr ; consoglobe.com ; techno-science.net
 - Bourrée et bal musette : en.wikipedia.org ; fresques.ina.fr
 - Kouign-amann : generationvoyage.fr ; tourismebretagne.com
 
@@ -232,7 +232,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Automobile de Benz : mercedes-benz.com ; dpma.de (Bertha Benz)
 - Truffe : france.fr ; futura-sciences.com
 - Zorro : ozap.com ; leclaireur.fnac.com ; letemps.ch ; d23.com
-- Citron de Menton : france.fr ; futura-sciences.com
+- Parapluie d’Aurillac : marques-de-france.fr ; weka.fr ; abelard.org
 
 ## 30 janvier
 - Vanessa Redgrave : en.wikipedia.org ; biography.com
