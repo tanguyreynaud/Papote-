@@ -1081,22 +1081,27 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 }
 .badges-liste::-webkit-scrollbar { display: none; }
 .badges-liste > [data-badge] { flex: 0 0 100%; min-width: 0; margin: 0 0 16px; scroll-snap-align: start; scroll-snap-stop: always; }
-.badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 10px; }
 .badges-points { display: flex; justify-content: center; gap: 7px; margin: 0 0 14px; }
 .badges-points[hidden] { display: none; }
 .badges-points span { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 35%, transparent); transition: background-color .2s, transform .2s; }
 .badges-points span.ici { background: var(--accent); transform: scale(1.25); }
-/* Ordinateur (Tanguy, 22/12 : à la souris, on ne pouvait pas passer à la carte suivante) : une flèche de chaque côté des
-   points, points cliquables, et la carte se tire à la souris (famille.js). Au doigt, rien ne change. */
+/* Une flèche de chaque côté des points, sur ordinateur (Tanguy, 22/12 : à la souris, on ne pouvait pas passer à la carte
+   suivante) comme sur téléphone (Tanguy, 24/12). Au doigt, la liste glisse toujours. Dessin de 32 px, zone de toucher
+   de 44 px (::after) ; les marges sont resserrées pour que l'accueil ne s'allonge presque pas. */
 .badges-fleche { display: none; }
+.badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 6px; }
+.badges-pied:has(.badges-points:not([hidden])) { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 8px; }
+.badges-pied .badges-points { margin: 0; }
+.badges-pied:has(.badges-points:not([hidden])) .badges-fleche { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); cursor: pointer; transition: background-color .15s; }
+.badges-fleche::after { content: ""; position: absolute; inset: -6px; }
+.badges-pied .badges-fleche:active { background: color-mix(in srgb, var(--accent) 28%, var(--surface)); }
+.badges-fleche svg { width: 18px; height: 18px; }
+/* À la souris : les points se cliquent et la carte se tire (famille.js). */
 @media (hover: hover) and (pointer: fine) {
-  .badges-pied:has(.badges-points:not([hidden])) { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 14px; }
-  .badges-pied .badges-points { margin: 0; gap: 12px; }
+  .badges-pied .badges-points { gap: 12px; }
   .badges-pied .badges-points span { position: relative; cursor: pointer; }
   .badges-pied .badges-points span::after { content: ""; position: absolute; inset: -12px -6px; } /* zone de clic */
-  .badges-pied:has(.badges-points:not([hidden])) .badges-fleche { display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); cursor: pointer; transition: background-color .15s; }
   .badges-pied .badges-fleche:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
-  .badges-fleche svg { width: 20px; height: 20px; }
   .badges-liste.tiree { scroll-snap-type: none; cursor: grabbing; user-select: none; }
   .badges-liste.tiree > * { pointer-events: none; }
 }

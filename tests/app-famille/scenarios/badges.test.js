@@ -513,3 +513,39 @@ test('Ordinateur (Tanguy, 22/12) : la carte suivante vient avec la flèche, les 
   await p.locator('#contact-encart').click();
   await g.texteFenetre(julie);
 });
+
+test('Téléphone (Tanguy, 24/12) : les flèches passent d\'une carte à l\'autre, deux touchers rapides avancent de deux, le doigt glisse toujours et rien ne déborde à 320 px', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 320, hauteur: 568 });
+  const { fid, tab } = await famillePayee(julie);
+  await avecNumero(fid, tab);
+  await g.attendreVue(julie, 'view-home', 30_000);
+  const p = julie.page;
+  await p.waitForFunction(() => document.getElementById('badges-points').children.length >= 2);
+  await p.waitForTimeout(1500); // les cartes arrivent à leur rythme
+  const n = await p.evaluate(() => document.getElementById('badges-points').children.length);
+  const ici = (i) => p.waitForFunction((k) => {
+    const l = document.getElementById('badges-liste');
+    return [...document.getElementById('badges-points').children].findIndex((e) => e.classList.contains('ici')) === k
+      && Math.abs(l.scrollLeft - k * (l.clientWidth - 20)) < 2;
+  }, i, { timeout: 5000 });
+  await ici(0);
+  await p.locator('#badges-suiv').tap();
+  await ici(1);
+  await p.locator('#badges-prec').tap();
+  await ici(0);
+  await p.waitForTimeout(700);
+  await p.evaluate(() => { const s = document.getElementById('badges-suiv'); s.click(); s.click(); });
+  await ici(2 % n);
+  await p.waitForTimeout(700);
+  assert.strictEqual(await p.locator('.sheet:not([hidden]), dialog[open]').count(), 0, 'les flèches n\'ouvrent rien');
+  const m = await p.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    const carte = [...document.querySelectorAll('#badges-liste > [data-badge]')].find((e) => !e.hidden).getBoundingClientRect();
+    const s = getComputedStyle(document.getElementById('badges-suiv'), '::after');
+    return { bas: carte.bottom, haut: r('badges-suiv').top, zone: parseFloat(s.width), deborde: document.documentElement.scrollWidth > innerWidth, glisse: getComputedStyle(document.getElementById('badges-liste')).scrollSnapType };
+  });
+  assert.ok(m.haut >= m.bas, 'les flèches sont sous la carte, jamais dessus');
+  assert.ok(m.zone >= 44, `zone de toucher de 44 px (${m.zone})`);
+  assert.ok(!m.deborde, 'la page ne déborde pas');
+  assert.match(m.glisse, /^x/, 'la liste glisse toujours au doigt');
+});

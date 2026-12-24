@@ -182,15 +182,22 @@ const pasBadge = () => Math.max(1, $('badges-liste').clientWidth - 20); // une c
 const numeroBadge = () => Math.round(Math.abs($('badges-liste').scrollLeft) / pasBadge());
 $('badges-liste').addEventListener('scroll', pointerBadge, { passive: true });
 
-// Ordinateur (Tanguy, 22/12 : à la souris, impossible de passer à la carte suivante) : les flèches, les points, ou la
-// carte tirée à la souris. Au doigt, la liste défile toute seule comme avant.
+// Les flèches, partout (Tanguy, 22 et 24/12) ; à la souris, aussi les points ou la carte tirée. Au doigt, la liste
+// glisse toute seule comme avant.
+let badgeVise = null; // la carte vers laquelle une flèche emmène : deux touchers rapides avancent bien de deux cartes
+let badgeViseFin = null;
+const oublierVise = () => { clearTimeout(badgeViseFin); badgeVise = null; };
+$('badges-liste').addEventListener('touchstart', oublierVise, { passive: true });
 function allerBadge(n) {
   const cible = Math.max(0, Math.min(n, $('badges-points').children.length - 1));
   const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  oublierVise();
+  badgeVise = cible;
+  badgeViseFin = setTimeout(oublierVise, 600);
   $('badges-liste').scrollTo({ left: cible * pasBadge(), behavior: calme ? 'auto' : 'smooth' });
 }
 // Après la dernière, la première : une flèche fait toujours quelque chose.
-const tournerBadge = (sens) => { const total = $('badges-points').children.length; allerBadge((numeroBadge() + sens + total) % total); };
+const tournerBadge = (sens) => { const total = $('badges-points').children.length; allerBadge(((badgeVise ?? numeroBadge()) + sens + total) % total); };
 $('badges-prec').addEventListener('click', () => tournerBadge(-1));
 $('badges-suiv').addEventListener('click', () => tournerBadge(1));
 $('badges-points').addEventListener('click', (e) => {
@@ -206,6 +213,7 @@ $('badges-points').addEventListener('click', (e) => {
   liste.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0 || $('badges-points').children.length < 2) return;
     poser();
+    oublierVise();
     tire = { x: e.clientX, depart: liste.scrollLeft, n: numeroBadge(), bouge: false };
   });
   window.addEventListener('pointermove', (e) => {
