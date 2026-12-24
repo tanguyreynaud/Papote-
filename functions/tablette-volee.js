@@ -151,4 +151,22 @@ function apresOrdre(avant, apres) {
   return ['done', 'failed'].includes(apres.state) ? apres.target : null;
 }
 
-module.exports = { verifierParams, planRevocation, revoquer, apresOrdre, fermerCodes, tabletteSortie };
+// Petits documents rangés sous la fiche d'une tablette sortie de sa famille (jeton de réveil, un relevé de carte SIM par
+// jour) : Firestore ne les efface pas avec la fiche. Par lots : le plus gros, trois ans de relevés, en fait trois.
+const PAR_LOT = 400;
+async function effacerSousFiche(db, fid, uid) {
+  const fiche = db.doc(`families/${fid}/members/${uid}`);
+  let n = 0;
+  for (const nom of ['private', 'consoSim']) {
+    const { docs } = await fiche.collection(nom).select().get();
+    for (let i = 0; i < docs.length; i += PAR_LOT) {
+      const lot = db.batch();
+      docs.slice(i, i + PAR_LOT).forEach((d) => lot.delete(d.ref));
+      await lot.commit();
+    }
+    n += docs.length;
+  }
+  return n;
+}
+
+module.exports = { verifierParams, planRevocation, revoquer, apresOrdre, fermerCodes, tabletteSortie, effacerSousFiche };
