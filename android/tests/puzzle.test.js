@@ -17,6 +17,7 @@ async function ouvrirJeu(b, jeu, posts = vues(8)) {
   await b.toucher('.jeux-btn'); await b.toucher('[data-loisir=jeux]'); await b.toucher(`[data-jeu=${jeu}]`);
   await b.avancer(400);
 }
+const retour = (b) => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
 const erreurs = async (b) => (await b.appels('erreurJS')).concat(await b.appels('logError')).map((a) => a.args.join(' '));
 const etat = (b) => b.page.evaluate(() => window.PapoteJeux.etat());
 const garde = (b, jeu) => b.page.evaluate((j) => JSON.parse(localStorage.getItem('papote.jeux')).parties[j], jeu);
@@ -128,18 +129,44 @@ test('Puzzle : commencer une autre photo ne perd pas le puzzle commencé', async
     await b.page.waitForSelector('.jx-pz-piece');
     const premiere = (await garde(b, 'puzzle')).jeu.photo;
     for (const i of (await pieces(b)).slice(0, 3)) await poserPiece(b, i);
-    await b.toucher('.jx-pz-autre');
+    await retour(b);
     assert.strictEqual(await b.texte('.jx-pz-photo'), 'Continuer');
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-photo').length), 6);
     await b.toucher('[data-nb="24"]');
     await b.toucher('.jx-pz-photo:nth-child(2)');
     await b.page.waitForSelector('.jx-pz-piece');
     await poserPiece(b, (await pieces(b))[0]);
-    await b.toucher('.jx-pz-autre');
+    await retour(b);
     await b.toucher('.jx-pz-photo:nth-child(2)');
     await b.page.waitForSelector('.jx-pz-piece');
     const j = (await garde(b, 'puzzle')).jeu;
     assert.deepStrictEqual([j.photo, j.nb, j.poses.length], [premiere, 100, 3]);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Puzzle : « Retour » mène aux photos, puis aux jeux ; six puzzles commencés, « Accueil » et un redémarrage : aucun perdu', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await ouvrirJeu(b, 'puzzle', vues(12));
+    for (let n = 1; n <= 6; n++) {
+      await b.toucher(`.jx-pz-photo:nth-child(${n})`); // les commencés sont devant
+      await b.page.waitForSelector('.jx-pz-piece');
+      await poserPiece(b, (await pieces(b))[0]);
+      await retour(b);
+      assert.strictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-pz-photo')].filter((e) => e.textContent === 'Continuer').length), n);
+    }
+    const gardes = async () => JSON.stringify((await garde(b, 'puzzle')).gardes);
+    const avant = await gardes();
+    assert.ok(JSON.parse(avant).every((j) => j.poses.length === 1));
+    await retour(b);
+    await b.toucher('[data-jeu=puzzle]');
+    await b.toucher('.jx-accueil');
+    await b.page.reload();
+    await demarrer(b, vues(12));
+    await b.toucher('.jeux-btn'); // rouvre directement le puzzle
+    assert.strictEqual(await gardes(), avant);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-photo span').length), 6);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

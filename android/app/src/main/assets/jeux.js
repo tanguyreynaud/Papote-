@@ -281,6 +281,7 @@
     var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
     // « Retour » (Tanguy, 24/12) : même bouton, même place partout ; il remonte d'un cran, aux niveaux ou à la liste des jeux.
     if (NIVEAUX[jeu.id]) ajoute(bouton(RETOUR + '<span>Retour</span>', '', function () { mettreDeCote(jeu.id); montrer(jeu.id); }));
+    else if (jeu.id === 'puzzle' && parties.puzzle && parties.puzzle.etape === 'jeu') ajoute(bouton(RETOUR + '<span>Retour</span>', '', function () { Puzzle.remonter(parties.puzzle); }));
     else if (listePermis().length > 1) ajoute(bouton(RETOUR + '<span>Retour</span>', '', function () { montrer('menu'); }));
     // « Autre partie » n'apparaît qu'à la fin d'une partie (Tanguy, 09/12 : barre du bas trop chargée) :
     // pendant le jeu, rien ne peut effacer la partie par erreur, donc plus de question à poser.
@@ -1373,7 +1374,6 @@
   // droite pour le doigt. Lâchée à peu près au bon endroit, une pièce s'aimante. Les puzzles commencés sont gardés.
 
   var AIMANT = 6;       // vmin, environ 1 cm : à quelle distance une pièce s'aimante
-  var PUZZLES_GARDES = 3;
 
   var Puzzle = {
     aide: function () {
@@ -1449,11 +1449,6 @@
       p.zone = zone; p.els = {}; p.pret = false;
       bas.appendChild(el('span', 'jx-espace'));
       if (!p.fini) {
-        bas.appendChild(bouton('Autre photo', 'jx-pz-autre', function () {
-          p.etape = 'choix'; p.sel = -1;
-          p.liste = Puzzle.photos(p.gardes, p.jeu.photo);
-          montrer('puzzle');
-        }));
         bas.appendChild(bouton('Aide-moi', 'jx-aide-moi', function () { Puzzle.aideMoi(p); }));
       }
       var img = new Image();
@@ -1472,11 +1467,17 @@
       p.jeu = null; p.etape = 'choix'; p.fini = false; p.sel = -1;
       if (ecran === 'puzzle' && parties.puzzle === p) montrer(p.liste.length + p.gardes.length ? 'puzzle' : 'menu'); else garder();
     },
+    // « Retour » sur un puzzle : le choix des photos, d'où l'on continue celui-ci ou un autre.
+    remonter: function (p) {
+      p.etape = 'choix'; p.sel = -1; p.fini = false;
+      p.liste = Puzzle.photos(p.gardes, p.jeu.photo);
+      montrer('puzzle');
+    },
     // Puzzles commencés, le dernier touché en premier.
     oublier: function (p, jeu) { p.gardes = p.gardes.filter(function (j) { return j.photo !== jeu.photo; }); },
     retenir: function (p) {
       Puzzle.oublier(p, p.jeu);
-      p.gardes = [p.jeu].concat(p.gardes).slice(0, PUZZLES_GARDES);
+      p.gardes = [p.jeu].concat(p.gardes); // six au plus : le choix ne montre que six photos, aucun puzzle commencé n'est jamais effacé
     },
     // Où est chaque chose, en px : la photo à gauche, les pièces à poser à droite.
     mesurer: function (p, zone) {
@@ -1644,7 +1645,7 @@
     },
     // Photo finie : les traits s'effacent, elle vient au milieu de l'écran.
     finir: function (p, tout) {
-      var autres = bas.querySelectorAll('.jx-pz-autre, .jx-aide-moi');
+      var autres = bas.querySelectorAll('.jx-aide-moi');
       for (var i = 0; i < autres.length; i++) bas.removeChild(autres[i]);
       p.entiere.className = 'jx-pz-entiere';
       p.cadre.appendChild(p.entiere);
