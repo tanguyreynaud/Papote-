@@ -153,8 +153,9 @@ test('pièces jointes lues comme factures', () => {
     { contentType: 'image/jpeg', size: 900 * ko, contentDisposition: 'attachment' },
     { contentType: 'application/zip', size: 80 * ko },
     { contentType: 'application/pdf', size: 9 * 1024 * ko },
+    { contentType: 'application/octet-stream', filename: 'Facture.PDF', size: 80 * ko }, // PDF envoyé sans son type
   ]);
-  assert.deepStrictEqual(pieces.map((p) => p.contentType), ['application/pdf', 'image/jpeg']);
+  assert.deepStrictEqual(pieces.map((p) => p.contentType), ['application/pdf', 'image/jpeg', 'application/pdf']);
   assert.deepStrictEqual(g.piecesFacture(undefined), []);
 });
 
@@ -727,27 +728,26 @@ test('nombre de pages d\'un PDF', () => {
   assert.strictEqual(g.pagesPdf(undefined), null);
 });
 
-test('PDF joints non lus : titre, poids, plus de 2 pages (e-mail Sosh du 5/11)', () => {
+test('PDF joints pas lus : titre, poids, trop nombreux (e-mail Sosh du 5/11) ; un long PDF est gardé (24/12)', () => {
   const ko = 1024;
   const pdf = (filename, content, size) => ({ filename, contentType: 'application/pdf', content, size: size || content.length });
-  const ignorees = [];
+  const ecartees = [];
   const lues = g.piecesFacture([
     pdf('Conditions_generales_de_l_offre_mobile_Sosh.pdf', pdfDe(1), 179 * ko),
-    pdf('Conditions_Generales_de_Vente_Sosh.pdf', pdfDe(30, true), 272 * ko),
     pdf('Tarifs_de_l_offre_Sosh.pdf', pdfDe(12), 347 * ko),
     pdf('Formulaire_de_rétractation_Sosh.pdf', pdfDe(1), 41 * ko),
     pdf('les-offres-sosh_rc_4836.pdf', pdfDe(4), 220 * ko),
-    pdf('document.pdf', pdfDe(8, true), 200 * ko), // titre neutre mais 8 pages
-    pdf('scan.pdf', pdfDe(1), 3 * 1024 * ko), // trop lourd
-    pdf('Facture_FR123.pdf', pdfDe(2), 90 * ko),
-    pdf('4815162342.pdf', pdfDe(1, true), 60 * ko),
-  ], ignorees);
-  assert.deepStrictEqual(lues.map((p) => p.filename), ['Facture_FR123.pdf', '4815162342.pdf']);
-  assert.strictEqual(ignorees.length, 7);
-  assert.match(ignorees[0], /Conditions_generales.* : pas une facture d'après son titre/);
-  assert.match(ignorees[3], /rétractation.*titre/);
-  assert.match(ignorees[5], /document\.pdf : 8 pages/);
-  assert.match(ignorees[6], /scan\.pdf : trop lourd/);
+    pdf('scan.pdf', pdfDe(1), 7 * 1024 * ko), // trop lourd
+    pdf('document.pdf', pdfDe(8, true), 200 * ko),
+    pdf('Facture_contrat_12.pdf', pdfDe(2), 90 * ko), // le titre dit « facture »
+    ...Array.from({ length: 9 }, (_, i) => pdf(`f${i}.pdf`, pdfDe(1))),
+  ], ecartees);
+  assert.deepStrictEqual(lues.slice(0, 3).map((p) => p.filename), ['document.pdf', 'Facture_contrat_12.pdf', 'f0.pdf']);
+  assert.strictEqual(lues.length, 10);
+  assert.deepStrictEqual(ecartees.map((x) => !!x.titre), [true, true, true, true, false, false]);
+  assert.match(ecartees[0].raison, /d'après son titre/);
+  assert.match(ecartees[4].raison, /trop lourd.*7 Mo/);
+  assert.match(ecartees[5].raison, /plus de 10 documents/);
 });
 
 test('accents cassés réparés (texte UTF-8 lu en windows-1252, Sosh 5/11)', () => {
@@ -780,9 +780,9 @@ test('justificatif d\'achat pris pour une facture : le titre le remet en confirm
   assert.strictEqual(g.confirmationSelonTitre(lu, undefined).confirmation, false);
   assert.strictEqual(g.confirmationSelonTitre({ ...lu, facture: false }, 'Justificatif.pdf').confirmation, false);
   // Contrat et mandat joints au mail de bienvenue : pas lus du tout.
-  const ignorees = [];
-  assert.deepStrictEqual(g.piecesFacture([{ filename: 'Contrat.pdf', contentType: 'application/pdf', size: 90000 }], ignorees), []);
-  assert.match(ignorees[0], /Contrat\.pdf : pas une facture d'après son titre/);
+  const ecartees = [];
+  assert.deepStrictEqual(g.piecesFacture([{ filename: 'Contrat.pdf', contentType: 'application/pdf', size: 90000 }], ecartees), []);
+  assert.match(ecartees[0].raison, /pas une facture d'après son titre/);
 });
 
 test('la vraie facture rejoint la confirmation ouverte du même vendeur, même si le montant diffère', () => {
