@@ -32,41 +32,6 @@
     root = el('div', 'welcome');
     root.setAttribute('hidden', '');
     document.body.appendChild(root);
-    scrollbar(root, true);
-  }
-
-  // Barre de défilement toujours visible (celle d'Android s'efface et passe inaperçue) :
-  // un rail et un curseur à droite de la zone qui défile, cachés quand tout tient à l'écran.
-  // fixed : zone en plein écran (rail collé au bord de l'écran).
-  function scrollbar(area, fixed) {
-    var track = el('div', 'scroll-track' + (fixed ? ' fixed' : ''));
-    var thumb = el('div', 'scroll-thumb');
-    track.appendChild(thumb);
-    (fixed ? document.body : area.parentNode).appendChild(track);
-    function update() {
-      if (!track.parentNode) return;
-      var h = area.clientHeight;
-      var total = area.scrollHeight;
-      var shown = h > 0 && total > h + 2 && !area.hasAttribute('hidden');
-      track.style.display = shown ? 'block' : 'none';
-      if (!shown) return;
-      if (!fixed) {
-        track.style.top = area.offsetTop + 'px';
-        track.style.height = h + 'px';
-      }
-      var trackH = fixed ? window.innerHeight : h;
-      var thumbH = Math.max(trackH * h / total, 40);
-      thumb.style.height = thumbH + 'px';
-      thumb.style.top = ((trackH - thumbH) * area.scrollTop / (total - h)) + 'px';
-    }
-    area.addEventListener('scroll', update, false);
-    window.addEventListener('resize', update, false);
-    if (window.MutationObserver) {
-      new MutationObserver(function () { setTimeout(update, 50); })
-        .observe(area, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
-    }
-    setTimeout(update, 300);
-    return update;
   }
 
   // Illustration de l'étape (bienvenue/<nom>.svg), dans le panneau de gauche ; vide = pas de panneau.
@@ -115,12 +80,11 @@
   function button(text, cls, onClick) {
     var b = el('button', 'welcome-btn ' + (cls || ''), text);
     var dernier = 0;
-    // Une touche double n'agit qu'une fois (1,5 s), sauf les touches du pavé de chiffres : « 75011 »
-    // ou « 07160 » tapé d'un trait répète un chiffre, qui était perdu (galerie, 31/10).
-    var pave = /(^| )digit( |$)/.test(cls || '');
+    // Une touche double n'agit qu'une fois (1,5 s), sauf « Précédent » et « Suivant » : on tourne plusieurs pages de suite.
+    var repete = /(^| )page( |$)/.test(cls || '');
     b.addEventListener('click', function (e) {
       var t = Date.now();
-      if (!pave && t - dernier < 1500) return;
+      if (!repete && t - dernier < 1500) return;
       dernier = t;
       onClick.call(this, e);
     }, false);
@@ -255,17 +219,20 @@
     var veil = el('div', 'welcome-modal');
     veil.addEventListener('click', function (e) { if (e.target === veil) closeNetworks(); }, false);
     var sheet = el('div', 'welcome-sheet');
-    sheet.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
+    var tete = el('div', 'welcome-sheet-tete');
+    tete.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
+    var pages = el('div', 'welcome-pages');
+    tete.appendChild(pages);
+    sheet.appendChild(tete);
     var list = el('div', 'welcome-list');
     sheet.appendChild(list);
-    scrollbar(list, false);
     var row = el('div', 'welcome-sheet-actions');
-    row.appendChild(button('Actualiser', '', function () { fillNetworks(list); }));
+    row.appendChild(button('Actualiser', '', function () { fillNetworks(list, pages); }));
     row.appendChild(button('Fermer', 'no', closeNetworks));
     sheet.appendChild(row);
     veil.appendChild(sheet);
     root.appendChild(veil);
-    fillNetworks(list);
+    fillNetworks(list, pages);
   }
 
   function closeNetworks() {
@@ -273,29 +240,46 @@
     if (old) old.parentNode.removeChild(old);
   }
 
-  function fillNetworks(list) {
+  // Jamais de défilement au doigt (Tanguy, 24/12) : quatre réseaux par page, « Précédent » et « Suivant ».
+  // Android les donne déjà triés, le signal le plus fort en premier (Wifi.java).
+  var PAR_PAGE = 4;
+  function fillNetworks(list, pages) {
     list.innerHTML = '';
+    pages.innerHTML = '';
     list.appendChild(el('p', 'welcome-sub', 'Recherche des réseaux…'));
     setTimeout(function () {
       var nets = [];
       try { nets = JSON.parse(android().wifiScan()); } catch (e) { nets = []; }
-      var current = wifiState().wifi;
-      list.innerHTML = '';
       if (!nets.length) {
+        list.innerHTML = '';
         list.appendChild(el('p', 'welcome-sub', 'Aucun réseau trouvé. Rapprochez la tablette de la box, puis touchez « Actualiser ».'));
+        return;
       }
-      for (var i = 0; i < nets.length && i < 12; i++) {
-        (function (n) {
-          var b = button('', 'network', function () { closeNetworks(); askPassword(n); });
-          b.appendChild(wifiIcon(n.level, n.secure));
-          var text = el('span', 'network-text');
-          text.appendChild(el('span', 'network-name', n.ssid));
-          if (n.ssid === current) text.appendChild(el('span', 'network-state', 'Connecté'));
-          b.appendChild(text);
-          list.appendChild(b);
-        })(nets[i]);
-      }
+      showNetworks(list, pages, nets, 0);
     }, 2500);
+  }
+
+  function showNetworks(list, pages, nets, page) {
+    var connecte = wifiState().wifi, total = Math.ceil(nets.length / PAR_PAGE);
+    list.innerHTML = '';
+    nets.slice(page * PAR_PAGE, (page + 1) * PAR_PAGE).forEach(function (n) {
+      var b = button('', 'network', function () { closeNetworks(); askPassword(n); });
+      b.appendChild(wifiIcon(n.level, n.secure));
+      var text = el('span', 'network-text');
+      text.appendChild(el('span', 'network-name', n.ssid));
+      if (n.ssid === connecte) text.appendChild(el('span', 'network-state', 'Connecté'));
+      b.appendChild(text);
+      list.appendChild(b);
+    });
+    pages.innerHTML = '';
+    if (total < 2) return;
+    var avant = button('Précédent', 'page page-precedent', function () { showNetworks(list, pages, nets, page - 1); });
+    var suite = button('Suivant', 'page page-suivant', function () { showNetworks(list, pages, nets, page + 1); });
+    avant.disabled = page === 0;
+    suite.disabled = page === total - 1;
+    pages.appendChild(avant);
+    pages.appendChild(el('span', 'welcome-pages-nb', (page + 1) + ' sur ' + total));
+    pages.appendChild(suite);
   }
 
   function askPassword(net) {

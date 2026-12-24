@@ -1242,6 +1242,39 @@ test('sans carte SIM ni internet (chez Papote, avant de poser la carte) : le cho
   } finally { await b.fermer(); }
 });
 
+// Règle de Tanguy (24/12) : jamais de défilement au doigt, toujours des boutons.
+test('installation : la liste des Wi-Fi se tourne par pages de quatre, le meilleur signal d\'abord, rien ne défile', async () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app/src/main/assets/bienvenue.css'), 'utf8');
+  assert.doesNotMatch(css, /overflow(-[xy])?\s*:\s*(auto|scroll)|overflow-scrolling/);
+  const reseaux = Array.from({ length: 13 }, (_, i) => ({ ssid: i === 2 ? 'Un nom de réseau de 32 caractères' : 'Livebox-' + i, secure: true, level: Math.max(0, 3 - Math.floor(i / 4)) }));
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: false } });
+  const noms = () => b.page.evaluate(() => [...document.querySelectorAll('.network-name')].map((e) => e.textContent));
+  try {
+    await b.page.evaluate((r) => { window.__etat.reseaux = r; }, reseaux);
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(500);
+    await b.toucher('.welcome-btn.primary');
+    await b.avancer(3000);
+    const vus = [];
+    for (let p = 1; p <= 4; p++) {
+      assert.strictEqual(await b.texte('.welcome-pages-nb'), `${p} sur 4`);
+      vus.push(...await noms());
+      assert.ok(await b.page.evaluate(() => {
+        const s = document.querySelector('.welcome-sheet').getBoundingClientRect(), l = document.querySelector('.welcome-list');
+        return s.top >= 0 && s.bottom <= innerHeight && l.scrollHeight <= l.clientHeight + 1 && l.getBoundingClientRect().bottom <= document.querySelector('.welcome-sheet-actions').getBoundingClientRect().top;
+      }), 'tout tient, page ' + p);
+      if (p < 4) await b.toucher('.page-suivant'); // sans attendre : on tourne vite plusieurs pages
+    }
+    assert.deepStrictEqual(vus, reseaux.map((r) => r.ssid), 'tous les réseaux, dans l\'ordre du signal');
+    assert.ok(await b.page.evaluate(() => document.querySelector('.page-suivant').disabled));
+    await b.toucher('.page-precedent');
+    await b.toucher('.network');
+    await b.avancer(500);
+    assert.match(await b.texte('.welcome-title'), /Livebox-8/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 // Ancien écran « Bienvenue / Commencer » (retiré le 09/12) : même si Android l'envoyait encore, pas de bouton.
 test('plus d\'écran « Bienvenue / Commencer » : l\'étape « start » montre la recherche du réseau', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true } });
