@@ -135,7 +135,7 @@ const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view
 // Ordre (Tanguy, 23/12) : Installer, accepter un proche (les demandes), confirmer son numéro par SMS, enregistrer le
 // numéro de la tablette, puis le reste. Plus de carte pour les notifications (« ça pollue plus qu'autre chose ») : elles
 // se règlent dans Réglages > Ce téléphone, et l'appli des stores les demandera elle-même au premier lancement.
-const BADGES = ['btn-install', 'tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
+const BADGES = ['btn-install', 'carte-encart', 'tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
@@ -7713,6 +7713,17 @@ function jePaie() {
   if (adresse) return !!myEmail() && adresse === myEmail();
   return !!session?.uid && session.uid === (f.payeurUid || f.createdBy);
 }
+// Payeur changé par Papote (functions/carte-attendue.js, 24/12) : la carte du nouveau payeur n'est pas encore ajoutée,
+// celle de l'ancien sert toujours. → families/{fid}.carteAttendue, ou null.
+let carteAjouteeLe = 0; // retour de la page Stripe : le serveur efface la note dans quelques secondes
+function carteAttendue() {
+  const n = session?.family?.carteAttendue;
+  const abo = session?.family?.abonnement;
+  if (!n || !abo?.stripeCustomerId || n.commande !== abo.stripeSubscriptionId || !['actif', 'impaye', 'suspendu'].includes(abo.statut)) return null;
+  return Date.now() - carteAjouteeLe < 10 * 60e3 ? null : n;
+}
+const maCarteAttendue = () => carteAttendue()?.uid === session?.uid && !!session?.uid;
+const textePortail = (id) => (maCarteAttendue() ? 'Ajouter ma carte' : TEXTES_PORTAIL[id]);
 function direPasLePayeur() {
   const nom = nomDuPayeur();
   notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
@@ -7720,18 +7731,29 @@ function direPasLePayeur() {
 // Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
 function majBoutonsPortail() {
   const grise = !jePaie();
-  for (const id of Object.keys(TEXTES_PORTAIL)) $(id).classList.toggle('grise-explique', grise);
+  for (const id of Object.keys(TEXTES_PORTAIL)) {
+    $(id).classList.toggle('grise-explique', grise);
+    if (!$(id).disabled) $(id).textContent = textePortail(id);
+  }
+  const n = carteAttendue();
+  const moi = maCarteAttendue();
+  $('btn-portail-page').classList.toggle('primary', moi);
+  $('btn-portail-page').classList.toggle('secondary', !moi);
+  $('moyen-titre').textContent = moi ? 'Ajoutez votre carte' : 'Moyen de paiement';
+  $('moyen-texte').textContent = moi
+    ? `Vous payez maintenant l'abonnement. En attendant votre carte, celle ${n.ancien ? `${deOuD(n.ancien)}${n.ancien}` : 'de l\'ancien payeur'} est encore prélevée.`
+    : 'Sur la page sécurisée de Stripe.';
 }
-for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
+for (const id of Object.keys(TEXTES_PORTAIL)) {
   $(id).addEventListener('click', async () => {
     const b = $(id);
     if (b.disabled) return;
     if (!jePaie()) { direPasLePayeur(); return; }
     b.disabled = true;
     b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
-    await withAboError(() => ouvrirPortail(session.fid));
+    await withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : ouvrirPortail(session.fid)));
     // En cas d'erreur, le bouton redevient normal ; sinon il garde « Ouverture… » jusqu'à Stripe.
-    if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
+    if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = textePortail(id); }
   });
 }
 // « Qui paie » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas voit qui paie, et
@@ -7750,7 +7772,11 @@ function renderPayeur(admin, abo) {
   $('payeur-carte').hidden = !voir;
   if (!voir) return;
   const nom = nomDuPayeur();
-  $('payeur-texte').textContent = nom ? `${nom} paie l'abonnement. Les factures sont à son nom.` : 'Un autre responsable paie l\'abonnement.';
+  // Sa carte pas encore ajoutée : dire laquelle est prélevée, surtout à celui dont c'est la carte.
+  const attendue = carteAttendue();
+  $('payeur-texte').textContent = attendue && nom
+    ? `${nom} paie bientôt l'abonnement. En attendant sa carte, ${attendue.ancienUid === session.uid ? 'la vôtre' : `celle ${attendue.ancien ? `${deOuD(attendue.ancien)}${attendue.ancien}` : 'de l\'ancien payeur'}`} est encore prélevée.`
+    : nom ? `${nom} paie l'abonnement. Les factures sont à son nom.` : 'Un autre responsable paie l\'abonnement.';
   const b = $('btn-payer-a-la-place');
   if (!b.disabled) b.textContent = nom ? `Payer à la place ${deOuD(nom)}${nom}` : 'Payer à la place';
 }
@@ -7768,7 +7794,7 @@ $('btn-payer-a-la-place').addEventListener('click', async () => {
 // Retour arrière depuis Stripe (page gardée en cache) : les boutons redeviennent normaux.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
-  for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) { $(id).disabled = false; $(id).textContent = texte; }
+  for (const id of Object.keys(TEXTES_PORTAIL)) { $(id).disabled = false; $(id).textContent = textePortail(id); }
   $('btn-payer-a-la-place').disabled = false;
   renderPayeur(amFamilyAdmin(), session?.family?.abonnement);
 });
@@ -8026,7 +8052,7 @@ $('abo-banner-btn').addEventListener('click', () => {
   const abo = session.family.abonnement;
   // La page de paiement met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
   // Un autre responsable que le payeur : la page « Abonnement et paiement », où il peut payer à sa place (10/12).
-  if (jePaie() && (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId))) return withAboError(() => ouvrirPortail(session.fid));
+  if (jePaie() && (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId))) return withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : ouvrirPortail(session.fid)));
   return ouvrirAbonnement();
 });
 // Encart doré « Passer au prélèvement » (Tanguy, 10/11) : responsables d'une famille qui paie par carte, 15 jours
@@ -8046,9 +8072,11 @@ function ecrireSepa(cle, fid, valeur) {
 function renderSepa() {
   const fid = session.fid;
   const fam = session.family;
+  // Payeur changé par Papote : d'abord sa carte. L'encart mène à la page qui dit pourquoi, avec le bouton.
+  badgeDu('carte-encart', !!fid && amFamilyAdmin() && maCarteAttendue());
   // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
   // Seulement à celui qui paie (10/12) : le compte bancaire devient celui de l'abonnement (le serveur le vérifie aussi).
-  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause;
+  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause && !carteAttendue();
   // SEPA actif : on oublie les petits mots gardés sur ce téléphone.
   if (fid && fam?.paiement?.moyen === 'sepa') ecrireSepa(SEPA_ENVOYE_KEY, fid, null);
   const masqueJusqua = Number(lireSepa(SEPA_PLUS_TARD_KEY)[fid]) || 0;
@@ -8058,6 +8086,7 @@ function renderSepa() {
   const voir = du && Date.now() >= masqueJusqua && !enCours;
   badgeDu('sepa-encart', voir);
 }
+$('carte-encart').addEventListener('click', () => { ouvrirReglages('profil'); $('btn-abo-page').click(); });
 // La carte compacte ouvre la question en petite fenêtre (Tanguy, 23/12) : les deux boutons d'avant, la phrase en dessus.
 $('sepa-encart').addEventListener('click', async () => {
   const fid = session?.fid;
@@ -13201,6 +13230,9 @@ async function entrerDansLAppli() {
   if (payeurOkPending) {
     payeurOkPending = false;
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
+    carteAjouteeLe = Date.now();
+    renderSepa();
+    renderPayeur(amFamilyAdmin(), session.family?.abonnement);
     notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
   }
   chargerJetonNatif();

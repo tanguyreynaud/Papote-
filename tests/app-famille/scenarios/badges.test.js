@@ -19,7 +19,7 @@ const { s } = banc;
 
 banc.brancher();
 
-const BADGES = ['tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
+const BADGES = ['carte-encart', 'tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
 const JETON = 'cJetonBadges:APA91b' + 'B'.repeat(140);
 const JOUR = 24 * 3600 * 1000;
 // Glissement de 250 ms : jusqu'à ~200 px de différence entre deux cartes, soit ~15 px par image en moyenne (60 images/s),

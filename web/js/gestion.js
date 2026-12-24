@@ -1036,6 +1036,8 @@ function afficherAccueil() {
     // (functions/dette.js, Tanguy 10/12 : « il faut les réclamer »). Même texte que aFaire de functions/gestion.js.
     ...cmd.filter((c) => c.dette && c.dette.statut === 'a-voir')
       .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
+    // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
+    ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
@@ -1458,7 +1460,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions]]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -1506,7 +1508,7 @@ async function remplirCommande(id) {
           partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour'))))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
-    impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }),
+    ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? blocMailErreur(c) : null,
@@ -2398,7 +2400,7 @@ function prochaineEtape(c, t) {
 // l'instant » quand on attend quelqu'un d'autre. Fond blanc, bord violet ; rouge quand c'est urgent (impayé).
 function carteAFaire({ rien = false, urgent = false, titre = null, texte = null, corps = [], actions = [], apres = [], note = null, classe = '' }) {
   const boutons = [].concat(actions).filter(Boolean);
-  return h('div', { class: `card carte-a-faire${urgent ? ' urgent' : ''}${classe ? ` ${classe}` : ''}`, role: 'region', 'aria-label': 'À faire' },
+  return h('div', { class: `card carte-a-faire${urgent ? ' urgent' : ''}${rien ? ' a-faire-rien' : ''}${classe ? ` ${classe}` : ''}`, role: 'region', 'aria-label': 'À faire' },
     h('p', { class: 'a-faire-quoi' }, rien ? 'À faire : rien pour l\'instant' : 'À faire'),
     titre ? h('h2', {}, titre) : null,
     texte ? h('p', { class: 'a-faire-texte' }, texte) : null,
@@ -2406,6 +2408,35 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
     boutons.length ? h('div', { class: 'a-faire-actions no-print' }, ...boutons) : null,
     ...[].concat(apres).filter(Boolean),
     note ? h('p', { class: 'small muted a-faire-note' }, note) : null);
+}
+
+// La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
+function cartesAFaire(c, carte) {
+  if (!c.carteAttendue) return [carte];
+  return !carte || carte.classList.contains('a-faire-rien') ? [carteDuPayeur(c)] : [carte, carteDuPayeur(c)];
+}
+function carteDuPayeur(c) {
+  const n = c.carteAttendue;
+  const nom = n.nom || n.email;
+  const ancien = n.ancien.nom || 'l\'ancien payeur';
+  const envoyer = (action, message) => () => lancerActionCommande(async () => {
+    if (action === 'deja' && !await demander(`C'est déjà la carte de ${nom} ?\n\nÀ choisir seulement si la carte prélevée est bien la sienne. Papote ne lui demandera plus rien.`, { oui: 'C\'est déjà sa carte' })) throw 'non';
+    await patienter('Enregistrement…', () => appeler('gestionCartePayeur', { commande: c.id, action }));
+    return message;
+  });
+  const dernier = (n.preleves || []).slice(-1)[0];
+  const prochain = c.prochainPrelevement && c.prochainPrelevement > Date.now() ? ` Prochain prélèvement le ${jour(c.prochainPrelevement)}.` : '';
+  return carteAFaire({ urgent: true, titre: 'Carte du payeur à ajouter',
+    texte: `${nom} paie depuis le ${jour(n.le)}, mais sa carte manque : celle de ${ancien} est encore prélevée.${prochain}`,
+    corps: [
+      dernier ? h('p', { class: 'a-faire-texte' }, `Déjà prélevé chez ${ancien} : ${n.preleves.map((p) => `${euros(p.montant)} le ${jour(p.le)}`).join(', ')}.`) : null,
+      n.mailErreur ? h('p', { class: 'a-faire-texte' }, `L'e-mail à ${n.email} n'est pas parti.`) : null,
+    ],
+    actions: [
+      h('button', { type: 'button', class: 'primary', onclick: envoyer('renvoyer', `Demande renvoyée à ${n.email}.`) }, 'Renvoyer la demande'),
+      h('button', { type: 'button', class: 'secondary', onclick: envoyer('deja', 'Noté : c\'est déjà sa carte.') }, 'C\'est déjà sa carte'),
+    ],
+    note: n.demandeLe && !n.mailErreur ? `Dernier e-mail le ${jour(n.demandeLe)}.` : null });
 }
 
 const majuscule = (x) => (typeof x === 'string' && x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
@@ -5982,7 +6013,7 @@ function rechercher(q) {
     // Numéro dicté avec un autre début (« CMD-RS45 », « commande RS45 ») : la fin du code suffit (30/11).
     const fin = compact.replace(/^(cmd|papo|commande|n°|no)/, '');
     const parLaFin = fin !== compact && fin.length >= 3 && normaliser(c.code).replace(/[\s-]/g, '').endsWith(fin);
-    if (parLaFin || trouve(c.code, c.nom, c.email, c.telephone, c.famille, ...suivisCommande(c), c.preparation?.tabletteLue, ...tablettes)) {
+    if (parLaFin || trouve(c.code, ...(c.anciensCodes || []), c.nom, c.email, c.telephone, c.famille, ...suivisCommande(c), c.preparation?.tabletteLue, ...tablettes)) {
       res.push({ texte: nomCommande(c), detail: `Commande · ${ETATS_COMMANDE[etatCommande(c)][0]}`, ouvrir: () => ouvrirCommande(c) });
     }
   }
