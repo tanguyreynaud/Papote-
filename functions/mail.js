@@ -862,6 +862,25 @@ function moisRembourse({ nom, famille, montant }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
+// Hospitalisation notée après le prélèvement (hospitalisation.js) : mois rendus, ou refusés par la banque et annulés.
+//   rembourses, annules : [{ mois (ms, fin du mois), montant (centimes) }].
+function moisHospitalisation({ nom, famille, rembourses = [], annules = [] }) {
+  const total = rembourses.reduce((t, m) => t + m.montant, 0);
+  const n = rembourses.length || annules.length;
+  const sujet = rembourses.length
+    ? `Hospitalisation : ${n > 1 ? `${n} mois vous sont remboursés` : 'un mois vous est remboursé'}`
+    : `Hospitalisation : ${n > 1 ? `${n} mois ne sont plus à payer` : 'un mois n\'est plus à payer'}`;
+  return message(sujet, [
+    bonjour(nom),
+    `Un mois avec plus de 2 semaines à l'hôpital n'est pas dû. ${famille ? `Pour l'abonnement Papote ${deOuD(famille)}${echapper(famille)}, voici` : 'Voici'} ce que cela donne :`,
+    { fiche: [
+      ...rembourses.map((m) => [`Mois fini le ${dateEnClair(m.mois)}`, `<b>${euros(m.montant)} remboursés</b>`]),
+      ...annules.map((m) => [`Mois fini le ${dateEnClair(m.mois)}`, '<b>rien à payer</b>']),
+    ] },
+    total ? `Les ${euros(total)} reviennent sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.` : 'Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
 // prochain : { le, offert } du prochain prélèvement (les jours passés à l'hôpital comptent encore pour ce mois).
 function reprisePrelevements({ nom, famille, prochain = null, montant = null }) {
   return message('Hospitalisation terminée : la suite', [
@@ -1713,7 +1732,7 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse, moisHospitalisation,
   // fin de contrat
   retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin

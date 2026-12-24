@@ -1014,7 +1014,7 @@ exports.gestionDonnees = onCall(async (request) => {
         resiliationLe: estCourante(famille, d.id) ? famille.abonnement.resiliationLe || null : c.resiliationLe || null,
         // Arrêt après un décès (4e passe, 10/12 : la ligne « Remplacement » d'une panne en cours le dit).
         motif: c.motif === 'deces' ? 'deces' : null,
-        // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
+        // Date du prochain prélèvement (fin de la période Stripe), affichée sur la commande.
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           retenue: c.restitution.retenue || 0,

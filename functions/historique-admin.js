@@ -18,6 +18,7 @@ const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avant
 // gardé à chaque étape (envoi, réception : les vrais gestes du parcours passent par d'autres fonctions, notées).
 const LECTURE_PROPRE = {
   gestionCommande: (d) => !d.action,
+  pauseHospitalisation: (d) => d.apercu === true,
   gestionParcours: (d) => d.type === 'envoi' || d.type === 'reception',
 };
 const MAX_TEXTE = 160;

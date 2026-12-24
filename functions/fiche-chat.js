@@ -276,8 +276,12 @@ function resumeFamille(d, qui, maintenant) {
       if (arret && ['actif', 'impaye'].includes(abo.statut)) a += `, arrêt demandé : l’abonnement s’arrête le ${date(arret)}`;
       const fin = enMillis(abo.finPeriode);
       const essai = enMillis(abo.essaiJusqua);
-      if (abo.statut === 'actif' && !arret && essai && essai > maintenant) a += `, premier prélèvement le ${date(essai)}`;
-      else if (abo.statut === 'actif' && !arret && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
+      if (abo.statut === 'actif' && !arret && essai && essai > maintenant) {
+        // Hospitalisation dès le premier mois : lui non plus n'est pas prélevé.
+        const suite = prochainPrelevement(d.commande, essai);
+        a += suite.startsWith(', prochain') ? `, premier prélèvement le ${date(essai)}` : suite;
+      }
+      if (abo.statut === 'actif' && !arret && !(essai && essai > maintenant) && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
     }
     l.push(`${a}.`);
     if (!responsable && ['impaye', 'suspendu', 'resilie'].includes(abo.statut)) {

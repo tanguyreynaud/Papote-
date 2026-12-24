@@ -113,4 +113,4 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
 // Une dette encore ouverte (pour les e-mails : jamais « plus rien ne sera prélevé » tant qu'elle reste).
 const enCours = (c) => !!(c && c.dette && ['due', 'a-voir'].includes(c.dette.statut) && c.dette.montant > 0);
 
-module.exports = { etape, noter, reclamer, enCours, facturesOuvertes, RELANCES_JOURS, A_VOIR_JOURS };
+module.exports = { etape, noter, reclamer, enCours, facturesOuvertes, resume, RELANCES_JOURS, A_VOIR_JOURS };
