@@ -3662,7 +3662,10 @@ function blocEtat(zone, etat) {
     h('span', { class: 'etat-texte' }, h('span', { class: 'etat-titre' }, l.titre),
       h('span', { class: 'etat-detail' }, `${l.etat === 'panne' ? 'À regarder : ' : l.etat === 'attention' ? 'À suivre : ' : ''}${l.texte}`),
       // Les erreurs une par une, en clair (Tanguy 19/12 : le nombre seul ne dit pas quoi réparer).
-      l.sujet === 'incidents' ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => voirIncidents() }, 'Voir les 50 dernières') : null));
+      l.sujet === 'incidents' ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => voirIncidents() }, 'Voir les 50 dernières') : null,
+      // Bouton donné par le serveur avec la ligne (« Relancer », « J'ai vu, ne coupe pas » : coupe-circuit des dépenses
+      // Google, functions/budget.js, 21/12). Responsables de l'admin seulement, comme sur le serveur.
+      l.sujet === 'depenses' && l.action && mesDroits().responsable ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => actionDepenses(l.action) }, l.action.texte) : null));
   const montrees = etatDeplie ? lignes : aVoir;
   const heure = etat.le ? new Date(etat.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ') : '';
   zone.replaceChildren(...[
@@ -3672,6 +3675,18 @@ function blocEtat(zone, etat) {
     lignes.length > aVoir.length ? h('button', { type: 'button', class: 'link small', onclick: () => { etatDeplie = !etatDeplie; blocEtat(zone, etat); } },
       etatDeplie ? 'Masquer ce qui va bien' : `Voir le détail (${lignes.length - aVoir.length} sans souci)`) : null,
   ].filter(Boolean));
+}
+
+// Ligne « Dépenses Google » : son bouton. Le serveur fait l'action (gestionBudget), puis la carte est relue : la ligne
+// change tout de suite. Échec : fenêtre calme, rien n'a changé, le bouton est toujours là pour réessayer.
+async function actionDepenses(action) {
+  try {
+    await patienter(action.nom === 'vu' ? 'C\'est noté…' : 'Relance…', () => appeler('gestionBudget', { action: action.nom }));
+  } catch (e) {
+    prevenir(`Rien n'a changé pour l'instant. Réessayez dans un instant.\n\n${messageErreur(e)}`);
+    return;
+  }
+  signalerChangement();
 }
 
 // ---------- Erreurs signalées par les applis (incidentsAppels) ----------
