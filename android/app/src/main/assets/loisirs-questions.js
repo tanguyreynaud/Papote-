@@ -433,7 +433,7 @@
       'Quelle voiture a remplacé la traction avant chez Citroën ?|La DS|La 4 CV|La Coccinelle',
       'Où gardait-on les aliments au frais avant le réfrigérateur ?|Dans la glacière|Dans le four|Dans l’armoire'],
     ['Nature',
-      'Quel arbre des cimetières vit très vieux ?|L’if|Le peuplier|Le cerisier',
+      'Quel conifère aux baies rouges vit très vieux ?|L’if|Le peuplier|Le cerisier',
       'Quel champignon est mortel ?|L’amanite phalloïde|La girolle|Le cèpe',
       'Quel arbre donne les faines ?|Le hêtre|Le chêne|Le frêne',
       'Avec quelle fleur parfume-t-on les armoires en Provence ?|La lavande|La jonquille|La pivoine',
