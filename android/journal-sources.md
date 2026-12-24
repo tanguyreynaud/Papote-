@@ -225,3 +225,27 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Mésange à longue queue : consoglobe.com ; vikidia.org
 - Barbapapa : cnc.fr ; en.wikipedia.org
 - Carnaval de Nice : nice.fr ; routard.com
+
+## 29 janvier
+- Katharine Ross : en.wikipedia.org ; tcm.com
+- Tchekhov : topicaltens.blogspot.com ; ebsco.com
+- Automobile de Benz : mercedes-benz.com ; dpma.de (Bertha Benz)
+- Truffe : france.fr ; futura-sciences.com
+- Zorro : ozap.com (une seule source lue)
+- Citron de Menton : france.fr ; futura-sciences.com
+
+## 30 janvier
+- Vanessa Redgrave : en.wikipedia.org (une seule source lue)
+- Douglas Engelbart : lemelson.mit.edu ; scientificamerican.com ; computerhistory.org
+- Beatles sur le toit : mentalfloss.com ; nme.com
+- Chamois : consoglobe.com ; toporando.fr
+- Formica : blog.sciencemuseum.org.uk ; hunker.com
+- Roquefort : letribunaldunet.fr (une seule source lue)
+
+## 31 janvier
+- Jean Simmons : en.wikipedia.org (une seule source lue)
+- Schubert : austria.info ; larousse.fr
+- Ham : theconversation.com ; dncr.nc.gov
+- Troglodyte mignon : consoglobe.com ; futura-sciences.com ; vikidia.org
+- Les Demoiselles de Rochefort : lalibre.be ; adcine.com
+- Sel de Guérande : france.fr ; lalibre.be
