@@ -8,6 +8,9 @@ const a = require('./acteurs');
 const { brancher, mailsA } = require('./commun');
 
 brancher();
+// Le coupe-circuit des dépenses Google est réglé et Google envoie ses relevés (budget.js) : ces scénarios parlent
+// d'autre chose. Sans relevé, sa ligne est rouge et un e-mail part : voir coupe-circuit.parcours.js.
+test.beforeEach(() => s.db.doc('interne/budget').set({ periode: new Date(Date.now()).toISOString().slice(0, 7), cout: 3, plafond: 150, dernierAvis: Date.now() + 36 * 3600e3 }));
 
 const PAPOTE = 'contact@mapapote.fr';
 const surv = () => s.lire('interne/surveillance');
@@ -42,7 +45,8 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   assert.ok(b.alertesTablettes && b.tachesHoraires, JSON.stringify(b));
   assert.deepStrictEqual(await pageSante().then((r) => [r.code, r.corps]), [200, 'ok']);
   const e = await etat();
-  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'sms', 'incidents', 'sauvegarde', 'maj']);
+  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'sms', 'incidents', 'sauvegarde', 'maj', 'depenses']);
+  assert.strictEqual(e.depenses.etat, 'ok', e.depenses.texte);
   assert.strictEqual(e.maj.etat, 'ok', e.maj.texte);
   for (const sujet of ['taches', 'tablettes', 'notifications', 'paiements', 'ia']) assert.strictEqual(e[sujet].etat, 'ok', `${sujet} : ${e[sujet].texte}`);
   s.erreurs.length = 0;

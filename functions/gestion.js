@@ -3603,6 +3603,19 @@ exports.gestionService = onCall(avecHistorique('gestionService', async (request)
 
 // ---------- Réglages ----------
 
+// Ligne « Dépenses Google » de la carte État de Papote (budget.js) : { action: 'relancer' } sort du mode économie,
+// { action: 'vu' } arrête le compte à rebours de la coupure totale. Noté dans le journal des fonctions.
+exports.gestionBudget = onCall({ maxInstances: 2 }, async (request) => {
+  verifierAdmin(request, 'gestionBudget');
+  if (reveil(request)) return { ok: true };
+  const action = String((request.data || {}).action || '');
+  if (!['relancer', 'vu'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
+  const budget = require('./budget');
+  const r = await budget.actionAdmin(action, { fiche: db().doc(budget.DOCUMENT), transaction: (f) => db().runTransaction(f) });
+  logger.warn(`Coupe-circuit des dépenses Google : « ${action} » depuis l'admin`, r);
+  return { ok: true, ...r };
+});
+
 exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (request) => {
   verifierAdmin(request, 'gestionReglages');
   const d = request.data || {};

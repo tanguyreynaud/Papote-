@@ -10,6 +10,7 @@
 const crypto = require('crypto');
 const admin = require('firebase-admin');
 const { BUCKET_STORAGE } = require('./base');
+const economie = require('./economie');
 
 const VOIX = { femme: 'fr-FR-Chirp3-HD-Kore', homme: 'fr-FR-Chirp3-HD-Orus' };
 const MAX = 200; // caractères lus au plus (légende 60, message 160, rappel)
@@ -24,7 +25,10 @@ function cheminFichier(fid, nom, texte) {
   return fid ? `families/${fid}/voix/${h}.mp3` : `voix-annonces/${h}.mp3`;
 }
 
+// Seul endroit qui paie Google. En mode économie (economie.js, coupe-circuit des dépenses) : aucune nouvelle voix,
+// la tablette lit avec la sienne ; les voix déjà créées restent servies (fichierVoix les retrouve avant d'arriver ici).
 async function synthetiser(nom, texte) {
+  if (await economie.enEconomie()) throw new economie.EnPause('Voix Google');
   const jeton = (await admin.credential.applicationDefault().getAccessToken()).access_token;
   const r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
     method: 'POST',

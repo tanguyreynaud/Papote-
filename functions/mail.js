@@ -1507,44 +1507,92 @@ function livresComptables({ resume, titres }) {
   ], { texte: 'Ouvrir la comptabilité', lien: `${ADMIN}#compta` }, { interne: true });
 }
 
-// Coupe-circuit de facturation Google Cloud (budget.js) : palier 'alerte' (30 €), 'avertissement' (100 €),
-// 'coupure' (150 €, facturation désactivée) ; coupee = false si la coupure a échoué, null si elle est en cours.
-function budget({ palier, montant, paliers, coupee = true }) {
-  const lien = 'https://console.cloud.google.com/billing';
-  const bouton = { texte: 'Ouvrir la facturation Google Cloud', lien };
+// Coupe-circuit des dépenses Google Cloud (budget.js). quoi : 'alerte' (20 % du plafond), 'avertissement' (2/3),
+// 'economie' (plafond : mode économie), 'fin-economie' (nouveau mois), 'bond' (ça monte vite), 'urgence' (double du
+// plafond), 'rappel' (chaque jour après « J'ai vu »), 'coupure-en-cours', 'coupure-ratee', 'coupee'.
+// montant, plafond, economie (prochain arrêt), urgence, hausse : textes déjà en euros ; limite : heure de la coupure.
+const heureParis = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
+function budget({ quoi, montant, plafond, familles, economie, urgence, limite, mode, hausse }) {
+  const facturation = { texte: 'Ouvrir la facturation Google Cloud', lien: 'https://console.cloud.google.com/billing' };
+  const versAdmin = { texte: 'Ouvrir l\'admin', lien: ADMIN };
+  const fiche = { fiche: [['Facture Google du mois', montant], ['Plafond du mois', familles > 150 ? `${plafond} (1 € par famille qui paie)` : `${plafond} (minimum)`],
+    ['Mode économie', economie ? `à ${economie}` : 'arrêté pour ce mois-ci'], ['Dernière marche', `à ${urgence}`]] };
+  const garde = 'Les appels, le SOS, les photos, les rappels et les mises à jour continuent.';
+  const pause = 'En pause : la voix naturelle des messages (la tablette lit avec sa propre voix) et le compteur de visites du site.';
   const relancer = { etapes: [
-    'Trouvez ce qui a coûté (Rapports de facturation).',
-    'Pour tout relancer : Facturation > Gestion des comptes > Papote > Associer un compte de facturation.',
+    'Trouvez ce qui a coûté : Facturation > Rapports, regroupés par service.',
+    'Pour tout relancer : Facturation > Gestion des comptes > projet Papote > Associer un compte de facturation.',
+    'Dites-le à Claude : il cherchera la cause avec vous.',
   ] };
-  if (palier === 'alerte') {
+  const derniere = mode === 'jamais' ? 'Rien ne sera coupé tout seul.' : mode === 'office' ? `À ${urgence}, tout serait coupé.`
+    : `À ${urgence}, vous recevrez un e-mail urgent : sans réponse de votre part en 24 h, tout serait coupé.`;
+  if (quoi === 'alerte') {
     return message(`Papote : la facture Google Cloud du mois atteint ${montant}`, [
-      { fiche: [['Facture du mois', montant], ['Alerte', `à partir de ${paliers.alerte} €`], ['Coupure', `à ${paliers.coupure} €`]] },
-      `<b>Rien n'est coupé, rien à faire.</b> Tout serait coupé à ${paliers.coupure} €.`,
-    ], bouton, { interne: true });
+      fiche,
+      '<b>Rien n\'est coupé, rien à faire.</b> C\'est un simple repère.',
+    ], facturation, { interne: true });
   }
-  if (palier === 'avertissement') {
-    return message(`Attention : coupe-circuit bientôt, facture Google Cloud à ${montant}`, [
-      { encadre: `<b>À ${paliers.coupure} €, tout sera coupé : l'appli, les tablettes et le site ne marcheront plus.</b> La facture Google Cloud atteint ${montant} ce mois-ci.` },
-      'Si c\'est normal parce que Papote a grandi, demandez à Claude de monter le seuil. Sinon, regardez ce qui coûte.',
-    ], bouton, { interne: true });
+  if (quoi === 'avertissement') {
+    return message(`Attention : facture Google Cloud à ${montant}, mode économie à ${economie || plafond}`, [
+      { encadre: `<b>La facture Google approche du plafond du mois.</b> À ${economie || plafond}, le mode économie se met en route tout seul. ${garde}` },
+      fiche,
+      'Si c\'est normal parce que Papote a grandi, rien à faire. Sinon, regardez ce qui coûte.',
+    ], facturation, { interne: true });
   }
-  // coupee null : la coupure va être faite ; cet e-mail part avant, tant que les fonctions tournent encore.
-  if (coupee === null) {
+  if (quoi === 'bond') {
+    return message(`Papote : la facture Google Cloud a pris ${hausse} aujourd'hui`, [
+      { encadre: `<b>La facture Google monte vite : ${hausse} de plus depuis ce matin.</b> Rien n'est coupé.` },
+      fiche,
+      'Un seul e-mail de ce genre par jour. Si vous ne voyez pas pourquoi, regardez ce qui coûte.',
+    ], facturation, { interne: true });
+  }
+  if (quoi === 'economie') {
+    return message(`MODE ÉCONOMIE : facture Google Cloud à ${montant}`, [
+      { encadre: `<b>Le plafond du mois est atteint : Papote est passée en mode économie.</b> ${garde}` },
+      pause,
+      fiche,
+      `Pour en sortir : bouton « Relancer » de la ligne « Dépenses Google », dans l'admin. ${derniere}`,
+    ], versAdmin, { interne: true });
+  }
+  if (quoi === 'fin-economie') {
+    return message('Papote : nouveau mois, le mode économie est arrêté', [
+      '<b>Tout est revenu comme avant</b> : la voix naturelle et le compteur de visites sont repartis.',
+      'Si la cause du mois dernier n\'est pas trouvée, le mode économie reviendra au même montant.',
+    ], versAdmin, { interne: true });
+  }
+  if (quoi === 'urgence') {
+    return message(`URGENT : facture Google Cloud à ${montant}, le double du plafond`, [
+      { encadre: mode === 'jamais'
+        ? `<b>La facture Google a doublé le plafond du mois et continue de monter.</b> Rien ne sera coupé tout seul : c'est à vous d'agir.`
+        : `<b>Sans réponse de votre part, tout sera coupé le ${limite}.</b> La facture Google a doublé le plafond du mois malgré le mode économie.` },
+      mode === 'jamais' ? null : 'Pour empêcher la coupure : bouton « J\'ai vu, ne coupe pas » de la ligne « Dépenses Google », dans l\'admin.',
+      mode === 'jamais' ? null : 'Si tout est coupé : l\'appli, les appels vidéo, les photos et l\'admin s\'arrêtent. Les tablettes gardent leur famille, leurs photos, l\'appel par téléphone et le SMS du SOS. Les données ne sont pas effacées tout de suite, mais Google ne garantit pas de les garder : relancez vite.',
+      fiche,
+    ].filter(Boolean), versAdmin, { interne: true });
+  }
+  if (quoi === 'rappel') {
+    return message(`Rappel : facture Google Cloud à ${montant}, toujours au-dessus du double du plafond`, [
+      { encadre: '<b>Rien ne sera coupé tout seul ce mois-ci</b> : vous avez dit « ne coupe pas ». La facture continue de monter.' },
+      fiche,
+      'Un rappel par jour tant que ça dure.',
+    ], facturation, { interne: true });
+  }
+  if (quoi === 'coupure-en-cours') {
     return message(`COUPE-CIRCUIT en cours : facture Google Cloud à ${montant}`, [
-      { encadre: `<b>Le coupe-circuit coupe tout maintenant</b> : la facture Google Cloud a atteint ${montant} ce mois-ci. L'appli et les tablettes vont s'arrêter. Les données ne sont pas effacées.` },
+      { encadre: `<b>Le coupe-circuit coupe tout maintenant</b> : la facture Google Cloud a atteint ${montant} ce mois-ci${mode === 'sans-reponse' ? ', et l\'e-mail urgent est resté sans réponse 24 h' : ''}. L'appli, les appels vidéo et l'admin vont s'arrêter. Les données ne sont pas effacées tout de suite, mais Google ne garantit pas de les garder : relancez vite.` },
       'Si la coupure échoue, un second e-mail « URGENT » suit.',
       relancer,
-    ], bouton, { interne: true });
+    ], facturation, { interne: true });
   }
-  if (!coupee) {
+  if (quoi === 'coupure-ratee') {
     return message(`URGENT : facture Google Cloud à ${montant}, le coupe-circuit n'a pas pu couper`, [
-      { encadre: `<b>Coupez la facturation vous-même</b> : Facturation > Gestion des comptes > Papote > Désactiver la facturation. La facture a atteint ${montant} et le coupe-circuit n'a pas pu couper.` },
-    ], bouton, { interne: true });
+      { encadre: `<b>Coupez la facturation vous-même</b> : Facturation > Gestion des comptes > projet Papote > Désactiver la facturation. La facture a atteint ${montant} et le coupe-circuit n'a pas pu couper.` },
+    ], facturation, { interne: true });
   }
   return message(`COUPE-CIRCUIT : facturation Google Cloud désactivée à ${montant}`, [
-    { encadre: `<b>Tout est coupé : l'appli et les tablettes sont arrêtées.</b> La facture Google Cloud a atteint ${montant} ce mois-ci. Les données ne sont pas effacées.` },
+    { encadre: `<b>Tout est coupé : l'appli, les appels vidéo et l'admin sont arrêtés.</b> La facture Google Cloud a atteint ${montant} ce mois-ci. Les tablettes gardent leur famille, leurs photos, l'appel par téléphone et le SMS du SOS. Les données ne sont pas effacées tout de suite, mais Google ne garantit pas de les garder : relancez vite.` },
     relancer,
-  ], bouton, { interne: true });
+  ], facturation, { interne: true });
 }
 
 // E-mails « de confort » (audit sécurité 11/11, L1 et L8, A28) : ils font plaisir mais peuvent attendre ou manquer.
@@ -1656,7 +1704,7 @@ module.exports = {
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
+  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget, heureParis,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
