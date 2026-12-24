@@ -24,7 +24,7 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet, messageErreur } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
-import { listeQuantites, prevusParColis, quantitesEnClair } from './quantites.js';
+import { listeQuantites, oublies, prevusParColis, quantitesEnClair } from './quantites.js';
 import { poserDroits, roleAffiche, appliquerDroits } from './droits.js';
 import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
@@ -254,7 +254,13 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
   // Ce qui part vraiment : les quantités choisies à « Ce qui part », sinon celles des fiches.
-  const articles = (e) => quantitesEnClair(accessoires, e.articles || prevusParColis(accessoires, c.formule));
+  const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule);
+  // Chargeur et câble sont des articles du stock depuis le 24/12 ; pas encore dans la liste : rappelés comme avant.
+  const articles = (e) => {
+    const noms = quantitesEnClair(accessoires, choisis(e));
+    const connu = (mot) => accessoires.some((a) => mot.test(a.nom || ''));
+    return [...(connu(/chargeur/i) ? [] : ['Le chargeur']), ...(connu(/c[âa]ble/i) ? [] : ['Le câble']), ...noms];
+  };
   const option = (valeur, texte, choisi) => creer('option', { value: valeur, selected: choisi }, texte);
   // Remise en main propre (A1, 2026-10-27) : ni étiquette ni relais, la commande est reçue le jour même.
   const enMain = (e) => e.mode === 'main';
@@ -674,12 +680,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
     {
       cle: 'articles',
       titre: 'Ce qui part',
-      texte: 'Combien de chaque ? Ces quantités sortent du stock au départ.',
+      texte: 'Combien de chaque ? Ces quantités sortent du stock au départ. En option : 0 si tu n\'en mets pas.',
       saute: () => !accessoires.length,
       contenu(zone, e, maj) {
         e.articles = e.articles || prevusParColis(accessoires, c.formule);
-        zone.append(listeQuantites(accessoires, e.articles, maj));
+        const manque = creer('p', { className: 'small texte-ko', role: 'status' });
+        const verifier = () => {
+          const noms = oublies(accessoires, e.articles, c.formule);
+          manque.textContent = noms.length ? `Obligatoire dans le colis : ${noms.join(', ')}.` : '';
+          manque.hidden = !noms.length;
+        };
+        verifier();
+        zone.append(listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }), manque);
       },
+      pret: (e) => !oublies(accessoires, choisis(e), c.formule).length,
     },
     {
       cle: 'carton',
@@ -688,7 +702,6 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       saute: enMain,
       cases: (e) => [
         `La tablette ${nom(e)} est dans le carton`,
-        'Le chargeur et son câble sont dans le carton',
         ...articles(e).map((a) => `${a} : dans le carton`),
       ],
     },
@@ -699,7 +712,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Dernière vérification. Le carton contient :',
       contenu(zone, e, maj) {
         const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...articles(e),
+        const contenu = [`La tablette ${nom(e)}`, ...articles(e),
           ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         // Numéro lu sur la tablette mise dans le carton (A14-4) : vérifié au « Colis déposé », car la tablette
@@ -810,7 +823,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Donnez la tablette à la famille. Ensuite seulement, touchez « Tablette remise » : le client reçoit un e-mail, et ses 30 jours pour changer d\'avis commencent aujourd\'hui.',
       contenu(zone, e) {
         const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...articles(e),
+        const contenu = [`La tablette ${nom(e)}`, ...articles(e),
           ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         zone.append(ul);

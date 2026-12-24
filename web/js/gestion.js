@@ -8,6 +8,7 @@ import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
+import { blocCasse, ouvrirCasseApres } from './casse.js';
 import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -22,7 +23,7 @@ import {
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { creerPageColis, problemesOuverts, problemeEnClair } from './colis.js';
-import { listeQuantites } from './quantites.js';
+import { lieux, listeQuantites } from './quantites.js';
 import { creerPageInventaire, inventaireAFaire } from './inventaire.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
@@ -1081,6 +1082,8 @@ function afficherAccueil() {
     // Déclarations des familles pas encore traitées (texte du serveur, declaration.js) : ouvre Clients > Déclarations.
     // « Remarque à lire… » (remarques et idées des familles, 16/12) : vers l'onglet Remarques.
     ...(donnees.declarationsAFaire || []).map((texte) => [1, texte, /^Remarque/.test(texte) ? '#clients/remarques' : '#clients/declarations', 'ko']),
+    // Casse contestée, refusée par la banque, ou e-mail pas confirmé (texte du serveur, functions/casse.js) : ouvre la commande.
+    ...(donnees.casseAFaire || []).map(({ texte, commande }) => [1, texte, versCommande({ id: commande }), 'ko']),
     // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : plus dans « À faire » (Tanguy, 08/12 :
     // l'affaire de la famille, pas la sienne) ; le mot reste sur la page de la famille.
   ].filter(([n]) => n > 0);
@@ -1427,7 +1430,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions]]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -1498,6 +1501,14 @@ async function remplirCommande(id) {
       })) : null,
     zoneRemplacement,
     zoneReception,
+    // Matériel rendu cassé (casse.js) : « Facturer la casse » une fois le retour enregistré, puis son suivi.
+    blocCasse(c, async (texte) => {
+      annonceCommande = texte;
+      commandeAffichee = null;
+      donnees = await lireDonnees(true);
+      afficherTout();
+      signalerChangement();
+    }),
     h('div', { class: 'deux-colonnes' },
       // À gauche ce qui avance (parcours, paiements) ; à droite ce qui ne bouge pas (client, livraison, matériel).
       h('div', {},
@@ -1985,9 +1996,11 @@ function etiquettesDe(c) {
 // Matériel revenu : ce qui manque est prélevé au client (tabletteRendue, index.js), la tablette passe
 // « Revenue » (à vérifier) ou « Perdue » si elle manque.
 // Carte SIM : 10 € si elle ne revient pas (Tanguy, 09/12), sauf ancienne commande « wifi » (sans carte, comme le serveur).
-const PRIX_MATERIEL = { tablette: 130, chargeur: 10, sim: 10 };
+const PRIX_MATERIEL = { tablette: 130, chargeur: 5, cable: 5, sim: 10 };
+// Article du stock facturé quand il ne revient pas (24/12) : reconnu à son nom, comme le câble de 2 m acheté à part.
+const articleFacture = (nom) => (/chargeur/i.test(nom || '') ? 'chargeur' : /c[âa]ble/i.test(nom || '') ? 'cable' : null);
 function zoneMaterielRecu(c, t) {
-  const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur et son câble'], ['sim', 'la carte SIM']]
+  const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur'], ['cable', 'le câble'], ['sim', 'la carte SIM']]
     .filter(([k]) => k !== 'sim' || c.formule !== 'wifi')
     .map(([k, v]) => h('label', { class: 'case' }, h('input', { type: 'checkbox', value: k }), ` ${v} (${PRIX_MATERIEL[k]} €)`));
   // Tablette manquante : sa carte SIM est dedans, cochée avec elle (décochable si la carte est revenue seule).
@@ -1996,14 +2009,28 @@ function zoneMaterielRecu(c, t) {
   // Articles partis avec la tablette : ceux qui se réutilisent sont comptés revenus, à corriger ici.
   const partis = ((t && t.articlesPartis) || []).map((a) => ({ ...a, fiche: donnees.accessoires.find((x) => x.id === a.id) })).filter((a) => a.fiche);
   const revenus = Object.fromEntries(partis.map((a) => [a.id, a.fiche.retour ? a.n : 0]));
+  // Un article coché manquant n'est pas compté revenu, et inversement s'il est décoché.
+  const liste = h('div', {});
+  const listerRevenus = () => { if (partis.length) liste.replaceChildren(listeQuantites(partis.map((a) => ({ id: a.id, nom: a.fiche.nom, sansStock: true })), revenus)); };
+  listerRevenus();
+  for (const k of ['chargeur', 'cable']) caseDe(k).addEventListener('change', (e) => {
+    for (const a of partis.filter((x) => articleFacture(x.fiche.nom) === k)) revenus[a.id] = e.target.checked || !a.fiche.retour ? 0 : a.n;
+    listerRevenus();
+  });
   const msg = h('p', { class: 'small error', hidden: true });
+  // Revenu abîmé (casse.js, 21/12) : le retour s'enregistre d'abord, puis « Facturer la casse » s'ouvre sur la commande.
+  const abime = c.offerte ? null : h('label', { class: 'case case-abime' }, h('input', { type: 'checkbox', value: 'abime' }), ' Revenu abîmé : facturer la casse ensuite (photo demandée)');
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
+  // Commande annulée dans les 30 jours : ce qui manque est retiré du remboursement, seul le reste est prélevé (tabletteRendue).
+  // Reste refusé par la banque : ce qui a été gardé la première fois compte toujours.
+  const dejaGarde = !c.offerte && c.restitution && c.restitution.statut === 'echec' ? (c.restitution.retenue || 0) / 100 : 0;
+  const aRendre = dejaGarde || (!c.offerte && c.remboursement && c.remboursement.statut === 'au-retour' ? (c.remboursement.montant || 0) / 100 : 0);
   const zone = h('div', { class: 'zone-remplacement no-print', hidden: true },
-    h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : 'Cochez ce qui manque, ce sera prélevé au client :'),
+    h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : dejaGarde ? `Cochez ce qui manque. ${dejaGarde} € déjà gardés sur le remboursement : seul le reste est prélevé.` : aRendre ? `Cochez ce qui manque, ce sera déduit des ${aRendre} € à rembourser :` : 'Cochez ce qui manque, ce sera prélevé au client :'),
     c.restitution && c.restitution.statut === 'facturee' ? h('p', { class: 'small' }, 'Le matériel non rendu a déjà été prélevé : il sera remboursé au client en enregistrant le retour.') : null,
-    ...cases, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock :') : null,
-    partis.length ? listeQuantites(partis.map((a) => ({ id: a.id, nom: a.nom, sansStock: true })), revenus) : null, msg);
+    ...cases, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock. Un article réutilisable qui ne revient pas est compté perdu :') : null,
+    partis.length ? liste : null, abime, msg);
   zone.ouvrir = (main) => {
     enMain = main;
     titre.textContent = main ? 'Tablette reçue en main propre. ' : 'Colis de retour reçu. ';
@@ -2012,17 +2039,23 @@ function zoneMaterielRecu(c, t) {
   };
   const valider = h('button', { type: 'button', class: 'primary small-btn' }, 'Enregistrer le retour');
   valider.addEventListener('click', async () => {
-    const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value);
+    const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value).filter((v) => v !== 'abime');
+    const facturerCasse = !!(abime && abime.querySelector('input').checked);
     const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
-    const noms = manquants.map((m) => ({ sim: 'carte SIM', chargeur: 'chargeur et câble' })[m] || m).join(', ');
+    const noms = manquants.map((m) => ({ sim: 'carte SIM', cable: 'câble' })[m] || m).join(', ');
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
       ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle sort de sa famille.`.replace('  ', ' ') : '';
-    if (!await demander((total
+    const reste = Math.max(0, total - aRendre);
+    if (!await demander((total && dejaGarde && reste
+      ? `Prélever ${reste} € pour le matériel manquant ?\n\nManquant : **${noms}**, ${total} €. ${dejaGarde} € sont déjà gardés sur le remboursement, seul le reste part sur le moyen de paiement du client.`
+      : total && aRendre
+      ? `Déduire ${Math.min(total, aRendre)} € du remboursement ?\n\nManquant : **${noms}**. ${reste ? `Le reste, ${reste} €, est prélevé sur le moyen de paiement du client.` : `Le client est remboursé de ${aRendre - total} €.`}`
+      : total
       ? `Prélever ${total} € pour le matériel manquant ?\n\nManquant : **${noms}**. Le prélèvement part sur le moyen de paiement du client.`
       : manquants.length ? `Noter le matériel manquant ?\n\nManquant : **${noms}**.` : 'Tout le matériel est revenu ?') + perte,
-    { oui: total ? `Prélever ${total} €` : 'Enregistrer le retour', danger: !!perte })) return;
+    { oui: dejaGarde && reste ? `Prélever ${reste} €` : total && aRendre ? 'Enregistrer le retour' : total ? `Prélever ${total} €` : 'Enregistrer le retour', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
     try {
@@ -2041,9 +2074,10 @@ function zoneMaterielRecu(c, t) {
       const suite = r.ficheKo
         ? ` Attention : la fiche de la tablette n'a pas changé (${messageErreur(r.ficheKo)}). Sur sa page : ${manquants.includes('tablette') ? '⋮ puis « Déclarer perdue »' : '« Revenue, à vérifier »'}.`
         : '';
-      annonceCommande = (r && r.erreur ? `Prélèvement non autorisé : ${r.erreur}. À relancer depuis Stripe.`
+      annonceCommande = (r && r.erreur ? `Prélèvement non autorisé : ${r.erreur}. Une fois la carte changée par le client, retouchez « Matériel reçu ».`
         : c.restitution && c.restitution.statut === 'facturee' ? 'Retour enregistré : le matériel prélevé est remboursé au client.'
         : `Retour enregistré.${t && !manquants.includes('tablette') && !r.ficheKo ? ' La tablette est à vérifier avant de repartir.' : ''}`) + suite;
+      if (facturerCasse && !(r && r.erreur)) ouvrirCasseApres(c.id);
       commandeAffichee = null;
       afficherTout();
       signalerChangement();
@@ -2128,7 +2162,7 @@ function formulaireRemplacement(c, t) {
     h('option', { value: 'accessoire' }, 'un accessoire'));
   const nouveau = h('select', { 'aria-label': 'Remplacé par', hidden: true });
   // Raison du remplacement de la tablette (Tanguy, 11/11) : même barème que functions/abonnement.js (montantRemplacement).
-  const prixPerte = 150; // tablette, chargeur et câble, carte SIM (Tanguy, 09/12)
+  const prixPerte = 150; // tablette, chargeur, câble, carte SIM (Tanguy, 09/12)
   const RAISONS = { panne: 0, casse: 130, perte: prixPerte };
   const gratuit = (r) => c.offerte || !RAISONS[r];
   const raison = h('select', { 'aria-label': 'Raison du remplacement', hidden: true },
@@ -2153,7 +2187,7 @@ function formulaireRemplacement(c, t) {
   const AIDE = {
     tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et sa carte SIM passe dans la nouvelle. Perte ou vol : elle passe « perdue », et la nouvelle part avec sa propre carte SIM. Casse, perte ou vol : prélevé au client avant l\'envoi.',
     sim: 'L\'ancienne carte passe « suspendue » : pense à la résilier chez l\'opérateur.',
-    accessoire: 'L\'accessoire sort du stock.',
+    accessoire: 'Le nouveau sort du stock. L\'ancien est compté jeté.',
   };
   choix.addEventListener('change', () => {
     const k = choix.value;
@@ -3061,19 +3095,33 @@ const ONGLET_RAYON = { tablette: 'accessoires', emballage: 'emballage' };
 const rayonDe = (a) => (RAYONS[a.rayon] ? a.rayon
   : /carton|pochette|enveloppe|scotch|ruban|adh[ée]sif|bulle|[ée]tiquette|kraft|emballage|sachet|feutre/i.test(a.nom || '') ? 'emballage' : 'tablette');
 
+// Ce qui est parti avec une tablette (sa fiche) : une carte, un article par ligne avec sa quantité (Tanguy, 24/12).
+// Partie avant ce suivi : seulement les noms, sans quantité.
+const TITRE_ARTICLES = { envoyee: 'Accessoires partis avec elle', 'chez-client': 'Accessoires chez le client' };
+const articlesDe = (t) => ((t.articlesPartis || []).length
+  ? t.articlesPartis.filter((x) => x.n > 0).map((x) => [(donnees.accessoires.find((a) => a.id === x.id) || x).nom, String(x.n)])
+  : (t.accessoires || []).map((nom) => [nom, '']));
+
 function afficherAccessoires() {
   for (const rayon of Object.keys(RAYONS)) afficherRayon(rayon);
 }
 function afficherRayon(rayon) {
+  // Un carton ou une pochette ne revient pas : seulement le nombre en stock. Un accessoire : où il est (Tanguy, 24/12).
+  const suivi = rayon !== 'emballage';
+  const nombre = (n) => (n ? String(n) : h('span', { class: 'muted' }, '0'));
   remplirTable($(rayon === 'emballage' ? 't-emballage' : 't-accessoires'), [
-    { titre: 'Article' }, { titre: 'En stock', n: 1 }, { titre: 'Part avec', classe: 'pc' }, { titre: 'À savoir', classe: 'pc' },
+    { titre: 'Article' }, { titre: suivi ? 'Chez nous' : 'En stock', n: 1 },
+    ...(suivi ? [{ titre: 'En transit', classe: 'pc', n: 1 }, { titre: 'Chez les clients', classe: 'pc', n: 1 }, { titre: 'Jetés ou perdus', classe: 'pc', n: 1 }] : []),
+    { titre: 'Dans un colis', classe: 'pc' }, { titre: 'À savoir', classe: 'pc' },
   ], accessoiresAPrevoir().filter((a) => rayonDe(a) === rayon).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((a) => {
     const alerte = a.manque ? `il en manque ${a.manque} pour les envois` : a.bas ? 'stock bas' : null;
+    const l = lieux(a, donnees);
+    const ailleurs = [l.transit ? `${l.transit} en transit` : null, l.clients ? `${l.clients} chez les clients` : null].filter(Boolean).join(', ');
     const enRoute = a.commandes ? h('span', { class: 'muted' }, `${a.commandes} commandé${a.commandes > 1 ? 's' : ''}`) : null;
     return {
       onclick: () => ouvrirAccessoire(a.id),
-      cellules: [nomEtDetail(a.nom, donnees.envoisAccessoire[a.parEnvoi || ''], alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute),
-        h('strong', {}, String(a.quantite || 0)), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
+      cellules: [nomEtDetail(a.nom, suivi && ailleurs ? `Ailleurs : ${ailleurs}` : null, alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute),
+        h('strong', {}, String(a.quantite || 0)), ...(suivi ? [l.transit, l.clients, l.jetes].map(nombre) : []), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
         alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
     };
   }), { aucun: ['Rien ici pour l\'instant.', 'Une commande reçue l\'ajoute toute seule. Sinon : « + Ajouter ».'] });
@@ -3088,6 +3136,17 @@ $('btn-accessoire').addEventListener('click', () => ouvrirAccessoire(null));
 $('btn-emballage').addEventListener('click', () => ouvrirAccessoire(null));
 
 const entier = (v) => (String(v).trim() === '' ? null : /^-?\d+$/.test(String(v).trim()) ? Number(v) : NaN);
+
+// « Où ils sont » (Tanguy, 24/12) : chez nous, en transit, chez les clients, jetés ou perdus.
+function carteLieux(a) {
+  const l = lieux(a, donnees);
+  const transit = [l.aller ? `${l.aller} vers un client` : null, l.retour ? `${l.retour} en retour` : null].filter(Boolean).join(', ');
+  return h('div', { class: 'card' }, h('h2', {}, 'Où ils sont'), h('div', { class: 'tuiles quatre' },
+    stat(String(l.nous), 'chez nous', a.manque ? `il en manque ${a.manque}` : a.besoin ? `dont ${a.besoin} à envoyer` : null, a.manque || a.bas ? 'neg' : null),
+    stat(String(l.transit), 'en transit', transit || null),
+    stat(String(l.clients), 'chez les clients', null),
+    stat(String(l.jetes), l.jetes > 1 ? 'jetés ou perdus' : 'jeté ou perdu', null)));
+}
 
 function remplirPageAccessoire(id) {
   const zone = $('dx-corps');
@@ -3122,7 +3181,7 @@ function remplirPageAccessoire(id) {
   // Casse, perte… : combien, pourquoi.
   const mouvement = h('form', { class: 'zone-remplacement no-print', hidden: true },
     h('div', { class: 'grille' },
-      h('label', {}, 'Raison ', h('select', { name: 'motif' }, h('option', { value: 'casse' }, 'Casse'), h('option', { value: 'perte' }, 'Perte'),
+      h('label', {}, 'Raison ', h('select', { name: 'motif' }, h('option', { value: 'casse' }, 'Cassé ou jeté'), h('option', { value: 'perte' }, 'Perdu'),
         h('option', { value: 'utilise' }, 'Utilisé hors envoi'), h('option', { value: 'compte' }, 'Retrouvé (rentre en stock)'))),
       h('label', {}, 'Combien ', h('input', { name: 'n', inputmode: 'numeric', value: '1', required: true })),
       h('label', {}, 'Note (facultatif) ', h('input', { name: 'note', maxlength: '200' }))),
@@ -3140,7 +3199,7 @@ function remplirPageAccessoire(id) {
     ...(a.attendus || []).map((x) => ({ libelle: `Commande de ${x.quantite} annulée`, faire: async () => {
       if (await demander(`Les ${x.quantite} « ${a.nom} » commandés n'arriveront pas ?\n\nIls ne sont plus attendus. Le stock ne change pas.`, { oui: 'Ne plus attendre' })) await sauverAccessoire({ action: 'oublier', id: a.id, cle: x.cle }, 'Plus attendu', 'Enregistrement…');
     } })),
-    { libelle: 'Casse, perte, autre…', faire: () => { mouvement.hidden = false; mouvement.n.focus(); } },
+    { libelle: 'Jeté, cassé ou perdu…', faire: () => { mouvement.hidden = false; mouvement.n.focus(); } },
     { libelle: 'J\'ai reçu un colis…', faire: () => { location.hash = '#colis/recu'; } },
     { libelle: 'Supprimer l\'article', danger: true, faire: async () => {
       if (!await demander(`Supprimer « ${a.nom} » du stock ?`, { oui: 'Supprimer', danger: true })) return;
@@ -3151,8 +3210,8 @@ function remplirPageAccessoire(id) {
     h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, a.nom),
       a.manque ? badge(`il en manque ${a.manque}`, 'ko') : a.bas ? badge('stock bas', 'ko') : null,
       h('span', { class: 'espace' }), h('div', { class: 'tete-actions no-print' }, menu)),
-    h('p', { class: 'sous-fiche muted' }, [donnees.envoisAccessoire[a.parEnvoi || ''], a.retour ? 'revient et repart chez le client suivant' : 'consommé à chaque envoi'].filter(Boolean).join(' · ')),
-    h('div', { class: 'card' }, h('div', { class: 'tuiles trois' },
+    h('p', { class: 'sous-fiche muted' }, [a.parEnvoi ? `${donnees.envoisAccessoire[a.parEnvoi]} dans un colis` : null, a.retour ? 'revient et repart chez le client suivant' : 'consommé à chaque envoi'].filter(Boolean).join(' · ')),
+    rayonDe(a) !== 'emballage' ? carteLieux(a) : h('div', { class: 'card' }, h('div', { class: 'tuiles trois' },
       stat(String(a.quantite || 0), 'en stock', a.seuil != null ? `alerte sous ${a.seuil}` : 'pas d\'alerte réglée', a.manque || a.bas ? 'neg' : null),
       stat(String(a.besoin || 0), 'à prévoir pour les envois', a.manque ? `il en manque ${a.manque}` : null, a.manque ? 'neg' : null),
       stat(estGratuit(a) ? 'gratuit' : a.prixAchat != null ? euros(a.prixAchat) : 'pas noté', 'prix unitaire', !estGratuit(a) && a.prixAchat != null && a.quantite ? `valeur du stock : ${euros(a.prixAchat * a.quantite)}` : null))),
@@ -3174,7 +3233,7 @@ function remplirPageAccessoire(id) {
         h('dl', { class: 'fiche kv' },
       ...modif('Nom', a.nom, 'nom', { valeur: a.nom }),
       ...modif('Rayon', RAYONS[rayonDe(a)], 'rayon', { valeur: rayonDe(a), options: Object.entries(RAYONS) }),
-      ...modif('Part avec', donnees.envoisAccessoire[a.parEnvoi || ''], 'parEnvoi', { valeur: a.parEnvoi || '', options: Object.entries(donnees.envoisAccessoire) }),
+      ...modif('Dans un colis', donnees.envoisAccessoire[a.parEnvoi || ''], 'parEnvoi', { valeur: a.parEnvoi || '', options: Object.entries(donnees.envoisAccessoire) }),
       ...modif('Par colis', String(a.parColis || 1), 'parColis', { valeur: a.parColis || 1, mode: 'numeric', convertir: (v) => { const n = nombre(v); if (!n) throw new Error('Au moins 1.'); return n; } }),
       ...modif('Au retour', a.retour ? 'Revient et repart chez le client suivant' : 'Consommé à chaque envoi', 'retour', {
         valeur: a.retour ? 'oui' : '', options: [['oui', 'Revient et repart chez le client suivant'], ['', 'Consommé à chaque envoi']], convertir: (v) => v === 'oui' }),
@@ -3186,7 +3245,8 @@ function remplirPageAccessoire(id) {
   zone.append(h('div', { class: 'card' }, h('h2', {}, 'Entrées et sorties'), lignes.length
     ? h('ul', { class: 'mouvements' }, ...lignes.slice(0, 30).map((m) => {
       const c = m.commande && parCommande.get(m.commande);
-      return h('li', {}, h('strong', { class: m.n < 0 ? 'sorti' : 'entre' }, `${m.n > 0 ? '+' : '−'}${Math.abs(m.n)}`),
+      // perdus : ils étaient déjà sortis du stock, seul l'endroit change.
+      return h('li', {}, h('strong', { class: m.n < 0 || m.perdus ? 'sorti' : 'entre' }, m.perdus ? `${m.perdus} ×` : `${m.n > 0 ? '+' : '−'}${Math.abs(m.n)}`),
         h('span', {}, c ? h('a', { href: `#commande/${encodeURIComponent(c.id)}` }, `${m.motif} · ${c.nom || c.email || 'client'}`) : m.motif, m.note ? h('small', { class: 'muted' }, m.note) : null),
         h('span', { class: 'muted' }, jour(m.le)));
     })) : h('p', { class: 'muted small' }, 'Rien pour l\'instant : chaque envoi, colis reçu, casse ou retour s\'écrira ici.')));
@@ -4333,9 +4393,9 @@ function remplirTablette(id) {
         // L'ancienne saisie libre (« ancienne ») ne se remet pas : pas d'« Annuler » quand on en part.
         annulable: !(t.sim && !t.simId),
       }),
-      ...ligne('Accessoires', (t.accessoires || []).join(', ')),
       ...ligne('Installation', ligneInstallation(t)),
       ...modif('Notes', t.notes, 'notes', { valeur: t.notes, long: true, vide: 'aucune' })),
+      groupe(TITRE_ARTICLES[t.etat] || 'Accessoires', ...articlesDe(t).map(([nom, n]) => [h('dt', { class: 'article' }, nom), h('dd', {}, n)])),
     ].filter(Boolean));
   }
   $('dt-frise').replaceChildren(friseTablette(t, actions.bouton));
@@ -6123,7 +6183,7 @@ function afficherRentabilite() {
       ligne('Envoi', r.fraisEnvoi), ligne('Retour', r.fraisRetour), ligne('Mise en service (en moins)', r.miseEnService)),
     h('p', { class: 'small' }, accessoires.length
       ? 'Modifier le contenu : Matériel, Accessoires.'
-      : 'Aucun article de colis. Ajoutez-les dans Matériel, Accessoires, avec « Part avec : Chaque envoi ».',
+      : 'Aucun article de colis. Ajoutez-les dans Matériel, Accessoires, avec « Dans un colis : Obligatoire ».',
     ' ', lienOnglet('#stock/accessoires', 'Ouvrir les accessoires')),
   );
   afficherReglagesCalculs();
