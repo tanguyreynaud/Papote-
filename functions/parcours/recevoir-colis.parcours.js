@@ -121,6 +121,44 @@ test('Articles : combien partent, reviennent, cassent ; chaque mouvement est not
   assert.strictEqual((await lire(pastille))[0], 17);
 });
 
+test('Chargeur et câble de la boîte : en stock avec chaque tablette, une seule fois ; perdus, remplacés, colis perdu comptés', async () => {
+  const a = require('./acteurs');
+  const lire = (id) => s.lire(`accessoires/${id}`);
+  const n = async (id) => { const x = await lire(id); return x ? [x.quantite, x.jetes || 0] : [0, 0]; };
+  const avant = { chargeur: await n('chargeur'), cable: await n('cable') };
+  const boites = [];
+  for (let i = 0; i < 2; i++) boites.push((await s.db.collection('stock').add({ etat: 'commandee', modele: 'Tab', creeLe: new Date() })).id);
+  await colis({ ids: boites, boites: { chargeur: 2, cable: 1 } });
+  await colis({ ids: boites, boites: { chargeur: 2, cable: 1 } }); // renvoyé après une coupure
+  assert.deepStrictEqual([await n('chargeur'), await n('cable')], [[avant.chargeur[0] + 2, 0], [avant.cable[0] + 1, 0]]);
+  const fiche = await lire('chargeur');
+  assert.deepStrictEqual([fiche.nom, fiche.parEnvoi, fiche.retour, fiche.gratuit], ['Chargeur', 'tous', true, true]);
+
+  const t = await a.tablettePreparee();
+  const feuillet = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Feuillet', quantite: 5, parEnvoi: 'option' } }, TANGUY)).id;
+  await s.db.doc('commandes/CMD-LIEU').set({ nom: 'Julie', formule: 'wifi', expedition: 'a-preparer' });
+  await s.db.doc(`stock/${t.fiche}`).update({ commande: 'CMD-LIEU', etat: 'preparee' });
+  const modifier = (champs) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs }, TANGUY);
+  const partis = async () => Object.fromEntries((await s.lire(`stock/${t.fiche}`)).articlesPartis.map((x) => [x.id, x.n]));
+  // En option : ne part pas tout seul.
+  await modifier({ etat: 'envoyee', commande: 'CMD-LIEU' });
+  assert.strictEqual((await partis())[feuillet], undefined);
+  assert.strictEqual((await partis()).chargeur, 1);
+  const depart = await n('chargeur');
+  // Chargeur cassé chez le client : un autre part, l'ancien est jeté, le client en a toujours un.
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-LIEU', element: 'accessoire', nouveau: 'chargeur' }, TANGUY);
+  assert.deepStrictEqual([await n('chargeur'), (await partis()).chargeur], [[depart[0] - 1, depart[1] + 1], 1]);
+  // Feuillet qu'il n'avait pas : il suit la tablette, rien de jeté.
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-LIEU', element: 'accessoire', nouveau: feuillet }, TANGUY);
+  assert.deepStrictEqual([(await partis())[feuillet], await n(feuillet)], [1, [4, 0]]);
+  // Retour : le chargeur revient, pas le câble ; le feuillet n'est pas réutilisable, donc pas compté perdu.
+  const cable = await n('cable');
+  await modifier({ etat: 'revenue', articlesRevenus: { chargeur: 1 } });
+  assert.deepStrictEqual([await n('chargeur'), await n('cable'), await n(feuillet)], [[depart[0], depart[1] + 1], [cable[0], cable[1] + 1], [4, 0]]);
+  assert.deepStrictEqual(await partis(), {});
+  assert.strictEqual((await lire('cable')).mouvements.at(-1).perdus, 1);
+});
+
 test('Inventaire : corrige les écarts, note ce qui est introuvable, ne se fait pas deux fois', async () => {
   const id = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Sachet zip', quantite: 10, prixAchat: 20 } }, TANGUY)).id;
   const tous = (await s.db.collection('accessoires').get()).docs;

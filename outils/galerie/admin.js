@@ -147,19 +147,22 @@ function gestionDonnees(o = {}) {
     { id: 'al4', genre: 'sos', le: il(4), fid: 'f-henri', famille: 'Papi Henri', telephones: 2, fiche: 'T-006' },
     { id: 'al5', genre: 'forfait', le: il(6), fid: 'f-henri', famille: 'Papi Henri', telephones: 2, fiche: 'T-006' },
   ];
+  for (const t of stock) if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat)) t.articlesPartis = ['X1', 'X6', 'X2', 'X3', ...(['T-001', 'T-004'].includes(t.id) ? ['X7'] : [])].map((id) => ({ id, n: 1 }));
   const d = {
     aVendre: 2, commandes, stock, depenses, familles, sims, alertes,
     accessoires: [
-      { id: 'X1', nom: 'Chargeur + câble USB-C', quantite: 6, parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Câble abîmé' }] },
-      { id: 'X2', nom: 'Support de tablette', quantite: 1, envoi: 'tous', depenses: [] },
-      { id: 'X3', nom: 'Feuillet « Bienvenue »', quantite: 40, envoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
+      { id: 'X1', nom: 'Chargeur', quantite: 6, parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Prise abîmée' }], jetes: 1 },
+      { id: 'X2', nom: 'Support de tablette', quantite: 4, parEnvoi: 'tous', retour: true, mouvements: [{ le: il(3), n: -2, motif: 'Casse', note: 'Pied cassé' }], jetes: 2, depenses: [] },
+      { id: 'X6', nom: 'Câble USB-C', quantite: 9, parEnvoi: 'tous', retour: true, depenses: [] },
+      { id: 'X7', nom: 'Verre trempé', quantite: 3, parEnvoi: 'option', depenses: [] },
+      { id: 'X3', nom: 'Feuillet « Bienvenue »', quantite: 40, parEnvoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
       { id: 'X4', nom: 'Carton blanc 313 × 217', quantite: 18, parEnvoi: 'tous', depenses: [] },
       { id: 'X5', nom: 'Pochette à bulles', quantite: 60, parEnvoi: 'tous', depenses: [] },
     ],
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
     statutsSim: { commandee: 'Commandée', stock: 'En stock, pas activée', active: 'Active', suspendue: 'Suspendue', resiliee: 'Résiliée' },
-    envoisAccessoire: { wifi: 'Wi-Fi', sim: 'Carte SIM', tous: 'Tous les envois' },
+    envoisAccessoire: { '': 'Jamais', tous: 'Obligatoire', option: 'En option', sim: 'Obligatoire avec une carte SIM', wifi: 'Obligatoire sans carte SIM' },
     // Page « Services » (functions/services.js) : la liste de départ, le domaine à renouveler dans 12 jours.
     services: require('../../functions/services').fusionner([
       { id: 'ovh-domaine', echeance: il(-12) },

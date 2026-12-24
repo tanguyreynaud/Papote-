@@ -323,7 +323,7 @@ test('résiliation après le premier mois : dernier mois prélevé, rappel de re
   c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
   const pi = s.stripe.etat.paiements.get(c.restitution.paiement);
-  assert.strictEqual(pi.amount, 15000, 'tablette 130 € + chargeur 10 € (pas d\'enceinte dans le colis)');
+  assert.strictEqual(pi.amount, 15000, 'tablette, chargeur, câble et carte SIM (pas d\'enceinte dans le colis)');
 });
 
 test('installation abandonnée en route : un autre proche la reprend 30 minutes après', async () => {

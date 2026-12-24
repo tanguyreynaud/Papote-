@@ -297,8 +297,9 @@ const STATUTS_SIM = {
   resiliee: 'Résiliée',
 };
 // Avec quels envois part un accessoire (clé 4G, prise…) : sorti du stock à chaque tablette envoyée.
-// « option » : envoyé à la demande, jamais sorti du stock automatiquement ni compté dans la rentabilité.
-const ENVOIS_ACCESSOIRE = { '': 'Aucun envoi', tous: 'Chaque envoi', sim: 'Envois Tout compris', wifi: 'Envois Wi-Fi', option: 'En option (à la demande)' };
+// Obligatoire ou en option (Tanguy, 24/12). « option » : proposé à 0 dans « Ce qui part », jamais sorti du stock tout seul,
+// jamais dans « il en manque », ni compté dans la rentabilité.
+const ENVOIS_ACCESSOIRE = { '': 'Jamais', tous: 'Obligatoire', option: 'En option', sim: 'Obligatoire avec une carte SIM', wifi: 'Obligatoire sans carte SIM' };
 
 // Prix payé ce mois-ci pour une ligne (centimes) : le prix après la promo quand elle est finie.
 function coutLigne(l, maintenant) {
@@ -1310,7 +1311,10 @@ async function annulerPanne(commande, qui) {
 // articles choisis pour ce nouveau colis sortent du stock.
 async function articlesRemplacement(d, qui, kit, neuve, commande) {
   const partis = await bougerArticles(quantitesPropres(d.articles) || {}, -1, { motif: 'Remplacement', par: qui, commande });
-  const total = new Map((kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
+  // Perte ou vol : tout le matériel prêté est facturé perdu, rien ne reviendra avec la nouvelle.
+  const perte = d.raison === 'perte';
+  if (perte) await noterPerdus(kit.get('articlesPartis') || [], { motif: 'Perdu avec la tablette', par: qui, commande });
+  const total = new Map((perte ? [] : kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
   for (const a of partis) total.set(a.id, { ...a, n: a.n + ((total.get(a.id) || {}).n || 0) });
   await neuve.ref.update({ articlesPartis: [...total.values()] });
   await kit.ref.update({ articlesPartis: [] });
@@ -1468,7 +1472,15 @@ async function remplacer(d, qui) {
     const n = d.quantite == null ? 1 : Number(d.quantite);
     if (!Number.isInteger(n) || n < 1 || n > 100) throw new HttpsError('invalid-argument', 'Quantité invalide.');
     const partis = await bougerArticles({ [a.id]: n }, -1, { motif: 'Remplacement', par: qui, commande, note: texte(d.motif, 200) });
+    // Le client en a toujours autant : l'ancien, cassé ou perdu, est compté jeté. S'il n'en avait pas, il suit la tablette.
+    const kitArticles = (kit.get('articlesPartis') || []).map((x) => ({ ...x }));
+    const chezLui = kitArticles.find((x) => x.id === a.id);
+    const remplaces = Math.min(n, chezLui ? chezLui.n : 0);
+    if (remplaces) await noterPerdus([{ id: a.id, n: remplaces }], { motif: 'Remplacé chez un client', par: qui, commande });
+    if (chezLui) chezLui.n += n - remplaces;
+    else kitArticles.push(...partis);
     await kit.ref.update({
+      articlesPartis: kitArticles,
       historique: FieldValue.arrayUnion({ ...trace(kit.get('etat')), accessoires: nomsArticles(partis), remplacement: true }),
     });
     return { ok: true };
@@ -1634,9 +1646,10 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
             await sim.ref.update({ statut: 'active', activation: sim.get('activation') || Date.now(), majLe: FieldValue.serverTimestamp() });
           }
         }
-        // Matériel revenu : ce qui est bien là rentre en stock, le reste du kit est oublié.
-        if (champs.etat === 'revenue' && snap.get('articlesPartis')) {
-          await bougerArticles(quantitesPropres(champs.articlesRevenus) || {}, 1, { motif: 'Retour d\'un client', par: qui, commande });
+        // Matériel revenu, ou tablette perdue ou hors service : ce qui est bien là rentre en stock, le reste de ce qui se
+        // réutilise est compté perdu (24/12).
+        if (['revenue', 'perdue', 'hors-service'].includes(champs.etat) && (snap.get('articlesPartis') || []).length) {
+          await rentrerArticles(snap.get('articlesPartis'), quantitesPropres(champs.articlesRevenus), champs.etat, { par: qui, commande });
           maj.articlesPartis = [];
         }
         maj.historique = FieldValue.arrayUnion({
@@ -1673,8 +1686,10 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
 // { le, n (négatif : sorti), motif, par, commande?, note? }.
 const MOTIFS_ARTICLE = { casse: 'Casse', perte: 'Perte', utilise: 'Utilisé hors envoi', compte: 'Recompté' };
 
+// jetes : combien ont été cassés, jetés ou perdus depuis le début (les mouvements, eux, s'effacent après 100).
 const avecMouvement = (x, n, ligne) => ({
   quantite: (x.get('quantite') || 0) + n,
+  ...(n < 0 && [MOTIFS_ARTICLE.casse, MOTIFS_ARTICLE.perte].includes(ligne.motif) ? { jetes: (x.get('jetes') || 0) - n } : {}),
   mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-100),
   majLe: FieldValue.serverTimestamp(),
 });
@@ -1699,6 +1714,32 @@ async function bougerArticles(quantites, sens, ligne) {
     for (const x of fiches) tx.update(x.ref, avecMouvement(x, sens * quantites[x.id], ligne));
     return fiches.map((x) => ({ id: x.id, nom: x.get('nom'), n: quantites[x.id] }));
   });
+}
+// Articles partis avec une tablette et qui ne reviendront pas : le stock ne bouge pas (ils en étaient déjà sortis), ils
+// passent de « chez les clients » à « jetés ou perdus ». Seulement ce qui se réutilise : un feuillet reste au client.
+async function noterPerdus(partis, ligne) {
+  const quantites = Object.fromEntries(partis.filter((a) => a.n > 0).map((a) => [a.id, a.n]));
+  const ids = Object.keys(quantites);
+  if (!ids.length) return;
+  await db().runTransaction(async (tx) => {
+    const fiches = (await tx.getAll(...ids.map((id) => db().doc(`accessoires/${id}`)))).filter((x) => x.exists && x.get('retour') === true);
+    for (const x of fiches) {
+      tx.update(x.ref, { ...avecMouvement(x, 0, { ...ligne, perdus: quantites[x.id] }), jetes: (x.get('jetes') || 0) + quantites[x.id] });
+    }
+  });
+}
+
+// Fin du séjour chez un client. revenus { id → n } : ce qui est revenu en bon état. Pas dit (tablette notée « Revenue » sur
+// sa page) : ce qui se réutilise est revenu avec elle ; tablette perdue ou hors service : rien n'est revenu.
+async function rentrerArticles(partis, revenus, etat, ligne) {
+  let bons = revenus;
+  if (!bons) {
+    const fiches = etat === 'revenue' ? await db().getAll(...partis.map((a) => db().doc(`accessoires/${a.id}`))) : [];
+    bons = Object.fromEntries(partis.map((a) => [a.id, fiches.some((x) => x.id === a.id && x.get('retour') === true) ? a.n : 0]));
+  }
+  const rentres = Object.fromEntries(partis.map((a) => [a.id, Math.min(a.n, bons[a.id] || 0)]));
+  await bougerArticles(rentres, 1, { motif: 'Retour d\'un client', ...ligne });
+  await noterPerdus(partis.map((a) => ({ id: a.id, n: a.n - rentres[a.id] })), { motif: 'Pas revenu d\'un client', ...ligne });
 }
 const nomsArticles = (partis) => partis.map((a) => (a.n > 1 ? `${a.n} × ${a.nom}` : a.nom));
 
@@ -3856,9 +3897,10 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     let perdues = null;
     for (const t of tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')))) {
       await t.ref.update({
-        etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
+        etat: 'perdue', commande: null, articlesPartis: [], majLe: FieldValue.serverTimestamp(),
         historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande: id, motif: 'colis perdu par le transporteur' }),
       });
+      await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
       if (t.get('simId')) await enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, qui);
       perdues = t.get('ref') || t.get('numero') || t.id;
     }
@@ -5426,6 +5468,10 @@ async function signalerProbleme(d, qui) {
   });
 }
 
+// Fournis dans la boîte de chaque tablette (Tanguy, 24/12) : en stock avec elle, sans achat à part (compris dans son prix).
+// Fiches créées à la première réception, sous un identifiant fixe : renommées ou réglées ensuite comme les autres.
+const DANS_LA_BOITE = { chargeur: 'Chargeur', cable: 'Câble USB-C de la boîte' };
+
 async function recevoirColis(d, qui) {
   const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => texte(x, 100)).filter((x) => x && !x.includes('/')))];
   // Cartes SIM commandées et accessoires attendus arrivés dans le même carton.
@@ -5448,8 +5494,13 @@ async function recevoirColis(d, qui) {
   const refs = ids.map((id) => db().doc(`stock/${id}`));
   const refsSim = sims.map((id) => db().doc(`sims/${id}`));
   const refsAccessoire = [...recus.keys()].map((id) => db().doc(`accessoires/${id}`));
+  // Chargeurs et câbles trouvés dans les boîtes : { chargeur, cable }. Pas dit : un par tablette.
+  const trouves = quantitesPropres(d.boites) || {};
+  const refsBoite = Object.keys(DANS_LA_BOITE).map((k) => db().doc(`accessoires/${k}`));
   const boites = await db().runTransaction(async (tx) => {
-    const [compteur, ...lues] = await tx.getAll(compteurs, ...refs, ...refsSim, ...refsAccessoire);
+    const [compteur, ...toutes] = await tx.getAll(compteurs, ...refsBoite, ...refs, ...refsSim, ...refsAccessoire);
+    const fournis = toutes.slice(0, refsBoite.length);
+    const lues = toutes.slice(refsBoite.length);
     const fiches = lues.slice(0, refs.length);
     const cartes = lues.slice(fiches.length, fiches.length + refsSim.length);
     const accessoires = lues.slice(fiches.length + refsSim.length);
@@ -5483,7 +5534,18 @@ async function recevoirColis(d, qui) {
       tx.update(x.ref, { ...avecMouvement(x, arrives, { motif: 'Colis reçu', par: qui }), attendus: attendus.filter((a) => a.quantite > 0),
         colisRecus: [...(x.get('colisRecus') || []), cle].slice(-20), majLe: FieldValue.serverTimestamp() });
     }
-    if (n !== (compteur.get('tablettes') || 0)) tx.set(compteurs, { tablettes: n }, { merge: true });
+    // Seulement pour les tablettes reçues cette fois-ci : renvoyé après une coupure, rien n'est ajouté deux fois.
+    const nouvelles = n - (compteur.get('tablettes') || 0);
+    if (nouvelles) {
+      tx.set(compteurs, { tablettes: n }, { merge: true });
+      for (const x of fournis) {
+        const combien = Math.min(nouvelles, trouves[x.id] ?? nouvelles);
+        const mouvement = avecMouvement(x, combien, { motif: 'Dans la boîte des tablettes', par: qui });
+        if (x.exists) { if (combien) tx.update(x.ref, mouvement); continue; }
+        tx.set(x.ref, { nom: DANS_LA_BOITE[x.id], parEnvoi: 'tous', parColis: 1, retour: true, gratuit: true, rayon: 'tablette', seuil: null, prixAchat: null,
+          note: 'Fourni avec chaque tablette, compris dans son prix.', creeLe: FieldValue.serverTimestamp(), par: qui, ...mouvement, mouvements: combien ? mouvement.mouvements : [] });
+      }
+    }
     return sorties;
   });
   return { ok: true, boites };
@@ -5491,7 +5553,7 @@ async function recevoirColis(d, qui) {
 
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
 // | { type: 'probleme', depense, cle, produits: [{ probleme, genre, id, nom, n }] } | { type: 'probleme', depense, cle, action: 'fini', fin }
-// | { type: 'lier', id, ref } | { type: 'colis', ids, sims, accessoires: [{ id, cle, quantite }], cle }
+// | { type: 'lier', id, ref } | { type: 'colis', ids, sims, accessoires: [{ id, cle, quantite }], boites: { chargeur, cable }, cle }
 exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
   verifierAdmin(request, 'gestionParcours');
   if (reveil(request)) return { ok: true };
