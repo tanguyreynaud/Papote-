@@ -150,7 +150,11 @@ test('Vidéo qui se prépare : un toucher à côté ferme sans l\'annuler ; part
   await p.locator('#video-prep').waitFor({ state: 'visible', timeout: 20_000 });
 
   // Un toucher sur le fond gris ferme la fenêtre ; la préparation continue derrière et reprend sa place à la réouverture.
-  const b = await p.locator('#sheet-post .sheet-body').boundingBox();
+  // La fenêtre monte en glissant quand la préparation puis sa première image la font grandir (famille.js, ResizeObserver) :
+  // mesurée en route, elle est encore basse et le toucher « à côté » tombait dedans (machine chargée, 16 ratés en CI du
+  // 14 au 24/12). On attend donc l'image, puis que la fenêtre ait fini de monter.
+  await p.waitForFunction(() => { const i = document.getElementById('prep-image'); return !i.hidden && i.complete && i.naturalWidth > 0; });
+  const b = await g.immobile(julie, '#sheet-post .sheet-body');
   await p.touchscreen.tap(b.x + b.width / 2, Math.max(5, b.y - 60));
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await g.toast(julie, 'Gardé pour plus tard');

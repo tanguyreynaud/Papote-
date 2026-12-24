@@ -245,6 +245,58 @@ function demarrerServeur() {
   }));
 }
 
+// ---------- Requêtes retenues (réseau très lent, transfert qui n'avance plus) ----------
+
+// Fermer un onglet pendant que Playwright retient une de ses requêtes (page.route sans réponse) fait planter, 2 à 3 fois
+// sur 100, le processus réseau du WebKit de Playwright 1.63 (Linux, libsoup) : la page suivante répond « WebKit encountered an
+// internal error » ou ne charge jamais, et la mémoire du téléphone simulé est vide. Reproduit le 24/12 sur une page de
+// dix lignes, sans Papote ; jamais quand la requête est vraiment partie sur le réseau (WEBKIT.md, « Pièges du moteur »).
+// Sous WebKit, une requête retenue part donc vers un serveur muet, comme sur un vrai réseau trop lent : l'onglet peut
+// se fermer dessus. Relâchée, elle est transmise telle quelle à son vrai destinataire.
+let serveurMuet;
+const muettes = new Map(); // numéro -> { url, attente }
+let numeroMuette = 0;
+
+function demarrerServeurMuet() {
+  serveurMuet = http.createServer(async (req, res) => {
+    const m = muettes.get(req.url.slice(1));
+    if (!m) { res.writeHead(404); res.end(); return; }
+    let parti = false;
+    res.on('close', () => { parti = true; }); // onglet fermé : la requête meurt avec lui
+    const morceaux = [];
+    try { for await (const x of req) morceaux.push(x); } catch (e) { return; }
+    await m.attente;
+    if (parti) return;
+    const vrai = new URL(m.url);
+    const suite = http.request(vrai, { method: req.method, headers: { ...req.headers, host: vrai.host } }, (r) => {
+      res.writeHead(r.statusCode, r.headers);
+      r.pipe(res);
+    });
+    suite.on('error', () => res.destroy());
+    suite.end(Buffer.concat(morceaux));
+  });
+  return new Promise((pret) => serveurMuet.listen(0, '127.0.0.1', pret));
+}
+
+/** De quoi retenir des requêtes : `await r.tenir(route)` dans un page.route, `r.lacher()` pour les laisser toutes partir. */
+function retenue() {
+  let lacher;
+  const attente = new Promise((r) => { lacher = r; });
+  let lachee = false;
+  return {
+    lacher: () => { lachee = true; lacher(); },
+    async tenir(route) {
+      if (WEBKIT && !lachee) {
+        const numero = String(++numeroMuette);
+        muettes.set(numero, { url: route.request().url(), attente });
+        return route.continue({ url: `http://127.0.0.1:${serveurMuet.address().port}/${numero}` });
+      }
+      await attente;
+      return route.fallback();
+    },
+  };
+}
+
 // ---------- Navigateur ----------
 
 let navigateur;
@@ -462,6 +514,14 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
     largeur: reglages.viewport.width, hauteur: reglages.viewport.height,
     autoriserMedia: () => context.grantPermissions(['camera', 'microphone']),
   };
+  // Page plantée : l'essai reste rouge, mais dit pourquoi (WEBKIT.md, « Pièges du moteur »).
+  // Écrit aussi au journal : souvent, l'essai échoue d'abord sur une conséquence (« image figée », « page closed »).
+  page.on('crash', () => {
+    const ligne = `[${nom}] page plantée : le navigateur d'essai s'est arrêté, pas l'appli`
+      + `${WEBKIT ? ' (WEBKIT.md, « Pièges du moteur »)' : ''}`;
+    t.erreurs.push(ligne);
+    console.log(`# ${ligne}`);
+  });
   page.on('pageerror', (e) => {
     // Première ligne : WebKit met la pile sous le message.
     const lignes = [e.message, e.stack].map((x) => String(x || '').split('\n')[0].replace(/^(Type)?Error: /, ''));
@@ -517,6 +577,7 @@ function brancher() {
   test.before(async () => {
     await s.demarrer();
     await demarrerServeur();
+    await demarrerServeurMuet();
     await verifierStorage();
     navigateur = WEBKIT
       // WebKit de Playwright : caméra et micro simulés d'office (MockCaptureDevices), autorisés sans question.
@@ -528,6 +589,8 @@ function brancher() {
     await navigateurAndroid?.close();
     navigateurAndroid = null;
     await new Promise((r) => serveur.close(r));
+    serveurMuet.closeAllConnections();
+    await new Promise((r) => serveurMuet.close(r));
     await s.arreter();
   });
   test.beforeEach(async () => {
@@ -668,7 +731,7 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, liensDAvant, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
+  s, acteurs, admin, liensDAvant, brancher, telephone, retenue, tolerer, prevoirIncidents, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
   // Couches du SDK Firebase branchées sur les émulateurs (la tablette les sert pour ses fichiers embarqués).

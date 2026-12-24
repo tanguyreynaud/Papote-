@@ -140,6 +140,34 @@ Raison : service worker : le WebKit de Playwright ne laisse pas le banc servir F
 
 Raison : caméra et micro coupés puis rouverts : le WebKit de Playwright (Linux, fausse caméra) plante ou coupe lui-même la capture à ce moment, une fois sur deux ; joué dans Chromium seulement, et à refaire sur un vrai iPhone (essais du vendredi, partie A)
 
+### appels (une vérification ; le reste des deux essais tourne)
+
+- `Appel vidéo vers la tablette…` et `Mamie appelle Julie…` : que l'image reçue par la tablette soit en VP8.
+
+Raison : codec vidéo reçu pendant un appel : l'encodeur VP8 du WebKit de Linux (GStreamer, absent des iPhone) lâche quand l'image change de taille, et le moteur passe seul au VP9 ou au H264 ; l'ordre des codecs proposé par l'appli (VP8 en premier) reste vérifié ici, le codec reçu l'est dans Chromium
+
+## Pièges du moteur (24/12) : les essais qui rataient au hasard
+
+Les essais ratés puis verts sans changement de code venaient surtout du WebKit de Playwright 1.63 (WebKit 26.6 pour
+Linux), pas de l'appli. Reproduits sur des pages d'essai sans Papote :
+
+- **Appel vidéo : page plantée, image figée ou absente (PAS RÉPARÉ, défaut du moteur).** Pour envoyer l'image, ce
+  moteur la convertit avec un outil partagé par deux fils d'exécution (`GStreamerVideoFrameConverter`, absent des
+  iPhone) qui se marchent dessus : la conversion attend 400 ms pour rien et l'encodeur s'arrête (image figée, ou autre
+  codec). Il lui arrive aussi de lire une image de 960 × 540 après la fin de sa mémoire : la page plante (« Page
+  crashed », « Target closed »). Plus la machine est chargée, plus c'est fréquent. L'essai reste rouge, et le
+  journal porte la ligne « page plantée » même quand il échoue sur autre chose (« image figée… son absent »). Sans
+  cette ligne, chercher un vrai défaut. Essayé le 24/12, sans succès, à ne pas refaire :
+  - Playwright 1.65 et 1.66 : le convertisseur a son verrou, mais leur WebKit se bloque pour toujours quand on
+    raccroche (2 et 3 fois sur 16 sur la page d'essai, jamais avec 1.63 ni 1.64). À réessayer avec une version suivante ;
+  - peindre tout le canevas avant chaque image, réglages de la mémoire du navigateur, un seul cœur : plante encore ;
+  - ne proposer que le VP8 dans l'appli : l'image se fige au lieu de changer de codec.
+- **Appli fermée pendant un envoi : mémoire du téléphone vide, page qui ne charge pas.** Fermer un onglet pendant que
+  Playwright retient une de ses requêtes faisait planter le processus réseau. Pour retenir une requête dans un essai
+  où l'onglet se ferme, toujours passer par `banc.retenue()`, jamais par un `page.route` laissé sans réponse.
+- **Toucher à côté d'une feuille qui monte encore.** Sa place mesurée pendant le glissement est fausse à l'arrivée :
+  utiliser `gestes.immobile()`, qui attend la fin du mouvement, et non `boundingBox()`.
+
 ## Défauts trouvés par WebKit et corrigés dans l'app
 
 - **Double appui sur un bouton qui ouvre une fenêtre** (`web/js/ui.js`) : sur l'écran d'un iPhone 15 dans Safari
