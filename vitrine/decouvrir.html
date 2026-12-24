@@ -193,8 +193,8 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
     <div class="dia"><div class="cadre c2"><div class="tab"><img src="defile-photos.webp?v=9341a90e" alt="La tablette qui affiche une photo de la famille" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Photos</p><h2>Un cadre photo qui se remplit tout seul</h2><p>Vous envoyez une photo depuis votre téléphone&nbsp;: elle s'affiche dans la minute. Toute la journée, la tablette fait défiler les photos de la famille.</p></div></div>
     <div class="dia"><div class="cadre c3"><div class="tab"><img src="ecran-accueil-900.webp?v=b949ed3d" alt="L'écran d'accueil de la tablette : l'heure, la météo et une photo" width="900" height="563" loading="lazy"></div></div>
-      <div class="tx"><p class="sur">Simplicité</p><h2>Rien à&nbsp;toucher</h2><p>On la branche, et les photos, les messages et les appels vidéo arrivent tout seuls.</p><p class="suite">Envie d'en faire plus&nbsp;? La suite va plaire.</p></div></div>
-    <div class="dia"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625" loading="lazy"></div></div>
+      <div class="tx"><p class="sur">Simplicité</p><h2>Rien à&nbsp;toucher</h2><p>On la branche, et les photos, les messages et les appels vidéo arrivent tout seuls.</p><p class="suite si-loisirs">Envie d'en faire plus&nbsp;? La suite va plaire.</p></div></div>
+    <div class="dia si-loisirs"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Loisirs</p><h2>Et de quoi s'amuser</h2><p>Belote, rami, quiz, mots mêlés, météo de la semaine. Chacun son niveau, du plus simple au plus corsé.</p></div></div>
     <div class="dia"><div class="cadre c5"><div class="tab"><img src="defile-sos.webp?v=d46ccc9a" alt="L'écran d'accueil de la tablette, avec le bouton SOS en haut" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, pour tout le monde</h2>
@@ -312,6 +312,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
   function $(id) { return document.getElementById(id); }
   var defile = $('defile');
+  // Loisirs (jeux, quiz, météo de la semaine) : l'étape du défilé n'est montrée que lorsqu'ils sont sur les tablettes
+  // des clients. Passer LOISIRS à true ce jour-là ; d'ici là le défilé a quatre étapes et ne promet rien de plus.
+  var LOISIRS = false;
+  if (!LOISIRS) { document.querySelectorAll('.si-loisirs').forEach(function (e) { e.remove(); }); var bar = $('barres').lastElementChild; if (bar) bar.remove(); }
   var NB = defile.children.length;
 
   // ---------- Écrans et retour : chaque pas est une entrée de l'historique, le retour du téléphone recule d'un pas.
@@ -378,6 +382,14 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   var x0 = null;
   defile.addEventListener('mousedown', function (e) { x0 = e.clientX; });
   addEventListener('mouseup', function (e) { if (x0 === null) return; var dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) glisser(etape() + (dx < 0 ? 1 : -1)); });
+  // Groupe de choix « qui paiera » : les flèches passent d'un choix à l'autre, comme des boutons radio.
+  addEventListener('keydown', function (e) {
+    var r = e.target.closest && e.target.closest('[role="radio"]');
+    if (!r || ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].indexOf(e.key) < 0) return;
+    var tous = [].slice.call(r.parentElement.querySelectorAll('[role="radio"]'));
+    var suivant = tous[(tous.indexOf(r) + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : tous.length - 1)) % tous.length];
+    e.preventDefault(); suivant.click();
+  });
   addEventListener('keydown', function (e) {
     if (!courant || courant.e !== 'tour') return;
     if (e.key === 'ArrowRight') glisser(Math.min(NB - 1, etape() + 1));
@@ -407,7 +419,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
       else { document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c.dataset.qui === 'moi')); }); $('temps-rib').hidden = true; aller('e5'); }
       return;
     }
-    if (t.dataset.qui) { document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c === t)); }); $('temps-rib').hidden = t.dataset.qui !== 'proche'; return; }
+    if (t.dataset.qui) { t.focus(); document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c === t)); }); $('temps-rib').hidden = t.dataset.qui !== 'proche'; return; }
     if (t.id === 'valider-qui') { st.paie = document.querySelector('[data-qui][aria-checked="true"]').dataset.qui; garder(); aller('e4'); }
   });
 
