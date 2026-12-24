@@ -14,8 +14,8 @@ const { ouvrir, lot, envoi } = require('./banc');
 const ASSETS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets');
 const page = { window: {} };
 vm.createContext(page);
-for (const f of ['defi-mots.js', 'defi-exercices.js', 'defi-dessins.js', 'defi-tableaux.js']) vm.runInContext(fs.readFileSync(path.join(ASSETS, f), 'utf8'), page);
-const { PapoteDefiMots: MOTS, PapoteDefiExercices: X, PapoteDefiDessins: D, PapoteDefiTableaux: TABLEAUX } = page.window;
+for (const f of ['defi-mots.js', 'defi-culture.js', 'defi-exercices.js', 'defi-dessins.js', 'defi-tableaux.js']) vm.runInContext(fs.readFileSync(path.join(ASSETS, f), 'utf8'), page);
+const { PapoteDefiMots: MOTS, PapoteDefiCulture: CULTURE, PapoteDefiExercices: X, PapoteDefiDessins: D, PapoteDefiTableaux: TABLEAUX } = page.window;
 const DEBUT = 360;
 const centimes = (t) => Math.round(parseFloat(t.replace(',', '.')) * 100);
 const minutes = (t) => { const m = t.match(/^(?:(\d+) h)? ?(\d+)?/); return (Number(m[1]) || 0) * 60 + (Number(m[2]) || 0); };
@@ -67,6 +67,34 @@ const VERIFIE = {
     else for (const l of new Set(d.mot)) assert.ok([...d.tirage].filter((x) => x === l).length >= [...d.mot].filter((x) => x === l).length);
   },
   phrase: (d) => { const t = [...d.tirage]; for (const m of d.phrase) { assert.ok(t.includes(m)); t.splice(t.indexOf(m), 1); } assert.ok(t.length <= 3); },
+  // La grille se relit de zéro : tous les mots se tiennent, et chaque suite de lettres est un des mots.
+  croises: (d) => {
+    const g = {}, mots = d.mots.map((p) => p.mot);
+    assert.ok(mots.length >= 5 && new Set(mots).size === mots.length, mots.join());
+    assert.ok(d.large <= 8 && d.haut <= 7);
+    for (const p of d.mots) {
+      assert.strictEqual(CULTURE.croises.find((x) => x.startsWith(p.mot + '|')), p.mot + '|' + p.def);
+      assert.deepStrictEqual([...p.tirage].sort((a, b) => a - b), [...p.lettres.keys()]); assert.strictEqual(p.lettres.slice(0, p.mot.length).join(''), p.mot);
+      [...p.mot].forEach((c, i) => { const k = [p.x + (p.bas ? 0 : i), p.y + (p.bas ? i : 0)]; assert.ok(!g[k] || g[k] === c); g[k] = c; });
+    }
+    const lignes = [], ligne = (n, m, f) => { for (let a = 0; a < n; a++) lignes.push(Array.from({ length: m }, (_, b) => g[f(a, b)] || ' ').join('')); };
+    ligne(d.haut, d.large, (y, x) => [x, y]); ligne(d.large, d.haut, (x, y) => [x, y]);
+    assert.deepStrictEqual(lignes.join(' ').split(/ +/).filter((x) => x.length > 1).sort(), [...mots].sort());
+    const vu = new Set(), voir = (k) => { if (!g[k] || vu.has(String(k))) return; vu.add(String(k)); const [x, y] = k; [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].forEach(voir); };
+    voir([d.mots[0].x, d.mots[0].y]); assert.strictEqual(vu.size, Object.keys(g).length, 'd’un seul tenant');
+  },
+  dates: (d) => {
+    const an = (t) => +CULTURE.dates.find((x) => x.endsWith('|' + t)).split('|')[0], l = d.ordre.map(an);
+    assert.deepStrictEqual([...d.tirage].sort(), [...d.ordre].sort()); assert.ok(l.length >= 4);
+    l.forEach((a, i) => { assert.strictEqual(String(a), d.ans[i]); assert.ok(!i || a > l[i - 1] + 1); });
+  },
+  duos: (d) => {
+    const t = CULTURE.duos.find((x) => x.nom === d.nom).l;
+    assert.deepStrictEqual([...d.tirage].sort(), [...d.ordre].sort());
+    d.gauche.forEach((g, i) => assert.ok(t.includes(g + '|' + d.ordre[i])));
+  },
+  intrus: (d) => assert.ok([...CULTURE.intrus.doux, ...CULTURE.intrus.corses].some((t) => { const p = t.split('|'); return p[3] === d.choix[d.bonne] && p[4] === d.raison && p.slice(0, 3).every((x) => d.choix.includes(x)); })),
+  detail: (d) => { assert.strictEqual(d.choix[d.bonne], d.k); assert.strictEqual(d.choix.length, 4); assert.ok(d.choix.every((k) => TABLEAUX[k])); assert.ok(d.x > 0 && d.x < 1 && d.y > 0 && d.y < 1); },
   voisins: (d) => {
     const bons = permutations([...d.gens]).filter((rue) => d.indices.every((t) => indice(t, rue, d.maisons)));
     assert.strictEqual(bons.length, 1, d.indices.join(' '));
@@ -122,11 +150,16 @@ test('trois ans d’exercices, trois niveaux : une seule bonne réponse, quatre 
     for (const e of jour) {
       assert.ok(!hier.includes(e.id), `${e.id} deux jours de suite`);
       for (let v = 0; v < 3; v++) {
-        const d = X.creer(j, e.id, e.n, v), ou = `jour ${j}, ${e.id}, ${X.niveaux[v]}`;
+        const vues = [];
+        for (let m = 0; m < X.manches(e.id); m++) {
+        const d = X.creer(j, e.id, e.n, v, m), ou = `jour ${j}, ${e.id}, manche ${m + 1}, ${X.niveaux[v]}`;
+        vues.push(JSON.stringify(d));
         try { VERIFIE[e.id](d); } catch (err) { err.message = ou + ' : ' + err.message; throw err; }
-        assert.deepStrictEqual(JSON.stringify(X.creer(j, e.id, e.n, v)), JSON.stringify(d), ou + ' : toujours pareil');
+        assert.deepStrictEqual(JSON.stringify(X.creer(j, e.id, e.n, v, m)), JSON.stringify(d), ou + ' : toujours pareil');
         if (d.choix) { assert.strictEqual(new Set(d.choix).size, d.choix.length, ou); assert.ok(d.bonne >= 0 && d.bonne < d.choix.length, ou); }
         assert.ok(!/['"]|undefined|NaN/.test(JSON.stringify(d.question || '').slice(1, -1) + (d.indices || []).join('') + (d.choix || []).join('')), ou);
+        }
+        assert.strictEqual(new Set(vues).size, vues.length, `jour ${j}, ${e.id} : deux manches pareilles`);
       }
     }
     hier = jour.map((e) => e.id);
@@ -140,12 +173,26 @@ test('mots : bien formés, sans doublon ; rien ne revient avant plusieurs mois ;
   assert.strictEqual(new Set(MOTS.communs.map((t) => t.split('|')[0])).size, MOTS.communs.length);
   for (const t of MOTS.phrases) assert.ok(t.split('/').length >= 4, t);
   for (const id of ['lettres', 'commun', 'phrase']) for (let v = 0; v < 3; v++) {
-    const l = Array.from({ length: 70 }, (_, n) => { const d = X.creer(n, id, n, v); return d.reponse || d.phrase.join(' '); });
-    assert.strictEqual(new Set(l).size, 70, id);
+    const l = Array.from({ length: 90 }, (_, i) => { const k = X.manches(id), d = X.creer(i, id, Math.floor(i / k), v, i % k); return d.reponse || d.phrase.join(' '); });
+    assert.strictEqual(new Set(l).size, 90, id);
   }
   const textes = ['defi.js', 'defi-exercices.js'].map((f) => fs.readFileSync(path.join(ASSETS, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')).join('');
   assert.ok(!/cerveau|prévient|maladie|santé|entretien|exercice raté|faux|perdu/i.test(textes));
   for (const t of TABLEAUX) assert.ok(fs.existsSync(path.join(ASSETS, t.f)) && t.titre && t.peintre, t.f);
+});
+
+test('culture : bien formée, sans doublon ; chaque famille tient des semaines avant de se répéter', () => {
+  const cles = (l) => assert.strictEqual(new Set(l).size, l.length, l.filter((x, i) => l.indexOf(x) !== i).join());
+  cles(CULTURE.croises.map((t) => t.split('|')[0])); cles(CULTURE.dates.map((t) => t.split('|')[1]));
+  for (const t of CULTURE.croises) assert.match(t, /^[A-Z]{4,9}\|.{8,42}$/);
+  for (const t of CULTURE.dates) assert.match(t, /^\d{3,4}\|.{6,38}$/);
+  for (const d of CULTURE.duos) { cles(d.l.map((x) => x.split('|')[0])); cles(d.l.map((x) => x.split('|')[1])); assert.ok(d.l.length >= 15, d.nom); }
+  const tous = [...CULTURE.intrus.doux, ...CULTURE.intrus.corses];
+  for (const t of tous) { assert.strictEqual(t.split('|').length, 5, t); cles(t.split('|')); }
+  // Les mots croisés : aucun mot ne revient dans les douze grilles suivantes, à chaque niveau.
+  for (let v = 0; v < 3; v++) cles(Array.from({ length: 12 }, (_, n) => [...X.creer(n, 'croises', n, v).mots].map((p) => p.mot)).flat());
+  for (let v = 0; v < 3; v++) cles(Array.from({ length: 33 }, (_, i) => X.creer(i, 'intrus', Math.floor(i / 3), v, i % 3).reponse + X.creer(i, 'intrus', Math.floor(i / 3), v, i % 3).raison));
+  for (let n = 0; n < 30; n++) for (let v = 0; v < 3; v++) assert.strictEqual(X.creer(n, 'croises', n, v).mots.length >= [5, 6, 6][v], true);
 });
 
 // ---------- À l'écran ----------
@@ -171,12 +218,12 @@ const titre = (b) => b.page.evaluate(() => document.querySelector('#view-jeux .j
 const clic = (b, sel, i = 0) => b.page.evaluate(([s, k]) => { const l = document.querySelectorAll('#view-jeux ' + s); if (!l[k]) throw new Error('absent : ' + s + ' ' + k); l[k].click(); }, [sel, i]);
 const DEBORDS = () => (document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }), [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => {
   if (e.closest('svg') || e.closest('.lz-confettis') || e.closest('.df-tableau') || e.closest('.df-avant') || e.closest('.an-copie')) return false;
-  const r = e.getBoundingClientRect(), corps = document.querySelector('.jx-corps'), c = corps.getBoundingClientRect(), p = e.parentElement.closest('.lz-carte, .lz-reponse, .jx-btn, .df-lot, .df-tuile, .df-case, .df-ticket, .df-comptoir, .df-indices li, .df-fin, .df-convive, .df-droite, .df-carte, .df-pose, .df-tas');
+  const r = e.getBoundingClientRect(), corps = document.querySelector('.jx-corps'), c = corps.getBoundingClientRect(), p = e.parentElement.closest('.lz-carte, .lz-reponse, .jx-btn, .df-lot, .df-tuile, .df-case, .df-ticket, .df-comptoir, .df-indices li, .df-fin, .df-convive, .df-droite, .df-carte, .df-pose, .df-tas, .df-gauche span');
   if (!r.width) return false;
   if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1) return true;
   if (corps.contains(e) && e !== corps && (r.bottom > c.bottom + 2 || r.top < c.top - 2)) return true;
   if (!e.matches('.df-fin') && e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline') return true;
-  if (e.matches('.df-tuile, .df-case, .lz-reponse') && e.scrollHeight > e.clientHeight + 2) return true;
+  if (e.matches('.df-tuile, .df-case, .lz-reponse, .df-gauche span') && e.scrollHeight > e.clientHeight + 2) return true;
   if (!p) return false;
   const q = p.getBoundingClientRect();
   return r.right > q.right + 1 || r.left < q.left - 1 || r.bottom > q.bottom + 2 || r.top < q.top - 2;
@@ -195,11 +242,15 @@ async function capture(b, nom) {
   await cdp.send('Emulation.clearDeviceMetricsOverride');
 }
 // Joue l'exercice ouvert. juste = false : une mauvaise réponse quand c'est possible ; parAide : seulement « Aide-moi ».
-async function resoudre(b, { juste = true, parAide = false, nom } = {}) {
+async function resoudre(b, options = {}) {
+  const { exos, rang } = await etat(b), n = X.manches(exos[rang].id);
+  for (let m = (await etat(b)).ex.m || 0; m < n; m++) await manche(b, { ...options, juste: options.rate ? !(m === 0 && n === 3) : options.juste, nom: options.nom && options.nom + (m ? '-m' + (m + 1) : ''), derniere: m === n - 1 });
+}
+async function manche(b, { juste = true, parAide = false, nom, derniere } = {}) {
   await b.avancer(600);
-  const { ex: { d } } = await etat(b);
+  const { ex: { d }, res } = await etat(b), rangsFinis = res.filter((r) => r !== null).length;
   if (nom) await capture(b, nom + '-1');
-  if (['table', 'commande', 'main'].includes(d.id)) { await clic(b, '.lz-fort'); await b.avancer(600); if (nom) await capture(b, nom + '-2'); }
+  if (['table', 'commande', 'main'].includes(d.id) && !(await etat(b)).ex.e.vu) { await clic(b, '.lz-fort'); await b.avancer(600); if (nom) await capture(b, nom + '-2'); }
   const suite = async (cible, l) => {
     const pris = [];
     for (const c of cible) { const k = l.findIndex((x, i) => x === c && !pris.includes(i)); pris.push(k); await clic(b, '.df-tuile', k); }
@@ -209,6 +260,20 @@ async function resoudre(b, { juste = true, parAide = false, nom } = {}) {
     for (let i = 0; i < 40 && !(await etat(b)).ex.e.fait; i++) { await clic(b, '.lz-aide'); await b.avancer(1000); }
     if (d.id === 'carreaux') { await clic(b, '.df-carreau', d.jumeaux[0]); await clic(b, '.df-carreau', d.jumeaux[1]); }
   } else if (d.id === 'main') await clic(b, '.df-prise', juste ? d.bonne : (d.bonne + 1) % d.avant.length);
+  else if (d.id === 'detail') await clic(b, '.df-vignette', juste ? d.bonne : (d.bonne + 1) % 4);
+  else if (d.id === 'dates' || d.id === 'duos') { await suite(d.ordre.slice(0, 2), d.tirage); await milieu(); for (let i = 0; i < 2; i++) await clic(b, '.gens .df-case.plein', 0); await suite(d.ordre, d.tirage); }
+  else if (d.id === 'croises') {
+    for (let i = 0; i < 9 && !(await etat(b)).ex.e.fait; i++) {
+      const { ex: { e } } = await etat(b), mot = d.mots[e.ici].mot;
+      if (i === 2) await milieu();
+      for (let k = 0; k < 9; k++) {
+        const { ex: { e: x } } = await etat(b);
+        if (x.fait || x.trouve.length > e.trouve.length) break;
+        const attendue = await b.page.evaluate(([m, k]) => { const c = [...document.querySelectorAll('.df-croix.ici')], i = c.sort((p, q) => p.offsetTop - q.offsetTop || p.offsetLeft - q.offsetLeft).findIndex((y) => !y.textContent), l = [...document.querySelectorAll('.croix .df-tuile')], t = l.find((y) => y.textContent === m[i] && !y.disabled); if (!t) return m + i; t.click(); return ''; }, [mot, k]);
+        assert.strictEqual(attendue, '');
+      }
+    }
+  }
   else if (d.id === 'affaire') await clic(b, '.df-lot', juste ? d.bonne : (d.bonne + 1) % 3);
   else if (d.choix) await clic(b, '.lz-reponse', juste ? d.bonne : (d.bonne + 1) % d.choix.length);
   else if (d.id === 'appoint') { for (const [i, k] of d.solution.entries()) { if (i === 2) await milieu(); await clic(b, '.df-bourse .df-sou', k); } }
@@ -230,6 +295,7 @@ async function resoudre(b, { juste = true, parAide = false, nom } = {}) {
   assert.strictEqual(ex.e.bon, juste || !(d.choix || d.id === 'main'), d.id + ' : étoile');
   await b.avancer(1500);
   if (nom) await capture(b, nom + '-4');
+  assert.strictEqual((await etat(b)).res.filter((r) => r !== null).length > rangsFinis, derniere, d.id + ' : compte à la dernière manche seulement');
   await clic(b, '.df-suivant');
   await b.avancer(600);
 }
@@ -308,7 +374,9 @@ test('sept défis finis : tableau entier avec son nom, « Mes tableaux », Retou
     await relancer(b, JSON.stringify({ ...g, finis: 13 }));
     await b.toucher('[data-loisir=defi]'); await b.avancer(600);
     await clic(b, '.lz-fort');
-    for (let i = 0; i < 4; i++) await resoudre(b);
+    // Une réponse à côté sur trois : l'étoile se gagne quand même.
+    for (let i = 0; i < 4; i++) await resoudre(b, { rate: true });
+    assert.strictEqual([...(await etat(b)).res].join(), '1,1,1,1');
     assert.strictEqual((await etat(b)).finis, 14);
     assert.match(await b.page.evaluate(() => document.querySelector('.df-fin').textContent), new RegExp(TABLEAUX[1 % TABLEAUX.length].titre));
     await capture(b, 'tableau-entier');
@@ -375,22 +443,22 @@ test('les textes les plus longs : rien ne dépasse, à deux tailles d’écran, 
       const maux = await b.page.evaluate(([source, debut, jours]) => {
         const mesurer = (0, eval)('(' + source + ')'), X = window.PapoteDefiExercices, P = window.PapoteDefi, l = [], vus = {};
         const poser = (o, n) => { Object.keys(o).forEach((k) => delete o[k]); Object.assign(o, n); };
-        for (let j = debut; j < debut + jours; j++) for (const ex of X.journee(j)) for (let v = 0; v < 3; v++) {
-          const d = X.creer(j, ex.id, ex.n, v), t = d.tirage || d.pieces || d.gens || [], cible = d.phrase || d.mot || d.pieces || t;
+        for (let j = debut; j < debut + jours; j++) for (const ex of X.journee(j)) for (let v = 0; v < 3; v++) for (let m = 0; m < X.manches(ex.id); m++) {
+          const d = X.creer(j, ex.id, ex.n, v, m), t = d.tirage || d.pieces || d.gens || [], cible = d.phrase || d.mot || d.ordre || d.pieces || t;
           // Tout posé, les plus longs d'abord ; toutes les pièces sorties du porte-monnaie.
           const pose = [...t.keys()].sort((x, y) => String(t[y]).length - String(t[x]).length).slice(0, cible.length);
-          for (const e of [{}, { vu: true }, { pose }, { vu: true, fait: true, bon: true, pose: d.pieces ? d.solution : pose }]) {
+          for (const e of d.mots ? [...d.mots.map((_, ici) => ({ ici })), { fait: true, bon: true, trouve: [...d.mots.keys()] }] : [{}, { vu: true }, { pose }, { vu: true, fait: true, bon: true, pose: d.pieces ? d.solution : pose }]) {
             const { ex: ici } = P.etat();
             poser(ici.d, d); poser(ici.e, { ...e, ...(e.pose ? { pose: [...e.pose] } : {}) });
             window.__cadre('defi', true);
-            const m = mesurer(); vus[ex.id] = 1;
-            if (m.length && l.length < 12) l.push([j, ex.id, v, JSON.stringify(e), m.slice(0, 3).join(' ; ')].join(' | '));
+            const maux = mesurer(); vus[ex.id] = 1;
+            if (maux.length && l.length < 12) l.push([j, ex.id, v, JSON.stringify(e), maux.slice(0, 3).join(' ; ')].join(' | '));
           }
         }
         return { l, familles: Object.keys(vus).length };
-      }, [String(DEBORDS), DEBUT, +process.env.LONGS || 40]);
+      }, [String(DEBORDS), +process.env.DEPUIS || DEBUT, +process.env.LONGS || 40]);
       assert.deepStrictEqual(maux.l, [], width + ' de large');
-      assert.strictEqual(maux.familles, 15);
+      assert.strictEqual(maux.familles, 20);
     }
   } finally { await b.fermer(); }
 });

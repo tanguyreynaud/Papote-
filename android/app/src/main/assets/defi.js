@@ -27,7 +27,7 @@
   var CLE = 'papote.defi';
   var finis = 0;        // défis terminés depuis le début : 7 par tableau
   var niveau = 0;
-  var defi = null;      // { jour, date, exos: [{id, nom, n}], res: [null | 0 | 1], ex: [exercice commencé ou null], fini }
+  var defi = null;      // { jour, date, exos: [{id, nom, n}], res: [null | 0 | 1], ex: [exercice commencé ou null : { d, e, m: manche, juste: manches réussies }], fini }
   var etape = 'jour';   // jour, exercice, fin, niveaux, tableaux
   var rang = 0;         // exercice ouvert
   var feuille = 0;      // page de « Mes tableaux »
@@ -61,7 +61,7 @@
     if (defi && (defi.jour === j || commence())) return;
     // Une date qui recule (horloge remise à l'heure) ne redonne pas un défi déjà terminé.
     if (defi && defi.fini && defi.jour > j && defi.jour - j < 3) return;
-    defi = { jour: j, date: JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()], exos: X.journee(j), res: [null, null, null, null, null], ex: [null, null, null, null, null], fini: false };
+    defi = { jour: j, date: JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()], exos: X.journee(j), res: [null, null, null, null], ex: [null, null, null, null], fini: false };
   }
   function suivant() { for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null && defi.ex[i]) return i; for (i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null) return i; return -1; }
 
@@ -139,7 +139,7 @@
 
   function ouvrirExercice(i) {
     rang = i;
-    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(defi.jour, defi.exos[i].id, defi.exos[i].n, niveau), e: {} };
+    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(defi.jour, defi.exos[i].id, defi.exos[i].n, niveau), e: {}, m: 0, juste: 0, niv: niveau };
     aller('exercice');
   }
 
@@ -147,20 +147,34 @@
   // d : l'exercice (ne change pas) ; e : où on en est (gardé) ; e.fait quand il est fini, e.bon = l'étoile.
 
   var d, e, page;
+  function manches() { return X.manches(d.id); }
+  function derniere() { return (defi.ex[rang].m || 0) >= manches() - 1; }
+  // La manche d'après ; ce qui était retenu l'est encore (même table, mêmes commandes).
+  function manche() {
+    var x = defi.ex[rang], q = defi.exos[rang];
+    x.m = (x.m || 0) + 1;
+    x.e = q.id === 'table' || q.id === 'commande' ? { vu: true } : {};
+    x.d = X.creer(defi.jour, q.id, q.n, x.niv === undefined ? niveau : x.niv, x.m);
+    aller('exercice');
+  }
   function exercice() {
     var x = defi.ex[rang];
     d = x.d; e = x.e;
     C.titre(d.nom);
-    var h = '', n = etoiles();
-    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
-    var r = el('div', 'lz-etoiles', h);
-    r.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile'));
-    C.enHaut(r);
+    // Pendant les manches, où on en est ; à la fin de l'exercice, les étoiles du jour.
+    if (manches() > 1 && !(e.fait && derniere())) C.enHaut(el('span', 'df-combien', ((x.m || 0) + 1) + ' sur ' + manches()));
+    else {
+      var h = '', n = etoiles();
+      for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
+      var r = el('div', 'lz-etoiles', h);
+      r.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile'));
+      C.enHaut(r);
+    }
     page = el('div', 'df-ex dp-' + d.id);
     C.bas(retour(versJour));
     ECRANS[d.id]();
     C.corps(page);
-    if (e.fait) C.bas(C.bouton(faits() < PAR_JOUR ? 'Exercice suivant' : 'Voir le résultat', 'plein lz-fort df-suivant', function () { if (tropTot()) { C.signe(this); return; } apres(); }));
+    if (e.fait) C.bas(C.bouton(!derniere() ? 'Suivant' : faits() < PAR_JOUR ? 'Exercice suivant' : 'Voir le résultat', 'plein lz-fort df-suivant', function () { if (tropTot()) { C.signe(this); return; } if (derniere()) apres(); else manche(); }));
     if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.df-arrive, .lz-reponse', 60, 120); }
   }
   function aide(texte, fn) { if (!e.fait) C.bas(C.bouton(texte, 'lz-aide', function () { if (tropTot()) C.signe(this); else fn(this); })); }
@@ -174,16 +188,21 @@
   var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
   function finir(bon, depuis) {
     if (e.fait) return;
+    var x = defi.ex[rang];
     e.fait = true; e.bon = bon;
-    defi.res[rang] = bon ? 1 : 0;
+    x.juste = (x.juste || 0) + (bon ? 1 : 0);
+    // L'étoile se gagne même avec une réponse à côté sur trois.
+    var gagne = derniere() && x.juste * 2 > manches();
+    if (derniere()) defi.res[rang] = gagne ? 1 : 0;
     surPlace();
-    if (!Anime || !bon) return;
+    if (!Anime) return;
     var de = depuis && document.querySelector(depuis) || page;
-    if (depuis) Anime.sauter(de);
+    if (depuis && bon) Anime.sauter(de);
+    if (!gagne) return;
     Anime.voler(etoile(true), de, document.querySelector('.lz-etoiles .lz-etoile:nth-child(' + etoiles() + ')'), C.vue());
   }
   // La question ; une fois trouvé, un mot gentil prend sa place.
-  function question(texte) { return el('h2', '', e.fait && e.bon ? GENTILS[(defi.jour + rang) % GENTILS.length] : texte.replace(/ ([?!:»])/g, '\u00a0$1')); }
+  function question(texte) { return el('h2', '', e.fait && e.bon ? GENTILS[(defi.jour + rang + (defi.ex[rang].m || 0)) % GENTILS.length] : texte.replace(/ ([?!:»])/g, '\u00a0$1')); }
 
   // Les réponses à toucher.
   function reponses(cls) {
@@ -226,11 +245,11 @@
 
   // ---------- Remettre dans l'ordre (lettres, mots, personnes) ----------
   // l : ce qu'on touche ; cible : l'ordre attendu ; e.pose : les rangs de l posés, dans l'ordre.
-  function suite(l, cible, cls, vide) {
+  function suite(l, cible, cls, vide, fini) {
     e.pose = e.pose || [];
     var haut = el('div', 'df-pose ' + cls), bas = el('div', 'df-tas ' + cls), n = cible.length, i;
     for (i = 0; i < n; i++) (function (i) {
-      var k = e.pose[i], plein = k !== undefined, c = el(plein ? 'button' : 'span', 'df-case' + (plein ? ' plein' : '') + (e.fait ? ' bon' : ''), plein ? l[k] : vide ? vide(i) : '');
+      var k = e.pose[i], plein = k !== undefined, c = el(plein ? 'button' : 'span', 'df-case' + (plein ? ' plein' : '') + (e.fait ? ' bon' : ''), plein ? (e.fait && fini ? fini(i) : '') + l[k] : vide ? vide(i) : '');
       if (plein) C.on(c, 'click', function () { if (e.fait) { C.signe(c); return; } e.pose.splice(i, 1); surPlace(); });
       haut.appendChild(c);
     })(i);
@@ -308,7 +327,7 @@
       var t = el('div', 'df-ticket'), h = '<b>Café de la Place</b>';
       d.lignes.forEach(function (l) { h += '<p class="df-arrive"><span>' + l.nom + '</span><span>' + l.prix + '</span></p>'; });
       if (e.fait) h += '<p class="total"><span>Total</span><span>' + X.euros(d.total) + '</span></p>';
-      else if (d.billet) h += '<span class="df-billet v' + d.billet / 100 + '">' + d.billet / 100 + ' €</span>';
+      else if (d.billet) h += '<p class="df-donne"><span>Vous donnez</span><span class="df-billet v' + d.billet / 100 + '">' + d.billet / 100 + ' €</span></p>';
       t.innerHTML = h;
       aChoix(t); aide('Aide-moi', enlever);
     },
@@ -318,8 +337,10 @@
       var somme = 0; e.pose.forEach(function (k) { somme += d.pieces[k]; });
       function piece(k) { var v = d.pieces[k]; return '<span class="' + (v >= 500 ? 'df-billet' : 'df-piece') + ' v' + v / (v >= 500 ? 100 : 1) + '">' + (v >= 100 ? v / 100 + ' €' : v + ' c') + '</span>'; }
       function rangee(cls, liste) {
-        var r = el('div', cls + (d.pieces.length > 11 || cls === 'df-plateau' && liste.length > 7 ? ' serre' : ''));
-        liste.forEach(function (k) {
+        var r = el('div', cls + (d.pieces.length > 11 || d.pieces.filter(function (v) { return v >= 500; }).length > 3 || cls === 'df-plateau' && liste.length > 7 ? ' serre' : ''));
+        liste.forEach(function (k, rg) {
+          // Deux rangées égales : jamais une pièce seule sur la deuxième.
+          if (cls === 'df-bourse' && rg === Math.ceil(liste.length / 2)) r.appendChild(el('span', 'df-rupture'));
           var b = el('button', 'df-sou df-arrive' + (cls === 'df-bourse' && e.pose.indexOf(k) >= 0 ? ' pris' : ''), piece(k));
           C.on(b, 'click', function () {
             if (e.fait) { C.signe(b); return; }
@@ -385,6 +406,96 @@
       suite(d.tirage, d.phrase, 'mots n' + d.tirage.length).forEach(function (x) { page.appendChild(x); });
     },
 
+    // La grille se touche pour choisir un mot ; ses lettres se posent dans les cases encore vides.
+    croises: function () {
+      e.trouve = e.trouve || []; e.pose = e.pose || [];
+      if (e.ici === undefined) e.ici = 0;
+      var cases = {}, su = {}, m = d.mots[e.ici], cote = Math.min(66 / d.haut, 70 / d.large, 11.5);
+      function cle(p, c) { return (p.x + (p.bas ? 0 : c)) + ',' + (p.y + (p.bas ? c : 0)); }
+      d.mots.forEach(function (p, i) { for (var c = 0; c < p.mot.length; c++) { var k = cle(p, c); (cases[k] = cases[k] || []).push(i); if (e.trouve.indexOf(i) >= 0) su[k] = p.mot.charAt(c); } });
+      var vides = []; for (var c = 0; c < m.mot.length; c++) if (!su[cle(m, c)]) vides.push(c);
+      var pose = {}; e.pose.forEach(function (k, i) { pose[cle(m, vides[i])] = m.lettres[k]; });
+      var actif = {}; for (c = 0; c < m.mot.length; c++) actif[cle(m, c)] = 1;
+      var g = el('div', 'df-croises');
+      g.style.width = cote * d.large + 'vmin'; g.style.height = cote * d.haut + 'vmin'; g.style.fontSize = cote * 0.68 + 'vmin';
+      Object.keys(cases).forEach(function (k) {
+        var q = k.split(','), b = el('button', 'df-croix' + (su[k] ? ' su' : '') + (!e.fait && actif[k] ? ' ici' : ''), su[k] || (!e.fait && pose[k]) || '');
+        b.style.left = q[0] * cote + 'vmin'; b.style.top = q[1] * cote + 'vmin'; b.style.width = b.style.height = cote + 'vmin';
+        C.on(b, 'click', function () {
+          var l = cases[k].filter(function (i) { return e.trouve.indexOf(i) < 0; });
+          if (e.fait || !l.length) { C.signe(b); return; }
+          // Sur une lettre posée : elle redescend. Sinon : le mot de cette case, ou celui qui la croise.
+          if (pose[k] && actif[k]) { e.pose = e.pose.slice(0, vides.map(function (c) { return cle(m, c); }).indexOf(k)); surPlace(); return; }
+          if (l.length === 1 && l[0] === e.ici) { C.signe(b); return; }
+          e.ici = l[(l.indexOf(e.ici) + 1) % l.length]; e.pose = []; surPlace();
+        });
+        g.appendChild(b);
+      });
+      var s = el('div', 'df-cadre-croises'); s.appendChild(g); page.appendChild(s);
+      var dr = el('div', 'df-droite');
+      if (e.fait) {
+        dr.appendChild(question(''));
+        dr.appendChild(el('p', 'df-definition', d.mots.length + ' mots trouvés'));
+        page.appendChild(dr); return;
+      }
+      dr.appendChild(el('p', 'df-definition', m.def));
+      var t = el('div', 'df-tas lettres croix');
+      m.tirage.forEach(function (k) {
+        if (k < m.mot.length && vides.indexOf(k) < 0) return;
+        var pris = e.pose.indexOf(k) >= 0, b = el('button', 'df-tuile' + (pris ? ' pris' : ''), m.lettres[k]);
+        if (pris) b.setAttribute('disabled', '');
+        C.on(b, 'click', function () { mettre(k); });
+        t.appendChild(b);
+      });
+      dr.appendChild(t); page.appendChild(dr);
+      function juste() { var n = 0; while (n < e.pose.length && m.lettres[e.pose[n]] === m.mot.charAt(vides[n])) n++; return n; }
+      function mettre(k) {
+        if (e.fait || e.pose.length >= vides.length) return;
+        e.pose.push(k);
+        if (e.pose.length < vides.length) { surPlace(); return; }
+        if (juste() < vides.length) {
+          surPlace(); C.signe(document.querySelector('.df-croises'), 'jx-non');
+          var moi = e, bon = juste(), mot = e.ici;
+          setTimeout(function () { if (moi.fait || moi.ici !== mot || moi.pose.length !== vides.length) return; moi.pose = moi.pose.slice(0, bon); if (e === moi && etape === 'exercice' && document.querySelector('.df-croises')) surPlace(); }, 900);
+          return;
+        }
+        trouver();
+      }
+      function trouver() {
+        e.trouve.push(e.ici); e.pose = [];
+        // Un mot dont toutes les lettres sont venues par les croisements est trouvé aussi.
+        var sus = {}; e.trouve.forEach(function (i) { for (var c = 0; c < d.mots[i].mot.length; c++) sus[cle(d.mots[i], c)] = 1; });
+        d.mots.forEach(function (p, i) { if (e.trouve.indexOf(i) >= 0) return; for (var c = 0; c < p.mot.length; c++) if (!sus[cle(p, c)]) return; e.trouve.push(i); });
+        if (e.trouve.length === d.mots.length) { finir(true, '.df-croises'); return; }
+        for (var i = 1; i < d.mots.length; i++) { var n = (e.ici + i) % d.mots.length; if (e.trouve.indexOf(n) < 0) { e.ici = n; break; } }
+        surPlace();
+      }
+      aide('Aide-moi', function () {
+        e.pose = e.pose.slice(0, juste());
+        for (var k = 0; k < m.lettres.length; k++) if (m.lettres[k] === m.mot.charAt(vides[e.pose.length]) && e.pose.indexOf(k) < 0 && (k >= m.mot.length || vides.indexOf(k) >= 0)) { mettre(k); return; }
+      });
+    },
+
+    dates: function () {
+      var r = el('div', 'df-ordre large' + (e.fait ? ' fini' : '') + ' n' + d.ordre.length);
+      suite(d.tirage, d.ordre, 'gens', function (i) { return i === 0 ? 'Le plus ancien' : i === d.ordre.length - 1 ? 'Le plus récent' : ''; }, function (i) { return '<b>' + d.ans[i] + '</b>'; }).forEach(function (x) { r.appendChild(x); });
+      page.appendChild(r);
+    },
+    duos: function () {
+      var r = el('div', 'df-ordre large trois' + (e.fait ? ' fini' : '') + ' n' + d.ordre.length), g = el('div', 'df-gauche'), ici = (e.pose || []).length;
+      d.gauche.forEach(function (t, i) { g.appendChild(el('span', !e.fait && i === ici ? 'ici' : '', t)); });
+      r.appendChild(g);
+      suite(d.tirage, d.ordre, 'gens').forEach(function (x) { r.appendChild(x); });
+      page.appendChild(r);
+    },
+    intrus: function () {
+      page.className += ' colonne';
+      page.appendChild(question(d.question));
+      page.appendChild(reponses('lz-reponses'));
+      if (e.fait) page.appendChild(el('p', 'df-raison', 'Les autres : <b>' + d.raison.charAt(0).toLowerCase() + d.raison.slice(1) + '</b>'));
+      else aide('Aide-moi', enlever);
+    },
+
     voisins: function () {
       var s = el('div', 'df-enquete'), h = '<div class="df-rue">';
       d.maisons.forEach(function (m, i) { h += '<span>' + D.maison(m, i) + (e.fait ? '<b>' + d.gens[d.place.indexOf(i)] + '</b>' : '') + '</span>'; });
@@ -439,8 +550,10 @@
     differences: function () {
       e.vues = e.vues || [];
       var z = D.zones[d.scene];
+      // Tout le rond se voit, même au bord du dessin.
+      function dedans(c, r, max) { return Math.max(r + 8, Math.min(max - r - 8, c)); }
       [d.a, d.b].forEach(function (v) {
-        var ronds = e.vues.map(function (k) { return '<circle cx="' + z[k][0] + '" cy="' + z[k][1] + '" r="' + z[k][2] + '" fill="none" stroke="#15803d" stroke-width="8"/>'; }).join('');
+        var ronds = e.vues.map(function (k) { return '<circle cx="' + dedans(z[k][0], z[k][2], 620) + '" cy="' + dedans(z[k][1], z[k][2], 545) + '" r="' + z[k][2] + '" fill="none" stroke="#15803d" stroke-width="8"/>'; }).join('');
         var b = el('button', 'df-scene', D.scene(d.scene, v) + '<svg class="df-ronds" viewBox="0 0 620 545" preserveAspectRatio="none" aria-hidden="true">' + ronds + '</svg>');
         C.on(b, 'click', function (ev) {
           if (e.fait) { C.signe(b); return; }
@@ -452,6 +565,26 @@
       });
       function voir(k) { e.vues.push(k); if (e.vues.length === d.differences.length) finir(true, '.df-scene:last-child'); else surPlace(); }
       aide('Aide-moi', function () { voir(d.differences.filter(function (k) { return e.vues.indexOf(k) < 0; })[0]); });
+    },
+    detail: function () {
+      page.className += ' colonne';
+      page.appendChild(question(d.question));
+      var s = el('div', 'df-loupe'), t = TABLEAUX[d.k], z = d.zoom, zy = z / t.r;
+      function pos(c, part) { return Math.max(0, Math.min(100, (c - part / 2) / (1 - part) * 100)) + '%'; }
+      var v = el('div', 'df-detail');
+      v.innerHTML = '<span style="background-image:url(\'' + t.f + '\');background-size:' + 100 / z + '% auto;background-position:' + pos(d.x, z) + ' ' + pos(d.y, zy) + '"></span>';
+      s.appendChild(v);
+      var l = el('div', 'df-vignettes');
+      d.choix.forEach(function (k, i) {
+        var b = el('button', 'df-vignette df-arrive' + (e.fait && i === d.bonne ? ' bonne' : e.fait && i === e.choisi ? ' touchee' : '') + ((e.retire || []).indexOf(i) >= 0 ? ' parti' : ''));
+        b.style.backgroundImage = 'url(\'' + TABLEAUX[k].f + '\')';
+        b.setAttribute('aria-label', TABLEAUX[k].titre);
+        C.on(b, 'click', function () { if ((e.retire || []).indexOf(i) >= 0) C.signe(b); else choisir(i, b); });
+        l.appendChild(b);
+      });
+      s.appendChild(l); page.appendChild(s);
+      page.appendChild(el('p', 'df-raison', e.fait ? '<b>' + t.titre + '</b>, ' + t.peintre : ''));
+      aide('Aide-moi', enlever);
     },
     carreaux: function () {
       page.className += ' colonne';
@@ -491,7 +624,7 @@
     var p = el('div', 'df-jour'), h = '';
     p.appendChild(tableau(k, m, neuf));
     for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
-    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Sans faute !' : 'Défi réussi !') + '</span><span class="e">' + h + '</span><span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span>');
+    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Quatre étoiles !' : 'Défi réussi !') + '</span><span class="e">' + h + '</span><span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span>');
     p.appendChild(c);
     C.corps(p);
     var cache = p.querySelector('i.neuf');
@@ -501,6 +634,8 @@
     }
     if (Anime && neuf) {
       Anime.confettis(c.querySelector('.lz-confettis'), n === PAR_JOUR || m === MORCEAUX ? 30 : 12, true);
+      // La carte est étroite : les confettis se posent sur les bords, jamais sur le texte.
+      [].forEach.call(c.querySelectorAll('.an-confetti'), function (x, i) { x.style.left = (i * 7) % 4 + (i % 2 ? 94 : 0.5) + '%'; });
       Anime.arriver(c.querySelectorAll('.lz-etoile'), 110, 300);
     }
     defi.neuf = false;

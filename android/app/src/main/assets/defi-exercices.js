@@ -2,8 +2,8 @@
  * Exercices du « Défi du jour » (24/12) : fabriqués par la tablette, sans internet. Rien ici ne touche à l'écran
  * (dessins : defi-dessins.js, écrans : defi.js), pour que les réponses soient vérifiées sur des années par
  * android/tests/defi.test.js.
- * Cinq familles par jour, une par genre (mémoire, calcul, mots, logique, observation), jamais les mêmes deux jours de
- * suite. Le même jour donne toujours les mêmes exercices.
+ * Six genres (mémoire, calcul, mots, logique, observation, culture), quatre par jour ; jamais la même famille deux jours
+ * de suite. Le même jour donne toujours les mêmes exercices. Les exercices d'un seul toucher ont plusieurs manches (m).
  * Règles : un adulte joue. Jamais rien qui ressemble à un test de médecin (mots à répéter, date du jour, horloge à
  * dessiner, compter à rebours) ni à un devoir d'école, aucune promesse de santé.
  * Écrit comme jeux.js (ES5).
@@ -56,8 +56,14 @@
 
   // ---------- Mémoire ----------
 
-  function table(r, niv) {
-    var cote = niv ? 4 : 3, g = gens(r, cote * 2), x = r.entre(0, cote - 1), rang = r.entre(0, 1), d = { places: g, cote: cote }, bonne;
+  function table(r, niv, n, m) {
+    // Les mêmes convives pour toutes les manches, une autre place à chaque question.
+    var cote = niv ? 4 : 3, g = gens(r, cote * 2), deja = [], d;
+    for (var i = 0; i <= m; i++) { do { d = place(r, niv, g, cote); } while (deja.indexOf(d.place) >= 0); deja.push(d.place); }
+    return d;
+  }
+  function place(r, niv, g, cote) {
+    var x = r.entre(0, cote - 1), rang = r.entre(0, 1), d = { places: g, cote: cote }, bonne;
     var genre = niv === 0 ? 'face' : r.un(['face', 'entre']);
     if (genre === 'entre') {
       x = r.entre(1, cote - 2);
@@ -79,8 +85,9 @@
   }
 
   var COMMANDES = ['un café crème', 'un thé à la menthe', 'un chocolat chaud', 'un jus d’orange', 'une limonade', 'un cidre', 'une part de tarte', 'une crêpe', 'un croissant', 'une glace vanille', 'un sirop de menthe', 'une tisane', 'une gaufre', 'un jus de pomme', 'un éclair', 'une citronnade'];
-  function commande(r, niv) {
-    var n = 4 + niv, g = gens(r, n), c = r.pris(COMMANDES, n), i = r.entre(0, n - 1), d = { gens: g, plats: c, qui: i };
+  function commande(r, niv, passage, m) {
+    var n = 4 + niv, g = gens(r, n), c = r.pris(COMMANDES, n), i = r.melange([0, 1, 2, 3, 4, 5].slice(0, n))[m], d = { gens: g, plats: c, qui: i };
+    for (var saut = 0; saut < m * 9; saut++) r();
     var pourQui = r() < 0.5, source = pourQui ? g : c, reste = [];
     for (var k = 0; k < n; k++) if (k !== i) reste.push(source[k]);
     d.question = pourQui ? 'Pour qui est ' + c[i].replace(/^un /, 'le ').replace(/^une /, 'la ').replace(/^le éclair/, 'l’éclair') + ' ?' : 'Qu’a commandé ' + g[i] + ' ?';
@@ -153,8 +160,8 @@
   }
 
   var PRODUITS = [['le fromage', 1200], ['le café', 1400], ['la confiture', 800], ['les cerises', 700], ['le miel', 1300], ['les fraises', 900], ['le chocolat', 1500], ['les noix', 1000], ['le beurre', 1000], ['le jambon', 1600]];
-  function affaire(r, niv) {
-    var p = r.un(PRODUITS), n = niv === 2 ? 4 : 3, poids = r.pris(niv ? [200, 250, 300, 400, 500, 600, 750, 800, 1000, 1500] : [250, 500, 1000, 2000], n);
+  function affaire(r, niv, passage, m) {
+    var p = tour(PRODUITS, passage * 3 + m, 5), n = niv === 2 ? 4 : 3, poids = r.pris(niv ? [200, 250, 300, 400, 500, 600, 750, 800, 1000, 1500] : [250, 500, 1000, 2000], n);
     var ecart = [0.15, 0.1, 0.07][niv], l = [], kilo = p[1] * (0.9 + r() * 0.2);
     var rangs = []; for (var i = 0; i < n; i++) rangs.push(i);
     rangs = r.melange(rangs);
@@ -163,7 +170,7 @@
       l.push({ poids: poids[i], prix: prix, kilo: Math.round(prix * 1000 / poids[i]) });
     }
     var tri = l.slice().sort(function (a, b) { return a.kilo - b.kilo; });
-    if (tri[1].kilo < tri[0].kilo * (1 + ecart)) return affaire(r, niv);
+    if (tri[1].kilo < tri[0].kilo * (1 + ecart)) return affaire(r, niv, passage, m);
     // Le gros paquet n'est pas toujours la bonne affaire, le prix le plus bas non plus.
     return { produit: p[0], lots: l.map(function (x) { return { poids: x.poids < 1000 ? x.poids + ' g' : (x.poids / 1000 + ' kg').replace('.', ','), prix: euros(x.prix), kilo: euros(x.kilo) + ' le kilo', g: x.poids, c: x.prix }; }), bonne: l.indexOf(tri[0]), question: 'Où ' + (/^les/.test(p[0]) ? 'sont' : 'est') + ' ' + p[0] + ' au meilleur prix ?' };
   }
@@ -172,19 +179,24 @@
     ['Le train part à', 'Le trajet dure', 'À quelle heure arrive-t-on ?', 420, 1080, 65, 260],
     ['Le rôti est au four à', 'Il cuit pendant', 'À quelle heure est-il prêt ?', 630, 690, 45, 110],
     ['Le film commence à', 'Il dure', 'À quelle heure finit-il ?', 840, 1240, 85, 165],
+    ['Le match commence à', 'Il dure', 'À quelle heure finit-il ?', 860, 1260, 95, 125],
+    ['On prend la route à', 'Il faut rouler', 'À quelle heure arrive-t-on ?', 480, 960, 75, 290],
+    ['La sieste commence à', 'Elle dure', 'À quelle heure se lève-t-on ?', 780, 890, 40, 95],
     ['La promenade démarre à', 'Elle dure', 'À quelle heure rentre-t-on ?', 545, 900, 50, 190]
   ];
   var DEPARTS = [
     ['Le train part à', 'Il faut pour aller à la gare', 'À quelle heure partir de la maison ?', 500, 1080, 25, 95],
     ['On déjeune à', 'Le gratin cuit pendant', 'À quelle heure le mettre au four ?', 735, 780, 50, 110],
+    ['L’avion décolle à', 'Il faut pour aller à l’aéroport', 'À quelle heure partir de la maison ?', 560, 1100, 45, 130],
+    ['Les invités arrivent à', 'Le rôti cuit pendant', 'À quelle heure le mettre au four ?', 1140, 1200, 65, 130],
     ['Le spectacle commence à', 'Il faut pour s’y rendre', 'À quelle heure partir ?', 1140, 1230, 35, 95]
   ];
-  function horaire(r, niv) {
-    var envers = niv === 2 || (niv === 1 && r() < 0.5), h = r.un(envers ? DEPARTS : HORAIRES), pas = niv === 0 ? 15 : 5;
-    var t = Math.round(r.entre(h[3], h[4]) / pas) * pas, m = Math.round(r.entre(h[5], h[6]) / pas) * pas, d = { lignes: [[h[0], heure(t)], [h[1], duree(m)]] }, fin = envers ? t - m : t + m;
+  function horaire(r, niv, passage, m) {
+    var envers = niv === 2 || (niv === 1 && r() < 0.5), h = tour(envers ? DEPARTS : HORAIRES, passage * 3 + m, 3), pas = niv === 0 ? 15 : 5;
+    var t = Math.round(r.entre(h[3], h[4]) / pas) * pas, long = Math.round(r.entre(h[5], h[6]) / pas) * pas, d = { lignes: [[h[0], heure(t)], [h[1], duree(long)]] }, fin = envers ? t - long : t + long;
     // Il faut passer une heure ronde, sinon rien à calculer.
-    if (Math.floor(t / 60) === Math.floor(fin / 60) || m % 60 === 0) return horaire(r, niv);
-    if (niv === 2) { var marge = r.un([10, 15, 20]); d.lignes.push([h[0] === 'On déjeune à' ? 'Il repose' : 'On veut être en avance de', marge + ' min']); fin -= marge; }
+    if (Math.floor(t / 60) === Math.floor(fin / 60) || long % 60 === 0) return horaire(r, niv, passage, m);
+    if (niv === 2) { var marge = r.un([10, 15, 20]); d.lignes.push([/cuit/.test(h[1]) ? 'Il repose' : 'On veut être en avance de', marge + ' min']); fin -= marge; }
     else if (niv === 1 && !envers && h[0] === 'Le train part à') { var retard = r.un([10, 15, 25]); d.lignes.push(['Il a du retard', retard + ' min']); fin += retard; }
     var p = proches(r, fin, niv === 0 ? [-60, -30, 30, 60] : [-60, -20, -10, 10, 20, 40, 60], 3, heure, 0);
     d.question = h[2]; d.choix = p.choix; d.bonne = p.bonne; d.resultat = fin;
@@ -207,7 +219,7 @@
     return t;
   }
   var piles = null;
-  function lettres(r, niv, n) {
+  function lettres(r, niv, n, manche) {
     if (!piles) {
       piles = [[], [], []];
       mots().lettres.forEach(function (t) {
@@ -220,12 +232,12 @@
         }
       });
     }
-    var m = tour(piles[niv], n, 11), mot = majuscules(m[1]);
+    var m = tour(piles[niv], n * 3 + manche, 11), mot = majuscules(m[1]);
     return { theme: m[0], reponse: m[1], mot: mot, tirage: brouiller(r, mot.split(''), mot) };
   }
 
-  function commun(r, niv, n) {
-    var p = tour(mots().communs, n, 23).split('|'), d = { expressions: p.slice(1), reponse: p[0], question: 'Quel mot va partout ?' };
+  function commun(r, niv, n, manche) {
+    var p = tour(mots().communs, n * 3 + manche, 23).split('|'), d = { expressions: p.slice(1), reponse: p[0], question: 'Quel mot va partout ?' };
     if (niv === 0) {
       // Avec « d’… », seuls les mots qui commencent par une voyelle iraient : les autres réponses en sont aussi.
       var elide = /[’]…/.test(p.slice(1).join(' ')), pris = [];
@@ -246,13 +258,110 @@
   }
 
   // Mot par mot. Classique : une phrase de huit mots au plus ; ensuite, des mots d'une autre phrase s'y glissent.
-  function phrase(r, niv, n) {
+  function phrase(r, niv, n, manche) {
+    n = n * 2 + manche;
     var l = mots().phrases.map(function (p) { return p.replace(/\//g, ' ').split(' '); });
     if (!niv) l = l.filter(function (p) { return p.length <= 8; });
     var p = tour(l, n, 37), t;
     var trop = r.pris(tour(l, n + 41, 37).filter(function (x) { return p.indexOf(x) < 0; }), [0, 2, 3][niv]);
     do { t = r.melange(p.concat(trop)); } while (t.slice(0, 2).join(' ') === p.slice(0, 2).join(' '));
     return { phrase: p, tirage: t };
+  }
+
+  // Mots croisés : cinq à sept mots qui se croisent, chacun avec ses lettres à remettre. Une réserve de mots par passage :
+  // rien ne revient avant la fin de la liste.
+  var LARGE = 8, HAUT = 7, RESERVE = 13;
+  function croises(r, niv, n) {
+    var tous = Hasard(7950).melange(culture().croises), tours = Math.floor(tous.length / RESERVE), k = (n % tours) * RESERVE, mieux = [];
+    var l = tous.slice(k, k + RESERVE).map(function (t) { return t.split('|'); }).filter(function (t) { return t[0].length <= LARGE; }), but = 5 + niv;
+    for (var essai = 0; essai < 400 && mieux.length < but; essai++) {
+      var g = {}, pris = [], ordre = r.melange(l);
+      for (var i = 0; i < ordre.length && pris.length < but; i++) {
+        var p = i ? croiser(r, g, pris, ordre[i][0]) : { x: 0, y: 0, bas: false };
+        if (!p) continue;
+        p.mot = ordre[i][0]; p.def = ordre[i][1]; pris.push(p);
+        for (var c = 0; c < p.mot.length; c++) g[(p.x + (p.bas ? 0 : c)) + ',' + (p.y + (p.bas ? c : 0))] = p.mot.charAt(c);
+      }
+      if (pris.length > mieux.length) mieux = pris;
+    }
+    var b = bornes(mieux);
+    mieux.forEach(function (p) { p.x -= b.x0; p.y -= b.y0; });
+    mieux.sort(function (p, q) { return p.y - q.y || p.x - q.x; });
+    mieux.forEach(function (p) {
+      // tirage : rangs des lettres du mot, puis des lettres en trop (Relevé une, Expert deux).
+      var rangs = [], trop = [];
+      for (var c = 0; c < p.mot.length; c++) rangs.push(c);
+      for (c = 0; c < niv; c++) { trop.push(r.un('AEIOLNRSTU'.split(''))); rangs.push(p.mot.length + c); }
+      p.lettres = p.mot.split('').concat(trop); p.tirage = r.melange(rangs);
+    });
+    return { mots: mieux, large: b.x1 - b.x0 + 1, haut: b.y1 - b.y0 + 1 };
+  }
+  function bornes(l) {
+    var b = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    l.forEach(function (p, i) {
+      var x1 = p.x + (p.bas ? 0 : p.mot.length - 1), y1 = p.y + (p.bas ? p.mot.length - 1 : 0);
+      if (!i) b = { x0: p.x, y0: p.y, x1: x1, y1: y1 };
+      b.x0 = Math.min(b.x0, p.x); b.y0 = Math.min(b.y0, p.y); b.x1 = Math.max(b.x1, x1); b.y1 = Math.max(b.y1, y1);
+    });
+    return b;
+  }
+  // Une place où le mot en croise au moins un, sans en toucher un autre par le côté.
+  function croiser(r, g, pris, mot) {
+    var bons = [];
+    pris.forEach(function (q) {
+      for (var a = 0; a < q.mot.length; a++) for (var c = 0; c < mot.length; c++) if (q.mot.charAt(a) === mot.charAt(c)) {
+        var p = q.bas ? { x: q.x - c, y: q.y + a, bas: false, mot: mot } : { x: q.x + a, y: q.y - c, bas: true, mot: mot };
+        if (libre(g, p)) { var b = bornes(pris.concat(p)); if (b.x1 - b.x0 < LARGE && b.y1 - b.y0 < HAUT) bons.push(p); }
+      }
+    });
+    return bons.length ? r.un(bons) : null;
+  }
+  function libre(g, p) {
+    var dx = p.bas ? 0 : 1, dy = p.bas ? 1 : 0, n = p.mot.length;
+    function a(k, cote) { return g[(p.x + dx * k + dy * cote) + ',' + (p.y + dy * k + dx * cote)]; }
+    if (a(-1, 0) || a(n, 0)) return false;
+    for (var k = 0; k < n; k++) { if (a(k, 0)) { if (a(k, 0) !== p.mot.charAt(k)) return false; } else if (a(k, 1) || a(k, -1)) return false; }
+    return true;
+  }
+
+  // ---------- Culture ----------
+
+  function culture() { return window.PapoteDefiCulture; }
+  // La part du passage n dans une liste mélangée : tout est vu avant qu'un élément ne revienne.
+  function part(liste, n, taille, sel) {
+    var parts = Math.floor(liste.length / taille), k = (n % parts) * taille;
+    return Hasard(7919 + sel).melange(liste).slice(k, k + taille);
+  }
+
+  // Des événements à remettre dans l'ordre ; les années se montrent à la fin.
+  function dates(r, niv, n) {
+    var ecart = [8, 5, 2][niv], but = niv ? 5 : 4, l;
+    for (var essai = 0; ; essai++) {
+      if (essai === 60) { ecart--; essai = 0; }
+      l = [];
+      r.melange(part(culture().dates, n, 13, 53)).forEach(function (t) {
+        var i = t.indexOf('|'), a = +t.slice(0, i);
+        if (l.length < but && l.every(function (x) { return Math.abs(x.an - a) >= ecart; })) l.push({ an: a, t: t.slice(i + 1) });
+      });
+      if (l.length === but) break;
+    }
+    var ordre = l.slice().sort(function (a, b) { return a.an - b.an; }), t;
+    do { t = r.melange(l); } while (t[0] === ordre[0] && t[1] === ordre[1]);
+    return { tirage: t.map(function (x) { return x.t; }), ordre: ordre.map(function (x) { return x.t; }), ans: ordre.map(function (x) { return String(x.an); }) };
+  }
+
+  function duos(r, niv, n) {
+    var t = tour(culture().duos, n, 61), l = r.pris(t.l, 4 + niv).map(function (x) { return x.split('|'); }), d;
+    d = { nom: t.nom, gauche: l.map(function (x) { return x[0]; }), ordre: l.map(function (x) { return x[1]; }) };
+    do { d.tirage = r.melange(d.ordre); } while (d.tirage[0] === d.ordre[0] || d.tirage[1] === d.ordre[1]);
+    return d;
+  }
+
+  function intrus(r, niv, n, m) {
+    var c = culture().intrus, l = niv === 0 ? c.doux : niv === 2 ? c.corses : m === 1 ? c.doux : c.corses, p = tour(l, n * 3 + m, 67).split('|');
+    var d = { choix: r.melange(p.slice(0, 4)), question: 'Quel est l’intrus ?', reponse: p[3], raison: p[4] };
+    d.bonne = d.choix.indexOf(p[3]);
+    return d;
   }
 
   // ---------- Logique ----------
@@ -420,6 +529,18 @@
     return { carreaux: ordre.map(function (x) { return l[x]; }), colonnes: col, teinte: r.entre(0, 4), jumeaux: [Math.min(p, q), Math.max(p, q)] };
   }
 
+  // Un morceau de tableau en gros plan : de quel tableau vient-il ? Les autres ont des couleurs proches.
+  function detail(r, niv, n, m) {
+    var l = window.PapoteDefiTableaux, k = tour(l.map(function (t, i) { return i; }), n * 3 + m, 71), t = l[k], v = r.entre(0, t.vues.length / 2 - 1), loin = {};
+    function ecart(i) { var s = 0; for (var c = 0; c < 3; c++) s += Math.abs(l[i].ton[c] - t.ton[c]); return s; }
+    var autres = []; for (var i = 0; i < l.length; i++) if (i !== k) { loin[i] = ecart(i); autres.push(i); }
+    autres.sort(function (a, b) { return loin[a] - loin[b]; });
+    var d = { k: k, x: t.vues[v * 2], y: t.vues[v * 2 + 1], zoom: [0.34, 0.27, 0.2][niv], question: 'D’où vient ce détail ?' };
+    d.choix = r.melange(r.pris(autres.slice(0, [16, 9, 5][niv]), 3).concat(k));
+    d.bonne = d.choix.indexOf(k);
+    return d;
+  }
+
   // ---------- Les journées ----------
 
   var FAMILLES = {
@@ -427,29 +548,37 @@
     addition: ['L’addition', addition], appoint: ['Le compte juste', appoint], affaire: ['La bonne affaire', affaire], horaire: ['À l’heure', horaire],
     lettres: ['Lettres mêlées', lettres], commun: ['Le mot commun', commun], phrase: ['La phrase en désordre', phrase],
     voisins: ['Les voisins', voisins], file: ['Dans l’ordre', file], sudoku: ['Le sudoku', sudoku],
-    differences: ['Les différences', differences], carreaux: ['Les jumeaux', carreaux]
+    differences: ['Les différences', differences], carreaux: ['Les jumeaux', carreaux], detail: ['Le détail', detail],
+    croises: ['Les mots croisés', croises],
+    dates: ['Avant, après', dates], duos: ['Les duos', duos], intrus: ['L’intrus', intrus]
   };
-  var GENRES = [['table', 'main', 'commande'], ['addition', 'appoint', 'affaire', 'horaire'], ['lettres', 'commun', 'phrase'], ['voisins', 'sudoku', 'file'], ['differences', 'carreaux']];
+  var GENRES = [['table', 'main', 'commande'], ['addition', 'appoint', 'affaire', 'horaire'], ['lettres', 'commun', 'croises', 'phrase'], ['voisins', 'sudoku', 'file'], ['differences', 'detail', 'carreaux'], ['dates', 'intrus', 'duos']];
+  // Là où un seul toucher suffit, plusieurs manches : l'exercice dure le temps d'y prendre goût.
+  var MANCHES = { table: 3, commande: 3, main: 3, addition: 2, affaire: 3, horaire: 3, lettres: 3, commun: 3, phrase: 2, detail: 3, intrus: 3 };
+  var MEME_SCENE = { table: 1, commande: 1 };
 
-  // Quatre genres sur les cinq, chacun se repose un jour sur cinq. Les exercices du jour n (nombre de jours depuis le 1er janvier 2026) : [{ id, nom, n }], n = passage de la famille.
+  // Quatre genres sur les six : chacun vient deux jours sur trois. Les exercices du jour n (nombre de jours depuis le 1er janvier 2026) : [{ id, nom, n }], n = passage de la famille.
   var PAR_JOUR = 4;
   function journee(jour) {
-    var out = [];
-    for (var g = 0; g < PAR_JOUR; g++) {
-      var l = GENRES[(g + jour * 2) % 5], x = GENRES.indexOf(l), rang = jour + x, id = l[rang % l.length];
+    var out = [], debut = jour * PAR_JOUR;
+    for (var i = debut; i < debut + PAR_JOUR; i++) {
+      // i-ième exercice depuis le début : le genre tourne, et dans le genre la famille aussi.
+      var l = GENRES[i % 6], rang = Math.floor(i / 6), id = l[rang % l.length];
       out.push({ id: id, nom: FAMILLES[id][0], n: Math.floor(rang / l.length) });
     }
     return out;
   }
-  function creer(jour, id, n, niv) {
+  // m : la manche, à partir de 0.
+  function creer(jour, id, n, niv, m) {
+    m = m || 0;
     var g = 17; for (var i = 0; i < id.length; i++) g = Math.imul(g, 31) + id.charCodeAt(i) | 0;
-    var d = FAMILLES[id][1](Hasard(Math.imul(jour + 1, 2654435 + niv * 7) ^ g), niv, n);
+    var d = FAMILLES[id][1](Hasard(Math.imul(jour + 1, 2654435 + niv * 7) ^ g ^ (MEME_SCENE[id] ? 0 : m * 7368787)), niv, n, m);
     d.id = id; d.niveau = niv; d.nom = d.nom || FAMILLES[id][0];
     return d;
   }
 
   window.PapoteDefiExercices = {
-    parJour: PAR_JOUR, journee: journee, creer: creer, scenes: SCENES, familles: Object.keys(FAMILLES),
+    parJour: PAR_JOUR, manches: function (id) { return MANCHES[id] || 1; }, journee: journee, creer: creer, scenes: SCENES, familles: Object.keys(FAMILLES),
     niveaux: ['Classique', 'Relevé', 'Expert'], euros: euros, permisCase: permisCase, solutions: solutions, majuscules: majuscules,
     jour: function (d) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 86400000); }
   };
