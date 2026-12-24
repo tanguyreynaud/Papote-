@@ -520,7 +520,7 @@ window.PapoteJournalTextes = {
     ] },
     culture: { dessin: 'chapiteau', pages: [
       ['La Piste aux étoiles', 'Le mercredi soir, roulement de tambour : c’est « La Piste aux étoiles ». Dès 1954, la télévision s’installe au Cirque d’Hiver, à Paris. Clowns, trapézistes, dompteurs, magiciens : tout le cirque entre au salon.'],
-      ['Monsieur Loyal et ses artistes', 'En habit de Monsieur Loyal, Roger Lanzac présente les numéros, avec un grand orchestre. L’émission a duré jusqu’en 1978. On la regardait chez soi, ou chez le voisin qui avait la télévision. Quel numéro aimiez-vous le plus ?']
+      ['Monsieur Loyal et ses artistes', 'Roger Lanzac présente les numéros. On y voit les tigres de Gilbert Houcke, et le clown Yoyo, joué par Pierre Étaix. L’émission a duré plus de vingt ans ! Quel numéro aimiez-vous le plus ?']
     ] },
     region: { dessin: 'volcan', pages: [
       ['Auvergne : 80 volcans', 'Près de Clermont-Ferrand, 80 volcans dorment, bien alignés. Le plus haut, le puy de Dôme, monte à 1 465 mètres. Les Romains y avaient bâti un grand temple à Mercure, le dieu des voyageurs.'],
@@ -607,8 +607,8 @@ window.PapoteJournalTextes = {
   },
   '01-24': {
     femme: { dessin: 'danseuse', pages: [
-      ['Maria Tallchief, l’étoile', 'Maria Tallchief est née un 24 janvier, en 1925, en Oklahoma, en Amérique. Son père est indien, du peuple osage. Sa mère rêvait de prendre des cours de danse : elle y inscrit ses deux filles.'],
-      ['Elle garde son nom', 'On lui conseille de changer de nom. Elle dit non : elle est fière du sien ! En 1947, elle est la première Américaine à danser avec l’Opéra de Paris. À New York, L’Oiseau de feu est créé pour elle.']
+      ['Maria Tallchief, l’étoile', 'Maria Tallchief est née un 24 janvier, en 1925, en Oklahoma, en Amérique. Son père est indien, du peuple osage. Toute petite, elle apprend le piano et la danse. Elle deviendra une très grande étoile !'],
+      ['Elle garde son nom', 'On lui conseille de prendre un nom russe. Elle dit non : elle est fière du sien ! En 1947, elle est la première Américaine à danser avec l’Opéra de Paris. Son plus grand rôle : L’Oiseau de feu.']
     ] },
     homme: { dessin: 'montre', pages: [
       ['Beaumarchais l’horloger', 'Beaumarchais est né un 24 janvier, en 1732, à Paris. Avant d’écrire Le Barbier de Séville, il est horloger, comme son père. À 21 ans, il invente un mécanisme qui rend les montres plus justes et plus fines.'],
@@ -675,8 +675,8 @@ window.PapoteJournalTextes = {
       ['Promenade sur le dos', 'Le père et la mère couvent les œufs à tour de rôle, pendant plus d’un mois. À peine né, le petit sait déjà nager. Mais il préfère grimper sur le dos de sa mère : il y est si bien !']
     ] },
     culture: { dessin: 'vachette', pages: [
-      ['Intervilles', 'Le 17 juillet 1962, deux villes s’affrontent à la télévision : Armentières et Saint-Amand-les-Eaux. Guy Lux et Léon Zitrone animent, Simone Garnier compte les points. « En voiture, Simone ! »'],
-      ['Les vachettes en piste', 'Les vachettes landaises deviennent les vedettes du jeu ! On dit que le général de Gaulle adorait l’émission. Il souhaitait la même pour toute l’Europe : en 1965, voilà Jeux sans frontières.']
+      ['Intervilles', 'En juillet 1962, deux villes s’affrontent à la télévision : Armentières et Saint-Amand-les-Eaux. Guy Lux, Léon Zitrone et Simone Garnier animent la partie. « En voiture, Simone ! »'],
+      ['Les vachettes en piste', 'Les vachettes landaises deviennent les vedettes du jeu ! On dit que le général de Gaulle aimait l’émission, et qu’il a donné l’idée de la même pour toute l’Europe : en 1965, voilà Jeux sans frontières.']
     ] },
     region: { dessin: 'moutarde', pages: [
       ['La moutarde de Dijon', 'Au treizième siècle, Dijon est déjà connue pour sa moutarde. Au dix-huitième, Jean Naigeon a une idée : remplacer le vinaigre par du verjus, le jus de raisins encore verts. C’est le secret de son goût.'],
@@ -733,6 +733,84 @@ window.PapoteJournalTextes = {
     region: { dessin: 'masque', pages: [
       ['Le carnaval de Nice', 'À Nice, on fête le carnaval depuis le Moyen Âge. En 1873, un comité invente les grands défilés. Un roi géant arrive place Masséna, reçoit les clés de la ville, et règne pendant toute la fête.'],
       ['La bataille de fleurs', 'Depuis 1876, des chars tout en fleurs défilent en ville. Il en faut 4 000 ou 5 000 pour un seul char : des roses, des iris, du mimosa ! Et il pleut des confettis : au moins quinze tonnes.']
+    ] }
+  },
+  '01-29': {
+    femme: { dessin: 'velo', pages: [
+      ['Katharine Ross', 'Katharine Ross est née un 29 janvier, en 1940, à Los Angeles. En 1967, elle joue la jeune fille du Lauréat, avec Dustin Hoffman. C’est Simone Signoret qui avait parlé d’elle au réalisateur !'],
+      ['Un tour sur le guidon', 'Deux ans plus tard, dans Butch Cassidy et le Kid, Paul Newman la promène à vélo, assise sur le guidon. Au cinéma, elle rencontre l’acteur Sam Elliott, et l’épouse en 1984. Elle écrit aussi des livres pour enfants.']
+    ] },
+    homme: { dessin: 'plume', pages: [
+      ['Tchekhov, le bon docteur', 'Anton Tchekhov est né un 29 janvier, en 1860, en Russie. Lycéen, il gagne sa vie en donnant des leçons, en vendant des oiseaux et en écrivant des histoires drôles. Il devient médecin, et grand écrivain !'],
+      ['Soigner et écrire', 'Même célèbre, il continue à soigner. À certains malades, il ne fait rien payer : ses livres suffisent. Il a écrit plus de 500 nouvelles, et des pièces jouées dans le monde entier, comme La Mouette et La Cerisaie.']
+    ] },
+    jour: { dessin: 'tricycle', pages: [
+      ['La première automobile', 'Le 29 janvier 1886, l’Allemand Carl Benz dépose le brevet d’une drôle de voiture : trois roues, un moteur à essence, et pas de cheval devant. L’automobile est née !'],
+      ['Bertha prend la route', 'Un matin d’août 1888, sa femme Bertha part sans le prévenir, avec leurs deux fils : 100 kilomètres ! Elle débouche un tuyau avec son épingle à chapeau, et achète le carburant à la pharmacie. Quel voyage !']
+    ] },
+    nature: { dessin: 'chien', pages: [
+      ['La truffe, trésor caché', 'Elle pousse sous la terre, au pied des chênes et des noisetiers, et se récolte l’hiver. Pour la trouver, il faut un bon nez : celui d’un chien bien dressé. Quand il s’arrête, on creuse tout doucement.'],
+      ['Le cochon est gourmand', 'On peut aussi partir avec un cochon : il la sent à presque un mètre sous terre ! Mais il faut être plus rapide que lui, car il adore la manger. En cuisine, on l’ajoute à la fin, sur des œufs par exemple.']
+    ] },
+    culture: { dessin: 'epee', pages: [
+      ['Zorro est arrivé', 'En 1965, un cavalier masqué arrive à la télévision française. Le jour, Don Diego est un jeune homme tranquille. La nuit, sur son cheval noir, il devient Zorro, le défenseur des pauvres gens !'],
+      ['Bernardo et le sergent', 'Guy Williams joue Zorro. Son ami Bernardo ne dit jamais un mot, mais il comprend tout. Et tout le monde aime le bon sergent Garcia ! Tournée en noir et blanc, la série a été mise en couleurs bien plus tard.']
+    ] },
+    region: { dessin: 'citron', pages: [
+      ['Le citron de Menton', 'À Menton, tout près de l’Italie, on cultive le citron depuis le quinzième siècle. Il est ovale, jaune vif et très parfumé. On le cueille à la main, presque toute l’année.'],
+      ['Des palais en agrumes', 'Tout commence en 1929, quand un hôtelier fait une exposition. Aujourd’hui, chaque mois de février, Menton fête son citron : des chars et des décors géants, faits avec 140 tonnes d’oranges et de citrons !']
+    ] }
+  },
+  '01-30': {
+    femme: { dessin: 'theatre', pages: [
+      ['Une étoile est annoncée', 'Vanessa Redgrave est née un 30 janvier, en 1937, à Londres. Ce soir-là, son père joue dans Hamlet. À la fin, le grand Laurence Olivier l’annonce au public : une grande actrice est née !'],
+      ['Il avait vu juste', 'Elle a tout gagné : un Oscar, et les plus beaux prix du théâtre et de la télévision. Au cinéma, elle a joué la danseuse Isadora Duncan, et la reine Marie Stuart. On l’a vue aussi dans Retour à Howards End.']
+    ] },
+    homme: { dessin: 'souris', pages: [
+      ['Il a inventé la souris', 'L’Américain Douglas Engelbart est né un 30 janvier, en 1925. Il voulait rendre les ordinateurs plus faciles. Dans les années soixante, il imagine une petite boîte en bois, avec deux roues dessous : la souris !'],
+      ['Des appels vidéo en 1968', 'Pourquoi une souris ? Sans doute à cause du fil, qui faisait une queue. En 1968, il la montre en public, à San Francisco. Il fait même un appel vidéo sur l’écran ! Toute la salle se lève pour applaudir.']
+    ] },
+    jour: { dessin: 'batterie', pages: [
+      ['Les Beatles sur le toit', 'Le 30 janvier 1969, à l’heure du déjeuner, de la musique tombe du ciel, à Londres. Les Beatles jouent sur le toit de leur immeuble, sans avoir prévenu personne ! Dans la rue, tout le monde lève la tête.'],
+      ['Le manteau de Madame', 'Il y a du vent et il fait froid : John et Ringo portent le manteau de leur femme ! Ils jouent 42 minutes, puis la police monte : c’est trop fort. Ce concert reste l’un des plus célèbres du monde.']
+    ] },
+    nature: { dessin: 'chamois', pages: [
+      ['Le chamois, grand sportif', 'Le chamois peut grimper mille mètres en un quart d’heure. À un marcheur, il faudrait environ quatre heures ! Ses sabots fendus s’accrochent partout, même sur la roche glissante.'],
+      ['Il glisse sur le ventre', 'L’hiver, il gratte la neige pour trouver des herbes sèches et du lichen. Et parfois, il s’amuse : il descend les pentes de neige en glissant sur le ventre, comme un enfant sur une luge !']
+    ] },
+    culture: { dessin: 'formica', pages: [
+      ['La table en Formica', 'Dans les années cinquante et soixante, la table en Formica est dans presque toutes les cuisines. Elle est gaie, solide, et un coup d’éponge suffit. Aujourd’hui, elle revient à la mode !'],
+      ['Avant, il a volé !', 'Le Formica est né en Amérique, en 1913. Il devait remplacer un minéral, le mica : « for mica », en anglais. On en a fait des postes de radio, et même des hélices d’avion. Puis il est arrivé dans nos cuisines.']
+    ] },
+    region: { dessin: 'roquefort', pages: [
+      ['Le berger et le roquefort', 'On raconte qu’un jeune berger de l’Aveyron oublia un jour son pain et son fromage dans une grotte. Des semaines plus tard, le fromage était devenu bleu. Il le goûta quand même. Un délice !'],
+      ['La montagne qui respire', 'À Roquefort, la roche est pleine de fissures, les fleurines. Elles gardent les caves bien fraîches toute l’année. Il faut environ douze litres de lait de brebis pour un roquefort de trois kilos.']
+    ] }
+  },
+  '01-31': {
+    femme: { dessin: 'cinema', pages: [
+      ['Jean Simmons', 'Jean Simmons est née un 31 janvier, en 1929, à Londres. À 14 ans, elle prend des cours de danse quand le cinéma la remarque. En 1948, elle joue Ophélie dans Hamlet, avec Laurence Olivier.'],
+      ['De Spartacus à Marlon Brando', 'On l’a vue dans Spartacus, avec Kirk Douglas, et dans une comédie musicale, avec Marlon Brando : Blanches colombes et vilains messieurs. Elle a aussi reçu un grand prix de la télévision américaine.']
+    ] },
+    homme: { dessin: 'lunettes', pages: [
+      ['Schubert et ses lunettes', 'Franz Schubert est né un 31 janvier, en 1797, à Vienne. On raconte qu’il gardait ses lunettes pour dormir, afin de noter ses idées dès le réveil ! Il a composé plus de 600 chansons.'],
+      ['Des soirées entre amis', 'Ses amis organisaient chez eux des « schubertiades ». On chantait, on lisait, on dansait, et Schubert improvisait au piano. Un jour, il voulut déchirer La Truite. Ses amis l’ont sauvée : on la chante toujours !']
+    ] },
+    jour: { dessin: 'singe', pages: [
+      ['Ham s’envole vers l’espace', 'Le 31 janvier 1961, un jeune chimpanzé nommé Ham part dans l’espace, dans une fusée américaine. Il monte à 250 kilomètres ! On lui a appris à tirer sur des manettes, et il le fait très bien, même là-haut.'],
+      ['Une pomme bien méritée', 'Seize minutes plus tard, sa capsule se pose sur l’océan. À sa sortie, on lui donne une pomme, qu’il croque aussitôt ! Trois mois après, un homme fait le même voyage. Ham, lui, a vécu longtemps au zoo de Washington.']
+    ] },
+    nature: { dessin: 'troglodyte', pages: [
+      ['Le troglodyte mignon', 'Mignon, c’est vraiment son nom ! Il mesure dix centimètres et pèse à peine dix grammes. Mais quelle voix ! Il chante presque toute l’année, même en hiver, quand il fait beau.'],
+      ['Soixante et un dans un nid', 'Au printemps, le mâle construit plusieurs nids de mousse, et Madame choisit le sien. L’hiver, on y dort tous ensemble, en rond, la tête au milieu. En Angleterre, on en a compté 61 dans un seul nichoir !']
+    ] },
+    culture: { dessin: 'demoiselles', pages: [
+      ['Les Demoiselles de Rochefort', 'En 1966, Jacques Demy tourne à Rochefort. Catherine Deneuve et sa sœur Françoise Dorléac jouent des jumelles qui chantent et dansent. Et l’Américain Gene Kelly est de la fête !'],
+      ['Une ville repeinte', 'Pour le film, on repeint des façades en blanc, et les volets de toutes les couleurs. Le décorateur voulait même un pont rose, mais là, il a fallu y renoncer. Les deux sœurs ont préparé leurs danses pendant trois mois.']
+    ] },
+    region: { dessin: 'sel', pages: [
+      ['Le sel de Guérande', 'À Guérande, on fait entrer l’eau de mer dans des bassins. Le soleil et le vent font le reste : l’eau s’en va, le sel se dépose. Le paludier le ramasse à la main, avec un très long râteau.'],
+      ['La fleur de sel', 'Par beau temps, quand souffle un vent sec, une fine couche blanche se forme sur l’eau : c’est la fleur de sel. On la cueille délicatement. Elle sent un peu la violette ! On la met à la fin, dans l’assiette.']
     ] }
   }
 };

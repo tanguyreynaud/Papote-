@@ -159,7 +159,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Buzz Aldrin : mentalfloss.com ; livescience.com
 - Montagnes russes : historyandheadlines.com (20 janvier 1885) ; aps.org
 - Saint-bernard : smithsonianmag.com ; en.wikipedia.org (Barry)
-- La Piste aux étoiles : univ-montp3.fr (une seule source lue)
+- La Piste aux étoiles : univ-montp3.fr ; cirque-cnac.bnf.fr ; circopedia.org ; ina.fr (dates des émissions)
 - Puy de Dôme : tourmag.com ; techno-science.net
 
 ## 21 janvier
@@ -187,7 +187,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Canal du Midi : futura-sciences.com ; francetoday.com
 
 ## 24 janvier
-- Maria Tallchief : womenshistory.org (une seule source lue)
+- Maria Tallchief : womenshistory.org ; okhistory.org ; plainshumanities.unl.edu ; biography.com
 - Beaumarchais : larousse.fr ; en.wikipedia.org
 - L'or en Californie : history.com ; smithsonianmag.com
 - Fourmis : futura-sciences.com ; vikidia.org
@@ -207,7 +207,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Stéphane Grappelli : thestrad.com ; en.wikipedia.org
 - Télévision de Baird : history.com ; english-heritage.org.uk
 - Cygne : vikidia.org ; espace-sciences.org
-- Intervilles : ozap.com (une seule source lue)
+- Intervilles : ozap.com ; en.wikipedia.org ; jsfnetgb.co.uk (17 ou 19 juillet selon les sites : on dit « juillet »)
 - Moutarde de Dijon : futura-sciences.com ; france.fr
 
 ## 27 janvier
@@ -221,7 +221,31 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 ## 28 janvier
 - Colette : chanel.com ; encyclopedia.com
 - Auguste Piccard : vikidia.org ; lindahall.org
-- Brique Lego : moneyweek.com (une seule source lue)
+- Brique Lego : moneyweek.com ; lego.com ; time.com
 - Mésange à longue queue : consoglobe.com ; vikidia.org
 - Barbapapa : cnc.fr ; en.wikipedia.org
 - Carnaval de Nice : nice.fr ; routard.com
+
+## 29 janvier
+- Katharine Ross : en.wikipedia.org ; tcm.com
+- Tchekhov : topicaltens.blogspot.com ; ebsco.com
+- Automobile de Benz : mercedes-benz.com ; dpma.de (Bertha Benz)
+- Truffe : france.fr ; futura-sciences.com
+- Zorro : ozap.com ; leclaireur.fnac.com ; letemps.ch ; d23.com
+- Citron de Menton : france.fr ; futura-sciences.com
+
+## 30 janvier
+- Vanessa Redgrave : en.wikipedia.org ; biography.com
+- Douglas Engelbart : lemelson.mit.edu ; scientificamerican.com ; computerhistory.org
+- Beatles sur le toit : mentalfloss.com ; nme.com
+- Chamois : consoglobe.com ; toporando.fr
+- Formica : blog.sciencemuseum.org.uk ; hunker.com
+- Roquefort : letribunaldunet.fr ; gaultmillau.com
+
+## 31 janvier
+- Jean Simmons : en.wikipedia.org ; encyclopedia.com ; tcm.com
+- Schubert : austria.info ; larousse.fr
+- Ham : theconversation.com ; dncr.nc.gov
+- Troglodyte mignon : consoglobe.com ; futura-sciences.com ; vikidia.org
+- Les Demoiselles de Rochefort : lalibre.be ; adcine.com
+- Sel de Guérande : france.fr ; lalibre.be
