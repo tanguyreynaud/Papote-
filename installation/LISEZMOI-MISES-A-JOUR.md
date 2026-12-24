@@ -113,6 +113,10 @@ une étiquette ancienne sans ligne `source:` n'est acceptée que si son commit e
 (« Publication de la version … », le code est alors celui du commit parent). Ensuite, mêmes garde-fous que
 pour une publication (lectures, fichiers complets, vérification après publication).
 
+**Pas de retour sous la 255 (« chez Papote », 24/12) tant qu'une tablette est en préparation ou en réparation.** Une
+version plus ancienne ne connaît pas ce statut : reliée à sa famille, la tablette se croirait chez Mamie (photos en
+grand, sonneries, « Mamie a vu »). Regarder d'abord dans l'admin qu'aucune commande ni aucune réparation n'est en cours.
+
 Après un retour en arrière, la version suivante doit avoir un numéro plus grand que celui du retour : le script
 de publication le rappelle de lui-même.
 

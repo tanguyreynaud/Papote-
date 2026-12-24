@@ -1,0 +1,101 @@
+/*
+ * Mots du « Défi du jour » (24/12), écrits pour Papote : rien n'est copié d'un site ni téléchargé.
+ * lettres : thème | mots (les majuscules sans accents sont fabriquées par defi-exercices.js, le niveau suit la longueur).
+ * communs : le mot qui va avec trois expressions ; « … » est sa place.
+ * phrases : proverbes et expressions en morceaux à remettre dans l'ordre.
+ * Relu par android/tests/defi.test.js : pas de doublon, pas de mot qui en cache un autre.
+ */
+(function () {
+  'use strict';
+  window.PapoteDefiMots = {
+    lettres: [
+      'Une ville de France|Rennes|Annecy|Bayonne|Vichy|Orléans|Avignon|Grenoble|Bordeaux|Marseille|Toulouse|Perpignan|Montpellier|Strasbourg|Cherbourg|Dunkerque|Besançon|Carcassonne|Montélimar|Biarritz|Honfleur|Privas|Valence|Clermont',
+      'Un pays|Italie|Grèce|Norvège|Canada|Mexique|Islande|Portugal|Danemark|Argentine|Australie|Belgique|Finlande|Roumanie|Indonésie|Luxembourg|Madagascar|Allemagne|Colombie|Hongrie|Irlande|Pologne|Suède',
+      'Un animal|Girafe|Renard|Castor|Chameau|Écureuil|Hérisson|Kangourou|Marmotte|Éléphant|Crocodile|Hippopotame|Rhinocéros|Sanglier|Chevreuil|Dromadaire|Panthère|Blaireau|Hamster|Belette|Guépard|Bouquetin|Salamandre',
+      'Un oiseau|Mésange|Pinson|Cigogne|Alouette|Perroquet|Hirondelle|Rossignol|Moineau|Corbeau|Tourterelle|Flamant|Autruche|Pingouin|Goéland|Faucon|Canari|Bouvreuil|Perdrix',
+      'Une fleur|Tulipe|Muguet|Pivoine|Jonquille|Marguerite|Géranium|Hortensia|Coquelicot|Tournesol|Pâquerette|Orchidée|Violette|Mimosa|Glycine|Bégonia|Capucine|Edelweiss|Lavande|Jacinthe|Pervenche|Dahlia',
+      'Un arbre|Bouleau|Platane|Peuplier|Châtaignier|Marronnier|Cerisier|Érable|Tilleul|Noisetier|Olivier|Acacia|Séquoia|Eucalyptus|Abricotier|Mélèze|Cyprès|Sapin|Amandier|Baobab',
+      'Un légume|Poireau|Carotte|Épinard|Courgette|Aubergine|Concombre|Artichaut|Betterave|Citrouille|Asperge|Radis|Endive|Fenouil|Potiron|Salsifis|Topinambour|Navet|Haricot|Laitue',
+      'Un fruit|Cerise|Abricot|Framboise|Myrtille|Groseille|Clémentine|Mirabelle|Nectarine|Grenade|Ananas|Banane|Pastèque|Châtaigne|Mangue|Rhubarbe|Prune|Noisette|Mandarine',
+      'Un métier|Facteur|Boulanger|Couturière|Menuisier|Charpentier|Horloger|Pharmacien|Architecte|Jardinier|Serrurier|Plombier|Bijoutier|Vigneron|Libraire|Fleuriste|Cordonnier|Instituteur|Notaire|Forgeron|Berger|Pompier|Maçon',
+      'Dans la cuisine|Casserole|Fourchette|Couteau|Passoire|Saladier|Théière|Tablier|Cafetière|Louche|Entonnoir|Bouilloire|Cocotte|Marmite|Écumoire|Soupière|Torchon|Assiette|Tamis|Essoreuse',
+      'Un instrument de musique|Guitare|Trompette|Violon|Accordéon|Clarinette|Saxophone|Contrebasse|Harmonica|Mandoline|Tambourin|Violoncelle|Flûte|Piano|Trombone|Xylophone|Clavecin|Cymbales|Banjo|Hautbois',
+      'Un dessert|Tiramisu|Clafoutis|Profiterole|Charlotte|Meringue|Crumble|Madeleine|Brioche|Sorbet|Éclair|Religieuse|Financier|Macaron',
+      'Un vêtement|Manteau|Écharpe|Pantalon|Chemisier|Cravate|Imperméable|Salopette|Gilet|Blouson|Chaussette|Pyjama|Redingote|Débardeur|Cardigan|Ceinture|Mitaine|Veste',
+      'Dans la maison|Fauteuil|Cheminée|Horloge|Commode|Tapisserie|Grenier|Escalier|Radiateur|Armoire|Canapé|Paillasson|Lampadaire|Rideau|Miroir|Buanderie|Véranda|Tabouret|Coussin|Guéridon',
+      'Au bord de la mer|Phare|Mouette|Coquillage|Parasol|Falaise|Marée|Voilier|Sauvetage|Embarcadère|Rocher|Homard|Chalutier|Crevette|Pêcheur|Marinière|Promontoire|Jetée|Galet|Épuisette',
+      'Dans une valise|Passeport|Maillot|Sandales|Parapluie|Serviette|Dentifrice|Lunettes|Chapeau|Trousse|Chaussures',
+      'À la montagne|Glacier|Refuge|Chalet|Sentier|Avalanche|Télésiège|Alpiniste|Raquettes|Torrent|Sommet|Randonnée|Cascade|Piolet',
+      'Un sport|Natation|Escrime|Tennis|Cyclisme|Équitation|Athlétisme|Gymnastique|Patinage|Pétanque|Volley|Aviron|Rugby|Badminton|Marathon|Basket|Handball',
+      'Dans le ciel|Nuage|Étoile|Planète|Comète|Éclipse|Tonnerre|Satellite|Hélicoptère|Parachute|Tempête',
+      'À la boulangerie|Baguette|Croissant|Chouquette|Tartelette|Farine|Levain|Galette|Fougasse'
+    ],
+    communs: [
+      'terre|pomme de …|ver de …|tremblement de …', 'mer|fruits de …|bord de …|mal de …', 'soleil|coucher de …|coup de …|lunettes de …', 'lune|clair de …|pleine …|demander la …',
+      'eau|chute d’…|goutte d’…|château d’…', 'feu|coin du …|coup de …|arme à …', 'pain|corbeille à …|planche à …|gagne-…', 'vin|tonneau de …|pot-de-…|coq au …',
+      'lait|dent de …|café au …|cochon de …', 'beurre|petit-…|motte de …|… salé', 'sel|pincée de …|fleur de …|régime sans …', 'sucre|pince à …|canne à …|pain de …',
+      'café|cuillère à …|tasse à …|moulin à …', 'thé|salon de …|sachet de …|feuille de …', 'clés|trousseau de …|porte-…|jeu de …', 'main|sac à …|poignée de …|coup de …',
+      'pied|valet de …|coup de …|doigt de …', 'tête|mal de …|coup de …|signe de …', 'cœur|battement de …|joli …|coup de …', 'nez|pied de …|saigner du …|cache-…',
+      'dents|brosse à …|rage de …|cure-…', 'cheveux|sèche-…|coupe de …|brosse à …', 'œil|clin d’…|coup d’…|trompe-l’…', 'bras|avant-…|à tour de …|… de fer',
+      'dos|sac à …|mal de …|… d’âne', 'chat|œil-de-…|donner sa langue au …|… de gouttière', 'chien|niche du …|temps de …|… de berger', 'loup|faim de …|chien-…|… de mer',
+      'cheval|fer à …|queue-de-…|fièvre de …', 'coq|chant du …|crête de …|… au vin', 'poule|chair de …|nid-de-…|… au pot', 'oiseau|nid d’…|drôle d’…|à vol d’…',
+      'mouton|saute-…|peau de …|laine de …', 'âne|dos d’…|bonnet d’…|têtu comme un …', 'vache|peau de …|… à lait|bouse de …', 'éléphant|défense d’…|mémoire d’…|trompe d’…',
+      'crocodile|larmes de …|sac en …|dents de …', 'lièvre|lever un …|civet de …|le … et la tortue', 'renard|terrier de …|rusé comme un …|le corbeau et le …', 'rose|bouton de …|eau de …|… des vents',
+      'fleur|chou-…|pot de …|… de lys', 'arbre|écorce d’…|… fruitier|… généalogique', 'bois|feu de …|cheval de …|chèque en …', 'papier|… peint|… cadeau|… à lettres',
+      'plomb|fil à …|soldat de …|sommeil de …', 'or|âge d’…|règle d’…|noces d’…', 'argent|vif-…|… de poche|… comptant', 'fer|chemin de …|fil de …|santé de …',
+      'pierre|cœur de …|âge de la …|… précieuse', 'verre|laine de …|papier de …|… à pied', 'soie|ver à …|papier de …|foulard en …', 'velours|patte de …|pantalon de …|une main de fer dans un gant de …',
+      'laine|pelote de …|pull de …|bas de …', 'aiguille|… de pin|… à tricoter|chercher une … dans une botte de foin', 'fil|coup de …|… dentaire|… à coudre', 'bouton|… de rose|… de manchette|… de porte',
+      'chapeau|… melon|… de paille|tirer son …', 'chemise|… de nuit|… à carreaux|changer d’avis comme de …', 'gants|boîte à …|paire de …|prendre des …', 'botte|… secrète|… de radis|… de paille',
+      'poche|lampe de …|livre de …|argent de …', 'sac|… à dos|… à main|… de couchage', 'table|… de nuit|dessous-de-…|… de multiplication', 'chaise|… longue|… haute|… à bascule',
+      'lit|tête de …|descente de …|… à baldaquin', 'porte|…-monnaie|…-bonheur|…-clés', 'escalier|cage d’…|… roulant|… en colimaçon', 'cloche|son de …|… à fromage|… de Pâques',
+      'horloge|… parlante|… comtoise|… astronomique', 'montre|…-bracelet|… à gousset|course contre la …', 'boîte|… aux lettres|… à outils|… de nuit', 'lettre|… d’amour|… anonyme|… recommandée',
+      'timbre|…-poste|… de voix|… fiscal', 'carte|… postale|… de visite|… grise', 'livre|… de poche|… de recettes|… sterling', 'page|marque-…|tourner la …|… blanche',
+      'mot|gros …|… de passe|… d’excuse', 'jeu|… de cartes|… de société|… de mots', 'partie|… de pêche|… de campagne|… de cartes', 'balle|… de golf|… de match|saisir la … au bond',
+      'ballon|… d’Alsace|… dirigeable|… de rugby', 'tour|… Eiffel|… de magie|… de France', 'château|… fort|… de sable|… de cartes', 'roi|fou du …|le … Arthur|… de cœur',
+      'reine|bouchée à la …|… des abeilles|petite …', 'moulin|… à vent|… à paroles|… à légumes', 'pont|…-levis|… suspendu|… d’Avignon', 'roue|grande …|… de secours|… de la fortune',
+      'vélo|selle de …|pompe à …|balade à …', 'train|… de vie|… à vapeur|… d’atterrissage', 'avion|billet d’…|… de ligne|… en papier', 'bateau|…-mouche|… à voile|… de pêche',
+      'voile|planche à …|bateau à …|… de mariée', 'plage|serviette de …|sac de …|… arrière', 'montagne|refuge de …|chaussures de …|… à vaches', 'neige|bonhomme de …|boule de …|œufs en …',
+      'pluie|goutte de …|… d’étoiles|parler de la … et du beau temps', 'vent|moulin à …|coup de …|instrument à …', 'orage|pluie d’…|temps d’…|il y a de l’… dans l’air', 'nuit|table de …|chemise de …|bonnet de …',
+      'jour|… férié|… de l’An|abat-…', 'heure|quart d’…|… d’été|… de pointe', 'année|bonne …|… bissextile|… scolaire', 'mariage|robe de …|anniversaire de …|… d’amour',
+      'enfant|jeu d’…|… de chœur|… gâté', 'père|beau-…|… Noël|… de famille', 'mère|belle-…|grand-…|la … Michel', 'fille|petite-…|jeune …|belle-…',
+      'famille|livret de …|repas de …|album de …', 'Noël|sapin de …|bûche de …|veillée de …', 'Pâques|œuf de …|lundi de …|île de …', 'fromage|râpe à …|plateau de …|… de chèvre',
+      'chocolat|mousse au …|tablette de …|… chaud', 'poivre|moulin à …|steak au …|barbe … et sel', 'moutarde|pot de …|… de Dijon|la … me monte au nez', 'œuf|… dur|… à la coque|… sur le plat',
+      'soupe|cuillère à …|… à l’oignon|cheveu sur la …', 'citron|zeste de …|tarte au …|… pressé', 'miel|lune de …|pot de …|… de lavande', 'pêche|canne à …|partie de …|… Melba',
+      'chasse|fusil de …|chien de …|… au trésor', 'jardin|nain de …|… potager|… secret', 'scène|metteur en …|entrée en …|… de ménage', 'théâtre|pièce de …|coup de …|… de Guignol',
+      'pommes|compote de …|haut comme trois …|tomber dans les …', 'cerise|la … sur le gâteau|noyau de …|tomate-…', 'carotte|jus de …|soupe de …|la … et le bâton'
+    ],
+    phrases: [
+      'Qui vole/un œuf/vole/un bœuf', 'Pierre/qui roule/n’amasse/pas/mousse', 'Petit/à petit/l’oiseau/fait/son nid', 'Quand/le chat/n’est pas là/les souris/dansent',
+      'L’habit/ne fait/pas/le moine', 'Une hirondelle/ne fait/pas/le printemps', 'Après/la pluie/le/beau temps', 'Mieux/vaut tard/que/jamais',
+      'Il ne faut pas/vendre/la peau/de l’ours/avant de/l’avoir tué', 'Rien/ne sert/de courir/il faut/partir/à point', 'On ne fait pas/d’omelette/sans casser/des œufs', 'Qui sème/le vent/récolte/la tempête',
+      'La nuit/tous/les chats/sont/gris', 'L’appétit/vient/en/mangeant', 'Loin/des yeux/loin/du cœur', 'Tout/ce qui brille/n’est/pas/or',
+      'À cheval/donné/on ne regarde/pas/les dents', 'Chat/échaudé/craint/l’eau froide', 'Les bons/comptes/font/les bons/amis', 'C’est en/forgeant/qu’on devient/forgeron',
+      'Il n’y a pas/de fumée/sans/feu', 'La fortune/sourit/aux/audacieux', 'Tel/est pris/qui/croyait/prendre', 'Un tiens/vaut mieux/que deux/tu l’auras',
+      'On a souvent/besoin/d’un plus petit/que soi', 'Rira bien/qui/rira/le dernier', 'Il faut/battre/le fer/tant qu’il/est chaud', 'Deux/avis/valent/mieux/qu’un',
+      'Les murs/ont/des/oreilles', 'Le monde/appartient/à ceux/qui se lèvent/tôt', 'Qui ne tente/rien/n’a/rien', 'Paris/ne s’est pas/fait/en un/jour',
+      'Il n’est/pire eau/que/l’eau/qui dort', 'Jamais/deux/sans/trois', 'Faute/de grives/on mange/des merles', 'Tout vient/à point/à qui/sait/attendre',
+      'Un malheur/n’arrive/jamais/seul', 'Quand/on veut/on/peut', 'L’union/fait/la/force', 'La parole/est d’argent/mais/le silence/est d’or',
+      'Bien/mal acquis/ne profite/jamais', 'Il faut/tourner/sept fois/sa langue/dans/sa bouche', 'Noël/au balcon/Pâques/au tison', 'En avril/ne te découvre/pas/d’un fil',
+      'En mai/fais/ce qu’il/te plaît', 'Araignée/du/soir/espoir', 'Heureux/au jeu/malheureux/en amour', 'Qui va/à la chasse/perd/sa place',
+      'On n’est/jamais/si bien servi/que par/soi-même', 'Les voyages/forment/la/jeunesse', 'Prudence/est mère/de/sûreté', 'Le mieux/est/l’ennemi/du bien',
+      'L’argent/ne fait/pas/le bonheur', 'Plaie/d’argent/n’est pas/mortelle', 'Il ne faut pas/mettre/tous ses œufs/dans/le même panier', 'Il ne faut pas/mettre/la charrue/avant/les bœufs',
+      'Chacun/voit midi/à/sa porte', 'Les cordonniers/sont/les plus/mal chaussés', 'Qui/se/ressemble/s’assemble', 'Les absents/ont/toujours/tort',
+      'À quelque/chose/malheur/est bon', 'Ventre/affamé/n’a pas/d’oreilles', 'Comme on fait/son lit/on/se couche', 'Tant va/la cruche/à l’eau/qu’à la fin/elle se casse',
+      'Un homme/averti/en/vaut deux', 'Aide-toi/et/le ciel/t’aidera', 'Le temps/c’est/de/l’argent', 'Pas/de nouvelles/bonnes/nouvelles',
+      'Plus on est/de fous/plus/on rit', 'Chassez/le naturel/il revient/au galop', 'C’est/l’air qui/fait/la chanson', 'Les petits/ruisseaux/font/les grandes/rivières',
+      'Au royaume/des aveugles/les borgnes/sont/rois', 'Nul/n’est prophète/en/son pays', 'Il n’y a/que la vérité/qui/blesse', 'Qui/ne dit/mot/consent',
+      'Mieux vaut/prévenir/que/guérir', 'La raison/du plus fort/est toujours/la meilleure', 'Tous/les chemins/mènent/à Rome',
+      'Chose/promise/chose/due', 'Dis-moi/qui tu hantes/je te dirai/qui/tu es', 'L’enfer/est pavé/de bonnes/intentions', 'Il ne faut/jamais/dire/Fontaine/je ne boirai pas/de ton eau',
+      'Contre/mauvaise fortune/bon/cœur', 'À vaillant/cœur/rien/d’impossible', 'Qui trop/embrasse/mal/étreint',
+      'Être/heureux/comme/un pape', 'Abondance/de biens/ne nuit/pas', 'Les chiens/aboient/la caravane/passe', 'Quand/on parle/du loup/on en voit/la queue',
+      'Qui veut/voyager loin/ménage/sa monture', 'À l’impossible/nul/n’est/tenu', 'La vengeance/est un plat/qui se mange/froid', 'Il y a/loin/de la coupe/aux lèvres',
+      'Donner/sa langue/au/chat', 'Avoir/un cheveu/sur/la langue', 'Chercher/une aiguille/dans/une botte/de foin', 'Avoir/les yeux/plus gros/que/le ventre',
+      'Mettre/la main/à/la pâte', 'Tomber/dans les bras/de/Morphée', 'Être/au four/et/au moulin', 'Avoir/d’autres chats/à/fouetter',
+      'Ne pas/y aller/avec le dos/de/la cuillère', 'Appeler/un chat/un/chat', 'Couper/l’herbe/sous/le pied', 'Mettre/les petits plats/dans/les grands',
+      'Vouloir/le beurre/et l’argent/du beurre', 'Ménager/la chèvre/et/le chou', 'Prendre/le taureau/par/les cornes', 'Vouloir/décrocher/la/lune',
+      'Avoir/l’estomac/dans/les talons', 'Se lever/du/pied/gauche', 'Tirer/les vers/du/nez', 'Avoir/plus d’un tour/dans/son sac',
+      'Remuer/ciel/et/terre', 'Jeter/de l’huile/sur/le feu', 'Mettre/de l’eau/dans/son vin', 'Faire/d’une pierre/deux/coups',
+      'Couper/les cheveux/en/quatre', 'Passer/du coq/à/l’âne'
+    ]
+  };
+})();

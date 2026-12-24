@@ -91,7 +91,7 @@ test('« Jeux » reste dans le bandeau ; personne à appeler ou réglage enlevé
     assert.ok(await b.visible('.jeux-btn'), '« Jeux » est là');
     await b.toucher('.jeux-btn');
     assert.ok(await b.visible('#view-jeux'), 'les jeux s\'ouvrent');
-    await b.toucher('.jx-bas .jx-btn'); // Accueil
+    await b.toucher('.jx-accueil'); // Accueil
     // Plus aucun proche avec un numéro : accueil habituel.
     await b.android('onFamily', { faces: {}, birthdays: [], people: [{ uid: 'julie', name: 'Julie' }] });
     assert.ok(!(await b.visible('#home-visages')), 'plus de visages sans numéro');

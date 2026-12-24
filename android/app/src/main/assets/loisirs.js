@@ -17,11 +17,46 @@
 
   // ---------- Dessins ----------
 
-  var ICONES = {
-    jeux: ['#e0e7ff', '<rect x="3" y="4" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(-10 8 11)"/><rect x="9" y="5" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(8 14 12)"/><path fill="#e11d48" d="M15 15.6s-3-1.9-3.6-3.6c-.4-1.2.4-2.4 1.6-2.4.9 0 1.5.6 2 1.3.5-.7 1.1-1.3 2-1.3 1.2 0 2 1.2 1.6 2.4-.6 1.7-3.6 3.6-3.6 3.6z" transform="rotate(8 14 12)"/>'],
-    meteo: ['#fef3c7', '<circle cx="9" cy="9" r="4" fill="#f59e0b"/><path stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" d="M9 1.8v1.8M9 14.4v1.8M1.8 9h1.8M3.9 3.9l1.3 1.3M12.8 5.2l1.3-1.3M3.9 14.1l1.3-1.3"/><path fill="#94a3b8" d="M8 21h11a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5 1A3 3 0 0 0 8 21z"/>'],
-    quiz: ['#ede9fe', '<path fill="#7c3aed" d="M12 2.5c5.2 0 9.5 3.6 9.5 8s-4.3 8-9.5 8c-1 0-2-.1-2.9-.4L4 20.5l1.3-4A7.6 7.6 0 0 1 2.5 10.5c0-4.4 4.3-8 9.5-8z"/><path d="M9.6 8.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.1" fill="#fff"/>'],
-    journal: ['#dcfce7', '<rect x="2.5" y="4" width="16" height="16.5" rx="2" fill="#fff" stroke="#166534" stroke-width="1.5"/><path d="M18.5 9H21a.8.8 0 0 1 .8.8v8.7a2 2 0 0 1-2 2h-3.3" fill="#bbf7d0" stroke="#166534" stroke-width="1.5"/><path fill="#22a35a" d="M5 7h5v5H5z"/><path d="M12 7.8h4M12 11h4M5.3 14.5H16M5.3 17.3H16" stroke="#166534" stroke-width="1.4" stroke-linecap="round"/>']
+  // Les dessins des grandes tuiles (24/12, « vraiment beaux » pour Tanguy) : vraies cartes, vraie date, vraie météo.
+  function svg(dedans) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + dedans + '</svg>'; }
+  function texte(x, y, taille, couleur, quoi) {
+    return '<text x="' + x + '" y="' + y + '" font-size="' + taille + '" fill="' + couleur + '" text-anchor="middle">' + quoi + '</text>';
+  }
+  var COEUR = 'M0 8.5C-9 2-9.5-2-9.5-3.7A4.9 4.9 0 0 1 0-5.9 4.9 4.9 0 0 1 9.5-3.7C9.5-2 9 2 0 8.5z';
+  var PIQUE = 'M0-9.5C7-3 9.5 0 9.5 3A4.7 4.7 0 0 1 1.5 6.2L3.5 10h-7l2-3.8A4.7 4.7 0 0 1-9.5 3C-9.5 0-7-3 0-9.5z';
+  var TREFLE = 'M0-9.5a4.7 4.7 0 0 1 3.9 7.3A4.7 4.7 0 1 1 1.5 5L3.5 10h-7l2-5a4.7 4.7 0 1 1-2.4-7.2A4.7 4.7 0 0 1 0-9.5z';
+  function carte(tourne, lettre, couleur, signe) {
+    return '<g transform="' + tourne + '"><rect x="1" y="3" width="40" height="57" rx="5" fill="#000" opacity=".22"/><rect width="40" height="57" rx="5" fill="#fff"/>' +
+      texte(10.5, 18, 17, couleur, lettre) + '<path transform="translate(27 42) scale(1.05)" fill="' + couleur + '" d="' + signe + '"/></g>';
+  }
+  var NUAGE = 'M29 82a17 17 0 0 1 0-34 1 1 0 0 0 1 0 23 23 0 0 1 43-6 20 20 0 0 1 3 40z';
+  function goutte(x) { return '<path d="M' + x + ' 79l-4 10" stroke="#bfe3ff" stroke-width="5" stroke-linecap="round"/>'; }
+  function flocon(x) { return '<circle cx="' + x + '" cy="85" r="4.5" fill="#fff"/>'; }
+  var CIELS = {
+    soleil: '<circle cx="50" cy="50" r="24" fill="#fcd34d"/><path d="M50 8v9M50 83v9M8 50h9M83 50h9M20.3 20.3l6.4 6.4M73.3 73.3l6.4 6.4M20.3 79.7l6.4-6.4M73.3 26.7l6.4-6.4" stroke="#fcd34d" stroke-width="7" stroke-linecap="round"/>',
+    eclaircie: '<circle cx="36" cy="33" r="22" fill="#fcd34d"/><path fill="#fff" d="' + NUAGE + '"/>',
+    gris: '<path fill="#a9cdec" transform="translate(18 -16) scale(.85)" d="' + NUAGE + '"/><path fill="#fff" d="' + NUAGE + '"/>',
+    pluie: '<path fill="#fff" transform="translate(0 -13)" d="' + NUAGE + '"/>' + goutte(32) + goutte(52) + goutte(72),
+    neige: '<path fill="#fff" transform="translate(0 -13)" d="' + NUAGE + '"/>' + flocon(30) + flocon(51) + flocon(72),
+    orage: '<path fill="#fff" transform="translate(0 -13)" d="' + NUAGE + '"/><path fill="#fcd34d" d="M53 54L38 76h11l-4 16 18-24H52l6-14z"/>',
+    nuit: '<path fill="#fde68a" d="M62 12a40 40 0 1 0 27 55A34 34 0 0 1 62 12z"/>'
+  };
+  var DESSINS = {
+    defi: function (d) {
+      return svg('<g transform="rotate(4 50 50)"><rect x="8" y="9" width="86" height="88" rx="10" fill="#000" opacity=".22"/><rect x="7" y="5" width="86" height="88" rx="10" fill="#fff"/>' +
+        '<path fill="#22201d" d="M17 5h66a10 10 0 0 1 10 10v16H7V15A10 10 0 0 1 17 5z"/>' +
+        texte(50, 23.5, 15, '#fff', MOIS[d.getMonth()]) + texte(50, 81, 55, '#9f1239', d.getDate()) + '</g>');
+    },
+    jeux: function () {
+      return svg(carte('translate(-9 27) rotate(-14)', 'A', '#1c1917', PIQUE) + carte('translate(70 17) rotate(16)', 'R', '#1c1917', TREFLE) + carte('translate(29 14) rotate(2)', 'D', '#c81e1e', COEUR));
+    },
+    journal: function () {
+      return svg('<g transform="rotate(5 50 50)"><rect x="9" y="8" width="84" height="90" rx="7" fill="#000" opacity=".22"/><rect x="8" y="4" width="84" height="90" rx="7" fill="#fff"/>' +
+        '<path fill="#22201d" d="M16 13h68v13H16z"/><rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>' +
+        '<path d="M59 37h23M59 47h23M59 57h23M18 71h64M18 81h43" stroke="#b9b2a7" stroke-width="5" stroke-linecap="round"/></g>');
+    },
+    meteo: function (d, temps) { return svg(CIELS[temps] || CIELS.eclaircie); },
+    quiz: function () { return svg('<g transform="rotate(10 90 50)" opacity=".2">' + texte(88, 128, 190, '#fff', '?') + '</g><g transform="translate(-14 0) rotate(-8 50 50)">' + texte(50, 88, 108, '#fde047', '?') + '</g>'); }
   };
   var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var COCHE = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -52,26 +87,28 @@
   function menu() {
     C.titre('Loisirs');
     var liste = [];
+    if (window.PapoteDefi) liste.push(['defi', 'Le défi <br>du jour', 'defi']);
     if (C.autorise('jeux')) liste.push(['jeux', 'Jeux', 'menu']);
+    if (Journal && Journal.disponible()) liste.push(['journal', 'Journal <br>du jour', 'journal']);
     if (C.autorise('meteo')) liste.push(['meteo', 'Météo', 'meteo']);
     if (window.PapoteQuestions) liste.push(['quiz', 'Quiz', 'quiz']);
-    if (Journal && Journal.disponible()) liste.push(['journal', 'Journal', 'journal']);
-    var rang = C.el('div', 'lz-menu' + (liste.length > 3 ? ' deux' : ''));
+    var rang = C.el('div', 'lz-menu' + (liste.length > 4 ? ' trois' : liste.length > 3 ? ' deux' : ''));
+    var now = new Date(), m = C.meteo(), actuel = parDate(m.data, now)[cle(now)] && m.data.current;
+    var temps = actuel ? ciel(actuel.weather_code, actuel.is_day) : '';
     for (var i = 0; i < liste.length; i++) {
       (function (r) {
         var t = C.el('button', 'jx-tuile lz-tuile');
         t.setAttribute('data-loisir', r[0]);
-        var ico = C.el('span', 'lz-ico', '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONES[r[0]][1] + '</svg>');
-        ico.style.backgroundColor = ICONES[r[0]][0];
-        t.appendChild(ico);
+        t.appendChild(C.el('span', 'lz-art', DESSINS[r[0]](now, temps)));
+        if (r[0] === 'meteo' && actuel) t.appendChild(C.el('span', 'lz-temp', Math.round(actuel.temperature_2m) + '°'));
         t.appendChild(C.el('span', 'jx-nom', r[1]));
-        C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); C.montrer(r[2]); });
+        C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); if (r[0] === 'defi') window.PapoteDefi.ouvrir(); C.montrer(r[2]); });
         rang.appendChild(t);
       })(liste[i]);
     }
     C.corps(rang);
     arriver(rang, '.lz-tuile', 90);
-    arriver(rang, '.lz-ico svg', 90, 200);
+    arriver(rang, '.lz-art svg', 90, 200);
   }
 
   // ---------- Météo ----------
@@ -129,7 +166,7 @@
     C.corps(page);
     // Une météo neuve arrivée pendant qu'on regarde ne refait pas l'entrée.
     if (!C.surPlace()) { arriver(page, '.lz-carte', 60); arriver(page, '.lz-ciel svg', 60, 250); }
-    bas([retour('Loisirs', versLoisirs)]);
+    bas([retour('Retour', versLoisirs)]);
   }
 
   // Couleur du ciel d'une carte, d'après le code météo.
@@ -160,10 +197,14 @@
   var etape = 'niveaux'; // niveaux, parties, question, fin
   var niveau = 'facile';
   var jeu = null;     // { k, questions: [{theme, q, choix, bonne}], i, etoiles: [bool], repondu, retire, fini, record }
+  // Les parties commencées, une par numéro (Tanguy, 24/12 : « Retour » ne fait jamais rien perdre).
+  var commencees = {}; // { 'facile:3': jeu }
   var dessineA = 0;
+  function numero(k) { return niveau + ':' + k; }
+  function commencee(k) { var j = commencees[numero(k)]; return j && (j.i > 0 || j.repondu >= 0 || j.retire >= 0) ? j : null; }
 
   function garder() {
-    try { localStorage.setItem(CLE, JSON.stringify({ scores: scores, etape: etape, niveau: niveau, jeu: jeu })); } catch (e) { /* sans stockage : gardé tant que la page vit */ }
+    try { localStorage.setItem(CLE, JSON.stringify({ scores: scores, etape: etape, niveau: niveau, jeu: jeu, commencees: commencees })); } catch (e) { /* sans stockage : gardé tant que la page vit */ }
   }
   function reprendre() {
     try {
@@ -171,7 +212,8 @@
       if (!g) return;
       scores = g.scores || {};
       if (nomNiveau(g.niveau)) niveau = g.niveau;
-      if (g.jeu && g.jeu.questions && g.jeu.questions.length && g.jeu.i < g.jeu.questions.length) { jeu = g.jeu; etape = g.etape; }
+      commencees = g.commencees || {};
+      if (g.jeu && g.jeu.questions && g.jeu.questions.length && g.jeu.i < g.jeu.questions.length) { jeu = g.jeu; etape = g.etape; if (!jeu.fini) commencees[numero(jeu.k)] = jeu; }
     } catch (e) { /* rien de lisible : quiz neuf */ }
   }
   function nomNiveau(id) {
@@ -193,13 +235,16 @@
   function ouvrirQuiz() { if (!enCours()) etape = 'niveaux'; }
   function aller(e) { etape = e; C.montrer('quiz'); }
 
-  function commencer(k) {
+  function commencer(k, neuve) {
+    var avant = !neuve && commencee(k);
+    if (avant) { jeu = avant; aller('question'); return; }
     var brutes = window.PapoteQuestions.partie(niveau, k), qs = [];
     for (var i = 0; i < brutes.length; i++) {
       var choix = melanger([brutes[i].bonne].concat(brutes[i].autres));
       qs.push({ theme: brutes[i].theme, q: brutes[i].q, choix: choix, bonne: choix.indexOf(brutes[i].bonne) });
     }
     jeu = { k: k, questions: qs, i: 0, etoiles: [], repondu: -1, retire: -1, fini: false, record: false };
+    commencees[numero(k)] = jeu;
     aller('question');
   }
 
@@ -236,14 +281,15 @@
     C.corps(rang);
     arriver(rang, '.lz-carte', 90);
     arriver(rang, '.lz-medaille', 90, 220);
-    bas([retour('Loisirs', versLoisirs)]);
+    bas([retour('Retour', versLoisirs)]);
   }
 
   var page = 0; // dizaine de parties montrée : 1 à 10, 11 à 20, 21 à 30
   function allerParties() { page = Math.floor(jeu.k / 10); aller('parties'); }
 
-  // La première partie pas encore jouée : mise en avant, c'est la suite naturelle.
+  // Une partie commencée, sinon la première pas encore jouée : mise en avant, c'est la suite naturelle.
   function prochaine() {
+    for (var c = 0; c < window.PapoteQuestions.parties; c++) if (commencee(c)) return c;
     for (var k = 0; k < window.PapoteQuestions.parties; k++) if (score(niveau, k) < 0) return k;
     return -1;
   }
@@ -258,7 +304,7 @@
         b.setAttribute('data-partie', k + 1);
         b.setAttribute('aria-label', 'Partie ' + (k + 1));
         b.appendChild(C.el('span', 'lz-num', String(k + 1)));
-        b.appendChild(C.el('span', '', s < 0 ? medaille('') : metal(s) ? medaille(metal(s)) : etoile(true)));
+        b.appendChild(commencee(k) ? C.el('span', 'lz-reprendre', 'Reprendre') : C.el('span', '', s < 0 ? medaille('') : metal(s) ? medaille(metal(s)) : etoile(true)));
         C.on(b, 'click', function () { commencer(k); });
         rang.appendChild(b);
       })(k);
@@ -288,12 +334,15 @@
     page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', GENTILS[(jeu.k + jeu.i) % GENTILS.length]) : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
     var rep = C.el('div', 'lz-reponses'), premiere = false;
+    // Les trois réponses à la même taille, celle de la plus longue : aucune ne se remarque. Un mot ne se coupe pas.
+    var taille = q.choix.reduce(function (m, t) {
+      var mot = t.split(/[\s-]+/).reduce(function (n, x) { return Math.max(n, x.length); }, 0);
+      return Math.max(m, t.length > 17 || mot > 11 ? 2 : t.length > 10 || mot > 8 ? 1 : 0);
+    }, 0);
     for (var c = 0; c < q.choix.length; c++) {
       (function (c) {
         var t = q.choix[c];
-        // La taille suit la longueur, et le mot le plus long : un mot ne se coupe pas.
-        var mot = t.split(/[\s-]+/).reduce(function (m, x) { return Math.max(m, x.length); }, 0);
-        var cls = 'lz-reponse' + (t.length > 17 || mot > 11 ? ' tres-long' : t.length > 10 || mot > 8 ? ' long' : '');
+        var cls = 'lz-reponse' + ['', ' long', ' tres-long'][taille];
         if (jeu.retire === c) cls += ' retiree';
         else if (!premiere) { premiere = true; cls += ' premiere'; }
         if (fait && c === q.bonne) cls += ' bonne';
@@ -352,6 +401,7 @@
     }
     var s = total(jeu), avant = score(niveau, jeu.k);
     jeu.fini = true;
+    delete commencees[numero(jeu.k)];
     jeu.record = avant >= 0 && s > avant;
     if (s > avant) {
       if (!scores[niveau]) scores[niveau] = [];
@@ -380,18 +430,25 @@
       Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 900, delay: 150, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
       arriver(carte, '.lz-bravo, .lz-score, .lz-record', 220, 700);
     }
-    var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k); })];
+    var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k, true); })];
     if (k + 1 < window.PapoteQuestions.parties) boutons.push(C.bouton('Partie suivante', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } commencer(k + 1); }));
     bas(boutons);
   }
 
   var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
+  if (window.PapoteDefi) ECRANS.defi = window.PapoteDefi.dessiner; // defi.js
   if (Journal) { ECRANS.journal = Journal.ecrans.journal; ECRANS.histoire = Journal.ecrans.histoire; }
   window.PapoteLoisirs = {
-    init: function (cadre) { C = cadre; reprendre(); if (Journal) Journal.init(cadre, { retour: retour, bas: bas, arriver: arriver }); },
+    init: function (cadre) {
+      C = cadre;
+      reprendre();
+      if (window.PapoteDefi) window.PapoteDefi.init(cadre);
+      if (Journal) Journal.init(cadre, { retour: retour, bas: bas, arriver: arriver });
+    },
     connait: function (ecran) { return !!ECRANS[ecran]; },
     dessiner: function (ecran) { ECRANS[ecran](); },
-    quizEnCours: enCours,
+    // Une partie de quiz ou un exercice du défi est ouvert : un appel passé, on y revient.
+    enCours: function (ecran) { return ecran === 'quiz' ? enCours() : ecran === 'defi' && !!window.PapoteDefi && window.PapoteDefi.enCours(); },
     // Pour les essais (android/tests/loisirs.test.js)
     etatQuiz: function () { return { etape: etape, niveau: niveau, question: jeu ? jeu.i + 1 : 0, etoiles: jeu ? total(jeu) : 0, bonne: jeu ? jeu.questions[jeu.i].bonne : -1 }; }
   };

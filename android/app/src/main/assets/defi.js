@@ -1,0 +1,572 @@
+/*
+ * « Le défi du jour » (24/12, Tanguy) : quatre exercices courts par jour, et un tableau qui se dévoile, un morceau par
+ * défi terminé. Les écrans et la partie gardée ; les exercices viennent de defi-exercices.js, les dessins de
+ * defi-dessins.js. Vit dans la vue des jeux, comme loisirs.js, qui l'appelle.
+ * Règles : on parle à un adulte, jamais « faux » ni « perdu », pas de chrono, pas de texte gris ; un jour sans défi ne se
+ * voit nulle part et un défi commencé attend, même le lendemain ; un toucher a toujours un effet visible.
+ * Aucune promesse de santé, nulle part.
+ * Écrit comme jeux.js (ES5, pas de grid).
+ */
+(function () {
+  'use strict';
+
+  var X = window.PapoteDefiExercices, D = window.PapoteDefiDessins, Anime = window.PapoteAnime || null;
+  var TABLEAUX = window.PapoteDefiTableaux || [];
+  var C = null;
+  var PAR_JOUR = X.parJour;
+  var MORCEAUX = 7, ORDRE = [5, 0, 3, 6, 2, 4, 1]; // 4 morceaux en haut, 3 en bas ; l'ordre où ils se dévoilent
+  var JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  var ETOILE = '<path d="M12 2.2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.7 5.9 21l1.2-6.8-5-4.8 6.9-.9z"/>';
+  var COCHE = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function etoile(pleine) { return '<svg class="lz-etoile' + (pleine ? ' pleine' : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ETOILE + '</svg>'; }
+
+  // ---------- Ce qui est gardé dans la tablette ----------
+
+  var CLE = 'papote.defi';
+  var finis = 0;        // défis terminés depuis le début : 7 par tableau
+  var niveau = 0;
+  var defi = null;      // { jour, date, exos: [{id, nom, n}], res: [null | 0 | 1], ex: [exercice commencé ou null], fini }
+  var etape = 'jour';   // jour, exercice, fin, niveaux, tableaux
+  var rang = 0;         // exercice ouvert
+  var feuille = 0;      // page de « Mes tableaux »
+  var montre = 0;       // tableau ouvert en grand dans « Mes tableaux » (-1 : la liste)
+  var dessineA = 0;
+
+  function garder() {
+    try { localStorage.setItem(CLE, JSON.stringify({ finis: finis, niveau: niveau, defi: defi, etape: etape, rang: rang })); } catch (e) { /* sans stockage : gardé tant que la page vit */ }
+  }
+  function reprendre() {
+    try {
+      var g = JSON.parse(localStorage.getItem(CLE) || 'null');
+      if (!g) return;
+      finis = g.finis > 0 ? Math.floor(g.finis) : 0;
+      niveau = X.niveaux[g.niveau] ? g.niveau : 0;
+      var d = g.defi;
+      // Un défi d'une version où l'un des exercices n'existe plus : on repart sur celui du jour.
+      if (d && d.exos && d.exos.length === PAR_JOUR && d.res && d.ex && d.exos.every(function (e) { return X.familles.indexOf(e.id) >= 0; })) {
+        defi = d;
+        if (g.etape === 'exercice' && !d.fini && d.ex[g.rang]) { etape = 'exercice'; rang = g.rang; }
+      }
+    } catch (e) { defi = null; /* rien de lisible : défi neuf */ }
+  }
+
+  function faits() { var n = 0; for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] !== null) n++; return n; }
+  function etoiles() { var n = 0; for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === 1) n++; return n; }
+  function commence() { return !defi.fini && (faits() > 0 || defi.ex.some(function (e) { return !!e; })); }
+  // Le défi d'aujourd'hui, sauf si un autre est commencé : il attend qu'on le finisse.
+  function duJour() {
+    var d = new Date(), j = X.jour(d);
+    if (defi && (defi.jour === j || commence())) return;
+    // Une date qui recule (horloge remise à l'heure) ne redonne pas un défi déjà terminé.
+    if (defi && defi.fini && defi.jour > j && defi.jour - j < 3) return;
+    defi = { jour: j, date: JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()], exos: X.journee(j), res: [null, null, null, null, null], ex: [null, null, null, null, null], fini: false };
+  }
+  function suivant() { for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null && defi.ex[i]) return i; for (i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null) return i; return -1; }
+
+  // ---------- Morceaux communs ----------
+
+  function el(t, c, h) { return C.el(t, c, h); }
+  function aller(e) { etape = e; C.montrer('defi'); }
+  function surPlace() { C.montrer('defi', true); }
+  function retour(vers) { return C.bouton(RETOUR + '<span>Retour</span>', 'lz-retour', vers); }
+  function versJour() { aller('jour'); }
+  function tropTot() { var d = Date.now() - dessineA; return d >= 0 && d < 400; }
+  function arriver(e, sel, pas, depart) { if (Anime && !C.surPlace()) Anime.arriver(e.querySelectorAll(sel), pas, depart); }
+
+  // Le tableau : n morceaux dévoilés ; neuf = celui qui vient d'être gagné (son cache s'en va).
+  function tableau(k, n, neuf) {
+    var t = TABLEAUX[k % TABLEAUX.length], e = el('div', 'df-tableau'), h = '';
+    e.setAttribute('role', 'img');
+    e.setAttribute('aria-label', n >= MORCEAUX ? t.titre : 'Tableau à découvrir, ' + n + ' sur ' + MORCEAUX);
+    for (var i = 0; i < MORCEAUX; i++) {
+      var place = ORDRE.indexOf(i);
+      if (place < n && !(neuf && place === n - 1)) continue;
+      var bas = i > 3, l = bas ? 100 / 3 : 25;
+      h += '<i class="' + (place < n ? 'neuf' : '') + '" style="left:' + (bas ? i - 4 : i) * l + '%;top:' + (bas ? 50 : 0) + '%;width:' + (l + 0.2) + '%"></i>';
+    }
+    e.innerHTML = '<span style="background-image:url(\'' + t.f + '\')">' + h + '</span>';
+    return e;
+  }
+  function enCours() { return Math.floor(finis / MORCEAUX); }
+
+  // ---------- La page du jour ----------
+
+  function jour() {
+    C.titre(defi.date);
+    var page = el('div', 'df-jour'), n = defi.fini ? (finis % MORCEAUX || MORCEAUX) : finis % MORCEAUX, k = defi.fini ? Math.floor((finis - 1) / MORCEAUX) : enCours();
+    var cadre = tableau(k, n);
+    C.on(cadre, 'click', mesTableaux);
+    page.appendChild(cadre);
+    var liste = el('div', 'df-liste'), suite = suivant();
+    for (var i = 0; i < PAR_JOUR; i++) (function (i) {
+      var r = defi.res[i], c = el('button', 'lz-carte' + (i === suite ? ' lz-suite' : ''), '<span>' + defi.exos[i].nom + '</span>' + (r === 0 ? COCHE : etoile(r === 1)));
+      c.setAttribute('data-exo', defi.exos[i].id);
+      C.on(c, 'click', function () { if (r !== null || tropTot()) C.signe(c); else ouvrirExercice(i); });
+      liste.appendChild(c);
+    })(i);
+    page.appendChild(liste);
+    C.corps(page);
+    arriver(page, '.lz-carte', 60);
+    C.bas(retour(function () { C.montrer('loisirs'); }));
+    if (defi.fini) C.bas(C.bouton('Mes tableaux', 'plein lz-fort', mesTableaux));
+    else {
+      C.bas(C.bouton('Niveau : ' + X.niveaux[niveau], 'df-niveau', function () { aller('niveaux'); }));
+      C.bas(C.bouton(commence() ? 'Continuer' : 'Commencer', 'plein lz-fort', function () { ouvrirExercice(suivant()); }));
+    }
+  }
+
+  function niveaux() {
+    C.titre('Niveau');
+    var r = el('div', 'lz-niveaux df-niveaux');
+    X.niveaux.forEach(function (nom, i) {
+      var b = el('button', 'lz-carte' + (i === niveau ? ' lz-suite' : ''));
+      b.appendChild(el('span', 'lz-nom', nom));
+      var h = ''; for (var k = 0; k <= i; k++) h += etoile(true);
+      b.appendChild(el('span', 'df-force', h));
+      C.on(b, 'click', function () {
+        // Les exercices pas encore finis changent de niveau ; ce qui est gagné reste.
+        if (i !== niveau) for (var x = 0; x < PAR_JOUR; x++) if (defi.res[x] === null) defi.ex[x] = null;
+        niveau = i; aller('jour');
+      });
+      r.appendChild(b);
+    });
+    C.corps(r);
+    arriver(r, '.lz-carte', 90);
+    C.bas(retour(versJour));
+  }
+
+  function ouvrirExercice(i) {
+    rang = i;
+    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(defi.jour, defi.exos[i].id, defi.exos[i].n, niveau), e: {} };
+    aller('exercice');
+  }
+
+  // ---------- Un exercice ----------
+  // d : l'exercice (ne change pas) ; e : où on en est (gardé) ; e.fait quand il est fini, e.bon = l'étoile.
+
+  var d, e, page;
+  function exercice() {
+    var x = defi.ex[rang];
+    d = x.d; e = x.e;
+    C.titre(d.nom);
+    var h = '', n = etoiles();
+    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
+    var r = el('div', 'lz-etoiles', h);
+    r.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile'));
+    C.enHaut(r);
+    page = el('div', 'df-ex dp-' + d.id);
+    C.bas(retour(versJour));
+    ECRANS[d.id]();
+    C.corps(page);
+    if (e.fait) C.bas(C.bouton(faits() < PAR_JOUR ? 'Exercice suivant' : 'Voir le résultat', 'plein lz-fort df-suivant', function () { if (tropTot()) { C.signe(this); return; } apres(); }));
+    if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.df-arrive, .lz-reponse', 60, 120); }
+  }
+  function aide(texte, fn) { if (!e.fait) C.bas(C.bouton(texte, 'lz-aide', function () { if (tropTot()) C.signe(this); else fn(this); })); }
+
+  function apres() {
+    if (faits() < PAR_JOUR) { ouvrirExercice(suivant()); return; }
+    if (!defi.fini) { defi.fini = true; finis++; defi.neuf = true; }
+    aller('fin');
+  }
+
+  var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
+  function finir(bon, depuis) {
+    if (e.fait) return;
+    e.fait = true; e.bon = bon;
+    defi.res[rang] = bon ? 1 : 0;
+    surPlace();
+    if (!Anime || !bon) return;
+    var de = depuis && document.querySelector(depuis) || page;
+    if (depuis) Anime.sauter(de);
+    Anime.voler(etoile(true), de, document.querySelector('.lz-etoiles .lz-etoile:nth-child(' + etoiles() + ')'), C.vue());
+  }
+  // La question ; une fois trouvé, un mot gentil prend sa place.
+  function question(texte) { return el('h2', '', e.fait && e.bon ? GENTILS[(defi.jour + rang) % GENTILS.length] : texte.replace(/ ([?!:»])/g, '\u00a0$1')); }
+
+  // Les réponses à toucher.
+  function reponses(cls) {
+    var b = el('div', (cls || 'df-rep') + ' n' + d.choix.length);
+    d.choix.forEach(function (t, i) {
+      var parti = (e.retire || []).indexOf(i) >= 0;
+      var r = el('button', 'lz-reponse' + (t.length > 17 ? ' tres-long' : t.length > 10 ? ' long' : '') + (parti ? ' retiree' : '') + (e.fait && i === d.bonne ? ' bonne' : e.fait && i === e.choisi ? ' touchee' : ''), (e.fait && i === d.bonne ? COCHE : '') + '<span>' + t + '</span>');
+      C.on(r, 'click', function () { choisir(i, r); });
+      b.appendChild(r);
+    });
+    return b;
+  }
+  function choisir(i, r) {
+    if (e.fait || tropTot()) { C.signe(r); return; }
+    e.choisi = i;
+    finir(i === d.bonne, '.bonne');
+  }
+  // « Aide-moi » : une mauvaise réponse s'en va, il en reste toujours deux. L'étoile compte quand même.
+  function enlever(b) {
+    var l = [];
+    e.retire = e.retire || [];
+    for (var i = 0; i < d.choix.length; i++) if (i !== d.bonne && e.retire.indexOf(i) < 0) l.push(i);
+    if (l.length < 2) { C.signe(b); return; }
+    e.retire.push(l[Math.floor(Math.random() * l.length)]);
+    surPlace();
+  }
+  function aChoix(scene, texte) {
+    page.appendChild(scene);
+    var dr = el('div', 'df-droite');
+    dr.appendChild(question(texte || d.question));
+    dr.appendChild(reponses());
+    page.appendChild(dr);
+  }
+
+  // Mémoire : on regarde autant qu'on veut, puis la question ; « Revoir » y ramène quand on veut.
+  function regarder() {
+    C.bas(C.bouton('C’est retenu', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } e.vu = true; C.montrer('defi'); }));
+  }
+  function revoir() { aide('Revoir', function () { e.vu = false; C.montrer('defi'); }); }
+
+  // ---------- Remettre dans l'ordre (lettres, mots, personnes) ----------
+  // l : ce qu'on touche ; cible : l'ordre attendu ; e.pose : les rangs de l posés, dans l'ordre.
+  function suite(l, cible, cls, vide) {
+    e.pose = e.pose || [];
+    var haut = el('div', 'df-pose ' + cls), bas = el('div', 'df-tas ' + cls), n = cible.length, i;
+    for (i = 0; i < n; i++) (function (i) {
+      var k = e.pose[i], plein = k !== undefined, c = el(plein ? 'button' : 'span', 'df-case' + (plein ? ' plein' : '') + (e.fait ? ' bon' : ''), plein ? l[k] : vide ? vide(i) : '');
+      if (plein) C.on(c, 'click', function () { if (e.fait) { C.signe(c); return; } e.pose.splice(i, 1); surPlace(); });
+      haut.appendChild(c);
+    })(i);
+    if (!e.fait) l.forEach(function (t, k) {
+      var pris = e.pose.indexOf(k) >= 0, b = el('button', 'df-tuile df-arrive' + (pris ? ' pris' : ''), t);
+      if (pris) b.setAttribute('disabled', '');
+      C.on(b, 'click', function () { poser(l, cible, k); });
+      bas.appendChild(b);
+    });
+    aide('Aide-moi', function () {
+      // Garde le début juste, ajoute la suite.
+      var b = bonDebut(l, cible);
+      e.pose = e.pose.slice(0, b);
+      for (var k = 0; k < l.length; k++) if (l[k] === cible[b] && e.pose.indexOf(k) < 0) { poser(l, cible, k); return; }
+    });
+    return [haut, bas];
+  }
+  function bonDebut(l, cible) { var b = 0; while (b < e.pose.length && l[e.pose[b]] === cible[b]) b++; return b; }
+  function poser(l, cible, k) {
+    if (e.fait || e.pose.length >= cible.length) return;
+    e.pose.push(k);
+    if (e.pose.length < cible.length) { surPlace(); saute('.df-case.plein', e.pose.length - 1); return; }
+    var b = bonDebut(l, cible);
+    if (b === cible.length) { finir(true, '.df-pose'); return; }
+    // Tout est posé mais pas dans le bon ordre : ça bouge, puis ce qui suit le bon début redescend.
+    surPlace();
+    var h = document.querySelector('.df-pose'), moi = e;
+    C.signe(h, 'jx-non');
+    setTimeout(function () { if (moi.pose.length === cible.length && !moi.fait) { moi.pose = moi.pose.slice(0, b); if (e === moi && etape === 'exercice' && document.querySelector('.df-pose')) surPlace(); } }, 900);
+  }
+  function saute(sel, i) { if (Anime) Anime.sauter(document.querySelectorAll('.df-ex ' + sel)[i]); }
+
+  // ---------- Chaque famille ----------
+
+  function carte(c) { return D.carte(c); }
+  function indices() { return '<ul class="df-indices n' + d.indices.length + '">' + d.indices.map(function (t) { return '<li class="df-arrive">' + t + '</li>'; }).join('') + '</ul>'; }
+
+  var ECRANS = {
+    table: function () {
+      var s = el('div', 'df-salle c' + d.cote), h = '<div class="df-nappe"></div>';
+      d.places.forEach(function (g, i) {
+        var x = i % d.cote, bas = i >= d.cote, vu = !e.vu || e.fait || d.voit.indexOf(i) >= 0, l = 100 / d.cote;
+        h += '<span class="df-convive' + (vu ? '' : ' vide') + (e.fait && i === d.place ? ' bon' : '') + (bas ? ' bas' : '') + '" style="left:' + (x * l + l * 0.05) + '%;width:' + l * 0.9 + '%">' + (vu ? g : '') + '</span>' +
+          '<i class="df-assiette' + (bas ? ' bas' : '') + '" style="left:' + (x * l + l / 2) + '%"></i>';
+      });
+      s.innerHTML = h;
+      if (!e.vu) { page.appendChild(s); regarder(); return; }
+      aChoix(s); revoir();
+    },
+    commande: function () {
+      if (!e.vu) {
+        var r = el('div', 'df-commandes n' + d.gens.length);
+        d.gens.forEach(function (g, i) { r.appendChild(el('div', 'lz-carte df-arrive', '<b>' + g + '</b><span>' + d.plats[i] + '</span>')); });
+        page.appendChild(r); regarder(); return;
+      }
+      page.className += ' colonne';
+      page.appendChild(question(d.question));
+      page.appendChild(reponses('lz-reponses'));
+      revoir();
+    },
+    main: function () {
+      page.className += ' colonne';
+      if (e.vu) page.appendChild(question(d.question));
+      var r = el('div', 'df-main n' + d.avant.length);
+      (e.vu ? d.apres : d.avant).forEach(function (c, i) {
+        var b = el('button', 'df-prise df-arrive' + (e.fait && i === d.bonne ? ' bonne' : e.fait && i === e.choisi ? ' touchee' : ''), carte(c) + (e.fait && i === d.bonne ? '<span class="df-avant">' + carte(d.avant[i]) + '</span>' : ''));
+        C.on(b, 'click', function () { if (!e.vu) C.signe(b); else choisir(i, b); });
+        r.appendChild(b);
+      });
+      page.appendChild(r);
+      if (e.vu) revoir(); else regarder();
+    },
+
+    addition: function () {
+      var t = el('div', 'df-ticket'), h = '<b>Café de la Place</b>';
+      d.lignes.forEach(function (l) { h += '<p class="df-arrive"><span>' + l.nom + '</span><span>' + l.prix + '</span></p>'; });
+      if (e.fait) h += '<p class="total"><span>Total</span><span>' + X.euros(d.total) + '</span></p>';
+      else if (d.billet) h += '<span class="df-billet v' + d.billet / 100 + '">' + d.billet / 100 + ' €</span>';
+      t.innerHTML = h;
+      aChoix(t); aide('Aide-moi', enlever);
+    },
+    appoint: function () {
+      e.pose = e.pose || [];
+      page.className += ' colonne';
+      var somme = 0; e.pose.forEach(function (k) { somme += d.pieces[k]; });
+      function piece(k) { var v = d.pieces[k]; return '<span class="' + (v >= 500 ? 'df-billet' : 'df-piece') + ' v' + v / (v >= 500 ? 100 : 1) + '">' + (v >= 100 ? v / 100 + ' €' : v + ' c') + '</span>'; }
+      function rangee(cls, liste) {
+        var r = el('div', cls + (d.pieces.length > 11 || cls === 'df-plateau' && liste.length > 7 ? ' serre' : ''));
+        liste.forEach(function (k) {
+          var b = el('button', 'df-sou df-arrive' + (cls === 'df-bourse' && e.pose.indexOf(k) >= 0 ? ' pris' : ''), piece(k));
+          C.on(b, 'click', function () {
+            if (e.fait) { C.signe(b); return; }
+            var i = e.pose.indexOf(k);
+            if (i >= 0) e.pose.splice(i, 1); else e.pose.push(k);
+            compter();
+          });
+          r.appendChild(b);
+        });
+        return r;
+      }
+      function compter() {
+        var s = 0; e.pose.forEach(function (k) { s += d.pieces[k]; });
+        if (s === d.prix) finir(true, '.df-comptoir'); else surPlace();
+      }
+      var c = el('div', 'df-comptoir' + (e.fait ? ' bon' : ''));
+      c.appendChild(el('div', 'df-prix', '<span>' + d.quoi + '</span><b>' + X.euros(d.prix) + '</b>'));
+      c.appendChild(rangee('df-plateau', e.pose));
+      if (d.compte || e.fait) c.appendChild(el('div', 'df-somme', (e.fait ? COCHE : '') + X.euros(somme)));
+      page.appendChild(c);
+      page.appendChild(rangee('df-bourse', d.pieces.map(function (v, i) { return i; })));
+      aide('Aide-moi', function () {
+        // Retire une pièce de trop, sinon en pose une bonne.
+        for (var i = e.pose.length - 1; i >= 0; i--) if (d.solution.indexOf(e.pose[i]) < 0) { e.pose.splice(i, 1); compter(); return; }
+        for (i = 0; i < d.solution.length; i++) if (e.pose.indexOf(d.solution[i]) < 0) { e.pose.push(d.solution[i]); compter(); return; }
+      });
+    },
+    affaire: function () {
+      page.className += ' colonne';
+      page.appendChild(question(d.question));
+      var r = el('div', 'df-lots n' + d.lots.length);
+      d.lots.forEach(function (l, i) {
+        var b = el('button', 'df-lot df-arrive' + (e.fait && i === d.bonne ? ' bonne' : e.fait && i === e.choisi ? ' touchee' : '') + ((e.retire || []).indexOf(i) >= 0 ? ' retiree' : ''), '<span>' + l.poids + '</span><b>' + l.prix + '</b>' + (e.fait ? '<em>' + l.kilo + '</em>' : ''));
+        C.on(b, 'click', function () { choisir(i, b); });
+        r.appendChild(b);
+      });
+      page.appendChild(r);
+      d.choix = d.lots; aide('Aide-moi', enlever);
+    },
+    horaire: function () {
+      var s = el('div', 'df-horaire');
+      d.lignes.forEach(function (l) { s.appendChild(el('div', 'lz-carte df-arrive', '<span>' + l[0] + '</span><b>' + l[1] + '</b>')); });
+      aChoix(s); aide('Aide-moi', enlever);
+    },
+
+    lettres: function () {
+      page.className += ' colonne';
+      page.appendChild(el('span', 'lz-theme', e.fait ? d.reponse : d.theme));
+      suite(d.tirage, d.mot.split(''), 'lettres n' + d.mot.length).forEach(function (x) { page.appendChild(x); });
+    },
+    commun: function () {
+      page.className += ' colonne';
+      if (d.choix) page.appendChild(question(d.question));
+      var r = el('div', 'df-expressions');
+      d.expressions.forEach(function (t) { r.appendChild(el('div', 'lz-carte df-arrive', '<span>' + t.replace('…', e.fait ? '<b>' + d.reponse + '</b>' : '<i></i>') + '</span>')); });
+      page.appendChild(r);
+      if (d.choix) { page.appendChild(reponses('lz-reponses')); aide('Aide-moi', enlever); return; }
+      suite(d.tirage, d.mot.split(''), 'lettres petites n' + Math.max(d.tirage.length, 8)).forEach(function (x) { page.appendChild(x); });
+    },
+    phrase: function () {
+      page.className += ' colonne';
+      if (e.fait) { page.appendChild(question('')); page.appendChild(el('p', 'df-proverbe', '« ' + d.phrase.join(' ') + ' »')); return; }
+      suite(d.tirage, d.phrase, 'mots n' + d.tirage.length).forEach(function (x) { page.appendChild(x); });
+    },
+
+    voisins: function () {
+      var s = el('div', 'df-enquete'), h = '<div class="df-rue">';
+      d.maisons.forEach(function (m, i) { h += '<span>' + D.maison(m, i) + (e.fait ? '<b>' + d.gens[d.place.indexOf(i)] + '</b>' : '') + '</span>'; });
+      s.innerHTML = h + '</div>' + indices();
+      aChoix(s); aide('Aide-moi', enlever);
+    },
+    file: function () {
+      page.appendChild(el('div', 'df-enquete', indices()));
+      var r = el('div', 'df-ordre n' + d.gens.length);
+      suite(d.gens, d.ordre, 'gens', function (i) { return String(i + 1); }).forEach(function (x) { r.appendChild(x); });
+      page.appendChild(r);
+    },
+    sudoku: function () {
+      if (!e.g) { e.g = d.depart.slice(); e.k = e.g.indexOf(0); }
+      var g = el('div', 'df-grille'), v = e.g[e.k];
+      e.g.forEach(function (n, k) {
+        var fixe = d.depart[k] > 0, voit = !e.fait && (Math.floor(k / 6) === Math.floor(e.k / 6) || k % 6 === e.k % 6);
+        var c = el('button', 'df-chiffre' + (fixe ? ' fixe' : '') + (k === e.k && !e.fait ? ' ici' : voit ? ' voit' : '') + (v && n === v && k !== e.k && !e.fait ? ' pareil' : '') + (k % 6 === 3 ? ' g' : '') + (Math.floor(k / 6) % 2 === 0 && k > 5 ? ' h' : ''), n ? String(n) : '');
+        C.on(c, 'click', function () { if (fixe || e.fait) { C.signe(c); return; } e.k = k; surPlace(); });
+        g.appendChild(c);
+      });
+      page.appendChild(g);
+      var dr = el('div', 'df-droite');
+      dr.appendChild(e.fait ? question('') : el('p', 'df-regle', 'Les chiffres de 1 à 6, <b>une seule fois</b> par ligne, par colonne et par bloc.'));
+      if (!e.fait) {
+        var t = el('div', 'df-touches');
+        [1, 2, 3, 4, 5, 6].forEach(function (n) {
+          var b = el('button', 'lz-reponse' + (v === n ? ' mise' : ''), String(n));
+          C.on(b, 'click', function () { ecrire(e.k, v === n ? 0 : n); });
+          t.appendChild(b);
+        });
+        dr.appendChild(t);
+      }
+      page.appendChild(dr);
+      function ecrire(k, n) {
+        e.g[k] = n;
+        if (e.g.indexOf(0) >= 0) { surPlace(); saute('.df-chiffre', k); return; }
+        if (e.g.every(function (x, i) { return x === d.solution[i]; })) { finir(true, '.df-grille'); return; }
+        // Grille pleine mais pas juste : les cases à reprendre se vident.
+        surPlace(); C.signe(document.querySelector('.df-grille'), 'jx-non');
+        var moi = e;
+        setTimeout(function () { if (moi.fait) return; moi.g = moi.g.map(function (x, i) { return x === d.solution[i] ? x : 0; }); if (moi.g[moi.k]) moi.k = Math.max(0, moi.g.indexOf(0)); if (e === moi && etape === 'exercice' && document.querySelector('.df-grille')) surPlace(); }, 900);
+      }
+      aide('Aide-moi', function () {
+        // La case choisie si elle est à remplir, sinon la prochaine.
+        var k = e.k;
+        if (e.g[k] === d.solution[k]) for (k = 0; k < 36 && e.g[k] === d.solution[k]; k++);
+        e.k = k; ecrire(k, d.solution[k]);
+      });
+    },
+
+    differences: function () {
+      e.vues = e.vues || [];
+      var z = D.zones[d.scene];
+      [d.a, d.b].forEach(function (v) {
+        var ronds = e.vues.map(function (k) { return '<circle cx="' + z[k][0] + '" cy="' + z[k][1] + '" r="' + z[k][2] + '" fill="none" stroke="#15803d" stroke-width="8"/>'; }).join('');
+        var b = el('button', 'df-scene', D.scene(d.scene, v) + '<svg class="df-ronds" viewBox="0 0 620 545" preserveAspectRatio="none" aria-hidden="true">' + ronds + '</svg>');
+        C.on(b, 'click', function (ev) {
+          if (e.fait) { C.signe(b); return; }
+          var r = b.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 620, y = (ev.clientY - r.top) / r.height * 545, mieux = null, pres = 1.25;
+          d.differences.forEach(function (k) { var q = Math.sqrt(Math.pow(x - z[k][0], 2) + Math.pow(y - z[k][1], 2)) / z[k][2]; if (e.vues.indexOf(k) < 0 && q < pres) { pres = q; mieux = k; } });
+          if (mieux) voir(mieux); else C.signe(b, 'jx-non');
+        });
+        page.appendChild(b);
+      });
+      function voir(k) { e.vues.push(k); if (e.vues.length === d.differences.length) finir(true, '.df-scene:last-child'); else surPlace(); }
+      aide('Aide-moi', function () { voir(d.differences.filter(function (k) { return e.vues.indexOf(k) < 0; })[0]); });
+    },
+    carreaux: function () {
+      page.className += ' colonne';
+      page.appendChild(question('Lesquels sont pareils ?'));
+      var s = el('div', 'df-carreaux n' + d.carreaux.length);
+      d.carreaux.forEach(function (c, i) {
+        var parti = (e.retire || []).indexOf(i) >= 0, b = el('button', 'df-carreau df-arrive' + (e.ici === i ? ' ici' : '') + (e.fait && d.jumeaux.indexOf(i) >= 0 ? ' bon' : '') + (parti ? ' parti' : ''), D.carreau(c, d.teinte));
+        C.on(b, 'click', function () {
+          if (e.fait || parti) { C.signe(b); return; }
+          if (e.ici === undefined || e.ici === null) { e.ici = i; surPlace(); return; }
+          if (e.ici === i) { e.ici = null; surPlace(); return; }
+          var a = e.ici; e.ici = null;
+          if (d.jumeaux.indexOf(a) >= 0 && d.jumeaux.indexOf(i) >= 0) { finir(true, '.df-carreau.bon'); return; }
+          surPlace();
+          var l = document.querySelectorAll('.df-carreau'); C.signe(l[a], 'jx-non'); C.signe(l[i], 'jx-non');
+        });
+        s.appendChild(b);
+      });
+      page.appendChild(s);
+      aide('Aide-moi', function (b) {
+        // Trois carreaux seuls s'effacent, tant qu'il en reste assez.
+        var l = [], r = e.retire = e.retire || [];
+        d.carreaux.forEach(function (c, i) { if (d.jumeaux.indexOf(i) < 0 && r.indexOf(i) < 0) l.push(i); });
+        if (l.length < 3) { C.signe(b); return; }
+        for (var k = 0; k < Math.min(3, l.length - 1); k++) r.push(l.splice(Math.floor(Math.random() * l.length), 1)[0]);
+        if (r.indexOf(e.ici) >= 0) e.ici = null;
+        surPlace();
+      });
+    }
+  };
+
+  // ---------- La fin ----------
+
+  function fin() {
+    var n = etoiles(), k = Math.floor((finis - 1) / MORCEAUX), m = finis % MORCEAUX || MORCEAUX, t = TABLEAUX[k % TABLEAUX.length], neuf = !!defi.neuf;
+    C.titre(defi.date);
+    var p = el('div', 'df-jour'), h = '';
+    p.appendChild(tableau(k, m, neuf));
+    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
+    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Sans faute !' : 'Défi réussi !') + '</span><span class="e">' + h + '</span><span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span>');
+    p.appendChild(c);
+    C.corps(p);
+    var cache = p.querySelector('i.neuf');
+    if (cache) {
+      if (Anime) Anime.jouer(cache, [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: 2200, easing: 'ease-in-out' });
+      cache.style.opacity = 0;
+    }
+    if (Anime && neuf) {
+      Anime.confettis(c.querySelector('.lz-confettis'), n === PAR_JOUR || m === MORCEAUX ? 30 : 12, true);
+      Anime.arriver(c.querySelectorAll('.lz-etoile'), 110, 300);
+    }
+    defi.neuf = false;
+    C.bas(retour(versJour));
+    C.bas(C.bouton('Mes tableaux', 'plein lz-fort', mesTableaux));
+  }
+
+  // Les tableaux finis, et celui en cours : trois par page, jamais de défilement au doigt. Un toucher l'ouvre en grand.
+  var PAR_PAGE = 3;
+  function tourner(place, dernier, vers) {
+    if (!dernier) return;
+    var b = C.bouton('Précédent', 'df-avantpage', function () { vers(place - 1); }), c = C.bouton('Suivant', 'plein lz-fort df-aprespage', function () { vers(place + 1); });
+    // Au bout, le bouton laisse sa place vide : l'autre ne vient pas sous le doigt.
+    if (!place) b.style.visibility = 'hidden';
+    if (place === dernier) c.style.visibility = 'hidden';
+    C.bas(b); C.bas(c);
+  }
+  function tableaux() {
+    var n = Math.floor(finis / MORCEAUX), reste = finis % MORCEAUX, l = [];
+    if (reste || !n) l.push(n);
+    for (var i = n - 1; i >= 0; i--) l.push(i);
+    if (montre >= 0) {
+      var t = TABLEAUX[montre % TABLEAUX.length], q = montre < n ? MORCEAUX : reste, place = Math.max(0, l.indexOf(montre));
+      C.titre(q === MORCEAUX ? t.titre : 'À découvrir');
+      var g = el('div', 'df-grand'); g.appendChild(tableau(montre, q));
+      g.appendChild(el('span', 'df-peintre', q === MORCEAUX ? '<b>' + t.peintre + '</b>' + t.date + '<em>' + t.mot + '</em>' : '<b>' + morceaux(q) + '</b>sur ' + MORCEAUX));
+      C.corps(g);
+      C.bas(retour(function () { feuille = Math.floor(place / PAR_PAGE); montre = -1; aller('tableaux'); }));
+      tourner(place, l.length - 1, function (p) { montre = l[p]; aller('tableaux'); });
+      return;
+    }
+    C.titre('Mes tableaux');
+    var derniere = Math.ceil(l.length / PAR_PAGE) - 1, s = el('div', 'df-galerie');
+    feuille = Math.min(feuille, derniere);
+    l.slice(feuille * PAR_PAGE, (feuille + 1) * PAR_PAGE).forEach(function (k) {
+      var t = TABLEAUX[k % TABLEAUX.length], fini = k < n;
+      var b = el('button', 'df-cadre'); b.appendChild(tableau(k, fini ? MORCEAUX : reste));
+      b.appendChild(el('span', 'df-legende', fini ? '<b>' + t.titre + '</b>' + t.peintre : '<b>À découvrir</b>' + morceaux(reste) + ' sur ' + MORCEAUX));
+      C.on(b, 'click', function () { montre = k; aller('tableaux'); });
+      s.appendChild(b);
+    });
+    C.corps(s);
+    arriver(s, '.df-cadre', 70);
+    C.bas(retour(versJour));
+    if (derniere) C.enHaut(el('span', 'df-combien', (feuille + 1) + ' sur ' + (derniere + 1)));
+    tourner(feuille, derniere, function (p) { feuille = p; aller('tableaux'); });
+  }
+  function morceaux(q) { return q + (q > 1 ? ' morceaux' : ' morceau'); }
+  function mesTableaux() { montre = -1; feuille = 0; aller('tableaux'); }
+
+  var ETAPES = { jour: jour, exercice: exercice, fin: fin, niveaux: niveaux, tableaux: tableaux };
+
+  window.PapoteDefi = {
+    init: function (cadre) { C = cadre; reprendre(); },
+    // Depuis le menu : la page du jour.
+    ouvrir: function () { etape = 'jour'; },
+    // Un appel ou une photo est passé devant : on revient à l'exercice ouvert.
+    enCours: function () { return etape === 'exercice' && !!defi && !defi.fini && !!defi.ex[rang]; },
+    dessiner: function () {
+      if (!C.surPlace()) dessineA = Date.now();
+      if (etape !== 'exercice' && etape !== 'fin' || !defi) duJour();
+      if (etape === 'exercice' && !defi.ex[rang] || etape === 'fin' && !defi.fini) etape = 'jour';
+      ETAPES[etape]();
+      garder();
+    },
+    // Pour les essais (android/tests/defi.test.js)
+    etat: function () { return { etape: etape, rang: rang, finis: finis, niveau: niveau, res: defi && defi.res, jour: defi && defi.jour, ex: defi && defi.ex[rang], exos: defi && defi.exos }; }
+  };
+})();

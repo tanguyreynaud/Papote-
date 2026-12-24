@@ -93,39 +93,47 @@ test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes dif
   assert.strictEqual(SAINTS.du(11, 25), 'Noël');
 });
 
-test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Loisirs » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
+// Règle de Tanguy (24/12) : jamais de défilement au doigt, toujours des boutons. Ce qui ne tient pas passe en pages.
+test('jamais de défilement au doigt dans Loisirs et les jeux', () => {
+  for (const f of ['loisirs.css', 'jeux.css']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ASSETS, f), 'utf8'), /overflow(-[xy])?\s*:\s*(auto|scroll)|overflow-scrolling/, f);
+  }
+});
+
+test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » en haut à droite, « Retour » en bas à gauche, partout au même endroit ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Météo', 'Quiz']);
     await capture(b, 'vrai-1-menu');
-    const gauche = () => b.page.evaluate(() => document.querySelector('.jx-accueil').getBoundingClientRect().left);
-    assert.ok(await gauche() < 60, 'seul en bas : à gauche');
+    const place = (s) => b.page.evaluate((x) => { const r = document.querySelector(x).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }, s);
+    const accueil = await place('.jx-accueil');
+    assert.ok(accueil[1] < 60 && accueil[2] > await b.page.evaluate(() => innerWidth) - 60, 'en haut à droite');
+    assert.strictEqual(await b.visible('.jx-bas'), false, 'les tuiles prennent toute la place');
     await b.toucher('[data-loisir=jeux]');
     await b.toucher('[data-jeu=mots]');
     await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    assert.ok(await gauche() < 60, 'dans un jeu : à gauche, comme avant');
-    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : le choix du niveau
-    assert.ok(await gauche() > 60, 'choix du niveau : à droite, « Retour » à gauche');
-    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : les jeux
-    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Loisirs
-    for (const quoi of ['jeux', 'meteo', 'quiz']) {
+    assert.deepStrictEqual(await place('.jx-accueil'), accueil, 'dans un jeu');
+    await b.toucher('.jx-bas .jx-btn'); // Retour : le choix du niveau
+    assert.deepStrictEqual(await place('.jx-accueil'), accueil, 'choix du niveau');
+    await b.toucher('.jx-bas .jx-btn'); // Retour : les jeux
+    await b.toucher('.jx-bas .jx-btn'); // Loisirs
+    for (const quoi of ['defi', 'jeux', 'meteo', 'quiz']) {
       await b.toucher(`[data-loisir=${quoi}]`);
       await b.avancer(500);
-      const place = await b.page.evaluate(() => { const l = [...document.querySelectorAll('.jx-bas .jx-btn')].map((x) => [x.textContent, x.getBoundingClientRect()]).sort((x, y) => x[1].left - y[1].left); return { noms: l.map((x) => x[0]), droite: innerWidth - l[l.length - 1][1].right }; });
-      assert.strictEqual(place.noms[place.noms.length - 1], 'Accueil', quoi);
-      assert.ok(place.droite < 60, quoi + ' : contre le bord droit');
-      assert.strictEqual(place.noms[0], 'Loisirs', quoi);
+      assert.deepStrictEqual(await place('.jx-accueil'), accueil, quoi);
+      assert.strictEqual(await b.texte('.jx-bas .jx-btn'), 'Retour', quoi);
+      assert.ok((await place('.jx-bas .jx-btn'))[0] < 60, quoi + ' : « Retour » contre le bord gauche');
       assert.deepStrictEqual(await debords(b), [], quoi);
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      await b.toucher('.jx-bas .jx-btn');
       await b.avancer(500);
-      assert.strictEqual((await textes(b, '.lz-tuile')).length, 3, 'retour au menu Loisirs');
+      assert.strictEqual((await textes(b, '.lz-tuile')).length, 4, 'retour au menu Loisirs');
     }
     await b.toucher('.jx-accueil');
     assert.ok(await b.visible('#view-home'));
     await b.android('onPosts', lot([], { options: { ...JEUX.options, meteo: false } }));
     await b.toucher('.jeux-btn');
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Quiz']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -316,13 +324,13 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       await b.avancer(4000);
       assert.ok(!(await b.visible('.an-fete')), 'la fête est finie');
       // Partie finie, puis une neuve : pas de deuxième fête.
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      await b.toucher('.jx-bas .jx-btn');
       assert.strictEqual(await b.texte('[data-niveau=classique] .lz-compte'), 'Record : 9 coups');
       await b.toucher('[data-niveau=classique]');
       await b.avancer(700);
       assert.ok(!(await b.visible('.an-fete')));
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      await b.toucher('.jx-bas .jx-btn');
+      await b.toucher('.jx-bas .jx-btn');
       // Une donne de belote entière : aucune copie de carte oubliée, chaque carte visible une seule fois.
       await b.toucher('[data-jeu=belote]');
       for (let i = 0; i < 200 && !(await b.visible('.jx-autre')); i++) {
@@ -337,6 +345,34 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       assert.deepStrictEqual(await erreurs(b), []);
     } finally { await b.fermer(); }
   }
+});
+
+test('quiz : « Retour » au milieu d\'une partie ne perd rien, même si on en commence une autre', async () => {
+  const b = await demarrer(null, METEO);
+  try {
+    const repondre = async () => { await b.avancer(600); const { bonne } = await b.page.evaluate(() => window.PapoteLoisirs.etatQuiz()); await b.page.evaluate((k) => document.querySelectorAll('.lz-reponse')[k].click(), bonne); };
+    const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
+    const etat = () => b.page.evaluate(() => window.PapoteLoisirs.etatQuiz());
+    await b.toucher('[data-loisir=quiz]');
+    await b.toucher('[data-niveau=facile]');
+    await b.toucher('[data-partie="1"]');
+    await repondre(); await b.avancer(600); await b.toucher('.jx-bas .plein');
+    await repondre(); // deux étoiles, question 2 répondue
+    const avant = await etat(), question = await b.texte('.lz-question h2');
+    await retour();
+    assert.strictEqual(await b.texte('[data-partie="1"] .lz-reprendre'), 'Reprendre');
+    await b.toucher('[data-partie="2"]');
+    await repondre();
+    await b.toucher('.jx-accueil');
+    await b.toucher('.jeux-btn');
+    assert.strictEqual((await etat()).etoiles, 1, 'la partie 2, rouverte directement');
+    await retour(); await retour(); await retour();
+    await b.toucher('[data-loisir=quiz]');
+    await b.toucher('[data-niveau=facile]');
+    await b.toucher('[data-partie="1"]');
+    assert.deepStrictEqual(await etat(), avant);
+    assert.strictEqual(await b.texte('.lz-question h2'), question);
+  } finally { await b.fermer(); }
 });
 
 // ---------- Journal du jour (loisirs-journal.js, loisirs-journal-textes.js) ----------
@@ -372,7 +408,7 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
   for (const d of DATES) {
     const b = await demarrer(`2027-${d}T10:00:00`, METEO);
     try {
-      assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz', 'Journal']);
+      assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Journal du jour', 'Météo', 'Quiz']);
       await capture(b, `journal-${d}-00`);
       await b.toucher('[data-loisir=journal]');
       await b.avancer(500);
@@ -398,7 +434,7 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
       await b.toucher('.lz-retour');
       assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
       await b.toucher('.lz-retour');
-      assert.strictEqual((await textes(b, '.lz-tuile')).length, 4);
+      assert.strictEqual((await textes(b, '.lz-tuile')).length, 5);
       assert.deepStrictEqual(await erreurs(b), []);
     } finally { await b.fermer(); }
   }

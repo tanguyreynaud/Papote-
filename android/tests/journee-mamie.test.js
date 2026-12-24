@@ -209,7 +209,10 @@ async function photosDistinctes(b) {
   await b.page.route('**/photos/coul-*', (route) => {
     const n = +/coul-(\d+)/.exec(route.request().url())[1];
     const c = COULEURS[n % COULEURS.length];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#fff"/><rect x="${(n * 57) % 300}" y="${(n * 31) % 200}" width="100" height="100" fill="${c}"/></svg>`;
+    // 64 cases, chacune colorée ou blanche : des images vraiment différentes, pas un carré déplacé.
+    let g = n * 7919 + 13, cases = '';
+    for (let i = 0; i < 64; i++) { g = (g * 16807) % 2147483647; cases += `<rect x="${(i % 8) * 50}" y="${Math.floor(i / 8) * 40}" width="50" height="40" fill="${g % 2 ? '#fff' : c}"/>`; }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="320">${cases}</svg>`;
     route.fulfill({ body: svg, contentType: 'image/svg+xml' });
   });
 }
@@ -234,7 +237,7 @@ test('jeu des paires : la même photo envoyée plusieurs fois n\'y est qu\'une f
     await b.toucher('[data-jeu=paires]');
     await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage || f.innerHTML)); // six photos, trois cartes à jouer
+    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage || f.innerHTML)); // six photos, trois images de la tablette
     assert.strictEqual(faces.length, 18);
     const comptes = {};
     faces.forEach((f) => { const n = (/coul-(\d+)/.exec(f) || [0, f])[1]; comptes[n] = (comptes[n] || 0) + 1; });
@@ -243,7 +246,7 @@ test('jeu des paires : la même photo envoyée plusieurs fois n\'y est qu\'une f
   } finally { await b.fermer(); }
 });
 
-test('jeu des paires : la même image 9 fois (une seule vraie photo) → des cartes à jouer complètent', async () => {
+test('jeu des paires : la même image 9 fois (une seule vraie photo) → une seule fois, les images de la tablette complètent', async () => {
   const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true });
   try {
     const posts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => envoi({ seen: true, image: `${ORIGIN}/photos/meme-${i}.jpg` }));
@@ -258,7 +261,9 @@ test('jeu des paires : la même image 9 fois (une seule vraie photo) → des car
     await b.toucher('[data-jeu=paires]');
     await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux cartes pareilles');
+    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-face')].map((f) => f.style.backgroundImage));
+    assert.strictEqual(faces.length, 18);
+    assert.strictEqual(faces.filter((f) => /meme-/.test(f)).length, 2);
   } finally { await b.fermer(); }
 });
 

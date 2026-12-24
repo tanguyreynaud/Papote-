@@ -14,7 +14,7 @@
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
   z-index: 900;
-  overflow-y: auto;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -193,7 +193,7 @@
   padding: 6vmin 9vmin;
 }
 .welcome-box > * { flex-shrink: 0; }
-/* Logo en haut, le reste centré dans la hauteur ; si c'est trop long, ça défile sans rien couper. */
+/* Logo en haut, le reste centré dans la hauteur. Rien ne défile (un essai le vérifie). */
 .welcome-box { padding-top: 5vmin; }
 .welcome-head { margin: 0 0 2vmin; }
 .welcome-head + * { margin-top: auto; }
@@ -225,7 +225,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 110vmin;
+  max-width: 146vmin;
   max-height: 92vh;
   padding: 5vmin 5vmin 3vmin;
   border-radius: 4vmin;
@@ -240,9 +240,16 @@
   font-weight: 800;
   color: #24212f;
 }
-.welcome-sheet .welcome-list { flex: 1; min-height: 0; max-width: none; margin: 0; overflow-y: auto; gap: 0; }
+.welcome-sheet-tete { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; min-height: 10vmin; margin-bottom: 2vmin; }
+.welcome-sheet-tete .welcome-sheet-title { -webkit-flex: 1; flex: 1; margin: 0; }
+.welcome-pages { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.welcome-pages .welcome-btn { width: 29vmin; min-height: 10vmin; margin: 0; padding: 0 2vmin; font-size: 4.4vmin; color: #3730a3; border-color: #e8e6fd; }
+.welcome-pages .welcome-btn[disabled] { visibility: hidden; }
+.welcome-pages-nb { min-width: 17vmin; text-align: center; font-size: 4vmin; font-weight: 700; color: #524d5f; }
+/* Toujours la hauteur de quatre réseaux : les boutons ne bougent pas d'une page à l'autre. */
+.welcome-sheet .welcome-list { height: 52vmin; max-width: none; margin: 0; gap: 0; }
 .welcome-sheet .welcome-btn.network {
-  min-height: 12vmin;
+  min-height: 13vmin;
   padding: 0 2vmin;
   gap: 4vmin;
   border: 0;
@@ -254,56 +261,11 @@
 .welcome-sheet .welcome-btn.network:active { background: #f6efe4; }
 .wifi-icon { flex: 0 0 auto; width: 8vmin; height: 8vmin; }
 .network-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.network-name { font-size: 5vmin; color: #24212f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80vmin; }
+.network-name { font-size: 5vmin; color: #24212f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 115vmin; }
 .network-state { font-size: 3.6vmin; color: #15803d; font-weight: 700; }
 .welcome-sheet-actions { display: flex; justify-content: flex-end; gap: 2vmin; margin-top: 2vmin; }
 .welcome-sheet-actions .welcome-btn { margin: 0; min-height: 10vmin; font-size: 4.4vmin; }
 .welcome-sheet .welcome-sub { margin: 2vmin 0; }
-
-/* ---------- Étape 3 : ville de la météo, fenêtre « Choisir la ville » comme pour le wifi ---------- */
-.welcome-modal.top { align-items: flex-start; padding-top: 3vmin; }
-.meteo-input { text-align: left; margin: 0 0 2vmin; max-width: none; }
-.city-detail { font-size: 3.4vmin; color: #524d5f; font-weight: 400; }
-
-/* ---------- Barre de défilement toujours visible (listes et écrans qui dépassent) ---------- */
-.scroll-track {
-  position: absolute;
-  right: .4vmin;
-  width: 1.6vmin;
-  border-radius: 99vmin;
-  background: #e9e1d4;
-  pointer-events: none;
-  z-index: 3;
-}
-.scroll-track.fixed { position: fixed; top: 0; bottom: 0; right: .6vmin; z-index: 960; background: rgba(233, 225, 212, .7); }
-.scroll-thumb { position: absolute; left: 0; right: 0; border-radius: 99vmin; background: #4f46e5; opacity: .75; }
-.welcome-sheet { position: relative; }
-.welcome::-webkit-scrollbar, .welcome-list::-webkit-scrollbar { display: none; }
-
-/* ---------- Code postal : pavé de chiffres maison, communes à droite ---------- */
-.welcome-sheet.cities { max-width: 150vmin; }
-.cities-body { display: flex; gap: 5vmin; flex: 1; min-height: 0; }
-.cities-pad { flex: none; display: flex; flex-direction: column; align-items: center; }
-.cities-code { display: flex; gap: 1.5vmin; margin: 0 0 3vmin; }
-.code-box {
-  width: 9vmin; height: 11vmin;
-  display: flex; align-items: center; justify-content: center;
-  border: .4vmin solid #e9e1d4; border-radius: 2vmin;
-  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif;
-  font-size: 7vmin; font-weight: 800; color: #24212f; background: #fff;
-}
-.code-box.next { border-color: #4f46e5; box-shadow: 0 0 0 .8vmin #e8e6fd; }
-.code-box.full { border-color: #a5b4fc; }
-.digit-pad { display: grid; grid-template-columns: repeat(3, 15vmin); gap: 1.6vmin; }
-.welcome-btn.digit {
-  min-height: 0; height: 11vmin; margin: 0; padding: 0;
-  border-radius: 3vmin; font-size: 6vmin; font-weight: 700; background: #f6f5ff; border-color: #e8e6fd;
-}
-.welcome-btn.digit:active { background: #e8e6fd; }
-.welcome-btn.digit.erase { background: #fff; color: #524d5f; }
-.digit.empty { display: block; }
-.cities-list { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.cities-list .welcome-list { flex: 1; min-height: 0; max-width: none; margin: 0; overflow-y: auto; gap: 0; }
 
 /* « Je cherche internet… », « On prépare votre tablette… » : écrans d'attente, rien à toucher */
 .welcome-prepare { text-align: center; }
