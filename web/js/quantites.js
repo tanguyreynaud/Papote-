@@ -64,7 +64,9 @@ export function listeQuantites(articles, valeurs, changer = () => {}, { coches =
       stock.className = court ? 'texte-ko' : 'muted';
     };
     maj();
-    return el('div', { className: `quantite-ligne${coche ? ' avec-coche' : ''}` }, coche, el('span', {}, el('span', {}, a.nom), stock), moins, nombre, bouton('+', 'un de plus', 1));
+    // La case reste en face du nom (première ligne), le stock en petit dessous.
+    return el('div', { className: `quantite-ligne${coche ? ' avec-coche' : ''}` },
+      el('span', {}, coche ? el('span', { className: 'quantite-nom' }, coche, el('span', {}, a.nom)) : el('span', {}, a.nom), stock), moins, nombre, bouton('+', 'un de plus', 1));
   };
   const prevus = articles.filter((a) => a.id in valeurs);
   const autres = articles.filter((a) => !(a.id in valeurs));

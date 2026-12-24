@@ -31,8 +31,8 @@ export function blocImpaye(o) {
   const titre = suspendu ? `Suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}` : 'Mensualité impayée';
   let suite;
   if (!suspendu) {
-    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote se repose un moment ».`
-      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote se repose un moment ».';
+    suite = o.graceJusqua ? `Tout marche jusqu'au ${jour(o.graceJusqua)}, puis la tablette se met en pause.`
+      : 'Tout marche encore quelques jours, puis la tablette se met en pause.';
   } else if (o.resiliationLe) suite = 'Abonnement arrêté par Papote : la tablette doit revenir.';
   else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote se repose un moment ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
   else {
@@ -47,12 +47,13 @@ export function blocImpaye(o) {
   ].filter(Boolean);
   // Seulement une fois suspendue : avant, le client a encore ses 7 jours (l'action reste dans le ⋮).
   const arreter = o.arreter && suspendu && !o.resiliationLe ? el('button', { type: 'button', class: 'secondary danger', onclick: o.arreter }, 'Arrêter l\'abonnement') : null;
-  const regle = o.resiliationLe ? '' : ` ${o.payeur || 'Le client'} règle dans l'appli : Réglages › Mon profil › Abonnement. Tout repart aussitôt.`;
+  const regle = o.resiliationLe ? '' : ` ${o.payeur || 'Le client'} règle dans l'appli : Réglages › Mon profil › Abonnement.`;
   const bloc = el('div', { class: 'card carte-a-faire urgent alerte-impaye', role: 'status' },
     el('p', { class: 'a-faire-quoi' }, 'À faire'),
     el('h2', {}, titre),
     montant,
-    el('p', { class: 'a-faire-texte' }, suite + regle),
+    el('p', { class: 'a-faire-texte' }, suite),
+    regle ? el('p', { class: 'a-faire-texte' }, regle.trim()) : null,
     appeler || petits.length || arreter ? el('div', { class: 'boutons-impaye a-faire-actions' },
       appeler, petits.length ? el('div', { class: 'a-faire-deux' }, ...petits) : null, arreter) : null);
   bloc.montant = (texte) => { montant.textContent = texte || ''; montant.hidden = !texte; };

@@ -4433,7 +4433,7 @@ function remplirTablette(id) {
       groupe(TITRE_ARTICLES[t.etat] || 'Accessoires', ...articlesDe(t).map(([nom, n]) => [h('dt', { class: 'article' }, nom), h('dd', {}, n)])),
     ].filter(Boolean));
   }
-  $('dt-frise').replaceChildren(friseTablette(t, actions.bouton));
+  $('dt-frise').replaceChildren(...[friseTablette(t), actions.carte].filter(Boolean));
   // Changements faits dans l'admin : gardés tant que c'est la même tablette (la carte ne se referme pas à chaque relecture).
   const changements = $('dt-changements');
   if (changements.dataset.id !== t.id) { changements.dataset.id = t.id; changements.replaceChildren(carteHistorique('tablette', t.id, { traduire: traduireHistorique })); }
@@ -4517,19 +4517,16 @@ function ligneInstallation(t) {
 // Hors de ce parcours (retour, réparation, perdue…), son état seul.
 const PARCOURS_TABLETTE = [['commandee', 'Commandée'], ['en-stock', 'En stock'], ['preparee', 'Préparée'], ['envoyee', 'Envoyée'], ['chez-client', 'Chez le client']];
 // bouton : l'action qui fait passer à l'étape suivante, placée juste après l'étape actuelle.
-function friseTablette(t, bouton) {
+function friseTablette(t) {
   const etat = etatTablette(t);
   const i = PARCOURS_TABLETTE.findIndex(([k]) => k === etat);
-  if (i < 0) {
-    // L'état est déjà écrit à côté du nom (en-tête de la page) : ici, seulement l'action.
-    return h('div', { class: 'frise-tablette' }, bouton);
-  }
+  // L'état est déjà écrit à côté du nom (en-tête de la page) : pas de frise hors du parcours.
+  if (i < 0) return null;
   // Étapes en ronds reliés (✓ pour les étapes passées), l'action suivante en dessous.
   return h('div', { class: 'etapes-tablette' },
     h('ol', { class: 'stepper' }, ...PARCOURS_TABLETTE.map(([, texte], j) => h('li', {
       class: j < i ? 'fait' : j === i ? 'actuelle' : null, 'aria-current': j === i ? 'step' : null,
-    }, h('span', { class: 'rond', 'aria-hidden': 'true' }, j < i ? '✓' : String(j + 1)), h('span', { class: 'libelle' }, texte)))),
-    bouton ? h('div', { class: 'etape-action' }, bouton) : null);
+    }, h('span', { class: 'rond', 'aria-hidden': 'true' }, j < i ? '✓' : String(j + 1)), h('span', { class: 'libelle' }, texte)))));
 }
 
 // Changements d'état permis, en miroir de SUITES dans functions/gestion.js.
@@ -4725,24 +4722,24 @@ function actionsTablette(t, c) {
   let principal = null;
   if (t.etat === 'commandee') {
     // Réception de tout le colis : un numéro par boîte ; l'installation se fait ensuite, avec le PC.
-    principal = ['Le colis est arrivé', () => { location.hash = '#colis/recu'; }];
+    principal = ['Le colis est arrivé', 'Pas encore reçue. Quand le colis arrive :', () => { location.hash = '#colis/recu'; }];
   } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'a-preparer') {
-    principal = ['Préparer l\'envoi', (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } }))];
+    principal = ['Préparer l\'envoi', `La commande ${codeCommande(c.code)} de ${c.nom || 'ce client'} attend son colis.`, (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } }))];
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && retour) {
     // Le colis se coche sur la page de la commande (ce qui manque y est prélevé au client).
-    principal = ['Tablette revenue', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
+    principal = ['Tablette revenue', 'Elle revient du client. Le colis se coche sur la page de la commande :', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && c && c.restitution && ['rendue', 'echec'].includes(c.restitution.statut)) {
     // Retour déjà enregistré sur la commande, mais la fiche n'a pas suivi (coupure pendant « Enregistrer le retour ») :
     // de quoi la remettre d'accord sans passer par la base. Les manquants ne sont pas lus ici (gestionDonnees ne les
     // donne pas) : la question rappelle « Déclarer perdue » si la tablette n'est pas revenue (relecture du 04/12).
-    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez vous ?\n\nElle passe « Revenue », à vérifier avant de repartir.\nPas dans le colis ? Choisissez plutôt ⋮ « Déclarer perdue ».`, {}, { oui: 'Elle est revenue' })];
+    principal = ['Revenue, à vérifier', 'Le retour est noté sur la commande, mais pas encore ici.', changer('revenue', `${nom} est bien revenue chez vous ?\n\nElle passe « Revenue », à vérifier avant de repartir.\nPas dans le colis ? Choisissez plutôt ⋮ « Déclarer perdue ».`, {}, { oui: 'Elle est revenue' })];
   } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'envoyee'
     && !donnees.stock.some((x) => x.id !== t.id && x.commande === c.id && !['en-stock', 'preparee'].includes(x.etat))) {
     // Départ noté (« Colis déposé », « Tablette remise ») mais la sortie du stock a échoué et le parcours a été fermé
     // avant de réessayer : la commande n'est plus dans « À préparer », c'est ici qu'on finit (relecture du 04/12).
     // Seulement si aucune autre tablette de la commande n'est déjà partie (remplacement, tablette changée en route).
     const sim = !t.simId && c.preparation && c.preparation.sim;
-    principal = ['Finir le départ', async () => {
+    principal = ['Finir le départ', 'Le colis est noté déposé, mais la tablette n\'est pas encore sortie du stock.', async () => {
       if (!await demander(`${nom} est bien partie chez le client ?\n\nElle sort du stock avec ses accessoires.`, { oui: 'Elle est partie' })) return;
       await enregistrerTablette(async () => {
         if (sim) await appeler('gestionSim', { action: 'modifier', id: sim, champs: { tablette: t.id } });
@@ -4751,9 +4748,9 @@ function actionsTablette(t, c) {
     }];
   } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
-    principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nSans remise à zéro, **les photos de l'ancienne famille restent dessus**.\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
+    principal = ['Remise à zéro faite, remettre en stock', 'Remettez-la à zéro : les photos de l\'ancienne famille sont encore dessus. Puis :', changer('en-stock', `${nom} est remise à zéro ?\n\nSans remise à zéro, **les photos de l'ancienne famille restent dessus**.\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   } else if (t.etat === 'a-reparer') {
-    principal = ['Réparée, remettre en stock', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
+    principal = ['Réparée, remettre en stock', 'Réparez-la et remettez-la à zéro, puis :', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   }
   const jamaisServi = t.etat === 'en-stock' && !t.commande && (t.historique || []).length <= 1;
   const peut = (etat) => t.etat !== etat && transitionPermise(t.etat, etat);
@@ -4766,8 +4763,9 @@ function actionsTablette(t, c) {
     peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
   ], `Actions pour ${nom}`);
-  // L'étape suivante se place dans la frise « Où est-elle ? », le reste dans le ⋮ en haut.
-  return { bouton: principal ? h('button', { type: 'button', class: 'primary small-btn no-print', onclick: principal[1] }, principal[0], ' ›') : null, menu };
+  // L'étape suivante dans la carte « À faire » sous la frise (passe téléphone, 24/12), le reste dans le ⋮ en haut.
+  return { carte: principal ? carteAFaire({ texte: principal[1],
+    actions: h('button', { type: 'button', class: 'primary no-print', onclick: principal[2] }, principal[0]) }) : null, menu };
 }
 $('dt-annuler').addEventListener('click', () => {
   const f = $('f-tablette');
@@ -5139,7 +5137,7 @@ function remplirPageDepense(id) {
   const repliees = [];
   const modif = (libelle, affiche, champ, opts = {}) => {
     const l = ligneModifiable(libelle, affiche, { ...opts, enregistrer: (v) => modifierDepense(d, { [champ]: v }) });
-    if (opts.vide && !affiche) {
+    if (opts.vide && !affiche && !opts.garder) {
       l.forEach((x) => { x.hidden = true; });
       repliees.push([libelle, l]);
     }
@@ -5192,15 +5190,16 @@ function remplirPageDepense(id) {
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
         ligne('Matériel acheté', (d.materiel || []).length ? d.materiel.join(', ') : null)), ajouterRepliees(repliees))),
       h('div', {}, ...[
-        aFaire && !choixSim ? null : h('div', { class: 'card carte-facture' }, h('h2', {}, 'La facture'),
+        // Carte « À faire » en haut : il ne reste ici que le choix de la carte SIM concernée, s'il le faut.
+        aFaire && !choixSim ? null : h('div', { class: 'card carte-facture' }, h('h2', {}, aFaire ? 'La carte SIM' : 'La facture'),
           h('dl', { class: 'fiche kv' },
-            ...ligneFacture(d, pieces),
-            ligne('Documents', pieces.length ? h('div', { class: 'pieces-liste' }, pieces) : null),
-        ...(choixSim ? modif('Carte SIM concernée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune',
+            ...(aFaire ? [] : ligneFacture(d, pieces)),
+            aFaire ? null : ligne('Documents', pieces.length ? h('div', { class: 'pieces-liste' }, pieces) : null),
+        ...(choixSim ? modif('Carte SIM concernée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune', garder: true,
           options: [['', 'Aucune'], ...donnees.sims.filter((l) => l.statut !== 'resiliee' || l.id === d.sim)
             .map((l) => [l.id, [l.operateur, l.numero || fin4(l.iccid)].filter(Boolean).join(' · ') || 'Carte SIM'])],
           convertir: (v) => v || null }) : []),
-          ), piedFacture(d, pieces)),
+          ), aFaire ? null : piedFacture(d, pieces)),
     // Ce que l'achat a fait entrer : les tablettes (achat de tablettes) ou les cartes SIM, chacune vers sa page.
     sims.length ? h('div', { class: 'card' }, h('h2', {}, sims.length > 1 ? `Les ${sims.length} cartes SIM de cet achat` : 'La carte SIM de cet achat'),
       h('ul', { class: 'liste-liens' }, ...sims.map((l) => h('li', {}, h('span', { class: 'll-quoi' }, 'Carte SIM'),

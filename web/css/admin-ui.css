@@ -1491,3 +1491,5 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .carte-a-faire .a-faire-actions > .bouton-message { display: block; }
 .admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { width: 100%; min-height: 44px; }
 .admin-body .carte-a-faire ~ * .ajouter-replie, .admin-body .ajouter-replie { text-align: left; }
+.admin-body .quantite-ligne .quantite-nom { display: flex; align-items: center; gap: 10px; }
+.admin-body .carte-a-faire .a-faire-texte + .a-faire-texte { margin-top: -8px; }

@@ -700,7 +700,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cle: 'operateur',
       titre: 'Chez l\'opérateur',
       sousTitre: 'Chez l\'opérateur',
-      texte: `Dans l'espace client de la ligne : hors-forfait bloqué, ${BLOCAGES_SIM.map(([, t]) => t).join(', ')} bloqués. Demandé une seule fois par carte.`,
+      texte: 'Espace client de la ligne : bloquez le hors-forfait, les numéros surtaxés, SMS+, Internet+ et l\'étranger. Une fois par carte.',
       // Notée pendant CE parcours : la partie reste affichée (cochée).
       saute: (e) => !internet || (horsForfaitBloque(simDe(e)) && blocagesFaits(simDe(e)) && !(e.faits && e.faits.operateur)),
       cases: ['Hors-forfait et blocages faits'],

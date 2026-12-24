@@ -59,7 +59,7 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
   // Depuis le 24/12 (5 étapes), c'est une partie de « La carte SIM » : « Chez l'opérateur ».
   assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'La carte SIM');
   const partie = p.locator('.pc-partie', { has: p.locator('h4.pc-sous-titre', { hasText: 'Chez l\'opérateur' }) });
-  assert.match(await partie.locator('.pc-texte').innerText(), /hors-forfait bloqué/);
+  assert.match(await partie.locator('.pc-texte').innerText(), /bloquez le hors-forfait/);
   assert.strictEqual(await partie.locator('.pc-case input').isChecked(), false);
   assert.ok(await p.locator('.pc-suivant').isDisabled(), '« C\'est fait » éteint tant que la case n\'est pas cochée');
   // Le serveur refuse aussi le départ (ici la remise en main propre), avec la même explication.
