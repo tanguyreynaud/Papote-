@@ -20,7 +20,7 @@
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
   var ecran = 'loisirs'; // 'loisirs', 'meteo', 'quiz', 'journal', 'histoire' (loisirs.js), 'defi' (defi.js), 'menu' (choix du jeu) ou l'identifiant d'un jeu
   var parties = {};      // partie en cours de chaque jeu, gardée aussi quand Papote se relance (garder/reprendre)
-  var titreEl, aideEl, corps, bas;
+  var titreEl, aideEl, accueilBtn, corps, bas;
   var aideTimer = null;
 
   var JEUX = [
@@ -262,21 +262,16 @@
     aideEl = el('p', 'jx-aide');
     aideEl.setAttribute('aria-live', 'polite');
     haut.appendChild(titreEl); haut.appendChild(aideEl);
+    // « Accueil » en haut à droite, au même endroit sur tous les écrans (Tanguy, 24/12) : le bas est à « Retour » et au jeu.
+    accueilBtn = bouton(MAISON + '<span>Accueil</span>', 'jx-accueil', function () { hote.accueil(); });
+    haut.appendChild(accueilBtn);
     corps = el('div', 'jx-corps');
     bas = el('div', 'jx-bas');
     vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas);
   }
 
-  // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas), à droite quand un retour est à gauche
-  // (Tanguy, 24/12 : loisirs.css) ; les autres arrivent en fondu.
-  var accueilBtn = null;
   function boutonsDuBas(jeu) {
-    if (!accueilBtn || accueilBtn.parentNode !== bas) {
-      bas.innerHTML = '';
-      accueilBtn = bouton(MAISON + '<span>Accueil</span>', 'jx-accueil', function () { hote.accueil(); });
-      bas.appendChild(accueilBtn);
-    }
-    while (bas.lastChild && bas.lastChild !== accueilBtn) bas.removeChild(bas.lastChild);
+    bas.innerHTML = '';
     if (!jeu) return;
     var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
     // « Retour » (Tanguy, 24/12) : même bouton, même place partout ; il remonte d'un cran, aux niveaux ou à la liste des jeux.
@@ -303,7 +298,7 @@
     ecran = quoi;
     // Jeu à niveaux sans partie en cours (jamais ouverte, ou finie la dernière fois) : d'abord le choix du niveau.
     var auChoix = !!NIVEAUX[quoi] && !parties[quoi];
-    vue.className = 'view jeux jx-' + quoi + (NIVEAUX[quoi] || liste.length > 1 || rubrique ? (quoi === 'loisirs' ? '' : ' retour-a-gauche') : '');
+    vue.className = 'view jeux jx-' + quoi;
     corps.innerHTML = '';
     if (enHaut) { enHaut.parentNode.removeChild(enHaut); enHaut = null; }
     if (rubrique) {
@@ -338,7 +333,7 @@
   }
 
   // Ce que loisirs.js utilise du cadre commun.
-  var enHaut = null; // étoiles du quiz, à droite du titre
+  var enHaut = null; // étoiles du quiz, entre le titre et « Accueil »
   var fonduBas = true;
   var CADRE = {
     el: el, on: on, bouton: bouton, signe: signe, montrer: montrer,
@@ -347,7 +342,7 @@
     surPlace: function () { return !fonduBas; }, // l'écran se redessine sans qu'on y arrive
     bas: function (b) { if (fonduBas) b.className += ' jx-entre'; bas.appendChild(b); },
     titre: function (t) { titreEl.textContent = t; },
-    enHaut: function (e) { enHaut = e; titreEl.parentNode.appendChild(e); },
+    enHaut: function (e) { enHaut = e; accueilBtn.parentNode.insertBefore(e, accueilBtn); },
     meteo: function () { return hote.meteo ? hote.meteo() : { data: null, dessin: function () { return ''; } }; },
     autorise: function (quoi) { return quoi === 'jeux' ? listePermis().length > 0 : !!hote.meteo && hote.meteo().permise; }
   };

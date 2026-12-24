@@ -151,7 +151,7 @@
     C.corps(tout);
     arriver(tout, '.jx-tuile', 60);
     arriver(tout, '.jx-tuile svg', 60, 200);
-    bas([retour('Loisirs', function () { C.montrer('loisirs'); })]);
+    bas([retour('Retour', function () { C.montrer('loisirs'); })]);
   }
 
   function histoire() {

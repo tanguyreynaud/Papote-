@@ -1,13 +1,13 @@
 /* « Le défi du jour » (defi.js). Comme jeux.css et loisirs.css : tout en vmin, pas de grid. */
 .jeux.jx-defi .jx-bas .jx-btn { width: 33vmin; }
 .jeux.jx-defi .jx-bas .jx-btn + .jx-btn { margin-left: auto; }
-.jeux.jx-defi .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }
 .jeux.jx-defi .jx-bas .lz-fort { width: 50vmin; }
 
 .jx-defi, .jx-defi button { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; color: #22201d; }
-.jx-defi .jx-bas .jx-btn { color: #3730a3; } .jx-defi .jx-bas .jx-btn.plein { color: #fff; }
+.jx-defi .jx-accueil, .jx-defi .jx-bas .jx-btn { color: #3730a3; } .jx-defi .jx-bas .jx-btn.plein { color: #fff; }
 .jx-defi .retiree { display: none; }
-.df-niveau.jx-btn { min-height: 9.5vmin; font-size: 4.6vmin; color: #3730a3; }
+.jeux.jx-defi .jx-bas .df-niveau { width: 50vmin; }
+.jeux.jx-defi .jx-bas .df-niveau + .lz-fort { width: 44vmin; }
 .df-niveaux .lz-carte { -webkit-justify-content: center; justify-content: center; }
 .df-niveaux .lz-suite .lz-nom { color: #fff; }
 .df-force { display: -webkit-flex; display: flex; margin-top: 7vmin; } .df-force .lz-etoile { width: 12vmin; height: 12vmin; }
@@ -130,4 +130,4 @@ body.night .df-prix b, body.night .df-commandes b, body.night .df-horaire b, bod
 body.night .df-nappe { background: #37334a; border-color: #7a6040; } body.night .df-convive.vide { background: #3a3556; } body.night .df-assiette { opacity: .75; }
 body.night .jx-defi .lz-reponse, body.night .jx-defi .df-tuile, body.night .jx-defi .df-lot, body.night .jx-defi .df-lot b { background: #22304d; border-color: #3b5788; color: #cfe0ff; } body.night .jx-defi .lz-reponse.bonne, body.night .jx-defi .df-lot.bonne, body.night .jx-defi .df-lot.bonne b { background: #166534; border-color: #166534; color: #fff; }
 body.night .df-grille, body.night .df-chiffre { background: #252238; border-color: #4a4470; } body.night .jx-defi .df-chiffre { color: #9cc0ff; } body.night .jx-defi .df-chiffre.fixe { color: #e6e3f0; } body.night .df-chiffre.voit { background: #302c48; } body.night .df-chiffre.pareil { background: #5c4a1c; }
-body.night .df-expressions b { color: #86d9a4; } body.night .df-expressions i { background: #b9b3f2; } body.night .df-rue b { color: #22201d; } body.night .df-niveau.jx-btn { background: #252238; border-color: #3a3556; color: #b9b3f2; }
+body.night .df-expressions b { color: #86d9a4; } body.night .df-expressions i { background: #b9b3f2; } body.night .df-rue b { color: #22201d; }

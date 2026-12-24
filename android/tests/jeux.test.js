@@ -69,7 +69,7 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
     assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'paires', 'mots'], 'six jeux au choix, les cartes en premier');
-    await b.toucher('.jx-bas .jx-btn'); // Accueil
+    await b.toucher('.jx-accueil'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : les autres jeux viennent avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
@@ -256,7 +256,7 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
         assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), mots.length);
         await b.toucher('.jx-autre');
       }
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour
+      await b.toucher('.jx-bas .jx-btn'); // Retour
       assert.strictEqual(await b.texte(`[data-niveau=${niveau}] .lz-compte`), '8 grilles');
     }
     assert.deepStrictEqual(await erreurs(b), []);
@@ -270,7 +270,7 @@ test('niveaux : une partie commencée attend à son niveau, même si on en joue 
     await demarrer(b, photos);
     await ouvrirJeux(b);
     const cartes = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-carte')].map((c) => c.querySelector('.jx-face').style.backgroundImage + c.querySelector('.jx-face').innerHTML + /trouvee/.test(c.className)));
-    const retour = () => b.toucher('.jx-bas .jx-btn:nth-child(2)');
+    const retour = () => b.toucher('.jx-bas .jx-btn');
     await ouvrirNiveau(b, 'paires', 'expert');
     const avant = await cartes();
     assert.strictEqual(avant.length, 36);
@@ -301,11 +301,12 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
     const barre = () => b.page.evaluate(() => {
       document.getAnimations().forEach((x) => { try { x.finish(); } catch (_) { /* sans fin */ } });
       const l = [...document.querySelectorAll('.jx-bas .jx-btn:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, g: Math.round(r.left), d: Math.round(r.right), icone: !!e.querySelector('svg') }; }).sort((x, y) => x.g - y.g);
-      return { retour: l[0], accueil: l[l.length - 1], colles: l.some((x, i) => i && x.g - l[i - 1].d < 8) };
+      const a = document.querySelector('.jx-accueil').getBoundingClientRect(), r = document.querySelector('.jeux').getBoundingClientRect();
+      return { retour: l[0], accueil: { h: Math.round(a.top), g: Math.round(a.left), d: Math.round(r.right - a.right) }, colles: l.some((x, i) => i && x.g - l[i - 1].d < 8) };
     });
     const menu = await barre();
     assert.strictEqual(menu.retour.t, 'Retour');
-    assert.strictEqual(menu.accueil.t, 'Accueil');
+    assert.ok(menu.accueil.h < 60 && menu.accueil.d < 60, '« Accueil » en haut à droite');
     const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
     for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
       await b.toucher(`[data-jeu=${jeu}]`);
@@ -379,8 +380,8 @@ test('Rami : « Relevé » joue contre un ordinateur plus fort que « Classique 
       await b.toucher('.jx-carte-main');
       await b.toucher('.jx-jeter');
       await b.avancer(2000);
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      await b.toucher('.jx-bas .jx-btn');
+      await b.toucher('.jx-bas .jx-btn');
     }
     assert.deepStrictEqual(await b.page.evaluate(() => window.__forces), ['facile', 'normal']);
     assert.deepStrictEqual(await erreurs(b), []);
@@ -419,7 +420,7 @@ test('pendant un jeu : un envoi passe devant puis la partie reprend, accueil apr
     // La famille éteint les jeux pendant la partie : rien ne bouge ; au retour à l'accueil, le bouton s'en va.
     await b.android('onPosts', lot(posts));
     assert.ok(await b.visible('#view-jeux'), 'la partie continue');
-    await b.toucher('.jx-bas .jx-btn');
+    await b.toucher('.jx-accueil');
     await b.android('onPosts', lot(posts));
     assert.ok(!(await b.visible('.jeux-btn')), 'plus de bouton « Jeux »');
     assert.ok(await b.visible('#view-home .call-btn'), '« Appeler » toujours là');

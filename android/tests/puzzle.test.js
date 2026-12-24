@@ -209,7 +209,7 @@ test('Puzzle : sans photo il n\'est pas au menu ; photo effacée depuis, on en c
     await demarrer(b, []);
     await b.toucher('.jeux-btn'); await b.toucher('[data-loisir=jeux]');
     assert.ok(!(await b.visible('[data-jeu=puzzle]')));
-    await b.toucher('.jx-bas .jx-btn');
+    await b.toucher('.jx-accueil');
     await ouvrirJeu(b, 'puzzle').catch(async () => { await b.toucher('[data-jeu=puzzle]'); });
     await b.toucher('.jx-pz-photo');
     await b.page.waitForSelector('.jx-pz-piece');
