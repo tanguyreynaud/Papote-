@@ -1011,6 +1011,9 @@ dialog.dialogue-choix button.choix-ligne small { color: var(--muted); font-size:
 .admin-body .dialog-choix { max-width: 440px; text-align: left; }
 .admin-body .dialog-choix .choix-liste { max-height: 55vh; margin-bottom: 14px; }
 .admin-body .dialog-admin .dialog-champ { width: 100%; box-sizing: border-box; margin: 0 0 16px; }
+.admin-body .dialog-admin .dialog-dates { display: grid; gap: 12px; margin: 0 0 18px; }
+.admin-body .dialog-admin .dialog-dates label { display: grid; gap: 6px; font-weight: 600; margin: 0; text-align: left; }
+.admin-body .dialog-admin .dialog-dates label > button { width: 100%; box-sizing: border-box; margin: 0; }
 dialog.dialogue-choix .actions { margin-top: 12px; }
 
 /* Ligne en cours de modification (Tanguy 27/11) : plus de bande bleutée qui déborde de la carte et décale la ligne ;

@@ -488,6 +488,15 @@
         </button>
         <!-- Numéro vérifié par un code SMS envoyé par Papote (Tanguy, 17/12) : sans lui, la tablette n'appelle pas ce
              proche et refuse ses appels. Le toucher ouvre « Confirmez votre numéro » ou « Tapez le code reçu par SMS ». -->
+        <!-- Payeur changé par Papote (24/12) : au nouveau payeur, tant que sa carte manque. -->
+        <button type="button" id="carte-encart" class="card af" data-badge hidden>
+          <span class="af-titre">À faire <span class="badges-nombre"></span></span>
+          <span class="af-ligne">
+            <span class="af-icone" aria-hidden="true"><svg><use href="#i-carte"/></svg></span>
+            <span class="af-texte"><strong>Ajoutez votre carte</strong><span class="small">Vous payez maintenant l'abonnement</span></span>
+            <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </span>
+        </button>
         <button type="button" id="tel-encart" class="card af" data-badge hidden>
           <span class="af-titre">À faire <span class="badges-nombre"></span></span>
           <span class="af-ligne">
@@ -981,8 +990,8 @@
           <button type="button" id="btn-portail-retard" class="primary wide" hidden>Régler le paiement</button>
         </div>
         <div class="card">
-          <h2>Moyen de paiement</h2>
-          <p class="muted small">Sur la page sécurisée de Stripe.</p>
+          <h2 id="moyen-titre">Moyen de paiement</h2>
+          <p id="moyen-texte" class="muted small">Sur la page sécurisée de Stripe.</p>
           <button type="button" id="btn-portail-page" class="secondary wide">Changer de moyen de paiement</button>
         </div>
         <!-- Un responsable qui ne paie pas (Tanguy, 09/12) : il met sa carte et devient le payeur, sans passer par Papote. -->

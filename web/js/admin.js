@@ -1278,7 +1278,8 @@ async function toggleMembers(f, li) {
     const isResp = isOwner || admins.has(d.id);
     const row = el('div', 'membre-ligne');
     const nom = el('span', 'membre-nom', m.name);
-    nom.append(el('small', null, [isOwner ? 'Responsable principal' : isResp ? 'Responsable' : 'Proche', m.email].filter(Boolean).join(' · ')));
+    const carteManque = isOwner && data.carteAttendue && data.carteAttendue.uid === d.id && data.carteAttendue.commande === (data.abonnement || {}).stripeSubscriptionId;
+    nom.append(el('small', null, [isOwner ? 'Responsable principal' : isResp ? 'Responsable' : 'Proche', m.email, carteManque ? 'carte pas encore ajoutée' : null].filter(Boolean).join(' · ')));
     row.append(nom);
     if (isOwner) return row;
     row.append(menuPoints([
@@ -1295,7 +1296,7 @@ async function toggleMembers(f, li) {
       // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
       // Stripe ; l'ancien payeur reste simple responsable, et peut ensuite être retiré.
       { libelle: 'Changer le payeur', faire: async () => {
-        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nFactures et e-mails de paiement partiront à **${m.email || 'son adresse'}**. L'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
+        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nPapote lui demande sa carte par e-mail (**${m.email || 'son adresse'}**) et dans l'appli. En attendant, la carte de l'ancien payeur est encore prélevée.\nL'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
         if (nomFactures === null) return;
         let r = null;
         await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });
