@@ -24,11 +24,14 @@
 .df-fin { position: relative; overflow: hidden; -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 4vmin; border-radius: 5vmin; background: #fef3c7; border: .5vmin solid #fcd34d; color: #78350f; font-weight: 800; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-around; justify-content: space-around; text-align: center; }
 .df-fin .g { font-size: 9.2vmin; line-height: 1.05; } .df-fin .e { display: -webkit-flex; display: flex; } .df-fin .e .lz-etoile { width: 10vmin; height: 10vmin; }
 .df-fin .p { padding: 0 2vmin; font-size: 5.4vmin; line-height: 1.2; } .df-fin .p b { display: block; font-size: 6.4vmin; }
-.df-galerie { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: flex-start; align-content: flex-start; overflow-y: auto; }
-.df-cadre { width: 31.6%; height: 37vmin; margin: 0 2.6% 3vmin 0; padding: 0; border: 0; background: none; } .df-cadre:nth-child(3n) { margin-right: 0; }
-.df-cadre .df-tableau { width: 100%; }
+.df-galerie { -webkit-justify-content: center; justify-content: center; -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.df-cadre { width: 31.6%; margin: 0 2.6% 0 0; padding: 0; border: 0; background: none; } .df-cadre:last-child { margin-right: 0; }
+.df-cadre .df-tableau { width: 100%; height: 37vmin; }
+.df-legende { display: block; height: 18vmin; padding-top: 2.5vmin; box-sizing: border-box; font-size: 4.8vmin; font-weight: 600; line-height: 1.15; text-align: center; color: #22201d; } .df-legende b { display: block; font-size: 5.4vmin; font-weight: 800; }
+.df-combien { margin-left: auto; margin-right: 4vmin; font-size: 5vmin; font-weight: 700; white-space: nowrap; } body.night .df-legende, body.night .df-combien { color: #e6e3f0; }
+.jeux.jx-defi .jx-bas .df-avantpage { width: 40vmin; } .jeux.jx-defi .jx-bas .df-avantpage + .lz-fort { width: 40vmin; margin-left: 3vmin; }
 .df-grand { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
-.df-peintre { margin-left: 5vmin; font-size: 7vmin; font-weight: 800; line-height: 1.2; }
+.df-peintre { -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 5vmin; font-size: 7vmin; font-weight: 700; line-height: 1.15; } .df-peintre b { display: block; font-size: 8.4vmin; font-weight: 800; } .df-peintre em { display: block; margin-top: 6vmin; font-size: 6vmin; font-style: normal; line-height: 1.25; }
 
 /* ---------- Un exercice ---------- */
 .df-ex { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; }
@@ -92,7 +95,7 @@
 .jx-defi .df-tuile { border: .7vmin solid #93c5fd; background: #dbeafe; color: #1e3a8a; } .df-tuile.pris { opacity: 0; }
 .lettres .df-case, .lettres .df-tuile { width: 16.5vmin; height: 19vmin; margin: 0 .9vmin; font-size: 12vmin; }
 .lettres.n9 .df-case, .lettres.n9 .df-tuile { width: 14.8vmin; } .lettres.n10 .df-case, .lettres.n10 .df-tuile { width: 13.1vmin; font-size: 10vmin; } .lettres.n11 .df-case, .lettres.n11 .df-tuile { width: 11.7vmin; font-size: 9vmin; }
-.lettres.petites .df-case, .lettres.petites .df-tuile { width: 13.6vmin; height: 15vmin; font-size: 10vmin; } .lettres.petites.n11 .df-tuile, .lettres.petites.n12 .df-tuile, .lettres.petites.n13 .df-tuile { width: 10.4vmin; font-size: 8.4vmin; }
+.lettres.petites .df-case, .lettres.petites .df-tuile { width: 13.6vmin; height: 15vmin; font-size: 10vmin; } .lettres.petites.n10 .df-tuile { width: 12.4vmin; font-size: 9vmin; } .lettres.petites.n11 .df-tuile, .lettres.petites.n12 .df-tuile, .lettres.petites.n13 .df-tuile { width: 10.4vmin; font-size: 8.4vmin; }
 .dp-lettres .lz-theme { margin-top: 2vmin; font-size: 6vmin; } .dp-lettres .df-tas { margin-bottom: 3vmin; min-height: 19vmin; }
 .df-expressions { width: 100%; display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; } .df-expressions .lz-carte { width: 32.4%; min-height: 24vmin; padding: 1.5vmin 1vmin; font-size: 5.8vmin; line-height: 1.2; text-align: center; box-sizing: border-box; }
 .df-expressions i { display: inline-block; width: 11vmin; height: .8vmin; background: #3730a3; border-radius: 1vmin; } .df-expressions b { color: #15803d; } .dp-commun .lz-reponses { max-height: 24vmin; }
@@ -131,3 +134,11 @@ body.night .df-nappe { background: #37334a; border-color: #7a6040; } body.night 
 body.night .jx-defi .lz-reponse, body.night .jx-defi .df-tuile, body.night .jx-defi .df-lot, body.night .jx-defi .df-lot b { background: #22304d; border-color: #3b5788; color: #cfe0ff; } body.night .jx-defi .lz-reponse.bonne, body.night .jx-defi .df-lot.bonne, body.night .jx-defi .df-lot.bonne b { background: #166534; border-color: #166534; color: #fff; }
 body.night .df-grille, body.night .df-chiffre { background: #252238; border-color: #4a4470; } body.night .jx-defi .df-chiffre { color: #9cc0ff; } body.night .jx-defi .df-chiffre.fixe { color: #e6e3f0; } body.night .df-chiffre.voit { background: #302c48; } body.night .df-chiffre.pareil { background: #5c4a1c; }
 body.night .df-expressions b { color: #86d9a4; } body.night .df-expressions i { background: #b9b3f2; } body.night .df-rue b { color: #22201d; }
+
+/* ---------- Les plus longs : tout tient, jamais de défilement ---------- */
+.df-bourse.serre .df-sou { margin: .6vmin 1vmin; } .df-bourse.serre .df-billet { width: 22vmin; height: 11vmin; font-size: 6vmin; }
+.df-bourse.serre .df-piece { width: 13.5vmin; height: 13.5vmin; font-size: 5vmin; } .df-bourse.serre .df-piece.v10, .df-bourse.serre .df-piece.v5 { width: 12vmin; height: 12vmin; font-size: 4.6vmin; }
+.dp-voisins .df-rep.n5 { margin-top: 1.6vmin; } .dp-voisins .df-rep.n5 .lz-reponse { margin-bottom: 1.1vmin; font-size: 5.6vmin; border-width: .5vmin; }
+.df-plateau.serre .df-sou { margin: .3vmin .4vmin; } .df-plateau.serre .df-billet { width: 14vmin; height: 9vmin; font-size: 4.4vmin; } .df-plateau.serre .df-piece { width: 10vmin; height: 10vmin; font-size: 3.7vmin; }
+.lettres.petites.n13 .df-tuile { width: 9.6vmin; font-size: 7.4vmin; } .mots .df-tuile, .mots .df-case { -webkit-flex-shrink: 0; flex-shrink: 0; white-space: nowrap; }
+.mots.n10 .df-tuile { height: 11vmin; font-size: 5.4vmin; padding: 0 2.6vmin; }
