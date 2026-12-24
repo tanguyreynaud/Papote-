@@ -6,7 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
+  doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
@@ -198,6 +198,12 @@ export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, d
       if (deja?.exists()) return;
     }
     ecrire(tx);
+  }).catch(async (err) => {
+    // Écriture arrivée deux fois (réponse perdue, demande renvoyée par le téléphone ou retouchée) : la 2e est refusée
+    // parce que la 1re est faite. Le document est là : c'est réussi, pas un échec à montrer (24/12).
+    if (repere && err?.code === 'permission-denied'
+      && (await getDocFromServer(repere).catch(() => null))?.exists()) return;
+    throw err;
   });
   let minuterie;
   try {
