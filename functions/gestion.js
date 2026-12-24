@@ -3081,6 +3081,7 @@ async function lirePapierColis(contenu, type, { client: clientTest = null } = {}
 // fait quand rien n'est créé (« déjà enregistrée… »).
 async function rangerCommande(lu, { contenu, type, nom }) {
   if (!lu.facture) throw new HttpsError('failed-precondition', 'Ce document ne ressemble pas à une facture ni à une commande.');
+  if (montantAEcrire(lu)) throw new HttpsError('failed-precondition', `Cette facture est en ${enDevise(lu)} : ajoutez-la dans Dépenses pour écrire le montant débité en euros.`);
   const piece = { filename: texte(nom, 80) || 'commande', contentType: type, content: Buffer.from(contenu, 'base64') };
   let r;
   try {
