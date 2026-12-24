@@ -3776,6 +3776,9 @@ async function mailEnvoi(event, avant, apres) {
   }
   if (!apres.suivi) return;
   if (avant.expedition === 'envoyee' && avant.suivi === apres.suivi) return;
+  // « Colis déposé » en un toucher (24/12) : l'admin montre « Annuler » quelques secondes. L'e-mail « en route » attend
+  // la fin de ce délai, ici côté serveur (même si l'admin est fermé), puis ne part que si le colis est toujours déposé.
+  if (!(await toujoursDepose(event.data.after.ref, apres))) return;
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
   const code = apres.code ? regles.afficherCode(apres.code) : null;
   try {
@@ -3788,6 +3791,15 @@ async function mailEnvoi(event, avant, apres) {
     logger.error(`Commande ${event.params.id} : e-mail d'envoi non parti`, e.message);
     await event.data.after.ref.update({ mailErreur: e.message });
   }
+}
+
+// Délai d'« Annuler » après « Colis déposé » (admin : 12 s visibles) ; PAPOTE_DELAI_MAIL_ENVOI le règle pour les essais.
+const DELAI_MAIL_ENVOI_MS = 20_000;
+async function toujoursDepose(ref, apres) {
+  const delai = process.env.PAPOTE_DELAI_MAIL_ENVOI != null ? Number(process.env.PAPOTE_DELAI_MAIL_ENVOI) : DELAI_MAIL_ENVOI_MS;
+  if (delai > 0) await new Promise((r) => { setTimeout(r, delai); });
+  const c = (await ref.get()).data() || {};
+  return c.expedition === 'envoyee' && c.suivi === apres.suivi;
 }
 
 // Tablette réparée ou de remplacement, « Colis déposé » : e-mail au client, une fois par colis (« Elle est encore chez

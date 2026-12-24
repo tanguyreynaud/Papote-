@@ -13,6 +13,8 @@
 // déclencheurs, événements Stripe envoyés au webhook, et leurs suites. Une erreur dans un déclencheur
 // ou un webhook refusé est notée dans erreurs[] : les tests vérifient qu'il n'y en a aucune.
 
+// Essais : l'e-mail « en route » part sans attendre le délai d'« Annuler » (index.js toujoursDepose), sauf réglage.
+if (process.env.PAPOTE_DELAI_MAIL_ENVOI == null) process.env.PAPOTE_DELAI_MAIL_ENVOI = '0';
 const http = require('node:http');
 const path = require('node:path');
 
