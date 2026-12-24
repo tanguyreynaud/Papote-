@@ -1,0 +1,111 @@
+/*
+ * « Loisirs » (loisirs.js) : menu, météo de la semaine, quiz. Comme jeux.css : tout en vmin, pas de grid.
+ */
+
+/* « Accueil » tout à droite, sur tous les écrans des loisirs (Tanguy, 24/12) : il reste le premier bouton de la page. */
+.jx-bas .jx-accueil { -webkit-order: 9; order: 9; margin-left: auto; }
+.jeux .jx-bas .jx-accueil + .jx-btn, .jeux.jx-rami .jx-bas .jx-accueil + .jx-btn, .jeux.jx-jetons .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }
+.jeux.jx-rami .jx-bas .jx-accueil, .jeux.jx-jetons .jx-bas .jx-accueil { margin-left: 2vmin; }
+.jeux.jx-quiz .jx-bas .jx-btn { width: 35vmin; }
+.jeux.jx-quiz .jx-bas .jx-btn + .jx-btn { margin-left: auto; }
+.jeux.jx-quiz .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }
+.jeux.jx-quiz .jx-bas .lz-fort { width: 50vmin; }
+.jeux.jx-quiz .jx-bas .jx-btn.lz-rejouer + .lz-fort { margin-left: 2vmin; width: 42vmin; }
+
+/* ---------- Le menu ---------- */
+.lz-menu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; }
+.lz-menu .lz-tuile { -webkit-flex: 1; flex: 1; max-width: 52vmin; }
+.lz-menu .jx-nom { margin-top: 4vmin; font-size: 8vmin; line-height: 1.05; }
+.lz-ico { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 28vmin; height: 28vmin; border-radius: 7vmin; }
+.lz-ico svg { width: 20vmin; height: 20vmin; }
+
+/* ---------- Cartes ---------- */
+.lz-carte {
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  background: #fff; border: .5vmin solid #e8e6fd; border-radius: 4vmin; box-shadow: 0 1vmin 3vmin rgba(55, 48, 163, .08);
+  color: #22201d; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800;
+}
+button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); transform: scale(.98); }
+
+/* ---------- Météo ---------- */
+.lz-meteo { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-width: 0; }
+.lz-meteo .lz-jour { font-size: 5vmin; line-height: 1.1; text-align: center; }
+.lz-meteo .lz-ciel svg { display: block; width: 14.5vmin; height: 14.5vmin; }
+.lz-meteo .lz-degres { font-size: 7.6vmin; line-height: 1; }
+.lz-aujourdhui { width: 56vmin; -webkit-flex-shrink: 0; flex-shrink: 0; margin-right: 3vmin; padding: 3vmin 2vmin; border-radius: 5vmin; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-aujourdhui .lz-jour { font-size: 7vmin; }
+.lz-temps { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.lz-aujourdhui .lz-ciel svg { width: 27vmin; height: 27vmin; }
+.lz-aujourdhui .lz-degres { font-size: 15vmin; }
+.lz-saint { max-width: 100%; padding: 1.8vmin 4vmin; border-radius: 4vmin; background: #fef3c7; color: #78350f; font-size: 5.6vmin; line-height: 1.15; text-align: center; }
+.lz-saint.long { font-size: 4.6vmin; }
+.lz-semaine { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; }
+.lz-semaine .lz-carte { width: 31.8%; height: 48.3%; margin-right: 2.3%; }
+.lz-semaine .lz-carte:nth-child(3n) { margin-right: 0; }
+.lz-attente { margin: auto; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
+
+/* ---------- Quiz ---------- */
+.lz-niveaux, .lz-reponses { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-niveaux { -webkit-flex: 1; flex: 1; }
+.lz-niveaux .lz-carte { width: 31.8%; padding: 4vmin 2vmin; border-radius: 5vmin; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-nom { font-size: 9vmin; line-height: 1.1; }
+.lz-compte { height: 8vmin; line-height: 8vmin; font-size: 5.8vmin; }
+.lz-medaille { display: block; width: 27vmin; height: 29.7vmin; }
+.lz-ruban { fill: #3730a3; }
+.vide .lz-ruban { fill: #e8e6fd; }
+.lz-creux { fill: #fff; stroke: #a5a0dc; stroke-width: 2.5; stroke-dasharray: 3.5 3; }
+.lz-etoile path { fill: #fff; stroke: #c4bfe8; stroke-width: 1.4; stroke-linejoin: round; }
+.lz-etoile.pleine path { fill: #fbbf24; stroke: #d97706; }
+
+.lz-parties { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; }
+.lz-parties .lz-carte { width: 18.4%; height: 48.3%; margin-right: 2%; padding: 1vmin; }
+.lz-parties .lz-carte:nth-child(5n) { margin-right: 0; }
+.lz-num { font-size: 9vmin; line-height: 1.05; }
+.lz-parties .lz-medaille, .lz-parties .lz-etoile { width: 15vmin; height: 16.5vmin; }
+.lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
+.lz-suite .lz-creux { fill: #3730a3; }
+
+.lz-etoiles { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 3vmin; }
+.lz-etoiles .lz-etoile { width: 7vmin; height: 7vmin; margin-left: .8vmin; }
+.lz-question { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
+.lz-theme { -webkit-flex-shrink: 0; flex-shrink: 0; padding: 1vmin 5vmin; border-radius: 99vmin; background: #e8e6fd; color: #3730a3; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 800; }
+.lz-question h2 { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 0; text-align: center; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 8.4vmin; font-weight: 800; line-height: 1.12; color: #22201d; }
+.lz-question h2.long { font-size: 7.2vmin; }
+.lz-reponses { width: 100%; }
+.lz-reponse {
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  width: 31.8%; height: 29vmin; padding: 1vmin 2vmin; border: .7vmin solid #93c5fd; border-radius: 5vmin; background: #dbeafe; color: #1e3a8a;
+  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 8vmin; font-weight: 800; line-height: 1.08; text-align: center;
+  -webkit-transition: background-color .25s, color .25s, border-color .25s, opacity .25s; transition: background-color .25s, color .25s, border-color .25s, opacity .25s;
+}
+.lz-reponse.long { font-size: 6.8vmin; }
+.lz-reponse.tres-long { font-size: 5.8vmin; }
+.lz-reponse.retiree { visibility: hidden; }
+.lz-reponse.touchee { border-color: #1e3a8a; }
+.lz-reponse.bonne { background: #15803d; border-color: #15803d; color: #fff; }
+.lz-coche { width: 9vmin; height: 9vmin; }
+
+.lz-fin { position: relative; -webkit-flex: 1; flex: 1; overflow: hidden; background: #fef3c7; border-color: #fcd34d; border-radius: 5vmin; color: #78350f; }
+.lz-prix .lz-medaille, .lz-prix .lz-etoile { display: block; width: 24vmin; height: 26.4vmin; }
+.lz-bravo { font-size: 9.4vmin; line-height: 1.1; }
+.lz-score { font-size: 14vmin; line-height: 1; }
+.lz-score small { font-size: 8vmin; }
+.lz-record { margin-top: 1vmin; font-size: 5.6vmin; line-height: 1.15; }
+.lz-confettis { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.lz-confettis i { position: absolute; width: 2vmin; height: 3.2vmin; border-radius: .5vmin; }
+
+/* ---------- Le soir : rien n'éblouit ---------- */
+body.night .lz-carte { background: #252238; border-color: #3a3556; color: #e6e3f0; box-shadow: none; }
+body.night .lz-ico { opacity: .85; }
+body.night .lz-saint { background: #3b3320; color: #f5deb0; }
+body.night .lz-attente, body.night .lz-question h2 { color: #e6e3f0; }
+body.night .lz-theme { background: #3a3556; color: #c7c2f0; }
+body.night .lz-creux { fill: #252238; }
+body.night .vide .lz-ruban { fill: #3a3556; }
+body.night .lz-ruban { fill: #6d66c9; }
+body.night .lz-etoile:not(.pleine) path { fill: #252238; stroke: #6b6494; }
+body.night .lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
+body.night .lz-reponse { background: #22304d; border-color: #3b5788; color: #cfe0ff; }
+body.night .lz-reponse.touchee { border-color: #cfe0ff; }
+body.night .lz-reponse.bonne { background: #166534; border-color: #166534; color: #fff; }
+body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0; }

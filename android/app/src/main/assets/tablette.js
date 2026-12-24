@@ -452,6 +452,7 @@
   }
 
   var weatherReady = false;
+  var meteoRecue = null; // gardée pour l'écran Météo de « Loisirs »
   function onWeather(data) {
     try {
       var now = WEATHER[data.current.weather_code] || ['cloudy', ''];
@@ -469,6 +470,8 @@
       small.textContent = 'Demain : ' + tomorrow[1].toLowerCase() + ', ' + Math.round(data.daily.temperature_2m_max[1]) + '°';
       $('weather-label').appendChild(small);
       weatherReady = true;
+      meteoRecue = data;
+      if (window.PapoteJeux && isShown('view-jeux')) window.PapoteJeux.meteoChangee();
       bootPret('meteo');
       show($('weather'), options.meteo !== false);
       ajusterMeteo();
@@ -4617,7 +4620,7 @@
   }
 
   // « Loisirs » (23/12, Tanguy ; « Jeux » du 07/12) : allumé par la famille (options.jeux = { paires, mots }), éteint sans réglage.
-  // Ouvre les jeux (rami, paires, mots mêlés) ; les autres rubriques du menu Loisirs (météo, radio…) viendront ensuite.
+  // Ouvre le menu Loisirs (24/12) : les jeux, la météo de la semaine et le quiz (loisirs.js).
   // Tout est dans la page (jeux.js) : rien n'est téléchargé, le forfait SIM n'est pas touché.
   // Appels, envois, rappels et SOS s'affichent par-dessus comme sur l'accueil ; la nuit, la veille ramène à
   // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
@@ -4666,6 +4669,13 @@
       jeuxPret = true;
       J.init($('view-jeux'), {
         accueil: function () { showView('view-home'); },
+        // La météo déjà reçue pour l'accueil (rien de plus n'est téléchargé), avec les dessins de l'accueil.
+        meteo: function () {
+          return {
+            permise: options.meteo !== false, data: meteoRecue,
+            dessin: function (code, jour) { return weatherSvg((WEATHER[code] || ['cloudy'])[0], jour); }
+          };
+        },
         // Les photos déjà dans la tablette, sans doublon, les plus récentes d'abord.
         // Une même photo envoyée deux fois (ou deux photos presque pareilles) n'y est qu'une fois : sinon deux cartes
         // identiques ne faisaient pas une paire (journée de Mamie rejouée, 10/12). L'empreinte de chaque photo est

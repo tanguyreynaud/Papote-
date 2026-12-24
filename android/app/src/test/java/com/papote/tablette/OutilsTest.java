@@ -37,6 +37,42 @@ public class OutilsTest {
         assertEquals(0, Firebase.parseTimestamp("pas une date du tout"));
     }
 
+    /** Réponse de MET Norway : heure par heure pendant 60 h, puis toutes les 6 h ; 10° le matin, 15° l'après-midi. */
+    private static String reponseMeteo(String debutUtc, int jours) throws Exception {
+        java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+        iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        long debut = iso.parse(debutUtc).getTime();
+        org.json.JSONArray series = new org.json.JSONArray();
+        for (int h = 0; h <= jours * 24; h += h < 60 ? 1 : 6) {
+            java.util.Date t = new java.util.Date(debut + h * 3600_000L);
+            int heure = Integer.parseInt(iso.format(t).substring(11, 13));
+            org.json.JSONObject data = new org.json.JSONObject().put("instant", new org.json.JSONObject()
+                    .put("details", new org.json.JSONObject().put("air_temperature", heure == 12 ? 15 : 10)));
+            if (h < jours * 24) data.put("next_6_hours", new org.json.JSONObject()
+                    .put("summary", new org.json.JSONObject().put("symbol_code", heure >= 9 && heure <= 13 ? "rain" : "clearsky_day")));
+            series.put(new org.json.JSONObject().put("time", iso.format(t)).put("data", data));
+        }
+        return new org.json.JSONObject().put("properties", new org.json.JSONObject().put("timeseries", series)).toString();
+    }
+
+    @Test
+    public void meteoDeLaSemaineAuNouvelAn() throws Exception {
+        java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+        iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        long maintenant = iso.parse("2026-12-29T06:10:00Z").getTime();
+        org.json.JSONObject jour = Meteo.parseForecast(reponseMeteo("2026-12-29T06:00:00Z", 9), maintenant).getJSONObject("daily");
+        assertEquals("[\"2026-12-29\",\"2026-12-30\",\"2026-12-31\",\"2027-01-01\",\"2027-01-02\",\"2027-01-03\",\"2027-01-04\"]",
+                jour.getJSONArray("time").toString());
+        for (int d = 0; d < 7; d++) {
+            assertEquals(63, jour.getJSONArray("weather_code").getInt(d));
+            assertEquals(15, jour.getJSONArray("temperature_2m_max").getInt(d));
+            assertEquals(10, jour.getJSONArray("temperature_2m_min").getInt(d));
+        }
+        // Réponse plus courte : les jours qui manquent ne sont pas inventés.
+        org.json.JSONObject court = Meteo.parseForecast(reponseMeteo("2026-12-29T06:00:00Z", 3), maintenant).getJSONObject("daily");
+        assertEquals(3, court.getJSONArray("time").length());
+    }
+
     @Test
     public void symbolesMeteo() {
         assertEquals(0, Meteo.wmo("clearsky_day"));

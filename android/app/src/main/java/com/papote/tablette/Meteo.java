@@ -122,8 +122,9 @@ final class Meteo {
     /**
      * Prévisions de MET Norway (institut météo norvégien : gratuit, usage commercial permis,
      * sans compte, licence CC BY 4.0), remises au format attendu par la page :
-     * {current:{temperature_2m, weather_code, is_day}, daily:{weather_code[], temperature_2m_max[], temperature_2m_min[]}}
-     * avec les codes météo WMO (0 soleil, 3 couvert, 61 pluie…). Aujourd'hui puis demain.
+     * {current:{temperature_2m, weather_code, is_day}, daily:{time[], weather_code[], temperature_2m_max[], temperature_2m_min[]}}
+     * avec les codes météo WMO (0 soleil, 3 couvert, 61 pluie…). Aujourd'hui, demain, puis la suite de la semaine
+     * (écran Météo de « Loisirs ») : la même réponse couvre une dizaine de jours, rien de plus n'est téléchargé.
      */
     /** Dernière réponse de MET Norway : adresse et « Last-Modified », pour ne redemander que si ça a changé. */
     private static String lastUrl;
@@ -171,26 +172,42 @@ final class Meteo {
         }
     }
 
+    /** Aujourd'hui et les six jours suivants. */
+    private static final int JOURS = 7;
+
     /** Réponse « compact » de MET Norway remise au format de la page. */
     static JSONObject parseForecast(String body) throws Exception {
+        return parseForecast(body, System.currentTimeMillis());
+    }
+
+    static JSONObject parseForecast(String body, long nowMs) throws Exception {
         JSONArray series = new JSONObject(body).getJSONObject("properties").getJSONArray("timeseries");
         if (series.length() == 0) throw new java.io.IOException("Météo vide");
 
         java.util.TimeZone paris = java.util.TimeZone.getTimeZone("Europe/Paris");
         java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
         iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        // Les jours par leur date (Paris) : ni le changement d'heure ni le 31 décembre ne les décalent.
+        java.text.SimpleDateFormat dateParis = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        dateParis.setTimeZone(paris);
         java.util.Calendar cal = java.util.Calendar.getInstance(paris);
-        int today = cal.get(java.util.Calendar.DAY_OF_YEAR);
-        cal.add(java.util.Calendar.DAY_OF_YEAR, 1);
-        int tomorrow = cal.get(java.util.Calendar.DAY_OF_YEAR);
+        cal.setTimeInMillis(nowMs);
+        int hour = cal.get(java.util.Calendar.HOUR_OF_DAY);
+        List<String> dates = new ArrayList<>();
+        for (int d = 0; d < JOURS; d++) {
+            dates.add(dateParis.format(cal.getTime()));
+            cal.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        }
 
-        double[] max = {-999, -999};
-        double[] min = {999, 999};
-        String[] noon = {null, null};
-        int[] noonGap = {99, 99};
+        double[] max = new double[JOURS];
+        double[] min = new double[JOURS];
+        String[] noon = new String[JOURS];
+        int[] noonGap = new int[JOURS];
+        java.util.Arrays.fill(max, -999);
+        java.util.Arrays.fill(min, 999);
+        java.util.Arrays.fill(noonGap, 99);
         // « Maintenant » : l'heure de la série la plus proche de l'heure actuelle (la réponse du matin,
         // relue l'après-midi, donne alors la température de l'après-midi, pas celle du matin).
-        long nowMs = System.currentTimeMillis();
         int nowIndex = 0;
         long nowGap = Long.MAX_VALUE;
         for (int i = 0; i < series.length(); i++) {
@@ -199,8 +216,7 @@ final class Meteo {
             t.setTime(iso.parse(s.getString("time")));
             long gapMs = Math.abs(t.getTimeInMillis() - nowMs);
             if (gapMs < nowGap) { nowGap = gapMs; nowIndex = i; }
-            int doy = t.get(java.util.Calendar.DAY_OF_YEAR);
-            int d = doy == today ? 0 : doy == tomorrow ? 1 : -1;
+            int d = dates.indexOf(dateParis.format(t.getTime()));
             if (d < 0) continue;
             JSONObject data = s.getJSONObject("data");
             double temp = data.getJSONObject("instant").getJSONObject("details").optDouble("air_temperature", Double.NaN);
@@ -221,18 +237,30 @@ final class Meteo {
         if (max[1] < -900) { max[1] = max[0]; min[1] = min[0]; }
         if (noon[0] == null) noon[0] = nowSym;
         if (noon[1] == null) noon[1] = noon[0];
-        int hour = java.util.Calendar.getInstance(paris).get(java.util.Calendar.HOUR_OF_DAY);
         boolean isDay = nowSym != null ? !nowSym.endsWith("_night") : hour >= 7 && hour < 20;
 
+        JSONArray time = new JSONArray();
+        JSONArray codes = new JSONArray();
+        JSONArray maxi = new JSONArray();
+        JSONArray mini = new JSONArray();
+        for (int d = 0; d < JOURS; d++) {
+            // Après demain : un jour sans prévision autour de midi (fin de la réponse) n'est pas montré, ni les suivants.
+            if (d > 1 && (max[d] < -900 || noonGap[d] > 3)) break;
+            time.put(dates.get(d));
+            codes.put(wmo(noon[d]));
+            maxi.put(max[d]);
+            mini.put(min[d]);
+        }
         return new JSONObject()
                 .put("current", new JSONObject()
                         .put("temperature_2m", nowTemp)
                         .put("weather_code", wmo(nowSym))
                         .put("is_day", isDay ? 1 : 0))
                 .put("daily", new JSONObject()
-                        .put("weather_code", new JSONArray().put(wmo(noon[0])).put(wmo(noon[1])))
-                        .put("temperature_2m_max", new JSONArray().put(max[0]).put(max[1]))
-                        .put("temperature_2m_min", new JSONArray().put(min[0]).put(min[1])));
+                        .put("time", time)
+                        .put("weather_code", codes)
+                        .put("temperature_2m_max", maxi)
+                        .put("temperature_2m_min", mini));
     }
 
     private static String symbol(JSONObject data, String period) {

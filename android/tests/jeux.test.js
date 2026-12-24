@@ -26,6 +26,8 @@ async function demarrer(b, posts, jeux) {
   await b.android('onFamily', PROCHES);
   await b.avancer(2500);
 }
+// « Loisirs », puis « Jeux » dans le menu (24/12).
+async function ouvrirJeux(b) { await b.toucher('.jeux-btn'); await b.toucher('[data-loisir=jeux]'); }
 const etat = (b) => b.page.evaluate(() => window.PapoteJeux.etat());
 
 test('sans réglage de la famille : pas de bouton « Jeux », l\'accueil ne change pas', async () => {
@@ -50,7 +52,7 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     const boites = await b.page.evaluate(() => ['.call-btn', '.jeux-btn', '.home-left'].map((s) => { const r = document.querySelector('#view-home ' + s).getBoundingClientRect(); return { g: r.left, d: r.right, h: r.top }; }));
     assert.ok(boites[0].g >= boites[2].g && boites[1].d <= boites[2].d, 'aucun bouton ne dépasse');
     assert.ok(Math.abs(boites[0].h - boites[1].h) < 2, 'sur la même ligne');
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
     assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'paires', 'mots'], 'cinq jeux au choix, les cartes en premier');
@@ -58,7 +60,7 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : le rami vient avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.avancer(400);
     assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'mots']);
     assert.deepStrictEqual(await erreurs(b), []);
@@ -69,7 +71,7 @@ test('Les paires : avec les photos de la tablette, jusqu\'à « Bravo » ; une c
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=paires]');
     await b.avancer(400);
     const cles = await b.page.evaluate(() => Array.from(document.querySelectorAll('.jx-carte .jx-face')).map((f) => f.style.backgroundImage));
@@ -108,7 +110,7 @@ test('consignes courtes : une seule ligne en haut, sur chaque écran des jeux', 
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     for (const quoi of [null, 'paires', 'mots']) {
       if (quoi) { await b.toucher('[data-jeu=' + quoi + ']'); await b.avancer(400); }
       const { texte, lignes } = await b.page.evaluate(() => { const e = document.querySelector('.jx-aide'); return { texte: e.textContent, lignes: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) }; });
@@ -134,7 +136,7 @@ test('Les paires sans photo dans la tablette : des dessins à la place', async (
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, []);
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=paires]');
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-carte .jx-face svg').length), 12);
     assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux dessins pareils');
@@ -159,7 +161,7 @@ test('Mots mêlés : 20 grilles de suite, chaque mot de la liste est dans la gri
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=mots]');
     for (let partie = 0; partie < 20; partie++) {
       const { lettres, mots } = await b.page.evaluate(() => ({
@@ -195,7 +197,7 @@ test('pendant un jeu : un envoi passe devant puis la partie reprend, accueil apr
   try {
     const posts = vues(8);
     await demarrer(b, posts);
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=mots]');
     await b.page.evaluate(() => document.querySelectorAll('.jx-case')[0].click()); // une première lettre choisie
     const photo = () => b.page.evaluate(() => Array.from(document.querySelectorAll('.jx-case')).map((c) => c.className.replace(' jx-signe', '') + c.textContent).join('|'));
@@ -234,7 +236,7 @@ test('la nuit : la veille ferme le jeu et revient à l\'accueil', async () => {
   const b = await ouvrir('2026-10-26T22:50:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=mots]');
     assert.ok(await b.visible('#view-jeux'));
     await b.avancer(15 * 60000); // 23 h 05 : veille (réglée de 23 h à 7 h dans lot())
@@ -251,7 +253,7 @@ test('Rami : prendre, jeter, puis l\'ordinateur joue ; chaque toucher a un effet
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=rami]');
     await b.avancer(400);
     assert.strictEqual(await b.texte('.jx-aide'), 'Prenez une carte');
@@ -296,7 +298,7 @@ test('Rami : poser sans les 51 points est refusé sans rien perdre ; la partie e
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=rami]');
     await b.avancer(400);
     // Une main préparée : trois 2 (6 points) et d'autres cartes.
@@ -326,7 +328,7 @@ test('Rami : « Aide-moi » montre un coup sans le jouer, et l\'ordinateur joue 
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=rami]');
     await b.avancer(400);
     await b.page.evaluate(() => {
@@ -372,7 +374,7 @@ const mainJetons = (b) => b.page.evaluate(() => [...document.querySelectorAll('.
 const etatJetons = (b) => b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.jeux')).parties.jetons.s);
 async function preparerJetons(b, prepa) {
   await demarrer(b, vues(8));
-  await b.toucher('.jeux-btn');
+  await ouvrirJeux(b);
   await b.toucher('[data-jeu=jetons]');
   await b.avancer(400);
   await b.page.evaluate((prepa) => {
@@ -430,7 +432,7 @@ test('Rami à jetons : une partie entière en suivant « Aide-moi », jusqu\'à 
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=jetons]');
     await b.avancer(400);
     let fini = false;
@@ -455,7 +457,7 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
-    await b.toucher('.jeux-btn');
+    await ouvrirJeux(b);
     await b.toucher('[data-jeu=belote]');
     await b.avancer(400);
     let refusVu = false, fin = '';

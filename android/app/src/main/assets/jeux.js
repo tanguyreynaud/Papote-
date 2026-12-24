@@ -15,7 +15,7 @@
   var hote = {};         // { photos: function () -> adresses, accueil: function () }
   var permis = {};       // jeux allumés par la famille
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
-  var ecran = 'menu';    // 'menu' ou l'identifiant d'un jeu
+  var ecran = 'loisirs'; // 'loisirs', 'meteo', 'quiz' (loisirs.js), 'menu' (choix du jeu) ou l'identifiant d'un jeu
   var parties = {};      // partie en cours de chaque jeu, gardée aussi quand Papote se relance (garder/reprendre)
   var titreEl, aideEl, corps, bas;
   var aideTimer = null;
@@ -103,7 +103,7 @@
       if (bl && bl.s && bl.s.mains && window.PapoteBelote) {
         parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, timer: null, vuPli: 0 };
       }
-      if (g.ecran === 'menu' || parties[g.ecran]) ecran = g.ecran;
+      if (g.ecran === 'quiz' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
   }
 
@@ -142,12 +142,13 @@
     vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas);
   }
 
-  // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas) ; les autres arrivent en fondu.
+  // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas), tout à droite (Tanguy, 24/12 ; la place
+  // vient de jeux.css) ; les autres arrivent en fondu.
   var accueilBtn = null;
   function boutonsDuBas(jeu) {
     if (!accueilBtn || accueilBtn.parentNode !== bas) {
       bas.innerHTML = '';
-      accueilBtn = bouton(MAISON + '<span>Accueil</span>', '', function () { hote.accueil(); });
+      accueilBtn = bouton(MAISON + '<span>Accueil</span>', 'jx-accueil', function () { hote.accueil(); });
       bas.appendChild(accueilBtn);
     }
     while (bas.lastChild && bas.lastChild !== accueilBtn) bas.removeChild(bas.lastChild);
@@ -161,17 +162,29 @@
     bas.appendChild(autre);
   }
 
-  function jeuCourant() { return ecran === 'menu' ? null : MOTEURS[ecran]; }
+  function jeuCourant() { return MOTEURS[ecran] || null; }
 
-  function montrer(quoi) {
+  // sansFondu : l'écran se redessine sur place (réponse du quiz), rien ne doit clignoter.
+  function montrer(quoi, sansFondu) {
     clearTimeout(aideTimer);
-    if (quoi !== 'menu' && !permis[quoi]) quoi = 'menu';
+    var L = window.PapoteLoisirs, rubrique = !!L && L.connait(quoi);
+    if (!rubrique && quoi !== 'menu' && !permis[quoi]) quoi = 'menu';
     var liste = listePermis();
     // Un seul jeu allumé : pas d'écran de choix, on y va tout droit.
     if (quoi === 'menu' && liste.length === 1) quoi = liste[0].id;
     ecran = quoi;
     vue.className = 'view jeux jx-' + quoi;
     corps.innerHTML = '';
+    if (enHaut) { enHaut.parentNode.removeChild(enHaut); enHaut = null; }
+    if (rubrique) {
+      aide('');
+      boutonsDuBas(null);
+      fonduBas = !sansFondu;
+      L.dessiner(quoi);
+      if (!sansFondu) signe(corps, 'jx-entre');
+      garder();
+      return;
+    }
     if (quoi === 'menu') { menu(liste); signe(corps, 'jx-entre'); garder(); return; }
     var infos = null;
     for (var i = 0; i < JEUX.length; i++) if (JEUX[i].id === quoi) infos = JEUX[i];
@@ -184,6 +197,19 @@
     signe(corps, 'jx-entre');
     garder();
   }
+
+  // Ce que loisirs.js utilise du cadre commun.
+  var enHaut = null; // étoiles du quiz, à droite du titre
+  var fonduBas = true;
+  var CADRE = {
+    el: el, on: on, bouton: bouton, signe: signe, montrer: montrer,
+    corps: function (e) { corps.appendChild(e); },
+    bas: function (b) { if (fonduBas) b.className += ' jx-entre'; bas.appendChild(b); },
+    titre: function (t) { titreEl.textContent = t; },
+    enHaut: function (e) { enHaut = e; titreEl.parentNode.appendChild(e); },
+    meteo: function () { return hote.meteo ? hote.meteo() : { data: null, dessin: function () { return ''; } }; },
+    autorise: function (quoi) { return quoi === 'jeux' ? listePermis().length > 0 : !!hote.meteo && hote.meteo().permise; }
+  };
 
   function nouvelle(id) {
     parties[id] = MOTEURS[id].creer();
@@ -202,6 +228,7 @@
     titreEl.textContent = 'Jeux';
     aide('');
     boutonsDuBas(null);
+    if (window.PapoteLoisirs) bas.appendChild(bouton('Loisirs', 'jx-entre', function () { montrer('loisirs'); }));
     var rang = el('div', 'jx-tuiles' + (liste.length > 4 ? ' six' : liste.length > 3 ? ' quatre' : ''));
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
@@ -1122,7 +1149,10 @@
   }
 
   window.PapoteJeux = {
-    init: function (element, h) { vue = element; hote = h || {}; construire(); reprendre(); },
+    init: function (element, h) {
+      vue = element; hote = h || {}; construire(); reprendre();
+      if (window.PapoteLoisirs) window.PapoteLoisirs.init(CADRE); else ecran = 'menu';
+    },
     // Réglage de la famille. Pendant qu'on joue, rien ne change à l'écran : il s'applique à la prochaine ouverture.
     regler: function (o, visible) {
       if (visible) { enAttente = o || {}; return; }
@@ -1130,12 +1160,16 @@
       appliquer(o);
     },
     disponible: function () { return !!vue && listePermis().length > 0; },
-    // Ouvre la vue (déjà affichée par tablette.js) : le jeu en cours s'il y en a un, sinon le choix.
+    // Ouvre la vue (déjà affichée par tablette.js) : la partie en cours s'il y en a une, sinon le menu Loisirs.
     ouvrir: function () {
       if (enAttente) { appliquer(enAttente); enAttente = null; }
       if (!listePermis().length) { hote.accueil(); return; }
-      montrer(ecran);
+      var p = parties[ecran], L = window.PapoteLoisirs;
+      if (p && !p.fini) montrer(ecran);
+      else montrer(!L ? 'menu' : ecran === 'quiz' && L.quizEnCours() ? 'quiz' : 'loisirs');
     },
+    // Nouvelle météo reçue pendant que l'écran Météo est ouvert.
+    meteoChangee: function () { if (ecran === 'meteo' && corps && corps.firstChild) montrer('meteo', true); },
     // Pour les essais (android/tests/jeux.test.js) : où en est-on, sans rien changer.
     etat: function () {
       var p = parties[ecran];
