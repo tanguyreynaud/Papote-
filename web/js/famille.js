@@ -11807,7 +11807,7 @@ async function telALEntree() {
   if (window.PapoteNatif) return false;
   stopSession();
   showMoi();
-  $('moi-tel').value = tel.replace(/ /g, '');
+  $('moi-tel').value = telPropre(tel) || tel;
   erreurMoi(telDouble(pris, true), '#moi-tel');
   moiComplet();
   return true;
@@ -11840,7 +11840,11 @@ function telALaFrappe(el) {
   let chiffres = v.replace(/\D/g, '');
   if (plus && /^330\d{9}$/.test(chiffres)) chiffres = `33${chiffres.slice(3)}`;
   const propre = (plus ? `+${chiffres}` : chiffres).slice(0, plus ? 12 : 10);
-  if (propre !== el.value) el.value = propre;
+  if (propre === el.value) return;
+  // Numéro proposé avec ses espaces, corrigé au milieu : le curseur reste au même chiffre (sinon il sautait à la fin).
+  const place = el.selectionStart === null ? null : el.value.slice(0, el.selectionStart).replace(plus ? /[^\d+]/g : /\D/g, '').length;
+  el.value = propre;
+  if (place !== null && document.activeElement === el) el.setSelectionRange(place, place);
 }
 document.addEventListener('input', (e) => {
   if (e.target.type === 'tel' && e.target.autocomplete === 'tel') telALaFrappe(e.target);
@@ -12021,7 +12025,7 @@ function showMoi(propose = '', tel = '') {
   $('moi-jour').value = a ? String(a.day) : '';
   $('moi-mois').value = a ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
-  $('moi-tel').value = (telGarde() || telCommande).replace(/ /g, '');
+  $('moi-tel').value = telGarde() || telCommande; // « 06 12 34 56 78 », plus facile à relire
   const qui = nomDuProche();
   $('moi-visage-aide').textContent = `Pour que ${qui || 'votre proche'} vous reconnaisse`;
   $('moi-error').hidden = true;

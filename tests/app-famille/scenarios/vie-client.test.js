@@ -214,10 +214,17 @@ test('numéro tapé à la commande : proposé à celui qui a payé, confirmé pa
   await g.attendreVue(marie, 'view-moi', 30_000);
   const champ = () => p.inputValue('#moi-tel');
   const aide = () => p.locator('#moi-tel-aide').innerText();
-  assert.strictEqual(await champ(), '0612345678');
+  assert.strictEqual(await champ(), '06 12 34 56 78');
   assert.match(await aide(), /^C'est le numéro de votre commande, à confirmer par un code SMS\./);
   await p.locator('#moi-tel').scrollIntoViewIfNeeded();
   await capture(marie, 'tel-commande');
+
+  // Un chiffre corrigé au milieu : le curseur ne saute pas à la fin.
+  await p.click('#moi-tel');
+  await p.evaluate(() => document.getElementById('moi-tel').setSelectionRange(8, 8)); // après « 06 12 34 »
+  await p.keyboard.press('Backspace');
+  await p.keyboard.type('9');
+  assert.strictEqual(await champ(), '0612395678');
 
   // Changé : la phrase s'en va. Effacé, puis page rechargée par le téléphone : il ne revient pas.
   await p.fill('#moi-tel', '0698765432');
@@ -229,7 +236,7 @@ test('numéro tapé à la commande : proposé à celui qui a payé, confirmé pa
   assert.strictEqual(await champ(), '');
 
   // Gardé : rien sur sa fiche tant que le code du SMS n'est pas tapé.
-  await g.remplirMoi(marie, { prenom: 'Marie', tel: '0612345678', code: 'plus-tard' });
+  await g.remplirMoi(marie, { prenom: 'Marie', tel: '06 12 34 56 78', code: 'plus-tard' });
   await p.getByRole('button', { name: 'Entrer dans ma famille' }).click(); // page rechargée : le lien de l'e-mail est déjà servi
   await g.attendreVue(marie, 'view-home', 30_000);
   await s.calme();
@@ -243,4 +250,22 @@ test('numéro tapé à la commande : proposé à celui qui a payé, confirmé pa
   await g.attendreVue(paul, 'view-moi', 30_000);
   assert.strictEqual(await paul.page.inputValue('#moi-tel'), '');
   assert.doesNotMatch(await paul.page.locator('#moi-tel-aide').innerText(), /commande/);
+});
+
+test('numéro de la commande gardé tel quel, avec ses espaces : le SMS part, le code le pose sur la fiche', async () => {
+  const { abonnement: id } = await a.commanderEtPayer({ email: 'lea.tel@exemple.fr', nom: 'Léa Dupont', carte: true, proche: 'Mamie Emma' });
+  const { fid } = await s.lire(`commandes/${id}`);
+  const lea = await banc.telephone('Léa', { largeur: 390, hauteur: 780 });
+  const p = lea.page;
+  await g.toucherLeLien(p, g.adresseDuLienMail((await g.codesEmail('lea.tel@exemple.fr'))[0]));
+  await g.attendreVue(lea, 'view-moi', 30_000);
+  assert.strictEqual(await p.inputValue('#moi-tel'), '06 12 34 56 78');
+  await p.selectOption('#moi-jour', '12');
+  await p.selectOption('#moi-mois', '5');
+  await p.selectOption('#moi-annee', '1985');
+  await p.click('#form-moi button[type=submit]');
+  await g.repondre(lea, 'Continuer'); // sans photo
+  await g.etapeCode(lea);
+  await g.attendreVue(lea, 'view-home', 30_000);
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/members`)).some((m) => m.telephone === '06 12 34 56 78'), 'numéro confirmé sur la fiche');
 });
