@@ -88,11 +88,15 @@ test('effacement 3 mois après l\'arrêt : la famille est prévenue un mois avan
   await s.calme();
   s.boite.length = 0;
 
+  // L'avis part avec les rappels de 10 h, chaque jour (24/12) : plus à 4 h du matin avec la purge du 1er du mois.
   s.avancer(40);
-  await s.tache('purgeMensuelle');
+  await s.tache('rappelsJumelage');
   assert.deepStrictEqual(mailsA(paul.email), [], 'trop tôt pour prévenir');
   s.avancer(25);
   await s.tache('purgeMensuelle');
+  assert.deepStrictEqual(mailsA(paul.email), [], 'la purge n\'écrit à personne');
+  await s.tache('rappelsJumelage');
+  await s.tache('rappelsJumelage');
   await s.calme();
   assert.ok(await famille(fid), 'pas encore effacée');
   const [avis] = mailsComplets(paul.email);

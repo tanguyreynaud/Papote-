@@ -47,7 +47,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   const l = mail.listeAttenteConfirmee({ prenom: 'Julie', telephone: '06 12 34 56 78', desinscription: 'https://x/d' });
   assert.match(l.text, /06 12 34 56 78/);
   assert.match(l.text, /Se désinscrire des e-mails d'information : https:\/\/x\/d/);
-  assert.match(l.html, /demandé un e-mail dès qu'une tablette/);
+  assert.match(l.html.replace(/<\/?span[^>]*>/g, ''), /demandé un e-mail dès qu'une tablette/);
   const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20) });
   assert.match(p.text, /Rien ne sera prélevé jusqu'au 20 décembre 2026/);
   assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /reprennent/);
@@ -637,4 +637,27 @@ test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « 
   assert.match(client, /l'abonnement est arrêté et rien ne vous a été prélevé/);
   assert.match(client, /reprenez l'abonnement dans l'appli/);
   assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
+});
+
+// Relecture du 24/12 : ce qui se coupait en bout de ligne sur un téléphone.
+test('« e-mail », « 1 000 € » et « 10 h 30 » ne se coupent jamais en fin de ligne', () => {
+  const retour = mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.fr/a.pdf', qr: false, fin: true, avant: Date.UTC(2027, 0, 20), montant: 15000 });
+  assert.match(retour.html, /cet <span style="white-space:nowrap">e-mail<\/span>/);
+  assert.match(retour.text, /si vous montrez cet e-mail/, 'le texte brut ne change pas');
+  // « Le retour est offert. Imprimez-le » : on n'imprime pas un retour.
+  assert.match(retour.text, /Imprimez le bon de retour avec le bouton/);
+  const m = mail.message('Titre', ['Capital de 1 000 €, à 10 h 30, écrire à jean@e-mail.fr']);
+  assert.match(m.html, /1&nbsp;000&nbsp;€, à 10&nbsp;h&nbsp;30/);
+  assert.doesNotMatch(m.html, /@<span/, 'une adresse e-mail reste entière');
+});
+
+test('la photo des dégâts : le « : » reste collé à sa phrase', () => {
+  const c = mail.casseAnnoncee({ nom: 'Julie', montant: 13000, cas: ['écran fissuré'], date: Date.UTC(2027, 0, 20), lien: 'https://x.fr', photos: 2 });
+  assert.match(c.html, /arrivée du colis&nbsp;:/);
+});
+
+test('e-mails internes : « la banque » (pas « votre banque »), « tablette d\'Odette »', () => {
+  assert.strictEqual(mail.sepaRefuse({ nom: 'Julie', papote: true }).subject, 'Commande annulée : prélèvement refusé par la banque');
+  assert.match(mail.alerteSimHorsService({ nom: 'Odette', ref: 'T-003', motif: 'service', depuis: 0, duree: '2 h' }).subject, /T-003 d'Odette/);
+  assert.match(mail.alerteSimBloquee({ nom: 'Odette', code: 'pin', depuis: 0 }).subject, /tablette d'Odette/);
 });

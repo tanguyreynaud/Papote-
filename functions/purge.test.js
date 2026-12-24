@@ -71,3 +71,29 @@ test('famille gardée : abonnement en cours, résiliation récente, commande enc
   assert.strictEqual(familleAPurger({}, [], T), false);
   assert.strictEqual(familleAPurger(null, [], T), false);
 });
+
+test('avis « vos photos seront effacées » : envoyé une fois, le jour, et l\'effacement ne l\'envoie plus', async () => {
+  const { prevenirFamilles } = require('./purge')._test;
+  const famille = (id, d) => ({ id, data: () => d, get: (c) => c.split('.').reduce((o, k) => (o || {})[k], d) });
+  const familles = [
+    famille('due', { abonnement: { statut: 'resilie', majLe: ts(ilYA(65)) } }),
+    famille('deja', { abonnement: { statut: 'resilie', majLe: ts(ilYA(65)) }, avisEffacementLe: ts(ilYA(1)) }),
+    famille('recente', { abonnement: { statut: 'resilie', majLe: ts(ilYA(10)) } }),
+    famille('raté', { abonnement: { statut: 'resilie', majLe: ts(ilYA(70)) } }),
+  ];
+  const db = { collection: (nom) => ({ where: () => ({ get: async () => ({ docs: nom === 'families' ? familles : [] }) }) }) };
+  const prevenues = [];
+  const n = await prevenirFamilles(db, T, async (_db, snap) => {
+    if (snap.id === 'raté') throw new Error('e-mail en panne');
+    prevenues.push(snap.id);
+  });
+  assert.deepStrictEqual(prevenues, ['due']);
+  assert.strictEqual(n, 1, 'un raté n\'arrête pas les autres');
+});
+
+test('abonnement repris puis arrêté de nouveau : prévenue de nouveau, jamais effacée sur le vieil avis', () => {
+  const fam = { avisEffacementLe: ts(ilYA(300)), abonnement: { statut: 'resilie', majLe: ts(ilYA(95)) } };
+  assert.strictEqual(familleAPurger(fam, [], T), false);
+  assert.strictEqual(avisEffacementDu(fam, [], T), true);
+  assert.strictEqual(familleAPurger({ ...fam, avisEffacementLe: ts(ilYA(30)) }, [], T), true);
+});

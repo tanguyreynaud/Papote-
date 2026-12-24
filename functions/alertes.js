@@ -283,7 +283,7 @@ function joursTexte(jours) {
 // Texte de l'alerte pour un délai donné (en jours, déjà sûr). Sans accord : le proche peut être un Papi (09/12).
 function messagePasVue(nom, jours) {
   return {
-    titre: `Pas de nouvelles de ${nom} depuis ${joursTexte(jours)}`,
+    titre: `Pas de nouvelles ${require('./mail').deOuD(nom)}${nom} depuis ${joursTexte(jours)}`,
     texte: `La tablette n'a vu ni senti personne depuis plus de ${jours * 24} heures. Un petit appel pour prendre des nouvelles ?`,
   };
 }

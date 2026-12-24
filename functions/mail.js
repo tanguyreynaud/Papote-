@@ -46,9 +46,12 @@ function echapper(t) {
 }
 
 // Espaces insécables avant : ; ! ? € % » et après « (le texte seul, pas les balises) :
-// « 20 € » ou « limite : 25 novembre » ne se coupent plus en fin de ligne.
+// « 20 € » ou « limite : 25 novembre » ne se coupent plus en fin de ligne. Pareil dans « 1 000 € », « 10 h 30 » et
+// « e-mail » (24/12 : « cet e- » en bout de ligne sur un téléphone ; un vrai trait d'union insécable manque à Outlook).
 const insecables = (h) => String(h).split(/(<[^>]*>)/).map((m) => (m.startsWith('<') ? m
-  : coupable(m).replace(/ ([:;!?€%»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;'))).join('');
+  : coupable(m).replace(/ ([:;!?€%»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;')
+    .replace(/(\d) (?=\d{3}(?!\d))/g, '$1&nbsp;').replace(/(\d) h (?=\d{2}(?!\d))/g, '$1&nbsp;h&nbsp;')
+    .replace(/(?<![\p{L}\d@./-])e-mails?(?![\p{L}\d@/-])/gu, '<span style="white-space:nowrap">$&</span>'))).join('');
 
 // Un « mot » trop long pour une ligne de téléphone (adresse e-mail, numéro de suivi, adresse web, nom sans espace)
 // reçoit des points de coupure <wbr> : après @ . / - _ etc., et au moins tous les 12 caractères. Certaines messageries
@@ -874,7 +877,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
 // installee : abonnement pris dans l'appli, la tablette est déjà chez le proche (rien à envoyer ni à recommander).
 function sepaRefuse({ nom, email, papote, commande, installee = false }) {
   if (papote) {
-    return message('Commande annulée : prélèvement refusé par votre banque', [
+    return message('Commande annulée : prélèvement refusé par la banque', [
       { fiche: [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')]] },
       installee
         ? '<b>La tablette est déjà chez le client.</b> La banque a refusé le prélèvement de la mise en service : l\'abonnement est arrêté et la tablette est en pause. Sans nouveau paiement, voyez avec la famille pour la récupérer.'
@@ -1065,7 +1068,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       ? '<b>Votre commande est annulée.</b> Il reste à nous renvoyer la tablette.'
       : deces ? 'L\'abonnement Papote est arrêté. Quand vous le pourrez, la tablette prêtée est à nous renvoyer.'
         : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
-    `${fin ? 'Le retour est offert : rien à payer.' : `<b>Voici le bon de retour pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-le avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
+    `${fin ? 'Le retour est offert : rien à payer.' : `<b>Voici le bon de retour pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} ${fin ? 'Imprimez le bon de retour' : 'Imprimez-le'} avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
     { etapes: fin ? [
       CARTON_ETAPE,
       'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
@@ -1249,7 +1252,7 @@ function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, 
     { section: { titre: 'Ce que nous avons constaté', items: cas.map((t) => echapper(t.charAt(0).toUpperCase() + t.slice(1))) } },
     // Précision écrite par Papote (où, quelle taille…), échappée : jamais de HTML venu de l'admin.
     precision ? `<i>${echapper(String(precision).slice(0, 300))}</i>` : null,
-    { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'} :</p>\n${images}`,
+    { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'}&nbsp;:</p>\n${images}`,
       texte: photos > 1 ? 'Les photos prises à l\'arrivée du colis sont jointes à cet e-mail.' : 'La photo prise à l\'arrivée du colis est jointe à cet e-mail.' },
     { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
     `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : <b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>`,
@@ -1387,7 +1390,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
 // depuis : début de la panne (ms) ; duree : texte (« 2 h 10 ») ; revenu : le mot de fin.
 function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, service, depuis, duree, revenu, commande }) {
   const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
-  const tablette = `tablette ${ref ? `${ref} ` : ''}de ${nom || 'Mamie'}`;
+  const tablette = `tablette ${ref ? `${ref} ` : ''}${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`;
   const qui = `La ${tablette}${famille ? ` (famille ${famille})` : ''}${operateur ? `, carte ${operateur}` : ''}`;
   const cas = motif === 'antennes' ? `sans antenne de son réseau${hote ? ` (${hote})` : ''}` : 'hors service';
   if (revenu) {
@@ -1419,7 +1422,7 @@ function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, servi
 // dès le premier rapport, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
 function alerteSimBloquee({ nom, famille, ref, code, depuis, duree, debloquee, commande }) {
   const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
-  const tablette = `tablette ${ref ? `${ref} ` : ''}de ${nom || 'Mamie'}`;
+  const tablette = `tablette ${ref ? `${ref} ` : ''}${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`;
   const qui = `La ${tablette}${famille ? ` (famille ${famille})` : ''}`;
   const quoi = { pin: 'code PIN demandé', puk: 'code PUK demandé', verrouillee: 'verrouillée par l\'opérateur' }[code] || 'bloquée';
   if (debloquee) {

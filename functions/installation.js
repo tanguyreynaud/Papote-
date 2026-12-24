@@ -15,6 +15,8 @@
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 
+const { nomDonne } = require('./nom-famille');
+
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Délai laissé à la tablette pour écrire ses fiches membres après la confirmation (règle Firestore).
 const ENTREE_TABLETTE_MS = 20 * 60 * 1000;
@@ -271,13 +273,14 @@ function brancher(deps) {
     const p = code ? (await db.doc(`pairings/${code}`).get()).data() : null;
     const attente = ((p && p.attente) || []).filter((a) => a.email && a.uid !== uid);
     if (!attente.length) return;
-    const lien = `${appli}?code=${String(fam.code).replace(/^(.{4})(.{4})$/, '$1-$2')}&pour=${encodeURIComponent(fam.name)}`;
+    const nom = nomDonne(fam);
+    const lien = `${appli}?code=${String(fam.code).replace(/^(.{4})(.{4})$/, '$1-$2')}${nom ? `&pour=${encodeURIComponent(nom)}` : ''}`;
     const envois = attente.map(async (a) => {
       const email = a.email.toLowerCase();
       await db.doc(`families/${fid}/invitations/${email}`).set({
         email, fid, familyName: fam.name, invitedBy: p.claimedName || null, createdAt: FieldValue.serverTimestamp(),
       });
-      await envoyerMail(email, mail.invitation({ prenom: p.claimedName, tablette: fam.name, lien, email }));
+      await envoyerMail(email, mail.invitation({ prenom: p.claimedName, tablette: nom, lien, email }));
     });
     (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
       .forEach((r) => logger.error(`Installation ${fid} : invitation non envoyée`, r.reason));
@@ -332,7 +335,7 @@ function brancher(deps) {
     // Le mode d'emploi en trois lignes, à garder (2026-10-30) ; un échec d'envoi ne bloque pas la fin de l'installation.
     const { email } = compteVerifie(request);
     if (email && envoyerMail && mail.installationFinie) {
-      await envoyerMail(email, mail.installationFinie({ prenom: membre.get('name'), famille: fam.name, lien: appli }))
+      await envoyerMail(email, mail.installationFinie({ prenom: membre.get('name'), famille: nomDonne(fam), lien: appli }))
         .catch((e) => logger.error(`Installation ${fid} : e-mail « tablette prête » non envoyé`, e.message));
     }
     return { ok: true };
