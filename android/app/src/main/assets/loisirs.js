@@ -269,7 +269,7 @@
     ]);
   }
 
-  var GENTILS = ['Bravo !', 'Bien vu !', 'Exact !', 'Parfait !', 'Très bien !'];
+  var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
   function question() {
     var q = jeu.questions[jeu.i], fait = jeu.repondu >= 0, juste = fait && jeu.repondu === q.bonne;
     C.titre('Question ' + (jeu.i + 1));
@@ -366,7 +366,7 @@
     var pluie = C.el('span', 'lz-confettis');
     carte.appendChild(pluie);
     carte.appendChild(C.el('span', 'lz-prix', m ? medaille(m) : etoile(true)));
-    carte.appendChild(C.el('span', 'lz-bravo', m ? MOTS[m] : 'Bien joué !'));
+    carte.appendChild(C.el('span', 'lz-bravo', m ? MOTS[m] : 'Partie terminée'));
     carte.appendChild(C.el('span', 'lz-score', s + '<small> sur ' + jeu.questions.length + '</small>'));
     if (jeu.record) carte.appendChild(C.el('span', 'lz-record', 'Nouveau record !'));
     else if (score(niveau, k) > s) carte.appendChild(C.el('span', 'lz-record', 'Meilleur score : ' + score(niveau, k)));
