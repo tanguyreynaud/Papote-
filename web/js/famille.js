@@ -705,7 +705,12 @@ function appelEnAttente() {
 function tabletteEnRoute() {
   const fam = session?.family;
   if (fam?.abonnement?.statut === 'resilie' || fam?.colis?.etape === 'annulee') return false;
-  return !!fam?.installation?.preparee && !membresDuCache && !tabletMembers.length;
+  return !!(fam?.installation?.preparee || fam?.chezPapote) && !membresDuCache && !tabletMembers.length;
+}
+// Tablette encore chez Papote (préparation du colis, réparation ; Tanguy, 23/12) : dans la famille, mais pour les proches
+// elle n'est pas arrivée (jamais « en ligne », pas d'appel). Statut écrit par le serveur (functions/chez-papote.js).
+function chezPapote(m) {
+  return Object.entries(session?.family?.chezPapote || {}).some(([cle, e]) => cle === m.pairing || cle === m.id || (e.uids || []).includes(m.id));
 }
 
 function renderSansAbo() {
@@ -6997,7 +7002,7 @@ function renderMembers(all) {
   $('invite-email').disabled = familyFull;
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
   renderRequests(pending);
-  tabletMembers = members.filter((m) => m.role === 'tablette');
+  tabletMembers = members.filter((m) => m.role === 'tablette' && !chezPapote(m));
   majEcouter();
   tabletteAPris();
   renderPreparee();
@@ -7015,7 +7020,7 @@ function renderMembers(all) {
   majAttenteWifi();
   renderRemote();
   // Le bouton d'appel n'apparaît que si une tablette sait recevoir les appels (Android 5 et plus).
-  const canCall = members.some((m) => m.role === 'tablette' && m.canCall);
+  const canCall = members.some((m) => m.role === 'tablette' && m.canCall && !chezPapote(m));
   // Vrai test du 05/12 (appli de l'écran d'accueil, copie des fiches d'avant l'arrivée de la tablette) : « Appel vidéo »
   // grisé jusqu'à la réponse du serveur. Tant que seule la copie est là, on ne grise pas ; le toucher attend le serveur.
   tabletCanCall = (canCall || appelEnAttente()) && !!navigator.mediaDevices;
@@ -10558,9 +10563,18 @@ const TEXTES_COLIS = {
   'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
   arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
 };
+// En réparation chez Papote, ou une autre part à sa place : le colis d'origine (fam.colis) ne parle plus de celle-ci.
+function texteReparation(fam) {
+  const e = Object.values(fam.chezPapote || {}).find((x) => x.motif === 'reparation' || x.motif === 'remplacement');
+  if (!e) return null;
+  if (e.renvoyeeLe) return TEXTES_COLIS['en-route']();
+  return e.motif === 'reparation' ? `La tablette ${deOuD(fam.name)}${fam.name} est chez Papote pour une réparation. Vos envois l'attendent.`
+    : `Nous préparons une autre tablette pour ${fam.name}. Vos envois l'attendent.`;
+}
 function renderColis(fam) {
-  const colis = fam.colis || {};
-  const texte = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  const reparation = texteReparation(fam);
+  const colis = reparation ? {} : fam.colis || {};
+  const texte = reparation || (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
   const carte = $('tablette-en-route');
   // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
   const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;

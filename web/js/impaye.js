@@ -31,27 +31,31 @@ export function blocImpaye(o) {
   const titre = suspendu ? `Suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}` : 'Mensualité impayée';
   let suite;
   if (!suspendu) {
-    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote se repose un moment ».`
-      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote se repose un moment ».';
+    suite = o.graceJusqua ? `Tout marche jusqu'au ${jour(o.graceJusqua)}, puis la tablette se met en pause.`
+      : 'Tout marche encore quelques jours, puis la tablette se met en pause.';
   } else if (o.resiliationLe) suite = 'Abonnement arrêté par Papote : la tablette doit revenir.';
   else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote se repose un moment ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
   else {
     suite = `La tablette affiche « Papote se repose un moment ».${o.suspenduLe ? ` Sans paiement, l'abonnement s'arrête tout seul le ${jour(o.suspenduLe + ARRET_JOURS * 864e5)}.` : ''}`;
   }
   const montant = el('p', { class: 'impaye-montant', hidden: '' });
-  const boutons = [
-    o.telephone ? el('a', { class: 'secondary small-btn', href: `tel:${String(o.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${o.telephone}`) : null,
-    o.email ? el('a', { class: 'secondary small-btn', href: `mailto:${o.email}` }, 'Écrire un e-mail') : null,
-    o.stripe ? el('a', { class: 'secondary small-btn', href: o.stripe, target: '_blank', rel: 'noopener' }, 'Voir dans Stripe') : null,
-    // Seulement une fois suspendue : avant, le client a encore ses 7 jours (l'action reste dans le ⋮).
-    o.arreter && suspendu && !o.resiliationLe ? el('button', { type: 'button', class: 'secondary small-btn danger', onclick: o.arreter }, 'Arrêter l\'abonnement') : null,
+  // Carte « À faire » (passe téléphone, 24/12) : appeler en grand, l'e-mail et Stripe côte à côte, même taille.
+  const appeler = o.telephone ? el('a', { class: 'primary', href: `tel:${String(o.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${o.telephone}`) : null;
+  const petits = [
+    o.email ? el('a', { class: appeler ? 'secondary' : 'primary', href: `mailto:${o.email}` }, 'E-mail') : null,
+    o.stripe ? el('a', { class: 'secondary', href: o.stripe, target: '_blank', rel: 'noopener' }, 'Stripe') : null,
   ].filter(Boolean);
-  const bloc = el('div', { class: 'alerte-doublon grave alerte-impaye', role: 'status' },
-    el('strong', {}, titre),
+  // Seulement une fois suspendue : avant, le client a encore ses 7 jours (l'action reste dans le ⋮).
+  const arreter = o.arreter && suspendu && !o.resiliationLe ? el('button', { type: 'button', class: 'secondary danger', onclick: o.arreter }, 'Arrêter l\'abonnement') : null;
+  const regle = o.resiliationLe ? '' : ` ${o.payeur || 'Le client'} règle dans l'appli : Réglages › Mon profil › Abonnement.`;
+  const bloc = el('div', { class: 'card carte-a-faire urgent alerte-impaye', role: 'status' },
+    el('p', { class: 'a-faire-quoi' }, 'À faire'),
+    el('h2', {}, titre),
     montant,
-    el('p', {}, suite),
-    o.resiliationLe ? null : el('p', {}, `${o.payeur || 'Le client'} règle dans l'appli : Réglages, « Mon profil », Abonnement, « Régler le paiement ». Tout repart aussitôt.`),
-    boutons.length ? el('div', { class: 'boutons-impaye' }, ...boutons) : null);
+    el('p', { class: 'a-faire-texte' }, suite),
+    regle ? el('p', { class: 'a-faire-texte' }, regle.trim()) : null,
+    appeler || petits.length || arreter ? el('div', { class: 'boutons-impaye a-faire-actions' },
+      appeler, petits.length ? el('div', { class: 'a-faire-deux' }, ...petits) : null, arreter) : null);
   bloc.montant = (texte) => { montant.textContent = texte || ''; montant.hidden = !texte; };
   return bloc;
 }

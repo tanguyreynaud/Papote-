@@ -50,6 +50,8 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
   const d = fenetre();
   etat.faits = etat.faits || {};
   const visibles = () => etapes.filter((e) => !e.saute || !e.saute(etat));
+  // Titre fixe, ou selon l'avancement (« Éteindre la tablette » quand il n'y a pas de famille à relier).
+  const nomDe = (x) => (typeof x.titre === 'function' ? x.titre(etat) : x.titre);
   let i = Math.min(Math.max(0, Number(etat.etape) || 0), visibles().length - 1);
   let termine = false;
   // Étapes remises à plus tard : celles marquées plusTard, avant la dernière, pas encore faites. Rien d'autre à
@@ -84,7 +86,7 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
       x.groupe && (n === 0 || liste[n - 1].groupe !== x.groupe) ? el('li', { class: 'pc-groupe', 'aria-hidden': 'true' }, x.groupe) : null,
       el('li', { class: n === i ? 'actuelle' : attente.includes(n) && n < dernierVu ? 'remise' : n < dernierVu ? 'fait' : '', 'aria-current': n === i ? 'step' : null },
         el('span', {}, String(n + 1)),
-        el('em', {}, x.titre, attente.includes(n) && n < dernierVu && n !== i ? el('small', { class: 'muted' }, ' · plus tard') : null)),
+        el('em', {}, nomDe(x), attente.includes(n) && n < dernierVu && n !== i ? el('small', { class: 'muted' }, ' · plus tard') : null)),
     ]).filter(Boolean));
     d.classList.remove('etapes-ouvertes');
     const cases = ((typeof e.cases === 'function' ? e.cases(etat) : e.cases) || []).map((texte) => el('label', { class: 'pc-case' },
@@ -95,7 +97,7 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
         // Téléphone : la liste des étapes est repliée, ce lien la montre.
         el('button', { type: 'button', class: 'link pc-voir', onclick: () => d.classList.toggle('etapes-ouvertes') }, 'Voir les étapes')),
       el('div', { class: 'pc-barre', 'aria-hidden': 'true' }, liste.map((x, n) => el('i', { class: n === i ? 'actuelle' : attente.includes(n) ? '' : n < dernierVu ? 'fait' : '' }))),
-      el('h3', {}, e.titre),
+      el('h3', {}, nomDe(e)),
       rattrapage ? el('p', { class: 'pc-remise small' }, 'Vous aviez remis cette étape à plus tard. Elle est à faire avant de terminer.') : null,
       e.texte ? el('p', { class: 'pc-texte' }, typeof e.texte === 'function' ? e.texte(etat) : e.texte) : null,
       e.apres ? null : el('div', { class: 'pc-contenu' }),
