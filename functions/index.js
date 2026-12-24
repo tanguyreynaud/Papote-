@@ -71,6 +71,7 @@ const couverture = require('./couverture');
 const simHorsService = require('./sim-hors-service');
 const push = require('./push');
 const carteAttendue = require('./carte-attendue');
+const passerOfferte = require('./passer-offerte');
 const hospitalisation = require('./hospitalisation');
 const { responsablesActifs } = require('./responsables');
 
@@ -596,8 +597,13 @@ function compteVerifie(request) {
 // pour ne jamais appliquer un événement ancien arrivé en retard.
 async function appliquer(fid, abonnementId) {
   const commande = await db.doc(`commandes/${abonnementId}`).get();
+  // Commande payée devenue offerte (passer-offerte.js) : la famille l'est déjà, l'abonnement arrêté ne change plus rien.
+  if (commande.exists && commande.get('offerte') && abonnementId.startsWith('sub_')) return undefined;
   if (commande.exists && commande.get('offerte')) return appliquerOfferte(fid, commande);
   const abo = await stripe().subscriptions.retrieve(abonnementId);
+  if (commande.exists && passerOfferte.marque(abo)) {
+    return passerOfferte.ecrire({ db, fid, commandeId: abonnementId, qui: 'service offert' });
+  }
   const ref = db.doc(`families/${fid}`);
   // Abonnement déjà en place pour cette famille : son état chez Stripe dit s'il peut céder la place.
   const avant = (await ref.get()).get('abonnement');

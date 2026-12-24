@@ -3698,12 +3698,13 @@ async function rapprocherStripe(bilan, maintenant) {
     db().collection('families').select('name', 'abonnement').get(),
   ]);
   const vivants = new Set(abonnements.filter((a) => regles.STRIPE_VIVANTS.includes(a.status)).map((a) => a.id));
+  const connus = new Set(abonnements.map((a) => a.id));
   bilan.rapprochement = regles.ecartsStripe({
     commandes: commandes.docs.map((d) => ({ id: d.id, ...d.data() })),
     familles: familles.docs.map((f) => ({ id: f.id, nom: f.get('name') || null, abonnement: f.get('abonnement') || null })),
-    vivants, maintenant,
+    vivants, connus, maintenant,
   });
-  if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement);
+  if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.texte));
 }
 
 exports.retoursNonDeposes = retoursNonDeposes; // pour le parcours simulé (automatiser touche aussi Stripe)
@@ -4044,6 +4045,7 @@ const envoyerMailCasse = (a, contenu) => mail.envoyer({
   smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
 });
 const carteAttendue = require('./carte-attendue');
+const passerOfferte = require('./passer-offerte');
 const moisPanne = require('./mois-panne');
 const casses = require('./casse').brancher({
   db, stripe, stockage, mail, logger, FieldValue, HttpsError,
@@ -4701,7 +4703,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // E-mails perdus (audit des e-mails 11/11, point 2) : rejet signalé par Brevo, ou envoi raté deux fois.
   liste.push(...require('./courriels-perdus').lignesAFaire(courriels));
   // Contrôle de nuit Stripe ↔ base (rapprocherStripe).
-  liste.push(...((automatique && automatique.rapprochement) || []));
+  liste.push(...((automatique && automatique.rapprochement) || []).map((l) => l.texte || l));
   const parId = new Map(commandes.map((c) => [c.id, c]));
   const lignes = new Map(sims.map((l) => [l.id, l]));
   ajouter(stock.filter((t) => simAResilier(t, parId.get(t.commande), lignes.get(t.simId), maintenant)).length,
@@ -5694,8 +5696,9 @@ exports.desinscription = onRequest(async (req, res) => {
   repondre(200, { ok: true }, 'Désinscription faite : plus d\'e-mails d\'information de Papote.');
 });
 
-// { fid, offerte } : famille offerte (celle de Tanguy) : jamais en pause, jamais supprimable ; ou retour à « aucun ».
-exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', async (request) => {
+// { fid, offerte, arreter? } : famille offerte (celle de Tanguy) : jamais en pause, jamais supprimable ; ou retour à
+// « aucun ». Une famille qui paie : arreter: true, l'abonnement s'arrête sans dernier mois ni retour (passer-offerte.js).
+exports.gestionFamilleOfferte = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionFamilleOfferte', async (request) => {
   verifierAdmin(request, 'gestionFamilleOfferte');
   const { fid, offerte } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid) || typeof offerte !== 'boolean') {
@@ -5705,11 +5708,25 @@ exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', a
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError('not-found', 'Famille introuvable.');
   const statut = snap.get('abonnement.statut');
-  if (offerte && ['actif', 'impaye', 'suspendu'].includes(statut)) {
-    throw new HttpsError('failed-precondition', "Cette famille a un abonnement payant en cours : résiliez-le d'abord dans Stripe.");
+  if (offerte && passerOfferte.PAYANTS.includes(statut) && (request.data || {}).arreter !== true) {
+    throw new HttpsError('failed-precondition', 'Cette famille a un abonnement payant en cours : rechargez la page, puis « Offrir le service » l\'arrête.');
   }
   if (!offerte && statut !== 'offert') return { ok: true };
   const qui = request.auth.token.email || request.auth.uid;
+  if (offerte) {
+    const commandes = (await db().collection('commandes').where('fid', '==', fid).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+    const aOffrir = passerOfferte.aOffrir(commandes, snap.get('abonnement.stripeSubscriptionId'));
+    if (aOffrir.some((c) => c.expedition === 'paiement-en-attente')) {
+      throw new HttpsError('failed-precondition', 'Le paiement de sa commande est encore en attente à la banque : attendez sa réponse, ou annulez la commande.');
+    }
+    try {
+      for (const c of aOffrir) await passerOfferte.arreter(stripe(), c.id, logger);
+      for (const c of aOffrir) await passerOfferte.ecrire({ db: db(), fid, commandeId: c.id, qui });
+    } catch (e) {
+      logger.warn(`Famille ${fid} : service offert impossible`, e.message);
+      throw new HttpsError('aborted', `Stripe a refusé l'arrêt de l'abonnement : ${e.message}`);
+    }
+  }
   // Fin du service offert : la commande offerte se clôt, le matériel est noté récupéré ou à récupérer.
   const { offertes, parties } = offertesOuvertes(offerte ? [] : (await db().collection('commandes').where('fid', '==', fid).get()).docs);
   const { recupere } = request.data || {};
@@ -5812,7 +5829,7 @@ exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte',
   const famille = fid ? await db().doc(`families/${fid}`).get() : null;
   if (fid && !famille.exists) throw new HttpsError('not-found', 'Famille introuvable.');
   if (famille && ['actif', 'impaye', 'suspendu'].includes(famille.get('abonnement.statut'))) {
-    throw new HttpsError('failed-precondition', "Cette famille a un abonnement payant en cours : résiliez-le d'abord dans Stripe.");
+    throw new HttpsError('failed-precondition', 'Cette famille a un abonnement payant en cours : ouvrez sa fiche, ⋮, « Offrir le service ».');
   }
   const tablette = typeof d.tablette === 'string' && d.tablette ? await db().doc(`stock/${d.tablette}`).get() : null;
   if (tablette && (!tablette.exists || tablette.get('commande'))) {
@@ -5821,7 +5838,13 @@ exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte',
   const installee = d.dejaInstallee === true;
   const qui = request.auth.token.email || request.auth.uid;
   const ref = db().collection('commandes').doc(`offerte-${db().collection('commandes').doc().id}`);
+  // Tablette déjà chez le proche, attendue en retour après un arrêt : elle reste, plus rien à rendre ni à réclamer.
+  const rendues = fid && installee ? (await db().collection('commandes').where('fid', '==', fid).get()).docs
+    .filter((x) => passerOfferte.retourOuvert(x.data())).map((x) => x.ref) : [];
   await db().runTransaction(async (tx) => {
+    const ouvertes = (await Promise.all(rendues.map((r) => tx.get(r)))).filter((x) => passerOfferte.retourOuvert(x.data()));
+    const gardees = tablette || !ouvertes.length ? []
+      : (await tx.get(db().collection('stock').where('fid', '==', fid))).docs.filter((x) => rendues.some((r) => r.id === x.get('commande')));
     let code;
     do {
       code = require('./abonnement').nouveauCode();
@@ -5838,6 +5861,11 @@ exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte',
         'abonnement.majLe': FieldValue.serverTimestamp(), 'abonnement.par': qui,
       });
     }
+    ouvertes.forEach((x) => tx.update(x.ref, passerOfferte.retourAnnule('service offert', ref.id)));
+    gardees.forEach((x) => tx.update(x.ref, {
+      commande: ref.id, etat: 'chez-client', majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'chez-client', par: qui, commande: ref.id }),
+    }));
     if (tablette) {
       const etat = installee ? 'chez-client' : tablette.get('etat');
       tx.update(tablette.ref, {
