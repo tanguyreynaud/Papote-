@@ -472,6 +472,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 /* Lignes « libellé … valeur » : le libellé en gris à gauche, la valeur à droite. */
 .admin-body dl.fiche.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; margin: 0; font-size: 14px; }
 .admin-body dl.fiche.kv dt { color: var(--muted); font-weight: 400; padding: 8px 0; border-top: 1px solid var(--line); }
+.admin-body dl.fiche.kv dt.article { color: var(--text); }
 .admin-body dl.fiche.kv dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); text-align: right; overflow-wrap: anywhere; }
 .admin-body dl.fiche.kv dt:first-of-type, .admin-body dl.fiche.kv dd:first-of-type { border-top: 0; }
 .admin-body dl.fiche.kv a, .admin-body dl.fiche.kv button.link { color: var(--accent); font-weight: 700; text-decoration: none; text-align: right; }
@@ -605,6 +606,12 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body #dt-carte-modif:has(> form[hidden]) { display: none; }
 .admin-body #dt-infos { margin-bottom: 0; }
 .admin-body #dt-infos > section.card { margin-bottom: 12px; }
+/* Ordinateur : les accessoires sous « Chez qui », à côté de « La tablette » qui est plus haute. */
+@media (min-width: 1151px) {
+  .admin-body #dt-infos { row-gap: 0; }
+  .admin-body #dt-infos > section:nth-child(2):not(:last-child) { grid-column: 2; grid-row: 1 / span 2; }
+  .admin-body #dt-infos > section:nth-child(3) { grid-column: 1; grid-row: 2; }
+}
 .admin-body .fiche-groupe h2 { text-transform: none; letter-spacing: 0; color: var(--text); }
 /* « Où est-elle ? » : une ligne de texte, l'étape actuelle en gras (plus de ronds). */
 .admin-body #dt-frise { margin: -4px 0 12px; }

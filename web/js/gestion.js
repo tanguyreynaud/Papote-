@@ -3008,12 +3008,12 @@ const ONGLET_RAYON = { tablette: 'accessoires', emballage: 'emballage' };
 const rayonDe = (a) => (RAYONS[a.rayon] ? a.rayon
   : /carton|pochette|enveloppe|scotch|ruban|adh[ée]sif|bulle|[ée]tiquette|kraft|emballage|sachet|feutre/i.test(a.nom || '') ? 'emballage' : 'tablette');
 
-// Ce qui est parti avec une tablette (sa fiche).
-const ETATS_AVEC_ARTICLES = { envoyee: 'Partis avec elle', 'chez-client': 'Avec elle, chez le client' };
-const articlesDe = (t) => (t.articlesPartis || []).filter((x) => x.n > 0).map((x) => {
-  const nom = (donnees.accessoires.find((a) => a.id === x.id) || x).nom;
-  return x.n > 1 ? `${x.n} × ${nom}` : nom;
-}).join(', ');
+// Ce qui est parti avec une tablette (sa fiche) : une carte, un article par ligne avec sa quantité (Tanguy, 24/12).
+// Partie avant ce suivi : seulement les noms, sans quantité.
+const TITRE_ARTICLES = { envoyee: 'Accessoires partis avec elle', 'chez-client': 'Accessoires chez le client' };
+const articlesDe = (t) => ((t.articlesPartis || []).length
+  ? t.articlesPartis.filter((x) => x.n > 0).map((x) => [(donnees.accessoires.find((a) => a.id === x.id) || x).nom, String(x.n)])
+  : (t.accessoires || []).map((nom) => [nom, '']));
 
 function afficherAccessoires() {
   for (const rayon of Object.keys(RAYONS)) afficherRayon(rayon);
@@ -4272,9 +4272,9 @@ function remplirTablette(id) {
         // L'ancienne saisie libre (« ancienne ») ne se remet pas : pas d'« Annuler » quand on en part.
         annulable: !(t.sim && !t.simId),
       }),
-      ...ligne(ETATS_AVEC_ARTICLES[t.etat] || 'Accessoires', (t.articlesPartis || []).length ? articlesDe(t) : (t.accessoires || []).join(', ')),
       ...ligne('Installation', ligneInstallation(t)),
       ...modif('Notes', t.notes, 'notes', { valeur: t.notes, long: true, vide: 'aucune' })),
+      groupe(TITRE_ARTICLES[t.etat] || 'Accessoires', ...articlesDe(t).map(([nom, n]) => [h('dt', { class: 'article' }, nom), h('dd', {}, n)])),
     ].filter(Boolean));
   }
   $('dt-frise').replaceChildren(friseTablette(t, actions.bouton));
