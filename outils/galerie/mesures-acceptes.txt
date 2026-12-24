@@ -73,3 +73,4 @@ admin | case | * | label > input|Cdiscount · n° N | colis reçu : grande case 
 admin | case | * | label > input|Amazon · n° N-N | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
 admin | case | * | label > input|Sosh · n° XN | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
 admin | case | * | label > input|Je ne sais pas | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | doublon | tel | Invoice-Anthropic.pdf | document à trier : son nom dans la ligne « À faire » et dans le cadre où on écrit son montant, juste en dessous ; il dit de quel document on parle (24/12)
