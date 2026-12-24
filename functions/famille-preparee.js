@@ -25,6 +25,7 @@ const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { regles: installation } = require('./installation');
 const chezPapote = require('./chez-papote');
+const { telNormalise } = require('./tel-unique');
 
 // Tablette perdue ou hors service : jamais plus jumelée (même liste que gestion.js).
 const ETATS_BLOQUES = ['perdue', 'hors-service'];
@@ -333,6 +334,9 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
           email, fid: famille.id, familyName: nomDonne || NOM_D_ATTENTE, invitedBy: 'Papote', preparee: true,
           // Prénom proposé dans « Vos informations » (il reste modifiable) : celui du paiement (Tanguy, 09/12).
           ...(prenomDuNom(c.nom) ? { prenom: prenomDuNom(c.nom) } : {}),
+          // Numéro tapé à la commande, proposé au même endroit (24/12) : à lui seul (cette invitation est à son adresse,
+          // effacée quand il entre), et confirmé par le code SMS comme un numéro tapé. Fixe ou étranger : rien.
+          ...(telNormalise(c.telephone) ? { telephone: telNormalise(c.telephone) } : {}),
           createdAt: FieldValue.serverTimestamp(),
         });
       }
