@@ -23,7 +23,7 @@ const CHAMPS = {
   name: 'Nom', proche: 'Proche', admins: 'Responsables', createdBy: 'Propriétaire',
   // Achat, accessoire, réglages
   date: 'Date', montant: 'Montant', tva: 'dont TVA', categorie: 'Catégorie', verifiee: 'Vérifiée', quantite: 'En stock', seuil: 'Alerte sous',
-  parEnvoi: 'Part avec', parColis: 'Par colis', rayon: 'Rayon', attendus: 'Commandés', problemes: 'Problèmes', retour: 'Au retour', masquees: 'Alertes masquées',
+  parEnvoi: 'Dans un colis', parColis: 'Par colis', rayon: 'Rayon', attendus: 'Commandés', problemes: 'Problèmes', retour: 'Au retour', masquees: 'Alertes masquées',
 };
 
 // Le geste : « fonction/action » (ou « fonction ») → phrase.

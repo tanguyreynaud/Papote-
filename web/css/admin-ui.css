@@ -1445,3 +1445,4 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 @media (max-width: 860px) { .admin-body [data-panneau="services"] .table td:nth-child(2) { white-space: normal; text-align: right; } }
 @media (max-width: 860px) { .admin-body .cote-accueil { display: none; } }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre > strong { padding: 14px 16px 10px; }
+.colis-carte.serre > small { display: block; padding: 0 16px 10px; }
