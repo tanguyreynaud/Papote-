@@ -8523,6 +8523,7 @@ function renderAbonnement() {
     // Après un décès déclaré (7e passe, 10/12) : plus de « La tablette est prêtée… 60 € de mise en service » ni de
     // formules à choisir sous « Résilié ». Une famille qui veut Papote pour un autre proche passe par le site.
     $('abo-choices').hidden = !admin || aRegler || reprisePossible() || session.family.fin?.etat === 'deces'
+      || finInfo?.restitution?.statut === 'reste-du' // une somme à régler : jamais de nouvel abonnement dessous, même le temps d'une relecture
       || !['aucun', 'resilie', 'suspendu', 'installation'].includes(statut);
   }
   // Abonnement arrêté (Tanguy, 09/12 : « oui, les retirer ») : plus d'« Inviter » ni d'« Envoyer une photo » sur
