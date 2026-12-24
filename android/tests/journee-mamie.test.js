@@ -107,6 +107,8 @@ test('journée avec des prénoms et des textes longs : aucun texte ni bouton ne 
     // Les jeux.
     await b.toucher('.jeux-btn');
     await b.avancer(800);
+    await b.toucher('[data-loisir=jeux]');
+    await b.avancer(800);
     await verifier(b, 'choix des jeux');
     await b.toucher('[data-jeu=mots]');
     await b.avancer(800);
@@ -224,6 +226,7 @@ test('jeu des paires : la même photo envoyée plusieurs fois n\'y est qu\'une f
     await b.patienter(8000); // empreintes calculées en fond (vraies images : vrai temps)
     const liste = await b.page.evaluate(() => {
       document.querySelector('.jeux-btn').click();
+      document.querySelector('[data-loisir=jeux]').click();
       return null;
     });
     await b.avancer(500);
@@ -247,6 +250,8 @@ test('jeu des paires : la même image 9 fois (une seule vraie photo) → les des
     await b.android('onFamily', PROCHES);
     await b.patienter(8000);
     await b.toucher('.jeux-btn');
+    await b.avancer(800);
+    await b.toucher('[data-loisir=jeux]');
     await b.avancer(500);
     await b.toucher('[data-jeu=paires]');
     await b.avancer(500);
@@ -313,6 +318,8 @@ test('Papote relancé en pleine partie : les mots déjà trouvés sont toujours 
   try {
     await demarrer(b, posts);
     await b.toucher('.jeux-btn');
+    await b.avancer(800);
+    await b.toucher('[data-loisir=jeux]');
     await b.avancer(500);
     await b.toucher('[data-jeu=mots]');
     await b.avancer(500);

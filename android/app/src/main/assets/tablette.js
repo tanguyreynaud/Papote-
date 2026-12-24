@@ -452,6 +452,7 @@
   }
 
   var weatherReady = false;
+  var meteoRecue = null; // gardée pour l'écran Météo de « Loisirs »
   function onWeather(data) {
     try {
       var now = WEATHER[data.current.weather_code] || ['cloudy', ''];
@@ -469,6 +470,8 @@
       small.textContent = 'Demain : ' + tomorrow[1].toLowerCase() + ', ' + Math.round(data.daily.temperature_2m_max[1]) + '°';
       $('weather-label').appendChild(small);
       weatherReady = true;
+      meteoRecue = data;
+      if (window.PapoteJeux && isShown('view-jeux')) window.PapoteJeux.meteoChangee();
       bootPret('meteo');
       show($('weather'), options.meteo !== false);
       ajusterMeteo();
@@ -4659,7 +4662,8 @@
     return row;
   }
 
-  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots }), éteints sans réglage.
+  // « Loisirs » (23/12, Tanguy ; « Jeux » du 07/12) : allumé par la famille (options.jeux = { paires, mots }), éteint sans réglage.
+  // Ouvre le menu Loisirs (24/12) : les jeux, la météo de la semaine et le quiz (loisirs.js).
   // Tout est dans la page (jeux.js) : rien n'est téléchargé, le forfait SIM n'est pas touché.
   // Appels, envois, rappels et SOS s'affichent par-dessus comme sur l'accueil ; la nuit, la veille ramène à
   // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
@@ -4708,6 +4712,13 @@
       jeuxPret = true;
       J.init($('view-jeux'), {
         accueil: function () { showView('view-home'); },
+        // La météo déjà reçue pour l'accueil (rien de plus n'est téléchargé), avec les dessins de l'accueil.
+        meteo: function () {
+          return {
+            permise: options.meteo !== false, data: meteoRecue,
+            dessin: function (code, jour) { return weatherSvg((WEATHER[code] || ['cloudy'])[0], jour); }
+          };
+        },
         // Les photos déjà dans la tablette, sans doublon, les plus récentes d'abord.
         // Une même photo envoyée deux fois (ou deux photos presque pareilles) n'y est qu'une fois : sinon deux cartes
         // identiques ne faisaient pas une paire (journée de Mamie rejouée, 10/12). L'empreinte de chaque photo est
@@ -4737,8 +4748,8 @@
       if (!row) return;
       jeuxBtn = document.createElement('button');
       jeuxBtn.className = 'big-btn radio-btn jeux-btn';
-      jeuxBtn.setAttribute('aria-label', 'Jeux');
-      jeuxBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.5A1.5 1.5 0 0 1 9.5 11H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5zm9.5 0H19A1.5 1.5 0 0 1 20.5 5v4.5A1.5 1.5 0 0 1 19 11h-4.5A1.5 1.5 0 0 1 13 9.5V5a1.5 1.5 0 0 1 1.5-1.5zM5 13h4.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4.5A1.5 1.5 0 0 1 5 13zm9.5 0H19a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.5A1.5 1.5 0 0 1 13 19v-4.5a1.5 1.5 0 0 1 1.5-1.5z"/></svg><span>Jeux</span>';
+      jeuxBtn.setAttribute('aria-label', 'Loisirs');
+      jeuxBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.5A1.5 1.5 0 0 1 9.5 11H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5zm9.5 0H19A1.5 1.5 0 0 1 20.5 5v4.5A1.5 1.5 0 0 1 19 11h-4.5A1.5 1.5 0 0 1 13 9.5V5a1.5 1.5 0 0 1 1.5-1.5zM5 13h4.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4.5A1.5 1.5 0 0 1 5 13zm9.5 0H19a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.5A1.5 1.5 0 0 1 13 19v-4.5a1.5 1.5 0 0 1 1.5-1.5z"/></svg><span>Loisirs</span>';
       on(jeuxBtn, 'click', function () {
         if (!window.PapoteJeux.disponible()) return;
         showView('view-jeux');

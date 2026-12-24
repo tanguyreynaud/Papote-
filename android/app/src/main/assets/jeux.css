@@ -46,10 +46,10 @@
   padding: 3vmin; background: #fff; border: .5vmin solid #e8e6fd; border-radius: 5vmin; box-shadow: 0 1vmin 3vmin rgba(55, 48, 163, .08);
 }
 .jx-tuile + .jx-tuile { margin-left: 4vmin; }
+.jx-texte { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
 .jx-tuile:active { -webkit-transform: scale(.98); transform: scale(.98); }
 .jx-dessin { height: 27vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .jx-nom { margin-top: 2.5vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
-.jx-mot { margin-top: 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 700; line-height: 1.25; color: #57534e; text-align: center; }
 .jx-mini-cartes { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
 .jx-mini-cartes i { display: block; width: 11.5vmin; height: 15.5vmin; margin: 0 .8vmin; border-radius: 2vmin; border: .5vmin solid #fff; background: #fff center / cover no-repeat; box-shadow: 0 .6vmin 2vmin rgba(0, 0, 0, .14); }
 .jx-mini-cartes i.jx-mini-dos { background: #4f46e5; }
@@ -63,14 +63,16 @@
 /* ---------- Les paires ---------- */
 
 .jx-plateau { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: space-between; justify-content: space-between; }
-.jx-carte { position: relative; width: 23.6%; height: 31.2%; border-radius: 3vmin; overflow: hidden; background: #4f46e5; }
-.jx-carte .jx-dos, .jx-carte .jx-face { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 3vmin; -webkit-transition: opacity .3s ease; transition: opacity .3s ease; }
-.jx-carte .jx-dos { background: #4f46e5; }
+/* La carte se retourne vraiment (24/12) : deux faces dos à dos, chacune cachée quand elle regarde ailleurs. */
+.jx-carte { position: relative; width: 23.6%; height: 31.2%; border-radius: 3vmin; }
+.jx-carte .jx-dos, .jx-carte .jx-face { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 3vmin; -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-transition: -webkit-transform .42s cubic-bezier(.4, .1, .3, 1); transition: transform .42s cubic-bezier(.4, .1, .3, 1); box-shadow: 0 .6vmin 1.6vmin rgba(55, 48, 163, .16); }
+.jx-carte .jx-dos { background: #4f46e5; -webkit-transform: perspective(120vmin) rotateY(0); transform: perspective(120vmin) rotateY(0); }
+.jx-carte .jx-dos:before { content: ''; position: absolute; top: 1.1vmin; right: 1.1vmin; bottom: 1.1vmin; left: 1.1vmin; border: .4vmin solid rgba(255, 255, 255, .35); border-radius: 2.1vmin; }
 .jx-carte .jx-dos:after { content: ''; position: absolute; left: 50%; top: 50%; width: 7vmin; height: 7vmin; margin: -3.5vmin 0 0 -3.5vmin; border-radius: 50%; background: rgba(255, 255, 255, .16); }
-.jx-carte .jx-face { opacity: 0; background: #fff center / cover no-repeat; border: .9vmin solid #fff; }
+.jx-carte .jx-face { -webkit-transform: perspective(120vmin) rotateY(-180deg); transform: perspective(120vmin) rotateY(-180deg); background: #fff center / cover no-repeat; border: .9vmin solid #fff; }
 .jx-carte .jx-face svg { display: block; height: 76%; margin: 6% auto 0; }
-.jx-carte.vue .jx-face, .jx-carte.trouvee .jx-face { opacity: 1; }
-.jx-carte.vue .jx-dos, .jx-carte.trouvee .jx-dos { opacity: 0; }
+.jx-carte.vue .jx-face, .jx-carte.trouvee .jx-face { -webkit-transform: perspective(120vmin) rotateY(0); transform: perspective(120vmin) rotateY(0); }
+.jx-carte.vue .jx-dos, .jx-carte.trouvee .jx-dos { -webkit-transform: perspective(120vmin) rotateY(180deg); transform: perspective(120vmin) rotateY(180deg); }
 .jx-carte.trouvee .jx-face { border-color: #15803d; }
 
 /* ---------- Mots mêlés ---------- */
@@ -95,15 +97,203 @@
 
 body.night .view.jeux { background: #1a1828; }
 body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case { color: #e6e3f0; }
-body.night .jx-aide, body.night .jx-mot, body.night .jx-theme { color: #aaa4c2; }
+body.night .jx-aide, body.night .jx-theme { color: #aaa4c2; }
 body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille { background: #252238; color: #c7c2f0; border-color: #3a3556; }
 body.night .jx-mot-a-trouver.trouve { color: #4ade80; }
 body.night .jx-case.trouve { color: #1a1828; }
 body.night .jx-carte .jx-face, body.night .jx-mini-cartes i { opacity: .82; }
-body.night .jx-carte.vue .jx-face, body.night .jx-carte.trouvee .jx-face { opacity: .82; }
 body.night .jx-carte .jx-dos, body.night .jx-mini-cartes i.jx-mini-dos { background: #3730a3; }
 body.night .jx-mini-grille i { color: #e6e3f0; }
 body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 
 /* ---------- Bouton « Jeux » de l'accueil : à côté d'« Appeler » ---------- */
 
+
+/* ---------- Rami (23/12) ---------- */
+/* Grandes cartes blanches lisibles de loin : valeur et couleur en haut à gauche, grand signe en bas à droite. */
+.jx-bas .jx-espace { -webkit-flex: 1; flex: 1; }
+/* Rami : quatre boutons en bas (Accueil, Changer de jeu, Aide-moi, Poser ou Jeter) : un peu plus étroits. */
+.jeux.jx-rami .jx-bas .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn { width: 37vmin; padding: 0 2vmin; font-size: 4.3vmin; }
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn { margin-left: 2vmin; }
+.jx-conseil { box-shadow: 0 0 0 .8vmin #fbbf24 !important; border-radius: 2.4vmin; }
+.jx-rami-jeu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
+.jx-rami-haut { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-height: 0; }
+.jx-zone { background: #fff; border: .5vmin solid #e8e6fd; border-radius: 4vmin; padding: 1.6vmin 2.4vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.jx-lab { margin: 0 0 1.2vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.3vmin; font-weight: 700; color: #57534e; }
+.jx-gauche { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-right: 2.5vmin; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.jx-dos-c { display: block; background: #4f46e5; border: .5vmin solid #fff; border-radius: 1.6vmin; box-shadow: 0 .4vmin 1.2vmin rgba(0, 0, 0, .15); }
+.jx-ordi-nb .jx-dos-c { display: inline-block; vertical-align: middle; width: 4.4vmin; height: 6vmin; margin-right: 1.6vmin; border-radius: 1vmin; }
+.jx-dos-c.grand { position: relative; width: 13vmin; height: 18.4vmin; margin: 0; }
+.jx-dos-c.grand:after { content: ''; position: absolute; left: 50%; top: 50%; width: 5vmin; height: 5vmin; margin: -2.5vmin 0 0 -2.5vmin; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+.jx-ordi-nb { margin: 0 0 2vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; color: #3730a3; white-space: nowrap; }
+.jx-tas { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
+.jx-pile { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; padding: 1vmin; margin-right: 1vmin; border: .5vmin solid transparent; border-radius: 3vmin; background: none; }
+.jx-pile .jx-lab { margin: 1vmin 0 0; }
+.jx-pile.a-toucher { border-color: #c7d2fe; background: #eef2ff; }
+.jx-pile:active { -webkit-transform: scale(.97); transform: scale(.97); }
+.jx-vide { display: block; width: 13vmin; height: 18.4vmin; border: .5vmin dashed #d6d3d1; border-radius: 1.8vmin; }
+.jx-table { -webkit-flex: 1; flex: 1; min-width: 0; overflow: hidden; }
+.jx-combis { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.jx-combi { display: -webkit-flex; display: flex; padding: .8vmin; margin: 0 1.6vmin 1.4vmin 0; border: .4vmin solid #e8e6fd; border-radius: 2.4vmin; background: #f5f3ff; }
+.jx-combi.ordi { background: #fafaf9; border-color: #e7e5e4; }
+.jx-combi .jx-c + .jx-c { margin-left: -3.6vmin; }
+/* Table pleine : deux crans plus petits (la valeur reste lisible en haut à gauche). */
+.jx-table.serre .jx-c.p { width: 7.2vmin; height: 10vmin; }
+.jx-table.serre .jx-c.p b { font-size: 3.8vmin; }
+.jx-table.serre .jx-c.p i { font-size: 3.8vmin; }
+.jx-table.serre .jx-combi .jx-c + .jx-c { margin-left: -3vmin; }
+.jx-table.tres-serre .jx-c.p { width: 6vmin; height: 8.4vmin; }
+.jx-table.tres-serre .jx-c.p b { font-size: 3.4vmin; }
+.jx-table.tres-serre .jx-c.p em { font-size: 2.6vmin; }
+.jx-table.tres-serre .jx-c.p i { display: none; }
+.jx-table.tres-serre .jx-combi { margin: 0 1vmin 1vmin 0; padding: .6vmin; }
+.jx-table.tres-serre .jx-combi .jx-c + .jx-c { margin-left: -1.8vmin; }
+/* Au-delà (plus de 15 combinaisons, presque jamais) : la table se fait défiler du doigt plutôt que de cacher des cartes. */
+.jx-table.defile { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.jx-combi:active { -webkit-transform: scale(.97); transform: scale(.97); }
+
+.jx-c { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-flex-direction: column; flex-direction: column; -webkit-flex-shrink: 0; flex-shrink: 0; width: 13vmin; height: 18.4vmin; padding: .6vmin 1vmin; background: #fff; border: .35vmin solid #d6d3d1; border-radius: 1.8vmin; box-shadow: 0 .5vmin 1.4vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; text-align: left; }
+.jx-c b { font-size: 6vmin; }
+.jx-c em { font-style: normal; font-size: 4.6vmin; }
+.jx-c i { position: absolute; right: 1vmin; bottom: .6vmin; font-style: normal; font-size: 7.5vmin; }
+.jx-c.r { color: #c81e1e; }
+.jx-c.n { color: #1c1917; }
+.jx-c.joker { color: #7c3aed; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.jx-c.joker b { font-size: 7vmin; }
+.jx-c.joker i { position: static; margin-top: 1vmin; font-size: 3.2vmin; }
+.jx-c.p { width: 8.6vmin; height: 12vmin; padding: .5vmin .7vmin; }
+.jx-c.p b { font-size: 4.4vmin; }
+.jx-c.p em { font-size: 3.2vmin; }
+.jx-c.p i { font-size: 4.6vmin; }
+.jx-c.p.joker b { font-size: 5vmin; }
+.jx-c.p.joker i { font-size: 2.4vmin; }
+
+.jx-main { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; height: 23vmin; margin-top: 1.6vmin; padding-top: 2.8vmin; }
+.jx-carte-main { padding: 0; border: 0; background: none; -webkit-transition: -webkit-transform .22s cubic-bezier(.3, 1.6, .6, 1); transition: transform .22s cubic-bezier(.3, 1.6, .6, 1); }
+.jx-carte-main.choisie { -webkit-transform: translateY(-2.6vmin); transform: translateY(-2.6vmin); }
+.jx-carte-main.choisie .jx-c { border-color: #4f46e5; box-shadow: 0 0 0 .6vmin #c7d2fe, 0 1vmin 2vmin rgba(55, 48, 163, .25); }
+.jx-carte-main.nouvelle .jx-c { border-color: #15803d; }
+.jx-mini-rami { display: -webkit-flex; display: flex; }
+.jx-mini-rami .jx-c + .jx-c { margin-left: -4vmin; }
+
+/* ---------- Belote (23/12) ---------- */
+.jx-belote { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
+.jx-bel-haut { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-bel-info, .jx-bel-plis { width: 40vmin; margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.8vmin; font-weight: 700; color: #22201d; line-height: 1.2; }
+.jx-bel-info small { display: block; font-size: 3vmin; color: #57534e; }
+.jx-bel-plis { text-align: right; color: #57534e; font-size: 3.4vmin; }
+.jx-rouge { color: #c81e1e; }
+.jx-noir { color: #1c1917; }
+.jx-bel-milieu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; min-height: 0; }
+.jx-bel-joueur { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; padding: 1vmin 1.6vmin; border: .5vmin solid transparent; border-radius: 3vmin; }
+.jx-bel-joueur .jx-lab { margin: 0 0 .8vmin; }
+.jx-bel-joueur.joue { border-color: #c7d2fe; background: #eef2ff; }
+.jx-bel-milieu .jx-bel-joueur { width: 26vmin; }
+.jx-bel-dos { display: -webkit-flex; display: flex; padding-right: 3vmin; }
+.jx-bel-dos .jx-dos-c { width: 5vmin; height: 7vmin; margin-right: -2.6vmin; }
+.jx-tapis { position: relative; -webkit-flex: 1; flex: 1; height: 100%; }
+.jx-pli { position: absolute; left: 50%; top: 50%; }
+.jx-pli .jx-c { width: 9.6vmin; height: 13.6vmin; }
+.jx-pli .jx-c b { font-size: 5vmin; }
+.jx-pli .jx-c em { font-size: 4vmin; }
+.jx-pli .jx-c i { font-size: 5.6vmin; }
+/* Chaque carte du pli devant celui qui l'a jouée : en croix, sans se cacher. */
+.jx-pli.j0 { margin: .6vmin 0 0 -4.8vmin; }
+.jx-pli.j2 { margin: -14.2vmin 0 0 -4.8vmin; }
+.jx-pli.j1 { margin: -6.8vmin 0 0 6.4vmin; }
+.jx-pli.j3 { margin: -6.8vmin 0 0 -16vmin; }
+.jx-bel-enchere { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.jx-bel-choix { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-left: 4vmin; }
+.jx-bel-choix .jx-btn { min-height: 9vmin; width: 34vmin; font-size: 4.6vmin; margin-bottom: 1.6vmin; }
+.jx-bel-choix .jx-btn span { margin-left: 1.4vmin; }
+.jx-bel-choix .plein span { color: #fff; }
+.jx-bel-main .jx-carte-main.interdite .jx-c { opacity: .38; }
+.jx-main.jx-bel-main { height: 19.6vmin; margin-top: .6vmin; padding-top: .6vmin; }
+
+/* Plus de trois jeux : deux rangées de deux, dessin à gauche et nom à droite. */
+.jx-tuiles.quatre { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-tuiles.quatre .jx-tuile { -webkit-flex: none; flex: none; width: 48.6%; max-width: none; height: 48%; margin: 0; -webkit-flex-direction: row; flex-direction: row; -webkit-justify-content: flex-start; justify-content: flex-start; padding: 2vmin 3vmin; }
+.jx-tuiles.quatre .jx-dessin { width: 30vmin; height: 22vmin; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.jx-tuiles.quatre .jx-mini-grille { -webkit-transform: scale(.78); transform: scale(.78); }
+.jx-tuiles.quatre .jx-mini-cartes i { width: 9.5vmin; height: 13vmin; }
+.jx-tuiles.quatre .jx-texte { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: flex-start; align-items: flex-start; margin-left: 2.5vmin; text-align: left; }
+.jx-tuiles.quatre .jx-nom { margin-top: 0; }
+
+/* ---------- Rami à jetons (23/12) ---------- */
+/* Jetons crème, gros nombre de couleur (bleu, rouge, vert, noir) : notre dessin à nous. */
+.jx-j { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: flex-start; align-items: flex-start; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 10vmin; height: 13.5vmin; padding-top: 1.4vmin; background: #fffbeb; border: .35vmin solid #e7d8b5; border-radius: 1.6vmin; box-shadow: 0 .6vmin 0 #e7d8b5, 0 .8vmin 1.6vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; }
+.jx-j b { font-size: 7vmin; }
+.jx-j.B { color: #1d4ed8; }
+.jx-j.R { color: #c81e1e; }
+.jx-j.V { color: #15803d; }
+.jx-j.N { color: #1c1917; }
+.jx-j.joker { color: #7c3aed; }
+.jx-j.dos { display: inline-block; vertical-align: middle; width: 4.4vmin; height: 6vmin; margin-right: 1.6vmin; padding: 0; background: #4f46e5; border-color: #fff; box-shadow: none; }
+.jx-j.p { width: 6.6vmin; height: 8.6vmin; padding-top: .9vmin; border-radius: 1.2vmin; box-shadow: 0 .4vmin 0 #e7d8b5; }
+.jx-j.p b { font-size: 4.8vmin; }
+.jx-combi .jx-j + .jx-j { margin-left: .4vmin; }
+.jx-table.serre .jx-j.p { width: 5.6vmin; height: 7.4vmin; }
+.jx-table.serre .jx-j.p b { font-size: 4.2vmin; }
+.jx-table.tres-serre .jx-j.p { width: 4.8vmin; height: 6.4vmin; padding-top: .6vmin; }
+.jx-table.tres-serre .jx-j.p b { font-size: 3.6vmin; }
+.jx-carte-main.choisie .jx-j { border-color: #4f46e5; box-shadow: 0 0 0 .6vmin #c7d2fe, 0 1vmin 2vmin rgba(55, 48, 163, .25); }
+.jx-carte-main.nouvelle .jx-j { border-color: #15803d; }
+.jx-pioche-nb { margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; color: #57534e; }
+.jx-jetons .jx-gauche { width: 30vmin; }
+.jx-jetons .jx-ordi-nb { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; line-height: 1.25; }
+.jx-jetons .jx-main { height: 20vmin; }
+.jx-mini-jetons { display: -webkit-flex; display: flex; }
+.jx-mini-jetons .jx-j + .jx-j { margin-left: 1vmin; }
+
+/* Cinq ou six jeux : trois colonnes, dessin au-dessus du nom. */
+.jx-tuiles.six { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: center; justify-content: center; }
+.jx-tuiles.six .jx-tuile { -webkit-flex: none; flex: none; width: 31.8%; max-width: none; height: 48.5%; margin: 0 0 0 2.3%; padding: 1.6vmin; }
+.jx-tuiles.six .jx-tuile:nth-child(3n+1) { margin-left: 0; }
+.jx-tuiles.six .jx-dessin { height: 21vmin; }
+.jx-tuiles.six .jx-mini-grille { -webkit-transform: scale(.66); transform: scale(.66); }
+.jx-tuiles.six .jx-mini-cartes i { width: 10vmin; height: 13.6vmin; }
+.jx-tuiles.six .jx-mini-rami .jx-c { width: 11.6vmin; height: 16.2vmin; }
+.jx-tuiles.six .jx-mini-rami .jx-c b { font-size: 5.4vmin; }
+.jx-tuiles.six .jx-mini-rami .jx-c i { font-size: 6.6vmin; }
+.jx-tuiles.six .jx-nom { margin-top: 2.4vmin; font-size: 6.4vmin; }
+.jx-tuiles.six .jx-mini-jetons .jx-j { width: 11.4vmin; height: 15.4vmin; }
+.jx-tuiles.six .jx-mini-jetons .jx-j b { font-size: 8vmin; }
+
+/* ---------- Tapis, table en bois et couleurs (24/12) ---------- */
+/* Rami et belote sur un tapis vert, jetons sur une table en bois : on reconnaît la vraie table de jeu. */
+.jx-rami .jx-table, .jx-tapis { background: #2f7a5a; border: 1vmin solid #25634a; border-radius: 4vmin; }
+.jx-rami .jx-table .jx-lab { color: #e3f4ea; }
+.jx-rami .jx-combi { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .28); }
+.jx-rami .jx-combi.ordi { background: rgba(0, 0, 0, .12); border-color: rgba(255, 255, 255, .16); }
+.jeux.jx-jetons .jx-table { background: #b98556; border: 1vmin solid #9a6a40; }
+.jeux.jx-jetons .jx-table .jx-lab { color: #fff4e2; }
+.jeux.jx-jetons .jx-combi { background: rgba(255, 255, 255, .24); border-color: rgba(255, 255, 255, .34); }
+.jeux.jx-jetons .jx-combi.ordi { background: rgba(80, 45, 15, .16); border-color: rgba(255, 255, 255, .2); }
+.jx-dos-c { background-image: -webkit-repeating-linear-gradient(45deg, rgba(255, 255, 255, .13) 0, rgba(255, 255, 255, .13) .5vmin, transparent .5vmin, transparent 1.3vmin); background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, .13) 0, rgba(255, 255, 255, .13) .5vmin, transparent .5vmin, transparent 1.3vmin); }
+/* Le menu : chaque jeu a sa couleur. */
+.jx-t-rami { background: #e3f3ea; border-color: #c5e4d2; }
+.jx-t-belote { background: #fde9e7; border-color: #f8d0cc; }
+.jx-t-jetons { background: #fdf0d8; border-color: #f4ddb2; }
+.jx-t-paires { background: #e9e7fd; border-color: #d2cefa; }
+.jx-t-mots { background: #e0effd; border-color: #c2dff9; }
+.jx-mini-grille i.t { background: #fff; }
+.jx-t-mots .jx-mini-grille i { color: #1e3a8a; }
+
+/* Quatre boutons en bas, dont deux qui se touchaient. */
+.jeux.jx-jetons .jx-bas .jx-btn { width: 36vmin; }
+
+/* ---------- Animations (anime.js) : décor, jamais nécessaire ---------- */
+.an-vol, .an-vol .jx-rami-haut, .an-vol .jx-table { overflow: visible !important; }
+.an-vol .jx-main, .an-vol .jx-gauche { position: relative; z-index: 2; }
+.an-copie { position: fixed; z-index: 30; pointer-events: none; }
+.an-copie svg { display: block; width: 100%; height: 100%; }
+.an-copie path { fill: #fbbf24; stroke: #d97706; stroke-width: 1.4; stroke-linejoin: round; }
+.an-confetti { position: absolute; display: block; width: 2vmin; height: 3.2vmin; border-radius: .5vmin; }
+.an-fete { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; overflow: hidden; pointer-events: none; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.an-bravo { padding: 3vmin 9vmin 4vmin; border: 1vmin solid #fbbf24; border-radius: 99vmin; background: #fff; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, .22); color: #3730a3; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 16vmin; font-weight: 800; line-height: 1.1; }
+
+body.night .jx-rami .jx-table, body.night .jx-tapis { background: #1f4a39; border-color: #18392c; }
+body.night .jeux.jx-jetons .jx-table { background: #5d4029; border-color: #473020; }
+body.night .jx-tuile[data-jeu] { background: #252238; border-color: #3a3556; }
+body.night .jx-t-mots .jx-mini-grille i { color: #e6e3f0; }
+body.night .an-bravo { background: #252238; color: #e6e3f0; }

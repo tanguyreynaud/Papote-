@@ -1,0 +1,140 @@
+/*
+ * « Loisirs » (loisirs.js) : menu, météo de la semaine, quiz. Comme jeux.css : tout en vmin, pas de grid.
+ */
+
+/* « Accueil » passe à droite seulement quand un bouton de retour est à gauche (Tanguy, 24/12) ; seul, ou dans un jeu,
+   il garde sa place à gauche. Il reste le premier bouton de la page. */
+.retour-a-gauche .jx-bas .jx-accueil { -webkit-order: 9; order: 9; margin-left: auto; }
+.jeux.retour-a-gauche .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }
+.jeux.jx-quiz .jx-bas .jx-btn { width: 33vmin; }
+.jeux.jx-quiz .jx-bas .jx-btn + .jx-btn { margin-left: auto; }
+.jeux.jx-quiz .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }
+.jeux.jx-quiz .jx-bas .lz-fort { width: 50vmin; }
+.jeux.jx-quiz .jx-bas .jx-btn.lz-rejouer + .lz-fort { margin-left: 2vmin; width: 42vmin; }
+
+/* ---------- Le menu ---------- */
+.lz-menu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; }
+.lz-menu .lz-tuile { -webkit-flex: 1; flex: 1; max-width: 52vmin; }
+.lz-menu .jx-nom { margin-top: 4vmin; font-size: 8vmin; line-height: 1.05; }
+.lz-ico { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 28vmin; height: 28vmin; border-radius: 7vmin; }
+.lz-ico svg { width: 20vmin; height: 20vmin; }
+
+/* ---------- Cartes ---------- */
+.lz-carte {
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  background: #fff; border: .5vmin solid #e8e6fd; border-radius: 4vmin; box-shadow: 0 1vmin 3vmin rgba(55, 48, 163, .08);
+  color: #22201d; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800;
+}
+button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); transform: scale(.98); }
+
+/* ---------- Météo ---------- */
+.lz-meteo { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-width: 0; }
+.lz-meteo .lz-jour { font-size: 5vmin; line-height: 1.1; text-align: center; }
+.lz-meteo .lz-ciel svg { display: block; width: 14.5vmin; height: 14.5vmin; }
+.lz-meteo .lz-degres { font-size: 7.6vmin; line-height: 1; }
+.lz-aujourdhui { width: 56vmin; -webkit-flex-shrink: 0; flex-shrink: 0; margin-right: 3vmin; padding: 3vmin 2vmin; border-radius: 5vmin; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-aujourdhui .lz-jour { font-size: 7vmin; }
+.lz-temps { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.lz-aujourdhui .lz-ciel svg { width: 27vmin; height: 27vmin; }
+.lz-aujourdhui .lz-degres { font-size: 15vmin; }
+.lz-saint { max-width: 100%; padding: 1.8vmin 4vmin; border-radius: 4vmin; background: #fef3c7; color: #78350f; font-size: 5.6vmin; line-height: 1.15; text-align: center; }
+.lz-saint.long { font-size: 4.6vmin; }
+.lz-semaine { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; }
+.lz-semaine .lz-carte { width: 31.8%; height: 48.3%; margin-right: 2.3%; }
+.lz-semaine .lz-carte:nth-child(3n) { margin-right: 0; }
+.lz-attente { margin: auto; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
+
+/* ---------- Quiz ---------- */
+.lz-niveaux, .lz-reponses { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-niveaux { -webkit-flex: 1; flex: 1; }
+.lz-niveaux .lz-carte { width: 31.8%; padding: 4vmin 2vmin; border-radius: 5vmin; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-nom { font-size: 9vmin; line-height: 1.1; }
+.lz-compte { height: 8vmin; line-height: 8vmin; font-size: 5.8vmin; }
+.lz-medaille { display: block; width: 27vmin; height: 29.7vmin; }
+.lz-ruban { fill: #3730a3; }
+.vide .lz-ruban { fill: #e8e6fd; }
+.lz-creux { fill: #fff; stroke: #a5a0dc; stroke-width: 2.5; stroke-dasharray: 3.5 3; }
+.lz-etoile path { fill: #fff; stroke: #c4bfe8; stroke-width: 1.4; stroke-linejoin: round; }
+.lz-etoile.pleine path { fill: #fbbf24; stroke: #d97706; }
+
+.lz-parties { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; }
+.lz-parties .lz-carte { width: 18.4%; height: 48.3%; margin-right: 2%; padding: 1vmin; }
+.lz-parties .lz-carte:nth-child(5n) { margin-right: 0; }
+.lz-num { font-size: 9vmin; line-height: 1.05; }
+.lz-parties .lz-medaille, .lz-parties .lz-etoile { width: 15vmin; height: 16.5vmin; }
+.lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
+.lz-suite .lz-creux { fill: #3730a3; }
+
+.lz-etoiles { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 3vmin; }
+.lz-etoiles .lz-etoile { width: 7vmin; height: 7vmin; margin-left: .8vmin; }
+.lz-question { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
+.lz-theme { -webkit-flex-shrink: 0; flex-shrink: 0; padding: 1vmin 5vmin; border-radius: 99vmin; background: #e8e6fd; color: #3730a3; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 800; }
+.lz-question h2 { -webkit-flex-shrink: 0; flex-shrink: 0; height: 21vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 0; text-align: center; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 9.4vmin; font-weight: 800; line-height: 1.08; color: #22201d; }
+.lz-question h2.long { font-size: 8vmin; }
+/* Les réponses prennent toute la hauteur qui reste ; après « Aide-moi », les deux dernières se partagent la largeur. */
+.lz-reponses { -webkit-flex: 1; flex: 1; -webkit-align-self: stretch; align-self: stretch; min-height: 0; }
+.lz-reponse {
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; margin: 0 0 0 2.4vmin; padding: 1vmin 2vmin; border: .7vmin solid #93c5fd; border-radius: 5vmin; background: #dbeafe; color: #1e3a8a;
+  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 9vmin; font-weight: 800; line-height: 1.08; text-align: center;
+  -webkit-transition: background-color .25s, color .25s, border-color .25s, opacity .25s; transition: background-color .25s, color .25s, border-color .25s, opacity .25s;
+}
+.lz-reponse.premiere { margin-left: 0; }
+.lz-reponse.long { font-size: 7.4vmin; }
+.lz-reponse.tres-long { font-size: 6vmin; }
+.lz-reponse.retiree { display: none; }
+.lz-reponse.touchee { border-color: #1e3a8a; }
+.lz-reponse.bonne { background: #15803d; border-color: #15803d; color: #fff; }
+.lz-coche { width: 9vmin; height: 9vmin; }
+
+.lz-fin { position: relative; -webkit-flex: 1; flex: 1; overflow: hidden; background: #fef3c7; border-color: #fcd34d; border-radius: 5vmin; color: #78350f; }
+.lz-prix .lz-medaille, .lz-prix .lz-etoile { display: block; width: 24vmin; height: 26.4vmin; }
+.lz-bravo { font-size: 9.4vmin; line-height: 1.1; }
+.lz-score { font-size: 14vmin; line-height: 1; }
+.lz-score small { font-size: 8vmin; }
+.lz-record { margin-top: 1vmin; font-size: 5.6vmin; line-height: 1.15; }
+.lz-confettis { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+
+/* ---------- Le soir : rien n'éblouit ---------- */
+body.night .lz-carte { background: #252238; border-color: #3a3556; color: #e6e3f0; box-shadow: none; }
+body.night .lz-ico { opacity: .85; }
+body.night .lz-saint { background: #3b3320; color: #f5deb0; }
+body.night .lz-attente, body.night .lz-question h2 { color: #e6e3f0; }
+body.night .lz-theme { background: #3a3556; color: #c7c2f0; }
+body.night .lz-creux { fill: #252238; }
+body.night .vide .lz-ruban { fill: #3a3556; }
+body.night .lz-ruban { fill: #6d66c9; }
+body.night .lz-etoile:not(.pleine) path { fill: #252238; stroke: #6b6494; }
+body.night .lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
+body.night .lz-reponse { background: #22304d; border-color: #3b5788; color: #cfe0ff; }
+body.night .lz-reponse.touchee { border-color: #cfe0ff; }
+body.night .lz-reponse.bonne { background: #166534; border-color: #166534; color: #fff; }
+body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0; }
+
+/* ---------- Couleurs du ciel et animations (24/12) ---------- */
+.lz-tuile[data-loisir=jeux] { background: #eef0fe; border-color: #d9dcfb; }
+.lz-tuile[data-loisir=meteo] { background: #fef7e0; border-color: #f7e6b5; }
+.lz-tuile[data-loisir=quiz] { background: #f4effe; border-color: #e2d6fb; }
+.lz-tuile .lz-ico { background-color: #fff !important; }
+.lz-ciel-soleil { background: -webkit-linear-gradient(top, #d3ebff, #fff6d6); background: linear-gradient(#d3ebff, #fff6d6); border-color: #cfe4f6; }
+.lz-ciel-eclaircie { background: -webkit-linear-gradient(top, #dcedfd, #f8fbff); background: linear-gradient(#dcedfd, #f8fbff); border-color: #d3e4f4; }
+.lz-ciel-gris { background: -webkit-linear-gradient(top, #e4e9ef, #f8f9fb); background: linear-gradient(#e4e9ef, #f8f9fb); border-color: #dbe1e8; }
+.lz-ciel-pluie { background: -webkit-linear-gradient(top, #cfdef0, #eef4fb); background: linear-gradient(#cfdef0, #eef4fb); border-color: #c6d6ea; }
+.lz-ciel-neige { background: -webkit-linear-gradient(top, #dfeaf6, #fff); background: linear-gradient(#dfeaf6, #fff); border-color: #d5e2f0; }
+.lz-ciel-orage { background: -webkit-linear-gradient(top, #c9cfe0, #eceef6); background: linear-gradient(#c9cfe0, #eceef6); border-color: #bfc6da; }
+.lz-ciel-nuit { background: -webkit-linear-gradient(top, #2b2f5e, #4a4f86); background: linear-gradient(#2b2f5e, #4a4f86); border-color: #2b2f5e; color: #fff; }
+.lz-aujourdhui { position: relative; overflow: hidden; }
+.lz-aujourdhui > span { position: relative; }
+.lz-aujourdhui > .lz-air { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.lz-air i { position: absolute; top: -6vmin; display: block; -webkit-animation: lz-tombe 1.5s linear 9 both; animation: lz-tombe 1.5s linear 9 both; }
+.lz-air .goutte { width: .7vmin; height: 4vmin; border-radius: .4vmin; background: rgba(59, 130, 246, .38); }
+.lz-air .flocon { width: 2vmin; height: 2vmin; border-radius: 50%; background: #fff; box-shadow: 0 0 .6vmin rgba(100, 140, 190, .5); -webkit-animation-duration: 4s; animation-duration: 4s; -webkit-animation-iteration-count: 4; animation-iteration-count: 4; }
+@-webkit-keyframes lz-tombe { from { -webkit-transform: translateY(0); } to { -webkit-transform: translateY(90vmin); } }
+@keyframes lz-tombe { from { transform: translateY(0); } to { transform: translateY(90vmin); } }
+.lz-theme.lz-juste { background: #15803d; color: #fff; }
+
+body.night .lz-tuile { background: #252238 !important; border-color: #3a3556 !important; }
+body.night .lz-tuile .lz-ico { background-color: #3a3556 !important; }
+body.night .lz-meteo .lz-carte { background: #252238; }
+body.night .lz-meteo .lz-ciel-nuit { background: #2b2f5e; }
+body.night .lz-theme.lz-juste { background: #166534; color: #fff; }
