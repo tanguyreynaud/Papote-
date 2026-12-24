@@ -926,7 +926,7 @@ function afficherAccueil() {
   // Ajoutée depuis moins de 7 jours : la facture peut encore arriver.
   const attendAchat = (x) => (x.creeLe || 0) > Date.now() - JOURS_FACTURE_MANQUANTE * 864e5;
   const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee' && !attendAchat(l)).length;
-  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !attendAchat(x)).length;
+  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !x.gratuit && !attendAchat(x)).length;
   const sansDepense = (donnees.services || []).filter((x) => x.etatDepense === 'manque');
   const erreursMail = donnees.courrier ? (donnees.courrier.erreurs || []).length : 0;
   const tva = franchiseTva();
@@ -2935,6 +2935,11 @@ $('f-sim').addEventListener('submit', async (e) => {
 
 // ---------- Accessoires ----------
 
+// « Gratuit, sans facture » (feuillet imprimé chez un ami, Tanguy 24/12) : compte 0 €, aucun achat attendu. Un achat relié
+// ensuite l'emporte : l'accessoire a bien coûté quelque chose.
+const estGratuit = (a) => a.gratuit === true && !(a.depenses || []).length;
+const prixAccessoire = (a) => (estGratuit(a) ? 0 : a.prixAchat);
+
 function accessoiresAPrevoir() {
   const aEnvoyer = donnees.commandes.filter((c) => etatCommande(c) === 'a-envoyer');
   return donnees.accessoires.map((a) => {
@@ -3028,7 +3033,7 @@ function remplirPageAccessoire(id) {
     h('div', { class: 'card' }, h('div', { class: 'tuiles trois' },
       stat(String(a.quantite || 0), 'en stock', a.seuil != null ? `alerte sous ${a.seuil}` : 'pas d\'alerte réglée', a.manque || a.bas ? 'neg' : null),
       stat(String(a.besoin || 0), 'à prévoir pour les envois', a.manque ? `il en manque ${a.manque}` : null, a.manque ? 'neg' : null),
-      stat(a.prixAchat != null ? euros(a.prixAchat) : 'pas noté', 'prix unitaire', a.prixAchat != null && a.quantite ? `valeur du stock : ${euros(a.prixAchat * a.quantite)}` : null))),
+      stat(estGratuit(a) ? 'gratuit' : a.prixAchat != null ? euros(a.prixAchat) : 'pas noté', 'prix unitaire', !estGratuit(a) && a.prixAchat != null && a.quantite ? `valeur du stock : ${euros(a.prixAchat * a.quantite)}` : null))),
     livraison,
     h('div', { class: 'deux-colonnes egales' },
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le stock'),
@@ -3036,9 +3041,11 @@ function remplirPageAccessoire(id) {
       ...modif('En stock', String(a.quantite || 0), 'quantite', { valeur: a.quantite || 0, mode: 'numeric', convertir: (v) => nombre(v) }),
       ...(a.besoin ? [h('dt', {}, 'Pour les envois'), h('dd', {}, `${a.besoin} à prévoir pour les commandes à envoyer`)] : []),
       ...modif('Alerte sous', a.seuil != null ? String(a.seuil) : null, 'seuil', { valeur: a.seuil ?? '', mode: 'numeric', vide: 'pas d\'alerte', convertir: (v) => nombre(v, true) }),
-      ...modif('Prix unitaire', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
-      ...modif('Achats', (a.depenses || []).length ? h('span', {}, ...a.depenses.flatMap((x, i) => [i ? ', ' : null, lienAchat(x)])) : badge('aucun achat lié', 'neutre'),
-        'depenses', { valeur: '', liste: listeAchats(false), titreListe: 'Choisir l\'achat à ajouter', convertir: (v) => (v ? [...(a.depenses || []), v] : (a.depenses || [])) }),
+      ...((a.depenses || []).length ? [] : modif('Payé', a.gratuit ? 'Gratuit, sans facture' : 'Acheté, avec facture', 'gratuit', {
+        valeur: a.gratuit ? 'oui' : '', options: [['', 'Acheté, avec facture'], ['oui', 'Gratuit, sans facture']], convertir: (v) => v === 'oui' })),
+      ...(estGratuit(a) ? [] : modif('Prix unitaire', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros })),
+      ...(estGratuit(a) ? [] : modif('Achats', (a.depenses || []).length ? h('span', {}, ...a.depenses.flatMap((x, i) => [i ? ', ' : null, lienAchat(x)])) : badge('aucun achat lié', 'neutre'),
+        'depenses', { valeur: '', liste: listeAchats(false), titreListe: 'Choisir l\'achat à ajouter', convertir: (v) => (v ? [...(a.depenses || []), v] : (a.depenses || [])) })),
         ))),
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'L\'accessoire'),
         h('dl', { class: 'fiche kv' },
@@ -3249,7 +3256,7 @@ $('f-accessoire').addEventListener('submit', async (e) => {
   const prixAchat = enCentimes(f.prixAchat.value);
   if (quantite == null || Number.isNaN(quantite) || Number.isNaN(seuil)) return message(f, 'Quantité illisible : un nombre entier.');
   if (Number.isNaN(prixAchat)) return message(f, 'Prix illisible (ex. 9,90).');
-  const champs = { nom: f.nom.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat, retour: f.retour.checked, note: f.note.value };
+  const champs = { nom: f.nom.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat: f.gratuit.checked ? null : prixAchat, retour: f.retour.checked, gratuit: f.gratuit.checked, note: f.note.value };
   let nouveau = null;
   const ok = await enregistrer(f, async () => {
     nouveau = await appeler('gestionAccessoire', { action: 'ajouter', champs });
@@ -5929,7 +5936,7 @@ function afficherRentabilite() {
   const enService = lignesSim().filter((l) => !l.aResilier);
   const forfait = enService.length ? Math.round(enService.reduce((s, l) => s + coutSim(l.t), 0) / enService.length) : r.forfaitSim;
   const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
-  const somme = (liste) => liste.reduce((s, a) => s + (a.prixAchat || 0), 0);
+  const somme = (liste) => liste.reduce((s, a) => s + (prixAccessoire(a) || 0), 0);
   const charges = (montant) => Math.round(montant * tauxFrais);
   // Offre unique : l'ancienne formule Wi-Fi n'apparaît que s'il reste un abonné.
   const lignes = Object.entries(FORMULES).filter(([cle]) => cle === 'sim' || payants.some((a) => a.formule === cle)).map(([cle, nom]) => {
@@ -5965,7 +5972,8 @@ function afficherRentabilite() {
   $('rentabilite-colis').replaceChildren(
     h('ul', { class: 'small' },
       ligne('Tablette', tablette, prixTablettes.length ? 'prix moyen du stock, revient au retour' : 'prix par défaut, aucun prix dans le stock'),
-      ...accessoires.map((a) => ligne(a.nom, a.prixAchat || 0, [
+      ...accessoires.map((a) => ligne(a.nom, prixAccessoire(a) || 0, [
+        estGratuit(a) ? 'gratuit' : null,
         a.parEnvoi === 'option' ? 'en option, non compté' : a.parEnvoi === 'tous' ? null : donnees.envoisAccessoire[a.parEnvoi],
         a.parEnvoi === 'option' ? null : a.retour ? 'revient au retour' : 'consommé',
       ].filter(Boolean).join(', '))),

@@ -14,7 +14,7 @@ const CHAMPS = {
   // Tablette
   etat: 'État', commande: 'Commande', ref: 'Numéro Papote', modele: 'Modèle', serieAndroid: 'N° de série Android', simId: 'Carte SIM', sim: 'Carte SIM',
   simOperateur: 'Opérateur de la carte', simCout: 'Coût de la carte', enVente: 'En vente sur le site', horsCriteres: 'Hors critères', accessoires: 'Accessoires',
-  fid: 'Famille', preparee: 'Préparée le', prixAchat: 'Prix d\'achat', acheteeLe: 'Achetée le', fournisseur: 'Vendeur', commentaire: 'Commentaire', service: 'Service', paiement: 'Se paie',
+  fid: 'Famille', preparee: 'Préparée le', prixAchat: 'Prix d\'achat', acheteeLe: 'Achetée le', fournisseur: 'Vendeur', commentaire: 'Commentaire', service: 'Service', paiement: 'Se paie', gratuit: 'Gratuit, sans facture',
   // Commande
   expedition: 'Envoi', suivi: 'Suivi du colis', remise: 'Remise', restitution: 'Retour du matériel', resiliationLe: 'Arrêt de l\'abonnement',
   abonnement: 'Abonnement', pause: 'Pause', moisRembourses: 'Mois remboursés', couvertureVueLe: 'Couverture 4G vérifiée le', offerte: 'Offerte',
