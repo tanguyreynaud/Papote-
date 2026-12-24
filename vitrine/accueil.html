@@ -50,8 +50,16 @@
     compter('visite', '&r=' + encodeURIComponent(r) + '&u=' + encodeURIComponent(u.slice(0, 30)));
   })();
 </script>
-<title>Papote · La tablette qui rapproche vos aînés de toute la famille</title>
-<meta name="description" content="Papote garde le lien entre vos aînés et toute la famille : photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, sans rien à toucher.">
+<!-- Référencement (21/12) : le titre et la description reprennent les mots que tapent les familles
+     (« tablette senior », « personne âgée », « simple », « 4G »), sans changer ce que la page promet. -->
+<title>Tablette senior simple, 4G comprise · Papote</title>
+<meta name="description" content="Une tablette senior simple pour les personnes âgées : photos, messages et appels vidéo de la famille arrivent tout seuls. 4G comprise, 29,90 € par mois, sans engagement.">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+ {"@type":"Organization","@id":"https://mapapote.fr/#papote","name":"Papote","url":"https://mapapote.fr/","areaServed":"FR","description":"Tablette simple pour personnes âgées, reliée à toute la famille : photos, messages et appels vidéo, connexion 4G comprise."},
+ {"@type":"WebSite","@id":"https://mapapote.fr/#site","name":"Papote","url":"https://mapapote.fr/","inLanguage":"fr-FR","publisher":{"@id":"https://mapapote.fr/#papote"}}
+]}
+</script>
 <meta name="theme-color" content="#fdfaf5">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="https://mapapote.fr/">
@@ -694,6 +702,8 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <h2>Découvrir</h2>
       <a href="#fonctionnement">Comment ça marche</a>
       <a href="#questions">Questions fréquentes</a>
+      <a href="/conseils/">Conseils aux familles</a>
+      <a href="/temoignages">Témoignages</a>
       <!-- Suit le stock comme les autres boutons : « Être prévenu » quand il n'y a plus de tablette. -->
       <a class="js-commander" href="commande.html">Commander</a>
     </nav>

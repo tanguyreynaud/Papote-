@@ -6,6 +6,7 @@
     "rewrites": [
       { "source": "/", "function": { "functionId": "accueil", "region": "europe-west1" } },
       { "source": "/index.html", "function": { "functionId": "accueil", "region": "europe-west1" } },
+      { "source": "/temoignages", "function": { "functionId": "temoignages", "region": "europe-west1" } },
       { "source": "/api/stock", "function": { "functionId": "stockDisponible", "region": "europe-west1" } },
       { "source": "/desinscription", "function": { "functionId": "desinscription", "region": "europe-west1" } },
       { "source": "/casse", "function": { "functionId": "contesterCasse", "region": "europe-west1" } }
@@ -33,6 +34,10 @@
       },
       {
         "source": "/desinscription.html",
+        "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+      },
+      {
+        "source": "/temoignages.html",
         "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
       },
       {
