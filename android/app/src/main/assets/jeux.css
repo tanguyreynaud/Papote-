@@ -279,6 +279,13 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-jetons .jx-gauche { width: 30vmin; }
 .jx-jetons .jx-ordi-nb { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; line-height: 1.25; }
 .jx-jetons .jx-main { height: 20vmin; }
+/* Plus de 17 jetons : deux lignes, jetons un peu moins hauts, chaque nombre entier. */
+.jx-jetons .jx-main.deux-lignes { display: block; height: 26.5vmin; padding-top: 1.8vmin; }
+.jx-ligne { display: -webkit-flex; display: flex; }
+.jx-ligne + .jx-ligne { margin-top: 1.8vmin; }
+.jx-ligne .jx-j { height: 10.6vmin; padding-top: 1vmin; }
+.jx-ligne .jx-j b { font-size: 6.6vmin; }
+.jx-ligne .jx-carte-main.choisie { -webkit-transform: translateY(-1.2vmin); transform: translateY(-1.2vmin); }
 .jx-mini-jetons { display: -webkit-flex; display: flex; }
 .jx-mini-jetons .jx-j + .jx-j { margin-left: 1vmin; }
 

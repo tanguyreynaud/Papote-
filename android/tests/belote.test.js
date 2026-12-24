@@ -62,12 +62,14 @@ test('couper quand on n\'a pas la couleur, sauf si son partenaire est maître', 
   assert.strictEqual(B.coupsPermis(s2, 0).length, 3, 'partenaire maître : carte libre');
 });
 
-test('surcouper si on peut ; sinon on défausse, et on ne sous-coupe que s\'il ne reste que de l\'atout', () => {
+test('surcouper si on peut ; sinon un atout plus petit quand même (24/12), jamais une autre couleur', () => {
   const pli = [{ joueur: 1, carte: K(1, 'C') }, { joueur: 2, carte: K(7, 'C') }, { joueur: 3, carte: K(10, 'T') }];
   const s = enJeu([[K(8, 'T'), K(9, 'T'), K(1, 'P')], [], [], []], 'T', pli);
   assert.deepStrictEqual(ids(B.coupsPermis(s, 0)), ['9T'], 'le 9 bat le 10 à l\'atout');
   const s2 = enJeu([[K(8, 'T'), K(1, 'P')], [], [], []], 'T', pli);
-  assert.deepStrictEqual(ids(B.coupsPermis(s2, 0)), ['1P'], 'pas de sous-coupe');
+  assert.deepStrictEqual(ids(B.coupsPermis(s2, 0)), ['8T'], 'sous-coupe obligée');
+  assert.match(B.jouer(s2, 0, K(1, 'P').id).raison, /jouer de l’atout/);
+  assert.match(B.jouer(s, 0, K(8, 'T').id).raison, /atout plus fort/);
   const s3 = enJeu([[K(8, 'T'), K(7, 'T')], [], [], []], 'T', pli);
   assert.strictEqual(B.coupsPermis(s3, 0).length, 2, 'que de l\'atout : on sous-coupe');
 });
