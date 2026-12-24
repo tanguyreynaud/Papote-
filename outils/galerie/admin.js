@@ -286,14 +286,14 @@ function retourAnticipe() {
 // Matériel rendu cassé (functions/casse.js, 21/12) : la commande CMD-RB10 (retour enregistré) dans chaque état de sa casse.
 const PHOTO_CASSE = require('fs').readFileSync(require('path').join(__dirname, 'photos', 'tablette-fissuree.jpg'));
 const CHEMIN_CASSE = 'gestion/casses/CMD-RB10/photo-1-1766300000000.jpg';
-function avecCasse(casse) {
+function avecCasse(casse, commande = {}) {
   const g = gestionDonnees({});
   const base = { statut: 'annoncee', cas: ['ecran'], elements: ['tablette'], montant: 13000, photos: [CHEMIN_CASSE], annonceeLe: il(3), prelevementLe: il(-11),
     contesteeLe: null, contestation: null, contesteePar: null, preleveeLe: null, annuleeLe: null, rembourseeLe: null, erreur: null, enAttenteBanque: false, note: null };
   const k = casse ? { ...base, ...casse } : null;
   return {
     ...g,
-    commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, remboursement: null, restitution: { statut: 'rendue', manquants: [] }, casse: k } : c)),
+    commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, remboursement: null, restitution: { statut: 'rendue', manquants: [] }, casse: k, ...commande } : c)),
     casseAFaire: k && k.statut === 'contestee' ? [{ texte: 'Casse contestée par Chantal Blanc : l\'appeler, puis « Prélever quand même » ou « Annuler » sur sa commande (rien n\'est prélevé d\'ici là)', commande: 'CMD-RB10' }] : [],
   };
 }
@@ -599,6 +599,8 @@ const SCENES = [
       await pause(p, 1200);
       await toucher('.bloc-casse .casse-form .boutons button.primary')(p);
     } },
+  // 24/12 : colis reçu sans le chargeur, carte refusée pour les 5 € : la casse se facture quand même.
+  { groupe: 'Casse au retour', titre: 'Colis reçu incomplet, reste impayé : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null, { restitution: { statut: 'echec', recueLe: il(1), manquants: ['chargeur'], montant: 500, retenue: 0, erreur: 'Carte expirée' }, restitutionErreur: 'Carte expirée' }), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Casse annoncée : prélèvement dans 14 jours', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ actions: ['contestee', 'annuler'] }), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Casse contestée par le client', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ statut: 'contestee', contesteeLe: il(1), contesteePar: 'client', contestation: 'Elle était en bon état quand nous l\'avons mise dans le carton.', actions: ['prelever', 'annuler'] }), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Casse prélevée', page: '#commande/CMD-RB10', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: avecCasse({ statut: 'prelevee', annonceeLe: il(16), prelevementLe: il(2), preleveeLe: il(2), actions: ['rembourser'] }), fonctions: fonctionsCasse }) },
