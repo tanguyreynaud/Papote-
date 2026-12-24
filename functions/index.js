@@ -3079,12 +3079,17 @@ async function manquantsPreleves(id) {
 
 // manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'cable', 'sim'.
 // Chacun est prélevé à son prix (tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €).
+// retrouves (facultatif) : après un refus de la banque, éléments notés manquants qui sont finalement là. Un élément déjà
+// noté manquant et absent des deux listes est un oubli : rien n'est enregistré, la somme reste due.
 exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('tabletteRendue', async (request) => {
   verifierAdmin(request, 'tabletteRendue');
-  const { commande, manquants } = request.data || {};
+  const { commande, manquants, retrouves } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   if (manquants != null && (!Array.isArray(manquants) || manquants.some((m) => !regles.PRIX_MATERIEL[m]))) {
     throw new HttpsError('invalid-argument', 'Éléments manquants invalides.');
+  }
+  if (retrouves != null && (!Array.isArray(retrouves) || retrouves.some((m) => !regles.PRIX_MATERIEL[m]))) {
+    throw new HttpsError('invalid-argument', 'Éléments retrouvés invalides.');
   }
   const ref = db.doc(`commandes/${commande}`);
   const snap = await ref.get();
@@ -3097,6 +3102,10 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
   const restitution = { statut: 'rendue', recueLe: Date.now(), majLe: FieldValue.serverTimestamp() };
   // Tablette arrivée après le prélèvement des 150 € (colis en route à la date limite) : remboursés d'office.
   const avant = snap.get('restitution') || {};
+  const oublies = avant.statut === 'echec' ? (avant.manquants || []).filter((m) => !liste.includes(m) && !(retrouves || []).includes(m)) : [];
+  if (oublies.length) {
+    throw new HttpsError('failed-precondition', `Déjà noté manquant et pas encore payé : ${oublies.map((m) => regles.NOMS_MATERIEL[m]).join(', ')}. Rechargez la page, puis laissez la case cochée, ou décochez-la si c'est retrouvé.`);
+  }
   // Prélèvement tenté sans résultat noté (coupure) ou noté refusé à tort : s'il est passé chez Stripe, il est rendu.
   let dejaPreleve = avant.statut === 'facturee' ? avant.paiement : null;
   if (!dejaPreleve && avant.prelevementTenteLe && snap.id.startsWith('sub_')) {

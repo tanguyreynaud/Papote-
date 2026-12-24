@@ -35,7 +35,7 @@ const surLeSite = async (email, code, confirmer) => {
   await s.calme();
   return r;
 };
-const rendue = (id, manquants = []) => s.appeler('tabletteRendue', { commande: id, manquants }, a.TANGUY);
+const rendue = (id, manquants = [], retrouves) => s.appeler('tabletteRendue', { commande: id, manquants, ...(retrouves ? { retrouves } : {}) }, a.TANGUY);
 
 test('Page du site, 10e jour après la réception : annulée comme dans l\'appli, tout est rendu au retour, aucun mois prélevé', async () => {
   const paul = await s.compte('Paul', 'paul.site@exemple.fr');
@@ -200,7 +200,7 @@ test('« Matériel reçu » retouché après une carte refusée : seul le reste 
 
 test('Tablette retrouvée après la carte refusée : les 60 € gardés sont rendus, moins ce qui manque vraiment', async () => {
   const { id } = await resteRefuse('Luc');
-  const r = await rendue(id, ['chargeur', 'cable']);
+  const r = await rendue(id, ['chargeur', 'cable'], ['tablette']);
   await s.calme();
   assert.deepStrictEqual(r, { ok: true, montant: 1000, retenue: 1000, erreur: null });
   assert.deepStrictEqual([rembourses(), preleves()], [[5000], [6000]]);
@@ -210,11 +210,24 @@ test('Tablette retrouvée après la carte refusée : les 60 € gardés sont ren
 
 test('Tout retrouvé après la carte refusée : les 60 € sont rendus en entier', async () => {
   const { id } = await resteRefuse('Marc');
-  await rendue(id);
+  await rendue(id, [], ['tablette']);
   await s.calme();
   const c = await commande(id);
   assert.deepStrictEqual([rembourses(), preleves()], [[6000], [6000]]);
   assert.deepStrictEqual([c.restitution.statut, c.restitution.manquants, c.restitution.retenue, c.restitution.montant], ['rendue', undefined, undefined, undefined]);
+});
+
+test('« Matériel reçu » retouché en oubliant un élément déjà noté manquant : refusé, la somme due reste notée', async () => {
+  const { id } = await resteRefuse('Jean');
+  const du = await commande(id);
+  await assert.rejects(rendue(id), /Déjà noté manquant et pas encore payé : tablette/);
+  await assert.rejects(rendue(id, ['chargeur']), /pas encore payé : tablette/);
+  await assert.rejects(rendue(id, ['chargeur'], ['cable']), /pas encore payé : tablette/);
+  await assert.rejects(rendue(id, [], ['autre']), /Éléments retrouvés invalides/);
+  await s.calme();
+  const c = await commande(id);
+  assert.deepStrictEqual([c.restitution, c.remboursement], [du.restitution, du.remboursement]);
+  assert.deepStrictEqual([rembourses(), preleves()], [[], [6000]]);
 });
 
 test('Réponse de Stripe perdue après le prélèvement du reste : « Matériel reçu » retouché ne prélève pas deux fois', async () => {
