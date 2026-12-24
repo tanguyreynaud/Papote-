@@ -553,7 +553,7 @@ exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').cr
 // Page « Merci » du site : celui qui vient de payer entre dans l'appli sans se connecter (connexion.js, billet).
 exports.connexionParBillet = onCall({ maxInstances: 2 }, (request) => require('./connexion').creerParBillet({ db, logger, auth: admin.auth() })(request));
 // Compte ouvert par ce billet dont la boîte e-mail vient d'être prouvée (lien d'un e-mail, Google) : connexion neuve.
-exports.boiteProuvee = onCall({ maxInstances: 2 }, (request) => require('./connexion').creerBoiteProuvee({ logger, auth: admin.auth() })(request));
+exports.boiteProuvee = onCall({ maxInstances: 2 }, (request) => require('./connexion').creerBoiteProuvee({ db, logger, auth: admin.auth() })(request));
 
 // « Supprimer mon compte » dans l'appli (exigé par Apple et Google Play, décision de Tanguy du 05/12) : le proche quitte
 // toutes ses familles, son compte est effacé, ses envois restent dans l'album. Refusé s'il paie un abonnement en cours :
@@ -3206,6 +3206,11 @@ exports.procheRetire = onDocumentDeletedWithAuthContext(
       logger.warn(`Famille ${event.params.fid} : anniversaire de ${event.params.uid} non retiré`, e.message);
     }
     try {
+      await require('./retrait-proche').oublierInvitation({ db, fid: event.params.fid, fiche, le: Date.parse(event.time) || Date.now() });
+    } catch (e) {
+      logger.error(`Famille ${event.params.fid} : invitation de ${event.params.uid} non effacée`, e.message);
+    }
+    try {
       await require('./retrait-proche').surSuppression({
         db, fid: event.params.fid, uid: event.params.uid, fiche, auteur: event.authId, typeAuteur: event.authType,
         envoyer: envoyerMail, mail, logger,
@@ -3798,6 +3803,10 @@ exports.compterProches = onDocumentWritten(
       await tabletteVolee.fermerCodes(db, event.params.uid, Date.now(), { sortie: true })
         .then((n) => { if (n) logger.info(`Famille ${event.params.fid} : ${n} code(s) fermé(s) après la sortie de la tablette ${event.params.uid}`); })
         .catch((e) => logger.error(`Famille ${event.params.fid} : codes de la tablette ${event.params.uid} non fermés`, e.message));
+      // Les petits documents rangés sous sa fiche (jeton de réveil, relevés de la carte SIM) ne partent pas avec elle.
+      const fiche = db.doc(`families/${event.params.fid}/members/${event.params.uid}`);
+      await Promise.all(['private', 'consoSim'].map((c) => db.recursiveDelete(fiche.collection(c))))
+        .catch((e) => logger.warn(`Famille ${event.params.fid} : relevés de la tablette ${event.params.uid} non effacés`, e.message));
     }
     await simHorsService.surEcriture({
       db, fid: event.params.fid, uid: event.params.uid, avant, apres, logger,
@@ -3810,14 +3819,18 @@ exports.compterProches = onDocumentWritten(
       await db.doc(`limites/demande-${event.params.fid}-${event.params.uid}`).delete()
         .catch((e) => logger.warn(`Famille ${event.params.fid} : marque de demande de ${event.params.uid} non effacée`, e.message));
     }
-    if (estProche(event.data && event.data.before) === estProche(event.data && event.data.after)) return;
     const famille = db.doc(`families/${event.params.fid}`);
-    const membres = await famille.collection('members').where('role', '==', 'famille').get();
-    const nbProches = membres.docs.filter((d) => d.get('status') !== 'pending').length;
     // Un proche est parti (fiche supprimée, par lui-même ou par un responsable) : il sort aussi de la liste des
     // responsables. Lui-même n'a pas le droit de l'écrire en partant : il y restait, et gardait les alertes et les
     // e-mails de la famille (responsables.js filtre aussi à l'envoi). Absent de la liste : rien ne change.
-    const parti = avant && avant.role === 'famille' && !apres ? { admins: FieldValue.arrayRemove(event.params.uid) } : {};
+    const parti = avant && avant.role === 'famille' && !apres ? { admins: FieldValue.arrayRemove(event.params.uid) } : null;
+    if (estProche(event.data && event.data.before) === estProche(event.data && event.data.after)) {
+      // Demande refusée ou retirée : le nombre de proches ne change pas, la liste des responsables si.
+      if (parti) await famille.update(parti).catch((e) => { if (e.code !== 5) throw e; });
+      return;
+    }
+    const membres = await famille.collection('members').where('role', '==', 'famille').get();
+    const nbProches = membres.docs.filter((d) => d.get('status') !== 'pending').length;
     try {
       await famille.update({ nbProches, ...parti });
     } catch (e) {

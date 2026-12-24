@@ -46,4 +46,45 @@ async function oublierAnniversaire({ db, fid, uid, fiche, increment }) {
   return true;
 }
 
-module.exports = { fautPrevenir, surSuppression, oublierAnniversaire };
+// L'invitation restée à son adresse part avec lui (retiré, parti, ou demande refusée) : elle le ferait rentrer seul,
+// sans que personne l'accepte. Une invitation envoyée après son départ (le : heure de la suppression) reste, ainsi que
+// celle de la famille préparée à la commande (celui qui a payé doit toujours pouvoir entrer).
+async function oublierInvitation({ db, fid, fiche, le = Date.now() }) {
+  if (!fiche || fiche.role !== 'famille' || typeof fiche.email !== 'string') return false;
+  const email = fiche.email.trim().toLowerCase();
+  if (!email || email.includes('/')) return false;
+  const ref = db.doc(`families/${fid}/invitations/${email}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get('preparee') === true) return false;
+    const creee = snap.get('createdAt');
+    if (creee && typeof creee.toMillis === 'function' && creee.toMillis() > le) return false;
+    tx.delete(ref);
+    return true;
+  });
+}
+
+// Responsables qui ne sont plus dans la famille, dans la liste d'une famille (pur, testé). `presents` : les
+// identifiants des proches actifs.
+const responsablesPartis = (admins, presents) => (Array.isArray(admins) ? admins : []).filter((u) => !presents.has(u));
+
+// Ménage quotidien (menage.js) : les listes de responsables d'avant ce contrôle, ou qu'un départ n'aurait pas nettoyées.
+// Un ancien responsable resté dans la liste le redeviendrait sans que personne le décide, le jour où il est accepté
+// comme simple proche. Seules les familles qui ont des responsables désignés sont lues.
+async function nettoyerResponsables(db, arrayRemove) {
+  const familles = await db.collection('families').where('admins', '>', []).select('admins').get();
+  let n = 0;
+  for (const f of familles.docs) {
+    n += await db.runTransaction(async (tx) => {
+      const fam = await tx.get(f.ref);
+      const membres = await tx.get(f.ref.collection('members').where('role', '==', 'famille').select('status'));
+      const presents = new Set(membres.docs.filter((m) => m.get('status') !== 'pending').map((m) => m.id));
+      const partis = fam.exists ? responsablesPartis(fam.get('admins'), presents) : [];
+      if (partis.length) tx.update(f.ref, { admins: arrayRemove(...partis) });
+      return partis.length;
+    });
+  }
+  return n;
+}
+
+module.exports = { fautPrevenir, surSuppression, oublierAnniversaire, oublierInvitation, responsablesPartis, nettoyerResponsables };

@@ -181,6 +181,9 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   await a.rejoindre(enAttente, fid, { attente: true });
   const responsable = await s.compte('Anne', 'anne@exemple.fr');
   await s.db.doc(`families/${fid}`).update({ admins: s.FieldValue.arrayUnion(responsable.uid) });
+  // Fiche d'avant le champ « uid » : seule la liste des responsables garde son compte (une personne sans fiche du tout
+  // est partie de la famille : le ménage la sort de la liste, ancien-responsable.parcours.js).
+  await s.db.doc(`families/${fid}/members/${responsable.uid}`).set({ name: 'Anne', role: 'famille', joinedAt: new Date() });
   await auth.createUser({ uid: 'tablette-stock', email: 'tablette-abcdef@tablettes.papote-famille.web.app' });
   await auth.createUser({ uid: 'tablette-appels-stock', email: 'tablette-appels-abcdef@tablettes.papote-famille.web.app' });
   await auth.createUser({ uid: 'tanguy-vrai', email: 'tanguy@mapapote.fr' });

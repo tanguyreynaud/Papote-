@@ -26,6 +26,7 @@ const { envoyer } = require('./push');
 const mail = require('./mail');
 const journal = require('./journal-alertes');
 const menage = require('./menage');
+const sessions = require('./sessions');
 
 // Appel ou SOS qui ne fait sonner aucun téléphone (D1, Tanguy 2026-10-27) : tous les proches le savent par
 // e-mail (mêmes réglages que index.js ; en simulation, l'envoi lui-même, mail.expedier, est remplacé).
@@ -204,6 +205,7 @@ exports.appelsSonnerie = onDocumentCreated({ document: DOC, region: REGION_FIRES
 async function envoyerConnexions(db, fid, cid, uids) {
   await Promise.all(uids.map(async (uid) => {
     try {
+      if (!await sessions.compteOuvert(getAuth(), uid)) return;
       const connexion = await getAuth().createCustomToken(uid);
       await envoyer(db, fid, [uid], { type: 'connexion', cid, connexion }, 45, { natifsSeulement: true });
     } catch (e) {
@@ -212,10 +214,13 @@ async function envoyerConnexions(db, fid, cid, uids) {
   }));
 }
 
-// Même jeton, pour un appel lancé depuis l'app Android (bouton Appel vidéo de l'app famille).
+// Même jeton, pour un appel lancé depuis l'app Android (bouton Appel vidéo de l'app famille). Seulement pour une
+// connexion encore ouverte d'un compte à l'adresse prouvée (sessions.js) ; sinon null, et l'appel reste dans la page.
 exports.jetonAppelNatif = onCall(async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Connexion requise.');
-  return { connexion: await getAuth().createCustomToken(request.auth.uid) };
+  const { uid, token } = request.auth;
+  if (!await sessions.compteOuvert(getAuth(), uid, token || {})) return { connexion: null };
+  return { connexion: await getAuth().createCustomToken(uid) };
 });
 
 exports.appelsManques = onDocumentUpdated({ document: DOC, region: REGION_FIRESTORE, database: BASE_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE] }, async (event) => {

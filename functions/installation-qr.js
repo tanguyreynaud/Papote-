@@ -271,6 +271,13 @@ function brancher({ db, logger, verifierAdmin, chercher }) {
     }
     if (decision.etat === 'trop') throw new HttpsError('permission-denied', 'Trop d\'essais avec ce QR : créez-en un nouveau dans l\'admin.');
 
+    // Tablette remise à zéro puis réinstallée : ses clés d'avant (chez une autre famille, peut-être) ne servent plus.
+    // Un nouvel essai du même QR garde la première : sa réponse a pu arriver.
+    if (decision.etat === 'premiere') {
+      const anciennes = (await db().collection('clesTablettes').where('serie', '==', serie).get()).docs
+        .filter((x) => (ms(x.get('creeLe')) || 0) < maintenant);
+      await Promise.all(anciennes.map((x) => x.ref.delete()));
+    }
     const criteres = criteresPropres(d.criteresOk, d.criteres);
     const fiche = await noterAuStock({
       serie, iccid: iccidValide(d.iccid), modele: texte(d.modele), android: texte(d.android, 20),

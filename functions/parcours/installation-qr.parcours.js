@@ -84,6 +84,13 @@ test('QR : jeton, inscription, nouvel essai, autre tablette refusée, expiration
   await assert.rejects(inscrire(qr.jeton, 'R9TT0001'), refusDefinitif(/expiré/));
   await assert.rejects(inscrire('x'.repeat(32), 'R9TT0001'), refusDefinitif(/inconnu/));
   await assert.rejects(inscrire('court', 'R9TT0001'), refusDefinitif(/Jeton/));
+
+  // Revenue d'un client, remise à zéro et réinstallée avec un nouveau QR : ses clés d'avant ne servent plus.
+  const encore = await s.appeler('jetonInstallation', { canal: 'stable' }, TANGUY);
+  const r3 = await inscrire(encore.jeton, 'R9TT0001');
+  assert.ok(!await s.lire(`clesTablettes/${empreinte(r1.appCheckKey)}`));
+  assert.ok(!await s.lire(`clesTablettes/${empreinte(r2.appCheckKey)}`));
+  assert.ok(await s.lire(`clesTablettes/${empreinte(r3.appCheckKey)}`));
 });
 
 test('QR : tablette hors critères notée avec le détail (pas refusée) ; tablette d\'essai à part, pas à vendre', async () => {
