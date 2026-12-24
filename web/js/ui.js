@@ -530,6 +530,18 @@ export function choisirPhoto(titre) {
   ], { title: titre, stack: true, cls: 'dialog-menu dialog-photo', croix: true });
 }
 
+/**
+ * « Annuler ma commande » (30 premiers jours). Rend true, false (garder Papote) ou 'deces' : pendant ces 30 jours,
+ * rien ne permettait de dire que le proche était mort, et la famille recevait les relances ordinaires (24/12).
+ */
+export function confirmerAnnulation(message, qui) {
+  return dialog(message, [
+    { label: 'Annuler ma commande', value: true, cls: 'primary' },
+    { label: 'Garder Papote', value: false, cls: 'secondary' },
+    { label: `${qui} nous a quittés`, value: 'deces', cls: 'link' },
+  ], { icone: 'help', stack: true });
+}
+
 export function notice(message) {
   return dialog(message, [{ label: 'OK', value: true, cls: 'primary' }], { icone: /échoué|n'a pas pu|n'ont pas pu|ne répond pas|n'est pas parti|refusé/.test(message) ? 'outil' : 'help' });
 }

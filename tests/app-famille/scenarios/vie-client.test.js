@@ -131,7 +131,7 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   await g.attendreVue(marie, 'view-abonnement');
   await p.locator('#btn-retracter').click();
   const fenetre = p.locator('.dialog-back:not(.closing) .dialog').last();
-  assert.deepStrictEqual((await fenetre.getByRole('button').allInnerTexts()).filter((x) => x.trim()).sort(), ['Annuler ma commande', 'Garder Papote']);
+  assert.deepStrictEqual((await fenetre.getByRole('button').allInnerTexts()).filter((x) => x.trim()).sort(), ['Annuler ma commande', 'Garder Papote', 'Mamie Emma nous a quittés']);
   await capture(marie, 'annuler-la-commande');
   await g.repondre(marie, 'Annuler ma commande');
   await p.locator('.dialog-back:not(.closing)', { hasText: 'Je renvoie la tablette' }).waitFor({ timeout: 15_000 });
@@ -173,7 +173,8 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   // Carte changée : la deuxième touche ne prélève que le reste.
   s.stripe.carteChangee(id);
   await bouton(tg, 'Matériel reçu').click();
-  await corps(tg).locator('label', { hasText: 'la tablette (130' }).click();
+  // Ce qui manquait est déjà coché (24/12, 8380e288) : le retoucher voudrait dire « retrouvé ».
+  assert.ok(await corps(tg).locator('label', { hasText: 'la tablette (130' }).locator('input').isChecked());
   await enregistrer(/Prélever 80\s€/);
   assert.strictEqual((await s.lire(`commandes/${id}`)).restitution.statut, 'rendue');
 });
