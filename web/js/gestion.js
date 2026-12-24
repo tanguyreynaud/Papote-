@@ -3093,7 +3093,7 @@ function depenseService(x) {
     return h('div', {}, euros(d.montant), h('small', x.etatDepense === 'manque' ? { class: 'texte-ko' } : {},
       `${x.etatDepense === 'manque' ? 'rien depuis le' : 'le'} ${jour(d.date)}`));
   }
-  if (x.etatDepense === 'manque') return h('span', { class: 'texte-ko' }, 'aucune');
+  if (x.etatDepense === 'manque') return h('span', { class: 'texte-ko' }, 'pas de dépense');
   return h('span', { class: 'muted' }, x.etatDepense === 'avenir' ? 'à venir'
     : { gratuit: 'gratuit', inclus: x.id === 'ovh-mail' ? 'avec le domaine' : 'comprise ailleurs', retenu: x.fournisseur ? `retenue par ${x.fournisseur}` : 'retenue' }[x.paiement] || '—');
 }
