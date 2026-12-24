@@ -405,6 +405,7 @@ test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apo
 });
 
 test('journal : on lit tout de suite en suite, page par page, rien de coupé ; un jour sans histoires : pas de tuile', async () => {
+  const serres = [];
   for (const d of DATES) {
     const b = await demarrer(`2027-${d}T10:00:00`, METEO);
     try {
@@ -424,7 +425,7 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
         assert.strictEqual(await b.texte('.lz-page-num'), `Page ${p + 1} sur 2`);
         // Titre, texte et numéro de page ne se touchent pas.
         const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom]; }));
-        assert.ok(r[0][1] + 4 < r[1][0] && r[1][1] + 4 < r[2][0], TEXTES[d][id].pages[p][0] + ' ' + JSON.stringify(r));
+        if (!(r[0][1] + 4 < r[1][0] && r[1][1] + 30 < r[2][0])) serres.push(d + ' ' + TEXTES[d][id].pages[p][0]);
         await capture(b, `journal-${d}-${10 + n++}`);
         if (n < 12) { assert.strictEqual(await b.texte('.lz-fort'), p ? 'Histoire suivante' : 'Lire la suite'); await b.toucher('.lz-fort'); }
       }
@@ -438,4 +439,5 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
       assert.deepStrictEqual(await erreurs(b), []);
     } finally { await b.fermer(); }
   }
+  assert.deepStrictEqual(serres, []);
 });

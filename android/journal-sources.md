@@ -113,3 +113,115 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Chêne d’Allouville : en.wikipedia.org ; pariszigzag.fr
 - Bonne nuit les petits : 24matins.fr ; en.wikipedia.org
 - Laguiole : en.wikipedia.org ; letribunaldunet.fr
+
+## 15 janvier
+- Sofia Kovalevskaïa : mathshistory.st-andrews.ac.uk ; uni-heidelberg.de
+- Molière : lalibre.be ; en.wikipedia.org
+- Wikipédia : history.com (15 janvier) ; time.com
+- Castor : ofb.gouv.fr ; vikidia.org
+- DS : largus.fr ; historytoday.com
+- Bêtise de Cambrai : france.fr ; en.wikipedia.org
+
+## 16 janvier
+- Dian Fossey : mentalfloss.com ; larousse.fr
+- André Michelin : en.wikipedia.org ; guide.michelin.com
+- Don Quichotte : history.com (16 janvier) ; dhnet.be
+- Abeilles : slate.fr ; demotivateur.fr
+- Pétanque : letribunaldunet.fr ; provence-alpes-cotedazur.com
+- Pont Valentré : sncf-connect.com ; tourisme-occitanie.com
+
+## 17 janvier
+- Françoise Hardy : en.wikipedia.org ; vikidia.org
+- Benjamin Franklin : worldhistory.org ; vikidia.org
+- Popeye : mentalfloss.com ; techno-science.net
+- Pic épeiche : futura-sciences.com ; letribunaldunet.fr
+- Teppaz : leclaireur.fnac.com ; radiomuseum.org
+- Espadrille : marques-de-france.fr ; belambra.fr
+
+## 18 janvier
+- Billie Holiday : info.mysticstamp.com ; patrickmurfin.blogspot.com
+- Oliver Hardy : georgiaencyclopedia.org ; wikiwand.com
+- Hawaï : history.com (18 janvier) ; smithsonianmag.com (surf)
+- Dauphins : futura-sciences.com (prénoms ; mémoire de vingt ans)
+- Jour de fête : allocine.fr ; en.wikipedia.org
+- Gayant : en.wikipedia.org ; routard.com
+
+## 19 janvier
+- Dolly Parton : bookriot.com ; komonews.com
+- Paul Cézanne : worldhistory.org ; npr.org
+- Néon : cbsnews.com ; aps.org
+- Hermine : vikidia.org ; breizh-info.com
+- Cocotte-Minute : letribunaldunet.fr ; webmanagercenter.com
+- Santons : marseille-tourisme.com ; francetoday.com
+
+## 20 janvier
+- Joy Adamson : en.wikipedia.org (Joy Adamson ; Elsa the lioness)
+- Buzz Aldrin : mentalfloss.com ; livescience.com
+- Montagnes russes : historyandheadlines.com (20 janvier 1885) ; aps.org
+- Saint-bernard : smithsonianmag.com ; en.wikipedia.org (Barry)
+- La Piste aux étoiles : univ-montp3.fr (une seule source lue)
+- Puy de Dôme : tourmag.com ; techno-science.net
+
+## 21 janvier
+- Agnès Souret : letribunaldunet.fr ; en.wikipedia.org
+- Christian Dior : dior.com ; snl.no ; elle.be
+- Concorde : history.com (21 janvier) ; air-journal.fr
+- Coccinelle : vikidia.org ; futura-sciences.com
+- Des chiffres et des lettres : en.wikipedia.org ; ozap.com
+- Dune du Pilat : vikidia.org ; sncf-connect.com
+
+## 22 janvier
+- Rosa Ponselle : connecticuthistory.org ; en.wikipedia.org
+- George Balanchine : biography.com ; ebsco.com
+- Boeing 747 : thisdayinaviation.com (22 janvier 1970) ; panam.org
+- Rose de Noël : letribunaldunet.fr ; futura-sciences.com
+- Salut les copains : europe1.fr ; en.wikipedia.org (émission ; magazine)
+- Porcelaine de Limoges : futura-sciences.com ; en.wikipedia.org
+
+## 23 janvier
+- Jeanne Moreau : bfi.org.uk ; rtbf.be
+- Django Reinhardt : larousse.fr ; npr.org
+- Trieste : futura-sciences.com ; swissinfo.ch
+- Lièvre variable : vikidia.org ; fr.ch
+- Le Corniaud : allocine.fr ; en.wikipedia.org (The Sucker)
+- Canal du Midi : futura-sciences.com ; francetoday.com
+
+## 24 janvier
+- Maria Tallchief : womenshistory.org (une seule source lue)
+- Beaumarchais : larousse.fr ; en.wikipedia.org
+- L'or en Californie : history.com ; smithsonianmag.com
+- Fourmis : futura-sciences.com ; vikidia.org
+- Machine à coudre : futura-sciences.com ; en.wikipedia.org
+- Pruneau d'Agen : aleteia.org ; connexionfrance.com
+
+## 25 janvier
+- Nellie Bly : mentalfloss.com ; en.wikipedia.org
+- Robert Burns : mentalfloss.com ; blog.stir.ac.uk
+- Chamonix 1924 : olympics.com ; slate.fr
+- Flocons : espace-sciences.org ; mentalfloss.com
+- Bourrée et bal musette : en.wikipedia.org ; fresques.ina.fr
+- Kouign-amann : generationvoyage.fr ; tourismebretagne.com
+
+## 26 janvier
+- Bessie Coleman : womenshistory.org ; historyhit.com
+- Stéphane Grappelli : thestrad.com ; en.wikipedia.org
+- Télévision de Baird : history.com ; english-heritage.org.uk
+- Cygne : vikidia.org ; espace-sciences.org
+- Intervilles : ozap.com (une seule source lue)
+- Moutarde de Dijon : futura-sciences.com ; france.fr
+
+## 27 janvier
+- Donna Reed : metv.com ; foxnews.com ; wikiwand.com
+- Mozart : mentalfloss.com ; worldhistory.org
+- Ampoule d'Edison : archives.gov ; fi.edu
+- Héron cendré : consoglobe.com ; anigaido.com
+- Jeu des 1 000 francs : wikimonde.com ; en.wikipedia.org
+- Cheval de Camargue : letribunaldunet.fr ; myprovence.fr
+
+## 28 janvier
+- Colette : chanel.com ; encyclopedia.com
+- Auguste Piccard : vikidia.org ; lindahall.org
+- Brique Lego : moneyweek.com (une seule source lue)
+- Mésange à longue queue : consoglobe.com ; vikidia.org
+- Barbapapa : cnc.fr ; en.wikipedia.org
+- Carnaval de Nice : nice.fr ; routard.com
