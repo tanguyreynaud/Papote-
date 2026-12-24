@@ -64,17 +64,26 @@ function banc() {
     getUser: async (uid) => [...comptes.values()].find((c) => c.uid === uid),
     setCustomUserClaims: async (uid, c) => { [...comptes.values()].find((x) => x.uid === uid).customClaims = c; },
     revokeRefreshTokens: async (uid) => { revoques.push(uid); },
+    createCustomToken: async (uid) => `jeton-${uid}`,
   });
-  return { docs, comptes, revoques, db, auth };
+  const activer = d.brancherActiver({ db, auth, HttpsError, maintenant: () => 5, oublierTelephones: async () => {} });
+  return { docs, comptes, revoques, db, auth, activer };
 }
 
-test('ajouter puis retirer : badges posés si le compte existe, retirés et session coupée au retrait', async () => {
+const GOOGLE = (email) => ({ email, email_verified: true, firebase: { sign_in_provider: 'google.com' } });
+
+test('ajouter puis retirer : badges posés à la première connexion seulement, retirés et session coupée au retrait', async () => {
   const b = banc();
   b.comptes.set('lea@exemple.fr', { uid: 'l', customClaims: {} });
   const personnes = d.brancherPersonnes({ db: b.db, auth: b.auth, HttpsError, maintenant: () => 1 });
   const r = await personnes(req(PROPRIO, { action: 'ajouter', prenom: 'Léa', email: 'lea@exemple.fr', espaces: ['stock'] }));
-  assert.deepStrictEqual(r, { ok: true, active: true });
-  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, { admin: true, espaces: ['stock'], responsable: false });
+  assert.deepStrictEqual(r, { ok: true, active: false });
+  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, {}, 'un compte déjà ouvert à cette adresse ne reçoit rien');
+  assert.deepStrictEqual(await b.activer({ auth: { uid: 'l', token: GOOGLE('lea@exemple.fr') } }), { ok: true, jeton: 'jeton-l' });
+  assert.deepStrictEqual(b.revoques.splice(0), ['l'], 'les autres connexions sont fermées');
+  // Déjà entrée : un changement de droits est posé tout de suite.
+  assert.deepStrictEqual(await personnes(req(PROPRIO, { action: 'modifier', prenom: 'Léa', email: 'lea@exemple.fr', espaces: ['compta'] })), { ok: true, active: true });
+  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, { admin: true, espaces: ['compta'], responsable: false });
   await assert.rejects(personnes(req(PROPRIO, { action: 'ajouter', prenom: 'Léa', email: 'lea@exemple.fr', espaces: ['stock'] })), (e) => e.code === 'already-exists');
   const liste = await personnes(req(PROPRIO, { action: 'lister' }));
   assert.strictEqual(liste.personnes.length, 1);
@@ -93,17 +102,21 @@ test('personne ne touche au propriétaire, ne se retire soi-même, et seul un re
   await assert.rejects(personnes(req(COLIS, { action: 'lister' })), (e) => e.code === 'permission-denied');
 });
 
-test('1re connexion : badges posés seulement pour une adresse ajoutée et vérifiée', async () => {
+test('1re connexion : badges posés seulement pour une adresse ajoutée, entrée par Google', async () => {
   const b = banc();
   b.docs.set('lea@exemple.fr', { prenom: 'Léa', email: 'lea@exemple.fr', espaces: ['stock'], responsable: false });
-  b.comptes.set('lea@exemple.fr', { uid: 'l', customClaims: {} });
+  b.comptes.set('lea@exemple.fr', { uid: 'l', customClaims: { billet: true, billetFid: 'F1', stk: { F1: 1 } } });
   b.comptes.set('pirate@exemple.fr', { uid: 'p', customClaims: {} });
-  const activer = d.brancherActiver({ db: b.db, auth: b.auth, HttpsError, maintenant: () => 5 });
-  assert.deepStrictEqual(await activer({ auth: { uid: 'p', token: { email: 'pirate@exemple.fr', email_verified: true } } }), { ok: false });
-  assert.deepStrictEqual(await activer({ auth: { uid: 'l', token: { email: 'lea@exemple.fr', email_verified: false } } }), { ok: false });
-  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, {});
-  assert.deepStrictEqual(await activer({ auth: { uid: 'l', token: { email: 'Lea@exemple.fr', email_verified: true } } }), { ok: true });
-  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, { admin: true, espaces: ['stock'], responsable: false });
+  const entrer = (uid, token) => b.activer({ auth: { uid, token } });
+  assert.deepStrictEqual(await entrer('p', GOOGLE('pirate@exemple.fr')), { ok: false });
+  assert.deepStrictEqual(await entrer('l', { ...GOOGLE('lea@exemple.fr'), email_verified: false }), { ok: false });
+  for (const par of ['custom', 'password', 'anonymous']) {
+    assert.deepStrictEqual(await entrer('l', { ...GOOGLE('lea@exemple.fr'), firebase: { sign_in_provider: par } }), { ok: false }, par);
+  }
+  assert.deepStrictEqual(await entrer('l', { email: 'lea@exemple.fr', email_verified: true }), { ok: false });
+  assert.ok(!b.comptes.get('lea@exemple.fr').customClaims.admin);
+  assert.deepStrictEqual(await entrer('l', GOOGLE('Lea@exemple.fr')), { ok: true, jeton: 'jeton-l' });
+  assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, { stk: { F1: 1 }, admin: true, espaces: ['stock'], responsable: false });
   assert.strictEqual(b.docs.get('lea@exemple.fr').uid, 'l');
 });
 
@@ -123,8 +136,7 @@ test('fiche abîmée (sans espaces) : aucun badge, jamais celui du propriétaire
   const b = banc();
   b.docs.set('lea@exemple.fr', { prenom: 'Léa', email: 'lea@exemple.fr' });
   b.comptes.set('lea@exemple.fr', { uid: 'l', customClaims: {} });
-  const activer = d.brancherActiver({ db: b.db, auth: b.auth, HttpsError });
-  assert.deepStrictEqual(await activer({ auth: { uid: 'l', token: { email: 'lea@exemple.fr', email_verified: true } } }), { ok: false });
+  assert.deepStrictEqual(await b.activer({ auth: { uid: 'l', token: GOOGLE('lea@exemple.fr') } }), { ok: false });
   assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, {});
 });
 

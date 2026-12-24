@@ -34,7 +34,7 @@ test('page « Merci » : celui qui vient de payer, inconnu de Papote, est connec
   assert.ok(r.jeton, 'connexion donnée');
   const compte = await admin.auth().getUserByEmail(email);
   assert.strictEqual(compte.emailVerified, true);
-  assert.deepStrictEqual(compte.customClaims, { billet: true }, 'marque « billet » : la boîte e-mail n\'est pas encore prouvée');
+  assert.deepStrictEqual(compte.customClaims, { billet: true, billetFid: c.fid }, 'marque « billet » : la boîte e-mail n\'est pas encore prouvée');
   assert.ok((await commande(abonnement)).billetServiLe, 'noté sur la commande');
   assert.deepStrictEqual(await s.appeler('connexionParBillet', { billet: billet2 }), { ok: false }, 'une seule fois');
   assert.strictEqual(billetDe((await s.requete('codeCommande', { query: { session } })).json.famille), null, 'plus de billet ensuite');
@@ -49,13 +49,23 @@ test('page « Merci » : celui qui vient de payer, inconnu de Papote, est connec
   await assert.rejects(s.appeler('rattacherCommande', { fid: c.fid }, { ...nadia, billet: true }), /numéro de la commande/);
 
   // Plus tard, elle touche le bouton d'un e-mail (preuve de la boîte) : la marque tombe, connexion neuve.
-  const f = require('../connexion').creerBoiteProuvee({ auth: admin.auth(), logger: console });
+  // Le téléphone Android enregistré sous l'ancienne connexion part avec elle (il recevrait une connexion à chaque appel).
+  const push = s.db.doc(`families/${c.fid}/members/${compte.uid}/private/push`);
+  await push.set({ tokens: ['navigateur'], natifs: ['android'] });
+  const natif = (token) => s.fonctions.jetonAppelNatif.run({ auth: { uid: compte.uid, token }, data: {} });
+  const ancien = { email, email_verified: true, auth_time: Math.floor(Date.now() / 1000), firebase: { sign_in_provider: 'custom' } };
+  assert.deepStrictEqual(await natif({ ...ancien, billet: true }), { connexion: null }, 'boîte pas encore prouvée');
+  const f = require('../connexion').creerBoiteProuvee({ db: s.db, auth: admin.auth(), logger: console });
   const jeton = (par) => ({ auth: { uid: compte.uid, token: { email, email_verified: true, billet: true, firebase: { sign_in_provider: par } } } });
   assert.deepStrictEqual(await f(jeton('custom')), { ok: false }, 'la connexion par billet ne prouve rien');
   assert.ok((await f(jeton('password'))).jeton);
   const apres = await admin.auth().getUserByEmail(email);
   assert.ok(!apres.customClaims || !apres.customClaims.billet, 'marque retirée');
   assert.ok(apres.tokensValidAfterTime, 'connexions d\'avant fermées');
+  assert.deepStrictEqual((await push.get()).data(), { tokens: ['navigateur'] });
+  assert.ok((await s.lire(`limites/fermeture-${compte.uid}`)).le);
+  assert.deepStrictEqual(await natif({ ...ancien, auth_time: ancien.auth_time - 60 }), { connexion: null }, 'connexion d\'avant');
+  assert.ok((await natif({ ...ancien, auth_time: ancien.auth_time + 60 })).connexion, 'connexion neuve');
 });
 
 test('page « Merci » : pas de billet plus d\'une heure après le paiement, ni pour une commande annulée', async () => {

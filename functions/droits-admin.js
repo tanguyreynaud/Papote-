@@ -6,7 +6,8 @@
 //   - personne ajoutée : { admin: true, espaces: ['exploitation' | 'stock' | 'compta', …], responsable: bool }.
 //     « responsable » : les trois espaces, les Réglages et l'ajout ou le retrait des personnes.
 // La fiche de chaque personne ajoutée est dans adminPersonnes/{adresse en minuscules} (écrite par le serveur seul).
-// Une personne ajoutée reçoit ses badges à sa première connexion (adminActiver), avec l'adresse vérifiée par Google.
+// Une personne ajoutée reçoit ses badges à sa première connexion à l'admin par Google (adminActiver), jamais avant :
+// un compte déjà ouvert à son adresse ne prouve pas que c'est elle.
 //
 // Les droits sont vérifiés ici, sur le serveur, à chaque appel : cacher un bouton dans la page ne suffit pas.
 
@@ -148,12 +149,13 @@ function roleDe(token) {
 function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now() }) {
   const col = () => db().collection('adminPersonnes');
   const appliquer = async (p) => {
-    // Compte déjà connu de Google : badges posés tout de suite, sa session relit ses droits sous une heure (ou au
-    // retrait, tout de suite). Sinon ils seront posés à sa première connexion (activer).
+    // Déjà entrée dans l'admin : ses nouveaux droits sont posés tout de suite, sa session les relit sous une heure.
+    // Sinon, même si un compte existe à cette adresse, ils le seront à sa première connexion par Google (activer).
     const u = await auth().getUserByEmail(p.email).catch(() => null);
     if (!u) return null;
     const actuels = u.customClaims || {};
     if (estProprietaire(actuels)) throw new HttpsError('failed-precondition', 'Ce compte est celui du propriétaire : il garde tous les droits.');
+    if (!estAdmin(actuels)) return null;
     const badges = badgesDe(p);
     if (!badges) throw new HttpsError('invalid-argument', 'Cochez au moins un espace.');
     await auth().setCustomUserClaims(u.uid, { ...actuels, ...badges });
@@ -205,23 +207,33 @@ function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now()
   };
 }
 
+// La fermeture des connexions est datée à la seconde : la connexion neuve doit être de la seconde suivante.
+const ATTENTE_FERMETURE_MS = 1100;
+const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
 // Fonction appelable « adminActiver » : à la connexion d'un compte sans badge, l'admin demande si son adresse
-// (vérifiée par Google) a été ajoutée ; si oui, ses badges sont posés et la page relit son jeton.
-function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now() }) {
+// (vérifiée par Google) a été ajoutée ; si oui, ses badges sont posés. Les autres connexions de ce compte sont fermées
+// d'abord : seule la personne qui vient d'entrer par Google garde la sienne, rendue neuve (jeton).
+function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now(), oublierTelephones = require('./sessions').oublierTelephones }) {
   return async (request) => {
     const token = request.auth && request.auth.token;
     if (!token) throw new HttpsError('unauthenticated', 'Connexion nécessaire.');
     if (estAdmin(token)) return { ok: true, deja: true };
     if (token.email_verified !== true || !token.email) return { ok: false };
+    if (!token.firebase || token.firebase.sign_in_provider !== 'google.com') return { ok: false };
     const ref = db().collection('adminPersonnes').doc(adresse(token.email));
     const snap = await ref.get();
     if (!snap.exists) return { ok: false };
     const badges = badgesDe(snap.data());
     if (!badges) return { ok: false }; // fiche sans espace valable : aucun droit
-    const u = await auth().getUser(request.auth.uid);
-    await auth().setCustomUserClaims(request.auth.uid, { ...(u.customClaims || {}), ...badges });
-    await ref.set({ uid: request.auth.uid, activeLe: maintenant() }, { merge: true });
-    return { ok: true };
+    const { uid } = request.auth;
+    await auth().revokeRefreshTokens(uid);
+    await oublierTelephones(db(), uid);
+    const { billet, billetFid, ...marques } = (await auth().getUser(uid)).customClaims || {}; // boîte prouvée par Google
+    await auth().setCustomUserClaims(uid, { ...marques, ...badges });
+    await ref.set({ uid, activeLe: maintenant() }, { merge: true });
+    await attendre(ATTENTE_FERMETURE_MS);
+    return { ok: true, jeton: await auth().createCustomToken(uid) };
   };
 }
 

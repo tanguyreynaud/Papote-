@@ -13,6 +13,8 @@
 //       tablette, jamais l'administrateur, jamais un compte responsable d'une famille ou dont l'e-mail a une
 //       commande encore en cours.
 //
+//     - responsables partis de la famille mais restés dans sa liste (retrait-proche.js, nettoyerResponsables).
+//
 //   effacerTracesAppel  à la fin de chaque appel (déclencheur appelsManques, appels.js) : description technique de
 //     l'appel (offer.sdp, answer.sdp) et candidats réseau (callerCandidates, calleeCandidates), qui contiennent les
 //     adresses IP du téléphone et de la tablette (A26, même rapport, P3). Le reste de l'appel (qui, quand, décroché
@@ -192,6 +194,8 @@ async function menage(db, auth, maintenant = Date.now()) {
   const etapes = {
     ...etapesJournaux(db, maintenant, fin),
     comptes: () => effacerComptesSansFamille(db, auth, maintenant, fin),
+    // Après les comptes : un compte encore noté responsable garde sa connexion au moins jusqu'au lendemain.
+    responsables: () => require('./retrait-proche').nettoyerResponsables(db, FieldValue.arrayRemove),
   };
   const bilan = {};
   for (const [nom, etape] of Object.entries(etapes)) {
