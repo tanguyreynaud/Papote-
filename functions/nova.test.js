@@ -84,3 +84,11 @@ test('chat du site : « Vérifier la connexion » n\'est proposé que lorsque la
   assert.strictEqual(nova.NUMERO, '', 'numéro rempli : vérifier aussi accueil.html, commande.html et decouvrir.html');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'chat-support.js'), 'utf8'), /connexion: \['Vérifier la connexion', 'decouvrir\.html#connexion'\]/);
 });
+
+test('NOVA : le numéro du serveur et celui des trois pages du site sont les mêmes (site allumé + serveur oublié = box affichée, 29,90 € encaissés)', () => {
+  for (const f of ['accueil.html', 'commande.html', 'decouvrir.html']) {
+    const m = /var NOVA = '([^']*)';/.exec(fs.readFileSync(path.join(__dirname, '..', 'vitrine', f), 'utf8'));
+    assert.ok(m, `${f} : « var NOVA = '…'; » introuvable`);
+    assert.strictEqual(m[1], nova.NUMERO, `${f} et functions/nova.js n'ont pas le même numéro`);
+  }
+});

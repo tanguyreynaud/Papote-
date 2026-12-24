@@ -151,6 +151,9 @@ function formuleVendue(formule, tablette = 'incluse', { box = false } = {}) {
 // Qui paiera l'abonnement, dit sur le site avant la commande (decouvrir.html) : « proche » (son compte, ajouté plus
 // tard dans l'appli si ce n'est pas lui qui commande), « aidant » (aidant d'un proche qui touche l'APA ou la PCH),
 // « moi » (quelqu'un d'autre, sans crédit d'impôt). Autre chose : rien de noté.
+// Abonnement repris dans l'appli (tablette restée chez le proche) : la formule de l'ancien abonnement est gardée.
+// Une famille sur la box qui reprend ne passe pas, sans le savoir, à 29,90 € avec une commande « sim » sans carte.
+const formuleDeReprise = (demandee, ancienne) => (ancienne === FORMULE_BOX && formuleValide(FORMULE_BOX, 'incluse') ? FORMULE_BOX : demandee);
 const PAYEURS = ['proche', 'aidant', 'moi'];
 const payeurAnnonce = (v) => (PAYEURS.includes(v) ? v : null);
 
@@ -671,6 +674,7 @@ module.exports = {
   formuleValide,
   formuleVendue,
   FORMULE_BOX,
+  formuleDeReprise,
   payeurAnnonce,
   FORMULE,
   estActif,

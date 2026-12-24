@@ -564,3 +564,10 @@ test('code promo limité à un produit (applies_to) : il ne baisse ni les mois n
   assert.strictEqual(a.materielOffert({ codePromo: r }), false);
   assert.strictEqual(a.montantManquants({ codePromo: r }, ['chargeur', 'cable']), 1000);
 });
+
+test('reprise dans l\'appli : une famille sur la box reprend sur la box (19,90 €), les autres sur l\'offre demandée', () => {
+  assert.strictEqual(a.formuleDeReprise('sim', 'wifi'), 'wifi');
+  assert.strictEqual(a.formuleDeReprise('sim', 'sim'), 'sim');
+  assert.strictEqual(a.formuleDeReprise('sim', undefined), 'sim');
+  assert.strictEqual(a.formuleDeReprise('sim', null), 'sim');
+});
