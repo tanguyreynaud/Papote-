@@ -1,0 +1,113 @@
+# Prix et commande
+Combien ça coûte en tout ?|60 € une fois, puis 29,90 € par mois, rien d'autre.|Tout ce qui peut être prélevé : 60 € une fois, 29,90 € par mois
+C'est quoi ces 60 € ?|La mise en service : tablette prête, reliée, livraison offerte.|la tablette arrive prête, reliée à la famille, livraison offerte
+Il y a un engagement ?|Non, résiliable à tout moment, fin du mois en cours.|Engagement : aucun.
+C'est un mois gratuit, les 30 jours ?|Non, c'est le délai avant le premier prélèvement.|ce n'est pas un mois offert, seulement le délai avant le premier prélèvement
+Je peux acheter la tablette ?|Non, elle est prêtée.|elle n'est jamais vendue
+Vous acceptez les chèques ?|Non, carte ou prélèvement.|Ni chèque, virement ou espèces.
+Mon père peut payer avec son compte ?|Oui, n'importe quel compte.|On peut payer avec le compte bancaire de n'importe qui
+J'ai droit au crédit d'impôt ?|Non, pas pour le moment.|donc aucun avantage fiscal
+L'APA prend en charge ?|Pas à notre connaissance.|Papote n'est pas pris en charge pour le moment à notre connaissance
+Vous avez un code promo ?|Pas pour le moment.|Parrainage, code promo : pas pour le moment.
+Je peux payer à l'année ?|Non, au mois seulement.|Paiement au mois seulement, pas à l'année.
+Le prix peut augmenter ?|Une fois par an au 1er janvier, annoncé 30 jours avant.|Toute hausse est annoncée par e-mail au moins 30 jours avant
+Je suis en Belgique, je peux commander pour ma mère à Lille ?|Oui, livraison près de chez elle en France.|Commander depuis l'étranger pour un proche qui vit en France métropolitaine : oui
+Ma mère habite à Bruxelles, ça marche ?|Non, la tablette ne marche qu'en France métropolitaine.|la tablette ne fonctionne pas hors de France métropolitaine, même avec un Wi-Fi
+Deux grands-mères, une tablette ?|Deux commandes, deux familles ; on passe de l'une à l'autre.|une famille Papote = une tablette et un abonnement
+# Livraison et mise en route
+Quand est-ce que je la reçois ?|Expédiée sous 3 à 5 jours ouvrés, puis 3 à 5 jours ouvrés de livraison.|Elle est expédiée sous 3 à 5 jours ouvrés
+Vous livrez à domicile ?|Non, en point relais Mondial Relay.|Livraison à domicile : non, en point relais Mondial Relay seulement
+Où en est mon colis ?|Le lien de suivi est dans l'e-mail et sur l'accueil de l'appli ; dans l'appli, le chat a le lien.|bouton « Suivre mon colis » qui ouvre le suivi Mondial Relay && Lien de suivi du colis
+Je me suis trompé de point relais|Passer la main tout de suite, avant l'envoi.|seulement si le colis n'est pas encore parti : passer la main tout de suite
+Mon mari peut aller chercher le colis ?|Il faut donner son nom à la commande.|Si quelqu'un d'autre ira le chercher, indiquer son nom à la commande.
+Le colis n'a pas bougé depuis 5 jours|L'équipe regarde.|si le suivi ne bouge plus depuis plusieurs jours : passer la main
+La tablette est arrivée avec l'écran fissuré|Ce n'est pas votre faute, photos et demande de contact.|ce n'est pas de votre faute et ce n'est pas une rétractation
+Mamie n'a pas internet, ça marche quand même ?|Oui, la carte SIM est comprise.|la tablette a sa propre connexion 4G avec sa carte SIM
+Il faut scanner un QR code pour l'installer ?|Non, on branche et on allume.|il n'y a jamais de QR code ni de code à saisir pour relier la tablette
+Elle affiche « Je cherche le réseau » depuis 5 minutes|La poser près d'une fenêtre, Wi-Fi si une box.|la poser près d'une fenêtre, elle continue de chercher toute seule
+Je peux envoyer des photos avant qu'elle arrive ?|Oui, elles attendent sur la tablette.|une photo envoyée avant l'arrivée attend sur la tablette
+Il faut enlever un film sur l'écran ?|Non.|il n'y a aucun film plastique à enlever sur l'écran
+Je veux changer « Mamie » en « Mamie Emma »|Réglages, La tablette, Modifier à côté du nom.|bouton « Modifier » à côté du nom tout en haut
+# Entrer dans l'appli et la famille
+Je n'ai pas reçu l'e-mail de connexion|Attendre 2 minutes, spam, adresse, redemander, ou Google.|attendre deux minutes, regarder dans les indésirables (spam)
+On me demande un code à 6 chiffres sur mon iPhone|Il est dans l'e-mail et son objet, valable 15 minutes.|Il marche une fois, pendant 15 minutes
+J'ai donné mon numéro et on me demande un code par SMS|6 chiffres, à taper sur la carte de l'accueil, valable 24 heures.|Papote envoie un SMS avec un code à 6 chiffres
+Je n'ai pas reçu le SMS du code|Vérifier le numéro, attendre une minute, Renvoyer un code.|attendre une minute, puis « Renvoyer un code »
+Quel est mon mot de passe ?|Il n'y en a pas.|Il n'y a pas de mot de passe Papote à créer ni à changer.
+Comment j'invite mon frère ?|Inviter, par e-mail (responsable) ou par lien.|On invite depuis le bouton « Inviter » en haut de l'accueil
+Mon frère n'a pas reçu l'invitation|Sous Inviter, Renvoyer l'e-mail ; regarder les spams.|« Renvoyer l'e-mail » renvoie le même e-mail
+C'est marqué « Invitation expirée »|30 jours passés : la renvoyer.|l'invitation reste valable 30 jours ; ensuite « Invitation expirée » : la renvoyer
+Je me suis trompé d'adresse en invitant ma sœur|Annuler, inviter la bonne adresse.|Mauvaise adresse : annuler, puis inviter la bonne adresse.
+On peut être combien dans la famille ?|30.|Nombre de proches dans la famille : jusqu'à 30.
+Je veux enlever mon ex-belle-sœur|Un responsable : Membres, ⋮, Retirer de la famille.|« Retirer de la famille »
+Comment je quitte la famille ?|Mon profil, tout en bas.|bouton rouge « Quitter cette famille »
+Je veux supprimer mon compte|Mon profil, Vos données, tout en bas.|Réglages, « Mon profil », « Vos données », tout en bas, « Supprimer mon compte »
+Elle est sur le Play Store, votre appli ?|Pas encore, elle s'installe depuis le navigateur.|Appli sur le Play Store ou l'App Store : pas encore.
+Mon téléphone est un Huawei, ça marche ?|Oui.|aussi les Huawei sans services Google
+# Photos, vidéos, messages, rappels
+Combien de photos je peux envoyer d'un coup ?|5.|5 photos par envoi
+Ma vidéo fait 3 minutes|Seule la première minute part.|seule sa première minute part
+J'ai envoyé une mauvaise photo, je l'efface comment ?|Corbeille rouge sur la photo.|toucher la corbeille rouge sur sa carte
+Je veux supprimer un message|Rester appuyé, Supprimer.|message, rester appuyé dessus une demi-seconde puis toucher « Supprimer »
+On peut mettre un cœur sur une photo ?|Oui, appui long ; visible dans l'appli, pas sur la tablette.|rester appuyé sur une photo, une vidéo ou un message, puis choisir un émoji
+Est-ce que Mamie a vu ma photo ?|« Envoyé, pas vu » puis « Vu ✓ » sous la photo.|« Envoyé, pas vu » puis « Vu ✓ »
+Combien de temps ma photo reste en grand ?|5 minutes, au moins 1 minute après avoir été vue ; une seule relance 1 h après.|reste 5 minutes, et au moins 1 minute après que la personne l'a vu
+Les photos défilent trop vite|Un responsable : Défilement des photos, Lent.|« Défilement des photos » (Lent, Normal ou Rapide
+Mamie peut me répondre ?|Pas par écrit ; elle peut téléphoner.|Le proche âgé ne peut pas envoyer de photo ni de message écrit
+Je peux récupérer toutes les photos ?|Tout télécharger, un fichier par mois.|bouton « Tout télécharger » en haut (un fichier par mois)
+Vous gardez les photos combien de temps après l'arrêt ?|3 mois.|tout est gardé 3 mois puis supprimé automatiquement
+On garde combien de photos au maximum ?|1 000 photos, 150 vidéos.|les 1 000 dernières photos et les 150 dernières vidéos
+Comment je mets un rappel pour ses médicaments ?|Rappels, Ajouter.|« Rappels », bouton « Ajouter »
+Je n'arrive plus à ajouter de rappel aujourd'hui|10 nouveaux par jour, 30 en cours.|10 nouveaux rappels par jour et 30 rappels en cours
+Si elle ne voit pas le rappel, il revient ?|Une fois, 15 minutes après.|Un rappel pas vu revient une fois, 15 minutes après.
+La tablette lit les messages à voix haute ?|Oui si l'option est allumée.|c'est une option qu'un responsable peut couper
+Mon message envoyé à minuit va la réveiller ?|Non, il s'affiche au réveil de l'écran.|il ne rallume pas l'écran et ne fait pas de bruit
+# Appels
+Mamie doit appuyer sur quoi pour répondre ?|Rien : la tablette décroche quand elle voit son visage.|l'appel démarre tout seul dès qu'elle voit un visage face à l'écran
+J'appelle et personne ne répond|Au bout de 45 secondes ; laisser un message vidéo.|Si personne ne vient devant l'écran en 45 secondes, l'appel est manqué. && l'appli propose de lui laisser un petit message vidéo à la place
+Mamie raccroche sans faire exprès|Un responsable peut enlever le bouton Raccrocher.|un responsable peut enlever ce bouton
+Papa peut raccrocher lui-même ?|Oui, bouton rouge.|la tablette affiche un bouton rouge « Raccrocher »
+Mon téléphone ne sonne pas quand Mamie appelle|Vérifier son 06/07, silencieux, numéros bloqués.|que « Mon numéro de portable » (06 ou 07) est bien rempli et sans erreur
+Elle peut appeler mon fixe ?|Non.|La tablette n'appelle jamais un téléphone fixe.
+Je vis au Canada, elle peut m'appeler ?|Oui, par internet dans l'appli, sans supplément.|Quand la personne âgée les appelle, l'appel arrive par internet dans leur appli.
+On peut faire une visio à plusieurs ?|Pas encore.|Appels vidéo à plusieurs en même temps : pas encore prévu.
+L'image est devenue floue pendant l'appel|Forfait bien entamé : image réduite puis son seul.|la tablette réduit d'elle-même l'image des appels vidéo
+On a droit à combien d'heures d'appel ?|Environ 3 h sur la SIM, illimité en Wi-Fi.|environ 3 h d'appels par mois
+Je veux appeler plus longtemps|Wi-Fi, ou qualité Économe (environ 3 h 30).|« Économe » (environ 3 h 30
+C'est écrit « Déjà en appel »|Elle parle avec quelqu'un, réessayer après.|le proche âgé est déjà en communication
+On peut vraiment l'appeler la nuit ?|Oui, un appel réveille l'écran.|un appel réveille la tablette même pendant la veille de nuit
+Un démarcheur peut appeler la tablette ?|Non, numéros inconnus bloqués.|les appels de numéros qui ne sont pas ceux de la famille sont bloqués
+# SOS et inquiétudes
+Qui est prévenu quand elle appuie sur SOS ?|Les 5 premiers de l'ordre : SMS, puis appels un par un.|les 5 PREMIERS de l'ordre d'appel reçoivent un SMS « SOS »
+Mamie vient d'appuyer sur SOS, je fais quoi ?|L'appeler ; sans réponse ou si elle va mal, 15 ou 112.|dire d'abord de l'appeler tout de suite
+Je suis le 6e, je reçois le SOS ?|Pas de SMS ni d'appel ; l'appli prévient si personne ne répond.|au-delà du 5e, on ne reçoit ni SMS ni appel du SOS
+Comment je change l'ordre du SOS ?|Réglages, La tablette, Ordre d'appel et SOS.|« Ordre d'appel et SOS », ou par le bouton « Gérer l'ordre d'appel »
+Ça détecte les chutes ?|Non.|la tablette ne détecte pas les chutes
+Pourquoi j'ai reçu « Pas de nouvelles de Mamie depuis 5 jours » ?|Ni vue ni touchée depuis 5 jours ; délai réglable de 1 à 5.|Ce délai se règle de 1 à 5 jours dans l'appli, Réglages, « La tablette », « Alerte d'inactivité »
+La caméra nous filme en permanence ?|Non, et rien n'est envoyé ni gardé.|elle ne filme pas en continu
+# Pannes et réglages
+La tablette est hors ligne|Branchée ? écran allumé ? puis Wi-Fi de secours pas à pas.|Guider PAS À PAS, une seule étape par message
+L'écran est figé|Dépanner, Redémarrer la tablette.|proposer Réglages, « La tablette », « Dépanner », « Redémarrer la tablette »
+Elle ne charge pas au-delà de 70 %|Normal, pour garder la batterie en bon état.|garde exprès sa batterie entre 60 et 70 % environ
+Le chargeur ne marche plus|Essayer un autre USB-C.|la tablette se charge avec n'importe quel chargeur et câble USB-C
+Le son est trop faible|Volumes de la tablette, trois barres.|« Volumes de la tablette », trois barres séparées
+Comment j'entends la sonnerie chez elle ?|Le bouton « Sur la tablette » de Volumes.|le bouton « Sur la tablette » de la carte « Volumes »
+On peut éteindre l'écran la nuit ?|Oui, heures réglables, toujours en marche.|la nuit est toujours en marche
+La météo n'est pas la bonne ville|Réglages, La tablette, Météo.|champ « Ville ou code postal »
+Il y a des jeux ?|Deux, à allumer dans Réglages.|« Les paires » (avec les photos de la famille) et « Mots mêlés »
+Mamie a renversé son café dessus|Casse, non couverte : 130 €, l'équipe prend le relais.|En cas de casse qui empêche d'utiliser la tablette (écran fissuré ou noir, plus de charge, liquide) : passer la main.
+On nous a volé la tablette|Prévenir : accès coupé, 150 €.|soit 150 €
+# Paiement, arrêt, retour
+Je veux arrêter, c'est long ?|Quelques clics ; fin du mois en cours.|Papote s'arrête à la fin du mois en cours
+Je l'ai depuis 10 jours et je n'en veux plus|Annuler ma commande : tout est remboursé une fois la tablette rendue.|la réponse est « Annuler ma commande »
+On me rembourse les 60 € si j'arrête au bout de 4 mois ?|Non.|ils ne sont pas remboursés
+Comment je renvoie la tablette ?|Je renvoie la tablette : QR code au point relais, offert, 30 jours.|bouton « Je renvoie la tablette » : un QR code de retour s'affiche
+Vous allez me facturer les rayures ?|Non, l'usure n'est jamais facturée.|L'usure normale n'est jamais facturée
+Je n'ai pas rendu le chargeur, ça coûte ?|5 €, le câble 5 €.|le chargeur 5 € et le câble 5 €
+Ma carte a expiré|Changer de moyen de paiement, dans l'appli.|puis « Changer de moyen de paiement »
+Mon prélèvement a été refusé|7 jours pour régler, sans coupure.|tout continue de marcher pendant 7 jours
+Maman est à l'hôpital pour trois semaines|Un mois avec plus de 2 semaines d'hôpital n'est pas prélevé, sur justificatif.|un mois pendant lequel le proche passe plus de 2 semaines à l'hôpital n'est pas prélevé
+Elle est à l'hôpital 20 jours, à cheval sur deux mois : je paie ?|Seulement un mois qui dépasse 2 semaines est offert.|chaque mois où le proche passe plus de 2 semaines à l'hôpital n'est pas prélevé
+Mon père est décédé|Condoléances, aucun justificatif, 60 jours pour rendre.|la famille a alors 60 jours, au lieu de 30
+Ma sœur veut payer à ma place|Payer à la place de…, dans l'appli, sans commander.|le bouton « Payer à la place de … »
+Où sont mes factures ?|Réglages, Mon profil, Factures et résiliation.|les factures sont dans l'appli

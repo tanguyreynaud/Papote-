@@ -96,4 +96,11 @@ async function demander(deps, fid, tablette) {
 // Questions qui parlent de la tablette elle-même.
 const SUJET_TABLETTE = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
 
-module.exports = { demander, blocEtat, lirePhrase, SUJET_TABLETTE, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
+// Quelqu'un est peut-être en danger (« maman est tombée, elle ne répond plus ») : la réponse part tout de suite, sans
+// attendre la tablette (10 s). Une phrase qui nomme la tablette, l'écran… parle d'elle, pas d'une personne.
+const DANGER = /\btomb[ée]e?s?\b|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i;
+const NOMME_LA_TABLETTE = /tablette|écran|ecran|batterie|charg|wi-?fi/i;
+const danger = (q) => DANGER.test(q) && !NOMME_LA_TABLETTE.test(q);
+const aInterroger = (q) => SUJET_TABLETTE.test(q) && !danger(q);
+
+module.exports = { demander, blocEtat, lirePhrase, SUJET_TABLETTE, aInterroger, danger, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
