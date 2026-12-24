@@ -171,7 +171,8 @@ async function arriver({ db, logger }, fid, cle, le) {
   if (!entree) return false;
   if (logger) logger.info(`Famille ${fid} : tablette ${entree.stock || cle} allumée chez le client (${entree.motif}).`);
   await alertesOubliees(db, fid, cle, entree).catch((e) => logger && logger.warn(`Famille ${fid} : alertes d'avant l'arrivée non effacées`, e.message));
-  await envoisDejaVus(db, fid).catch((e) => logger && logger.error(`Famille ${fid} : envois d'avant l'arrivée non notés vus`, e.message));
+  // Réparée : la même tablette revient, les derniers envois s'affichent en grand et sont vus pour de vrai (24/12).
+  if (entree.motif !== 'reparation') await envoisDejaVus(db, fid).catch((e) => logger && logger.error(`Famille ${fid} : envois d'avant l'arrivée non notés vus`, e.message));
   return true;
 }
 

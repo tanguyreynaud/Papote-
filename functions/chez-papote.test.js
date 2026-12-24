@@ -153,10 +153,12 @@ test('réparation : le retour ne relance pas les 30 jours', async () => {
     'stock/k4': { etat: 'envoyee', commande: 'sub_1', fid: 'F1' },
     'families/F1': { chezPapote: { CODE: { motif: 'reparation', renvoyeeLe: le - J, stock: 'k4', commande: 'sub_1', uids: ['tab', 'app'] } } },
     'families/F1/members/tab': { role: 'tablette', pairing: 'CODE', colis: { demarreLe: le }, lastOnline: le },
+    'families/F1/posts/p1': { type: 'photo', authorUid: 'julie' },
   }));
   assert.strictEqual((await cp.regarder(deps(db), 'F1')).length, 1);
   const c = db.base.get('commandes/sub_1');
   assert.deepStrictEqual([c.allumeeLe, c.tabletteRelieeLe, c.remplacement.statut], [5, 5, 'fait']);
+  assert.strictEqual(db.base.get('families/F1/posts/p1').seenAt, undefined, 'photo envoyée pendant la réparation : montrée en grand, pas comptée vue d\'office');
 });
 
 test('colis perdu, autre tablette ou commande annulée : elle quitte la famille, la commande redevient vierge', async () => {
