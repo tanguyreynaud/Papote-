@@ -147,6 +147,7 @@ test('trois ans d’exercices, trois niveaux : une seule bonne réponse, quatre 
   for (let j = DEBUT; j < DEBUT + 1100; j++) {
     const jour = [...X.journee(j)];
     assert.strictEqual(new Set(jour.map((e) => e.id)).size, 4);
+    assert.ok(jour.some((e) => X.poser.includes(e.id)), `jour ${j} : seulement des réponses à choisir`);
     for (const e of jour) {
       assert.ok(!hier.includes(e.id), `${e.id} deux jours de suite`);
       for (let v = 0; v < 3; v++) {
@@ -166,11 +167,23 @@ test('trois ans d’exercices, trois niveaux : une seule bonne réponse, quatre 
   }
 });
 
+test('le détail : jamais le tableau en train de se dévoiler ; le plan de table : deux sortes de questions', () => {
+  for (let n = 0; n < 60; n++) for (let v = 0; v < 3; v++) {
+    const l = [0, 1, 2].map((m) => X.creer(n, 'detail', n, v, m, n % TABLEAUX.length));
+    for (const d of l) { VERIFIE.detail(d); assert.ok(!d.choix.includes(n % TABLEAUX.length)); }
+    assert.strictEqual(new Set(l.map((d) => d.k)).size, 3);
+    assert.strictEqual([0, 1, 2].filter((m) => /entre/.test(X.creer(n, 'table', n, 0, m).question)).length, 1);
+  }
+});
+
 test('mots : bien formés, sans doublon ; rien ne revient avant plusieurs mois ; aucun mot de médecin ni d’école', () => {
   const vus = new Set();
   for (const t of MOTS.lettres) for (const m of t.split('|').slice(1)) { const y = X.majuscules(m); assert.ok(!vus.has(y), m); vus.add(y); assert.ok(y.length >= 5 && y.length <= 11, m); }
   for (const t of MOTS.communs) { const p = t.split('|'); assert.strictEqual(p.length, 4, t); for (const x of p.slice(1)) assert.strictEqual(x.split('…').length, 2, t); }
   assert.strictEqual(new Set(MOTS.communs.map((t) => t.split('|')[0])).size, MOTS.communs.length);
+  // Les autres réponses du mot commun : trois par mot, dans le même ordre, jamais la bonne.
+  assert.deepStrictEqual([...MOTS.pieges].map((t) => t.split(' ')[0]), [...MOTS.communs].map((t) => t.split('|')[0]));
+  for (const t of MOTS.pieges) assert.strictEqual(new Set(t.split(' ')).size, 4, t);
   for (const t of MOTS.phrases) assert.ok(t.split('/').length >= 4, t);
   for (const id of ['lettres', 'commun', 'phrase']) for (let v = 0; v < 3; v++) {
     const l = Array.from({ length: 90 }, (_, i) => { const k = X.manches(id), d = X.creer(i, id, Math.floor(i / k), v, i % k); return d.reponse || d.phrase.join(' '); });

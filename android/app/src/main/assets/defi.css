@@ -16,18 +16,21 @@
 .df-jour { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-width: 0; }
 .df-tableau { position: relative; -webkit-flex-shrink: 0; flex-shrink: 0; width: 88vmin; height: 100%; }
 .df-tableau > span { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; border: 1.2vmin solid #b98a4a; border-radius: 2vmin; box-shadow: 0 1vmin 3vmin rgba(55, 48, 163, .14); background: #e8e6fd center / cover no-repeat; }
-.df-tableau i { position: absolute; height: 50.2%; background: rgba(232, 230, 253, .8); border: .4vmin solid #fbf6ef; box-sizing: border-box; }
+.df-tableau i { position: absolute; height: 50.2%; background: #dcd8fb; border: .4vmin solid #fbf6ef; box-sizing: border-box; }
 .df-liste { -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 4vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; }
 .df-liste .lz-carte { -webkit-flex-direction: row; flex-direction: row; -webkit-justify-content: space-between; justify-content: space-between; height: 22.6%; padding: 0 3vmin; border-radius: 4vmin; font-size: 5.6vmin; line-height: 1.05; text-align: left; }
 .df-liste .lz-suite { color: #fff; } .df-liste .lz-suite .lz-etoile path { fill: #3730a3; stroke: #a5a0dc; }
 .df-liste .lz-etoile { width: 8vmin; height: 8vmin; -webkit-flex-shrink: 0; flex-shrink: 0; } .df-liste .lz-coche { width: 8vmin; height: 8vmin; color: #3730a3; -webkit-flex-shrink: 0; flex-shrink: 0; }
 .df-fin { position: relative; overflow: hidden; -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 4vmin; border-radius: 5vmin; background: #fef3c7; border: .5vmin solid #fcd34d; color: #78350f; font-weight: 800; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-around; justify-content: space-around; text-align: center; }
 .df-fin .g { font-size: 9.2vmin; line-height: 1.05; } .df-fin .e { display: -webkit-flex; display: flex; } .df-fin .e .lz-etoile { width: 10vmin; height: 10vmin; }
-.df-fin .p { padding: 0 2vmin; font-size: 5.4vmin; line-height: 1.2; } .df-fin .p b { display: block; font-size: 6.4vmin; }
+.df-fin .p { padding: 0 2vmin; font-size: 4.8vmin; line-height: 1.2; } .df-fin .p b { display: block; font-size: 6.4vmin; }
 .df-galerie { -webkit-justify-content: center; justify-content: center; -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
 .df-cadre { width: 31.6%; margin: 0 2.6% 0 0; padding: 0; border: 0; background: none; } .df-cadre:last-child { margin-right: 0; }
 .df-cadre .df-tableau { width: 100%; height: 37vmin; }
 .df-legende { display: block; height: 18vmin; padding-top: 2.5vmin; box-sizing: border-box; font-size: 4.8vmin; font-weight: 600; line-height: 1.15; text-align: center; color: #22201d; } .df-legende b { display: block; font-size: 5.4vmin; font-weight: 800; }
+.df-fin .d { font-size: 5vmin; line-height: 1.2; } .df-fin .d b { display: block; font-size: 5.8vmin; }
+.df-ex.colonne > .df-salle { width: 100%; margin-top: 2.5vmin; } .df-ex.colonne > .df-commandes { width: 100%; margin-top: 2.5vmin; } .dp-commande.colonne h2 { margin-top: 0; }
+.df-tete { margin-left: auto; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-shrink: 0; flex-shrink: 0; } .df-tete .df-combien { margin-right: 0; }
 .df-combien { margin-left: auto; margin-right: 4vmin; font-size: 5vmin; font-weight: 700; white-space: nowrap; } body.night .df-legende, body.night .df-combien { color: #e6e3f0; }
 .jeux.jx-defi .jx-bas .df-avantpage { width: 40vmin; } .jeux.jx-defi .jx-bas .df-avantpage + .lz-fort { width: 40vmin; margin-left: 3vmin; }
 .df-grand { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
@@ -168,3 +171,7 @@ body.night .df-croix, body.night .df-gauche span { background: #252238; border-c
 .dp-detail h2 { font-size: 7vmin; } .dp-detail .df-raison { min-height: 6vmin; font-size: 5.4vmin; line-height: 1.1; }
 .df-ordre.trois.n6 .df-gauche span, .df-ordre.trois.n6 .df-case, .df-ordre.trois.n6 .df-tuile { margin-bottom: 1.1vmin; padding: 0 1vmin; border-width: .4vmin; line-height: .97; } .df-ordre.trois.n6 .df-gauche span:last-child, .df-ordre.trois.n6 .df-case:last-child, .df-ordre.trois.n6 .df-tuile:last-child { margin-bottom: 0; }
 .df-ordre.large.trois.fini .df-case { font-size: 5.2vmin; } .df-ordre.large.trois.n6.fini .df-case { font-size: 4.8vmin; }
+.df-tableau i:nth-child(even) { background: #cfcaf6; }
+.dp-commun.colonne .lz-reponses.n4 .lz-reponse { padding: 1vmin; font-size: 5.4vmin; }
+.lettres.croix.serre .df-tuile { width: 11.6vmin; height: 12.6vmin; margin: .7vmin; font-size: 8.4vmin; }
+.dp-phrase h2.petit { font-size: 5.6vmin; } .dp-phrase h2.petit ~ .mots .df-tuile { height: 10vmin; margin: .7vmin; } .dp-phrase h2.petit ~ .mots .df-case { height: 10vmin; margin: .6vmin; }
