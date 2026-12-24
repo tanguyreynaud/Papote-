@@ -1578,6 +1578,27 @@ async function ajusterPauseStripe(commande) {
   return calcul;
 }
 
+// La date de sortie prévue est passée sans que personne touche « Reprendre » : les prélèvements reprenaient sans un mot
+// (24/12). Un seul e-mail par pause, dans la semaine ; rien après un arrêt ou un décès, ni pour un abonnement offert.
+async function direRepriseAutomatique(d, { date, offert, montant }) {
+  const maintenant = Date.now();
+  const due = (c) => {
+    const fin = c && c.pause && regles.enMillis(c.pause.jusqua);
+    return Boolean(fin) && fin <= maintenant && fin > maintenant - 7 * JOUR_MS && !c.pause.repriseDiteLe
+      && c.motif !== 'deces' && !c.resiliationLe && !c.retractation && !c.restitution && !c.dernierMois && !regles.materielOffert(c);
+  };
+  if (!date || !d.get('email') || !due(d.data())) return;
+  const famille = d.get('fid') ? await db.doc(`families/${d.get('fid')}`).get() : null;
+  const abo = famille && famille.get('abonnement');
+  if (!abo || abo.statut !== 'actif' || abo.resiliationLe) return;
+  const aDire = await db.runTransaction(async (tx) => {
+    if (!due((await tx.get(d.ref)).data())) return false;
+    tx.update(d.ref, { 'pause.repriseDiteLe': maintenant });
+    return true;
+  });
+  if (aDire) await envoyerMail(d.get('email'), mail.reprisePrelevements({ nom: d.get('nom'), famille: famille.get('name'), prochain: { le: date, offert }, montant, auto: true }));
+}
+
 // Chaque matin : les commandes hospitalisées (ou sorties depuis moins de 40 jours, leur mois peut encore compter)
 // voient leur prochain prélèvement recalculé, le mois avançant, et un mois prélevé à tort rendu.
 async function pausesHospitalisation() {
@@ -1591,8 +1612,9 @@ async function pausesHospitalisation() {
   const vues = new Map([...recentes.docs, ...notees.docs, ...enCours.docs].map((d) => [d.id, d]));
   for (const d of vues.values()) {
     try {
-      const { finLe } = await ajusterPauseStripe(d.id);
-      await rendreMoisHopital(d.ref, finLe);
+      const suite = await ajusterPauseStripe(d.id);
+      await rendreMoisHopital(d.ref, suite.finLe);
+      await direRepriseAutomatique(d, suite);
     } catch (e) {
       logger.warn(`Commande ${d.id} : pause hospitalisation non recalculée (${e.message}), nouvel essai demain.`);
     }

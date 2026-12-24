@@ -901,14 +901,16 @@ function moisHospitalisation({ nom, famille, rembourses = [], annules = [] }) {
 }
 
 // prochain : { le, offert } du prochain prélèvement (les jours passés à l'hôpital comptent encore pour ce mois).
-function reprisePrelevements({ nom, famille, prochain = null, montant = null }) {
-  return message('Hospitalisation terminée : la suite', [
+// auto : la date de sortie prévue est passée sans nouvelle de la famille ; le proche est peut-être encore à l'hôpital.
+function reprisePrelevements({ nom, famille, prochain = null, montant = null, auto = false }) {
+  return message(auto ? 'Hospitalisation : la date de sortie prévue est passée' : 'Hospitalisation terminée : la suite', [
     bonjour(nom),
-    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> Rien à faire de votre côté.`,
+    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> ${auto
+      ? 'Toujours à l\'hôpital ? Répondez à cet e-mail avec la nouvelle date : nous prolongeons.' : 'Rien à faire de votre côté.'}`,
     prochain ? (prochain.offert
       ? `Le mois qui finit le <b>${dateEnClair(prochain.le)}</b> compte plus de 2 semaines à l'hôpital : <b>il n'est pas prélevé</b>. L'abonnement reprend normalement ensuite.`
       : `Prochain prélèvement : le <b>${dateEnClair(prochain.le)}</b>${montant ? `, ${euros(montant)}` : ''}.`) : 'L\'abonnement reprend normalement.',
-    'Nous espérons que tout va bien.',
+    auto ? null : 'Nous espérons que tout va bien.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
