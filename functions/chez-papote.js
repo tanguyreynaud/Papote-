@@ -75,9 +75,11 @@ function arrivee({ entree, commande, membre }) {
   if (demarree != null && demarree > depart) return demarree;
   if (signe == null) return null;
   // « Colis déposé » touché après coup, depuis la ligne « À faire » (rallumée depuis une heure) : elle est chez le client,
-  // tout de suite, si elle donne encore signe de vie. Les 30 jours partent du toucher, jamais plus tôt. Avant, muette encore 6 h.
+  // dès qu'elle donne signe de vie APRÈS le toucher (45 min au plus ; suitUnDemarrage). Un signe d'avant ne prouve rien :
+  // allumée à l'atelier, éteinte puis déposée dans l'heure, elle est dans le carton (Fable, 24/12). Les 30 jours partent
+  // du toucher, jamais plus tôt. Avant : muette encore 6 h, et seulement branchée.
   const avantDepot = { ...entree, renvoyeeLe: null };
-  if (signe >= depart - SIGNE_RECENT_MS && allumeeSansDepot({ entree: avantDepot, commande: null, membre, maintenant: depart })) return depart;
+  if (signe > depart && allumeeSansDepot({ entree: avantDepot, commande: null, membre, maintenant: depart })) return depart;
   if (entree.motif === 'preparation' && commande.remise === 'main-propre' && signe >= depart - SIGNE_RECENT_MS) return depart;
   if (signe - depart > ALLUMEE_SANS_DEMARRAGE_MS && membre.battery && membre.battery.charging === true) return signe;
   return null;
@@ -108,6 +110,14 @@ function allumeeSansDepot({ entree, commande, membre, maintenant }) {
 function vientDeDemarrer(avant, apres) {
   const d = (m) => ms(m && m.colis && m.colis.demarreLe);
   return !!apres && apres.role === 'tablette' && d(apres) != null && Math.abs(d(apres) - (d(avant) || 0)) > 5 * 60e3;
+}
+
+// Signe de vie d'une tablette démarrée depuis moins de 3 jours : le colis a pu être noté déposé entre-temps. Au-delà, le
+// contrôle de chaque heure suffit (tour) : pas une lecture de plus à chaque signe de vie de toutes les tablettes.
+function suitUnDemarrage(avant, apres) {
+  if (!apres || apres.role !== 'tablette' || !apres.colis) return false;
+  const signe = ms(apres.lastOnline), demarree = ms(apres.colis.demarreLe);
+  return signe != null && demarree != null && signe !== ms(avant && avant.lastOnline) && signe - demarree < 3 * 24 * HEURE;
 }
 
 // ---------- Base ----------
@@ -335,5 +345,5 @@ async function tour(deps) {
 
 module.exports = {
   regarder, arriver, oublier, tour, poser, sansLaCle, envoisDejaVus, encoreIci, lignesDuStock, dater,
-  entreeDe, estChezPapote, chezLaFamille, departDe, arrivee, aEcarter, allumeeSansDepot, vientDeDemarrer,
+  entreeDe, estChezPapote, chezLaFamille, departDe, arrivee, aEcarter, allumeeSansDepot, vientDeDemarrer, suitUnDemarrage,
 };

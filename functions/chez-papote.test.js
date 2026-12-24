@@ -333,17 +333,26 @@ test('remplaçante allumée, « Colis déposé » oublié : ligne « À faire »
   assert.strictEqual(dit({ ...entree, motif: 'reparation' }, membre, T0 + 3 * H), false, 'réparée : seulement après une extinction');
 });
 
-test('« Colis déposé » touché après l\'allumage chez le client : arrivée tout de suite, 30 jours comptés du toucher', () => {
+test('« Colis déposé » touché après l\'allumage chez le client : arrivée au premier signe de vie, 30 jours comptés du toucher', () => {
   for (const motif of ['preparation', 'reparation', 'remplacement']) {
     const depot = T0 + 4 * H;
     const prep = motif === 'preparation';
     const entree = { motif, stock: 'k4', ...(prep ? {} : { renvoyeeLe: depot }) };
     const commande = { expedition: 'envoyee', envoyeeLe: prep ? depot : T0 - 60 * J };
-    const m = (plus = {}) => ({ lastOnline: depot - 20 * 60e3, colis: { eteinteLe: T0 - J, demarreLe: T0 }, ...plus });
+    const m = (plus = {}) => ({ lastOnline: depot + 20 * 60e3, colis: { eteinteLe: T0 - J, demarreLe: T0 }, ...plus });
     const dit = (membre) => cp.arrivee({ entree, commande, membre });
     assert.strictEqual(dit(m()), depot, `${motif} : même débranchée`);
-    assert.strictEqual(dit(m({ lastOnline: T0 + H })), null, 'silencieuse depuis 3 h : dans son carton');
+    assert.strictEqual(dit(m({ lastOnline: depot - 10 * 60e3 })), null, 'plus aucun signe depuis le toucher : éteinte à l\'atelier, dans son carton');
     assert.strictEqual(dit(m({ colis: { eteinteLe: depot - 30 * 60e3, demarreLe: T0 } })), null, 'éteinte pour le colis depuis');
     assert.strictEqual(dit(m({ colis: { eteinteLe: T0 - J, demarreLe: depot - 30 * 60e3 } })), null, 'allumée depuis moins d\'une heure');
   }
+});
+
+test('signe de vie après un démarrage récent : le statut est regardé, sans lecture de plus pour les autres tablettes', () => {
+  const m = (signe, plus = {}) => ({ role: 'tablette', lastOnline: signe, colis: { demarreLe: T0 }, ...plus });
+  assert.strictEqual(cp.suitUnDemarrage(m(T0), m(T0 + H)), true);
+  assert.strictEqual(cp.suitUnDemarrage(m(T0 + H), m(T0 + H)), false, 'autre champ écrit');
+  assert.strictEqual(cp.suitUnDemarrage(m(T0), m(T0 + 4 * J)), false, 'allumée depuis des jours');
+  assert.strictEqual(cp.suitUnDemarrage(m(T0), m(T0 + H, { colis: undefined })), false, 'jamais passée chez Papote');
+  assert.strictEqual(cp.suitUnDemarrage(m(T0), null), false);
 });
