@@ -1145,6 +1145,11 @@ function afficherAccueil() {
       .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
     // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
     ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
+    // Contrôle de nuit Stripe ↔ base (functions/abonnement.js, ecartsStripe), mêmes textes que le récap du lundi. Seul le
+    // récap les montrait. Réglé dans la journée (commande offerte ou annulée depuis) : la ligne part sans attendre la nuit.
+    ...((donnees.automatique && donnees.automatique.rapprochement) || []).filter((l) => l.texte).map((l) => ({ ...l, c: donnees.commandes.find((x) => x.id === l.commande) }))
+      .filter((l) => !(l.c && l.inconnu && (l.c.offerte || l.c.expedition === 'annulee')))
+      .map((l) => [1, l.texte, l.c ? versCommande(l.c) : l.famille ? `#clients/familles/${encodeURIComponent(l.famille)}` : '#commandes', 'ko']),
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
@@ -1784,7 +1789,8 @@ async function remplirCommande(id) {
           ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
   ].filter(Boolean));
   $('dc-corps').append(carteHistorique('commande', c.id, { traduire: traduireHistorique }));
-  if (c.offerte) {
+  // Commande payée devenue offerte : ses anciennes factures restent lisibles.
+  if (c.offerte && !String(c.id).startsWith('sub_')) {
     factures.replaceChildren(h('p', { class: 'muted small' }, 'Commande offerte : aucun paiement.'));
     return;
   }
