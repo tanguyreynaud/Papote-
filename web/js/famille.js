@@ -8284,9 +8284,10 @@ const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day:
 // du 09/12). Même phrase que l'e-mail, à la place de la date. Appelée quand finInfo arrive et à chaque rendu.
 function direPause(abo) {
   if (!finInfo?.pause || abo?.statut !== 'actif' || abo.resiliationLe) return;
-  const pause = `Prélèvements en pause jusqu'au ${jourMois(finInfo.pause)}, la tablette fonctionne normalement`;
+  // Un mois n'est offert qu'au-delà de 2 semaines d'hôpital : la date du prochain vrai prélèvement vient du serveur.
+  const pause = `Hospitalisation notée jusqu'au ${jourMois(finInfo.pause)}${finInfo.pauseProchain ? ` · Prochain prélèvement le ${jourMois(finInfo.pauseProchain)}` : ''}`;
   for (const id of ['abo-details', 'abo-page-details']) {
-    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Prélèvements en pause/.test(t));
+    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Hospitalisation notée/.test(t));
     $(id).textContent = parts.concat(pause).join(' · ');
   }
   $('abo-page-resume').hidden = false;
