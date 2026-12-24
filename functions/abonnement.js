@@ -137,11 +137,25 @@ function formuleValide(formule, tablette) {
 // Offre unique depuis le 29/10/2026 (Tanguy), 29,90 € par mois tout compris depuis le 21/12/2026 (25 € avant), carte SIM toujours fournie.
 // Plus de formule Wi-Fi : un ancien lien (formule=wifi, ou sans formule) donne aussi l'offre unique.
 const FORMULE = 'sim';
-// → 'sim', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).
-function formuleVendue(formule, tablette = 'incluse') {
+// Deuxième offre (Tanguy, 24/12/2026) : « sur la box » du proche, 19,90 € par mois, tablette envoyée sans carte SIM.
+// Dans le code elle garde le nom de l'ancienne formule « wifi » (tarif papote_wifi_incluse, commandes sans carte).
+// Elle ne se vend que si l'appelant le dit ({ box: true }) : le site le dit seulement quand Papote a son numéro de
+// services à la personne (nova.js). Sinon un lien formule=wifi donne l'offre unique, comme avant.
+const FORMULE_BOX = 'wifi';
+// → 'sim' ou 'wifi', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).
+function formuleVendue(formule, tablette = 'incluse', { box = false } = {}) {
   if (formule != null && formule !== '' && !TARIFS[formule]) return null;
-  return formuleValide(FORMULE, tablette) ? FORMULE : null;
+  const voulue = box && formule === FORMULE_BOX ? FORMULE_BOX : FORMULE;
+  return formuleValide(voulue, tablette) ? voulue : null;
 }
+// Qui paiera l'abonnement, dit sur le site avant la commande (decouvrir.html) : « proche » (son compte, ajouté plus
+// tard dans l'appli si ce n'est pas lui qui commande), « aidant » (aidant d'un proche qui touche l'APA ou la PCH),
+// « moi » (quelqu'un d'autre, sans crédit d'impôt). Autre chose : rien de noté.
+// Abonnement repris dans l'appli (tablette restée chez le proche) : la formule de l'ancien abonnement est gardée.
+// Une famille sur la box qui reprend ne passe pas, sans le savoir, à 29,90 € avec une commande « sim » sans carte.
+const formuleDeReprise = (demandee, ancienne) => (ancienne === FORMULE_BOX && formuleValide(FORMULE_BOX, 'incluse') ? FORMULE_BOX : demandee);
+const PAYEURS = ['proche', 'aidant', 'moi'];
+const payeurAnnonce = (v) => (PAYEURS.includes(v) ? v : null);
 
 // La tablette fonctionne et la famille peut envoyer.
 function estActif(abonnement) {
@@ -685,6 +699,9 @@ module.exports = {
   TARIF_MISE_EN_SERVICE,
   formuleValide,
   formuleVendue,
+  FORMULE_BOX,
+  formuleDeReprise,
+  payeurAnnonce,
   FORMULE,
   estActif,
   statutDepuisStripe,

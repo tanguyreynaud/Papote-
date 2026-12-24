@@ -53,6 +53,8 @@
     commander: ['Commander', 'commande.html'], prevenir: ['Être prévenu', '/?complet=1#prevenir'], resilier: ['Ouvrir la page pour résilier', 'resilier.html'],
     cgv: ['Lire les conditions de vente', 'cgv.html'], confidentialite: ['Lire la page de confidentialité', 'confidentialite.html'],
     appli: ['Ouvrir l’appli famille', 'https://app.mapapote.fr/'],
+    // Proposé par le serveur seulement quand decouvrir.html est ouverte aux visiteurs (avec NOVA).
+    connexion: ['Vérifier la connexion', 'decouvrir.html#connexion'],
   };
   // Du site vers l'appli : le bouton « Dans l'appli » ouvre app.mapapote.fr avec, dans le fragment de l'adresse
   // (après #, jamais envoyé à un serveur), l'écran à ouvrir et les derniers messages. La bulle de l'appli les
@@ -91,7 +93,7 @@
   var css = '' +
     '.ps-bouton,.ps-panneau{--ps-fond:#fdfaf5;--ps-carte:#fff;--ps-texte:#24212f;--ps-gris:#5f5a6b;--ps-ligne:#e9e1d4;--ps-indigo:#4f46e5;--ps-indigo-fonce:#3730a3;--ps-doux:#e8e6fd;' +
     'font-family:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;position:fixed;z-index:2147483000;' + cote + ':20px;bottom:' + bas + 'px}' +
-    '.ps-bouton{display:flex;align-items:center;gap:.5rem;border:0;border-radius:999px;background:var(--ps-indigo);color:#fff;font-family:inherit;font-weight:700;font-size:1.05rem;line-height:1;padding:.9rem 1.2rem;box-shadow:0 6px 20px rgba(36,33,47,.25);cursor:pointer}' +
+    '.ps-bouton{display:flex;align-items:center;gap:.5rem;border:0;border-radius:999px;background:var(--ps-indigo);color:#fff;font-family:inherit;font-weight:700;font-size:min(1.05rem,5.6vw);line-height:1;white-space:nowrap;padding:.9rem 1.2rem;box-shadow:0 6px 20px rgba(36,33,47,.25);cursor:pointer}' +
     '.ps-bouton:hover{background:var(--ps-indigo-fonce)}' +
     // Téléphone, clavier ouvert : la bulle ne recouvre pas le champ en train d'être rempli.
     // Bulle posée sur un bouton ou un champ de la page (« Me prévenir », 09/12) : elle s'efface en fondu le temps

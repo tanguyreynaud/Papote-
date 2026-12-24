@@ -268,13 +268,23 @@ const GESTES = { etapes: [
   'Elle retrouve votre famille toute seule : rien à régler, aucun code. Personne n\'a besoin d\'être dans l\'appli Papote pour la brancher.',
   'Invitez vos proches depuis l\'appli : ils pourront envoyer des photos et appeler en vidéo.',
 ] };
-const gestes = () => GESTES;
+// Offre sur la box (formule « wifi ») : pas de carte SIM, la tablette demande le Wi-Fi au premier allumage. Écrire
+// « rien à régler, aucun code » laissait le client devant un écran qui en demande un (passe « vrai client », 24/12).
+const GESTES_BOX = { etapes: [
+  GESTES.etapes[0],
+  'Elle demande le Wi-Fi : choisissez la box, puis tapez son code (il est écrit dessous). Ensuite, elle retrouve votre famille toute seule.',
+  GESTES.etapes[2],
+] };
+const gestes = (formule) => (formule === 'wifi' ? GESTES_BOX : GESTES);
+const arriveeTablette = (formule) => (formule === 'wifi'
+  ? 'À son arrivée, branchez la tablette et entrez le code Wi-Fi de la box : elle retrouve votre famille toute seule.'
+  : 'À son arrivée, la tablette se branche et retrouve votre famille toute seule.');
 
 // ---------- Commande et livraison ----------
 
 // Sans point relais (relais null : livraison à l'adresse), jamais « au point relais » (relecture des e-mails, 10/12).
 // Le bouton suit le colis : l'appli, citée dans les gestes, a son lien juste en dessous (règle « lien direct », 05/12).
-function colisParti({ nom, suivi, lien, relais, code, preparee }) {
+function colisParti({ nom, suivi, lien, relais, formule }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
     relais
@@ -282,7 +292,7 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
       : '<b>Votre tablette vient de partir.</b> Elle est livrée à l\'adresse indiquée à la commande.',
     { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] },
     'À son arrivée, trois gestes :',
-    gestes(code, preparee),
+    gestes(formule),
   ], { texte: 'Suivre mon colis', lien }, {
     apres: [{
       html: `<p style="margin:0 0 16px">Vous pouvez déjà inviter vos proches&nbsp;: <a href="${APPLI}" style="color:${C.indigo}">ouvrir l'appli Papote</a>.</p>`,
@@ -292,28 +302,36 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
 }
 
 // Tablette réparée ou de remplacement (« Colis déposé », 24/12) : avant, elle repartait sans un mot ni numéro de suivi.
-function tabletteRepartie({ nom, reparee, suivi, lien, relais }) {
+function tabletteRepartie({ nom, reparee, suivi, lien, relais, formule }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
     `<b>${reparee ? 'Votre tablette est réparée et vient de repartir.' : 'La nouvelle tablette vient de partir.'}</b>${suivi && relais ? ' Mondial Relay vous prévient dès qu\'elle est au point relais.' : ''}`,
     suivi ? { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] } : null,
-    'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
+    formule === 'wifi'
+      ? 'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage. Si elle demande le Wi-Fi, tapez le code de la box : elle retrouve votre famille toute seule, avec ses photos.'
+      : 'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
   ], suivi && lien ? { texte: 'Suivre mon colis', lien } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
 
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
 // lien : bouton qui connecte directement celui qui a payé (index.js, lienDirectPayeur) ; sans lui, l'appli seule.
-function tabletteRemise({ nom, code, preparee, lien }) {
+function tabletteRemise({ nom, code, lien, formule }) {
   return message('Votre tablette Papote est chez vous', [
     bonjour(nom),
     '<b>Votre tablette vous a été remise en main propre : elle est prête.</b> Trois gestes :',
-    gestes(code, preparee),
+    gestes(formule),
     // Plus de « 30 jours pour changer d'avis » (Tanguy, 2026-10-29) : même règle que l'e-mail de commande, les CGV couvrent le droit.
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 
 // Offre unique depuis le 29/10/2026 (Tanguy) : un seul prix, carte SIM toujours fournie.
 const OFFRE = '29,90 € par mois, tout compris (carte SIM incluse)';
+// Deuxième offre (Tanguy, 24/12/2026), formule « wifi » dans le code : la tablette passe par la box du proche, sans carte SIM.
+const OFFRE_BOX = '19,90 € par mois, tout compris (sur la box internet de votre proche)';
+// Le prix du mois selon la formule : personne sur la box ne doit lire (ni payer) le prix de la carte SIM.
+const prixMois = (formule) => (formule === 'wifi' ? '19,90 €' : '29,90 €');
+const offre = (formule) => (formule === 'wifi' ? OFFRE_BOX : OFFRE);
+const ficheOffre = (formule) => (formule === 'wifi' ? FICHE_OFFRE.map((l) => (l[0] === 'Ensuite' ? ['Ensuite', `${OFFRE_BOX}, sans engagement`] : l)) : FICHE_OFFRE);
 const FICHE_OFFRE = [
   ['À la commande', '60 € de mise en service'],
   ['Ensuite', `${OFFRE}, sans engagement`],
@@ -329,7 +347,7 @@ const RIEN_A_INSTALLER = { petit: 'Votre proche n\'a rien à installer : la tabl
 
 const DELAI = 'Votre tablette est préparée à la main et part sous 3 à 5 jours ouvrés';
 // Le prix en une ligne, pour les e-mails qui n'ont pas besoin de la fiche complète (épuration, Tanguy 27/11).
-const RAPPEL_PRIX = 'Pour rappel : 60 € à la commande, puis 29,90 € par mois tout compris, sans engagement.';
+const rappelPrix = (formule) => `Pour rappel : 60 € à la commande, puis ${prixMois(formule)} par mois tout compris, sans engagement.`;
 
 // reprise : abonnement repris après une résiliation, tablette restée chez le proche (C3) : pas de mise en service,
 // pas de délai pour changer d'avis.
@@ -344,7 +362,7 @@ function commandeConfirmee(infos) {
 
 // Code promo de la commande (Tanguy, 23/12/2026) : ce qui a été réglé et ce qui vient ensuite, en mots.
 // → { regle, ensuite, offert } ; null sans code promo (les textes habituels restent).
-function textesCodePromo(codePromo, payeAujourdhui) {
+function textesCodePromo(codePromo, payeAujourdhui, formule) {
   if (!codePromo) return null;
   const regle = payeAujourdhui === 0 ? 'rien (code promo)'
     : typeof payeAujourdhui === 'number' ? `${euros(payeAujourdhui)} de mise en service (code promo déduit)` : null;
@@ -355,17 +373,17 @@ function textesCodePromo(codePromo, payeAujourdhui) {
   }
   if (codePromo.duree === 'repeating' && codePromo.mois) {
     const remise = codePromo.pourcent === 100 ? 'offert' : 'réduit par votre code promo';
-    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis 29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
+    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis ${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
   }
   if (codePromo.duree === 'forever') {
-    return { regle, ensuite: '29,90 € par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.', offert: false };
+    return { regle, ensuite: `${prixMois(formule)} par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
   }
   return { regle, ensuite: null, offert: false };
 }
 
 function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, reprise, famille, codePromo, payeAujourdhui }) {
-  const promo = textesCodePromo(codePromo, payeAujourdhui) || {};
-  // Offre unique (29/10/2026) : la formule n'est plus lue, les anciennes commandes Wi-Fi n'étaient que des essais.
+  const promo = textesCodePromo(codePromo, payeAujourdhui, formule) || {};
+  // La formule donne le prix du mois (24/12/2026) : « wifi » = l'offre sur la box, 19,90 €.
   // Abonnement pris dans l'appli, tablette déjà installée : ni envoi ni installation à annoncer.
   if (dejaInstallee) {
     return message(reprise ? 'Votre abonnement Papote reprend' : 'Merci pour votre abonnement Papote', [
@@ -375,7 +393,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
         ['Commande', code ? echapper(code) : null],
         ['Réglé', promo.regle || (reprise ? 'rien aujourd\'hui' : '60 € de mise en service')],
-        ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
+        ['Ensuite', promo.ensuite || `${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
         promo.offert ? null : ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
@@ -393,15 +411,15 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', promo.regle || '60 € de mise en service'],
-      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
+      ['Ensuite', promo.ensuite || `${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
     // Famille préparée (05/11) : l'espace famille existe dès le paiement, la tablette y entrera seule.
     famille
       // Le bouton connecte directement (Tanguy, 09/12) : plus de « ouvrez l'appli avec cette adresse » puis un 2e e-mail.
-      ? '<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
-      : '<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. À son arrivée, la tablette se branche et retrouve votre famille toute seule.',
+      ? `<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. ${arriveeTablette(formule)}`
+      : `<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. ${arriveeTablette(formule)}`,
     // Pour plus tard (autre téléphone, lien déjà utilisé) : avec quoi se connecter, en une ligne.
     famille ? { petit: 'Plus tard, pour revenir dans l\'appli Papote : connectez-vous avec cette adresse e-mail.' } : null,
     CGV_JOINTES,
@@ -413,7 +431,7 @@ function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
   const textes = {
     1: ['Votre commande Papote vous attend', [
       '<b>Votre commande est gardée de côté.</b> Vous la reprenez en un clic, avec le même point relais.',
-      { fiche: FICHE_OFFRE },
+      { fiche: ficheOffre(formule) },
       RIEN_A_INSTALLER,
     ]],
     2: ['Une question avant de vous décider ?', [
@@ -421,7 +439,7 @@ function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
     ]],
     3: ['Dernier rappel pour votre commande Papote', [
       '<b>Votre commande est toujours prête.</b> C\'est notre dernier rappel : nous ne vous écrirons plus à ce sujet.',
-      RAPPEL_PRIX,
+      rappelPrix(formule),
     ]],
   };
   const [titre, corps] = textes[etape] || textes[1];
@@ -437,7 +455,7 @@ function listeAttenteConfirmee({ prenom, telephone, desinscription }) {
     bonjour(prenom),
     '<b>Vous recevrez un e-mail avec le lien pour commander</b> dès qu\'une tablette est prête pour vous.',
     telephone ? `Nous avons aussi votre numéro, le <b>${echapper(telephone)}</b> : nous vous appelons si c\'est plus simple.` : null,
-    RAPPEL_PRIX,
+    rappelPrix(),
   ], { texte: 'Découvrir Papote', lien: SITE }, {
     desinscription: desinscription || '',
     pourquoi: 'Vous recevez cet e-mail car vous avez demandé un e-mail dès qu\'une tablette Papote est disponible.',
@@ -472,7 +490,7 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   const client = [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')], ['Téléphone', telephone ? echapper(telephone) : null]];
   if (dejaInstallee) {
     return message(`${reprise ? 'Abonnement repris' : 'Nouvel abonnement'} ${code || ''}`.trim(), [
-      { fiche: [...client, ['Offre', OFFRE], ligneCodePromo(codePromo)] },
+      { fiche: [...client, ['Offre', offre(formule)], ligneCodePromo(codePromo)] },
       reprise
         ? '<b>Rien à envoyer, pas de mise en service.</b> Abonnement repris après une résiliation, tablette restée chez le proche. Premier prélèvement dans 30 jours.'
         : '<b>Rien à envoyer.</b> Abonnement pris dans l\'appli, tablette déjà installée chez le proche. Premier prélèvement dans 30 jours.',
@@ -484,7 +502,8 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   return message(`Nouvelle commande ${code || ''}`.trim(), [
     { fiche: [
       ...client,
-      ['Offre', `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
+      // Sur la box : surtout pas de ligne ouverte ni de carte dans la tablette, on le dit à Tanguy en toutes lettres.
+      ['Offre', formule === 'wifi' ? '<b>Sur la box du proche : 19,90 € par mois. PAS de carte SIM, aucune ligne à ouvrir</b>' : `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
       ligneCodePromo(codePromo),
       relais && relais.transporteur
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
@@ -514,7 +533,7 @@ function reseauxEnTexte(proche, couverture) {
 // « elle devrait être arrivée au point relais » à quelqu'un qui l'a chez lui.
 // ou : « relais » (par défaut), « adresse » (colis livré chez soi) ou « main-propre » (remise par Papote) : on ne parle
 // du point relais qu'à celui qui y retire son colis (passe « qui reçoit quoi », 09/12).
-function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recue = false }) {
+function rappelJumelage({ nom, numero, code, lien, ou = 'relais', recue = false, formule }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
   const arrivee = recue || ou === 'main-propre' ? '' : ou === 'adresse' ? ' Elle devrait être arrivée.' : ' Elle devrait être arrivée au point relais.';
   return message(titre, [
@@ -522,7 +541,7 @@ function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recu
     numero === 1
       ? `<b>Votre tablette n'est pas encore branchée.</b>${arrivee} Trois gestes :`
       : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
-    gestes(code, preparee),
+    gestes(formule),
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 

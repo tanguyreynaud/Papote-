@@ -158,7 +158,7 @@ async function tarifs(formule, tablette, { reprise = false } = {}) {
 // (« trial » Stripe), ni pendant les 30 jours pour changer d'avis qui suivent la réception (debutApresReception),
 // puis un prélèvement par mois ; le mois en cours est prélevé à l'arrêt (prelevementDernierMois).
 // Chaque mois utilisé est donc payé une fois, à terme échu.
-async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise }) {
+async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise, paie }) {
   const metadata = { formule, tablette, ...(relais ? livraison.relaisVersMeta(relais) : {}), ...(proche ? couverture.procheVersMeta(proche) : {}) };
   if (dejaInstallee) metadata.dejaInstallee = '1';
   // Reprise après une résiliation, tablette encore chez le proche : pas de 60 €, rien à annuler (C3).
@@ -169,6 +169,8 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
   if (reservation && reservation.delai) metadata.delai = reservation.delai;
   // Case « nouvelles de Papote par e-mail » cochée sur commande.html : reportée sur la commande.
   if (accord) metadata.accord = '1';
+  // Qui paiera l'abonnement, dit sur le site (abonnement.js payeurAnnonce) : gardé sur la commande.
+  if (paie) metadata.paie = paie;
   if (fid) metadata.fid = fid;
   // Plus d'essai gratuit affiché (Tanguy, 2026-10-27) : une date de premier prélèvement, estimée d'après le délai
   // annoncé puis recalée à l'envoi (debutApresReception), et une phrase sous le bouton qui dit la règle.
@@ -841,7 +843,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     return;
   }
   const tablette = 'incluse';
-  const formule = regles.formuleVendue(req.query.formule, req.query.tablette || tablette);
+  // L'offre sur la box ne s'ouvre qu'avec le numéro de services à la personne (nova.js), comme le site qui la montre.
+  const formule = regles.formuleVendue(req.query.formule, req.query.tablette || tablette, { box: Boolean(require('./nova').NUMERO) });
   if (!formule) {
     res.redirect(303, `${SITE_VITRINE.value()}/#tarifs`);
     return;
@@ -850,7 +853,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
   // laisse payer que si elle passe, mais un lien ancien ou modifié ne doit pas ouvrir le paiement.
   const proche = await couverture.procheDepuisRequete(req.query);
   // Chaque refus dit son motif à la page de commande (audit du 11/11) : avant, elle revenait remplie sans un mot.
-  if (!proche || !proche.eligible) {
+  // Sur la box du proche, pas de carte SIM : la 4G n'entre pas en compte, seule sa ville est demandée.
+  if (!proche || (formule !== regles.FORMULE_BOX && !proche.eligible)) {
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?refus=4g`);
     return;
   }
@@ -891,7 +895,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1`);
       return;
     }
-    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation });
+    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation, paie: regles.payeurAnnonce(req.query.paie) });
     await stock.noterSession(db, reservation.doc, { session: session.id, url: session.url, cle })
       .catch((e) => logger.error('Page de paiement non notée sur la réservation', e.message));
     // Lien d'une relance : le panier d'origine est déjà noté.
@@ -956,13 +960,13 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
     if (await colisRetourParti(fid)) {
       throw new HttpsError('failed-precondition', 'Votre tablette est déjà en route vers Papote : attendez qu\'elle arrive, puis vous pourrez recommander.');
     }
-    const session = await sessionPaiement({ formule, tablette, fid, email, client, dejaInstallee: true, reprise: true });
+    const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true, reprise: true });
     return { url: session.url };
   }
   // Tablette déjà installée chez le proche (la famille naît au jumelage) : rien à envoyer, le premier
   // mois court dès aujourd'hui et le premier prélèvement tombe 30 jours plus tard.
   if (await tabletteInstallee(fid)) {
-    const session = await sessionPaiement({ formule, tablette, fid, email, client, dejaInstallee: true });
+    const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
     return { url: session.url };
   }
   const reservation = await reserverTablette();
@@ -2112,6 +2116,7 @@ async function paiementTermine(session) {
       nom: details.name || null,
       telephone: details.phone || null,
       formule: meta.formule || null,
+      ...(regles.payeurAnnonce(meta.paie) ? { paie: meta.paie } : {}),
       tablette: meta.tablette || null,
       livraison: livraison.relaisDepuisMeta(meta)
         || (adresse ? { nom: adresse.name || null, adresse: adresse.address || null } : null),
@@ -3766,7 +3771,7 @@ async function mailEnvoi(event, avant, apres) {
   if (apres.remise === 'main-propre') {
     if (avant.remise === 'main-propre' || apres.mailEnvoiLe) return;
     try {
-      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, preparee: apres.famillePreparee === true, lien: await lienDirectPayeur(apres).catch(() => null) }));
+      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, formule: apres.formule, lien: await lienDirectPayeur(apres).catch(() => null) }));
       await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
     } catch (e) {
       logger.error(`Commande ${event.params.id} : e-mail de remise non parti`, e.message);
@@ -3777,10 +3782,9 @@ async function mailEnvoi(event, avant, apres) {
   if (!apres.suivi) return;
   if (avant.expedition === 'envoyee' && avant.suivi === apres.suivi) return;
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
-  const code = apres.code ? regles.afficherCode(apres.code) : null;
   try {
     await envoyerMail(apres.email, mail.colisParti({
-      nom: apres.nom, suivi: apres.suivi, relais, code, preparee: apres.famillePreparee === true,
+      nom: apres.nom, suivi: apres.suivi, relais, formule: apres.formule,
       lien: livraison.lienSuivi(apres.suivi, relais && relais.cp),
     }));
     await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
@@ -3801,7 +3805,7 @@ async function tabletteRepartie(event, avant, apres) {
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
   try {
     await envoyerMail(apres.email, mail.tabletteRepartie({
-      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
+      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, formule: apres.formule, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
     }));
     await event.data.after.ref.update({ 'remplacement.mailDepart': suivi || 'sans-suivi' });
   } catch (e) {
@@ -4017,7 +4021,7 @@ async function rappelsJumelage() {
     if (!numero || !c.email) continue;
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
-        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
+        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, formule: c.formule,
         lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });

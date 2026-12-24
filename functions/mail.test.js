@@ -645,3 +645,58 @@ test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « 
   assert.match(client, /reprenez l'abonnement dans l'appli/);
   assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
 });
+
+test('commande sur la box : Tanguy lit qu\'il ne faut ni carte SIM ni ligne, le client relancé voit 19,90 €', () => {
+  const texteDe = (m) => JSON.stringify(m);
+  const box = texteDe(mail.nouvelleCommande({ nom: 'Marie Dupont', email: 'marie@exemple.fr', code: 'PAP-1', formule: 'wifi' }));
+  assert.match(box, /PAS de carte SIM, aucune ligne à ouvrir/);
+  assert.ok(!/Ligne SIM à ouvrir/.test(box));
+  const sim = texteDe(mail.nouvelleCommande({ nom: 'Marie Dupont', email: 'marie@exemple.fr', code: 'PAP-1', formule: 'sim' }));
+  assert.match(sim, /Ligne SIM à ouvrir pour cette commande/);
+  const relance = texteDe(mail.relancePanier({ etape: 1, nom: 'Marie', formule: 'wifi', lien: 'https://mapapote.fr/x' }));
+  assert.match(relance, /19,90 € par mois/);
+  assert.ok(!/29,90/.test(relance));
+  assert.match(texteDe(mail.relancePanier({ etape: 1, nom: 'Marie', formule: 'sim', lien: 'https://mapapote.fr/x' })), /29,90 € par mois/);
+});
+
+test('formule box : la confirmation de commande, avec ou sans code promo, et la reprise des prélèvements disent 19,90 €, jamais 29,90 €', () => {
+  const t = (m) => `${m.subject || ''} ${m.html} ${m.text}`;
+  const base = { nom: 'Marie', code: 'PAP-1', relais: null };
+  const cas = [
+    mail.commandeConfirmee({ ...base, formule: 'wifi' }),
+    mail.commandeConfirmee({ ...base, formule: 'wifi', dejaInstallee: true }),
+    mail.commandeConfirmee({ ...base, formule: 'wifi', codePromo: { duree: 'repeating', mois: 3, pourcent: 100 }, payeAujourdhui: 6000 }),
+    mail.commandeConfirmee({ ...base, formule: 'wifi', codePromo: { duree: 'forever', pourcent: 20 }, payeAujourdhui: 6000 }),
+    mail.reprisePrelevements({ nom: 'Marie', famille: 'Mamie Emma', formule: 'wifi' }),
+    mail.relancePanier({ etape: 3, nom: 'Marie', formule: 'wifi', lien: 'https://mapapote.fr/x' }),
+  ];
+  for (const m of cas) {
+    assert.match(t(m), /19,90(&nbsp;|\s)€/, `19,90 € absent : ${m.subject}`);
+    assert.ok(!/29,90/.test(t(m)), `29,90 € annoncé à une commande sur la box : ${m.subject}`);
+    assert.ok(!/carte SIM incluse/.test(t(m)), `carte SIM annoncée à une commande sur la box : ${m.subject}`);
+  }
+  // Offre avec carte SIM, ou formule absente (commandes d'avant) : rien ne change.
+  for (const formule of ['sim', undefined]) {
+    assert.match(t(mail.commandeConfirmee({ ...base, formule })), /29,90(&nbsp;|\s)€ par mois/);
+    assert.match(t(mail.reprisePrelevements({ nom: 'Marie', famille: 'Mamie Emma', formule })), /29,90(&nbsp;|\s)€ par mois, tout compris \(carte SIM incluse\)/);
+  }
+});
+
+// Passe « vrai client » du 24/12 : sur la box, la tablette demande le Wi-Fi au premier allumage.
+test('offre sur la box : chaque e-mail d\'arrivée annonce le code Wi-Fi, jamais « aucun code »', () => {
+  const relais = { transporteur: 'mondial-relay', nom: 'Tabac', adresse: '1 rue A', cp: '69001', ville: 'Lyon' };
+  const tous = (formule) => [
+    mail.commandeConfirmee({ nom: 'Marc', code: 'AAAA-BBBB', relais, formule, famille: 'https://x' }),
+    mail.commandeConfirmee({ nom: 'Marc', code: 'AAAA-BBBB', relais, formule }),
+    mail.colisParti({ nom: 'Marc', suivi: '1', lien: 'https://x', relais, formule }),
+    mail.tabletteRemise({ nom: 'Marc', formule }),
+    mail.tabletteRepartie({ nom: 'Marc', reparee: true, formule }),
+    mail.rappelJumelage({ nom: 'Marc', numero: 1, formule }),
+  ].map((m) => m.text);
+  for (const t of tous('wifi')) {
+    assert.match(t, /Wi-Fi/);
+    assert.match(t, /box/);
+    assert.doesNotMatch(t, /aucun code|rien à régler/);
+  }
+  for (const t of tous('sim')) assert.doesNotMatch(t, /Wi-Fi|box/);
+});
