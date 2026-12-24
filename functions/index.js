@@ -2327,7 +2327,10 @@ async function paiementAPart(type, objet) {
     await prevenirPapote(`Remplacement payant refusé par la banque : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
       ['Relancer le prélèvement depuis Stripe, ou voir avec le client.', `La banque a refusé ${mail.euros(r.montant || objet.amount || 0)} (${regles.RAISONS_REMPLACEMENT[r.raison] || 'remplacement'}) après le départ de la tablette de remplacement.`]);
   } else if (type === 'payment_intent.payment_failed' && /non rendu/.test(objet.description || '')) {
-    if (!snap.get('restitution')) return;
+    const r = snap.get('restitution');
+    if (!r) return;
+    // Refus d'un ancien essai arrivé en retard : le retour est réglé par un autre paiement.
+    if (r.statut === 'rendue' && r.paiement && r.paiement !== objet.id) return;
     await ref.update({
       'restitution.statut': 'echec',
       'restitution.erreur': erreurPaiement(objet.last_payment_error) || 'Prélèvement refusé par la banque',
@@ -3053,6 +3056,14 @@ function verifierAdmin(request, fonction) {
   droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
 
+// Prélèvement des éléments manquants déjà passé chez Stripe pour cette commande, et pas remboursé (sinon null).
+async function manquantsPreleves(id) {
+  const p = await gestion.paiementDejaPasse(id, id, 'manquants');
+  if (!p) return null;
+  const pi = await stripe().paymentIntents.retrieve(p.id, { expand: ['latest_charge'] });
+  return pi.latest_charge && pi.latest_charge.refunded ? null : pi;
+}
+
 // manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'sim'.
 // Chacun est prélevé à son prix (tablette 130 €, chargeur et câble 10 €, carte SIM 10 €).
 exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('tabletteRendue', async (request) => {
@@ -3093,17 +3104,40 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
   }
   // Changement d'avis : les éléments manquants sont retirés du remboursement (suiviRetour) au lieu d'être prélevés à
   // part, un refus de la banque ne bloque donc plus rien. Seul ce qui dépasse la somme à rendre est prélevé.
+  // « Matériel reçu » retouché après un refus de la banque : la somme gardée la première fois compte toujours.
   const remb = snap.get('remboursement') || {};
-  const retenue = remb.statut === 'au-retour' ? Math.min(montant, remb.montant || 0) : 0;
+  const apresRefus = avant.statut === 'echec';
+  const aRendre = remb.statut === 'au-retour' ? remb.montant || 0 : apresRefus ? avant.retenue || 0 : 0;
+  const retenue = Math.min(montant, aRendre);
+  const reste = montant - retenue;
+  if (apresRefus) for (const cle of ['manquants', 'montant', 'retenue', 'erreur', 'paiement']) restitution[cle] = FieldValue.delete();
+  // Prélèvement déjà passé (réponse de Stripe perdue, relance faite dans Stripe) : gardé s'il est du bon montant, rendu
+  // sinon. Jamais deux prélèvements pour le même retour.
+  let paiement = null;
+  if (snap.id.startsWith('sub_') && (reste > 0 || avant.essai)) {
+    try {
+      const deja = await manquantsPreleves(snap.id);
+      if (deja && deja.amount === reste) paiement = deja;
+      else if (deja) {
+        await stripe().refunds.create({ payment_intent: deja.id, reason: 'requested_by_customer', metadata: { commande: snap.id } },
+          { idempotencyKey: `manquants-rendus-${deja.id}` });
+      }
+    } catch (e) {
+      throw new HttpsError('unavailable', `Impossible de vérifier chez Stripe ce qui a déjà été prélevé (${e.message}) : réessayez.`);
+    }
+  }
   if (montant > 0) {
     restitution.manquants = liste;
     restitution.montant = montant;
     if (retenue) restitution.retenue = retenue;
   }
-  if (montant > retenue) {
+  if (reste > 0) {
+    // Le numéro de l'essai et la somme dans la clé : Stripe redonne pendant 24 h la même réponse, refus compris, à la même clé.
+    restitution.essai = apresRefus ? (avant.essai || 0) + 1 : 1;
     try {
-      const paiement = await preleverMateriel(snap.id, montant - retenue,
-        `Papote : matériel non rendu (${liste.map((m) => regles.NOMS_MATERIEL[m]).join(', ')})`, `manquants-${snap.id}-${liste.join('-')}`);
+      paiement = paiement || await preleverMateriel(snap.id, reste,
+        `Papote : matériel non rendu (${liste.map((m) => regles.NOMS_MATERIEL[m]).join(', ')})`,
+        `manquants-${snap.id}-${liste.join('-')}-${reste}-${restitution.essai}`, { manquants: snap.id });
       restitution.paiement = paiement.id;
     } catch (e) {
       restitution.statut = 'echec';
@@ -3117,8 +3151,10 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
   const finPanne = remp && remp.statut === 'attente-retour'
     ? { remplacement: { ...remp, statut: 'sans-suite', annuleLe: Date.now(), annulePar: 'tablette rendue à l\'arrêt' } } : {};
   // Manquants plus chers que la somme à rendre, et reste refusé par la banque : il n'y a plus rien à rembourser.
+  // Après un refus, tout est réglé : suiviRetour rend ce qui n'est plus retenu (élément retrouvé) et écrit au client.
   const finRemboursement = retenue && restitution.statut === 'echec'
-    ? { remboursement: { statut: 'fait', montant: 0, le: FieldValue.serverTimestamp() } } : {};
+    ? { remboursement: { statut: 'fait', montant: 0, le: FieldValue.serverTimestamp() } }
+    : aRendre && remb.statut !== 'au-retour' ? { remboursement: { statut: 'au-retour', montant: aRendre } } : {};
   await ref.set({ restitution, ...finPanne, ...finRemboursement }, { merge: true });
   // Carte SIM pas revenue (2e passe, 10/12) : la ligne reste payée et utilisable par qui a la carte. Elle passe
   // « suspendue » (à suspendre puis résilier chez l'opérateur, comme la carte d'une tablette perdue) et quitte la
@@ -3133,7 +3169,7 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
       logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);
     }
   }
-  return { ok: restitution.statut === 'rendue', montant, ...(retenue ? { retenue } : {}), erreur: restitution.erreur || null };
+  return { ok: restitution.statut === 'rendue', montant, ...(retenue ? { retenue } : {}), erreur: restitution.statut === 'echec' ? restitution.erreur : null };
 }));
 
 // Lien de l'étiquette de retour prépayée (Mondial Relay, Sendcloud...) : envoyé au client par commandeModifiee.
@@ -3578,7 +3614,7 @@ async function suiviRetour(event, rAvant, r, c) {
   if (r.statut === 'echec' && rAvant.statut !== 'echec' && r.manquants && r.manquants.length && c.email && !c.offerte) {
     const manquants = r.manquants.map((m) => regles.NOMS_MATERIEL[m] || m);
     await prevenirPapote(`Éléments manquants non prélevés : ${c.nom || c.email || id}`, event.data.after,
-      ['Relancer le prélèvement depuis Stripe.', `La tablette est revenue sans ${manquants.join(', ')}, et le prélèvement de ${mail.euros((r.montant || 0) - (r.retenue || 0))} a été refusé (${r.erreur || 'raison inconnue'}).`])
+      ['Une fois le moyen de paiement changé par le client, retoucher « Matériel reçu » sur la commande : seul ce qui reste dû est prélevé.', `La tablette est revenue sans ${manquants.join(', ')}, et le prélèvement de ${mail.euros((r.montant || 0) - (r.retenue || 0))} a été refusé (${r.erreur || 'raison inconnue'}).`])
       .catch((e) => logger.error(`Commande ${id} : Papote non prévenu`, e.message));
     try {
       await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, retenue: r.retenue || 0, echec: true, deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null }));

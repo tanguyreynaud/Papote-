@@ -20,7 +20,7 @@ function creerFauxStripe(horloge) {
   const secondes = () => Math.floor(horloge() / 1000);
   const etat = {
     sessions: new Map(), abonnements: new Map(), clients: new Map(), factures: new Map(),
-    paiements: new Map(), mandats: new Map(), coupons: new Map(), remboursements: [], lignes: [], evenements: [], avoirs: [],
+    paiements: new Map(), mandats: new Map(), coupons: new Map(), refus: new Set(), remboursements: [], lignes: [], evenements: [], avoirs: [],
   };
   const charges = () => [...etat.paiements.values()].map((p) => p.latest_charge).filter(Boolean);
   const prix = new Map(Object.entries(TARIFS).map(([cle, t]) => [`price_${cle}`, {
@@ -249,7 +249,10 @@ function creerFauxStripe(horloge) {
         const deja = cle && [...etat.paiements.values()].find((p) => p.cle === cle);
         if (deja) return copie(deja);
         const client = lire('clients', 'customer', customer);
-        if (client.carteExpiree) throw Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
+        const refus = () => Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
+        // Comme Stripe : un refus est redonné à la même clé, même si la carte a changé entre-temps.
+        if (cle && etat.refus.has(cle)) throw refus();
+        if (client.carteExpiree) { if (cle) etat.refus.add(cle); throw refus(); }
         const f = nouvelleFacture(client, { lignes: [{ amount, description }], metadata, description });
         const pi = payer(f, client);
         pi.description = description;
@@ -525,6 +528,10 @@ function creerFauxStripe(horloge) {
     lire('clients', 'customer', a.customer).carteExpiree = true;
   }
 
+  function carteChangee(abonnementId) {
+    lire('clients', 'customer', lire('abonnements', 'subscription', abonnementId).customer).carteExpiree = false;
+  }
+
   // Le client paie une facture ouverte depuis sa page Stripe (lien « Payer » de « Abonnement et paiement »).
   function payerFacture(factureId) {
     const f = lire('factures', 'invoice', factureId);
@@ -547,7 +554,7 @@ function creerFauxStripe(horloge) {
   // Remise à zéro entre deux scénarios.
   function vider() {
     for (const v of Object.values(etat)) {
-      if (v instanceof Map) v.clear();
+      if (v instanceof Map || v instanceof Set) v.clear();
       else v.length = 0;
     }
   }
@@ -563,7 +570,7 @@ function creerFauxStripe(horloge) {
     evenement('refund.failed', r);
   }
 
-  return { remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };
