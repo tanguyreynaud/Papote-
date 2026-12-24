@@ -6398,6 +6398,12 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     return;
   }
   const url = e.data && e.data.type === 'appel-ouvert' ? String(e.data.url || '') : '';
+  if (url) ouvrirSansRecharger(url);
+});
+
+// Notification touchée (ou lien), l'appli déjà ouverte : fait ce qu'elle dit sans recharger la page, donc sans couper
+// un appel ou un envoi en cours. Service worker (message « appel-ouvert ») et applis Papote (window.papoteOuvrir).
+function ouvrirSansRecharger(url) {
   if (url && new URL(url, location.origin).searchParams.get('sonnerie') === 'ok') { sonnerieConfirmee(); return; }
   // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
@@ -6423,7 +6429,25 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (voir && session) voirDesQuePossible(voir);
   const cid = url && new URL(url, location.origin).searchParams.get('appel');
   if (cid && session) answerOnArrival(cid);
-});
+}
+
+// Applis Android et iPhone (relecture 24/12, A8) : une notification touchée pendant que la page est affichée passe
+// par ici au lieu de recharger toute la page (qui coupait l'appel vidéo en cours). Vrai = fait ici ; faux = l'appli
+// recharge comme avant (connexion par lien, adresse inconnue, pas encore connecté).
+const PARAMS_SANS_RECHARGER = new Set(['famille', 'voir', 'envoyer', 'rappeler', 'sos', 'appel', 'sonnerie', 'abonnement']);
+window.papoteOuvrir = (lien) => {
+  try {
+    const u = new URL(String(lien || ''), location.origin);
+    if (u.origin !== location.origin || !session) return false;
+    const noms = [...u.searchParams.keys()];
+    if (!noms.length || noms.some((n) => !PARAMS_SANS_RECHARGER.has(n))) return false;
+    if (u.searchParams.get('abonnement') && u.searchParams.get('abonnement') !== '1') return false;
+    ouvrirSansRecharger(u.href);
+    return true;
+  } catch (e) {
+    return false;
+  }
+};
 
 // Mamie n'a pas répondu : proposer de lui laisser un petit message vidéo à la place.
 async function offerVideoMessage(reason) {

@@ -151,3 +151,18 @@ test('Appli Android, connexion : ni carte « autre appli » ni Google, un code �
   await zoe.page.waitForTimeout(600);
   if (process.env.CAPTURES) await zoe.page.screenshot({ path: `${process.env.CAPTURES}/messenger-connexion.png` });
 });
+
+// Relecture 24/12 (A8) : une notification touchée pendant que l'appli est ouverte ne recharge plus la page (qui
+// coupait l'appel en cours) ; l'appli native passe l'adresse à window.papoteOuvrir. Non : l'appli recharge.
+test('Applis : window.papoteOuvrir fait ce que dit la notification sans recharger ; lien de connexion = non', async () => {
+  const lou = await banc.telephone('Lou');
+  await g.familleInstallee(lou, { email: 'lou.ouvrir@exemple.fr', prenom: 'Lou' });
+  await g.fermerAccueil(lou);
+  await lou.page.evaluate(() => { window.__pasRechargee = true; });
+  assert.strictEqual(await lou.page.evaluate(() => window.papoteOuvrir('/?voir=membres')), true);
+  assert.strictEqual(await lou.page.evaluate(() => window.papoteOuvrir('https://app.mapapote.fr.exemple/?voir=membres')), false, 'autre site');
+  assert.strictEqual(await lou.page.evaluate(() => window.papoteOuvrir('/?lien=1&adresse=lou%40exemple.fr')), false, 'connexion par lien : rechargement');
+  assert.strictEqual(await lou.page.evaluate(() => window.papoteOuvrir('/?abonnement=ok')), false, 'retour de paiement : rechargement');
+  assert.strictEqual(await lou.page.evaluate(() => window.papoteOuvrir('/')), false);
+  assert.strictEqual(await lou.page.evaluate(() => window.__pasRechargee), true, 'la page n\'a pas été rechargée');
+});
