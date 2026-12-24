@@ -446,6 +446,16 @@
               <button type="button" id="btn-achat-2" data-detail="Tablettes ou matériel commandés chez un vendeur : crée aussi les fiches du stock">Un achat de matériel</button>
             </div>
           </div>
+          <div class="depot-factures no-print" id="depot-factures">
+            <div class="df-tete">
+              <p><strong class="df-souris">Glissez vos factures ici</strong><strong class="df-doigt">Ajouter des factures</strong>
+                <span class="muted small">Une ou plusieurs, PDF ou photos. Chacune se range toute seule sur son achat.</span></p>
+              <button type="button" class="secondary small-btn" id="df-choisir">Choisir des fichiers</button>
+              <input type="file" id="df-fichiers" accept="application/pdf,image/*" multiple hidden aria-label="Factures à ranger">
+            </div>
+            <p class="small muted" id="df-suivi" role="status"></p>
+            <ul id="df-liste" hidden></ul>
+          </div>
           <div class="card"><div class="tuiles trois" id="kpi-depenses"></div></div>
           <div class="table courte"><table id="t-achats"></table></div>
           <div class="card" id="carte-categories">
@@ -461,7 +471,7 @@
           <div class="card">
             <h2>Factures reçues par e-mail</h2>
             <details class="aide-repliee"><summary>Comment ça marche ?</summary>
-              <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Dans « Ajouter une dépense », le justificatif choisi remplit la fiche tout seul ; on peut aussi glisser un fichier sur la page.</p>
+              <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Une facture glissée sur cette page est rangée de la même façon.</p>
             </details>
             <p id="courrier" class="small"></p>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-courrier">Relever maintenant</button>

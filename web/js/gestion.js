@@ -1,7 +1,7 @@
 // Espace d'administration, partie gestion : navigation entre les sections, accueil « À faire »,
 // commandes, stock de tablettes, factures et comptabilité. Tout passe par les fonctions serveur
 // gestion* (functions/gestion.js) : l'argent vient de Stripe, le stock et les dépenses de Firestore.
-// Les factures déposées sont lues automatiquement (gestionLireFacture) pour préremplir les fiches.
+// Les factures déposées sont lues et rangées automatiquement (gestionLireFacture, factures-deposees.js).
 // La connexion et les sections familles, envois et maintenance sont dans admin.js.
 import './retour.js';
 import { silenceTolereMs } from './silence.js';
@@ -16,6 +16,7 @@ import {
 } from './gestion-api.js';
 import { ouvrirParcours, fermerParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
+import { installerDepot, rangerFactures } from './factures-deposees.js';
 import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
@@ -1005,7 +1006,7 @@ function afficherAccueil() {
       const de = [...new Set(achats.map((x) => x.fournisseur).filter(Boolean))].join(' ou ');
       return [1, `${nomT(t)} n'est reliée à aucun achat : sur sa fiche, ligne « Achat », choisir la tablette achetée${de ? ` chez ${de}` : ''}`, versTablette(t), 'ko'];
     }),
-    ...facturesAttendues.filter((d) => !achatsARelier.has(d.id)).map((d) => [1, `Facture ${d.fournisseur || 'du vendeur'} à télécharger : ${d.libelle || 'achat'}${d.numero ? `, commande ${d.numero}` : ''}. La télécharger chez le vendeur puis l'envoyer à factures@`,
+    ...facturesAttendues.filter((d) => !achatsARelier.has(d.id)).map((d) => [1, `Facture ${d.fournisseur || 'du vendeur'} à télécharger : ${d.libelle || 'achat'}${d.numero ? `, commande ${d.numero}` : ''}. La télécharger chez le vendeur puis la glisser ici ou l'envoyer à factures@`,
       // Une facture à aller chercher peut attendre : « à faire », pas « urgent » (Tanguy 23/12, urgent = familles et tablettes).
       `#depense/${encodeURIComponent(d.id)}`, '']),
     ...facturesMensuelles.map((d) => [1, factureMensuelle(d), `#depense/${encodeURIComponent(d.id)}`, '']),
@@ -1013,7 +1014,7 @@ function afficherAccueil() {
     [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
     [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 5 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
-    ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}, reçue par e-mail`.replace('  ', ' '),
+    ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}${/^e-mail/.test(d.source || '') ? ', reçue par e-mail' : ''}`.replace('  ', ' '),
       `#depense/${encodeURIComponent(d.id)}`, '']),
     // Le détail est sous la liste des dépenses (Compta > Dépenses, #courrier) : le lien y ouvre et y descend
     // (ANCRES, afficherPage). Avant, il pointait sur #accueil et un clic ne faisait rien (Tanguy, 19/11).
@@ -4769,12 +4770,12 @@ function etatFactureMois(d, maintenant = Date.now()) {
   if (d.confirmation) return maintenant - (d.date || 0) > JOURS_FACTURE_MANQUANTE * 864e5 ? 'manque' : 'attendue';
   return (d.pieces || []).length || d.justificatif ? 'recue' : 'sans';
 }
-// Même texte que factureMensuelleManquante (functions/gestion.js) : « Facture Postmark de décembre pas reçue (attendue le 08/12) ».
+// Même début que factureMensuelleManquante (functions/gestion.js, sans « glisser ici » dans le récapitulatif) : « Facture Postmark de décembre pas reçue (attendue le 08/12) ».
 function factureMensuelle(d) {
   const quand = new Date(d.date || 0);
   const mois = quand.toLocaleDateString('fr-FR', { month: 'long' });
   const jj = quand.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
-  return `Facture ${d.fournisseur || d.libelle} de ${mois} pas reçue (attendue le ${jj}) : la télécharger chez le vendeur puis l'envoyer à factures@`;
+  return `Facture ${d.fournisseur || d.libelle} de ${mois} pas reçue (attendue le ${jj}) : la télécharger chez le vendeur puis la glisser ici ou l'envoyer à factures@`;
 }
 
 function afficherMensuelles() {
@@ -5268,12 +5269,13 @@ function questionDoublon(x) {
 const TYPES_LECTURE = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/;
 const enEuros = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
 
-async function lireFacture(brut) {
+async function fichierLisible(brut) {
   const fichier = await alleger(brut);
   if (!TYPES_LECTURE.test(fichier.type)) throw new Error('Lecture automatique : PDF, JPEG ou PNG seulement.');
   if (fichier.size > MAX_PIECE) throw new Error(`${fichier.name} dépasse 6 Mo.`);
-  return appeler('gestionLireFacture', { type: fichier.type, contenu: await lireFichier(fichier) });
+  return { nom: fichier.name, type: fichier.type, contenu: await lireFichier(fichier) };
 }
+const lireFacture = async (brut) => appeler('gestionLireFacture', await fichierLisible(brut));
 
 // Seuls les champs lus sur la facture sont remplacés.
 function appliquer(f, valeurs) {
@@ -5376,7 +5378,7 @@ function mettreFichier(f, fichier) {
   majNomFichier(f);
 }
 
-// Facture déposée sans formulaire ouvert : dépense, ou achat de tablettes si c'en est un.
+// Fiche à remplir pour un fichier : dépense, ou achat de tablettes si c'en est un.
 async function deposer(fichier) {
   const fd = $('f-depense');
   ouvrirFormulaire('d-depense');
@@ -5393,8 +5395,19 @@ async function deposer(fichier) {
   }
 }
 
+installerDepot({
+  preparer: fichierLisible,
+  remplir: (fichier, relire) => {
+    if (relire) { deposer(fichier); return; }
+    ouvrirFormulaire('d-depense');
+    mettreFichier($('f-depense'), fichier);
+  },
+  relire: async () => { donnees = await lireDonnees(true); afficherTout(); signalerChangement(); },
+  annoncer,
+});
 
-// Glisser-déposer un fichier n'importe où sur la page.
+// Glisser-déposer des fichiers n'importe où sur la page : un seul sur un formulaire ouvert le remplit ; sinon chaque
+// facture est lue et rangée (Compta > Dépenses).
 const avecFichiers = (e) => [...(e.dataTransfer && e.dataTransfer.types) || []].includes('Files');
 document.addEventListener('dragover', (e) => {
   if (!avecFichiers(e) || $('dashboard').hidden) return;
@@ -5408,15 +5421,22 @@ document.addEventListener('drop', (e) => {
   document.body.classList.remove('depot-actif');
   if (!avecFichiers(e) || $('dashboard').hidden) return;
   e.preventDefault();
-  const fichier = e.dataTransfer.files[0];
+  const fichiers = [...e.dataTransfer.files];
+  const [fichier] = fichiers;
   if (!fichier) return;
   const ouvert = ['achat', 'depense'].includes(nouveauOuvert()) ? nouveauOuvert() : null;
-  if (ouvert) {
+  if (ouvert && fichiers.length === 1) {
     const f = $(NOUVEAUX[ouvert].form);
     mettreFichier(f, fichier);
     preremplir(f, fichier);
+  } else if (pagePermise('compta')) {
+    // Formulaire en cours : la page reste, sa saisie n'est pas perdue ; les factures se rangent pendant ce temps.
+    if (ouvert) annoncer('Factures en cours de rangement dans Dépenses');
+    else if (!/^#compta\/depenses/.test(location.hash)) location.hash = '#compta/depenses';
+    rangerFactures(fichiers);
+    if (!ouvert) setTimeout(() => $('depot-factures').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 100);
   } else {
-    deposer(fichier);
+    deposer(fichier); // personne du stock seul : pas de page Dépenses
   }
 });
 

@@ -44,6 +44,7 @@ const GESTES = {
   'gestionAccessoire/ajouter': 'Accessoire ajouté', 'gestionAccessoire/modifier': 'Accessoire modifié', 'gestionAccessoire/entree': 'Livraison ajoutée au stock',
   'gestionAccessoire/supprimer': 'Accessoire supprimé',
   'gestionDepense/ajouter': 'Achat ajouté', 'gestionDepense/modifier': 'Achat modifié', 'gestionDepense/verifier': 'Achat vérifié',
+  'gestionLireFacture/ajouter': 'Facture déposée : achat ajouté', 'gestionLireFacture/rattacher': 'Facture déposée et rangée ici',
   'gestionDepense/attendreFacture': 'Facture attendue', 'gestionDepense/arreter': 'Dépense arrêtée', 'gestionDepense/supprimer': 'Achat supprimé',
   'admin/nom': 'Nom de la famille changé', 'admin/responsable': 'Responsable ajouté', 'admin/plusResponsable': 'Responsable retiré',
   'admin/proprietaire': 'Propriétaire changé', 'admin/accepte': 'Proche accepté', 'admin/retire': 'Proche retiré',
