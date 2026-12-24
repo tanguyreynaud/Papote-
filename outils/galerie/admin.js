@@ -566,6 +566,13 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Bilan', page: '#compta/bilan', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Factures', page: '#compta/factures', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Dépenses', page: '#compta/depenses', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Comptabilité', titre: 'Dépenses : « + Ajouter »', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-onglet="depenses"] button:has-text("+ Ajouter")') },
+  { groupe: 'Comptabilité', titre: 'Dépenses : « + Ajouter » > « Des factures »', page: '#compta/depenses', tailles: ['pc'], donnees: () => donnees(), faire: async (p) => {
+    await p.locator('[data-onglet="depenses"] button', { hasText: '+ Ajouter' }).click();
+    await p.locator('#btn-factures').click();
+    await p.locator('#depot-factures').waitFor({ state: 'visible', timeout: 5000 });
+    await p.waitForTimeout(500);
+  } },
   // Factures glissées dans l'admin (Tanguy, 24/12) : le commentaire, la lecture en cours, puis chaque résultat.
   { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, un commentaire avant de ranger', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
     await deposerFactures(p, ['facture-cdiscount-1.pdf', 'facture-cdiscount-2.pdf', 'facture-colle.pdf']);

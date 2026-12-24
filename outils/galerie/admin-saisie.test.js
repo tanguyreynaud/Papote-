@@ -138,6 +138,30 @@ test('factures glissées : la page Dépenses s\'ouvre, chacune est envoyée à s
   } finally { await ctx.close(); }
 });
 
+// 24/12 (Tanguy) : le cadre des factures n'est « pas toujours affiché du tout ».
+test('cadre des factures : caché, ouvert par « + Ajouter » > « Des factures », refermé par la croix ou en changeant de page', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : « + Ajouter » > « Des factures »');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, faire: undefined }, admin.TAILLES.pc);
+  const cadre = page.locator('#depot-factures');
+  try {
+    assert.ok(!await cadre.isVisible(), 'caché à l\'arrivée');
+    await scene.faire(page);
+    await page.locator('#df-fermer').click();
+    assert.ok(!await cadre.isVisible(), 'refermé par la croix');
+    await scene.faire(page);
+    await page.evaluate(() => { location.hash = '#stock'; });
+    await page.waitForFunction(() => document.querySelector('#depot-factures').hidden, null, { timeout: 5000 });
+    // Une facture pas encore rangée n'est pas perdue en changeant de page.
+    await admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, un commentaire avant de ranger').faire(page);
+    await page.evaluate(() => { location.hash = '#stock'; });
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.locator('.df-ligne').count(), 3);
+    await page.evaluate(() => { location.hash = '#compta/depenses'; });
+    for (let i = 0; i < 3; i++) await page.locator('.df-ligne button', { hasText: 'Retirer' }).first().click();
+    assert.ok(!await cadre.isVisible(), 'dernière facture retirée : refermé');
+  } finally { await ctx.close(); }
+});
+
 test('une seule facture glissée sur « Ajouter une dépense » ouvert : elle remplit la fiche, la page ne change pas', async () => {
   const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, lecture en cours');
   const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, page: '#nouveau/depense', faire: undefined }, admin.TAILLES.pc);
