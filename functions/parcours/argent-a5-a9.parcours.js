@@ -413,6 +413,17 @@ test('panne : « Ne pas rembourser » efface le rappel ; pendant le premier mois
   assert.deepStrictEqual(remboursements(), []);
 });
 
+test('panne : mois déjà rendu depuis Stripe : le rappel s\'efface, rien n\'est rendu deux fois', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await familleAbonnee(paul);
+  await remplacer(id, null);
+  await s.appeler('gestionStock', { action: 'reparee', commande: id }, a.TANGUY);
+  await s.stripe.api.refunds.create({ payment_intent: facturesMois(id).at(-1).payment_intent });
+  await assert.rejects(s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY), /déjà remboursé/);
+  assert.strictEqual(await proposition(id), null);
+  assert.deepStrictEqual(remboursements(), [2990]);
+});
+
 test('A9 : tablette en panne jamais renvoyée, puis arrêt : 150 € à J+30 comme d\'habitude, aucune nouvelle tablette partie', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid, t } = await familleAbonnee(paul);

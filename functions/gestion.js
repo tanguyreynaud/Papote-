@@ -2765,6 +2765,7 @@ async function rembourserMois(snap, qui) {
   } catch (e) {
     if (e instanceof HttpsError) throw e;
     if (/already been refunded|exceeds/i.test(e.message || '')) {
+      await panneReglee(); // rendu depuis Stripe : le rappel n'a plus de raison d'être
       throw new HttpsError('failed-precondition', 'Le dernier mois payé est déjà remboursé (depuis Stripe).');
     }
     throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : rien n'a été remboursé deux fois, réessayez.`);
