@@ -98,7 +98,7 @@ const SUJET_TABLETTE = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?
 
 // Quelqu'un est peut-être en danger (« maman est tombée, elle ne répond plus ») : la réponse part tout de suite, sans
 // attendre la tablette (10 s). Une phrase qui nomme la tablette, l'écran… parle d'elle, pas d'une personne.
-const DANGER = /\btomb[ée]e?s?\b|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i;
+const DANGER = /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i;
 const NOMME_LA_TABLETTE = /tablette|écran|ecran|batterie|charg|wi-?fi/i;
 const danger = (q) => DANGER.test(q) && !NOMME_LA_TABLETTE.test(q);
 const aInterroger = (q) => SUJET_TABLETTE.test(q) && !danger(q);
