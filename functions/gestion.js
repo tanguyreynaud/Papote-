@@ -4261,7 +4261,9 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
           db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => maintenant,
           supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
         }, { serie: t.get('serieAndroid'), effacer: true }).catch((e) => ({ ok: false, erreur: e.message }));
-        if (!r.ok || r.erreurs.length) logger.error(`Commande ${id} : colis perdu, tablette ${t.id} pas entièrement fermée`, r.erreur || r.erreurs.join(' ; '));
+        // Compte jamais créé (tablette perdue avant son premier allumage, donc sans compte des appels) : rien à fermer.
+        const erreurs = (r.erreurs || []).filter((e) => !/no user record|user-not-found/i.test(e));
+        if (!r.ok || erreurs.length) logger.error(`Commande ${id} : colis perdu, tablette ${t.id} pas entièrement fermée`, r.erreur || erreurs.join(' ; '));
       }
       if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
       await t.ref.update({

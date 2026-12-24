@@ -24,6 +24,9 @@ async function champsVisibles(page) {
       if (r.width < 8 || r.height < 8) return false;
       const st = getComputedStyle(el);
       if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) <= 0.05 || el.closest('[hidden]') !== null) return false;
+      // Dans un <details> fermé (« Étiquette faite ailleurs ? ») : le champ a une taille mais ne se voit pas, ni ne se touche.
+      const replie = el.closest('details:not([open])');
+      if (replie && !el.closest('summary')) return false;
       // Sous une fenêtre ou un écran posé par-dessus : on ne peut pas le toucher, rien à juger.
       el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       const b = el.getBoundingClientRect();
