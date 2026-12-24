@@ -45,11 +45,12 @@ async function choisirPhoto(t, fichier, texte) {
 /** 4G faible : chaque morceau de fichier (256 ko) met `ms` à arriver chez Storage ; `tenir` les garde sans réponse. */
 async function transfertLent(t, ms) {
   const c = { morceaux: 0, tenir: false, ms };
+  const arret = banc.retenue();
   c.route = async (route) => {
     const r = route.request();
     if (r.method() !== 'POST' || !/^upload/.test(r.headers()['x-goog-upload-command'] || '')) return route.fallback();
     c.morceaux++;
-    if (c.tenir) return undefined; // la requête reste en l'air, comme un transfert qui n'avance plus
+    if (c.tenir) return arret.tenir(route); // la requête reste en l'air, comme un transfert qui n'avance plus
     await new Promise((ok) => setTimeout(ok, c.ms));
     return route.fallback();
   };
