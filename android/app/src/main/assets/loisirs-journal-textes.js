@@ -324,7 +324,7 @@ window.PapoteJournalTextes = {
       ['Jeanne et le Moyen Âge', 'Jeanne Bourin est née un 13 janvier, en 1922. Elle se passionne pour le Moyen Âge. Son grand roman, « La Chambre des dames », raconte une famille d’orfèvres à Paris, au temps de Saint Louis.'],
       ['2 millions de lecteurs', 'Une dizaine d’éditeurs lui disent non. Elle continue. En 1979, le livre sort enfin : c’est un immense succès ! Plus de 2 millions d’exemplaires vendus, et une série à la télévision, avec Marina Vlady.']
     ] },
-    homme: { dessin: 'chapeau', pages: [
+    homme: { dessin: 'feutre', pages: [
       ['Eliot Ness, c’est lui', 'Robert Stack est né un 13 janvier, en 1919, à Los Angeles. À la télévision, il a été Eliot Ness, le policier au chapeau des « Incorruptibles ». De 1959 à 1963, il tourne 119 épisodes.'],
       ['Le français avant l’anglais', 'Petit, il vit en Europe avec sa mère, qui étudie l’opéra. Il parle le français et l’italien avant l’anglais ! À 16 ans, il est un champion de tir. En 1980, il fait rire tout le monde dans « Y a-t-il un pilote dans l’avion ? ».']
     ] },
