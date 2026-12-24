@@ -53,6 +53,8 @@
     commander: ['Commander', 'commande.html'], prevenir: ['Être prévenu', '/?complet=1#prevenir'], resilier: ['Ouvrir la page pour résilier', 'resilier.html'],
     cgv: ['Lire les conditions de vente', 'cgv.html'], confidentialite: ['Lire la page de confidentialité', 'confidentialite.html'],
     appli: ['Ouvrir l’appli famille', 'https://app.mapapote.fr/'],
+    // Proposé par le serveur seulement quand decouvrir.html est ouverte aux visiteurs (avec NOVA).
+    connexion: ['Vérifier la connexion', 'decouvrir.html#connexion'],
   };
   // Du site vers l'appli : le bouton « Dans l'appli » ouvre app.mapapote.fr avec, dans le fragment de l'adresse
   // (après #, jamais envoyé à un serveur), l'écran à ouvrir et les derniers messages. La bulle de l'appli les

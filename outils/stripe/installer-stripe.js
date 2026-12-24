@@ -52,6 +52,13 @@ const PRODUITS = [
     description: 'Tablette Papote prêtée avec sa carte SIM 4G, appli famille illimitée.',
     tarifs: [{ cle: 'papote_sim_incluse', montant: 2990, nom: 'Tablette incluse' }],
   },
+  // Deuxième offre (Tanguy, 24/12/2026) : la tablette passe par la box du proche, sans carte SIM. Vendue seulement
+  // quand le site l'ouvre (functions/abonnement.js formuleVendue, nova.js) ; le tarif peut exister avant.
+  {
+    nom: 'Abonnement Papote sur la box',
+    description: 'Tablette Papote prêtée, reliée à la box internet du proche, appli famille illimitée.',
+    tarifs: [{ cle: 'papote_wifi_incluse', montant: 1990, nom: 'Tablette incluse, sur la box' }],
+  },
   {
     nom: 'Mise en service Papote',
     description: 'Tablette prêtée, configurée et livrée en point relais.',

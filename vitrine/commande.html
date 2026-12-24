@@ -31,8 +31,24 @@
   // NOVA (Tanguy 21/12) : le même numéro que dans accueil.html, le même jour. Vide : rien sur le crédit d'impôt.
   var NOVA = '';
   if (NOVA) document.documentElement.classList.add('nova');
+  // Offre sur la box du proche (Tanguy 24/12), seulement avec NOVA : choisie dans « Voir mon prix » (decouvrir.html),
+  // qui mène ici avec ?formule=wifi&paie=… et garde les réponses le temps de la visite. Sans NOVA : rien ne change.
+  var CHOIX = { box: false, paie: '' };
+  if (NOVA) (function () {
+    var q = new URLSearchParams(location.search), vu = null;
+    try { vu = JSON.parse(sessionStorage.getItem('papote-prix') || 'null'); } catch (_) {}
+    var f = q.get('formule') || (vu && vu.formule === 'box' ? 'wifi' : '');
+    var p = q.get('paie') || (vu && vu.paie) || '';
+    CHOIX.box = f === 'wifi';
+    CHOIX.paie = ['proche', 'aidant', 'moi'].indexOf(p) >= 0 ? p : '';
+    document.documentElement.classList.toggle('box', CHOIX.box);
+    if (CHOIX.paie) document.documentElement.classList.add('paie-' + CHOIX.paie);
+  })();
 </script>
-<style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }</style>
+<style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }
+html:not(.box) .avec-box, html.box .sans-box { display: none !important; }
+html.paie-moi .credit, html:not(.paie-proche) .rib-plus-tard { display: none !important; }
+.rassure .credit b { color: #15803d; }</style>
 <script>
   // Statistiques sans cookie ni donnée personnelle (functions/statistiques.js, page « Statistiques » de l'admin) :
   // chaque étape une seule fois par visite (sessionStorage « papote-compte-… », oublié à la fermeture de l'onglet ;
@@ -435,7 +451,10 @@ body .ps-bouton { bottom: 6.5rem; }
     <li><b>30&nbsp;jours pour changer d'avis.</b> La tablette revient, les 60&nbsp;€ vous sont remboursés.</li>
     <li><b>Rien d'autre à payer avant.</b> Le premier mois n'est prélevé qu'après ces 30&nbsp;jours.</li>
     <li><b>Tablette prêtée, sans engagement.</b> Vous arrêtez quand vous voulez, depuis l'appli.</li>
-    <li class="avec-nova" data-nosnippet><b>Crédit d'impôt de 50&nbsp;%.</b> Soit 14,95&nbsp;€ par mois au lieu de 29,90&nbsp;€, et 30&nbsp;€ remboursés sur les 60&nbsp;€ de mise en service. <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></li>
+    <!-- Avec NOVA. Le prix payé reste celui de la barre du bas ; le crédit d'impôt est dit ici, à part et en petit
+         (arrêté du 17 mars 2015, art. 5). Rien si la personne a dit qu'elle paierait elle-même sans y avoir droit. -->
+    <li class="avec-nova credit" data-nosnippet><b>Crédit d'impôt de 50&nbsp;%.</b> <span class="sans-box">Soit 14,95&nbsp;€ par mois après crédit d'impôt</span><span class="avec-box">Soit 9,95&nbsp;€ par mois après crédit d'impôt</span>, et 30&nbsp;€ qui reviennent sur les 60&nbsp;€ de mise en service. <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></li>
+    <li class="avec-nova rib-plus-tard" data-nosnippet><b>Pas besoin du RIB de votre proche aujourd'hui.</b> Vous payez la mise en service par carte. L'abonnement se met sur son compte ensuite, dans l'appli.</li>
   </ul>
   <p class="promo-info" id="promo-info" hidden>Un code promo&nbsp;? Vous le saisirez à l'étape suivante, sur la page de paiement.</p>
 </main>
@@ -452,7 +471,7 @@ body .ps-bouton { bottom: 6.5rem; }
 
 <div class="barre">
   <div class="barre-in">
-    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 29,90&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 29,90&nbsp;€ par mois</span></small></div>
+    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis <span class="sans-box">29,90</span><span class="avec-box">19,90</span>&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis <span class="sans-box">29,90</span><span class="avec-box">19,90</span>&nbsp;€ par mois</span></small></div>
     <a class="btn" id="payer" href="#" aria-disabled="true"><span class="long">Passer au paiement</span><span class="court">Payer</span></a>
   </div>
   <p class="manque" id="manque" hidden></p>
@@ -732,13 +751,22 @@ body .ps-bouton { bottom: 6.5rem; }
     var commune = p.type === 'municipality' && p.citycode;
     var c = f.geometry && f.geometry.coordinates;
     verdict.hidden = true;
-    verification.hidden = false;
+    verification.hidden = CHOIX.box;
     // Les points relais se cherchent tout de suite, en même temps que la 4G (Tanguy, 2/11) : on ne les attend
     // plus l'un après l'autre. S'ils sont inutiles (4G trop faible), la liste est retirée au verdict.
     if (!relais && c) {
       cp.value = p.postcode || '';
       villesDe = pays.value + cp.value;
       chercher({ latitude: c[1], longitude: c[0] });
+    }
+    // Sur la box du proche, pas de carte SIM : la ville suffit (pour les points relais), aucune 4G à vérifier.
+    if (CHOIX.box) {
+      proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: 'box', eligible: true };
+      montrerVerdict();
+      if (!champNomProche.value.trim()) viser(champNomProche);
+      lienPaiement();
+      retenir();
+      return;
     }
     fetch(COUVERTURE + (commune ? '?insee=' + encodeURIComponent(p.citycode) : '?lat=' + c[1] + '&lon=' + c[0]), { signal: limite(20000) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -787,7 +815,10 @@ body .ps-bouton { bottom: 6.5rem; }
     verdict.hidden = false;
   }
   function montrerVerdict() {
-    if (proche.eligible) {
+    if (CHOIX.box) {
+      // Honnête : la tablette arrive prête, mais c'est le code de la box qui la relie à internet.
+      dire(true, 'La tablette passera par sa box.', 'Au premier allumage, elle demandera le code Wi-Fi de la box.');
+    } else if (proche.eligible) {
       // Carte ARCEP : « bonne » = dehors, et seulement parfois dans la maison (couverture.js) : on le dit sans promettre.
       // Une seule phrase (Tanguy, 24/11 : « ARCEP et tout ça perd plus qu'autre chose »). La prudence reste dans la 2e ligne.
       dire(true, 'La 4G passe bien chez votre proche.', 'Si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.');
@@ -873,12 +904,13 @@ body .ps-bouton { bottom: 6.5rem; }
     cible = null;
     var params = new URLSearchParams({
       rdest: nom, email: mel, accord: accord.checked ? '1' : '0',
-      formule: 'sim', tablette: 'incluse',
+      formule: CHOIX.box ? 'wifi' : 'sim', tablette: 'incluse',
       padr: proche.adresse, plat: String(proche.lat), plon: String(proche.lon), pnom: nomProche,
       relais: String(relais.id), rnom: relais.name, radr: relais.adresse,
       rcp: relais.postal_code, rville: relais.city, rpays: (relais.country || 'FR').toUpperCase()
     });
     if (proche.insee) params.set('pinsee', proche.insee);
+    if (CHOIX.paie) params.set('paie', CHOIX.paie);
     payer.href = COMMANDER + '?' + params.toString();
     payer.setAttribute('aria-disabled', 'false');
   }
@@ -1249,6 +1281,8 @@ body .ps-bouton { bottom: 6.5rem; }
     if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} viderRestes(); return; }
     paiementOuvertLe = d.p || 0;
     if (d.ville && d.ville.insee) demanderRue(d.ville);
+    // Ville gardée pour l'offre sur la box (aucune 4G vérifiée) : pas reprise pour l'offre avec carte SIM.
+    if (d.proche && d.proche.niveau === 'box' && !CHOIX.box) d.proche = null;
     if (d.proche && d.proche.adresse) { proche = d.proche; champAdresse.value = proche.adresse; montrerVerdict(); }
     if (d.cp) cp.value = d.cp;
     destinataire.value = d.nom || '';

@@ -20,6 +20,7 @@ const TELEPHONES = [
   { nom: 'téléphone Android courant (360 px)', width: 360, height: 740, mobile: true },
   { nom: 'iPhone (390 px)', width: 390, height: 844, mobile: true },
 ];
+// « .hero .sans-nova .js-commander » : le haut de page a deux jeux de boutons, celui d'aujourd'hui et celui du mode NOVA (caché).
 const TEL = TELEPHONES[1];
 const STRIPE = 'https://checkout.stripe.test/c/pay/cs_test_audit';
 const CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -367,7 +368,7 @@ test('S3. Le client revient de la page de paiement alors qu\'il tient la derniè
   // L'accueil non plus ne lui dit pas « Être prévenu » pendant son paiement.
   await page.goto(`${srv.url}/accueil.html`);
   await page.waitForTimeout(800);
-  assert.strictEqual((await page.locator('.hero .js-commander').innerText()).trim(), 'Commander');
+  assert.strictEqual((await page.locator('.hero .sans-nova .js-commander').innerText()).trim(), 'Commander');
   await ctx.close();
 });
 
@@ -621,9 +622,9 @@ async function accueilAvecStock(etat, { lenteur = 0 } = {}) {
   // Le premier dessin : on regarde dès que la page est lue, sans attendre la fin du chargement.
   demandes.length = 0; // la page de commande ouverte d'abord a déjà demandé le stock
   await page.goto(`${srv.url}/accueil.html`, { waitUntil: 'commit' });
-  await page.waitForFunction(() => document.querySelector('.hero .js-commander'), null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector('.hero .sans-nova .js-commander'), null, { timeout: 5000 });
   const premier = await page.evaluate(() => {
-    const b = document.querySelector('.hero .js-commander');
+    const b = document.querySelector('.hero .sans-nova .js-commander');
     return { texte: b.textContent.trim(), visible: getComputedStyle(b).visibility !== 'hidden', attente: document.documentElement.classList.contains('stock-attente') };
   });
   return { ctx, page, erreurs, demandes, premier };
@@ -640,7 +641,7 @@ test('Accueil, une tablette au stock : « Commander » visible dès le premier d
 test('Accueil, plus de tablette : « Être prévenu » directement, jamais « Commander » d\'abord', async () => {
   const { ctx, page, erreurs, demandes, premier } = await accueilAvecStock('complet', { lenteur: 5000 });
   await page.waitForLoadState('domcontentloaded');
-  const b = page.locator('.hero .js-commander');
+  const b = page.locator('.hero .sans-nova .js-commander');
   assert.strictEqual((await b.innerText()).trim(), 'Être prévenu');
   assert.ok(await b.isVisible());
   assert.ok(premier.texte === 'Être prévenu' || !premier.visible, `« ${premier.texte} » affiché avant « Être prévenu »`);
@@ -652,8 +653,8 @@ test('Accueil, plus de tablette : « Être prévenu » directement, jamais « Co
 test('Accueil sans état du stock et serveur lent (réseau faible) : les boutons apparaissent quand même en 1,5 s au plus', async () => {
   const { ctx, page, erreurs } = await accueilAvecStock('absent', { lenteur: 5000 });
   const debut = Date.now();
-  await page.locator('.hero .js-commander').waitFor({ state: 'visible', timeout: 4000 });
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.hero .js-commander')).visibility !== 'hidden', null, { timeout: 4000 });
+  await page.locator('.hero .sans-nova .js-commander').waitFor({ state: 'visible', timeout: 4000 });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.hero .sans-nova .js-commander')).visibility !== 'hidden', null, { timeout: 4000 });
   assert.ok(Date.now() - debut < 2500, `${Date.now() - debut} ms`);
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
@@ -760,7 +761,7 @@ test('Téléphone, clavier ouvert sur un champ : la barre « Payer » s\'efface,
 
 test('Accueil sans stock : la bulle « Une question ? » ne se pose jamais sur « Me prévenir »', async () => {
   const { ctx, page, erreurs } = await ouvrir('accueil.html', { stock: () => false });
-  await page.locator('.hero .js-commander').click();
+  await page.locator('.hero .sans-nova .js-commander').click();
   await page.locator('#attente-email').waitFor({ state: 'visible' });
   // Défile jusqu'à ce que « Me prévenir » passe à la hauteur de la bulle.
   const recouvert = await page.evaluate(async () => {
@@ -1023,11 +1024,101 @@ test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « C
   await page.waitForTimeout(600);
   assert.ok(!(await visible(page, '#prevenir')), '« Être prévenu » encore affiché');
   assert.ok(!(await visible(page, '#hero-complet')));
-  assert.strictEqual(await page.locator('.hero .js-commander').innerText(), 'Commander');
-  assert.match(await page.getAttribute('.hero .js-commander', 'href'), /commande\.html/);
+  assert.strictEqual(await page.locator('.hero .sans-nova .js-commander').innerText(), 'Commander');
+  assert.match(await page.getAttribute('.hero .sans-nova .js-commander', 'href'), /commande\.html/);
   assert.doesNotMatch(page.url(), /complet/);
-  await page.locator('.hero .js-commander').tap();
+  await page.locator('.hero .sans-nova .js-commander').tap();
   await page.waitForURL(/commande\.html/);
   assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+// ---------- Offre sur la box du proche (Tanguy, 24/12), cachée tant que NOVA est vide ----------
+
+// La page telle qu'elle sera le jour où le numéro de services à la personne est rempli.
+const avecNova = (p) => p.route(/\/commande\.html/, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8',
+  body: require('fs').readFileSync(path.join(RACINE, 'vitrine', 'commande.html'), 'utf8').replace("var NOVA = '';", "var NOVA = 'SAP134405984';") }));
+const barre = (page) => page.locator('.barre-in > div').innerText();
+
+test('Box, sans NOVA : un lien ?formule=wifi&paie=proche ne change rien, la page vend l\'offre d\'aujourd\'hui', async () => {
+  const { ctx, page, appels, erreurs } = await ouvrir('commande.html?formule=wifi&paie=proche', { commander: 'attend' });
+  await remplir(page);
+  assert.match(await barre(page), /29,90/);
+  assert.match(await page.locator('#verdict').innerText(), /La 4G passe bien/);
+  assert.ok(!/crédit d'impôt|19,90|9,95|RIB/.test(await texte(page)), 'la page parle de la box ou du crédit d\'impôt sans NOVA');
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(300);
+  const q = new URL(appels[0]).searchParams;
+  assert.strictEqual(q.get('formule'), 'sim');
+  assert.strictEqual(q.get('paie'), null);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Box, avec NOVA : 19,90 € dans la barre, aucune 4G vérifiée, le lien de paiement dit la box et qui paiera', async () => {
+  const { ctx, page, appels, erreurs } = await ouvrir('commande.html?formule=wifi&paie=proche', { commander: 'attend' });
+  await avecNova(page);
+  const couverture = [];
+  page.on('request', (r) => { if (/\/couverture/.test(r.url())) couverture.push(r.url()); });
+  await page.reload();
+  await remplir(page);
+  assert.match(await barre(page), /^60\s€/);
+  assert.match(await barre(page), /19,90/);
+  assert.ok(!/29,90/.test(await barre(page)), 'la barre dit encore 29,90 €');
+  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  assert.deepStrictEqual(couverture, [], 'la 4G a été vérifiée pour une tablette sans carte SIM');
+  const t = await texte(page);
+  // Le prix payé dans la barre ; le crédit d'impôt à part, en petit, jamais à la place du prix.
+  assert.match(t, /Soit 9,95\s€ par mois après crédit d'impôt/);
+  assert.ok(!/14,95/.test(t), 'le prix de l\'offre avec carte SIM traîne sur la page');
+  assert.match(t, /Pas besoin du RIB de votre proche aujourd'hui/);
+  await capture(page, 'box-proche');
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(300);
+  const q = new URL(appels[0]).searchParams;
+  assert.strictEqual(q.get('formule'), 'wifi');
+  assert.strictEqual(q.get('paie'), 'proche');
+  for (const k of ['padr', 'plat', 'plon', 'relais', 'rdest', 'email', 'pnom']) assert.ok(q.get(k), `paramètre ${k} absent`);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Box, avec NOVA, « Je paierai moi-même » : aucun crédit d\'impôt promis, pas de phrase sur le RIB du proche', async () => {
+  const { ctx, page } = await ouvrir('commande.html?formule=wifi&paie=moi', { commander: 'attend' });
+  await avecNova(page);
+  await page.reload();
+  await remplir(page);
+  const t = await texte(page);
+  assert.match(await barre(page), /19,90/);
+  assert.ok(!/crédit d'impôt|9,95|RIB/.test(t), 'crédit d\'impôt ou RIB annoncé à quelqu\'un qui paie lui-même');
+  await ctx.close();
+});
+
+test('Avec NOVA, offre avec carte SIM : 29,90 € dans la barre, 14,95 € seulement dans la ligne du crédit d\'impôt', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html?formule=sim&paie=aidant', { commander: 'attend' });
+  await avecNova(page);
+  await page.reload();
+  await remplir(page);
+  assert.match(await barre(page), /29,90/);
+  assert.ok(!/14,95|9,95/.test(await barre(page)), 'le prix après crédit d\'impôt est dans la barre');
+  assert.match(await texte(page), /Soit 14,95\s€ par mois après crédit d'impôt/);
+  assert.match(await page.locator('#verdict').innerText(), /La 4G passe bien/);
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(300);
+  const q = new URL(appels[0]).searchParams;
+  assert.strictEqual(q.get('formule'), 'sim');
+  assert.strictEqual(q.get('paie'), 'aidant');
+  await ctx.close();
+});
+
+test('Box puis retour à l\'offre avec carte SIM : la ville gardée sans 4G vérifiée n\'est pas reprise', async () => {
+  const { ctx, page } = await ouvrir('commande.html?formule=wifi&paie=proche', { commander: 'attend' });
+  await avecNova(page);
+  await page.reload();
+  await remplir(page);
+  await page.goto(`${srv.url}/commande.html?formule=sim`);
+  await page.waitForTimeout(400);
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  assert.ok(!(await visible(page, '#verdict')), 'un verdict « box » reste affiché pour l\'offre avec carte SIM');
   await ctx.close();
 });
