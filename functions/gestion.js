@@ -1030,6 +1030,11 @@ exports.gestionDonnees = onCall(async (request) => {
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
           nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
         moisRembourses: c.moisRembourses || null,
+        // Panne confirmée : la ligne « À faire » qui propose de rembourser un mois (mois-panne.js).
+        moisPanne: (() => {
+          const texteLigne = moisPanne.ligne(c, estCourante(famille, d.id) ? famille.abonnement : null, Date.now());
+          return texteLigne ? { le: c.moisPanne.panneLe, texte: texteLigne } : null;
+        })(),
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,
         restitutionErreur: c.restitution && c.restitution.erreur ? c.restitution.erreur : null,
@@ -1460,8 +1465,10 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
     // L'étiquette de retour de la tablette en panne a servi : rangée à part (2e passe, 10/12). Restée en place, la fin
     // de contrat d'après la prenait pour son colis de retour (« en route », jamais de 150 €, pas de nouveau QR code).
     const etiquette = c.get('etiquettes.retour');
-    tx.update(ref, { remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
-      motif: motif || r.motif || null, demandeLe: r.statut === 'attente-retour' ? r.le || null : null },
+    const enCours = ['attente-retour', 'reparation'].includes(r.statut) ? r : null;
+    const mois = moisPanne.aNoter({ ...c.data(), remplacement: enCours }, commande, Date.now());
+    tx.update(ref, { ...(mois ? { moisPanne: mois } : {}), remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
+      motif: motif || r.motif || null, demandeLe: enCours ? r.le || null : null },
     ...(etiquette && etiquette.colis && !c.get('restitution') ? {
       'etiquettes.retour': FieldValue.delete(),
       'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue' }),
@@ -1520,8 +1527,9 @@ async function garderPourReparation(commande, qui) {
     if (r.statut !== 'attente-retour' || !fam.exists) throw new HttpsError('failed-precondition', 'Aucune panne en attente sur cette commande : rechargez la page.');
     // L'étiquette de retour a servi : rangée à part, comme pour une remplaçante (remplacerPanne).
     const etiquette = c.get('etiquettes.retour');
+    const mois = moisPanne.aNoter(c.data(), commande, Date.now());
     // nouvelle : son étiquette d'envoi se fait comme celle d'une remplaçante (etiquetteRemplacement).
-    tx.update(ref, { remplacement: { ...r, statut: 'reparation', nouvelle: kit.id, recueLe: Date.now(), par: qui },
+    tx.update(ref, { remplacement: { ...r, statut: 'reparation', nouvelle: kit.id, recueLe: Date.now(), par: qui }, ...(mois ? { moisPanne: mois } : {}),
       ...(etiquette && etiquette.colis && !c.get('restitution') ? {
         'etiquettes.retour': FieldValue.delete(),
         'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue, réparée' }),
@@ -2740,7 +2748,10 @@ async function rembourserMois(snap, qui) {
     throw new HttpsError('unavailable', `Stripe ne répond pas (${e.message}) : réessayez.`);
   }
   if (!facture) throw new HttpsError('failed-precondition', 'Aucun mois payé à rembourser pour cette commande.');
+  // Le rappel « panne : rembourser un mois ? » est réglé avec.
+  const panneReglee = async () => { if ((snap.get('moisPanne') || {}).statut === 'a-voir') await snap.ref.update({ 'moisPanne.statut': 'rembourse', 'moisPanne.le': Date.now(), 'moisPanne.par': qui }); };
   const deja = (snap.get('moisRembourses') || []).find((m) => m.facture === facture.id);
+  if (deja) await panneReglee();
   if (deja) return { ok: true, deja: true, montant: deja.montant, facture: facture.id, le: deja.le };
   const pi = typeof facture.payment_intent === 'string' ? facture.payment_intent : facture.payment_intent.id;
   let remb;
@@ -2765,6 +2776,7 @@ async function rembourserMois(snap, qui) {
     tx.update(snap.ref, { moisRembourses: [...liste, note] });
     return true;
   });
+  await panneReglee();
   // Le remboursement est fait : un e-mail raté n'y change rien. Un seul e-mail, même en double appui.
   if (premier && snap.get('email')) {
     try {
@@ -2825,6 +2837,12 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   // facture : clé d'idempotence Stripe et note sur la commande, le double clic ne rembourse pas deux fois.
   if (request.data.action === 'rembourserMois') {
     return rembourserMois(snap, request.auth.token.email || request.auth.uid);
+  }
+  // { action: 'moisPanneNon' } : panne confirmée, Tanguy choisit de ne pas rembourser ce mois (mois-panne.js).
+  if (request.data.action === 'moisPanneNon') {
+    if ((snap.get('moisPanne') || {}).statut !== 'a-voir') return { ok: true, deja: true };
+    await snap.ref.update({ 'moisPanne.statut': 'non', 'moisPanne.le': Date.now(), 'moisPanne.par': request.auth.token.email || request.auth.uid });
+    return { ok: true };
   }
   // { action: 'couvertureVue', vu } : Tanguy a regardé la carte de l'ARCEP à l'adresse du proche (badge
   // « Couverture à vérifier », 12/11). vu: false retire la coche.
@@ -4025,6 +4043,7 @@ const envoyerMailCasse = (a, contenu) => mail.envoyer({
   smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
 });
 const carteAttendue = require('./carte-attendue');
+const moisPanne = require('./mois-panne');
 const casses = require('./casse').brancher({
   db, stripe, stockage, mail, logger, FieldValue, HttpsError,
   envoyer: envoyerMailCasse,
@@ -4618,6 +4637,11 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     const l = carteAttendue.ligne(c, c.abonnement);
     if (l) liste.push(l);
   }
+  // Panne confirmée : un mois à rembourser, oui ou non (mois-panne.js).
+  for (const c of commandes) {
+    const l = moisPanne.ligne(c, c.essaiJusqua ? { essaiJusqua: c.essaiJusqua } : null, maintenant);
+    if (l) liste.push(l);
+  }
   // Matériel rendu cassé : contesté, refusé par la banque, ou e-mail pas confirmé (casse.js).
   for (const l of require('./casse').lignesAFaire(commandes, maintenant)) liste.push(l.texte);
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
@@ -4749,9 +4773,10 @@ async function recapitulatif() {
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
   const statut = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.statut') || null]));
+  const essai = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.essaiJusqua') || null]));
   const commandes = commandesSnap.docs.map((d) => {
     const c = d.data();
-    return { id: d.id, ...c, abonnement: c.fid ? statut.get(c.fid) : c.statutStripe || null };
+    return { id: d.id, ...c, abonnement: c.fid ? statut.get(c.fid) : c.statutStripe || null, essaiJusqua: c.fid ? essai.get(c.fid) || null : null };
   });
   const reglages = lireReglages(reglagesSnap.data());
   const liste = aFaire({
