@@ -64,9 +64,10 @@ test('Une conversation téléphone de 20 min, écran immobile, n’est jamais co
   } finally { await b.fermer(); }
 });
 
-// « Appeler » ne propose plus de visio sortante (920cdf6) : le garde-fou des 3 min reste vérifié sur
-// ce qui passe encore par internet, le SOS d'une tablette sans carte SIM dont la visio ne répond jamais.
-test('SOS par internet (sans carte SIM), visio qui ne répond jamais : l\'écran se ferme tout seul, noté dans le journal', async () => {
+// « Appeler » ne propose plus de visio sortante (920cdf6) : reste ce qui passe encore par internet, le SOS d'une tablette
+// sans carte SIM dont la visio ne répond jamais. Depuis le 24/12, il n'y a plus 3 min de silence puis l'accueil sans un
+// mot : l'écran dit que rien n'est parti, la tablette réessaie 10 min, le dit encore, et se ferme 2 min après.
+test('SOS par internet (sans carte SIM), visio qui ne répond jamais : l\'écran le dit, réessaie, puis se ferme tout seul', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: false });
   try {
     await b.page.evaluate(visioImitee);
@@ -76,17 +77,23 @@ test('SOS par internet (sans carte SIM), visio qui ne répond jamais : l\'écran
     await b.toucher('#sos-btn');
     await b.avancer(6000);
     assert.ok(await b.page.evaluate(() => window.__visio.appels) >= 1, 'le SOS appelle par internet');
-    assert.ok(await ecranAppel(b) || !(await b.visible('#view-home')), 'un écran de SOS est ouvert');
+    assert.ok(await ecranAppel(b), 'un écran de SOS est ouvert');
+    await b.avancer(20000);
+    assert.match(await b.texte('.call-out'), /SOS pas encore parti/);
+    await b.avancer(5 * MIN);
+    assert.match(await b.texte('.call-out'), /SOS pas encore parti/, 'l\'écran reste pendant les essais');
+    assert.ok(await b.page.evaluate(() => window.__visio.appels) >= 4, 'un essai muet est remplacé par un neuf');
     let revenu = false;
-    for (let i = 0; i < 10 && !revenu; i++) { // 5 min au plus : 3 min sans changement, puis le tour de 15 s
+    for (let i = 0; i < 18 && !revenu; i++) { // 10 min d'essais après l'appui, puis 2 min d'écran de fin
       await b.avancer(30000);
       revenu = await b.visible('#view-home') && !(await ecranAppel(b));
     }
     assert.ok(revenu, 'l\'accueil revient tout seul');
-    const notes = await b.appels('gardeFou');
-    assert.strictEqual(notes.length, 1, 'garde-fou noté une fois');
-    assert.match(String(notes[0].args[0]), /écran bloqué 3 min/);
-    assert.ok(await b.page.evaluate(() => window.__visio.remises) >= 1, 'visio remise à zéro');
+    assert.strictEqual(await b.page.evaluate(() => window.__visio.etat), '', 'plus aucun appel ouvert');
+    const essais = await b.page.evaluate(() => window.__visio.appels);
+    await b.avancer(2 * MIN);
+    assert.strictEqual(await b.page.evaluate(() => window.__visio.appels), essais, 'plus aucun essai');
+    assert.strictEqual((await b.appels('gardeFou')).length, 0, 'jamais un écran bloqué');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
