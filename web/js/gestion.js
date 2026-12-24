@@ -1006,7 +1006,9 @@ function afficherAccueil() {
       : [[aEnvoyer, `${aEnvoyer} commandes à envoyer`, '#envois', manque ? 'ko' : '', null, 'envoi']]),
     [manque, `Il manque ${pluriel(manque, 'tablette')} en stock pour les envoyer`, '#stock', 'ko'],
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5)
-      .map((c) => [1, `Tablette pas jumelée après 20 jours : ${c.nom || c.email || 'client'}, l'appeler`, versCommande(c), 'ko']),
+      // Colis suivi jamais noté retiré : il est perdu ou il revient (les deux gestes sont sur la commande).
+      .map((c) => [1, jamaisRetire(c) ? `Colis pas retiré après 20 jours : ${c.nom || c.email || 'client'}, regarder le suivi, puis « Colis perdu » ou « Colis revenu »`
+        : `Tablette pas jumelée après 20 jours : ${c.nom || c.email || 'client'}, l'appeler`, versCommande(c), 'ko']),
     ...cmd.filter((c) => etatCommande(c) === 'retour' && c.restitution.statut !== 'echec').map((c) => {
       const t = tabletteDe(c);
       const main = c.restitution.mainPropreLe ? ' (en main propre)' : '';
@@ -1909,6 +1911,8 @@ async function encoreChezMoi(c) {
   return 'C\'est noté : la tablette est chez vous.';
 }
 
+// Même règle que le serveur (livraison.js, arriveeTablette) : étiquette Sendcloud, et retrait jamais noté.
+const jamaisRetire = (c) => !!(c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.colis) && !(c.preparation && c.preparation.recuLe);
 // Colis perdu par le transporteur (10/12) : la tablette partie passe « Perdue » et sa carte SIM « suspendue » ; la
 // commande revient dans « À préparer », le parcours d'envoi repart du choix de la tablette (nouvelle étiquette). Le
 // client reçoit le nouveau numéro de suivi au dépôt, comme pour un premier envoi. Rien n'est remboursé ni prélevé.

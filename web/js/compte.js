@@ -299,12 +299,17 @@ export async function myInvitations() {
   const email = myEmail();
   if (!email) return [];
   try {
-    const snap = await getDocs(query(collectionGroup(db, 'invitations'), where('email', '==', email)));
-    // Compte ouvert par le billet de la page « Merci », boîte pas encore prouvée : seule la famille de sa commande
-    // (firestore.rules, invitationValable). Les autres invitations reviennent dès qu'il entre par un lien d'e-mail.
+    // Compte ouvert par le billet de la page « Merci », boîte pas encore prouvée : seule la famille de sa commande,
+    // lue directement (firestore.rules). Les autres invitations reviennent dès qu'il entre par un lien d'e-mail.
     const billet = await marqueBillet();
+    if (billet) {
+      if (!billet.claims.billetFid) return [];
+      const inv = await getDoc(doc(db, 'families', billet.claims.billetFid, 'invitations', email));
+      return inv.exists() && inv.data().preparee ? [inv.data()] : [];
+    }
+    const snap = await getDocs(query(collectionGroup(db, 'invitations'), where('email', '==', email)));
     // Une invitation expirée ne fait plus entrer (firestore.rules) : on ne la propose pas.
-    return snap.docs.map((d) => d.data()).filter((inv) => !invitationExpiree(inv) && (!billet || (inv.preparee && inv.fid === billet.claims.billetFid)));
+    return snap.docs.map((d) => d.data()).filter((inv) => !invitationExpiree(inv));
   } catch (err) {
     console.warn('Invitations illisibles', err);
     return [];

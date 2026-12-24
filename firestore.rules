@@ -201,9 +201,9 @@ service cloud.firestore {
 
     // Mes invitations : celles adressées à mon adresse e-mail vérifiée. La liste (requête de l'app
     // sur le champ email) se vérifie sur le champ : l'identifiant du document n'est pas connu d'avance.
+    // Lecture d'une seule : plus bas, avec la famille. Même limite qu'invitationValable pour un compte « billet ».
     match /{path=**}/invitations/{email} {
-      allow get: if isRealAccount() && email == myEmail();
-      allow list: if isRealAccount() && resource.data.email == myEmail();
+      allow list: if isRealAccount() && resource.data.email == myEmail() && familleDuBillet(resource.data.fid);
     }
 
     // Celui qui paie l'abonnement (payeurUid, écrit par le serveur seulement) : protégé comme le créateur tant que
@@ -614,6 +614,10 @@ service cloud.firestore {
       allow delete: if adminEspace('exploitation');
 
       match /members/{uid} {
+        // Date donnée par l'horloge de la tablette : 10 minutes d'avance au plus.
+        function dateDeTablette(d) {
+          return d is timestamp && d <= request.time + duration.value(10, 'm');
+        }
         // Ce champ change-t-il dans cette écriture (ajout, modification ou retrait) ?
         function touche(champ) {
           return request.resource.data.diff(resource.data).affectedKeys().hasAny([champ]);
@@ -777,8 +781,8 @@ service cloud.firestore {
           && (!touche('colis') || (resource.data.get('role', '') == 'tablette'
               && request.resource.data.colis is map
               && request.resource.data.colis.keys().hasOnly(['demarreLe', 'eteinteLe'])
-              && request.resource.data.colis.get('demarreLe', request.time) is timestamp
-              && request.resource.data.colis.get('eteinteLe', request.time) is timestamp))
+              && dateDeTablette(request.resource.data.colis.get('demarreLe', request.time))
+              && dateDeTablette(request.resource.data.colis.get('eteinteLe', request.time))))
           // « La tablette a pris le réglage » (09/12) : écrit par la tablette seule, à l'heure du serveur ; l'appli des
           // proches l'attend pour dire « C'est fait » après un réglage.
           && (!touche('reglagesVus') || (resource.data.get('role', '') == 'tablette' && request.resource.data.reglagesVus == request.time))
@@ -857,6 +861,7 @@ service cloud.firestore {
       // « update » = renvoyer : la même invitation réécrite en entier, avec la date du jour.
       match /invitations/{email} {
         allow read: if isFamilyAdmin(fid);
+        allow get: if isRealAccount() && email == myEmail() && familleDuBillet(fid);
         allow create, update: if isFamilyAdmin(fid)
           && request.resource.data.keys().hasOnly(['email', 'fid', 'familyName', 'invitedBy', 'createdAt'])
           && email == email.lower()
