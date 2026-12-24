@@ -906,24 +906,28 @@ function afficherAccueil() {
   const accessoires = accessoiresAPrevoir().filter((a) => a.manque || a.bas);
   const bas = stockBas();
   const services = servicesAFaire();
-  // Achats enregistrés depuis la confirmation de commande : facture à télécharger chez le vendeur (après 5 jours).
+  // Achats enregistrés depuis la confirmation de commande : facture à télécharger chez le vendeur (après 7 jours, Tanguy
+  // 24/12 : le même délai partout, le temps de recevoir les factures).
   const jumelagesAVoir = donnees.stock.filter(alerteJumelage);
   // Même règle que aFaire (functions/gestion.js) : batterie usée, la tablette revenue ne repart pas.
   const usees = donnees.stock.filter((t) => t.etat === 'revenue' && t.usure);
-  const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && !d.depuis && Date.now() - (d.date || 0) > 5 * 864e5);
+  const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && !d.depuis && Date.now() - (d.date || 0) > JOURS_FACTURE_MANQUANTE * 864e5);
   // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12), même texte que le récap du serveur.
   const facturesMensuelles = donnees.depenses.filter((d) => d.depuis && etatFactureMois(d) === 'manque');
   const aVerifierMail = donnees.depenses.filter((d) => d.aVerifier);
   // Même règle que sansFacture (functions/gestion.js).
   const sansFactureListe = donnees.stock.filter((t) => t.prixAchat == null && !t.acheteeLe && !t.depense
-    && !['perdue', 'hors-service'].includes(t.etat) && (t.creeLe || t.preparee || Date.now()) < Date.now() - 5 * 864e5);
+    && !['perdue', 'hors-service'].includes(t.etat) && (t.creeLe || t.preparee || Date.now()) < Date.now() - JOURS_FACTURE_MANQUANTE * 864e5);
   // Tablette installée alors que son achat attend sur une autre fiche : une seule ligne, sur la tablette, au lieu de
   // « reçue sans facture » + « facture à télécharger » pour la même tablette (Tanguy, 2026-10-27).
   const aRelier = sansFactureListe.filter((t) => fichesAchetees(t).length);
   const achatsARelier = new Set(aRelier.flatMap((t) => fichesAchetees(t).map((x) => x.depense)).filter(Boolean));
   const sansFacture = sansFactureListe.length - aRelier.length;
-  const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee').length;
-  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0).length;
+  // Ajoutée depuis moins de 7 jours : la facture peut encore arriver.
+  const attendAchat = (x) => (x.creeLe || 0) > Date.now() - JOURS_FACTURE_MANQUANTE * 864e5;
+  const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee' && !attendAchat(l)).length;
+  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !attendAchat(x)).length;
+  const sansDepense = (donnees.services || []).filter((x) => x.etatDepense === 'manque');
   const erreursMail = donnees.courrier ? (donnees.courrier.erreurs || []).length : 0;
   const tva = franchiseTva();
 
@@ -1013,7 +1017,11 @@ function afficherAccueil() {
     // Chaque carte SIM et chaque accessoire doit avoir son achat (Tanguy, 2026-10-22).
     [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
-    [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 5 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
+    // Services payants sans dépense : une seule ligne (Tanguy, 24/12), même texte que ligneSansDepense (functions/services.js).
+    [sansDepense.length, `${pluriel(sansDepense.length, 'service')} payant${sansDepense.length > 1 ? 's' : ''} sans dépense depuis plus de 7 jours : ${[...new Set(sansDepense
+      .map((x) => String(x.fournisseur || x.nom).replace(/\s*\(.*?\)/g, '')))].join(', ')}. Glisser la facture ici ou l'envoyer à factures@`,
+    sansDepense.length === 1 ? `#service/${encodeURIComponent(sansDepense[0].id)}` : '#services', ''],
+    [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
     ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}${/^e-mail/.test(d.source || '') ? ', reçue par e-mail' : ''}`.replace('  ', ' '),
       `#depense/${encodeURIComponent(d.id)}`, '']),
     // Le détail est sous la liste des dépenses (Compta > Dépenses, #courrier) : le lien y ouvre et y descend
@@ -2493,6 +2501,8 @@ function traduireHistorique(champ, v) {
   if (['tablette', 'stock'].includes(champ)) { const t = donnees.stock.find((x) => x.id === v); if (t) return [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'une tablette'; }
   if (champ === 'simId') { const l = donnees.sims.find((x) => x.id === v); if (l) return l.numero || (l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : 'une carte SIM'); }
   if (champ === 'commande') { const c = donnees.commandes.find((x) => x.id === v); if (c) return `commande ${codeCommande(c.code)}`; }
+  if (champ === 'service' && v) return v === 'aucun' ? 'aucun service' : nomService(v);
+  if (champ === 'paiement' && (donnees.paiementsService || {})[v]) return donnees.paiementsService[v];
   if (champ === 'depense') { const d = donnees.depenses.find((x) => x.id === v); if (d) return d.libelle || d.fournisseur || 'un achat'; }
   return null;
 }
@@ -3072,14 +3082,32 @@ function echeanceService(x) {
     : jour(x.echeance);
 }
 
+// Dépenses d'un service, la plus récente d'abord. Le lien est fait par le serveur (services.js, serviceDe).
+const nomService = (id) => ((donnees.services || []).find((x) => x.id === id) || {}).nom || null;
+const depensesService = (x) => donnees.depenses.filter((d) => d.serviceLie === x.id).sort((a, b) => (b.date || 0) - (a.date || 0));
+
+// Dernière dépense en une courte valeur ; sans dépense attendue : pourquoi (gratuit, compris, retenu).
+function depenseService(x) {
+  const [d] = depensesService(x);
+  if (d) {
+    return h('div', {}, euros(d.montant), h('small', x.etatDepense === 'manque' ? { class: 'texte-ko' } : {},
+      `${x.etatDepense === 'manque' ? 'rien depuis le' : 'le'} ${jour(d.date)}`));
+  }
+  if (x.etatDepense === 'manque') return h('span', { class: 'texte-ko' }, 'aucune');
+  return h('span', { class: 'muted' }, x.etatDepense === 'avenir' ? 'à venir'
+    : { gratuit: 'gratuit', inclus: x.id === 'ovh-mail' ? 'avec le domaine' : 'comprise ailleurs', retenu: x.fournisseur ? `retenue par ${x.fournisseur}` : 'retenue' }[x.paiement] || '—');
+}
+
 function afficherServices() {
   const liste = (donnees.services || []).slice();
   remplirTable($('t-services'), [
-    { titre: 'Service' }, { titre: 'Échéance' }, { titre: 'Prix', classe: 'pc' }, { titre: 'Limite', classe: 'pc' },
+    { titre: 'Service' }, { titre: 'Dépense' }, { titre: 'Échéance', classe: 'pc' }, { titre: 'Prix', classe: 'pc' },
   ], liste.map((x) => ({
     onclick: () => { location.hash = `#service/${encodeURIComponent(x.id)}`; },
-    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—'),
-      x.limite || h('span', { class: 'muted' }, '—')],
+    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null,
+      // Au téléphone la colonne Échéance est cachée : une date qui approche reste écrite sous le nom.
+      !x.auto && x.echeance && joursAvant(x.echeance) <= SERVICE_PREVENIR_JOURS ? h('small', { class: 'texte-ko tel' }, joursAvant(x.echeance) < 0 ? `échéance passée le ${jour(x.echeance)}` : `à renouveler avant le ${jour(x.echeance)}`) : null),
+    depenseService(x), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—')],
   })), { aucun: ['Aucun service pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
 }
 $('btn-service').addEventListener('click', () => { location.hash = '#service/nouveau'; });
@@ -3110,6 +3138,8 @@ function remplirPageService(id) {
       h('label', {}, 'Nom ', h('input', { name: 'nom', required: true, maxlength: '80', placeholder: 'Ex. : Canva' })),
       h('label', {}, 'Fournisseur ', h('input', { name: 'fournisseur', maxlength: '60' })),
       h('label', {}, 'Prix ', h('input', { name: 'prix', maxlength: '80', placeholder: 'Ex. : 12 € par mois' })),
+      h('label', {}, 'Se paie ', h('select', { name: 'paiement' },
+        ...Object.entries(donnees.paiementsService || {}).map(([v, t]) => h('option', { value: v }, t)))),
       h('label', {}, 'Prochaine échéance (facultatif) ', h('input', { name: 'echeance', type: 'date' })),
       h('label', { class: 'case large' }, h('input', { name: 'auto', type: 'checkbox' }), ' Se renouvelle tout seul (rien ne vous sera rappelé)'),
       h('div', { class: 'large boutons' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer'),
@@ -3119,7 +3149,7 @@ function remplirPageService(id) {
       e.preventDefault();
       if (!f.nom.value.trim()) return message(f, 'Il manque le nom.');
       const r = await sauverService({ action: 'ajouter', champs: {
-        nom: f.nom.value, fournisseur: f.fournisseur.value, prix: f.prix.value,
+        nom: f.nom.value, fournisseur: f.fournisseur.value, prix: f.prix.value, paiement: f.paiement.value,
         echeance: f.echeance.value ? dateSaisie(f.echeance.value) : null, auto: f.auto.checked,
       } }, 'Service ajouté', 'Enregistrement…');
       if (r && r.id) location.hash = `#service/${encodeURIComponent(r.id)}`;
@@ -3148,6 +3178,9 @@ function remplirPageService(id) {
     } },
   ], `Actions pour ${x.nom}`);
   const j = x.echeance ? joursAvant(x.echeance) : null;
+  const paiements = donnees.paiementsService || {};
+  const siennes = depensesService(x);
+  const DEPENSES_MONTREES = 12;
   zone.replaceChildren(
     h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, x.nom),
       !x.auto && j != null && j <= SERVICE_PREVENIR_JOURS ? badge(j < 0 ? 'échéance passée' : `dans ${pluriel(Math.max(j, 0), 'jour')}`, 'ko') : null,
@@ -3167,7 +3200,15 @@ function remplirPageService(id) {
         h('p', { class: 'small muted' }, x.auto
           ? 'Renouvelé tout seul : rien ne vous est rappelé.'
           : `Vous êtes prévenu dans « À faire » ${SERVICE_PREVENIR_JOURS} jours avant l'échéance.`))),
-      h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le service'),
+      h('div', {}, h('div', { class: 'card', id: 'ds-depenses' }, h('h2', {}, siennes.length > 1 ? 'Ses dépenses' : 'Sa dépense'),
+        h('dl', { class: 'fiche kv' },
+          ...modif('Se paie', paiements[x.paiement || 'mois'] || null, 'paiement', { valeur: x.paiement || 'mois', options: Object.entries(paiements) })),
+        siennes.length ? h('ul', { class: 'liste-liens' }, ...siennes.slice(0, DEPENSES_MONTREES).map((d) => h('li', {},
+          h('a', { href: `#depense/${encodeURIComponent(d.id)}` }, `${jour(d.date)} · ${euros(d.montant)}`),
+          h('span', { class: 'muted small' }, d.confirmation ? 'facture attendue' : (d.pieces || []).length || d.justificatif ? 'facture reçue' : 'sans facture')))) : null,
+        siennes.length > DEPENSES_MONTREES ? h('p', { class: 'small muted' }, `Et ${siennes.length - DEPENSES_MONTREES} plus anciennes, dans Dépenses.`) : null,
+        x.etatDepense && !siennes.length ? h('p', { class: 'small muted' }, 'Pas encore de dépense. Elle se reliera toute seule quand la facture du vendeur arrivera. Déjà enregistrée ? Ouvrez-la et choisissez ce service.') : null),
+      h('div', { class: 'card' }, h('h2', {}, 'Le service'),
         h('dl', { class: 'fiche kv' },
           ...texteLibre('Nom', 'nom', { convertir: (v) => { if (!v.trim()) throw new Error('Il manque le nom.'); return v; } }),
           ...texteLibre('Fournisseur', 'fournisseur'),
@@ -4894,6 +4935,10 @@ function remplirPageDepense(id) {
         ...modif('dont TVA', d.tva != null ? euros(d.tva) : null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', vide: 'aucune',
           convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
         ...modif('Commentaire', d.commentaire, 'commentaire', { valeur: d.commentaire || '', vide: 'aucun' }),
+        // Service payé : trouvé par le vendeur ; le crayon le corrige, ou le choisit quand le vendeur en a plusieurs (OVH).
+        ...(!['tablettes', 'sim', 'materiel', 'reparations', 'emballage', 'stores'].includes(d.categorie) || d.serviceLie
+          ? modif('Service', d.serviceLie ? nomService(d.serviceLie) : null, 'service', { valeur: d.service || d.serviceLie || '', vide: 'aucun',
+            options: [['', 'Automatique'], ['aucun', 'Aucun service'], ...(donnees.services || []).map((x) => [x.id, x.nom])], convertir: (v) => v || null }) : []),
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
         ligne('Entré au stock', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
       h('div', {}, ...[
