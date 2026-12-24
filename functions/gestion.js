@@ -1016,6 +1016,7 @@ exports.gestionDonnees = onCall(async (request) => {
         motif: c.motif === 'deces' ? 'deces' : null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée sur la commande.
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
+        relances: (c.relances || []).map((x) => ({ le: x.le || null, moyen: x.moyen || null })),
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           retenue: c.restitution.retenue || 0,
           // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
@@ -2795,6 +2796,14 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     await snap.ref.update({ 'restitution.mainPropreLe': main ? FieldValue.serverTimestamp() : FieldValue.delete() });
     return { ok: true, main };
   }
+  // { action: 'relance', moyen } : appel ou e-mail au client pour un impayé, noté pour s'en souvenir (24/12). 20 au plus.
+  if (request.data.action === 'relance') {
+    const moyen = ['appel', 'e-mail'].includes(request.data.moyen) ? request.data.moyen : null;
+    const qui = request.auth.token.email || request.auth.uid;
+    const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen, par: qui }].slice(-20);
+    await snap.ref.update({ relances });
+    return { ok: true, relances: relances.length };
+  }
   // { action: 'plusDeTemps', avant } : « Laisser plus de temps » (Tanguy, 12/11, A7) : la date limite du retour (et du
   // prélèvement du matériel non rendu) recule de 15 jours. avant : la date limite que l'admin a vue ; si elle a déjà
   // changé (double clic, deux onglets), rien ne recule une deuxième fois et la date actuelle est rendue.
@@ -4263,6 +4272,12 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   const qui = request.auth.token.email || request.auth.uid;
   const ref = db().doc(`commandes/${id}`);
   const maintenant = Date.now();
+  // Réponse perdue au 1er appui : le colis vient d'être noté perdu (moins de 15 min), on le redit au lieu d'un refus.
+  const avantPerte = (await ref.get()).data() || {};
+  const dernier = (avantPerte.colisPerdu || []).slice(-1)[0];
+  if (perdu && avantPerte.expedition === 'a-preparer' && dernier && maintenant - dernier.le < 15 * 60e3) {
+    return { ok: true, deja: true, perdu: true };
+  }
   const c = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
