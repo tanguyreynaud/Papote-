@@ -177,7 +177,7 @@ test('stock épuisé : au lancement, on ne vend que le stock réel (« Être pr�
   await s.calme();
   // Une tablette arrive : le site revend.
   await a.tablettePreparee();
-  assert.deepStrictEqual((await s.requete('stockDisponible')).json, { disponible: true, ouvert: true, precommande: false, attenteLongue: false });
+  assert.deepStrictEqual((await s.requete('stockDisponible')).json, { disponible: true, ouvert: true, precommande: false, attenteLongue: false, reste: 1, bientot: false });
   const vendue = await a.commanderSurLeSite({ email: 'b@exemple.fr' });
   assert.strictEqual(s.stripe.etat.sessions.get(vendue).params.subscription_data.metadata.delai, 'stock');
   assert.strictEqual((await s.requete('stockDisponible')).json.disponible, false, 'la seule tablette est mise de côté pendant le paiement');

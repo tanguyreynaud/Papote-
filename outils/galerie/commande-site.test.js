@@ -53,7 +53,7 @@ async function ouvrir(fichier, { taille = TEL, commander = 'stripe', stock = () 
   const { ctx, page, erreurs } = await vitrine.ouvrir(browser, srv.url, {
     fichier, session,
     routes: async (p) => {
-      await p.route(/\/(stockDisponible|api\/stock)/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ disponible: stock() }) }));
+      await p.route(/\/(stockDisponible|api\/stock)/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify([stock()].map((d) => (typeof d === 'object' ? d : { disponible: d }))[0]) }));
       await p.route('**/commander**', (r) => {
         appels.push(r.request().url());
         // 204 : le navigateur reste sur la page, comme pendant les 2 à 4 secondes d'attente du vrai serveur.
@@ -1030,4 +1030,22 @@ test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « C
   await page.waitForURL(/commande\.html/);
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
+});
+
+test('« Plus que 2 tablettes disponibles » : seulement à 3 ou moins, jamais à qui revient de son paiement (Tanguy, 22/12)', async () => {
+  for (const taille of TELEPHONES) {
+    const { ctx, page, erreurs } = await ouvrir('commande.html', { taille, stock: () => ({ disponible: true, ouvert: true, reste: 2, bientot: true }) });
+    await page.locator('.ligne-stock').waitFor();
+    assert.strictEqual(await page.locator('.ligne-stock').innerText(), 'Plus que 2 tablettes disponibles. Les suivantes arrivent bientôt.');
+    assert.strictEqual(await page.locator('.ligne-fete').count(), 0, 'en octobre, rien sur la fête des mères');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page trop large');
+    assert.deepStrictEqual(erreurs, []);
+    await ctx.close();
+  }
+  for (const [stock, session] of [[{ disponible: true }, null], [{ disponible: false }, null], [{ disponible: true, reste: 1 }, { 'papote-paiement': String(new Date('2026-10-26T10:20:00+01:00').getTime()) }]]) {
+    const { ctx, page } = await ouvrir('commande.html', { stock: () => stock, session });
+    await page.waitForTimeout(500);
+    assert.strictEqual(await page.locator('.ligne-stock').count(), 0, JSON.stringify(stock));
+    await ctx.close();
+  }
 });

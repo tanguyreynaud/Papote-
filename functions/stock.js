@@ -193,7 +193,17 @@ async function liberer(db, id) {
   await db.doc(`reservations/${id}`).delete();
 }
 
-// Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), pas de nombre.
+// « Plus que 2 tablettes disponibles » (Tanguy, 22/12) : le site ne connaît le nombre que quand il en reste 3 ou moins,
+// toujours le vrai (tablettes promises et paiements en cours retirés). bientot : d'autres sont commandées, pas encore reçues.
+const PEU = 3;
+async function peuDeTablettes(db, n) {
+  if (!(n >= 1 && n <= PEU)) return {};
+  const attendues = await db.collection('stock').where('etat', '==', 'commandee').limit(1).get();
+  return { reste: n, bientot: !attendues.empty };
+}
+
+// Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), et { reste, bientot } quand il
+// reste 3 tablettes ou moins (peuDeTablettes) ; sinon pas de nombre.
 // disponible : une commande peut être payée (sinon le site propose « Être prévenu ») ; precommande : plus de
 // tablette en stock ; attenteLongue : au-delà de stock + 10. Le site n'affiche plus ces deux-là (29/10/2026).
 // ouvert() : les commandes sont-elles ouvertes (index.js, commandesOuvertes) ? Fermées : { disponible: false, ouvert: false }.
@@ -210,7 +220,8 @@ function routeDisponible(db, logger, { ouvert = () => true } = {}) {
       // reçoit la réponse en quelques dizaines de millisecondes au lieu d'un démarrage à froid (Tanguy, 12/11).
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
       const d = delai(n);
-      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long' });
+      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long',
+        ...(await peuDeTablettes(db, n)) });
     } catch (e) {
       logger.error('stockDisponible', e);
       res.set('Cache-Control', 'no-store');
@@ -232,4 +243,4 @@ function pageAvecStock(html, etat) {
 const ERREUR_COMPLET = () => new HttpsError('resource-exhausted',
   "Toutes les tablettes sont parties pour l'instant. Sur mapapote.fr, touchez « Être prévenu » : nous vous écrivons dès qu'il y en a.");
 
-module.exports = { noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
+module.exports = { noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, peuDeTablettes, PEU, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
