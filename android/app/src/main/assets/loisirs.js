@@ -2,7 +2,7 @@
  * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz), la météo de la semaine avec le saint du jour, et le quiz.
  * Vit dans la même vue que les jeux : jeux.js garde le cadre (titre, corps, boutons du bas) et appelle dessiner().
  * Rien n'est téléchargé : la météo est celle déjà lue pour l'accueil, les questions et les saints sont dans la tablette.
- * Règles de Tanguy : grands noms et dessins, pas de phrase inutile ni de texte gris, « Accueil » tout à droite,
+ * Règles de Tanguy : grands noms et dessins, pas de phrase inutile ni de texte gris, « Accueil » à droite s'il y a un retour à gauche,
  * jamais « faux » ni « perdu », un toucher a toujours un effet visible, la partie en cours est gardée.
  * Écrit comme jeux.js (ES5, pas de grid).
  */
@@ -36,7 +36,7 @@
   // ---------- Morceaux communs ----------
 
   function retour(texte, vers) { return C.bouton(RETOUR + '<span>' + texte + '</span>', 'lz-retour', vers); }
-  // Boutons du bas : le retour à gauche, le reste au milieu ; « Accueil » (posé par jeux.js) reste tout à droite.
+  // Boutons du bas : le retour à gauche, le reste au milieu, « Accueil » (posé par jeux.js) à droite.
   function bas(boutons) {
     for (var i = 0; i < boutons.length; i++) C.bas(boutons[i]);
   }
@@ -195,13 +195,16 @@
         b.appendChild(C.el('span', 'lz-nom', niv.nom));
         b.appendChild(C.el('span', '', medaille(metal(meilleur))));
         b.appendChild(C.el('span', 'lz-compte', gagnees ? gagnees + (gagnees > 1 ? ' médailles' : ' médaille') : ''));
-        C.on(b, 'click', function () { niveau = niv.id; aller('parties'); });
+        C.on(b, 'click', function () { niveau = niv.id; page = Math.floor(Math.max(0, prochaine()) / 10); aller('parties'); });
         rang.appendChild(b);
       })(n[i]);
     }
     C.corps(rang);
     bas([retour('Loisirs', versLoisirs)]);
   }
+
+  var page = 0; // dizaine de parties montrée : 1 à 10, 11 à 20, 21 à 30
+  function allerParties() { page = Math.floor(jeu.k / 10); aller('parties'); }
 
   // La première partie pas encore jouée : mise en avant, c'est la suite naturelle.
   function prochaine() {
@@ -212,7 +215,7 @@
   function parties() {
     C.titre(nomNiveau(niveau));
     var rang = C.el('div', 'lz-parties'), suite = prochaine();
-    for (var k = 0; k < window.PapoteQuestions.parties; k++) {
+    for (var k = page * 10; k < page * 10 + 10; k++) {
       (function (k) {
         var s = score(niveau, k);
         var b = C.el('button', 'lz-carte' + (k === suite ? ' lz-suite' : ''));
@@ -225,7 +228,11 @@
       })(k);
     }
     C.corps(rang);
-    bas([retour('Niveaux', function () { aller('niveaux'); })]);
+    var autre = (page + 1) % (window.PapoteQuestions.parties / 10);
+    bas([
+      retour('Retour', function () { aller('niveaux'); }),
+      C.bouton('Parties ' + (autre * 10 + 1) + ' à ' + (autre * 10 + 10), 'lz-fort lz-page', function () { page = autre; aller('parties'); })
+    ]);
   }
 
   function question() {
@@ -241,12 +248,15 @@
     var page = C.el('div', 'lz-question');
     page.appendChild(C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
-    var rep = C.el('div', 'lz-reponses');
+    var rep = C.el('div', 'lz-reponses'), premiere = false;
     for (var c = 0; c < q.choix.length; c++) {
       (function (c) {
         var t = q.choix[c];
-        var cls = 'lz-reponse' + (t.length > 17 ? ' tres-long' : t.length > 10 ? ' long' : '');
+        // La taille suit la longueur, et le mot le plus long : un mot ne se coupe pas.
+        var mot = t.split(/[\s-]+/).reduce(function (m, x) { return Math.max(m, x.length); }, 0);
+        var cls = 'lz-reponse' + (t.length > 17 || mot > 11 ? ' tres-long' : t.length > 10 || mot > 8 ? ' long' : '');
         if (jeu.retire === c) cls += ' retiree';
+        else if (!premiere) { premiere = true; cls += ' premiere'; }
         if (fait && c === q.bonne) cls += ' bonne';
         else if (fait && c === jeu.repondu) cls += ' touchee';
         var b = C.el('button', cls, (fait && c === q.bonne ? COCHE : '') + '<span>' + t + '</span>');
@@ -258,7 +268,7 @@
     page.appendChild(rep);
     C.corps(page);
 
-    var boutons = [retour('Parties', function () { aller('parties'); })];
+    var boutons = [retour('Retour', allerParties)];
     if (fait) boutons.push(C.bouton(jeu.i + 1 < jeu.questions.length ? 'Question suivante' : 'Voir le résultat', 'plein lz-fort', suivante));
     else if (jeu.retire < 0) boutons.push(C.bouton('Aide-moi', 'lz-aide', aideMoi));
     bas(boutons);
@@ -314,7 +324,7 @@
     if (jeu.record) carte.appendChild(C.el('span', 'lz-record', 'Nouveau record !'));
     else if (score(niveau, k) > s) carte.appendChild(C.el('span', 'lz-record', 'Meilleur score : ' + score(niveau, k)));
     C.corps(carte);
-    var boutons = [retour('Parties', function () { aller('parties'); }), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k); })];
+    var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k); })];
     if (k + 1 < window.PapoteQuestions.parties) boutons.push(C.bouton('Partie suivante', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } commencer(k + 1); }));
     bas(boutons);
   }

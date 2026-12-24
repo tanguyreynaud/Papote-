@@ -142,8 +142,8 @@
     vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas);
   }
 
-  // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas), tout à droite (Tanguy, 24/12 ; la place
-  // vient de jeux.css) ; les autres arrivent en fondu.
+  // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas), à droite quand un retour est à gauche
+  // (Tanguy, 24/12 : loisirs.css) ; les autres arrivent en fondu.
   var accueilBtn = null;
   function boutonsDuBas(jeu) {
     if (!accueilBtn || accueilBtn.parentNode !== bas) {
@@ -173,7 +173,7 @@
     // Un seul jeu allumé : pas d'écran de choix, on y va tout droit.
     if (quoi === 'menu' && liste.length === 1) quoi = liste[0].id;
     ecran = quoi;
-    vue.className = 'view jeux jx-' + quoi;
+    vue.className = 'view jeux jx-' + quoi + (L && quoi !== 'loisirs' && (rubrique || quoi === 'menu') ? ' retour-a-gauche' : '');
     corps.innerHTML = '';
     if (enHaut) { enHaut.parentNode.removeChild(enHaut); enHaut = null; }
     if (rubrique) {

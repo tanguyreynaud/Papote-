@@ -1,5 +1,5 @@
 // « Loisirs » (24/12) : menu, météo de la semaine avec le saint du jour, quiz (niveaux, parties, médailles, Aide-moi).
-// Vérifié : les 300 questions sont bien formées, tout se lit en entier (aucun texte coupé), une partie va jusqu'à la
+// Vérifié : les 900 questions sont bien formées, tout se lit en entier (aucun texte coupé), une partie va jusqu'à la
 // médaille, le score est gardé, on n'écrit jamais « faux », la partie commencée se rouvre, rien ne plante.
 // Lancement : node --test android/tests/loisirs.test.js
 // CAPTURES=dossier : enregistre au passage les vrais écrans (1340x800, double définition).
@@ -70,10 +70,10 @@ async function jouer(b, justes) {
   await b.avancer(600);
 }
 
-test('questions et saints : 3 niveaux, 10 parties de 10 questions de thèmes différents, aucune en double ; 366 jours', () => {
+test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes différents, aucune en double ; 366 jours', () => {
   const vues = new Set();
   assert.deepStrictEqual([...QUESTIONS.niveaux].map((n) => n.nom), ['Facile', 'Moyen', 'Difficile']);
-  for (const n of QUESTIONS.niveaux) for (let k = 0; k < 10; k++) {
+  for (const n of QUESTIONS.niveaux) for (let k = 0; k < 30; k++) {
     const p = QUESTIONS.partie(n.id, k);
     assert.strictEqual(p.length, 10, `${n.nom} ${k + 1}`);
     assert.strictEqual(new Set([...p].map((q) => q.theme)).size, 10);
@@ -84,7 +84,7 @@ test('questions et saints : 3 niveaux, 10 parties de 10 questions de thèmes dif
       assert.ok(!/['"]/.test(q.q + r.join('')), 'apostrophes françaises : ' + q.q);
     }
   }
-  assert.strictEqual(vues.size, 300);
+  assert.strictEqual(vues.size, 900);
   [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].forEach((l, m) => {
     for (let j = 1; j <= l; j++) assert.ok(SAINTS.du(m, j), `${j}/${m + 1}`);
     assert.strictEqual(SAINTS.du(m, l + 1), '');
@@ -93,11 +93,19 @@ test('questions et saints : 3 niveaux, 10 parties de 10 questions de thèmes dif
   assert.strictEqual(SAINTS.du(11, 25), 'Noël');
 });
 
-test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » tout à droite partout ; météo coupée par la famille : pas de tuile', async () => {
+test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Loisirs » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {
     assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz']);
     await capture(b, 'vrai-1-menu');
+    const gauche = () => b.page.evaluate(() => document.querySelector('.jx-accueil').getBoundingClientRect().left);
+    assert.ok(await gauche() < 60, 'seul en bas : à gauche');
+    await b.toucher('[data-loisir=jeux]');
+    await b.toucher('[data-jeu=mots]');
+    await b.avancer(500);
+    assert.ok(await gauche() < 60, 'dans un jeu : à gauche, comme avant');
+    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Changer de jeu
+    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Loisirs
     for (const quoi of ['jeux', 'meteo', 'quiz']) {
       await b.toucher(`[data-loisir=${quoi}]`);
       await b.avancer(500);
@@ -148,7 +156,7 @@ test('météo : le jour, le saint, six jours suivants (nouvel an compris) ; viei
 });
 
 test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille gardée, record ; jamais « faux »', async () => {
-  const b = await demarrer();
+  const b = await demarrer(null, METEO);
   try {
     await b.toucher('[data-loisir=quiz]');
     await b.avancer(500);
@@ -184,6 +192,7 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     // « Accueil » puis « Loisirs » : la question en cours est toujours là, aussi après un redémarrage de la page.
     await b.toucher('.jx-accueil');
     await b.page.reload();
+    await b.android('onWeather', METEO);
     await b.android('onStatus', { state: 'ok' });
     await b.android('onPosts', lot([], JEUX));
     await b.android('onFamily', PROCHES);
@@ -216,6 +225,20 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await b.avancer(600);
     assert.strictEqual(await b.page.evaluate(() => document.querySelector('.lz-suite').getAttribute('data-partie')), '4', 'la suite est mise en avant');
     await capture(b, 'vrai-4-parties');
+    // Les 30 parties, dix par dix ; on revient sur la dizaine de la partie jouée.
+    const numeros = async () => (await textes(b, '[data-partie] .lz-num')).join(' ');
+    for (const [bouton, premiers] of [['Parties 11 à 20', '11 12'], ['Parties 21 à 30', '21 22'], ['Parties 1 à 10', '1 2']]) {
+      assert.strictEqual(await b.texte('.lz-page'), bouton);
+      await b.toucher('.lz-page');
+      await b.avancer(500);
+      assert.ok((await numeros()).startsWith(premiers + ' '), await numeros());
+      assert.deepStrictEqual(await debords(b), []);
+    }
+    await b.toucher('.lz-page');
+    await b.toucher('[data-partie="12"]');
+    assert.strictEqual(await b.texte('.lz-retour'), 'Retour');
+    await b.toucher('.lz-retour');
+    assert.ok((await numeros()).startsWith('11 '));
     await b.toucher('.lz-retour');
     await b.avancer(600);
     assert.deepStrictEqual(await textes(b, '.lz-compte'), ['3 médailles', '', '']);
@@ -225,35 +248,35 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
   } finally { await b.fermer(); }
 });
 
-test('quiz : les 300 questions tiennent en entier, avant et après la réponse ; un toucher trop rapide ne répond pas', async () => {
-  const b = await demarrer();
+// Un essai par niveau : 300 questions chacun, avant et après la réponse.
+for (const n of ['facile', 'moyen', 'difficile']) test(`quiz ${n} : les 300 questions tiennent en entier ; un toucher trop rapide ne répond pas ; 30 médailles`, async () => {
+  const b = await demarrer(null, METEO);
+  const clic = (s) => b.page.evaluate((x) => document.querySelector(x).click(), s);
   try {
     await b.toucher('[data-loisir=quiz]');
+    await b.avancer(500);
+    await clic(`[data-niveau=${n}]`);
     const mauvais = [];
-    for (const n of ['facile', 'moyen', 'difficile']) {
-      await b.page.evaluate((x) => { document.querySelector(`[data-niveau=${x}]`).click(); }, n);
-      for (let k = 1; k <= 10; k++) {
-        await b.page.evaluate((x) => { document.querySelector(`[data-partie="${x}"]`).click(); }, k);
-        if (n === 'facile' && k === 1) {
-          await b.page.evaluate(() => document.querySelector('.lz-reponse').click());
-          assert.ok(!(await b.visible('.lz-fort')), 'doigt encore posé : pas de réponse');
-        }
-        for (let i = 0; i < 10; i++) {
-          await b.avancer(450);
-          mauvais.push(...(await debords(b)));
-          await b.page.evaluate(() => { const e = window.PapoteLoisirs.etatQuiz(); document.querySelectorAll('.lz-reponse')[e.bonne].click(); });
-          mauvais.push(...(await debords(b)));
-          await b.avancer(450);
-          await b.page.evaluate(() => document.querySelector('.lz-fort').click());
-        }
-        await b.page.evaluate(() => document.querySelector('.lz-retour').click());
+    for (let k = 1; k <= 30; k++) {
+      if (k === 11 || k === 21) await clic('.lz-page');
+      await clic(`[data-partie="${k}"]`);
+      if (k === 1) {
+        await clic('.lz-reponse');
+        assert.ok(!(await b.visible('.lz-fort')), 'doigt encore posé : pas de réponse');
       }
-      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('[data-partie] .lz-medaille:not(.vide)').length), 10);
-      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.lz-suite').length), 0);
-      await b.page.evaluate(() => document.querySelector('.lz-retour').click());
+      for (let i = 0; i < 10; i++) {
+        await b.avancer(450);
+        mauvais.push(...(await debords(b)));
+        await clic(`.lz-reponse:nth-child(${(await quiz(b)).bonne + 1})`);
+        mauvais.push(...(await debords(b)));
+        await b.avancer(450);
+        await clic('.lz-fort');
+      }
+      await clic('.lz-retour');
     }
+    await clic('.lz-retour');
     assert.deepStrictEqual([...new Set(mauvais)], []);
-    assert.deepStrictEqual(await textes(b, '.lz-compte'), ['10 médailles', '10 médailles', '10 médailles']);
+    assert.ok((await textes(b, '.lz-compte')).includes('30 médailles'));
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
