@@ -189,6 +189,27 @@ test('document reçu à trier : « Pas pour Papote » s\'annule, « Ranger quand
   } finally { await ctx.close(); }
 });
 
+test('facture en dollars : le montant en euros est demandé, puis envoyé avec le document', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : facture en dollars, montant en euros à écrire');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, donnees: () => {
+    const d = scene.donnees();
+    return { ...d, fonctions: { ...d.fonctions, gestionLireFacture: { etat: 'ajoutee', id: 'DEP-1', fournisseur: 'Anthropic', montant: 1047 } } };
+  } }, admin.TAILLES.pc);
+  const appels = () => page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').map((a) => a.data));
+  try {
+    const ligne = page.locator('.df-ligne');
+    assert.match(await ligne.innerText(), /Anthropic · 12,00 USD\. Quel montant a été débité en euros/);
+    await page.fill('.df-montant', 'dix');
+    await ligne.getByRole('button', { name: 'Ranger', exact: true }).click();
+    assert.deepStrictEqual(await appels(), []);
+    await page.fill('.df-montant', '10,47 €');
+    await page.press('.df-montant', 'Enter');
+    await ligne.getByText('Nouvelle dépense ajoutée').waitFor({ timeout: 5000 });
+    const [a] = await appels();
+    assert.deepStrictEqual([a.trier, a.montant], ['c'.repeat(32), 1047]);
+  } finally { await ctx.close(); }
+});
+
 test('une seule facture glissée sur « Ajouter une dépense » ouvert : elle remplit la fiche, la page ne change pas', async () => {
   const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, lecture en cours');
   const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, page: '#nouveau/depense', faire: undefined }, admin.TAILLES.pc);

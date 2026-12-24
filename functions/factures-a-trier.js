@@ -1,6 +1,7 @@
 // Documents reçus à factures@ que Papote n'a pas su ranger : pas lus, douteux, ou qui ne semblent pas être pour Papote
 // (Tanguy, 24/12 : « plus rien ne disparaît en silence »). Une ligne « À faire » chacun, avec « Ranger quand même » et
 // « Pas pour Papote ». facturesATrier/{id} : { nom, type, taille, chemin, raison, de, sujet, fournisseur, montant, commentaire,
+// devise et montantDevise (facture en dollars dont les euros débités manquent),
 // source, le, ecarteLe, parties } ; le fichier est dans Storage, sous gestion/a-trier/.
 // « Pas pour Papote » s'annule : le document est effacé pour de bon au bout de GARDE_JOURS jours.
 const { createHash } = require('node:crypto');

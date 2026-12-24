@@ -1102,3 +1102,61 @@ test('commentaireDuMail : ce que la personne a écrit, sans le message transfér
   assert.strictEqual(g.commentaireDuMail({ text: 'Envoyé de mon iPhone' }).corps, null);
   assert.strictEqual(g.commentaireDuMail(null).corps, null);
 });
+
+test('facture d\'un autre mois ou d\'un autre numéro : jamais sur la dépense d\'à côté (Lyca, Sosh, 24/12)', () => {
+  const le = (m, j) => Date.UTC(2026, m - 1, j, 12);
+  // Relevé Lyca payé le 26/11 : rangé à tort sur la recharge du 28/10, même montant, 29 jours avant.
+  const lyca = { id: 'lyca', confirmation: true, categorie: 'sim', fournisseur: 'Lycamobile', montant: 499, date: le(10, 28) };
+  const releve = { facture: true, confirmation: false, categorie: 'sim', fournisseur: 'Lycamobile', montant: 499, date: le(11, 26) };
+  assert.strictEqual(g.confirmationARattacher([lyca], releve), null);
+  assert.strictEqual(g.confirmationARattacher([lyca], { ...releve, date: le(10, 29) }).depense.id, 'lyca');
+  // Facture Sosh du 17/11 : rangée à tort sur la dépense du 16/12 ; celle du 16/12 est la bonne.
+  const sosh = { id: 'sosh', confirmation: true, categorie: 'sim', fournisseur: 'Sosh', montant: 299, date: le(12, 16) };
+  const facture = { ...releve, fournisseur: 'Sosh (Orange)', montant: 299, numero: '3440070497', date: le(12, 16) };
+  assert.strictEqual(g.confirmationARattacher([sosh], { ...facture, date: le(11, 17) }), null);
+  assert.strictEqual(g.confirmationARattacher([sosh], { ...facture, date: le(11, 17), montant: 599 }), null);
+  assert.strictEqual(g.confirmationARattacher([sosh], facture).depense.id, 'sosh');
+  // Même période, mais l'e-mail annonçait un autre numéro.
+  assert.strictEqual(g.confirmationARattacher([{ ...sosh, numero: '3440070111' }], facture), null);
+  // L'e-mail « votre facture est disponible » du mois suivant n'est pas « déjà enregistré » non plus.
+  assert.ok(!g.memeAchat({ ...sosh, date: le(11, 17) }, { ...facture, confirmation: true }));
+  // Première facture d'une carte SIM commandée (activation + 1er mois) : elle rejoint toujours sa commande.
+  const carte = { ...sosh, id: 'carte', materiel: ['1 carte SIM en stock'], montant: 1000, date: le(11, 5) };
+  assert.strictEqual(g.confirmationARattacher([carte], { ...facture, montant: 1299, date: le(11, 20) }).depense.id, 'carte');
+  // Dépense « chaque mois » : une facture plus proche du mois d'avant n'y va pas.
+  const dec = { id: 'dec', depuis: 'm', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: le(12, 8) };
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, fournisseur: 'Postmark', montant: 1390, date: le(11, 20) }), null);
+  // Une commande ordinaire : ni la facture d'avant la commande, ni celle d'un autre numéro de commande.
+  const achat = { id: 'achat', confirmation: true, categorie: 'materiel', fournisseur: 'Amazon', numero: '4021-998877', montant: 1999, date: le(11, 20) };
+  const f = { ...releve, categorie: 'materiel', fournisseur: 'Amazon', montant: 1999, numero: 'INV-55512', date: le(12, 5) };
+  assert.strictEqual(g.confirmationARattacher([achat], f).depense.id, 'achat');
+  assert.strictEqual(g.confirmationARattacher([achat], { ...f, date: le(11, 1) }), null);
+  assert.strictEqual(g.confirmationARattacher([achat], { ...f, numeroCommande: '4021-112233' }), null);
+});
+
+test('facture en dollars : les euros débités, sinon aucun montant (Anthropic, 24/12)', () => {
+  const lu = (o) => g.lectureVersFormulaire({ estUneFacture: true, fournisseur: 'Anthropic', categorie: 'logiciels', devise: 'USD', ...o });
+  const a = lu({ totalTTC: 6, tva: 1, montantDebiteEuros: 5.36 });
+  assert.deepStrictEqual([a.montant, a.tva, a.montantDevise, a.devise], [536, 89, 600, 'USD']);
+  const b = lu({ totalTTC: 12, tva: 2, montantDebiteEuros: 10.47, devise: 'US$' });
+  assert.deepStrictEqual([b.montant, b.tva, b.montantDevise, b.devise], [1047, 175, 1200, 'USD']);
+  for (const montantDebiteEuros of [0, undefined, 12]) {
+    const c = lu({ totalTTC: 12, tva: 2, montantDebiteEuros });
+    assert.deepStrictEqual([c.montant, c.tva, c.montantDevise], [null, null, 1200]);
+  }
+  // En euros (ou devise pas lue) : rien ne change.
+  assert.deepStrictEqual(['EUR', '€', ''].map((devise) => lu({ devise, totalTTC: 18, tva: 3, montantDebiteEuros: 0 })).map((r) => [r.montant, r.tva]), [[1800, 300], [1800, 300], [1800, 300]]);
+});
+
+test('un lot compte pour ses pièces dans le stock, au prix d\'une pièce (24/12)', () => {
+  const { accessoires } = g.lectureVersFormulaire({ accessoires: [
+    { nom: 'Lot de 5 câbles USB-C', quantite: 1, piecesParLot: 5, prixUnitaireTTC: 9.99 },
+    { nom: 'Verre trempé', quantite: 3, piecesParLot: 2, prixUnitaireTTC: 8 },
+    { nom: 'Chargeur', quantite: 2, piecesParLot: 1, prixUnitaireTTC: 12.5 },
+    { nom: 'Support', quantite: 4, prixUnitaireTTC: null },
+  ] });
+  assert.deepStrictEqual(accessoires, [
+    { nom: 'Câbles USB-C', quantite: 5, prixUnitaire: 200 }, { nom: 'Verre trempé', quantite: 6, prixUnitaire: 400 },
+    { nom: 'Chargeur', quantite: 2, prixUnitaire: 1250 }, { nom: 'Support', quantite: 4, prixUnitaire: null },
+  ]);
+});
