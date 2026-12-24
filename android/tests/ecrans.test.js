@@ -1257,20 +1257,21 @@ test('installation : la liste des Wi-Fi se tourne par pages de quatre, le meille
     await b.avancer(3000);
     const vus = [];
     for (let p = 1; p <= 4; p++) {
-      assert.strictEqual(await b.texte('.welcome-pages-nb'), `${p} sur 4`);
+      assert.strictEqual(await b.visible('.page-premiers'), p > 1);
+      assert.strictEqual(await b.visible('.page-autres'), p < 4);
+      assert.doesNotMatch(await b.texte('.welcome-sheet'), /Suivant|Précédent|\d sur \d/, 'rien qui ressemble à une étape');
       vus.push(...await noms());
       assert.ok(await b.page.evaluate(() => {
         const s = document.querySelector('.welcome-sheet').getBoundingClientRect(), l = document.querySelector('.welcome-list');
         return s.top >= 0 && s.bottom <= innerHeight && l.scrollHeight <= l.clientHeight + 1 && l.getBoundingClientRect().bottom <= document.querySelector('.welcome-sheet-actions').getBoundingClientRect().top;
       }), 'tout tient, page ' + p);
-      if (p < 4) await b.toucher('.page-suivant'); // sans attendre : on tourne vite plusieurs pages
+      if (p < 4) await b.toucher('.page-autres'); // sans attendre : on tourne vite plusieurs pages
     }
     assert.deepStrictEqual(vus, reseaux.map((r) => r.ssid), 'tous les réseaux, dans l\'ordre du signal');
-    assert.ok(await b.page.evaluate(() => document.querySelector('.page-suivant').disabled));
-    await b.toucher('.page-precedent');
+    await b.toucher('.page-premiers');
     await b.toucher('.network');
     await b.avancer(500);
-    assert.match(await b.texte('.welcome-title'), /Livebox-8/);
+    assert.match(await b.texte('.welcome-title'), /Livebox-0/);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

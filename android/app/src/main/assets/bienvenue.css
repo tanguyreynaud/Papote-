@@ -242,10 +242,9 @@
 }
 .welcome-sheet-tete { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; min-height: 10vmin; margin-bottom: 2vmin; }
 .welcome-sheet-tete .welcome-sheet-title { -webkit-flex: 1; flex: 1; margin: 0; }
-.welcome-pages { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-.welcome-pages .welcome-btn { width: 29vmin; min-height: 10vmin; margin: 0; padding: 0 2vmin; font-size: 4.4vmin; color: #3730a3; border-color: #e8e6fd; }
-.welcome-pages .welcome-btn[disabled] { visibility: hidden; }
-.welcome-pages-nb { min-width: 17vmin; text-align: center; font-size: 4vmin; font-weight: 700; color: #524d5f; }
+.welcome-sheet .welcome-btn.page { min-height: 10vmin; margin: 0; padding: 0 4vmin; font-size: 4.4vmin; color: #3730a3; border-color: #c7c3f7; }
+.welcome-sheet-actions .welcome-btn.page-autres.page { margin-right: auto; }
+.welcome-sheet .welcome-btn[hidden] { display: none; }
 /* Toujours la hauteur de quatre réseaux : les boutons ne bougent pas d'une page à l'autre. */
 .welcome-sheet .welcome-list { height: 52vmin; max-width: none; margin: 0; gap: 0; }
 .welcome-sheet .welcome-btn.network {
