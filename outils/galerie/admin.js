@@ -363,6 +363,8 @@ const QR_INSTALLATION = {
     'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': { papote_jeton: 'GaLeRiEjEtOnFaCtIcE0123456789ab', papote_canal: 'stable' },
   },
 };
+// Au téléphone, l'accueil n'a que ses tuiles : la liste « À faire » y est dans chaque espace (23/12).
+const surOrdinateur = (faire) => async (p) => { if (p.viewportSize().width > 860) await faire(p); };
 const toucher = (...sels) => async (p) => {
   for (const sel of sels) {
     const b = p.locator(sel).first();
@@ -492,7 +494,7 @@ const SCENES = [
 
   { groupe: 'Accueil', titre: 'Accueil : à faire, chiffres du mois, alertes', page: '#accueil', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Accueil', titre: 'Accueil : rien à faire', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ vide: true }) },
-  { groupe: 'Accueil', titre: 'Accueil : menu d’une ligne (masquer 7 jours)', page: '#accueil', tailles: ['pc'], donnees: () => donnees(), faire: toucher('#a-faire .menu-points button, #a-faire [aria-label="Actions pour cette ligne"]') },
+  { groupe: 'Accueil', titre: 'Accueil : menu d’une ligne (masquer 7 jours)', page: '#accueil', tailles: ['pc'], donnees: () => donnees(), faire: surOrdinateur(toucher('#a-faire .menu-points button, #a-faire [aria-label="Actions pour cette ligne"]')) },
   { groupe: 'Accueil', titre: 'Téléphone : menu ☰ ouvert', page: '#accueil', tailles: ['tel'], donnees: () => donnees(), faire: toucher('#nav-menu') },
   { groupe: 'Accueil', titre: 'Données illisibles (erreur du serveur)', page: '#accueil', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDonnees: { erreur: 'Le serveur ne répond pas' } } }) },
 
@@ -533,7 +535,8 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande : tablette à récupérer, menu ⋮ (Retour en main propre)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees(), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
   { groupe: 'Commandes', titre: 'Commande : retour en main propre, menu ⋮ (Retour par Mondial Relay)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees({ donnees: retourEnMain() }), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
   { groupe: 'Commandes', titre: 'Commande : retour demandé avant l’arrêt, menu ⋮ (Reprendre l’abonnement)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees({ donnees: retourAnticipe() }), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
-  { groupe: 'Accueil', titre: 'Accueil : à faire, documents reçus à trier', page: '#accueil', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: A_TRIER } }), faire: toucher('#filtres-taches button:has-text("Comptabilité")') },
+  { groupe: 'Accueil', titre: 'Accueil : à faire, documents reçus à trier', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: A_TRIER } }), faire: surOrdinateur(toucher('#filtres-taches button:has-text("Comptabilité")')) },
+  { groupe: 'Comptabilité', titre: 'Téléphone : à faire dans Comptabilité, documents reçus à trier', page: '#compta/depenses', tailles: ['tel'], plein: true, donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: A_TRIER } }), faire: async (p) => { const suite = p.locator('[data-taches]:visible .voir-plus button').first(); if (await suite.count()) await suite.click(); } },
   { groupe: 'Comptabilité', titre: 'Dépenses : facture glissée qui ne semble pas être pour Papote', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
     await deposerFactures(p, ['fenetres.pdf']);
     await rangerDeposees(p);
@@ -616,6 +619,8 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Dépenses : « + Ajouter »', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-onglet="depenses"] button:has-text("+ Ajouter")') },
   { groupe: 'Comptabilité', titre: 'Dépenses : « + Ajouter » > « Des factures »', page: '#compta/depenses', tailles: ['pc'], donnees: () => donnees(), faire: async (p) => {
     await p.locator('[data-onglet="depenses"] button', { hasText: '+ Ajouter' }).click();
+    // Au doigt, le choix des fichiers s'ouvre tout de suite ; le cadre à glisser n'existe qu'à l'ordinateur.
+    if (p.viewportSize().width <= 860) { await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }), p.locator('#btn-factures').click()]); return; }
     await p.locator('#btn-factures').click();
     await p.locator('#depot-factures').waitFor({ state: 'visible', timeout: 5000 });
     await p.waitForTimeout(500);

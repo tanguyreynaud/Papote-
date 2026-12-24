@@ -66,3 +66,10 @@ famille | boutons | tel | #call > div.call-actions||Raccrocher | appel côté pr
 famille | largeurs | tel | #call > div.call-actions|Raccrocher| | appel côté proche : bouton rond « Couper le micro » à côté de « Raccrocher » (lot 5, Tanguy 19/12 : même rangée ; règle « boutons de même taille, sauf Raccrocher »)
 famille | long | tel | span.toggle-text > span|Prévient par SMS les N premiers proches, | mise en route, option SOS : texte du SOS aux 5 premiers sur 4 lignes au téléphone (remise SOS, oui Tanguy 23/12)
 famille | long | tel | #sos-ordre-zone > p.muted.small|« Appeler » et le SOS suivent cet ordre. | Réglages, ordre d'appel : texte du SOS aux 5 premiers sur 4 lignes au téléphone (avant/après vu par Tanguy, oui 23/12)
+admin | doublon | * | Chargeur + câble USB-C | fiche Article : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger : voulu
+admin | doublon | * | Feuillet « Bienvenue » | fiche Article : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger : voulu
+admin | case | * | label.inventaire-ligne > input| | inventaire : grande case à droite, centrée sur le numéro et son état (deux lignes), regardé le 24/12
+admin | case | * | label > input|Cdiscount · n° N | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | case | * | label > input|Amazon · n° N-N | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | case | * | label > input|Sosh · n° XN | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | case | * | label > input|Je ne sais pas | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
