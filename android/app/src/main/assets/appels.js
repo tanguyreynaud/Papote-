@@ -1344,7 +1344,8 @@ setInterval(() => {
     hideRing();
     refuseCall(id);
   }
-  if (active) (active.finish ? active.finish('failed', 'ended') : hangup(''));
+  // Jamais un SOS : parti derrière l'écran de verrou, il était coupé avant d'avoir sonné si le réseau était lent (24/12).
+  if (active && !active.sos) (active.finish ? active.finish('failed', 'ended') : hangup(''));
 }, 2000);
 
 // Au démarrage, la tablette n'est en communication avec personne : un appel resté
@@ -1822,7 +1823,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     if (active || ringing) { finish('busy'); return; }
     stopPresence();
     call = { ref: null, pc: null, stream: null, stops: [], timer: null, liaison: null, audio: null, video: null, cam: null };
-    active = { id: null, outgoing: true, finish, stops: call.stops, call };
+    active = { id: null, outgoing: true, sos: !!sos, finish, stops: call.stops, call };
     if (android()) android().inCall(true);
 
     // L'appel est écrit TOUT DE SUITE, sans offre : les téléphones sonnent pendant que la tablette
