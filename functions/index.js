@@ -4469,7 +4469,14 @@ exports.envoiVu = onDocumentUpdated(
     if (!apres) return;
     const vu = require('./vu-mamie');
     const { fid, pid } = event.params;
-    if (!(avant && avant.seenAt) && apres.seenAt) {
+    // Le cœur de Mamie dit déjà qu'elle a vu : une seule notification quand les deux arrivent ensemble.
+    if (vu.nouveauCoeur(avant, apres)) {
+      try {
+        await vu.coeurDonne({ db, fid, pid, avant, apres });
+      } catch (e) {
+        logger.error(`Cœur ${fid}/${pid} : notification pas partie`, e.message);
+      }
+    } else if (!(avant && avant.seenAt) && apres.seenAt) {
       try {
         await vu.envoiVu({ db, fid, pid, avant, apres });
       } catch (e) {
