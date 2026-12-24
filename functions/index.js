@@ -1444,7 +1444,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
       logger.error(`Commande ${commande} : e-mail de pause non parti`, e.message);
     }
   };
-  const famille = snap.get('fid') ? (await db.doc(`families/${snap.get('fid')}`).get()).get('name') : null;
+  const famille = snap.get('fid') ? require('./nom-famille').nomDonne(await db.doc(`families/${snap.get('fid')}`).get()) : null;
   const maintenant = Date.now();
   const enCours = (p) => p && regles.enMillis(p.jusqua) > maintenant;
   const qui = request.auth.token.email || request.auth.uid;
@@ -2798,8 +2798,12 @@ async function relancesPaniers() {
         await p.ref.update({ relances: relances.RELANCES_MAX, relanceArretee: true });
         continue;
       }
-      const desinscription = contact.exists && contact.get('jeton')
-        ? mail.lienDesinscription(contact.id, contact.get('jeton')) : null;
+      // Pas de lien « Ne plus recevoir » possible (fiche effacée depuis) : pas de relance du tout.
+      if (!contact.exists || !contact.get('jeton')) {
+        await p.ref.update({ relances: relances.RELANCES_MAX, relanceArretee: true });
+        continue;
+      }
+      const desinscription = mail.lienDesinscription(contact.id, contact.get('jeton'));
       const lien = `${URL_COMMANDER}?${d.requete}&email=${encodeURIComponent(d.email)}&relance=${p.id}`;
       // Le seul rappel garde le texte court de l'ancien rappel du lendemain (etape 2, « Une question avant de vous
       // décider ? ») : Tanguy, 14/12 : « l'email est beaucoup trop long, garde l'ancien ».
@@ -3070,7 +3074,9 @@ async function avisPaiementDuMatin() {
 async function finDeGrace() {
   const maintenant = Date.now();
   await avisPaiementDuMatin();
-  const impayes = await db.collection('families').where('abonnement.statut', '==', 'impaye').get();
+  // La mise en pause (et son e-mail) attend le jour, 8 h-20 h : jamais « Papote est en pause » à 3 h du matin.
+  const impayes = require('./heures').deJour(maintenant)
+    ? await db.collection('families').where('abonnement.statut', '==', 'impaye').get() : { docs: [] };
   for (const snap of impayes.docs) {
     if (!regles.graceDepassee(snap.get('abonnement'), maintenant)) continue;
     await snap.ref.update({
@@ -4350,7 +4356,9 @@ exports.tachesHoraires = require('./taches').planifier({
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
-    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
+    // + l'avis « vos photos seront effacées le … » (purge.js) : en journée, plus à 4 h du matin avec la purge.
+    const [rappels, menage, photos, avis, effacements] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement()]);
+    if (effacements.status === 'rejected') logger.error('E-mails « vos photos seront effacées » en erreur', effacements.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);

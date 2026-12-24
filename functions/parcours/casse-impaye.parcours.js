@@ -111,6 +111,14 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   s.stripe.banqueRefusePrelevement(id);
   await s.calme();
   s.avancer(8);
+  // La nuit, la mise en pause attend 8 h (24/12) : pas d'e-mail « Papote est en pause » à 3 h du matin.
+  const avant = s.boite.length;
+  require('../heures')._forcer(false);
+  await s.tache('finDeGrace');
+  await s.calme();
+  require('../heures')._forcer(true);
+  assert.strictEqual((await famille(fid)).abonnement.statut, 'impaye');
+  assert.strictEqual(s.boite.length, avant, 'aucun e-mail la nuit');
   await s.tache('finDeGrace');
   await s.calme();
   assert.strictEqual((await famille(fid)).abonnement.statut, 'suspendu');
