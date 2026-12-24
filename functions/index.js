@@ -3803,6 +3803,10 @@ exports.compterProches = onDocumentWritten(
       await tabletteVolee.fermerCodes(db, event.params.uid, Date.now(), { sortie: true })
         .then((n) => { if (n) logger.info(`Famille ${event.params.fid} : ${n} code(s) fermé(s) après la sortie de la tablette ${event.params.uid}`); })
         .catch((e) => logger.error(`Famille ${event.params.fid} : codes de la tablette ${event.params.uid} non fermés`, e.message));
+      // Les petits documents rangés sous sa fiche (jeton de réveil, relevés de la carte SIM) ne partent pas avec elle.
+      const fiche = db.doc(`families/${event.params.fid}/members/${event.params.uid}`);
+      await Promise.all(['private', 'consoSim'].map((c) => db.recursiveDelete(fiche.collection(c))))
+        .catch((e) => logger.warn(`Famille ${event.params.fid} : relevés de la tablette ${event.params.uid} non effacés`, e.message));
     }
     await simHorsService.surEcriture({
       db, fid: event.params.fid, uid: event.params.uid, avant, apres, logger,
