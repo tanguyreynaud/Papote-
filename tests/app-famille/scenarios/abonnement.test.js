@@ -96,7 +96,7 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
 
   await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
-  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\. Papote s'arrêtera le/);
+  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\s+Papote s'arrêtera le/);
   await g.repondre(julie, 'OK');
   await s.calme();
   await julie.page.locator('#btn-resilier').waitFor({ state: 'hidden' });
@@ -107,7 +107,7 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
 
   await julie.page.click('#btn-garder');
   // Pendant l'appel au serveur, le bouton tourne (retour.js), puis la confirmation reste à l'écran.
-  assert.match(await g.texteFenetre(julie), /Résiliation annulée : votre abonnement continue/);
+  assert.match(await g.texteFenetre(julie), /Résiliation annulée\s+Votre abonnement continue/);
   await g.repondre(julie, 'OK');
   await s.calme();
   await pageAbonnement(julie);
@@ -170,7 +170,7 @@ test('Tablette installée sans commande : prendre l\'abonnement depuis l\'app (p
   await s.calme();
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');
   await julie.page.goto(`${banc.origine}/?abonnement=ok`);
-  assert.match(await g.texteFenetre(julie), /Abonnement activé\. Merci/);
+  assert.match(await g.texteFenetre(julie), /Abonnement activé\s+Merci/);
   await g.repondre(julie, 'OK');
   await g.attendreVue(julie, 'view-home');
   await g.fermerAccueil(julie);
