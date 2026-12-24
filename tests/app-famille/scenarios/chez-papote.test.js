@@ -73,6 +73,22 @@ test('panne : « Réparée, je renvoie la même » ; l\'appli dit la réparation
   await bouton(tg, 'Colis déposé').click();
   await confirmer(tg, 'Colis déposé');
   await carte.filter({ hasText: 'La tablette est en route.' }).waitFor({ timeout: 15_000 });
+  // Touché trop tôt, elle est encore sur l'établi (relecture du 24/12) : ⋮ « Elle est encore chez moi », puis le vrai dépôt.
+  const direct = tg.page.locator('#dc-corps .menu-points-direct button', { hasText: 'Elle est encore chez moi' });
+  if (await direct.count()) await direct.first().click();
+  else {
+    await tg.page.locator('[title^="Actions pour la commande"]').first().click();
+    await tg.page.locator('.menu-points-liste:not([hidden])').getByText('Elle est encore chez moi').click();
+  }
+  await capture(tg, 'encore-chez-moi');
+  await confirmer(tg, 'Elle est chez moi');
+  await carte.filter({ hasText: 'chez Papote pour une réparation' }).waitFor({ timeout: 15_000 });
+  s.avancer(2);
+  await a.allumer(tablette);
+  assert.strictEqual((await s.lire(`commandes/${id}`)).remplacement.statut, 'reparation', 'allumée sur l\'établi : pas arrivée');
+  await bouton(tg, 'Colis déposé').click();
+  await confirmer(tg, 'Colis déposé');
+  await carte.filter({ hasText: 'La tablette est en route.' }).waitFor({ timeout: 15_000 });
   s.avancer(2);
   await a.allumer(tablette);
   await carte.waitFor({ state: 'hidden', timeout: 15_000 });

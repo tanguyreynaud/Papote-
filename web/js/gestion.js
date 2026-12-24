@@ -1658,6 +1658,8 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     // entrée dans sa famille et que le suivi ne dit pas le colis arrivé (même règle que le serveur, refusReprise).
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && !(c.preparation && c.preparation.recuLe && c.remise !== 'main-propre')
       ? { libelle: 'Reprendre le colis', faire: () => lancer(() => reprendreColis(c)) } : null,
+    // Rallumée ou dite arrivée alors qu'elle est sur l'établi (24/12) : elle redevient « chez Papote », muette.
+    encoreChezMoiPossible(c) ? { libelle: 'Elle est encore chez moi', faire: () => lancer(() => encoreChezMoi(c)) } : null,
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis revenu (jamais retiré)', danger: true, faire: () => lancer(() => colisRevenu(c)) } : null,
     // Panne déclarée puis la tablette remarche (5e passe « états de transition », 10/12) : on revient en arrière.
@@ -1865,6 +1867,22 @@ async function reprendreColis(c) {
   const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
   return ['Colis repris : la commande est de nouveau dans « À préparer ».',
     r.mailDejaParti ? 'Le client a déjà reçu l\'e-mail de départ : il n\'en recevra pas un deuxième.' : null].filter(Boolean).join(' ');
+}
+
+// Mêmes cas que le serveur (functions/chez-papote.js encoreIci) : ligne « partie ? », ou réparée / remplaçante notée
+// déposée ou arrivée depuis moins de 30 jours. Le premier colis déjà noté parti passe par « Reprendre le colis ».
+function encoreChezMoiPossible(c) {
+  const r = c.remplacement || {};
+  const repart = r.nouvelle && ['fait', 'reparation'].includes(r.statut);
+  if (repart && (r.renvoyeeLe || r.arriveeLe)) return !r.arriveeLe || Date.now() - r.arriveeLe < 30 * 86400e3;
+  return c.alerteDepot === true && (repart || c.expedition !== 'envoyee');
+}
+async function encoreChezMoi(c) {
+  if (!await demander(`La tablette de ${c.famille || c.nom || 'ce client'} est encore chez vous ?\n\nElle reste dans la famille, mais rien ne sonne. Quand elle part, touchez « Colis déposé ».`,
+    { oui: 'Elle est chez moi', non: 'Ne rien changer' })) throw 'non';
+  const r = await patienter('Enregistrement…', () => appeler('gestionStock', { action: 'encoreIci', commande: c.id }));
+  if (!r.ok) { prevenir(r.message); throw 'non'; }
+  return 'C\'est noté : la tablette est chez vous.';
 }
 
 // Colis perdu par le transporteur (10/12) : la tablette partie passe « Perdue » et sa carte SIM « suspendue » ; la
