@@ -21,6 +21,7 @@ const joindre = (...x) => x.filter(Boolean).join(' · ');
 let outils = null; // { preparer(fichier) → { type, contenu, nom }, remplir(fichier, relire, commentaire), relire(), annoncer(texte) }
 let lignes = []; // { fichier, etat, commentaire, r, message, depense } ; etat « pret » : attend « Ranger »
 let tourne = false;
+let ouverte = false; // cadre caché tant qu'on n'ajoute rien (Tanguy, 24/12) : « + Ajouter » > « Des factures », ou un dépôt
 const FINIES = ['rattachee', 'ajoutee', 'deja'];
 
 export function installerDepot(o) {
@@ -33,10 +34,29 @@ export function installerDepot(o) {
     ajouterFactures(fichiers);
   });
   $('df-ranger').addEventListener('click', ranger);
+  $('df-fermer').addEventListener('click', fermer);
+  $('btn-factures').addEventListener('click', () => {
+    // Au doigt, rien à glisser : le choix des fichiers s'ouvre tout de suite, le cadre suit s'il y en a.
+    if (matchMedia('(hover: none) and (pointer: coarse)').matches) { choix.click(); return; }
+    ouverte = true;
+    dessiner();
+  });
+  // Page quittée : le cadre se referme, sauf s'il reste une facture à ranger. « Voir » ramène à la même liste.
+  window.addEventListener('hashchange', () => {
+    if (!/^#(compta\/depenses|depense\/)/.test(location.hash) && lignes.every((l) => FINIES.includes(l.etat))) fermer();
+  });
+}
+
+function fermer() {
+  if (tourne) return;
+  lignes = [];
+  ouverte = false;
+  dessiner();
 }
 
 export function ajouterFactures(fichiers) {
   if (!fichiers.length) return;
+  ouverte = true;
   // Nouveau dépôt une fois tout fini : la liste repart de zéro. Une facture qui attend un choix reste.
   if (!tourne) lignes = lignes.filter((l) => !FINIES.includes(l.etat));
   lignes.push(...fichiers.map((fichier) => ({ fichier, etat: 'pret', commentaire: '' })));
@@ -81,7 +101,7 @@ async function tourner() {
 }
 const suivante = () => lignes.find((l) => l.etat === 'attente');
 
-const retirer = (l) => { lignes = lignes.filter((x) => x !== l); dessiner(); };
+const retirer = (l) => { lignes = lignes.filter((x) => x !== l); ouverte = lignes.length > 0; dessiner(); };
 const bouton = (texte, faire) => h('button', { type: 'button', class: 'secondary small-btn', onclick: faire }, ...[texte].flat());
 const badge = (texte, type) => h('span', { class: `badge ${type}` }, texte);
 // relire : la lecture remplit la fiche. Sinon le fichier y est seulement joint (il n'a pas pu être lu).
@@ -143,6 +163,8 @@ function etatDe(l) {
 
 // Une ligne n'est refaite que si elle a changé : la roue ne repart pas et les autres ne clignotent pas.
 function dessiner() {
+  $('depot-factures').hidden = !ouverte;
+  $('df-fermer').hidden = tourne;
   const zone = $('df-liste');
   const prises = lignes.filter((l) => l.etat === 'rattachee').length;
   for (const l of lignes) {

@@ -219,6 +219,11 @@ body.depot-actif::after {
 .df-tete p { margin: 0; flex: 1 1 260px; }
 .df-tete p span { display: block; margin-top: 2px; }
 .df-tete button { margin: 0; }
+.df-tete .fermer { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.df-tete .fermer:hover { background: var(--bg); }
+.df-tete .fermer[hidden] { display: none; }
+@keyframes df-ouvre { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { .depot-factures { animation: df-ouvre .2s ease-out; } }
 .df-doigt { display: none; }
 @media (hover: none) and (pointer: coarse) { .df-souris { display: none; } .df-doigt { display: inline; } }
 #df-suivi { margin: 8px 0 0; }
@@ -239,6 +244,9 @@ body.depot-actif::after {
 .df-etat .df-roue { width: 20px; height: 20px; }
 /* Téléphone : l'état en haut à droite, le reste sur toute la largeur. */
 @media (max-width: 700px) {
+  .df-tete { position: relative; }
+  .df-tete p { padding-right: 36px; }
+  .df-tete .fermer { position: absolute; top: -8px; right: -8px; }
   .df-ligne { position: relative; }
   .df-etat { position: absolute; top: 8px; right: 0; }
   .df-nom { padding-right: 140px; }
