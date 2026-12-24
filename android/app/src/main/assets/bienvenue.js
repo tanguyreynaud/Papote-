@@ -80,13 +80,13 @@
   function button(text, cls, onClick) {
     var b = el('button', 'welcome-btn ' + (cls || ''), text);
     var dernier = 0;
-    // Une touche double n'agit qu'une fois (1,5 s), sauf « Précédent » et « Suivant » : on tourne plusieurs pages de suite.
+    // Une touche double n'agit qu'une fois (1,5 s), sauf « Voir d'autres réseaux » : on peut en passer plusieurs pages de suite.
     var repete = /(^| )page( |$)/.test(cls || '');
     b.addEventListener('click', function (e) {
       var t = Date.now();
       if (!repete && t - dernier < 1500) return;
       dernier = t;
-      onClick.call(this, e);
+      if (onClick) onClick.call(this, e);
     }, false);
     return b;
   }
@@ -221,12 +221,15 @@
     var sheet = el('div', 'welcome-sheet');
     var tete = el('div', 'welcome-sheet-tete');
     tete.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
-    var pages = el('div', 'welcome-pages');
-    tete.appendChild(pages);
+    var premiers = button('Revenir aux premiers', 'page page-premiers');
+    tete.appendChild(premiers);
     sheet.appendChild(tete);
     var list = el('div', 'welcome-list');
     sheet.appendChild(list);
     var row = el('div', 'welcome-sheet-actions');
+    var autres = button('Voir d’autres réseaux', 'page page-autres');
+    row.appendChild(autres);
+    var pages = { premiers: premiers, autres: autres };
     row.appendChild(button('Actualiser', '', function () { fillNetworks(list, pages); }));
     row.appendChild(button('Fermer', 'no', closeNetworks));
     sheet.appendChild(row);
@@ -240,12 +243,13 @@
     if (old) old.parentNode.removeChild(old);
   }
 
-  // Jamais de défilement au doigt (Tanguy, 24/12) : quatre réseaux par page, « Précédent » et « Suivant ».
+  // Jamais de défilement au doigt (Tanguy, 24/12) : quatre réseaux par page. Pas de « Suivant » ni de « 1 sur 4 » ici :
+  // on croirait l'étape suivante de l'installation.
   // Android les donne déjà triés, le signal le plus fort en premier (Wifi.java).
   var PAR_PAGE = 4;
   function fillNetworks(list, pages) {
     list.innerHTML = '';
-    pages.innerHTML = '';
+    pages.premiers.hidden = pages.autres.hidden = true;
     list.appendChild(el('p', 'welcome-sub', 'Recherche des réseaux…'));
     setTimeout(function () {
       var nets = [];
@@ -260,7 +264,7 @@
   }
 
   function showNetworks(list, pages, nets, page) {
-    var connecte = wifiState().wifi, total = Math.ceil(nets.length / PAR_PAGE);
+    var connecte = wifiState().wifi;
     list.innerHTML = '';
     nets.slice(page * PAR_PAGE, (page + 1) * PAR_PAGE).forEach(function (n) {
       var b = button('', 'network', function () { closeNetworks(); askPassword(n); });
@@ -271,15 +275,10 @@
       b.appendChild(text);
       list.appendChild(b);
     });
-    pages.innerHTML = '';
-    if (total < 2) return;
-    var avant = button('Précédent', 'page page-precedent', function () { showNetworks(list, pages, nets, page - 1); });
-    var suite = button('Suivant', 'page page-suivant', function () { showNetworks(list, pages, nets, page + 1); });
-    avant.disabled = page === 0;
-    suite.disabled = page === total - 1;
-    pages.appendChild(avant);
-    pages.appendChild(el('span', 'welcome-pages-nb', (page + 1) + ' sur ' + total));
-    pages.appendChild(suite);
+    pages.premiers.hidden = page === 0;
+    pages.autres.hidden = (page + 1) * PAR_PAGE >= nets.length;
+    pages.premiers.onclick = function () { showNetworks(list, pages, nets, 0); };
+    pages.autres.onclick = function () { showNetworks(list, pages, nets, page + 1); };
   }
 
   function askPassword(net) {
