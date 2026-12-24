@@ -293,6 +293,7 @@ test('A47-4 : pas de réseau téléphonique : internet 15 s, puis la carte SIM d
   try {
     await b.toucher('#sos-btn');
     await b.avancer(5500);
+    await b.page.evaluate(() => window.__fin('ringing')); // l'appel est arrivé au serveur (sinon : sos-sans-reseau.test.js)
     assert.deepStrictEqual(await internet(b), [1], 'SOS par internet d’abord');
     assert.strictEqual((await b.appels('sendSms')).length, 0);
     await b.avancer(14000);
@@ -344,7 +345,9 @@ test('A47-4 : personne sur internet, toujours pas de réseau : la famille est pr
   const b = await tablette(SIM_SANS_RESEAU);
   try {
     await b.toucher('#sos-btn');
-    await b.avancer(5500 + 15500);
+    await b.avancer(5500);
+    await b.page.evaluate(() => window.__fin('ringing')); // l'appel est arrivé au serveur
+    await b.avancer(15500);
     await b.page.evaluate(() => window.__fin('missed')); // 2e essai sans réponse : alerte du serveur
     assert.match(await ecran(b), /La famille est prévenue/);
     assert.match(await ecran(b), /Appeler le 15/, 'personne n’a répondu : le 15 en un toucher (ap16, Tanguy 18/12)');
