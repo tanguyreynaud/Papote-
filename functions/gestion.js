@@ -1765,6 +1765,8 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
             throw e;
           }
           sortis = nomsArticles(partis);
+          // Noté tout de suite : si la suite échoue, un nouvel appui répond « déjà parti » et ce qui est sorti reste su.
+          await ref.update({ articlesPartis: partis, accessoires: sortis, enVente: false });
           maj.articlesPartis = partis;
           // Partie chez un client : à son retour, elle ne se revend qu'une fois remise en vente à la main.
           maj.enVente = false;
