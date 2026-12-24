@@ -1983,6 +1983,8 @@ function champsAccessoire(c) {
   if ('prixAchat' in c) champs.prixAchat = centimes(c.prixAchat);
   // Revient avec la tablette et repart chez le client suivant (chargeur, housse), sinon consommé à chaque envoi.
   if ('retour' in c) champs.retour = c.retour === true;
+  // Gratuit, sans facture (feuillet imprimé chez un ami, Tanguy 24/12) : 0 € dans les calculs, aucun achat attendu.
+  if ('gratuit' in c) champs.gratuit = c.gratuit === true;
   if ('note' in c) champs.note = texte(c.note, 1000);
   // Achats de cet accessoire (une dépense par livraison), vérifiés par gestionAccessoire.
   if ('depenses' in c) {

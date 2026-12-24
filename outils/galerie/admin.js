@@ -153,6 +153,7 @@ function gestionDonnees(o = {}) {
       { id: 'X1', nom: 'Chargeur + câble USB-C', quantite: 6, envoi: 'tous', depenses: ['D-M1'] },
       { id: 'X2', nom: 'Support de tablette', quantite: 1, envoi: 'tous', depenses: [] },
       { id: 'X3', nom: 'Notice imprimée', quantite: 0, envoi: 'tous', depenses: [] },
+      { id: 'X4', nom: 'Feuillet Bienvenue', quantite: 20, parEnvoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
     ],
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
@@ -560,6 +561,7 @@ const SCENES = [
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
   { groupe: 'Stock', titre: 'Services : une fiche et ses dépenses', page: '#service/postmark', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Services : une fiche sans dépense', page: '#service/anthropic', tailles: ['tel'], plein: true, donnees: () => { const g = gestionDonnees({}); g.depenses = g.depenses.filter((x) => x.serviceLie !== 'anthropic'); g.services = g.services.map((x) => (x.id === 'anthropic' ? { ...x, etatDepense: 'manque' } : x)); return donnees({ donnees: g }); } },
+  { groupe: 'Stock', titre: 'Accessoire gratuit, sans facture', page: '#accessoire/X4', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Services : la liste', page: '#services', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un service à renouveler dans 12 jours', page: '#service/ovh-domaine', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Nouveau service', page: '#service/nouveau', tailles: ['pc'], donnees: () => donnees() },
