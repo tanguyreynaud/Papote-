@@ -56,6 +56,22 @@ async function repondre(t, libelle) {
   await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
 }
 
+/**
+ * Carte « à faire » compacte de l'accueil (Tanguy, 23/12) : un toucher l'ouvre en petite fenêtre (les deux boutons
+ * d'avant). Comme une main : au moins 0,52 s après le toucher précédent, puis le temps que la fenêtre accepte un toucher
+ * (ui.js ignore ceux qui suivent de trop près celui qui l'a ouverte). Rend la fenêtre.
+ */
+async function ouvrirCarte(t, selecteur) {
+  await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
+  await t.page.locator(selecteur).click();
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog').first();
+  await fenetre.waitFor();
+  await t.page.waitForTimeout(550);
+  return fenetre;
+}
+/** Sélecteur d'un bouton de la fenêtre ouverte, par son texte (pour doubleAppui). */
+const boutonFenetre = (libelle) => `.dialog-back:not(.closing) .dialog button:has-text("${libelle}")`;
+
 /** Texte de la fenêtre ouverte (notice, confirmation). */
 async function texteFenetre(t) {
   const d = t.page.locator('.dialog-back:not(.closing) .dialog').first();
@@ -477,13 +493,24 @@ async function fermerAccueil(t) {
  * Famille prête : le proche s'inscrit, commande (même adresse), installe la tablette, ferme le guide.
  * Renvoie { fid, tab }.
  */
-async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true, code = 'taper' }) {
+async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true, code = 'taper', numeroTablette = true }) {
   await inscrire(t, email, prenom, { genre, code });
   const tab = await tabletteAllumee({ commande: { email } });
+  if (!numeroTablette) await tabletteSansNumero(tab);
   const fid = await installer(t, tab, { nom });
   await fermerAccueil(t);
   if (verifier) await verifierNumero(t, fid, email);
   return { fid, tab };
+}
+
+/**
+ * Tablette dont la carte SIM n'a pas encore de numéro noté (fiche SIM sans numéro) : depuis le 23/12, le serveur
+ * recopie le numéro de la SIM dans la famille dès l'arrivée de la tablette (functions/gestion.js, numeroALArrivee).
+ * Les essais qui regardent l'appli AVANT que la tablette ait un numéro l'appellent avant l'installation.
+ */
+async function tabletteSansNumero(tab) {
+  const { simId } = (await s.db.doc(`stock/${tab.fiche}`).get()).data() || {};
+  if (simId) await s.db.doc(`sims/${simId}`).update({ numero: null });
 }
 
 /** Compteurs « SMS par numéro et par jour » remis à zéro (essais seulement, voir remplirMoi). */
@@ -524,8 +551,11 @@ async function verifierNumero(t, fid, email) {
     await fenetre.locator('button', { hasText: 'Valider' }).click();
     await fenetre.waitFor({ state: 'detached' });
   } else {
-    await t.page.fill('#tel-code', code);
-    await t.page.click('#tel-valider');
+    // Carte « Tapez le code reçu par SMS » de l'accueil : son toucher rouvre la fenêtre du code (23/12).
+    await ouvrirCarte(t, '#tel-encart');
+    await t.page.fill('#fen-code', code);
+    await fenetre.locator('button', { hasText: 'Valider' }).click();
+    await fenetre.waitFor({ state: 'detached' });
   }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
   await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
@@ -558,8 +588,9 @@ async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme', 
   await attendreVue(t, 'view-join');
   await t.page.click('#form-join button[type=submit]');
   await attendreVue(t, 'view-pending');
-  await responsable.page.locator('#badges-liste > .join-card', { hasText: prenom }).locator('.join-ok').click();
-  await repondre(responsable, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  // La carte compacte de la demande ouvre sa fenêtre « Accepter / Refuser » (23/12).
+  await ouvrirCarte(responsable, `#badges-liste > .join-card:has-text("${prenom}")`);
+  await repondre(responsable, 'Accepter');
   await attendreVue(t, 'view-home');
   await fermerAccueil(t);
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email), 'membre');
@@ -1065,6 +1096,8 @@ async function toutTelecharger(t, { ligne = 0, bouton = null, parties = 1 } = {}
 }
 
 module.exports = {
+  ouvrirCarte,
+  boutonFenetre,
   toutTelecharger,
   verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
   fermerAppli,
@@ -1076,6 +1109,6 @@ module.exports = {
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
-  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
+  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };

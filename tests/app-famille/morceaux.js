@@ -40,7 +40,6 @@ const MORCEAUX = [
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
     'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
-    'reactions.test.js', // 21/12 (réactions entre proches, ap11)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
@@ -77,6 +76,8 @@ const MORCEAUX = [
     // 13/12 (lot z)
     'feuilles-glisser.test.js', 'notifications-reponse.test.js',
     'telecharger-mois.test.js', // 20/12 (ap41, Tout télécharger mois par mois)
+    'petits-defauts-photos.test.js', // 23/12 (photo en grand, appui long, toast, barre du bas ; ~2 min)
+    'ne-repond-pas.test.js', // 23/12 (« Réessayer » quand quelque chose ne répond pas)
   ],
   // 7e morceau (18/12) : l'étape « Confirmez votre numéro » (code SMS) rallonge chaque inscription ; morceaux 4 et 6
   // coupés à 25 min tout verts (run 50303148089), le 1 à 24 min. Les derniers de ces trois morceaux passent ici.
@@ -88,6 +89,8 @@ const MORCEAUX = [
     'enregistrer-changements.test.js',
     'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
     // venus du 5 (24 min 49, run 50307550113)
+    // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
+    'fenetre-numero.test.js', 'reactions.test.js',
   ],
 ];
 

@@ -128,11 +128,11 @@ test('Navigateur, notifications autorisées : « Pas encore vérifié » et « T
   assert.strictEqual(await texte(), 'Pas encore vérifié sur ce téléphone.');
 });
 
-// Tanguy 17/12 (Pixel 9a, Papote installée) : Chrome disait « autorisées », Android avait coupé celles de l'appli,
-// l'accueil ne montrait rien et rien n'avait jamais été demandé. Maintenant : à l'ouverture, l'essai part tout seul
-// (une fois par jour), la carte reste en haut de l'accueil, rien reçu → « Ce téléphone ne sonne pas », touchée → la
-// marche à suivre avec Réessayer ; la notification touchée (?sonnerie=ok) → « C'est bon » et la carte s'en va.
-test('Accueil, notifications autorisées mais pas vérifiées : essai automatique, carte « ne sonne pas », marche à suivre, puis « C\'est bon »', async () => {
+// Tanguy 17/12 (Pixel 9a, Papote installée) : Chrome disait « autorisées », Android avait coupé celles de l'appli.
+// Depuis le 23/12 (« ça pollue plus qu'autre chose ») : ni carte sur l'accueil ni essai envoyé tout seul à l'ouverture.
+// Réglages > Ce téléphone dit « Pas encore vérifié » et propose l'essai ; la notification d'essai touchée (?sonnerie=ok)
+// → « C'est bon ».
+test('Notifications autorisées mais pas vérifiées : rien sur l\'accueil, aucun essai tout seul ; Réglages propose l\'essai, puis « C\'est bon »', async () => {
   const julie = await banc.telephone('Julie');
   // Navigateur qui sait recevoir des notifications, mais dont le service ne donne pas de jeton (rien n'arrivera).
   await julie.context.route('https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js', (route) => route.fulfill({
@@ -147,39 +147,21 @@ test('Accueil, notifications autorisées mais pas vérifiées : essai automatiqu
     Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
   });
   await g.familleInstallee(julie, { email: 'julie5@exemple.fr', prenom: 'Julie' });
-  await julie.page.evaluate(() => localStorage.removeItem('papote.essaiAuto'));
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
-  const carte = julie.page.locator('#push-nudge');
-  await carte.waitFor({ state: 'visible', timeout: 15_000 });
-  // Sur le banc, pas de service de notifications : l'essai ne trouve pas de jeton, rien n'arrivera.
-  await julie.page.waitForFunction(() => document.getElementById('push-nudge').dataset.etat === 'muet', null, { timeout: 20_000 });
-  assert.match(await carte.innerText(), /Ce téléphone ne sonne pas/);
-  assert.match(await carte.innerText(), /Les appels de Mamie Emma n'arrivent pas\. Touchez ici pour régler\./);
-  const jour = await julie.page.evaluate(() => localStorage.getItem('papote.essaiAuto'));
-  assert.strictEqual(jour, await julie.page.evaluate(() => new Date().toLocaleDateString('fr-CA')), 'essai du jour noté');
+  await julie.page.waitForTimeout(2500);
+  assert.strictEqual(await julie.page.locator('#push-nudge, #notifs-nudge').count(), 0, 'aucune carte des notifications');
+  assert.strictEqual(g.nbAppels('essaiSonnerie'), 0, 'aucun essai envoyé tout seul');
+  assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'aucune fenêtre');
 
-  await carte.click();
-  const fenetre = julie.page.locator('.dialog-back:not(.closing) .dialog');
-  await fenetre.waitFor({ state: 'visible', timeout: 3000 });
-  const texte = await fenetre.innerText();
-  assert.match(texte, /Faire sonner ce téléphone/);
-  assert.match(texte, /ne sont pas autorisées sur ce téléphone/);
-  assert.match(texte, /Puis touchez «\s?Réessayer\s?»/u);
-  assert.doesNotMatch(texte, /refus|bloqu/i, 'jamais « refusé » ni « bloqué »');
-  await julie.page.waitForTimeout(600);
-  await fenetre.getByRole('button', { name: 'Fermer' }).click();
+  await g.ouvrirProfil(julie);
+  assert.match(await julie.page.locator('#phone-push-text').innerText(), /Pas encore vérifié sur ce téléphone/);
+  await julie.page.locator('#phone-essai-btn').waitFor({ state: 'visible' });
 
-  // Rouverte le même jour : pas de nouvel essai automatique, la carte est toujours là.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
-  await carte.waitFor({ state: 'visible', timeout: 15_000 });
-  await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await carte.getAttribute('data-etat'), 'muet');
-
-  // La notification d'essai touchée, appli fermée : Papote s'ouvre sur l'accueil, « C'est bon », la carte s'en va.
+  // La notification d'essai touchée, appli fermée : Papote s'ouvre sur l'accueil, « C'est bon ».
   await julie.page.goto(`${new URL(julie.page.url()).origin}/?sonnerie=ok`);
   await g.attendreVue(julie, 'view-home', 30_000);
   await g.toast(julie, 'C\'est bon : ce téléphone sonne quand Mamie Emma appelle.');
-  await julie.page.waitForFunction(() => document.getElementById('push-nudge').hidden);
+  await g.ouvrirProfil(julie);
+  await julie.page.locator('#phone-essai').waitFor({ state: 'hidden' });
 });

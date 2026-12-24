@@ -31,10 +31,10 @@ test('Serveur en panne (503) : un message s\'affiche tout de suite, une photo ne
   // Un message : visible tout de suite dans la conversation (mémoire de l'appli), bouton rendu en moins de 20 s.
   await julie.page.fill('#message-text', 'Pendant la panne');
   await julie.page.click('#btn-message');
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Pendant la panne' }).waitFor({ timeout: 10_000 });
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Pendant la panne' }).waitFor({ timeout: 10_000 });
   await julie.page.locator('#toast').filter({ hasText: 'Envoi en cours, il se termine automatiquement' }).waitFor({ state: 'visible', timeout: 25_000 });
   await julie.page.locator('#btn-message:not([disabled])').waitFor({ timeout: 25_000 });
-  assert.strictEqual(await julie.page.locator('#messages li.bubble.mine', { hasText: 'Pendant la panne' }).count(), 1, 'le message une seule fois à l\'écran');
+  assert.strictEqual(await julie.page.locator('#messages li.msg.mine', { hasText: 'Pendant la panne' }).count(), 1, 'le message une seule fois à l\'écran');
   assert.ok(panne.coupees > 0, 'le serveur a bien été coupé');
 
   // Une photo : la fenêtre se ferme au bout de 15 s avec l'explication, au lieu de « Envoi… » sans fin.

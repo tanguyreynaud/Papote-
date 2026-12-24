@@ -15,7 +15,9 @@ banc.brancher();
 
 // Les noms que le serveur peut renvoyer pour l'appli : ACTIONS.appli de functions/support.js (branche du chat IA,
 // claude/project-thread-xn4yb6). Un nom ajouté là-bas doit l'être ici et dans ECRANS_ALLER (web/js/famille.js).
-const ACTIONS_APPLI = ['depanner', 'abonnement', 'wifi', 'inviter', 'membres', 'volumes', 'nuit', 'options', 'notifications', 'photos', 'messages', 'agenda', 'profil'];
+const ACTIONS_APPLI = ['depanner', 'abonnement', 'wifi', 'inviter', 'membres', 'volumes', 'nuit', 'options', 'notifications', 'photos', 'messages', 'agenda', 'profil',
+  // Boutons précis (Tanguy, 23/12) ; « redemarrer » a son propre essai (il ouvre une fenêtre de confirmation).
+  'sonnerie', 'lecture', 'camera', 'qualite', 'accueil', 'defilement', 'meteo', 'jeux', 'sos', 'alerte'];
 
 // Écran attendu et carte amenée en haut (si elle est affichée pour ce proche).
 const ATTENDU = {
@@ -25,6 +27,16 @@ const ATTENDU = {
   volumes: ['view-settings', '#volume-card'],
   nuit: ['view-settings', '#sleep-card'],
   options: ['view-settings', '#group-tablet'],
+  sonnerie: ['view-settings', '#sons-card'],
+  lecture: ['view-settings', '#opt-lecture-ligne'],
+  camera: ['view-settings', '#btn-verif-camera'],
+  qualite: ['view-settings', '#qualite-visio-card'],
+  accueil: ['view-settings', '#accueil-card'],
+  defilement: ['view-settings', '#diaporama-card'],
+  meteo: ['view-settings', '#meteo-card'],
+  jeux: ['view-settings', '#opt-jeux-ligne'],
+  sos: ['view-settings', '#sos-ordre-card'],
+  alerte: ['view-settings', '#alerte-pas-vue-card'],
   inviter: ['view-invite'],
   abonnement: ['view-profile', '#abo-card'],
   profil: ['view-profile'],
@@ -54,6 +66,24 @@ async function verifierEcran(t, nom) {
     const top = await t.page.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().top, carte);
     throw new Error(`${nom} : ${carte} hors de l'écran (haut à ${top} px)`);
   });
+}
+
+// Tanguy, 23/12 : un réglage à déplier s'ouvre tout seul (sans clavier), une ligne sans fenêtre s'éclaire.
+const DEPLIES = { volumes: '#volume-card', nuit: '#sleep-card', sonnerie: '#sons-card', qualite: '#qualite-visio-card', defilement: '#diaporama-card', meteo: '#meteo-card', sos: '#sos-ordre-card', alerte: '#alerte-pas-vue-card' };
+const ECLAIRES = { lecture: '#opt-lecture-ligne', jeux: '#opt-jeux-ligne', camera: '#btn-verif-camera', accueil: '#accueil-card', wifi: '#wifi-card' };
+async function ouvertOuEclaire(t, nom) {
+  const sel = DEPLIES[nom] || ECLAIRES[nom];
+  if (!sel || !(await t.page.locator(sel).isVisible())) return;
+  if (DEPLIES[nom]) {
+    await t.page.locator(`${sel}.editing`).waitFor({ timeout: 5_000 });
+    assert.ok(await t.page.evaluate(() => !document.activeElement || !document.activeElement.matches('input,textarea')), `${nom} : aucun champ ne prend la main`);
+    // Rien changé : « Annuler » le referme (sinon « retour » le refermerait au lieu de revenir à l'accueil).
+    await t.page.click(`${sel} .setting-cancel`);
+    await t.page.locator(`${sel}.editing`).waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+    await t.page.waitForFunction((x) => !document.querySelector(`${x}.editing`), sel, { timeout: 5_000 });
+  } else {
+    await t.page.locator(`${sel}.eclaire`).waitFor({ state: 'attached', timeout: 5_000 });
+  }
 }
 
 /** « Retour » : l'accueil, et plus rien au-dessus de lui dans l'historique. */
@@ -95,6 +125,7 @@ test('Boutons du chat : chaque nom ouvre son écran depuis l\'accueil, une page,
       await aller0(julie, fid);
       assert.strictEqual(await aller(julie, nom), true, `${nom} depuis ${depart}`);
       await verifierEcran(julie, nom);
+      await ouvertOuEclaire(julie, nom);
       // WebKit peut mettre plusieurs secondes à finir history.go(-2) (Mon profil ouvert depuis Réglages) : l'appli attend
       // jusqu'à 10 s avant d'empiler l'écran (papoteAller, secours) ; l'essai lui laisse ce temps (iPhone SE en CI, 19/12).
       await julie.page.waitForFunction(() => (history.state?.niveau || 0) === 1, null, { timeout: 12_000 }).catch(async () => {
@@ -103,6 +134,43 @@ test('Boutons du chat : chaque nom ouvre son écran depuis l\'accueil, une page,
       await retourAccueil(julie);
     }
   }
+});
+
+// Tanguy, 23/12 : « Redémarrer la tablette » du chat ouvre « Dépanner » ET la fenêtre de confirmation du bouton ;
+// rien ne part sans « Redémarrer ». Tablette injoignable : pas de fenêtre, « Dépanner » dit qu'elle ne répond pas.
+test('Boutons du chat : « Redémarrer la tablette » = Dépanner ouvert + fenêtre de confirmation, une seule', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.redem@exemple.fr', prenom: 'Julie' });
+  await julie.page.waitForFunction(() => typeof window.papoteAller === 'function');
+  const tab = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
+  await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: s.Timestamp.now() });
+  const fenetres = () => julie.page.locator('.dialog-back:not(.closing)').count();
+  for (const depart of ['accueil', 'page']) {
+    await DEPARTS[depart](julie);
+    await julie.page.locator('#remote-card [data-cmd="restart"]').waitFor({ state: 'attached' });
+    assert.strictEqual(await aller(julie, 'redemarrer'), true, `redemarrer depuis ${depart}`);
+    await g.attendreVue(julie, 'view-settings', 5_000);
+    const fenetre = julie.page.locator('.dialog-back:not(.closing)');
+    await fenetre.waitFor({ state: 'visible', timeout: 12_000 });
+    assert.match(await fenetre.innerText(), /Redémarrer la tablette/);
+    assert.ok(await julie.page.locator('#remote-card').evaluate((d) => d.open), 'Dépanner ouvert derrière');
+    await julie.page.waitForTimeout(800);
+    assert.strictEqual(await fenetres(), 1, 'une seule fenêtre');
+    // Annuler : aucun ordre de redémarrage envoyé.
+    await fenetre.getByRole('button', { name: 'Annuler' }).click();
+    await julie.page.waitForFunction(() => !document.querySelector('.dialog-back:not(.closing)'));
+    const ordres = (await s.db.collection(`families/${fid}/commands`).get().catch(() => ({ docs: [] }))).docs.filter((d) => d.data().type === 'restart');
+    assert.strictEqual(ordres.length, 0, 'Annuler : rien ne part');
+    await retourAccueil(julie);
+  }
+  // Tablette muette depuis 3 h : pas de fenêtre, Dépanner ouvert quand même.
+  await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 3 * 3600_000) });
+  await julie.page.waitForFunction(() => document.querySelector('#remote-card [data-cmd="restart"]').hidden, null, { timeout: 5_000 });
+  assert.strictEqual(await aller(julie, 'redemarrer'), true);
+  await g.attendreVue(julie, 'view-settings', 5_000);
+  await julie.page.waitForTimeout(800);
+  assert.strictEqual(await fenetres(), 0, 'tablette injoignable : pas de fenêtre');
+  assert.ok(await julie.page.locator('#remote-card').evaluate((d) => d.open));
 });
 
 test('Boutons du chat : deux appels de suite (double appui) n\'empilent qu\'une entrée ; nom inconnu ignoré', async () => {
@@ -148,6 +216,7 @@ test('Boutons du chat : deux appels de suite (double appui) n\'empilent qu\'une 
   // (Le bouton reste, désactivé, le temps du double appui : le second toucher ne tombe pas sur la page dessous.)
   await julie.page.evaluate(() => document.getElementById('faux-bouton-bulle').remove());
   await verifierEcran(julie, 'volumes');
+  await ouvertOuEclaire(julie, 'volumes');
   assert.strictEqual(await julie.page.evaluate(() => window.appelsAller), 1);
   await julie.page.waitForTimeout(500);
   assert.strictEqual(await niveau(julie), 1);
@@ -260,4 +329,23 @@ test('Lien d\'un e-mail (?voir=…) : l\'appli s\'ouvre sur l\'écran dit, retou
   await julie.page.waitForTimeout(1500);
   assert.ok(await julie.page.locator('#view-home').isVisible(), 'nom inconnu : on reste sur l\'accueil');
   assert.strictEqual(await niveau(julie), 0);
+});
+
+// Notification « Mamie a vu votre photo » ou « Paul a réagi ❤️ à votre photo » (23/12) : ?voir=photos&post=… ouvre
+// les photos et fait briller CETTE photo, comme une ligne de la cloche ; un post inconnu laisse simplement sur Photos.
+test('Lien d\'une notification (?voir=photos&post=…) : la photo dite s\'éclaire', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.post@exemple.fr', prenom: 'Julie' });
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.name === 'Julie').id;
+  const ajout = (n) => s.db.collection(`families/${fid}/posts`).add({
+    type: 'photo', authorUid: uid, authorName: 'Julie', image: PNG, seenAt: null, hearts: 0, caption: `photo ${n}`, createdAt: s.FieldValue.serverTimestamp(),
+  });
+  const ancienne = await ajout(1);
+  await ajout(2);
+  await g.ouvrir(julie, `?famille=${fid}&voir=photos&post=${ancienne.id}`);
+  await g.attendreVue(julie, 'view-photos');
+  await julie.page.locator(`#photos li.eclaire-notif[data-post="${ancienne.id}"]`).waitFor({ timeout: 6000 });
+  await g.ouvrir(julie, `?famille=${fid}&voir=photos&post=inconnu`);
+  await g.attendreVue(julie, 'view-photos');
 });

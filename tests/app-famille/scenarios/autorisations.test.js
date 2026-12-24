@@ -48,7 +48,13 @@ async function lancerAppel(t) {
   await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   await t.page.click('#tile-call');
   // Pas g.repondre : il attend qu'aucune fenêtre ne reste, or celle des autorisations peut suivre aussitôt.
-  await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appeler' }).click();
+  const appeler = t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appeler' });
+  await appeler.waitFor();
+  // Comme g.repondre, comme une main : 0,52 s au moins après le toucher sur la tuile. Sur l'iPhone SE, avec la carte
+  // « À faire » (23/12), « Appeler » tombe à moins de 40 px de la tuile : un toucher plus rapide est pris pour un
+  // double appui et ignoré par la fenêtre (ui.js, DOUBLE_MS).
+  await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
+  await appeler.click();
 }
 
 test('Appel vidéo, pas encore autorisé : demandé pendant le toucher, « Autoriser » redemande une fois, puis la marche à suivre, jamais de boucle', async () => {
@@ -329,6 +335,7 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   await p.locator('#previews img').first().waitFor();
   assert.strictEqual(await ligne.isHidden(), true);
   assert.strictEqual(await fenetre(julie).count(), 0, 'la fenêtre est refermée');
+  await p.click('#post-retirer'); // sinon la photo est gardée et revient à la réouverture (Tanguy, 22/12)
   await p.click('#post-close');
   if (await p.locator('.dialog').count()) await g.repondre(julie, /Fermer|Quitter|Oui/);
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });

@@ -70,6 +70,7 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   // 1. Elle paie l'abonnement : rien n'est effacé, la page dit quoi faire.
   await banc.s.db.doc(`families/${fid}`).set({ proprietaireEmail: 'julie.supp@exemple.fr', abonnement: { statut: 'actif' } }, { merge: true });
   await g.ouvrirProfil(julie);
+  await julie.page.click('#btn-donnees'); // « Supprimer mon compte » est dans « Vos données » (Tanguy, 23/12)
   // Le téléphone le sait déjà : bouton grisé, et le toucher le dit tout de suite, sans question ni chargement (09/12,
   // scenarios/sans-rechargement.test.js).
   await julie.page.waitForFunction(() => document.getElementById('btn-supprimer-compte').classList.contains('grise-explique'), null, { timeout: 10_000 });
@@ -85,8 +86,12 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   for (const c of (await banc.s.db.collection('commandes').where('email', '==', 'julie.supp@exemple.fr').get()).docs) {
     await c.ref.update({ statutStripe: 'canceled', expedition: 'livree' });
   }
-  await g.attendreVue(julie, 'view-home', 30_000).catch(() => {});
-  await g.ouvrirProfil(julie);
+  // Toujours sur « Vos données » : le bouton suit l'abonnement sans rouvrir la page.
+  if (await g.vue(julie) !== 'view-donnees') {
+    await g.ouvrirProfil(julie);
+    await julie.page.click('#btn-donnees');
+  }
+  await julie.page.waitForFunction(() => !document.getElementById('btn-supprimer-compte').classList.contains('grise-explique'), null, { timeout: 10_000 });
   let coupe = true;
   await julie.page.route('**/supprimerMonCompte', (route) => (coupe ? route.abort('connectionfailed') : route.continue()));
   await julie.page.click('#btn-supprimer-compte');

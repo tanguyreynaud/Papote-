@@ -74,26 +74,34 @@ test('M5 : sans photo ni numéro, une seule fenêtre « Continuer sans numéro n
 // propose de l'enregistrer ; « C'est déjà fait » la ferme sur ce téléphone, un nouveau numéro la fait revenir.
 test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la tablette a son numéro', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  // Carte SIM sans numéro noté : sinon il arrive avec la tablette (23/12).
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
   assert.ok(await julie.page.locator('#contact-encart').isHidden(), 'pas de numéro : pas de carte');
   await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '06 98 76 54 32' });
   await julie.page.locator('#contact-encart').waitFor({ state: 'visible' });
-  assert.strictEqual(await julie.page.locator('#contact-titre').innerText(), 'Mamie Emma vous appelle du 06 98 76 54 32');
+  // Carte compacte (23/12) : le numéro et les deux boutons sont dans la petite fenêtre qu'ouvre la carte.
+  assert.match(await julie.page.locator('#contact-encart').innerText(), /Enregistrez son numéro/);
+  const fenetre = await g.ouvrirCarte(julie, '#contact-encart');
+  assert.strictEqual((await fenetre.locator('.dialog-title').innerText()).replace(/\u00a0/g, ' '), 'Mamie Emma vous appelle du 06 98 76 54 32');
   // V13 (testeur, 17/11) : le numéro n'est jamais coupé en fin de ligne, même sur un petit écran.
   const taille = julie.page.viewportSize();
   for (const largeur of [320, 360, 390]) {
     await julie.page.setViewportSize({ width: largeur, height: taille.height });
-    const lignes = await julie.page.locator('#contact-titre .numero').evaluate((e) => new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size);
-    assert.strictEqual(lignes, 1, `numéro sur une seule ligne à ${largeur} px`);
+    const coupe = await fenetre.locator('.dialog-title').evaluate((h) => {
+      const r = document.createRange();
+      const t = h.firstChild;
+      const i = t.textContent.indexOf('06');
+      r.setStart(t, i);
+      r.setEnd(t, t.textContent.length);
+      return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+    });
+    assert.strictEqual(coupe, 1, `numéro sur une seule ligne à ${largeur} px`);
   }
   await julie.page.setViewportSize(taille);
-  // Les deux boutons ont la même taille.
-  const [b1, b2] = await Promise.all(['#contact-oui', '#contact-fait'].map((id) => julie.page.locator(id).boundingBox()));
-  assert.ok(Math.abs(b1.height - b2.height) < 1 && Math.abs(b1.width - b2.width) < 2, `boutons de même taille (${b1.width}×${b1.height}, ${b2.width}×${b2.height})`);
-  // « Enregistrer le numéro » : la fiche contact part tout de suite, la carte se ferme ensuite.
+  // « Enregistrer » : la fiche contact part tout de suite, la fenêtre se ferme ensuite.
   const telechargement = julie.page.waitForEvent('download');
-  await julie.page.click('#contact-oui');
-  assert.strictEqual(await julie.page.locator('#contact-oui').innerText(), 'Un instant…', 'réaction visible tout de suite');
+  await fenetre.locator('button', { hasText: 'Enregistrer' }).click();
+  assert.ok(await julie.page.locator(g.boutonFenetre('Un instant…')).isVisible(), 'réaction visible tout de suite');
   const fichier = await telechargement;
   if (banc.WEBKIT) {
     // iPhone : la fiche s'ouvre directement (Safari affiche la fiche Apple), sans nom de fichier ; le WebKit de
@@ -106,11 +114,11 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
     assert.match(fichier.suggestedFilename(), /Mamie Emma\.vcf/);
   }
   if (banc.WEBKIT) {
-    // iPhone : la fiche Apple s'ouvre, aucune fenêtre de l'app.
-    assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'aucune fenêtre à fermer');
+    // iPhone : la fiche Apple s'ouvre, la fenêtre de Papote se referme seule, rien à fermer.
+    await julie.page.locator('.dialog-back').first().waitFor({ state: 'detached' });
   } else {
     // Android (Tanguy, 05/12) : le navigateur montre déjà sa fenêtre de téléchargement ; Papote n'en ouvre pas une
-    // 2e. Une ligne sous les boutons dit quoi toucher ensuite (notification ou appli Fichiers, puis Contacts).
+    // 2e. Une ligne sur la carte dit quoi toucher ensuite (notification ou appli Fichiers, puis Contacts).
     const suite = julie.page.locator('#contact-suite');
     await suite.waitFor({ state: 'visible' });
     await julie.page.waitForTimeout(1500);
@@ -137,7 +145,8 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
   // Nouvelle carte SIM, nouveau numéro : la carte revient ; « C'est déjà fait » la ferme.
   await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '07 11 22 33 44' });
   await julie.page.locator('#contact-encart').waitFor({ state: 'visible' });
-  await julie.page.click('#contact-fait');
+  await g.ouvrirCarte(julie, '#contact-encart');
+  await g.repondre(julie, 'C\'est déjà fait');
   await g.toast(julie, 'C\'est noté.');
   assert.ok(await julie.page.locator('#contact-encart').isHidden());
 });
@@ -421,7 +430,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
-  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Paul' }).locator('.join-ok').click();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   const guide = paul.page.locator('.guide-back');
