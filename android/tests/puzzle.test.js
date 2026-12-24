@@ -67,7 +67,7 @@ test('Puzzle : les bords d\'abord ; mauvaise place sans effet, bonne place posé
     const fonds = await b.page.evaluate(() => [...document.querySelectorAll('.jx-pz-photo')].map((e) => e.style.backgroundImage));
     assert.strictEqual(new Set(fonds).size, 6);
     assert.ok(fonds.every((f) => /photos\//.test(f)), 'les photos de la famille');
-    assert.strictEqual(await b.texte('.jx-pz-nb .plein'), '24');
+    assert.strictEqual(await b.texte('.jx-pz-nb .plein'), '24 pièces');
     await b.toucher('.jx-pz-photo');
     await b.page.waitForSelector('.jx-pz-piece');
     assert.strictEqual(await b.texte('.jx-aide'), 'On commence par les bords');

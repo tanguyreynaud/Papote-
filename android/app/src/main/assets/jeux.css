@@ -146,6 +146,8 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 /* Grandes cartes blanches lisibles de loin : valeur et couleur en haut à gauche, grand signe en bas à droite. */
 /* Rami et jetons, quatre boutons : Retour, Aide-moi, Poser ou Jeter, Accueil. Aucun ne bouge quand un autre apparaît. */
 .jeux.jx-rami .jx-bas .jx-btn + .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn { margin-left: 5.5vmin; }
+/* Le bouton bleu à droite, comme dans les autres loisirs. */
+.jeux.jx-rami .jx-bas .jx-aide-moi, .jeux.jx-jetons .jx-bas .jx-aide-moi { margin-right: auto; }
 .jx-conseil { box-shadow: 0 0 0 .8vmin #fbbf24 !important; border-radius: 2.4vmin; }
 .jx-rami-jeu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
 .jx-rami-haut { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-height: 0; }
@@ -189,7 +191,7 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-combi:active { -webkit-transform: scale(.97); transform: scale(.97); }
 
 .jx-c { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-flex-direction: column; flex-direction: column; -webkit-flex-shrink: 0; flex-shrink: 0; width: 13vmin; height: 18.4vmin; padding: .6vmin 1vmin; background: #fff; border: .35vmin solid #d6d3d1; border-radius: 1.8vmin; box-shadow: 0 .5vmin 1.4vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; text-align: left; }
-.jx-c b { font-size: 6vmin; }
+.jx-c b { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6vmin; } /* le 10 sans zéro barré, comme sur une vraie carte */
 .jx-c em { font-style: normal; font-size: 4.6vmin; }
 .jx-c i { position: absolute; right: 1vmin; bottom: .6vmin; font-style: normal; font-size: 7.5vmin; }
 .jx-c.r { color: #c81e1e; }
@@ -242,7 +244,6 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-bel-choix { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-left: 4vmin; }
 .jx-bel-choix .jx-btn { min-height: 9vmin; width: 34vmin; font-size: 4.6vmin; margin-bottom: 1.6vmin; }
 .jx-bel-choix .jx-btn span { margin-left: 1.4vmin; }
-.jx-bel-choix .plein span { color: #fff; }
 .jx-bel-main .jx-carte-main.interdite .jx-c { opacity: .38; }
 .jx-main.jx-bel-main { height: 19.6vmin; margin-top: .6vmin; padding-top: .6vmin; }
 
@@ -258,7 +259,7 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 /* ---------- Rami à jetons (23/12) ---------- */
 /* Jetons crème, gros nombre de couleur (bleu, rouge, vert, noir) : notre dessin à nous. */
 .jx-j { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: flex-start; align-items: flex-start; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 10vmin; height: 13.5vmin; padding-top: 1.4vmin; background: #fffbeb; border: .35vmin solid #e7d8b5; border-radius: 1.6vmin; box-shadow: 0 .6vmin 0 #e7d8b5, 0 .8vmin 1.6vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; }
-.jx-j b { font-size: 7vmin; }
+.jx-j b { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 7vmin; }
 .jx-j.B { color: #1d4ed8; }
 .jx-j.R { color: #c81e1e; }
 .jx-j.V { color: #15803d; }
@@ -285,7 +286,9 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-tuiles.six { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: center; justify-content: center; }
 .jx-tuiles.six .jx-tuile { -webkit-flex: none; flex: none; width: 31.8%; max-width: none; height: 48.5%; margin: 0 0 0 2.3%; padding: 1.6vmin; }
 .jx-tuiles.six .jx-tuile:nth-child(3n+1) { margin-left: 0; }
-.jx-tuiles.six .jx-dessin { height: 21vmin; }
+/* Même hauteur pour les six dessins : les noms restent sur la même ligne. */
+.jx-tuiles.six .jx-dessin { -webkit-flex: none; flex: none; height: 18vmin; }
+.jx-tuiles.six .jx-mini-puzzle { width: 18vmin; height: 18vmin; }
 .jx-tuiles.six .jx-mini-grille { -webkit-transform: scale(.66); transform: scale(.66); }
 .jx-tuiles.six .jx-mini-cartes i { width: 10vmin; height: 13.6vmin; }
 .jx-tuiles.six .jx-mini-rami .jx-c { width: 11.6vmin; height: 16.2vmin; }
@@ -343,9 +346,8 @@ body.night .an-bravo { background: #252238; color: #e6e3f0; }
 .jx-pz-photo:active { -webkit-transform: scale(.98); transform: scale(.98); }
 .jx-pz-photo span { position: absolute; left: 50%; bottom: 2vmin; -webkit-transform: translateX(-50%); transform: translateX(-50%); padding: 1vmin 4vmin; border-radius: 99vmin; background: #3730a3; color: #fff; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 800; }
 .jx-pz-nb { display: -webkit-flex; display: flex; }
-.jeux.jx-puzzle .jx-pz-nb .jx-btn { width: 17vmin; }
+.jeux.jx-puzzle .jx-pz-nb .jx-btn { width: 29vmin; }
 .jeux.jx-puzzle .jx-pz-nb .jx-btn + .jx-btn { margin-left: 1.6vmin; }
-.jeux.jx-puzzle .jx-pz-nb .jx-btn:last-child { width: 29vmin; }
 .jx-corps > .jx-puzzle { position: relative; -webkit-flex: 1; flex: 1; min-width: 0; touch-action: none; -webkit-transition: -webkit-transform .8s ease-in-out .5s; transition: transform .8s ease-in-out .5s; }
 .jx-corps > .jx-puzzle.tout-de-suite, .jx-corps > .tout-de-suite .jx-pz-entiere { -webkit-transition: none; transition: none; -webkit-animation: none; animation: none; }
 .jx-pz-cadre { position: absolute; left: 0; top: 0; box-sizing: content-box; border: 1.2vmin solid #b98556; border-radius: 1.6vmin; background: #fff; box-shadow: 0 .8vmin 2.4vmin rgba(60, 35, 10, .22); }
