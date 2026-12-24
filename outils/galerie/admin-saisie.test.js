@@ -103,3 +103,42 @@ test('« À faire » : facture à télécharger et tablette reçue sans facture 
     for (const l of factures) assert.ok(!l.urgent, `rangée en urgent : ${l.texte.slice(0, 60)}`);
   } finally { await ctx.close(); }
 });
+
+// 24/12 (Tanguy) : plusieurs factures glissées d'un coup, depuis n'importe quelle page de l'admin.
+test('factures glissées : la page Dépenses s\'ouvre, chacune est envoyée à son tour, la commande choisie est rangée', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, où chacune est rangée');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, page: '#stock', faire: undefined }, admin.TAILLES.pc);
+  try {
+    await scene.faire(page);
+    assert.match(await page.evaluate(() => location.hash), /^#compta\/depenses/);
+    const appels = () => page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').map((a) => a.data));
+    const lus = await appels();
+    assert.strictEqual(lus.length, 5, 'les cinq fichiers sont envoyés, pas seulement le premier');
+    assert.ok(lus.every((d) => d.ranger === true && d.contenu && d.type));
+    // La commande déjà servie par une autre facture de la liste n'est plus proposée.
+    const choix = page.locator('.df-ligne', { hasText: 'facture-sans-numero.pdf' }).locator('.df-choix button');
+    assert.deepStrictEqual((await choix.allTextContents()).map((t) => t.split(' · ')[0]), ['N° CD-778901', 'N° CD-778902', 'Aucune de celles-ci']);
+    await choix.nth(1).click();
+    await page.waitForFunction(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').length === 6, null, { timeout: 5000 });
+    assert.strictEqual((await appels())[5].depense, 'D-S8');
+    // Pas une facture : la fiche s'ouvre avec le fichier déjà joint.
+    await page.locator('.df-ligne', { hasText: 'photo.jpg' }).getByText('Remplir à la main').click();
+    await page.waitForFunction(() => document.querySelector('#f-depense').piece.files.length === 1 && location.hash === '#nouveau/depense', null, { timeout: 5000 });
+  } finally { await ctx.close(); }
+});
+
+test('une seule facture glissée sur « Ajouter une dépense » ouvert : elle remplit la fiche, la page ne change pas', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, lecture en cours');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, page: '#nouveau/depense', faire: undefined }, admin.TAILLES.pc);
+  try {
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['%PDF-1.4'], 'facture-lente.pdf', { type: 'application/pdf' }));
+      document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await page.waitForFunction(() => window.__appels.some((a) => a.nom === 'gestionLireFacture'), null, { timeout: 5000 });
+    const [d] = await page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').map((a) => a.data));
+    assert.strictEqual(d.ranger, undefined);
+    assert.strictEqual(await page.evaluate(() => location.hash), '#nouveau/depense');
+  } finally { await ctx.close(); }
+});

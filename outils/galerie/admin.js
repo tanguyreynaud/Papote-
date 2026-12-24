@@ -434,6 +434,25 @@ const validation = (p, en = true) => Promise.all([p.route('https://firebasestora
   : p.route('https://papote-validation.web.app/**', (r) => r.fulfill({ status: 404, body: '' }))]);
 
 // page : adresse dans l'admin (#…) ; tailles : pc et/ou tel ; plein : toute la page.
+// Réponses du serveur à chaque facture déposée (gestionLireFacture, ranger : true).
+const FACTURES_DEPOSEES = { __parNom: {
+  'facture-cdiscount-1.pdf': { etat: 'rattachee', id: 'D-A2', fournisseur: 'Cdiscount', libelle: '2 Blackview Tab 60 Pro', montant: 25998, numero: 'CD-778899', aVerifier: false, materiel: [] },
+  'facture-amazon.pdf': { etat: 'ajoutee', id: 'D-M1', fournisseur: 'Amazon', libelle: 'Supports de tablette', montant: 3596, numero: 'FR-5521', aVerifier: true, materiel: ['2 × Support de tablette'] },
+  'facture-ovh.pdf': { etat: 'deja', id: 'D-L1', jointe: true, fournisseur: 'OVH', libelle: 'Nom de domaine', montant: 1199, numero: null, aVerifier: false, materiel: [] },
+  'facture-sans-numero.pdf': { etat: 'choisir', fournisseur: 'Cdiscount', montant: 759, choix: [
+    { id: 'D-A2', numero: 'CD-778899', libelle: '2 Blackview Tab 60 Pro', montant: 25998, date: il(6) },
+    { id: 'D-S7', numero: 'CD-778901', libelle: '1 Blackview Tab 60 Pro', montant: 11759, date: il(5) },
+    { id: 'D-S8', numero: 'CD-778902', libelle: '1 Blackview Tab 60 Pro', montant: 11759, date: il(5) }] },
+  'photo.jpg': { etat: 'pasFacture' },
+  'facture-lente.pdf': 'attend',
+} };
+// Vrai dépôt de fichiers sur la page, comme une souris qui les lâche.
+const deposerFactures = (p, noms) => p.evaluate((liste) => {
+  const dt = new DataTransfer();
+  for (const n of liste) dt.items.add(new File(['%PDF-1.4'], n, { type: n.endsWith('.jpg') ? 'image/jpeg' : 'application/pdf' }));
+  document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+}, noms);
+
 const SCENES = [
   { groupe: 'Connexion', titre: 'Se connecter', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ user: null }) },
   { groupe: 'Connexion', titre: 'Compte sans droit d’admin', page: '#accueil', tailles: ['pc'], donnees: () => ({ ...donnees({ fonctions: Object.fromEntries(['gestionDonnees', 'gestionStripe', 'gestionClients'].map((f) => [f, { erreur: 'Réservé à l’administrateur.', code: 'functions/permission-denied' }])) }), user: { ...ADMIN, claims: {} } }) },
@@ -546,6 +565,17 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Bilan', page: '#compta/bilan', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Factures', page: '#compta/factures', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Dépenses', page: '#compta/depenses', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  // Factures glissées dans l'admin (Tanguy, 24/12) : chaque état de la liste, puis la lecture en cours.
+  { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, où chacune est rangée', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
+    await deposerFactures(p, Object.keys(FACTURES_DEPOSEES.__parNom).filter((n) => n !== 'facture-lente.pdf'));
+    await p.waitForFunction(() => document.querySelectorAll('.df-ligne .df-etat .badge').length === 5, null, { timeout: 5000 });
+    await p.waitForTimeout(500);
+  } },
+  { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, lecture en cours', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
+    await deposerFactures(p, ['facture-cdiscount-1.pdf', 'facture-lente.pdf', 'facture-lente.pdf']);
+    await p.waitForSelector('.df-roue', { timeout: 5000 });
+    await p.waitForTimeout(500);
+  } },
   { groupe: 'Comptabilité', titre: 'Dépenses : ce qui revient chaque mois, facture du mois reçue ou pas', page: '#compta/depenses', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#filtres-depenses button:has-text("Chaque mois")') },
   { groupe: 'Comptabilité', titre: 'Ajouter une dépense déjà enregistrée : « Déjà enregistrée ? »', page: '#nouveau/depense', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
     const f = p.locator('#f-depense');

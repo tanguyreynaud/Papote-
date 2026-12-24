@@ -34,7 +34,7 @@ const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const droitsAdmin = require('./droits-admin');
 const mail = require('./mail');
-const { avecHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
+const { avecHistorique, noter: noterHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
 const sendcloud = require('./sendcloud');
 const livraison = require('./livraison');
 
@@ -2741,8 +2741,58 @@ exports.gestionLireFacture = onCall(
     if (pages > MAX_PAGES_PDF) {
       throw new HttpsError('failed-precondition', `Ce PDF fait ${pages} pages : il n'est pas lu automatiquement. Remplissez la fiche à la main.`);
     }
+    if (d.ranger === true) return deposerFacture(d, contenu, request.auth.token.email || request.auth.uid);
     return lireDocument(contenu, d.type);
   });
+
+// Facture glissée dans l'admin (Tanguy, 24/12 : « un glisser-déposer serait mieux ») : lue puis rangée comme celle d'un
+// e-mail (rangerFacture), et la page sait où elle est allée. d.depense : commande choisie à la main quand plusieurs
+// étaient possibles. etat : rattachee, ajoutee, deja, choisir (rien créé, voir choix) ou pasFacture (rien créé).
+const SOURCE_ADMIN = 'Déposée dans l\'admin';
+async function deposerFacture(d, contenu, qui) {
+  const nom = texte(d.nom, 120) || 'facture';
+  const depense = d.depense == null ? null : String(d.depense);
+  if (depense !== null && !/^[\w-]{1,100}$/.test(depense)) throw new HttpsError('invalid-argument', 'Commande inconnue.');
+  const r = confirmationSelonTitre(await lireDocument(contenu, d.type, { nom }), nom);
+  if (!r.facture) return { etat: 'pasFacture' };
+  const piece = { filename: nom, contentType: d.type, content: Buffer.from(contenu, 'base64') };
+  const suivi = {};
+  let rangee;
+  try {
+    rangee = await rangerFacture(r, piece, SOURCE_ADMIN, { qui, depense, suivi });
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    // « montant illisible », « prix des tablettes illisible » : rien n'a été créé.
+    if (/illisible$/.test(e.message)) throw new HttpsError('failed-precondition', `Rien n'est enregistré : ${e.message}.`);
+    throw e;
+  }
+  if (suivi.choix) {
+    return { etat: 'choisir', fournisseur: r.fournisseur || null, montant: r.montant,
+      choix: suivi.choix.slice(0, 20).map((x) => ({ id: x.id, numero: x.numero || null, libelle: x.libelle || null, fournisseur: x.fournisseur || null, montant: x.montant, date: x.date || null })) };
+  }
+  const ref = db().doc(`depenses/${suivi.id}`);
+  let snap = await ref.get();
+  let jointe = false;
+  if (typeof rangee === 'string') {
+    // Déjà enregistrée, mais saisie sans son document : il la rejoint.
+    const documents = (snap.get('pieces') || []).filter((p) => p.type !== 'text/plain');
+    if (!r.confirmation && !documents.length && !snap.get('justificatif')) {
+      await enregistrerPiece('depenses', suivi.id, nom, d.type, piece.content);
+      jointe = true;
+    }
+  }
+  const etat = typeof rangee === 'string' ? 'deja' : rangee && rangee.rattachee ? 'rattachee' : 'ajoutee';
+  if (etat !== 'deja' || jointe) {
+    snap = await ref.get();
+    await noterHistorique({ fonction: 'gestionLireFacture', action: etat === 'ajoutee' ? 'ajouter' : 'rattacher', qui,
+      avant: suivi.avant ? [{ type: 'depense', id: suivi.id, data: suivi.avant }] : [],
+      apres: [{ type: 'depense', id: suivi.id, data: snap.data() }], extra: {} })
+      .catch((e) => logger.warn('Facture déposée : historique non noté', e.message));
+  }
+  return { etat, id: suivi.id, jointe, confirmation: r.confirmation === true, fournisseur: snap.get('fournisseur') || null, libelle: snap.get('libelle') || null,
+    montant: snap.get('montant'), numero: snap.get('numeroCommande') || snap.get('numero') || null, aVerifier: snap.get('aVerifier') === true,
+    remarque: snap.get('remarque') || null, materiel: (rangee && rangee.materiel) || [] };
+}
 
 // ---------- Automatismes (chaque nuit, ou tout de suite depuis l'accueil) ----------
 
@@ -4272,18 +4322,28 @@ function prixParTablette(r, nombre) {
   return r.montant != null && nombre > 0 ? Math.round(r.montant / nombre) : null;
 }
 
-async function rangerFacture(r, piece, source) {
-  if (r.numero) {
+// qui : auteur noté sur la dépense. depense : achat choisi à la main dans l'admin (rien n'est deviné). suivi : reçoit id
+// (dépense créée, complétée ou déjà là), avant (la dépense avant le rattachement) et choix (plusieurs commandes possibles).
+async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null, suivi = {} } = {}) {
+  let choisie = null;
+  if (depense) {
+    const d = await db().doc(`depenses/${depense}`).get();
+    if (!d.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    if (!d.get('confirmation')) throw new HttpsError('failed-precondition', 'Cette commande a déjà sa facture.');
+    choisie = { ...d.data(), id: d.id, ref: d.ref, date: ms(d.get('date')), brut: d.data() };
+  }
+  if (r.numero && !choisie) {
     // Même n° (de commande ou de facture) chez le même vendeur : rien de nouveau, sauf la vraie facture d'une
     // confirmation, qui la rejoint plus bas. Le numéro de ligne lu complète la carte SIM de l'achat.
     const memes = await db().collection('depenses').where('numero', '==', r.numero).get();
     const deja = memes.docs.find((d) => memeFournisseur(d.get('fournisseur'), r.fournisseur));
     if (deja && !(deja.get('confirmation') && !r.confirmation)) {
       await completerSims(deja.id, r);
+      Object.assign(suivi, { id: deja.id, avant: deja.data() });
       return `déjà enregistrée (${r.fournisseur || ''} n° ${r.numero})`;
     }
   }
-  if (r.montant != null && r.confirmation) {
+  if (r.montant != null && r.confirmation && !choisie) {
     // Deuxième preuve du même achat (justificatif, récapitulatif) : rien de nouveau, le numéro de ligne complète la SIM.
     const memeMontant = await db().collection('depenses').where('montant', '==', r.montant).get();
     // Deux commandes distinctes au même prix (n° différents) restent deux achats (5 tablettes Cdiscount, 23/12).
@@ -4291,21 +4351,29 @@ async function rangerFacture(r, piece, source) {
       && !(d.get('numero') && r.numero && !memeNumero(d.get('numero'), r.numero)));
     if (precedente) {
       await completerSims(precedente.id, r);
+      Object.assign(suivi, { id: precedente.id, avant: precedente.data() });
       return `déjà enregistrée (${r.fournisseur || ''}, même montant)`;
     }
   }
-  if (r.numeroCommande && !r.confirmation) {
+  if (r.numeroCommande && !r.confirmation && !choisie) {
     // Commande déjà facturée (ou saisie à la main) : sa facture n'ajoute ni tablette ni dépense.
     const recentes = (await db().collection('depenses').where('date', '>=', Timestamp.fromMillis(Date.now() - 400 * 864e5)).get()).docs;
     const facturee = recentes.find((d) => !d.get('confirmation')
       && (memeNumero(d.get('numero'), r.numeroCommande) || memeNumero(d.get('numeroCommande'), r.numeroCommande)));
-    if (facturee) return `déjà enregistrée (commande ${r.numeroCommande})`;
+    if (facturee) {
+      Object.assign(suivi, { id: facturee.id, avant: facturee.data() });
+      return `déjà enregistrée (commande ${r.numeroCommande})`;
+    }
   }
-  if (r.montant != null && !r.confirmation) {
-    const ouvertes = (await db().collection('depenses').where('confirmation', '==', true).get()).docs
-      .map((d) => ({ ...d.data(), id: d.id, ref: d.ref, date: ms(d.get('date')) }));
-    const trouvee = confirmationARattacher(ouvertes, r);
+  if (choisie && r.montant == null) throw new Error('montant illisible');
+  if (choisie || (r.montant != null && !r.confirmation)) {
+    const ouvertes = choisie ? [] : (await db().collection('depenses').where('confirmation', '==', true).get()).docs
+      .map((d) => ({ ...d.data(), id: d.id, ref: d.ref, date: ms(d.get('date')), brut: d.data() }));
+    const trouvee = choisie
+      ? { depense: choisie, montantDifferent: !choisie.depuis && choisie.montant !== r.montant, montantAjuste: !!choisie.depuis && choisie.montant !== r.montant }
+      : confirmationARattacher(ouvertes, r);
     if (trouvee && trouvee.ambigu) {
+      suivi.choix = trouvee.ambigu;
       const liste = trouvee.ambigu.slice(0, 6).map((d) => d.numero || eurosTexte(d.montant)).join(', ');
       return `facture ${r.fournisseur || ''}${r.numero ? ` n° ${r.numero}` : ''} (${eurosTexte(r.montant)}) : plusieurs commandes possibles `
         + `(${liste}), rien créé. Rangez-la à la main sur la bonne commande.`;
@@ -4314,6 +4382,7 @@ async function rangerFacture(r, piece, source) {
       // La vraie facture remplace la confirmation de commande : pièce jointe ajoutée, rien n'entre deux fois au stock.
       // Montant différent (activation + 1er mois) : la dépense prend celui de la facture et reste à vérifier.
       const p = trouvee.depense;
+      Object.assign(suivi, { id: p.id, avant: p.brut });
       await p.ref.update({
         confirmation: false, numero: r.numero || p.numero || null,
         ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero } : {}),
@@ -4349,7 +4418,7 @@ async function rangerFacture(r, piece, source) {
       quantite: t.quantite, modele: t.modele, fournisseur: r.fournisseur, prixAchat: prix,
       tva: r.tva != null ? Math.round(r.tva / t.quantite) : null, acheteeLe: r.date, numeros: t.numeros,
       numeroFacture: r.numero, aVerifier: true, source, aRecevoir: true,
-    }, 'e-mail'));
+    }, qui));
   } else {
     if (r.montant == null) throw new Error('montant illisible');
     // Facture ou recharge d'un forfait : rangée sur sa ligne SIM, dont la fin du forfait avance.
@@ -4363,8 +4432,8 @@ async function rangerFacture(r, piece, source) {
     const peutEtre = doublonDepense(recentes, { fournisseur: r.fournisseur, montant: r.montant, date: r.date || Date.now() });
     ({ id } = await ajouterDepense({
       date: r.date, categorie: r.categorie, fournisseur: r.fournisseur, numero: r.numero, sim: ligneSim && ligneSim.id,
-      libelle: r.libelle || 'Facture reçue par e-mail', montant: r.montant, tva: r.tva, aVerifier: true, source,
-    }, 'e-mail'));
+      libelle: r.libelle || (qui === 'e-mail' ? 'Facture reçue par e-mail' : 'Facture'), montant: r.montant, tva: r.tva, aVerifier: true, source,
+    }, qui));
     if (peutEtre) {
       const jj = new Date((peutEtre.date || 0) + decalageParis(peutEtre.date || 0)).toISOString().slice(0, 10).split('-').reverse().join('/');
       await db().doc(`depenses/${id}`).update({ doublonDe: peutEtre.id,
@@ -4372,9 +4441,10 @@ async function rangerFacture(r, piece, source) {
     }
     if (ligneSim) await noterRecharge(ligneSim.id, r.date || Date.now());
   }
+  suivi.id = id;
   if (r.confirmation) await db().doc(`depenses/${id}`).update({ confirmation: true });
   await enregistrerPiece('depenses', id, piece.filename || 'facture', piece.contentType, piece.content);
-  const materiel = await entrerMateriel(r, { depense: id, numeroFacture: r.numero, source }, 'e-mail');
+  const materiel = await entrerMateriel(r, { depense: id, numeroFacture: r.numero, source }, qui);
   if (ligneSim) return { materiel, sim: ligneSim.numero || ligneSim.operateur || 'SIM' };
   return materiel.length ? { materiel } : null;
 }
@@ -5050,7 +5120,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
 exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
-  registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, estUneDate, nomFichierPourLecture, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
+  registreDesAchats, corpsDuMail, pagesPdf, doublonDepense, factureMensuelleManquante, reparerAccents, confirmationSelonTitre, confirmationARattacher, memeNumero, prixParTablette, estUneDate, nomFichierPourLecture, rangerFacture, deposerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };
 
