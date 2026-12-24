@@ -2009,8 +2009,12 @@ function zoneMaterielRecu(c, t) {
   const msg = h('p', { class: 'small error', hidden: true });
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
+  // Commande annulée dans les 30 jours : ce qui manque est retiré du remboursement, seul le reste est prélevé (tabletteRendue).
+  // Reste refusé par la banque : ce qui a été gardé la première fois compte toujours.
+  const dejaGarde = !c.offerte && c.restitution && c.restitution.statut === 'echec' ? (c.restitution.retenue || 0) / 100 : 0;
+  const aRendre = dejaGarde || (!c.offerte && c.remboursement && c.remboursement.statut === 'au-retour' ? (c.remboursement.montant || 0) / 100 : 0);
   const zone = h('div', { class: 'zone-remplacement no-print', hidden: true },
-    h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : 'Cochez ce qui manque, ce sera prélevé au client :'),
+    h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : dejaGarde ? `Cochez ce qui manque. ${dejaGarde} € déjà gardés sur le remboursement : seul le reste est prélevé.` : aRendre ? `Cochez ce qui manque, ce sera déduit des ${aRendre} € à rembourser :` : 'Cochez ce qui manque, ce sera prélevé au client :'),
     c.restitution && c.restitution.statut === 'facturee' ? h('p', { class: 'small' }, 'Le matériel non rendu a déjà été prélevé : il sera remboursé au client en enregistrant le retour.') : null,
     ...cases, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock. Un article réutilisable qui ne revient pas est compté perdu :') : null,
     partis.length ? liste : null, msg);
@@ -2029,10 +2033,15 @@ function zoneMaterielRecu(c, t) {
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
       ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle sort de sa famille.`.replace('  ', ' ') : '';
-    if (!await demander((total
+    const reste = Math.max(0, total - aRendre);
+    if (!await demander((total && dejaGarde && reste
+      ? `Prélever ${reste} € pour le matériel manquant ?\n\nManquant : **${noms}**, ${total} €. ${dejaGarde} € sont déjà gardés sur le remboursement, seul le reste part sur le moyen de paiement du client.`
+      : total && aRendre
+      ? `Déduire ${Math.min(total, aRendre)} € du remboursement ?\n\nManquant : **${noms}**. ${reste ? `Le reste, ${reste} €, est prélevé sur le moyen de paiement du client.` : `Le client est remboursé de ${aRendre - total} €.`}`
+      : total
       ? `Prélever ${total} € pour le matériel manquant ?\n\nManquant : **${noms}**. Le prélèvement part sur le moyen de paiement du client.`
       : manquants.length ? `Noter le matériel manquant ?\n\nManquant : **${noms}**.` : 'Tout le matériel est revenu ?') + perte,
-    { oui: total ? `Prélever ${total} €` : 'Enregistrer le retour', danger: !!perte })) return;
+    { oui: dejaGarde && reste ? `Prélever ${reste} €` : total && aRendre ? 'Enregistrer le retour' : total ? `Prélever ${total} €` : 'Enregistrer le retour', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
     try {
