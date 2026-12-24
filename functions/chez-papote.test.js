@@ -319,3 +319,15 @@ test('« Elle est encore chez moi » refusé : premier colis noté parti, ou tab
     assert.strictEqual(db.base.get('families/F1').chezPapote, undefined);
   }
 });
+
+test('remplaçante allumée, « Colis déposé » oublié : ligne « À faire » après une heure, même sans extinction notée', () => {
+  const commande = { remplacement: { nouvelle: 'k9', statut: 'fait' } };
+  const entree = { motif: 'remplacement', stock: 'k9' };
+  const membre = { colis: { demarreLe: T0 }, lastOnline: T0 + 2 * H };
+  const dit = (e, m, quand) => cp.allumeeSansDepot({ entree: e, commande, membre: m, maintenant: quand });
+  assert.strictEqual(dit(entree, membre, T0 + 10 * 60e3), false, 'pas tout de suite');
+  assert.strictEqual(dit(entree, membre, T0 + 3 * H), true);
+  assert.strictEqual(dit({ ...entree, encoreIciLe: T0 + H }, membre, T0 + 3 * H), false, '« Elle est encore chez moi » la fait taire');
+  assert.strictEqual(dit({ ...entree, renvoyeeLe: T0 - H }, membre, T0 + 3 * H), false, 'colis noté déposé');
+  assert.strictEqual(dit({ ...entree, motif: 'reparation' }, membre, T0 + 3 * H), false, 'réparée : seulement après une extinction');
+});

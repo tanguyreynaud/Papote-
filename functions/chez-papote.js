@@ -91,6 +91,11 @@ function allumeeSansDepot({ entree, commande, membre, maintenant }) {
   if (departDe(entree, commande) != null || !membre || !membre.colis) return false;
   const eteinte = ms(membre.colis.eteinteLe);
   const demarree = ms(membre.colis.demarreLe);
+  // Remplaçante partie éteinte du stock : elle n'entre dans la famille qu'allumée, souvent déjà chez le client. Sans cette
+  // ligne « À faire », un « Colis déposé » oublié la laissait muette pour toujours (relecture du 24/12).
+  if (entree.motif === 'remplacement' && eteinte == null) {
+    return demarree != null && demarree > (ms(entree.encoreIciLe) || 0) && maintenant - demarree > SANS_DEPOT_MS && (ms(membre.lastOnline) || 0) >= demarree;
+  }
   return eteinte != null && eteinte > (ms(entree.encoreIciLe) || 0) && demarree != null && demarree > eteinte && maintenant - demarree > SANS_DEPOT_MS
     && (ms(membre.lastOnline) || 0) >= demarree;
 }
