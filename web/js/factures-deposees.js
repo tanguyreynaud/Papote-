@@ -18,8 +18,10 @@ const euros = (c) => (Number.isFinite(c) ? (c / 100).toLocaleString('fr-FR', { s
 const jour = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR') : null);
 const joindre = (...x) => x.filter(Boolean).join(' · ');
 
-let outils = null; // { preparer(fichier) → { type, contenu, nom }, remplir(fichier, relire, commentaire), relire(), annoncer(texte) }
-let lignes = []; // { fichier, etat, commentaire, r, message, depense } ; etat « pret » : attend « Ranger »
+let outils = null; // { preparer(fichier) → { type, contenu, nom }, telecharger(document) → fichier, remplir(fichier, relire, commentaire), relire(), annoncer(texte) }
+// { fichier, etat, commentaire, r, message, depense, pages, force, trier } ; etat « pret » : attend « Ranger ».
+// pages : une des factures d'un PDF qui en contient plusieurs. trier : document reçu par e-mail, resté dans « À faire ».
+let lignes = [];
 let tourne = false;
 let ouverte = false; // cadre caché tant qu'on n'ajoute rien (Tanguy, 24/12) : « + Ajouter » > « Des factures », ou un dépôt
 const FINIES = ['rattachee', 'ajoutee', 'deja'];
@@ -63,6 +65,16 @@ export function ajouterFactures(fichiers) {
   dessiner();
 }
 
+// « Ranger quand même » sur un document de « À faire » (reçu par e-mail, functions/factures-a-trier.js).
+export function rangerATrier(d) {
+  if (!lignes.some((l) => l.trier && l.trier.id === d.id && !FINIES.includes(l.etat))) {
+    if (!tourne) lignes = lignes.filter((l) => !FINIES.includes(l.etat));
+    lignes.push({ fichier: { name: d.nom }, trier: d, etat: 'attente', commentaire: '' });
+  }
+  ouverte = true;
+  tourner();
+}
+
 // Rien ne part au dépôt : le temps d'écrire un commentaire, ou de retirer un fichier lâché par erreur.
 function ranger() {
   for (const l of lignes) if (l.etat === 'pret') l.etat = 'attente';
@@ -79,8 +91,13 @@ async function tourner() {
       l.etat = 'lecture';
       dessiner();
       try {
-        const r = await appeler('gestionLireFacture', { ranger: true, ...(l.commentaire.trim() ? { commentaire: l.commentaire.trim() } : {}), ...(l.depense ? { depense: l.depense } : {}), ...await outils.preparer(l.fichier) });
-        if (!r || !r.etat) throw new Error('internal'); // serveur pas encore à jour : rien n'est rangé
+        const r = await appeler('gestionLireFacture', { ranger: true, ...(l.trier ? { trier: l.trier.id } : {}), ...(l.pages ? { pages: l.pages } : {}), ...(l.force ? { force: true } : {}), ...(l.commentaire.trim() ? { commentaire: l.commentaire.trim() } : {}), ...(l.depense ? { depense: l.depense } : {}), ...(l.trier ? {} : await outils.preparer(l.fichier)) });
+        if (!r || !r.etat || (r.etat === 'plusieurs' && l.pages)) throw new Error('internal'); // serveur pas encore à jour : rien n'est rangé
+        if (r.etat === 'plusieurs' && !l.pages) {
+          // Plusieurs factures dans ce PDF : une ligne chacune, à la place de la sienne.
+          lignes.splice(lignes.indexOf(l), 1, ...r.parties.map(({ debut, fin }) => ({ ...l, el: null, cle: null, etat: 'attente', pages: [debut, fin] })));
+          continue;
+        }
         l.r = r;
         l.etat = r.etat;
         if (r.etat === 'rattachee' || r.etat === 'ajoutee') rangees += 1;
@@ -105,7 +122,16 @@ const retirer = (l) => { lignes = lignes.filter((x) => x !== l); ouverte = ligne
 const bouton = (texte, faire) => h('button', { type: 'button', class: 'secondary small-btn', onclick: faire }, ...[texte].flat());
 const badge = (texte, type) => h('span', { class: `badge ${type}` }, texte);
 // relire : la lecture remplit la fiche. Sinon le fichier y est seulement joint (il n'a pas pu être lu).
-const aLaMain = (l, relire, texte = 'Remplir à la main') => bouton(texte, () => { retirer(l); outils.remplir(l.fichier, relire, l.commentaire.trim()); });
+const aLaMain = (l, relire, texte = 'Remplir à la main') => bouton(texte, async () => {
+  try {
+    const fichier = l.trier ? await outils.telecharger(l.trier) : l.fichier;
+    retirer(l);
+    outils.remplir(fichier, relire, l.commentaire.trim());
+  } catch (e) {
+    Object.assign(l, { etat: 'erreur', message: messageErreur(e), cle: null });
+    dessiner();
+  }
+});
 
 function contenu(l) {
   const r = l.r || {};
@@ -142,6 +168,15 @@ function contenu(l) {
       r.aVerifier && l.etat !== 'deja' && r.remarque ? h('span', { class: 'df-detail muted' }, r.remarque) : null,
     ];
   }
+  if (l.etat === 'douteux') {
+    const quoi = joindre(r.fournisseur, euros(r.montant));
+    return [
+      h('span', { class: 'df-detail' }, `${quoi ? `${quoi}. ` : ''}${r.raison.charAt(0).toUpperCase()}${r.raison.slice(1)}.`),
+      h('div', { class: 'df-choix' },
+        bouton('Ranger quand même', () => { Object.assign(l, { etat: 'attente', force: true }); tourner(); }),
+        bouton('Pas pour Papote', () => retirer(l))),
+    ];
+  }
   const pasFacture = l.etat === 'pasFacture';
   return [
     h('span', { class: `df-detail${pasFacture ? '' : ' error'}` }, pasFacture ? 'Ce document ne ressemble pas à une facture. Rien n\'est enregistré.' : l.message),
@@ -154,7 +189,7 @@ function contenu(l) {
 function etatDe(l) {
   if (l.etat === 'pret') return bouton('Retirer', () => retirer(l));
   if (l.etat === 'lecture') return h('span', { class: 'roue-attente df-roue', 'aria-hidden': 'true' });
-  if (l.etat === 'choisir') return badge('à choisir', 'warn');
+  if (l.etat === 'choisir' || l.etat === 'douteux') return badge(l.etat === 'choisir' ? 'à choisir' : 'à vérifier', 'warn');
   if (l.etat === 'erreur' || l.etat === 'pasFacture') return badge('pas rangée', 'ko');
   if (!FINIES.includes(l.etat)) return null;
   return [l.r.aVerifier && l.etat !== 'deja' ? badge('à vérifier', 'warn') : badge(l.etat === 'deja' ? 'déjà là' : 'rangée', l.etat === 'deja' ? 'info' : 'ok'),
@@ -173,7 +208,7 @@ function dessiner() {
     if (l.cle === cle) continue;
     l.cle = cle;
     l.el.replaceChildren(
-      h('div', { class: 'df-texte' }, h('span', { class: 'df-nom' }, l.fichier.name), ...contenu(l).filter(Boolean)),
+      h('div', { class: 'df-texte' }, h('span', { class: 'df-nom' }, l.pages ? `${l.fichier.name}, ${l.pages[0] === l.pages[1] ? `page ${l.pages[0]}` : `pages ${l.pages[0]} à ${l.pages[1]}`}` : l.fichier.name), ...contenu(l).filter(Boolean)),
       h('div', { class: 'df-etat' }, ...[etatDe(l)].flat().filter(Boolean)));
   }
   const voulues = lignes.map((l) => l.el);

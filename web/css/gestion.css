@@ -132,6 +132,13 @@ details.autres[open] > summary { color: var(--text); }
 .a-faire li.muted { padding: 10px 0; }
 .a-faire li.ligne-tache { display: flex; align-items: center; gap: 4px; }
 .a-faire li.ligne-tache > a { flex: 1; min-width: 0; }
+/* Document reçu à trier : ses deux boutons sous son texte. */
+.a-faire li.ligne-tache.a-trier { flex-direction: column; align-items: stretch; gap: 0; }
+.a-faire li.ligne-tache.a-trier > a { flex: none; padding-bottom: 6px; }
+.a-faire li.ligne-tache.a-trier .tache-detail { white-space: normal; overflow-wrap: anywhere; }
+.a-faire .tache-titre { overflow-wrap: anywhere; }
+.tache-boutons { align-self: stretch; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px 20px; }
+.tache-boutons button { margin: 0; }
 .a-faire a { display: flex; align-items: center; gap: 12px; padding: 10px 6px; margin: 0 -6px; border-radius: 10px; color: var(--text); text-decoration: none; }
 .a-faire a:hover { background: rgba(79, 70, 229, .05); }
 .a-faire .pastille-tache { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
