@@ -254,7 +254,7 @@ const COMMANDE = {
 };
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
-// etape : rang parmi les étapes affichées (« Liée à la bonne famille ? » sautée ici, pas de famille préparée) ;
+// etape : rang parmi les étapes affichées (« Relier à la famille » sautée ici, pas de famille préparée) ;
 // « Éteindre la tablette » (10/12) avant « La tablette dans le carton ».
 function avecPreparation(etape, faites) {
   const g = gestionDonnees({});
@@ -521,12 +521,12 @@ const SCENES = [
   { groupe: 'Accueil', titre: 'Données illisibles (erreur du serveur)', page: '#accueil', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDonnees: { erreur: 'Le serveur ne répond pas' } } }) },
 
   { groupe: 'Commandes', titre: 'Commandes : à envoyer', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : les étapes', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : étape 2, choisir la tablette', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi', 'text=C\'est fait') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : ce qui part avec la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(7, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : une étape qu’on peut remettre à plus tard', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : après « Plus tard », l’étape suivante', page: '#envois', tailles: ['pc'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation', 'text=Plus tard') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : étape remise, redemandée avant le dépôt', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(12, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles', 'fermer', 'etiquette']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 1 sur 5, la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 2 sur 5, la carte SIM', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(1, ['mode', 'tablette']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 3 sur 5, relier et éteindre', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(2, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 4 sur 5, le colis', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(3, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur', 'famille', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 5 sur 5, étiquette et dépôt', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(4, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur', 'famille', 'eteindre', 'colis']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : commencée avant les 5 étapes, reprise au colis', page: '#envois', tailles: ['pc'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Clients', titre: 'Un client avec beaucoup de paiements', page: '#client/claire%40exemple.fr', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionCommande: { ...COMMANDE, paiements: Array.from({ length: 9 }, (_, n) => ({ id: `ch_${n}`, le: il(1 + 30 * n), montant: n === 8 ? 6000 : 1490, rembourse: 0, statut: 'succeeded', description: n === 8 ? 'Mise en service' : 'Abonnement', recu: 'https://exemple.invalid/r' })) } } }) },
   { groupe: 'Commandes', titre: 'Commandes : en route', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('en route') },
   { groupe: 'Commandes', titre: 'Commandes : à récupérer', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('à récupérer') },
