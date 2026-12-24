@@ -2250,6 +2250,7 @@ final class Sync {
             if (fid == null) return;
             if (p != null) {
                 if (p.seenAt > 0 && !heart) return;
+                if (heart && p.hearts > 0) return; // un seul cœur par envoi
                 p.seenAt = System.currentTimeMillis();
                 if (heart) p.hearts++;
                 publishPosts();

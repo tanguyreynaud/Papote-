@@ -2489,3 +2489,35 @@ html .overlay.bday.soi .ln-note { display: -webkit-flex; display: flex; -webkit-
 html .overlay.bday.soi .bday-gateau { -webkit-order: 1; order: 1; width: 20vmin; height: 20vmin; margin: 0 auto 3vmin; }
 html .overlay.bday.soi .ln-sign { -webkit-order: 2; order: 2; margin: 0 0 1vmin; font-size: calc(7vmin * var(--ts, 1)); color: #be185d; }
 html .overlay.bday.soi .ln-text { -webkit-order: 3; order: 3; font-size: calc(11vmin * var(--ts, 1)); }
+
+/* ---------- Le cœur de Mamie (à côté de « OK », photo ou vidéo en grand) ----------
+   Rond blanc et cœur rouge ; mis, les couleurs s'inversent. Même hauteur que « OK ». */
+html .overlay.papier #overlay-actions .ln-btn.coeur {
+  position: relative; width: 14vmin; min-width: 0; height: 14vmin; min-height: 0; padding: 0; border-radius: 50%;
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  background: #fff; color: #e11d48; transition: background-color .2s, color .2s;
+}
+html .overlay.papier #overlay-actions .ln-btn.coeur[hidden] { display: none; }
+html .overlay.papier #overlay-actions .ln-btn.coeur.mis { background: #e11d48; color: #fff; }
+.ln-btn.coeur > svg { -webkit-flex: none; flex: none; width: 8vmin; height: 8vmin; margin-top: .6vmin; }
+.ln-btn.coeur.bat > svg { animation: coeur-bat .45s ease-out; }
+@keyframes coeur-bat { 35% { transform: scale(1.28); } 70% { transform: scale(.94); } }
+/* Trois boutons au lieu de deux : resserrés pour tenir dans la carte, à côté d'une photo carrée, et plus encore en largeur. */
+html .overlay.papier.mode-photo:not(.wide) #overlay-actions { gap: 2.6vmin; }
+html .overlay.papier.mode-photo:not(.wide) #overlay-actions .ln-btn.ok:not(.suivante) { padding: 0 6vmin; }
+html .overlay.papier.wide #overlay-actions { gap: 2.2vmin; }
+html .overlay.papier.wide #overlay-actions .ln-btn.ok:not(.suivante) { padding: 0 4.2vmin; }
+html .overlay.papier.wide #overlay-actions .ln-btn.coeur, html .overlay.papier.wide #overlay-actions .ln-btn.listen { width: 12.5vmin; height: 12.5vmin; min-height: 0; padding: 0; }
+.coeur-vol { position: absolute; left: 50%; bottom: 60%; width: 0; height: 0; pointer-events: none; color: #e11d48; }
+.coeur-vol svg { position: absolute; width: 5vmin; height: 5vmin; margin-left: -2.5vmin; opacity: 0; animation: coeur-monte 1.3s ease-out both; }
+.coeur-vol svg:nth-child(2) { width: 3.6vmin; animation-delay: .1s; --cx: -8vmin; }
+.coeur-vol svg:nth-child(3) { width: 4.2vmin; animation-delay: .18s; --cx: 7vmin; }
+.coeur-vol svg:nth-child(4) { width: 3vmin; animation-delay: .28s; --cx: -4vmin; }
+.coeur-vol svg:nth-child(5) { width: 3.4vmin; animation-delay: .36s; --cx: 4vmin; }
+@keyframes coeur-monte {
+  0% { opacity: 0; transform: translate(0, 0) scale(.5); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--cx, 0), -26vmin) scale(1); }
+}
+html .overlay.papier .ln-sign.coeur { color: #be123c; white-space: nowrap; }
+.ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }

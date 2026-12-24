@@ -329,7 +329,7 @@
       // La vidéo ou le vocal en cours s'arrête, la caméra et la voix aussi : la vidéo continuait PAR-DESSUS l'écran de
       // pause (le lecteur d'Android passe au-dessus de la page) et la caméra regardait encore (4e passe, 10/12).
       if (overlayPost || playing) { stopAudio(); arreterPhotosEnvoi(); unwatchSeen('overlay'); stopSpeaking(); }
-      if (overlayPost) { overlayPost = null; show($('overlay'), false); }
+      if (overlayPost) { envoyerCoeur(overlayPost); overlayPost = null; show($('overlay'), false); }
       if (alerting && !alerting.hidden) checkReminders(); // un rappel ouvert se cache tout de suite, pas à la minute suivante
       // La carte d'anniversaire ouverte se ferme sans être comptée vue : elle revient à la fin de la pause (3e passe, 10/12).
       if ($('bday-alert') && isShown('bday-alert')) { clearTimeout(bdayFin); bdayQueue = []; show($('bday-alert'), false); }
@@ -850,12 +850,81 @@
 
   function markSeen(p) {
     if (p.seen) return;
+    noterVu(p);
+    if (android()) android().markSeen(p.id);
+  }
+  function noterVu(p) {
     p.seen = true;
     // Envoi de plusieurs photos : chaque photo est une copie dans le diaporama, toutes passent « vues » ensemble
     // (sinon la caméra guetterait encore les autres photos d'un envoi déjà vu).
     var listes = [posts, photos, slides];
     for (var l = 0; l < listes.length; l++) for (var i = 0; i < listes[l].length; i++) if (listes[l][i].id === p.id) listes[l][i].seen = true;
-    if (android()) android().markSeen(p.id);
+  }
+
+  // ---------- Le cœur de Mamie (idée de Tanguy, 15/12) ----------
+  // Un rond à côté de « OK », sur une photo ou une vidéo en grand. Touché : il se remplit et la signature devient
+  // « ♥ pour Julie ». Touché encore : enlevé. Rien ne part tant que l'envoi est à l'écran, donc un cœur mis par erreur
+  // s'enlève sans que personne l'ait reçu ; il part quand l'envoi quitte l'écran (OK, fermeture seule, appel, nuit…),
+  // avec « vu » dans la même écriture (Sync.markSeen). Un seul cœur par envoi ; parti, il reste plein.
+  var COEUR_DOUBLE_MS = 1000; // une main qui tremble touche deux fois : le deuxième toucher n'enlève pas le cœur
+  var coeurs = {}; // id -> true : mis, pas encore parti
+  var coeurTouche = 0;
+  function coeurPossible(p) {
+    return !!p && (p.type === 'photo' || p.type === 'video') && !!android() && !!android().sendHeart;
+  }
+  function coeurMis(p) { return !!p && (!!coeurs[p.id] || p.hearts > 0); }
+  // Le rond et la signature, selon l'envoi affiché. Plusieurs photos : le cœur vient avec « OK », une fois toutes vues.
+  function majCoeur() {
+    var p = overlayPost, b = $('overlay-coeur');
+    var mis = coeurMis(p);
+    show(b, coeurPossible(p) && !(overlayPhotos && overlayPhotos.nbVues < overlayPhotos.liste.length));
+    b.classList.toggle('mis', mis);
+    b.setAttribute('aria-pressed', mis ? 'true' : 'false');
+    if (!coeurPossible(p)) return;
+    var de = $('overlay-from');
+    de.style.fontSize = '';
+    de.style.height = '';
+    de.classList.remove('coeur');
+    de.textContent = '— ' + (p.authorName || '');
+    if (!mis) return;
+    de.style.height = de.offsetHeight + 'px'; // même place : le mot au-dessus ne bouge pas
+    de.classList.add('coeur');
+    de.innerHTML = ICONS.heart;
+    de.appendChild(document.createTextNode(' pour ' + (p.authorName || '')));
+    // Prénom long : la ligne rapetisse, elle ne passe jamais sur deux.
+    var taille = parseFloat(getComputedStyle(de).fontSize);
+    for (var i = 0; i < 10 && de.scrollWidth > de.clientWidth + 1; i++) { taille *= 0.92; de.style.fontSize = taille + 'px'; }
+  }
+  function toucherCoeur() {
+    var p = overlayPost, b = $('overlay-coeur');
+    if (!coeurPossible(p) || tropTot('overlay', b)) return;
+    var now = Date.now(), double = now - coeurTouche < COEUR_DOUBLE_MS && now >= coeurTouche;
+    if (!double) {
+      coeurTouche = now;
+      if (coeurs[p.id]) delete coeurs[p.id];
+      else if (!(p.hearts > 0)) coeurs[p.id] = true;
+      majCoeur();
+    }
+    // Un toucher se voit toujours, même s'il ne change rien (deuxième toucher, cœur déjà parti).
+    b.classList.remove('bat'); void b.offsetWidth; b.classList.add('bat');
+    if (!double && coeurMis(p)) envolerCoeurs(b);
+  }
+  // Cinq petits cœurs montent du rond, une fois, puis disparaissent.
+  function envolerCoeurs(b) {
+    var vol = document.createElement('span');
+    vol.className = 'coeur-vol';
+    vol.innerHTML = ICONS.heart + ICONS.heart + ICONS.heart + ICONS.heart + ICONS.heart;
+    b.appendChild(vol);
+    setTimeout(function () { if (vol.parentNode) vol.parentNode.removeChild(vol); }, 1800);
+  }
+  // L'envoi quitte l'écran : son cœur part, une seule fois.
+  function envoyerCoeur(p) {
+    if (!p || !coeurs[p.id]) return;
+    delete coeurs[p.id];
+    noterVu(p);
+    p.hearts = 1;
+    for (var i = 0; i < posts.length; i++) if (posts[i].id === p.id) posts[i].hearts = 1;
+    if (android() && android().sendHeart) android().sendHeart(p.id);
   }
 
   // ---------- « Vu » pendant le diaporama (Tanguy, 16/12 et 19/12) ----------
@@ -1074,6 +1143,7 @@
     overlayQueue = garde;
     if (overlayPost && !ids[overlayPost.id]) {
       delete shownInOverlay[overlayPost.id];
+      delete coeurs[overlayPost.id];
       if (playing && playing.post === overlayPost) stopAudio();
       arreterPhotosEnvoi();
       unwatchSeen('overlay');
@@ -1308,6 +1378,7 @@
     if (!overlayPost) return;
     stopAudio();
     arreterPhotosEnvoi();
+    envoyerCoeur(overlayPost);
     overlayQueue.unshift(overlayPost);
     unwatchSeen('overlay');
     overlayPost = null;
@@ -1332,6 +1403,7 @@
     // La nuit, écran en veille : l'envoi attend le réveil ou un toucher (pas de caméra allumée
     // sous l'écran noir, ni de lecture à voix haute, ni de « vu » pour un envoi pas montré).
     var precedent = overlayPost;
+    envoyerCoeur(precedent);
     if (asleep) { overlayPost = null; show($('overlay'), false); return; }
     overlayPost = overlayQueue.shift() || null;
     if (!overlayPost) {
@@ -1360,12 +1432,14 @@
       if (overlayPost !== p) return;
       // On ne coupe pas une vidéo ou un vocal en cours : on attend la fin.
       if (playing && playing.post === p) { setTimeout(closeWhenDone, 10000); return; }
+      envoyerCoeur(p);
       markSeen(p);
       nextOverlay();
     }, function fermerSansVu() {
       if (overlayPost !== p) return;
       // Une vidéo ou un vocal lancé au doigt n'est pas coupé : on attend la fin.
       if (playing && playing.post === p) { setTimeout(fermerSansVu, 10000); return; }
+      envoyerCoeur(p); // un cœur mis : elle l'a vu, même sans visage
       // Personne pendant la durée réglée : il se ferme sans être « vu » (la famille le voit « pas encore vu »).
       // Une photo est déjà dans le diaporama ; une vidéo y entre (comme un envoi sauté). Il revient une fois, 1 heure
       // après (fermerSansVuEnvoi).
@@ -1410,6 +1484,9 @@
       $('overlay-from').appendChild(quand);
     }
     show($('overlay-from'), papier);
+    $('overlay-from').className = 'ln-sign';
+    $('overlay-from').style.fontSize = $('overlay-from').style.height = '';
+    majCoeur();
     var face = faceOf(p);
     show($('overlay-face'), media && !!face);
     if (media && face) $('overlay-face').setAttribute('src', face);
@@ -1481,6 +1558,7 @@
   function majBoutonPhotos() {
     var e = overlayPhotos;
     $('overlay-close').textContent = e && e.nbVues < e.liste.length ? 'Suivante' : 'OK';
+    majCoeur();
     // « Suivante » est plus large que « OK » : bouton resserré, il dépassait de la carte à côté d'une photo en largeur (24/11).
     $('overlay-close').classList.toggle('suivante', $('overlay-close').textContent === 'Suivante');
   }
@@ -5205,6 +5283,7 @@
     $('overlay-text').parentNode.insertBefore(head, $('overlay-text'));
     $('overlay-play').insertAdjacentHTML('afterbegin', '<span class="play-icon">' + ICONS.play + '</span>');
     $('overlay-media-play').innerHTML = ICONS.play;
+    $('overlay-coeur').innerHTML = ICONS.heart;
     // Revoir : un rond avec une flèche (comme le haut-parleur), le texte ne tient pas à côté de OK en largeur.
     $('overlay-replay').insertAdjacentHTML('afterbegin', '<span class="icon">' + ICONS.replay + '</span>');
 
@@ -5367,6 +5446,7 @@
     try {
       if (overlayPost || isShown('overlay')) {
         var p = overlayPost;
+        envoyerCoeur(p);
         if (p && !p.seen) { noterFerme(p.id); passes[p.id] = true; } // comme un envoi fermé sans être vu
         unwatchSeen('overlay');
         overlayPost = null;
@@ -5648,9 +5728,11 @@
       if (photoSuivante()) return;
       if (overlayPhotos && Date.now() - overlayPhotos.dernierOk < 1000) return; // double toucher sur la dernière « Suivante »
       stopAudio();
+      envoyerCoeur(overlayPost);
       if (overlayPost) markSeen(overlayPost);
       nextOverlay();
     });
+    on($('overlay-coeur'), 'click', toucherCoeur);
 
     // Plusieurs photos (Tanguy, 24/11) : toucher la photo ou le mot, n'importe où sauf sur un bouton, montre la
     // suivante, en boucle, et compte l'envoi « vu » (elle est forcément là). Ce toucher ne ferme jamais l'envoi : seul OK le fait.
