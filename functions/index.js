@@ -31,7 +31,8 @@
 //   finirInstallation  appel depuis l'appli famille : fin de l'installation, invitations (installation.js)
 //   annulerInstallation appel depuis l'appli famille : « Annuler l'installation » efface la famille (installation.js)
 //   rappelsJumelage    chaque jour : rappel au client dont la tablette n'est pas jumelée (J+5, J+12)
-//   coupeCircuit       avis du budget Google Cloud : e-mail à 30 € et 100 €, facturation coupée à 150 € (budget.js)
+//   coupeCircuit       relevé du budget Google Cloud : e-mails, mode économie au plafond (1 € par famille, 150 € mini), coupure totale
+//                      seulement au double du plafond et sans réponse de Tanguy en 24 h (budget.js, economie.js)
 //   jetonInstallation  appel depuis l'admin (Stock › Installer une tablette) : QR d'installation, 24 h (installation-qr.js)
 //   inscrireTablette   appel depuis la tablette installée par QR, sans compte : stock et clé App Check (installation-qr.js)
 //   jetonAppCheck      POST depuis la tablette : jeton App Check contre sa clé d'installation (appcheck.js)
@@ -2788,6 +2789,11 @@ exports.compter = onRequest({ cors: true, maxInstances: 2 }, async (req, res) =>
     res.status(400).end();
     return;
   }
+  // Mode économie (economie.js, coupe-circuit des dépenses Google) : les visites ne sont plus comptées.
+  if (await require('./economie').enEconomie()) {
+    res.status(204).end();
+    return;
+  }
   await db.doc(`statistiques/${statistiques.jourDeParis()}`).set(plus, { merge: true });
   res.status(204).end();
 });
@@ -3879,6 +3885,7 @@ exports.gestionPiece = gestion.gestionPiece;
 exports.gestionLireFacture = gestion.gestionLireFacture;
 exports.gestionAutomatiser = gestion.gestionAutomatiser;
 exports.gestionReglages = gestion.gestionReglages;
+exports.gestionBudget = gestion.gestionBudget;
 exports.gestionRecapMaintenant = gestion.gestionRecapMaintenant;
 exports.gestionCourrierMaintenant = gestion.gestionCourrierMaintenant;
 exports.gestionCloturer = gestion.gestionCloturer;
@@ -4070,7 +4077,7 @@ Object.assign(exports, (({ reveilAppel, reveilOrdre, reveilFamille, reveilMembre
 // Journal de la tablette envoyé par morceaux (lignes nouvelles seulement) : voir journal-tablette.js.
 exports.journalTablette = require('./journal-tablette').journalTablette;
 
-// Protections contre une facture qui s'emballe : coupe-circuit à 150 € et plafonds de stockage.
+// Protections contre une facture qui s'emballe : coupe-circuit des dépenses Google (budget.js) et plafonds de stockage.
 exports.coupeCircuit = require('./budget').coupeCircuit;
 // Jeton App Check des tablettes (clé posée à l'installation).
 exports.jetonAppCheck = require('./appcheck').jetonAppCheck;
@@ -4198,6 +4205,17 @@ exports.envoiVu = onDocumentUpdated(
 // Limites contre les abus (limites.js, A12) : comptées à la création seulement, sans lecture de plus ensuite.
 const voix = require('./voix');
 const limites = require('./limites');
+// Mode économie (economie.js) : la voix est en pause, ce n'est pas une panne (pas d'erreur dans le journal, donc pas
+// d'alerte Google). La tablette lit avec sa propre voix, comme après un échec.
+async function voixEnPause(chemin) {
+  if (!(await require('./economie').enEconomie())) return false;
+  console.log(`Voix ${chemin} : en pause (mode économie), la tablette lit avec sa propre voix`);
+  return true;
+}
+function voixEchec(e, texte) {
+  if (e && e.pause) console.log(texte.replace(/ ÉCHEC .*$/, ' en pause (mode économie)'));
+  else console.error(texte);
+}
 exports.voixEnvoi = onDocumentWritten(
   { document: 'families/{fid}/posts/{pid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
   async (event) => {
@@ -4229,13 +4247,14 @@ exports.voixEnvoi = onDocumentWritten(
         }
       }
     }
+    if (await voixEnPause(chemin)) return;
     try {
       const fait = await voix.voixDocument(db, apres.ref, data, 'text', data.authorUid, data.authorName);
       // Journal en texte simple (lisible avec « firebase functions:log »), sauf les relectures sans changement.
       if (fait !== 'déjà lu') console.log(`Voix ${chemin} (${data.type || '?'}) : ${fait}`);
     } catch (e) {
       // La tablette lira avec sa propre voix.
-      console.error(`Voix ${chemin} : ÉCHEC ${e && e.message ? e.message : e}`);
+      voixEchec(e, `Voix ${chemin} : ÉCHEC ${e && e.message ? e.message : e}`);
     }
   });
 // « Bonjour Emma » de la tablette dans la voix Google (Tanguy, 11/12) : créé quand la famille a (ou change) son nom.
@@ -4247,6 +4266,9 @@ exports.voixBonjour = onDocumentWritten(
     if (!apres || !apres.exists) return;
     const avant = event.data.before && event.data.before.exists ? event.data.before.data() : null;
     const data = apres.data();
+    // Rien à créer (le cas de presque toutes les écritures de la famille) : pas même une lecture du mode économie.
+    if (data.voixEssai && avant && avant.name === data.name && data.voixBonjour) return;
+    if (await voixEnPause(apres.ref.path)) return;
     // Phrase de l'essai du son (« Écouter » de l'app famille), même voix Google : une fois par famille, à sa première
     // écriture (les familles d'avant le 11/12 la reçoivent à leur prochain envoi ou réglage).
     if (!data.voixEssai) {
@@ -4255,7 +4277,7 @@ exports.voixBonjour = onDocumentWritten(
         if (fait !== 'déjà fait') console.log(`Voix ${apres.ref.path} : ${fait}`);
       } catch (e) {
         // La tablette dira la phrase de l'essai avec sa propre voix.
-        console.error(`Voix ${apres.ref.path} (essai du son) : ÉCHEC ${e && e.message ? e.message : e}`);
+        voixEchec(e, `Voix ${apres.ref.path} (essai du son) : ÉCHEC ${e && e.message ? e.message : e}`);
       }
     }
     // Rien à refaire si le nom n'a pas bougé et que la voix est déjà là (la famille s'écrit souvent : « rev », réglages).
@@ -4265,7 +4287,7 @@ exports.voixBonjour = onDocumentWritten(
       if (fait !== 'déjà fait') console.log(`Voix ${apres.ref.path} : ${fait}`);
     } catch (e) {
       // La tablette dira « Bonjour » avec sa propre voix.
-      console.error(`Voix ${apres.ref.path} (Bonjour) : ÉCHEC ${e && e.message ? e.message : e}`);
+      voixEchec(e, `Voix ${apres.ref.path} (Bonjour) : ÉCHEC ${e && e.message ? e.message : e}`);
     }
   });
 // Carte d'anniversaire de la tablette dite avec la voix Google (Tanguy, 11/12) : créée à l'ajout, refaite si le prénom change.
@@ -4275,12 +4297,13 @@ exports.voixAnniversaire = onDocumentWritten(
     const apres = event.data && event.data.after;
     if (!apres || !apres.exists) return;
     const data = apres.data();
+    if (await voixEnPause(apres.ref.path)) return;
     try {
       const fait = await voix.voixAnniversaire(apres.ref, data);
       if (fait !== 'déjà fait') console.log(`Voix ${apres.ref.path} : ${fait}`);
     } catch (e) {
       // La tablette le dira avec sa propre voix.
-      console.error(`Voix ${apres.ref.path} (anniversaire) : ÉCHEC ${e && e.message ? e.message : e}`);
+      voixEchec(e, `Voix ${apres.ref.path} (anniversaire) : ÉCHEC ${e && e.message ? e.message : e}`);
     }
   });
 exports.voixRappel = onDocumentWritten(
@@ -4325,6 +4348,7 @@ exports.voixRappel = onDocumentWritten(
       // Compteur en panne : le rappel garde sa voix (comme avant), on le note.
       console.error(`Limites ${apres.ref.path} : ${e && e.message ? e.message : e}`);
     }
+    if (await voixEnPause(apres.ref.path)) return;
     try {
       // Rappels : l'auteur n'est noté que par son prénom, voix Kore.
       const fait = await voix.voixDocument(db, apres.ref, data, 'title', null);
@@ -4332,6 +4356,6 @@ exports.voixRappel = onDocumentWritten(
       // Voix revenue (le lendemain) : la marque de voix coupée est retirée, après la nouvelle voix.
       if (retirerCoupee) await apres.ref.update({ voixCoupee: FieldValue.delete() });
     } catch (e) {
-      console.error(`Voix ${apres.ref.path} : ÉCHEC ${e && e.message ? e.message : e}`);
+      voixEchec(e, `Voix ${apres.ref.path} : ÉCHEC ${e && e.message ? e.message : e}`);
     }
   });

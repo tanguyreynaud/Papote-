@@ -76,6 +76,7 @@ const FONCTIONS = {
   // Réglages de l'admin et personnes : responsables seulement.
   gestionAutomatiser: 'responsable',
   gestionReglages: 'responsable',
+  gestionBudget: 'responsable', // coupe-circuit des dépenses Google : « Relancer », « J'ai vu, ne coupe pas »
   gestionRecapMaintenant: 'responsable',
   adminPersonnes: 'responsable',
 };
