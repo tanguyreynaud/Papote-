@@ -239,6 +239,38 @@ test('niveaux : une partie commencée attend à son niveau, même si on en joue 
   } finally { await b.fermer(); }
 });
 
+test('« Retour » : même bouton à la même place dans tous les jeux, il remonte d\'un cran (Tanguy, 24/12)', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await b.avancer(400);
+    const barre = () => b.page.evaluate(() => {
+      document.getAnimations().forEach((x) => { try { x.finish(); } catch (_) { /* sans fin */ } });
+      const l = [...document.querySelectorAll('.jx-bas .jx-btn:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, g: Math.round(r.left), d: Math.round(r.right), icone: !!e.querySelector('svg') }; }).sort((x, y) => x.g - y.g);
+      return { retour: l[0], accueil: l[l.length - 1], colles: l.some((x, i) => i && x.g - l[i - 1].d < 8) };
+    });
+    const menu = await barre();
+    assert.strictEqual(menu.retour.t, 'Retour');
+    assert.strictEqual(menu.accueil.t, 'Accueil');
+    const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
+    for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
+      await b.toucher(`[data-jeu=${jeu}]`);
+      assert.deepStrictEqual(await barre(), menu, jeu);
+      if (jeu !== 'belote') {
+        await b.toucher('[data-niveau=classique]');
+        if (jeu === 'rami') { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); } // « Jeter » en plus
+        assert.deepStrictEqual(await barre(), menu, jeu + ' : dans la partie');
+        await retour();
+        assert.ok(await b.visible('[data-niveau=classique]'), jeu + ' : retour aux niveaux');
+      }
+      await retour();
+      assert.ok(await b.visible('.jx-tuile'), jeu + ' : retour aux jeux');
+    }
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
 test('Rami : « Relevé » joue contre un ordinateur plus fort que « Classique »', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {

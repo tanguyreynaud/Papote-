@@ -2,10 +2,10 @@
  * « Loisirs » (loisirs.js) : menu, météo de la semaine, quiz. Comme jeux.css : tout en vmin, pas de grid.
  */
 
-/* « Accueil » passe à droite seulement quand un bouton de retour est à gauche (Tanguy, 24/12) ; seul, ou dans un jeu,
-   il garde sa place à gauche. Il reste le premier bouton de la page. */
+/* « Accueil » est à droite dès qu'un « Retour » est à gauche, dans les jeux aussi (Tanguy, 24/12) ; seul, à gauche.
+   Il reste le premier bouton de la page. */
 .retour-a-gauche .jx-bas .jx-accueil { -webkit-order: 9; order: 9; margin-left: auto; }
-.jeux.retour-a-gauche .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }
+.jeux.retour-a-gauche .jx-bas .jx-accueil + .jx-btn:not(.jx-autre) { margin-left: 0; }
 .jeux.jx-quiz .jx-bas .jx-btn { width: 33vmin; }
 .jeux.jx-quiz .jx-bas .jx-btn + .jx-btn { margin-left: auto; }
 .jeux.jx-quiz .jx-bas .jx-accueil + .jx-btn { margin-left: 0; }

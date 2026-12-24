@@ -62,8 +62,9 @@
 
 /* ---------- Choix du niveau (cartes du quiz, loisirs.css) ---------- */
 
-/* Rami et jetons : les boutons gardent la même taille au choix du niveau. */
-.jeux.retour-a-gauche .jx-bas .jx-btn { width: 33vmin; }
+/* « Retour » et « Accueil » : même taille et même place sur tous les écrans ; « Autre partie » au milieu. */
+.jeux.retour-a-gauche .jx-bas .jx-btn { width: 33vmin; padding: 0 2vmin; }
+.jeux.retour-a-gauche .jx-bas .jx-autre { margin-left: auto; width: 42vmin; }
 .jx-niveaux.deux { -webkit-justify-content: center; justify-content: center; }
 .jx-niveaux.deux .lz-carte { width: 40%; }
 .jx-niveaux.deux .lz-carte + .lz-carte { margin-left: 5%; }
@@ -138,10 +139,8 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 
 /* ---------- Rami (23/12) ---------- */
 /* Grandes cartes blanches lisibles de loin : valeur et couleur en haut à gauche, grand signe en bas à droite. */
-.jx-bas .jx-espace { -webkit-flex: 1; flex: 1; }
-/* Rami : quatre boutons en bas (Accueil, Changer de jeu, Aide-moi, Poser ou Jeter) : un peu plus étroits. */
-.jeux.jx-rami .jx-bas .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn { width: 37vmin; padding: 0 2vmin; font-size: 4.3vmin; }
-.jeux.jx-rami .jx-bas .jx-btn + .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn { margin-left: 2vmin; }
+/* Rami et jetons, quatre boutons : Retour, Aide-moi, Poser ou Jeter, Accueil. Aucun ne bouge quand un autre apparaît. */
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn { margin-left: 5.5vmin; }
 .jx-conseil { box-shadow: 0 0 0 .8vmin #fbbf24 !important; border-radius: 2.4vmin; }
 .jx-rami-jeu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
 .jx-rami-haut { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-height: 0; }
@@ -307,7 +306,6 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-t-mots .jx-mini-grille i { color: #1e3a8a; }
 
 /* Quatre boutons en bas, dont deux qui se touchaient. */
-.jeux.jx-jetons .jx-bas .jx-btn { width: 36vmin; }
 
 /* ---------- Animations (anime.js) : décor, jamais nécessaire ---------- */
 .an-vol, .an-vol .jx-rami-haut, .an-vol .jx-table { overflow: visible !important; }

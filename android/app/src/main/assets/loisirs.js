@@ -126,7 +126,7 @@
     C.corps(page);
     // Une météo neuve arrivée pendant qu'on regarde ne refait pas l'entrée.
     if (!C.surPlace()) { arriver(page, '.lz-carte', 60); arriver(page, '.lz-ciel svg', 60, 250); }
-    bas([retour('Loisirs', versLoisirs)]);
+    bas([retour('Retour', versLoisirs)]);
   }
 
   // Couleur du ciel d'une carte, d'après le code météo.
@@ -233,7 +233,7 @@
     C.corps(rang);
     arriver(rang, '.lz-carte', 90);
     arriver(rang, '.lz-medaille', 90, 220);
-    bas([retour('Loisirs', versLoisirs)]);
+    bas([retour('Retour', versLoisirs)]);
   }
 
   var page = 0; // dizaine de parties montrée : 1 à 10, 11 à 20, 21 à 30

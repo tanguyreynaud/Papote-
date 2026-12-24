@@ -268,8 +268,9 @@
     while (bas.lastChild && bas.lastChild !== accueilBtn) bas.removeChild(bas.lastChild);
     if (!jeu) return;
     var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
+    // « Retour » (Tanguy, 24/12) : même bouton, même place partout ; il remonte d'un cran, aux niveaux ou à la liste des jeux.
     if (NIVEAUX[jeu.id]) ajoute(bouton(RETOUR + '<span>Retour</span>', '', function () { mettreDeCote(jeu.id); montrer(jeu.id); }));
-    else if (listePermis().length > 1) ajoute(bouton('Changer de jeu', '', function () { montrer('menu'); }));
+    else if (listePermis().length > 1) ajoute(bouton(RETOUR + '<span>Retour</span>', '', function () { montrer('menu'); }));
     // « Autre partie » n'apparaît qu'à la fin d'une partie (Tanguy, 09/12 : barre du bas trop chargée) :
     // pendant le jeu, rien ne peut effacer la partie par erreur, donc plus de question à poser.
     var autre = bouton('Autre partie', 'jx-autre plein', function () { nouvelle(jeu.id); });
@@ -290,7 +291,7 @@
     ecran = quoi;
     // Jeu à niveaux sans partie en cours (jamais ouverte, ou finie la dernière fois) : d'abord le choix du niveau.
     var auChoix = !!NIVEAUX[quoi] && !parties[quoi];
-    vue.className = 'view jeux jx-' + quoi + (auChoix || (L && quoi !== 'loisirs' && (rubrique || quoi === 'menu')) ? ' retour-a-gauche' : '');
+    vue.className = 'view jeux jx-' + quoi + (NIVEAUX[quoi] || liste.length > 1 || rubrique ? (quoi === 'loisirs' ? '' : ' retour-a-gauche') : '');
     corps.innerHTML = '';
     if (enHaut) { enHaut.parentNode.removeChild(enHaut); enHaut = null; }
     if (rubrique) {
@@ -368,7 +369,7 @@
     titreEl.textContent = 'Jeux';
     aide('');
     boutonsDuBas(null);
-    if (window.PapoteLoisirs) bas.appendChild(bouton('Loisirs', 'jx-entre', function () { montrer('loisirs'); }));
+    if (window.PapoteLoisirs) bas.appendChild(bouton(RETOUR + '<span>Retour</span>', 'jx-entre', function () { montrer('loisirs'); }));
     var rang = el('div', 'jx-tuiles' + (liste.length > 4 ? ' six' : liste.length > 3 ? ' quatre' : ''));
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
@@ -805,7 +806,6 @@
       var s = p.s, n = p.sel.length, jouer = s.tour === 0 && s.etape === 'jouer' && s.gagnant < 0;
       var poser = bas.querySelector('.jx-poser'), jeter = bas.querySelector('.jx-jeter'), aideMoi = bas.querySelector('.jx-aide-moi');
       if (!poser) {
-        bas.appendChild(el('span', 'jx-espace'));
         aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Rami.aideMoi(parties.rami); });
         bas.appendChild(aideMoi);
         poser = bouton('Poser', 'jx-poser plein', function () { Rami.poser(parties.rami); });
@@ -1211,7 +1211,6 @@
       var s = p.s, n = p.sel.length, aMoi = s.tour === 0 && s.gagnant < 0;
       var poser = bas.querySelector('.jx-poser'), fin = bas.querySelector('.jx-finir'), aideMoi = bas.querySelector('.jx-aide-moi');
       if (!poser) {
-        bas.appendChild(el('span', 'jx-espace'));
         aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Jetons.aideMoi(parties.jetons); });
         poser = bouton('Poser', 'jx-poser plein', function () { Jetons.poser(parties.jetons); });
         fin = bouton('Piocher', 'jx-finir plein', function () { Jetons.finir(parties.jetons); });

@@ -93,7 +93,7 @@ test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes dif
   assert.strictEqual(SAINTS.du(11, 25), 'Noël');
 });
 
-test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Loisirs » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
+test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Retour » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {
     assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz']);
@@ -104,7 +104,7 @@ test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Lois
     await b.toucher('[data-jeu=mots]');
     await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    assert.ok(await gauche() < 60, 'dans un jeu : à gauche, comme avant');
+    assert.ok(await gauche() > 60, 'dans un jeu : à droite aussi, « Retour » à gauche');
     await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : le choix du niveau
     assert.ok(await gauche() > 60, 'choix du niveau : à droite, « Retour » à gauche');
     await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : les jeux
@@ -115,7 +115,7 @@ test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Lois
       const place = await b.page.evaluate(() => { const l = [...document.querySelectorAll('.jx-bas .jx-btn')].map((x) => [x.textContent, x.getBoundingClientRect()]).sort((x, y) => x[1].left - y[1].left); return { noms: l.map((x) => x[0]), droite: innerWidth - l[l.length - 1][1].right }; });
       assert.strictEqual(place.noms[place.noms.length - 1], 'Accueil', quoi);
       assert.ok(place.droite < 60, quoi + ' : contre le bord droit');
-      assert.strictEqual(place.noms[0], 'Loisirs', quoi);
+      assert.strictEqual(place.noms[0], 'Retour', quoi);
       assert.deepStrictEqual(await debords(b), [], quoi);
       await b.toucher('.jx-bas .jx-btn:nth-child(2)');
       await b.avancer(500);
