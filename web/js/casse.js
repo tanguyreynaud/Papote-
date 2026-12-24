@@ -135,7 +135,7 @@ function formulaire(c, fini, fermer) {
     }
     const m = montantDe(cas);
     const le = Date.now() + DELAI_JOURS * 864e5;
-    if (!await demander(`Envoyer l'e-mail au client ?\n\n${c.nom || c.email} reçoit ${photos.length > 1 ? 'les photos' : 'la photo'} et la date du prélèvement de **${euros(m)}** : le ${jourLong(le)}. Rien n'est prélevé avant, ni s'il conteste.`, { oui: 'Envoyer l\'e-mail' })) return;
+    if (!await demander(`Envoyer l'e-mail au client ?\n\n${c.nom || c.email} reçoit ${photos.length > 1 ? 'les photos' : 'la photo'}. **${euros(m)}** prélevés le ${jourLong(le)}, sauf s'il conteste.`, { oui: 'Envoyer l\'e-mail' })) return;
     envoyer.disabled = true;
     msg.hidden = true;
     try {
@@ -173,7 +173,7 @@ function etat(k) {
       if (k.bloque === 'mail') return [h('p', {}, h('strong', {}, 'L\'e-mail avec les photos n\'est pas arrivé : rien ne sera prélevé tout seul.'), ' Joignez le client, puis « Annuler la casse » et recommencez avec la bonne adresse.')];
       if (k.bloque === 'deuil') return [h('p', {}, h('strong', {}, 'Après un décès, rien n\'est prélevé tout seul.'), ` À vous de décider à partir du ${jourLong(k.prelevementLe)}.`)];
       return [h('p', {}, h('strong', {}, `Prélèvement le ${jourLong(k.prelevementLe)}`), `, sauf si le client conteste d'ici là. E-mail avec les photos envoyé le ${jour(k.annonceeLe)}.`)];
-    case 'contestee': return [h('p', {}, h('strong', {}, 'Contestée : rien ne sera prélevé tout seul.'), ` Le ${jour(k.contesteeLe)}${par ? `, ${par}` : ''}. Appelez le client avant de décider${k.prelevementLe > Date.now() ? ` ; « Prélever quand même » possible à partir du ${jourLong(k.prelevementLe)}, la date promise dans l'e-mail` : ''}.`), msgClient];
+    case 'contestee': return [h('p', {}, h('strong', {}, 'Contestée : rien ne sera prélevé tout seul.'), ` Le ${jour(k.contesteeLe)}${par ? `, ${par}` : ''}. Appelez le client avant de décider.`), k.prelevementLe > Date.now() ? h('p', {}, `« Prélever quand même » possible à partir du ${jourLong(k.prelevementLe)}.`) : null, msgClient];
     case 'prelevee': return [h('p', {}, h('strong', {}, `Prélevée le ${jour(k.preleveeLe)}`), k.enAttenteBanque ? ' (en attente de la banque).' : '.'),
       k.contesteeLe ? h('p', {}, `Contestée après le prélèvement, le ${jour(k.contesteeLe)}${par ? `, ${par}` : ''}.`) : null, k.contesteeLe ? msgClient : null];
     case 'echec': return [h('p', {}, h('strong', {}, 'Non prélevée.'), ` La banque n'a pas accepté (${k.erreur || 'refus'}). Voyez avec le client.`)];

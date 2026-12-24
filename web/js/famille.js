@@ -353,7 +353,11 @@ function show(view, barre = false) {
   // jamais cachée puis remontrée d'un onglet à l'autre : avant, show() la cachait (Photos n'est pas « tab-page »),
   // puis openPage la remontrait aussitôt, et son fondu d'entrée (.22 s, 03/12) repartait à chaque toucher. La barre
   // clignotait sur tous les onglets sauf Accueil (Tanguy, 07/12, sur Android).
+  // Quand elle réapparaît (entrée dans la famille), elle attend comme l'accueil que l'écran soit libre : son fondu se
+  // jouait pendant que l'appli rangeait tout, et la barre arrivait d'un coup sur un téléphone chargé (24/12).
+  const navCachee = $('nav').hidden;
   $('nav').hidden = !barre && !$(view).classList.contains('tab-page');
+  if (navCachee && !$('nav').hidden) entrerAuCalme($('nav'));
   const reglages = view === 'view-settings' || view === 'view-profile';
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', `view-${b.dataset.tab}` === view
     || (barre && `view-${b.dataset.page}` === view) || (reglages && b.id === 'nav-reglages')));

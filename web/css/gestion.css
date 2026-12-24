@@ -941,7 +941,9 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .bloc-casse .casse-quoi { margin: 0 0 6px; }
 .bloc-casse .casse-citation { margin: 4px 0 0; font-style: italic; }
 .bloc-casse .boutons { margin-top: 12px; }
-.zone-remplacement label.case-abime { margin-top: 10px; }
+/* Texte sur deux lignes au téléphone : la case reste en face de la première. */
+.zone-remplacement label.case-abime { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.zone-remplacement label.case-abime input { width: auto; margin: 3px 0 0; flex: none; }
 .bloc-casse .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
 /* « Matériel reçu » : boutons espacés, et de l'air avant le Parcours en dessous (Tanguy 21/12). */
 .zone-remplacement > .boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; margin-bottom: 20px; }

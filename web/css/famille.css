@@ -3077,7 +3077,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
    l'élément réapparaît). L'état ne change pas : rien n'attend la fin du fondu. */
 @keyframes depuis-fond { from { background-color: var(--fond-avant); } }
 @media (prefers-reduced-motion: no-preference) {
-  #nav, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
+  #nav.entre, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
   .call.entre-depuis, .incoming.entre-depuis { animation: depuis-fond .25s ease-out; }
   .call.entre-depuis > *, .incoming.entre-depuis > * { animation: fade-in .25s ease-out; }
 }
