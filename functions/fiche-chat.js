@@ -28,7 +28,7 @@ const ABONNEMENTS = {
   installation: 'en cours d’installation (pas encore commencé)',
 };
 const ROLES = { proprietaire: 'propriétaire du compte (a créé la famille)', responsable: 'responsable de la famille', membre: 'proche (membre de la famille, pas responsable)' };
-const { prochainRenouvellement } = require('./forfait-sim');
+const { prochainRenouvellement, moForfait, minutesVisio, dureeTexte, goTexte } = require('./forfait-sim');
 
 const ALPHABET_CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MESSAGES_FOUILLES = 6; // derniers messages de la personne où chercher le code de commande et l'e-mail
@@ -274,13 +274,21 @@ function resumeFamille(d, qui, maintenant) {
   }
 
   const sim = d.sim;
+  if (!sim && d.abonnement && d.abonnement.formule === 'wifi') {
+    l.push('Tablette branchée sur la box de la maison, sans carte SIM : pas de forfait internet ni de limite d’appels vidéo ; sans la box, elle n’a pas internet.');
+  }
   if (sim) {
     const s = [];
     if (sim.statut) s.push(sim.statut === 'active' ? 'active' : sim.statut === 'suspendue' ? 'suspendue' : court(sim.statut, 20));
     // Un seul compteur : celui de la tablette depuis le dernier renouvellement du forfait (sinon depuis le 1er du mois).
     const lu = (x) => (Number.isFinite(x.sim.dataCycleMo) && x.sim.dataCycleMo >= 0 ? x.sim.dataCycleMo : x.sim.dataMoisMo);
     const t = d.tablettes.find((x) => x.sim && Number.isFinite(lu(x)) && lu(x) >= 0);
-    const forfaitMo = Number.isFinite(sim.go) ? Math.round(sim.go * 1000) : null;
+    // Taille lue sur la carte (inconnue : 1 Go, comme la tablette) ; 0 = sans limite.
+    const forfaitMo = moForfait(sim);
+    if (forfaitMo) {
+      const h = (q) => dureeTexte(minutesVisio(forfaitMo, q));
+      s.push(`forfait internet de ${goTexte(forfaitMo)} par mois, soit environ ${h('nette')} d’appel vidéo par mois s’il ne sert qu’à ça (qualité « Nette » ; ${h('tresNette')} en « Très nette », ${h('econome')} en « Économe »)`);
+    }
     if (t) {
       // Ce que la tablette fait MAINTENANT pour les appels (appels.js : 65 %, 70 %, 80 %) : le chat annonçait une image
       // réduite à 56 % (banc IA, 21/12).

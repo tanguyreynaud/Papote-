@@ -1,4 +1,4 @@
-// Forfait d'une carte SIM (Tanguy, 08/12) : nos cartes sont des forfaits mensuels (Sosh 1 Go) qui repartent tout
+// Forfait d'une carte SIM (Tanguy, 08/12) : nos cartes sont des forfaits mensuels qui repartent tout
 // seuls le même jour chaque mois, sans recharge. Partagé par l'admin (gestion.js), le chat d'aide (fiche-chat.js) et
 // l'assistant de l'admin (ia-admin.js). Même règle côté page : web/js/gestion.js (dlattc), forfaitDeLigne.
 'use strict';
@@ -36,4 +36,24 @@ function prochainRenouvellement(l, maintenant = Date.now()) {
   return t - decalageParis(t);
 }
 
-module.exports = { estPass, jourDuForfait, prochainRenouvellement, jourDeParis, decalageParis };
+// ---------- Taille du forfait (Tanguy, 23/12) ----------
+// Lue sur CHAQUE carte (sims/{id}.go), jamais écrite en dur : clients en 5 Go, ses deux mamies en 1 Go, offre box sans
+// carte. Forfait inconnu = 1 Go, le réglage le plus prudent, comme la tablette (Forfait.java, DEFAUT_MO). Même règle et
+// mêmes durées côté page : web/js/forfait.js (dlattc) ; les deux essais portent le même tableau.
+const MO_DEFAUT = 1000;
+// Mo du mois. 0 = pas de limite.
+const moForfait = (l) => (l && Number.isFinite(l.go) && l.go >= 0 ? Math.round(l.go * 1000) : MO_DEFAUT);
+// Durée d'appel vidéo par mois sur 1 Go pour les trois qualités de l'appli, en minutes (place gardée pour les photos).
+const MINUTES_PAR_GO = { tresNette: 150, nette: 180, econome: 210 };
+// Pour ce forfait, à la demi-heure du dessous (jamais plus que ce qui est vrai) ; null sans limite.
+function minutesVisio(mo, qualite = 'nette') {
+  if (!(mo > 0)) return null;
+  return Math.max(30, Math.floor((MINUTES_PAR_GO[qualite] * mo) / 1000 / 30) * 30);
+}
+const dureeTexte = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`);
+const goTexte = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${mo} Mo`);
+
+module.exports = {
+  MO_DEFAUT, moForfait, minutesVisio, dureeTexte, goTexte,
+  estPass, jourDuForfait, prochainRenouvellement, jourDeParis, decalageParis,
+};
