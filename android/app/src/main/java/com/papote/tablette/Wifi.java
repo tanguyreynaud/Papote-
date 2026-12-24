@@ -63,18 +63,41 @@ final class Wifi {
      * « Éteindre pour le colis » (Tanguy, 23/12) : tous les Wi-Fi enregistrés sont oubliés, pour que celui de Papote
      * (et son mot de passe) ne parte pas chez le client. Rallumée chez Papote (« Reprendre le colis »), une tablette
      * sans carte SIM redemande son Wi-Fi à l'écran de démarrage. → nombre de réseaux oubliés, -1 si Android refuse.
+     *
+     * @param gardes  ceux de la maison de Mamie (réparation : ChezPapote.wifiMaison), jamais oubliés
      */
-    int oublierTout() {
+    int oublierSauf(java.util.Set<String> gardes) {
         try {
             WifiManager wm = wm();
             List<WifiConfiguration> confs = wm.getConfiguredNetworks();
             if (confs == null) return 0;
             int n = 0;
-            for (WifiConfiguration c : confs) if (wm.removeNetwork(c.networkId)) n++;
+            for (WifiConfiguration c : confs) if (!gardes.contains(nom(c.SSID)) && wm.removeNetwork(c.networkId)) n++;
             return n;
         } catch (Exception e) {
             Log.w(TAG, "Oubli des Wi-Fi pour le colis", e);
             return -1;
+        }
+    }
+
+    private static String nom(String ssid) {
+        return ssid == null || "<unknown ssid>".equals(ssid) ? "" : ssid.replace("\"", "");
+    }
+
+    /** Les Wi-Fi de la maison de Mamie, notés quand la tablette arrive en réparation (ChezPapote.wifiMaison). */
+    @SuppressWarnings({"deprecation", "MissingPermission"})
+    java.util.Set<String> maison() {
+        try {
+            allowScan(); // sans la localisation, Android cache le nom du Wi-Fi
+            WifiManager wm = wm();
+            List<WifiConfiguration> confs = wm.getConfiguredNetworks();
+            List<String> noms = new ArrayList<>();
+            for (WifiConfiguration c : confs == null ? new ArrayList<WifiConfiguration>() : confs) noms.add(nom(c.SSID));
+            WifiInfo info = wm.getConnectionInfo();
+            return ChezPapote.wifiMaison(noms, info != null && info.getNetworkId() != -1, info == null ? null : nom(info.getSSID()));
+        } catch (Exception e) {
+            Log.w(TAG, "Wi-Fi de la maison", e);
+            return new java.util.HashSet<>();
         }
     }
 

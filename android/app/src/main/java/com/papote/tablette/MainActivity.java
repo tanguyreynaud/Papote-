@@ -1778,7 +1778,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             // (tablette redémarrée pendant la préparation) sera redit chez le client.
             if (colis) prefs.edit().remove(ChezPapote.BONJOUR).putLong(ChezPapote.ETEINTE, Horloge.maintenantServeur() > 0 ? Horloge.maintenantServeur() : System.currentTimeMillis()).commit();
             if (colis && wifi != null) {
-                int n = wifi.oublierTout();
+                int n = wifi.oublierSauf(prefs.getStringSet(ChezPapote.WIFI_MAISON, new java.util.HashSet<>()));
                 Journal.log(MainActivity.this, "Éteindre pour le colis : " + (n < 0 ? "Wi-Fi pas oubliés (Android refuse)" : n + " Wi-Fi oubliés"));
             }
             fermerExtinction("la tablette s'éteint");

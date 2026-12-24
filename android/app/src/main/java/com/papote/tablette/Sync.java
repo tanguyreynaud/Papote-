@@ -963,6 +963,9 @@ final class Sync {
         }
         loadedOnce = true;
         recupererJumelage(fid);
+        // Chez Papote : le serveur apprend le démarrage AVANT les téléchargements (relecture du 24/12). Avant, une vidéo
+        // envoyée pendant le voyage retardait l'arrivée de plusieurs minutes sur un réseau faible.
+        if (chezPapote()) heartbeat(fid, "lastOnline");
         downloadMedia(fid);
         downloadVideos(fid);
         downloadVoices(fid);
@@ -3965,14 +3968,15 @@ final class Sync {
 
     private void entrerChezPapote(String motif) {
         prefs.edit().putString(ChezPapote.MOTIF, motif).putInt(ChezPapote.DEMARRAGE, numeroDemarrage())
-                .remove(ChezPapote.ETEINTE).remove(ChezPapote.BONJOUR).remove(ChezPapote.ARRIVEE).remove("bonjourADire").apply();
+                .remove(ChezPapote.ETEINTE).remove(ChezPapote.BONJOUR).remove(ChezPapote.ARRIVEE).remove("bonjourADire")
+                .putStringSet(ChezPapote.WIFI_MAISON, "reparation".equals(motif) ? wifi().maison() : new HashSet<>()).apply();
         lastStatusJson = null;
         lastPostsJson = null;
     }
 
     private void oublierChezPapote() {
         prefs.edit().remove(ChezPapote.MOTIF).remove(ChezPapote.DEMARRAGE).remove(ChezPapote.ETEINTE)
-                .remove(ChezPapote.BONJOUR).remove(ChezPapote.ARRIVEE).apply();
+                .remove(ChezPapote.BONJOUR).remove(ChezPapote.ARRIVEE).remove(ChezPapote.WIFI_MAISON).apply();
     }
 
     /** Papote démarre : si la tablette a été rallumée depuis l'atelier, « Bonjour » tout de suite, même sans internet. */
@@ -4213,8 +4217,18 @@ final class Sync {
             // sans arrêt. Règles pas encore à jour (champ refusé) : le même code sans le jeton, comme avant.
             String jeton = prefs.getBoolean("pairingPushRefuse", false) ? null : Push.jeton(context);
             if (jeton != null) fields.put("push", Firebase.string(jeton));
+            // Numéro de version (24/12) : « Relier à la famille » refuse une tablette qui ne connaît pas « chez Papote ».
+            // Règles pas encore à jour (champ refusé) : le même code sans lui.
+            long version = Push.versionInstallee(context);
+            if (version > 0) fields.put("version", new JSONObject().put("integerValue", String.valueOf(version)));
             try {
-                firebase.commit(new JSONArray().put(ecritureJumelage(code, fields)));
+                try {
+                    firebase.commit(new JSONArray().put(ecritureJumelage(code, fields)));
+                } catch (Firebase.ApiException e) {
+                    if (version <= 0 || e.code != 403) throw e;
+                    fields.remove("version");
+                    firebase.commit(new JSONArray().put(ecritureJumelage(code, fields)));
+                }
             } catch (Firebase.ApiException e) {
                 if (jeton == null || e.code != 403) throw e;
                 fields.remove("push");

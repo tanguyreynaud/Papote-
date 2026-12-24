@@ -1233,7 +1233,7 @@ async function startPresence() {
   try {
     // « ideal » seulement : une caméra qui ne sait pas faire 5 images par seconde donne ce qu'elle peut.
     const stream = await navigator.mediaDevices.getUserMedia({ video: { ...CAMERA.video, frameRate: { ideal: PRESENCE_IMAGES_S } }, audio: false });
-    if (!presence.watchers.size || ringing || active) {
+    if (!presence.watchers.size || ringing || active || verif) {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }

@@ -17,7 +17,7 @@ import org.json.JSONObject;
 final class ChezPapote {
     /** Réglages gardés sur la tablette. MOTIF absent : chez sa famille (toutes les tablettes d'avant). */
     static final String MOTIF = "chezPapote", DEMARRAGE = "chezPapoteDemarrage", ETEINTE = "colisEteintLe",
-            BONJOUR = "chezPapoteBonjour", ARRIVEE = "arriveeLe";
+            BONJOUR = "chezPapoteBonjour", ARRIVEE = "arriveeLe", WIFI_MAISON = "wifiMaison";
 
     private ChezPapote() { }
 
@@ -77,6 +77,21 @@ final class ChezPapote {
     /** Heure du démarrage : l'heure du serveur moins le temps écoulé depuis l'allumage. */
     static long demarreLe(long maintenant, long ecoule) {
         return maintenant > ecoule && ecoule >= 0 ? maintenant - ecoule : 0;
+    }
+
+    /**
+     * Réparation : les Wi-Fi de la maison de Mamie, à garder à « Éteindre pour le colis » (relecture du 24/12 : sans eux,
+     * la tablette revenait sur sa carte SIM, ou sans connexion du tout). Ceux enregistrés à l'entrée chez Papote, sauf celui
+     * où elle est connectée à ce moment-là : elle est sur l'établi, c'est celui de Papote. Nom illisible alors qu'elle est
+     * en Wi-Fi : aucun n'est gardé, le mot de passe de Papote ne part jamais chez un client.
+     *
+     * @param enWifi  connectée en Wi-Fi ; actuel : son nom, null ou vide si Android ne le donne pas
+     */
+    static java.util.Set<String> wifiMaison(java.util.Collection<String> enregistres, boolean enWifi, String actuel) {
+        java.util.Set<String> maison = new java.util.HashSet<>();
+        if (enWifi && (actuel == null || actuel.isEmpty())) return maison;
+        for (String s : enregistres) if (s != null && !s.isEmpty() && !(enWifi && s.equals(actuel))) maison.add(s);
+        return maison;
     }
 
     /** « Éteindre pour le colis » : une tablette sans famille, ou chez Papote. Jamais chez la personne. */

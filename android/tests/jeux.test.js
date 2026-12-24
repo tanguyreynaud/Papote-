@@ -241,3 +241,28 @@ test('la nuit : la veille ferme le jeu et revient à l\'accueil', async () => {
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
+
+test('Les paires : une photo supprimée par la famille ne reste pas dans la partie commencée (relecture du 24/12)', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  const images = () => b.page.evaluate(() => Array.from(document.querySelectorAll('#view-jeux .jx-face')).map((f) => f.style.backgroundImage));
+  try {
+    const photos = vues(6);
+    await demarrer(b, photos, { paires: true });
+    await b.toucher('.jeux-btn');
+    await b.avancer(400);
+    await b.toucher('.jx-carte');
+    await b.avancer(400);
+    const avant = await images();
+    await b.toucher('.jx-bas .jx-btn');
+    await b.android('onPosts', avecJeux(photos, { paires: true }));
+    await b.toucher('.jeux-btn');
+    await b.avancer(400);
+    assert.deepStrictEqual(await images(), avant, 'mêmes photos : la partie reprend');
+    await b.toucher('.jx-bas .jx-btn');
+    await b.android('onPosts', avecJeux(photos.slice(1), { paires: true }));
+    await b.toucher('.jeux-btn');
+    await b.avancer(400);
+    assert.ok(!(await images()).some((i) => i.includes(photos[0].image)), 'photo supprimée : nouvelle partie sans elle');
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});

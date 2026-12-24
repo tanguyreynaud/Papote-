@@ -3350,7 +3350,11 @@
       yes.disabled = true;
       // Android n'a pas pris l'appel, ou ne répond pas : « Décrocher » revient, jamais grisé pour de bon tant que ça
       // sonne (revue des boutons du 04/12). Appel pris : l'écran change et ce bouton n'existe plus.
-      setTimeout(function () { if (document.body.contains(yes)) yes.disabled = false; }, pris ? 5000 : 1500);
+      setTimeout(function () {
+        if (!document.body.contains(yes)) return;
+        yes.disabled = false;
+        gsmVisageGuetter(yes); // le visage aussi a droit à un autre essai (relecture du 24/12)
+      }, pris ? 5000 : 1500);
     });
     // Plus de « Pas maintenant » (Tanguy, 20/11) : un seul bouton, Mamie ne refuse pas l'appel par erreur.
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
@@ -3362,6 +3366,9 @@
     // (appels.js, papoteWatchPresence : visage bien en face 1,2 s) touche « Décrocher » à sa place. Sans caméra ou
     // sans détecteur : le bouton, comme avant. Une ligne au journal de la tablette à la fin (« Visage (sonnerie
     // téléphone) : … »).
+    gsmVisageGuetter(yes);
+  }
+  function gsmVisageGuetter(yes) {
     gsmVisageStop();
     if (typeof window.papoteWatchPresence === 'function') {
       try {
@@ -4685,6 +4692,10 @@
         // Une même photo envoyée deux fois (ou deux photos presque pareilles) n'y est qu'une fois : sinon deux cartes
         // identiques ne faisaient pas une paire (journée de Mamie rejouée, 10/12). L'empreinte de chaque photo est
         // calculée en fond (empreintePhotos) ; pas encore connue, la photo compte par son adresse.
+        photoLa: function (u) {
+          for (var i = 0; i < photos.length; i++) if (photos[i] && photos[i].image === u && photos[i].garder !== false) return true;
+          return false;
+        },
         photos: function () {
           var out = [], vus = {};
           for (var i = 0; i < photos.length; i++) {

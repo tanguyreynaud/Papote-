@@ -258,7 +258,7 @@ function Get-ApkGitHub($chemin, $source, [int]$code, $name, $work) {
     if ($apks.Count -ne 1) { throw "Publication arrêtée, rien n'a été changé : $chemin doit contenir un seul APK ($($apks.Count) trouvé(s))." }
     if ("$($info.commit)" -ne $source) {
         $court = "$($info.commit)"; if ($court.Length -gt 8) { $court = $court.Substring(0, 8) }
-        throw "Publication arrêtée, rien n'a été changé : cet APK a été compilé depuis le commit $court, pas depuis celui de ce PC ($($source.Substring(0, 8))). Faites « git pull » (ou relancez « APK tablette » sur la bonne branche), puis relancez."
+        throw "Publication arrêtée, rien n'a été changé : cet APK a été compilé depuis le commit $court, pas depuis celui de ce PC ($($source.Substring(0, 8))). Faites « git pull » (ou relancez « APK tablette » sur la bonne branche), puis relancez. Si une publication vient de s'arrêter en route, ce PC a une version enregistrée en plus : « git pull » n'y change rien, montez le numéro de version, recompilez avec « APK tablette », puis publiez."
     }
     if ([int]$info.versionCode -ne $code -or "$($info.versionName)" -ne $name) {
         throw "Publication arrêtée, rien n'a été changé : cet APK porte la version $($info.versionName) ($($info.versionCode)), pas $name ($code)."

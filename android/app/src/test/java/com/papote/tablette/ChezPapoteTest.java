@@ -36,9 +36,22 @@ public class ChezPapoteTest {
 
     @Test
     public void envoisDAvantLArrivee() {
-        assertTrue(ChezPapote.avantArrivee(1000, 2000));
-        assertFalse(ChezPapote.avantArrivee(3000, 2000));
-        assertFalse("tablette d'avant le statut", ChezPapote.avantArrivee(1000, 0));
+        assertTrue(ChezPapote.auDiaporama("photo", 1000, 2000));
+        assertTrue(ChezPapote.auDiaporama("video", 1000, 2000));
+        assertFalse(ChezPapote.auDiaporama("photo", 3000, 2000));
+        assertFalse("tablette d'avant le statut", ChezPapote.auDiaporama("photo", 1000, 0));
+        // Pas de place pour eux dans le diaporama : en grand après « Bonjour » (relecture du 24/12, B3).
+        for (String type : new String[]{"message", "text", "voice", null}) assertFalse("" + type, ChezPapote.auDiaporama(type, 1000, 2000));
+    }
+
+    @Test
+    public void wifiDeLaMaisonGardePendantUneReparation() {
+        java.util.List<String> connus = java.util.Arrays.asList("Livebox-Mamie", "Papote-Atelier", "");
+        java.util.Set<String> mamie = java.util.Collections.singleton("Livebox-Mamie");
+        assertEquals("celui de l'établi n'est pas gardé", mamie, ChezPapote.wifiMaison(connus, true, "Papote-Atelier"));
+        assertEquals("sur la carte SIM", mamie, ChezPapote.wifiMaison(java.util.Collections.singletonList("Livebox-Mamie"), false, ""));
+        assertTrue("nom illisible : aucun, dans le doute", ChezPapote.wifiMaison(connus, true, "").isEmpty());
+        assertTrue(ChezPapote.wifiMaison(connus, true, null).isEmpty());
     }
 
     @Test

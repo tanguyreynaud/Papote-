@@ -221,7 +221,13 @@
       if (p && p.fini) return 'Bravo, tout est trouvé !';
       return p && p.dessins ? 'Trouvez deux dessins pareils' : 'Trouvez deux photos pareilles';
     },
-    perime: function () { return false; },
+    // Photo supprimée par la famille ou sortie du diaporama : la partie commencée avec elle ne se reprend pas (relecture
+    // du 24/12 : elle restait sur deux cartes, sans limite de temps).
+    perime: function (p) {
+      if (p.dessins) return false;
+      for (var i = 0; i < p.cartes.length; i++) if (!hote.photoLa(p.cartes[i].image)) return true;
+      return false;
+    },
     creer: function () {
       var photos = melanger((hote.photos ? hote.photos() : []).slice(0, 40)).slice(0, 6);
       var dessins = photos.length < 6;
@@ -346,7 +352,7 @@
       // Un mot de 8 lettres au plus par grille (il ne tient qu'en largeur).
       for (i = 0; i < tous.length; i++) if (tous[i].length === 8) { mots[0] = tous[i]; break; }
       mots.sort(function (a, b) { return b.length - a.length; });
-      var g = grilleDeMots(mots) || grilleDeMots(mots.slice(0, 5));
+      var g = grilleDeMots(mots) || grilleDeMots(mots.slice(0, 5)) || grilleDeMots(mots.slice(-4)) || grilleDeMots(mots.slice(-1));
       return { theme: THEMES[t][0], lettres: g.lettres, places: g.places, debut: -1, couleur: 0, commence: false, fini: false };
     },
     dessiner: function (p) {
