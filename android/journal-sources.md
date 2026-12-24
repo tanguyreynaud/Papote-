@@ -169,3 +169,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Coccinelle : vikidia.org ; futura-sciences.com
 - Des chiffres et des lettres : en.wikipedia.org ; ozap.com
 - Dune du Pilat : vikidia.org ; sncf-connect.com
+
+## 22 janvier
+- Rosa Ponselle : connecticuthistory.org ; en.wikipedia.org
+- George Balanchine : biography.com ; ebsco.com
+- Boeing 747 : thisdayinaviation.com (22 janvier 1970) ; panam.org
+- Rose de Noël : letribunaldunet.fr ; futura-sciences.com
+- Salut les copains : europe1.fr ; en.wikipedia.org (émission ; magazine)
+- Porcelaine de Limoges : futura-sciences.com ; en.wikipedia.org
+
+## 23 janvier
+- Jeanne Moreau : bfi.org.uk ; rtbf.be
+- Django Reinhardt : larousse.fr ; npr.org
+- Trieste : futura-sciences.com ; swissinfo.ch
+- Lièvre variable : vikidia.org ; fr.ch
+- Le Corniaud : allocine.fr ; en.wikipedia.org (The Sucker)
+- Canal du Midi : futura-sciences.com ; francetoday.com
+
+## 24 janvier
+- Maria Tallchief : womenshistory.org (une seule source lue)
+- Beaumarchais : larousse.fr ; en.wikipedia.org
+- L'or en Californie : history.com ; smithsonianmag.com
+- Fourmis : futura-sciences.com ; vikidia.org
+- Machine à coudre : futura-sciences.com ; en.wikipedia.org
+- Pruneau d'Agen : aleteia.org ; connexionfrance.com
+
+## 25 janvier
+- Nellie Bly : mentalfloss.com ; en.wikipedia.org
+- Robert Burns : mentalfloss.com ; blog.stir.ac.uk
+- Chamonix 1924 : olympics.com ; slate.fr
+- Flocons : espace-sciences.org ; mentalfloss.com
+- Bourrée et bal musette : en.wikipedia.org ; fresques.ina.fr
+- Kouign-amann : generationvoyage.fr ; tourismebretagne.com
+
+## 26 janvier
+- Bessie Coleman : womenshistory.org ; historyhit.com
+- Stéphane Grappelli : thestrad.com ; en.wikipedia.org
+- Télévision de Baird : history.com ; english-heritage.org.uk
+- Cygne : vikidia.org ; espace-sciences.org
+- Intervilles : ozap.com (une seule source lue)
+- Moutarde de Dijon : futura-sciences.com ; france.fr
+
+## 27 janvier
+- Donna Reed : metv.com ; foxnews.com ; wikiwand.com
+- Mozart : mentalfloss.com ; worldhistory.org
+- Ampoule d'Edison : archives.gov ; fi.edu
+- Héron cendré : consoglobe.com ; anigaido.com
+- Jeu des 1 000 francs : wikimonde.com ; en.wikipedia.org
+- Cheval de Camargue : letribunaldunet.fr ; myprovence.fr
+
+## 28 janvier
+- Colette : chanel.com ; encyclopedia.com
+- Auguste Piccard : vikidia.org ; lindahall.org
+- Brique Lego : moneyweek.com (une seule source lue)
+- Mésange à longue queue : consoglobe.com ; vikidia.org
+- Barbapapa : cnc.fr ; en.wikipedia.org
+- Carnaval de Nice : nice.fr ; routard.com
