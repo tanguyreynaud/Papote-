@@ -2155,7 +2155,7 @@
     }
     // « Bonjour » à l'écran : le rappel attend sa fin (6 s), il ne sonne pas dessous (5e passe, 10/12).
     if (bonjourOuvert()) return;
-    if (ecranAppelOuvert() || redemarrerOuvert() || verifOuvert() || window.papotePaused) {
+    if ((ecranAppelOuvert() && !finSosSeul()) || redemarrerOuvert() || verifOuvert() || window.papotePaused) {
       if (alerting && !alerting.hidden) {
         unwatchSeen('reminder');
         stopSpeaking(); // sa lecture à voix haute se tait aussi
@@ -2235,6 +2235,7 @@
     $('reminder-done').lastChild.textContent = r.kind === 'rdv' ? "J'ai bien noté" : "C'est fait";
     laisserPlace();
     show($('reminder-alert'), true);
+    majFinSos();
     apparu('reminder');
     couvrirVideoDiaporama();
     // La nuit, le rappel sonne quand même, doucement : l'écran se rallume le temps du rappel.
@@ -2271,6 +2272,7 @@
     if (ferme && ferme.ouvert) { delete ferme.ouvert; saveMarks(); }
     alerting = null;
     show($('reminder-alert'), false);
+    majFinSos();
     // Rappel de nuit fini : l'écran repart dans le noir.
     if (reveilRappel) { reveilRappel = false; if (asleep && android() && android().setSleep) android().setSleep(true); }
   }
@@ -2937,6 +2939,8 @@
     // Écran du décompte fermé (Annuler, garde-fou…) : le SOS n'est plus « en décompte ».
     if (sosEtat && sosEtat.phase === 'decompte') { clearInterval(sosTimer); sosFini(); }
     if (callScreen) { callScreen.setAttribute('hidden', ''); callScreen.innerHTML = ''; }
+    urgenceTextes = null;
+    majFinSos();
     outCall = null;
     apparu('visages'); // l'accueil revient sous le doigt : un visage touché trop tôt n'appelle personne
     // Un rappel arrivé pendant « Qui voulez-vous appeler ? » ou le décompte du SOS s'affiche tout de suite, pas à la minute suivante.
@@ -3314,10 +3318,13 @@
     var uid = gsm && gsm.uid, nom = gsm && gsm.name;
     gsmClear();
     if (onEnd) { onEnd(repondu); return; }
+    // Un proche a appelé sans que Mamie décroche : l'écran « Appeler le 15 » qu'il couvrait revient ensuite.
+    var urgence = !repondu && !backToList ? urgenceTextes : null;
     renderCall('ended', title, sub, uid, nom);
     setTimeout(function () {
       if (!gsm && /state-ended/.test(callScreen.className)) {
-        if (backToList && CALL_MODE === 'personne') showPickerApresAppel(); else closeCallScreen();
+        if (urgence && urgenceTextes) sosEcranUrgence(urgence.title, urgence.sub);
+        else if (backToList && CALL_MODE === 'personne') showPickerApresAppel(); else closeCallScreen();
       }
     }, 4000);
   }
@@ -3737,11 +3744,30 @@
   // Personne n'a répondu au SOS (ap16, Tanguy 18/12) : « Appeler le 15 » en grand et en rouge en haut, « Fermer » en bas,
   // sans confirmation ; l'écran ne se ferme plus tout seul. Le 15 (SAMU) plutôt que le 18 : malaise, chute, douleur.
   // Sans carte SIM, pas de bouton : la phrase « Si c'est grave, appelez le 15. » reste.
+  // Il reste, mais ne bloque plus rien (relecture du 24/12) : un rappel s'affiche et sonne, « Appeler le 15 » au-dessus de
+  // lui ; la nuit, l'écran devient noir après 10 min, seul le bouton rouge reste, et un toucher ailleurs rend l'écran
+  // entier. Il s'en va aussi quand un proche a eu Mamie (finSosParAppel) ; un appel manqué le laisse revenir.
   var URGENCE_GARDE_MS = 800; // un doigt resté posé sur l'écran d'avant ne touche pas « Appeler le 15 »
+  var URGENCE_NUIT_MS = 10 * 60000;
+  var urgenceTextes = null; // { title, sub } de l'écran affiché, pour le remettre après un appel manqué
+  function finSos() {
+    return !!callScreen && !callScreen.hasAttribute('hidden') && /\bsos-urgence\b/.test(callScreen.className);
+  }
+  // Ce qui se montre avec l'écran de fin du SOS : un rappel (bandeau rouge en haut) ou la nuit (bouton sur fond noir).
+  function majFinSos() {
+    var fin = finSos();
+    var rappel = fin && isShown('reminder-alert');
+    basculer(document.body, 'sos-et-rappel', rappel);
+    basculer(document.body, 'sos-et-nuit', fin && asleep && !rappel);
+    basculer(document.body, 'sos-sans-15', fin && /\bsans-15\b/.test(callScreen.className));
+  }
+  function basculer(e, classe, oui) { e.classList[oui ? 'add' : 'remove'](classe); }
   function sosEcranUrgence(title, sub) {
+    urgenceTextes = { title: title, sub: sub };
+    wakeUntil = Math.max(wakeUntil, Date.now() + URGENCE_NUIT_MS);
     var sim = simPresente() && !!(android() && android().phoneEmergency);
     renderCall('ended', title, sim ? sub : sub + ' ' + SOS_SI_GRAVE);
-    callScreen.className += ' sos-urgence';
+    callScreen.className += ' sos-urgence' + (sim ? '' : ' sans-15');
     var montre = Date.now();
     var boutons = el2('div', 'urgence-boutons');
     if (sim) {
@@ -3754,6 +3780,15 @@
     on(fermer, 'click', function () { if (Date.now() - montre >= URGENCE_GARDE_MS) closeCallScreen(); });
     boutons.appendChild(fermer);
     callScreen.appendChild(boutons);
+    majFinSos();
+  }
+
+  // Un proche a eu Mamie (il a appelé, elle a décroché) : le SOS a sa réponse, l'écran de fin s'en va avec l'appel, et
+  // la chaîne qui attendait le réseau téléphonique ne repart pas.
+  function finSosParAppel() {
+    urgenceTextes = null;
+    if (sosEtat && sosEtat.phase === 'attente-gsm') { noterAppel('SOS : un proche a eu Mamie, plus d’appel aux proches'); sosFini(); }
+    if (finSos()) closeCallScreen();
   }
 
   // Le 15 par la carte SIM (Papote est l'application Téléphone : Android le laisse partir sans écran à lui, même
@@ -4212,10 +4247,11 @@
   }
 
   // Ni internet ni réseau téléphonique (nuit du 02/12) : l'écran restait figé sur « L'appel part dans 1 seconde »
-  // ou « On réessaie… » jusqu'au garde-fou des 3 minutes. Il dit ce qui se passe, 20 s, puis l'accueil ; le SOS
-  // continue d'attendre le réseau derrière (sosAttendreGsm).
+  // ou « On réessaie… » jusqu'au garde-fou des 3 minutes. Il dit ce qui se passe et reste ; le SOS attend
+  // le réseau derrière, 10 minutes (sosAttendreGsm).
+  var SANS_RESEAU = 'Pas de réseau pour le moment';
   function sosEcranSansReseau() {
-    sosEcranUrgence('Pas de réseau pour le moment', 'La tablette réessaie toute seule.');
+    sosEcranUrgence(SANS_RESEAU, 'La tablette réessaie toute seule.');
   }
 
   // Pas de réseau téléphonique, internet n'a rien donné : dès que le réseau téléphonique revient
@@ -4224,7 +4260,16 @@
     sosNoter({ phase: 'attente-gsm' });
     clearInterval(sosVeilleGsm);
     sosVeilleGsm = setInterval(function () {
-      if (!sosEtat || !sosValable(sosEtat)) { sosFini(); return; }
+      if (!sosEtat || !sosValable(sosEtat)) {
+        sosFini();
+        // 10 minutes passées : la tablette ne réessaie plus, l'écran ne le dit plus (relecture du 24/12).
+        if (finSos() && urgenceTextes && urgenceTextes.title === SANS_RESEAU) {
+          urgenceTextes = { title: 'Toujours pas de réseau', sub: 'Pour réessayer, touchez « Fermer », puis « SOS ».' };
+          callScreen.querySelector('.call-title').textContent = urgenceTextes.title;
+          callScreen.querySelector('.call-sub').textContent = urgenceTextes.sub;
+        }
+        return;
+      }
       // Mamie déjà en communication (un proche a rappelé) : on attend la fin.
       if (gsm || etatAppelsInternet() || !gsmReady()) return;
       clearInterval(sosVeilleGsm);
@@ -4744,6 +4789,9 @@
   }
 
 
+  // Seul l'écran de fin du SOS est ouvert (aucun appel, ni sonnerie) : un rappel peut s'afficher, la nuit aussi.
+  function finSosSeul() { return finSos() && !inCall(); }
+
   // Un écran d'appel est ouvert, quel qu'il soit : appel, « Qui voulez-vous appeler ? », décompte du SOS, fin d'appel.
   // Un nouvel envoi ou un rappel attend sa fermeture : sinon il s'ouvrait DESSOUS (caché), lu à voix haute par-dessus
   // le décompte, et compté « vu » dès que la caméra voyait Mamie devant la liste (journée de Mamie rejouée, 2e passe).
@@ -4918,6 +4966,10 @@
   function suivreAppel() {
     trackCallSpans();
     if (inCall()) stopSlideVideo();
+    // Écran de fin du SOS (ou SOS qui attend le réseau) et un proche en ligne : son appel fini, plus rien à montrer.
+    var proche = (gsm && gsm.enLigne && !gsm.sortant) || (!gsm && etatAppelsInternet() === 'connecte');
+    if (proche && (urgenceTextes || (sosEtat && sosEtat.phase === 'attente-gsm'))) procheEnLigne = true;
+    else if (procheEnLigne && !gsm && !etatAppelsInternet()) { procheEnLigne = false; finSosParAppel(); }
     // Un appel où l'on s'est parlé (vidéo ou carte SIM) vient de finir : Mamie est devant la tablette, l'accueil
     // montre d'abord les photos qu'elle n'a pas encore vues (Tanguy, 17/12 et 21/12).
     var parle = isShown('call-view') || !!(gsm && gsm.enLigne) ||
@@ -4926,6 +4978,7 @@
     else if (appelParle && !ecranAppelOuvert()) { appelParle = false; nonVuesEnPremier(); }
   }
   var appelParle = false;
+  var procheEnLigne = false;
   setInterval(suivreAppel, 1000);
 
   // ---------- Présence : « vue aujourd'hui » ----------
@@ -5321,7 +5374,8 @@
     var ids = ['reminder-alert', 'call-ring', 'call-view', 'verif-camera'];
     for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) return true;
     // L'écran d'appel téléphone (.call-out) : sinon, la nuit, l'écran noir de veille le recouvrait.
-    if (callScreen && !callScreen.hasAttribute('hidden')) return true;
+    // L'écran de fin du SOS, lui, laisse venir la nuit : son bouton rouge reste par-dessus le noir (majFinSos).
+    if (callScreen && !callScreen.hasAttribute('hidden') && !finSosSeul()) return true;
     return document.body.className.indexOf('video-playing') >= 0;
   }
 
@@ -5330,8 +5384,9 @@
     var night = isNight(now.getHours() * 60 + now.getMinutes());
     if (!night) nuitDeja = false;
     var should = night && Date.now() > wakeUntil && !somethingToShow();
-    if (should === asleep) return;
+    if (should === asleep) { majFinSos(); return; }
     asleep = should;
+    majFinSos();
     // Papote relancée la nuit (mise à jour à distance) : le logo du démarrage, sur fond crème, passait par-dessus
     // l'écran noir de veille (jusqu'à 20 s). Il est caché tant que l'écran dort (journée de Mamie rejouée, 2e passe).
     var bootEl = $('boot');

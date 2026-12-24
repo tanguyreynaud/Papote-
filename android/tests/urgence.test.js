@@ -16,8 +16,8 @@ const PROCHES = {
 const SIM = { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' };
 const QUINZE = { sortant: true, numero: '15' };
 
-async function tablette(etat = {}) {
-  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true, reseau: SIM, ...etat });
+async function tablette(etat = {}, quand = '2026-10-26T10:00:00') {
+  const b = await ouvrir(quand, { telephone: true, reseau: SIM, ...etat });
   await b.android('onPosts', lot([], { options: { sos: true } }));
   await b.android('onFamily', PROCHES);
   await b.avancer(8000);
@@ -174,6 +174,95 @@ test('Page relancée pendant l’appel du 15 : il reste un appel du 15 (jamais r
     await b.page.evaluate(() => { window.__etat.appelGsm = {}; });
     await b.android('onGsm', { etat: 'fin', cause: 'raccroche', sortant: true, numero: '15', urgence: true });
     assert.match(await ecran(b), /Appel terminé/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// --- Relecture du 24/12 : l'écran de fin du SOS reste, mais ne bloque plus ni les rappels ni la nuit ---
+const RAPPEL = { reminders: [{ id: 'r1', title: 'Prendre le médicament du midi', kind: 'medicament', time: '12:00', repeat: 'daily', days: [], avanceMin: 0 }] };
+const minutes = async (b, n) => { for (let i = 0; i < n; i++) await b.avancer(60000); };
+const classes = (b) => b.page.evaluate(() => document.body.className);
+const veilles = async (b) => (await b.appels('setSleep')).filter((a) => a.args[0] === true).length;
+
+test('Écran de fin du SOS resté ouvert : le rappel de midi sonne par-dessus, « Appeler le 15 » reste touchable', async () => {
+  const b = await tablette({}, '2026-10-26T11:50:00');
+  try {
+    await sosSansReponse(b);
+    const avant = (await b.appels('alert')).length;
+    await b.android('onReminders', RAPPEL);
+    await minutes(b, 9);
+    assert.ok(await b.visible('#reminder-alert'), 'le rappel est affiché');
+    assert.ok((await b.appels('alert')).length > avant, 'il sonne');
+    const dessus = await b.page.evaluate(() => {
+      const r = document.querySelector('.urgence-15').getBoundingClientRect();
+      const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!(e && e.closest('.urgence-15'));
+    });
+    assert.ok(dessus, 'le bouton du 15 n’est pas caché par le rappel');
+    await b.toucher('#reminder-done');
+    await b.avancer(2000);
+    assert.ok(!(await b.visible('#reminder-alert')), 'rappel fait');
+    assert.ok(await b.visible('.urgence-15') && await b.visible('.urgence-fermer'), 'l’écran du SOS revient entier');
+    await b.toucher('.urgence-fermer');
+    assert.ok(!(await b.visible('.call-out')), 'Fermer marche toujours');
+    assert.doesNotMatch(await classes(b), /sos-/, 'plus aucune trace');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Écran de fin du SOS resté ouvert le soir : la tablette se met en veille, « Appeler le 15 » marche encore', async () => {
+  const b = await tablette({}, '2026-10-26T22:52:00');
+  try {
+    await sosSansReponse(b);
+    await minutes(b, 14);
+    assert.ok(await veilles(b) > 0, 'veille de la nuit');
+    assert.match(await classes(b), /sos-et-nuit/);
+    assert.ok(await b.visible('.urgence-15'), 'le bouton rouge reste');
+    await b.toucher('.urgence-15');
+    assert.strictEqual((await b.appels('phoneEmergency')).length, 1, 'le 15 est appelé au premier toucher');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('SOS en pleine nuit : l’écran de fin reste allumé 10 minutes avant la veille', async () => {
+  const b = await tablette({}, '2026-10-27T02:00:00');
+  try {
+    await b.page.mouse.click(640, 400); // réveil
+    await b.avancer(1500);
+    await sosSansReponse(b);
+    const avant = await veilles(b);
+    await minutes(b, 8);
+    assert.strictEqual(await veilles(b), avant, 'encore allumé à 8 min');
+    assert.doesNotMatch(await classes(b), /sos-et-nuit/);
+    await minutes(b, 5);
+    assert.match(await classes(b), /sos-et-nuit/, 'puis la nuit');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Écran de fin du SOS : un proche rappelle par la carte SIM. Raté, l’écran revient ; décroché, il se ferme', async () => {
+  const b = await tablette();
+  const JULIE = { sortant: false, uid: 'julie', name: 'Julie', numero: '0612345678', connu: true };
+  try {
+    await sosSansReponse(b);
+    await b.avancer(2000);
+    await b.etat({ appelGsm: { etat: 'sonne', ...JULIE } });
+    await b.android('onGsm', { etat: 'sonne', ...JULIE });
+    await b.avancer(3000);
+    await b.page.evaluate(() => { window.__etat.appelGsm = {}; });
+    await b.android('onGsm', { etat: 'fin', cause: 'manque', ...JULIE });
+    await b.avancer(6000);
+    assert.ok(await b.visible('.urgence-15'), 'appel manqué : « Appeler le 15 » est revenu');
+    await b.etat({ appelGsm: { etat: 'sonne', ...JULIE } });
+    await b.android('onGsm', { etat: 'sonne', ...JULIE });
+    await b.avancer(3000);
+    await b.etat({ appelGsm: { etat: 'enLigne', ...JULIE } });
+    await b.android('onGsm', { etat: 'enLigne', ...JULIE });
+    await b.avancer(60000);
+    await b.page.evaluate(() => { window.__etat.appelGsm = {}; });
+    await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...JULIE });
+    await b.avancer(10000);
+    assert.ok(!(await b.visible('.urgence-15')), 'elle a parlé à quelqu’un : l’accueil');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

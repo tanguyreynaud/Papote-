@@ -2441,6 +2441,23 @@ html .call-out .urgence-fermer {
   background: #fff; color: #312e81; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.5vmin; font-weight: 700;
 }
 html .call-out .urgence-15:only-child, html .call-out .urgence-fermer:only-child { margin-top: 0; }
+/* Un rappel pendant l'écran de fin du SOS (24/12) : le rappel prend l'écran, « Appeler le 15 » reste au-dessus. */
+body.sos-et-rappel #reminder-alert { top: 20vmin; }
+html body.sos-et-rappel .call-out.sos-urgence {
+  display: -webkit-flex; display: flex; bottom: auto; height: 20vmin; padding: 0; background: #f6efe4; -webkit-justify-content: center; justify-content: center;
+}
+html body.sos-et-rappel .call-out.sos-urgence::before, html body.sos-et-rappel .call-out.sos-urgence::after { display: none; }
+html body.sos-et-rappel .call-out.sos-urgence > *:not(.urgence-boutons), html body.sos-et-rappel .urgence-fermer { display: none; }
+html body.sos-et-rappel .call-out .urgence-boutons { margin: 0; }
+/* Tablette sans carte SIM (pas de bouton du 15) : le rappel garde tout l'écran. */
+html body.sos-et-rappel .call-out.sos-urgence.sans-15 { display: none; }
+body.sos-et-rappel.sos-sans-15 #reminder-alert { top: 0; }
+/* La nuit : fond noir et heure de la veille, avec le seul bouton rouge. Un toucher à côté va à la veille : l'écran revient. */
+html body.sos-et-nuit .call-out.sos-urgence { z-index: 1001; display: block; background: none; pointer-events: none; }
+html body.sos-et-nuit .call-out.sos-urgence::before, html body.sos-et-nuit .call-out.sos-urgence::after { display: none; }
+html body.sos-et-nuit .call-out.sos-urgence > *:not(.urgence-boutons), html body.sos-et-nuit .urgence-fermer { display: none; }
+html body.sos-et-nuit .call-out .urgence-boutons { position: absolute; left: 0; right: 0; bottom: 6vmin; margin: 0; }
+html body.sos-et-nuit .call-out .urgence-15 { pointer-events: auto; box-shadow: none; }
 /* Appel du 15 : pas de photo, le texte reste dans la carte. */
 html .call-out.urgence .call-title { grid-row: 3; }
 
