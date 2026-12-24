@@ -398,7 +398,13 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreComman
     zone.classList.toggle('accueil', !vue);
     zone.replaceChildren(...contenu.filter(Boolean));
     const ici = `${vue || ''}/${reste || ''}`;
-    if (vueAvant !== null && vueAvant !== ici) scrollTo(0, 0);
+    if (vueAvant !== null && vueAvant !== ici) {
+      scrollTo(0, 0);
+      // Écran suivant : il arrive en fondu ; le même écran redessiné ne bouge pas.
+      zone.classList.remove('arrive-tout');
+      void zone.offsetWidth;
+      zone.classList.add('arrive-tout');
+    }
     vueAvant = ici;
   }
   return dessiner;

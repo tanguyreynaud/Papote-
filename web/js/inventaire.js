@@ -124,10 +124,18 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
     maj();
   }
 
+  let vueAvant = null;
   return (d) => {
     const compte = location.hash.split('/')[1] === 'comptage';
     // Relecture des données pendant la saisie : la page en cours n'est pas redessinée sous les doigts.
     if (compte && page.contains(document.activeElement) && document.activeElement.type === 'text') return;
     if (compte) comptage(d); else accueil(d);
+    // Écran suivant : il arrive en fondu ; le même écran redessiné ne bouge pas.
+    if (vueAvant !== null && vueAvant !== compte) {
+      page.classList.remove('arrive-tout');
+      void page.offsetWidth;
+      page.classList.add('arrive-tout');
+    }
+    vueAvant = compte;
   };
 }
