@@ -4216,7 +4216,7 @@
                 outCall = appel;
                 urgenceTextes = null;
                 decrocheA = Date.now(); // un doigt qui visait « Fermer » ne touche pas « Raccrocher »
-                if (sosEtat.verrou) window.papoteSosEnCours = true;
+                sosSurVerrou();
                 leverPausePourSos(true);
                 noterAppel('SOS : le réseau est revenu, l’appel est parti');
               }
@@ -4289,6 +4289,12 @@
   var SOS_ESSAI_MS = 45000;    // un essai qui ne répond pas est abandonné, un neuf le remplace
   var SOS_REESSAI_MS = 15000;  // entre deux essais ; tout de suite quand Android dit qu'internet revient
   var sosEssai = null;         // essai par internet en cours, { abandonner }
+  // Tablette verrouillée : l'écran du SOS repasse par-dessus le verrou (« Fermer » l'avait remis).
+  function sosSurVerrou() {
+    if (!sosEtat || !sosEtat.verrou) return;
+    window.papoteSosEnCours = true;
+    afficherVerrou();
+  }
   function sosLacherEssai() { if (sosEssai) sosEssai.abandonner(); }
   function internetLa() {
     try { return !!JSON.parse(android().wifiStatus()).internet; } catch (e) { return false; }
@@ -4315,6 +4321,7 @@
       if (!sosEtat || !sosValable(sosEtat)) {
         if (enAppel) return;
         var deja = sosEtat && (sosEtat.sonne || sosEtat.telFait);
+        sosSurVerrou();
         sosFini();
         noterAppel('SOS : toujours pas de réseau 10 min après, la tablette arrête d’essayer');
         sosEcranUrgence(deja ? 'Personne n’a pu répondre' : 'SOS pas parti', deja ? 'Réessayez dans un moment.' : 'Pas de réseau. Réessayez plus tard.');
@@ -4326,6 +4333,7 @@
         sosLacherEssai();
         clearInterval(sosVeilleReseau);
         sosVeilleReseau = null;
+        sosSurVerrou();
         leverPausePourSos(true);
         startSosTelephone();
         return;
@@ -4357,6 +4365,7 @@
       if (gsm || etatAppelsInternet() || !gsmReady()) return;
       clearInterval(sosVeilleGsm);
       sosVeilleGsm = null;
+      sosSurVerrou();
       leverPausePourSos(true);
       startSosTelephone();
     }, SOS_VEILLE_GSM_MS);
@@ -4472,7 +4481,7 @@
     var idx = typeof e.index === 'number' ? e.index : -1;
     for (var i = 0; i < liste.length; i++) if (etat.numero && memeNumero(etat.numero, liste[i].tel)) { idx = i; break; }
     var p = liste[idx] || { uid: etat.uid || null, name: etat.name || '', tel: etat.numero || '' };
-    if (e.verrou) window.papoteSosEnCours = true;
+    sosSurVerrou();
     leverPausePourSos(true);
     sosSmsParti = !!e.sms;
     var who = p.name || etat.name || 'votre proche';
@@ -4513,7 +4522,7 @@
     }
     sosEtat = e;
     sosNoter({ reprise: true, relances: 0 });
-    if (e.verrou) window.papoteSosEnCours = true;
+    if (e.phase !== 'attente-gsm') sosSurVerrou(); // attente sans écran : le verrou reste jusqu'aux appels
     sosSmsParti = !!e.sms;
     noteGardeFou('SOS repris après un redémarrage de la page (' + e.phase + ')', false);
     if (e.phase === 'decompte') { showSosCountdown(true); return true; }

@@ -1811,12 +1811,14 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
   };
 
   (async () => {
-    if (sos && !paused() && (!fid || !auth.currentUser)) {
+    // Un SOS part même abonnement en pause ou tablette verrouillée : tablette.js a déjà vérifié (24/12, un nouvel essai
+    // après « Fermer » était refusé sur une tablette verrouillée).
+    if (sos && (!fid || !auth.currentUser)) {
       start(); // tablette démarrée sans réseau, pas encore connectée : tout de suite, sans attendre la minute
       finish('failed', null, { reseau: true });
       return;
     }
-    if (paused() || !fid || !auth.currentUser) { finish('failed'); return; }
+    if ((!sos && paused()) || !fid || !auth.currentUser) { finish('failed'); return; }
     if (active || ringing) { finish('busy'); return; }
     stopPresence();
     call = { ref: null, pc: null, stream: null, stops: [], timer: null, liaison: null, audio: null, video: null, cam: null };
@@ -1861,9 +1863,12 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       emit('ringing', { names: toName ? [toName] : [] });
       call.timer = setTimeout(() => finish('missed', 'missed'), OUT_RING_MS);
     }).catch(() => {});
+    // Micro ouvert mais appel déjà fini (SOS refusé faute de réseau) : refermé, sinon un micro restait ouvert à chaque essai.
+    const micro = navigator.mediaDevices.getUserMedia({ audio: CAMERA.audio, video: false });
+    call.ready.catch(() => micro.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}));
     const [, stream, relais, target] = await Promise.all([
       call.ready,
-      navigator.mediaDevices.getUserMedia({ audio: CAMERA.audio, video: false }),
+      micro,
       iceServers(),
       to ? getDoc(doc(db, 'families', fid, 'members', to)).then((d) => (d.exists() ? { uid: d.id, ...d.data() } : null)).catch(() => null) : null,
     ]);
