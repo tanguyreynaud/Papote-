@@ -1117,7 +1117,7 @@
       var couleurs = s.tourEnchere === 1 ? [s.retournee.c] : ['P', 'C', 'K', 'T'].filter(function (c) { return c !== s.retournee.c; });
       for (var i = 0; i < couleurs.length; i++) {
         (function (c) {
-          var b = bouton('Prendre ' + couleurHtml(c), 'jx-prendre plein', function () { Belote.encherir(p, c); });
+          var b = bouton('Prendre ' + couleurHtml(c), 'jx-prendre', function () { Belote.encherir(p, c); });
           b.setAttribute('data-prendre', c);
           choix.appendChild(b);
         })(couleurs[i]);
@@ -1479,7 +1479,7 @@
       var nbs = [24, 48, 100], groupe = el('div', 'jx-pz-nb');
       for (i = 0; i < 3; i++) {
         (function (n) {
-          var b = bouton(n + (n === 100 ? ' pièces' : ''), n === p.nb ? 'plein' : '', function () {
+          var b = bouton(n + ' pièces', n === p.nb ? 'plein' : '', function () {
             p.nb = n;
             var l = groupe.querySelectorAll('.jx-btn');
             for (var k = 0; k < l.length; k++) l[k].className = 'jx-btn' + (l[k] === b ? ' plein' : '');

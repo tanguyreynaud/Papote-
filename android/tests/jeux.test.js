@@ -146,6 +146,27 @@ test('consignes courtes : une seule ligne en haut, sur chaque écran des jeux', 
   } finally { await b.fermer(); }
 });
 
+test('regard neuf (24/12) : les noms des jeux alignés, aucun choix poussé à la belote, le bouton bleu à droite au rami à jetons', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await b.avancer(900);
+    const noms = await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile .jx-nom')].map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.strictEqual(new Set(noms.slice(0, 3)).size, 1, noms.join(' '));
+    assert.strictEqual(new Set(noms.slice(3)).size, 1, noms.join(' '));
+    await b.toucher('[data-jeu=belote]');
+    for (let i = 0; i < 20 && !(await b.visible('[data-prendre]')); i++) await b.avancer(500);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-bel-choix .plein').length), 0, '« Prendre » et « Passer » se valent');
+    await retour(b);
+    await ouvrirNiveau(b, 'jetons');
+    await b.avancer(3000);
+    const droite = await b.page.evaluate(() => document.querySelector('.jx-bas').getBoundingClientRect().right - document.querySelector('.jx-finir').getBoundingClientRect().right);
+    assert.ok(Math.abs(droite) < 2, '« Piocher » tout à droite : ' + droite);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
 const faces = (b) => b.page.evaluate(() => [...document.querySelectorAll('.jx-face')].map((f) => /url\("?(.*?)"?\)/.exec(f.style.backgroundImage)[1]));
 test('Les paires : sans assez de photos, de belles images de la tablette complètent ; toutes se chargent et diffèrent', async () => {
   for (const [nb, attendues] of [[0, 0], [5, 5]]) {

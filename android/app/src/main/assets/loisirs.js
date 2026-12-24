@@ -334,12 +334,15 @@
     page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', GENTILS[(jeu.k + jeu.i) % GENTILS.length]) : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
     var rep = C.el('div', 'lz-reponses'), premiere = false;
+    // Les trois réponses à la même taille, celle de la plus longue : aucune ne se remarque. Un mot ne se coupe pas.
+    var taille = q.choix.reduce(function (m, t) {
+      var mot = t.split(/[\s-]+/).reduce(function (n, x) { return Math.max(n, x.length); }, 0);
+      return Math.max(m, t.length > 17 || mot > 11 ? 2 : t.length > 10 || mot > 8 ? 1 : 0);
+    }, 0);
     for (var c = 0; c < q.choix.length; c++) {
       (function (c) {
         var t = q.choix[c];
-        // La taille suit la longueur, et le mot le plus long : un mot ne se coupe pas.
-        var mot = t.split(/[\s-]+/).reduce(function (m, x) { return Math.max(m, x.length); }, 0);
-        var cls = 'lz-reponse' + (t.length > 17 || mot > 11 ? ' tres-long' : t.length > 10 || mot > 8 ? ' long' : '');
+        var cls = 'lz-reponse' + ['', ' long', ' tres-long'][taille];
         if (jeu.retire === c) cls += ' retiree';
         else if (!premiere) { premiere = true; cls += ' premiere'; }
         if (fait && c === q.bonne) cls += ' bonne';
