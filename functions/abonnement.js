@@ -39,19 +39,19 @@ function premierPrelevementDe(abo, maintenant) {
   return null;
 }
 // Tablette incluse : à rendre dans les 30 jours après la fin de l'abonnement, sinon facturée
-// (Tanguy, 2026-10-20, comme les conditions de vente) : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €
-// (Tanguy, 09/12), soit 150 € au plus. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
+// (Tanguy, 2026-10-20, comme les conditions de vente) : tablette 130 €, chargeur 5 €, câble 5 € (Tanguy,
+// 24/12 : deux éléments séparés, 10 € les deux comme avant), carte SIM 10 € (09/12), soit 150 € au plus. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
 const RESTITUTION_JOURS = 30;
 // Après le décès du proche (resilierAbonnement { motif: 'deces' }) : 60 jours pour rendre la tablette (Tanguy, 5/11).
 const RESTITUTION_DECES_JOURS = 60;
 // Prix de chaque élément prêté, en centimes : un élément manquant au retour est facturé seul.
-const PRIX_MATERIEL = { tablette: 13000, chargeur: 1000, sim: 1000 };
-const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur et câble', sim: 'carte SIM' };
+const PRIX_MATERIEL = { tablette: 13000, chargeur: 500, cable: 500, sim: 1000 };
+const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur', cable: 'câble', sim: 'carte SIM' };
 // Le même matériel pour toutes les commandes : plus d'enceinte envoyée (Tanguy, 27/11). Une ancienne commande
 // marquée enceinteFournie n'est plus facturée pour elle. La carte SIM (dans la tablette) est prêtée avec toute
 // commande, sauf une ancienne commande « wifi » (Wi-Fi du proche, sans carte).
 const materielPrete = (commande) => (commande && commande.formule === 'wifi'
-  ? ['tablette', 'chargeur'] : ['tablette', 'chargeur', 'sim']);
+  ? ['tablette', 'chargeur', 'cable'] : ['tablette', 'chargeur', 'cable', 'sim']);
 // Matériel jamais facturé (casse, perte, non rendu, carte SIM) : commande offerte, ou code promo à 100 % sans date
 // de fin, ceux que Tanguy donne à sa famille (Tanguy, 23/12/2026 : « seulement pour ces codes-là »).
 const materielOffert = (commande) => Boolean(commande && (commande.offerte || abonnementOffertParCode(commande.codePromo)));
@@ -545,22 +545,30 @@ function finDemandee(c) {
 // toujours et utilisable une seule fois, pour une mamie de la famille ou un ami). Stripe applique la remise à la
 // mise en service et à chaque mois de l'abonnement ; ce qui est facturé à part par Papote (dernier mois à l'arrêt)
 // passe par ici. `remises` : remises Stripe (« discount ») avec leur coupon lu, ancienne forme (discount.coupon)
-// ou nouvelle (discount.source.coupon). Une remise finie avant `finMs` ne compte plus. → centimes, jamais négatif.
-function apresRemises(montant, remises, finMs = Date.now()) {
+// ou nouvelle (discount.source.coupon). Une remise finie avant `finMs` ne compte plus. Un coupon limité à certains
+// produits (« s'applique à », coupon.applies_to) ne compte que si `produit`, celui de l'abonnement, en fait partie.
+// → centimes, jamais négatif.
+function couponVise(coupon, produit) {
+  const produits = (coupon && coupon.applies_to && coupon.applies_to.products) || [];
+  return !produits.length || produits.includes(produit);
+}
+function apresRemises(montant, remises, finMs = Date.now(), produit = null) {
   let reste = montant;
   for (const r of remises || []) {
     const coupon = r && (r.coupon || (r.source && r.source.coupon));
     // coupon.valid passe à false dès que le code est épuisé (une seule utilisation) : la remise déjà donnée, elle, dure.
     if (!coupon || typeof coupon !== 'object') continue;
     if (r.end && r.end * 1000 < finMs) continue;
+    if (!couponVise(coupon, produit)) continue;
     if (coupon.percent_off) reste -= Math.round((reste * coupon.percent_off) / 100);
     else if (coupon.amount_off) reste -= coupon.amount_off;
   }
   return Math.max(0, reste);
 }
 
-// Code promo d'une commande, gardé sur commandes/{id}.codePromo (admin, e-mails) : { code, pourcent, montant, duree, mois }.
-function codePromoResume(promo, coupon) {
+// Code promo d'une commande, gardé sur commandes/{id}.codePromo (admin, e-mails) : { code, pourcent, montant, duree, mois },
+// et horsAbonnement : true quand le coupon est limité à d'autres produits (la mise en service seule, par exemple).
+function codePromoResume(promo, coupon, produitAbonnement = null) {
   if (!coupon) return null;
   return {
     code: (promo && promo.code) || null,
@@ -568,13 +576,14 @@ function codePromoResume(promo, coupon) {
     montant: coupon.amount_off || null,
     duree: coupon.duration || null, // once, repeating, forever
     mois: coupon.duration_in_months || null,
+    ...(couponVise(coupon, produitAbonnement) ? {} : { horsAbonnement: true }),
   };
 }
 
 // Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »). Fonction (pas const) : lue au
 // chargement du fichier par PENALITE_NON_RESTITUTION, plus haut.
 function abonnementOffertParCode(p) {
-  return Boolean(p && p.pourcent === 100 && p.duree === 'forever');
+  return Boolean(p && p.pourcent === 100 && p.duree === 'forever' && !p.horsAbonnement);
 }
 
 module.exports = {

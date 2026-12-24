@@ -188,8 +188,9 @@ test('matériel non rendu : prix par élément, plafonné au matériel prêté',
   assert.strictEqual(a.penaliteRestitution({ formule: 'sim', enceinteFournie: true }), 15000);
   assert.strictEqual(a.montantManquants({ formule: 'sim' }, ['sim']), 1000);
   assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['sim']), 0, 'pas de carte SIM prêtée, rien à facturer');
-  assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['chargeur']), 1000);
-  assert.strictEqual(a.montantManquants({}, ['enceinte', 'chargeur', 'chargeur']), 1000);
+  assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['chargeur']), 500);
+  assert.strictEqual(a.montantManquants({}, ['enceinte', 'chargeur', 'chargeur']), 500);
+  assert.strictEqual(a.montantManquants({}, ['chargeur', 'cable']), 1000, 'les deux : 10 €, comme avant');
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, ['enceinte']), 0);
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, []), 0);
   assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
@@ -539,4 +540,14 @@ test('code promo 100 % pour toujours : casse, perte, non rendu et carte SIM jama
   }
   assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
   assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
+});
+
+test('code promo limité à un produit (applies_to) : il ne baisse ni les mois ni le matériel des autres', () => {
+  const limite = { percent_off: 100, duration: 'forever', applies_to: { products: ['prod_mise_en_service'] } };
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: limite }], T0, 'prod_abonnement'), 2990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { ...limite, applies_to: { products: ['prod_abonnement'] } } }], T0, 'prod_abonnement'), 0);
+  const r = a.codePromoResume({ code: 'AMIS' }, limite, 'prod_abonnement');
+  assert.strictEqual(r.horsAbonnement, true);
+  assert.strictEqual(a.materielOffert({ codePromo: r }), false);
+  assert.strictEqual(a.montantManquants({ codePromo: r }, ['chargeur', 'cable']), 1000);
 });

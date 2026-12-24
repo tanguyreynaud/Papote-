@@ -198,7 +198,24 @@ function mensuel(abo) {
   // Code promo en cours (Tanguy, 23/12/2026) : un abonnement offert à 100 % ne rapporte rien. La liste de Stripe donne
   // la remise avec son coupon (ancienne forme « discount ») ; sinon le montant plein reste affiché.
   const remises = abo.discount ? [abo.discount] : (abo.discounts || []).filter((d) => d && typeof d === 'object');
-  return regles.apresRemises(Math.round(total), remises);
+  const produit = (((abo.items && abo.items.data) || []).find((i) => i.price && i.price.recurring) || { price: {} }).price.product;
+  return regles.apresRemises(Math.round(total), remises, Date.now(), (produit && typeof produit === 'object' ? produit.id : produit) || null);
+}
+
+// Limite « s'applique à » des coupons (applies_to), absente des listes de Stripe : lue une fois par coupon et posée sur
+// les abonnements. Coupon effacé ou illisible : le montant remisé reste affiché comme avant.
+async function lireLimitesCoupons(api, abonnements) {
+  const avecCoupon = abonnements.filter((a) => a.discount && a.discount.coupon && a.discount.coupon.id);
+  const lus = new Map();
+  for (const id of new Set(avecCoupon.map((a) => a.discount.coupon.id))) {
+    const lu = await api.coupons.retrieve(id, { expand: ['applies_to'] }).catch(() => null);
+    if (lu && lu.applies_to) lus.set(id, lu.applies_to);
+  }
+  for (const a of avecCoupon) {
+    const limite = lus.get(a.discount.coupon.id);
+    if (limite) a.discount.coupon.applies_to = limite;
+  }
+  return abonnements;
 }
 
 // Échéance suivante d'une dépense mensuelle : même jour le mois d'après (ou le dernier jour du mois).
@@ -297,8 +314,9 @@ const STATUTS_SIM = {
   resiliee: 'Résiliée',
 };
 // Avec quels envois part un accessoire (clé 4G, prise…) : sorti du stock à chaque tablette envoyée.
-// « option » : envoyé à la demande, jamais sorti du stock automatiquement ni compté dans la rentabilité.
-const ENVOIS_ACCESSOIRE = { '': 'Aucun envoi', tous: 'Chaque envoi', sim: 'Envois Tout compris', wifi: 'Envois Wi-Fi', option: 'En option (à la demande)' };
+// Obligatoire ou en option (Tanguy, 24/12). « option » : proposé à 0 dans « Ce qui part », jamais sorti du stock tout seul,
+// jamais dans « il en manque », ni compté dans la rentabilité.
+const ENVOIS_ACCESSOIRE = { '': 'Jamais', tous: 'Obligatoire', option: 'En option', sim: 'Obligatoire avec une carte SIM', wifi: 'Obligatoire sans carte SIM' };
 
 // Prix payé ce mois-ci pour une ligne (centimes) : le prix après la promo quand elle est finie.
 function coutLigne(l, maintenant) {
@@ -606,6 +624,9 @@ function csvTexte(entetes, lignes) {
 const montantCsv = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
 const jourParis = (t) => (t == null ? '' : new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }));
 
+// Moyen de paiement d'un mouvement Stripe (charge.payment_method_details.type), en mots.
+const REGLEMENTS = { card: 'Carte bancaire (Stripe)', link: 'Carte bancaire (Stripe)', sepa_debit: 'Prélèvement SEPA (Stripe)' };
+
 // Livre des recettes : chaque paiement reçu et chaque remboursement, dans l'ordre des dates.
 // numeros : Map id de facture Stripe → numéro.
 function livreDesRecettes(mouvements, numeros = new Map()) {
@@ -619,7 +640,7 @@ function livreDesRecettes(mouvements, numeros = new Map()) {
     csv: csvTexte(
       ['Date', 'Facture', 'Client', 'E-mail', 'Nature', 'Mode de règlement', 'Montant', 'Frais Stripe', 'Net', 'Référence Stripe'],
       [...lignes.map((m) => [jourParis(m.le), numeros.get(m.facture) || '', m.client, m.email, NATURES[m.nature],
-        'Carte bancaire (Stripe)', montantCsv(m.montant), montantCsv(m.frais), montantCsv(m.net), m.source || m.id]),
+        REGLEMENTS[m.reglement] || 'Stripe', montantCsv(m.montant), montantCsv(m.frais), montantCsv(m.net), m.source || m.id]),
       ['', '', '', '', 'Total encaissé moins remboursements', '', montantCsv(total), '', '', '']]),
   };
 }
@@ -991,8 +1012,13 @@ exports.gestionDonnees = onCall(async (request) => {
         // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
+          retenue: c.restitution.retenue || 0,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
-          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
+          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null,
+          // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
+          manquants: c.restitution.manquants || [] } : null,
+        // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
+        casse: require('./casse').resume(c.casse, Date.now(), c),
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null } : null,
         moisRembourses: c.moisRembourses || null,
@@ -1074,6 +1100,8 @@ exports.gestionDonnees = onCall(async (request) => {
     simAFaire: require('./sim-hors-service').lignesAFaire(pannesSim && pannesSim.exists ? pannesSim.data() : null),
     // Déclarations des familles pas encore traitées (declaration.js) : une ligne chacune, qui ouvre Clients > Déclarations.
     declarationsAFaire,
+    // Casse contestée, refusée par la banque ou e-mail pas confirmé (casse.js) : [{ texte, commande }].
+    casseAFaire: require('./casse').lignesAFaire(commandes.docs.map((d) => ({ id: d.id, ...d.data() }))),
     // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : [{ fid, numero (masqué), prenoms, texte }],
     // une ligne « À faire » chacun et un mot sur la page de la famille.
     telDoubles: (() => {
@@ -1365,7 +1393,10 @@ async function annulerPanne(commande, qui) {
 // articles choisis pour ce nouveau colis sortent du stock.
 async function articlesRemplacement(d, qui, kit, neuve, commande) {
   const partis = await bougerArticles(quantitesPropres(d.articles) || {}, -1, { motif: 'Remplacement', par: qui, commande });
-  const total = new Map((kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
+  // Perte ou vol : tout le matériel prêté est facturé perdu, rien ne reviendra avec la nouvelle.
+  const perte = d.raison === 'perte';
+  if (perte) await noterPerdus(kit.get('articlesPartis') || [], { motif: 'Perdu avec la tablette', par: qui, commande });
+  const total = new Map((perte ? [] : kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
   for (const a of partis) total.set(a.id, { ...a, n: a.n + ((total.get(a.id) || {}).n || 0) });
   await neuve.ref.update({ articlesPartis: [...total.values()] });
   await kit.ref.update({ articlesPartis: [] });
@@ -1523,7 +1554,15 @@ async function remplacer(d, qui) {
     const n = d.quantite == null ? 1 : Number(d.quantite);
     if (!Number.isInteger(n) || n < 1 || n > 100) throw new HttpsError('invalid-argument', 'Quantité invalide.');
     const partis = await bougerArticles({ [a.id]: n }, -1, { motif: 'Remplacement', par: qui, commande, note: texte(d.motif, 200) });
+    // Le client en a toujours autant : l'ancien, cassé ou perdu, est compté jeté. S'il n'en avait pas, il suit la tablette.
+    const kitArticles = (kit.get('articlesPartis') || []).map((x) => ({ ...x }));
+    const chezLui = kitArticles.find((x) => x.id === a.id);
+    const remplaces = Math.min(n, chezLui ? chezLui.n : 0);
+    if (remplaces) await noterPerdus([{ id: a.id, n: remplaces }], { motif: 'Remplacé chez un client', par: qui, commande });
+    if (chezLui) chezLui.n += n - remplaces;
+    else kitArticles.push(...partis);
     await kit.ref.update({
+      articlesPartis: kitArticles,
       historique: FieldValue.arrayUnion({ ...trace(kit.get('etat')), accessoires: nomsArticles(partis), remplacement: true }),
     });
     return { ok: true };
@@ -1689,9 +1728,10 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
             await sim.ref.update({ statut: 'active', activation: sim.get('activation') || Date.now(), majLe: FieldValue.serverTimestamp() });
           }
         }
-        // Matériel revenu : ce qui est bien là rentre en stock, le reste du kit est oublié.
-        if (champs.etat === 'revenue' && snap.get('articlesPartis')) {
-          await bougerArticles(quantitesPropres(champs.articlesRevenus) || {}, 1, { motif: 'Retour d\'un client', par: qui, commande });
+        // Matériel revenu, ou tablette perdue ou hors service : ce qui est bien là rentre en stock, le reste de ce qui se
+        // réutilise est compté perdu (24/12).
+        if (['revenue', 'perdue', 'hors-service'].includes(champs.etat) && (snap.get('articlesPartis') || []).length) {
+          await rentrerArticles(snap.get('articlesPartis'), quantitesPropres(champs.articlesRevenus), champs.etat, { par: qui, commande });
           maj.articlesPartis = [];
         }
         maj.historique = FieldValue.arrayUnion({
@@ -1728,8 +1768,10 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
 // { le, n (négatif : sorti), motif, par, commande?, note? }.
 const MOTIFS_ARTICLE = { casse: 'Casse', perte: 'Perte', utilise: 'Utilisé hors envoi', compte: 'Recompté' };
 
+// jetes : combien ont été cassés, jetés ou perdus depuis le début (les mouvements, eux, s'effacent après 100).
 const avecMouvement = (x, n, ligne) => ({
   quantite: (x.get('quantite') || 0) + n,
+  ...(n < 0 && [MOTIFS_ARTICLE.casse, MOTIFS_ARTICLE.perte].includes(ligne.motif) ? { jetes: (x.get('jetes') || 0) - n } : {}),
   mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-100),
   majLe: FieldValue.serverTimestamp(),
 });
@@ -1754,6 +1796,32 @@ async function bougerArticles(quantites, sens, ligne) {
     for (const x of fiches) tx.update(x.ref, avecMouvement(x, sens * quantites[x.id], ligne));
     return fiches.map((x) => ({ id: x.id, nom: x.get('nom'), n: quantites[x.id] }));
   });
+}
+// Articles partis avec une tablette et qui ne reviendront pas : le stock ne bouge pas (ils en étaient déjà sortis), ils
+// passent de « chez les clients » à « jetés ou perdus ». Seulement ce qui se réutilise : un feuillet reste au client.
+async function noterPerdus(partis, ligne) {
+  const quantites = Object.fromEntries(partis.filter((a) => a.n > 0).map((a) => [a.id, a.n]));
+  const ids = Object.keys(quantites);
+  if (!ids.length) return;
+  await db().runTransaction(async (tx) => {
+    const fiches = (await tx.getAll(...ids.map((id) => db().doc(`accessoires/${id}`)))).filter((x) => x.exists && x.get('retour') === true);
+    for (const x of fiches) {
+      tx.update(x.ref, { ...avecMouvement(x, 0, { ...ligne, perdus: quantites[x.id] }), jetes: (x.get('jetes') || 0) + quantites[x.id] });
+    }
+  });
+}
+
+// Fin du séjour chez un client. revenus { id → n } : ce qui est revenu en bon état. Pas dit (tablette notée « Revenue » sur
+// sa page) : ce qui se réutilise est revenu avec elle ; tablette perdue ou hors service : rien n'est revenu.
+async function rentrerArticles(partis, revenus, etat, ligne) {
+  let bons = revenus;
+  if (!bons) {
+    const fiches = etat === 'revenue' ? await db().getAll(...partis.map((a) => db().doc(`accessoires/${a.id}`))) : [];
+    bons = Object.fromEntries(partis.map((a) => [a.id, fiches.some((x) => x.id === a.id && x.get('retour') === true) ? a.n : 0]));
+  }
+  const rentres = Object.fromEntries(partis.map((a) => [a.id, Math.min(a.n, bons[a.id] || 0)]));
+  await bougerArticles(rentres, 1, { motif: 'Retour d\'un client', ...ligne });
+  await noterPerdus(partis.map((a) => ({ id: a.id, n: a.n - rentres[a.id] })), { motif: 'Pas revenu d\'un client', ...ligne });
 }
 const nomsArticles = (partis) => partis.map((a) => (a.n > 1 ? `${a.n} × ${a.nom}` : a.nom));
 
@@ -2446,6 +2514,7 @@ async function lireMouvements(periode) {
       frais: bt.fee,
       net: bt.net,
       description: bt.description || source.description || null,
+      reglement: (charge.payment_method_details && charge.payment_method_details.type) || null,
       client: facturation.name || null,
       email: facturation.email || charge.receipt_email || null,
       facture: typeof charge.invoice === 'string' ? charge.invoice
@@ -2488,6 +2557,7 @@ exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }
     test: !STRIPE_SECRET.value().startsWith('sk_live_'), commandes: new Set(commandes.docs.map((d) => d.id)),
   });
 
+  await lireLimitesCoupons(stripe(), abonnements);
   return {
     factures,
     mouvements,
@@ -3796,6 +3866,52 @@ exports.gestionMailErreurRegle = onCall(avecHistorique('gestionMailErreurRegle',
   return { ok: true };
 }));
 
+// Matériel rendu cassé à la fin de l'abonnement (casse.js) : « Facturer la casse » de l'admin, puis la contestation du
+// client (lien de l'e-mail, page mapapote.fr/casse) et le prélèvement 14 jours après (restitutions, index.js).
+const envoyerMailCasse = (a, contenu) => mail.envoyer({
+  smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
+});
+const casses = require('./casse').brancher({
+  db, stripe, stockage, mail, logger, FieldValue, HttpsError,
+  envoyer: envoyerMailCasse,
+  prevenirPapote: (titre, commande, detail) => envoyerMailCasse(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail, commande }))
+    .catch((e) => logger.error(`Alerte non envoyée : ${titre}`, e.message)),
+  preleverMateriel: (...a) => preleverMateriel(...a),
+  paiementDejaPasse: (...a) => paiementDejaPasse(...a),
+  refusNet: (e) => refusNet(e),
+});
+exports.casses = casses;
+
+exports.gestionCasse = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], memory: '512MiB' }, avecHistorique('gestionCasse', async (request) => {
+  verifierAdmin(request, 'gestionCasse');
+  if (reveil(request)) return { ok: true };
+  return casses.gerer(request.data, request.auth.token.email || request.auth.uid);
+}));
+
+// Lien « Je ne suis pas d'accord » de l'e-mail (mapapote.fr/casse, firebase.vitrine.json) : un GET mène à la page
+// casse.html du site sans rien changer (les antivirus ouvrent les liens) ; le bouton de la page envoie un POST.
+const PAGE_CASSE = 'https://mapapote.fr/casse.html';
+exports.contesterCasse = onRequest({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, async (req, res) => {
+  const p = { ...(req.query || {}), ...(typeof req.body === 'object' && req.body ? req.body : {}) };
+  res.set('Cache-Control', 'no-store');
+  const c = typeof p.c === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(p.c) ? p.c : null;
+  const j = typeof p.j === 'string' && /^[0-9a-f]{32}$/.test(p.j) ? p.j : null;
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    res.redirect(303, `${PAGE_CASSE}${c && j ? `?c=${encodeURIComponent(c)}&j=${j}` : ''}`);
+    return;
+  }
+  if (req.method !== 'POST') { res.status(405).set('Allow', 'GET, POST').end(); return; }
+  if (!c || !j) { res.status(404).json({ ok: false, erreur: 'lien-inconnu' }); return; }
+  try {
+    const r = await casses.contester(c, { jeton: j, message: typeof p.message === 'string' ? p.message.trim().slice(0, 1000) : '' });
+    if (r.inconnu) { res.status(404).json({ ok: false, erreur: 'lien-inconnu' }); return; }
+    res.status(200).json({ ok: true, statut: r.statut || null });
+  } catch (e) {
+    logger.error(`Commande ${c} : contestation de la casse non notée`, e.message);
+    res.status(503).json({ ok: false, erreur: 'indisponible' });
+  }
+});
+
 exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionRenvoyerCode', async (request) => {
   verifierAdmin(request, 'gestionRenvoyerCode');
   const d = request.data || {};
@@ -3836,7 +3952,7 @@ async function arreterEtRembourser(id, motif = 'admin') {
     if (pi.status !== 'succeeded' || !charge) continue;
     const reste = charge.amount - (charge.amount_refunded || 0);
     if (reste <= 0) continue;
-    const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id } },
+    const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id, motif: 'annulation' } },
       { idempotencyKey: `annulation-${f.id}-${reste}` });
     rembourse += r.amount;
   }
@@ -3990,9 +4106,10 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     let perdues = null;
     for (const t of tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')))) {
       await t.ref.update({
-        etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
+        etat: 'perdue', commande: null, articlesPartis: [], majLe: FieldValue.serverTimestamp(),
         historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande: id, motif: 'colis perdu par le transporteur' }),
       });
+      await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
       if (t.get('simId')) await enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, qui);
       perdues = t.get('ref') || t.get('numero') || t.id;
     }
@@ -4308,6 +4425,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Matériel rendu cassé : contesté, refusé par la banque, ou e-mail pas confirmé (casse.js).
+  for (const l of require('./casse').lignesAFaire(commandes, maintenant)) liste.push(l.texte);
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
   for (const c of actives.filter((x) => x.restitution && x.restitution.statut === 'attendue' && x.restitution.deuilAVoirLe)) {
     // Montant du matériel prêté (Tanguy, 09/12 : la carte SIM compte, 10 €), pour l'appel ; jamais pour une offerte.
@@ -5691,6 +5810,10 @@ async function signalerProbleme(d, qui) {
   });
 }
 
+// Fournis dans la boîte de chaque tablette (Tanguy, 24/12) : en stock avec elle, sans achat à part (compris dans son prix).
+// Fiches créées à la première réception, sous un identifiant fixe : renommées ou réglées ensuite comme les autres.
+const DANS_LA_BOITE = { chargeur: 'Chargeur', cable: 'Câble USB-C de la boîte' };
+
 async function recevoirColis(d, qui) {
   const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => texte(x, 100)).filter((x) => x && !x.includes('/')))];
   // Cartes SIM commandées et accessoires attendus arrivés dans le même carton.
@@ -5713,8 +5836,13 @@ async function recevoirColis(d, qui) {
   const refs = ids.map((id) => db().doc(`stock/${id}`));
   const refsSim = sims.map((id) => db().doc(`sims/${id}`));
   const refsAccessoire = [...recus.keys()].map((id) => db().doc(`accessoires/${id}`));
+  // Chargeurs et câbles trouvés dans les boîtes : { chargeur, cable }. Pas dit : un par tablette.
+  const trouves = quantitesPropres(d.boites) || {};
+  const refsBoite = Object.keys(DANS_LA_BOITE).map((k) => db().doc(`accessoires/${k}`));
   const boites = await db().runTransaction(async (tx) => {
-    const [compteur, ...lues] = await tx.getAll(compteurs, ...refs, ...refsSim, ...refsAccessoire);
+    const [compteur, ...toutes] = await tx.getAll(compteurs, ...refsBoite, ...refs, ...refsSim, ...refsAccessoire);
+    const fournis = toutes.slice(0, refsBoite.length);
+    const lues = toutes.slice(refsBoite.length);
     const fiches = lues.slice(0, refs.length);
     const cartes = lues.slice(fiches.length, fiches.length + refsSim.length);
     const accessoires = lues.slice(fiches.length + refsSim.length);
@@ -5748,7 +5876,18 @@ async function recevoirColis(d, qui) {
       tx.update(x.ref, { ...avecMouvement(x, arrives, { motif: 'Colis reçu', par: qui }), attendus: attendus.filter((a) => a.quantite > 0),
         colisRecus: [...(x.get('colisRecus') || []), cle].slice(-20), majLe: FieldValue.serverTimestamp() });
     }
-    if (n !== (compteur.get('tablettes') || 0)) tx.set(compteurs, { tablettes: n }, { merge: true });
+    // Seulement pour les tablettes reçues cette fois-ci : renvoyé après une coupure, rien n'est ajouté deux fois.
+    const nouvelles = n - (compteur.get('tablettes') || 0);
+    if (nouvelles) {
+      tx.set(compteurs, { tablettes: n }, { merge: true });
+      for (const x of fournis) {
+        const combien = Math.min(nouvelles, trouves[x.id] ?? nouvelles);
+        const mouvement = avecMouvement(x, combien, { motif: 'Dans la boîte des tablettes', par: qui });
+        if (x.exists) { if (combien) tx.update(x.ref, mouvement); continue; }
+        tx.set(x.ref, { nom: DANS_LA_BOITE[x.id], parEnvoi: 'tous', parColis: 1, retour: true, gratuit: true, rayon: 'tablette', seuil: null, prixAchat: null,
+          note: 'Fourni avec chaque tablette, compris dans son prix.', creeLe: FieldValue.serverTimestamp(), par: qui, ...mouvement, mouvements: combien ? mouvement.mouvements : [] });
+      }
+    }
     return sorties;
   });
   return { ok: true, boites };
@@ -5756,7 +5895,7 @@ async function recevoirColis(d, qui) {
 
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
 // | { type: 'probleme', depense, cle, produits: [{ probleme, genre, id, nom, n }] } | { type: 'probleme', depense, cle, action: 'fini', fin }
-// | { type: 'lier', id, ref } | { type: 'colis', ids, sims, accessoires: [{ id, cle, quantite }], cle }
+// | { type: 'lier', id, ref } | { type: 'colis', ids, sims, accessoires: [{ id, cle, quantite }], boites: { chargeur, cable }, cle }
 exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
   verifierAdmin(request, 'gestionParcours');
   if (reveil(request)) return { ok: true };

@@ -176,7 +176,7 @@ test('livre des recettes et registre des achats', () => {
   const le = Date.parse('2026-10-05T10:00:00Z');
   const r = g.livreDesRecettes([
     { id: 'txn_2', le: le + 1000, nature: 'remboursement', montant: -2000, frais: 0, net: -2000, source: 're_1' },
-    { id: 'txn_1', le, nature: 'abonnement', montant: 5000, frais: 90, net: 4910, facture: 'in_1', client: 'Jean', source: 'ch_1' },
+    { id: 'txn_1', le, nature: 'abonnement', montant: 5000, frais: 90, net: 4910, facture: 'in_1', client: 'Jean', source: 'ch_1', reglement: 'card' },
     { id: 'txn_3', le, nature: 'virement', montant: -4000, frais: 0, net: -4000 },
   ], new Map([['in_1', 'PAP-0001']]));
   assert.strictEqual(r.nombre, 2);
@@ -185,6 +185,8 @@ test('livre des recettes et registre des achats', () => {
   assert.strictEqual(lignes[1], '05/10/2026;PAP-0001;Jean;;Abonnement Papote;Carte bancaire (Stripe);50,00;0,90;49,10;ch_1');
   assert.ok(lignes[2].startsWith('05/10/2026;;;;Remboursement;'));
   assert.ok(lignes[3].includes(';30,00;'));
+  const sepa = g.livreDesRecettes([{ id: 'txn_4', le, nature: 'abonnement', montant: 2990, frais: 35, net: 2955, source: 'py_1', reglement: 'sepa_debit' }]);
+  assert.match(sepa.csv, /;Prélèvement SEPA \(Stripe\);29,90;/);
   const a = g.registreDesAchats([
     { date: Date.parse('2026-10-20T10:00:00Z'), fournisseur: 'Free', libelle: 'Forfait', categorie: 'sim', montant: 200 },
     { date: le, fournisseur: 'Cdiscount', numero: 'F1', libelle: 'Tablettes', categorie: 'tablettes', montant: 30000, tva: 5000,

@@ -11,7 +11,7 @@ const db = () => base.db();
 
 // Champs qui bougent tout seuls ou qui sont déjà leur propre historique : jamais comparés.
 // (mouvements : la fiche d'un article les montre déjà un par un.)
-const IGNORES = new Set(['paiementLe', 'historique', 'mouvements', 'colisRecus', 'articlesPartis', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
+const IGNORES = new Set(['paiementLe', 'historique', 'mouvements', 'jetes', 'colisRecus', 'articlesPartis', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
 // Actions qui ne font que lire (ou réveiller la fonction) : rien à noter.
 const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avantColis']);
 // Appels sans changement voulu : la fiche d'une commande lue (gestionCommande sans action), l'avancement d'un parcours
@@ -85,6 +85,8 @@ const CIBLES = {
   // « Changer le payeur » (qui paie et qui est responsable principal : à garder en trace).
   gestionReprendreColis: commandeEt,
   gestionMailErreurRegle: (d) => fiche('commande', 'commandes', d.commande),
+  // Matériel rendu cassé (casse.js, 21/12) : annonce, contestation notée, prélèvement, annulation, remboursement.
+  gestionCasse: commandeEt,
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.
   tabletteEnvoyee: commandeEt,

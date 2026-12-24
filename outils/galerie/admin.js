@@ -147,11 +147,14 @@ function gestionDonnees(o = {}) {
     { id: 'al4', genre: 'sos', le: il(4), fid: 'f-henri', famille: 'Papi Henri', telephones: 2, fiche: 'T-006' },
     { id: 'al5', genre: 'forfait', le: il(6), fid: 'f-henri', famille: 'Papi Henri', telephones: 2, fiche: 'T-006' },
   ];
+  for (const t of stock) if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat)) t.articlesPartis = ['X1', 'X6', 'X2', 'X3', ...(['T-001', 'T-004'].includes(t.id) ? ['X7'] : [])].map((id) => ({ id, n: 1 }));
   const d = {
     aVendre: 2, commandes, stock, depenses, familles, sims, alertes,
     accessoires: [
-      { id: 'X1', nom: 'Chargeur + câble USB-C', quantite: 6, parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Câble abîmé' }] },
-      { id: 'X2', nom: 'Support de tablette', quantite: 1, envoi: 'tous', depenses: [] },
+      { id: 'X1', nom: 'Chargeur', quantite: 6, parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Prise abîmée' }], jetes: 1 },
+      { id: 'X2', nom: 'Support de tablette', quantite: 4, parEnvoi: 'tous', retour: true, mouvements: [{ le: il(3), n: -2, motif: 'Casse', note: 'Pied cassé' }], jetes: 2, depenses: [] },
+      { id: 'X6', nom: 'Câble USB-C', quantite: 9, parEnvoi: 'tous', retour: true, depenses: [] },
+      { id: 'X7', nom: 'Verre trempé', quantite: 3, parEnvoi: 'option', depenses: [] },
       { id: 'X3', nom: 'Feuillet « Bienvenue »', quantite: 40, parEnvoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
       { id: 'X4', nom: 'Carton blanc 313 × 217', quantite: 18, parEnvoi: 'tous', depenses: [] },
       { id: 'X5', nom: 'Pochette à bulles', quantite: 60, parEnvoi: 'tous', depenses: [] },
@@ -159,7 +162,7 @@ function gestionDonnees(o = {}) {
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
     statutsSim: { commandee: 'Commandée', stock: 'En stock, pas activée', active: 'Active', suspendue: 'Suspendue', resiliee: 'Résiliée' },
-    envoisAccessoire: { wifi: 'Wi-Fi', sim: 'Carte SIM', tous: 'Tous les envois' },
+    envoisAccessoire: { '': 'Jamais', tous: 'Obligatoire', option: 'En option', sim: 'Obligatoire avec une carte SIM', wifi: 'Obligatoire sans carte SIM' },
     // Page « Services » (functions/services.js) : la liste de départ, le domaine à renouveler dans 12 jours.
     services: require('../../functions/services').fusionner([
       { id: 'ovh-domaine', echeance: il(-12) },
@@ -279,6 +282,22 @@ function retourAnticipe() {
   return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-RS45'
     ? { ...c, abonnement: 'actif', resiliationLe: il(-20), restitution: { statut: 'attendue', avant: il(-50), mainPropreLe: null, anticipe: true } } : c)) };
 }
+
+// Matériel rendu cassé (functions/casse.js, 21/12) : la commande CMD-RB10 (retour enregistré) dans chaque état de sa casse.
+const PHOTO_CASSE = require('fs').readFileSync(require('path').join(__dirname, 'photos', 'tablette-fissuree.jpg'));
+const CHEMIN_CASSE = 'gestion/casses/CMD-RB10/photo-1-1766300000000.jpg';
+function avecCasse(casse) {
+  const g = gestionDonnees({});
+  const base = { statut: 'annoncee', cas: ['ecran'], elements: ['tablette'], montant: 13000, photos: [CHEMIN_CASSE], annonceeLe: il(3), prelevementLe: il(-11),
+    contesteeLe: null, contestation: null, contesteePar: null, preleveeLe: null, annuleeLe: null, rembourseeLe: null, erreur: null, enAttenteBanque: false, note: null };
+  const k = casse ? { ...base, ...casse } : null;
+  return {
+    ...g,
+    commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, remboursement: null, restitution: { statut: 'rendue', manquants: [] }, casse: k } : c)),
+    casseAFaire: k && k.statut === 'contestee' ? [{ texte: 'Casse contestée par Chantal Blanc : l\'appeler, puis « Prélever quand même » ou « Annuler » sur sa commande (rien n\'est prélevé d\'ici là)', commande: 'CMD-RB10' }] : [],
+  };
+}
+const fonctionsCasse = { gestionCasse: { contenu: PHOTO_CASSE.toString('base64'), type: 'image/jpeg' } };
 
 function donnees(o = {}) {
   const docs = famillePleine({ sim: true });
@@ -560,6 +579,30 @@ const SCENES = [
     await p.waitForTimeout(500);
   } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
+  // Casse au retour (functions/casse.js, 21/12) : la case de « Matériel reçu », « Facturer la casse », puis chaque état.
+  { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps .tete-actions button.small-btn') },
+  { groupe: 'Casse au retour', titre: 'Commande rendue : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Facturer la casse : cas et photo', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
+    faire: async (p) => {
+      await toucher('.bloc-casse .casse-tete button')(p);
+      await p.locator('.bloc-casse input[value="ecran"]').check();
+      await p.locator('#casse-precision').fill('Fissure de 5 cm en bas à droite de l\'écran');
+      await p.locator('.bloc-casse input[type="file"]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: PHOTO_CASSE });
+      await pause(p, 1200);
+      await p.locator('.bloc-casse').scrollIntoViewIfNeeded();
+    } },
+  { groupe: 'Casse au retour', titre: 'Facturer la casse : fenêtre avant l\'e-mail', page: '#commande/CMD-RB10', tailles: ['pc'], donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
+    faire: async (p) => {
+      await toucher('.bloc-casse .casse-tete button')(p);
+      await p.locator('.bloc-casse input[value="ecran"]').check();
+      await p.locator('.bloc-casse input[type="file"]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: PHOTO_CASSE });
+      await pause(p, 1200);
+      await toucher('.bloc-casse .casse-form .boutons button.primary')(p);
+    } },
+  { groupe: 'Casse au retour', titre: 'Casse annoncée : prélèvement dans 14 jours', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ actions: ['contestee', 'annuler'] }), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Casse contestée par le client', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ statut: 'contestee', contesteeLe: il(1), contesteePar: 'client', contestation: 'Elle était en bon état quand nous l\'avons mise dans le carton.', actions: ['prelever', 'annuler'] }), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Casse prélevée', page: '#commande/CMD-RB10', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: avecCasse({ statut: 'prelevee', annonceeLe: il(16), prelevementLe: il(2), preleveeLe: il(2), actions: ['rembourser'] }), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Accueil : casse contestée à voir', page: '#accueil', tailles: ['pc'], donnees: () => donnees({ donnees: avecCasse({ statut: 'contestee', contesteeLe: il(1), contesteePar: 'client', actions: ['prelever', 'annuler'] }), fonctions: fonctionsCasse }) },
   { groupe: 'Commandes', titre: 'Nouvelle commande offerte', page: '#commandes', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('#b-offerte') },
 
   { groupe: 'Clients', titre: 'Clients : les impayés, pauses comprises', page: '#commandes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#kpi-commandes button:has-text("Impayés")') },
