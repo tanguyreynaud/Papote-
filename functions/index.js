@@ -3544,7 +3544,7 @@ async function mailEnvoi(event, avant, apres) {
   if (apres.remise === 'main-propre') {
     if (avant.remise === 'main-propre' || apres.mailEnvoiLe) return;
     try {
-      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, preparee: apres.famillePreparee === true, lien: await lienDirectPayeur(apres).catch(() => null) }));
+      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, formule: apres.formule, lien: await lienDirectPayeur(apres).catch(() => null) }));
       await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
     } catch (e) {
       logger.error(`Commande ${event.params.id} : e-mail de remise non parti`, e.message);
@@ -3555,10 +3555,9 @@ async function mailEnvoi(event, avant, apres) {
   if (!apres.suivi) return;
   if (avant.expedition === 'envoyee' && avant.suivi === apres.suivi) return;
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
-  const code = apres.code ? regles.afficherCode(apres.code) : null;
   try {
     await envoyerMail(apres.email, mail.colisParti({
-      nom: apres.nom, suivi: apres.suivi, relais, code, preparee: apres.famillePreparee === true,
+      nom: apres.nom, suivi: apres.suivi, relais, formule: apres.formule,
       lien: livraison.lienSuivi(apres.suivi, relais && relais.cp),
     }));
     await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
@@ -3579,7 +3578,7 @@ async function tabletteRepartie(event, avant, apres) {
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
   try {
     await envoyerMail(apres.email, mail.tabletteRepartie({
-      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
+      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, formule: apres.formule, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
     }));
     await event.data.after.ref.update({ 'remplacement.mailDepart': suivi || 'sans-suivi' });
   } catch (e) {
@@ -3787,7 +3786,7 @@ async function rappelsJumelage() {
     if (!numero || !c.email) continue;
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
-        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
+        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, formule: c.formule,
         lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });

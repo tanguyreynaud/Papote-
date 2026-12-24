@@ -303,7 +303,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   var PRIX = { box: 19.90, sim: 29.90 };
   var CLE = 'papote-prix';
   // Ce que le visiteur a répondu : gardé pour l'onglet, relu par la page de commande (jamais reposé).
-  // formule : 'box' | 'sim' ; paie : 'proche' | 'aidant' (enfant ou petit-enfant, APA) | 'moi' ; ville : { nom, insee }.
+  // formule : 'box' | 'sim' ; paie : 'proche' | 'aidant' (enfant ou petit-enfant, APA) | 'moi' ; ville : { nom, insee, lieu }.
   var st = { formule: null, paie: null, ville: null };
   try { var g = JSON.parse(sessionStorage.getItem(CLE) || 'null'); if (g && typeof g === 'object') st = { formule: g.formule || null, paie: g.paie || null, ville: g.ville || null }; } catch (_) {}
   function garder() { try { sessionStorage.setItem(CLE, JSON.stringify(st)); } catch (_) {} }
@@ -426,7 +426,8 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
             var p = f.properties || {}; if (!p.citycode) return;
             var li = document.createElement('li'), b = document.createElement('button');
             b.type = 'button'; b.textContent = p.city + ' (' + (p.postcode || '').slice(0, 2) + ')';
-            b.addEventListener('click', function () { verifier({ nom: p.city, insee: p.citycode }); });
+            // lieu : la réponse entière, pour que la commande reprenne la ville sans la redemander.
+            b.addEventListener('click', function () { verifier({ nom: p.city, insee: p.citycode, lieu: { geometry: f.geometry, properties: p } }); });
             li.appendChild(b); liste.appendChild(li);
           });
           liste.hidden = !liste.children.length;

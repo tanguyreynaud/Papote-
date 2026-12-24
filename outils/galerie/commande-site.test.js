@@ -1122,3 +1122,27 @@ test('Box puis retour à l\'offre avec carte SIM : la ville gardée sans 4G vér
   assert.ok(!(await visible(page, '#verdict')), 'un verdict « box » reste affiché pour l\'offre avec carte SIM');
   await ctx.close();
 });
+
+// Passe « vrai client » du 24/12 : la ville donnée dans « Voir mon prix » était redemandée ici.
+test('Avec NOVA, ville déjà donnée dans « Voir mon prix » : reprise avec ses points relais, sans faire défiler la page', async () => {
+  const { ctx, page } = await ouvrir('commande.html?formule=sim&paie=moi', { commander: 'attend' });
+  await avecNova(page);
+  await page.evaluate(() => sessionStorage.setItem('papote-prix', JSON.stringify({ formule: 'sim', paie: 'moi', ville: { nom: 'Lyon', insee: '69123', lieu: { geometry: { coordinates: [4.835, 45.758] }, properties: { type: 'municipality', name: 'Lyon', label: 'Lyon', city: 'Lyon', postcode: '69001', citycode: '69123' } } } })));
+  await page.reload();
+  await page.locator('#points .point:not(.fantome)').first().waitFor();
+  assert.strictEqual(await page.locator('#adresse').inputValue(), 'Lyon');
+  assert.match(await page.locator('#verdict').innerText(), /La 4G passe bien/);
+  assert.strictEqual(await page.evaluate(() => Math.round(scrollY)), 0);
+  await ctx.close();
+});
+
+test('Avec NOVA, le proche paie : pas de « 30 € qui reviennent » sur les 60 € payés par celui qui commande', async () => {
+  const { ctx, page } = await ouvrir('commande.html?formule=wifi&paie=proche', { commander: 'attend' });
+  await avecNova(page);
+  await page.reload();
+  const t = await texte(page);
+  assert.match(t, /Soit 9,95\s€ par mois après crédit d'impôt/);
+  assert.ok(!/30\s€ qui reviennent/.test(t));
+  assert.ok(!/Suis-je éligible/.test(t), 'la question a déjà sa réponse, et sa fenêtre donne les prix de l\'autre offre');
+  await ctx.close();
+});
