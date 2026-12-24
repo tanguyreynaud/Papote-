@@ -15,7 +15,7 @@ import {
   appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
 import { carteHistorique } from './historique.js';
-import { installerDepot, ajouterFactures } from './factures-deposees.js';
+import { installerDepot, ajouterFactures, rangerATrier } from './factures-deposees.js';
 import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
@@ -241,6 +241,30 @@ async function envoyerPieces(collection, id, fichiers, genre) {
     await appeler('gestionPiece', {
       action: 'ajouter', collection, id, nom: fichier.name, type: fichier.type, contenu: await lireFichier(fichier), ...(genre ? { genre } : {}),
     });
+  }
+}
+
+// Document reçu à factures@ que Papote n'a pas rangé (functions/factures-a-trier.js).
+const documentRecu = async (d) => {
+  const { contenu, type } = await appeler('gestionPiece', { action: 'lire', chemin: d.chemin });
+  return new File([Uint8Array.from(atob(contenu), (c) => c.charCodeAt(0))], d.nom, { type });
+};
+// « Pas pour Papote » : la ligne part tout de suite, « Annuler » la remet ; le document est effacé au bout de 30 jours.
+async function ecarterDocument(d) {
+  const trier = (action) => appeler('gestionLireFacture', { trier: d.id, action });
+  try {
+    await patienter('Document écarté…', () => trier('ecarter'));
+    donnees.documentsATrier = donnees.documentsATrier.filter((x) => x.id !== d.id);
+    afficherAccueil();
+    proposerAnnuler(async () => {
+      try {
+        await patienter('Document remis…', () => trier('remettre'));
+        donnees.documentsATrier.push(d);
+        afficherAccueil();
+      } catch (e) { prevenir(messageErreur(e), { lien: lienErreur(e) }); }
+    }, 'Document écarté');
+  } catch (e) {
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -1033,6 +1057,10 @@ function afficherAccueil() {
       .map((x) => String(x.fournisseur || x.nom).replace(/\s*\(.*?\)/g, '')))].join(', ')}. Glisser la facture ici ou l'envoyer à factures@`,
     sansDepense.length === 1 ? `#service/${encodeURIComponent(sansDepense[0].id)}` : '#services', ''],
     [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
+    // Reçu à factures@, pas lu ou douteux : rien ne disparaît en silence (Tanguy, 24/12). Toucher la ligne ouvre le document.
+    ...(donnees.documentsATrier || []).map((d) => [1, `Document reçu à trier : ${d.nom}. ${[[d.fournisseur, d.montant != null ? euros(d.montant) : null].filter(Boolean).join(', '),
+      d.reste ? `encore ${pluriel(d.reste, 'facture')} à ranger` : d.raison].filter(Boolean).join('. ').replace(/(^|\. )([a-z])/g, (x, p, c) => p + c.toUpperCase())}. Reçu le ${jour(d.le)}`,
+      '#compta/depenses', '', { document: d }]),
     ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}${/^e-mail/.test(d.source || '') ? ', reçue par e-mail' : ''}`.replace('  ', ' '),
       `#depense/${encodeURIComponent(d.id)}`, '']),
     // Le détail est sous la liste des dépenses (Compta > Dépenses, #courrier) : le lien y ouvre et y descend
@@ -1118,6 +1146,16 @@ function afficherAccueil() {
   const ligneTache = (tache) => {
     const [, texte, lien, classe] = tache;
     const i = texte.indexOf(' : ');
+    const doc = tache[4] && tache[4].document;
+    if (doc) {
+      return h('li', { class: 'ligne-tache a-trier' }, h('a', { href: lien, title: 'Voir le document', onclick: (e) => { e.preventDefault(); ouvrirPiece(doc); } },
+        h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
+        h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, texte.slice(0, i)), h('span', { class: 'tache-detail' }, h('strong', {}, doc.nom), texte.slice(i + 3 + doc.nom.length))),
+        h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien, tache))),
+      h('div', { class: 'tache-boutons' },
+        h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { location.hash = '#compta/depenses'; rangerATrier(doc); } }, 'Ranger quand même'),
+        h('button', { type: 'button', class: 'secondary small-btn', onclick: () => ecarterDocument(doc) }, 'Pas pour Papote')));
+    }
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
     return h('li', { class: 'ligne-tache' }, h('a', { href: lien, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
@@ -5574,6 +5612,7 @@ async function deposer(fichier) {
 
 installerDepot({
   preparer: fichierLisible,
+  telecharger: documentRecu,
   // Le commentaire déjà écrit n'est pas perdu : il sert de libellé si la fiche n'en a pas.
   remplir: async (fichier, relire, commentaire) => {
     if (relire) await deposer(fichier);
