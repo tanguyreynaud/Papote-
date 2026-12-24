@@ -128,7 +128,8 @@ function suiviColis(corps) {
   };
 }
 
-function client(cles) {
+// noterOrphelin(colis) : étiquette créée mais jamais reçue, et Sendcloud ne l'annule pas tout de suite (à réessayer).
+function client(cles, { noterOrphelin = null } = {}) {
   const [publique, secrete] = String(cles || '').trim().split(':');
   if (!publique || !secrete) throw new Error('Clés Sendcloud absentes : lancez outils\\gestion\\installer-sendcloud.bat.');
   const auth = `Basic ${Buffer.from(`${publique}:${secrete}`).toString('base64')}`;
@@ -193,7 +194,31 @@ function client(cles) {
     throw new Error("l'étiquette n'est pas encore prête chez Sendcloud. Réessayez dans une minute.");
   }
 
+  // Annule un colis (étiquette non utilisée, remboursée par Sendcloud). Déjà annulé ou supprimé : rien à faire.
+  async function annuler(colis) {
+    const r = await fetch(`${API.replace('/v3', '/v2')}/parcels/${colis}/cancel`, {
+      method: 'POST', headers: { Authorization: auth, Accept: 'application/json' },
+    });
+    if (r.ok || r.status === 404 || r.status === 410) return;
+    const json = await r.json().catch(() => null);
+    if (r.status === 401 || r.status === 403) throw new Error('Sendcloud refuse les clés : relancez installer-sendcloud.bat.');
+    throw new Error(`Sendcloud n'annule pas ce colis : ${erreurLisible(json)}`);
+  }
+
+  // Colis annoncé, donc payé, dont la suite rate : annulé avant de rendre l'erreur, le nouvel essai en crée un autre.
+  async function ouAbandonner(colis, suite) {
+    try {
+      return await suite();
+    } catch (e) {
+      await annuler(colis).catch(() => (noterOrphelin ? noterOrphelin(colis) : null))
+        .catch((x) => require('firebase-functions/logger').error(`Colis Sendcloud ${colis} à annuler à la main`, x.message));
+      throw e;
+    }
+  }
+
   return {
+    annuler,
+    ouAbandonner,
     // Colis remis au destinataire (retiré au point relais) ? Statut 11 « Delivered » de Sendcloud.
     async livre(colis) {
       return (await this.suivi(colis)).livre;
@@ -204,16 +229,6 @@ function client(cles) {
       if (r.status === 401 || r.status === 403) throw new Error('Sendcloud refuse les clés : relancez installer-sendcloud.bat.');
       if (!r.ok) throw new Error(`Sendcloud : colis ${colis} illisible (${r.status})`);
       return suiviColis(await r.json().catch(() => null));
-    },
-    // Annule un colis (étiquette non utilisée, remboursée par Sendcloud). Déjà annulé ou supprimé : rien à faire.
-    async annuler(colis) {
-      const r = await fetch(`${API.replace('/v3', '/v2')}/parcels/${colis}/cancel`, {
-        method: 'POST', headers: { Authorization: auth, Accept: 'application/json' },
-      });
-      if (r.ok || r.status === 404 || r.status === 410) return;
-      const json = await r.json().catch(() => null);
-      if (r.status === 401 || r.status === 403) throw new Error('Sendcloud refuse les clés : relancez installer-sendcloud.bat.');
-      throw new Error(`Sendcloud n'annule pas ce colis : ${erreurLisible(json)}`);
     },
     // Colis aller : { colis, suivi, lienSuivi, pdf }.
     async envoi({ de, vers, pointRelais, poids, reference }) {
@@ -232,7 +247,7 @@ function client(cles) {
       }));
       const p = r && r.data && r.data.parcels && r.data.parcels[0];
       if (!p || !p.id) throw new Error(`Sendcloud : ${erreurLisible(r && r.data)}`);
-      const pdf = p.label_file ? Buffer.from(p.label_file, 'base64') : await etiquette(p.id);
+      const pdf = p.label_file ? Buffer.from(p.label_file, 'base64') : await ouAbandonner(p.id, () => etiquette(p.id));
       return { colis: p.id, suivi: p.tracking_number || null, lienSuivi: p.tracking_url || null, pdf };
     },
     // Colis retour, déposé par le client dans un point relais : { colis, pdf, png, sansImpression }.
@@ -253,7 +268,7 @@ function client(cles) {
           const liste = await options(de, vers, null, poids, 'retour-qr');
           const r = await essayer(liste, (o) => annoncer(o, 'drop_off_labelless'));
           if (!r || !r.parcel_id) throw new Error(`Sendcloud : ${erreurLisible(r)}`);
-          const [pdf, png] = await Promise.all([etiquette(r.parcel_id), etiquette(r.parcel_id, 'png')]);
+          const [pdf, png] = await ouAbandonner(r.parcel_id, () => Promise.all([etiquette(r.parcel_id), etiquette(r.parcel_id, 'png')]));
           return { colis: r.parcel_id, pdf, png, sansImpression: true };
         } catch (e) {
           // Pas d'offre sans impression dans le compte : étiquette classique, et Papote le saura par les journaux.
@@ -263,7 +278,7 @@ function client(cles) {
       const liste = await options(de, vers, null, poids, 'retour');
       const r = await essayer(liste, (o) => annoncer(o, 'drop_off_point'));
       if (!r || !r.parcel_id) throw new Error(`Sendcloud : ${erreurLisible(r)}`);
-      return { colis: r.parcel_id, pdf: await etiquette(r.parcel_id), png: null, sansImpression: false };
+      return { colis: r.parcel_id, pdf: await ouAbandonner(r.parcel_id, () => etiquette(r.parcel_id)), png: null, sansImpression: false };
     },
   };
 }
