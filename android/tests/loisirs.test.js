@@ -360,7 +360,7 @@ test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apo
       for (const [titre, texte] of h.pages) {
         assert.ok(titre.length <= 38 && texte.length <= 235, `${d} ${id} « ${titre} » : ${titre.length}, ${texte.length}`);
         assert.ok(!/['"<>]/.test(titre + texte), d + ' ' + id + ' : ' + titre);
-        assert.match(texte, /[.!?]$/);
+        assert.match(texte, /[.!?]( »)?$/);
       }
       assert.ok(!titres.has(h.pages[0][0]), 'en double : ' + h.pages[0][0]);
       titres.add(h.pages[0][0]);
