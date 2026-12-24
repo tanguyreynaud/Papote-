@@ -65,7 +65,10 @@ final class LiensTests: XCTestCase {
     func testAdressePasseeALaPage() {
         let t = Liens.texteJS("https://app.mapapote.fr/?famille=a&voir=agenda")!
         XCTAssertTrue(t.hasPrefix("\"") && t.hasSuffix("\"") && t.contains("famille=a&voir=agenda"))
-        XCTAssertFalse(Liens.texteJS("x\"); alert(1); (\"")!.contains("\"); alert"))
+        // Une adresse piégée reste une seule chaîne : relue comme JSON, on retrouve exactement le texte de départ.
+        let piege = "x\"); alert(1); (\"\u{2028}"
+        let relu = try? JSONSerialization.jsonObject(with: Data("[\(Liens.texteJS(piege)!)]".utf8)) as? [String]
+        XCTAssertEqual(relu, [piege])
     }
 
     func testFichiersRemisAIOS() {

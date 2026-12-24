@@ -127,6 +127,8 @@ public class Paiement extends Activity {
         else terminer(null);
     }
 
+    // Android 13+ : OnBackInvokedCallback posé dans onCreate ; ceci pour les versions d'avant (comme Ouverture).
+    @SuppressLint("GestureBackNavigation")
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
