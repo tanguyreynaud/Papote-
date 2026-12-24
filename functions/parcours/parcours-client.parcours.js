@@ -32,7 +32,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   // La page affiche « 30 jours gratuits », pas « 36 » (Tanguy, 05/12) : les 37 jours sont posés au paiement reçu (plus bas).
   assert.ok(Math.abs(params.subscription_data.trial_end * 1000 - (Date.now() + 30 * s.JOUR)) < 3600e3, 'page de paiement : 30 jours gratuits affichés');
   assert.strictEqual(params.subscription_data.proration_behavior, undefined, 'pas de prorata « none » avec un prix unique');
-  assert.match(params.custom_text.submit.message, /réception de la tablette/);
+  assert.match(params.custom_text.submit.message, /premier allumage de la tablette/);
   assert.match(params.custom_text.submit.message, /\[conditions générales de vente\]\(https:\/\/[^)]+\/cgv\.html\)/, 'CGV acceptées sur la page de paiement');
   assert.strictEqual(params.subscription_data.metadata.delai, 'stock');
   assert.ok(params.expires_at, 'la page de paiement expire (tablette mise de côté)');

@@ -256,7 +256,8 @@ async function lireFamille(db, fid, uid) {
     db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get(),
     db.collection('stock').where('fid', '==', fid).select('ref', 'tabletUid').get(),
   ]);
-  const t = tablettes.docs.map((x) => ({ uid: x.id, ...x.data() }))
+  const ici = require('./chez-papote').chezLaFamille(famille.exists ? famille.data() : null, tablettes.docs);
+  const t = ici.map((x) => ({ uid: x.id, ...x.data() }))
     .sort((x, y) => (enMillis(y.lastOnline) || 0) - (enMillis(x.lastOnline) || 0))[0] || null;
   const fiche = t && fiches.docs.find((f) => f.get('tabletUid') === t.uid);
   return {
