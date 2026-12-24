@@ -4003,10 +4003,13 @@ final class Sync {
         }
         if (!chezPapote()) return;
         boolean dit = prefs.getBoolean(ChezPapote.BONJOUR, false);
+        boolean revient = "reparation".equals(prefs.getString(ChezPapote.MOTIF, null));
         long maintenant = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
         oublierChezPapote();
-        prefs.edit().putLong(ChezPapote.ARRIVEE, maintenant).putBoolean("bonjourADire", !dit).apply();
-        for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, maintenant)) p.diaporama = true;
+        // Réparée : Mamie connaît sa tablette, les derniers envois s'affichent en grand comme après quelques jours d'absence
+        // (24/12) ; pas d'heure d'arrivée, donc rien d'envoyé d'office au diaporama.
+        prefs.edit().putLong(ChezPapote.ARRIVEE, revient ? 0 : maintenant).putBoolean("bonjourADire", !dit).apply();
+        if (!revient) for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, maintenant)) p.diaporama = true;
         lastPostsJson = null;
         lastStatusJson = null;
         lastRemindersJson = null;
