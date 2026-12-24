@@ -268,13 +268,23 @@ const GESTES = { etapes: [
   'Elle retrouve votre famille toute seule : rien à régler, aucun code. Personne n\'a besoin d\'être dans l\'appli Papote pour la brancher.',
   'Invitez vos proches depuis l\'appli : ils pourront envoyer des photos et appeler en vidéo.',
 ] };
-const gestes = () => GESTES;
+// Offre sur la box (formule « wifi ») : pas de carte SIM, la tablette demande le Wi-Fi au premier allumage. Écrire
+// « rien à régler, aucun code » laissait le client devant un écran qui en demande un (passe « vrai client », 24/12).
+const GESTES_BOX = { etapes: [
+  GESTES.etapes[0],
+  'Elle demande le Wi-Fi : choisissez la box, puis tapez son code (il est écrit dessous). Ensuite, elle retrouve votre famille toute seule.',
+  GESTES.etapes[2],
+] };
+const gestes = (formule) => (formule === 'wifi' ? GESTES_BOX : GESTES);
+const arriveeTablette = (formule) => (formule === 'wifi'
+  ? 'À son arrivée, branchez la tablette et entrez le code Wi-Fi de la box : elle retrouve votre famille toute seule.'
+  : 'À son arrivée, la tablette se branche et retrouve votre famille toute seule.');
 
 // ---------- Commande et livraison ----------
 
 // Sans point relais (relais null : livraison à l'adresse), jamais « au point relais » (relecture des e-mails, 10/12).
 // Le bouton suit le colis : l'appli, citée dans les gestes, a son lien juste en dessous (règle « lien direct », 05/12).
-function colisParti({ nom, suivi, lien, relais, code, preparee }) {
+function colisParti({ nom, suivi, lien, relais, formule }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
     relais
@@ -282,7 +292,7 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
       : '<b>Votre tablette vient de partir.</b> Elle est livrée à l\'adresse indiquée à la commande.',
     { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] },
     'À son arrivée, trois gestes :',
-    gestes(code, preparee),
+    gestes(formule),
   ], { texte: 'Suivre mon colis', lien }, {
     apres: [{
       html: `<p style="margin:0 0 16px">Vous pouvez déjà inviter vos proches&nbsp;: <a href="${APPLI}" style="color:${C.indigo}">ouvrir l'appli Papote</a>.</p>`,
@@ -292,22 +302,24 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
 }
 
 // Tablette réparée ou de remplacement (« Colis déposé », 24/12) : avant, elle repartait sans un mot ni numéro de suivi.
-function tabletteRepartie({ nom, reparee, suivi, lien, relais }) {
+function tabletteRepartie({ nom, reparee, suivi, lien, relais, formule }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
     `<b>${reparee ? 'Votre tablette est réparée et vient de repartir.' : 'La nouvelle tablette vient de partir.'}</b>${suivi && relais ? ' Mondial Relay vous prévient dès qu\'elle est au point relais.' : ''}`,
     suivi ? { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] } : null,
-    'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
+    formule === 'wifi'
+      ? 'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage. Si elle demande le Wi-Fi, tapez le code de la box : elle retrouve votre famille toute seule, avec ses photos.'
+      : 'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
   ], suivi && lien ? { texte: 'Suivre mon colis', lien } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
 
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
 // lien : bouton qui connecte directement celui qui a payé (index.js, lienDirectPayeur) ; sans lui, l'appli seule.
-function tabletteRemise({ nom, code, preparee, lien }) {
+function tabletteRemise({ nom, code, lien, formule }) {
   return message('Votre tablette Papote est chez vous', [
     bonjour(nom),
     '<b>Votre tablette vous a été remise en main propre : elle est prête.</b> Trois gestes :',
-    gestes(code, preparee),
+    gestes(formule),
     // Plus de « 30 jours pour changer d'avis » (Tanguy, 2026-10-29) : même règle que l'e-mail de commande, les CGV couvrent le droit.
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
@@ -406,8 +418,8 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
     // Famille préparée (05/11) : l'espace famille existe dès le paiement, la tablette y entrera seule.
     famille
       // Le bouton connecte directement (Tanguy, 09/12) : plus de « ouvrez l'appli avec cette adresse » puis un 2e e-mail.
-      ? '<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
-      : '<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. À son arrivée, la tablette se branche et retrouve votre famille toute seule.',
+      ? `<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. ${arriveeTablette(formule)}`
+      : `<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. ${arriveeTablette(formule)}`,
     // Pour plus tard (autre téléphone, lien déjà utilisé) : avec quoi se connecter, en une ligne.
     famille ? { petit: 'Plus tard, pour revenir dans l\'appli Papote : connectez-vous avec cette adresse e-mail.' } : null,
     CGV_JOINTES,
@@ -521,7 +533,7 @@ function reseauxEnTexte(proche, couverture) {
 // « elle devrait être arrivée au point relais » à quelqu'un qui l'a chez lui.
 // ou : « relais » (par défaut), « adresse » (colis livré chez soi) ou « main-propre » (remise par Papote) : on ne parle
 // du point relais qu'à celui qui y retire son colis (passe « qui reçoit quoi », 09/12).
-function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recue = false }) {
+function rappelJumelage({ nom, numero, code, lien, ou = 'relais', recue = false, formule }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
   const arrivee = recue || ou === 'main-propre' ? '' : ou === 'adresse' ? ' Elle devrait être arrivée.' : ' Elle devrait être arrivée au point relais.';
   return message(titre, [
@@ -529,7 +541,7 @@ function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recu
     numero === 1
       ? `<b>Votre tablette n'est pas encore branchée.</b>${arrivee} Trois gestes :`
       : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
-    gestes(code, preparee),
+    gestes(formule),
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 

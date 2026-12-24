@@ -674,3 +674,22 @@ test('formule box : la confirmation de commande, avec ou sans code promo, et la 
     assert.match(t(mail.reprisePrelevements({ nom: 'Marie', famille: 'Mamie Emma', formule })), /29,90(&nbsp;|\s)€ par mois, tout compris \(carte SIM incluse\)/);
   }
 });
+
+// Passe « vrai client » du 24/12 : sur la box, la tablette demande le Wi-Fi au premier allumage.
+test('offre sur la box : chaque e-mail d\'arrivée annonce le code Wi-Fi, jamais « aucun code »', () => {
+  const relais = { transporteur: 'mondial-relay', nom: 'Tabac', adresse: '1 rue A', cp: '69001', ville: 'Lyon' };
+  const tous = (formule) => [
+    mail.commandeConfirmee({ nom: 'Marc', code: 'AAAA-BBBB', relais, formule, famille: 'https://x' }),
+    mail.commandeConfirmee({ nom: 'Marc', code: 'AAAA-BBBB', relais, formule }),
+    mail.colisParti({ nom: 'Marc', suivi: '1', lien: 'https://x', relais, formule }),
+    mail.tabletteRemise({ nom: 'Marc', formule }),
+    mail.tabletteRepartie({ nom: 'Marc', reparee: true, formule }),
+    mail.rappelJumelage({ nom: 'Marc', numero: 1, formule }),
+  ].map((m) => m.text);
+  for (const t of tous('wifi')) {
+    assert.match(t, /Wi-Fi/);
+    assert.match(t, /box/);
+    assert.doesNotMatch(t, /aucun code|rien à régler/);
+  }
+  for (const t of tous('sim')) assert.doesNotMatch(t, /Wi-Fi|box/);
+});

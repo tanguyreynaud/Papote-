@@ -33,13 +33,14 @@
   if (NOVA) document.documentElement.classList.add('nova');
   // Offre sur la box du proche (Tanguy 24/12), seulement avec NOVA : choisie dans « Voir mon prix » (decouvrir.html),
   // qui mène ici avec ?formule=wifi&paie=… et garde les réponses le temps de la visite. Sans NOVA : rien ne change.
-  var CHOIX = { box: false, paie: '' };
+  var CHOIX = { box: false, paie: '', lieu: null };
   if (NOVA) (function () {
     var q = new URLSearchParams(location.search), vu = null;
     try { vu = JSON.parse(sessionStorage.getItem('papote-prix') || 'null'); } catch (_) {}
     var f = q.get('formule') || (vu && vu.formule === 'box' ? 'wifi' : '');
     var p = q.get('paie') || (vu && vu.paie) || '';
     CHOIX.box = f === 'wifi';
+    CHOIX.lieu = (vu && vu.ville && vu.ville.lieu) || null; // ville déjà donnée dans « Voir mon prix » : jamais redemandée
     CHOIX.paie = ['proche', 'aidant', 'moi'].indexOf(p) >= 0 ? p : '';
     document.documentElement.classList.toggle('box', CHOIX.box);
     if (CHOIX.paie) document.documentElement.classList.add('paie-' + CHOIX.paie);
@@ -48,6 +49,9 @@
 <style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }
 html:not(.box) .avec-box, html.box .sans-box { display: none !important; }
 html.paie-moi .credit, html:not(.paie-proche) .rib-plus-tard { display: none !important; }
+/* Le proche paie l'abonnement : les 60 € sont payés aujourd'hui par la carte de celui qui commande, la moitié ne revient
+   à personne. Réponses déjà données dans « Voir mon prix » : « Suis-je éligible ? » (prix de l'offre SIM) ne s'affiche plus. */
+html.paie-proche .sauf-proche, html.paie-proche .sans-choix, html.paie-aidant .sans-choix { display: none !important; }
 .rassure .credit b { color: #15803d; }</style>
 <script>
   // Statistiques sans cookie ni donnée personnelle (functions/statistiques.js, page « Statistiques » de l'admin) :
@@ -453,7 +457,7 @@ body .ps-bouton { bottom: 6.5rem; }
     <li><b>Tablette prêtée, sans engagement.</b> Vous arrêtez quand vous voulez, depuis l'appli.</li>
     <!-- Avec NOVA. Le prix payé reste celui de la barre du bas ; le crédit d'impôt est dit ici, à part et en petit
          (arrêté du 17 mars 2015, art. 5). Rien si la personne a dit qu'elle paierait elle-même sans y avoir droit. -->
-    <li class="avec-nova credit" data-nosnippet><b>Crédit d'impôt de 50&nbsp;%.</b> <span class="sans-box">Soit 14,95&nbsp;€ par mois après crédit d'impôt</span><span class="avec-box">Soit 9,95&nbsp;€ par mois après crédit d'impôt</span>, et 30&nbsp;€ qui reviennent sur les 60&nbsp;€ de mise en service. <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></li>
+    <li class="avec-nova credit" data-nosnippet><b>Crédit d'impôt de 50&nbsp;%.</b> <span class="sans-box">Soit 14,95&nbsp;€ par mois après crédit d'impôt</span><span class="avec-box">Soit 9,95&nbsp;€ par mois après crédit d'impôt</span><span class="sauf-proche">, et 30&nbsp;€ qui reviennent sur les 60&nbsp;€ de mise en service</span>.<span class="sans-choix"> <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></span></li>
     <li class="avec-nova rib-plus-tard" data-nosnippet><b>Pas besoin du RIB de votre proche aujourd'hui.</b> Vous payez la mise en service par carte. L'abonnement se met sur son compte ensuite, dans l'appli.</li>
   </ul>
   <p class="promo-info" id="promo-info" hidden>Un code promo&nbsp;? Vous le saisirez à l'étape suivante, sur la page de paiement.</p>
@@ -740,7 +744,8 @@ body .ps-bouton { bottom: 6.5rem; }
     suggestions.hidden = false;
   }
   var derniereAdresse = null;
-  function choisirAdresse(f) {
+  // discret : ville reprise toute seule à l'arrivée sur la page, qui reste en haut.
+  function choisirAdresse(f, discret) {
     var p = f.properties || {};
     derniereAdresse = f;
     compter('adresse');
@@ -763,7 +768,7 @@ body .ps-bouton { bottom: 6.5rem; }
     if (CHOIX.box) {
       proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: 'box', eligible: true };
       montrerVerdict();
-      if (!champNomProche.value.trim()) viser(champNomProche);
+      if (!discret && !champNomProche.value.trim()) viser(champNomProche);
       lienPaiement();
       retenir();
       return;
@@ -775,7 +780,7 @@ body .ps-bouton { bottom: 6.5rem; }
         if (commune && !d.eligible) {
           demanderRue({ insee: p.citycode, nom: p.name || p.label });
           lienPaiement(); // la barre dit « la rue », plus « la ville »
-          viser(champAdresse);
+          if (!discret) viser(champAdresse);
           return;
         }
         proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: commune ? 'commune' : d.niveau, eligible: !!d.eligible };
@@ -783,7 +788,7 @@ body .ps-bouton { bottom: 6.5rem; }
         compter(proche.eligible ? 'couverture-ok' : 'couverture-non');
         montrerVerdict();
         // La 4G passe : la question suivante est juste dessous (3e passe, 10/12), montrée sans ouvrir le clavier.
-        if (proche.eligible && !champNomProche.value.trim() && !document.body.classList.contains('verif-4g')) viser(champNomProche);
+        if (!discret && proche.eligible && !champNomProche.value.trim() && !document.body.classList.contains('verif-4g')) viser(champNomProche);
         if (!proche.eligible && !relais) {
           // Pas de livraison ici : la liste des relais n'a plus de sens.
           liste.hidden = true;
@@ -796,7 +801,7 @@ body .ps-bouton { bottom: 6.5rem; }
       })
       .catch(function () {
         verification.hidden = true;
-        dire(false, 'La vérification ne répond pas.', null, function () { choisirAdresse(derniereAdresse); });
+        dire(false, 'La vérification ne répond pas.', null, function () { choisirAdresse(derniereAdresse, discret); });
       });
   }
   // reessayer : une fonction à relancer, montrée comme un bouton « Réessayer » (Tanguy, 2/11 : un bouton, jamais « rechargez la page »).
@@ -1345,6 +1350,12 @@ body .ps-bouton { bottom: 6.5rem; }
   // au-dessus d'un « Payer » gris qui disait l'inverse.
   var repriseComplete = false;
   reprendre();
+  // Ville déjà donnée dans « Voir mon prix » (passe « vrai client », 24/12) : reprise ici, avec ses points relais. Après
+  // « pageshow », où une page sans commande gardée vide ses champs. Jamais par-dessus une commande gardée ou déjà payée.
+  if (CHOIX.lieu) addEventListener('pageshow', function (e) {
+    if (e.persisted || proche || villeProche || champAdresse.value || payeeRecemment()) return;
+    choisirAdresse(CHOIX.lieu, true);
+  });
 
   // Renvoi par le serveur (functions/index.js, commander) : le motif est dit en haut de la page, APRÈS la remise en
   // place de la commande. Avant, le message « trop de paiements » était aussitôt recouvert par le verdict de la 4G,
