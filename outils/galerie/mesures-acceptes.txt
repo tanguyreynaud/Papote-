@@ -74,3 +74,6 @@ admin | case | * | label > input|Amazon · n° N-N | colis reçu : grande case c
 admin | case | * | label > input|Sosh · n° XN | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
 admin | case | * | label > input|Je ne sais pas | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
 admin | doublon | tel | Invoice-Anthropic.pdf | document à trier : son nom dans la ligne « À faire » et dans le cadre où on écrit son montant, juste en dessous ; il dit de quel document on parle (24/12)
+vitrine | long | tel | #arret-resilier|Il s'arrêtera le N décembre N. Jusqu | page Résilier, date d'arrêt à confirmer : 4 lignes sur téléphone, texte du lot de l'argent validé le 24/12
+vitrine | long | tel | #arret-annuler|Votre commande peut encore être annulée  | page Résilier, commande encore annulable : 4 lignes sur téléphone, texte du lot de l'argent validé le 24/12
+vitrine | long | tel | div.alerte > p|Répondez simplement à notre e-mail avec  | page Casse contestée, lien pas valable : 4 lignes sur téléphone, texte du lot de la casse validé le 24/12
