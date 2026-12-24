@@ -4,16 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light">
-  <title>Papote · Administration</title>
+  <title>Papote Admin</title>
   <meta name="robots" content="noindex">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/admin.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/admin-180.png">
+  <meta name="theme-color" content="#fdfaf5">
+  <meta name="apple-mobile-web-app-title" content="Papote Admin">
+  <!-- « Papote Admin » installable (23/12). Pas sur app.mapapote.fr : l'appli des familles y couvre tout le site (portée
+       « / »), Chrome confondrait les deux. L'autre adresse du même hébergement sert à l'admin. Aucun service worker ici. -->
+  <script>
+    if (!/(^|\.)mapapote\.fr$/.test(location.hostname)) {
+      const lien = document.createElement('link');
+      lien.rel = 'manifest';
+      lien.href = 'manifest-admin.webmanifest';
+      document.head.append(lien);
+    }
+  </script>
   <!-- Écran d'ouverture écrit ici même : fond crème et logo dès le premier dessin, avant les feuilles de
        style (1,7 s d'écran blanc sinon en 4G, relecture du 28/10). -->
   <style>
     html, body { margin: 0; background: #fdfaf5; }
     .chargement { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #fdfaf5; }
     .chargement-logo { width: 96px; height: 96px; }
-    .chargement-nom { margin: 0; font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 34px; font-weight: 700; color: #4f46e5; }
+    .chargement-nom { margin: 0; font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 34px; font-weight: 700; color: #24212f; }
   </style>
   <link rel="stylesheet" href="css/famille.css">
   <!-- Modules de l'administration demandés tous d'un coup : sans cette liste, le navigateur ne découvre chaque fichier
@@ -30,6 +43,7 @@
   <link rel="modulepreload" href="js/frequences.js">
   <link rel="modulepreload" href="js/gestion-api.js">
   <link rel="modulepreload" href="js/parcours.js">
+  <link rel="modulepreload" href="js/colis.js">
   <link rel="modulepreload" href="js/historique.js">
   <link rel="modulepreload" href="js/validation.js">
   <link rel="modulepreload" href="js/validation-donnees.js">
@@ -51,14 +65,14 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
   </svg>
   <div id="chargement" class="chargement" role="status">
-    <img src="icons/icon.svg" alt="" class="chargement-logo">
-    <p class="chargement-nom">Papote</p>
+    <img src="icons/admin.svg" alt="" class="chargement-logo">
+    <p class="chargement-nom">Papote Admin</p>
     <span class="roue" aria-hidden="true"></span>
     <span class="sr-only">Chargement…</span>
   </div>
   <section id="signin" class="signin card" hidden>
-    <img src="icons/icon.svg" alt="" class="admin-logo">
-    <h1>Administration Papote</h1>
+    <img src="icons/admin.svg" alt="" class="admin-logo">
+    <h1>Papote Admin</h1>
     <p class="muted">Réservé à l'administrateur. Connectez-vous avec votre compte Google.</p>
     <button type="button" id="btn-signin" class="primary wide">Se connecter avec Google</button>
     <p id="signin-error" class="error" hidden></p>
@@ -67,27 +81,21 @@
   <div id="dashboard" class="shell" hidden>
     <aside class="nav no-print">
       <div class="nav-marque">
-        <img src="icons/icon.svg" alt="" class="admin-logo">
-        <strong>Papote</strong>
+        <img src="icons/admin.svg" alt="" class="admin-logo">
+        <strong>Papote Admin</strong>
         <button type="button" class="nav-menu" id="nav-menu" aria-expanded="false" aria-controls="nav-liens">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only">Menu</span><span class="pastille" id="n-menu" hidden></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only">Menu</span>
         </button>
       </div>
       <nav aria-label="Sections" id="nav-liens">
         <a href="#accueil" data-page="accueil">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
           Accueil<span class="pastille" id="n-accueil" hidden></span></a>
-        <div class="nav-groupe" role="group" aria-label="Exploitation" data-espace="exploitation">
-          <p class="nav-rubrique">Exploitation</p>
-          <a href="#commandes" data-page="commandes">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 5.6V21"/></svg>
-            Clients<span class="pastille" id="n-commandes" hidden></span></a>
-          <a href="#statistiques" data-page="statistiques">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-            Site internet</a>
-        </div>
-        <div class="nav-groupe" role="group" aria-label="Stock et envois" data-espace="stock">
-          <p class="nav-rubrique">Stock et envois</p>
+        <div class="nav-groupe" role="group" aria-label="Stocks et envois" data-espace="stock">
+          <p class="nav-rubrique">Stocks et envois</p>
+          <a href="#colis" data-page="colis">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v14M3.500 14.500 7 18l3.500-3.500M17 20V6M13.500 9.500 17 6l3.500 3.500"/></svg>
+            Recevoir, envoyer</a>
           <a href="#envois" data-page="envois">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg>
             Envois<span class="pastille" id="n-envois" hidden></span></a>
@@ -95,11 +103,20 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg>
             Matériel<span class="pastille" id="n-stock" hidden></span></a>
         </div>
-        <div class="nav-groupe" role="group" aria-label="Compta" data-espace="compta">
-          <p class="nav-rubrique">Compta</p>
+        <div class="nav-groupe" role="group" aria-label="Clients" data-espace="exploitation">
+          <p class="nav-rubrique">Clients</p>
+          <a href="#commandes" data-page="commandes">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 5.6V21"/></svg>
+            Clients<span class="pastille" id="n-commandes" hidden></span></a>
+          <a href="#statistiques" data-page="statistiques">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+            Site internet</a>
+        </div>
+        <div class="nav-groupe" role="group" aria-label="Comptabilité" data-espace="compta">
+          <p class="nav-rubrique">Comptabilité</p>
           <a href="#compta" data-page="compta">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h3.5v-9H4zm6.25 0h3.5V5h-3.5zM16.5 20H20v-6h-3.5z"/></svg>
-            Comptabilité</a>
+            Comptes</a>
           <a href="#services" data-page="services" data-espace="compta">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10M18 16v4M16 18h4"/></svg>
             Services<span class="pastille" id="n-services" hidden></span></a>
@@ -152,8 +169,19 @@
       <!-- ---------- Accueil ---------- -->
       <section data-panneau="accueil">
         <p id="sous-accueil" class="sous-titre"></p>
+        <!-- Téléphone : quatre grandes tuiles, les mêmes noms que le menu de l'ordinateur (Tanguy, 23/12). -->
+        <nav class="tuiles-espaces no-print" aria-label="Espaces">
+          <a href="#colis" data-espace="stock"><span class="te-dessin stock" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg></span>
+            <strong>Stocks et envois</strong><span class="pastille" id="te-stock" hidden></span></a>
+          <a href="#commandes" data-espace="exploitation"><span class="te-dessin clients" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.500a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 5.600V21"/></svg></span>
+            <strong>Clients</strong><span class="pastille" id="te-clients" hidden></span></a>
+          <a href="#compta" data-espace="compta"><span class="te-dessin compta" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6.500A7 7 0 1 0 18 17.500M4 10.500h9M4 13.500h9"/></svg></span>
+            <strong>Comptabilité</strong><span class="pastille" id="te-compta" hidden></span></a>
+          <a href="#services" data-espace="compta"><span class="te-dessin services" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"/></svg></span>
+            <strong>Services</strong><span class="pastille" id="te-services" hidden></span></a>
+        </nav>
         <div class="deux-colonnes">
-          <div>
+          <div class="taches-accueil">
             <!-- Dans une carte, comme « Ce mois-ci » et « Alertes » (Tanguy 27/11 : sur téléphone, « À faire » sortait du cadre). -->
             <div class="card carte-taches">
               <h2 class="titre-bloc">À faire</h2>
@@ -161,7 +189,7 @@
               <ul id="a-faire" class="a-faire liste-courte"></ul>
             </div>
           </div>
-          <div>
+          <div class="cote-accueil">
             <!-- État de Papote (04/12, fil « Être prévenu si quelque chose casse ») : ce que le serveur surveille. -->
             <div class="card" id="etat-papote" hidden></div>
             <div class="card" data-espace="compta">
@@ -174,6 +202,7 @@
 
       <!-- ---------- Commandes ---------- -->
       <section data-panneau="commandes" hidden>
+        <div class="card carte-taches taches-espace no-print" data-taches="Clients" hidden></div>
         <nav class="onglets onglets-liens no-print" data-sous="clients" aria-label="Clients"></nav>
         <div class="barre-liste">
           <div class="filtres no-print" id="kpi-commandes" role="group" aria-label="Montrer"></div>
@@ -301,12 +330,17 @@
       </section>
 
       <!-- ---------- Stock ---------- -->
+      <!-- ---------- Stocks et envois : recevoir, envoyer (web/js/colis.js) ---------- -->
+      <section data-panneau="colis" hidden><div id="page-colis" class="page-colis"></div>
+        <div class="card carte-taches taches-espace no-print" data-taches="Envois,Matériel" hidden></div></section>
+
       <section data-panneau="stock" hidden>
         <p id="alerte-stock" class="bandeau-erreur" hidden></p>
         <div class="onglets no-print" role="tablist">
           <button type="button" data-onglet="tablettes">Tablettes</button>
-          <button type="button" data-onglet="sim">Cartes SIM</button>
+          <button type="button" data-onglet="sim"><span class="long">Cartes </span>SIM</button>
           <button type="button" data-onglet="accessoires">Accessoires</button>
+          <button type="button" data-onglet="emballage">Emballage</button>
         </div>
         <div data-onglet="tablettes">
           <p id="alerte-stock-bas" class="bandeau-erreur" hidden></p>
@@ -314,7 +348,7 @@
             <div class="filtres no-print" id="filtres-stock" role="group" aria-label="Filtrer les tablettes"></div>
             <span class="espace"></span>
             <div class="menu-actions no-print" data-texte="+ Ajouter" data-classe="principal" data-titre="Ajouter des tablettes">
-              <button type="button" id="btn-recevoir" data-detail="Elle arrive du vendeur : la noter en stock">Recevoir une tablette</button>
+              <button type="button" id="btn-recevoir" data-detail="Il arrive du vendeur : un numéro par boîte">J'ai reçu un colis</button>
               <button type="button" id="btn-installer-qr" data-detail="Sur place, par QR code">Installer une tablette</button>
               <button type="button" id="btn-achat" data-detail="Une commande passée chez un vendeur">Ajouter un achat</button>
             </div>
@@ -340,19 +374,31 @@
         </div>
         <div data-onglet="accessoires">
           <div class="barre-liste">
-            <p class="muted small" style="margin:0">Ils sortent tout seuls du stock quand une tablette part avec la formule choisie.</p>
+            <p class="muted small" style="margin:0">Ce qui reste chez la personne : chargeur, support, notice…</p>
             <span class="espace"></span>
-            <div class="menu-actions no-print" data-texte="+ Ajouter" data-classe="principal" data-titre="Ajouter des accessoires">
-              <button type="button" id="btn-recevoir-accessoire" data-detail="Une livraison arrivée : mettre à jour le stock">Recevoir une livraison</button>
-              <button type="button" id="btn-accessoire" data-detail="Une nouvelle sorte (chargeur, support…)">Nouvel accessoire</button>
-            </div>
+            <button type="button" class="primary small-btn no-print" id="btn-accessoire">+ Ajouter</button>
           </div>
           <div class="table courte"><table id="t-accessoires"></table></div>
         </div>
+        <div data-onglet="emballage">
+          <div class="barre-liste">
+            <p class="muted small" style="margin:0">Ce qui sert au colis : cartons, pochettes, étiquettes…</p>
+            <span class="espace"></span>
+            <button type="button" class="primary small-btn no-print" id="btn-emballage">+ Ajouter</button>
+          </div>
+          <div class="table courte"><table id="t-emballage"></table></div>
+        </div>
+        <a class="lien-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
+      </section>
+
+      <!-- ---------- Inventaire (#inventaire, web/js/inventaire.js) ---------- -->
+      <section data-panneau="inventaire" hidden>
+        <div id="page-inventaire" class="page-colis"></div>
       </section>
 
       <!-- ---------- Services payants ou limités (21/12) : prix, limite, échéance ---------- -->
       <section data-panneau="services" hidden>
+        <div class="card carte-taches taches-espace no-print" data-taches="Fonctionnement" hidden></div>
         <div class="barre-liste">
           <p class="muted small" style="margin:0">Notez l'échéance de ce qui se renouvelle à la main : vous êtes prévenu 30 jours avant.</p>
           <span class="espace"></span>
@@ -368,6 +414,7 @@
 
       <!-- ---------- Comptabilité : bilan, factures, dépenses, impôts ---------- -->
       <section data-panneau="compta" hidden>
+        <div class="card carte-taches taches-espace no-print" data-taches="Comptabilité" hidden></div>
         <h2 class="titre-print" id="bilan-titre">Bilan</h2>
         <div class="onglets no-print" role="tablist">
           <button type="button" data-onglet="bilan">Bilan</button>
@@ -793,7 +840,7 @@
 
       <!-- ---------- Page d'un accessoire (#accessoire/id ; #accessoire/nouveau pour en ajouter un) ---------- -->
       <section data-panneau="accessoire" hidden>
-        <p class="no-print"><a href="#stock/accessoires" class="retour">Accessoires</a></p>
+        <p class="no-print"><a href="#stock/accessoires" class="retour" id="retour-accessoire">Matériel</a></p>
         <div id="dx-corps"></div>
       </section>
 
@@ -900,7 +947,8 @@
   <!-- Formulaire d'un nouvel accessoire : rangé ici, affiché dans la page #accessoire/nouveau. -->
   <div id="d-accessoire" hidden>
     <form id="f-accessoire" class="grille">
-      <label>Nom <input name="nom" required placeholder="Ex. : Clé 4G USB"></label>
+      <label>Nom <input name="nom" required placeholder="Ex. : Chargeur"></label>
+      <label>Rayon <select name="rayon"><option value="tablette">Accessoires</option><option value="emballage">Emballage</option></select></label>
       <label>Part avec <select name="parEnvoi"></select></label>
       <label>En stock <input name="quantite" inputmode="numeric" required></label>
       <label>Alerte sous (quantité) (facultatif) <input name="seuil" inputmode="numeric"></label>
@@ -921,7 +969,7 @@
   <dialog id="d-installer" class="fenetre">
     <div class="fenetre-tete"><h2>Installer une tablette</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-installer" class="grille" autocomplete="off">
-      <p class="large avertissement-qr" role="note">Pour une tablette de client, passez par le PC (Recevoir une tablette).</p>
+      <p class="large avertissement-qr" role="note">Pour une tablette de client, passez par le PC (« Installer une tablette » sur le bureau).</p>
       <p class="large small">Le QR ne pose ni la limite de charge à 70 %, ni la mini-appli de charge, ni la mise à jour du moteur des pages. Gardez-le pour une tablette d'essai.</p>
       <p class="large small muted"><strong>Sans Wi-Fi : carte SIM sans code PIN</strong> L'installation passe alors par la 4G.</p>
       <label>Nom du Wi-Fi (facultatif) <input name="wifi" autocomplete="off" spellcheck="false" autocapitalize="off"></label>

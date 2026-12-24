@@ -4,6 +4,7 @@
 // Une app Firebase à part (« admin ») : la connexion Google ne touche pas à la famille de ce navigateur.
 import './retour.js';
 import './clavier.js';
+import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
@@ -23,6 +24,7 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet, messageErreur } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
+import { listeQuantites, prevusParColis, quantitesEnClair } from './quantites.js';
 import { poserDroits, roleAffiche, appliquerDroits } from './droits.js';
 import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
@@ -247,7 +249,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
-  const pour = (formule) => accessoires.filter((a) => a.parEnvoi === formule).map((a) => a.nom);
+  // Ce qui part vraiment : les quantités choisies à « Ce qui part », sinon celles des fiches.
+  const articles = (e) => quantitesEnClair(accessoires, e.articles || prevusParColis(accessoires, c.formule));
   const option = (valeur, texte, choisi) => creer('option', { value: valeur, selected: choisi }, texte);
   // Remise en main propre (A1, 2026-10-27) : ni étiquette ni relais, la commande est reçue le jour même.
   const enMain = (e) => e.mode === 'main';
@@ -260,14 +263,14 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   const sortirDuStock = async (e) => {
     try {
       if (e.sim) await appeler('gestionSim', { action: 'modifier', id: e.sim, champs: { tablette: e.tablette } });
-      await appeler('gestionStock', { action: 'modifier', id: e.tablette, champs: { etat: 'envoyee', commande: c.id } });
+      await appeler('gestionStock', { action: 'modifier', id: e.tablette, champs: { etat: 'envoyee', commande: c.id, ...(e.articles ? { articles: e.articles } : {}) } });
     } catch (err) {
       throw new Error(`Le départ est bien noté, mais la tablette n'est pas encore sortie du stock (${err.message}). Touchez à nouveau le bouton pour finir.`);
     }
   };
   // Groupes montrés dans la liste des étapes (style du 20/11) : les noms se lisent en entier, rangés par moment.
   const GROUPES = { mode: 'Tablette et carte SIM', tablette: 'Tablette et carte SIM', sim: 'Tablette et carte SIM', 'sim-installer': 'Tablette et carte SIM',
-    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
+    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', articles: 'Le colis', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
     feutre: 'Le colis', etiquette: 'L\'envoi', depot: 'L\'envoi', remise: 'L\'envoi' };
   return [    {
       cle: 'mode',
@@ -295,7 +298,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         // Une tablette jumelée à une autre famille (tablette de test) n'est jamais proposée : pas à vendre.
         // Seulement les tablettes préparées, avec leur numéro T-… (Tanguy, 13/11) : une tablette pas encore installée
         // n'apparaît plus.
-        const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !t.commande && (!t.fid || t.fid === c.fid))));
+        const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !pasInstallee(t) && !t.commande && (!t.fid || t.fid === c.fid))));
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
@@ -311,7 +314,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
-          alerte.textContent = dispo.length ? '' : 'Installez d\'abord une tablette : Matériel, « + Ajouter », « Recevoir une tablette ».';
+          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
@@ -665,6 +668,16 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
     },
     {
+      cle: 'articles',
+      titre: 'Ce qui part',
+      texte: 'Combien de chaque ? Ces quantités sortent du stock au départ.',
+      saute: () => !accessoires.length,
+      contenu(zone, e, maj) {
+        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        zone.append(listeQuantites(accessoires, e.articles, maj));
+      },
+    },
+    {
       cle: 'carton',
       plusTard: true,
       titre: 'La tablette dans le carton',
@@ -672,7 +685,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cases: (e) => [
         `La tablette ${nom(e)} est dans le carton`,
         'Le chargeur et son câble sont dans le carton',
-        ...pour('tous').map((a) => `${a} : dans le carton`),
+        ...articles(e).map((a) => `${a} : dans le carton`),
       ],
     },
     {
@@ -682,7 +695,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Dernière vérification. Le carton contient :',
       contenu(zone, e, maj) {
         const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...pour('tous'),
+        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...articles(e),
           ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         // Numéro lu sur la tablette mise dans le carton (A14-4) : vérifié au « Colis déposé », car la tablette
@@ -793,7 +806,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Donnez la tablette à la famille. Ensuite seulement, touchez « Tablette remise » : le client reçoit un e-mail, et ses 30 jours pour changer d\'avis commencent aujourd\'hui.',
       contenu(zone, e) {
         const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...pour('tous'),
+        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...articles(e),
           ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         zone.append(ul);
@@ -818,7 +831,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
 }
 
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
-document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton));
+document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton, e.detail.tablette));
 
 // Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
 // (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
@@ -830,7 +843,8 @@ function reseauDeCarte(operateur) {
   return null;
 }
 
-async function preparerEnvoi(c, bouton) {
+// tablette : celle déjà choisie dans « J'envoie un colis » (colis.js).
+async function preparerEnvoi(c, bouton, tablette = null) {
   // Le bouton le dit tout de suite (« Préparation… » et une roue) : le stock et les accessoires mettent
   // 1 à 2 s à arriver avant que l'assistant s'ouvre (relecture du 28/10).
   const texte = bouton.textContent;
@@ -851,7 +865,7 @@ async function preparerEnvoi(c, bouton) {
   bouton.textContent = texte;
   const etat = { etape: 0, faits: {}, ...(c.preparation || {}) };
   etat.suivi = etat.suivi || c.etiquettes?.aller?.suivi || null;
-  if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || null;
+  if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || tablette;
   const fini = await ouvrirParcours({
     titre: `Envoi à ${c.livraison?.destinataire || c.nom || c.email}`,
     etapes: etapesEnvoi(c, ctx),

@@ -1315,3 +1315,133 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .dialog.dialog-personne .form-personne { gap: 14px; }
 .dialog.dialog-personne .case-espace { padding: 8px 0; line-height: 1.3; }
 .dialog.dialog-personne .case-espace .small { font-size: 13px; font-weight: 400; }
+
+/* ---------- Papote Admin au téléphone (23/12) : tuiles de l'accueil, « J'ai reçu / J'envoie un colis » (colis.js) ---------- */
+.admin-body .contenu .tuiles-espaces { display: none; }
+@media (max-width: 860px) {
+  .admin-body .contenu .tuiles-espaces { display: grid; gap: 12px; margin: 0 0 18px; }
+  .admin-body .contenu .tuiles-espaces a { display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: var(--text); text-decoration: none; }
+  .admin-body .contenu .tuiles-espaces a[hidden] { display: none; }
+  .admin-body .contenu .tuiles-espaces a:active { background: var(--indigo-fond); }
+  .admin-body .contenu .tuiles-espaces strong { flex: 1; font: 700 20px var(--display); }
+  .admin-body .contenu .tuiles-espaces .pastille { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 17px; background: #c2410c; color: #fff; font-size: 16px; font-weight: 700; }
+  .admin-body .contenu .tuiles-espaces .pastille[hidden] { display: none; }
+}
+.admin-body .contenu .te-dessin { display: grid; place-items: center; flex: none; width: 60px; height: 60px; border-radius: 16px; }
+.admin-body .contenu .te-dessin svg, .admin-body :is(#page-colis, #page-inventaire) .colis-dessin svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.admin-body .contenu .te-dessin.stock { background: #e8e6fd; color: #4f46e5; }
+.admin-body .contenu .te-dessin.clients { background: #d1fae5; color: #047857; }
+.admin-body .contenu .te-dessin.compta { background: #fef3c7; color: #b45309; }
+.admin-body .contenu .te-dessin.services { background: #e0f2fe; color: #0369a1; }
+.admin-body .contenu .page-colis { display: grid; gap: 12px; max-width: 520px; }
+.admin-body .contenu .page-colis > p, .admin-body .contenu .page-colis > h2 { margin: 0; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-bouton { display: flex; align-items: center; gap: 18px; min-height: 96px; padding: 14px 22px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: var(--text); text-decoration: none; }
+.admin-body :is(#page-colis, #page-inventaire) button.colis-bouton { width: 100%; text-align: left; justify-content: flex-start; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-bouton small { font-weight: 400; color: var(--muted); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ou { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 16px; font-weight: 600; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ou::before, .admin-body :is(#page-colis, #page-inventaire) .colis-ou::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-adresse { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--indigo-fond); font-size: 17px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-lecture { padding: 12px 16px; border-radius: 14px; background: var(--indigo-fond); font-size: 16px; }
+/* « À faire » de chaque espace : au téléphone seulement, l'ordinateur garde sa liste sur l'accueil. */
+.admin-body .contenu .taches-espace { display: none; }
+@media (max-width: 860px) {
+  .admin-body .contenu .taches-accueil { display: none; }
+  .admin-body .contenu .taches-espace:not([hidden]) { display: block; margin: 0 0 18px; }
+  .admin-body .contenu .page-colis:not(.accueil) + .taches-espace { display: none; }
+  .admin-body .contenu .page-colis + .taches-espace { margin-top: 18px; }
+}
+.admin-body :is(#page-colis, #page-inventaire) .colis-dessin { flex: none; line-height: 0; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-dessin svg { width: 36px; height: 36px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-bouton strong { display: block; font: 700 20px var(--display); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-bouton small { display: block; margin-top: 2px; font-size: 15px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-liens { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-liens a { justify-content: center; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-liens a, .admin-body :is(#page-colis, #page-inventaire) .colis-retour a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 700; text-decoration: none; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-titre { font: 700 26px var(--display); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-detail { color: var(--muted); font-size: 16px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-detail strong { color: var(--text); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne { border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne.choisie { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne label, .admin-body :is(#page-colis, #page-inventaire) .colis-ligne.lien { display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 0; padding: 12px 16px; font-weight: 400; color: var(--text); text-decoration: none; cursor: pointer; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne span { flex: 1; min-width: 0; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne .fleche { flex: none; color: var(--muted); font-size: 22px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne strong { display: block; font-size: 17px; overflow-wrap: anywhere; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-compte { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 15px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-compte strong { min-width: 26px; text-align: center; font-size: 20px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-compte button { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--accent); font-size: 22px; font-weight: 700; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-compte button:disabled { color: #b9b2c3; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-pied { position: sticky; bottom: 0; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--bg); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-pied.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-pied button, .admin-body :is(#page-colis, #page-inventaire) .colis-pied a { display: grid; place-items: center; width: 100%; min-height: 56px; margin: 0; padding: 0 10px; box-sizing: border-box; border-radius: 16px; font-size: 17px; font-weight: 700; text-decoration: none; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-pied a.primary { background: var(--accent); color: #fff; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ok { display: flex; align-items: center; gap: 10px; color: #047857; font-weight: 700; font-size: 17px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ok span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #047857; color: #fff; font-size: 15px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros button, .admin-body :is(#page-colis, #page-inventaire) .colis-numeros button:disabled { display: grid; place-content: center; justify-items: center; min-height: 66px; margin: 0; padding: 6px; border: 3px dashed #10b981; border-radius: 16px; background: #fff; color: var(--text); font: 700 28px var(--display); opacity: 1; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros button small { font-size: 14px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros button.abimee { border-color: var(--danger); color: var(--danger); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros.a-choisir button:not(:disabled) { border-style: solid; border-color: var(--accent); color: var(--accent); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-numeros.choix button { border: 0; background: var(--accent); color: #fff; }
+
+/* Combien de chaque article (quantites.js) et entrées et sorties d'un article (23/12). */
+.admin-body .quantites { display: grid; gap: 8px; margin: 8px 0; }
+.admin-body .quantite-ligne { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.admin-body .quantite-ligne > span { flex: 1; min-width: 0; font-weight: 600; }
+.admin-body .quantite-ligne small { display: block; font-weight: 400; font-size: 13px; }
+.admin-body .quantite-ligne strong { min-width: 26px; text-align: center; font-size: 18px; }
+.admin-body .quantite-ligne button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--accent); font-size: 22px; font-weight: 700; }
+.admin-body .quantite-ligne button:disabled { color: #b9b2c3; }
+.admin-body .quantites > .link { justify-self: start; min-height: 44px; }
+.admin-body .mouvements { list-style: none; margin: 0; padding: 0; }
+.admin-body .mouvements li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.admin-body .mouvements li:first-child { border-top: 0; }
+.admin-body .mouvements li > span:nth-child(2) { flex: 1; min-width: 0; }
+.admin-body .mouvements small { display: block; }
+.admin-body .mouvements strong { min-width: 34px; }
+.admin-body .mouvements .entre { color: #047857; }
+.admin-body .mouvements .sorti { color: var(--danger); }
+.admin-body .remplacement-articles { flex-basis: 100%; }
+.admin-body .remplacement-articles[hidden] { display: none; }
+
+/* Inventaire (23/12) : une ligne par chose à compter, case ou nombre à droite. */
+.admin-body .inventaire-ligne { display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.admin-body .inventaire-ligne > span { flex: 1; min-width: 0; font-weight: 600; color: var(--ink, inherit); }
+.admin-body .inventaire-ligne small { display: block; font-weight: 400; font-size: 13px; }
+.admin-body .inventaire-ligne input[type="checkbox"] { flex: none; width: 28px; height: 28px; margin: 0 8px; accent-color: var(--accent); }
+.admin-body .inventaire-ligne input[type="text"] { flex: none; width: 76px; margin: 0; text-align: center; font-size: 18px; font-weight: 700; }
+.admin-body .inventaire-reste { margin: 0 0 8px; text-align: center; font-weight: 600; }
+.admin-body #page-inventaire .inventaire-carte { padding: 4px 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.admin-body #page-inventaire .inventaire-carte .inventaire-ligne:first-child { border-top: 0; }
+.admin-body #page-inventaire .inventaire-ligne { font-size: 17px; }
+.admin-body #page-inventaire .colis-titre:not(:first-child) { margin-top: 14px; }
+
+/* Téléphone (Tanguy, 23/12 : « bien lisible ») : le stock a la taille des écrans « J'ai reçu un colis », ses quatre rayons tiennent sur une ligne. */
+@media (max-width: 860px) {
+  .admin-body [data-panneau="stock"] > .onglets { gap: 0; justify-content: space-between; }
+  .admin-body [data-panneau="stock"] > .onglets button { padding: 0 7px; font-size: 15px; }
+  .admin-body [data-panneau="stock"] > .onglets .long { display: none; }
+  .admin-body [data-panneau="stock"] .table td:first-child { font-size: 17px; }
+  .admin-body [data-panneau="stock"] .table td:first-child small, .admin-body [data-panneau="stock"] .table td:first-child .muted { font-size: 14px; }
+}
+.admin-body .lien-inventaire { display: grid; place-items: center; min-height: 52px; margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--accent); font-weight: 700; text-decoration: none; }
+@media (min-width: 861px) { .admin-body .lien-inventaire { display: inline-grid; padding: 0 20px; } }
+
+/* Problème sur une commande (23/12). */
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne.probleme { border-color: var(--danger); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne.probleme .colis-dessin { flex: none; color: var(--danger); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-ligne.probleme .colis-dessin svg { width: 28px; height: 28px; }
+.admin-body :is(#page-colis, #page-inventaire) label.colis-ligne { display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 0; padding: 12px 16px; font-weight: 400; color: var(--text); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte > strong { font-size: 18px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte > small { font-size: 14px; color: var(--muted); }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte button.primary, .admin-body :is(#page-colis, #page-inventaire) .colis-carte button.secondary { width: 100%; min-height: 50px; margin: 0; border-radius: 14px; font-size: 16px; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre { gap: 0; padding: 0; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre .colis-compte:first-child { border-top: 0; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-compte > span { flex: 1; min-width: 0; }
+.admin-body :is(#page-colis, #page-inventaire) .colis-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.admin-body .service-ouvrir { display: inline-block; margin-top: 6px; color: var(--accent); font-weight: 700; text-decoration: none; font-size: 13px; }
+@media (max-width: 860px) { .admin-body [data-panneau="services"] .table td:nth-child(2) { white-space: normal; text-align: right; } }
+@media (max-width: 860px) { .admin-body .cote-accueil { display: none; } }
+.admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre > strong { padding: 14px 16px 10px; }

@@ -164,7 +164,7 @@ function contenu(l) {
     }[l.etat];
     return [
       h('span', { class: 'df-detail' }, h('strong', {}, phrase), ` : ${joindre(r.fournisseur || r.libelle, euros(r.montant), r.numero ? `n° ${r.numero}` : null)}`),
-      (r.materiel || []).length ? h('span', { class: 'df-detail muted' }, `Entré au stock : ${r.materiel.join(', ')}`) : null,
+      (r.materiel || []).length ? h('span', { class: 'df-detail muted' }, `Commandé, à recevoir avec le colis : ${r.materiel.join(', ')}`) : null,
       r.aVerifier && l.etat !== 'deja' && r.remarque ? h('span', { class: 'df-detail muted' }, r.remarque) : null,
     ];
   }
