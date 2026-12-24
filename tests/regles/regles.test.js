@@ -1929,8 +1929,9 @@ test('réactions : chacun pose, change et retire la sienne, jamais celle d\'un a
   await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('x'.repeat(40))));
   await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('❤️', { lien: 'x' })));
   await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), { 'reactions.paul': r('❤️'), text: 'Autre' }));
-  // Sur un message : pas de réaction (photos et vidéos seulement).
-  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/m1`), 'reactions.paul', r('❤️')));
+  // Sur un message écrit aussi (Tanguy 23/12), avec les mêmes limites.
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/posts/m1`), 'reactions.paul', r('❤️')));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/m1`), { 'reactions.paul': r('😂'), text: 'Autre' }));
   // Un inconnu à la famille : refusé.
   await assertFails(updateDoc(doc(proche('eve'), `families/${FID}/posts/p1`), 'reactions.eve', { e: '❤️', nom: 'Eve', le: serverTimestamp() }));
   // Retirer la sienne.

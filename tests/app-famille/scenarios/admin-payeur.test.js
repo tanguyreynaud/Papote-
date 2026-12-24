@@ -59,7 +59,9 @@ test('admin : « Changer le payeur » fait du proche choisi le responsable princ
   assert.match(texte, /lea@exemple\.fr/);
   await capture(t, 'admin-changer-le-payeur.png');
 
-  // Annuler : rien ne change.
+  // Annuler : rien ne change. Un vrai toucher, pas un 2e coup du même doigt : la fenêtre ignore un toucher à moins de
+  // 0,5 s et 40 px de celui qui l'a ouverte (double appui), et « Annuler » s'ouvre parfois juste sous le menu (23/12).
+  await t.page.waitForTimeout(600);
   await fenetre(t).locator('button', { hasText: 'Annuler' }).click();
   await fenetre(t).waitFor({ state: 'detached' });
   assert.strictEqual((await s.lire(`families/${FID}`)).createdBy, 'paul');

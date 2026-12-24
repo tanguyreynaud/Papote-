@@ -85,8 +85,8 @@ test('Sans réseau, mon message en attente se supprime (19/11) : il ne part pas 
     await julie.page.click('#btn-message');
     await g.toast(julie, 'Pas de réseau. L\'envoi partira automatiquement');
   }
-  const bulle = julie.page.locator('#messages li.bubble.mine.en-route', { hasText: 'À retirer' });
-  await bulle.locator('.bubble-foot', { hasText: 'En attente de réseau' }).waitFor();
+  const bulle = julie.page.locator('#messages li.msg.mine.en-route', { hasText: 'À retirer' });
+  await bulle.locator('.msg-etat', { hasText: 'En attente de réseau' }).waitFor();
   // Double appui : une seule question.
   await bulle.locator('.bubble-del').dblclick();
   await julie.page.locator('.dialog-back:not(.closing) .dialog').first().waitFor();
@@ -103,8 +103,8 @@ test('Sans réseau, mon message en attente se supprime (19/11) : il ne part pas 
     return l.includes('À garder') && l;
   }, 'message gardé parti');
   assert.deepStrictEqual(textes, ['À garder'], 'le message supprimé n\'est jamais parti');
-  // Une fois parti, mon message garde sa poubelle.
-  await julie.page.locator('#messages li.bubble.mine:not(.en-route)', { hasText: 'À garder' }).locator('.bubble-del').waitFor();
+  // Une fois parti, mon message devient une carte « Envoyé, pas vu » (on le supprime par l'appui long, 23/12).
+  await julie.page.locator('#messages li.msg.mine:not(.en-route)', { hasText: 'À garder' }).locator('.msg-vu', { hasText: 'Envoyé, pas vu' }).waitFor();
 });
 
 test('Sans réseau, un rappel ajouté (revue du 28/11) : la fenêtre se ferme avec un mot, le rappel est dans la liste et part une seule fois au retour du réseau', async () => {

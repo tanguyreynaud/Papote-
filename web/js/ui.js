@@ -922,16 +922,43 @@ document.addEventListener('click', (e) => {
   avalerClic = null;
   if (encore) { e.preventDefault(); e.stopPropagation(); }
 }, true);
+// La page figée pendant qu'un appui long a pris et que le doigt est encore posé (Tanguy, 22/12 : « si on reste appuyé et
+// qu'on scrolle un peu en même temps il y a un double mouvement »). Le geste commencé sur la carte faisait encore défiler
+// la page sous le voile : la carte s'en allait derrière sa copie, on voyait la même photo deux fois, décalée. Figée (le
+// doigt qui bouge ne fait plus défiler, et html.page-figee de famille.css), la page ne bouge plus jusqu'au doigt levé ;
+// le menu reste ouvert.
+const LEVES = ['touchend', 'touchcancel', 'pointerup', 'pointercancel'];
+function figerPage() {
+  const html = document.documentElement;
+  if (html.classList.contains('page-figee')) return;
+  html.classList.add('page-figee');
+  const bloquer = (e) => { if (e.cancelable) e.preventDefault(); };
+  const liberer = () => {
+    html.classList.remove('page-figee');
+    window.removeEventListener('touchmove', bloquer, { capture: true, passive: false });
+    for (const t of LEVES) window.removeEventListener(t, liberer, true);
+  };
+  window.addEventListener('touchmove', bloquer, { capture: true, passive: false });
+  for (const t of LEVES) window.addEventListener(t, liberer, true);
+}
 export function appuiLong(el, actions, { ignorer = 'button.icon-btn, .bubble-del, .read-badge, a, input, video' } = {}) {
   let minuteur = null;
   let depart = null;
   let fait = -Infinity;
   el.classList.add('appui-long');
-  const arreter = () => { clearTimeout(minuteur); minuteur = null; el.classList.remove('appui'); };
+  // La page qui défile pendant l'appui (doigt qui glisse, ou liste encore lancée) annule l'appui long, même si le doigt,
+  // lui, n'a presque pas bougé sur la carte.
+  const defile = () => { if (minuteur) arreter(); };
+  const arreter = () => {
+    clearTimeout(minuteur);
+    minuteur = null;
+    el.classList.remove('appui');
+    document.removeEventListener('scroll', defile, true);
+  };
   const lancer = (doigtPose) => {
     arreter();
     fait = performance.now();
-    if (doigtPose) avalerClic = { jusqua: 0 };
+    if (doigtPose) { avalerClic = { jusqua: 0 }; figerPage(); }
     try { navigator.vibrate?.(12); } catch (e) { /* rien */ }
     actions();
   };
@@ -941,6 +968,7 @@ export function appuiLong(el, actions, { ignorer = 'button.icon-btn, .bubble-del
     depart = { x: e.clientX, y: e.clientY };
     el.classList.add('appui');
     minuteur = setTimeout(() => lancer(true), 500);
+    document.addEventListener('scroll', defile, { capture: true, passive: true });
   });
   el.addEventListener('pointermove', (e) => {
     if (minuteur && depart && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > 10) arreter();

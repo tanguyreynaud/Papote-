@@ -132,6 +132,13 @@ details.autres[open] > summary { color: var(--text); }
 .a-faire li.muted { padding: 10px 0; }
 .a-faire li.ligne-tache { display: flex; align-items: center; gap: 4px; }
 .a-faire li.ligne-tache > a { flex: 1; min-width: 0; }
+/* Document reçu à trier : ses deux boutons sous son texte. */
+.a-faire li.ligne-tache.a-trier { flex-direction: column; align-items: stretch; gap: 0; }
+.a-faire li.ligne-tache.a-trier > a { flex: none; padding-bottom: 6px; }
+.a-faire li.ligne-tache.a-trier .tache-detail { white-space: normal; overflow-wrap: anywhere; }
+.a-faire .tache-titre { overflow-wrap: anywhere; }
+.tache-boutons { align-self: stretch; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px 20px; }
+.tache-boutons button { margin: 0; }
 .a-faire a { display: flex; align-items: center; gap: 12px; padding: 10px 6px; margin: 0 -6px; border-radius: 10px; color: var(--text); text-decoration: none; }
 .a-faire a:hover { background: rgba(79, 70, 229, .05); }
 .a-faire .pastille-tache { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
@@ -209,9 +216,50 @@ details.autres[open] > summary { color: var(--text); }
 .avec-bouton input { flex: 1; min-width: 0; margin: 0; }
 .avec-bouton .scanner { margin: 0; }
 body.depot-actif::after {
-  content: 'Déposez la facture ici'; position: fixed; inset: 12px; z-index: 50; display: grid; place-items: center;
+  content: 'Déposez vos factures ici'; position: fixed; inset: 12px; z-index: 50; display: grid; place-items: center;
   border: 3px dashed var(--accent); border-radius: 24px; background: rgba(238, 240, 255, .85);
   color: var(--accent); font-size: 24px; font-weight: 700; pointer-events: none;
+}
+/* Compta > Dépenses : factures glissées ou choisies, puis où chacune est rangée (factures-deposees.js). */
+.depot-factures { margin: 0 0 14px; padding: 14px 16px; border: 2px dashed var(--line); border-radius: 16px; background: var(--card, #fff); }
+.df-tete { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.df-tete p { margin: 0; flex: 1 1 260px; }
+.df-tete p span { display: block; margin-top: 2px; }
+.df-tete button { margin: 0; }
+.df-tete .fermer { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.df-tete .fermer:hover { background: var(--bg); }
+.df-tete .fermer[hidden] { display: none; }
+@keyframes df-ouvre { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { .depot-factures { animation: df-ouvre .2s ease-out; } }
+.df-doigt { display: none; }
+@media (hover: none) and (pointer: coarse) { .df-souris { display: none; } .df-doigt { display: inline; } }
+#df-suivi { margin: 8px 0 0; }
+#df-suivi:empty { display: none; }
+#df-liste { list-style: none; margin: 10px 0 0; padding: 0; }
+.df-ligne { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.df-texte { flex: 1; min-width: 0; }
+.df-nom { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.df-detail { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.df-texte input { width: 100%; max-width: 560px; box-sizing: border-box; margin: 6px 0 0; }
+#df-pied { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+#df-pied[hidden] { display: none; }
+#df-pied p { margin: 0; flex: 1 1 260px; }
+#df-pied button { margin: 0; }
+.df-choix { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.df-choix button { margin: 0; }
+.df-choix .df-montant { width: 230px; margin: 0; }
+.df-etat { flex: none; display: flex; align-items: center; gap: 12px; min-height: 26px; }
+.df-etat .df-roue { width: 20px; height: 20px; }
+/* Téléphone : l'état en haut à droite, le reste sur toute la largeur. */
+@media (max-width: 700px) {
+  .df-tete { position: relative; }
+  .df-tete p { padding-right: 36px; }
+  .df-tete .fermer { position: absolute; top: -8px; right: -8px; }
+  .df-ligne { position: relative; }
+  .df-etat { position: absolute; top: 8px; right: 0; }
+  .df-nom { padding-right: 140px; }
+  .df-texte:has(> input) .df-nom { min-height: 38px; display: flex; align-items: center; }
+  .df-date { display: none; }
 }
 .scan-video { width: 100%; max-height: 50vh; border-radius: 14px; background: #24212f; object-fit: cover; }
 

@@ -108,10 +108,10 @@ test('Deux photos choisies et légende écrite, appli fermée : la feuille revie
   })), 0, 'plus aucune photo gardée sur le téléphone');
 });
 
-test('Feuille d\'envoi refermée par la croix : rien ne revient à la réouverture', async () => {
+test('Feuille d\'envoi refermée par la croix : elle ne se rouvre pas seule, mais tout est là en rouvrant « Envoyer une photo » ; « Tout retirer » efface', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await choisirPhotos(julie, 'Finalement non');
+  await choisirPhotos(julie, 'Finalement plus tard', 2);
   await laisserEcrire();
   await julie.page.click('#post-close');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
@@ -119,8 +119,24 @@ test('Feuille d\'envoi refermée par la croix : rien ne revient à la réouvertu
   await fermerPuisRouvrir(julie);
   await g.attendreVue(julie, 'view-home');
   await pause(2000);
-  assert.ok(await julie.page.locator('#sheet-post').isHidden(), 'la feuille refermée ne revient pas');
-  assert.strictEqual((await envois(fid, 'Finalement non')).length, 0, 'rien n\'est parti');
+  assert.ok(await julie.page.locator('#sheet-post').isHidden(), 'la feuille refermée ne se rouvre pas toute seule');
+  await julie.page.click('#photo-nudge');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await julie.page.locator('#previews img').nth(1).waitFor();
+  assert.strictEqual(await julie.page.locator('#previews img').count(), 2, 'les deux photos attendent');
+  assert.strictEqual(await julie.page.inputValue('#post-text'), 'Finalement plus tard', 'la légende aussi');
+  await julie.page.click('#post-retirer');
+  await julie.page.locator('#pickers').waitFor({ state: 'visible' });
+  await julie.page.click('#post-close');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await pause(500);
+  await fermerPuisRouvrir(julie);
+  await g.attendreVue(julie, 'view-home');
+  await julie.page.click('#photo-nudge');
+  await julie.page.locator('#pickers').waitFor({ state: 'visible' });
+  assert.strictEqual(await julie.page.locator('#previews img').count(), 0, 'retiré : plus rien');
+  assert.strictEqual(await julie.page.inputValue('#post-text'), '', 'légende vide');
+  assert.strictEqual((await envois(fid, 'Finalement plus tard')).length, 0, 'rien n\'est parti');
 });
 
 test('« Envoyer » touché puis appli fermée aussitôt : l\'envoi part seul à la réouverture, la feuille ne revient pas (pas de doublon)', async () => {

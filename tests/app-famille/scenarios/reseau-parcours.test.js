@@ -164,7 +164,7 @@ test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour
   await g.attendreVue(paul, 'view-pending');
   await p.reload();
   await g.attendreVue(paul, 'view-pending');
-  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Paul' }).locator('.join-ok').click();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
   await g.repondre(julie, 'Accepter');
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);

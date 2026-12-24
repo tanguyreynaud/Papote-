@@ -678,7 +678,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   left: 50%;
   bottom: calc(104px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  z-index: 18;
+  /* Toujours devant : fenêtres (40), feuilles du bas (15), photo en grand (25), écran d'appel (36), voile de l'appui
+     long (950). À 18, « Nouveau code envoyé par SMS. » passait derrière la fenêtre du code, sous son voile (Tanguy,
+     22/12). Seuls l'écran « Pas de connexion » (1000) et les listes déroulantes (2000) restent au-dessus. */
+  z-index: 960;
   margin: 0;
   padding: 12px 22px;
   border-radius: 999px;
@@ -912,6 +915,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .clavier-dessus :is(.sheet, .dialog-back, .guide-back) { inset: auto 0; top: var(--vue-dessus, 0); height: var(--vue-haut, 100%); }
 .clavier-dessus .sheet-body { max-height: 100%; }
 .clavier-dessus .sheet-valider { position: static; box-shadow: none; }
+/* « Tout retirer » (envoi gardé, 23/12) se range le temps d'écrire la légende : sur iPhone, ses 50 px faisaient défiler
+   la feuille et cachaient sa croix et son titre au-dessus de la partie visible. Il revient clavier refermé. */
+.clavier-dessus #post-retirer { display: none; }
 .clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
 /* Tout ce qui est fixé en bas suit la même règle (4e passe clavier, 10/12) : le petit message (« Pas de connexion »,
    « Message envoyé »), « Enregistré ✓ » de l'admin et les fenêtres de l'admin (<dialog>) restaient au bas de la page ou
@@ -1065,6 +1071,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    entre deux cartes cache la suivante hors de l'écran.
    Quand la liste change, sa place glisse vers la nouvelle hauteur (famille.js, figerCase). */
 .badges { display: flow-root; }
+.badges-nombre { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 .4em; border-radius: .75em; background: #dc2626; color: #fff; font-size: .85em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .badges-liste {
   display: flex; align-items: stretch; gap: 20px;
   margin: 0 -20px; padding: 0 20px;
@@ -1945,6 +1952,23 @@ a { text-decoration: none; }
 .facture-quand small { display: block; color: var(--muted); font-size: 15px; }
 .facture-montant { font-weight: 700; }
 .facture-lien { color: var(--accent); font-weight: 700; text-decoration: none; padding: 6px 0; }
+/* Le PDF : un rond doux avec la flèche (Tanguy, 23/12 : le mot « Télécharger » en bleu faisait « très admin »).
+   « Régler » (facture à payer) : une petite pastille pleine, c'est une action à faire. */
+.facture-pdf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+.facture-pdf svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ligne-touchable:active .facture-pdf { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.facture-regler { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 16px; }
+/* Factures qui chargent : la forme des lignes, en gris qui respire doucement. */
+.factures-squelette li { min-height: 68px; }
+.factures-squelette .sq { display: block; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.factures-squelette .sq-date { flex: 0 1 150px; height: 16px; margin-right: auto; box-shadow: 0 22px 0 -3px color-mix(in srgb, var(--muted) 10%, transparent); transform: translateY(-9px); }
+.factures-squelette .sq-montant { width: 44px; }
+.factures-squelette .sq-rond { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .factures-squelette .sq { animation: sq-respire 1.4s ease-in-out infinite; }
+  .factures-squelette li + li .sq { animation-delay: .2s; }
+}
+@keyframes sq-respire { 50% { opacity: .45; } }
 #view-abonnement .abo-sortie { margin-left: 4px; }
 #view-abonnement .abo-sortie-info { margin: 18px 4px 0; }
 .retour-qr { margin: 4px 0 8px; text-align: center; }
@@ -2102,6 +2126,15 @@ a { text-decoration: none; }
 .rg-bouton:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .rg-danger .rg-titre { color: var(--danger); }
 .rg-danger .rg-ico { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+/* « Se déconnecter » en rouge : « Supprimer mon compte » est maintenant sur la page « Vos données », les deux ne se
+   confondent plus (Tanguy, 23/12). */
+/* Page « Vos données » : des lignes qui se lisent sans rien ouvrir ; l'icône reste en face de la première ligne. */
+.donnees-liste .rg-fixe { align-items: flex-start; }
+.donnees-liste .rg-fixe .rg-texte { gap: 3px; }
+.donnees-liste .rg-fixe .rg-valeur { line-height: 1.4; }
+.donnees-famille { margin: 0 4px 18px; }
+.donnees-famille a { color: var(--accent); font-weight: 700; }
+#view-donnees .rg-danger .rg-valeur { line-height: 1.4; }
 .rg-liste > .rg-bouton[hidden] { display: none; }
 /* « Tester la sonnerie » sous la ligne Notifications (Tanguy, 11/12) : aligné sur le texte de la ligne, sans trait entre les deux. */
 .rg-liste > .phone-essai { border-top: none; padding: 0 14px 14px 64px; }
@@ -2540,11 +2573,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 @media (min-height: 816px) and (max-height: 960px) and (min-width: 341px) and (max-width: 460px) {
   #view-home:has(> .tiles.souple:not(.serre)):not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) > .photo-cta { height: 120px; }
 }
-/* Petit écran : la carte « Installer Papote » resserrée quand elle est seule. */
-@media (max-height: 659px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .badges-liste > .install-encart { margin-bottom: 10px; padding: 8px 12px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .install-icone { width: 40px; height: 40px; }
-}
 
 /* ---------- Sonneries de la tablette (Réglages > Son, Tanguy 23/11) ---------- */
 /* Trois sons par usage : une ligne par son (rond, nom, aide), « Écouter » à droite comme dans Volumes. */
@@ -2937,7 +2965,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .sans-abo-choix .secondary.wide, #sans-abo-aide.secondary { background: var(--surface); min-height: 54px; font-size: 16px; font-weight: 700; }
 
 /* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
-.ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
+/* « Ordre d'appel » : une ligne de réglage (23/12), séparée de la liste par un trait, pas un bouton encadré. */
+.ordre-appel-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; text-align: left; font-weight: 400; color: var(--text); cursor: pointer; }
+.ordre-appel-btn:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ordre-appel-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ordre-appel-texte > span:last-child { font-size: 16px; color: var(--muted); }
 .appels-ligne { display: block; }
 .appels-ligne + .appels-ligne { margin-top: 2px; }
 .appels-ligne strong { font-weight: 800; color: var(--text); }
@@ -3540,6 +3572,8 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .shot-reac-qui { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Appui long : la carte en avant (sa copie), sur un voile ; la pilule blanche flotte au-dessus. */
+/* Doigt encore posé après l'appui long : la page ne défile plus sous le voile (ui.js, figerPage). */
+html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: none; }
 .reac-voile {
   position: fixed; inset: 0; z-index: 950; background: rgba(24, 20, 36, .38);
   animation: reac-voile .16s ease-out both;
@@ -3598,3 +3632,90 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .reac-nom strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }
+
+/* Liste des membres repliée (22/12) : un bouton centré sous les premières lignes. */
+.members li.members-plus { display: flex; justify-content: center; padding: 14px 0 4px; border-bottom: none; }
+.members-coupee li.member-row:has(+ li[hidden]), .members li.member-row:has(+ li.members-plus) { border-bottom: none; }
+.members-plus-btn { min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 700; color: var(--accent); }
+
+/* Cartes « à faire » compactes (Tanguy, 23/12 : « pas assez visible littéralement », puis « la carte est super grosse
+   c'est horrible ») : « À faire » et le nombre en pastille rouge DANS la carte, bleu très clair et contour bleu, une
+   ligne (dessin, titre, phrase courte, chevron), moitié moins haute qu'avant. */
+.badges-liste > .af {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 16px 14px; text-align: left;
+  font: inherit; font-weight: 400; color: var(--text); white-space: normal; cursor: pointer; border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: transform .12s;
+}
+.badges-liste > .af[hidden] { display: none; }
+.badges-liste > .af:active { transform: scale(.98); }
+.af-titre { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; line-height: 1.2; color: var(--text); }
+.af-ligne { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.af-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 18px; font-weight: 800; }
+.af-icone svg { width: 20px; height: 20px; }
+.af-icone img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.af-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.af-texte strong { font-size: 16px; color: var(--accent); }
+.af-texte .small { font-size: 14px; color: var(--muted); }
+.af-chev { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.af .contact-suite { display: block; margin: 0; font-size: 14px; line-height: 1.35; }
+.af .contact-suite[hidden] { display: none; }
+
+/* ---------- Écran Messages refait (Tanguy 23/12 : « elle est pas à notre niveau ») ---------- */
+/* Chaque message est un envoi à la tablette : une carte comme celles des photos (qui, heure, « Envoyé, pas vu » /
+   « Vu ✓ »), tous dans la même colonne. Les jours séparent les cartes. Les miennes : une touche de bleu. */
+#messages.chat { gap: 10px; padding: 6px 16px 20px; }
+.msg-jour {
+  align-self: center; margin: 10px 0 2px; padding: 3px 12px; border-radius: 999px;
+  font-size: 14px; font-weight: 700; color: var(--muted); background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+.msg {
+  list-style: none; box-sizing: border-box; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 12px 14px 14px; -webkit-user-select: none; user-select: none;
+}
+.msg.mine { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+.msg.reply { border-color: color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.msg-tete { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.msg-rond {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; display: grid; place-items: center;
+  font: 700 14px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.msg-qui { flex: 1 1 0; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.msg-qui strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-heure { flex: none; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#messages .msg-vu { font-size: 13px; padding: 3px 10px; }
+.msg-texte { margin: 6px 0 0 42px; font-size: 18px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg > .shot-reac {
+  display: flex; align-items: center; gap: 8px; margin: 10px 0 -4px 42px; padding: 0; min-height: 32px; border: 0;
+  background: none; color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; max-width: calc(100% - 42px);
+}
+.msg > .shot-reac .shot-reac-pastille { height: 26px; font-size: 15px; }
+.msg.en-route { background: transparent; border-style: dashed; color: var(--muted); }
+.msg.en-route .msg-texte { margin-left: 0; margin-top: 0; }
+.msg-etat { margin: 6px 0 0; font-size: 14px; text-align: right; }
+.msg.reac-copie { width: auto; }
+
+/* Appui long sur un message : sous la carte, Copier / Supprimer. */
+.reac-menu {
+  position: fixed; display: grid; min-width: 200px; padding: 6px; border-radius: 18px; background: #fff; color: #24212f;
+  box-shadow: 0 10px 30px rgba(20, 16, 30, .25), 0 1px 3px rgba(20, 16, 30, .12);
+  animation: reac-barre .2s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+.reac-menu[hidden] { display: none; }
+.reac-action {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: none; color: inherit; font: inherit; font-size: 17px; font-weight: 600; text-align: left; cursor: pointer;
+  justify-content: flex-start; width: 100%;
+}
+.reac-action + .reac-action { border-top: 1px solid #efeaf3; border-radius: 0 0 12px 12px; }
+.reac-action svg { width: 20px; height: 20px; flex: none; }
+.reac-action.danger { color: #c62828; }
+.reac-action:active { background: #f4f1f7; }
+
+/* Réglage amené par un bouton du chat (Tanguy, 23/12) : la ligne s'éclaire un instant en bleu clair. */
+@keyframes eclaire { 0%, 60% { background-color: color-mix(in srgb, var(--accent, #4f46e5) 14%, transparent); } }
+.eclaire { animation: eclaire 2.2s ease-out; border-radius: 12px; }
+@supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
+@media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }

@@ -878,15 +878,20 @@ service cloud.firestore {
           && (request.resource.data.type != 'message'
             || (request.resource.data.createdAt == request.time && limiteOuverte(fid, 'bloqueJusqua')));
         // La tablette marque « vu » et envoie des bisous.
+        // « Vu » et bisou : seule la tablette les pose (Sync.markSeen, heure du serveur), jamais un proche : sinon un proche
+        // pouvait faire croire que Mamie a vu un envoi et couper l'alerte « pas vue » (relecture sécurité 23/12).
         allow update: if isMember(fid)
+          && get(memberPath(fid)).data.get('role', '') == 'tablette'
+          && request.resource.data.seenAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt', 'hearts'])
           && request.resource.data.hearts is int
           && request.resource.data.hearts >= resource.data.hearts
           && request.resource.data.hearts <= resource.data.hearts + 1;
-        // Réactions des proches sur une photo ou une vidéo (ap11, 21/12) : chacun ne pose, change ou retire que la
-        // sienne, reactions.<son uid> = { e: emoji, nom: prénom, le: heure du serveur } ; rien d'autre ne change.
+        // Réactions des proches sur une photo, une vidéo (ap11, 21/12) ou un message écrit (Tanguy 23/12) : chacun ne
+        // pose, change ou retire que la sienne, reactions.<son uid> = { e: emoji, nom: prénom, le: heure du serveur } ;
+        // rien d'autre ne change.
         allow update: if isMember(fid)
-          && resource.data.type in ['photo', 'video']
+          && resource.data.type in ['photo', 'video', 'message']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
           && reactionPermise(resource.data.get('reactions', {}), request.resource.data.get('reactions', {}));
         // Un responsable de la famille, ou l'auteur de l'envoi : personne d'autre (Tanguy 12/11, règles 2, R4).

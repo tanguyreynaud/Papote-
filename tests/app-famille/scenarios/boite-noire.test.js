@@ -81,6 +81,7 @@ test('témoin de « Envoyer une photo » : rien quand tout va bien ; toucher san
   await p.click('#pick-gallery');
   await (await galerie).setFiles(await g.photo({ texte: 'Tout va bien', nom: 'bien.jpg' }));
   await g.visible(julie, '#btn-send').waitFor();
+  await p.click('#post-retirer'); // sinon la photo est gardée et revient à la réouverture (Tanguy, 22/12)
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.waitForTimeout(2500);

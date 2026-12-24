@@ -14,7 +14,7 @@ const CHAMPS = {
   // Tablette
   etat: 'État', commande: 'Commande', ref: 'Numéro Papote', modele: 'Modèle', serieAndroid: 'N° de série Android', simId: 'Carte SIM', sim: 'Carte SIM',
   simOperateur: 'Opérateur de la carte', simCout: 'Coût de la carte', enVente: 'En vente sur le site', horsCriteres: 'Hors critères', accessoires: 'Accessoires',
-  fid: 'Famille', preparee: 'Préparée le', prixAchat: 'Prix d\'achat', acheteeLe: 'Achetée le', fournisseur: 'Vendeur',
+  fid: 'Famille', preparee: 'Préparée le', prixAchat: 'Prix d\'achat', acheteeLe: 'Achetée le', fournisseur: 'Vendeur', commentaire: 'Commentaire', service: 'Service', paiement: 'Se paie', gratuit: 'Gratuit, sans facture',
   // Commande
   expedition: 'Envoi', suivi: 'Suivi du colis', remise: 'Remise', restitution: 'Retour du matériel', resiliationLe: 'Arrêt de l\'abonnement',
   abonnement: 'Abonnement', pause: 'Pause', moisRembourses: 'Mois remboursés', couvertureVueLe: 'Couverture 4G vérifiée le', offerte: 'Offerte',
@@ -45,6 +45,7 @@ const GESTES = {
   'gestionAccessoire/inventaire': 'Inventaire fait', 'gestionAccessoire/mouvement': 'Entrée ou sortie notée', 'gestionAccessoire/oublier': 'Commande plus attendue', 'gestionParcours/colis': 'Colis reçu', 'gestionParcours/probleme': 'Problème signalé', 'gestionParcours/fini': 'Problème réglé',
   'gestionAccessoire/supprimer': 'Accessoire supprimé',
   'gestionDepense/ajouter': 'Achat ajouté', 'gestionDepense/modifier': 'Achat modifié', 'gestionDepense/verifier': 'Achat vérifié',
+  'gestionLireFacture/ajouter': 'Facture déposée : achat ajouté', 'gestionLireFacture/rattacher': 'Facture déposée et rangée ici',
   'gestionDepense/attendreFacture': 'Facture attendue', 'gestionDepense/arreter': 'Dépense arrêtée', 'gestionDepense/supprimer': 'Achat supprimé',
   'admin/nom': 'Nom de la famille changé', 'admin/responsable': 'Responsable ajouté', 'admin/plusResponsable': 'Responsable retiré',
   'admin/proprietaire': 'Propriétaire changé', 'admin/accepte': 'Proche accepté', 'admin/retire': 'Proche retiré',

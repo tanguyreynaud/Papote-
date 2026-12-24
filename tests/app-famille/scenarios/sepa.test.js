@@ -13,6 +13,10 @@ banc.brancher();
 
 const famille = (fid) => g.lire(`families/${fid}`);
 const encart = (t) => t.page.locator('#sepa-encart');
+// Carte compacte (Tanguy, 23/12) : son toucher ouvre une petite fenêtre avec les deux boutons d'avant.
+const ouvrir = (t) => g.ouvrirCarte(t, '#sepa-encart');
+const OUI = '.dialog-back:not(.closing) .dialog button.primary'; // « Passer au prélèvement »
+const TARD = '.dialog-back:not(.closing) .dialog button.secondary'; // « Plus tard »
 
 // Famille installée, payée par carte (ou SEPA), premier mois prélevé : { fid, tab }.
 async function famillePayee(t, { carte = true } = {}) {
@@ -51,16 +55,18 @@ test('Payé par carte : rien avant 15 jours, puis l\'encart doré ; « Plus tard
   await premierIlYa(julie, fid, 15);
   await recharger(julie);
   await encart(julie).waitFor({ state: 'visible' });
-  assert.match(await encart(julie).innerText(), /Plus jamais de souci de carte[\s\S]*plus de carte à mettre à jour[\s\S]*Même montant, même date/);
+  assert.match(await encart(julie).innerText(), /Passer au prélèvement[\s\S]*Plus jamais de souci de carte/);
+  await ouvrir(julie);
+  assert.match(await g.texteFenetre(julie), /Plus jamais de souci de carte[\s\S]*plus de carte à mettre à jour[\s\S]*Même montant, même date/);
   // Deux boutons de même taille. La carte a la couleur des autres choses à faire de l'accueil (Tanguy, 03/12 : toutes
   // de la même couleur ; avant, celle-ci était dorée).
-  const [oui, tard] = await Promise.all(['#sepa-oui', '#sepa-plus-tard'].map((sel) => julie.page.locator(sel).boundingBox()));
+  const [oui, tard] = await Promise.all([OUI, TARD].map((sel) => julie.page.locator(sel).boundingBox()));
   assert.strictEqual(Math.round(oui.height), Math.round(tard.height));
   assert.strictEqual(Math.round(oui.width), Math.round(tard.width), 'boutons de même largeur');
   const fonds = await julie.page.evaluate(() => ['sepa-encart', 'face-nudge'].map((id) => getComputedStyle(document.getElementById(id)).backgroundColor));
   assert.strictEqual(fonds[0], fonds[1], 'même fond que les autres cartes');
 
-  await julie.page.click('#sepa-plus-tard');
+  await g.repondre(julie, 'Plus tard');
   await g.toast(julie, 'reproposerons');
   assert.strictEqual(await encart(julie).isVisible(), false);
   await recharger(julie);
@@ -85,16 +91,17 @@ test('« Passer au prélèvement » : double appui et appui long, une seule page
   await encart(julie).waitFor({ state: 'visible' });
 
   // Appui long : au plus une page.
+  await ouvrir(julie);
   let apresAppuiLong = 1;
   if (banc.nonCouvert('webkit', 'appui long : le WebKit de Playwright n\'a pas de vrai doigt (pas de CDP) ; le doigt simulé (pointer/touch) n\'engendre aucun clic, donc « au plus une page » est vérifié mais pas « la page s\'ouvre »')) {
-    await g.appuiLong(julie, '#sepa-oui');
+    await g.appuiLong(julie, OUI);
     await julie.page.waitForTimeout(1500);
     apresAppuiLong = g.nbAppels('passerAuSepa');
     assert.ok(apresAppuiLong <= 1, 'au plus une page après un appui long');
   } else {
     const [r1] = await Promise.all([
       julie.page.waitForRequest((r) => r.url().startsWith('https://checkout.stripe.test/')),
-      g.appuiLong(julie, '#sepa-oui'),
+      g.appuiLong(julie, OUI),
     ]);
     assert.ok(r1);
     assert.strictEqual(g.nbAppels('passerAuSepa'), 1);
@@ -103,9 +110,10 @@ test('« Passer au prélèvement » : double appui et appui long, une seule page
   await g.attendreVue(julie, 'view-home');
 
   // Double appui : une seule page demandée, la roue tourne en attendant.
+  await ouvrir(julie);
   const [requete] = await Promise.all([
     julie.page.waitForRequest((r) => r.url().startsWith('https://checkout.stripe.test/')),
-    g.doubleAppui(julie, '#sepa-oui'),
+    g.doubleAppui(julie, OUI),
   ]);
   assert.strictEqual(g.nbAppels('passerAuSepa'), apresAppuiLong + 1, 'un appel pour l\'appui long, un pour le double appui');
   const session = requete.url().split('/').pop();
@@ -132,16 +140,18 @@ test('Serveur en panne puis muet : un message clair dans l\'encart, le bouton re
   await encart(julie).waitFor({ state: 'visible' });
 
   banc.pannes.set('passerAuSepa', { status: 'UNAVAILABLE' });
-  await julie.page.click('#sepa-oui');
-  await julie.page.locator('#sepa-erreur', { hasText: /Réessayez/ }).waitFor();
+  await ouvrir(julie);
+  await julie.page.click(OUI);
+  const erreur = julie.page.locator('.dialog-back:not(.closing) .dialog .error');
+  await erreur.filter({ hasText: /Réessayez/ }).waitFor();
   assert.strictEqual(g.nbAppels('passerAuSepa'), 1);
   banc.pannes.delete('passerAuSepa');
 
   const muet = await g.serveurMuet(julie, 'passerAuSepa');
-  await julie.page.click('#sepa-oui');
-  await g.attendreRetourVisible(julie, '#sepa-oui');
-  assert.strictEqual(await julie.page.locator('#sepa-erreur').isVisible(), false, 'l\'ancienne erreur s\'efface');
-  await julie.page.click('#sepa-oui', { force: true }).catch(() => {});
+  await julie.page.click(OUI);
+  await g.attendreRetourVisible(julie, OUI);
+  assert.strictEqual(await erreur.isVisible(), false, 'l\'ancienne erreur s\'efface');
+  await julie.page.click(OUI, { force: true }).catch(() => {});
   const [requete] = await Promise.all([
     julie.page.waitForRequest((r) => r.url().startsWith('https://checkout.stripe.test/')),
     muet.lacher(),
@@ -162,23 +172,25 @@ test('Autres proches, famille en SEPA, retard de paiement : jamais d\'encart ; p
   await encart(julie).waitFor({ state: 'visible' });
   assert.strictEqual(await encart(paul).isVisible(), false, 'seulement les responsables');
 
-  // Clavier ouvert (petite hauteur) : les deux boutons restent dans la largeur de l'écran.
+  // Clavier ouvert (petite hauteur) : la carte reste dans la largeur de l'écran.
   await g.clavier(julie, true);
   // Dans un navigateur, « Installer Papote » est la première carte (04/12) : on glisse jusqu'à celle du prélèvement.
   await julie.page.evaluate(() => { const l = document.getElementById('badges-liste'); l.scrollTo({ left: l.scrollWidth, behavior: 'instant' }); });
   await julie.page.waitForTimeout(300);
-  const box = await julie.page.locator('#sepa-plus-tard').boundingBox();
+  const box = await julie.page.locator('#sepa-encart').boundingBox();
   assert.ok(box.x + box.width <= julie.largeur, 'pas de débordement à droite');
   await g.clavier(julie, false);
 
-  // Thème sombre : texte or clair sur fond sombre, contraste AA (≥ 4,5).
+  // Thème sombre : la phrase de la carte sur son fond bleuté sombre, contraste AA (≥ 4,5).
   await julie.page.emulateMedia({ colorScheme: 'dark' });
   const contraste = await julie.page.evaluate(() => {
     const lum = (c) => {
-      const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((x) => { const y = x / 255; return y <= 0.03928 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4; });
+      // « color(srgb 0.1 0.2 0.3) » (fond mêlé par color-mix) ou « rgb(25, 51, 76) ».
+      const echelle = c.startsWith('color(') ? 1 : 255;
+      const v = c.match(/\d*\.?\d+/g).slice(0, 3).map(Number).map((x) => { const y = x / echelle; return y <= 0.03928 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4; });
       return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
     };
-    const st = getComputedStyle(document.getElementById('sepa-texte'));
+    const st = getComputedStyle(document.querySelector('#sepa-encart .af-texte .small'));
     const fond = getComputedStyle(document.getElementById('sepa-encart')).backgroundColor;
     const [a, b] = [lum(st.color), lum(fond)].sort((x, y) => y - x);
     return (a + 0.05) / (b + 0.05);

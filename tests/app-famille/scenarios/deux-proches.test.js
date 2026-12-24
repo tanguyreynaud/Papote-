@@ -69,8 +69,11 @@ test('Le même message supprimé par deux proches en même temps : disparu une f
   await chezPaul.waitFor();
   await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).some((p) => p.text === 'À effacer'), 'message écrit');
 
-  await chezJulie.locator('button[aria-label="Supprimer ce message"]').click();
-  await chezPaul.locator('button[aria-label="Supprimer ce message"]').click();
+  // Plus de corbeille sur la carte (écran Messages refait, 23/12) : appui long, puis « Supprimer » du menu.
+  for (const t of [julie, paul]) {
+    await g.appuiLong(t, '#messages li.msg:has-text("À effacer") .msg-texte', 800);
+    await t.page.locator('.reac-menu').getByRole('button', { name: 'Supprimer' }).click();
+  }
   await Promise.all([g.repondre(julie, 'Supprimer'), g.repondre(paul, 'Supprimer')]);
 
   await chezJulie.waitFor({ state: 'detached' });

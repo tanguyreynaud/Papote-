@@ -37,7 +37,7 @@ const CAS = [
 test('Retour, balayage : chaque page ou feuille ouverte (même en double toucher) se quitte en un seul retour', async () => {
   const ecarts = [];
   const julie = await banc.telephone('Julie');
-  await g.familleInstallee(julie, { email: 'julie.balayage@exemple.fr', prenom: 'Julie' });
+  await g.familleInstallee(julie, { email: 'julie.balayage@exemple.fr', prenom: 'Julie', numeroTablette: false }); // tuile Photos : SIM sans numéro noté (23/12)
   await julie.page.evaluate(() => { window.papoteChat = { ouvrir() {} }; });
   const maison = async () => { for (let i = 0; i < 6 && !(await etat(julie)).startsWith('view-home n0'); i++) { await julie.page.goBack(); await julie.page.waitForTimeout(500); } };
   for (const fois of [1, 2]) for (const [origine, sel] of CAS) {

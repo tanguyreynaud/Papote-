@@ -1,7 +1,7 @@
 // Espace d'administration, partie gestion : navigation entre les sections, accueil « À faire »,
 // commandes, stock de tablettes, factures et comptabilité. Tout passe par les fonctions serveur
 // gestion* (functions/gestion.js) : l'argent vient de Stripe, le stock et les dépenses de Firestore.
-// Les factures déposées sont lues automatiquement (gestionLireFacture) pour préremplir les fiches.
+// Les factures déposées sont lues et rangées automatiquement (gestionLireFacture, factures-deposees.js).
 // La connexion et les sections familles, envois et maintenance sont dans admin.js.
 import './retour.js';
 import { silenceTolereMs } from './silence.js';
@@ -15,6 +15,7 @@ import {
   appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
 import { carteHistorique } from './historique.js';
+import { installerDepot, ajouterFactures, rangerATrier } from './factures-deposees.js';
 import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
@@ -240,6 +241,30 @@ async function envoyerPieces(collection, id, fichiers, genre) {
     await appeler('gestionPiece', {
       action: 'ajouter', collection, id, nom: fichier.name, type: fichier.type, contenu: await lireFichier(fichier), ...(genre ? { genre } : {}),
     });
+  }
+}
+
+// Document reçu à factures@ que Papote n'a pas rangé (functions/factures-a-trier.js).
+const documentRecu = async (d) => {
+  const { contenu, type } = await appeler('gestionPiece', { action: 'lire', chemin: d.chemin });
+  return new File([Uint8Array.from(atob(contenu), (c) => c.charCodeAt(0))], d.nom, { type });
+};
+// « Pas pour Papote » : la ligne part tout de suite, « Annuler » la remet ; le document est effacé au bout de 30 jours.
+async function ecarterDocument(d) {
+  const trier = (action) => appeler('gestionLireFacture', { trier: d.id, action });
+  try {
+    await patienter('Document écarté…', () => trier('ecarter'));
+    donnees.documentsATrier = donnees.documentsATrier.filter((x) => x.id !== d.id);
+    afficherAccueil();
+    proposerAnnuler(async () => {
+      try {
+        await patienter('Document remis…', () => trier('remettre'));
+        donnees.documentsATrier.push(d);
+        afficherAccueil();
+      } catch (e) { prevenir(messageErreur(e), { lien: lienErreur(e) }); }
+    }, 'Document écarté');
+  } catch (e) {
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -913,24 +938,28 @@ function afficherAccueil() {
   const accessoires = accessoiresAPrevoir().filter((a) => a.manque || a.bas);
   const bas = stockBas();
   const services = servicesAFaire();
-  // Achats enregistrés depuis la confirmation de commande : facture à télécharger chez le vendeur (après 5 jours).
+  // Achats enregistrés depuis la confirmation de commande : facture à télécharger chez le vendeur (après 7 jours, Tanguy
+  // 24/12 : le même délai partout, le temps de recevoir les factures).
   const jumelagesAVoir = donnees.stock.filter(alerteJumelage);
   // Même règle que aFaire (functions/gestion.js) : batterie usée, la tablette revenue ne repart pas.
   const usees = donnees.stock.filter((t) => t.etat === 'revenue' && t.usure);
-  const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && !d.depuis && Date.now() - (d.date || 0) > 5 * 864e5);
+  const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && !d.depuis && Date.now() - (d.date || 0) > JOURS_FACTURE_MANQUANTE * 864e5);
   // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12), même texte que le récap du serveur.
   const facturesMensuelles = donnees.depenses.filter((d) => d.depuis && etatFactureMois(d) === 'manque');
   const aVerifierMail = donnees.depenses.filter((d) => d.aVerifier);
   // Même règle que sansFacture (functions/gestion.js).
   const sansFactureListe = donnees.stock.filter((t) => t.prixAchat == null && !t.acheteeLe && !t.depense
-    && !['perdue', 'hors-service'].includes(t.etat) && (t.creeLe || t.preparee || Date.now()) < Date.now() - 5 * 864e5);
+    && !['perdue', 'hors-service'].includes(t.etat) && (t.creeLe || t.preparee || Date.now()) < Date.now() - JOURS_FACTURE_MANQUANTE * 864e5);
   // Tablette installée alors que son achat attend sur une autre fiche : une seule ligne, sur la tablette, au lieu de
   // « reçue sans facture » + « facture à télécharger » pour la même tablette (Tanguy, 2026-10-27).
   const aRelier = sansFactureListe.filter((t) => fichesAchetees(t).length);
   const achatsARelier = new Set(aRelier.flatMap((t) => fichesAchetees(t).map((x) => x.depense)).filter(Boolean));
   const sansFacture = sansFactureListe.length - aRelier.length;
-  const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee').length;
-  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0).length;
+  // Ajoutée depuis moins de 7 jours : la facture peut encore arriver.
+  const attendAchat = (x) => (x.creeLe || 0) > Date.now() - JOURS_FACTURE_MANQUANTE * 864e5;
+  const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee' && !attendAchat(l)).length;
+  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !x.gratuit && !attendAchat(x)).length;
+  const sansDepense = (donnees.services || []).filter((x) => x.etatDepense === 'manque');
   const erreursMail = donnees.courrier ? (donnees.courrier.erreurs || []).length : 0;
   const tva = franchiseTva();
 
@@ -1013,7 +1042,7 @@ function afficherAccueil() {
       const de = [...new Set(achats.map((x) => x.fournisseur).filter(Boolean))].join(' ou ');
       return [1, `${nomT(t)} n'est reliée à aucun achat : sur sa fiche, ligne « Achat », choisir la tablette achetée${de ? ` chez ${de}` : ''}`, versTablette(t), 'ko'];
     }),
-    ...facturesAttendues.filter((d) => !achatsARelier.has(d.id)).map((d) => [1, `Facture ${d.fournisseur || 'du vendeur'} à télécharger : ${d.libelle || 'achat'}${d.numero ? `, commande ${d.numero}` : ''}. La télécharger chez le vendeur puis l'envoyer à factures@`,
+    ...facturesAttendues.filter((d) => !achatsARelier.has(d.id)).map((d) => [1, `Facture ${d.fournisseur || 'du vendeur'} à télécharger : ${d.libelle || 'achat'}${d.numero ? `, commande ${d.numero}` : ''}. La télécharger chez le vendeur puis la glisser ici ou l'envoyer à factures@`,
       // Une facture à aller chercher peut attendre : « à faire », pas « urgent » (Tanguy 23/12, urgent = familles et tablettes).
       `#depense/${encodeURIComponent(d.id)}`, '']),
     ...facturesMensuelles.map((d) => [1, factureMensuelle(d), `#depense/${encodeURIComponent(d.id)}`, '']),
@@ -1023,8 +1052,16 @@ function afficherAccueil() {
     // Commande pas arrivée ou abîmée : à réclamer au vendeur jusqu'à ce que ce soit réglé.
     ...problemesOuverts(donnees.depenses).map((x) => [1, `${problemeEnClair(x)} : à réclamer au vendeur`, `#colis/probleme/${encodeURIComponent(x.achat.id)}`, '']),
     [inventaireAFaire(donnees.inventaires) ? 1 : 0, inventaireAFaire(donnees.inventaires), '#inventaire', ''],
-    [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 5 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
-    ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}, reçue par e-mail`.replace('  ', ' '),
+    // Reçu à factures@, pas lu ou douteux : rien ne disparaît en silence (Tanguy, 24/12). Toucher la ligne ouvre le document.
+    ...(donnees.documentsATrier || []).map((d) => [1, `Document reçu à trier : ${d.nom}. ${[[d.fournisseur, d.montant != null ? euros(d.montant) : null].filter(Boolean).join(', '),
+      d.reste ? `encore ${pluriel(d.reste, 'facture')} à ranger` : d.raison].filter(Boolean).join('. ').replace(/(^|\. )([a-z])/g, (x, p, c) => p + c.toUpperCase())}. Reçu le ${jour(d.le)}`,
+      '#compta/depenses', '', { document: d }]),
+    // Services payants sans dépense : une seule ligne (Tanguy, 24/12), même texte que ligneSansDepense (functions/services.js).
+    [sansDepense.length, `${pluriel(sansDepense.length, 'service')} payant${sansDepense.length > 1 ? 's' : ''} sans dépense depuis plus de 7 jours : ${[...new Set(sansDepense
+      .map((x) => String(x.fournisseur || x.nom).replace(/\s*\(.*?\)/g, '')))].join(', ')}. Glisser la facture ici ou l'envoyer à factures@`,
+    sansDepense.length === 1 ? `#service/${encodeURIComponent(sansDepense[0].id)}` : '#services', ''],
+    [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
+    ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}${/^e-mail/.test(d.source || '') ? ', reçue par e-mail' : ''}`.replace('  ', ' '),
       `#depense/${encodeURIComponent(d.id)}`, '']),
     // Le détail est sous la liste des dépenses (Compta > Dépenses, #courrier) : le lien y ouvre et y descend
     // (ANCRES, afficherPage). Avant, il pointait sur #accueil et un clic ne faisait rien (Tanguy, 19/11).
@@ -1109,6 +1146,16 @@ function afficherAccueil() {
   const ligneTache = (tache) => {
     const [, texte, lien, classe] = tache;
     const i = texte.indexOf(' : ');
+    const doc = tache[4] && tache[4].document;
+    if (doc) {
+      return h('li', { class: 'ligne-tache a-trier' }, h('a', { href: lien, title: 'Voir le document', onclick: (e) => { e.preventDefault(); ouvrirPiece(doc); } },
+        h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
+        h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, texte.slice(0, i)), h('span', { class: 'tache-detail' }, h('strong', {}, doc.nom), texte.slice(i + 3 + doc.nom.length))),
+        h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien, tache))),
+      h('div', { class: 'tache-boutons' },
+        h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { location.hash = '#compta/depenses'; rangerATrier(doc); } }, doc.devise ? 'Écrire le montant' : 'Ranger quand même'),
+        h('button', { type: 'button', class: 'secondary small-btn', onclick: () => ecarterDocument(doc) }, 'Pas pour Papote')));
+    }
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
     return h('li', { class: 'ligne-tache' }, h('a', { href: lien, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
@@ -1156,11 +1203,16 @@ function afficherAccueil() {
   pastille('te-stock', parGroupe('Envois').length + parGroupe('Matériel').length);
   pastille('te-clients', parGroupe('Clients').length);
   pastille('te-compta', parGroupe('Comptabilité').length);
-  pastille('te-services', parGroupe('Fonctionnement').length);
+  // Pannes de Papote : comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
+  const pannes = ((donnees.etat && donnees.etat.lignes) || []).filter((l) => l.etat === 'panne' && !(l.sujet === 'sauvegarde' && donnees.sauvegardeAFaire));
+  pastille('te-services', parGroupe('Fonctionnement').length + pannes.length);
   pastille('n-envois', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
   pastille('n-services', services.length);
   blocEtat($('etat-papote'), donnees.etat);
+  // Téléphone : la carte n'est plus sur l'accueil ; elle est dans « Services », seulement quand quelque chose ne va pas.
+  const souci = donnees.etat && (donnees.etat.lignes || []).some((l) => l.etat !== 'ok');
+  blocEtat($('etat-papote-tel'), souci ? donnees.etat : null);
   // « Alertes envoyées aux familles » n'est plus sur l'accueil (Tanguy, 08/12 : la vie des familles n'a rien à faire
   // chez lui, à 1 000 familles) : les siennes restent sur la page de chaque tablette. Une panne des notifications se
   // voit dans « État de Papote » (seuil proportionnel, functions/surveillance.js).
@@ -2557,6 +2609,8 @@ function traduireHistorique(champ, v) {
   if (['tablette', 'stock'].includes(champ)) { const t = donnees.stock.find((x) => x.id === v); if (t) return [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'une tablette'; }
   if (champ === 'simId') { const l = donnees.sims.find((x) => x.id === v); if (l) return l.numero || (l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : 'une carte SIM'); }
   if (champ === 'commande') { const c = donnees.commandes.find((x) => x.id === v); if (c) return `commande ${codeCommande(c.code)}`; }
+  if (champ === 'service' && v) return v === 'aucun' ? 'aucun service' : nomService(v);
+  if (champ === 'paiement' && (donnees.paiementsService || {})[v]) return donnees.paiementsService[v];
   if (champ === 'depense') { const d = donnees.depenses.find((x) => x.id === v); if (d) return d.libelle || d.fournisseur || 'un achat'; }
   return null;
 }
@@ -2990,6 +3044,11 @@ $('f-sim').addEventListener('submit', async (e) => {
 
 // ---------- Accessoires ----------
 
+// « Gratuit, sans facture » (feuillet imprimé chez un ami, Tanguy 24/12) : compte 0 €, aucun achat attendu. Un achat relié
+// ensuite l'emporte : l'accessoire a bien coûté quelque chose.
+const estGratuit = (a) => a.gratuit === true && !(a.depenses || []).length;
+const prixAccessoire = (a) => (estGratuit(a) ? 0 : a.prixAchat);
+
 function accessoiresAPrevoir() {
   const aEnvoyer = donnees.commandes.filter((c) => etatCommande(c) === 'a-envoyer');
   return donnees.accessoires.map((a) => {
@@ -3127,7 +3186,7 @@ function remplirPageAccessoire(id) {
     rayonDe(a) !== 'emballage' ? carteLieux(a) : h('div', { class: 'card' }, h('div', { class: 'tuiles trois' },
       stat(String(a.quantite || 0), 'en stock', a.seuil != null ? `alerte sous ${a.seuil}` : 'pas d\'alerte réglée', a.manque || a.bas ? 'neg' : null),
       stat(String(a.besoin || 0), 'à prévoir pour les envois', a.manque ? `il en manque ${a.manque}` : null, a.manque ? 'neg' : null),
-      stat(a.prixAchat != null ? euros(a.prixAchat) : 'pas noté', 'prix unitaire', a.prixAchat != null && a.quantite ? `valeur du stock : ${euros(a.prixAchat * a.quantite)}` : null))),
+      stat(estGratuit(a) ? 'gratuit' : a.prixAchat != null ? euros(a.prixAchat) : 'pas noté', 'prix unitaire', !estGratuit(a) && a.prixAchat != null && a.quantite ? `valeur du stock : ${euros(a.prixAchat * a.quantite)}` : null))),
     mouvement,
     h('div', { class: 'deux-colonnes egales' },
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le stock'),
@@ -3136,9 +3195,11 @@ function remplirPageAccessoire(id) {
       ...(a.commandes ? [h('dt', {}, 'Commandé'), h('dd', {}, `${a.commandes}, pas encore reçu${a.commandes > 1 ? 's' : ''}`)] : []),
       ...(a.besoin ? [h('dt', {}, 'Pour les envois'), h('dd', {}, `${a.besoin} à prévoir pour les commandes à envoyer`)] : []),
       ...modif('Alerte sous', a.seuil != null ? String(a.seuil) : null, 'seuil', { valeur: a.seuil ?? '', mode: 'numeric', vide: 'pas d\'alerte', convertir: (v) => nombre(v, true) }),
-      ...modif('Prix unitaire', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
-      ...modif('Achats', (a.depenses || []).length ? h('span', {}, ...a.depenses.flatMap((x, i) => [i ? ', ' : null, lienAchat(x)])) : badge('aucun achat lié', 'neutre'),
-        'depenses', { valeur: '', liste: listeAchats(false), titreListe: 'Choisir l\'achat à ajouter', convertir: (v) => (v ? [...(a.depenses || []), v] : (a.depenses || [])) }),
+      ...((a.depenses || []).length ? [] : modif('Payé', a.gratuit ? 'Gratuit, sans facture' : 'Acheté, avec facture', 'gratuit', {
+        valeur: a.gratuit ? 'oui' : '', options: [['', 'Acheté, avec facture'], ['oui', 'Gratuit, sans facture']], convertir: (v) => v === 'oui' })),
+      ...(estGratuit(a) ? [] : modif('Prix unitaire', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros })),
+      ...(estGratuit(a) ? [] : modif('Achats', (a.depenses || []).length ? h('span', {}, ...a.depenses.flatMap((x, i) => [i ? ', ' : null, lienAchat(x)])) : badge('aucun achat lié', 'neutre'),
+        'depenses', { valeur: '', liste: listeAchats(false), titreListe: 'Choisir l\'achat à ajouter', convertir: (v) => (v ? [...(a.depenses || []), v] : (a.depenses || [])) })),
         ))),
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'L\'article'),
         h('dl', { class: 'fiche kv' },
@@ -3195,14 +3256,33 @@ function echeanceService(x) {
     : jour(x.echeance);
 }
 
+// Dépenses d'un service, la plus récente d'abord. Le lien est fait par le serveur (services.js, serviceDe).
+const nomService = (id) => ((donnees.services || []).find((x) => x.id === id) || {}).nom || null;
+const depensesService = (x) => donnees.depenses.filter((d) => d.serviceLie === x.id).sort((a, b) => (b.date || 0) - (a.date || 0));
+
+// Dernière dépense en une courte valeur ; sans dépense attendue : pourquoi (gratuit, compris, retenu).
+function depenseService(x) {
+  const [d] = depensesService(x);
+  if (d) {
+    return h('div', {}, euros(d.montant), h('small', x.etatDepense === 'manque' ? { class: 'texte-ko' } : {},
+      `${x.etatDepense === 'manque' ? 'rien depuis le' : 'le'} ${jour(d.date)}`));
+  }
+  if (x.etatDepense === 'manque') return h('span', { class: 'texte-ko' }, 'pas de dépense');
+  return h('span', { class: 'muted' }, x.etatDepense === 'avenir' ? 'à venir'
+    : { gratuit: 'gratuit', inclus: x.id === 'ovh-mail' ? 'avec le domaine' : 'comprise ailleurs', retenu: x.fournisseur ? `retenue par ${x.fournisseur}` : 'retenue' }[x.paiement] || '—');
+}
+
 function afficherServices() {
   const liste = (donnees.services || []).slice();
   remplirTable($('t-services'), [
-    { titre: 'Service' }, { titre: 'Échéance' }, { titre: 'Prix', classe: 'pc' }, { titre: 'Limite', classe: 'pc' },
+    { titre: 'Service' }, { titre: 'Dépense' }, { titre: 'Échéance', classe: 'pc' }, { titre: 'Prix', classe: 'pc' },
   ], liste.map((x) => ({
     onclick: () => { location.hash = `#service/${encodeURIComponent(x.id)}`; },
-    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null, x.lien ? h('a', { href: x.lien, target: '_blank', rel: 'noopener', class: 'service-ouvrir', onclick: (e) => e.stopPropagation() }, 'Ouvrir ↗') : null), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—'),
-      x.limite || h('span', { class: 'muted' }, '—')],
+    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null,
+      x.lien ? h('a', { href: x.lien, target: '_blank', rel: 'noopener', class: 'service-ouvrir', onclick: (e) => e.stopPropagation() }, 'Ouvrir ↗') : null,
+      // Au téléphone la colonne Échéance est cachée : une date qui approche reste écrite sous le nom.
+      !x.auto && x.echeance && joursAvant(x.echeance) <= SERVICE_PREVENIR_JOURS ? h('small', { class: 'texte-ko tel' }, joursAvant(x.echeance) < 0 ? `échéance passée le ${jour(x.echeance)}` : `à renouveler avant le ${jour(x.echeance)}`) : null),
+    depenseService(x), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—')],
   })), { aucun: ['Aucun service pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
 }
 $('btn-service').addEventListener('click', () => { location.hash = '#service/nouveau'; });
@@ -3233,6 +3313,8 @@ function remplirPageService(id) {
       h('label', {}, 'Nom ', h('input', { name: 'nom', required: true, maxlength: '80', placeholder: 'Ex. : Canva' })),
       h('label', {}, 'Fournisseur ', h('input', { name: 'fournisseur', maxlength: '60' })),
       h('label', {}, 'Prix ', h('input', { name: 'prix', maxlength: '80', placeholder: 'Ex. : 12 € par mois' })),
+      h('label', {}, 'Se paie ', h('select', { name: 'paiement' },
+        ...Object.entries(donnees.paiementsService || {}).map(([v, t]) => h('option', { value: v }, t)))),
       h('label', {}, 'Prochaine échéance (facultatif) ', h('input', { name: 'echeance', type: 'date' })),
       h('label', { class: 'case large' }, h('input', { name: 'auto', type: 'checkbox' }), ' Se renouvelle tout seul (rien ne vous sera rappelé)'),
       h('div', { class: 'large boutons' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer'),
@@ -3242,7 +3324,7 @@ function remplirPageService(id) {
       e.preventDefault();
       if (!f.nom.value.trim()) return message(f, 'Il manque le nom.');
       const r = await sauverService({ action: 'ajouter', champs: {
-        nom: f.nom.value, fournisseur: f.fournisseur.value, prix: f.prix.value,
+        nom: f.nom.value, fournisseur: f.fournisseur.value, prix: f.prix.value, paiement: f.paiement.value,
         echeance: f.echeance.value ? dateSaisie(f.echeance.value) : null, auto: f.auto.checked,
       } }, 'Service ajouté', 'Enregistrement…');
       if (r && r.id) location.hash = `#service/${encodeURIComponent(r.id)}`;
@@ -3271,6 +3353,9 @@ function remplirPageService(id) {
     } },
   ], `Actions pour ${x.nom}`);
   const j = x.echeance ? joursAvant(x.echeance) : null;
+  const paiements = donnees.paiementsService || {};
+  const siennes = depensesService(x);
+  const DEPENSES_MONTREES = 12;
   zone.replaceChildren(
     h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, x.nom),
       !x.auto && j != null && j <= SERVICE_PREVENIR_JOURS ? badge(j < 0 ? 'échéance passée' : `dans ${pluriel(Math.max(j, 0), 'jour')}`, 'ko') : null,
@@ -3290,7 +3375,15 @@ function remplirPageService(id) {
         h('p', { class: 'small muted' }, x.auto
           ? 'Renouvelé tout seul : rien ne vous est rappelé.'
           : `Vous êtes prévenu dans « À faire » ${SERVICE_PREVENIR_JOURS} jours avant l'échéance.`))),
-      h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le service'),
+      h('div', {}, h('div', { class: 'card', id: 'ds-depenses' }, h('h2', {}, siennes.length > 1 ? 'Ses dépenses' : 'Sa dépense'),
+        h('dl', { class: 'fiche kv' },
+          ...modif('Se paie', paiements[x.paiement || 'mois'] || null, 'paiement', { valeur: x.paiement || 'mois', options: Object.entries(paiements) })),
+        siennes.length ? h('ul', { class: 'liste-liens' }, ...siennes.slice(0, DEPENSES_MONTREES).map((d) => h('li', {},
+          h('a', { href: `#depense/${encodeURIComponent(d.id)}` }, `${jour(d.date)} · ${euros(d.montant)}`),
+          h('span', { class: 'muted small' }, d.confirmation ? 'facture attendue' : (d.pieces || []).length || d.justificatif ? 'facture reçue' : 'sans facture')))) : null,
+        siennes.length > DEPENSES_MONTREES ? h('p', { class: 'small muted' }, `Et ${siennes.length - DEPENSES_MONTREES} plus anciennes, dans Dépenses.`) : null,
+        x.etatDepense && !siennes.length ? h('p', { class: 'small muted' }, 'Pas encore de dépense. Elle se reliera toute seule quand la facture du vendeur arrivera. Déjà enregistrée ? Ouvrez-la et choisissez ce service.') : null),
+      h('div', { class: 'card' }, h('h2', {}, 'Le service'),
         h('dl', { class: 'fiche kv' },
           ...texteLibre('Nom', 'nom', { convertir: (v) => { if (!v.trim()) throw new Error('Il manque le nom.'); return v; } }),
           ...texteLibre('Fournisseur', 'fournisseur'),
@@ -3331,7 +3424,7 @@ $('f-accessoire').addEventListener('submit', async (e) => {
   const prixAchat = enCentimes(f.prixAchat.value);
   if (quantite == null || Number.isNaN(quantite) || Number.isNaN(seuil)) return message(f, 'Quantité illisible : un nombre entier.');
   if (Number.isNaN(prixAchat)) return message(f, 'Prix illisible (ex. 9,90).');
-  const champs = { nom: f.nom.value, rayon: f.rayon.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat, retour: f.retour.checked, note: f.note.value };
+  const champs = { nom: f.nom.value, rayon: f.rayon.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat: f.gratuit.checked ? null : prixAchat, retour: f.retour.checked, gratuit: f.gratuit.checked, note: f.note.value };
   let nouveau = null;
   const ok = await enregistrer(f, async () => {
     nouveau = await appeler('gestionAccessoire', { action: 'ajouter', champs });
@@ -4893,12 +4986,12 @@ function etatFactureMois(d, maintenant = Date.now()) {
   if (d.confirmation) return maintenant - (d.date || 0) > JOURS_FACTURE_MANQUANTE * 864e5 ? 'manque' : 'attendue';
   return (d.pieces || []).length || d.justificatif ? 'recue' : 'sans';
 }
-// Même texte que factureMensuelleManquante (functions/gestion.js) : « Facture Postmark de décembre pas reçue (attendue le 08/12) ».
+// Même début que factureMensuelleManquante (functions/gestion.js, sans « glisser ici » dans le récapitulatif) : « Facture Postmark de décembre pas reçue (attendue le 08/12) ».
 function factureMensuelle(d) {
   const quand = new Date(d.date || 0);
   const mois = quand.toLocaleDateString('fr-FR', { month: 'long' });
   const jj = quand.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
-  return `Facture ${d.fournisseur || d.libelle} de ${mois} pas reçue (attendue le ${jj}) : la télécharger chez le vendeur puis l'envoyer à factures@`;
+  return `Facture ${d.fournisseur || d.libelle} de ${mois} pas reçue (attendue le ${jj}) : la télécharger chez le vendeur puis la glisser ici ou l'envoyer à factures@`;
 }
 
 function afficherMensuelles() {
@@ -5016,6 +5109,11 @@ function remplirPageDepense(id) {
         } }),
         ...modif('dont TVA', d.tva != null ? euros(d.tva) : null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', vide: 'aucune',
           convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
+        ...modif('Commentaire', d.commentaire, 'commentaire', { valeur: d.commentaire || '', vide: 'aucun' }),
+        // Service payé : trouvé par le vendeur ; le crayon le corrige, ou le choisit quand le vendeur en a plusieurs (OVH).
+        ...(!['tablettes', 'sim', 'materiel', 'reparations', 'emballage', 'stores'].includes(d.categorie) || d.serviceLie
+          ? modif('Service', d.serviceLie ? nomService(d.serviceLie) : null, 'service', { valeur: d.service || d.serviceLie || '', vide: 'aucun',
+            options: [['', 'Automatique'], ['aucun', 'Aucun service'], ...(donnees.services || []).map((x) => [x.id, x.nom])], convertir: (v) => v || null }) : []),
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
         ligne('Matériel acheté', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
       h('div', {}, ...[
@@ -5392,12 +5490,13 @@ function questionDoublon(x) {
 const TYPES_LECTURE = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/;
 const enEuros = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
 
-async function lireFacture(brut) {
+async function fichierLisible(brut) {
   const fichier = await alleger(brut);
   if (!TYPES_LECTURE.test(fichier.type)) throw new Error('Lecture automatique : PDF, JPEG ou PNG seulement.');
   if (fichier.size > MAX_PIECE) throw new Error(`${fichier.name} dépasse 6 Mo.`);
-  return appeler('gestionLireFacture', { type: fichier.type, contenu: await lireFichier(fichier) });
+  return { nom: fichier.name, type: fichier.type, contenu: await lireFichier(fichier) };
 }
+const lireFacture = async (brut) => appeler('gestionLireFacture', await fichierLisible(brut));
 
 // Seuls les champs lus sur la facture sont remplacés.
 function appliquer(f, valeurs) {
@@ -5444,7 +5543,7 @@ function materielTexte(m) {
   return x.length ? `En plus, iront dans le stock : ${x.join(', ')}.` : '';
 }
 const messageLu = (r) => ['Fiche remplie d\'après le document : vérifiez avant d\'enregistrer.',
-  r.devise && r.devise !== 'EUR' ? `Attention, montants en ${r.devise}.` : null, materielTexte(r), r.remarque].filter(Boolean).join(' ');
+  r.devise && r.devise !== 'EUR' ? (r.montant == null ? `Facture en ${r.devise} : écrivez le montant débité en euros.` : `Facture en ${r.devise}, montant débité en euros trouvé dans le document.`) : null, materielTexte(r), r.remarque].filter(Boolean).join(' ');
 
 // Lit la facture choisie dans le formulaire et remplit la fiche ; renvoie la lecture (ou null).
 async function preremplir(f, fichier) {
@@ -5500,7 +5599,7 @@ function mettreFichier(f, fichier) {
   majNomFichier(f);
 }
 
-// Facture déposée sans formulaire ouvert : dépense, ou achat de tablettes si c'en est un.
+// Fiche à remplir pour un fichier : dépense, ou achat de tablettes si c'en est un.
 async function deposer(fichier) {
   const fd = $('f-depense');
   ouvrirFormulaire('d-depense');
@@ -5517,8 +5616,21 @@ async function deposer(fichier) {
   }
 }
 
+installerDepot({
+  preparer: fichierLisible,
+  telecharger: documentRecu,
+  // Le commentaire déjà écrit n'est pas perdu : il sert de libellé si la fiche n'en a pas.
+  remplir: async (fichier, relire, commentaire) => {
+    if (relire) await deposer(fichier);
+    else { ouvrirFormulaire('d-depense'); mettreFichier($('f-depense'), fichier); }
+    if (commentaire && !$('f-depense').libelle.value) $('f-depense').libelle.value = commentaire;
+  },
+  relire: async () => { donnees = await lireDonnees(true); afficherTout(); signalerChangement(); },
+  annoncer,
+});
 
-// Glisser-déposer un fichier n'importe où sur la page.
+// Glisser-déposer des fichiers n'importe où sur la page : un seul sur un formulaire ouvert le remplit ; sinon chaque
+// facture est lue et rangée (Compta > Dépenses).
 const avecFichiers = (e) => [...(e.dataTransfer && e.dataTransfer.types) || []].includes('Files');
 document.addEventListener('dragover', (e) => {
   if (!avecFichiers(e) || $('dashboard').hidden) return;
@@ -5532,15 +5644,22 @@ document.addEventListener('drop', (e) => {
   document.body.classList.remove('depot-actif');
   if (!avecFichiers(e) || $('dashboard').hidden) return;
   e.preventDefault();
-  const fichier = e.dataTransfer.files[0];
+  const fichiers = [...e.dataTransfer.files];
+  const [fichier] = fichiers;
   if (!fichier) return;
   const ouvert = ['achat', 'depense'].includes(nouveauOuvert()) ? nouveauOuvert() : null;
-  if (ouvert) {
+  if (ouvert && fichiers.length === 1) {
     const f = $(NOUVEAUX[ouvert].form);
     mettreFichier(f, fichier);
     preremplir(f, fichier);
+  } else if (pagePermise('compta')) {
+    // Formulaire en cours : la page reste, sa saisie n'est pas perdue ; les factures attendent dans Dépenses.
+    if (ouvert) annoncer('Factures à ranger dans Dépenses');
+    else if (!/^#compta\/depenses/.test(location.hash)) location.hash = '#compta/depenses';
+    ajouterFactures(fichiers);
+    if (!ouvert) setTimeout(() => $('depot-factures').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 100);
   } else {
-    deposer(fichier);
+    deposer(fichier); // personne du stock seul : pas de page Dépenses
   }
 });
 
@@ -5986,7 +6105,7 @@ function afficherRentabilite() {
   const enService = lignesSim().filter((l) => !l.aResilier);
   const forfait = enService.length ? Math.round(enService.reduce((s, l) => s + coutSim(l.t), 0) / enService.length) : r.forfaitSim;
   const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
-  const somme = (liste) => liste.reduce((s, a) => s + (a.prixAchat || 0), 0);
+  const somme = (liste) => liste.reduce((s, a) => s + (prixAccessoire(a) || 0), 0);
   const charges = (montant) => Math.round(montant * tauxFrais);
   // Offre unique : l'ancienne formule Wi-Fi n'apparaît que s'il reste un abonné.
   const lignes = Object.entries(FORMULES).filter(([cle]) => cle === 'sim' || payants.some((a) => a.formule === cle)).map(([cle, nom]) => {
@@ -6022,7 +6141,8 @@ function afficherRentabilite() {
   $('rentabilite-colis').replaceChildren(
     h('ul', { class: 'small' },
       ligne('Tablette', tablette, prixTablettes.length ? 'prix moyen du stock, revient au retour' : 'prix par défaut, aucun prix dans le stock'),
-      ...accessoires.map((a) => ligne(a.nom, a.prixAchat || 0, [
+      ...accessoires.map((a) => ligne(a.nom, prixAccessoire(a) || 0, [
+        estGratuit(a) ? 'gratuit' : null,
         a.parEnvoi === 'option' ? 'en option, non compté' : a.parEnvoi === 'tous' ? null : donnees.envoisAccessoire[a.parEnvoi],
         a.parEnvoi === 'option' ? null : a.retour ? 'revient au retour' : 'consommé',
       ].filter(Boolean).join(', '))),

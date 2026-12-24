@@ -186,7 +186,7 @@ async function appelOnCall(nom, req, res) {
   appels.push({ nom, data, uid: auth?.uid || null });
   if (pannes.has(nom)) {
     const p = pannes.get(nom);
-    return repondre(p.code || 503, { error: { status: p.status || 'UNAVAILABLE', message: p.message || 'panne simulée' } });
+    return repondre(p.code || 503, { error: { status: p.status || 'UNAVAILABLE', message: p.message || 'panne simulée', ...(p.details ? { details: p.details } : {}) } });
   }
   try {
     const result = await f.run({ data, auth, rawRequest: { headers: req.headers, ip: '127.0.0.1' } });
