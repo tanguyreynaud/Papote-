@@ -1246,17 +1246,21 @@
       table.appendChild(combis);
       haut.appendChild(table);
       zone.appendChild(haut);
-      var main = el('div', 'jx-main');
       var tri = window.PapoteJetons.trierMain(s.mains[0]);
-      // Les jetons se serrent juste ce qu'il faut pour tenir sur la largeur.
-      var pas = tri.length > 1 ? Math.min(11, (150 - 10) / (tri.length - 1)) : 0;
+      // Les jetons se serrent juste ce qu'il faut pour tenir sur la largeur ; plus de 17, sur deux lignes (24/12 : à 27,
+      // « 10 », « 12 » et « 13 » se lisaient « 1 »).
+      var parLigne = tri.length > 17 ? Math.ceil(tri.length / 2) : tri.length;
+      var main = el('div', 'jx-main' + (parLigne < tri.length ? ' deux-lignes' : ''));
+      var ligne = main;
+      var pas = parLigne > 1 ? Math.min(11, (150 - 10) / (parLigne - 1)) : 0;
       for (var j = 0; j < tri.length; j++) {
         (function (t, j) {
           var b = el('button', 'jx-carte-main' + (p.sel.indexOf(t.id) >= 0 ? ' choisie' : '') + (p.nouveau === t.id ? ' nouvelle' : ''), Jetons.jetonHtml(t));
           b.setAttribute('data-jeton', String(t.id));
-          if (j) b.style.marginLeft = (pas - 10) + 'vmin';
+          if (parLigne < tri.length && j % parLigne === 0) { ligne = el('div', 'jx-ligne'); main.appendChild(ligne); }
+          if (j % parLigne) b.style.marginLeft = (pas - 10) + 'vmin';
           on(b, 'click', function () { Jetons.choisir(p, t.id, b); });
-          main.appendChild(b);
+          ligne.appendChild(b);
         })(tri[j], j);
       }
       zone.appendChild(main);

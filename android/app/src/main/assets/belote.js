@@ -4,7 +4,8 @@
  * Belote classique à quatre : Mamie (0) et son partenaire l'ordinateur (2) contre deux ordinateurs (1 et 3), qui jouent
  * dans l'ordre 0, 1, 2, 3. 32 cartes, 5 chacun puis une carte retournée ; on prend à la couleur retournée (1er tour) ou à
  * une autre (2e tour) ; le preneur reçoit la retournée et 2 cartes, les autres 3. Il faut fournir ; sinon couper (sauf si
- * son partenaire est maître) ; monter à l'atout ; surcouper quand on peut. Belote-rebelote, dix de der, capot.
+ * son partenaire est maître) ; monter à l'atout ; surcouper quand on peut,
+ * sinon jouer un atout plus petit. Belote-rebelote, dix de der, capot.
  * Le preneur doit faire plus de points que la défense, sinon il est « dedans ».
  * Sans internet ; le mélange prend une fonction « hasard » (Math.random par défaut) pour les essais.
  * Écrit comme tablette.js (ES5) ; dans la page : window.PapoteBelote, dans node : require.
@@ -147,9 +148,7 @@
     var sur = audessus(atouts);
     if (plusFortAtout === 0) return atouts;  // couper
     if (sur.length) return sur;              // surcouper
-    // Pas moyen de surcouper : on peut jouer autre chose ; sous-couper seulement s'il ne reste que de l'atout.
-    var autres = main.filter(function (c) { return c.c !== atout; });
-    return autres.length ? autres : atouts;
+    return atouts;                           // pas plus fort : un atout plus petit quand même (« pisser »), règle courante
   }
 
   function jouer(s, joueur, id) {
@@ -185,7 +184,8 @@
     var demandee = s.pli[0].carte.c, main = s.mains[joueur];
     var a = function (coul) { return main.some(function (c) { return c.c === coul; }); };
     if (a(demandee)) return demandee === s.atout ? 'Il faut monter à l’atout' : 'Il faut jouer la couleur demandée';
-    return 'Il faut couper avec un atout plus fort';
+    var permis = coupsPermis(s, joueur), atouts = main.filter(function (c) { return c.c === s.atout; });
+    return permis.length < atouts.length ? 'Il faut couper avec un atout plus fort' : 'Il faut jouer de l’atout';
   }
 
   // Score de la donne. Le preneur doit faire plus que la défense (belote comprise), sinon « dedans » : 162 à la défense.

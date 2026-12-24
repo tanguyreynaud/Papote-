@@ -339,8 +339,10 @@
   function jeteeUtile(s, joueur) {
     var dessus = s.jetees[s.jetees.length - 1];
     if (!dessus) return false;
-    if (estJoker(dessus)) return true;
     var main = s.mains[joueur];
+    // Un joker sert toujours, sauf quand il ne reste que des jokers en main et aucune place sur la table : les deux joueurs
+    // se le renvoyaient sans fin (24/12).
+    if (estJoker(dessus)) return main.some(function (c) { return !estJoker(c); }) || (s.aPose[joueur] && vaSurLaTable(s, dessus) >= 0);
     var avant = chercherCombinaisons(main.slice()), apres = chercherCombinaisons(main.concat([dessus]));
     var sert = totalPoints(apres) > totalPoints(avant) && apres.some(function (g) { return g.indexOf(dessus) >= 0; });
     if (!sert && s.aPose[joueur]) sert = vaSurLaTable(s, dessus) >= 0;
@@ -385,7 +387,7 @@
         encore = false;
         for (var i = 0; i < s.mains[moi].length && s.mains[moi].length > 1; i++) {
           var c = s.mains[moi][i];
-          if (estJoker(c)) continue;
+          if (estJoker(c) && !jokerPourFinir(s.mains[moi])) continue;
           var n = vaSurLaTable(s, c);
           if (n >= 0 && completer(s, moi, c.id, n).ok) { coups.push({ coup: 'completer', carte: c, combinaison: n }); encore = true; break; }
         }
@@ -416,13 +418,18 @@
     }
     if (s.aPose[joueur]) {
       for (var i = 0; i < main.length; i++) {
-        if (estJoker(main[i])) continue;
+        if (estJoker(main[i]) && !jokerPourFinir(main)) continue;
         var n = vaSurLaTable(s, main[i]);
         if (n >= 0) return { quoi: 'completer', id: main[i].id, combinaison: n };
       }
     }
     var jet = moinsUtiles(s, joueur)[0];
     return jet ? { quoi: 'jeter', id: jet.id } : null;
+  }
+  // Un joker se garde pour ses combinaisons, sauf à la fin : quand il ne reste que des jokers et une carte au plus, il va
+  // sur la table et la dernière carte se jette (24/12).
+  function jokerPourFinir(main) {
+    return main.length > 1 && main.filter(function (c) { return !estJoker(c); }).length <= 1;
   }
   // Numéro d'une combinaison de la table où la carte va (ou remplace un joker), sinon -1.
   function vaSurLaTable(s, carte) {
