@@ -2738,6 +2738,35 @@ async function prelevementDernierMois(abo) {
   }
 }
 
+// ---------- Page « Témoignages » du site vitrine (functions/avis.js, 21/12) ----------
+// firebase.vitrine.json envoie « /temoignages » ici ; le gabarit vitrine/temoignages.html (non indexé) est relu toutes
+// les 5 minutes. Seuls les avis visibles, datés et avec l'accord de la famille y paraissent ; sinon la page garde son
+// message « Papote vient de démarrer ». Gardée 10 minutes, comme l'accueil.
+let gabaritTemoignages = { html: '', lu: 0 };
+exports.temoignages = onRequest({ maxInstances: 3, memory: '256MiB' }, async (req, res) => {
+  try {
+    if (!gabaritTemoignages.html || Date.now() - gabaritTemoignages.lu > 300e3) {
+      const r = await fetch(`${SITE_VITRINE.value()}/temoignages.html`);
+      if (!r.ok) throw new Error(`temoignages.html : ${r.status}`);
+      gabaritTemoignages = { html: await r.text(), lu: Date.now() };
+    }
+    let liste = [];
+    try {
+      // Tous les avis (pas seulement les visibles) : la moyenne compte aussi les notes non publiées.
+      const snap = await db.collection('avis').limit(1000).get();
+      liste = snap.docs.map((d) => d.data());
+    } catch (e) {
+      logger.warn('Témoignages illisibles', e.message);
+    }
+    res.set('Cache-Control', 'public, max-age=600, s-maxage=600');
+    res.type('html').send(avis.pageAvecTemoignages(gabaritTemoignages.html, liste));
+  } catch (e) {
+    logger.error('Page Témoignages', e);
+    if (gabaritTemoignages.html) res.type('html').send(gabaritTemoignages.html);
+    else res.redirect(302, '/temoignages.html');
+  }
+});
+
 // ---------- Page d'accueil du site vitrine, avec les avis (functions/avis.js) ----------
 // firebase.vitrine.json envoie « / » ici. Le gabarit vitrine/accueil.html est relu toutes les 5 minutes ;
 // la page est gardée 10 minutes par le navigateur et le CDN (Tanguy, 20/11) : un avis modifié dans l'admin apparaît
