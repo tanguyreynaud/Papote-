@@ -45,10 +45,9 @@ let seg = 'reminder';
 // Élément en cours de modification : { coll: 'reminders' | 'birthdays', id }, sinon null (ajout).
 let editing = null;
 
-function todayKey() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+// Le jour à Paris, comme la tablette et le serveur (24/12) : au jour du téléphone, un proche à l'étranger dont la date
+// était déjà au lendemain effaçait le rappel « une seule fois » de ce soir avant qu'il ait sonné.
+const todayKey = () => paris(0).cle;
 
 function describe(r) {
   if (r.repeat === 'daily') return `Tous les jours à ${heureFr(r.time)}`;
@@ -75,6 +74,16 @@ function details(r) {
   ].filter(Boolean).join(' · ');
 }
 
+// Sans réseau, une écriture ne répond jamais : elle est gardée et part toute seule à son retour. Rend false dans ce cas
+// (ou si le serveur reste muet 15 s), pour le dire au lieu de laisser le geste sans réponse.
+const GARDE_SANS_RESEAU = 'Pas de réseau : enregistré dès son retour';
+async function ecrireSansAttendre(ecriture) {
+  const parti = await Promise.race([ecriture.then(() => true),
+    new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 15_000 : 600))]);
+  if (!parti) ecriture.catch((err) => console.warn('Agenda : écriture en attente refusée', err));
+  return parti;
+}
+
 // Mettre en pause sans supprimer : la tablette n'affiche plus le rappel jusqu'à la date choisie (comprise).
 // uneFois : « Seulement la prochaine fois » (ap13, Tanguy 19/12) : la pause va jusqu'au jour de la prochaine sonnerie,
 // et la liste dit « Ne sonnera pas sur la tablette jeudi 24 décembre (une seule fois) ». La tablette n'a rien de neuf
@@ -83,7 +92,7 @@ async function changerPause(r, valeur, uneFois = false) {
   const batch = writeBatch(db);
   batch.update(doc(db, 'families', session.fid, 'reminders', r.id), { enPauseJusquau: valeur, pauseUneFois: uneFois ? true : deleteField() });
   bumpRev(batch, session.fid);
-  await batch.commit();
+  return ecrireSansAttendre(batch.commit());
 }
 // Jour et heure à Paris : la tablette et le serveur comptent à l'heure de Paris, même pour un proche à l'étranger
 // (relecture Fable, 19/12).
@@ -131,11 +140,11 @@ const dejaPasse = (r) => { const auj = paris(0); return r.enPauseJusquau === auj
 async function pause(r) {
   if (enPause(r)) {
     const saute = unJourSaute(r);
-    await changerPause(r, deleteField());
-    toastAgenda(saute && !dejaPasse(r) ? `Le rappel sonnera bien ${jourLong(r.enPauseJusquau)}` : 'Rappel repris');
+    const parti = await changerPause(r, deleteField());
+    toastAgenda(!parti ? GARDE_SANS_RESEAU : saute && !dejaPasse(r) ? `Le rappel sonnera bien ${jourLong(r.enPauseJusquau)}` : 'Rappel repris');
     return;
   }
-  const jour = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+  const jour = (n) => paris(n).cle;
   // Rappel répété : « Seulement la prochaine fois » remplace « Aujourd'hui seulement », qui ne servait à rien quand
   // le rappel était déjà passé ou ne tombait pas aujourd'hui (Tanguy, 19/12). Rappel d'une seule fois : inchangé.
   const prochaine = prochaineFois(r);
@@ -154,12 +163,11 @@ async function pause(r) {
   if (!choix) return;
   if (choix.startsWith('une-fois:')) {
     const j = choix.slice(9);
-    await changerPause(r, j, true);
-    toastAgenda(`Le rappel ne sonnera pas ${jourLong(j)}`);
+    const parti = await changerPause(r, j, true);
+    toastAgenda(!parti ? GARDE_SANS_RESEAU : `Le rappel ne sonnera pas ${jourLong(j)}`);
     return;
   }
-  await changerPause(r, choix);
-  toastAgenda('Rappel en pause');
+  toastAgenda(await changerPause(r, choix) ? 'Rappel en pause' : GARDE_SANS_RESEAU);
 }
 
 // Qui peut modifier, mettre en pause ou supprimer (Tanguy, 16/12, comme les photos et les messages) : celui qui l'a
@@ -187,9 +195,9 @@ async function remove(kind, id) {
   const batch = writeBatch(db);
   batch.delete(doc(db, 'families', session.fid, kind, id));
   bumpRev(batch, session.fid);
-  await batch.commit();
+  const parti = await ecrireSansAttendre(batch.commit());
   // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11).
-  toastAgenda(kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé');
+  toastAgenda(!parti ? GARDE_SANS_RESEAU : kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé');
 }
 
 function editButton(label, onClick) {
@@ -271,7 +279,7 @@ function renderReminders() {
       // La tablette a vu un visage devant le rappel, sans qu'il soit encore confirmé.
       const seen = document.createElement('p');
       seen.className = 'muted small';
-      seen.textContent = `${session.family.name} a vu le rappel à ${r.lastSeen.slice(11)}`;
+      seen.textContent = `${session.family.name} a vu le rappel à ${heureFr(r.lastSeen.slice(11))}`;
       body.append(seen);
     }
     if (!gere) { ul.append(li); continue; }
@@ -302,10 +310,9 @@ function dateAnniv(b, annee) {
 
 // Nombre de jours avant le prochain anniversaire (0 = aujourd'hui).
 function daysUntil(b) {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let next = dateAnniv(b, now.getFullYear());
-  if (next < today) next = dateAnniv(b, now.getFullYear() + 1);
+  const today = new Date(`${todayKey()}T00:00`);
+  let next = dateAnniv(b, today.getFullYear());
+  if (next < today) next = dateAnniv(b, today.getFullYear() + 1);
   return { days: Math.round((next - today) / 86_400_000), nextYear: next.getFullYear() };
 }
 
@@ -584,12 +591,7 @@ async function enregistrerSoi({ day, month, year }) {
   const ouverture = feuilleOuverteLe;
   try {
     const ecriture = updateDoc(doc(db, 'families', session.fid), { naissance: { day, month, year }, rev: increment(1) });
-    const parti = await Promise.race([ecriture.then(() => true),
-      new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 15_000 : 600))]);
-    if (!parti) {
-      ecriture.catch((err) => console.warn('Son anniversaire : écriture en attente refusée', err));
-      toastAgenda('Pas de réseau : enregistré dès son retour');
-    } else toastAgenda('Anniversaire enregistré');
+    if (!await ecrireSansAttendre(ecriture)) toastAgenda(GARDE_SANS_RESEAU); else toastAgenda('Anniversaire enregistré');
     editing = null;
     // Déjà ajoutée dans la liste comme un proche (avant le 21/12) : le dire, pour qu'elle n'y soit pas deux fois.
     const nom = String(session.family.name || '').trim().toLowerCase();
@@ -827,12 +829,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
     // 28/11). Elle est pourtant déjà dans la mémoire de l'appli (la liste la montre) et partira toute seule au retour
     // du réseau, même appli fermée : on ferme et on le dit, comme pour un message. Pareil si le serveur reste muet 15 s.
     const ecriture = batch.commit();
-    const parti = await Promise.race([ecriture.then(() => true),
-      new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 15_000 : 600))]);
-    if (!parti) {
-      ecriture.catch((err) => console.warn('Agenda : écriture en attente refusée', err));
-      toastAgenda('Pas de réseau : enregistré dès son retour');
-    } else if (editing) toastAgenda(editing.coll === 'reminders' ? 'Rappel modifié' : 'Anniversaire modifié');
+    if (!await ecrireSansAttendre(ecriture)) toastAgenda(GARDE_SANS_RESEAU); else if (editing) toastAgenda(editing.coll === 'reminders' ? 'Rappel modifié' : 'Anniversaire modifié');
     else toastAgenda(seg === 'reminder' ? 'Rappel ajouté' : 'Anniversaire ajouté');
     if (!editing) oublierAgendaCommence();
     editing = null;
@@ -878,7 +875,7 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
     reminders = all.filter((r) => !past.includes(r));
     renderReminders();
     onChange?.(reminders);
-  }));
+  }, (err) => (err?.code === 'permission-denied' ? console.warn : console.error)('Rappels illisibles', err)));
   stops.push(onSnapshot(collection(db, 'families', session.fid, 'birthdays'), (snap) => {
     birthdays = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBirthdays();

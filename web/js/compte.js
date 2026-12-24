@@ -11,7 +11,7 @@ import {
   collectionGroup, query, where, getDocs,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, redirectionGooglePossible,
+  auth, db, doc, getDoc, updateDoc, serverTimestamp, writeBatch, redirectionGooglePossible, ecrireMaintenant,
 } from './firebase.js';
 
 const EMAIL_KEY = 'papote.emailLien';
@@ -316,30 +316,31 @@ export async function acceptInvitation(invitation, name) {
   const user = auth.currentUser;
   const email = myEmail();
   // Fiche créée et invitation effacée d'un seul coup : la règle Firestore l'exige (une invitation ne sert qu'une fois).
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'families', invitation.fid, 'members', user.uid), {
-    name, role: 'famille', code: '', joinedAt: serverTimestamp(),
-    uid: user.uid, email, status: 'active',
-  });
-  batch.delete(doc(db, 'families', invitation.fid, 'invitations', email));
-  await batch.commit();
+  const fiche = doc(db, 'families', invitation.fid, 'members', user.uid);
+  await ecrireMaintenant((tx) => {
+    tx.set(fiche, {
+      name, role: 'famille', code: '', joinedAt: serverTimestamp(),
+      uid: user.uid, email, status: 'active',
+    });
+    tx.delete(doc(db, 'families', invitation.fid, 'invitations', email));
+  }, { repere: fiche });
 }
 
 // ---------- Côté responsable ----------
 
 export function inviteByEmail(fid, family, rawEmail, invitedBy) {
   const email = rawEmail.trim().toLowerCase();
-  return setDoc(doc(db, 'families', fid, 'invitations', email), {
+  return ecrireMaintenant((tx) => tx.set(doc(db, 'families', fid, 'invitations', email), {
     email, fid, familyName: family.name, invitedBy, createdAt: serverTimestamp(),
-  });
+  }));
 }
 
 export function cancelInvitation(fid, email) {
-  return deleteDoc(doc(db, 'families', fid, 'invitations', email));
+  return ecrireMaintenant((tx) => tx.delete(doc(db, 'families', fid, 'invitations', email)));
 }
 
 export function acceptMember(fid, uid) {
-  return updateDoc(doc(db, 'families', fid, 'members', uid), { status: 'active' });
+  return ecrireMaintenant((tx) => tx.update(doc(db, 'families', fid, 'members', uid), { status: 'active' }));
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

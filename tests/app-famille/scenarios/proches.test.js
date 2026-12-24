@@ -86,6 +86,7 @@ test('Code famille : demande refusée, le proche revient à l\'écran pour rejoi
   await g.repondre(julie, 'Refuser');
   await g.toast(julie, 'Demande non acceptée');
   await g.attendreVue(inconnu, 'view-join');
+  assert.match(await g.texteFenetre(inconnu), /Votre demande n'a pas été acceptée pour le moment/); // dit calmement (24/12)
   assert.strictEqual((await g.liste(`families/${fid}/members`)).some((m) => m.name === 'Kevin'), false);
 });
 

@@ -9,7 +9,7 @@ import './clavier.js';
 const VERSION_APPLI = 'dev';
 window.__papoteVersion = VERSION_APPLI;
 import {
-  query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
+  query, where, orderBy, limit, getDocs, getDocFromServer, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -19,7 +19,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 import {
   db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, writeBatch, serverTimestamp, bumpRev, increment, deleteField,
-  loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
+  ecrireMaintenant, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
@@ -745,17 +745,39 @@ async function noticeAvecAide(message) {
 }
 // Un réglage pas enregistré (23/12, Tanguy : « Réessayer » partout où quelque chose ne répond pas) : « Fermer » ou
 // « Réessayer », qui refait la même écriture. true si elle a fini par passer, false si la personne a fermé.
+// Sans réseau, rien n'est écrit (24/12) : gardé pour plus tard, un vieux réglage aurait pu effacer des heures après celui
+// qu'un autre responsable venait de choisir. Réseau qui s'éteint en plein enregistrement : ecrireReglage.
 const TEXTE_REGLAGE_RATE = 'Le réglage n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».';
 async function enregistrerOuReessayer(ecrire, texte = TEXTE_REGLAGE_RATE) {
   for (;;) {
     try {
+      if (horsReseau()) throw new PasDeReseauError();
+      const avant = reglagesGardes;
       await ecrire();
+      // Dit à la fin : il remplace « Volumes enregistrés », qui n'est pas encore vrai.
+      if (reglagesGardes !== avant) toast(TOAST_REGLAGE_GARDE, 4000);
       return true;
     } catch (err) {
-      console.error(err);
+      (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
       if (!await askConfirm(texte, 'Réessayer', 'Fermer')) return false;
     }
   }
+}
+// L'écriture d'un réglage, 15 s au plus : le serveur ne répond pas alors que le téléphone croit avoir du réseau. Elle est
+// déjà dans la mémoire de l'appli et partira d'elle-même : le bouton est rendu et on le dit (comme les rappels,
+// agenda.js), au lieu de tourner sans fin. Rend true si le serveur a répondu.
+const TOAST_REGLAGE_GARDE = 'Pas de réseau : enregistré dès son retour';
+let reglagesGardes = 0;
+async function ecrireReglage(ecriture) {
+  let minuterie;
+  const parti = await Promise.race([ecriture.then(() => true), new Promise((r) => { minuterie = setTimeout(() => r(false), 15_000); })])
+    .finally(() => clearTimeout(minuterie));
+  if (!parti) {
+    reglagesGardes++;
+    toast(TOAST_REGLAGE_GARDE, 4000);
+    ecriture.catch((err) => console.warn('Réglage : écriture en attente non autorisée', err));
+  }
+  return parti;
 }
 // « Besoin d'aide ? » de Réglages et de Mon profil ouvre la page Aide, sans lancer l'assistant (Tanguy, 27/11) : on y
 // lit d'abord les réponses toutes prêtes ; « Poser une question à l'assistant » est là si elles ne suffisent pas.
@@ -2635,7 +2657,7 @@ function zipRanger(posts) {
       parMois.set(cle, { cle, titre: titre.charAt(0).toUpperCase() + titre.slice(1), sources: [], messages: [], photos: 0, videos: 0 });
     }
     const m = parMois.get(cle);
-    const base = `${quand.toISOString().slice(0, 10)} ${sansCaracteresInterdits(p.authorName) || 'Papote'}`;
+    const base = `${cle}-${String(quand.getDate()).padStart(2, '0')} ${sansCaracteresInterdits(p.authorName) || 'Papote'}`;
     if (p.type === 'video') {
       const ext = String(p.mime || '').includes('webm') ? 'webm' : 'mp4';
       m.sources.push({ nom: `Vidéos/${base} ${p.id.slice(0, 4)}.${ext}`, url: p.videoUrl, post: p, video: true, quand });
@@ -2651,8 +2673,12 @@ function zipRanger(posts) {
   return [...parMois.values()].filter((m) => m.sources.length || m.messages.length)
     .sort((a, b) => (a.cle < b.cle ? 1 : -1))
     .map((m) => {
-      m.signature = m.sources.length + m.messages.length;
-      return Object.assign(m, { etat: faits[m.cle] === m.signature ? 'fait' : 'a_faire', index: 0, partie: 0, zip: null, faits: 0, manquants: 0 });
+      // Le contenu, pas seulement le nombre (24/12) : une photo supprimée et une autre ajoutée passaient inaperçues.
+      // Un mois téléchargé avant (nombre seul) reste « Téléchargé ».
+      const nombre = m.sources.length + m.messages.length;
+      const contenu = [...m.sources.map((s) => s.nom), ...m.messages.map((p) => p.id)].join('|');
+      m.signature = `${nombre}-${[...contenu].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0).toString(36)}`;
+      return Object.assign(m, { etat: faits[m.cle] === m.signature || faits[m.cle] === nombre ? 'fait' : 'a_faire', index: 0, partie: 0, zip: null, faits: 0, manquants: 0 });
     });
 }
 
@@ -4019,7 +4045,7 @@ async function chargerCommences() {
       text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false };
     b.photos = Array.isArray(medias?.photos) ? medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
     b.video = meta.kind === 'video' && medias?.video?.blob instanceof Blob ? medias.video : null;
-    if (!commenceValable(b) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
+    if (!commenceValable(b) || pidsPartis.has(b.pid) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
     // Déjà en mémoire (fenêtre ouverte ou fermée depuis le chargement de la page) : c'est la plus récente.
     if (commences[b.kind] && !commences[b.kind].fini) continue;
     commences[b.kind] = b;
@@ -4049,9 +4075,18 @@ async function rouvrirEnvoiCommence() {
 
 // item.pid : l'identifiant de l'envoi dans la base, choisi d'avance. Le même envoi rejoué (appli fermée au milieu,
 // puis rouverte) retombe sur le même identifiant : il ne peut pas arriver deux fois chez Mamie.
+// item.fid, item.uid : la famille et le compte de l'envoi, notés dès le départ (24/12). Tout le transfert s'y tient, même
+// si l'appli change de famille entre-temps ou s'ouvre sur une autre.
+const compteEnvoi = (item) => item.uid || item.author?.authorUid || null; // gardé avant le 24/12 : l'auteur
+const envoiAMoi = (item) => !!session && (!compteEnvoi(item) || compteEnvoi(item) === session.uid);
+function noterOrigine(item) {
+  if (!item.fid) item.fid = session.fid;
+  if (!item.uid) item.uid = session.uid;
+  if (!item.pour && item.fid === session?.fid) item.pour = session.family?.name || '';
+}
 function sendItem(item) {
-  if (item.kind === 'message') return addPost(session.fid, { type: 'message', text: item.text, ...item.author, id: item.pid });
-  if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, item.silencieux, item.pid);
+  if (item.kind === 'message') return addPost(item.fid, { type: 'message', text: item.text, ...item.author, id: item.pid });
+  if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, item.silencieux, item.pid, item.fid);
   if (!item.photos) item.photos = [item.photo]; // envois en attente d'une ancienne version
   return sendPhotos(item);
 }
@@ -4064,13 +4099,14 @@ function sendItem(item) {
 const enVol = new Map();
 function nouvelIdEnvoi() { return doc(collection(db, 'families')).id; }
 function envoyerGarde(item) {
+  noterOrigine(item);
   if (!item.pid) item.pid = nouvelIdEnvoi();
   const pid = item.pid;
   // La copie est prise tout de suite (avant que l'envoi ne retire les photos parties), l'écriture se fait pendant
   // l'envoi : aucun temps perdu.
   // 3 s au plus : une mémoire du téléphone qui ne répond pas (vu sur un iPhone 13) ne retient jamais l'envoi.
   const garde = Promise.race([
-    outbox('readwrite', (store) => store.add({ ...item, fid: session.fid })).then((id) => { item.id = id; return id; }, () => null),
+    outbox('readwrite', (store) => store.add({ ...item })).then((id) => { item.id = id; return id; }, () => null),
     new Promise((r) => setTimeout(() => r(null), 3000)),
   ]);
   enVol.set(pid, garde);
@@ -4098,25 +4134,45 @@ async function oublierEnvoi(item) {
 // à part, sous un autre identifiant (photos une à une, sans Storage).
 async function dejaArrive(item) {
   if (!item.pid || item.legendeEnvoyee) return false;
-  return (await getDoc(doc(db, 'families', session.fid, 'posts', item.pid))).exists();
+  return (await getDoc(doc(db, 'families', item.fid, 'posts', item.pid))).exists();
 }
 
+// Une seule connexion, gardée ouverte (24/12 : rouverte à chaque appel, jamais refermée). L'iPhone la coupe parfois
+// (appli endormie) : la suivante est rouverte.
+let baseEnvois = null;
 function outboxDb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('papote-envois', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('envois', { keyPath: 'id', autoIncrement: true });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  if (!baseEnvois) {
+    baseEnvois = new Promise((resolve, reject) => {
+      const req = indexedDB.open('papote-envois', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('envois', { keyPath: 'id', autoIncrement: true });
+      req.onsuccess = () => {
+        req.result.onclose = () => { baseEnvois = null; };
+        req.result.onversionchange = () => { req.result.close(); baseEnvois = null; };
+        resolve(req.result);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    baseEnvois.catch(() => { baseEnvois = null; });
+  }
+  return baseEnvois;
 }
 
 async function outbox(mode, fn) {
-  const dbi = await outboxDb();
+  let tx;
+  try {
+    tx = (await outboxDb()).transaction('envois', mode);
+  } catch (err) {
+    if (err?.name !== 'InvalidStateError') throw err;
+    baseEnvois = null; // connexion coupée sans prévenir
+    tx = (await outboxDb()).transaction('envois', mode);
+  }
   return new Promise((resolve, reject) => {
-    const tx = dbi.transaction('envois', mode);
-    const req = fn(tx.objectStore('envois'));
+    // Mémoire du téléphone pleine : l'écriture est abandonnée (onabort, sans onerror). Avant le 24/12, elle ne répondait
+    // jamais : ni « en attente », ni « l'envoi a échoué ».
     tx.oncomplete = () => resolve(req?.result);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Mémoire du téléphone : écriture abandonnée'));
+    const req = fn(tx.objectStore('envois'));
   });
 }
 
@@ -4126,13 +4182,14 @@ const TEXTE_RESEAU_BLOQUE = 'Ce réseau ne laisse passer que les vidéos de moin
 async function queue(item) {
   let id = null;
   try {
+    noterOrigine(item);
     await lacherEnvoi(item);
     // Mis en attente sans être parti (hors ligne) : il reçoit son identifiant ici, pour qu'un essai interrompu
     // (base muette, appli fermée) ne puisse pas arriver deux fois à la reprise (passe réseau du 04/12).
     if (!item.pid) item.pid = nouvelIdEnvoi();
     // Déjà noté au départ (envoyerGarde) : la même ligne est mise à jour, avec ce qui est déjà fait.
-    if (item.id != null) { id = item.id; await outbox('readwrite', (store) => store.put({ ...item, fid: session.fid })); }
-    else id = item.id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
+    if (item.id != null) { id = item.id; await outbox('readwrite', (store) => store.put({ ...item })); }
+    else id = item.id = await outbox('readwrite', (store) => store.add({ ...item }));
     // Vidéo que le réseau ne laisse pas passer (Tanguy, 04/12) : on le dit en clair, elle reste en attente.
     if (item.reseauBloque && !item.silencieux) notice(TEXTE_RESEAU_BLOQUE);
     // Plusieurs photos sur un réseau trop faible : elles attendent pour partir ensemble, en un seul envoi (17/12).
@@ -4150,14 +4207,18 @@ async function queue(item) {
 }
 
 async function renderOutbox() {
-  let count = 0;
-  try { count = await outbox('readonly', (store) => store.count()); } catch (e) { /* stockage indisponible */ }
-  // Les envois en route dans cette page ne sont pas « en attente de réseau ».
-  for (const garde of [...enVol.values()]) { if (count > 0 && await garde != null) count--; }
+  // Seulement ceux de ce compte, pour la famille ouverte (24/12). Les envois en route dans cette page ne sont pas « en
+  // attente de réseau ».
+  const attente = (await outbox('readonly', (store) => store.getAll()).catch(() => []))
+    .filter((item) => envoiAMoi(item) && item.fid === session.fid && !enVol.has(item.pid));
+  const count = attente.length;
+  // Retenus par autre chose que le réseau (24/12) : la vraie raison, sans parler de réseau.
+  const suite = session && !abonnementOk(session.family) ? ' : départ à la reprise de l\'abonnement'
+    : count && attente.every((item) => item.refuse) ? ', nouvel essai automatique…' : ' de réseau…';
   // Sur l'accueil et sur les pages d'envoi : un message envoyé sans réseau ne doit pas sembler perdu.
   document.querySelectorAll('.outbox').forEach((e) => {
     e.hidden = !count;
-    e.textContent = count > 1 ? `${count} envois en attente de réseau…` : '1 envoi en attente de réseau…';
+    e.textContent = count > 1 ? `${count} envois en attente${suite}` : `1 envoi en attente${suite}`;
   });
 }
 
@@ -4168,7 +4229,23 @@ function texteEnvoiParti({ kind, photos }) {
   return photos > 1 ? `Vos ${photos} photos ont bien été envoyées.` : 'Votre photo a bien été envoyée.';
 }
 
+const QUOI_ENVOI = { message: 'Votre message', photo: 'Votre photo', video: 'Votre vidéo' };
+// Seulement sur une réponse claire du serveur : illisible (réseau), l'envoi reste gardé.
+async function plusDansLaFamille(fid) {
+  try {
+    return !(await getDocFromServer(doc(db, 'families', fid, 'members', session.uid))).exists();
+  } catch (err) {
+    return err?.code === 'permission-denied';
+  }
+}
+/** Mes envois pas encore partis, toutes familles confondues (déconnexion). */
+async function mesEnvoisGardes(uid = session?.uid) {
+  return (await outbox('readonly', (store) => store.getAll()).catch(() => [])).filter((item) => (compteEnvoi(item) || uid) === uid);
+}
 let flushing = false;
+// Envois de fond partis depuis l'ouverture : la fenêtre commencée du même envoi ne se rouvre pas, même si elle est relue
+// juste après qu'il a quitté la file (24/12).
+const pidsPartis = new Set();
 async function flushOutbox() {
   if (flushing || !session || !navigator.onLine) return;
   flushing = true;
@@ -4178,14 +4255,23 @@ async function flushOutbox() {
     let dernierParti = null; // ce qui est parti, pour le dire en clair (Tanguy, 19/12 : « Envoi en attente parti » peu pro)
     const verrous = navigator.locks?.request ? navigator.locks : null;
     for (const item of items) {
+      if (!session) break; // déconnecté pendant l'envoi de fond
+      // D'un autre compte de ce téléphone : il l'attend (24/12), sans partir sous le nom de celui-ci.
+      if (!envoiAMoi(item)) continue;
       // Envoi mis en attente par une version d'avant, sans identifiant : il en reçoit un, gardé avant tout essai.
-      if (!item.pid && item.fid === session.fid) { item.pid = nouvelIdEnvoi(); await outbox('readwrite', (store) => store.put(item)); }
+      if (!item.pid) { item.pid = nouvelIdEnvoi(); await outbox('readwrite', (store) => store.put(item)); }
       if (item.pid && enVol.has(item.pid)) continue; // en route dans cette page
       // En route dans un autre onglet (ou dans l'appli installée) : il s'en occupe.
       if (verrous && item.pid && !await verrous.request(`papote-envoi-${item.pid}`, { ifAvailable: true }, async (v) => !!v)) continue;
-      if (item.fid !== session.fid) { await outbox('readwrite', (store) => store.delete(item.id)); continue; }
+      // Pour une autre de ses familles (24/12 : il était effacé sans un mot) : il part vers la sienne. Seul un proche qui
+      // n'en fait plus partie le perd, et on le lui dit.
+      if (item.fid !== session.fid && await plusDansLaFamille(item.fid)) {
+        await outbox('readwrite', (store) => store.delete(item.id));
+        notice(`${QUOI_ENVOI[item.kind] || 'Votre envoi'} n'est pas parti : vous ne faites plus partie de la famille${item.pour ? ` ${deOuD(item.pour)}${item.pour}` : ''}.`);
+        continue;
+      }
       // Parti pour de bon juste avant que l'appli ne soit fermée : rien à refaire.
-      if (await dejaArrive(item)) { await outbox('readwrite', (store) => store.delete(item.id)); continue; }
+      if (await dejaArrive(item)) { pidsPartis.add(item.pid); await outbox('readwrite', (store) => store.delete(item.id)); continue; }
       const parti = { kind: item.kind, photos: item.photos?.length || 0 }; // avant l'envoi, qui vide item.photos
       item.silencieux = true; // envoi de fond : pas d'avancement sur le bouton Envoyer
       const envoi = sendItem(item);
@@ -4195,7 +4281,7 @@ async function flushOutbox() {
       } catch (err) {
         // Message écrit refusé parce que la journée est pleine (50) : retiré de l'attente (il serait refusé à chaque
         // essai), et on le dit une fois.
-        if (item.kind === 'message' && await refusParLimite(err)) {
+        if (item.kind === 'message' && item.fid === session?.fid && await refusParLimite(err)) {
           await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
           notice(`Votre message « ${item.text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
           continue;
@@ -4208,13 +4294,21 @@ async function flushOutbox() {
           continue;
         }
         // Ce qui est déjà fait (photos transférées ou parties) est gardé pour le prochain essai.
+        // Pas le réseau (abonnement en pause, Storage qui repousse) : noté, et les envois suivants partent quand même
+        // (24/12 : un seul envoi repoussé arrêtait toute la file).
+        item.refuse = err?.code === 'permission-denied';
         await outbox('readwrite', (store) => store.put(item)).catch(() => {});
+        if (navigator.onLine && (item.refuse || err?.reseauBloque || err?.photosEnAttente)) {
+          console.warn('Envoi gardé, nouvel essai plus tard', err);
+          continue;
+        }
         throw err;
       }
+      pidsPartis.add(item.pid);
       await outbox('readwrite', (store) => store.delete(item.id));
       partis++;
       dernierParti = parti;
-      pruneOld(item.kind === 'message' ? null : item.kind);
+      if (item.fid === session?.fid) pruneOld(item.kind === 'message' ? null : item.kind);
     }
     if (partis) toast(partis > 1 ? 'Tous vos envois sont partis.' : texteEnvoiParti(dernierParti), 4000);
   } catch (err) {
@@ -4318,17 +4412,17 @@ try {
 // l'instant) le demande au serveur puis se renouvelle. Une demande à la fois, une toutes les 30 s au plus.
 let badgeEnCours = null;
 let badgeDemandeLe = 0;
-async function badgeDuJeton(liste) {
+async function badgeDuJeton(liste, fid) {
   try {
     const c = (await auth.currentUser.getIdTokenResult()).claims || {};
-    return c.admin === true || (Array.isArray(c.stk?.[liste]) && c.stk[liste].includes(session.fid));
+    return c.admin === true || (Array.isArray(c.stk?.[liste]) && c.stk[liste].includes(fid));
   } catch (e) {
     return false;
   }
 }
-async function assurerBadge(liste = 'e', forcer = false) {
-  if (!auth.currentUser || !session.fid) return;
-  if (!forcer && await badgeDuJeton(liste)) return;
+async function assurerBadge(liste = 'e', forcer = false, fid = session?.fid) {
+  if (!auth.currentUser || !fid) return;
+  if (!forcer && await badgeDuJeton(liste, fid)) return;
   if (!badgeEnCours) {
     if (Date.now() - badgeDemandeLe < 30_000) return;
     badgeDemandeLe = Date.now();
@@ -4388,11 +4482,11 @@ function reglerEssais(st) {
 
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
-async function upload(blob, ext, avancement, st = storage, longtemps = false, rejoue = false) {
-  await assurerBadge('e', rejoue);
-  const path = `families/${session.fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
+async function upload(fid, blob, ext, avancement, st = storage, longtemps = false, rejoue = false) {
+  await assurerBadge('e', rejoue, fid);
+  const path = `families/${fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
   const fileRef = ref(st, path);
-  const meta = { contentType: blob.type, customMetadata: { auteur: session.uid } };
+  const meta = { contentType: blob.type, customMetadata: { auteur: auth.currentUser.uid } };
   // Durée des nouveaux essais (essais du banc : window.__papoteEssaisStorageMs, plus courte). Le réglage est sur
   // l'instance Storage, partagée, et la librairie le relit à CHAQUE requête (chaque morceau de 256 Ko), pas une fois
   // par transfert : une photo seule ou une vidéo lancée pendant un envoi de plusieurs photos (feuille refermée au bout
@@ -4418,7 +4512,7 @@ async function upload(blob, ext, avancement, st = storage, longtemps = false, re
     if (arrete && err && typeof err === 'object') err.horsLigne = true;
     // Refus : le jeton n'avait peut-être pas encore le bon badge (retiré puis rendu, abonnement repris). Une seule
     // nouvelle demande au serveur, puis un seul nouvel essai.
-    if (!rejoue && err?.code === 'storage/unauthorized') return upload(blob, ext, avancement, st, longtemps, true);
+    if (!rejoue && err?.code === 'storage/unauthorized') return upload(fid, blob, ext, avancement, st, longtemps, true);
     throw err;
   } finally {
     stop?.();
@@ -4442,11 +4536,11 @@ function avancementEnvoi(quoi, part) {
 // elle et la tablette prend la grande, comme avant. Pas d'avancement affiché (elle pèse ≈ 150 à 250 Ko), mais son
 // transfert compte comme un progrès : sur une 4G faible, la fenêtre ne se ferme pas avec « partira tout seul dans un
 // instant » pendant qu'elle monte (voir serveurMuet, relecture Fable du 19/12).
-async function uploadLeger(photo, st = storage) {
+async function uploadLeger(fid, photo, st = storage) {
   if (!photo.leger || !st) return {};
   dernierProgres = Date.now();
   try {
-    const f = await upload(await (await fetch(photo.leger)).blob(), 'jpg', (part) => { if (part > 0) dernierProgres = Date.now(); }, st);
+    const f = await upload(fid, await (await fetch(photo.leger)).blob(), 'jpg', (part) => { if (part > 0) dernierProgres = Date.now(); }, st);
     return { legerUrl: f.url, legerPath: f.path };
   } catch (err) {
     console.warn('Copie légère non envoyée', err);
@@ -4458,26 +4552,26 @@ function cheminsLegers(data) {
   return [data.legerPath, ...(Array.isArray(data.photos) ? data.photos : []).map((p) => p && p.legerPath)].filter(Boolean);
 }
 
-async function ecrireStoragePost(data, pid) {
+async function ecrireStoragePost(fid, data, pid) {
   const batch = writeBatch(db);
-  const posts = collection(db, 'families', session.fid, 'posts');
+  const posts = collection(db, 'families', fid, 'posts');
   batch.set(pid ? doc(posts, pid) : doc(posts), {
     ...data, image: null, createdAt: serverTimestamp(), seenAt: null, hearts: 0,
   });
-  bumpRev(batch, session.fid);
+  bumpRev(batch, fid);
   await batch.commit();
 }
 
-async function addStoragePost(data, pid) {
+async function addStoragePost(fid, data, pid) {
   try {
-    await ecrireStoragePost(data, pid);
+    await ecrireStoragePost(fid, data, pid);
   } catch (err) {
     // Règles du serveur pas encore à jour (copie légère inconnue) : l'envoi part sans elle plutôt que d'échouer.
     const legers = cheminsLegers(data);
     if (err?.code !== 'permission-denied' || !legers.length) throw err;
     const { legerUrl, legerPath, ...reste } = data;
     if (Array.isArray(reste.photos)) reste.photos = reste.photos.map(({ legerUrl: u, legerPath: c, ...ph }) => ph);
-    await ecrireStoragePost(reste, pid);
+    await ecrireStoragePost(fid, reste, pid);
     if (storage) for (const c of legers) deleteObject(ref(storage, c)).catch(() => {});
   }
 }
@@ -4490,7 +4584,7 @@ async function addStoragePost(data, pid) {
 // Refus net de Storage (pas une coupure) : seul cas où un envoi de plusieurs photos part en plusieurs morceaux.
 const STORAGE_REFUSE = ['storage/unauthorized', 'storage/unauthenticated', 'storage/quota-exceeded', 'storage/project-not-found', 'storage/bucket-not-found', 'storage/invalid-default-bucket'];
 async function sendPhotos(item) {
-  const { photos, text, author } = item;
+  const { photos, text, author, fid } = item;
   // storageCoupe : Storage mis de côté pour un réseau qui hésite ; plusieurs photos l'attendent quand même (voir plus bas).
   // Sans Storage du tout (refus plus tôt dans la session, ou pas ouvert au lancement) : on le rouvre et on réessaie,
   // plutôt que de couper l'envoi en une photo par envoi. Seul un nouveau refus net le coupe (voir plus bas).
@@ -4503,7 +4597,7 @@ async function sendPhotos(item) {
     while (photos.length) {
       // La première porte la légende et l'identifiant de l'envoi ; les suivantes (repli sans Storage) ont le leur.
       const premiere = !item.legendeEnvoyee;
-      await sendPhoto(photos[0], premiere ? text : '', author, item.silencieux, premiere ? item.pid : null);
+      await sendPhoto(fid, photos[0], premiere ? text : '', author, item.silencieux, premiere ? item.pid : null);
       photos.shift();
       item.legendeEnvoyee = true;
     }
@@ -4514,9 +4608,9 @@ async function sendPhotos(item) {
   try {
     for (const photo of photos.slice(uploaded.length)) {
       const n = uploaded.length + 1;
-      const file = await upload(await (await fetch(photo.full)).blob(), 'jpg',
+      const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg',
         item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part), st, true);
-      const leger = await uploadLeger(photo, st);
+      const leger = await uploadLeger(fid, photo, st);
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb, ...leger });
     }
   } catch (err) {
@@ -4550,19 +4644,19 @@ async function sendPhotos(item) {
     item.parLaBase = true; // cet envoi-ci finit par la base, une photo à la fois
     return sendPhotos(item);
   }
-  await addStoragePost({
+  await addStoragePost(fid, {
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
     storagePath: uploaded[0].storagePath, photos: uploaded, ...author,
     ...(uploaded[0].legerUrl ? { legerUrl: uploaded[0].legerUrl, legerPath: uploaded[0].legerPath } : {}),
   }, item.pid);
 }
 
-async function sendPhoto(photo, text, author, silencieux, pid) {
+async function sendPhoto(fid, photo, text, author, silencieux, pid) {
   if (storage) {
     try {
-      const file = await upload(await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
-      const leger = await uploadLeger(photo);
-      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...leger, ...author }, pid);
+      const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
+      const leger = await uploadLeger(fid, photo);
+      await addStoragePost(fid, { type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...leger, ...author }, pid);
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
@@ -4573,7 +4667,7 @@ async function sendPhoto(photo, text, author, silencieux, pid) {
   // Repli sur la base : la photo doit tenir sous 1 Mo.
   const full = photo.full.length <= MAX_IMAGE_CHARS ? photo.full
     : fullSize(await loadImage(await (await fetch(photo.full)).blob()), true);
-  await addPost(session.fid, { type: 'photo', text, image: full, thumb: photo.thumb, ...author, id: pid });
+  await addPost(fid, { type: 'photo', text, image: full, thumb: photo.thumb, ...author, id: pid });
 }
 
 function toBase64(blob) {
@@ -4584,15 +4678,15 @@ function toBase64(blob) {
   });
 }
 
-async function sendVideo(video, text, author, silencieux, pid) {
+async function sendVideo(video, text, author, silencieux, pid, fid) {
   const ext = video.mime.includes('mp4') ? 'mp4' : 'webm';
   // Trop lourde pour passer par la base (plus de 50 s environ) : elle ne peut partir que par Storage.
   const lourde = video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK;
   const st = storage || (lourde ? storageCoupe : null);
   if (st) {
     try {
-      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
-      await addStoragePost({
+      const file = await upload(fid, new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
+      await addStoragePost(fid, {
         type: 'video', text, thumb: video.thumb, videoUrl: file.url, storagePath: file.path,
         mime: video.mime, duration: video.duration, ...author,
       }, pid);
@@ -4608,7 +4702,7 @@ async function sendVideo(video, text, author, silencieux, pid) {
   }
   const base64 = await toBase64(video.blob);
   if (base64.length > MAX_VIDEO_CHUNKS * VIDEO_CHUNK) throw new Error('Vidéo trop lourde pour la base');
-  await addPost(session.fid, {
+  await addPost(fid, {
     type: 'video', text, video: base64, mime: video.mime, thumb: video.thumb, duration: video.duration, ...author, id: pid,
   });
 }
@@ -4748,7 +4842,7 @@ function renderTabletFace() {
 async function saveTabletFace(face) {
   const batch = writeBatch(db);
   tabletMembers.forEach((m) => batch.update(doc(db, 'families', session.fid, 'members', m.id), { face }));
-  await batch.commit();
+  await ecrireReglage(batch.commit());
 }
 
 function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => photoChoisie('family-name-card', file)); }
@@ -5025,7 +5119,7 @@ $('rappels-photos').addEventListener('change', async () => {
     el.disabled = false;
     if (!ok) { el.checked = true; return; }
   }
-  if (await enregistrerOuReessayer(() => setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true }))) {
+  if (await enregistrerOuReessayer(() => ecrireReglage(setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true })))) {
     toast(actif ? 'Petits rappels activés' : 'Petits rappels coupés');
   } else $('rappels-photos').checked = !actif;
   renderRappelsPhotos();
@@ -5129,6 +5223,9 @@ async function supprimerMonCompte() {
     }
     if (r.refus) { await notice(r.refus); return; }
     stopSession();
+    // Compte supprimé : ses envois pas encore partis ne partiront plus. Sans attendre : la mémoire du téléphone ne
+    // retient jamais la suite.
+    mesEnvoisGardes(uid).then((l) => l.forEach((item) => outbox('readwrite', (store) => store.delete(item.id)).catch(() => {})));
     clearTimeout(toast.timer);
     $('toast').hidden = true;
     show('loading');
@@ -5152,9 +5249,12 @@ document.querySelectorAll('[data-action=supprimer-compte]').forEach((btn) => btn
 $('btn-leave').addEventListener('click', async () => {
   if (!await askConfirm(`Quitter la famille ${deOuD(session.family.name)}${session.family.name} ? Il faudra une nouvelle invitation pour revenir.`)) return;
   const { fid, uid } = session;
-  stopSession();
-  await leaveFamily(fid, uid);
-  await enterApp();
+  // Le départ d'abord, la session s'arrête après le oui du serveur (24/12 : sans réseau, l'appli restait figée sur « Mon
+  // profil », plus rien ne répondait). departVoulu : l'écoute des membres voit la fiche partir au même instant.
+  departVoulu = fid;
+  if (!await enregistrerOuReessayer(() => leaveFamily(fid, uid),
+    'Vous êtes toujours dans la famille. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».')) return;
+  await finirDepart(fid);
 });
 
 // ---------- Appel vidéo ----------
@@ -6177,6 +6277,21 @@ $('incoming-decline').addEventListener('click', () => {
   }
 });
 
+/** « Pas de réseau sur ce téléphone », la suite en une phrase, « Réessayer ». Rend true si « Réessayer » est touché. */
+const fenetrePasDeReseau = (suite) => askConfirm(`Pas de réseau sur ce téléphone. ${suite}`, 'Réessayer', 'Fermer');
+let sansReseauOuverte = false;
+async function appelSansReseau() {
+  if (sansReseauOuverte) return; // double toucher : une seule fenêtre
+  sansReseauOuverte = true;
+  const confirme = appelConfirme; // « Rappeler » déjà confirmé : « Réessayer » ne redemande pas
+  appelConfirme = false;
+  let encore = false;
+  try { encore = await fenetrePasDeReseau(`Vous pourrez appeler ${session.family.name} dès son retour.`); } finally { sansReseauOuverte = false; }
+  if (!encore || !session || currentCall || callStarting) { finNatif(); return; }
+  appelConfirme = confirme;
+  $('tile-call').click();
+}
+
 let callAbort = null; // annule un appel encore en train de démarrer
 let callStarting = false; // un seul démarrage à la fois, même annulé
 let appelConfirme = false; // « Rappeler » a déjà demandé confirmation
@@ -6187,6 +6302,9 @@ $('tile-call').addEventListener('click', async () => {
   // confirmation plantait et le bouton restait mort jusqu'au rechargement.
   if (!session) return;
   if (paused()) return;
+  // Sans réseau sur ce téléphone : dit tout de suite, avant la caméra (24/12 : « Préparation de la caméra… » sans fin,
+  // puis la tablette sonnait toute seule à la réouverture de l'appli).
+  if (horsReseau()) { appelSansReseau(); return; }
   // Grisée : le toucher dit pourquoi (tablette pas encore arrivée, ou qui ne sait pas recevoir d'appel).
   if ($('tile-call').classList.contains('tile-off')) { direAppelImpossible(); return; }
   // Déjà en train d'attendre le serveur (2e toucher pendant l'attente) : une seule demande, une seule fenêtre.
@@ -6309,7 +6427,8 @@ $('tile-call').addEventListener('click', async () => {
       return;
     }
     // Tablette déjà en communication : un cas prévu, dit à l'écran, pas une panne.
-    if (!err || err.name !== 'BusyError') {
+    if (err && err.name === 'PasDeReseauError') console.warn('Appel non parti', err);
+    else if (!err || err.name !== 'BusyError') {
       console.error(err);
       reportCallIncident('depart-video', `${err && err.name}: ${err && err.message}`);
     }
@@ -6339,6 +6458,8 @@ $('tile-call').addEventListener('click', async () => {
 // Une seule fenêtre à la fois (notification touchée deux fois, ou app ouverte puis prévenue par le service worker) :
 // jamais deux fenêtres, jamais deux appels.
 let rappelOuvert = false;
+// La tuile grisée reste un bouton qu'on touche depuis le 09/12 (jamais « disabled ») : c'est sa classe qui le dit.
+const appelImpossible = () => $('tile-call').classList.contains('tile-off');
 async function offerCallBack(sos = null) {
   try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
   if (!session || currentCall || callStarting || rappelOuvert || sosFen) return;
@@ -6364,7 +6485,10 @@ async function offerCallBack(sos = null) {
       return;
     }
     // Tablette hors ligne ou déjà en appel : on le dit, au lieu de ne rien faire (revue du 04/12).
-    if ($('tile-call').disabled) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
+    // Fiches de la famille pas encore arrivées (notification touchée, appli fermée) : on les attend un peu.
+    if (appelImpossible()) await Promise.race([membresServeur, new Promise((r) => { setTimeout(r, 4000); })]);
+    if (!session) return;
+    if (appelImpossible() && !horsReseau()) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
     if (!await askConfirm(`Rappeler ${session.family.name} en vidéo ?`, 'Appeler')) return;
     appelConfirme = true;
     $('tile-call').click();
@@ -6379,8 +6503,8 @@ async function rappelerTablette() {
   const nom = session.family.name;
   if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) { $('tile-phone').click(); return; }
   // Une sonnerie qui finit (SOS) libère la tablette en quelques secondes : on l'attend un peu.
-  for (let i = 0; i < 60 && ($('tile-call').disabled || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
-  if ($('tile-call').disabled) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); return; }
+  for (let i = 0; i < 60 && (appelImpossible() || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
+  if (appelImpossible()) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); return; }
   if (tabletteOccupee()) { notice(`${nom} est déjà en appel. Réessayez dans un moment.`); return; }
   if (currentCall || callStarting) return;
   appelConfirme = true;
@@ -6546,8 +6670,8 @@ function quandSos(ms) {
 // Écran d'appel de l'app Android (?appeler=video) : l'appel déjà confirmé dans Chrome part dès que la tablette
 // est connue (la tuile reste grisée tant que sa fiche n'est pas arrivée).
 async function appelerDesQuePossible() {
-  for (let i = 0; i < 60 && $('tile-call').disabled; i++) await new Promise((r) => setTimeout(r, 250));
-  if ($('tile-call').disabled) {
+  for (let i = 0; i < 60 && appelImpossible(); i++) await new Promise((r) => setTimeout(r, 250));
+  if (appelImpossible()) {
     notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
     finNatif();
     return;
@@ -7034,14 +7158,16 @@ $('members').addEventListener('click', (e) => {
 async function setFamilyAdmin(uid, on) {
   // arrayUnion / arrayRemove, pas la liste entière : deux responsables qui en nomment chacun un au même instant
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
-  await enregistrerOuReessayer(() => updateDoc(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) }),
+  await enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
     'Le changement n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».');
 }
 
 async function removeMember(m) {
   if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`)) return;
   try {
-    await deleteDoc(doc(db, 'families', session.fid, 'members', m.id));
+    // Jamais gardé pour plus tard (24/12) : ce proche aurait été retiré à la réouverture de l'appli, sans prévenir.
+    if (!await enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.delete(doc(db, 'families', session.fid, 'members', m.id))),
+      `${m.name} n'a pas pu être retiré de la famille. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».`)) return;
     if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false);
     toast(`${m.name} ne fait plus partie de la famille.`);
   } catch (err) {
@@ -7398,7 +7524,7 @@ async function envoyerInvitationVraiment(email) {
       && await getDoc(doc(db, 'families', session.fid, 'invitations', email.toLowerCase())).then((d) => d.exists()).catch(() => false);
     if (!deja) {
       console.error(err);
-      notice("L'invitation n'a pas pu être enregistrée.");
+      notice("L'invitation n'a pas pu être enregistrée. Vérifiez la connexion, puis réessayez.");
       return false;
     }
   }
@@ -8478,17 +8604,22 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
   const tablet = targetTablet();
   if (!tablet) return { etat: 'sans-tablette' };
   const ref2 = doc(collection(db, 'families', session.fid, 'commands'));
-  const batch = writeBatch(db);
-  batch.set(ref2, {
-    type, target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending', ...extra,
-  });
+  const { fid, uid } = session;
   const secretRef = secret ? doc(db, 'families', session.fid, 'commands', ref2.id, 'secret', 'wifi') : null;
-  if (secretRef) batch.set(secretRef, secret);
-  bumpRev(batch, session.fid);
+  const effacer = () => {
+    deleteDoc(ref2).catch(() => {});
+    if (secretRef) deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
+  };
+  // Un ordre part maintenant ou jamais (24/12) : touché sans réseau, il restait gardé par l'appli et la tablette
+  // redémarrait à l'improviste à sa réouverture. La tablette ne peut pas le reconnaître : createdAt est l'heure du serveur.
   try {
-    await batch.commit();
+    await ecrireMaintenant((tx) => {
+      tx.set(ref2, { type, target: tablet.id, createdBy: uid, createdAt: serverTimestamp(), state: 'pending', ...extra });
+      if (secretRef) tx.set(secretRef, secret);
+      bumpRev(tx, fid);
+    }, { repere: ref2, siTard: effacer });
   } catch (err) {
-    console.error(err);
+    console.warn('Ordre pas parti', err);
     return { etat: 'pas-partie' };
   }
   return new Promise((resolve) => {
@@ -8496,10 +8627,6 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
     let fini = false;
     let tard = null;
     let unsub = () => {};
-    const effacer = () => {
-      deleteDoc(ref2).catch(() => {});
-      if (secretRef) deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
-    };
     const stop = (retirer) => {
       if (fini) return;
       fini = true;
@@ -9294,7 +9421,8 @@ const saveFamily = (data, message) => {
   const change = Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
     && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
   const horsLigne = change && tabletMembers.length > 0 && !membresDuCache && !tabletteEnLigne();
-  return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) }).then(() => {
+  return ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })).then((parti) => {
+    if (!parti) return; // gardé : enregistrerOuReessayer le dit
     if (horsLigne) toast(`${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
     else if (pourLaTablette) attendreTablette(avant);
     else toast(message);
@@ -9348,7 +9476,7 @@ SETTINGS['family-name-card'] = {
     if (nomChange) {
       // Famille préparée : le serveur enlève aussi le nom d'attente et renomme la fiche de la tablette.
       if (session.family.nomAChoisir) await nommerFamillePreparee(session.fid, name);
-      else await updateDoc(doc(db, 'families', session.fid), { name });
+      else await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { name }));
     }
     if (photo || nomChange) toast(messagePhoto(photo, nomChange, 'Nom enregistré', 'Photo et nom enregistrés'));
     return true;
@@ -9373,7 +9501,7 @@ SETTINGS['my-name-card'] = {
     if (photo) champs.face = photo.face;
     if (!Object.keys(champs).length) return true;
     // La tablette ne relit les proches que si families/{fid}.rev change (audit 17/11, V3).
-    await updateDoc(doc(db, 'families', session.fid, 'members', session.uid), champs);
+    await ecrireReglage(updateDoc(doc(db, 'families', session.fid, 'members', session.uid), champs));
     bumpFamilyRev();
     if (champs.name) {
       session.member.name = name;
@@ -9436,7 +9564,7 @@ SETTINGS['my-genre-card'] = {
     const genre = document.querySelector('input[name="my-genre"]:checked')?.value;
     if (!genre) return false;
     if (genre === session.member.genre) return true;
-    await updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { genre });
+    await ecrireReglage(updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { genre }));
     bumpFamilyRev();
     session.member.genre = genre;
     rememberGenre(genre);
@@ -10054,7 +10182,10 @@ async function ecouterVolume(quoi) {
   if (quoi !== 'sonnerie') data.parle = `Bonjour ${session.family.name}, c'est ${session.member.name}. Vous m'entendez bien ?`.slice(0, 200);
   toast(ESSAIS[quoi].mot);
   try {
-    await Promise.all(tabletMembers.map((t) => setDoc(doc(collection(db, 'families', session.fid, 'commands')), { ...data, target: t.id })));
+    const ordres = tabletMembers.map((t) => [doc(collection(db, 'families', session.fid, 'commands')), { ...data, target: t.id }]);
+    // Maintenant ou jamais (24/12) : gardé sans réseau, le son partait plus tard, tout seul, chez la personne.
+    await ecrireMaintenant((tx) => ordres.forEach(([r, d]) => tx.set(r, d)),
+      { repere: ordres[0][0], siTard: () => ordres.forEach(([r]) => deleteDoc(r).catch(() => {})) });
   } catch (err) {
     console.error(err);
     toast('La tablette n\'a pas pu être prévenue. Vérifiez la connexion internet.');
@@ -10082,6 +10213,7 @@ document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('cl
   const sonne = b.dataset.essai === 'sonnerie';
   essaiQuestion = true;
   try {
+    while (horsReseau()) if (!await fenetrePasDeReseau(`La tablette ne peut pas ${sonne ? 'sonner' : 'parler'} pour le moment.`)) return;
     const ok = await askConfirm(`La tablette ${deQuiRaccrocher()} va ${sonne ? 'sonner' : 'parler'} chez elle, au volume choisi.`, sonne ? 'Faire sonner' : 'Faire parler');
     if (!ok) return;
   } finally {
@@ -10320,7 +10452,7 @@ SETTINGS['meteo-card'] = {
     }
     // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options
     // dans la même (vu le 09/12 : « Le réglage n'a pas pu être enregistré » en remettant la météo avec une autre ville).
-    if (bascule) await updateDoc(doc(db, 'families', session.fid), { options: { ...sansVocal(optionsActuelles()), meteo }, rev: increment(1) });
+    if (bascule) await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { options: { ...sansVocal(optionsActuelles()), meteo }, rev: increment(1) }));
     await saveFamily({ meteoVille: { nom: c.nom.slice(0, 80), lat: c.lat, lon: c.lon } }, 'Ville envoyée à la tablette');
     return true;
   },
@@ -10701,9 +10833,20 @@ function abonnerMembres() {
   });
 }
 
+// Famille que la personne a demandé à quitter : sa fiche qui disparaît n'est pas un retrait par un responsable, même si
+// le serveur n'a répondu qu'après « Vérifiez la connexion ».
+let departVoulu = null;
+async function finirDepart(fid) {
+  if (session?.fid !== fid) return; // déjà fait (l'écoute des membres, ou la réponse du serveur)
+  departVoulu = null;
+  stopSession();
+  saveFamilyId(null);
+  await enterApp();
+}
 let quitteEnCours = false;
 async function quitterFamilleRetire(fid) {
   if (quitteEnCours || session?.fid !== fid) return;
+  if (departVoulu === fid) { await finirDepart(fid); return; }
   quitteEnCours = true;
   const nom = session.family?.name || '';
   stopSession();
@@ -12596,7 +12739,11 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
   if (deconnexionEnCours) return;
   deconnexionEnCours = true;
   try {
-    if (!await askConfirm('Se déconnecter de Papote sur ce téléphone ?')) return;
+    // Un envoi pas encore parti reste sur ce téléphone, pour ce compte seulement (24/12) : on le dit avant.
+    const gardes = session ? (await mesEnvoisGardes()).length : 0;
+    const reste = !gardes ? '' : gardes > 1 ? `\n${gardes} envois ne sont pas encore partis. Ils partiront quand vous vous reconnecterez ici.`
+      : '\n1 envoi n\'est pas encore parti. Il partira quand vous vous reconnecterez ici.';
+    if (!await askConfirm(`Se déconnecter de Papote sur ce téléphone ?${reste}`)) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     // Pas encore de famille et arrivé par un lien d'invitation (mauvaise adresse, on se déconnecte pour en changer) :
@@ -12775,7 +12922,8 @@ function showInvitations(invitations) {
       } catch (err) {
         console.error(err);
         const p = card.querySelector('.error');
-        p.textContent = "Impossible de rejoindre pour le moment. L'invitation a peut-être été annulée.";
+        p.textContent = err?.code === 'pas-de-reseau' ? 'Impossible de rejoindre pour le moment. Vérifiez la connexion internet.'
+          : "Impossible de rejoindre pour le moment. L'invitation a peut-être été annulée.";
         p.hidden = false;
         entrer.textContent = mot;
         entrer.disabled = false;
@@ -12790,8 +12938,17 @@ function showInvitations(invitations) {
 // En attente : on écoute sa propre fiche, l'app s'ouvre dès qu'un responsable accepte.
 function showPending(fid) {
   stopPending?.();
+  let vue = false; // la demande a bien été vue : sa fiche qui disparaît est une réponse, pas une écriture pas encore faite
   stopPending = onSnapshot(doc(db, 'families', fid, 'members', authUser.uid), (snap) => {
-    if (!snap.exists()) { stopPending?.(); stopPending = null; enterApp(); return; }
+    if (!snap.exists()) {
+      stopPending?.();
+      stopPending = null;
+      // Dit calmement (24/12) : le proche retombait sur « Rejoindre une famille » sans un mot.
+      const reponse = vue && !snap.metadata.fromCache;
+      enterApp().then(() => { if (reponse) notice('Votre demande n\'a pas été acceptée pour le moment.'); });
+      return;
+    }
+    vue = true;
     if (snap.data().status !== 'pending') {
       stopPending?.();
       stopPending = null;
