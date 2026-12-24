@@ -494,10 +494,9 @@ function stockAJour(tablette, commande) {
 // Pièces jointes d'un e-mail à lire comme factures : PDF et photos, sans les petits logos de signature.
 // Chaque PDF envoyé à l'IA coûte ~3 000 jetons par page : une confirmation Sosh avec 5 PDF joints
 // (conditions générales, tarifs…) a coûté 330 000 jetons le 5/11. Décision de Tanguy (5/11) : un PDF
-// de plus de 2 pages, trop lourd ou dont le titre dit que ce n'est pas une facture n'est pas lu.
+// trop lourd ou dont le titre dit que ce n'est pas une facture n'est pas lu. Un long PDF : lecture-pdf.js (24/12).
 const MAX_PIECES_MAIL = 10;
-const MAX_PAGES_PDF = 2;
-const MAX_KO_PDF = 1024;
+const MAX_KO_PDF = 6 * 1024;
 const TITRES_PAS_FACTURE = /conditions?|cgv|cgu|cga|tarif|retract|offres?|notice|guide|brochure|catalogue|fiche.?d.?information|mentions.?legales|confidentialite|reglement|manuel|contrat|mandat/;
 // Titre d'une simple preuve de commande (« Justificatif d'achat.pdf » de Sosh, 7/11) : jamais la facture,
 // sauf si le titre dit aussi « facture ».
@@ -535,31 +534,29 @@ function pagesPdf(contenu) {
 // Nom de fichier sans accents ni majuscules, pour le comparer aux titres connus.
 const titreSimple = (nom) => String(nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-// ignorees (facultatif) : reçoit la raison de chaque PDF écarté, affichée dans le relevé de l'admin.
-function piecesFacture(pieces, ignorees = []) {
-  return (pieces || []).filter((p) => {
-    const type = String(p.contentType || '').toLowerCase();
+// ecartees (facultatif) : reçoit { piece, raison, titre } pour chaque document pas lu. titre : son nom dit que ce n'est
+// pas une facture (conditions générales…), sans intérêt quand la vraie facture est dans le même e-mail.
+function piecesFacture(pieces, ecartees = []) {
+  const lues = [];
+  for (const p of pieces || []) {
     const taille = p.size || (p.content && p.content.length) || 0;
-    if (taille > 6 * 1024 * 1024 || !taille) return false;
-    if (type === 'application/pdf') {
-      const nom = p.filename || 'PDF';
-      if (TITRES_PAS_FACTURE.test(titreSimple(p.filename))) {
-        ignorees.push(`${nom} : pas une facture d'après son titre`);
-        return false;
-      }
-      if (taille > MAX_KO_PDF * 1024) {
-        ignorees.push(`${nom} : trop lourd pour une facture (${Math.round(taille / 1024)} Ko)`);
-        return false;
-      }
-      const pages = pagesPdf(p.content);
-      if (pages > MAX_PAGES_PDF) {
-        ignorees.push(`${nom} : ${pages} pages, trop long pour une facture`);
-        return false;
-      }
-      return true;
-    }
-    return /^image\/(png|jpeg|webp|gif)$/.test(type) && taille > 40 * 1024 && p.contentDisposition !== 'inline';
-  }).slice(0, MAX_PIECES_MAIL);
+    if (!taille) continue;
+    // Certains vendeurs envoient leur PDF comme un fichier sans type (application/octet-stream).
+    const pdf = /^application\/(x-)?pdf$/i.test(p.contentType || '') || /\.pdf$/i.test(p.filename || '');
+    if (!pdf) {
+      const type = String(p.contentType || '').toLowerCase();
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(type) || taille <= 40 * 1024 || taille > 6 * 1024 * 1024 || p.contentDisposition === 'inline') continue;
+    } else p.contentType = 'application/pdf';
+    const titre = titreSimple(p.filename);
+    if (pdf && TITRES_PAS_FACTURE.test(titre) && !TITRES_FACTURE.test(titre)) {
+      ecartees.push({ piece: p, raison: 'pas une facture d\'après son titre', titre: true });
+    } else if (pdf && taille > MAX_KO_PDF * 1024) {
+      ecartees.push({ piece: p, raison: `trop lourd pour être lu (${Math.round(taille / 1024 / 1024)} Mo)` });
+    } else if (lues.length >= MAX_PIECES_MAIL) {
+      ecartees.push({ piece: p, raison: `plus de ${MAX_PIECES_MAIL} documents dans cet e-mail` });
+    } else lues.push(p);
+  }
+  return lues;
 }
 
 // ---------- Livres comptables : livre des recettes et registre des achats ----------
@@ -682,6 +679,8 @@ function lectureVersFormulaire(o) {
     } : null,
     ligne: texte(o.ligneMobile, 30),
     ...materielLu(o),
+    pourPapote: o.pourPapote !== 'non',
+    factures: (Array.isArray(o.factures) ? o.factures : []).map((x) => ({ debut: x && x.premierePage, fin: x && x.dernierePage })).slice(0, 50),
     remarque: texte(o.remarque, 300),
   };
 }
@@ -743,7 +742,7 @@ const SCHEMA_FACTURE = {
   type: 'object',
   additionalProperties: false,
   required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'numeroCommande', 'date', 'totalTTC', 'tva', 'devise', 'categorie',
-    'libelle', 'tablettes', 'cartesSim', 'ligneMobile', 'accessoires', 'remarque'],
+    'libelle', 'tablettes', 'cartesSim', 'ligneMobile', 'accessoires', 'pourPapote', 'factures', 'remarque'],
   properties: {
     estUneFacture: { type: 'boolean', description: 'Faux si le document n\'est ni une facture, ni un ticket de caisse, ni une confirmation de commande avec le montant payé.' },
     confirmationCommande: { type: 'boolean', description: 'Vrai si c\'est une confirmation de commande d\'un site marchand et non la facture elle-même.' },
@@ -812,6 +811,17 @@ const SCHEMA_FACTURE = {
         properties: { nom: { type: 'string', description: 'Nom court en français, ex. « Clé 4G USB ».' }, quantite: { type: 'integer' }, prixUnitaireTTC: nul('number') },
       },
     },
+    pourPapote: { type: 'string', enum: ['oui', 'non', 'incertain'],
+      description: '« non » seulement si l\'achat n\'a manifestement aucun rapport avec l\'activité de Papote (travaux ou meubles d\'un logement, '
+        + 'courses, vêtements, santé, loisirs…). Dans le doute « incertain ». Une facture au nom d\'une personne peut être pour Papote.' },
+    factures: {
+      type: 'array',
+      description: 'Une entrée par facture distincte du document (vendeur, n° ou date différents), avec ses pages. Une seule entrée le plus '
+        + 'souvent : les pages suivantes d\'une facture, ses conditions générales, un duplicata ou un bon de livraison n\'en font pas une autre. '
+        + 'Vide si ce n\'est pas une facture. S\'il y en a plusieurs, les autres champs décrivent la première.',
+      items: { type: 'object', additionalProperties: false, required: ['premierePage', 'dernierePage'],
+        properties: { premierePage: { type: 'integer', description: 'À partir de 1.' }, dernierePage: { type: 'integer' } } },
+    },
     remarque: { type: 'string', description: 'Un doute à signaler à la personne qui saisit (montant illisible…), sinon chaîne vide.' },
   },
 };
@@ -859,7 +869,7 @@ exports.gestionDonnees = onCall(async (request) => {
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
-  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations] = await Promise.all([
+  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, documentsATrier] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
@@ -890,6 +900,9 @@ exports.gestionDonnees = onCall(async (request) => {
     require('./declaration').lireAFaire(db()),
     // Attestations fiscales NOVA (attestations.js) : envoyées ou en attente d'une adresse ; vide sans numéro NOVA.
     db().collection('attestations').get().catch((e) => { logger.warn('Attestations', e.message); return { docs: [] }; }),
+    // Documents reçus à factures@ à trier (factures-a-trier.js) : pour la comptabilité seulement.
+    droitsAdmin.peut(request.auth.token, 'gestionCourrierMaintenant')
+      ? require('./factures-a-trier').lister(db).catch((e) => { logger.warn('Documents à trier', e.message); return []; }) : [],
   ]);
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
@@ -976,6 +989,7 @@ exports.gestionDonnees = onCall(async (request) => {
     automatique: automatique.exists ? automatique.data() : null,
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
+    documentsATrier: documentsATrier.map(({ id, nom, type, chemin, raison, de, fournisseur, montant, le, parties }) => ({ id, nom, type, chemin, raison, de, fournisseur, montant, le, reste: parties ? parties.filter((p) => !p.fait).length : null })),
     archives: archives.exists ? archives.data() : null,
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
     sims: sims.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
@@ -2752,9 +2766,9 @@ async function noterJetonsLecture(u) {
   }, { merge: true }).catch((e) => logger.warn('Compteur de jetons des factures', e.message));
 }
 
-async function lireDocument(contenu, type, { client: clientTest = null, nom = '', commentaire = null } = {}) {
+async function lireDocument(contenu, type, { client: clientTest = null, nom = '', commentaire = null, note = null } = {}) {
   const demande = [nomFichierPourLecture(nom) ? `Lis ce document. Nom du fichier : ${nomFichierPourLecture(nom)}` : 'Lis ce document.',
-    commentaire ? `Commentaire de la personne qui l'envoie : « ${commentaire} »` : null].filter(Boolean).join('\n');
+    commentaire ? `Commentaire de la personne qui l'envoie : « ${commentaire} »` : null, note].filter(Boolean).join('\n');
   const document = type === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: contenu } }
     : type === 'text/plain'
@@ -2798,39 +2812,94 @@ async function lireDocument(contenu, type, { client: clientTest = null, nom = ''
   }
 }
 
+// Lecture d'une pièce, image ou PDF de toute longueur (lecture-pdf.js) : { r }, { parties } ou { aTrier, r? }.
+const pdf = require('./lecture-pdf');
+const lirePiece = (piece, { commentaire = null, force = false, seule = false, budget } = {}) => {
+  const lire = async (contenu, note) => confirmationSelonTitre(await lireDocument(contenu.toString('base64'), piece.contentType, { nom: piece.filename, commentaire, note }), piece.filename);
+  return piece.contentType === 'application/pdf' ? pdf.lirePdf(piece.content, { lire, compter: pagesPdf, force, seule, ...(budget ? { budget } : {}) })
+    : lire(piece.content, null).then((r) => ({ r }));
+};
+// Une des factures d'un PDF qui en contient plusieurs : ses pages, dans un PDF à part.
+const nomPartie = (nom, [debut, fin]) => `${String(nom || 'facture').replace(/\.pdf$/i, '').slice(0, 90)} (${debut === fin ? `page ${debut}` : `pages ${debut} à ${fin}`}).pdf`;
+async function partieDe(piece, [debut, fin]) {
+  const doc = await pdf.ouvrir(piece.content);
+  if (!doc || !(debut >= 1 && fin >= debut && fin <= doc.getPageCount())) throw new HttpsError('invalid-argument', 'Pages introuvables dans ce PDF.');
+  return { filename: nomPartie(piece.filename, [debut, fin]), contentType: 'application/pdf', content: await pdf.extraire(doc, debut, fin) };
+}
+
+const aTrier = require('./factures-a-trier');
+const outilsTri = { db, stockage };
+
 exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
     verifierAdmin(request, 'gestionLireFacture');
     const d = request.data || {};
+    const qui = request.auth.token.email || request.auth.uid;
+    if (d.trier !== undefined) return trierDocument(d, request, qui);
     if (!TYPES_LECTURE.test(d.type || '')) throw new HttpsError('invalid-argument', 'PDF, JPEG ou PNG seulement.');
     const contenu = String(d.contenu || '');
     if (!contenu || contenu.length > MAX_PIECE * 1.4) throw new HttpsError('invalid-argument', 'Fichier vide ou trop lourd.');
-    // Même règle que pour les e-mails : un long PDF n'est pas une facture et coûte cher à lire.
-    const pages = d.type === 'application/pdf' ? pagesPdf(Buffer.from(contenu, 'base64')) : null;
-    if (pages > MAX_PAGES_PDF) {
-      throw new HttpsError('failed-precondition', `Ce PDF fait ${pages} pages : il n'est pas lu automatiquement. Remplissez la fiche à la main.`);
-    }
-    if (d.ranger === true) return deposerFacture(d, contenu, request.auth.token.email || request.auth.uid);
-    return lireDocument(contenu, d.type);
+    const piece = { filename: texte(d.nom, 120) || 'facture', contentType: d.type, content: Buffer.from(contenu, 'base64') };
+    if (d.ranger === true) return deposerFacture(d, piece, qui);
+    // Fiche remplie d'après son document : la personne a choisi ce fichier, rien n'est écarté.
+    const lu = await lirePiece({ ...piece, filename: d.type === 'application/pdf' && !d.nom ? '' : piece.filename }, { force: true });
+    if (lu.aTrier) throw new HttpsError('failed-precondition', `Ce PDF n'a pas pu être lu (${lu.aTrier}). Remplissez la fiche à la main.`);
+    if (lu.parties) throw new HttpsError('failed-precondition', `Ce PDF contient ${lu.parties.length} factures : glissez-le dans Dépenses, chacune sera rangée à part.`);
+    return lu.r;
   });
+
+// Document « à trier » (factures-a-trier.js), d.trier : son identifiant. action « ecarter » (« Pas pour Papote »),
+// « remettre » (« Annuler »), sinon « Ranger quand même » : même chemin et mêmes réponses qu'une facture glissée.
+async function trierDocument(d, request, qui) {
+  verifierAdmin(request, 'gestionCourrierMaintenant'); // comptabilité seule : une facture personnelle peut s'y trouver
+  const fiche = await aTrier.lire(outilsTri, d.trier);
+  if (!fiche) throw new HttpsError('not-found', 'Ce document a déjà été trié.');
+  const pages = lirePages(d.pages);
+  if (d.action === 'remettre') { await fiche.ref.update({ ecarteLe: null }); return { ok: true }; }
+  if (d.action === 'ecarter') {
+    if (pages) await aTrier.regler(outilsTri, fiche, pages);
+    else await fiche.ref.update({ ecarteLe: Date.now(), ecartePar: qui });
+    return { ok: true };
+  }
+  const reste = (fiche.parties || []).filter((p) => !p.fait);
+  if (!pages && reste.length) return { etat: 'plusieurs', parties: reste.map(({ debut, fin }) => ({ debut, fin })) };
+  const piece = { filename: fiche.nom, contentType: fiche.type, content: await fiche.telecharger() };
+  const r = await deposerFacture({ ...d, force: true, commentaire: d.commentaire || fiche.commentaire }, piece, qui, fiche.source);
+  if (r.etat === 'plusieurs') await fiche.ref.update({ parties: r.parties });
+  if (['rattachee', 'ajoutee', 'deja'].includes(r.etat)) await aTrier.regler(outilsTri, fiche, pages);
+  return r;
+}
+const lirePages = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n) && n >= 1 && n <= 1000) && v[1] >= v[0] ? v : null);
 
 // Facture glissée dans l'admin (Tanguy, 24/12 : « un glisser-déposer serait mieux ») : lue puis rangée comme celle d'un
 // e-mail (rangerFacture), et la page sait où elle est allée. d.depense : commande choisie à la main quand plusieurs
-// étaient possibles. etat : rattachee, ajoutee, deja, choisir (rien créé, voir choix) ou pasFacture (rien créé).
+// étaient possibles. etat : rattachee, ajoutee, deja, choisir (rien créé, voir choix), pasFacture, douteux (rien créé, voir
+// raison ; d.force le range quand même) ou plusieurs (rien créé : la page renvoie le fichier pour chaque d.pages).
 const SOURCE_ADMIN = 'Déposée dans l\'admin';
-async function deposerFacture(d, contenu, qui) {
-  const nom = texte(d.nom, 120) || 'facture';
+async function deposerFacture(d, entiere, qui, source = SOURCE_ADMIN) {
+  const pages = lirePages(d.pages);
+  const piece = pages ? await partieDe(entiere, pages) : entiere;
+  const nom = piece.filename;
+  const force = d.force === true;
   const depense = d.depense == null ? null : String(d.depense);
   if (depense !== null && !/^[\w-]{1,100}$/.test(depense)) throw new HttpsError('invalid-argument', 'Commande inconnue.');
   const commentaire = texte(d.commentaire, MAX_COMMENTAIRE) || null;
-  const r = confirmationSelonTitre(await lireDocument(contenu, d.type, { nom, commentaire }), nom);
-  if (!r.facture) return { etat: 'pasFacture' };
-  const piece = { filename: nom, contentType: d.type, content: Buffer.from(contenu, 'base64') };
+  // Commande choisie à la main, ou facture déjà séparée des autres : elle n'est plus recoupée ni mise en doute.
+  const lu = await lirePiece(piece, { commentaire, force, seule: !!pages || !!depense });
+  const douteux = (raison) => ({ etat: 'douteux', raison, fournisseur: (lu.r && lu.r.fournisseur) || null, montant: lu.r && lu.r.montant != null ? lu.r.montant : null });
+  if (lu.parties) return { etat: 'plusieurs', parties: lu.parties };
+  if (lu.aTrier) {
+    if (force) throw new HttpsError('failed-precondition', `Ce PDF n'a pas pu être lu (${lu.aTrier}). Remplissez la fiche à la main.`);
+    return douteux(lu.aTrier);
+  }
+  const { r } = lu;
+  if (!r.facture && !(force && r.montant != null)) return { etat: 'pasFacture' };
+  if (!r.pourPapote && !force && !depense) return douteux('ne semble pas être pour Papote');
   const suivi = {};
   let rangee;
   try {
-    rangee = await rangerFacture(r, piece, SOURCE_ADMIN, { qui, depense, suivi });
+    rangee = await rangerFacture(r, piece, source, { qui, depense, suivi });
   } catch (e) {
     if (e instanceof HttpsError) throw e;
     // « montant illisible », « prix des tablettes illisible » : rien n'a été créé.
@@ -2848,7 +2917,7 @@ async function deposerFacture(d, contenu, qui) {
     // Déjà enregistrée, mais saisie sans son document : il la rejoint.
     const documents = (snap.get('pieces') || []).filter((p) => p.type !== 'text/plain');
     if (!r.confirmation && !documents.length && !snap.get('justificatif')) {
-      await enregistrerPiece('depenses', suivi.id, nom, d.type, piece.content);
+      await enregistrerPiece('depenses', suivi.id, nom, piece.contentType, piece.content);
       jointe = true;
     }
   }
@@ -3127,6 +3196,7 @@ async function automatiser(qui) {
   const bilan = { factures: [], avoirs: [], depenses: 0, stock: [], erreurs: [] };
   await synchroniserStock(bilan);
   await require('./stock').nettoyerReservations(db()).catch((e) => bilan.erreurs.push(`Réservations : ${e.message}`));
+  await aTrier.purger(outilsTri, maintenant).catch((e) => bilan.erreurs.push(`Documents à trier : ${e.message}`));
   await rattraperJumelages(bilan);
   await copierBatteries(bilan).catch((e) => bilan.erreurs.push(`Batteries : ${e.message}`));
   await depensesRecurrentes(maintenant, bilan);
@@ -3940,7 +4010,7 @@ function stockBasTexte(quoi, n) {
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [] }) {
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0 }) {
   const liste = [];
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
@@ -4020,6 +4090,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     'forfait(s) SIM payé(s) depuis 30 jours pour une tablette sans client : à résilier ou suspendre');
   ajouter(depenses.filter((d) => ms(d.date) > maintenant - JOURS(90) && !(d.pieces || []).length && !d.justificatif).length,
     'dépense(s) des 3 derniers mois sans justificatif');
+  const ligneTri = require('./factures-a-trier').ligneAFaire(documentsATrier);
+  if (ligneTri) liste.push(ligneTri);
   // Achat enregistré depuis la confirmation de commande : la facture est à télécharger chez le vendeur.
   const attendues = depenses.filter((d) => d.confirmation && !d.depuis && ms(d.date) < maintenant - JOURS(5));
   // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12).
@@ -4059,7 +4131,7 @@ async function recapitulatif() {
   const maintenant = Date.now();
   const debutAnnee = new Date(new Date(maintenant).getFullYear(), 0, 1).getTime();
   const [commandesSnap, stockSnap, depensesSnap, familles, automatique, reglagesSnap, semaine, annee, abonnes, simsSnap,
-    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services] = await Promise.all([
+    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services, documentsATrier] = await Promise.all([
     db().collection('commandes').get(),
     db().collection('stock').get(),
     db().collection('depenses').get(),
@@ -4076,6 +4148,7 @@ async function recapitulatif() {
     db().doc(require('./sim-hors-service').DOCUMENT).get(),
     require('./declaration').lireAFaire(db()),
     require('./services').lire(db()).catch(() => []),
+    aTrier.lister(db).catch((e) => { logger.warn('Documents à trier', e.message); return []; }),
   ]);
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
@@ -4099,6 +4172,7 @@ async function recapitulatif() {
     declarations,
     reglages: lireReglages(reglagesSnap.data()),
     services,
+    documentsATrier: documentsATrier.length,
     maintenant,
   });
   const nouvelles = commandes.filter((c) => ms(c.creeLe) > maintenant - JOURS(7)).length;
@@ -4540,6 +4614,9 @@ function destinataireDuMail(mailLu, boite) {
 }
 
 const COURRIER_LUS_PAR_JOUR = 60;
+// Et 600 000 jetons lus par jour (environ 1,20 $) : des PDF de 20 pages coûtent bien plus qu'un e-mail ordinaire.
+const JETONS_PAR_JOUR = 600000;
+const jetonsDuJour = async (jour) => Number((await db().doc(`iaFactures/${jour}`).get()).get('entree')) || 0;
 // Un e-mail dont la lecture a échoué est repris à l'heure suivante seulement pour une panne passagère.
 const aReessayer = (e) => Boolean(e) && e.code === 'unavailable';
 
@@ -4582,7 +4659,7 @@ async function releverFactures() {
           const entete = await client.fetchOne(String(uid), { envelope: true }, { uid: true });
           const cle = String((entete && entete.envelope && entete.envelope.messageId) || `uid-${uid}`).slice(0, 200);
           if (vus.has(cle)) continue;
-          if (lusJour >= COURRIER_LUS_PAR_JOUR) { plafondAtteint = true; break; }
+          if (lusJour >= COURRIER_LUS_PAR_JOUR || await jetonsDuJour(jour) >= JETONS_PAR_JOUR) { plafondAtteint = true; break; }
           lus += 1;
           lusJour += 1;
           const { content } = await client.download(String(uid), undefined, { uid: true });
@@ -4591,29 +4668,62 @@ async function releverFactures() {
           const sujet = mailLu.subject || '(sans objet)';
           const ecartees = [];
           const pieces = piecesFacture(mailLu.attachments, ecartees);
-          for (const x of ecartees) bilan.ignorees.push(`${x} (« ${sujet} »)`);
           // Le texte de l'e-mail (confirmation de commande) passe après les pièces jointes : lu seulement si
           // aucune pièce n'est une facture (images de produits d'un e-mail transféré, par exemple).
           const corps = corpsDuMail(mailLu);
-          if (!pieces.length && !corps) bilan.ignorees.push(`« ${sujet} » (${de}) : aucune facture en pièce jointe`);
+          if (!pieces.length && !corps && !ecartees.length) bilan.ignorees.push(`« ${sujet} » (${de}) : aucune facture en pièce jointe`);
           // Facture jointe à un e-mail écrit par Tanguy : son texte aide la lecture (un seul pour toutes les pièces).
           const ecrit = pieces.length && await mailDeLAdmin(mailLu, adresse) ? commentaireDuMail(mailLu) : null;
+          const source = `e-mail de ${de}`.slice(0, 200);
+          const budget = { pages: pdf.MAX_PAGES_MAIL };
           let reessayer = false;
           let trouvee = false;
-          for (const piece of [...pieces, ...(corps ? [corps] : [])]) {
+          // Pas lu, ou douteux : une ligne « À faire », jamais un silence (Tanguy, 24/12).
+          const garder = async (piece, raison, r = null) => {
+            const nom = piece.filename || 'document';
+            const neuf = await aTrier.garder(outilsTri, `${cle}|${nom}|${piece.content.length}`, piece, {
+              raison, de: de.slice(0, 200), sujet: sujet.slice(0, 200), source, commentaire: (ecrit && ecrit.corps) || null,
+              fournisseur: (r && r.fournisseur) || null, montant: r && r.montant != null ? r.montant : null });
+            if (neuf) bilan.ignorees.push(`${nom} (« ${sujet} ») : ${raison}, à trier dans « À faire »`);
+          };
+          const file = [...pieces, ...(corps ? [corps] : [])];
+          for (let i = 0; i < file.length; i++) {
+            const piece = file[i];
             if (piece === corps && trouvee) break;
             try {
-              const r = confirmationSelonTitre(await lireDocument(piece.content.toString('base64'), piece.contentType, { nom: piece.filename, commentaire: piece !== corps && ecrit ? ecrit.indication : null }), piece.filename);
+              const lu = piece === corps
+                ? { r: confirmationSelonTitre(await lireDocument(piece.content.toString('base64'), piece.contentType, { nom: piece.filename }), piece.filename) }
+                : await lirePiece(piece, { commentaire: ecrit ? ecrit.indication : null, budget, seule: !!piece.partie });
+              if (lu.parties) {
+                // Plusieurs factures : chacune prend la place du PDF dans la file, avec ses seules pages.
+                trouvee = true;
+                const parties = [];
+                for (const p of lu.parties) parties.push({ ...await partieDe(piece, [p.debut, p.fin]), partie: true });
+                file.splice(i + 1, 0, ...parties);
+                continue;
+              }
+              const r = lu.r;
+              if (lu.aTrier) {
+                if (r) trouvee = true; // une facture, même pas rangée : le texte de l'e-mail n'en est pas une autre
+                await garder(piece, lu.aTrier, r);
+                continue;
+              }
               if (!r.facture) {
-                bilan.ignorees.push(`${piece.filename || 'pièce'} (« ${sujet} ») : pas une facture`);
+                if (piece === corps) bilan.ignorees.push(`${piece.filename || 'pièce'} (« ${sujet} ») : pas une facture`);
+                else ecartees.push({ piece, raison: 'ne ressemble pas à une facture', image: piece.contentType !== 'application/pdf', titre: !piece.partie });
                 continue;
               }
               trouvee = true;
+              if (!r.pourPapote && piece !== corps) {
+                await garder(piece, 'ne semble pas être pour Papote', r);
+                continue;
+              }
               r.destinataire = destinataireDuMail(mailLu, adresse);
               const suivi = {};
-              const rangee = await rangerFacture(r, piece, `e-mail de ${de}`.slice(0, 200), { suivi });
+              const rangee = await rangerFacture(r, piece, source, { suivi });
               if (ecrit && piece !== corps && suivi.id && typeof rangee !== 'string') await garderCommentaire(suivi.id, ecrit.corps);
-              if (typeof rangee === 'string') bilan.ignorees.push(`${piece.filename || 'pièce'} : ${rangee}`);
+              if (suivi.choix && piece !== corps) await garder(piece, 'plusieurs commandes possibles', r);
+              else if (typeof rangee === 'string') bilan.ignorees.push(`${piece.filename || 'pièce'} : ${rangee}`);
               else {
                 const plus = rangee && rangee.rattachee ? ` (facture ajoutée à la confirmation de commande${rangee.montantDifferent ? ', montant différent : à vérifier' : ''})`
                   : rangee && rangee.sim ? ` (forfait de la SIM ${rangee.sim})`
@@ -4621,13 +4731,23 @@ async function releverFactures() {
                 bilan.rangees.push(`${r.fournisseur || de} : ${r.libelle || sujet}${plus}`);
               }
             } catch (e) {
-              bilan.erreurs.push(`${piece.filename || 'pièce'} (« ${sujet} ») : ${e.message}`);
               // Lecture indisponible (panne passagère) : l'e-mail reste non lu et sera repris à l'heure suivante.
-              // Un document refusé (400/413, 'failed-precondition') ne l'est pas : l'erreur et sa cause restent
-              // dans « erreurs », l'e-mail est marqué traité (sinon il serait relu chaque heure pendant 4 jours,
-              // pour la même erreur, en prenant la place des autres dans le plafond du jour).
+              // Un document refusé (400/413, 'failed-precondition') ne l'est pas : il attend dans « À faire » et
+              // l'e-mail est marqué traité (sinon il serait relu chaque heure pendant 4 jours, pour la même erreur,
+              // en prenant la place des autres dans le plafond du jour).
               if (aReessayer(e)) reessayer = true;
+              bilan.erreurs.push(`${piece.filename || 'pièce'} (« ${sujet} ») : ${e.message}`);
+              if (!aReessayer(e) && piece !== corps) {
+                await garder(piece, /illisible$/.test(e.message) ? e.message : 'n\'a pas pu être lu')
+                  .then(() => { trouvee = true; bilan.erreurs.pop(); }, (x) => logger.warn('Document à trier pas gardé', x.message));
+              }
             }
+          }
+          // La facture trouvée, ses conditions générales n'intéressent personne ; rien trouvé, ou document jamais
+          // lu : à Tanguy de dire. Les images d'un e-mail (photos de produits) ne comptent que s'il l'a écrit.
+          for (const x of reessayer ? [] : ecartees) {
+            if ((x.titre && trouvee) || (x.image && !ecrit)) bilan.ignorees.push(`${x.piece.filename || 'pièce'} (« ${sujet} ») : ${x.raison}`);
+            else await garder(x.piece, x.raison);
           }
           if (reessayer) continue;
           traites.push(cle);
@@ -4638,7 +4758,8 @@ async function releverFactures() {
         verrou.release();
       }
     }
-    if (plafondAtteint) bilan.ignorees.push(`Plus de ${COURRIER_LUS_PAR_JOUR} e-mails lus aujourd'hui : la suite sera lue demain.`);
+    if (plafondAtteint) bilan.ignorees.push(lusJour >= COURRIER_LUS_PAR_JOUR ? `Plus de ${COURRIER_LUS_PAR_JOUR} e-mails lus aujourd'hui : la suite sera lue demain.`
+      : 'Beaucoup de pages lues aujourd\'hui : la suite sera lue demain.');
     if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-500), jour, lusJour });
     await client.logout();
   } catch (e) {
