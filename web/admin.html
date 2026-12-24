@@ -489,8 +489,24 @@
             <div class="filtres no-print" id="filtres-depenses" role="group" aria-label="Filtrer les dépenses"></div>
             <span class="espace"></span>
             <div class="menu-actions no-print" data-texte="+ Ajouter" data-classe="principal" data-titre="Ajouter une dépense">
-              <button type="button" id="btn-depense" data-detail="Facture, abonnement, frais…">Une dépense</button>
+              <button type="button" id="btn-factures" data-detail="Une ou plusieurs : chacune se range sur son achat">Des factures</button>
+              <button type="button" id="btn-depense" data-detail="Saisie à la main : abonnement, frais…">Une dépense</button>
               <button type="button" id="btn-achat-2" data-detail="Tablettes ou matériel commandés chez un vendeur : crée aussi les fiches du stock">Un achat de matériel</button>
+            </div>
+          </div>
+          <div class="depot-factures no-print" id="depot-factures" hidden>
+            <div class="df-tete">
+              <p><strong class="df-souris">Glissez vos factures ici</strong><strong class="df-doigt">Vos factures</strong>
+                <span class="muted small">Une ou plusieurs, PDF ou photos. Chacune se range toute seule sur son achat.</span></p>
+              <button type="button" class="secondary small-btn" id="df-choisir">Choisir des fichiers</button>
+              <input type="file" id="df-fichiers" accept="application/pdf,image/*" multiple hidden aria-label="Factures à ranger">
+              <button type="button" class="fermer" id="df-fermer" aria-label="Fermer">✕</button>
+            </div>
+            <p class="small muted" id="df-suivi" role="status"></p>
+            <ul id="df-liste" hidden></ul>
+            <div id="df-pied" hidden>
+              <p class="muted small">Un commentaire aide à bien ranger : à quoi ça sert, pour quelle commande, payé avec quelle carte…</p>
+              <button type="button" class="primary small-btn" id="df-ranger">Ranger la facture</button>
             </div>
           </div>
           <div class="card"><div class="tuiles trois" id="kpi-depenses"></div></div>
@@ -508,7 +524,7 @@
           <div class="card">
             <h2>Factures reçues par e-mail</h2>
             <details class="aide-repliee"><summary>Comment ça marche ?</summary>
-              <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Dans « Ajouter une dépense », le justificatif choisi remplit la fiche tout seul ; on peut aussi glisser un fichier sur la page.</p>
+              <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Une facture glissée sur cette page est rangée de la même façon. Le texte que vous écrivez dans votre e-mail, ou le commentaire, aide à la lecture et reste sur la dépense.</p>
             </details>
             <p id="courrier" class="small"></p>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-courrier">Relever maintenant</button>
@@ -937,6 +953,7 @@
       <label>En stock <input name="quantite" inputmode="numeric" required></label>
       <label>Alerte sous (quantité) (facultatif) <input name="seuil" inputmode="numeric"></label>
       <label>Prix unitaire (€) <input name="prixAchat" inputmode="decimal"></label>
+      <label class="case large"><input type="checkbox" name="gratuit"> Gratuit, sans facture (imprimé chez un ami, offert…)</label>
       <label class="case large"><input type="checkbox" name="retour"> Revient avec la tablette et repart chez le client suivant (chargeur, housse…). Sinon : consommé à chaque envoi (carton, papier, fiche).</label>
       <label class="large">Note <textarea name="note" rows="2"></textarea></label>
       <div class="large boutons">
