@@ -539,3 +539,34 @@ test('admin : « Relever maintenant » sous le détail de factures@ : « Relevé
     else process.env.FACTURES_IMAP = avant;
   }
 });
+
+// « Colis déposé » en un toucher (24/12) : « Annuler » quelques secondes ; l'e-mail « en route » attend ce délai côté
+// serveur et ne part pas si le dépôt est annulé.
+test('admin : « Colis déposé » puis « Annuler » : la commande revient à préparer, aucun e-mail « en route »', async () => {
+  const avantDelai = process.env.PAPOTE_DELAI_MAIL_ENVOI;
+  process.env.PAPOTE_DELAI_MAIL_ENVOI = '5000';
+  try {
+    const { tablette, id } = await commandePrete();
+    const t = await ouvrirAdmin('annuler-depot');
+    const p = t.page;
+    await p.goto(`${banc.origine}/admin.html#commande/${id}`);
+    await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+    await parcours(t).waitFor();
+    for (let i = 0; i < 4; i++) { await remplirEtape(t, { tablette }); assert.strictEqual(await suivant(t), ''); }
+    await remplirEtape(t, { tablette });
+    const mailsAvant = s.boite.filter((m) => /en route/i.test(m.sujet)).length;
+    await suivant(t);
+    const annuler = p.locator('.bulle-annonce.visible button.annuler-bulle');
+    await annuler.waitFor({ timeout: 5_000 });
+    assert.match(await p.locator('.bulle-annonce').innerText(), /déposé/);
+    await annuler.click();
+    await p.waitForFunction(() => /annulé/i.test(document.querySelector('.bulle-annonce')?.textContent || ''), null, { timeout: 10_000 });
+    await s.calme();
+    const c = await s.lire(`commandes/${id}`);
+    assert.strictEqual(c.expedition, 'a-preparer', 'le colis est repris');
+    assert.strictEqual(s.boite.filter((m) => /en route/i.test(m.sujet)).length, mailsAvant, 'aucun e-mail « en route »');
+    assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'preparee');
+  } finally {
+    if (avantDelai == null) delete process.env.PAPOTE_DELAI_MAIL_ENVOI; else process.env.PAPOTE_DELAI_MAIL_ENVOI = avantDelai;
+  }
+});

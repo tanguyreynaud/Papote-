@@ -219,6 +219,10 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
     bulle.setAttribute('role', 'status');
     document.body.append(bulle);
   }
+  // Fenêtre ouverte (un parcours qui s'enchaîne) : la bulle passe dedans, sinon elle resterait sous son voile.
+  const ouverte = document.querySelector('dialog[open]');
+  const parent = ouverte || document.body;
+  if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');
   mot.className = 'bulle-texte';
   mot.textContent = `${texte} ✓`;
