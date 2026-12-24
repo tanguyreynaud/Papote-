@@ -366,3 +366,68 @@ test('quiz : « Retour » au milieu d\'une partie ne perd rien, même si on en c
     assert.strictEqual(await b.texte('.lz-question h2'), question);
   } finally { await b.fermer(); }
 });
+
+// ---------- Journal du jour (loisirs-journal.js, loisirs-journal-textes.js) ----------
+const jrn = { window: {} };
+for (const f of ['loisirs-journal-textes.js', 'loisirs-journal.js']) vm.runInNewContext(fs.readFileSync(path.join(ASSETS, f), 'utf8'), jrn);
+const { PapoteJournalTextes: TEXTES, PapoteJournal: JOURNAL } = jrn.window;
+const DATES = Object.keys(TEXTES);
+
+test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apostrophes françaises', () => {
+  const titres = new Set();
+  for (const d of DATES) {
+    assert.match(d, /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+    assert.deepStrictEqual(Object.keys(TEXTES[d]).sort(), [...JOURNAL.rubriques].map((r) => r[0]).sort(), d);
+    // Femme, Homme et Ce jour-là : liés à la date, et la première page le dit (Tanguy, 24/12).
+    const [m, j] = d.split('-').map(Number);
+    const enClair = `${j === 1 ? '1er' : j} ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][m - 1]}`;
+    for (const id of ['femme', 'homme', 'jour']) assert.ok(TEXTES[d][id].pages[0][1].includes(enClair), `${d} ${id} : « ${enClair} » attendu`);
+    for (const [id, h] of Object.entries(TEXTES[d])) {
+      assert.ok(JOURNAL.dessins[h.dessin], d + ' ' + id + ' : dessin ' + h.dessin);
+      assert.strictEqual(h.pages.length, 2, d + ' ' + id);
+      for (const [titre, texte] of h.pages) {
+        assert.ok(titre.length <= 38 && texte.length <= 235, `${d} ${id} « ${titre} » : ${titre.length}, ${texte.length}`);
+        assert.ok(!/['"<>]/.test(titre + texte), d + ' ' + id + ' : ' + titre);
+        assert.match(texte, /[.!?]( »)?$/);
+      }
+      assert.ok(!titres.has(h.pages[0][0]), 'en double : ' + h.pages[0][0]);
+      titres.add(h.pages[0][0]);
+    }
+  }
+});
+
+test('journal : on lit tout de suite en suite, page par page, rien de coupé ; un jour sans histoires : pas de tuile', async () => {
+  for (const d of DATES) {
+    const b = await demarrer(`2027-${d}T10:00:00`, METEO);
+    try {
+      assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Journal du jour', 'Météo', 'Quiz']);
+      await capture(b, `journal-${d}-00`);
+      await b.toucher('[data-loisir=journal]');
+      await b.avancer(500);
+      assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
+      assert.strictEqual((await textes(b, '.jx-tuile')).length, 6);
+      await capture(b, `journal-${d}-01`);
+      await b.toucher('[data-rubrique=femme]');
+      let n = 0;
+      for (const [id, nom] of JOURNAL.rubriques) for (let p = 0; p < 2; p++) {
+        await b.avancer(500);
+        assert.strictEqual(await b.texte('.jx-titre'), nom);
+        assert.strictEqual((await b.texte('.lz-texte h2')).replace(/\u00a0/g, ' '), TEXTES[d][id].pages[p][0]);
+        assert.strictEqual(await b.texte('.lz-page-num'), `Page ${p + 1} sur 2`);
+        // Titre, texte et numéro de page ne se touchent pas.
+        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom]; }));
+        assert.ok(r[0][1] + 4 < r[1][0] && r[1][1] + 4 < r[2][0], TEXTES[d][id].pages[p][0] + ' ' + JSON.stringify(r));
+        await capture(b, `journal-${d}-${10 + n++}`);
+        if (n < 12) { assert.strictEqual(await b.texte('.lz-fort'), p ? 'Histoire suivante' : 'Lire la suite'); await b.toucher('.lz-fort'); }
+      }
+      assert.ok(!(await b.visible('.lz-fort')), 'la dernière page : plus de bouton');
+      await b.toucher('.lz-retour');
+      assert.strictEqual(await b.texte('.lz-page-num'), 'Page 1 sur 2');
+      await b.toucher('.lz-retour');
+      assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
+      await b.toucher('.lz-retour');
+      assert.strictEqual((await textes(b, '.lz-tuile')).length, 5);
+      assert.deepStrictEqual(await erreurs(b), []);
+    } finally { await b.fermer(); }
+  }
+});

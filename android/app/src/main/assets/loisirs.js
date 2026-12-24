@@ -1,5 +1,5 @@
 /*
- * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz), la météo de la semaine avec le saint du jour, et le quiz.
+ * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz, Journal : loisirs-journal.js), la météo de la semaine avec le saint du jour, et le quiz.
  * Vit dans la même vue que les jeux : jeux.js garde le cadre (titre, corps, boutons du bas) et appelle dessiner().
  * Rien n'est téléchargé : la météo est celle déjà lue pour l'accueil, les questions et les saints sont dans la tablette.
  * Règles de Tanguy : grands noms et dessins, pas de phrase inutile ni de texte gris, « Accueil » à droite s'il y a un retour à gauche,
@@ -12,11 +12,12 @@
   var Anime = window.PapoteAnime || null; // décor seulement (anime.js)
   function arriver(e, sel, pas, depart) { if (Anime) Anime.arriver(e.querySelectorAll(sel), pas, depart); }
 
+  var Journal = window.PapoteJournal || null; // loisirs-journal.js
   var C = null; // cadre donné par jeux.js : { el, on, bouton, signe, corps, bas, titre, enHaut, montrer, meteo, autorise }
 
   // ---------- Dessins ----------
 
-  // Les dessins des quatre grandes tuiles (24/12, « vraiment beaux » pour Tanguy) : vraies cartes, vraie date, vraie météo.
+  // Les dessins des grandes tuiles (24/12, « vraiment beaux » pour Tanguy) : vraies cartes, vraie date, vraie météo.
   function svg(dedans) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + dedans + '</svg>'; }
   function texte(x, y, taille, couleur, quoi) {
     return '<text x="' + x + '" y="' + y + '" font-size="' + taille + '" fill="' + couleur + '" text-anchor="middle">' + quoi + '</text>';
@@ -48,6 +49,11 @@
     },
     jeux: function () {
       return svg(carte('translate(-9 27) rotate(-14)', 'A', '#1c1917', PIQUE) + carte('translate(70 17) rotate(16)', 'R', '#1c1917', TREFLE) + carte('translate(29 14) rotate(2)', 'D', '#c81e1e', COEUR));
+    },
+    journal: function () {
+      return svg('<g transform="rotate(5 50 50)"><rect x="9" y="8" width="84" height="90" rx="7" fill="#000" opacity=".22"/><rect x="8" y="4" width="84" height="90" rx="7" fill="#fff"/>' +
+        '<path fill="#22201d" d="M16 13h68v13H16z"/><rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>' +
+        '<path d="M59 37h23M59 47h23M59 57h23M18 71h64M18 81h43" stroke="#b9b2a7" stroke-width="5" stroke-linecap="round"/></g>');
     },
     meteo: function (d, temps) { return svg(CIELS[temps] || CIELS.eclaircie); },
     quiz: function () { return svg('<g transform="rotate(10 90 50)" opacity=".2">' + texte(88, 128, 190, '#fff', '?') + '</g><g transform="translate(-14 0) rotate(-8 50 50)">' + texte(50, 88, 108, '#fde047', '?') + '</g>'); }
@@ -83,9 +89,10 @@
     var liste = [];
     if (window.PapoteDefi) liste.push(['defi', 'Le défi <br>du jour', 'defi']);
     if (C.autorise('jeux')) liste.push(['jeux', 'Jeux', 'menu']);
+    if (Journal && Journal.disponible()) liste.push(['journal', 'Journal <br>du jour', 'journal']);
     if (C.autorise('meteo')) liste.push(['meteo', 'Météo', 'meteo']);
     if (window.PapoteQuestions) liste.push(['quiz', 'Quiz', 'quiz']);
-    var rang = C.el('div', 'lz-menu' + (liste.length > 3 ? ' deux' : ''));
+    var rang = C.el('div', 'lz-menu' + (liste.length > 4 ? ' trois' : liste.length > 3 ? ' deux' : ''));
     var now = new Date(), m = C.meteo(), actuel = parDate(m.data, now)[cle(now)] && m.data.current;
     var temps = actuel ? ciel(actuel.weather_code, actuel.is_day) : '';
     for (var i = 0; i < liste.length; i++) {
@@ -427,8 +434,14 @@
 
   var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
   if (window.PapoteDefi) ECRANS.defi = window.PapoteDefi.dessiner; // defi.js
+  if (Journal) { ECRANS.journal = Journal.ecrans.journal; ECRANS.histoire = Journal.ecrans.histoire; }
   window.PapoteLoisirs = {
-    init: function (cadre) { C = cadre; reprendre(); if (window.PapoteDefi) window.PapoteDefi.init(cadre); },
+    init: function (cadre) {
+      C = cadre;
+      reprendre();
+      if (window.PapoteDefi) window.PapoteDefi.init(cadre);
+      if (Journal) Journal.init(cadre, { retour: retour, bas: bas, arriver: arriver });
+    },
     connait: function (ecran) { return !!ECRANS[ecran]; },
     dessiner: function (ecran) { ECRANS[ecran](); },
     // Une partie de quiz ou un exercice du défi est ouvert : un appel passé, on y revient.
