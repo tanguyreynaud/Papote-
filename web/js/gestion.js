@@ -373,10 +373,11 @@ const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes',
 // Six rubriques (organisation du 20/11) : certaines rassemblent plusieurs pages, reliées par une barre d'onglets-liens
 // en haut (<nav data-sous>). [libellé, adresse, page, onglet] ; l'onglet allumé est celui de l'adresse en cours.
 const SOUS_MENUS = {
-  clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Déclarations', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques']],
+  clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Demandes', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques']],
   site: [['Statistiques', '#statistiques', 'statistiques'], ['Contacts', '#clients/liste', 'clients', 'liste'], ['E-mail d\'information', '#clients/email', 'clients', 'email']],
   reglages: [['Automatique', '#outils/automatique', 'outils', 'automatique'], ['Personnes', '#outils/personnes', 'outils', 'personnes'], ['Expédition', '#outils/expedition', 'outils', 'expedition'],
-    ['Calculs', '#outils/calculs', 'outils', 'calculs'], ['Maintenance', '#outils/maintenance', 'outils', 'maintenance'], ['Validation', '#validation', 'validation']],
+    // Maintenance et Validation (jamais au quotidien, 25/12) : hors des onglets, toujours ouvrables par leur adresse.
+    ['Calculs', '#outils/calculs', 'outils', 'calculs']],
 };
 // Onglets de la page Clients rangés dans la rubrique Site (contacts sans commande, e-mail d'information).
 const ONGLETS_SITE = ['liste', 'email'];
@@ -1178,7 +1179,7 @@ function afficherAccueil() {
   const montrees = filtreTaches === 'urgent' ? urgentes : filtreTaches === 'tout' ? [...urgentes, ...taches.filter((t) => !urgentes.includes(t))] : parGroupe(filtreTaches);
   $('filtres-taches').hidden = taches.length <= COURT;
   filtresPastilles($('filtres-taches'), [
-    { valeur: 'tout', libelle: 'Tout', n: taches.length },
+    { valeur: 'tout', libelle: 'Tout', n: taches.length - envois.length + nEnvois },
     { valeur: 'urgent', libelle: 'Urgent', n: nUrgent },
     ...['Clients', 'Envois', 'Matériel', 'Comptabilité', 'Fonctionnement'].map((g) => ({ valeur: g, libelle: g, n: parGroupe(g).length })),
   ], filtreTaches, (v) => { filtreTaches = v; tachesToutes = false; afficherAccueil(); });
@@ -1248,7 +1249,7 @@ function afficherAccueil() {
     $(id).hidden = !n;
     $(id).textContent = n || '';
   };
-  pastille('n-accueil', taches.length);
+  pastille('n-accueil', total);
   // Tuiles du téléphone : autant que de lignes « À faire » de chaque espace.
   pastille('te-stock', parGroupe('Envois').length - envois.length + nEnvois + parGroupe('Matériel').length);
   pastille('te-clients', parGroupe('Clients').length);
@@ -5171,11 +5172,12 @@ function afficherCompta() {
   const total = (l) => l.reduce((s, d) => s + (d.montant || 0), 0);
   const cleMois = moisCle(periode ? Math.min(Date.now(), periode.fin - 1) : Date.now());
   const duMois = toutes.filter((d) => d.date && moisCle(d.date) === cleMois);
-  $('kpi-depenses').replaceChildren(
-    stat(euros(total(toutes)), 'dépensés'),
-    stat(euros(total(duMois)), cleMois === moisCle(Date.now()) ? 'ce mois-ci' : moisNom(cleMois), duMois.length ? pluriel(duMois.length, 'dépense') : 'aucune dépense'),
-    stat(String(toutes.length), `dépense${toutes.length > 1 ? 's' : ''}`),
-  );
+  // Une seule case (25/12) : le total et le nombre ; « ce mois-ci » seulement quand il diffère du total.
+  const memeMois = duMois.length === toutes.length;
+  $('kpi-depenses').replaceChildren(...[
+    stat(euros(total(toutes)), 'dépensés', pluriel(toutes.length, 'dépense')),
+    memeMois ? null : stat(euros(total(duMois)), cleMois === moisCle(Date.now()) ? 'ce mois-ci' : moisNom(cleMois), duMois.length ? pluriel(duMois.length, 'dépense') : 'aucune dépense'),
+  ].filter(Boolean));
   const etat = (d) => {
     if (d.aVerifier) return badge('à vérifier', 'ko');
     if (d.confirmation) return badge('facture attendue', 'info');
@@ -6054,13 +6056,17 @@ function rechercher(q) {
   const n = normaliser(q).trim();
   if (n.length < 2 || !donnees) return [];
   const compact = n.replace(/[\s-]/g, '');
+  // Téléphone tapé « 06 11 … » ou « +33 6 11 … » : les deux écritures se trouvent (25/12).
+  const chiffres = compact.replace(/[.()]/g, '');
+  const tel = /^0[1-9]\d{8}$/.test(chiffres) ? `+33${chiffres.slice(1)}` : /^\+33[1-9]\d{8}$/.test(chiffres) ? `0${chiffres.slice(3)}` : null;
   // Code scanné (étiquette Mondial Relay, code-barres du fabricant) : souvent plus long que le numéro noté,
   // qu'il contient. On l'accepte dans ce sens aussi, seulement pour un numéro noté assez long (8 caractères).
   const trouve = (...champs) => champs.some((c) => {
     const x = normaliser(c);
     if (!x) return false;
     const xc = x.replace(/[\s-]/g, '');
-    return x.includes(n) || (compact.length >= 3 && xc.includes(compact)) || (xc.length >= 8 && compact.includes(xc));
+    return x.includes(n) || (compact.length >= 3 && xc.includes(compact)) || (xc.length >= 8 && compact.includes(xc))
+      || (tel && xc.includes(tel));
   });
   const res = [];
   for (const c of donnees.commandes) {
