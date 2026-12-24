@@ -129,3 +129,16 @@ test('e-mail « Gardez votre tablette » après une panne annulée', () => {
   assert.strictEqual(m.subject, 'Gardez votre tablette Papote');
   assert.match(m.html, /inutile de nous la renvoyer/);
 });
+
+// Nuit du 24/12 : pendant une hospitalisation, la fiche annonçait « prochain prélèvement » à une date où rien n'est pris.
+test('chat : le mois offert pour hospitalisation est annoncé, puis le vrai prochain prélèvement', () => {
+  const { resumeFamille } = require('./fiche-chat');
+  const j = (m, d) => Date.UTC(2027, m - 1, d, 9);
+  const fiche = (pause) => resumeFamille({
+    nom: 'Mamie Odette', tablettes: [], proches: 2, enAttente: 0,
+    abonnement: { statut: 'actif', finPeriode: j(8, 10) }, commande: { expedition: 'envoyee', recuLe: j(1, 10), pause, pauseJusqua: pause && pause.jusqua },
+  }, { role: 'proprietaire' }, j(8, 1));
+  assert.match(fiche({ motif: 'hospitalisation', debut: j(7, 15), jusqua: j(8, 12) }), /rien n’est prélevé le mardi 10 août \(mois avec plus de 2 semaines à l’hôpital\), prochain prélèvement le vendredi 10 septembre\./);
+  assert.match(fiche({ motif: 'hospitalisation', debut: j(7, 29), jusqua: j(8, 12) }), /actif[^.]*, prochain prélèvement le mardi 10 août\./);
+  assert.match(fiche(null), /, prochain prélèvement le mardi 10 août\./);
+});

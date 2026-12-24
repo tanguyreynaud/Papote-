@@ -33,7 +33,10 @@ function due(famille, maintenant, enPause = false) {
   if (!fin) return false;
   const age = maintenant - fin;
   if (age < DES_JOURS * JOUR || age > JUSQU_A_JOURS * JOUR) return false;
-  if (!estActif(f.abonnement) || enPause || (f.fin && f.fin.etat)) return false;
+  if (!estActif(f.abonnement) || enPause) return false;
+  // Une hospitalisation passée reste notée sur la famille : elle ne compte que jusqu'à sa date.
+  const hopitalFini = f.fin && f.fin.etat === 'hospitalisation' && enMillis(f.fin.jusqua) <= maintenant;
+  if (f.fin && f.fin.etat && !hopitalFini) return false;
   return true;
 }
 

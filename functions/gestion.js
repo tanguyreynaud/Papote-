@@ -1014,7 +1014,7 @@ exports.gestionDonnees = onCall(async (request) => {
         resiliationLe: estCourante(famille, d.id) ? famille.abonnement.resiliationLe || null : c.resiliationLe || null,
         // Arrêt après un décès (4e passe, 10/12 : la ligne « Remplacement » d'une panne en cours le dit).
         motif: c.motif === 'deces' ? 'deces' : null,
-        // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
+        // Date du prochain prélèvement (fin de la période Stripe), affichée sur la commande.
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           retenue: c.restitution.retenue || 0,
@@ -1035,6 +1035,14 @@ exports.gestionDonnees = onCall(async (request) => {
         restitutionErreur: c.restitution && c.restitution.erreur ? c.restitution.erreur : null,
         retractation: c.retractation || null,
         dernierMois: c.dernierMois || null,
+        // Numéros d'avant un changement de payeur : encore sur les étiquettes déjà imprimées, la recherche les retrouve.
+        anciensCodes: (c.payeurs || []).map((p) => p && p.avant && p.avant.code).filter(Boolean),
+        // Payeur changé, sa carte pas encore ajoutée (carte-attendue.js) : la ligne « À faire » et la carte de la commande.
+        carteAttendue: (() => {
+          const statut = estCourante(famille, d.id) ? famille.abonnement.statut : null;
+          const texteLigne = carteAttendue.ligne(c, statut);
+          return texteLigne ? { ...c.carteAttendue, texte: texteLigne } : null;
+        })(),
         // Mois impayés réclamés après l'arrêt (dette.js) : statut, somme, rappels faits ; jamais les liens de paiement.
         dette: c.dette ? { statut: c.dette.statut || null, montant: c.dette.montant || 0, relances: c.dette.relances || 0, le: c.dette.le || null } : null,
         contestations: c.contestations || null,
@@ -1256,7 +1264,7 @@ async function preleverMateriel(abonnement, montant, description, cle, metadata 
     || (abo.customer.invoice_settings && abo.customer.invoice_settings.default_payment_method);
   if (!moyen) throw new Error('Aucun moyen de paiement enregistré');
   if (typeof moyen === 'string') moyen = await stripe().paymentMethods.retrieve(moyen);
-  return stripe().paymentIntents.create({
+  const paiement = await stripe().paymentIntents.create({
     amount: montant,
     currency: 'eur',
     customer: abo.customer.id,
@@ -1271,7 +1279,11 @@ async function preleverMateriel(abonnement, montant, description, cle, metadata 
     description,
     metadata: { ...metadata, commande: abonnement },
   }, { idempotencyKey: cle });
+  // Payeur changé, sa carte pas encore ajoutée : c'est l'ancien qui vient d'être prélevé.
+  await carteAttendue.preleve({ db: db(), commandeId: abonnement, montant, quoi: 'matériel', prevenirPapote: prevenirPapoteCommande, logger });
+  return paiement;
 }
+const prevenirPapoteCommande = (titre, snap, detail) => envoyerMailCasse(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail, commande: snap.id }));
 
 // Remplacement payant (casse, perte ou vol) : prélevé AVANT tout changement dans le stock ; refusé par la banque,
 // rien ne bouge et l'admin voit pourquoi. Une seule tentative à la fois (double clic, deux onglets).
@@ -2747,16 +2759,27 @@ async function rembourserMois(snap, qui) {
     throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : rien n'a été remboursé deux fois, réessayez.`);
   }
   const note = { facture: facture.id, montant: remb.amount, remboursement: remb.id, le: Date.now(), par: qui };
-  await db().runTransaction(async (tx) => {
+  const premier = await db().runTransaction(async (tx) => {
     const liste = (await tx.get(snap.ref)).get('moisRembourses') || [];
-    if (!liste.some((m) => m.facture === facture.id)) tx.update(snap.ref, { moisRembourses: [...liste, note] });
+    if (liste.some((m) => m.facture === facture.id)) return false;
+    tx.update(snap.ref, { moisRembourses: [...liste, note] });
+    return true;
   });
+  // Le remboursement est fait : un e-mail raté n'y change rien. Un seul e-mail, même en double appui.
+  if (premier && snap.get('email')) {
+    try {
+      const fam = snap.get('fid') ? await db().doc(`families/${snap.get('fid')}`).get() : null;
+      await envoyerMailCasse(snap.get('email'), mail.moisRembourse({ nom: snap.get('nom'), famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam.data()) : null, montant: remb.amount }));
+    } catch (e) {
+      logger.error(`Commande ${commande} : e-mail « un mois remboursé » non parti`, e && e.message);
+    }
+  }
   logger.info(`Commande ${commande} : un mois remboursé (${mail.euros(remb.amount)}, facture ${facture.id}).`);
   return { ok: true, montant: remb.amount, facture: facture.id, le: note.le };
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
-exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('gestionCommande', async (request) => {
+exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionCommande', async (request) => {
   verifierAdmin(request, 'gestionCommande');
   if (reveil(request)) return { ok: true };
   const { commande } = request.data || {};
@@ -4044,6 +4067,7 @@ exports.gestionMailErreurRegle = onCall(avecHistorique('gestionMailErreurRegle',
 const envoyerMailCasse = (a, contenu) => mail.envoyer({
   smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
 });
+const carteAttendue = require('./carte-attendue');
 const casses = require('./casse').brancher({
   db, stripe, stockage, mail, logger, FieldValue, HttpsError,
   envoyer: envoyerMailCasse,
@@ -4630,10 +4654,15 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
   for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir')) {
-    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${(c.dette.montant || 0) / 100} € à régler)`);
+    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${mail.euros(c.dette.montant || 0)} à régler)`);
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Payeur changé, sa carte pas encore ajoutée : l'ancienne est toujours prélevée (carte-attendue.js).
+  for (const c of commandes) {
+    const l = carteAttendue.ligne(c, c.abonnement);
+    if (l) liste.push(l);
+  }
   // Matériel rendu cassé : contesté, refusé par la banque, ou e-mail pas confirmé (casse.js).
   for (const l of require('./casse').lignesAFaire(commandes, maintenant)) liste.push(l.texte);
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
@@ -5718,8 +5747,9 @@ exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', a
 // « Changer le payeur » (fiche de la famille, ⋮ d'un proche ; Tanguy, 09/12) : à la demande de la famille, quand
 // celui qui payait ne peut plus ou ne veut plus (décès, adresse fausse à la commande, un autre enfant reprend). Le
 // proche choisi devient responsable principal ; la commande, la famille et le client Stripe passent à son adresse
-// (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif.
-exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
+// (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif. Un e-mail lui demande sa carte ; tant
+// qu'elle manque, celle de l'ancien payeur est prélevée et l'admin garde une ligne « À faire » (carte-attendue.js).
+exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
   verifierAdmin(request, 'gestionChangerPayeur');
   if (reveil(request)) return { ok: true };
   const { fid, uid } = request.data || {};
@@ -5727,9 +5757,45 @@ exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 
   if (!bon(fid) || !bon(uid)) throw new HttpsError('invalid-argument', 'Famille ou proche manquant.');
   const nom = texte((request.data || {}).nom, 100) || null;
   const r = await require('./payeur').changer({
-    db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, logger,
+    db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, demanderCarte: true, logger,
   });
-  return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe };
+  // Un seul e-mail au nouveau payeur, avec le nouveau numéro de commande : la demande de sa carte, ou sinon le simple
+  // changement de nom. Un e-mail raté ne défait rien, l'admin voit le numéro.
+  if (r.carte) {
+    await carteAttendue.demander({ db: db(), mail, envoyerMail: envoyerMailCasse, logger, commandeId: r.commande });
+  } else if (r.code) {
+    try {
+      const [fam, membre] = await db().getAll(db().doc(`families/${fid}`), db().doc(`families/${fid}/members/${uid}`));
+      await mail.envoyer({
+        smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
+        a: r.email, contenu: mail.payeurChange({ nom: membre.get('name') || null, famille: require('./nom-famille').nomDonne(fam.data()), code: require('./abonnement').afficherCode(r.code) }),
+      });
+    } catch (e) {
+      logger.error(`Famille ${fid} : e-mail au nouveau payeur non parti`, e && e.message);
+    }
+  }
+  return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe, carte: r.carte };
+}));
+
+// Carte du nouveau payeur attendue (carte-attendue.js), sur la commande. { commande, action } : « renvoyer » l'e-mail,
+// ou « deja » (c'est la même personne, par exemple une adresse fausse à la commande : plus rien à demander).
+exports.gestionCartePayeur = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, avecHistorique('gestionCartePayeur', async (request) => {
+  verifierAdmin(request, 'gestionCartePayeur');
+  if (reveil(request)) return { ok: true };
+  const { commande, action } = request.data || {};
+  if (typeof commande !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(commande) || !['renvoyer', 'deja'].includes(action)) {
+    throw new HttpsError('invalid-argument', 'Commande ou action manquante.');
+  }
+  const snap = await db().doc(`commandes/${commande}`).get();
+  if (!snap.exists || !snap.get('carteAttendue')) throw new HttpsError('failed-precondition', 'Plus aucune carte n\'est attendue pour cette commande.');
+  if (action === 'deja') {
+    await carteAttendue.effacer(db(), commande, snap.get('fid') || null);
+    return { ok: true };
+  }
+  if (!await carteAttendue.demander({ db: db(), mail, envoyerMail: envoyerMailCasse, logger, commandeId: commande, relance: true })) {
+    throw new HttpsError('unavailable', 'L\'e-mail n\'est pas parti. Réessayez dans un instant.');
+  }
+  return { ok: true };
 }));
 
 // Tablette de remplacement (famille, ⋮ « Préparer une tablette de remplacement ») : code d'installation à usage

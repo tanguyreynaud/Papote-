@@ -18,6 +18,7 @@ const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avant
 // gardé à chaque étape (envoi, réception : les vrais gestes du parcours passent par d'autres fonctions, notées).
 const LECTURE_PROPRE = {
   gestionCommande: (d) => !d.action,
+  pauseHospitalisation: (d) => d.apercu === true,
   gestionParcours: (d) => d.type === 'envoi' || d.type === 'reception',
 };
 const MAX_TEXTE = 160;
@@ -88,6 +89,7 @@ const CIBLES = {
   // Matériel rendu cassé (casse.js, 21/12) : annonce, contestation notée, prélèvement, annulation, remboursement.
   gestionCasse: commandeEt,
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
+  gestionCartePayeur: commandeEt,
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.
   tabletteEnvoyee: commandeEt,
   tabletteRendue: commandeEt,

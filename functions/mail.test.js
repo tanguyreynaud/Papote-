@@ -48,9 +48,14 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   assert.match(l.text, /06 12 34 56 78/);
   assert.match(l.text, /Se désinscrire des e-mails d'information : https:\/\/x\/d/);
   assert.match(l.html, /demandé un e-mail dès qu'une tablette/);
-  const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20) });
-  assert.match(p.text, /Rien ne sera prélevé jusqu'au 20 décembre 2026/);
-  assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /reprennent/);
+  const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20), montant: 2990,
+    prelevements: [{ le: Date.UTC(2026, 11, 12), offert: true }, { le: Date.UTC(2027, 0, 12), offert: false }] });
+  assert.match(p.text, /hospitalisation de Mamie Jeanne jusqu'au 20 décembre 2026/);
+  assert.match(p.text, /12 décembre 2026 : rien à payer/);
+  assert.match(p.text, /12 janvier 2027 : 29,90 €/);
+  assert.doesNotMatch(p.text, /Rien ne sera prélevé/);
+  assert.match(mail.moisRembourse({ nom: 'Julie', famille: 'Mamie Jeanne', montant: 2990 }).text, /remboursons 29,90 €/);
+  assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /Hospitalisation terminée/);
   const n = mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) });
   assert.match(n.text, /150 € ont été prélevés/);
   assert.match(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Mamie Jeanne' }).subject, /Bienvenue dans la famille de Mamie Jeanne/);
@@ -479,6 +484,8 @@ test('deuil : un élément manquant prélevé, sans « Comme prévu »', () => {
 
 test('payeur remplacé : les mots de l\'appli, et l\'assistant plutôt qu\'« écrivez-nous »', () => {
   assert.match(mail.payeurConfirme({ nom: 'Thomas', famille: 'Mamie Jeanne' }).text, /Vous devenez responsable principal de la famille\./);
+  assert.match(mail.payeurConfirme({ nom: 'Thomas', famille: 'Mamie Jeanne', code: 'K7PM-3XTR' }).text, /numéro de commande : K7PM-3XTR/);
+  assert.match(mail.payeurChange({ nom: 'Thomas', famille: 'Mamie Jeanne', code: 'K7PM-3XTR' }).text, /à votre nom[\s\S]*numéro de commande : K7PM-3XTR/);
   const r = mail.payeurRemplace({ nom: 'Julie', famille: 'Mamie Jeanne', par: 'Thomas' }).text;
   assert.doesNotMatch(r, /écrivez-nous|rubrique/);
   assert.match(r, /posez la question à notre assistant : bouton « Aide », en bas de l'appli/);

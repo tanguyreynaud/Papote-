@@ -210,6 +210,12 @@ function creerFauxStripe(horloge) {
         const f = lire('factures', 'invoice', x);
         if (f.status !== 'open') throw new Error(`You can only void open invoices (${f.status})`);
         f.status = 'void';
+        // Comme Stripe : la facture annulée ne compte plus, l'abonnement « past_due » sans autre impayé redevient « active ».
+        const a = f.subscription && etat.abonnements.get(f.subscription);
+        if (a && a.status === 'past_due' && ![...etat.factures.values()].some((x) => x.subscription === a.id && x.status === 'open')) {
+          a.status = 'active';
+          evenement('customer.subscription.updated', a);
+        }
         return copie(f);
       },
       pay: async (x) => {
@@ -270,7 +276,7 @@ function creerFauxStripe(horloge) {
       list: ({ created } = {}) => liste([
         ...charges().map((c) => ({ id: `txn_${c.id}`, type: 'charge', amount: c.amount, net: c.amount, fee: 0, created: c.created, source: c, description: c.description })),
         ...etat.remboursements.map((r) => ({ id: `txn_${r.id}`, type: 'refund', amount: -r.amount, net: -r.amount, fee: 0, created: r.created, source: r, description: 'Remboursement' })),
-      ].filter((bt) => !created || !created.gte || bt.created >= created.gte)),
+      ].filter((bt) => !created || ((!created.gte || bt.created >= created.gte) && (!created.lt || bt.created < created.lt)))),
     },
     creditNotes: {
       list: ({ invoice, created } = {}) => liste(etat.avoirs.filter((a) => (!invoice || a.invoice === invoice)
@@ -471,6 +477,12 @@ function creerFauxStripe(horloge) {
     a.billing_cycle_anchor = secondes();
     a.current_period_end = secondes() + 30 * 86400;
     a.items.data[0].current_period_end = a.current_period_end;
+    // Prélèvements en pause (hospitalisation notée pendant le premier mois) : la facture est créée puis annulée.
+    if (enPause(a)) {
+      factureAnnulee(a, client, mensuel);
+      evenement('customer.subscription.updated', a);
+      return;
+    }
     const f = nouvelleFacture(client, { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
     payer(f, client);
     evenement('customer.subscription.updated', a);

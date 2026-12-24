@@ -387,6 +387,31 @@ function moisOffertHospitalisation(c, finMs) {
   return dureeHospitalisation(periodesHospitalisation(c), moisAvant(finMs), finMs) > HOSPITALISATION_MIN_JOURS * JOUR;
 }
 
+// Les prélèvements que touche l'hospitalisation en cours (e-mail et appli) : même règle que moisOffertHospitalisation, un
+// par mois à partir du prochain, jusqu'au premier qui est prélevé après la sortie. → [{ le (ms), offert }].
+//   prochainMs : date du prochain prélèvement ; ancreMs : date d'ancrage chez Stripe (le 31 redevient le 31 après février) ;
+//   arretMs : abonnement qui s'arrête à cette date (le dernier mois est prélevé ce jour-là).
+function prelevementsHospitalisation(c, prochainMs, { ancreMs = prochainMs, arretMs = null } = {}) {
+  const sortie = c && c.pause ? enMillis(c.pause.jusqua) : null;
+  if (prochainMs == null || sortie == null) return [];
+  const jour = new Date(ancreMs).getUTCDate();
+  const debut = new Date(prochainMs);
+  const liste = [];
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(debut);
+    d.setUTCDate(1);
+    d.setUTCMonth(debut.getUTCMonth() + i);
+    const dernier = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(jour, dernier));
+    const le = i ? d.getTime() : prochainMs;
+    if (arretMs != null && le > arretMs + JOUR) break;
+    const offert = moisOffertHospitalisation(c, le);
+    liste.push({ le, offert });
+    if (le >= sortie && !offert) break;
+  }
+  return liste;
+}
+
 // Faut-il prélever la pénalité ? Seulement si la tablette est attendue et le délai dépassé.
 function restitutionEchue(restitution, maintenant) {
   if (!restitution || restitution.statut !== 'attendue') return false;
@@ -610,6 +635,7 @@ module.exports = {
   dureeHospitalisation,
   moisAvant,
   moisOffertHospitalisation,
+  prelevementsHospitalisation,
   premierARepousser,
   retractationARefaire,
   retractationOccupee,

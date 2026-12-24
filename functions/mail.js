@@ -835,19 +835,60 @@ function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
   ], { texte: 'Régler le paiement', lien });
 }
 
-// Hospitalisation du proche (pauseHospitalisation) : prélèvements en pause jusqu'à une date, puis repris.
-function pausePrelevements({ nom, famille, jusqua }) {
-  return message('Vos prélèvements Papote sont en pause', [
+// Hospitalisation du proche (pauseHospitalisation) : la date de sortie prévue et chaque prélèvement qu'elle touche. Avant
+// (24/12) : « Rien ne sera prélevé jusqu'au… », faux quand la pause est à cheval sur deux mois (CGV art. 5 : un mois
+// n'est pas prélevé s'il compte plus de 2 semaines d'hôpital).
+//   prelevements : abonnement.prelevementsHospitalisation ; montant : prix du mois (centimes), null s'il n'est pas sûr
+//   (code promo) ; change : date de sortie changée depuis le premier e-mail.
+function pausePrelevements({ nom, famille, jusqua, prelevements = [], montant = null, change = false }) {
+  const paye = montant ? euros(montant) : 'prélevé comme d\'habitude';
+  return message(change ? 'Hospitalisation : la nouvelle date est notée' : 'Hospitalisation : c\'est noté', [
     bonjour(nom),
-    `<b>Rien ne sera prélevé jusqu'au ${dateEnClair(jusqua)}</b> pour l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}. La tablette continue de fonctionner normalement.`,
-    'Si la situation change avant cette date, répondez à cet e-mail : nous adaptons.',
+    `<b>Nous avons noté l'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} jusqu'au ${dateEnClair(jusqua)}.</b> La tablette continue de fonctionner normalement.`,
+    prelevements.length ? (prelevements.some((p) => p.offert)
+      ? 'Un mois avec plus de 2 semaines à l\'hôpital n\'est pas prélevé. Voici ce que cela donne :'
+      : 'Seul un mois avec plus de 2 semaines à l\'hôpital n\'est pas prélevé. Ici, ce n\'est le cas d\'aucun mois. Vos prochains prélèvements :') : null,
+    prelevements.length ? { fiche: prelevements.map((p) => [dateEnClair(p.le), p.offert ? '<b>rien à payer</b>' : paye]) } : null,
+    'Si la date de sortie change, répondez à cet e-mail : nous recalculons.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
-function reprisePrelevements({ nom, famille }) {
-  return message('Vos prélèvements Papote reprennent', [
+// « Rembourser un mois » (gestionCommande, rembourserMois) : dit au client ce qui revient, et sur quoi.
+function moisRembourse({ nom, famille, montant }) {
+  return message('Un mois de Papote vous est remboursé', [
     bonjour(nom),
-    `<b>La pause de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est terminée.</b> Les prélèvements reprennent : ${OFFRE}, sans engagement. Rien à faire de votre côté.`,
+    `<b>Nous vous remboursons ${euros(montant)}</b>, votre dernier mois d'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.`,
+    'La somme revient sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
+// Hospitalisation notée après le prélèvement (hospitalisation.js) : mois rendus, ou refusés par la banque et annulés.
+//   rembourses, annules : [{ mois (ms, fin du mois), montant (centimes) }].
+function moisHospitalisation({ nom, famille, rembourses = [], annules = [] }) {
+  const total = rembourses.reduce((t, m) => t + m.montant, 0);
+  const n = rembourses.length || annules.length;
+  const sujet = rembourses.length
+    ? `Hospitalisation : ${n > 1 ? `${n} mois vous sont remboursés` : 'un mois vous est remboursé'}`
+    : `Hospitalisation : ${n > 1 ? `${n} mois ne sont plus à payer` : 'un mois n\'est plus à payer'}`;
+  return message(sujet, [
+    bonjour(nom),
+    `Un mois avec plus de 2 semaines à l'hôpital n'est pas dû. ${famille ? `Pour l'abonnement Papote ${deOuD(famille)}${echapper(famille)}, voici` : 'Voici'} ce que cela donne :`,
+    { fiche: [
+      ...rembourses.map((m) => [`Mois fini le ${dateEnClair(m.mois)}`, `<b>${euros(m.montant)} remboursés</b>`]),
+      ...annules.map((m) => [`Mois fini le ${dateEnClair(m.mois)}`, '<b>rien à payer</b>']),
+    ] },
+    total ? `Les ${euros(total)} reviennent sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.` : 'Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
+// prochain : { le, offert } du prochain prélèvement (les jours passés à l'hôpital comptent encore pour ce mois).
+function reprisePrelevements({ nom, famille, prochain = null, montant = null }) {
+  return message('Hospitalisation terminée : la suite', [
+    bonjour(nom),
+    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> Rien à faire de votre côté.`,
+    prochain ? (prochain.offert
+      ? `Le mois qui finit le <b>${dateEnClair(prochain.le)}</b> compte plus de 2 semaines à l'hôpital : <b>il n'est pas prélevé</b>. L'abonnement reprend normalement ensuite.`
+      : `Prochain prélèvement : le <b>${dateEnClair(prochain.le)}</b>${montant ? `, ${euros(montant)}` : ''}.`) : 'L\'abonnement reprend normalement.',
     'Nous espérons que tout va bien.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
@@ -1014,25 +1055,51 @@ function resiliationAnnulee({ nom, famille, par = null, copie = false, payeur = 
 
 // « Payer à la place de… » dans l'appli (Tanguy, 09/12) : un autre responsable a mis son moyen de paiement.
 // À l'ancien payeur : il n'est plus prélevé, il reste responsable.
-function payeurRemplace({ nom, famille, par }) {
+// sansCarte : on attendait encore sa carte, rien n'a jamais été prélevé chez lui.
+function payeurRemplace({ nom, famille, par, sansCarte = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Vous ne payez plus l\'abonnement Papote', [
     bonjour(nom),
-    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.`,
+    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> ${sansCarte ? 'Vous n\'avez plus de carte à ajouter : rien ne sera prélevé chez vous.' : 'Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.'}`,
     'Rien d\'autre ne change : vous restez responsable de la famille, et la tablette continue comme avant.',
     // L'assistant d'abord (règle des e-mails) ; « Aide » est le bouton de la barre du bas de l'appli.
     'Ce n\'était pas prévu ? Parlez-en en famille, ou posez la question à notre assistant : bouton « Aide », en bas de l\'appli.',
   ], APPLI_RETOUR);
 }
+// Au nouveau payeur choisi dans l'admin (carte-attendue.js) : sa carte manque, celle de l'ancien sert encore.
+function carteDemandee({ nom, famille, ancien, code = null, relance = false }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message(relance ? 'Rappel : ajoutez votre carte pour Papote' : 'Ajoutez votre carte pour l\'abonnement Papote', [
+    bonjour(nom),
+    `<b>Vous payez maintenant l'abonnement Papote${de}. Il reste à ajouter votre carte ou votre compte bancaire.</b>`,
+    `En attendant, les prélèvements se font encore chez ${ancien ? echapper(ancien) : 'l\'ancien payeur'}.`,
+    'Cela prend une minute, sur la page sécurisée de Stripe. Rien n\'est prélevé tout de suite : même montant, même date.',
+    numeroDuPayeur(code),
+  ], { texte: 'Ajouter ma carte', lien: LIEN_ABONNEMENT });
+}
 // Au nouveau payeur : c'est noté.
-function payeurConfirme({ nom, famille }) {
+function payeurConfirme({ nom, famille, code = null }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Vous payez maintenant l\'abonnement Papote', [
     bonjour(nom),
     `<b>C'est noté : l'abonnement Papote${de} est maintenant prélevé sur votre moyen de paiement.</b> Même montant, même date.`,
     'Les factures sont à votre nom, et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
+    numeroDuPayeur(code),
   ], APPLI_RETOUR);
 }
+// Au nouveau payeur, quand c'est Papote qui a fait le changement dans l'admin, à la demande de la famille. Rien sur le
+// moyen de paiement : il ne change pas à ce moment-là.
+function payeurChange({ nom, famille, code }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message('L\'abonnement Papote est maintenant à votre nom', [
+    bonjour(nom),
+    `<b>À la demande de la famille, l'abonnement Papote${de} est maintenant à votre nom.</b>`,
+    'Les factures et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
+    numeroDuPayeur(code),
+  ], APPLI_RETOUR);
+}
+const numeroDuPayeur = (code) => (code
+  ? `Votre numéro de commande : <b>${echapper(code)}</b>. Gardez-le : il remplace l'ancien et peut vous être demandé par notre assistant.` : null);
 
 // fin : abonnement terminé ou commande annulée (le seul e-mail de retour, avec le mode d'emploi) ;
 // sinon remplacement d'un élément du kit. qr : lien vers le QR code à montrer au point relais (sans impression).
@@ -1713,9 +1780,9 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse, moisHospitalisation,
   // fin de contrat
-  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget, heureParis,
   // outils

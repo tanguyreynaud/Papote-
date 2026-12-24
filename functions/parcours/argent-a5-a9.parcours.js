@@ -252,7 +252,7 @@ test('A8 : plus de 2 semaines d\'hospitalisation dans le mois : ce mois n\'est p
   await Promise.all([s.tache('restitutions'), s.tache('restitutions')]);
   await s.calme();
   assert.deepStrictEqual(abo(id).pause_collection, pc);
-  assert.strictEqual(s.boite.filter((m) => m.a === paul.email && /pause/i.test(m.sujet)).length, 1, 'un seul e-mail de pause');
+  assert.strictEqual(s.boite.filter((m) => m.a === paul.email && /Hospitalisation/.test(m.sujet)).length, 1, 'un seul e-mail, même après un double appui');
 
   // Jour du prélèvement (fin de la période Stripe) : la facture du mois est annulée.
   s.avancer((abo(id).current_period_end * 1000 - Date.now()) / s.JOUR);
@@ -285,6 +285,8 @@ test('A8 : 10 jours d\'hospitalisation seulement : le mois est prélevé ; 10 jo
   // Hospitalisation prolongée de 10 jours : le même mois en compte 20.
   const r2 = await pause(id, 20);
   assert.strictEqual(r2.prochainOffert, true);
+  await s.calme();
+  assert.strictEqual(s.boite.filter((m) => m.a === paul.email && /nouvelle date/.test(m.sujet)).length, 1, 'les nouvelles dates sont redites');
   assert.ok(abo(id).pause_collection);
   // Sortie anticipée au bout de 12 jours en tout : moins de 2 semaines, le mois redevient dû.
   s.avancer(12);
@@ -295,7 +297,7 @@ test('A8 : 10 jours d\'hospitalisation seulement : le mois est prélevé ; 10 jo
   const c = await commande(id);
   assert.strictEqual(c.pause, undefined);
   assert.strictEqual(c.hospitalisations.length, 1, 'la période est gardée une fois');
-  assert.strictEqual(s.boite.filter((m) => m.a === paul.email && /reprise|reprennent/i.test(m.sujet)).length, 1, 'un seul e-mail de reprise');
+  assert.strictEqual(s.boite.filter((m) => m.a === paul.email && /Hospitalisation terminée/.test(m.sujet)).length, 1, 'un seul e-mail de fin');
 });
 
 test('A8 : arrêt de l\'abonnement pendant une hospitalisation de plus de 2 semaines : le dernier mois n\'est pas prélevé', async () => {
@@ -395,6 +397,7 @@ test('A9 : « Rembourser un mois » : 29,90 € sur le dernier mois payé, une s
   assert.strictEqual(r1.facture, dernier.id);
   assert.strictEqual(r2.facture, dernier.id);
   assert.deepStrictEqual(remboursements(), [2990], 'un seul remboursement de 29,90 €');
+  assert.deepStrictEqual(s.boite.filter((m) => /mois de Papote vous est remboursé/.test(m.sujet)).map((m) => m.a), [paul.email], 'un seul e-mail au client');
   const r3 = await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
   assert.strictEqual(r3.deja, true);
   assert.deepStrictEqual(remboursements(), [2990]);
