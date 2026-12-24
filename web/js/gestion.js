@@ -1710,7 +1710,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
       ? { libelle: 'Laisser plus de temps (15 jours)', faire: () => lancer(() => plusDeTemps(c)) } : null,
     // A9 (Tanguy, 12/11) : un mois rendu au client (remplacement trop long d'une tablette vraiment en panne…).
     !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee'
-      ? { libelle: 'Rembourser un mois (29,90 €)', faire: () => lancer(() => rembourserMois(c)) } : null,
+      ? { libelle: 'Rembourser un mois', faire: () => lancer(() => rembourserMois(c)) } : null,
     zoneRemplacement ? { libelle: 'Remplacer un élément du kit (cassé ou perdu)…', faire: () => {
       zoneRemplacement.hidden = false;
       zoneRemplacement.querySelector('select').focus();
@@ -2003,9 +2003,9 @@ async function plusDeTemps(c) {
   return `Nouvelle date limite du retour : ${jour(r.avant)}.`;
 }
 
-// A9 : 29,90 € remboursés sur le dernier mois payé (une seule fois par mois payé, même en double appui).
+// A9 : le dernier mois payé est remboursé, au prix payé (29,90 €, 19,90 € sur une box) (une seule fois par mois payé, même en double appui).
 async function rembourserMois(c) {
-  if (!await demander(`Rembourser 29,90 € à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé, sur le même moyen de paiement.`, { oui: 'Rembourser 29,90 €' })) throw 'non';
+  if (!await demander(`Rembourser un mois à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé au prix qu'il a payé, sur le même moyen de paiement.`, { oui: 'Rembourser' })) throw 'non';
   const r = await patienter('Remboursement en cours…', () => appeler('gestionCommande', { commande: c.id, action: 'rembourserMois' }));
   return r.deja ? `Ce mois était déjà remboursé (${euros(r.montant)}) : rien de plus.` : `${euros(r.montant)} remboursés sur le dernier mois payé.`;
 }
