@@ -62,8 +62,7 @@ test('Numéro pas confirmé : la fenêtre à l\'ouverture, « Plus tard » une f
   const tel = (await g.lire(`families/${fid}/members/${uid}`)).telephone;
   await julie.page.fill('#fen-code', await g.codeEnvoye(tel, 0, smsDeja));
   await code.locator('button', { hasText: 'Valider' }).click();
-  await code.waitFor({ state: 'detached' });
-  await g.toast(julie, 'Numéro vérifié');
+  await g.fait(julie, 'Numéro vérifié');
   await julie.page.locator('#tel-encart').waitFor({ state: 'hidden' });
   const fiche = await g.lire(`families/${fid}/members/${uid}`);
   assert.ok(fiche.telephoneVerifieLe, 'numéro confirmé');

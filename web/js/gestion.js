@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, faireVoir } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -1481,9 +1481,10 @@ async function remplirCommande(id) {
   const zoneReception = aRecuperer || resteDuAuRetour(c) ? zoneMaterielRecu(c, t) : null;
   zoneReceptionAffichee = zoneReception;
   const sansEtiquette = !(c.etiquettes && c.etiquettes.retour) && !(c.restitution && c.restitution.etiquette);
-  const annonce = annonceCommande;
+  // Résultat de la dernière action : dans la fenêtre (24/12), la page ne garde que ce qui a raté, en rouge.
+  const rate = annonceRouge ? annonceCommande : null;
+  if (annonceCommande && !annonceRouge) faireVoir(annonceCommande);
   annonceCommande = null;
-  const rouge = annonceRouge;
   annonceRouge = false;
   const doublon = c.alerteDoublon;
   const liv = c.livraison || {};
@@ -1498,7 +1499,7 @@ async function remplirCommande(id) {
     arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
   }) : null;
   $('dc-corps').replaceChildren(...[
-    annonce ? h('p', { class: `annonce${rouge ? ' annonce-ko' : ''}`, role: 'status' }, annonce) : null,
+    rate ? h('p', { class: 'annonce annonce-ko', role: 'status' }, rate) : null,
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
     h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email || `Commande ${codeCommande(c.code)}`), badge(texte, classe),
       // Passe téléphone (24/12) : plus de boutons sur la ligne du nom, seulement l'état et le ⋮. Ce qu'il y a à faire
@@ -1743,7 +1744,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
 }
 
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
-let annonceCommande = null; // Résultat de la dernière action, affiché en haut de la page commande rechargée.
+let annonceCommande = null; // Résultat de la dernière action, dit une fois la page commande rechargée.
 let annonceRouge = false; // cette phrase annonce un échec : en rouge
 
 // « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11, resserré le 09/12) : commande acceptée sur
@@ -2170,7 +2171,8 @@ function boutonRenvoyerCode(c) {
     msg.className = 'small muted';
     try {
       const r = await patienter('Envoi du code…', () => appeler('gestionRenvoyerCode', { commande: c.id, email }));
-      msg.textContent = `Code envoyé à ${r.a}.`;
+      msg.hidden = true;
+      faireVoir(`Code envoyé. À ${r.a}.`);
     } catch (err) {
       msg.className = 'small error';
       afficherErreur(msg, err);
@@ -2308,6 +2310,7 @@ function formulaireRemplacement(c, t) {
       afficherTout();
       commandeAffichee = null;
       afficherFiche();
+      if (faites.length === sens.length) annoncer(sens.includes('retour') ? 'Remplacement noté, étiquette de retour envoyée' : 'Remplacement noté');
     } catch (err) {
       if (fenetre) fenetre.close();
       msg.className = 'small error';
@@ -5510,6 +5513,7 @@ async function verifierDepense(d) {
   try {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'verifier', id: d.id }));
     signalerChangement();
+    annoncer('Dépense vérifiée');
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
@@ -5543,6 +5547,7 @@ async function arreterDepense(d) {
   try {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'arreter', id: d.id }));
     signalerChangement();
+    annoncer('Plus ajoutée chaque mois');
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
@@ -5553,6 +5558,7 @@ async function supprimerDepense(d) {
   try {
     await patienter('Suppression de la dépense…', () => appeler('gestionDepense', { action: 'supprimer', id: d.id }));
     signalerChangement();
+    annoncer('Dépense supprimée');
     return true;
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
@@ -5996,6 +6002,7 @@ $('btn-automatiser').addEventListener('click', async () => {
   try {
     await appeler('gestionAutomatiser');
     signalerChangement();
+    annoncer('Tâches de la nuit faites');
   } catch (e) {
     $('automatique').replaceChildren(h('span', { class: 'error' }, messageErreur(e)));
   } finally {
@@ -6535,7 +6542,7 @@ $('btn-recap').addEventListener('click', async () => {
   b.disabled = true;
   try {
     const r = await appeler('gestionRecapMaintenant');
-    prevenir(`Récap envoyé.\n\nÀ contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` **${pluriel(r.aFaire, 'point')} à faire.**` : ''}`);
+    faireVoir(`Récap envoyé. À contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` **${pluriel(r.aFaire, 'point')} à faire.**` : ''}`);
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   } finally {
@@ -6917,6 +6924,7 @@ async function changerAccord(c) {
     await appeler('gestionConsentement', { email: c.email, consentement: !accepte });
     clientAffiche = null;
     await chargerClients();
+    annoncer(accepte ? 'Accord retiré' : 'Accord noté');
   } catch (e) {
     erreur(e);
   }
@@ -6947,6 +6955,7 @@ async function envoyerCampagne(test) {
     const r = await appeler('gestionCampagne', { objet, message, emails, test });
     msg.textContent = test ? `Essai envoyé à ${r.a}.` : `${pluriel(r.envoyes, 'e-mail')} envoyé${r.envoyes > 1 ? 's' : ''}.${r.erreurs && r.erreurs.length ? ` Échecs : ${r.erreurs.join(' ; ')}` : ''}`;
     if (!test) { form.reset(); await chargerClients(); }
+    if (!test && !(r.erreurs && r.erreurs.length)) { faireVoir(msg.textContent); msg.hidden = true; }
   } catch (e) {
     msg.className = 'f-msg small error';
     afficherErreur(msg, e);
@@ -6975,6 +6984,7 @@ async function envoyerLancement(test) {
         // Liste longue : le serveur s'arrête avant la fin de son temps (functions/index.js, lancementListeAttente).
         + (r.restants > 0 ? ` Il en reste ${r.restants} : touchez «\u00a0Envoyer à la liste d'attente\u00a0» à nouveau.` : '');
     if (!test && r.erreurs) msg.className = 'small error';
+    else if (!test) { faireVoir(msg.textContent); msg.hidden = true; }
   } catch (e) {
     msg.className = 'small error';
     afficherErreur(msg, e);

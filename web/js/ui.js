@@ -198,6 +198,23 @@ export function dialog(message, buttons, extra = null) {
       if (extra.tete.sous) { const s = document.createElement('p'); s.className = 'dialog-tete-sous'; s.textContent = extra.tete.sous; qui.append(s); }
       tete.append(rond, qui);
     }
+    // « C'est fait » dans la fenêtre elle-même (Tanguy, 24/12 : « le c'est fait ferait mieux d'apparaître dans la
+    // popup ») : la question ou le formulaire laisse la place à une coche verte, un titre court, une phrase au plus et
+    // « OK ». Fenêtre refermée pendant l'envoi : elle se rouvre sur la réponse.
+    const faite = (titre, phrase = '') => {
+      if (back.classList.contains('closing')) { fenetreFaite(titre, phrase); return; }
+      const croix = box.querySelector(':scope > .dialog-croix');
+      extra = { ...extra, title: titre };
+      h.textContent = titre;
+      poserTexte(phrase);
+      row.className = 'dialog-buttons stack';
+      box.replaceChildren(...[croix, rondDessin('check'), h, text, row].filter(Boolean));
+      box.className = `dialog avec-icone dialog-fait${/\bdialog-admin\b/.test(extra.cls || '') ? ' dialog-admin' : ''}`;
+      box.scrollTop = 0;
+      poserBoutons([{ label: 'OK', value: true, cls: 'primary' }]);
+      nouveauxDepuis = toucherIci; // le 2e toucher d'un double appui sur le bouton d'avant ne ferme pas la réponse
+      row.firstChild.focus({ preventScroll: true });
+    };
     // Fenêtre qui change en restant ouverte (SOS : en cours, puis comment il s'est terminé) : titre, texte, boutons.
     extra?.api?.({
       titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); },
@@ -209,20 +226,14 @@ export function dialog(message, buttons, extra = null) {
       },
       fermer: (v) => close(v),
       ouverte: () => !back.classList.contains('closing'),
+      faite,
       // Une marque sur la fenêtre (« Vérifier la caméra » : en attente, visage bien vu) : le dessin du haut la suit.
       classe: (nom, oui) => box.classList.toggle(nom, !!oui),
     });
     // Petit dessin en haut de la fenêtre (corbeille rouge pour supprimer, caméra pour appeler…) : on reconnaît la
     // question d'un coup d'œil.
     if (extra?.icone) {
-      const rond = document.createElement('span');
-      rond.className = extra.danger ? 'dialog-icone danger' : 'dialog-icone';
-      rond.setAttribute('aria-hidden', 'true');
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', `#i-${extra.icone}`);
-      svg.append(use);
-      rond.append(svg);
+      const rond = rondDessin(extra.icone, extra.danger);
       // Fenêtre à titre : le dessin passe au-dessus du titre.
       if (h.parentNode === box) h.before(rond); else box.append(rond);
       box.classList.add('avec-icone');
@@ -306,12 +317,55 @@ export function dialog(message, buttons, extra = null) {
   });
 }
 
+// Le petit dessin rond en haut d'une fenêtre.
+function rondDessin(icone, danger = false) {
+  const rond = document.createElement('span');
+  rond.className = danger ? 'dialog-icone danger' : 'dialog-icone';
+  rond.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${icone}`);
+  svg.append(use);
+  rond.append(svg);
+  return rond;
+}
+
+/**
+ * Fenêtre « C'est fait » : coche verte, titre court, une phrase au plus (« \n » : une idée par ligne), « OK ». La même
+ * partout (Tanguy, 24/12). La fenêtre déjà ouverte se change sur place avec api.faite(titre, phrase) ou questionFaire.
+ */
+export function fenetreFaite(titre, phrase = '', { admin = false, api = null } = {}) {
+  return dialog(phrase, [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: titre, icone: 'check', stack: true, cls: `dialog-fait${admin ? ' dialog-admin' : ''}`, api });
+}
+
+/**
+ * Question suivie jusqu'à sa réponse, dans la même fenêtre : le bouton touché attend, puis la fenêtre dit que c'est
+ * fait. faire() rend [titre, phrase] ; rien : la fenêtre se ferme (échec ou renoncement déjà dit par l'appelant).
+ */
+export function questionFaire(message, faire, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
+  const danger = DANGER.test(message);
+  let api = null;
+  return dialog(message, [
+    { label: nonLabel, value: false, cls: 'secondary' },
+    { label: okLabel, cls: danger ? 'primary danger-btn' : 'primary', action: async (b) => {
+      const boutons = [...b.parentNode.children];
+      boutons.forEach((x) => { x.disabled = true; });
+      b.textContent = 'Un instant…';
+      let fait = null;
+      try { fait = await faire(); } finally { if (fait) api.faite(...fait); else api.fermer(false); }
+    } },
+  ], { icone: iconeDe(message), danger, adresse, api: (a) => { api = a; } });
+}
+
 // Le bouton reprend l'action demandée : « Supprimer… ? » → Supprimer.
 function actionLabel(message) {
   if (message.startsWith('Se déconnecter')) return 'Se déconnecter';
   const word = message.split(/[\s ]/)[0];
   return /^[A-ZÉ][a-zéèêàç]+er$/.test(word) ? word : 'Confirmer';
 }
+
+const DANGER = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/;
 
 // Le dessin de la fenêtre, d'après le premier mot de la question.
 function iconeDe(message) {
@@ -337,7 +391,7 @@ export function fenetreContinuerSans(message) {
 }
 
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
-  const danger = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
+  const danger = DANGER.test(message);
   return dialog(message, [
     { label: nonLabel, value: false, cls: 'secondary' },
     { label: okLabel, value: true, cls: danger ? 'primary danger-btn' : 'primary' },

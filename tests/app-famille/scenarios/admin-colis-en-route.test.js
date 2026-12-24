@@ -169,7 +169,12 @@ test('admin : « Reprendre le colis » demande d\'abord, puis la commande revien
   menu = await ouvrirMenu();
   await menu.getByText('Reprendre le colis').click();
   await fenetre.getByRole('button', { name: 'Reprendre le colis' }).click();
-  await p.waitForFunction(() => /À préparer|à préparer/i.test(document.querySelector('#dc-corps').innerText), null, { timeout: 15_000 });
+  // La réponse dans la fenêtre (24/12), puis « OK ».
+  const fait = p.locator('.dialog-back:not(.closing) .dialog-fait');
+  await fait.waitFor({ timeout: 15_000 });
+  assert.match(await fait.innerText(), /Colis repris[\s\S]*« À préparer »/);
+  await p.waitForTimeout(600);
+  await fait.getByRole('button', { name: 'OK' }).click();
   await s.calme();
   assert.strictEqual(reprises(), 1);
   assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'a-preparer');

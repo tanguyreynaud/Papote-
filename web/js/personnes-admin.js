@@ -3,7 +3,7 @@
 // fonction adminPersonnes). Le propriétaire (badge d'origine) n'est pas sur la liste : il garde tout, intouchable.
 import { dialog } from './ui.js';
 import { appeler, messageErreur } from './gestion-api.js';
-import { demander, prevenir, annoncer, menuPoints } from './dialogue.js';
+import { demander, prevenir, annoncer, faireVoir, menuPoints } from './dialogue.js';
 import { ESPACES, NOMS_ESPACES, mesDroits, roleAffiche } from './droits.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -121,9 +121,9 @@ function fenetre(p = null) {
       const r = await appeler('adminPersonnes', valeurs);
       api.fermer(true);
       await chargerPersonnes();
-      if (p) annoncer('Accès modifiés');
+      if (p) faireVoir('Accès modifiés', { bref: true });
       else {
-        prevenir(`${valeurs.prenom} est ajoutée.\n\nEnvoyez-lui l'adresse de l'admin : **${location.origin}${location.pathname}**\nElle se connecte avec Google, avec ${valeurs.email}.${r && r.active ? '' : '\nSes accès seront prêts à sa première connexion.'}`);
+        faireVoir(`${valeurs.prenom} est ajoutée. Envoyez-lui l'adresse de l'admin : **${location.origin}${location.pathname}**\nElle se connecte avec Google, avec ${valeurs.email}.${r && r.active ? '' : '\nSes accès seront prêts à sa première connexion.'}`);
       }
     } catch (e) {
       bouton.disabled = false;

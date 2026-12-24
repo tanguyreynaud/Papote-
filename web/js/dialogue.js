@@ -1,4 +1,4 @@
-import { dialog } from './ui.js';
+import { dialog, fenetreFaite } from './ui.js';
 
 // Questions et messages dans la page, à la place des fenêtres du navigateur (confirm, alert, prompt).
 // Une seule boîte à la fois ; Échap ou « Annuler » répond non.
@@ -49,6 +49,7 @@ function echapFerme(api, valeur) {
 // vraiment la copier pour la mettre sur l'admin ») : dessin rond, première phrase en gras, une idée par alinéa, boutons
 // de même largeur côte à côte, croix. Rend true/false (question), la saisie ou null (texte à saisir), undefined (info).
 function boite({ texte, oui, non, danger, saisie, dates, lien }) {
+  retirerFaite();
   // Alinéas séparés par une ligne vide (« \n\n ») : un seul retour suffit à la fenêtre de l'appli.
   const message = String(texte == null ? '' : texte).replace(/\s*\n\s*\n\s*/g, '\n').trim();
   let champ = null;
@@ -143,14 +144,16 @@ export function choisirDansListe(titre, choix, { actuel = null } = {}) {
 }
 
 // Oui ou non : « oui » est le libellé du bouton qui fait l'action.
-export const demander = (texte, { oui = 'Confirmer', non = 'Annuler', danger = false } = {}) => boite({ texte, oui, non, danger });
+export const demander = (texte, { oui = 'Confirmer', non = 'Annuler', danger = false } = {}) => boite({ texte, oui, non, danger })
+  .then((v) => { questionRepondue = v === true; return v; });
 // Un texte à saisir : null si annulé.
-export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ texte, oui, non: 'Annuler', saisie: valeur });
+export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ texte, oui, non: 'Annuler', saisie: valeur })
+  .then((v) => { questionRepondue = v !== null; return v; });
 // Des dates à choisir : [{ nom, libelle, valeur, min, max }] (AAAA-MM-JJ) → { nom: 'AAAA-MM-JJ' ou '' }, null si annulé.
 export const choisirDates = (texte, dates, { oui = 'Continuer' } = {}) => boite({ texte, oui, non: 'Annuler', dates });
 // Une information : un seul bouton.
 // lien : { href, texte } en option, un lien direct à côté de « D'accord » (nouvel onglet).
-export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });
+export const prevenir = (texte, { lien = null } = {}) => { questionRepondue = false; return boite({ texte, oui: 'D\'accord', lien }); };
 
 // Fenêtres de l'admin dessinées comme celles de l'appli des proches (Tanguy 19/12 : « pense à l'UI de l'app mobile, on
 // va vraiment la copier pour la mettre sur l'admin ») : dessin rond en haut, titre en gras, une phrase courte, deux
@@ -206,13 +209,58 @@ export function suivreAction(titre, texte) {
   };
 }
 
-// Petite confirmation en bas de l'écran (« Enregistré ✓ ») qui disparaît toute seule.
+// « C'est fait » dans la fenêtre (Tanguy, 24/12 : « le c'est fait ferait mieux d'apparaître dans la popup ») : une
+// action partie d'une fenêtre (question, carte « … en cours ») se termine dans la fenêtre, avec la même coche verte que
+// l'appli des proches. La première phrase est le titre, les suivantes une idée par ligne. bref : elle s'en va toute
+// seule, « OK » ne sert qu'à aller plus vite ; sinon (argent, e-mail au client…) elle attend « OK ».
+const DUREE_BREF = 1800;
+let questionRepondue = false; // la dernière question a reçu « oui » et rien n'y a encore répondu
+let finAttente = -Infinity; // la carte « … en cours » vient de se fermer
+let faiteEnCours = null; // { texte, ouvrir (minuterie), api }
+export function faireVoir(texte, { bref = false } = {}) {
+  questionRepondue = false;
+  finAttente = -Infinity;
+  retirerFaite();
+  if (!enAttente && attente?.open) { clearTimeout(fermeture); attente.close(); }
+  const [, titre, reste] = /^(.+?)(?:\s:\s+|[.!]\s+)(\S[\s\S]*)$/.exec(String(texte).trim()) || [null, String(texte).trim(), ''];
+  const suite = reste ? reste.split(/(?<=[.!])\s+(?=[\p{Lu}\d*«])/u) : [];
+  const phrases = suite.map((p) => p.replace(/^./u, (c) => c.toUpperCase()).replace(/([^.!?])$/, '$1.'));
+  let api = null;
+  const fin = fenetreFaite(titre.replace(/\.$/, ''), phrases.join('\n'), { admin: true, api: (a) => { api = a; } });
+  mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
+  echapFerme(() => api, () => false);
+  if (bref) {
+    const minuteur = setTimeout(() => { if (api.ouverte()) api.fermer(false); }, DUREE_BREF);
+    fin.then(() => clearTimeout(minuteur));
+    faiteEnCours = { api };
+  }
+  return fin;
+}
+function retirerFaite() {
+  if (!faiteEnCours) return;
+  clearTimeout(faiteEnCours.ouvrir);
+  if (faiteEnCours.api?.ouverte()) faiteEnCours.api.fermer(false);
+  faiteEnCours = null;
+}
+
+// Petite confirmation en bas de l'écran (« Enregistré ✓ ») qui disparaît toute seule. Après une fenêtre (question à
+// laquelle on a répondu « oui », carte d'attente), la confirmation se lit dans la fenêtre (faireVoir), sauf avec
+// « Annuler », qui reste en bas.
 // options.annuler : fonction qui défait le changement ; la bulle porte alors un bouton « Annuler » et reste
 // DUREE_ANNULER ms (Tanguy 09/12 : « je modifie la SIM comme je veux en 1 clic »).
 let bulle = null;
 let minuterie = null;
 export const DUREE_ANNULER = 8000;
-export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
+export function annoncer(texte = 'Enregistré', { annuler = null, enBas = false } = {}) {
+  retirerFaite();
+  if (!annuler && !enBas && (questionRepondue || enAttente || performance.now() - finAttente < 1000)) {
+    // Un instant après : « Annuler » proposé juste derrière (proposerAnnuler) prend la place, sans fenêtre qui clignote.
+    const f = faiteEnCours = { texte, ouvrir: 0 };
+    const ouvrir = () => { if (enAttente) f.ouvrir = setTimeout(ouvrir, 100); else faireVoir(texte, { bref: true }); };
+    f.ouvrir = setTimeout(ouvrir, 30);
+    return;
+  }
+  questionRepondue = false;
   if (!bulle) {
     bulle = document.createElement('div');
     bulle.className = 'bulle-annonce';
@@ -241,7 +289,7 @@ function boutonAnnuler(annuler) {
     b.disabled = true;
     let ok = false;
     try { ok = (await annuler()) !== false; } catch (e) { prevenir(e && e.message ? e.message : 'Le changement n\'a pas pu être annulé. Réessayez.'); return; }
-    if (ok) annoncer('Changement annulé');
+    if (ok) annoncer('Changement annulé', { enBas: true }); // « Annuler » touché en bas : la réponse aussi
   });
   return b;
 }
@@ -254,7 +302,7 @@ export function retirerAnnuler() {
 // Ajoute « Annuler » à la bulle que le changement vient d'afficher (ou en affiche une).
 export function proposerAnnuler(annuler, texte = null) {
   const deja = bulle && bulle.classList.contains('visible') && bulle.firstChild ? bulle.firstChild.textContent.replace(/ ✓$/, '') : null;
-  annoncer(texte || deja || 'Enregistré', { annuler });
+  annoncer(texte || faiteEnCours?.texte || deja || 'Enregistré', { annuler });
 }
 
 // Bouton en cours d'envoi : une petite roue à la place du texte (la taille du bouton ne bouge pas).
@@ -424,6 +472,7 @@ export async function patienter(texte, travail) {
     return await (typeof travail === 'function' ? travail() : travail);
   } finally {
     enAttente -= 1;
+    finAttente = performance.now();
     if (!enAttente) fermeture = setTimeout(() => { if (!enAttente && attente.open) attente.close(); }, 120);
   }
 }
