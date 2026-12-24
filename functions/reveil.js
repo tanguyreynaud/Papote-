@@ -24,6 +24,8 @@ const { FieldValue } = require('firebase-admin/firestore');
 const { BASE_FIRESTORE, REGION_FIRESTORE, db: base } = require('./base');
 const { multidiffusion, jetonsDuChamp, enTexte, perime } = require('./push');
 
+const { vientDeDemarrer, suitUnDemarrage } = require('./chez-papote');
+
 const TOPIC = 'tablettes';
 const OPTIONS = { region: REGION_FIRESTORE, database: BASE_FIRESTORE, maxInstances: 5 };
 
@@ -133,8 +135,14 @@ exports.reveilMembres = onDocumentWritten({ ...OPTIONS, document: 'families/{fid
   if (!event.data) return;
   const avant = event.data.before.exists ? event.data.before.data() : null;
   const apres = event.data.after.exists ? event.data.after.data() : null;
-  if (!membreAChange(avant, apres)) return;
   const { fid, uid } = event.params;
+  // Une tablette vient de démarrer : premier allumage chez le client ? (chez-papote.js, statut « chez Papote »)
+  // Ou donne signe de vie peu après : « Colis déposé » touché après l'allumage.
+  if (vientDeDemarrer(avant, apres) || suitUnDemarrage(avant, apres)) {
+    await require('./gestion').suivreChezPapote(fid)
+      .catch((e) => logger.error(`Famille ${fid} : premier allumage non vu`, e && e.message));
+  }
+  if (!membreAChange(avant, apres)) return;
   try {
     await base().doc(`families/${fid}`).update({ rev: FieldValue.increment(1) });
     logger.info('Réveil membres : rev avancé', { fid, uid });

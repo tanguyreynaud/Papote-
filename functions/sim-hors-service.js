@@ -161,9 +161,11 @@ async function contexte(db, fid, uid) {
 // rangée dans son carton de retour, déclarée en panne (Papote attend son retour) ou un abonnement arrêté. Plus rien à
 // faire pour ces familles : la panne est notée sur la fiche (sansAlerte), sans e-mail ni ligne, ni mot « revenue ».
 // → le moment ('deces', 'retour', 'panne', 'arrete') ou null. Mêmes états que families/{fid}.fin (colis-famille.js).
-async function familleFinie(db, fid) {
+async function familleFinie(db, fid, uid = null, membre = null) {
   const fam = await db.doc(`families/${fid}`).get().catch(() => null);
   if (!fam || !fam.exists) return null;
+  // Tablette chez Papote (préparation, réparation) : sa carte SIM peut être retirée ou coupée, rien à faire.
+  if (uid && require('./chez-papote').estChezPapote(fam.data(), uid, membre)) return 'chez-papote';
   const etat = fam.get('fin') && fam.get('fin').etat;
   if (['deces', 'retour', 'panne'].includes(etat)) return etat;
   return fam.get('abonnement') && fam.get('abonnement').statut === 'resilie' ? 'arrete' : null;
@@ -174,7 +176,7 @@ async function familleFinie(db, fid) {
 async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maintenant = Date.now() }) {
   const ref = db.doc(`families/${fid}/members/${uid}`);
   const b = deciderBlocage(apres, maintenant);
-  const fait = b ? await surBlocage({ db, fid, uid, ref, b, prevenir, logger }) : null;
+  const fait = b ? await surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) : null;
   // Carte bloquée : l'alerte « bloquée » prime, pas de compte des 2 h (la panne en cours a été oubliée par surBlocage).
   if (apres && apres.sim && apres.sim.bloquee) return fait;
   const d = decider(avant, apres, maintenant);
@@ -191,7 +193,7 @@ async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maint
   const operateur = (apres.sim && apres.sim.operateur) || null;
   const hote = d.hote || reseauHote(apres);
   if (d.quoi === 'alerte') {
-    const finie = await familleFinie(db, fid);
+    const finie = await familleFinie(db, fid, uid, apres);
     // Événement livré deux fois : une seule alerte.
     const pris = await db.runTransaction(async (t) => {
       const s = await t.get(ref);
@@ -238,10 +240,10 @@ async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maint
 }
 
 // Blocage : alerte tout de suite (une fois par blocage, transaction), ou mot de fin quand la carte est débloquée.
-async function surBlocage({ db, fid, uid, ref, b, prevenir, logger }) {
+async function surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) {
   const k = cle(fid, uid);
   if (b.quoi === 'bloquee') {
-    const finie = await familleFinie(db, fid);
+    const finie = await familleFinie(db, fid, uid, apres);
     const pris = await db.runTransaction(async (t) => {
       const s = await t.get(ref);
       if (!s.exists || (s.get('simBloquee') && s.get('simBloquee').code === b.code)) return false;

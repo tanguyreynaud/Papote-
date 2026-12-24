@@ -12,6 +12,7 @@ const { aLancer, heureParis } = taches._test;
 const ANCIEN = {
   relancesPaniers: 'every 60 minutes',
   finDeGrace: 'every 1 hours',
+  suivreChezPapote: 'every 60 minutes', // nouvelle (23/12) : tablettes chez Papote
   gestionCourrier: 'every 60 minutes',
   gestionAutomatique: 'every day 04:00',
   restitutions: 'every day 09:00',
@@ -96,7 +97,7 @@ test('« Une photo pour Mamie ? » : 17, 18 et 19 h du lundi au vendredi, 10, 11
 });
 
 test('table de dates à Paris, dont les changements d\'heure', () => {
-  const H = ['relancesPaniers', 'finDeGrace', 'gestionCourrier', 'alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'bilanSurveillance'];
+  const H = ['relancesPaniers', 'finDeGrace', 'gestionCourrier', 'alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'bilanSurveillance', 'suivreChezPapote'];
   const cas = [
     // [instant UTC, heure de Paris, tâches en plus des horaires]
     ['2026-03-29T00:00:00Z', 'dim. 29/03 1 h (avant le passage à l\'heure d\'été)', []],
@@ -159,8 +160,8 @@ test('tachesHoraires : toutes les heures pile à Paris, lance les tâches dues',
   assert.strictEqual(f.__endpoint.timeoutSeconds, 1800);
   // Lundi 1er février 2027, 4 h à Paris.
   const bilan = await f.run({ scheduleTime: '2027-02-01T03:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionAutomatique', 'gestionCourrier', 'purgeMensuelle', 'relancesPaniers']);
-  assert.deepStrictEqual(Object.values(bilan), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionAutomatique', 'gestionCourrier', 'purgeMensuelle', 'relancesPaniers', 'suivreChezPapote']);
+  assert.deepStrictEqual(Object.values(bilan), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
 });
 
 test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.error)', async (ctx) => {
@@ -171,9 +172,9 @@ test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.er
   const f = taches.planifier(t);
   // Lundi 2 novembre 2026, 9 h à Paris.
   const bilan = await f.run({ scheduleTime: '2026-11-02T08:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'anniversaires', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'anniversaires', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions', 'suivreChezPapote']);
   assert.deepStrictEqual(bilan, {
-    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur', anniversaires: 'ok',
+    suivreChezPapote: 'ok', relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur', anniversaires: 'ok',
   });
   assert.deepStrictEqual(journal.map((j) => j[0]).sort(), [
     'Tâche planifiée alerteSauvegarde en erreur', 'Tâche planifiée relancesPaniers en erreur', 'Tâche planifiée restitutions en erreur',
@@ -187,6 +188,7 @@ test('une tâche lente ne retarde pas le départ des autres', async () => {
   const t = {
     relancesPaniers: async () => { parties.push('relancesPaniers'); await new Promise((r) => { liberer = r; }); },
     finDeGrace: async () => { parties.push('finDeGrace'); },
+    suivreChezPapote: async () => { parties.push('suivreChezPapote'); },
     gestionCourrier: async () => { parties.push('gestionCourrier'); },
     alerteForfait: async () => { parties.push('alerteForfait'); },
     alerteNonVus: async () => { parties.push('alerteNonVus'); },
@@ -195,9 +197,9 @@ test('une tâche lente ne retarde pas le départ des autres', async () => {
   };
   const course = taches._test.lancer(t, Date.parse('2026-11-04T22:00:00Z'));
   await new Promise((r) => setImmediate(r));
-  assert.deepStrictEqual(parties.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers']);
+  assert.deepStrictEqual(parties.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'suivreChezPapote']);
   liberer();
-  assert.deepStrictEqual(await course, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok' });
+  assert.deepStrictEqual(await course, { suivreChezPapote: 'ok', relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok' });
 });
 
 test('index.js : deux fonctions planifiées seulement, alertesTablettes inchangée, toutes les tâches branchées', () => {
