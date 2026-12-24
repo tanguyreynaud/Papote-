@@ -318,7 +318,7 @@ function iconeDe(message) {
   const m = [
     [/^Supprimer|^Effacer/, 'trash'], [/^Appeler/, 'video'], [/^Redémarrer/, 'tablette'],
     [/^Quitter|^Se déconnecter/, 'sortie'], [/^Retirer|^Refuser|^Rendre|^Mettre|^Accepter/, 'user'],
-    [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper les petits rappels/, 'photo'],
+    [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
     [/^Inviter|^Annuler l'invitation/, 'mail'],
   ].find(([r]) => r.test(message));
   return m ? m[1] : 'help';
