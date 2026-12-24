@@ -93,10 +93,10 @@ test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes dif
   assert.strictEqual(SAINTS.du(11, 25), 'Noël');
 });
 
-test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Retour » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
+test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » à droite quand « Retour » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Météo', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Le défi du jour', 'Jeux', 'Météo', 'Quiz']);
     await capture(b, 'vrai-1-menu');
     const gauche = () => b.page.evaluate(() => document.querySelector('.jx-accueil').getBoundingClientRect().left);
     assert.ok(await gauche() < 60, 'seul en bas : à gauche');
@@ -109,7 +109,7 @@ test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Reto
     assert.ok(await gauche() > 60, 'choix du niveau : à droite, « Retour » à gauche');
     await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : les jeux
     await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Loisirs
-    for (const quoi of ['jeux', 'meteo', 'quiz']) {
+    for (const quoi of ['defi', 'jeux', 'meteo', 'quiz']) {
       await b.toucher(`[data-loisir=${quoi}]`);
       await b.avancer(500);
       const place = await b.page.evaluate(() => { const l = [...document.querySelectorAll('.jx-bas .jx-btn')].map((x) => [x.textContent, x.getBoundingClientRect()]).sort((x, y) => x[1].left - y[1].left); return { noms: l.map((x) => x[0]), droite: innerWidth - l[l.length - 1][1].right }; });
@@ -119,13 +119,13 @@ test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Reto
       assert.deepStrictEqual(await debords(b), [], quoi);
       await b.toucher('.jx-bas .jx-btn:nth-child(2)');
       await b.avancer(500);
-      assert.strictEqual((await textes(b, '.lz-tuile')).length, 3, 'retour au menu Loisirs');
+      assert.strictEqual((await textes(b, '.lz-tuile')).length, 4, 'retour au menu Loisirs');
     }
     await b.toucher('.jx-accueil');
     assert.ok(await b.visible('#view-home'));
     await b.android('onPosts', lot([], { options: { ...JEUX.options, meteo: false } }));
     await b.toucher('.jeux-btn');
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Jeux', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Le défi du jour', 'Jeux', 'Quiz']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

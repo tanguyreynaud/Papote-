@@ -17,6 +17,7 @@
   // ---------- Dessins ----------
 
   var ICONES = {
+    defi: ['#ffe4e6', '<rect x="3" y="4.6" width="18" height="16.4" rx="3" fill="#fff" stroke="#be123c" stroke-width="1.6"/><path d="M3 9.4V7.6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v1.8z" fill="#be123c"/><path d="M8 2.8v3.4M16 2.8v3.4" stroke="#be123c" stroke-width="1.8" stroke-linecap="round"/><path fill="#fbbf24" stroke="#d97706" stroke-width=".6" d="M12 10.3l1.5 3 3.3.4-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.4z"/>'],
     jeux: ['#e0e7ff', '<rect x="3" y="4" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(-10 8 11)"/><rect x="9" y="5" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(8 14 12)"/><path fill="#e11d48" d="M15 15.6s-3-1.9-3.6-3.6c-.4-1.2.4-2.4 1.6-2.4.9 0 1.5.6 2 1.3.5-.7 1.1-1.3 2-1.3 1.2 0 2 1.2 1.6 2.4-.6 1.7-3.6 3.6-3.6 3.6z" transform="rotate(8 14 12)"/>'],
     meteo: ['#fef3c7', '<circle cx="9" cy="9" r="4" fill="#f59e0b"/><path stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" d="M9 1.8v1.8M9 14.4v1.8M1.8 9h1.8M3.9 3.9l1.3 1.3M12.8 5.2l1.3-1.3M3.9 14.1l1.3-1.3"/><path fill="#94a3b8" d="M8 21h11a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5 1A3 3 0 0 0 8 21z"/>'],
     quiz: ['#ede9fe', '<path fill="#7c3aed" d="M12 2.5c5.2 0 9.5 3.6 9.5 8s-4.3 8-9.5 8c-1 0-2-.1-2.9-.4L4 20.5l1.3-4A7.6 7.6 0 0 1 2.5 10.5c0-4.4 4.3-8 9.5-8z"/><path d="M9.6 8.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.1" fill="#fff"/>']
@@ -50,6 +51,7 @@
   function menu() {
     C.titre('Loisirs');
     var liste = [];
+    if (window.PapoteDefi) liste.push(['defi', 'Le défi <br>du jour', 'defi']);
     if (C.autorise('jeux')) liste.push(['jeux', 'Jeux', 'menu']);
     if (C.autorise('meteo')) liste.push(['meteo', 'Météo', 'meteo']);
     if (window.PapoteQuestions) liste.push(['quiz', 'Quiz', 'quiz']);
@@ -62,7 +64,7 @@
         ico.style.backgroundColor = ICONES[r[0]][0];
         t.appendChild(ico);
         t.appendChild(C.el('span', 'jx-nom', r[1]));
-        C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); C.montrer(r[2]); });
+        C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); if (r[0] === 'defi') window.PapoteDefi.ouvrir(); C.montrer(r[2]); });
         rang.appendChild(t);
       })(liste[i]);
     }
@@ -383,11 +385,13 @@
   }
 
   var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
+  if (window.PapoteDefi) ECRANS.defi = window.PapoteDefi.dessiner; // defi.js
   window.PapoteLoisirs = {
-    init: function (cadre) { C = cadre; reprendre(); },
+    init: function (cadre) { C = cadre; reprendre(); if (window.PapoteDefi) window.PapoteDefi.init(cadre); },
     connait: function (ecran) { return !!ECRANS[ecran]; },
     dessiner: function (ecran) { ECRANS[ecran](); },
-    quizEnCours: enCours,
+    // Une partie de quiz ou un exercice du défi est ouvert : un appel passé, on y revient.
+    enCours: function (ecran) { return ecran === 'quiz' ? enCours() : ecran === 'defi' && !!window.PapoteDefi && window.PapoteDefi.enCours(); },
     // Pour les essais (android/tests/loisirs.test.js)
     etatQuiz: function () { return { etape: etape, niveau: niveau, question: jeu ? jeu.i + 1 : 0, etoiles: jeu ? total(jeu) : 0, bonne: jeu ? jeu.questions[jeu.i].bonne : -1 }; }
   };
