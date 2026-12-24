@@ -188,5 +188,187 @@ window.PapoteJournalTextes = {
       ['Marseille : le vrai savon', 'Le vrai savon de Marseille cuit longtemps dans un grand chaudron, avec de l’huile et de la soude. En 1688, sous Louis XIV, une règle est fixée : de l’huile d’olive, et rien d’autre comme huile.'],
       ['72 % écrit sur le cube', 'Sur le cube, on lit « 72 % » : c’est la part d’huile. Il est vert avec l’huile d’olive, blanc avec d’autres huiles. En 1924, la ville comptait 108 savonneries. Quelques-unes le font encore comme autrefois.']
     ] }
+  },
+  '01-08': {
+    femme: { dessin: 'micro', pages: [
+      ['Shirley Bassey, voix d’or', 'Shirley Bassey est née un 8 janvier, en 1937, à Cardiff, au pays de Galles. À 14 ans, elle travaille à l’usine, et chante le soir dans les pubs. En 1964, le monde entier l’entend : c’est elle qui chante « Goldfinger ».'],
+      ['Trois fois James Bond', 'Elle est la seule à avoir chanté trois James Bond, avec « Les diamants sont éternels » et « Moonraker ». La reine l’a faite « Dame ». Et en 2020, elle entrait encore dans les meilleures ventes, à plus de 80 ans.']
+    ] },
+    homme: { dessin: 'guitare', pages: [
+      ['Elvis et la guitare', 'Elvis Presley est né un 8 janvier, en 1935, dans le Mississippi. Pour ses 11 ans, il rêve d’un vélo. Sa mère l’emmène au magasin et lui offre une guitare à moins de 8 dollars. Quel cadeau !'],
+      ['Un disque pour sa maman', 'Il devient chauffeur de camion. Un jour de 1953, il paie 4 dollars pour enregistrer un disque, en cadeau pour sa mère. Le patron du studio le remarque. Deux ans après, Elvis est une vedette, et lui offre une Cadillac rose.']
+    ] },
+    jour: { dessin: 'couronne', pages: [
+      ['1499 : Anne, deux fois reine', 'Le 8 janvier 1499, à Nantes, Anne de Bretagne épouse le roi Louis XII. Elle avait déjà été reine avec Charles VIII. C’est la seule femme de l’histoire à avoir été deux fois reine de France.'],
+      ['La duchesse en sabots', 'Elle négocie elle-même son contrat de mariage, et garde la main sur sa Bretagne. En 1505, elle en fait le tour, et chaque ville lui fait la fête. On chante encore « la duchesse Anne, avec ses sabots ».']
+    ] },
+    nature: { dessin: 'herisson', pages: [
+      ['Le hérisson fait la sieste', 'Où est le hérisson en janvier ? Sous un tas de feuilles, roulé en boule. Il dort jusqu’au printemps. Son cœur passe de 190 battements par minute à 20 seulement. Il vit sur ses réserves de l’été.'],
+      ['Plus de 5 000 piquants', 'Il porte entre 5 000 et 7 000 piquants, qui sont en fait des poils très durs. Au réveil, il a faim ! Limaces, scarabées, chenilles : le jardin sera bien gardé. Un tas de feuilles dans un coin, et il s’installe.']
+    ] },
+    culture: { dessin: 'solex', pages: [
+      ['Le Solex roule tout seul', 'En 1946, on met en vente un drôle d’engin noir : le Solex. Un petit moteur, posé sur la roue avant, la fait tourner avec un galet. La publicité dit : « La bicyclette qui roule toute seule ».'],
+      ['Des millions de Solex', 'Il ne coûte presque rien à faire rouler. Jeunes et moins jeunes, tout le monde s’y met. On en a vendu plus de 7 millions, jusqu’en 1988. Et dans une côte, on aidait un peu, avec les pédales !']
+    ] },
+    region: { dessin: 'montmichel', pages: [
+      ['Le Mont-Saint-Michel', 'La baie du Mont-Saint-Michel a les plus grandes marées d’Europe continentale : la mer peut monter de 15 mètres. Lors des très grandes marées, pendant quelques heures, le Mont redevient une île.'],
+      ['L’archange en hélicoptère', 'Tout en haut, à plus de 150 mètres, brille la statue dorée de saint Michel. En 2016, il a fallu lui remettre de l’or. Elle est descendue, puis remontée... en hélicoptère ! Quel spectacle.']
+    ] }
+  },
+  '01-09': {
+    femme: { dessin: 'guitare', pages: [
+      ['Joan Baez, voix claire', 'Joan Baez est née un 9 janvier, en 1941, à New York. À 18 ans, elle chante, seule avec sa guitare, au festival de Newport. Sa voix si claire fait taire la foule. L’année suivante, elle signe son premier disque.'],
+      ['Soixante ans de chansons', 'Elle fait connaître un jeune chanteur : Bob Dylan. En 1963, elle chante à Washington, le jour du grand discours de Martin Luther King. Elle a fait sa dernière tournée en 2019, à 78 ans, et aussi publié des poèmes.']
+    ] },
+    homme: { dessin: 'sherif', pages: [
+      ['Le regard du western', 'Lee Van Cleef est né un 9 janvier, en 1925, en Amérique. Il est comptable, puis il essaie le théâtre. Son premier film est un grand western : « Le train sifflera trois fois ». Il n’y dit pas un mot !'],
+      ['Vedette à 40 ans', 'Un producteur voulait qu’il change de nez. Il refuse. Treize ans plus tard, Sergio Leone le choisit justement pour ce visage : « Et pour quelques dollars de plus », puis « Le Bon, la Brute et le Truand ». Le voilà célèbre.']
+    ] },
+    jour: { dessin: 'smartphone', pages: [
+      ['2007 : le premier iPhone', 'Le 9 janvier 2007, à San Francisco, Steve Jobs sort de sa poche un petit objet noir. Il annonce trois appareils : un baladeur, un téléphone et internet. Puis il sourit : c’est un seul et même objet !'],
+      ['Tout avec le doigt', 'Presque plus de boutons : on touche l’écran, comme sur cette tablette. En cinq ans, il s’en vend plus de 200 millions. Photos, cartes, appels en vidéo : nos enfants et petits-enfants ont tout cela dans la poche.']
+    ] },
+    nature: { dessin: 'orion', pages: [
+      ['Les trois Rois dans le ciel', 'Ce soir, si le ciel est clair, regardez vers le sud. Trois étoiles bien alignées, côte à côte : c’est la ceinture d’Orion, le chasseur. Nos grands-parents les appelaient les trois Rois, ou les trois Mages.'],
+      ['Une rouge et une bleue', 'Au-dessus, une étoile rouge : Bételgeuse, des centaines de fois plus grande que le Soleil. En dessous, une bleue : Rigel. Sa lumière voyage depuis plus de 700 ans. Celle que vous voyez est partie au Moyen Âge !']
+    ] },
+    culture: { dessin: 'chat', pages: [
+      ['Brassens chez Jeanne', 'En 1944, Georges Brassens se cache dans une petite maison de Paris, impasse Florimont, chez Jeanne et Marcel. Il devait y rester quelques jours. Il y reste 22 ans, avec les chats, les chiens et sa guitare !'],
+      ['Un poète est découvert', 'Un soir de 1952, il chante devant Patachou, dans son cabaret de Montmartre. Elle est conquise et le lance. Devenu célèbre, il achète la maison et l’offre à Jeanne et Marcel. « Jeanne », la chanson, c’est elle.']
+    ] },
+    region: { dessin: 'marmite', pages: [
+      ['Alsace : la choucroute', 'Le mot vient de l’alsacien « sürkrüt » : le chou aigre. On râpe le chou en fines lanières, on ajoute du sel, et on laisse faire. En deux semaines à deux mois, il devient de la choucroute.'],
+      ['La capitale du chou', 'On raconte que l’idée vient de Chine, au temps de la Grande Muraille. En Alsace, le village de Krautergersheim s’est nommé capitale de la choucroute. Fin septembre, on y coupe le chou devant tout le monde, et on danse.']
+    ] }
+  },
+  '01-10': {
+    femme: { dessin: 'lunettes', pages: [
+      ['La dame du verre invisible', 'Katharine Blodgett est née un 10 janvier, en 1898, en Amérique. Elle est la première femme docteur en physique de la grande université de Cambridge. Dans son laboratoire, elle cherche à rendre le verre invisible.'],
+      ['Grâce à elle, on voit mieux', 'Elle pose sur le verre des couches si fines que les reflets disparaissent. L’idée sert encore pour les lunettes, les appareils photo et le cinéma. Elle aimait aussi le jardin, le théâtre, et écrire des poèmes drôles.']
+    ] },
+    homme: { dessin: 'clown', pages: [
+      ['Grock, le roi des clowns', 'Grock est né un 10 janvier, en 1880, dans un village suisse. Son père est horloger et acrobate. Lui jongle, danse, et joue de plusieurs instruments. Il parle aussi plusieurs langues. On l’appelle « le roi des clowns ».'],
+      ['De Nîmes au monde entier', 'C’est à Nîmes, en 1903, qu’il joue pour la première fois sous le nom de Grock. Il fait rire Paris, Londres et New York. Il fut l’artiste le mieux payé d’Europe, et s’offrit une villa de 50 pièces en Italie.']
+    ] },
+    jour: { dessin: 'journal', pages: [
+      ['1929 : Tintin est né', 'Le 10 janvier 1929, les petits Belges ouvrent leur journal, « Le Petit Vingtième ». Ils y découvrent un jeune reporter et son chien blanc : Tintin et Milou. Leur père s’appelle Hergé. Il a 21 ans.'],
+      ['De 7 à 77 ans', 'Il y a eu 24 aventures, du Tibet jusqu’à la Lune. Plus de 250 millions d’albums ont été vendus dans le monde. Spielberg en a fait un film en 2011. Et vous, plutôt capitaine Haddock ou professeur Tournesol ?']
+    ] },
+    nature: { dessin: 'merle', pages: [
+      ['Le merle, chanteur du jardin', 'Un oiseau tout noir, au bec jaune orangé : c’est monsieur merle. Madame, elle, est brune. Le merle adore reprendre les airs qu’il entend, et les mêler à sa chanson. Il chante tôt le matin, et après la pluie.'],
+      ['Il aime les pommes', 'L’hiver, il gratte les feuilles mortes pour trouver des insectes et des vers. Une pomme coupée en deux, posée par terre dans le jardin, et il est heureux. Au printemps, madame bâtit le nid avec de la mousse et de la boue.']
+    ] },
+    culture: { dessin: 'lettres', pages: [
+      ['Le Scrabble, né d’un journal', 'Dans les années 1930, l’architecte américain Alfred Butts a du temps libre. Il invente un jeu de mots. Pour savoir combien il faut de E ou de Z, il compte les lettres une à une, dans les journaux !'],
+      ['Merci les vacances', 'Au début, le jeu se vend peu. En 1952, le patron d’un grand magasin y joue en vacances et l’adore. Il en commande des quantités. Deux ans après, il s’en vend des millions. Le jeu arrive en France en 1955.']
+    ] },
+    region: { dessin: 'ski', pages: [
+      ['Savoie : le toit de l’Europe', 'Le mont Blanc mesure environ 4 810 mètres. Il change un peu chaque année, selon la neige. Le 8 août 1786, deux hommes de Chamonix arrivent les premiers en haut : Jacques Balmat et le docteur Paccard.'],
+      ['Marie, de Chamonix', 'La première femme au sommet est une servante de Chamonix, Marie Paradis, en 1808. Elle devient célèbre : on l’appelle Marie du Mont-Blanc. Trente ans plus tard, elle est là pour féliciter la deuxième !']
+    ] }
+  },
+  '01-11': {
+    femme: { dessin: 'avion', pages: [
+      ['Amelia, seule sur l’océan', 'Le 11 janvier 1935, l’Américaine Amelia Earhart décolle d’Hawaï, seule dans son avion. Elle vole toute la nuit au-dessus du Pacifique, vers la Californie. Personne ne l’avait fait en solitaire avant elle.'],
+      ['Un chocolat chaud dans le ciel', 'Elle a emporté des sandwichs, des œufs durs et du chocolat chaud. Après 18 heures de vol, elle se pose. 5 000 personnes l’attendent ! Trois ans plus tôt, elle avait déjà traversé l’Atlantique, seule aussi.']
+    ] },
+    homme: { dessin: 'telescope', pages: [
+      ['Le musicien et les planètes', 'Le 11 janvier 1787, William Herschel découvre deux lunes autour de la planète Uranus. Cette planète, c’est aussi lui qui l’a trouvée, six ans avant, depuis l’Angleterre. Pourtant, son métier, c’était organiste !'],
+      ['Une affaire de famille', 'Il fabrique ses télescopes à la maison et polit lui-même les miroirs. Sa sœur Caroline, chanteuse, fait les calculs. Elle découvre huit comètes, et devient la première femme payée pour être astronome.']
+    ] },
+    jour: { dessin: 'fiole', pages: [
+      ['1922 : merci l’insuline', 'Le 11 janvier 1922, à Toronto, Leonard, 14 ans, reçoit une piqûre d’un produit tout nouveau : l’insuline. C’est la première fois au monde. En deux semaines, le produit est amélioré, et Leonard reprend des forces.'],
+      ['Un cadeau au monde', 'Les inventeurs auraient pu devenir très riches. Ils ont vendu leur brevet pour un dollar chacun, afin que tout le monde puisse se soigner. « L’insuline n’est pas à moi, elle est au monde », disait Frederick Banting.']
+    ] },
+    nature: { dessin: 'neige', pages: [
+      ['Les flocons ont six branches', 'Prenez une loupe un jour de neige : un flocon a toujours six côtés, jamais cinq ni sept. C’est l’eau qui se range ainsi en gelant. Selon le froid, il devient une petite plaque, ou une étoile pleine de dentelle.'],
+      ['L’homme aux 5 000 flocons', 'Wilson Bentley, un fermier américain, adorait la neige. En 1885, il réussit la première photo d’un flocon. Il en a fait plus de 5 000 dans sa vie ! Il disait que chaque flocon est unique. Pour les plus beaux, c’est vrai.']
+    ] },
+    culture: { dessin: 'cloche', pages: [
+      ['Don Camillo et Peppone', 'Un curé bagarreur, un maire moustachu : Fernandel et Gino Cervi. En 1952, « Le Petit Monde de Don Camillo » réunit plus de 12 millions de Français au cinéma. Ils se disputent toujours, et s’aiment bien au fond.'],
+      ['Fernandel en soutane', 'Les films sont tournés à Brescello, en Italie. Entre deux scènes, Fernandel se promène en soutane, et prend l’apéritif au bar, face à « son » église. Les habitants le voyaient comme leur deuxième curé !']
+    ] },
+    region: { dessin: 'phare', pages: [
+      ['Gironde : le roi des phares', 'En pleine mer, face à la Gironde, se dresse le phare de Cordouan. Il date de 1611. À l’intérieur, il y a une chapelle avec des vitraux, et même un appartement pour le roi. On l’appelle « le roi des phares ».'],
+      ['301 marches', 'Il faut monter 301 marches pour arriver à la lanterne, à 67 mètres. Des gardiens y vivent toujours, deux par deux. En 1823, on y essaie une invention française, la lentille de Fresnel : la lumière porte bien plus loin.']
+    ] }
+  },
+  '01-12': {
+    femme: { dessin: 'etoile', pages: [
+      ['Luise Rainer, deux Oscars', 'Luise Rainer est née un 12 janvier, en 1910, en Allemagne. À Hollywood, elle réussit un exploit : l’Oscar de la meilleure actrice deux années de suite, en 1937 et 1938. Personne ne l’avait jamais fait.'],
+      ['Une surprise à la maison', 'Pour son premier Oscar, elle n’y croit pas du tout : elle reste chez elle ! On vient la chercher en vitesse. Bien plus tard, on l’a revue dans « La croisière s’amuse ». Elle a fêté ses 104 ans à Londres.']
+    ] },
+    homme: { dessin: 'pantoufle', pages: [
+      ['Il était une fois Perrault', 'Charles Perrault est né un 12 janvier, en 1628, à Paris. Il est d’abord avocat. Puis il travaille pour Colbert, le ministre de Louis XIV. Ses contes, il ne les publie qu’à 69 ans !'],
+      ['Cendrillon et le Chat botté', 'En 1697, il met par écrit de vieilles histoires qu’on se racontait le soir : Cendrillon, le Petit Poucet, le Chat botté, la Belle au bois dormant... Elles ont plus de 300 ans, et on les lit toujours aux enfants.']
+    ] },
+    jour: { dessin: 'toureiffel', pages: [
+      ['1908 : la tour Eiffel parle', 'Le 12 janvier 1908, un message part de la tour Eiffel par la radio, et on le capte très loin de Paris. Une antenne de 300 mètres de haut, quelle chance ! Le capitaine Ferrié mène les essais, au pied de la tour.'],
+      ['Sauvée par la radio', 'La tour était prévue pour vingt ans seulement. En 1910, la ville pouvait la démonter. Mais elle était devenue bien trop utile : on l’a gardée pour 70 ans de plus. Aujourd’hui, elle nous envoie toujours la télévision.']
+    ] },
+    nature: { dessin: 'chouette', pages: [
+      ['La chouette donne un concert', '« Hou, hou-houuu ! » Vous entendez cela la nuit, en hiver ? C’est la chouette hulotte. Elle vole sans aucun bruit : le bord de ses plumes est frangé, comme un châle. Elle peut tourner la tête presque jusqu’au dos.'],
+      ['Chouette ou hibou ?', 'C’est facile : le hibou porte deux petites touffes de plumes sur la tête, comme des oreilles. La chouette a la tête toute ronde. Au printemps, madame couve ses œufs, et monsieur apporte les repas pendant un mois.']
+    ] },
+    culture: { dessin: 'parapluie', pages: [
+      ['Les Parapluies de Cherbourg', 'Un film où tout est chanté, même « bonjour » ou « le plein, s’il vous plaît » ! En 1962, personne n’y croit. Jacques Demy insiste. En 1964, son film reçoit la Palme d’or au festival de Cannes.'],
+      ['Deneuve devient une star', 'Catherine Deneuve est presque inconnue. Ce rôle la rend célèbre dans le monde entier. La musique est de Michel Legrand. Le film a été tourné à Cherbourg même, dans des décors aux couleurs très vives.']
+    ] },
+    region: { dessin: 'calisson', pages: [
+      ['Aix : le calisson de la reine', 'On raconte qu’en 1454, le roi René épouse Jeanne de Laval. Pour la faire sourire, son confiseur invente une douceur aux amandes. Elle demande ce que c’est. « Di calin soun », répond-il : ce sont des câlins.'],
+      ['Des amandes et du melon', 'Le calisson, c’est une pâte d’amandes et de melon confit, sur une feuille fine comme une hostie, avec un glaçage blanc. Chaque année, début septembre, on les bénit dans une église d’Aix. Et ensuite, on les mange !']
+    ] }
+  },
+  '01-13': {
+    femme: { dessin: 'chateau', pages: [
+      ['Jeanne et le Moyen Âge', 'Jeanne Bourin est née un 13 janvier, en 1922. Elle se passionne pour le Moyen Âge. Son grand roman, « La Chambre des dames », raconte une famille d’orfèvres à Paris, au temps de Saint Louis.'],
+      ['2 millions de lecteurs', 'Une dizaine d’éditeurs lui disent non. Elle continue. En 1979, le livre sort enfin : c’est un immense succès ! Plus de 2 millions d’exemplaires vendus, et une série à la télévision, avec Marina Vlady.']
+    ] },
+    homme: { dessin: 'chapeau', pages: [
+      ['Eliot Ness, c’est lui', 'Robert Stack est né un 13 janvier, en 1919, à Los Angeles. À la télévision, il a été Eliot Ness, le policier au chapeau des « Incorruptibles ». De 1959 à 1963, il tourne 119 épisodes.'],
+      ['Le français avant l’anglais', 'Petit, il vit en Europe avec sa mère, qui étudie l’opéra. Il parle le français et l’italien avant l’anglais ! À 16 ans, il est un champion de tir. En 1980, il fait rire tout le monde dans « Y a-t-il un pilote dans l’avion ? ».']
+    ] },
+    jour: { dessin: 'radio', pages: [
+      ['1910 : l’opéra à la radio', 'Le 13 janvier 1910, à New York, on accroche des micros au-dessus de la scène de l’Opéra. Le grand ténor Caruso chante. Pour la première fois, sa voix sort de la salle et passe par la radio, pour le public.'],
+      ['Le début d’une belle histoire', 'L’inventeur s’appelle Lee de Forest. Le son grésille beaucoup, mais l’idée est lancée. Vingt ans plus tard, il y a un poste dans bien des salons. On se réunit autour, pour les chansons, les nouvelles et les feuilletons.']
+    ] },
+    nature: { dessin: 'renard', pages: [
+      ['Le grand saut du renard', 'Le renard entend une souris sous la neige. Il s’approche, penche la tête, écoute. Puis hop ! Il saute très haut et plonge, le nez le premier. On ne voit plus que sa queue et ses pattes arrière.'],
+      ['Une boussole dans la tête ?', 'Des savants ont regardé près de 600 sauts. Surprise : quand le renard saute vers le nord, il réussit presque trois fois sur quatre. Il se servirait peut-être d’une sorte de boussole pour viser. On cherche encore !']
+    ] },
+    culture: { dessin: 'accordeon', pages: [
+      ['Yvette Horner, reine du Tour', 'Yvette Horner a été la première femme championne du monde d’accordéon, en 1948. Dès 1952, elle suit le Tour de France, sur une Traction, et joue pour les gens au bord des routes. Onze fois !'],
+      ['30 millions de disques', 'Elle a donné plus de 2 000 concerts et vendu 30 millions de disques. Vers 60 ans, elle se teint les cheveux en rouge et porte des robes de Jean-Paul Gaultier. L’une d’elles a la forme de la tour Eiffel !']
+    ] },
+    region: { dessin: 'dentelle', pages: [
+      ['Le Puy : la dentelle au fuseau', 'On raconte qu’en 1407, au Puy-en-Velay, Isabelle Mamour voulut décorer le manteau de la Vierge noire. Elle attacha des fils à des épingles, et les croisa. La dentelle au fuseau serait née ainsi.'],
+      ['100 000 dentellières', 'Au 19e siècle, plus de 100 000 femmes de la région en faisaient, assises ensemble devant les portes. Pour une grande pièce, il faut des centaines de fuseaux ! Une école du Puy apprend toujours ce métier.']
+    ] }
+  },
+  '01-14': {
+    femme: { dessin: 'palette', pages: [
+      ['Berthe Morisot, la lumière', 'Berthe Morisot est née un 14 janvier, en 1841, à Bourges. En 1874, avec Monet, Renoir et Degas, elle expose neuf œuvres à la première exposition des impressionnistes. Elle est la seule femme du groupe.'],
+      ['La plus chère de la vente', 'L’année d’après, lors d’une vente à Paris, c’est son tableau qui atteint le plus haut prix, devant ceux de ses amis ! Le peintre Manet a fait son portrait onze fois. Et elle a épousé son frère, Eugène.']
+    ] },
+    homme: { dessin: 'orgue', pages: [
+      ['Le docteur Schweitzer', 'Albert Schweitzer est né un 14 janvier, en 1875, en Alsace. Il est déjà professeur et organiste quand, à 30 ans, il recommence tout : il étudie la médecine, pour aller soigner les gens en Afrique.'],
+      ['Des concerts pour un hôpital', 'Avec sa femme Hélène, infirmière, il bâtit un hôpital à Lambaréné, au Gabon. Pour le payer, il revient jouer de l’orgue dans toute l’Europe. Il reçoit le prix Nobel de la paix 1952.']
+    ] },
+    jour: { dessin: 'alliances', pages: [
+      ['1954 : Marilyn dit oui', 'Le 14 janvier 1954, Marilyn Monroe épouse Joe DiMaggio, le grand champion de baseball. Cela se passe à la mairie de San Francisco. Ils voulaient un mariage discret... 300 personnes les attendent !'],
+      ['En tailleur, à la mairie', 'Pas de grande robe blanche : Marilyn porte un tailleur foncé, avec un col clair. Les mariés s’échappent en courant dans les couloirs de la mairie. Puis ils partent en voyage de noces, jusqu’au Japon.']
+    ] },
+    nature: { dessin: 'chene', pages: [
+      ['Un chêne extraordinaire', 'En Normandie, à Allouville, un chêne a au moins 800 ans, et peut-être 1 200. Il est si gros que son tronc est creux. En 1696, le curé y a installé deux petites chapelles, l’une au-dessus de l’autre !'],
+      ['Un escalier autour du tronc', 'Un escalier tourne autour de l’arbre pour monter. Il mesure 16 mètres de tour, soit une dizaine de personnes se tenant la main. Et chaque printemps, il fait encore des feuilles. Un film a été tourné sur lui, en 1981.']
+    ] },
+    culture: { dessin: 'nuage', pages: [
+      ['Bonne nuit les petits !', 'Décembre 1962 : un gros ours descend du ciel sur un nuage, avec un air de flûte. Il vient dire bonsoir à deux enfants, et le marchand de sable jette une pluie d’or. Toute la France couche ses petits après l’émission.'],
+      ['Le vrai nom de Nounours', 'Au début, l’ours s’appelait Gros Ours, et les enfants Mirabelle et Petit Louis. Le créateur, Claude Laydu, était acteur de cinéma. L’émission a duré plus de dix ans, et elle est revenue dans les années 1990.']
+    ] },
+    region: { dessin: 'couteau', pages: [
+      ['Aveyron : le laguiole', 'On écrit Laguiole, mais là-bas, on dit « Layole ». En 1829, dans ce village de l’Aubrac, Pierre-Jean Calmels fabrique un couteau de poche pour les paysans. Il a vite du succès dans toute la région.'],
+      ['Pourquoi un tire-bouchon ?', 'Vers 1880, beaucoup d’Aveyronnais montent à Paris pour tenir des cafés. Il leur faut ouvrir des bouteilles : on ajoute un tire-bouchon ! Et la petite abeille sur le manche ? Les couteliers l’appellent « la mouche ».']
+    ] }
   }
 };

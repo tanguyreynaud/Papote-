@@ -57,3 +57,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Mimosa : france.fr (route du mimosa) ; cotedazurfrance.fr
 - 2 CV : techno-science.net ; caradisiac.com
 - Savon de Marseille : marseille-tourisme.com ; marius-fabre.com
+
+## 8 janvier
+- Shirley Bassey : en.wikipedia.org ; biography.com
+- Elvis Presley : history.com (guitare, 8 janvier 1946) ; lalibre.be
+- Anne de Bretagne : metropole.nantes.fr ; en.wikipedia.org
+- Hérisson : larousse.fr ; vikidia.org ; jardiner-malin.fr
+- Solex : en.wikipedia.org (VéloSoleX) ; techno-science.net
+- Mont-Saint-Michel : france.fr ; europe1.fr (archange, 2016)
+
+## 9 janvier
+- Joan Baez : womenshistory.org ; larousse.fr
+- Lee Van Cleef : wideopencountry.com ; thefamouspeople.com
+- iPhone : history.com ; lemondeinformatique.fr
+- Orion : stelvision.com ; techno-science.net
+- Brassens : paris.fr (impasse Florimont) ; areq.net
+- Choucroute : france.fr ; rtbf.be ; jds.fr (fête de Krautergersheim)
+
+## 10 janvier
+- Katharine Blodgett : en.wikipedia.org ; lemelson.mit.edu
+- Grock : hls-dhs-dss.ch (dictionnaire historique de la Suisse) ; en.wikipedia.org
+- Tintin : lalibre.be ; larousse.fr
+- Merle : jardiner-malin.fr ; vikidia.org
+- Scrabble : leclaireur.fnac.com ; lemelson.mit.edu
+- Mont Blanc : larousse.fr ; en.wikipedia.org/wiki/Marie_Paradis
+
+## 11 janvier
+- Amelia Earhart : history.com ; aviation.hawaii.gov
+- William Herschel : astronomy.com ; nationalgeographic.com
+- Insuline : history.com ; diabetes.org.uk
+- Flocons : letribunaldunet.fr ; slate.fr (Bentley)
+- Don Camillo : en.wikipedia.org ; avvenire.it (60 ans du film ; Fernandel à Brescello)
+- Cordouan : letribunaldunet.fr ; linfodurable.fr
+
+## 12 janvier
+- Luise Rainer : en.wikipedia.org ; time.com ; rogerebert.com
+- Charles Perrault : mymodernmet.com ; vikidia.org
+- Tour Eiffel et radio : toureiffel.paris ; en.wikipedia.org (1908 in radio, date du 12 janvier)
+- Chouette hulotte : jardiner-malin.fr ; vikidia.org
+- Les Parapluies de Cherbourg : allocine.fr ; festival-cannes.com
+- Calissons : france.fr ; futura-sciences.com
+
+## 13 janvier
+- Jeanne Bourin : wikiwand.com ; livreshebdo.fr
+- Robert Stack : en.wikipedia.org ; mentalfloss.com
+- Caruso à la radio : smithsonianmag.com ; guinnessworldrecords.com
+- Renard : futura-sciences.com ; nationalgeographic.com
+- Yvette Horner : en.wikipedia.org ; tuttobiciweb.it
+- Dentelle du Puy : culture.gouv.fr ; apra.asso.fr
+
+## 14 janvier
+- Berthe Morisot : worldhistory.org ; culture.gouv.fr
+- Albert Schweitzer : nobelprize.org ; futura-sciences.com
+- Marilyn Monroe : history.com ; kqed.org
+- Chêne d’Allouville : en.wikipedia.org ; pariszigzag.fr
+- Bonne nuit les petits : 24matins.fr ; en.wikipedia.org
+- Laguiole : en.wikipedia.org ; letribunaldunet.fr
