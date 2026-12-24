@@ -1146,3 +1146,14 @@ test('Avec NOVA, le proche paie : pas de « 30 € qui reviennent » sur les 60 
   assert.ok(!/Suis-je éligible/.test(t), 'la question a déjà sa réponse, et sa fenêtre donne les prix de l\'autre offre');
   await ctx.close();
 });
+
+test('Avec NOVA, commande ouverte sans « Voir mon prix » : le crédit d\'impôt n\'est pas promis, « Suis-je éligible ? » reste', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await avecNova(page);
+  await page.reload();
+  const t = await texte(page);
+  assert.match(t, /Crédit d'impôt de 50\s%, selon qui paie\./);
+  assert.match(t, /Si vous y avez droit\s: Soit 14,95\s€ par mois après crédit d'impôt/);
+  assert.ok(await visible(page, '.elig-btn'));
+  await ctx.close();
+});
