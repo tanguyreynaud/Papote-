@@ -291,6 +291,16 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
   });
 }
 
+// Tablette réparée ou de remplacement (« Colis déposé », 24/12) : avant, elle repartait sans un mot ni numéro de suivi.
+function tabletteRepartie({ nom, reparee, suivi, lien, relais }) {
+  return message('Votre tablette Papote est en route', [
+    bonjour(nom),
+    `<b>${reparee ? 'Votre tablette est réparée et vient de repartir.' : 'La nouvelle tablette vient de partir.'}</b>${suivi && relais ? ' Mondial Relay vous prévient dès qu\'elle est au point relais.' : ''}`,
+    suivi ? { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] } : null,
+    'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
+  ], suivi && lien ? { texte: 'Suivre mon colis', lien } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
+}
+
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
 // lien : bouton qui connecte directement celui qui a payé (index.js, lienDirectPayeur) ; sans lui, l'appli seule.
 function tabletteRemise({ nom, code, preparee, lien }) {
@@ -383,7 +393,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', promo.regle || '60 € de mise en service'],
-      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
+      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
@@ -1062,7 +1072,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
     ] : panne ? [
       CARTON_ETAPE,
       'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
-      'Dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle.',
+      'Dès que la tablette nous parvient, nous vous la renvoyons réparée, ou nous vous en envoyons une autre.',
     ] : cassee ? [
       'Mettez la tablette cassée dans un carton et collez le bon de retour dessus.',
       'Déposez le colis dans un point relais Mondial Relay.',
@@ -1123,9 +1133,12 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   const preleve = montant - retenue;
   const deduit = !retenue ? '' : `${deces ? ' ' : ' Comme prévu, '}<b>${euros(retenue)}</b> ${deces ? 'ont été' : 'sont'} retirés de votre remboursement.`;
-  return message('Nous avons bien reçu la tablette', [
+  const sansTablette = (manquants || []).includes('tablette');
+  return message(sansTablette ? 'Nous avons bien reçu votre colis' : 'Nous avons bien reçu la tablette', [
     bonjour(nom),
-    deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
+    // Colis revenu sans la tablette (24/12) : « La tablette est bien revenue. Il manquait : tablette » se contredisait.
+    sansTablette ? `<b>Votre colis est bien arrivé chez nous.</b>${deces ? ' Merci d\'avoir pris ce temps.' : ''}`
+      : deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${deduit}${retenue && !preleve ? '' : echec
         ? ` Le prélèvement de ${euros(preleve)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
@@ -1654,7 +1667,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

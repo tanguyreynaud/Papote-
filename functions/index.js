@@ -1672,7 +1672,12 @@ exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
       jusqua: c.expedition === 'a-preparer' ? null : regles.limiteRetractation(ms(c.creeLe), ms(c.envoyeeLe), regles.receptionDe(c)),
       montant: await montantPaye(id),
     } : null,
-    restitution: r ? {
+    // Colis reçu, mais ce qui manquait n'a pas pu être prélevé : plus rien à renvoyer, une somme à régler. Un statut à
+    // part : une ancienne appli n'affiche rien, au lieu de redemander la tablette.
+    restitution: r && r.statut === 'echec' && r.recueLe ? {
+      statut: 'reste-du', resteDu: Math.max(0, (r.montant || 0) - (r.retenue || 0)),
+      manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m),
+    } : r ? {
       statut: r.statut, avant: ms(r.avant), etiquette: r.etiquette || null, qr: r.qr || null,
       // Matériel non rendu prélevé : remboursé si la tablette revient ou si l'abonnement reprend (A5, A6).
       ...(r.statut === 'facturee' ? { preleve: regles.penaliteRestitution(c) } : {}),
@@ -3461,6 +3466,7 @@ exports.commandeModifiee = onDocumentUpdated(
     await require('./colis-famille').recopier(db, avant, apres, FieldValue.delete())
       .catch((e) => logger.warn(`Commande ${event.params.id} : étape du colis non recopiée sur la famille`, e.message));
     await mailEnvoi(event, avant, apres);
+    await tabletteRepartie(event, avant.remplacement || {}, apres);
     await tabletteAuDepart(event, avant, apres);
     await adresseCorrigee(event, avant, apres);
     await debutApresReception(event, avant, apres);
@@ -3553,6 +3559,26 @@ async function mailEnvoi(event, avant, apres) {
     await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
   } catch (e) {
     logger.error(`Commande ${event.params.id} : e-mail d'envoi non parti`, e.message);
+    await event.data.after.ref.update({ mailErreur: e.message });
+  }
+}
+
+// Tablette réparée ou de remplacement, « Colis déposé » : e-mail au client, une fois par colis (« Elle est encore chez
+// moi » puis un nouveau dépôt ne le renvoie pas, sauf avec un autre numéro de suivi).
+async function tabletteRepartie(event, avant, apres) {
+  const r = apres.remplacement || {};
+  if (!r.renvoyeeLe || avant.renvoyeeLe || !r.nouvelle || !apres.email) return;
+  const etiquette = apres.etiquettes && apres.etiquettes.remplacement;
+  const suivi = etiquette && etiquette.pour === r.nouvelle ? etiquette.suivi || null : null;
+  if (r.mailDepart && r.mailDepart === (suivi || 'sans-suivi')) return;
+  const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
+  try {
+    await envoyerMail(apres.email, mail.tabletteRepartie({
+      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
+    }));
+    await event.data.after.ref.update({ 'remplacement.mailDepart': suivi || 'sans-suivi' });
+  } catch (e) {
+    logger.error(`Commande ${event.params.id} : e-mail « tablette repartie » non parti`, e.message);
     await event.data.after.ref.update({ mailErreur: e.message });
   }
 }

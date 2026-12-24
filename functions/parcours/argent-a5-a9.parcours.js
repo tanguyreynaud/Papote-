@@ -351,7 +351,7 @@ test('A9 : tablette en panne : retour demandé d\'abord (double appui sans effet
   await s.appeler('gestionEtiquette', { commande: id, sens: 'retour' }, a.TANGUY);
   await s.calme();
   assert.ok(mailsA(paul.email).length >= 1);
-  assert.match(s.boite.filter((m) => m.a === paul.email).at(-1).texte, /nous vous envoyons la nouvelle/);
+  assert.match(s.boite.filter((m) => m.a === paul.email).at(-1).texte, /nous vous la renvoyons réparée, ou nous vous en envoyons une autre/);
 
   // Ancienne reçue : la nouvelle part ; double appui : une seule fois.
   const [e1, e2] = await Promise.allSettled([remplacer(id, neuve, { ancienneRecue: true }), remplacer(id, neuve, { ancienneRecue: true })]);
