@@ -169,8 +169,8 @@ const erreurs = async (b) => (await b.appels('erreurJS')).concat(await b.appels(
 const etat = (b) => b.page.evaluate(() => window.PapoteDefi.etat());
 const titre = (b) => b.page.evaluate(() => document.querySelector('#view-jeux .jx-titre').textContent);
 const clic = (b, sel, i = 0) => b.page.evaluate(([s, k]) => { const l = document.querySelectorAll('#view-jeux ' + s); if (!l[k]) throw new Error('absent : ' + s + ' ' + k); l[k].click(); }, [sel, i]);
-const debords = (b) => b.page.evaluate(() => (document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }), [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => {
-  if (e.closest('svg') || e.closest('.lz-confettis') || e.closest('.df-tableau') || e.closest('.df-avant') || e.closest('.an-copie') || e.closest('.df-galerie')) return false;
+const DEBORDS = () => (document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }), [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => {
+  if (e.closest('svg') || e.closest('.lz-confettis') || e.closest('.df-tableau') || e.closest('.df-avant') || e.closest('.an-copie')) return false;
   const r = e.getBoundingClientRect(), corps = document.querySelector('.jx-corps'), c = corps.getBoundingClientRect(), p = e.parentElement.closest('.lz-carte, .lz-reponse, .jx-btn, .df-lot, .df-tuile, .df-case, .df-ticket, .df-comptoir, .df-indices li, .df-fin, .df-convive, .df-droite, .df-carte, .df-pose, .df-tas');
   if (!r.width) return false;
   if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1) return true;
@@ -180,10 +180,12 @@ const debords = (b) => b.page.evaluate(() => (document.getAnimations().forEach((
   if (!p) return false;
   const q = p.getBoundingClientRect();
   return r.right > q.right + 1 || r.left < q.left - 1 || r.bottom > q.bottom + 2 || r.top < q.top - 2;
-}).map((e) => (e.className || e.tagName) + ' « ' + e.textContent.slice(0, 40) + ' »')));
+}).map((e) => (e.className || e.tagName) + ' « ' + e.textContent.slice(0, 40) + ' »'));
+const debords = (b) => b.page.evaluate(DEBORDS);
 async function capture(b, nom) {
   await b.avancer(1200);
   assert.deepStrictEqual(await debords(b), [], nom + ' : rien ne dépasse');
+  assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY + getComputedStyle(e).overflowX)).map((e) => String(e.className))), [], nom + ' : rien ne défile au doigt');
   if (!process.env.CAPTURES) return;
   if (process.env.NUIT) await b.page.evaluate(() => document.body.classList.add('night'));
   await b.page.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }));
@@ -338,13 +340,57 @@ test('chaque tableau en grand : titre, peintre et petite histoire tiennent dans 
     await b.toucher('[data-loisir=defi]'); await b.avancer(600);
     await clic(b, '.df-tableau'); await b.avancer(600);
     assert.strictEqual(await titre(b), 'Mes tableaux');
-    await capture(b, 'galerie');
+    const pages = Math.ceil(TABLEAUX.length / 3), vus = [];
+    for (let p = 0; p < pages; p++) {
+      await capture(b, 'galerie-' + (p + 1));
+      vus.push(...await b.page.evaluate(() => [...document.querySelectorAll('.df-legende b')].map((e) => e.textContent)));
+      if (p < pages - 1) { await clic(b, '.df-aprespage'); await b.avancer(500); }
+    }
+    assert.deepStrictEqual(vus, [...TABLEAUX].reverse().map((t) => t.titre), 'tous, trois par page');
+    assert.strictEqual(await b.page.evaluate(() => getComputedStyle(document.querySelector('.df-aprespage')).visibility), 'hidden');
+    for (let p = 1; p < pages; p++) { await clic(b, '.df-avantpage'); await b.avancer(500); }
+    await clic(b, '.df-cadre', 0); await b.avancer(500);
     for (let i = 0; i < TABLEAUX.length; i++) {
-      await clic(b, '.df-cadre', i); await b.avancer(300);
       const t = TABLEAUX[TABLEAUX.length - 1 - i];
       assert.strictEqual(await titre(b), t.titre);
       await capture(b, 'tableau-' + t.f.slice(5, -4));
-      await clic(b, '.lz-retour'); await b.avancer(300);
+      if (i < TABLEAUX.length - 1) { await clic(b, '.df-aprespage'); await b.avancer(500); }
+    }
+    // Retour : la page où était ce tableau.
+    await clic(b, '.lz-retour'); await b.avancer(500);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelector('.df-legende b').textContent), vus[(pages - 1) * 3]);
+  } finally { await b.fermer(); }
+});
+
+test('les textes les plus longs : rien ne dépasse, à deux tailles d’écran, exercice à faire puis fini', async () => {
+  const b = await demarrer('2026-12-24T10:00:00');
+  try {
+    // Redessiner l'écran sans rejouer : on garde sous la main le cadre donné au défi.
+    await b.page.addInitScript(() => { let v; Object.defineProperty(window, 'PapoteDefi', { configurable: true, get: () => v, set: (x) => { const init = x.init; x.init = (c) => { window.__cadre = c.montrer; init(c); }; v = x; } }); });
+    await relancer(b, 'null');
+    await b.toucher('[data-loisir=defi]'); await b.avancer(600);
+    await clic(b, '.lz-fort'); await b.avancer(600);
+    for (const width of [1280, 1340]) {
+      await b.page.setViewportSize({ width, height: 800 });
+      const maux = await b.page.evaluate(([source, debut, jours]) => {
+        const mesurer = (0, eval)('(' + source + ')'), X = window.PapoteDefiExercices, P = window.PapoteDefi, l = [], vus = {};
+        const poser = (o, n) => { Object.keys(o).forEach((k) => delete o[k]); Object.assign(o, n); };
+        for (let j = debut; j < debut + jours; j++) for (const ex of X.journee(j)) for (let v = 0; v < 3; v++) {
+          const d = X.creer(j, ex.id, ex.n, v), t = d.tirage || d.pieces || d.gens || [], cible = d.phrase || d.mot || d.pieces || t;
+          // Tout posé, les plus longs d'abord ; toutes les pièces sorties du porte-monnaie.
+          const pose = [...t.keys()].sort((x, y) => String(t[y]).length - String(t[x]).length).slice(0, cible.length);
+          for (const e of [{}, { vu: true }, { pose }, { vu: true, fait: true, bon: true, pose: d.pieces ? d.solution : pose }]) {
+            const { ex: ici } = P.etat();
+            poser(ici.d, d); poser(ici.e, { ...e, ...(e.pose ? { pose: [...e.pose] } : {}) });
+            window.__cadre('defi', true);
+            const m = mesurer(); vus[ex.id] = 1;
+            if (m.length && l.length < 12) l.push([j, ex.id, v, JSON.stringify(e), m.slice(0, 3).join(' ; ')].join(' | '));
+          }
+        }
+        return { l, familles: Object.keys(vus).length };
+      }, [String(DEBORDS), DEBUT, +process.env.LONGS || 40]);
+      assert.deepStrictEqual(maux.l, [], width + ' de large');
+      assert.strictEqual(maux.familles, 15);
     }
   } finally { await b.fermer(); }
 });

@@ -30,6 +30,7 @@
   var defi = null;      // { jour, date, exos: [{id, nom, n}], res: [null | 0 | 1], ex: [exercice commencé ou null], fini }
   var etape = 'jour';   // jour, exercice, fin, niveaux, tableaux
   var rang = 0;         // exercice ouvert
+  var feuille = 0;      // page de « Mes tableaux »
   var montre = 0;       // tableau ouvert en grand dans « Mes tableaux » (-1 : la liste)
   var dessineA = 0;
 
@@ -96,7 +97,7 @@
     C.titre(defi.date);
     var page = el('div', 'df-jour'), n = defi.fini ? (finis % MORCEAUX || MORCEAUX) : finis % MORCEAUX, k = defi.fini ? Math.floor((finis - 1) / MORCEAUX) : enCours();
     var cadre = tableau(k, n);
-    C.on(cadre, 'click', function () { montre = -1; aller('tableaux'); });
+    C.on(cadre, 'click', mesTableaux);
     page.appendChild(cadre);
     var liste = el('div', 'df-liste'), suite = suivant();
     for (var i = 0; i < PAR_JOUR; i++) (function (i) {
@@ -109,7 +110,7 @@
     C.corps(page);
     arriver(page, '.lz-carte', 60);
     C.bas(retour(function () { C.montrer('loisirs'); }));
-    if (defi.fini) C.bas(C.bouton('Mes tableaux', 'plein lz-fort', function () { montre = -1; aller('tableaux'); }));
+    if (defi.fini) C.bas(C.bouton('Mes tableaux', 'plein lz-fort', mesTableaux));
     else {
       C.bas(C.bouton('Niveau : ' + X.niveaux[niveau], 'df-niveau', function () { aller('niveaux'); }));
       C.bas(C.bouton(commence() ? 'Continuer' : 'Commencer', 'plein lz-fort', function () { ouvrirExercice(suivant()); }));
@@ -317,7 +318,7 @@
       var somme = 0; e.pose.forEach(function (k) { somme += d.pieces[k]; });
       function piece(k) { var v = d.pieces[k]; return '<span class="' + (v >= 500 ? 'df-billet' : 'df-piece') + ' v' + v / (v >= 500 ? 100 : 1) + '">' + (v >= 100 ? v / 100 + ' €' : v + ' c') + '</span>'; }
       function rangee(cls, liste) {
-        var r = el('div', cls);
+        var r = el('div', cls + (d.pieces.length > 11 || cls === 'df-plateau' && liste.length > 7 ? ' serre' : ''));
         liste.forEach(function (k) {
           var b = el('button', 'df-sou df-arrive' + (cls === 'df-bourse' && e.pose.indexOf(k) >= 0 ? ' pris' : ''), piece(k));
           C.on(b, 'click', function () {
@@ -504,34 +505,51 @@
     }
     defi.neuf = false;
     C.bas(retour(versJour));
-    C.bas(C.bouton('Mes tableaux', 'plein lz-fort', function () { montre = -1; aller('tableaux'); }));
+    C.bas(C.bouton('Mes tableaux', 'plein lz-fort', mesTableaux));
   }
 
-  // Les tableaux finis, et celui en cours. Un toucher l'ouvre en grand.
+  // Les tableaux finis, et celui en cours : trois par page, jamais de défilement au doigt. Un toucher l'ouvre en grand.
+  var PAR_PAGE = 3;
+  function tourner(place, dernier, vers) {
+    if (!dernier) return;
+    var b = C.bouton('Précédent', 'df-avantpage', function () { vers(place - 1); }), c = C.bouton('Suivant', 'plein lz-fort df-aprespage', function () { vers(place + 1); });
+    // Au bout, le bouton laisse sa place vide : l'autre ne vient pas sous le doigt.
+    if (!place) b.style.visibility = 'hidden';
+    if (place === dernier) c.style.visibility = 'hidden';
+    C.bas(b); C.bas(c);
+  }
   function tableaux() {
     var n = Math.floor(finis / MORCEAUX), reste = finis % MORCEAUX, l = [];
+    if (reste || !n) l.push(n);
+    for (var i = n - 1; i >= 0; i--) l.push(i);
     if (montre >= 0) {
-      var t = TABLEAUX[montre % TABLEAUX.length], q = montre < n ? MORCEAUX : reste;
+      var t = TABLEAUX[montre % TABLEAUX.length], q = montre < n ? MORCEAUX : reste, place = Math.max(0, l.indexOf(montre));
       C.titre(q === MORCEAUX ? t.titre : 'À découvrir');
       var g = el('div', 'df-grand'); g.appendChild(tableau(montre, q));
-      if (q === MORCEAUX) g.appendChild(el('span', 'df-peintre', '<b>' + t.peintre + '</b>' + t.date + '<em>' + t.mot + '</em>'));
+      g.appendChild(el('span', 'df-peintre', q === MORCEAUX ? '<b>' + t.peintre + '</b>' + t.date + '<em>' + t.mot + '</em>' : '<b>' + morceaux(q) + '</b>sur ' + MORCEAUX));
       C.corps(g);
-      C.bas(retour(function () { montre = -1; aller('tableaux'); }));
+      C.bas(retour(function () { feuille = Math.floor(place / PAR_PAGE); montre = -1; aller('tableaux'); }));
+      tourner(place, l.length - 1, function (p) { montre = l[p]; aller('tableaux'); });
       return;
     }
     C.titre('Mes tableaux');
-    if (reste || !n) l.push(n);
-    for (var i = n - 1; i >= 0; i--) l.push(i);
-    var s = el('div', 'df-galerie');
-    l.forEach(function (k) {
-      var b = el('button', 'df-cadre'); b.appendChild(tableau(k, k < n ? MORCEAUX : reste));
+    var derniere = Math.ceil(l.length / PAR_PAGE) - 1, s = el('div', 'df-galerie');
+    feuille = Math.min(feuille, derniere);
+    l.slice(feuille * PAR_PAGE, (feuille + 1) * PAR_PAGE).forEach(function (k) {
+      var t = TABLEAUX[k % TABLEAUX.length], fini = k < n;
+      var b = el('button', 'df-cadre'); b.appendChild(tableau(k, fini ? MORCEAUX : reste));
+      b.appendChild(el('span', 'df-legende', fini ? '<b>' + t.titre + '</b>' + t.peintre : '<b>À découvrir</b>' + morceaux(reste) + ' sur ' + MORCEAUX));
       C.on(b, 'click', function () { montre = k; aller('tableaux'); });
       s.appendChild(b);
     });
     C.corps(s);
     arriver(s, '.df-cadre', 70);
     C.bas(retour(versJour));
+    if (derniere) C.enHaut(el('span', 'df-combien', (feuille + 1) + ' sur ' + (derniere + 1)));
+    tourner(feuille, derniere, function (p) { feuille = p; aller('tableaux'); });
   }
+  function morceaux(q) { return q + (q > 1 ? ' morceaux' : ' morceau'); }
+  function mesTableaux() { montre = -1; feuille = 0; aller('tableaux'); }
 
   var ETAPES = { jour: jour, exercice: exercice, fin: fin, niveaux: niveaux, tableaux: tableaux };
 

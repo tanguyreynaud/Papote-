@@ -23,7 +23,7 @@ window.PapoteDefiTableaux = [
   { f: 'defi/cartes.jpg', titre: 'Les Joueurs de cartes', peintre: 'Paul Cézanne', date: '1895', mot: 'Des ouvriers du domaine familial, près d’Aix.' },
   { f: 'defi/nuit.jpg', titre: 'La Nuit étoilée', peintre: 'Vincent van Gogh', date: '1889', mot: 'La vue de sa chambre, à Saint-Rémy-de-Provence.' },
   { f: 'defi/jatte.jpg', titre: 'Un dimanche à la Grande Jatte', peintre: 'Georges Seurat', date: '1886', mot: 'Deux ans de travail, en petits points.' },
-  { f: 'defi/temeraire.jpg', titre: 'Le Dernier Voyage du Téméraire', peintre: 'William Turner', date: '1839', mot: 'Un héros de Trafalgar remorqué vers la casse.' },
+  { f: 'defi/temeraire.jpg', titre: 'Le Téméraire', peintre: 'William Turner', date: '1839', mot: 'Un héros de Trafalgar remorqué vers la casse.' },
   { f: 'defi/arearea.jpg', titre: 'Arearea', peintre: 'Paul Gauguin', date: '1892', mot: '« Joyeusetés », en tahitien.' },
   { f: 'defi/cypres.jpg', titre: 'Champ de blé avec cyprès', peintre: 'Vincent van Gogh', date: '1889', mot: 'Il trouvait aux cyprès la beauté d’un obélisque.' }
 ];
