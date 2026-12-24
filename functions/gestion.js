@@ -3679,6 +3679,7 @@ async function automatiser(qui) {
   await avoirsRemboursements(maintenant - FENETRE, bilan);
   await rapprocherStripe(bilan, maintenant).catch((e) => bilan.erreurs.push(`Contrôle Stripe : ${e.message}`));
   await retoursNonDeposes(bilan, maintenant).catch((e) => bilan.erreurs.push(`Étiquettes de retour : ${e.message}`));
+  await etiquettesOubliees(bilan).catch((e) => bilan.erreurs.push(`Étiquettes jamais servies : ${e.message}`));
   await colisLivres(bilan).catch((e) => bilan.erreurs.push(`Suivi des colis : ${e.message}`));
   await retoursEnCours(bilan).catch((e) => bilan.erreurs.push(`Suivi des retours : ${e.message}`));
   await db().doc('gestion/automatique').set({ ...bilan, le: maintenant, par: qui });
@@ -3798,6 +3799,31 @@ async function rangerEtiquette(commande, sens, colis, contenu, format = 'pdf') {
   return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(chemin)}?alt=media&token=${jeton}`;
 }
 
+// Étiquettes payées mais jamais reçues (Sendcloud en panne juste après l'annonce), pas encore annulées :
+// interne/etiquettesAAnnuler { colis: { [id]: { commande, le } } }. Réessayées avant la prochaine étiquette et chaque
+// nuit ; après 40 jours, Sendcloud ne rembourse plus, on arrête.
+const ETIQUETTE_REMBOURSABLE_JOURS = 40;
+const etiquettesAAnnuler = () => db().doc('interne/etiquettesAAnnuler');
+const clientEtiquettes = (commande) => sendcloud.client(SENDCLOUD_API.value(), {
+  noterOrphelin: (colis) => etiquettesAAnnuler().set({ colis: { [colis]: { commande, le: Date.now() } } }, { merge: true }),
+});
+// La nuit : Sendcloud n'est appelé que s'il y en a.
+async function etiquettesOubliees(bilan) {
+  if (Object.keys((await etiquettesAAnnuler().get()).get('colis') || {}).length) await annulerOrphelines(sendcloud.client(SENDCLOUD_API.value()), bilan);
+}
+async function annulerOrphelines(api, bilan = null) {
+  const colis = (await etiquettesAAnnuler().get()).get('colis') || {};
+  for (const [id, { commande, le }] of Object.entries(colis)) {
+    try {
+      if (Date.now() - le < ETIQUETTE_REMBOURSABLE_JOURS * 864e5) await api.annuler(id);
+      await etiquettesAAnnuler().update({ [`colis.${id}`]: FieldValue.delete() });
+    } catch (e) {
+      logger.warn(`Commande ${commande} : colis ${id} pas encore annulé chez Sendcloud`, e.message);
+      if (bilan) bilan.erreurs.push(`Étiquette jamais servie, colis ${id} : ${e.message} (à annuler dans Sendcloud)`);
+    }
+  }
+}
+
 // Étiquette d'envoi de la tablette de remplacement (Tanguy, 12/11) : une par remplacement (remplacement.nouvelle),
 // rangée dans etiquettes.remplacement. Déjà faite : la même est rendue (double clic, vieil onglet). Une seule
 // création à la fois : la demande est notée (deux minutes) avant d'appeler Sendcloud, levée en cas d'échec.
@@ -3828,14 +3854,15 @@ async function etiquetteRemplacement(ref, c, qui, reglagesSnap) {
     if (!cl) throw new HttpsError('failed-precondition', "Cette commande n'a pas d'adresse ni de point relais utilisable.");
     let api;
     try {
-      api = sendcloud.client(SENDCLOUD_API.value());
+      api = clientEtiquettes(commande);
     } catch (e) {
       throw new HttpsError('failed-precondition', e.message);
     }
     const poids = Math.max(0.1, (reglages.poidsColis || 1500) / 1000);
     const reference = `${c.code ? String(c.code) : commande.slice(-12)}-R`;
+    await annulerOrphelines(api);
     const r = await api.envoi({ de: papote, vers: cl.adresse, pointRelais: cl.pointRelais, poids, reference });
-    const url = await rangerEtiquette(commande, 'remplacement', r.colis, r.pdf);
+    const url = await api.ouAbandonner(r.colis, () => rangerEtiquette(commande, 'remplacement', r.colis, r.pdf));
     const ancienne = c.etiquettes && c.etiquettes.remplacement;
     await ref.update({
       'etiquettes.remplacement': { colis: r.colis, suivi: r.suivi, url, le: Date.now(), par: qui, pour: nouvelle },
@@ -3887,19 +3914,22 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   const reference = c.code ? String(c.code) : commande.slice(-12);
   let api;
   try {
-    api = sendcloud.client(SENDCLOUD_API.value());
+    api = clientEtiquettes(commande);
   } catch (e) {
     throw new HttpsError('failed-precondition', e.message);
   }
+  await annulerOrphelines(api);
   if (sens === 'aller') {
     const r = await api.envoi({ de: papote, vers: cl.adresse, pointRelais: cl.pointRelais, poids, reference });
-    const url = await rangerEtiquette(commande, 'aller', r.colis, r.pdf);
+    const url = await api.ouAbandonner(r.colis, () => rangerEtiquette(commande, 'aller', r.colis, r.pdf));
     await ref.update({ 'etiquettes.aller': { colis: r.colis, suivi: r.suivi, url, le: Date.now(), par: qui } });
     return { ok: true, suivi: r.suivi, url };
   }
   const r = await api.retour({ de: cl.adresse, vers: papote, poids, reference, sansImpression });
-  const url = await rangerEtiquette(commande, 'retour', r.colis, r.pdf);
-  const qr = r.png ? await rangerEtiquette(commande, 'retour', r.colis, r.png, 'png') : null;
+  const [url, qr] = await api.ouAbandonner(r.colis, async () => [
+    await rangerEtiquette(commande, 'retour', r.colis, r.pdf),
+    r.png ? await rangerEtiquette(commande, 'retour', r.colis, r.png, 'png') : null,
+  ]);
   // N° et lien de suivi du retour, pour le suivre depuis l'admin et l'avis de résiliation.
   const suivi = await api.suivi(r.colis).catch(() => ({}));
   const maj = { 'etiquettes.retour': { colis: r.colis, url, qr, le: Date.now(), par: qui,
