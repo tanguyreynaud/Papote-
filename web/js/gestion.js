@@ -553,7 +553,7 @@ function afficherFiche() {
 }
 window.addEventListener('hashchange', afficherPage);
 // Le bloc « À faire » de la page des commandes suit « Envois » ou « Clients ».
-window.addEventListener('hashchange', () => { if (donnees && /^#(envois|clients)/.test(location.hash)) afficherAccueil(); });
+window.addEventListener('hashchange', () => { if (donnees && /^#(envois|clients|commandes|commande\/)/.test(location.hash)) afficherAccueil(); });
 // Droits lus après la connexion (web/js/droits.js) : le menu, la page et « À faire » se recalent.
 window.addEventListener('droits-admin', () => { afficherPage(); if (donnees) afficherAccueil(); });
 
