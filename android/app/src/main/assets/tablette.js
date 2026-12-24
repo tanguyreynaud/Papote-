@@ -104,6 +104,7 @@
     if (view !== 'view-photos') stopSlideVideo();
     // Accueil « Proches à appeler » : il revient sur ses deux premiers visages, et le doigt déjà parti n'appelle personne.
     if (view === 'view-home') { visagesPage = 0; apparu('visages'); majAccueil(); }
+    placerBatterie();
     resetIdle();
   }
 
@@ -2663,6 +2664,16 @@
   // (La famille est prévenue en même temps, par la fiche de la tablette.)
   var unpluggedSince = 0;
   var powerBanner = null;
+  // Presque vide pendant un jeu (24/12) : l'accueil est caché, la tablette s'éteignait au milieu de la partie sans rien
+  // dire. La même étiquette passe devant le jeu, en haut à gauche, sur le titre (aucun bouton dessous).
+  var batterieVide = false;
+  function placerBatterie() {
+    if (!powerBanner) return;
+    var surJeu = batterieVide && isShown('view-jeux');
+    var parent = surJeu ? document.body : $('view-home');
+    if (powerBanner.parentNode !== parent) parent.appendChild(powerBanner);
+    powerBanner.classList.toggle('sur-jeu', surJeu);
+  }
   // etat (true / false) : donné par Android à l'instant où le chargeur est branché ou retiré (Papote.onPower), pour
   // que le bandeau parte tout de suite au rebranchement au lieu d'attendre le tour suivant (jusqu'à 15 s, Tanguy 09/12).
   function checkPower(etat) {
@@ -2682,6 +2693,7 @@
     var niveau = -1;
     try { if (!charging && android().niveauBatterie) niveau = android().niveauBatterie(); } catch (e) { niveau = -1; }
     var presqueVide = !charging && niveau >= 0 && niveau <= 20;
+    batterieVide = presqueVide;
     if (presqueVide) { showIt = true; longtemps = true; }
     if (!powerBanner) {
       if (!showIt) return;
@@ -2694,10 +2706,8 @@
       $('view-home').appendChild(powerBanner);
     }
     show(powerBanner, !!showIt);
-    if (powerBanner.className !== 'power-banner' + (longtemps ? ' longtemps' : '')) {
-      powerBanner.className = 'power-banner' + (longtemps ? ' longtemps' : '');
-      powerBanner.querySelector('span').textContent = longtemps ? 'Pensez à rebrancher la tablette' : 'Tablette débranchée';
-    }
+    powerBanner.classList.toggle('longtemps', !!longtemps);
+    placerBatterie();
     var texteBandeau = presqueVide ? 'Branchez vite la tablette' : longtemps ? 'Pensez à rebrancher la tablette' : 'Tablette débranchée';
     if (powerBanner.querySelector('span').textContent !== texteBandeau) powerBanner.querySelector('span').textContent = texteBandeau;
     document.body.classList.toggle('debranchee', !!showIt);
@@ -5501,7 +5511,10 @@
     var now = new Date();
     var night = isNight(now.getHours() * 60 + now.getMinutes());
     if (!night) nuitDeja = false;
-    var should = night && Date.now() > wakeUntil && !somethingToShow();
+    // Un jeu ouvert garde ses 5 minutes sans toucher, comme en journée (24/12 : l'écran s'éteignait au bout de 2 minutes
+    // pendant qu'elle réfléchissait). Ensuite l'accueil revient (resetIdle), et l'écran s'éteint.
+    var delaiJeu = isShown('view-jeux') ? JEUX_MS - WAKE_MS : 0;
+    var should = night && Date.now() > wakeUntil + delaiJeu && !somethingToShow();
     if (should === asleep) return;
     asleep = should;
     // Papote relancée la nuit (mise à jour à distance) : le logo du démarrage, sur fond crème, passait par-dessus
