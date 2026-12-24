@@ -1086,6 +1086,20 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .badges-points[hidden] { display: none; }
 .badges-points span { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 35%, transparent); transition: background-color .2s, transform .2s; }
 .badges-points span.ici { background: var(--accent); transform: scale(1.25); }
+/* Ordinateur (Tanguy, 22/12 : à la souris, on ne pouvait pas passer à la carte suivante) : une flèche de chaque côté des
+   points, points cliquables, et la carte se tire à la souris (famille.js). Au doigt, rien ne change. */
+.badges-fleche { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .badges-pied:has(.badges-points:not([hidden])) { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 14px; }
+  .badges-pied .badges-points { margin: 0; gap: 12px; }
+  .badges-pied .badges-points span { position: relative; cursor: pointer; }
+  .badges-pied .badges-points span::after { content: ""; position: absolute; inset: -12px -6px; } /* zone de clic */
+  .badges-pied:has(.badges-points:not([hidden])) .badges-fleche { display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); cursor: pointer; transition: background-color .15s; }
+  .badges-pied .badges-fleche:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+  .badges-fleche svg { width: 20px; height: 20px; }
+  .badges-liste.tiree { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+  .badges-liste.tiree > * { pointer-events: none; }
+}
 .badges.figee { clip-path: inset(-24px -24px 0 -24px); }
 /* Toutes les cartes de la liste ont le même fond, le même bord et la même hauteur (celle de la plus haute) : le
    prélèvement y est donc resserré, ses deux boutons côte à côte, de même taille. */

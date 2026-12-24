@@ -466,3 +466,50 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne man
   await julie.page.waitForTimeout(800);
   assert.strictEqual(intents.filter((u) => u.startsWith('intent://sans-pause?depuis=reglages')).length, 1, 'un seul réglage ouvert');
 });
+
+test('Ordinateur (Tanguy, 22/12) : la carte suivante vient avec la flèche, les points ou en tirant à la souris, sans ouvrir la carte ; le clic simple l\'ouvre toujours', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 1280, hauteur: 800, ordinateur: true });
+  const { fid, tab } = await famillePayee(julie);
+  await avecNumero(fid, tab);
+  await g.attendreVue(julie, 'view-home', 30_000);
+  const p = julie.page;
+  const total = () => p.evaluate(() => document.getElementById('badges-points').children.length);
+  await p.waitForFunction(() => document.getElementById('badges-points').children.length >= 2);
+  await p.waitForTimeout(1500); // les cartes arrivent à leur rythme
+  const n = await total();
+  const ici = (i) => p.waitForFunction((k) => {
+    const l = document.getElementById('badges-liste');
+    return [...document.getElementById('badges-points').children].findIndex((e) => e.classList.contains('ici')) === k
+      && Math.abs(l.scrollLeft - k * (l.clientWidth - 20)) < 2 && !l.classList.contains('tiree');
+  }, i, { timeout: 5000 });
+  const calme = async (quoi) => assert.strictEqual(await p.locator('.sheet:not([hidden]), dialog[open]').count(), 0, `${quoi} : rien ne s'ouvre`);
+  await ici(0);
+  await p.locator('#badges-suiv').click();
+  await ici(1);
+  await p.locator('#badges-prec').click();
+  await ici(0);
+  await p.locator('#badges-prec').click();
+  await ici(n - 1); // après la première, la dernière : une flèche fait toujours quelque chose
+  await p.locator('#badges-points span').nth(0).click();
+  await ici(0);
+  await calme('flèches et points');
+  const b = await p.locator('#badges-liste').boundingBox();
+  const y = b.y + 40;
+  const tirer = async (de, a) => { await p.mouse.move(b.x + de, y); await p.mouse.down(); await p.mouse.move(b.x + a, y, { steps: 8 }); await p.mouse.up(); };
+  await tirer(400, 200);
+  await ici(1);
+  await calme('carte tirée');
+  await tirer(400, 380); // trop court : la carte revient à sa place
+  await ici(1);
+  await tirer(200, 400);
+  await ici(0);
+  await calme('carte tirée dans l\'autre sens');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la page ne déborde pas');
+  // Un clic simple agit encore : « Enregistrez son numéro » ouvre sa petite fenêtre.
+  const rang = await p.evaluate(() => [...document.querySelectorAll('#badges-liste > [data-badge]')].filter((e) => !e.hidden).findIndex((e) => e.id === 'contact-encart'));
+  assert.ok(rang >= 0, 'carte « Enregistrez son numéro »');
+  await p.locator('#badges-points span').nth(rang).click();
+  await ici(rang);
+  await p.locator('#contact-encart').click();
+  await g.texteFenetre(julie);
+});
