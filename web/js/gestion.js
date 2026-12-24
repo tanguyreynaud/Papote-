@@ -2053,10 +2053,13 @@ function zoneMaterielRecu(c, t) {
     .map(([k, v]) => h('label', { class: 'case' }, h('input', { type: 'checkbox', value: k }), ` ${v} (${PRIX_MATERIEL[k]} €)`));
   // Tablette manquante : sa carte SIM est dedans, cochée avec elle (décochable si la carte est revenue seule).
   const caseDe = (k) => cases.map((l) => l.querySelector('input')).find((i) => i.value === k);
+  // Rouvert après un refus de la banque : ce qui était noté manquant est déjà coché. Décocher veut dire « retrouvé ».
+  const dejaManquants = c.restitution && c.restitution.statut === 'echec' ? (c.restitution.manquants || []).filter((k) => caseDe(k)) : [];
+  for (const k of dejaManquants) caseDe(k).checked = true;
   if (caseDe('sim')) caseDe('tablette').addEventListener('change', (e) => { caseDe('sim').checked = e.target.checked; });
   // Articles partis avec la tablette : ceux qui se réutilisent sont comptés revenus, à corriger ici.
   const partis = ((t && t.articlesPartis) || []).map((a) => ({ ...a, fiche: donnees.accessoires.find((x) => x.id === a.id) })).filter((a) => a.fiche);
-  const revenus = Object.fromEntries(partis.map((a) => [a.id, a.fiche.retour ? a.n : 0]));
+  const revenus = Object.fromEntries(partis.map((a) => [a.id, a.fiche.retour && !dejaManquants.includes(articleFacture(a.fiche.nom)) ? a.n : 0]));
   // Un article coché manquant n'est pas compté revenu, et inversement s'il est décoché.
   const liste = h('div', {});
   const listerRevenus = () => { if (partis.length) liste.replaceChildren(listeQuantites(partis.map((a) => ({ id: a.id, nom: a.fiche.nom, sansStock: true })), revenus)); };
@@ -2075,7 +2078,8 @@ function zoneMaterielRecu(c, t) {
   const dejaGarde = !c.offerte && c.restitution && c.restitution.statut === 'echec' ? (c.restitution.retenue || 0) / 100 : 0;
   const aRendre = dejaGarde || (!c.offerte && c.remboursement && c.remboursement.statut === 'au-retour' ? (c.remboursement.montant || 0) / 100 : 0);
   const zone = h('div', { class: 'zone-remplacement no-print', hidden: true },
-    h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : dejaGarde ? `Cochez ce qui manque. ${dejaGarde} € déjà gardés sur le remboursement : seul le reste est prélevé.` : aRendre ? `Cochez ce qui manque, ce sera déduit des ${aRendre} € à rembourser :` : 'Cochez ce qui manque, ce sera prélevé au client :'),
+    h('p', {}, titre, dejaManquants.length ? 'Ce qui manquait est déjà coché : décochez seulement ce qui est retrouvé. ' : '',
+      c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : dejaManquants.length && !dejaGarde ? 'Le reste sera prélevé au client :' : dejaGarde ? `${dejaManquants.length ? '' : 'Cochez ce qui manque. '}${dejaGarde} € déjà gardés sur le remboursement : seul le reste est prélevé.` : aRendre ? `Cochez ce qui manque, ce sera déduit des ${aRendre} € à rembourser :` : 'Cochez ce qui manque, ce sera prélevé au client :'),
     c.restitution && c.restitution.statut === 'facturee' ? h('p', { class: 'small' }, 'Le matériel non rendu a déjà été prélevé : il sera remboursé au client en enregistrant le retour.') : null,
     ...cases, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock. Un article réutilisable qui ne revient pas est compté perdu :') : null,
     partis.length ? liste : null, abime, msg);
@@ -2090,26 +2094,30 @@ function zoneMaterielRecu(c, t) {
     const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value).filter((v) => v !== 'abime');
     const facturerCasse = !!(abime && abime.querySelector('input').checked);
     const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
-    const noms = manquants.map((m) => ({ sim: 'carte SIM', cable: 'câble' })[m] || m).join(', ');
+    const nommer = (l) => l.map((m) => ({ sim: 'carte SIM', cable: 'câble' })[m] || m).join(', ');
+    const noms = nommer(manquants);
+    const retrouves = dejaManquants.filter((m) => !manquants.includes(m));
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
       ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle sort de sa famille.`.replace('  ', ' ') : '';
     const reste = Math.max(0, total - aRendre);
+    const questionRetrouve = `Tout est retrouvé ?\n\nRetrouvé : **${nommer(retrouves)}**. Les ${resteDuAuRetour(c) / 100} € qui restaient dus ne seront plus demandés${dejaGarde ? `, et les ${dejaGarde} € gardés sont remboursés au client` : ''}.`;
     if (!await demander((total && dejaGarde && reste
       ? `Prélever ${reste} € pour le matériel manquant ?\n\nManquant : **${noms}**, ${total} €. ${dejaGarde} € sont déjà gardés sur le remboursement, seul le reste part sur le moyen de paiement du client.`
       : total && aRendre
       ? `Déduire ${Math.min(total, aRendre)} € du remboursement ?\n\nManquant : **${noms}**. ${reste ? `Le reste, ${reste} €, est prélevé sur le moyen de paiement du client.` : `Le client est remboursé de ${aRendre - total} €.`}`
       : total
       ? `Prélever ${total} € pour le matériel manquant ?\n\nManquant : **${noms}**. Le prélèvement part sur le moyen de paiement du client.`
-      : manquants.length ? `Noter le matériel manquant ?\n\nManquant : **${noms}**.` : 'Tout le matériel est revenu ?') + perte,
+      : manquants.length ? `Noter le matériel manquant ?\n\nManquant : **${noms}**.` : retrouves.length ? questionRetrouve : 'Tout le matériel est revenu ?')
+      + (total && retrouves.length ? `\n\nRetrouvé : **${nommer(retrouves)}**, plus demandé au client.` : '') + perte,
     { oui: dejaGarde && reste ? `Prélever ${reste} €` : total && aRendre ? 'Enregistrer le retour' : total ? `Prélever ${total} €` : 'Enregistrer le retour', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
     try {
       const r = await patienter('Enregistrement du retour…', async () => {
         if (enMain && !(c.restitution && c.restitution.mainPropreLe)) await appeler('gestionCommande', { commande: c.id, action: 'retourEnMain', main: true });
-        const res = await appeler('tabletteRendue', { commande: c.id, manquants });
+        const res = await appeler('tabletteRendue', { commande: c.id, manquants, ...(retrouves.length ? { retrouves } : {}) });
         // Avant, un échec ici était avalé : la page disait « Retour enregistré » et la fiche restait « Chez le client ».
         let ficheKo = null;
         if (t) {
