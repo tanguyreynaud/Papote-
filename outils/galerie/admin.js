@@ -580,7 +580,7 @@ const SCENES = [
   } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
   // Casse au retour (functions/casse.js, 21/12) : la case de « Matériel reçu », « Facturer la casse », puis chaque état.
-  { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps .tete-actions button.small-btn') },
+  { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps button.small-btn:has-text("Matériel reçu")') },
   { groupe: 'Casse au retour', titre: 'Commande rendue : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Facturer la casse : cas et photo', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
     faire: async (p) => {
