@@ -153,8 +153,9 @@ test('pièces jointes lues comme factures', () => {
     { contentType: 'image/jpeg', size: 900 * ko, contentDisposition: 'attachment' },
     { contentType: 'application/zip', size: 80 * ko },
     { contentType: 'application/pdf', size: 9 * 1024 * ko },
+    { contentType: 'application/octet-stream', filename: 'Facture.PDF', size: 80 * ko }, // PDF envoyé sans son type
   ]);
-  assert.deepStrictEqual(pieces.map((p) => p.contentType), ['application/pdf', 'image/jpeg']);
+  assert.deepStrictEqual(pieces.map((p) => p.contentType), ['application/pdf', 'image/jpeg', 'application/pdf']);
   assert.deepStrictEqual(g.piecesFacture(undefined), []);
 });
 
@@ -175,7 +176,7 @@ test('livre des recettes et registre des achats', () => {
   const le = Date.parse('2026-10-05T10:00:00Z');
   const r = g.livreDesRecettes([
     { id: 'txn_2', le: le + 1000, nature: 'remboursement', montant: -2000, frais: 0, net: -2000, source: 're_1' },
-    { id: 'txn_1', le, nature: 'abonnement', montant: 5000, frais: 90, net: 4910, facture: 'in_1', client: 'Jean', source: 'ch_1' },
+    { id: 'txn_1', le, nature: 'abonnement', montant: 5000, frais: 90, net: 4910, facture: 'in_1', client: 'Jean', source: 'ch_1', reglement: 'card' },
     { id: 'txn_3', le, nature: 'virement', montant: -4000, frais: 0, net: -4000 },
   ], new Map([['in_1', 'PAP-0001']]));
   assert.strictEqual(r.nombre, 2);
@@ -184,6 +185,8 @@ test('livre des recettes et registre des achats', () => {
   assert.strictEqual(lignes[1], '05/10/2026;PAP-0001;Jean;;Abonnement Papote;Carte bancaire (Stripe);50,00;0,90;49,10;ch_1');
   assert.ok(lignes[2].startsWith('05/10/2026;;;;Remboursement;'));
   assert.ok(lignes[3].includes(';30,00;'));
+  const sepa = g.livreDesRecettes([{ id: 'txn_4', le, nature: 'abonnement', montant: 2990, frais: 35, net: 2955, source: 'py_1', reglement: 'sepa_debit' }]);
+  assert.match(sepa.csv, /;Prélèvement SEPA \(Stripe\);29,90;/);
   const a = g.registreDesAchats([
     { date: Date.parse('2026-10-20T10:00:00Z'), fournisseur: 'Free', libelle: 'Forfait', categorie: 'sim', montant: 200 },
     { date: le, fournisseur: 'Cdiscount', numero: 'F1', libelle: 'Tablettes', categorie: 'tablettes', montant: 30000, tva: 5000,
@@ -567,10 +570,11 @@ test('achat enregistré après l\'installation : complète les fiches sans factu
   assert.deepStrictEqual(g.fichesARattacher(partie, ['s1'], 1), ['c']);
 });
 
-test('tablette reçue sans facture depuis 5 jours', () => {
+test('tablette reçue sans facture depuis 7 jours (Tanguy, 24/12 : 5 avant)', () => {
   const maintenant = Date.UTC(2026, 9, 20);
-  const vieille = maintenant - 6 * 86400000;
+  const vieille = maintenant - 8 * 86400000;
   assert.strictEqual(g.sansFacture({ etat: 'en-stock', prixAchat: null, creeLe: vieille }, maintenant), true);
+  assert.strictEqual(g.sansFacture({ etat: 'en-stock', prixAchat: null, creeLe: maintenant - 6 * 86400000 }, maintenant), false);
   assert.strictEqual(g.sansFacture({ etat: 'preparee', prixAchat: null, preparee: maintenant - 86400000 }, maintenant), false);
   assert.strictEqual(g.sansFacture({ etat: 'en-stock', prixAchat: 8000, creeLe: vieille }, maintenant), false);
   assert.strictEqual(g.sansFacture({ etat: 'perdue', prixAchat: null, creeLe: vieille }, maintenant), false);
@@ -726,27 +730,26 @@ test('nombre de pages d\'un PDF', () => {
   assert.strictEqual(g.pagesPdf(undefined), null);
 });
 
-test('PDF joints non lus : titre, poids, plus de 2 pages (e-mail Sosh du 5/11)', () => {
+test('PDF joints pas lus : titre, poids, trop nombreux (e-mail Sosh du 5/11) ; un long PDF est gardé (24/12)', () => {
   const ko = 1024;
   const pdf = (filename, content, size) => ({ filename, contentType: 'application/pdf', content, size: size || content.length });
-  const ignorees = [];
+  const ecartees = [];
   const lues = g.piecesFacture([
     pdf('Conditions_generales_de_l_offre_mobile_Sosh.pdf', pdfDe(1), 179 * ko),
-    pdf('Conditions_Generales_de_Vente_Sosh.pdf', pdfDe(30, true), 272 * ko),
     pdf('Tarifs_de_l_offre_Sosh.pdf', pdfDe(12), 347 * ko),
     pdf('Formulaire_de_rétractation_Sosh.pdf', pdfDe(1), 41 * ko),
     pdf('les-offres-sosh_rc_4836.pdf', pdfDe(4), 220 * ko),
-    pdf('document.pdf', pdfDe(8, true), 200 * ko), // titre neutre mais 8 pages
-    pdf('scan.pdf', pdfDe(1), 3 * 1024 * ko), // trop lourd
-    pdf('Facture_FR123.pdf', pdfDe(2), 90 * ko),
-    pdf('4815162342.pdf', pdfDe(1, true), 60 * ko),
-  ], ignorees);
-  assert.deepStrictEqual(lues.map((p) => p.filename), ['Facture_FR123.pdf', '4815162342.pdf']);
-  assert.strictEqual(ignorees.length, 7);
-  assert.match(ignorees[0], /Conditions_generales.* : pas une facture d'après son titre/);
-  assert.match(ignorees[3], /rétractation.*titre/);
-  assert.match(ignorees[5], /document\.pdf : 8 pages/);
-  assert.match(ignorees[6], /scan\.pdf : trop lourd/);
+    pdf('scan.pdf', pdfDe(1), 7 * 1024 * ko), // trop lourd
+    pdf('document.pdf', pdfDe(8, true), 200 * ko),
+    pdf('Facture_contrat_12.pdf', pdfDe(2), 90 * ko), // le titre dit « facture »
+    ...Array.from({ length: 9 }, (_, i) => pdf(`f${i}.pdf`, pdfDe(1))),
+  ], ecartees);
+  assert.deepStrictEqual(lues.slice(0, 3).map((p) => p.filename), ['document.pdf', 'Facture_contrat_12.pdf', 'f0.pdf']);
+  assert.strictEqual(lues.length, 10);
+  assert.deepStrictEqual(ecartees.map((x) => !!x.titre), [true, true, true, true, false, false]);
+  assert.match(ecartees[0].raison, /d'après son titre/);
+  assert.match(ecartees[4].raison, /trop lourd.*7 Mo/);
+  assert.match(ecartees[5].raison, /plus de 10 documents/);
 });
 
 test('accents cassés réparés (texte UTF-8 lu en windows-1252, Sosh 5/11)', () => {
@@ -779,9 +782,9 @@ test('justificatif d\'achat pris pour une facture : le titre le remet en confirm
   assert.strictEqual(g.confirmationSelonTitre(lu, undefined).confirmation, false);
   assert.strictEqual(g.confirmationSelonTitre({ ...lu, facture: false }, 'Justificatif.pdf').confirmation, false);
   // Contrat et mandat joints au mail de bienvenue : pas lus du tout.
-  const ignorees = [];
-  assert.deepStrictEqual(g.piecesFacture([{ filename: 'Contrat.pdf', contentType: 'application/pdf', size: 90000 }], ignorees), []);
-  assert.match(ignorees[0], /Contrat\.pdf : pas une facture d'après son titre/);
+  const ecartees = [];
+  assert.deepStrictEqual(g.piecesFacture([{ filename: 'Contrat.pdf', contentType: 'application/pdf', size: 90000 }], ecartees), []);
+  assert.match(ecartees[0].raison, /pas une facture d'après son titre/);
 });
 
 test('la vraie facture rejoint la confirmation ouverte du même vendeur, même si le montant diffère', () => {
@@ -801,6 +804,57 @@ test('la vraie facture rejoint la confirmation ouverte du même vendeur, même s
   assert.strictEqual(g.confirmationARattacher([sosh, autre], facture), null);
   // … mais le même montant désigne la bonne.
   assert.strictEqual(g.confirmationARattacher([sosh, autre], { ...facture, montant: 800 }).depense.id, 'b');
+});
+
+test('facture d\'une dépense « chaque mois » : rangée sur le bon mois, montant de la facture (21/12)', () => {
+  const jour = 864e5;
+  const dec = { id: 'dec', depuis: 'modele', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: Date.UTC(2026, 11, 8, 12) };
+  const nov = { ...dec, id: 'nov', date: Date.UTC(2026, 10, 8, 12) };
+  const facture = { facture: true, confirmation: false, fournisseur: 'Postmark, Inc.', montant: 1420, date: dec.date + 2 * jour };
+  // Montant différent (dollar) : la copie de décembre, la plus proche, prend la facture, sans « à vérifier ».
+  assert.deepStrictEqual(g.confirmationARattacher([nov, dec], facture), { depense: dec, montantDifferent: false, montantAjuste: true, montantLoin: false });
+  assert.deepStrictEqual(g.confirmationARattacher([dec], { ...facture, montant: 1390 }), { depense: dec, montantDifferent: false, montantAjuste: false, montantLoin: false });
+  // Plus petite qu'avant (Firebase) : rangée aussi.
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 300 }).depense.id, 'dec');
+  // Très loin du montant prévu (moins de la moitié, plus du double) : rangée, mais « à vérifier » (relecture du 21/12).
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 300 }).montantLoin, true);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 9900 }).montantLoin, true);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, montant: 2000 }).montantLoin, false);
+  // Trop loin, ou autre vendeur : rien.
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, date: dec.date + 25 * jour }), null);
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, fournisseur: 'Brevo' }), null);
+  // Une confirmation de commande ordinaire du même vendeur ne vole pas la facture de la copie mensuelle.
+  const commande = { id: 'cmd', confirmation: true, fournisseur: 'Postmark', montant: 1420, date: dec.date };
+  assert.strictEqual(g.confirmationARattacher([commande, dec], facture).depense.id, 'dec');
+});
+
+test('facture déjà enregistrée : même vendeur et même n°, ou même montant à 3 jours (21/12)', () => {
+  const jour = 864e5;
+  const deja = { id: 'a', fournisseur: 'Postmark', numero: 'INV-20481', montant: 1390, date: Date.UTC(2026, 11, 8) };
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'postmark', numero: 'inv-20481', montant: 999, date: deja.date + 40 * jour }).id, 'a');
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', montant: 1390, date: deja.date + 2 * jour }).id, 'a');
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', montant: 1390, date: deja.date + 5 * jour }), null);
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', montant: 1400, date: deja.date }), null);
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Brevo', numero: 'INV-20481', montant: 1390, date: deja.date }), null);
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: '', montant: 1390, date: deja.date }), null);
+  // Autre n° mais même montant le même jour : signalé (la page demande, rien n'est bloqué).
+  assert.strictEqual(g.doublonDepense([deja], { fournisseur: 'Postmark', numero: 'INV-1', montant: 1390, date: deja.date }).id, 'a');
+});
+
+test('facture « chaque mois » qui manque : une ligne À faire pendant 3 mois, pas sans fin (relecture du 21/12)', () => {
+  const maintenant = Date.UTC(2026, 11, 21, 12);
+  const base = { commandes: [], stock: [], automatique: null, maintenant };
+  const copie = (jours) => ({ id: `c${jours}`, depuis: 'modele', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: maintenant - jours * 864e5, pieces: [{ nom: 'x' }] });
+  const lignes = (jours) => g.aFaire({ ...base, depenses: [copie(jours)] }).filter((l) => /pas reçue/.test(l)).length;
+  assert.strictEqual(lignes(3), 0);
+  assert.strictEqual(lignes(10), 1);
+  assert.strictEqual(lignes(80), 1);
+  assert.strictEqual(lignes(120), 0);
+});
+
+test('facture « chaque mois » qui manque : texte de la ligne À faire', () => {
+  assert.strictEqual(g.factureMensuelleManquante({ fournisseur: 'Postmark', date: Date.UTC(2026, 11, 8, 11) }),
+    'Facture Postmark de décembre pas reçue (attendue le 08/12) : la télécharger chez le vendeur puis l\'envoyer à factures@');
 });
 
 test('forfait d\'une carte SIM lu sur la confirmation', () => {
@@ -885,6 +939,15 @@ test('identifiant client par défaut : l\'adresse qui a reçu l\'e-mail du vende
   assert.strictEqual(g.destinataireDuMail({ to: adr(boite), text: '> To: Moi <moi@free.fr>' }, boite), 'moi@free.fr');
   assert.strictEqual(g.destinataireDuMail({ to: adr(boite), text: 'pas de transfert' }, boite), null);
   assert.strictEqual(g.destinataireDuMail({}, boite), null);
+});
+
+test('lirePapierColis : n° de commande et vendeur ; une réponse illisible renvoie au choix à la main', async () => {
+  const client = (texte, fin = 'end_turn') => ({ beta: { messages: { create: async () => ({ stop_reason: fin, content: [{ type: 'text', text: texte }] }) } } });
+  const lu = await g.lirePapierColis('aaaa', 'image/jpeg', { client: client('{"numeros":[" 4471 ",""],"expediteur":"Cdiscount"}') });
+  assert.deepStrictEqual(lu, { numeros: ['4471'], expediteur: 'Cdiscount' });
+  for (const c of [client('pas du JSON'), client('{"numeros":[],"expediteur":null}', 'max_tokens')]) {
+    await assert.rejects(g.lirePapierColis('aaaa', 'image/jpeg', { client: c }), (e) => e.code === 'failed-precondition' && /à la main/.test(e.message));
+  }
 });
 
 // ---- lireDocument : cause exacte de l'échec, reprise seulement pour une panne passagère (19/11) ----
@@ -987,4 +1050,125 @@ test('ligne « vue » de l\'accueil : ne revient pas au bout de 7 jours, seuleme
   // Toujours absente le lendemain : oubliée. Si le même problème revient plus tard, il se montre de nouveau.
   liste = g.suivreMasquees(liste, { absentes: [vue.cle] }, T + J + 60_000);
   assert.deepStrictEqual(liste, [ancienne]);
+});
+
+test('facture rangée par n° de commande avant le montant (5 commandes Cdiscount identiques, 23/12)', () => {
+  const jour = 864e5;
+  const le = Date.UTC(2026, 10, 19);
+  const cmd = (id, numero) => ({ id, confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 11759, date: le, numero });
+  const toutes = [cmd('a', '1010684644 - 2611191208PQH9G'), cmd('b', '1010679766 - 2611191137PQDHY'), cmd('c', '1010682710 - 2611191155PQFRQ')];
+  const facture = { facture: true, confirmation: false, fournisseur: 'Cdiscount', categorie: 'tablettes', numero: 'FAC-889', date: le + 3 * jour };
+  // N° de commande entier, ou une seule de ses deux parties : la bonne commande, même payée 7,59 € avec un bon.
+  assert.deepStrictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759, numeroCommande: '2611191155PQFRQ' }), { depense: toutes[2], montantDifferent: true });
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numeroCommande: '1010679766' }).depense.id, 'b');
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numero: '1010684644 - 2611191208PQH9G', numeroCommande: '' }).depense.id, 'a');
+  // Sans numéro : même montant pour plusieurs commandes → on ne devine pas ; montant payé plus bas → pas de 6e tablette.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759 }).ambigu.length, 3);
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759 }).ambigu.length, 3);
+  // Une seule commande au même montant : rangée comme avant.
+  assert.strictEqual(g.confirmationARattacher([toutes[0]], { ...facture, montant: 11759 }).depense.id, 'a');
+  // Autre vendeur : rien.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, fournisseur: 'Amazon', montant: 759 }), null);
+  assert.ok(g.memeNumero('1010684644 - 2611191208PQH9G', '2611191208pqh9g'));
+  assert.ok(!g.memeNumero('1010684644 - 2611191208PQH9G', '1010684645'));
+  assert.ok(!g.memeNumero('A - 12', 'A'));
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: null }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: { prixAchat: 11759 } }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 1518, tablettes: { prixAchat: 759 } }, 2), 759);
+});
+
+test('facture d\'un vendeur tiers Cdiscount : n° de facture qui est une date, n° de commande seul', () => {
+  const le = Date.UTC(2026, 9, 20);
+  const conf = { id: 'c', confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 12999, date: le,
+    numero: '1006396891 - 2610201554N6KT7' };
+  const autre = { ...conf, id: 'd', numero: '1006396892 - 2610201554N6KT8' };
+  // Vendeur écrit sur la facture : un autre nom que Cdiscount ; numéro de facture = une date.
+  const f = g.lectureVersFormulaire({ estUneFacture: true, confirmationCommande: false, fournisseur: 'VENDEUR TIERS', numero: '30/10/2026',
+    numeroCommande: '2610201554N6KT7', date: '2026-10-30', totalTTC: 129.99, tva: 21.67, devise: 'EUR', categorie: 'tablettes', libelle: 'Tablette',
+    tablettes: { quantite: 1, modele: 'Tab60 Pro', prixUnitaireTTC: 129.99, numerosSerie: [] }, cartesSim: null, ligneMobile: '', accessoires: [], remarque: '' });
+  assert.strictEqual(f.numero, null);
+  assert.strictEqual(f.numeroCommande, '2610201554N6KT7');
+  assert.deepStrictEqual(g.confirmationARattacher([conf, autre], f), { depense: conf, montantDifferent: false });
+  assert.ok(g.estUneDate('30/10/2026') && g.estUneDate('2026-10-30') && !g.estUneDate('F-2026-10'));
+  assert.strictEqual(g.nomFichierPourLecture('2610201554N6KT7-SP-10.30.pdf'), '2610201554N6KT7-SP-10.30.pdf');
+});
+
+test('corpsDuMail : un long e-mail est raccourci sans perdre le total ni le n° de commande (24/12)', () => {
+  const lire = (text) => g.corpsDuMail({ text, subject: 'Fwd: Votre commande' }).content.toString('utf8');
+  const blabla = 'Découvrez nos conseils et nos services.\n'.repeat(400);
+  const lu = lire(`Pour la tablette de Mamie\nBonjour\n${blabla}Commande n° 26122407ABC\nTotal payé\n129,90 €\n${blabla}`);
+  assert.ok(lu.length < 8100, String(lu.length));
+  for (const x of ['Pour la tablette de Mamie', 'Commande n° 26122407ABC', 'Total payé\n129,90 €']) assert.ok(lu.includes(x), x);
+  // Beaucoup de montants : la fin est gardée, là où se trouve le total.
+  assert.ok(lire(`${'Câble 1,99 €\n'.repeat(2000)}Total : 3 980,00 €`).endsWith('Total : 3 980,00 €'));
+  // Un e-mail ordinaire reste entier.
+  assert.ok(lire('Merci pour votre achat. '.repeat(200)).endsWith('achat.'));
+});
+
+test('commentaireDuMail : ce que la personne a écrit, sans le message transféré, la citation ni la signature (24/12)', () => {
+  const transfere = g.commentaireDuMail({ subject: 'Fwd: Votre facture Cdiscount', text: 'Supports pour les\u00a0tablettes d\'essai\n\n---------- Forwarded message ---------\nDe : Cdiscount <x@cdiscount.com>\nVotre facture' });
+  assert.deepStrictEqual(transfere, { corps: 'Supports pour les tablettes d\'essai', indication: 'Supports pour les tablettes d\'essai' });
+  assert.deepStrictEqual(g.commentaireDuMail({ subject: 'facture colle', text: 'Payée avec ma carte perso\n-- \nTanguy' }), { corps: 'Payée avec ma carte perso', indication: 'facture colle\nPayée avec ma carte perso' });
+  assert.deepStrictEqual(g.commentaireDuMail({ subject: 'TR: x', text: '\nDe : Amazon <a@b.fr>\nEnvoyé : lundi\nVotre commande' }), { corps: null, indication: null });
+  assert.strictEqual(g.commentaireDuMail({ subject: 'Re: x', text: 'Pour Mamie\nLe lun. 21 déc. 2026 à 10:00, Amazon <a@b.fr> a écrit :\n> Bonjour' }).corps, 'Pour Mamie');
+  assert.strictEqual(g.commentaireDuMail({ text: 'Envoyé de mon iPhone' }).corps, null);
+  assert.strictEqual(g.commentaireDuMail(null).corps, null);
+});
+
+test('facture d\'un autre mois ou d\'un autre numéro : jamais sur la dépense d\'à côté (Lyca, Sosh, 24/12)', () => {
+  const le = (m, j) => Date.UTC(2026, m - 1, j, 12);
+  // Relevé Lyca payé le 26/11 : rangé à tort sur la recharge du 28/10, même montant, 29 jours avant.
+  const lyca = { id: 'lyca', confirmation: true, categorie: 'sim', fournisseur: 'Lycamobile', montant: 499, date: le(10, 28) };
+  const releve = { facture: true, confirmation: false, categorie: 'sim', fournisseur: 'Lycamobile', montant: 499, date: le(11, 26) };
+  assert.strictEqual(g.confirmationARattacher([lyca], releve), null);
+  assert.strictEqual(g.confirmationARattacher([lyca], { ...releve, date: le(10, 29) }).depense.id, 'lyca');
+  // Facture Sosh du 17/11 : rangée à tort sur la dépense du 16/12 ; celle du 16/12 est la bonne.
+  const sosh = { id: 'sosh', confirmation: true, categorie: 'sim', fournisseur: 'Sosh', montant: 299, date: le(12, 16) };
+  const facture = { ...releve, fournisseur: 'Sosh (Orange)', montant: 299, numero: '3440070497', date: le(12, 16) };
+  assert.strictEqual(g.confirmationARattacher([sosh], { ...facture, date: le(11, 17) }), null);
+  assert.strictEqual(g.confirmationARattacher([sosh], { ...facture, date: le(11, 17), montant: 599 }), null);
+  assert.strictEqual(g.confirmationARattacher([sosh], facture).depense.id, 'sosh');
+  // Même période, mais l'e-mail annonçait un autre numéro.
+  assert.strictEqual(g.confirmationARattacher([{ ...sosh, numero: '3440070111' }], facture), null);
+  // L'e-mail « votre facture est disponible » du mois suivant n'est pas « déjà enregistré » non plus.
+  assert.ok(!g.memeAchat({ ...sosh, date: le(11, 17) }, { ...facture, confirmation: true }));
+  // Première facture d'une carte SIM commandée (activation + 1er mois) : elle rejoint toujours sa commande.
+  const carte = { ...sosh, id: 'carte', materiel: ['1 carte SIM en stock'], montant: 1000, date: le(11, 5) };
+  assert.strictEqual(g.confirmationARattacher([carte], { ...facture, montant: 1299, date: le(11, 20) }).depense.id, 'carte');
+  // Dépense « chaque mois » : une facture plus proche du mois d'avant n'y va pas.
+  const dec = { id: 'dec', depuis: 'm', confirmation: true, fournisseur: 'Postmark', montant: 1390, date: le(12, 8) };
+  assert.strictEqual(g.confirmationARattacher([dec], { ...facture, fournisseur: 'Postmark', montant: 1390, date: le(11, 20) }), null);
+  // Une commande ordinaire : ni la facture d'avant la commande, ni celle d'un autre numéro de commande.
+  const achat = { id: 'achat', confirmation: true, categorie: 'materiel', fournisseur: 'Amazon', numero: '4021-998877', montant: 1999, date: le(11, 20) };
+  const f = { ...releve, categorie: 'materiel', fournisseur: 'Amazon', montant: 1999, numero: 'INV-55512', date: le(12, 5) };
+  assert.strictEqual(g.confirmationARattacher([achat], f).depense.id, 'achat');
+  assert.strictEqual(g.confirmationARattacher([achat], { ...f, date: le(11, 1) }), null);
+  assert.strictEqual(g.confirmationARattacher([achat], { ...f, numeroCommande: '4021-112233' }), null);
+});
+
+test('facture en dollars : les euros débités, sinon aucun montant (Anthropic, 24/12)', () => {
+  const lu = (o) => g.lectureVersFormulaire({ estUneFacture: true, fournisseur: 'Anthropic', categorie: 'logiciels', devise: 'USD', ...o });
+  const a = lu({ totalTTC: 6, tva: 1, montantDebiteEuros: 5.36 });
+  assert.deepStrictEqual([a.montant, a.tva, a.montantDevise, a.devise], [536, 89, 600, 'USD']);
+  const b = lu({ totalTTC: 12, tva: 2, montantDebiteEuros: 10.47, devise: 'US$' });
+  assert.deepStrictEqual([b.montant, b.tva, b.montantDevise, b.devise], [1047, 175, 1200, 'USD']);
+  for (const montantDebiteEuros of [0, undefined, 12]) {
+    const c = lu({ totalTTC: 12, tva: 2, montantDebiteEuros });
+    assert.deepStrictEqual([c.montant, c.tva, c.montantDevise], [null, null, 1200]);
+  }
+  // En euros (ou devise pas lue) : rien ne change.
+  assert.deepStrictEqual(['EUR', '€', ''].map((devise) => lu({ devise, totalTTC: 18, tva: 3, montantDebiteEuros: 0 })).map((r) => [r.montant, r.tva]), [[1800, 300], [1800, 300], [1800, 300]]);
+});
+
+test('un lot compte pour ses pièces dans le stock, au prix d\'une pièce (24/12)', () => {
+  const { accessoires } = g.lectureVersFormulaire({ accessoires: [
+    { nom: 'Lot de 5 câbles USB-C', quantite: 1, piecesParLot: 5, prixUnitaireTTC: 9.99 },
+    { nom: 'Verre trempé', quantite: 3, piecesParLot: 2, prixUnitaireTTC: 8 },
+    { nom: 'Chargeur', quantite: 2, piecesParLot: 1, prixUnitaireTTC: 12.5 },
+    { nom: 'Support', quantite: 4, prixUnitaireTTC: null },
+  ] });
+  assert.deepStrictEqual(accessoires, [
+    { nom: 'Câbles USB-C', quantite: 5, prixUnitaire: 200 }, { nom: 'Verre trempé', quantite: 6, prixUnitaire: 400 },
+    { nom: 'Chargeur', quantite: 2, prixUnitaire: 1250 }, { nom: 'Support', quantite: 4, prixUnitaire: null },
+  ]);
 });

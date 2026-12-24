@@ -69,7 +69,7 @@ const MAX_PHOTO_OCTETS = 2 * 1024 * 1024;
 const MAX_REPONSES = 8;
 const QUOTA_PERSONNE = 5;
 const QUOTA_JOUR = 60;
-const DELAI_REPONSE = 'sous 48 h';
+const DELAI_REPONSE = 'sous 48 h, par téléphone ou par e-mail'; // une seule promesse partout (Tanguy, 23/12)
 
 // ---------- Règles pures (declaration.test.js) ----------
 
@@ -389,7 +389,7 @@ async function gerer(data, db, store) {
 }
 
 exports.gestionDeclarations = onCall({ maxInstances: 2 }, async (request) => {
-  if (!request.auth || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+  require('./droits-admin').exigerDroit(request, 'gestionDeclarations', HttpsError);
   return gerer(request.data, base(), stockage);
 });
 

@@ -42,6 +42,8 @@ alerte de journal, **1 heure** entre deux e-mails, ton Gmail personnel).
 | Sauvegarde de la base en échec | Toi (e-mail) | dans l'heure |
 | Pas de sauvegarde réussie depuis 8 jours | Toi (e-mail) | le matin à 9 h |
 | Clé ou crédit Anthropic (chat) | Toi (e-mail) | tout de suite, 1 par 24 h |
+| Anthropic en panne (chat « indisponible ») | Toi (e-mail) | au 3e échec dans l'heure, 1 par 24 h |
+| OVH refuse les SMS de code | Toi (e-mail) | au 1er refus, 1 par 24 h |
 | Une erreur dans une fonction | Toi par Google (alerte de journal) | 1 par heure au plus |
 
 Un même problème ne t'est écrit **qu'une fois** tant qu'il dure. La carte « État de Papote » de l'accueil de

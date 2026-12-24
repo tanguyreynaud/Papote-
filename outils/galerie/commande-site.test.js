@@ -145,7 +145,7 @@ test('Retour arrière depuis la page de paiement : tout est encore rempli et « 
   await page.waitForURL(/checkout\.stripe\.test/);
   await page.goBack();
   await page.waitForFunction(() => document.getElementById('payer') && document.getElementById('payer').getAttribute('aria-disabled') === 'false');
-  assert.strictEqual(await page.locator('#payer').innerText(), 'Passer au paiement');
+  assert.strictEqual((await page.locator('#payer').innerText()).trim(), 'Payer', '« Payer » au téléphone (choix A de Tanguy, 23/12)');
   assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
   assert.strictEqual(await page.inputValue('#destinataire'), 'Marie Dupont');
   await ctx.close();
@@ -464,8 +464,8 @@ test('S5. Le paiement ne s\'ouvre pas (erreur du serveur) : le client revient su
   await page.locator('#avis').waitFor({ state: 'visible' });
   await capture(page, 'S5-erreur');
   assert.match(page.url(), /127\.0\.0\.1/);
-  assert.match(await page.locator('#avis').innerText(), /Le paiement n'a pas pu s'ouvrir[\s\S]*« Passer au paiement »/);
-  assert.strictEqual(await page.locator('#payer').innerText(), 'Passer au paiement');
+  assert.match(await page.locator('#avis').innerText(), /Le paiement n'a pas pu s'ouvrir[\s\S]*bouton du paiement/);
+  assert.strictEqual((await page.locator('#payer').innerText()).trim(), 'Payer', '« Payer » au téléphone (choix A de Tanguy, 23/12)');
   // Deuxième essai : le paiement s'ouvre.
   await page.locator('#payer').tap();
   await page.waitForURL(/checkout\.stripe\.test/);
@@ -812,7 +812,7 @@ test('Espaces insécables : pas de « ? », « : », « € » ou « jours » re
     for (const bout of s.split(/<[^>]*>/)) {
       const m = bout.match(/[\w)…’'»] [?!:;»](?=\s|$|[.,])|« \w|\d [€%]|\d (?:jours?|mois)\b/);
       // Bouton « Passer au paiement » (anciennement « Payer 60 € », texte réécrit par la page) : rien à couper.
-      if (m && bout.trim() !== 'Passer au paiement') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
+      if (m && !['Passer au paiement', 'Payer'].includes(bout.trim())) fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
     }
   }
   assert.deepStrictEqual(fautes, [], 'espace normale à remplacer par une insécable (\\u00a0)');
@@ -906,6 +906,32 @@ test('Page Merci : réseau qui flanche au retour de Stripe, le code, le récapit
   assert.ok(n >= 2);
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
+});
+
+test('Résilier : commande encore annulable, la page propose « Annuler ma commande » et dit ce qui est remboursé', async () => {
+  for (const [annulation, reponse, avant, apres] of [
+    [{ partie: true, montant: 6000, enAttente: false }, { remboursement: 'au-retour', montant: 6000 }, /60\s€ déjà payés vous sont remboursés dès que la tablette nous revient/, /60\s€ vous sont remboursés dès que la tablette nous revient/],
+    [{ partie: false, montant: 6000, enAttente: false }, { remboursement: 'fait', montant: 6000 }, /La tablette ne partira pas.*60\s€ déjà payés vous sont remboursés tout de suite/, /sous 5 à 10 jours/],
+    [{ partie: false, montant: 0, enAttente: true }, { remboursement: 'fait', montant: 0 }, /Si votre banque passe quand même le premier prélèvement, il vous est remboursé/, /Plus rien ne sera prélevé/],
+  ]) {
+    const { ctx, page, erreurs } = await ouvrir('resilier.html?code=ABCD-EFGH');
+    await page.route('**/resilierSansCompte**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+      body: JSON.stringify(JSON.parse(r.request().postData() || '{}').confirmer ? { etat: 'annulee', le: Date.now(), ...reponse } : { etat: 'a-confirmer', le: Date.now(), famille: 'Mamie Emma', annulation }) }));
+    await page.fill('#email', 'marie@exemple.fr');
+    await page.click('#verifier');
+    await page.locator('#valider').waitFor({ state: 'visible' });
+    assert.strictEqual(await page.textContent('#valider'), 'Annuler ma commande');
+    assert.ok(!await visible(page, '#arret-resilier'));
+    assert.strictEqual(await visible(page, '#retour-tablette'), annulation.partie);
+    assert.match(await page.textContent('#arret-annuler'), avant);
+    await page.click('#valider');
+    await page.locator('#fait').waitFor({ state: 'visible' });
+    assert.strictEqual(await page.textContent('#fait-titre'), 'Votre commande est annulée.');
+    assert.match(await page.textContent('#fait-texte'), apres);
+    assert.ok(!await visible(page, '#fait-garder'));
+    assert.deepStrictEqual(erreurs, []);
+    await ctx.close();
+  }
 });
 
 test('Résilier : les exemples dans les champs ne sont pas en gras (ils ressemblaient à une adresse déjà remplie)', async () => {

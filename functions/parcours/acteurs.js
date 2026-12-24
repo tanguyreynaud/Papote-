@@ -113,9 +113,9 @@ async function commanderSurLeSite({ formule = 'sim', email, accord = true, essai
 }
 
 // Commande + paiement : renvoie { session, abonnement } (abonnement = id de la commande).
-async function commanderEtPayer({ email, nom = 'Paul Martin', formule = 'sim', sepaEnAttente = false, carte = false, proche = null } = {}) {
+async function commanderEtPayer({ email, nom = 'Paul Martin', formule = 'sim', sepaEnAttente = false, carte = false, coupon = null, proche = null } = {}) {
   const session = await commanderSurLeSite({ formule, email, proche });
-  const { abonnement } = s.stripe.payerSession(session, { email, nom, sepaEnAttente, carte });
+  const { abonnement } = s.stripe.payerSession(session, { email, nom, sepaEnAttente, carte, coupon });
   await s.calme();
   return { session, abonnement };
 }

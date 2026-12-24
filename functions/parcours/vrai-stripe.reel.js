@@ -17,8 +17,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const CLE = process.env.STRIPE_REEL || '';
 if (!CLE) {
@@ -28,140 +26,18 @@ if (!CLE) {
   const a = require('./acteurs');
   const { mailsA, commande } = require('./commun');
   const api = s.stripeReel.api;
-  const TRACES = process.env.TRACES_VRAI_STRIPE || path.join(require('node:os').tmpdir(), 'vrai-stripe');
-  fs.mkdirSync(TRACES, { recursive: true });
-
-  // Tarifs de Papote (outils/stripe/installer-stripe.js), créés dans le bac à sable s'ils manquent.
-  const TARIFS = [
-    { cle: 'papote_sim_incluse', montant: 2990, recurrent: true, produit: 'Abonnement Papote tout compris (essais)' },
-    { cle: 'papote_mise_en_service', montant: 6000, recurrent: false, produit: 'Mise en service Papote (essais)' },
-  ];
-  // Un tarif copié du compte réel avec un autre montant est remplacé (sa « lookup key » passe au nouveau), et le dit.
-  async function tarifsDuBacASable() {
-    const { data } = await api.prices.list({ lookup_keys: TARIFS.map((t) => t.cle), active: true, limit: 10, expand: ['data.product'] });
-    for (const t of TARIFS) {
-      const p = data.find((x) => x.lookup_key === t.cle);
-      if (p && p.unit_amount === t.montant && p.currency === 'eur') continue;
-      if (p) console.log(`Tarif ${t.cle} du bac à sable : ${p.unit_amount / 100} ${p.currency}, remplacé par ${t.montant / 100} eur (copié du compte réel ?)`);
-      const produit = p ? (p.product.id || p.product) : (await api.products.create({ name: t.produit })).id;
-      await api.prices.create({
-        product: produit, currency: 'eur', unit_amount: t.montant, lookup_key: t.cle, transfer_lookup_key: true,
-        ...(t.recurrent ? { recurring: { interval: 'month' } } : {}),
-      });
-    }
-  }
-
+  const { tarifsDuBacASable, payerSurLaVraiePage } = require('./page-stripe');
 
   const clients = [];
   test.before(async () => {
     await s.demarrer(); // refuse un compte Stripe qui a un webhook (simulation.js, bacASableSansWebhook)
-    await tarifsDuBacASable();
+    await tarifsDuBacASable(api);
   });
   test.after(async () => {
     // Ménage dans le bac à sable : abonnements arrêtés, clients effacés.
     for (const c of clients) await api.customers.del(c).catch(() => null);
     await s.arreter();
   });
-
-  // Le client remplit la vraie page Stripe : e-mail déjà donné, carte 4242, nom, téléphone, pays, code postal.
-  // Rend le texte de la page avant le paiement (pour vérifier ce qui est annoncé).
-  async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai' } = {}) {
-    const { chromium } = require('playwright');
-    const navigateur = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
-    const page = await navigateur.newPage({ locale: 'fr-FR', viewport: { width: 1200, height: 1100 } });
-    // Retour après paiement (merci.html) : jamais le vrai site.
-    await page.route(/^https:\/\/(www\.)?mapapote\.fr\//, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>merci (essai)</p>' }));
-    // La page Stripe range ses champs dans des cadres (iframes) : chaque recherche passe par la page et tous ses cadres.
-    const cadres = () => page.frames();
-    const LISTE = 'input, button, select, [role="button"], [role="radio"], [role="tab"]';
-    const decrire = (racine) => racine.evaluate((sel) => [...document.querySelectorAll(sel)]
-      .map((e) => [e.tagName.toLowerCase(), `id=${e.id || ''}`, `name=${e.getAttribute('name') || ''}`, `testid=${e.getAttribute('data-testid') || ''}`,
-        `type=${e.getAttribute('type') || ''}`, `auto=${e.getAttribute('autocomplete') || ''}`, `value=${e.tagName === 'BUTTON' ? (e.getAttribute('value') || '') : ''}`,
-        `aria=${e.getAttribute('aria-label') || ''}`, `texte=${(e.innerText || '').trim().slice(0, 40).replace(/\s+/g, ' ')}`,
-        `visible=${!!(e.offsetWidth || e.offsetHeight)}`].join(' ')).join('\n'), LISTE).catch(() => '');
-    // Trace de ce que montre la page (texte, capture, champs de chaque cadre), aussi dans le journal du test.
-    const tracer = async (etape) => {
-      await page.screenshot({ path: path.join(TRACES, `${etape}.png`), fullPage: true }).catch(() => null);
-      const texte = await page.locator('body').innerText().catch(() => '');
-      const parCadre = [];
-      for (const f of cadres()) {
-        const champs = await decrire(f);
-        if (champs) parCadre.push(`--- cadre ${f === page.mainFrame() ? 'principal' : (f.name() || '?').replace(/\d+$/, '')} ---\n${champs}`);
-      }
-      const trace = `${page.url().replace(/[#?].*$/, '')}\n\n${texte}\n\n${parCadre.join('\n')}`;
-      fs.writeFileSync(path.join(TRACES, `${etape}.txt`), trace);
-      console.log(`\n===== trace ${etape} =====\n${trace.replace(/\b(sk|pk|rk)_(test|live)_\w+/g, '[clé masquée]')}\n===== fin ${etape} =====`);
-      return texte;
-    };
-    // Premier élément visible, dans la page ou un cadre, parmi des sélecteurs (le premier qui marche).
-    const trouver = async (selecteurs, { attendreMs = 0 } = {}) => {
-      const fin = Date.now() + attendreMs;
-      do {
-        for (const sel of selecteurs) {
-          for (const f of cadres()) {
-            const l = f.locator(sel);
-            const n = await l.count().catch(() => 0);
-            for (let k = 0; k < n; k += 1) if (await l.nth(k).isVisible().catch(() => false)) return l.nth(k);
-          }
-        }
-        if (Date.now() < fin) await page.waitForTimeout(500);
-      } while (Date.now() < fin);
-      return null;
-    };
-    const remplir = async (selecteurs, valeur, { obligatoire = false } = {}) => {
-      const champ = await trouver(selecteurs, { attendreMs: obligatoire ? 10_000 : 0 });
-      if (champ && await champ.isEditable().catch(() => false)) {
-        await champ.fill(valeur);
-        return true;
-      }
-      if (obligatoire) {
-        await tracer('champ-introuvable');
-        throw new Error(`Champ introuvable sur la vraie page Stripe : ${selecteurs[0]} (trace dans le journal)`);
-      }
-      return false;
-    };
-    const NUMERO = ['input[autocomplete="cc-number"]', 'input[name="number"]', 'input[name="cardnumber"]', '#cardNumber'];
-    try {
-      await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
-      // Le formulaire arrive après le résumé : on attend le volet « Carte » ou le champ du numéro (45 s au plus).
-      const VOLET = ['button[value="card"]', '[data-testid="card-accordion-item-button"]', '#payment-method-accordion-item-title-card',
-        '[data-value="card"]', 'button:has-text("Carte")', '[role="radio"]:has-text("Carte")', '[role="tab"]:has-text("Carte")'];
-      await trouver([...NUMERO, ...VOLET], { attendreMs: 45_000 });
-      await page.waitForTimeout(1500);
-      const texte = await tracer('page-paiement');
-      if (!(await trouver(NUMERO))) {
-        const volet = await trouver(VOLET);
-        if (volet) await volet.click();
-      }
-      await remplir(['input[autocomplete="email"]', 'input[name="email"]', '#email'], email);
-      await remplir(NUMERO, '4242424242424242', { obligatoire: true });
-      await remplir(['input[autocomplete="cc-exp"]', 'input[name="expiry"]', '#cardExpiry'], '1234', { obligatoire: true });
-      await remplir(['input[autocomplete="cc-csc"]', 'input[name="cvc"]', '#cardCvc'], '123', { obligatoire: true });
-      await remplir(['input[autocomplete="cc-name"]', '#billingName', 'input[name="name"]', 'input[autocomplete="name"]'], nom);
-      const pays = await trouver(['select[autocomplete="country"]', 'select[name="country"]', '#billingCountry']);
-      if (pays) await pays.selectOption('FR').catch(() => null);
-      await remplir(['input[autocomplete="postal-code"]', 'input[name="postalCode"]', '#billingPostalCode'], '07310');
-      await remplir(['input[autocomplete="address-line1"]', 'input[name="addressLine1"]', '#billingAddressLine1'], '2 place de l\'Église');
-      await remplir(['input[autocomplete="address-level2"]', 'input[name="locality"]', '#billingLocality'], 'Saint-Martin-de-Valamas');
-      await remplir(['input[autocomplete="tel"]', 'input[type="tel"]', '#phoneNumber', 'input[name="phone"]'], '+33612345678');
-      // Link propose d'enregistrer la carte : décoché si la case existe.
-      const link = await trouver(['#enableStripePass', 'input[name="enableStripePass"]']);
-      if (link && await link.isChecked().catch(() => false)) await link.uncheck().catch(() => null);
-      await tracer('page-remplie');
-      const payer = await trouver(['[data-testid="hosted-payment-submit-button"]', 'button.SubmitButton', 'button[type="submit"]',
-        'button:has-text("S\'abonner")', 'button:has-text("Payer")'], { attendreMs: 10_000 });
-      if (!payer) throw new Error('Bouton de paiement introuvable sur la vraie page Stripe (trace dans le journal)');
-      await payer.click();
-      await page.waitForURL(/mapapote\.fr\/merci\.html/, { timeout: 90_000 }).catch(async (e) => {
-        await tracer('apres-payer');
-        throw new Error(`Le paiement n'a pas abouti sur la vraie page Stripe (trace dans le journal) : ${e.message}`);
-      });
-      return texte;
-    } finally {
-      await navigateur.close();
-    }
-  }
-
 
   test('vrai Stripe : commande sur le site, vraie page de paiement, webhook, préparation, tablette reliée, payeur invité, casse 130 € (carte) et perte 150 € (SEPA) prélevées après coup', async () => {
     await s.remettreAZero();
@@ -287,5 +163,91 @@ if (!CLE) {
     s.secretsLus.forEach((m) => { accrocs.push(`[accroc 7] ${m}`); s.erreurs.splice(s.erreurs.indexOf(m), 1); });
     assert.deepStrictEqual(s.erreurs, [], 'erreurs des fonctions pendant la vraie commande');
     assert.deepStrictEqual(accrocs, [], `accrocs du 05/12 encore là :\n- ${accrocs.join('\n- ')}`);
+  });
+  // Code promo (Tanguy, 23/12/2026) : un code à 100 % pour toujours, utilisable une seule fois, tapé sur la vraie page.
+  // Rien n'est payé ni aujourd'hui ni ensuite : 0 € à la commande, factures de l'abonnement à 0 €, pas de dernier mois à
+  // l'arrêt (facture faite à part par Papote, que Stripe ne remise pas seul). Le code ne sert pas deux fois.
+  test('vrai Stripe : code promo 100 % pour toujours, une seule utilisation : 0 € à la commande, 0 € les mois suivants, rien à l\'arrêt', async () => {
+    await s.remettreAZero();
+    const email = `promo.${Date.now()}@exemple.fr`;
+    await s.compte('Tanguy', email);
+    const t = await a.tablettePreparee();
+    await a.afficherCode(t);
+    const coupon = await api.coupons.create({ percent_off: 100, duration: 'forever', name: 'Essai Papote 100 %' });
+    const nomCode = `ESSAI${Date.now().toString(36).toUpperCase()}`;
+    const code = await api.promotionCodes.create({ coupon: coupon.id, code: nomCode, max_redemptions: 1 });
+
+    try {
+      const r = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email } });
+      assert.strictEqual(r.statut, 303, `commander : ${r.statut}`);
+      assert.match(r.redirection || '', /^https:\/\/checkout\.stripe\.com\//, 'page de paiement ouverte');
+      const sessionId = (await s.db.collection('reservations').get()).docs.map((d) => d.get('session')).find(Boolean);
+      s.stripeReel.nos.add(sessionId);
+      try {
+        await payerSurLaVraiePage(r.redirection, { email, codePromo: nomCode });
+      } finally {
+        const fin = await api.checkout.sessions.retrieve(sessionId);
+        if (fin.customer) { clients.push(fin.customer); s.stripeReel.nos.add(fin.customer); }
+        if (fin.status === 'open') await api.checkout.sessions.expire(sessionId).catch(() => null);
+      }
+      const session = await api.checkout.sessions.retrieve(sessionId);
+      assert.strictEqual(session.status, 'complete');
+      assert.strictEqual(session.amount_total, 0, '0 € aujourd\'hui avec le code');
+      // Stripe écrit « paid » pour un abonnement à 0 € (« no_payment_required » ailleurs) : jamais « unpaid ».
+      assert.ok(['paid', 'no_payment_required'].includes(session.payment_status), `paiement : ${session.payment_status}`);
+
+      // Le webhook crée la commande « à préparer », comme une commande payée, avec le code noté.
+      let trouvee = null;
+      for (let i = 0; i < 10 && !trouvee; i += 1) {
+        await s.calme();
+        trouvee = (await s.db.collection('commandes').where('email', '==', email).get()).docs[0] || null;
+      }
+      assert.ok(trouvee, 'commande créée par le webhook');
+      const id = trouvee.id;
+      let c = trouvee.data();
+      assert.strictEqual(c.expedition, 'a-preparer', 'commande à 0 € à préparer');
+      assert.ok(c.fid && c.famillePreparee, 'famille préparée');
+      assert.strictEqual(c.payeAujourdhui, 0);
+      assert.deepStrictEqual({ code: c.codePromo.code, pourcent: c.codePromo.pourcent, duree: c.codePromo.duree },
+        { code: nomCode, pourcent: 100, duree: 'forever' }, `code promo noté : ${JSON.stringify(c.codePromo)}`);
+      const confirmation = s.boite.find((m) => m.a === email && /Merci pour votre commande/.test(m.sujet || ''));
+      assert.ok(confirmation, 'e-mail de confirmation');
+      assert.match(confirmation.texte || '', /Réglé : rien \(code promo\)/);
+      assert.doesNotMatch(confirmation.texte || '', /60 €/);
+      const encaisse = (await api.charges.list({ customer: session.customer, limit: 10 })).data.filter((x) => x.status === 'succeeded');
+      assert.deepStrictEqual(encaisse, [], 'rien encaissé');
+      // La carte est quand même enregistrée (payment_method_collection « always »).
+      const abo = (await api.subscriptions.list({ customer: session.customer, limit: 3 })).data[0];
+      assert.ok(abo && abo.default_payment_method, 'carte enregistrée sur l\'abonnement malgré les 0 €');
+
+      // Le code ne sert qu'une fois.
+      assert.strictEqual((await api.promotionCodes.retrieve(code.id)).times_redeemed, 1);
+      await assert.rejects(api.checkout.sessions.create({
+        mode: 'subscription', line_items: [{ price: abo.items.data[0].price.id, quantity: 1 }],
+        discounts: [{ promotion_code: code.id }], success_url: 'https://mapapote.fr/merci.html', cancel_url: 'https://mapapote.fr/',
+      }), 'deuxième utilisation du code refusée par Stripe');
+
+      // Envoi, puis prochaine facture de l'abonnement : 0 €.
+      await a.preparerEtEnvoyer(id, t);
+      const apercu = await api.invoices.createPreview({ subscription: abo.id });
+      assert.strictEqual(apercu.amount_due, 0, `mois suivant : ${apercu.amount_due} centimes dus`);
+
+      // Résiliation (arrêt demandé) : le dernier mois facturé à part par Papote tient compte du code, rien n'est prélevé.
+      await api.subscriptions.cancel(abo.id);
+      await s.calme();
+      c = await commande(id);
+      assert.deepStrictEqual([c.dernierMois && c.dernierMois.statut, c.dernierMois && c.dernierMois.motif], ['aucun', 'code promo'],
+        `dernier mois : ${JSON.stringify(c.dernierMois)}`);
+      const factures = (await api.invoices.list({ customer: session.customer, limit: 20 })).data;
+      assert.ok(factures.every((f) => f.amount_due === 0 && f.amount_paid === 0), `factures : ${factures.map((f) => `${f.id} ${f.amount_due}`).join(', ')}`);
+      assert.deepStrictEqual((await api.charges.list({ customer: session.customer, limit: 10 })).data, [], 'toujours rien encaissé');
+
+      await s.calme();
+      s.secretsLus.forEach((m) => s.erreurs.splice(s.erreurs.indexOf(m), 1));
+      assert.deepStrictEqual(s.erreurs, [], 'erreurs des fonctions pendant la commande avec code promo');
+    } finally {
+      await api.promotionCodes.update(code.id, { active: false }).catch(() => null);
+      await api.coupons.del(coupon.id).catch(() => null);
+    }
   });
 }

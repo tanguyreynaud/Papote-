@@ -32,7 +32,7 @@ function fausseBase(depart = {}) {
       id: morceaux[morceaux.length - 1], chemin,
       parent: { id: morceaux[morceaux.length - 2], parent: morceaux.length > 2 ? { id: morceaux[morceaux.length - 3], parent: morceaux.length > 3 ? { id: morceaux[morceaux.length - 4] } : null } : null },
       get: async () => snap(chemin),
-      set: async (d) => { docs.set(chemin, appliquer({}, d)); },
+      set: async (d, o) => { docs.set(chemin, appliquer(o && o.merge ? docs.get(chemin) : {}, d)); },
       update: async (d) => { if (!docs.has(chemin)) throw new Error(`absent ${chemin}`); docs.set(chemin, appliquer(docs.get(chemin), d)); },
       delete: async () => { docs.delete(chemin); },
       _p: parentRef,
@@ -52,7 +52,7 @@ function fausseBase(depart = {}) {
       const ecritures = [];
       const tx = {
         get: (x) => x.get(),
-        set: (ref, d) => { ecritures.push(() => ref.set(d)); },
+        set: (ref, d, o) => { ecritures.push(() => ref.set(d, o)); },
         update: (ref, d) => { ecritures.push(() => ref.update(d)); },
         delete: (ref) => { ecritures.push(() => ref.delete()); },
       };
@@ -327,4 +327,47 @@ test('OVH : message en 7 bits (1 crédit), crédits pris rendus', async () => {
   assert.deepStrictEqual(await envoyer('0612345678', 'Papote : votre code est 004 829.'), { credits: 1 });
   assert.strictEqual(corps.coding, '7bit');
   assert.deepStrictEqual(corps.receivers, ['+33612345678']);
+});
+
+// ---------- SMS raté (Tanguy 23/12) : jamais compté, Papote prévenu une fois par 24 h ----------
+test('SMS refusé par OVH : rien n\'est compté, Papote prévenu une seule fois en 24 h, le proche voit « ovh »', async () => {
+  const db = base();
+  const alertes = [];
+  const alerter = (titre, detail) => { alertes.push({ titre, detail }); };
+  const panne = async () => { throw new Error('OVH SMS 403'); };
+  for (let i = 0; i < 7; i++) {
+    await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + i, envoyerSms: panne, alerter }),
+      (e) => e.code === 'internal' && e.details.raison === 'ovh');
+  }
+  assert.strictEqual(alertes.length, 1, 'un seul e-mail');
+  assert.match(alertes[0].titre, /OVH refuse/);
+  assert.match(alertes[0].detail, /OVH a répondu 403/);
+  assert.strictEqual(db.docs.get('codesTel/U1').n, 0, 'aucun code compté au proche');
+  assert.ok(!db.docs.get('codesTel/U1').empreinte, 'le code jamais reçu ne marche pas');
+  assert.ok([...db.docs.entries()].filter(([k]) => k.startsWith('limites/sms-')).every(([, v]) => v.n === 0), 'ni au numéro ni à Papote');
+  // OVH revient : les 5 codes du jour sont tous là.
+  const envoyerSms = boite();
+  for (let i = 0; i < ct.CODES_PAR_JOUR; i++) await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + (i + 1) * M, envoyerSms, alerter });
+  assert.strictEqual(envoyerSms.sms.length, ct.CODES_PAR_JOUR);
+  // 25 h plus tard, OVH refuse encore : un nouvel e-mail.
+  await assert.rejects(dem(db, { uid: 'U2', tel: '0698765432', maintenant: T0 + 25 * 3600_000, envoyerSms: panne, alerter }), /sms/);
+  assert.strictEqual(alertes.length, 2);
+});
+
+test('numéro refusé par OVH (pas un portable) : message « numéro » au proche, aucune alerte, rien compté', async () => {
+  const db = base();
+  const alertes = [];
+  const refuse = async () => { throw Object.assign(new Error('OVH SMS numéro refusé'), { numeroRefuse: true }); };
+  await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, envoyerSms: refuse, alerter: (t) => alertes.push(t) }),
+    (e) => e.code === 'invalid-argument');
+  assert.strictEqual(alertes.length, 0);
+  assert.strictEqual(db.docs.get('codesTel/U1').n, 0);
+});
+
+test('causeSms : jamais rien des clés', () => {
+  assert.strictEqual(ct.causeSms(new Error('OVH SMS 403')), 'OVH a répondu 403');
+  let erreurJson;
+  try { JSON.parse('{"ak":"SECRET'); } catch (e) { erreurJson = e; }
+  assert.strictEqual(ct.causeSms(erreurJson), 'les clés OVH_SMS sont illisibles (JSON mal formé)');
+  assert.strictEqual(ct.causeSms(new Error('fetch failed SECRET')), 'OVH ne répond pas');
 });

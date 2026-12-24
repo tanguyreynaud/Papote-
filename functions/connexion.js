@@ -27,6 +27,7 @@
 const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { Timestamp } = require('firebase-admin/firestore');
+const sessions = require('./sessions');
 
 const LIMITES_CONNEXION = { parAdresse: 3, parIp: 10, total: 300, parJour: 1000 };
 const HEURE_MS = 60 * 60 * 1000;
@@ -264,7 +265,7 @@ function creerParCode({ db, auth, logger }) {
           await auth.revokeRefreshTokens(compte.uid);
         }
         // Compte ouvert par le billet de la page « Merci » (creerParBillet) : le code prouve enfin la boîte e-mail.
-        if (await boiteProuveePour(auth, compte)) await attendre(ATTENTE_REVOCATION_MS);
+        if (await boiteProuveePour(auth, compte, db)) await attendre(ATTENTE_REVOCATION_MS);
       } catch (e) {
         if (e.code !== 'auth/user-not-found') throw e;
         compte = await auth.createUser({ email, emailVerified: true });
@@ -286,7 +287,8 @@ function creerParCode({ db, auth, logger }) {
 //   - JAMAIS pour une adresse qui a déjà un compte : une faute de frappe (ou l'adresse d'un autre, mise exprès)
 //     ouvrirait les familles de quelqu'un d'autre. L'appli montre alors la connexion, l'adresse déjà remplie ;
 //   - le paiement ne prouve pas la boîte e-mail. Le compte créé porte donc la marque « billet » (custom claim) : tant
-//     qu'elle est là, il n'accepte aucune invitation d'une autre famille (firestore.rules, invitationValable). Dès que
+//     qu'elle est là, il n'entre que dans la famille de sa commande, notée à côté (« billetFid » ; firestore.rules,
+//     invitationValable). Dès que
 //     la boîte est vraiment prouvée (lien d'un e-mail, Google, code à 6 chiffres : creerBoiteProuvee, creerParCode), la
 //     marque tombe et toutes les connexions d'avant sont fermées : quelqu'un qui aurait commandé avec l'adresse d'un
 //     autre pour l'attendre dans son compte est mis dehors à ce moment-là.
@@ -347,14 +349,14 @@ function creerParBillet({ db, auth, logger }) {
       if (!expire || expire.toMillis() <= maintenant) return null;
       if (!commande || !commande.exists || commande.get('billetServiLe') || adresseValide(commande.get('email')) !== snap.get('email')) return null;
       tx.update(refCommande, { billetServiLe: Timestamp.fromMillis(maintenant) });
-      return { email: snap.get('email') };
+      return { email: snap.get('email'), fid: commande.get('fid') || '' };
     });
     if (!billet) return { ok: false };
     try {
       // Compte apparu entre-temps (lien demandé à côté) : pas de connexion par billet.
       try { await auth.getUserByEmail(billet.email); return { ok: false }; } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
       const compte = await auth.createUser({ email: billet.email, emailVerified: true });
-      await auth.setCustomUserClaims(compte.uid, { billet: true });
+      await auth.setCustomUserClaims(compte.uid, { billet: true, billetFid: billet.fid });
       return { jeton: await auth.createCustomToken(compte.uid) };
     } catch (e) {
       logger.error('Billet de la page Merci : connexion impossible', e);
@@ -364,26 +366,29 @@ function creerParBillet({ db, auth, logger }) {
 }
 
 // La boîte e-mail de ce compte vient d'être prouvée : la marque « billet » tombe (les autres marques restent) et les
-// connexions d'avant sont fermées. → true si le compte portait la marque.
-async function boiteProuveePour(auth, compte) {
+// connexions d'avant sont fermées, avec les téléphones Android enregistrés sous elles (sessions.js). → true si le compte
+// portait la marque.
+async function boiteProuveePour(auth, compte, db = null) {
   const marques = (compte && compte.customClaims) || {};
   if (marques.billet !== true) return false;
   const reste = { ...marques };
   delete reste.billet;
+  delete reste.billetFid;
   await auth.setCustomUserClaims(compte.uid, Object.keys(reste).length ? reste : null);
   await auth.revokeRefreshTokens(compte.uid);
+  if (db) await sessions.oublierTelephones(db, compte.uid);
   return true;
 }
 
 // boiteProuvee  onCall {} -> { jeton } ou { ok: false }. L'appli l'appelle quand un compte marqué « billet » vient
 // d'entrer par un lien d'e-mail ou par Google (preuve de la boîte). Elle reçoit une connexion neuve, les autres tombent.
-function creerBoiteProuvee({ auth, logger }) {
+function creerBoiteProuvee({ db, auth, logger }) {
   return async (request) => {
     const t = request.auth && request.auth.token;
     const par = t && t.firebase && t.firebase.sign_in_provider;
     if (!t || !t.email || !t.email_verified || !par || par === 'custom' || par === 'anonymous') return { ok: false };
     try {
-      if (!(await boiteProuveePour(auth, await auth.getUser(request.auth.uid)))) return { ok: false };
+      if (!(await boiteProuveePour(auth, await auth.getUser(request.auth.uid), db))) return { ok: false };
       await attendre(ATTENTE_REVOCATION_MS);
       return { jeton: await auth.createCustomToken(request.auth.uid) };
     } catch (e) {

@@ -84,6 +84,13 @@ test('QR : jeton, inscription, nouvel essai, autre tablette refusée, expiration
   await assert.rejects(inscrire(qr.jeton, 'R9TT0001'), refusDefinitif(/expiré/));
   await assert.rejects(inscrire('x'.repeat(32), 'R9TT0001'), refusDefinitif(/inconnu/));
   await assert.rejects(inscrire('court', 'R9TT0001'), refusDefinitif(/Jeton/));
+
+  // Revenue d'un client, remise à zéro et réinstallée avec un nouveau QR : ses clés d'avant ne servent plus.
+  const encore = await s.appeler('jetonInstallation', { canal: 'stable' }, TANGUY);
+  const r3 = await inscrire(encore.jeton, 'R9TT0001');
+  assert.ok(!await s.lire(`clesTablettes/${empreinte(r1.appCheckKey)}`));
+  assert.ok(!await s.lire(`clesTablettes/${empreinte(r2.appCheckKey)}`));
+  assert.ok(await s.lire(`clesTablettes/${empreinte(r3.appCheckKey)}`));
 });
 
 test('QR : tablette hors critères notée avec le détail (pas refusée) ; tablette d\'essai à part, pas à vendre', async () => {
@@ -131,4 +138,22 @@ test('QR : pas plus de 20 jetons par heure', async () => {
   await assert.rejects(s.appeler('jetonInstallation', {}, TANGUY), /cette heure-ci/);
   s.avancer(0.05);
   assert.ok((await s.appeler('jetonInstallation', {}, TANGUY)).jeton);
+});
+
+test('Tablette sortie de sa famille : ses petits documents partent avec sa fiche, même au-delà d\'un lot ; ceux des autres restent', async () => {
+  const membres = s.db.collection('families').doc('fam-sortie').collection('members');
+  await s.db.doc('families/fam-sortie').set({ name: 'Mamie Emma' });
+  for (const uid of ['tab-1', 'tab-2']) {
+    await membres.doc(uid).set({ uid, name: 'Tablette', role: 'tablette' });
+    await membres.doc(uid).collection('private').doc('push').set({ tablette: ['jeton'] });
+  }
+  const lot = s.db.batch();
+  for (let i = 0; i < 450; i++) lot.set(membres.doc('tab-1').collection('consoSim').doc(`jour-${i}`), { totalKo: i });
+  lot.set(membres.doc('tab-2').collection('consoSim').doc('jour-0'), { totalKo: 1 });
+  await lot.commit();
+  await membres.doc('tab-1').delete();
+  await s.calme();
+  const reste = async (uid, nom) => (await membres.doc(uid).collection(nom).get()).size;
+  assert.deepStrictEqual([await reste('tab-1', 'private'), await reste('tab-1', 'consoSim')], [0, 0]);
+  assert.deepStrictEqual([await reste('tab-2', 'private'), await reste('tab-2', 'consoSim')], [1, 1]);
 });

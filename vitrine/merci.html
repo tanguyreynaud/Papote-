@@ -105,20 +105,23 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   </div>
   <h1>Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement bancaire.</p>
-  <div class="code attend" id="code" hidden>
-    <!-- Le code famille, pas le numéro de commande (Tanguy, 01/12) : c'est le seul code que l'appli peut demander.
-         Le numéro de commande reste dans le récapitulatif. -->
-    <span>Votre code famille</span>
-    <strong id="code-valeur"></strong>
-    <span>Pour rejoindre votre famille dans l'appli.</span>
-  </div>
+  <!-- Nouvel onglet (Tanguy, 06/12) : la page Merci, avec le code famille et le récapitulatif, reste derrière.
+       Juste sous le titre (passe « première installation » du 23/12) : sur iPhone, il était sous le pli, après les
+       étapes, et on ne le voyait qu'en descendant. -->
+  <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr" target="_blank" rel="noopener">Ouvrir l'appli Papote</a>
   <ol>
     <li><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.</li>
     <li><strong>Retirez le colis</strong> quand Mondial Relay vous prévient par e-mail.</li>
     <li><strong>Branchez la tablette</strong> et allumez-la&nbsp;: elle retrouve votre famille toute seule.</li>
   </ol>
-  <!-- Nouvel onglet (Tanguy, 06/12) : la page Merci, avec le code famille et le récapitulatif, reste derrière. -->
-  <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr" target="_blank" rel="noopener">Ouvrir l'appli Papote</a>
+  <div class="code attend" id="code" hidden>
+    <!-- Le code famille, pas le numéro de commande (Tanguy, 01/12) : c'est le seul code que l'appli peut demander.
+         Le numéro de commande reste dans le récapitulatif. Même forme (XXXX-XXXX) : la carte dit lequel sert, et
+         quand (passe du 23/12). Après les étapes : le bouton suffit pour entrer, le code n'est qu'au cas où. -->
+    <span>Votre code famille</span>
+    <strong id="code-valeur"></strong>
+    <span>À taper seulement si l'appli vous le demande. Ce n'est pas le numéro de commande.</span>
+  </div>
   <section class="recap" id="recap" hidden>
     <h2>Récapitulatif de votre commande</h2>
     <dl id="recap-liste"></dl>

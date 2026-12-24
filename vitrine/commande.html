@@ -293,13 +293,19 @@ body.verif-4g #verdict.oui:not([hidden]) ~ #continuer { display: inline-flex; }
    le récapitulatif juste au-dessus. Le rappel « Il reste à… » passe sous la barre en plus petit. */
 .barre-in b { white-space: nowrap; }
 .barre-in small .court { display: none; }
+/* Bouton : « Passer au paiement », et « Payer » sur téléphone (choix A de Tanguy, 23/12). Avec la bulle du chat rangée
+   dans la barre, le long libellé ne laissait que 80 à 110 px au prix : « 60 € aujourd'h… / puis 29,90 € par mo… »
+   passaient sous la bulle (passe « première installation » du 23/12, de 360 à 430 px). */
+.barre-in .btn .court { display: none; }
 @media (max-width: 480px) {
   .barre { padding-top: .55rem; padding-bottom: calc(.55rem + env(safe-area-inset-bottom)); }
   .barre-in { gap: .6rem; }
   .barre-in b { font-size: 1rem; }
   .barre-in small .long { display: none; }
   .barre-in small .court { display: inline; white-space: nowrap; }
-  .barre-in .btn { padding-inline: 1.1rem; }
+  .barre-in .btn { padding-inline: 1.5rem; }
+  .barre-in .btn .long { display: none; }
+  .barre-in .btn .court { display: inline; }
   .barre .manque { font-size: .85rem; line-height: 1.3; margin-top: .3rem; }
 }
 /* Téléphone, clavier ouvert : la barre s'efface en glissant vers le bas pour laisser la place au champ et à ses
@@ -321,7 +327,8 @@ body .ps-bouton { bottom: 6.5rem; }
 @media (max-width: 760px) {
   body .ps-bouton span { display: none; }
   body .ps-bouton { padding: .95rem; }
-  .barre-in .ps-bouton { display: flex !important; position: static; flex: none; width: 3rem; height: 3rem; padding: 0; justify-content: center; box-shadow: none; }
+  .barre-in .ps-bouton { display: flex !important; position: static; flex: none; width: 3rem; height: 3rem; padding: 0; justify-content: center; box-shadow: none; margin-left: auto; }
+  .barre-in .ps-bouton + .btn { margin-left: 0; }
 }
 /* Animations douces (Tanguy, 24/11) : tout ce qui se touche s'enfonce un tout petit peu sous le doigt.
    Rien si le téléphone demande moins d'animations. */
@@ -446,7 +453,7 @@ body .ps-bouton { bottom: 6.5rem; }
 <div class="barre">
   <div class="barre-in">
     <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 29,90&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 29,90&nbsp;€ par mois</span></small></div>
-    <a class="btn" id="payer" href="#" aria-disabled="true">Passer au paiement</a>
+    <a class="btn" id="payer" href="#" aria-disabled="true"><span class="long">Passer au paiement</span><span class="court">Payer</span></a>
   </div>
   <p class="manque" id="manque" hidden></p>
 </div>
@@ -815,6 +822,8 @@ body .ps-bouton { bottom: 6.5rem; }
   }
 
   var payer = document.getElementById('payer');
+  // Libellé long sur ordinateur, « Payer » sur téléphone (choix A de Tanguy, 23/12) : voir le style .barre-in .btn .court.
+  var LIBELLE_PAYER = payer.innerHTML;
   var manque = document.getElementById('manque');
   var destinataire = document.getElementById('destinataire');
   var champNomProche = document.getElementById('proche-nom');
@@ -884,7 +893,7 @@ body .ps-bouton { bottom: 6.5rem; }
     document.getElementById('vers-paiement').hidden = true;
     if (!payer.classList.contains('attend')) return;
     payer.classList.remove('attend');
-    payer.textContent = 'Passer au paiement';
+    payer.innerHTML = LIBELLE_PAYER;
   });
   window.addEventListener('online', lienPaiement);
   payer.addEventListener('click', function (e) {
@@ -1308,7 +1317,7 @@ body .ps-bouton { bottom: 6.5rem; }
   // et les autres refus ne disaient rien : la page revenait remplie, en boucle (audit du 11/11).
   var MOTIFS = {
     trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de l\'écran, vous répond tout de suite.'],
-    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez « Passer au paiement » pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
+    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
     '4g': ['Nous n\'avons pas pu vérifier la 4G chez votre proche.', 'Indiquez à nouveau sa ville, à l\'étape 1. Le reste de votre commande est gardé.'],
     relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.']
   };

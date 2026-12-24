@@ -100,6 +100,14 @@ async function fichesDe(db, uid) {
   return [...parChemin.values()];
 }
 
+// telVerifies/{uid} (numéro confirmé) et codesTel/{uid} (dernier code SMS, avec le numéro) : écrits par le serveur
+// seul, pour un compte, pas pour une famille. Effacés quand le compte part (« Supprimer mon compte », ménage des comptes
+// sans famille). Une erreur ici n'empêche pas le reste : elle est journalisée.
+async function effacerNumeroDuCompte(db, uid, logger = console) {
+  await Promise.all([`telVerifies/${uid}`, `codesTel/${uid}`].map((chemin) => db.doc(chemin).delete()
+    .catch((e) => logger.warn(`Compte ${uid} : ${chemin} non effacé`, e && e.message))));
+}
+
 /**
  * Supprime le compte `uid`. db : Firestore (admin) ; auth : { deleteUser(uid) } ; email : adresse du compte.
  * Renvoie { familles: n } ou { refus: texte } sans rien effacer.
@@ -166,6 +174,9 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
     await db.recursiveDelete(d.ref);
     await f.ref.collection('logs').doc(uid).delete().catch(() => {});
   }
+  // Numéro de portable confirmé par SMS et dernier code demandé (code-telephone.js) : rangés par compte, hors de toute
+  // famille, ils partent avec le compte.
+  await effacerNumeroDuCompte(db, uid, logger);
   try {
     await auth.deleteUser(uid);
   } catch (e) {
@@ -175,4 +186,4 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
   return { familles: fiches.length };
 }
 
-module.exports = { refus, supprimer, commandePayee, STATUTS_EN_COURS };
+module.exports = { refus, supprimer, commandePayee, effacerNumeroDuCompte, STATUTS_EN_COURS };

@@ -132,7 +132,7 @@ test('appli : le responsable demande, le chat voit SA tablette, son abonnement e
   // Impayé : la date de mise en pause n'est donnée qu'au responsable.
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': s.Timestamp.fromMillis(Date.now() + 9 * s.JOUR) });
   const impaye = await demander('Pourquoi Papote dit que le paiement a échoué ?', { idToken: await jeton(paul.uid), famille: fid });
-  assert.match(impaye.fiche, /Abonnement : paiement en retard, la tablette se mettra en pause le \p{L}+ \d+ \p{L}+ si rien n’est réglé/u);
+  assert.match(impaye.fiche, /Abonnement : paiement en retard, la tablette se mettra en pause le \p{L}+ \d+(?:er)? \p{L}+ si rien n’est réglé/u);
 });
 
 // Bulle en étapes (Tanguy, 21/12) : la réponse arrive en lignes, une par étape vraiment franchie, dans l'ordre :

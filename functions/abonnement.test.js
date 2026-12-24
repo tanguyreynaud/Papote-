@@ -37,8 +37,17 @@ test('retard après la fin du délai : suspendu', () => {
   assert.strictEqual(a.statutDepuisStripe('past_due', actuel, T0).statut, 'suspendu');
 });
 
-test('impayé définitif, résiliation, premier paiement en attente', () => {
-  assert.strictEqual(a.statutDepuisStripe('unpaid', null, T0).statut, 'suspendu');
+test('relances de Stripe finies (unpaid) : les 7 jours de grâce comptent quand même', () => {
+  // SEPA refusé : « unpaid » tout de suite chez Stripe (vrai Stripe de test, 22/12).
+  assert.deepStrictEqual(a.statutDepuisStripe('unpaid', { statut: 'actif' }, T0), { statut: 'impaye', graceJusqua: T0 + 7 * JOUR });
+  assert.deepStrictEqual(a.statutDepuisStripe('unpaid', { statut: 'impaye', graceJusqua: T0 + JOUR }, T0), { statut: 'impaye', graceJusqua: T0 + JOUR });
+  assert.strictEqual(a.statutDepuisStripe('unpaid', { statut: 'impaye', graceJusqua: T0 - JOUR }, T0).statut, 'suspendu');
+  assert.strictEqual(a.statutDepuisStripe('unpaid', { statut: 'suspendu', graceJusqua: T0 - JOUR }, T0).statut, 'suspendu');
+  assert.strictEqual(a.statutDepuisStripe('unpaid', { statut: 'suspendu' }, T0).statut, 'suspendu');
+  assert.strictEqual(a.statutDepuisStripe('past_due', { statut: 'suspendu' }, T0).statut, 'suspendu');
+});
+
+test('résiliation, premier paiement en attente', () => {
   assert.strictEqual(a.statutDepuisStripe('canceled', null, T0).statut, 'resilie');
   assert.strictEqual(a.statutDepuisStripe('incomplete', null, T0).statut, 'aucun');
 });
@@ -179,8 +188,9 @@ test('matériel non rendu : prix par élément, plafonné au matériel prêté',
   assert.strictEqual(a.penaliteRestitution({ formule: 'sim', enceinteFournie: true }), 15000);
   assert.strictEqual(a.montantManquants({ formule: 'sim' }, ['sim']), 1000);
   assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['sim']), 0, 'pas de carte SIM prêtée, rien à facturer');
-  assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['chargeur']), 1000);
-  assert.strictEqual(a.montantManquants({}, ['enceinte', 'chargeur', 'chargeur']), 1000);
+  assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['chargeur']), 500);
+  assert.strictEqual(a.montantManquants({}, ['enceinte', 'chargeur', 'chargeur']), 500);
+  assert.strictEqual(a.montantManquants({}, ['chargeur', 'cable']), 1000, 'les deux : 10 €, comme avant');
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, ['enceinte']), 0);
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, []), 0);
   assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
@@ -498,4 +508,46 @@ test('SEPA : « Plus jamais de souci de carte » attend 7 jours après la fin d\
   assert.strictEqual(a.sepaAttendPause({ hospitalisationJusqua: T0 - 8 * JOUR }, T0), false, 'reprise il y a 8 jours');
   assert.strictEqual(a.sepaAttendPause({}, T0), false, 'jamais de pause');
   assert.strictEqual(a.sepaAttendPause(null, T0), false);
+});
+
+test('code promo : remise déduite du dernier mois, 100 % pour toujours = rien, remise finie = plein tarif', () => {
+  const cent = { coupon: { percent_off: 100, duration: 'forever', valid: false } };
+  assert.strictEqual(a.apresRemises(2990, [cent], T0), 0, 'code épuisé (valid false) : la remise donnée dure');
+  assert.strictEqual(a.apresRemises(2990, [{ source: { coupon: { percent_off: 50 } } }], T0), 1495, 'nouvelle forme (source.coupon)');
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { amount_off: 1000 } }], T0), 1990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { amount_off: 5000 } }], T0), 0, 'jamais négatif');
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { percent_off: 100 }, end: T0 / 1000 - 10 }], T0), 2990, 'remise finie avant l\'arrêt');
+  assert.strictEqual(a.apresRemises(2990, [], T0), 2990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: 'co_123' }], T0), 2990, 'coupon non lu : plein tarif');
+  const r = a.codePromoResume({ code: 'MAMIE2' }, { percent_off: 100, duration: 'forever' });
+  assert.deepStrictEqual(r, { code: 'MAMIE2', pourcent: 100, montant: null, duree: 'forever', mois: null });
+  assert.strictEqual(a.abonnementOffertParCode(r), true);
+  assert.strictEqual(a.abonnementOffertParCode({ ...r, duree: 'repeating', mois: 3 }), false);
+});
+
+test('code promo 100 % pour toujours : casse, perte, non rendu et carte SIM jamais facturés ; autres codes : comme avant', () => {
+  const famille = { codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' } };
+  assert.strictEqual(a.materielOffert(famille), true);
+  assert.strictEqual(a.penaliteRestitution(famille), 0);
+  assert.strictEqual(a.montantManquants(famille, ['tablette', 'sim']), 0);
+  assert.strictEqual(a.montantRemplacement('casse', famille), 0);
+  assert.strictEqual(a.montantRemplacement('perte', famille), 0);
+  for (const autre of [{ pourcent: 100, duree: 'repeating', mois: 3 }, { pourcent: 50, duree: 'forever' }, { pourcent: 100, duree: 'once' }]) {
+    const c = { codePromo: { code: 'AMI', ...autre } };
+    assert.strictEqual(a.materielOffert(c), false, JSON.stringify(autre));
+    assert.strictEqual(a.penaliteRestitution(c), 15000);
+    assert.strictEqual(a.montantRemplacement('casse', c), 13000);
+  }
+  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
+  assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
+});
+
+test('code promo limité à un produit (applies_to) : il ne baisse ni les mois ni le matériel des autres', () => {
+  const limite = { percent_off: 100, duration: 'forever', applies_to: { products: ['prod_mise_en_service'] } };
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: limite }], T0, 'prod_abonnement'), 2990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { ...limite, applies_to: { products: ['prod_abonnement'] } } }], T0, 'prod_abonnement'), 0);
+  const r = a.codePromoResume({ code: 'AMIS' }, limite, 'prod_abonnement');
+  assert.strictEqual(r.horsAbonnement, true);
+  assert.strictEqual(a.materielOffert({ codePromo: r }), false);
+  assert.strictEqual(a.montantManquants({ codePromo: r }, ['chargeur', 'cable']), 1000);
 });

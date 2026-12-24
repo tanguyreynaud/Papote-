@@ -264,7 +264,9 @@ test('boîte des factures inondée : 60 e-mails lus par jour au plus, la suite l
   const resoudre = (m) => require.resolve(m, { paths: [require('node:path').join(__dirname, '..')] });
   const avant = { imap: require.cache[resoudre('imapflow')], parseur: require.cache[resoudre('mailparser')] };
   require.cache[resoudre('imapflow')] = { exports: { ImapFlow: FausseBoite } };
-  require.cache[resoudre('mailparser')] = { exports: { simpleParser: async (c) => ({ from: { text: 'inconnu@exemple.com' }, subject: String(c), attachments: [], text: '' }) } };
+  require.cache[resoudre('mailparser')] = { exports: { simpleParser: async (c) => ({ from: { text: 'vendeur@exemple.com', value: [{ address: 'vendeur@exemple.com' }] }, subject: String(c), attachments: [], text: '' }) } };
+  // Vendeur connu (les autres : documents-a-trier.parcours.js).
+  await s.db.doc('depenses/ancienne').set({ fournisseur: 'Vendeur', montant: 100, date: new Date(), aVerifier: false, source: 'e-mail de vendeur@exemple.com' });
   try {
     for (let h = 0; h < 5; h++) await s.tache('gestionCourrier');
     assert.strictEqual(telecharges.length, 60, '3 relevés de 20, puis plus rien ce jour-là');

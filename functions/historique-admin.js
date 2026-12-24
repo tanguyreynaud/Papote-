@@ -10,7 +10,8 @@ const base = require('./base');
 const db = () => base.db();
 
 // Champs qui bougent tout seuls ou qui sont déjà leur propre historique : jamais comparés.
-const IGNORES = new Set(['historique', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
+// (mouvements : la fiche d'un article les montre déjà un par un.)
+const IGNORES = new Set(['paiementLe', 'historique', 'mouvements', 'jetes', 'colisRecus', 'articlesPartis', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
 // Actions qui ne font que lire (ou réveiller la fonction) : rien à noter.
 const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avantColis']);
 // Appels sans changement voulu : la fiche d'une commande lue (gestionCommande sans action), l'avancement d'un parcours
@@ -64,6 +65,7 @@ const CIBLES = {
     ...fiche('tablette', 'stock', lu && lu.simTablette),
   ],
   gestionAccessoire: (d, r) => fiche('accessoire', 'accessoires', d.id || (r && r.id)),
+  gestionService: (d, r) => fiche('service', 'services', d.id || (r && r.id)),
   gestionDepense: (d, r) => fiche('depense', 'depenses', d.id || (r && r.id)),
   gestionCommande: commandeEt,
   gestionAnnulerCommande: commandeEt,
@@ -71,7 +73,10 @@ const CIBLES = {
   gestionAnnulerEtiquette: commandeEt,
   gestionRenvoyerCode: commandeEt,
   gestionCommandeOfferte: (d, r) => fiche('commande', 'commandes', r && (r.commande || r.id)),
-  gestionParcours: (d) => [...fiche('commande', 'commandes', d.commande), ...fiche('tablette', 'stock', d.id)],
+  gestionParcours: (d) => [...fiche('commande', 'commandes', d.commande), ...fiche('tablette', 'stock', d.id),
+    ...(d.type === 'probleme' ? fiche('depense', 'depenses', d.depense) : []),
+    ...(d.type === 'colis' && Array.isArray(d.ids) ? d.ids.flatMap((id) => fiche('tablette', 'stock', id)) : []),
+    ...(d.type === 'colis' && Array.isArray(d.accessoires) ? d.accessoires.flatMap((a) => fiche('accessoire', 'accessoires', a && a.id)) : [])],
   gestionFamilleOfferte: (d) => fiche('famille', 'families', d.fid),
   gestionSupprimerFamille: (d) => fiche('famille', 'families', d.fid),
   gestionCodeRemplacement: (d) => fiche('famille', 'families', d.fid),
@@ -80,6 +85,8 @@ const CIBLES = {
   // « Changer le payeur » (qui paie et qui est responsable principal : à garder en trace).
   gestionReprendreColis: commandeEt,
   gestionMailErreurRegle: (d) => fiche('commande', 'commandes', d.commande),
+  // Matériel rendu cassé (casse.js, 21/12) : annonce, contestation notée, prélèvement, annulation, remboursement.
+  gestionCasse: commandeEt,
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.
   tabletteEnvoyee: commandeEt,
@@ -174,6 +181,7 @@ const GESTES_FAMILLE = {
   proprietaire: 'Propriétaire changé',
   accepte: 'Proche accepté',
   retire: 'Proche retiré',
+  luminosite: 'Luminosité de la tablette changée',
 };
 async function noterGesteFamille(request) {
   const d = request.data || {};
@@ -185,6 +193,7 @@ async function noterGesteFamille(request) {
   const texte = (v) => (typeof v === 'string' ? v.slice(0, 80) : null);
   const champs = [];
   if (d.geste === 'nom') champs.push({ champ: 'name', avant: texte(d.avant), apres: court(snap.get('name')) });
+  else if (d.geste === 'luminosite') champs.push({ champ: 'luminosite', avant: Number.isInteger(d.avant) ? `${d.avant} %` : 'par défaut', apres: Number.isInteger(snap.get('luminosite')) ? `${snap.get('luminosite')} %` : 'par défaut' });
   else champs.push({ champ: 'proche', avant: d.geste === 'retire' ? texte(d.nom) : null, apres: d.geste === 'retire' ? null : texte(d.nom) });
   const ref = db().collection('historiqueAdmin').doc(cleFiche('famille', fid));
   await ref.set({ dernierLe: Date.now() }, { merge: true });
@@ -193,7 +202,7 @@ async function noterGesteFamille(request) {
 }
 
 // Les 60 derniers changements d'une fiche, les plus récents d'abord (fiche de l'admin, « Historique des changements »).
-const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'reglages']);
+const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'service', 'reglages']);
 async function lireHistorique(request) {
   const d = request.data || {};
   const id = idPropre(d.id);

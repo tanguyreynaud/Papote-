@@ -22,6 +22,8 @@ admin | doublon | pc | La tablette dans le carton | préparation de l'envoi : le
 admin | doublon | * | Mis en route par le client | même mention sur plusieurs commandes de la liste, pas un doublon de rédaction
 admin | doublon | * | Le Village N Jaunac | la même donnée dans le titre ou l'alerte et dans la fiche (adresse, libellé, montant) : voulu
 admin | doublon | * | N,N € à rembourser depuis Stripe | la même donnée dans le titre ou l'alerte et dans la fiche (adresse, libellé, montant) : voulu
+admin | doublon | * | Nom de domaine mapapote.fr | fiche Service : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger (comme la fiche famille) : voulu
+admin | doublon | * | E-mails automatiques | fiche Service : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger : voulu
 admin | gras | * | #f-installer > p.large.avertissement-qr|Sans wifi, l'installation pass | avertissement volontairement fort avant d'afficher le QR code (carte SIM sans code PIN)
 admin | long | tel | div.bloc-hors-forfait > p.small|Tant que cette case n'est pas cochée, | consigne de sécurité sous la case « Hors-forfait bloqué », 4 lignes sur téléphone
 admin | long | * | #courrier|Dernier relevé le N octobre N à N:N | compte rendu du dernier passage automatique (une liste de ce qui a été fait), pas une explication
@@ -62,3 +64,16 @@ famille | boutons | 320 | div.dialog.dialog-menu.dialog-menu-croix > div.dialog-
 famille | deux-lignes | 320 | div.dialog-buttons.stack > button.secondary|Mamie Jeanne nous a quittés | menu « Pourquoi arrêtez-vous Papote ? » : sur le plus petit écran (320 px), le nom du proche fait passer le choix sur 2 lignes (18/12)
 famille | boutons | tel | #call > div.call-actions||Raccrocher | appel côté proche : bouton rond « Couper le micro » à côté de « Raccrocher » (lot 5, Tanguy 19/12 : même rangée ; règle « boutons de même taille, sauf Raccrocher »)
 famille | largeurs | tel | #call > div.call-actions|Raccrocher| | appel côté proche : bouton rond « Couper le micro » à côté de « Raccrocher » (lot 5, Tanguy 19/12 : même rangée ; règle « boutons de même taille, sauf Raccrocher »)
+famille | long | tel | span.toggle-text > span|Prévient par SMS les N premiers proches, | mise en route, option SOS : texte du SOS aux 5 premiers sur 4 lignes au téléphone (remise SOS, oui Tanguy 23/12)
+famille | long | tel | #sos-ordre-zone > p.muted.small|« Appeler » et le SOS suivent cet ordre. | Réglages, ordre d'appel : texte du SOS aux 5 premiers sur 4 lignes au téléphone (avant/après vu par Tanguy, oui 23/12)
+admin | doublon | * | Chargeur + câble USB-C | fiche Article : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger : voulu
+admin | doublon | * | Feuillet « Bienvenue » | fiche Article : le nom en titre et sa ligne « Nom » qu'on touche pour le corriger : voulu
+admin | case | * | label.inventaire-ligne > input| | inventaire : grande case à droite, centrée sur le numéro et son état (deux lignes), regardé le 24/12
+admin | case | * | label > input|Cdiscount · n° N | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | case | * | label > input|Amazon · n° N-N | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | case | * | label > input|Sosh · n° XN | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | case | * | label > input|Je ne sais pas | colis reçu : grande case centrée sur la commande et son détail (deux ou trois lignes), regardé le 24/12
+admin | doublon | tel | Invoice-Anthropic.pdf | document à trier : son nom dans la ligne « À faire » et dans le cadre où on écrit son montant, juste en dessous ; il dit de quel document on parle (24/12)
+vitrine | long | tel | #arret-resilier|Il s'arrêtera le N décembre N. Jusqu | page Résilier, date d'arrêt à confirmer : 4 lignes sur téléphone, texte du lot de l'argent validé le 24/12
+vitrine | long | tel | #arret-annuler|Votre commande peut encore être annulée  | page Résilier, commande encore annulable : 4 lignes sur téléphone, texte du lot de l'argent validé le 24/12
+vitrine | long | tel | div.alerte > p|Répondez simplement à notre e-mail avec  | page Casse contestée, lien pas valable : 4 lignes sur téléphone, texte du lot de la casse validé le 24/12

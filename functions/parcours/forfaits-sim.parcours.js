@@ -208,7 +208,7 @@ test('achat Sosh par e-mail : confirmation, justificatif, puis vraie facture d\'
 
   // 3. 1re facture Sosh : 10 € d'activation + le forfait = 12,99 €. Rattachée à l'achat, pas de 2e dépense.
   const r = await g.rangerFacture({ ...lu, confirmation: false, montant: 1299, tva: 217, numero: 'FA-2026-11', date: le5 + 15 * s.JOUR }, piece('Facture.pdf'), 'e-mail de Sosh');
-  assert.deepStrictEqual(r, { materiel: [], rattachee: true, montantDifferent: true });
+  assert.deepStrictEqual(r, { materiel: [], rattachee: true, montantDifferent: true, mensuelle: false });
   assert.strictEqual((await achats()).length, 1, 'une seule dépense Sosh');
   const apres = await s.lire(`depenses/${achat.id}`);
   assert.deepStrictEqual([apres.confirmation, apres.montant, apres.tva, apres.numero, apres.aVerifier], [false, 1299, 217, 'FA-2026-11', true]);

@@ -52,7 +52,7 @@ const MESSAGE_PANNE = 'L’aide ne répond pas pour le moment. Les 6 cas du guid
 const MESSAGE_VIDE = 'Je n’ai pas de réponse sûre. Regardez les 6 cas du guide, juste en dessous.';
 
 // Écrans de l'admin que la réponse peut ouvrir (ceux du guide), et les deux sites extérieurs du guide.
-const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#clients/liste', '#clients/familles', '#stock/tablettes', '#stock/sim',
+const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#envois', '#clients/liste', '#clients/familles', '#stock/tablettes', '#stock/sim',
   '#compta/factures', 'https://dashboard.stripe.com', 'https://status.firebase.google.com'];
 
 const CONSIGNES = `Tu es l'assistant de l'espace admin de Papote (tablettes pour seniors prêtées aux familles, avec abonnement et carte SIM). L'administrateur te pose ses questions, souvent depuis son téléphone : réponds court et juste.
@@ -140,7 +140,7 @@ const ETATS_TABLETTE = {
   'chez-client': 'chez le client', 'en-retour': 'en retour', revenue: 'revenue, à vérifier', 'a-reparer': 'à réparer', perdue: 'perdue', 'hors-service': 'hors service',
 };
 const ETATS_PARTIS = ['envoyee', 'chez-client', 'en-retour'];
-const STATUTS_SIM = { stock: 'en stock, pas activée', active: 'active', suspendue: 'suspendue', resiliee: 'résiliée' };
+const STATUTS_SIM = { commandee: 'commandée, pas encore reçue', stock: 'en stock, pas activée', active: 'active', suspendue: 'suspendue', resiliee: 'résiliée' };
 const GENRES_ALERTE = {
   debranchee: 'tablette débranchée', silence: 'tablette qui ne répond plus', 'pas-vue': 'pas vue depuis plusieurs jours',
   'non-vus': 'trois envois de suite pas vus', sos: 'SOS', 'sos-sans-reponse': 'SOS sans réponse', 'appel-manque': 'appel manqué de la tablette',

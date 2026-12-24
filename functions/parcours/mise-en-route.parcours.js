@@ -36,6 +36,22 @@ test('tablette allumée avant le dépôt du colis, puis chez Mamie : elle entre 
   assert.strictEqual((await familles()).length, 1);
 });
 
+// Passe « première installation » du 23/12 : la tablette écrit sa fiche dans la famille APRÈS le jumelage confirmé.
+// Son numéro (carte SIM) y est tout de suite, sans attendre la tâche du matin : le responsable a « Appeler » et
+// « Enregistrez son numéro » dès l'arrivée. La seconde fiche (appels-…) ne reçoit rien.
+test('tablette arrivée chez Mamie : son numéro est dans la famille tout de suite', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  await a.preparerEtEnvoyer(id, t);
+  const numero = (await s.lire(`stock/${t.fiche}`)).sim;
+  assert.match(numero, /^07 45/, 'la carte SIM de la tablette a un numéro');
+  await a.afficherCode(t);
+  const fid = await a.entrerDansLaFamille(t);
+  assert.strictEqual((await s.lire(`families/${fid}/members/${t.tabletUid}`)).telephone, numero, 'numéro recopié à l\'arrivée');
+  assert.strictEqual((await s.lire(`families/${fid}/members/${t.callsUid}`)).telephone, undefined, 'rien sur la fiche des appels');
+});
+
 // Code écrit il y a `minutes` (heure du serveur) : la tablette est éteinte depuis.
 async function vieillirCode(t, minutes) {
   await s.db.doc(`pairings/${t.code}`).update({ createdAt: s.Timestamp.fromMillis(Date.now() - minutes * 60_000) });

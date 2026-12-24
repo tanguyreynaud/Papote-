@@ -179,6 +179,9 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
   // Demande pour rejoindre une famille sans réponse 10 minutes après la notification : e-mail aux responsables.
   await require('./demande-relance').relancer(db, { maintenant })
     .catch((e) => logger.error('Relance des demandes en attente en erreur', e && e.message));
+  // « Mamie a vu » regroupés : les fenêtres de 2 heures terminées partent en une notification (vu-mamie.js, 23/12).
+  await require('./vu-mamie').vusGroupes({ db, maintenant })
+    .catch((e) => logger.error('Envois vus regroupés en erreur', e && e.message));
   // Battement : le bilan de chaque heure et la page santé voient si cette surveillance s'arrête (surveillance.js).
   await require('./surveillance').battre(db, 'alertesTablettes', { maintenant, logger });
   const [enPause, parFamille, enRetour] = await Promise.all([

@@ -34,12 +34,20 @@
   // Sur le site : de simples liens. Dans l'appli : l'appli déclare window.papoteAller(nom), qui ouvre
   // l'écran et rend true ; sans elle (ancienne version de l'appli), aucun bouton n'est affiché.
   // Aucun bouton n'agit à la place de la personne : il ouvre l'écran, c'est elle qui appuie ensuite.
+  // Tanguy, 23/12 : le bouton dit ce qu'il fait (« Redémarrer la tablette », « Régler la météo »), pas « Ouvrir … ».
   var ECRANS = {
-    depanner: 'Ouvrir « Dépanner la tablette »', abonnement: 'Ouvrir mon abonnement', wifi: 'Ouvrir le réglage du Wi-Fi',
-    inviter: 'Ouvrir « Inviter »', membres: 'Voir les membres', volumes: 'Ouvrir « Volumes »', nuit: 'Ouvrir « Écran éteint la nuit »',
-    options: 'Ouvrir les options de la tablette', notifications: 'Ouvrir les notifications', photos: 'Ouvrir les photos',
-    messages: 'Ouvrir les messages', agenda: 'Ouvrir l’agenda', profil: 'Ouvrir mon profil',
+    redemarrer: 'Redémarrer la tablette', depanner: 'Ouvrir « Dépanner la tablette »', abonnement: 'Ouvrir mon abonnement',
+    wifi: 'Régler le Wi-Fi', inviter: 'Inviter un proche', membres: 'Voir les membres', volumes: 'Régler les volumes',
+    sonnerie: 'Choisir la sonnerie', lecture: 'Régler la lecture à voix haute', camera: 'Vérifier la caméra',
+    qualite: 'Régler la qualité des appels', nuit: 'Régler la nuit', accueil: 'Choisir l’écran d’accueil',
+    defilement: 'Régler le défilement des photos', meteo: 'Régler la météo', jeux: 'Régler les jeux',
+    sos: 'Régler l’ordre d’appel et le SOS', alerte: 'Régler l’alerte d’inactivité',
+    options: 'Ouvrir les réglages de la tablette', notifications: 'Ouvrir les notifications', photos: 'Ouvrir les photos',
+    messages: 'Ouvrir les messages', agenda: 'Ouvrir l’agenda', anniversaires: 'Ouvrir les anniversaires', profil: 'Ouvrir mon profil',
   };
+  // Appli d'avant ces boutons précis (papoteAller ne les connaît pas) : l'écran qui les contient.
+  var REPLI = { redemarrer: 'depanner', sonnerie: 'options', lecture: 'options', camera: 'options', qualite: 'options',
+    accueil: 'options', defilement: 'options', meteo: 'options', jeux: 'options', sos: 'options', alerte: 'options' };
   var LIENS = {
     // « Être prévenu » quand toutes les tablettes sont parties (le serveur choisit entre les deux d'après le stock, 10/12).
     commander: ['Commander', 'commande.html'], prevenir: ['Être prévenu', '/?complet=1#prevenir'], resilier: ['Ouvrir la page pour résilier', 'resilier.html'],
@@ -197,7 +205,9 @@
     // Ligne de date (07/12) : quand on retrouve une conversation d'un autre jour, on voit de quand elle date.
     '.ps-jour{align-self:center;font-size:.8rem;color:var(--ps-gris);padding:.2rem 0}' +
     '.ps-aller{align-self:flex-start;display:inline-block;border:0;background:var(--ps-indigo);color:#fff;border-radius:999px;padding:.6rem 1rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.ps-aller.ps-ecrire{background:#fff;color:var(--ps-indigo);box-shadow:inset 0 0 0 2px var(--ps-indigo)}' +
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
+    '.ps-aller.ps-ecrire:hover{background:#eef0ff}' +
     '.ps-panneau a.ps-aller:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
     // Lien « Écrivez-nous dans le chat » : comme les autres liens du site, en gras et en couleur, sans soulignement (Tanguy, 22/10).
     '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;font-weight:700;color:#3730a3;text-decoration:none;cursor:pointer}' +
@@ -691,7 +701,7 @@
           })
           .then(function () {
             form.remove();
-            var merci = 'Merci ! Votre demande est bien arrivée, nous vous recontactons très vite.';
+            var merci = 'Merci ! Votre demande est bien arrivée. Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
             historique.push({ role: 'user', content: '(Demande de rappel envoyée)' });
             historique.push({ role: 'assistant', content: merci });
             sauver();
@@ -796,8 +806,8 @@
     // ou « Réessayer » si la réponse n'est pas arrivée. Pareil à l'arrivée de la réponse et quand on retrouve la
     // conversation plus tard : rien de ce qui était proposé ne manque au retour.
     function suites(m) {
-      if (m.erreur) { boutonReessayer(); return; }
-      boutonsAller(m.actions);
+      if (m.erreur) { boutonReessayer(); if (m.indispo) boutonEcrire(); return; }
+      boutonsAller(m.actions, m.remarque);
       if (m.contact) {
         // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Un bouton, et la demande (ou « Être
         // rappelé » sur le site) seulement si elle le touche ; touché une fois, elle revient ouverte au retour.
@@ -836,6 +846,20 @@
       enBas();
     }
 
+    // Chat en panne (23/12) : « Nous écrire » ouvre un e-mail à l'équipe avec la dernière question déjà écrite, dans
+    // la messagerie du téléphone (le chat ne se ferme pas). Seul cas où le chat renvoie vers l'e-mail (règle du 19/11).
+    function boutonEcrire() {
+      var question = '';
+      for (var i = historique.length - 1; i >= 0; i--) { if (historique[i].role === 'user') { question = String(historique[i].content || ''); break; } }
+      var a = el('a', 'ps-aller ps-ecrire', 'Nous écrire');
+      a.href = 'mailto:' + EMAIL + '?subject=' + encodeURIComponent('Question sur Papote')
+        + (question ? '&body=' + encodeURIComponent(question.replace(/^\(image jointe\)\s*/, '').slice(0, 1500)) : '');
+      a.target = '_blank';
+      a.rel = 'noopener';
+      fil.appendChild(a);
+      enBas();
+    }
+
     // « Envoyer » : effacé pendant l'attente tant que rien n'est écrit, présent dès que la personne écrit.
     function majSaisie() {
       var ecrit = !!zone.value.trim() || !!(imageJointe && imageJointe.data);
@@ -868,23 +892,26 @@
     // remarque) se remplit dans le fil ; elle revient quand la carte s'en va (envoyée, Retour, nouvelle conversation).
     function majLigneRemarque() {
       var carte = fil.querySelector('.ps-decl, .ps-rappel');
-      var cacher = !remarquePossible() || !!carte;
+      // Tanguy, 23/12 : avec le bouton « Envoyer ma remarque à l'équipe » sous la dernière réponse, la ligne ferait
+      // doublon ; elle revient au message suivant (les boutons de la réponse précédente sont alors retirés).
+      var cacher = !remarquePossible() || !!carte || !!fil.querySelector('.ps-aller-remarque');
       if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
     }
     if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
 
     // Un bouton par action proposée, sous la dernière réponse seulement.
-    function boutonsAller(actions) {
+    function boutonsAller(actions, remarque) {
       (Array.isArray(actions) ? actions : []).slice(0, 2).forEach(function (nom) {
         var b;
         if (nom === 'remarque') {
-          // Idée ou frustration écrite dans le chat (Tanguy, 16/12) : la carte s'ouvre avec ce que la personne a écrit.
+          // Idée ou frustration écrite dans le chat (Tanguy, 16/12) : la carte s'ouvre avec le message tout prêt écrit
+          // par l'assistant d'après ce que la personne a dit (Tanguy, 23/12), sinon avec ses propres mots.
           if (!remarquePossible()) return;
-          b = el('button', 'ps-aller', 'Envoyer ma remarque à l’équipe');
+          b = el('button', 'ps-aller ps-aller-remarque', 'Envoyer ma remarque à l’équipe');
           b.type = 'button';
           b.onclick = function () {
-            var dite = '';
-            for (var i = historique.length - 1; i >= 0; i--) if (historique[i].role === 'user') { dite = historique[i].content; break; }
+            var dite = typeof remarque === 'string' ? remarque : '';
+            if (!dite) for (var i = historique.length - 1; i >= 0; i--) if (historique[i].role === 'user') { dite = historique[i].content; break; }
             ouvrirRemarque(dite, 'assistant');
           };
           fil.appendChild(b);
@@ -899,6 +926,7 @@
             b.disabled = true;
             var fait = false;
             try { fait = window.papoteAller(nom) === true; } catch (e) { fait = false; }
+            if (!fait && REPLI[nom]) { try { fait = window.papoteAller(REPLI[nom]) === true; } catch (e) { fait = false; } }
             // L'écran est ouvert derrière : on replie la bulle pour le montrer. Sinon le bouton disparaît.
             if (fait) ouvrir(false); else b.remove();
           };
@@ -1270,10 +1298,13 @@
             if (d.contact) entree.contact = true;
             if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
+            if (typeof d.remarque === 'string' && d.remarque.trim()) entree.remarque = d.remarque.trim().slice(0, 800);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
+            // Papote lui-même en panne (pas la connexion) : « Réessayer » et « Nous écrire » (Tanguy 23/12).
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
-              : 'Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.' };
+              : 'Je suis indisponible pour le moment. Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.' };
+            if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
           var bulle = ajouter('assistant', entree.content, 'ps-sur-place', true);

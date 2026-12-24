@@ -162,7 +162,67 @@ async function signalerCleIA(erreur, { source = null, db = null, prevenir = prev
   }
 }
 
+// ---------- Panne d'Anthropic (Tanguy 23/12, fil « Prévenir quand Papote ne répond pas ») ----------
+// La clé et le crédit ont leur alerte ci-dessus. Restait la panne d'Anthropic elle-même (surcharge 529, erreur 5xx,
+// limite 429, délai dépassé, connexion impossible) : le chat répondait « indisponible » et personne ne le savait.
+// Règle de Tanguy (08/12, redite le 23/12) : prévenu seulement quand c'est Papote qui casse, jamais pour un raté
+// isolé. Donc : 3 échecs de ce genre en une heure (tous visiteurs confondus) = panne, UN e-mail, puis plus rien
+// pendant 24 h. Document interne/panneIa { echecs: [ms…] (ceux de la dernière heure), dernierEchecLe, cause, alerteLe }.
+// Appelé seulement par le chat (support.js) : une facture refusée par l'IA de l'admin n'est pas une panne.
+const DOCUMENT_PANNE = 'interne/panneIa';
+const PANNE_FENETRE = 3600_000;
+const PANNE_SEUIL = 3;
+const TITRE_PANNE = 'Le chat d\'aide ne répond plus (Anthropic en panne)';
+
+// Vrai pour une panne passagère d'Anthropic, ni la clé, ni le crédit, ni une question refusée (400).
+function panneAnthropic(e) {
+  if (!e || typeof e !== 'object' || refusDeCle(e) || creditEpuise(e)) return false;
+  const statut = Number(e.status) || 0;
+  if (statut) return statut >= 500 || statut === 429;
+  const cause = causeErreurIA(e);
+  return cause === 'délai dépassé' || cause === 'connexion impossible';
+}
+
+// Rend 'alerte' (e-mail parti), 'deja' (alerte de moins de 24 h), 'note' (échec noté, pas encore une panne) ou null.
+async function signalerPanneIA(erreur, { source = null, db = null, prevenir = prevenirParDefaut, maintenant = Date.now() } = {}) {
+  if (!panneAnthropic(erreur)) return null;
+  const cause = causeErreurIA(erreur);
+  try {
+    const base = typeof db === 'function' ? db() : db || require('./base').db();
+    const ref = base.doc(DOCUMENT_PANNE);
+    const r = await base.runTransaction(async (t) => {
+      const snap = await t.get(ref);
+      const d = snap.exists ? snap.data() : {};
+      const echecs = [...(Array.isArray(d.echecs) ? d.echecs : []), maintenant].filter((x) => maintenant - x < PANNE_FENETRE).slice(-10);
+      const maj = { echecs, dernierEchecLe: Timestamp.fromMillis(maintenant), cause, source };
+      const derniere = ms(d.alerteLe);
+      if (echecs.length < PANNE_SEUIL || (derniere && maintenant - derniere < DELAI)) {
+        t.set(ref, maj, { merge: true });
+        return { etat: echecs.length < PANNE_SEUIL ? 'note' : 'deja', n: echecs.length };
+      }
+      t.set(ref, { ...maj, alerteLe: Timestamp.fromMillis(maintenant) }, { merge: true });
+      return { etat: 'alerte', n: echecs.length, alerteLe: d.alerteLe || null };
+    });
+    if (r.etat !== 'alerte') return r.etat;
+    logger.error(`Chat d'aide : ${r.n} échecs d'Anthropic en une heure (${cause}) : alerte envoyée à Papote`);
+    try {
+      await prevenir(TITRE_PANNE, [
+        'Rien à faire tout de suite : ces pannes d\'Anthropic passent seules en général. Si cela dure, regarder status.anthropic.com.',
+        'Pendant ce temps, le chat d\'aide répond « indisponible » avec « Réessayer » et « Nous écrire ».',
+        `${r.n} échecs en une heure${source ? ` sur ${source}` : ''} : ${cause}.`,
+      ]);
+    } catch (e) {
+      await base.doc(DOCUMENT_PANNE).set({ alerteLe: r.alerteLe }, { merge: true }).catch(() => null);
+      throw e;
+    }
+    return 'alerte';
+  } catch (e) {
+    logger.error('Alerte « chat d\'aide en panne » non envoyée', e && e.message);
+    return null;
+  }
+}
+
 module.exports = {
-  signalerCleIA, refusDeCle, creditEpuise, erreurDefinitive, causeErreurIA,
+  signalerCleIA, signalerPanneIA, panneAnthropic, DOCUMENT_PANNE, PANNE_SEUIL, PANNE_FENETRE, refusDeCle, creditEpuise, erreurDefinitive, causeErreurIA,
   DOCUMENT, DOCUMENT_CREDIT, DELAI, TEXTE, TITRE, TEXTE_CREDIT, TITRE_CREDIT,
 };

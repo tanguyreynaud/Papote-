@@ -323,7 +323,7 @@ test('résiliation après le premier mois : dernier mois prélevé, rappel de re
   c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
   const pi = s.stripe.etat.paiements.get(c.restitution.paiement);
-  assert.strictEqual(pi.amount, 15000, 'tablette 130 € + chargeur 10 € (pas d\'enceinte dans le colis)');
+  assert.strictEqual(pi.amount, 15000, 'tablette, chargeur, câble et carte SIM (pas d\'enceinte dans le colis)');
 });
 
 test('installation abandonnée en route : un autre proche la reprend 30 minutes après', async () => {
@@ -521,4 +521,39 @@ test('installation commencée mais jamais finie : pas gratuite pour toujours, «
   assert.ok(!fam.abonnement.pendantInstallation);
   await s.appeler('finirInstallation', { fid }, julie);
   assert.strictEqual((await s.lire(`families/${fid}`)).abonnement.statut, 'aucun', 'pas de 2e tolérance');
+});
+
+test('code promo à 100 % pour toujours (mamie de la famille) : tablette pas rendue, rien prélevé, Papote prévenu une fois', async () => {
+  const paul = await s.compte('Paul', 'paul.promo@exemple.fr');
+  const julie = await s.compte('Julie', 'julie.promo@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  // Le faux Stripe ne connaît pas les codes promo : le code est posé sur la commande comme le webhook le ferait.
+  await s.db.doc(`commandes/${id}`).update({ codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever', montant: null, mois: null, remise: 6000 } });
+  await a.preparerEtEnvoyer(id, t);
+  s.avancer(2);
+  const { fid } = await familleInstallee(julie, { tablette: t });
+  s.avancer(31);
+  s.stripe.finirEssai(id);
+  await s.calme();
+  await s.appeler('resilierAbonnement', { fid }, julie);
+  await s.calme();
+  s.avancer(30);
+  s.stripe.arreterALaDate(id);
+  await s.calme();
+  let c = await commande(id);
+  assert.strictEqual(c.restitution.statut, 'attendue');
+  const retour = s.boite.filter((m) => m.a === paul.email && /tablette/i.test(m.sujet || ''));
+  assert.ok(retour.length, 'mode d\'emploi du retour envoyé');
+  assert.ok(retour.every((m) => !/seront prélevés|serait facturé/.test(m.texte || '')), 'aucun prélèvement annoncé');
+
+  s.avancer(31);
+  await s.tache('restitutions');
+  await s.tache('restitutions');
+  c = await commande(id);
+  assert.strictEqual(c.restitution.statut, 'attendue', 'rien facturé');
+  assert.ok(c.restitution.sansFraisLe, 'noté sans frais');
+  assert.ok(![...s.stripe.etat.paiements.values()].some((p) => p.amount === 15000), 'pas de 150 € chez Stripe');
+  assert.strictEqual(mailsA('contact@mapapote.fr').filter((m) => /rien prélevé \(code promo\)/.test(m)).length, 1, 'Papote prévenu une seule fois');
+  assert.ok(!s.boite.some((m) => m.a === paul.email && /prélevés|mise en demeure/i.test(`${m.sujet} ${m.texte}`) && /150/.test(m.texte || '')), 'aucun e-mail de prélèvement au client');
 });

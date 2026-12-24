@@ -313,6 +313,9 @@ export function httpsCallable(_f, nom) {
     // Balayage des boutons (boutons.js) : le serveur ne répond jamais, pour voir ce que montre l'écran en attendant.
     if (window.__fonctionsBloquees) return new Promise(() => {});
     let r = (D.fonctions || {})[nom];
+    // { __parNom: { 'fichier.pdf': résultat } } : une réponse par fichier déposé ('attend' : jamais de réponse).
+    if (r && r.__parNom) r = r.__parNom[data && data.nom];
+    if (r === 'attend') return new Promise(() => {});
     // { __ecrire: { chemin: données }, __si: 'champ', resultat } : le « serveur » écrit dans la base
     // (seulement si l'appel porte ce champ), puis répond resultat.
     if (r && r.__ecrire) {

@@ -225,12 +225,12 @@ test('« Matériel reçu » deux fois (double clic) : les éléments manquants n
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   const r = await s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur'] }, a.TANGUY);
-  assert.deepStrictEqual(r, { ok: true, montant: 1000, erreur: null });
+  assert.deepStrictEqual(r, { ok: true, montant: 500, erreur: null });
   await assert.rejects(s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur'] }, a.TANGUY), /déjà noté rendu/);
   await assert.rejects(s.appeler('tabletteRendue', { commande: id, manquants: ['tablette'] }, a.TANGUY), /déjà noté rendu/);
   const preleves = [...s.stripe.etat.paiements.values()].filter((p) => /non rendu/.test(p.description || ''));
   assert.strictEqual(preleves.length, 1);
-  assert.strictEqual(preleves[0].amount, 1000);
+  assert.strictEqual(preleves[0].amount, 500);
   await s.calme();
 });
 

@@ -23,7 +23,8 @@ function fonctionsGestion(fichier) {
 
 // La vérification doit venir avant toute lecture ou écriture de la base, de Stripe ou d'un e-mail.
 // Deux écritures admises : verifierAdmin(request), ou le même refus écrit sur place (gestionStatistiques).
-const VERIFIE = /verifierAdmin\(request\)|token\.admin !== true\) throw new HttpsError\('permission-denied'/;
+// Depuis le 21/12 (personnes de l'admin) : verifierAdmin(request, 'nom') ou droitsAdmin.exigerDroit(request, 'nom', …).
+const VERIFIE = /verifierAdmin\(request, '\w+'\)|exigerDroit\(request, '\w+'/;
 const AGIT = /\bdb\(\)|\bdb\.|stripe\(\)|envoyerMail|mail\.envoyer|stockage\(\)|await /;
 
 test('fonctions gestion… : l\'administrateur est vérifié avant toute action', () => {
@@ -39,15 +40,21 @@ test('fonctions gestion… : l\'administrateur est vérifié avant toute action'
 });
 
 test('verifierAdmin refuse un inconnu, un proche et un jeton sans le droit admin', () => {
-  const texte = fs.readFileSync(path.join(__dirname, 'gestion.js'), 'utf8');
-  const m = /function verifierAdmin\(request\) \{[\s\S]*?\n\}/.exec(texte);
-  assert.ok(m, 'verifierAdmin introuvable dans gestion.js');
-  // eslint-disable-next-line no-new-func
-  const verifierAdmin = new Function('HttpsError', `${m[0]}; return verifierAdmin;`)(class extends Error {
-    constructor(code, message) { super(message); this.code = code; }
-  });
+  const { exigerDroit } = require('./droits-admin');
+  const HttpsError = class extends Error { constructor(code, message) { super(message); this.code = code; } };
+  const verifierAdmin = (r) => exigerDroit(r, 'gestionStock', HttpsError);
   assert.throws(() => verifierAdmin({}), (e) => e.code === 'permission-denied' || e.code === 'unauthenticated');
   assert.throws(() => verifierAdmin({ auth: { uid: 'julie', token: {} } }));
   assert.throws(() => verifierAdmin({ auth: { uid: 'julie', token: { admin: 'true' } } }));
   assert.doesNotThrow(() => verifierAdmin({ auth: { uid: 'tanguy', token: { admin: true } } }));
+});
+
+// Chaque fonction vérifiée par son nom a une règle dans droits-admin.js (sinon elle serait fermée à toute personne
+// ajoutée, même responsable… sauf le propriétaire : on veut le savoir ici, pas en production).
+test('droits de l\'admin : chaque nom vérifié a sa règle', () => {
+  const { FONCTIONS } = require('./droits-admin');
+  for (const f of ['gestion.js', 'index.js', 'declaration.js']) {
+    const texte = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    for (const m of texte.matchAll(/(?:verifierAdmin|exigerDroit)\(request, '(\w+)'/g)) assert.ok(FONCTIONS[m[1]], `${f} : ${m[1]} sans règle`);
+  }
 });

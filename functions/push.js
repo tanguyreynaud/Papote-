@@ -149,7 +149,11 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
 // L'appli web lit le même champ (web/sw.js) ; une appli pas encore à jour garde l'ancienne place unique.
 // « anniversaire » (16/12) : sa propre place, elle ne remplace aucune alerte de la tablette.
 // « vu » (19/12) : « Mamie a vu vos 5 photos », sa propre place aussi.
-const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire', 'vu'];
+// « reaction » (23/12) : « Paul a réagi ❤️ à votre photo », une place par envoi, sans son (vu-mamie.js).
+// place (23/12) : précise la place dans le groupe (l'envoi concerné) : « Mamie a vu vos 4 photos » ne remplace plus
+// « Mamie a vu votre photo » d'une heure plus tôt ; la notification des réactions d'une photo se met à jour.
+// discret : « 1 » = sans son ni vibration (iPhone : interruption « passive »).
+const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire', 'vu', 'reaction'];
 function groupeAlerte(d) {
   if (!d || d.type !== 'alerte') return '';
   return GROUPES.includes(d.groupe) ? d.groupe : 'alerte-tablette';
@@ -188,13 +192,16 @@ function pourIphone(data) {
   // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail).
   else if (famille && d.type === 'demande') lien = `/?${famille}&voir=membres`;
   // Un écran précis (« C'est l'anniversaire de … » : l'agenda, 16/12), comme web/sw.js et l'appli Android.
-  else if (famille && /^[a-z]{1,20}$/.test(d.voir || '')) lien = `/?${famille}&voir=${d.voir}`;
+  // + l'envoi à faire briller (« Mamie a vu votre photo », réactions : &post=…, 23/12).
+  else if (famille && /^[a-z]{1,20}$/.test(d.voir || '')) lien = `/?${famille}&voir=${d.voir}${ID.test(d.post || '') ? `&post=${d.post}` : ''}`;
   else if (famille) lien = `/?${famille}${d.abonnement ? '&abonnement=1' : ''}`;
   else if (d.abonnement) lien = '/?abonnement=1';
+  const groupe = parFamille(photo ? 'relance-photo' : groupeAlerte(d), d.fid);
   return {
     titre: d.titre || 'Papote', texte: d.texte || '', lien,
-    groupe: parFamille(photo ? 'relance-photo' : groupeAlerte(d), d.fid),
+    groupe: !photo && ID.test(d.place || '') ? `${groupe}-${d.place}` : groupe,
     urgent: false,
+    discret: d.discret === '1' || d.discret === true,
   };
 }
 
@@ -210,8 +217,9 @@ function apnsPour(data, ttlSecondes) {
   if (n.groupe) headers['apns-collapse-id'] = n.groupe.slice(0, 64);
   const aps = {
     alert: { title: n.titre, body: n.texte },
-    sound: 'default',
-    'interruption-level': n.urgent ? 'time-sensitive' : 'active',
+    // Discret (réactions, 23/12) : ni son ni vibration, rien d'allumé ; elle attend dans le centre de notifications.
+    ...(n.discret ? {} : { sound: 'default' }),
+    'interruption-level': n.urgent ? 'time-sensitive' : n.discret ? 'passive' : 'active',
   };
   if (n.groupe) aps['thread-id'] = n.groupe;
   return { headers, payload: { aps, lien: n.lien } };

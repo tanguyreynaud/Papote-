@@ -364,7 +364,7 @@ test('billet : celui qui vient de payer est connecté, une seule fois, et le com
   const r = await b.entrer(billet);
   assert.strictEqual(r.jeton, 'jeton-u-julie@exemple.fr');
   assert.strictEqual(b.comptes['julie@exemple.fr'].emailVerified, true);
-  assert.deepStrictEqual(b.comptes['julie@exemple.fr'].customClaims, { billet: true });
+  assert.deepStrictEqual(b.comptes['julie@exemple.fr'].customClaims, { billet: true, billetFid: 'F1' });
   assert.ok(b.docs.get('commandes/sub_1').billetServiLe, 'la commande note que le billet a servi');
   assert.deepStrictEqual(await b.entrer(billet), { ok: false }, 'une seule fois');
   assert.strictEqual(await b.donner(), null, 'plus de billet pour cette commande');
@@ -396,7 +396,7 @@ test('billet : faux, mal formé, trop vieux ou remplacé par un plus récent, ri
 });
 
 test('boîte prouvée : la marque « billet » tombe, les autres restent, les connexions d\'avant sont fermées', async () => {
-  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, admin: true } } } });
+  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, billetFid: 'F1', admin: true } } } });
   const f = connexion.creerBoiteProuvee({ auth: b.auth, logger: { error: () => {} } });
   const jeton = (par) => ({ auth: { uid: 'u1', token: { email: 'julie@exemple.fr', email_verified: true, firebase: { sign_in_provider: par } } } });
   assert.deepStrictEqual(await f(jeton('custom')), { ok: false }, 'la connexion par billet ne prouve rien');

@@ -97,16 +97,18 @@ test('W-a (non-régression) : lancement normal par l’app : jeton rangé', asyn
   assert.deepStrictEqual(r.erreurs, []);
 });
 
-test('W-b : notifications Android coupées : jeton natif retiré, carte rouge vers les réglages', async () => {
+// 23/12 : la carte rouge de l'accueil (#notifs-nudge) est retirée (Tanguy, « vire le truc des notifs ») ; c'est la ligne
+// Notifications de Réglages qui le dit et ouvre le réglage Android (ouvrirReglageNotifs, famille.js).
+test('W-b : notifications Android coupées : jeton natif retiré, Réglages le dit (plus de carte rouge à l\u2019accueil)', async () => {
   const r = await ouvrir(`?natif=${VRAI}&quitter=1&notifs=0`, { referrer: APP, push: { natifs: [VRAI] } });
   await r.page.locator('.tile[data-page="settings"], #nav-reglages').first().click().catch(() => {});
   await r.page.waitForTimeout(800);
   const texte = await r.page.evaluate(() => document.getElementById('phone-push-text').textContent);
   await r.ctx.close();
   assert.deepStrictEqual(natifs(r.push), [], 'le serveur compterait ce téléphone comme prévenu');
-  assert.ok(r.carte && r.carte.visible, 'pas de carte rouge');
-  assert.match(r.carte.href, /^intent:\/\/notifications#Intent;scheme=papote;package=fr\.mapapote\.famille;end$/);
+  assert.ok(!r.carte || !r.carte.visible, 'la carte rouge de l\u2019accueil a été retirée le 23/12');
   assert.doesNotMatch(texte, /sonne quand/, `texte trompeur : ${texte}`);
+  assert.match(texte, /Bloquées|Non autorisées/, `Réglages doit dire que les notifications sont coupées : ${texte}`);
 });
 
 test('W-b (non-régression) : notifications autorisées : pas de carte rouge', async () => {

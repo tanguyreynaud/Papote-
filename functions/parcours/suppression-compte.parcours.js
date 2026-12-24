@@ -39,6 +39,11 @@ test('un simple proche supprime son compte : sa fiche et ses jetons partent, ses
     await s.db.doc(`families/${f}/members/${paul.uid}/private/sonnerie`).set({ appel: 1 });
   }
   await s.db.doc(`families/${fid}/members/${julie.uid}/private/push`).set({ tokens: ['jeton-de-julie'] });
+  // Numéro confirmé par SMS et dernier code (code-telephone.js), rangés par compte.
+  for (const u of [paul.uid, julie.uid]) {
+    await s.db.doc(`telVerifies/${u}`).set({ tel: '0612345678', le: new Date() });
+    await s.db.doc(`codesTel/${u}`).set({ uid: u, tel: '0612345678', essais: 0 });
+  }
   await s.db.doc(`families/${fid}/posts/p1`).set({ type: 'message', text: 'Bisous', authorUid: paul.uid, authorName: 'Paul', createdAt: new Date() });
   await s.calme();
   const tablette = (await s.db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get()).docs[0];
@@ -52,6 +57,9 @@ test('un simple proche supprime son compte : sa fiche et ses jetons partent, ses
     assert.strictEqual(await existe(`families/${f}/members/${paul.uid}/private/sonnerie`), false, 'rien ne traîne sous la fiche');
   }
   assert.strictEqual(await compteExiste(paul.uid), false, 'compte de connexion effacé');
+  assert.strictEqual(await existe(`telVerifies/${paul.uid}`), false, 'son numéro confirmé est parti');
+  assert.strictEqual(await existe(`codesTel/${paul.uid}`), false, 'son dernier code SMS est parti');
+  assert.ok(await existe(`telVerifies/${julie.uid}`) && await existe(`codesTel/${julie.uid}`), 'le numéro de Julie reste');
   assert.ok(await existe(`families/${fid}/posts/p1`), 'son envoi reste dans l\'album');
   assert.ok(await existe(`families/${fid}/members/${julie.uid}/private/push`), 'les jetons de Julie restent');
   assert.ok(await existe(tablette.ref.path), 'la tablette reste');

@@ -166,3 +166,65 @@ test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule par 
   // Un 400 ordinaire n'alerte pas.
   assert.strictEqual(await signalerCleIA(erreurMsg(400, 'invalid_request_error', 'document: bad'), { db, prevenir, maintenant: T0 + 26 * HEURE }), null);
 });
+
+// ---------- Panne d'Anthropic (23/12) : 3 échecs en une heure = un e-mail, puis rien pendant 24 h ----------
+const { signalerPanneIA, panneAnthropic, DOCUMENT_PANNE } = require('./cle-ia');
+
+test('panneAnthropic : 529, 500, 429, délai, connexion ; jamais la clé, le crédit ni une question refusée', () => {
+  assert.strictEqual(panneAnthropic(erreurApi(529, 'overloaded_error')), true);
+  assert.strictEqual(panneAnthropic(erreurApi(500, 'api_error')), true);
+  assert.strictEqual(panneAnthropic(erreurApi(429, 'rate_limit_error')), true);
+  assert.strictEqual(panneAnthropic(new Error('ETIMEDOUT')), true);
+  assert.strictEqual(panneAnthropic(new Error('ECONNRESET')), true);
+  assert.strictEqual(panneAnthropic(erreurApi(401, 'authentication_error')), false);
+  assert.strictEqual(panneAnthropic(erreurApi(402, 'billing_error')), false);
+  assert.strictEqual(panneAnthropic(erreurApi(400, 'invalid_request_error')), false);
+  assert.strictEqual(panneAnthropic(null), false);
+});
+
+test('panne d\'Anthropic : rien aux 2 premiers échecs, un e-mail au 3e dans l\'heure, puis plus rien pendant 24 h', async () => {
+  const db = fausseBase();
+  const { envoyes, prevenir } = temoin();
+  const e = erreurApi(529, 'overloaded_error');
+  assert.strictEqual(await signalerPanneIA(e, { db, prevenir, maintenant: T0 }), 'note');
+  assert.strictEqual(await signalerPanneIA(e, { db, prevenir, maintenant: T0 + 10 * 60_000 }), 'note');
+  assert.strictEqual(envoyes.length, 0);
+  assert.strictEqual(await signalerPanneIA(e, { db, prevenir, source: 'le chat d\'aide', maintenant: T0 + 20 * 60_000 }), 'alerte');
+  assert.strictEqual(envoyes.length, 1);
+  assert.match(envoyes[0].titre, /chat d'aide ne répond plus/);
+  assert.match(envoyes[0].detail.join(' '), /3 échecs en une heure sur le chat d'aide/);
+  assert.ok(!/sk-ant/.test(JSON.stringify(envoyes[0])), 'jamais la clé');
+  // La panne continue (3 échecs par heure) pendant 23 h : aucun autre e-mail.
+  for (let m = 30; m < 23 * 60; m += 15) assert.notStrictEqual(await signalerPanneIA(e, { db, prevenir, maintenant: T0 + m * 60_000 }), 'alerte');
+  assert.strictEqual(envoyes.length, 1);
+  assert.ok(db.docs.has(DOCUMENT_PANNE));
+});
+
+test('panne d\'Anthropic : 3 échecs étalés sur plus d\'une heure ne font pas une panne', async () => {
+  const db = fausseBase();
+  const { envoyes, prevenir } = temoin();
+  const e = erreurApi(500, 'api_error');
+  for (const t of [T0, T0 + 40 * 60_000, T0 + 90 * 60_000]) await signalerPanneIA(e, { db, prevenir, maintenant: t });
+  assert.strictEqual(envoyes.length, 0);
+});
+
+test('panne d\'Anthropic : la clé refusée ou une question refusée ne comptent pas', async () => {
+  const db = fausseBase();
+  const { envoyes, prevenir } = temoin();
+  for (let i = 0; i < 4; i++) {
+    assert.strictEqual(await signalerPanneIA(erreurApi(401, 'authentication_error'), { db, prevenir, maintenant: T0 + i }), null);
+    assert.strictEqual(await signalerPanneIA(erreurApi(400, 'invalid_request_error'), { db, prevenir, maintenant: T0 + i }), null);
+  }
+  assert.strictEqual(envoyes.length, 0);
+  assert.ok(!db.docs.has(DOCUMENT_PANNE));
+});
+
+test('panne d\'Anthropic : e-mail pas parti = l\'alerte pourra repartir au prochain échec', async () => {
+  const db = fausseBase();
+  const e = erreurApi(529, 'overloaded_error');
+  const rate = async () => { throw new Error('smtp'); };
+  for (let i = 0; i < 3; i++) await signalerPanneIA(e, { db, prevenir: rate, maintenant: T0 + i });
+  const { envoyes, prevenir } = temoin();
+  assert.strictEqual(await signalerPanneIA(e, { db, prevenir, maintenant: T0 + 10 }), 'alerte');
+  assert.strictEqual(envoyes.length, 1);
+});

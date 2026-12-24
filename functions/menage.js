@@ -13,6 +13,8 @@
 //       tablette, jamais l'administrateur, jamais un compte responsable d'une famille ou dont l'e-mail a une
 //       commande encore en cours.
 //
+//     - responsables partis de la famille mais restés dans sa liste (retrait-proche.js, nettoyerResponsables).
+//
 //   effacerTracesAppel  à la fin de chaque appel (déclencheur appelsManques, appels.js) : description technique de
 //     l'appel (offer.sdp, answer.sdp) et candidats réseau (callerCandidates, calleeCandidates), qui contiennent les
 //     adresses IP du téléphone et de la tablette (A26, même rapport, P3). Le reste de l'appel (qui, quand, décroché
@@ -27,6 +29,7 @@ const { logger } = require('firebase-functions/v2');
 const { FieldValue } = require('firebase-admin/firestore');
 const { db: base } = require('./base');
 const { STRIPE_VIVANTS } = require('./abonnement');
+const { effacerNumeroDuCompte } = require('./suppression-compte');
 
 const JOUR = 86400e3;
 const DUREE_JOURNAUX_MS = 90 * JOUR;
@@ -172,9 +175,13 @@ async function effacerComptesSansFamille(db, auth, maintenant, fin) {
   } while (page && verifies < COMPTES_MAX && Date.now() < fin);
   let n = 0;
   for (let i = 0; i < aEffacer.length; i += 1000) {
-    const r = await auth.deleteUsers(aEffacer.slice(i, i + 1000));
+    const lot = aEffacer.slice(i, i + 1000);
+    const r = await auth.deleteUsers(lot);
     n += r.successCount;
     r.errors.forEach((e) => logger.warn(`Ménage : compte ${aEffacer[i + e.index]} non effacé`, e.error && e.error.message));
+    // Numéro confirmé et dernier code SMS de chaque compte effacé partent avec lui (suppression-compte.js).
+    const rates = new Set(r.errors.map((e) => e.index));
+    for (const [j, uid] of lot.entries()) if (!rates.has(j)) await effacerNumeroDuCompte(db, uid, logger);
   }
   if (n) logger.info(`Ménage : ${n} compte(s) de connexion sans famille depuis plus de 3 mois effacé(s)`);
   return n;
@@ -187,6 +194,8 @@ async function menage(db, auth, maintenant = Date.now()) {
   const etapes = {
     ...etapesJournaux(db, maintenant, fin),
     comptes: () => effacerComptesSansFamille(db, auth, maintenant, fin),
+    // Après les comptes : un compte encore noté responsable garde sa connexion au moins jusqu'au lendemain.
+    responsables: () => require('./retrait-proche').nettoyerResponsables(db, FieldValue.arrayRemove),
   };
   const bilan = {};
   for (const [nom, etape] of Object.entries(etapes)) {

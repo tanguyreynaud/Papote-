@@ -304,10 +304,11 @@ global.fetch = async (url, options) => {
 const admin = require('firebase-admin');
 const fichiersEffaces = [];
 const fichiersGardes = []; // chemins enregistrés dans Storage (copies des factures…)
+const contenus = new Map(); // chemin → contenu enregistré, relu par download
 const faussePoubelle = {
   deleteFiles: async ({ prefix }) => { fichiersEffaces.push(prefix); },
   getFiles: async () => [[]],
-  file: (nom) => ({ name: nom, getMetadata: async () => [{}], delete: async () => { fichiersEffaces.push(nom); }, save: async () => { fichiersGardes.push(nom); }, getSignedUrl: async () => ['https://simulation'] }),
+  file: (nom) => ({ name: nom, getMetadata: async () => [{}], delete: async () => { fichiersEffaces.push(nom); }, save: async (contenu) => { fichiersGardes.push(nom); contenus.set(nom, contenu); }, download: async () => [contenus.get(nom)], getSignedUrl: async () => ['https://simulation'] }),
 };
 Object.defineProperty(admin, 'storage', { value: () => ({ bucket: () => faussePoubelle }), configurable: true });
 

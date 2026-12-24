@@ -295,7 +295,13 @@ final class Appels {
     /** Message « alerte » du serveur tel quel (Sonnerie). */
     static void alerte(Context ctx, java.util.Map<String, String> d) {
         alerte(ctx, d.get("titre"), d.get("texte"), d.get("urgence"), d.get("fid"), d.get("quand"),
-                d.get("groupe"), d.get("relance"), d.get("abonnement"), d.get("voir"));
+                d.get("groupe"), d.get("relance"), d.get("abonnement"), d.get("voir"),
+                d.get("place"), d.get("post"), "1".equals(d.get("discret")));
+    }
+
+    static void alerte(Context ctx, String titre, String texte, String urgence, String fid, String quand,
+                       String groupe, String relance, String abonnement, String voir) {
+        alerte(ctx, titre, texte, urgence, fid, quand, groupe, relance, abonnement, voir, null, null, false);
     }
 
     /**
@@ -304,8 +310,13 @@ final class Appels {
      * plus effacé par « La tablette est débranchée ». Avant, toutes ouvraient l'accueil de la dernière famille et
      * partageaient une seule place.
      */
+    /*
+     * 23/12 : place (l'envoi concerné) = une notification par envoi dans son groupe (« Mamie a vu… », réactions) ;
+     * post = l'envoi à faire briller en ouvrant ; discret = sans son ni vibration (réactions des proches).
+     */
     static void alerte(Context ctx, String titre, String texte, String urgence, String fid, String quand,
-                       String groupe, String relance, String abonnement, String voir) {
+                       String groupe, String relance, String abonnement, String voir,
+                       String place, String post, boolean discret) {
         creerCanaux(ctx);
         if (estSos(urgence, null, titre)) {
             NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANAL_SOS)
@@ -322,14 +333,16 @@ final class Appels {
             ctx.getSystemService(NotificationManager.class).notify(TAG_SOS, ID_SOS, b.build());
             return;
         }
-        String url = urlAlerte(fid, relance, abonnement, voir);
-        String tag = tagAlerte(groupe, relance);
+        String url = urlAlerte(fid, relance, abonnement, voir, post);
+        String tag = tagAlerte(groupe, relance, place);
         Notification n = new NotificationCompat.Builder(ctx, CANAL_INFOS)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(titre == null || titre.isEmpty() ? "Papote" : titre)
                 .setContentText(texte == null ? "" : texte)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(texte == null ? "" : texte))
                 .setAutoCancel(true)
+                .setSilent(discret)
+                .setOnlyAlertOnce(discret)
                 .setContentIntent(ouvrir(ctx, url, 100 + Math.floorMod(tag.hashCode(), 1000)))
                 .build();
         ctx.getSystemService(NotificationManager.class).notify(tag, ID_ALERTE, n);
@@ -339,22 +352,37 @@ final class Appels {
 
     /** Place d'une alerte ordinaire : une par sujet (functions/push.js, GROUPES), « alerte » pour tout le reste. */
     static String tagAlerte(String groupe, String relance) {
+        return tagAlerte(groupe, relance, null);
+    }
+
+    /** « vu » et « reaction » (23/12) : leur propre groupe, et une place par envoi (place). */
+    static String tagAlerte(String groupe, String relance, String place) {
         if ("photo".equals(relance)) return "relance-photo";
         // « anniversaire » (16/12) : « C'est l'anniversaire de … » ne remplace pas « La tablette est débranchée ».
         if ("alerte-nouvelles".equals(groupe) || "alerte-paiement".equals(groupe) || "alerte-forfait".equals(groupe)
-                || "anniversaire".equals(groupe)) return groupe;
+                || "anniversaire".equals(groupe) || "vu".equals(groupe) || "reaction".equals(groupe)) {
+            return place != null && place.matches(ID_OK) ? groupe + "-" + place : groupe;
+        }
         return "alerte";
     }
 
     /** Adresse ouverte par une alerte ordinaire : mêmes règles que web/sw.js. fid et voir ne passent que bien formés. */
     static String urlAlerte(String fid, String relance, String abonnement, String voir) {
+        return urlAlerte(fid, relance, abonnement, voir, null);
+    }
+
+    /** + post : l'envoi à faire briller (« Mamie a vu votre photo », réactions, 23/12). */
+    static String urlAlerte(String fid, String relance, String abonnement, String voir, String post) {
         boolean famille = fid != null && fid.matches(ID_OK);
         if (!famille && !"1".equals(abonnement)) return URL_APP;
         Uri.Builder u = Uri.parse(URL_APP).buildUpon();
         if (famille) u.appendQueryParameter("famille", fid);
         if (famille && "photo".equals(relance)) u.appendQueryParameter("envoyer", "photo");
         else if ("1".equals(abonnement)) u.appendQueryParameter("abonnement", "1");
-        else if (famille && voir != null && voir.matches("[a-z]{1,20}")) u.appendQueryParameter("voir", voir);
+        else if (famille && voir != null && voir.matches("[a-z]{1,20}")) {
+            u.appendQueryParameter("voir", voir);
+            if (post != null && post.matches(ID_OK)) u.appendQueryParameter("post", post);
+        }
         return u.build().toString();
     }
 

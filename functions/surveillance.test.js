@@ -395,3 +395,27 @@ test('appels : la lecture marque « sans relais » seulement les liaisons jamais
   const db = { collection: () => ({ where: () => ({ limit: () => ({ get: async () => ({ docs }) }) }) }) };
   assert.deepStrictEqual(await s.lecturesPar(db).incidents(0), ['liaison-video sans-relais', 'liaison-audio', 'erreur-appli', 'lent']);
 });
+
+// ---------- 23/12 : panne d'Anthropic et codes SMS dans « État de Papote » ----------
+test('État de Papote : Anthropic en panne (3 échecs dans l\'heure) et OVH qui refuse les SMS', async () => {
+  const s = require('./surveillance');
+  const T = Date.parse('2026-12-23T10:00:00Z');
+  const vide = async () => [];
+  const lectures = {
+    surveillance: async () => ({}), tablettesEnAlerte: vide, familles: async () => new Map(), impayes: vide, alertes: vide, courriels: vide,
+    quota: async () => 0, sauvegarde: async () => null, incidents: vide, tablettesTotal: async () => 1,
+    cleIa: async () => ({ cle: null, credit: null, echecs: [T - 50 * 60_000, T - 20 * 60_000, T - 60_000] }),
+    smsOvh: async () => ({ echec: T - 3600_000, succes: T - 5 * 3600_000, cause: 'OVH a répondu 403' }),
+  };
+  const c = await s.constat({}, { maintenant: T, lectures, estActif: () => true });
+  const ia = c.lignes.find((l) => l.sujet === 'ia');
+  assert.strictEqual(ia.etat, 'panne');
+  assert.match(ia.texte, /Anthropic ne répond pas \(3 échecs/);
+  const sms = c.lignes.find((l) => l.sujet === 'sms');
+  assert.strictEqual(sms.etat, 'panne');
+  assert.match(sms.texte, /OVH refuse l'envoi \(OVH a répondu 403\)/);
+  // Un SMS est reparti depuis, et les échecs d'Anthropic ont plus d'une heure : tout redevient vert.
+  const ok = await s.constat({}, { maintenant: T + 2 * 3600_000, lectures: { ...lectures, smsOvh: async () => ({ echec: T - 3600_000, succes: T }) }, estActif: () => true });
+  assert.strictEqual(ok.lignes.find((l) => l.sujet === 'ia').etat, 'ok');
+  assert.strictEqual(ok.lignes.find((l) => l.sujet === 'sms').etat, 'ok');
+});

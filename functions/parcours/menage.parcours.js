@@ -181,6 +181,9 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   await a.rejoindre(enAttente, fid, { attente: true });
   const responsable = await s.compte('Anne', 'anne@exemple.fr');
   await s.db.doc(`families/${fid}`).update({ admins: s.FieldValue.arrayUnion(responsable.uid) });
+  // Fiche d'avant le champ « uid » : seule la liste des responsables garde son compte (une personne sans fiche du tout
+  // est partie de la famille : le ménage la sort de la liste, ancien-responsable.parcours.js).
+  await s.db.doc(`families/${fid}/members/${responsable.uid}`).set({ name: 'Anne', role: 'famille', joinedAt: new Date() });
   await auth.createUser({ uid: 'tablette-stock', email: 'tablette-abcdef@tablettes.papote-famille.web.app' });
   await auth.createUser({ uid: 'tablette-appels-stock', email: 'tablette-appels-abcdef@tablettes.papote-famille.web.app' });
   await auth.createUser({ uid: 'tanguy-vrai', email: 'tanguy@mapapote.fr' });
@@ -193,6 +196,11 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   await s.db.doc(`families/famille-ancienne/members/${ancienne.uid}`).set({ name: 'Rose', role: 'famille', joinedAt: new Date() });
   const ancienClient = await s.compte('Yves', 'yves@exemple.fr'); // commande annulée
   await s.db.doc('commandes/sub_yves').set({ email: 'yves@exemple.fr', expedition: 'annulee', statutStripe: 'canceled', fid: null });
+  // Numéro confirmé par SMS (code-telephone.js) : part avec le compte effacé, reste pour un compte gardé.
+  for (const u of [parti.uid, julie.uid]) {
+    await s.db.doc(`telVerifies/${u}`).set({ tel: '0612345678', le: new Date() });
+    await s.db.doc(`codesTel/${u}`).set({ uid: u, tel: '0612345678', essais: 0 });
+  }
   await s.calme();
 
   // Aujourd'hui : tous les comptes sont récents, aucun n'est effacé.
@@ -211,4 +219,7 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   }
   assert.strictEqual(apres.length, avant.length - 3);
   assert.ok(await existe(`families/${fid}/members/${julie.uid}`), 'aucune fiche de membre touchée');
+  assert.strictEqual(await existe(`telVerifies/${parti.uid}`), false, 'numéro confirmé du compte effacé parti');
+  assert.strictEqual(await existe(`codesTel/${parti.uid}`), false, 'dernier code SMS du compte effacé parti');
+  assert.ok(await existe(`telVerifies/${julie.uid}`) && await existe(`codesTel/${julie.uid}`), 'numéro d\'un compte gardé gardé');
 });
