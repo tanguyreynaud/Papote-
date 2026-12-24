@@ -520,7 +520,7 @@ window.PapoteJournalTextes = {
     ] },
     culture: { dessin: 'chapiteau', pages: [
       ['La Piste aux étoiles', 'Le mercredi soir, roulement de tambour : c’est « La Piste aux étoiles ». Dès 1954, la télévision s’installe au Cirque d’Hiver, à Paris. Clowns, trapézistes, dompteurs, magiciens : tout le cirque entre au salon.'],
-      ['Monsieur Loyal et ses artistes', 'En habit de Monsieur Loyal, Roger Lanzac présente les numéros, avec un grand orchestre. L’émission a duré jusqu’en 1978. On la regardait chez soi, ou chez le voisin qui avait la télévision. Quel numéro aimiez-vous le plus ?']
+      ['Monsieur Loyal et ses artistes', 'Roger Lanzac présente les numéros. On y voit les tigres de Gilbert Houcke, et le clown Yoyo, joué par Pierre Étaix. L’émission a duré plus de vingt ans ! Quel numéro aimiez-vous le plus ?']
     ] },
     region: { dessin: 'volcan', pages: [
       ['Auvergne : 80 volcans', 'Près de Clermont-Ferrand, 80 volcans dorment, bien alignés. Le plus haut, le puy de Dôme, monte à 1 465 mètres. Les Romains y avaient bâti un grand temple à Mercure, le dieu des voyageurs.'],
@@ -607,8 +607,8 @@ window.PapoteJournalTextes = {
   },
   '01-24': {
     femme: { dessin: 'danseuse', pages: [
-      ['Maria Tallchief, l’étoile', 'Maria Tallchief est née un 24 janvier, en 1925, en Oklahoma, en Amérique. Son père est indien, du peuple osage. Sa mère rêvait de prendre des cours de danse : elle y inscrit ses deux filles.'],
-      ['Elle garde son nom', 'On lui conseille de changer de nom. Elle dit non : elle est fière du sien ! En 1947, elle est la première Américaine à danser avec l’Opéra de Paris. À New York, L’Oiseau de feu est créé pour elle.']
+      ['Maria Tallchief, l’étoile', 'Maria Tallchief est née un 24 janvier, en 1925, en Oklahoma, en Amérique. Son père est indien, du peuple osage. Toute petite, elle apprend le piano et la danse. Elle deviendra une très grande étoile !'],
+      ['Elle garde son nom', 'On lui conseille de prendre un nom russe. Elle dit non : elle est fière du sien ! En 1947, elle est la première Américaine à danser avec l’Opéra de Paris. Son plus grand rôle : L’Oiseau de feu.']
     ] },
     homme: { dessin: 'montre', pages: [
       ['Beaumarchais l’horloger', 'Beaumarchais est né un 24 janvier, en 1732, à Paris. Avant d’écrire Le Barbier de Séville, il est horloger, comme son père. À 21 ans, il invente un mécanisme qui rend les montres plus justes et plus fines.'],
@@ -675,8 +675,8 @@ window.PapoteJournalTextes = {
       ['Promenade sur le dos', 'Le père et la mère couvent les œufs à tour de rôle, pendant plus d’un mois. À peine né, le petit sait déjà nager. Mais il préfère grimper sur le dos de sa mère : il y est si bien !']
     ] },
     culture: { dessin: 'vachette', pages: [
-      ['Intervilles', 'Le 17 juillet 1962, deux villes s’affrontent à la télévision : Armentières et Saint-Amand-les-Eaux. Guy Lux et Léon Zitrone animent, Simone Garnier compte les points. « En voiture, Simone ! »'],
-      ['Les vachettes en piste', 'Les vachettes landaises deviennent les vedettes du jeu ! On dit que le général de Gaulle adorait l’émission. Il souhaitait la même pour toute l’Europe : en 1965, voilà Jeux sans frontières.']
+      ['Intervilles', 'En juillet 1962, deux villes s’affrontent à la télévision : Armentières et Saint-Amand-les-Eaux. Guy Lux, Léon Zitrone et Simone Garnier animent la partie. « En voiture, Simone ! »'],
+      ['Les vachettes en piste', 'Les vachettes landaises deviennent les vedettes du jeu ! On dit que le général de Gaulle aimait l’émission, et qu’il a donné l’idée de la même pour toute l’Europe : en 1965, voilà Jeux sans frontières.']
     ] },
     region: { dessin: 'moutarde', pages: [
       ['La moutarde de Dijon', 'Au treizième siècle, Dijon est déjà connue pour sa moutarde. Au dix-huitième, Jean Naigeon a une idée : remplacer le vinaigre par du verjus, le jus de raisins encore verts. C’est le secret de son goût.'],
@@ -753,8 +753,8 @@ window.PapoteJournalTextes = {
       ['Le cochon est gourmand', 'On peut aussi partir avec un cochon : il la sent à presque un mètre sous terre ! Mais il faut être plus rapide que lui, car il adore la manger. En cuisine, on l’ajoute à la fin, sur des œufs par exemple.']
     ] },
     culture: { dessin: 'epee', pages: [
-      ['Zorro est arrivé', 'En janvier 1965, un cavalier masqué arrive à la télévision française. Le jour, Don Diego est un jeune homme tranquille. La nuit, sur son cheval noir, il devient Zorro, le défenseur des pauvres gens !'],
-      ['Bernardo et le sergent', 'Guy Williams joue Zorro. Son ami Bernardo ne dit jamais un mot, mais il comprend tout. Et tout le monde aime le bon sergent Garcia ! Tournée en noir et blanc, la série a été mise en couleurs en 1992.']
+      ['Zorro est arrivé', 'En 1965, un cavalier masqué arrive à la télévision française. Le jour, Don Diego est un jeune homme tranquille. La nuit, sur son cheval noir, il devient Zorro, le défenseur des pauvres gens !'],
+      ['Bernardo et le sergent', 'Guy Williams joue Zorro. Son ami Bernardo ne dit jamais un mot, mais il comprend tout. Et tout le monde aime le bon sergent Garcia ! Tournée en noir et blanc, la série a été mise en couleurs bien plus tard.']
     ] },
     region: { dessin: 'citron', pages: [
       ['Le citron de Menton', 'À Menton, tout près de l’Italie, on cultive le citron depuis le quinzième siècle. Il est ovale, jaune vif et très parfumé. On le cueille à la main, presque toute l’année.'],
@@ -784,13 +784,13 @@ window.PapoteJournalTextes = {
     ] },
     region: { dessin: 'roquefort', pages: [
       ['Le berger et le roquefort', 'On raconte qu’un jeune berger de l’Aveyron oublia un jour son pain et son fromage dans une grotte. Des semaines plus tard, le fromage était devenu bleu. Il le goûta quand même. Un délice !'],
-      ['La montagne qui respire', 'À Roquefort, la roche est pleine de fissures, les fleurines. Elles gardent les caves bien fraîches toute l’année. Il faut plus de quatre litres de lait de brebis pour un kilo de fromage.']
+      ['La montagne qui respire', 'À Roquefort, la roche est pleine de fissures, les fleurines. Elles gardent les caves bien fraîches toute l’année. Il faut environ douze litres de lait de brebis pour un roquefort de trois kilos.']
     ] }
   },
   '01-31': {
     femme: { dessin: 'cinema', pages: [
-      ['Jean Simmons', 'Jean Simmons est née un 31 janvier, en 1929, à Londres. Elle prend des cours de danse quand un réalisateur la remarque. À 19 ans, elle joue Ophélie dans Hamlet, avec Laurence Olivier.'],
-      ['De Spartacus à Marlon Brando', 'Dans Spartacus, elle est l’amoureuse de Kirk Douglas. Dans Blanches colombes et vilains messieurs, elle chante elle-même, face à Marlon Brando ! À la télévision, elle a aussi reçu un grand prix pour un feuilleton célèbre.']
+      ['Jean Simmons', 'Jean Simmons est née un 31 janvier, en 1929, à Londres. À 14 ans, elle prend des cours de danse quand le cinéma la remarque. En 1948, elle joue Ophélie dans Hamlet, avec Laurence Olivier.'],
+      ['De Spartacus à Marlon Brando', 'On l’a vue dans Spartacus, avec Kirk Douglas, et dans une comédie musicale, avec Marlon Brando : Blanches colombes et vilains messieurs. Elle a aussi reçu un grand prix de la télévision américaine.']
     ] },
     homme: { dessin: 'lunettes', pages: [
       ['Schubert et ses lunettes', 'Franz Schubert est né un 31 janvier, en 1797, à Vienne. On raconte qu’il gardait ses lunettes pour dormir, afin de noter ses idées dès le réveil ! Il a composé plus de 600 chansons.'],
