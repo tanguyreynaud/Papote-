@@ -48,7 +48,7 @@ function echapFerme(api, valeur) {
 // Toutes les fenêtres de l'admin passent par la fenêtre de l'appli des proches (ui.js dialog, Tanguy 19/12 : « on va
 // vraiment la copier pour la mettre sur l'admin ») : dessin rond, première phrase en gras, une idée par alinéa, boutons
 // de même largeur côte à côte, croix. Rend true/false (question), la saisie ou null (texte à saisir), undefined (info).
-function boite({ texte, oui, non, danger, saisie, lien }) {
+function boite({ texte, oui, non, danger, saisie, dates, lien }) {
   // Alinéas séparés par une ligne vide (« \n\n ») : un seul retour suffit à la fenêtre de l'appli.
   const message = String(texte == null ? '' : texte).replace(/\s*\n\s*\n\s*/g, '\n').trim();
   let champ = null;
@@ -63,13 +63,31 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     champ.setAttribute('aria-label', message.replace(/\*\*/g, ''));
     corps = champ;
   }
+  // Une ou plusieurs dates, chacune avec son nom et le calendrier de l'admin (listes.js).
+  if (dates) {
+    corps = document.createElement('div');
+    corps.className = 'dialog-dates';
+    for (const d of dates) {
+      const ligne = document.createElement('label');
+      const nom = document.createElement('span');
+      nom.textContent = d.libelle;
+      const c = document.createElement('input');
+      c.type = 'date';
+      c.name = d.nom;
+      c.required = true;
+      for (const k of ['min', 'max']) if (d[k]) c[k] = d[k];
+      c.value = d.valeur || '';
+      ligne.append(nom, c);
+      corps.append(ligne);
+    }
+  }
   let api = null;
   const boutons = [];
-  if (non) boutons.push({ label: non, value: champ ? null : 'non', cls: 'secondary' });
+  if (non) boutons.push({ label: non, value: champ || dates ? null : 'non', cls: 'secondary' });
   // Lien direct vers l'écran dont parle le message (lienErreur de gestion-api.js) : nouvel onglet (Tanguy, 05/12).
   if (lien && lien.href) boutons.push({ label: lien.texte, cls: 'secondary', action: () => { window.open(lien.href, '_blank', 'noopener'); } });
-  boutons.push(champ
-    ? { label: oui, cls: 'primary', action: () => api.fermer(champ.value) }
+  boutons.push(champ || dates
+    ? { label: oui, cls: 'primary', action: () => api.fermer(champ ? champ.value : Object.fromEntries([...corps.querySelectorAll('input')].map((c) => [c.name, c.value]))) }
     : { label: oui, value: non ? true : undefined, cls: danger ? 'primary danger-btn' : 'primary' });
   const fin = dialog(message, boutons, {
     icone: iconeAdmin(message, { danger, info: !non }), danger, corps, cls: 'dialog-admin', stack: !!lien,
@@ -77,12 +95,13 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
   }).then((v) => {
     // Croix, fond, Échap : « non » (null pour une saisie, undefined pour une simple info).
     if (champ) return typeof v === 'string' ? v : null;
+    if (dates) return v && typeof v === 'object' ? v : null;
     if (!non) return undefined;
     // « non » touché : false ; croix, fond ou Échap : null (annuler). Les deux sont « faux » pour un simple
     // if (!await demander(…)) ; une question à deux vrais choix (questionMateriel, couperTablette) teste === null.
     return v === true ? true : v === 'non' ? false : null;
   });
-  echapFerme(() => api, () => (champ ? null : undefined));
+  echapFerme(() => api, () => (champ || dates ? null : undefined));
   // **mot** dans le texte : en gras (Tanguy 19/12 : « ajouter du gras si nécessaire »), le reste en texte simple.
   const derniere = [...document.querySelectorAll('.dialog-back:not(.closing)')].pop();
   if (derniere) mettreEnGras(derniere.querySelector('.dialog'));
@@ -127,6 +146,8 @@ export function choisirDansListe(titre, choix, { actuel = null } = {}) {
 export const demander = (texte, { oui = 'Confirmer', non = 'Annuler', danger = false } = {}) => boite({ texte, oui, non, danger });
 // Un texte à saisir : null si annulé.
 export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ texte, oui, non: 'Annuler', saisie: valeur });
+// Des dates à choisir : [{ nom, libelle, valeur, min, max }] (AAAA-MM-JJ) → { nom: 'AAAA-MM-JJ' ou '' }, null si annulé.
+export const choisirDates = (texte, dates, { oui = 'Continuer' } = {}) => boite({ texte, oui, non: 'Annuler', dates });
 // Une information : un seul bouton.
 // lien : { href, texte } en option, un lien direct à côté de « D'accord » (nouvel onglet).
 export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });

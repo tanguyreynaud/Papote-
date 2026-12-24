@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -1587,7 +1587,7 @@ async function remplirCommande(id) {
           ligne('Remboursement', c.remboursement ? `${euros(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}` : null),
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
           ligne('Pause', c.pause && c.pause.jusqua > Date.now() ? `hospitalisation jusqu'au ${jour(c.pause.jusqua)} (mois offert au-delà de 2 semaines)` : null),
-          ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}`).join(', ') : null),
+          ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}${m.motif === 'hospitalisation' ? ' (hospitalisation)' : ''}`).join(', ') : null),
           ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Mois impayés', c.dette && c.dette.montant ? `${euros(c.dette.montant)} ${DETTES[c.dette.statut] || c.dette.statut}${c.dette.statut === 'due' ? ` (${c.dette.relances || 0} rappel${(c.dette.relances || 0) > 1 ? 's' : ''} sur 2)` : ''}` : null),
@@ -1701,7 +1701,9 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     c.fid && c.resiliationLe && c.resiliationLe > Date.now()
       && (!c.restitution || (c.restitution.anticipe && c.restitution.statut === 'attendue' && !c.restitution.mainPropreLe))
       ? { libelle: 'Reprendre l\'abonnement', faire: () => lancer(() => reprendreAbonnement(c)) } : null,
-    enCours && !annulable && !enPause ? { libelle: 'Pause hospitalisation…', faire: () => lancer(() => pauseHospitalisation(c)) } : null,
+    // Dès l'arrivée de la tablette (le premier mois suit la même règle), et encore après un arrêt : le certificat arrive tard.
+    !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee' && c.fid
+      ? { libelle: enPause ? 'Changer les dates d\'hospitalisation…' : 'Noter une hospitalisation…', faire: () => lancer(() => pauseHospitalisation(c)) } : null,
     enPause ? { libelle: 'Reprendre les prélèvements', faire: () => lancer(() => reprendrePrelevements(c)) } : null,
     // A7 (Tanguy, 12/11) : la tablette n'est pas encore revenue, le client a besoin de quelques jours de plus.
     c.restitution && c.restitution.statut === 'attendue' && c.restitution.avant && !c.offerte
@@ -1966,27 +1968,32 @@ async function annulerApresEnvoi(c) {
   return `Commande annulée. ${euros(r.montant)} seront remboursés au retour de la tablette.`;
 }
 
-// « 15/12/2026 » ou « 15/12 » → millisecondes (midi), ou null.
-function dateReprise(t) {
-  const m = String(t || '').trim().match(/^(\d{1,2})[/. -](\d{1,2})(?:[/. -](\d{2,4}))?$/);
-  if (!m) return null;
-  const n = new Date();
-  let annee = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : n.getFullYear();
-  let d = new Date(annee, Number(m[2]) - 1, Number(m[1]), 12);
-  if (!m[3] && d < n) d = new Date(++annee, Number(m[2]) - 1, Number(m[1]), 12);
-  return d.getDate() === Number(m[1]) ? d.getTime() : null;
-}
-
+// Hospitalisation : date d'entrée et date de sortie, passées ou non (le certificat arrive souvent après la sortie). Un
+// mois avec plus de 2 semaines à l'hôpital n'est pas dû, le premier et le dernier compris (Tanguy, 12/11, A8) ; déjà
+// prélevé, il est remboursé. Le serveur calcule (pauseHospitalisation) : un aperçu d'abord, rien n'est rendu sans le voir.
 async function pauseHospitalisation(c) {
-  // Règle de Tanguy (12/11, A8) : un mois pendant lequel la tablette est en pause hospitalisation plus de 2 semaines
-  // n'est pas prélevé, le dernier mois à l'arrêt compris. Le serveur fait le calcul (pauseHospitalisation).
-  const prochain = c.prochainPrelevement && c.prochainPrelevement > Date.now() ? ` Prochain prélèvement : **${jour(c.prochainPrelevement)}**.` : '';
-  const saisie = await saisir(`Mettre ${c.famille || c.nom || 'ce client'} en pause hospitalisation ?\n\nUn mois avec plus de 2 semaines à l'hôpital n'est pas prélevé. La tablette continue de marcher.${prochain}\nDate de sortie prévue (JJ/MM/AAAA) :`, '', { oui: 'Mettre en pause' });
-  if (saisie == null || saisie === false) throw 'non';
-  const jusqua = dateReprise(saisie);
-  if (!jusqua) throw new Error('Date illisible : écrivez par exemple 15/12/2026.');
-  const r = await patienter('Hospitalisation notée…', () => appeler('pauseHospitalisation', { commande: c.id, jusqua }));
-  return `Hospitalisation notée jusqu'au ${jour(jusqua)}. ${r && r.prochainOffert ? 'Le prochain prélèvement est annulé (plus de 2 semaines dans le mois).' : 'Le prochain prélèvement reste dû pour l\'instant (moins de 2 semaines dans le mois) ; Papote recalcule chaque matin.'}`;
+  const qui = c.famille || c.nom || 'ce client';
+  const aujourdhui = Date.now();
+  const enPause = c.pause && c.pause.jusqua > aujourdhui ? c.pause : null;
+  const saisie = await choisirDates(`${enPause ? 'Changer les dates d\'hospitalisation' : 'Noter une hospitalisation'}\n\n${majuscule(qui)} : un mois avec plus de 2 semaines à l'hôpital n'est pas dû.`, [
+    { nom: 'entree', libelle: 'Entrée à l\'hôpital', valeur: dateChamp(enPause ? enPause.debut || enPause.le : aujourdhui), max: dateChamp(aujourdhui), min: dateChamp(aujourdhui - 365 * 864e5) },
+    { nom: 'sortie', libelle: 'Sortie, prévue ou passée', valeur: enPause ? dateChamp(enPause.jusqua) : '', min: dateChamp(aujourdhui - 365 * 864e5), max: dateChamp(aujourdhui + 185 * 864e5) },
+  ]);
+  if (!saisie) throw 'non';
+  if (!saisie.entree || !saisie.sortie) throw new Error('Choisissez la date d\'entrée et la date de sortie.');
+  if (saisie.sortie <= saisie.entree) throw new Error('La sortie doit être après l\'entrée.');
+  const jusqua = dateSaisie(saisie.sortie);
+  const envoi = { commande: c.id, jusqua, ...(saisie.entree < dateChamp(aujourdhui) || enPause ? { depuis: Math.min(dateSaisie(saisie.entree), aujourdhui) } : {}) };
+  const vu = await patienter('Calcul des mois…', () => appeler('pauseHospitalisation', { ...envoi, apercu: true }));
+  const lignes = vu.mois.map((m) => (m.action === 'rembourser' ? `**${euros(m.montant)} remboursés** pour le mois fini le ${jour(m.mois)}, déjà prélevé.`
+    : m.action === 'annuler' ? `**${euros(m.montant)} annulés** pour le mois fini le ${jour(m.mois)}, refusé par la banque.`
+      : `**${euros(m.montant)} remboursés** pour le mois fini le ${jour(m.mois)}, dès que la banque aura répondu.`));
+  if (vu.prochain) lignes.push(`Le prélèvement du ${jour(vu.prochain)} est **${vu.prochainOffert ? 'annulé' : 'gardé'}**.`);
+  if (!await demander(`${qui}, à l'hôpital du ${jour(dateSaisie(saisie.entree))} au ${jour(jusqua)} ?\n\n${lignes.join('\n')}${c.email ? '\nLe client reçoit un e-mail.' : ''}`, { oui: vu.mois.some((m) => m.action === 'rembourser') ? 'Noter et rembourser' : 'Noter l\'hospitalisation' })) throw 'non';
+  const r = await patienter('Hospitalisation notée…', () => appeler('pauseHospitalisation', envoi));
+  const somme = (liste) => euros((liste || []).reduce((t, m) => t + m.montant, 0));
+  if ((r.echecs || []).length) throw new Error(`Hospitalisation notée, mais ${somme(r.echecs)} n'ont pas pu être remboursés : Papote réessaie chaque matin.`);
+  return `Hospitalisation notée.${(r.rembourses || []).length ? ` ${somme(r.rembourses)} remboursés.` : ''}${r.prochainOffert ? ' Le prochain prélèvement est annulé.' : ''}`;
 }
 
 // A7 : 15 jours de plus pour rendre la tablette. La date vue est envoyée : un double appui ne repousse qu'une fois.

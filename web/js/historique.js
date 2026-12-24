@@ -40,7 +40,7 @@ const GESTES = {
   gestionFamilleOfferte: 'Famille offerte (ou plus offerte)', gestionSupprimerFamille: 'Famille supprimée', gestionCodeRemplacement: 'Code de remplacement créé',
   gestionReglages: 'Réglages changés',
   tabletteEnvoyee: 'Colis déposé ou tablette remise', tabletteRendue: 'Matériel reçu', resilierAbonnement: 'Abonnement arrêté', annulerResiliation: 'Abonnement repris',
-  pauseHospitalisation: 'Pause hospitalisation', retracter: 'Commande annulée (rétractation)',
+  pauseHospitalisation: 'Hospitalisation notée', retracter: 'Commande annulée (rétractation)',
   'gestionAccessoire/ajouter': 'Accessoire ajouté', 'gestionAccessoire/modifier': 'Accessoire modifié', 'gestionAccessoire/entree': 'Livraison ajoutée au stock',
   'gestionAccessoire/inventaire': 'Inventaire fait', 'gestionAccessoire/mouvement': 'Entrée ou sortie notée', 'gestionAccessoire/oublier': 'Commande plus attendue', 'gestionParcours/colis': 'Colis reçu', 'gestionParcours/probleme': 'Problème signalé', 'gestionParcours/fini': 'Problème réglé',
   'gestionAccessoire/supprimer': 'Accessoire supprimé',
