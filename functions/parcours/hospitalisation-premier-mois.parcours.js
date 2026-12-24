@@ -199,3 +199,27 @@ test('dates impossibles : refusées, et rien avant l\'arrivée de la tablette', 
   const { abonnement: neuve } = await a.commanderEtPayer({ email: 'neuve@exemple.fr' });
   await assert.rejects(noter(neuve, Date.now() + 20 * s.JOUR), /pas encore arrivée/);
 });
+
+test('la date de sortie prévue passe sans nouvelle : un seul e-mail, avec le prochain prélèvement ; rien si « Reprendre » est touché', async () => {
+  const passee = /date de sortie prévue est passée/;
+  const { paul, id } = await installee('sans-nouvelle@exemple.fr');
+  await finDuMois(id);
+  s.avancer(1);
+  await noter(id, Date.now() + 5 * s.JOUR);
+  s.avancer(4);
+  await matin();
+  assert.strictEqual(sujets(paul.email, passee).length, 0, 'pas avant la date');
+  s.avancer(2);
+  await matin();
+  s.avancer(1);
+  await matin();
+  assert.strictEqual(sujets(paul.email, passee).length, 1);
+  // Encore à l'hôpital : prolongée, puis « Reprendre » touché. Le client a déjà l'e-mail de fin, pas de deuxième.
+  await noter(id, Date.now() + 3 * s.JOUR);
+  s.avancer(1);
+  await noter(id, null);
+  s.avancer(1);
+  await matin();
+  assert.strictEqual(sujets(paul.email, passee).length, 1);
+  assert.strictEqual(sujets(paul.email, /Hospitalisation terminée/).length, 1);
+});

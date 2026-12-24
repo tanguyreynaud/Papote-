@@ -56,6 +56,10 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   assert.doesNotMatch(p.text, /Rien ne sera prélevé/);
   assert.match(mail.moisRembourse({ nom: 'Julie', famille: 'Mamie Jeanne', montant: 2990 }).text, /remboursons 29,90 €/);
   assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /Hospitalisation terminée/);
+  const auto = mail.reprisePrelevements({ nom: 'Julie', auto: true, prochain: { le: Date.UTC(2027, 0, 12), offert: false }, montant: 2990 });
+  assert.match(auto.text, /Toujours à l'hôpital \? Répondez à cet e-mail/);
+  assert.match(auto.text, /12 janvier 2027/);
+  assert.doesNotMatch(auto.text, /tout va bien/);
   const n = mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) });
   assert.match(n.text, /150 € ont été prélevés/);
   assert.match(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Mamie Jeanne' }).subject, /Bienvenue dans la famille de Mamie Jeanne/);
