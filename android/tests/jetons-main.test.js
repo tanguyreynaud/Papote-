@@ -20,22 +20,27 @@ function partie(n) {
   return s;
 }
 
+async function ouvrirJeu(jeu, s) {
+  const b = await ouvrir('2026-12-28T15:00:00', { telephone: true });
+  const demarrer = async () => {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot([envoi({ seen: true })], OPT));
+    await b.avancer(8000);
+  };
+  await demarrer();
+  await b.page.evaluate(([jeu, s]) => localStorage.setItem('papote.jeux', JSON.stringify({ ecran: jeu, parties: { [jeu]: { niveau: 'classique', commence: true, fini: false, s } }, attente: {}, scores: {} })), [jeu, s]);
+  await b.page.reload();
+  await demarrer();
+  await b.toucher('.jeux-btn');
+  await b.avancer(3000);
+  await new Promise((r) => setTimeout(r, 1500)); // l'arrivée animée des jetons
+  return b;
+}
+
 for (const n of [14, 17, 18, 27, 34]) {
   test('main de ' + n + ' jetons : tous les nombres en entier, rien hors de l’écran', async () => {
-    const b = await ouvrir('2026-12-28T15:00:00', { telephone: true });
-    const demarrer = async () => {
-      await b.android('onStatus', { state: 'ok' });
-      await b.android('onPosts', lot([envoi({ seen: true })], OPT));
-      await b.avancer(8000);
-    };
+    const b = await ouvrirJeu('jetons', partie(n));
     try {
-      await demarrer();
-      await b.page.evaluate((s) => localStorage.setItem('papote.jeux', JSON.stringify({ ecran: 'jetons', parties: { jetons: { niveau: 'classique', commence: true, fini: false, s } }, attente: {}, scores: {} })), partie(n));
-      await b.page.reload();
-      await demarrer();
-      await b.toucher('.jeux-btn');
-      await b.avancer(3000);
-      await new Promise((r) => setTimeout(r, 1500)); // l'arrivée animée des jetons
       const r = await b.page.evaluate(() => {
         const main = document.querySelector('.jx-jetons .jx-main'), l = [...main.querySelectorAll('.jx-carte-main')];
         const caches = l.filter((e) => {
@@ -54,3 +59,41 @@ for (const n of [14, 17, 18, 27, 34]) {
     } finally { await b.fermer(); }
   });
 }
+
+test('batterie presque vide pendant une partie : l’étiquette ne couvre pas la consigne, même longue', async () => {
+  const s = partie(27);
+  const b = await ouvrirJeu('jetons', s);
+  try {
+    await b.etat({ secteur: false, niveau: 15 });
+    await b.avancer(40000);
+    await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux button')].find((e) => /Aide-moi/.test(e.textContent)).click());
+    await b.avancer(500);
+    const r = await b.page.evaluate(() => {
+      const plage = document.createRange(), aide = document.querySelector('.jx-aide'), e = document.querySelector('.power-banner');
+      plage.selectNodeContents(aide);
+      const t = plage.getBoundingClientRect(), b = e.getBoundingClientRect(), jeu = document.querySelector('.jx-jetons .jx-table').getBoundingClientRect();
+      return { texte: aide.textContent, etiquette: e.textContent.trim(), ecart: Math.round(t.left - b.right), sousLeHaut: t.top >= 0 && t.bottom <= jeu.top && b.bottom <= jeu.top };
+    });
+    assert.match(r.texte, /Ces jetons se posent/);
+    assert.match(r.etiquette, /Branchez vite la tablette/);
+    assert.ok(r.ecart >= 8 && r.sousLeHaut, JSON.stringify(r));
+    await b.etat({ secteur: true });
+    await b.avancer(16000);
+    assert.ok(await b.page.evaluate(() => getComputedStyle(document.querySelector('.jx-titre')).visibility === 'visible'), 'le titre revient');
+  } finally { await b.fermer(); }
+});
+
+test('sac vide : le bouton dit « Passer », et « Aide-moi » ne dit plus de piocher', async () => {
+  const s = partie(14);
+  s.pioche = [];
+  s.mains[0] = s.mains[0].slice(0, 2).concat(s.mains[0].slice(-1));
+  s.aPose = [false, false];
+  const b = await ouvrirJeu('jetons', s);
+  try {
+    assert.strictEqual(await b.texte('.jx-finir'), 'Passer');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Posez, ou passez');
+    await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux button')].find((e) => /Aide-moi/.test(e.textContent)).click());
+    await b.avancer(300);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Rien à poser : passez');
+  } finally { await b.fermer(); }
+});

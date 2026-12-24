@@ -772,7 +772,7 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
       }
       await b.avancer(1000);
     }
-    assert.match(fin, /^(Gagné|Tous les plis|L’autre équipe a fait)/, 'la donne se termine par une phrase simple : ' + fin);
+    assert.match(fin, /^(Gagné|Tous les plis|L’autre équipe a fait|Votre équipe est)/, 'la donne se termine par une phrase simple : ' + fin);
     assert.ok(!/perdu/i.test(fin), 'jamais « perdu »');
     assert.strictEqual((await etat(b)).fini, true);
     assert.deepStrictEqual(await erreurs(b), []);

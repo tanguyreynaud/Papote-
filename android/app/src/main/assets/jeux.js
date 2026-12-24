@@ -286,6 +286,7 @@
   }
   function aide(texte, passager) {
     clearTimeout(aideTimer);
+    texte = texte.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'); // jamais un guillemet seul en bout de ligne
     if (aideEl.textContent !== texte) aideEl.textContent = texte;
     if (passager) aideTimer = setTimeout(function () { var j = jeuCourant(); if (j) aide(j.aide()); }, 3500);
   }
@@ -1039,6 +1040,9 @@
     fin: function (s) {
       var r = s.resultat, nous = r.marque[0], eux = r.marque[1];
       if (r.capot === 0) return 'Tous les plis sont pour vous !';
+      // Le preneur n'a pas fait assez de points : toute la donne va à l'autre équipe, on dit pourquoi (24/12).
+      if (!r.reussi && r.capot < 0) return nous > eux ? 'Gagné ! L’autre équipe est « dedans » : ' + nous + ' points pour vous'
+        : 'Votre équipe est « dedans » : ' + eux + ' points pour l’autre équipe';
       if (nous > eux) return 'Gagné ! ' + nous + ' points contre ' + eux;
       return 'L’autre équipe a fait ' + eux + ' points contre ' + nous;
     },
@@ -1210,7 +1214,7 @@
       if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
       if (s.tour === 1) return 'L’ordinateur joue…';
       var n = p.sel.length;
-      if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : 'Posez, ou piochez';
+      if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Posez, ou passez';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
       return 'Touchez « Poser »';
@@ -1289,7 +1293,7 @@
       // Un seul bouton bleu à la fois : « Poser » quand 3 jetons sont levés, sinon « Piocher » / « J'ai fini ».
       if (aMoi && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
       if (aMoi && n < 3) fin.removeAttribute('hidden'); else fin.setAttribute('hidden', '');
-      fin.innerHTML = s.posesDuTour ? 'J’ai fini' : 'Piocher';
+      fin.innerHTML = s.posesDuTour ? 'J’ai fini' : s.pioche.length ? 'Piocher' : 'Passer';
       fin.classList.remove('jx-conseil');
       if (aMoi) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
     },
@@ -1337,12 +1341,12 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var coups = window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi);
+        var vide = !p.s.pioche.length, coups = window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi);
         if (p.s.gagnant >= 0) p.fini = true;
         garder();
         if (ecran !== 'jetons' || parties.jetons !== p) return;
         Jetons.redessiner(p);
-        if (!p.fini) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'L’ordinateur a posé des jetons' : 'L’ordinateur a pioché', true);
+        if (!p.fini) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'L’ordinateur a posé des jetons' : vide ? 'L’ordinateur passe' : 'L’ordinateur a pioché', true);
       }, ATTENTE_ORDI);
     },
     aideMoi: function (p) {
@@ -1351,7 +1355,7 @@
       if (c.quoi === 'piocher') {
         var f = bas.querySelector('.jx-finir');
         if (f) { f.classList.add('jx-conseil'); signe(f); }
-        aide(p.s.posesDuTour ? 'Plus rien à poser : « J’ai fini »' : 'Rien à poser : piochez', true);
+        aide(p.s.posesDuTour ? 'Plus rien à poser : « J’ai fini »' : p.s.pioche.length ? 'Rien à poser : piochez' : 'Rien à poser : passez', true);
         return;
       }
       p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];

@@ -2673,6 +2673,7 @@
     var parent = surJeu ? document.body : $('view-home');
     if (powerBanner.parentNode !== parent) parent.appendChild(powerBanner);
     powerBanner.classList.toggle('sur-jeu', surJeu);
+    document.body.classList.toggle('batterie-jeu', surJeu); // la consigne du jeu lui laisse la place
   }
   // etat (true / false) : donné par Android à l'instant où le chargeur est branché ou retiré (Papote.onPower), pour
   // que le bandeau parte tout de suite au rebranchement au lieu d'attendre le tour suivant (jusqu'à 15 s, Tanguy 09/12).
