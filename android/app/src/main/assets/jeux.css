@@ -259,7 +259,7 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 /* ---------- Rami à jetons (23/12) ---------- */
 /* Jetons crème, gros nombre de couleur (bleu, rouge, vert, noir) : notre dessin à nous. */
 .jx-j { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: flex-start; align-items: flex-start; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 10vmin; height: 13.5vmin; padding-top: 1.4vmin; background: #fffbeb; border: .35vmin solid #e7d8b5; border-radius: 1.6vmin; box-shadow: 0 .6vmin 0 #e7d8b5, 0 .8vmin 1.6vmin rgba(0, 0, 0, .12); font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; line-height: 1; }
-.jx-j b { font-size: 7vmin; }
+.jx-j b { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 7vmin; }
 .jx-j.B { color: #1d4ed8; }
 .jx-j.R { color: #c81e1e; }
 .jx-j.V { color: #15803d; }
