@@ -25,7 +25,7 @@ window.PapoteJournalTextes = {
       ['Semé par les oiseaux', 'Ses baies blanches sont très collantes. Quand un oiseau en mange, il s’essuie le bec sur une branche, et la graine y reste. Un nouveau gui peut pousser là. Et au Nouvel An, on s’embrasse dessous : il porte bonheur, dit-on.']
     ] },
     culture: { dessin: 'rose', pages: [
-      ['« La Vie en rose » au fond d’un tiroir', 'En 1945, Édith Piaf écrit les paroles d’une chanson d’amour. Elle est déjà une vedette, mais cette chanson-là, elle la garde pour elle. Les paroles dorment dans un tiroir pendant des mois.'],
+      ['« La Vie en rose » au tiroir', 'En 1945, Édith Piaf écrit les paroles d’une chanson d’amour. Elle est déjà une vedette, mais cette chanson-là, elle la garde pour elle. Les paroles dorment dans un tiroir pendant des mois.'],
       ['Une amie y croit', 'Une autre chanteuse, son amie Marianne Michel, la reprend dans les cabarets de Paris. Le public adore. Alors Piaf la chante à son tour, et « La Vie en rose » fait le tour du monde.']
     ] },
     region: { dessin: 'palais', pages: [
@@ -82,7 +82,7 @@ window.PapoteJournalTextes = {
     ] },
     region: { dessin: 'pontgard', pages: [
       ['Gard : le pont des Romains', 'Le pont du Gard a presque 2 000 ans. Avec ses 49 mètres, il est haut comme un immeuble de 16 étages. Les Romains l’ont construit pour porter l’eau jusqu’à Nîmes : fontaines, thermes, jardins.'],
-      ['Des pierres de 6 tonnes', 'Certaines pierres pèsent 6 tonnes, et elles tiennent presque sans mortier. Sur 50 kilomètres, l’eau ne descendait que de 17 mètres ! Elle arrivait à Nîmes en un peu plus d’une journée. Du travail au millimètre.']
+      ['Des pierres de 6 tonnes', 'Certaines pierres pèsent 6 tonnes, et elles tiennent presque sans mortier. Sur 50 kilomètres, l’eau ne descendait que de 12 mètres ! Elle arrivait à Nîmes en un peu plus d’une journée. Du travail au millimètre.']
     ] }
   },
   '01-04': {
@@ -196,7 +196,7 @@ window.PapoteJournalTextes = {
     ] },
     homme: { dessin: 'guitare', pages: [
       ['Elvis et la guitare', 'Elvis Presley est né un 8 janvier, en 1935, dans le Mississippi. Pour ses 11 ans, il rêve d’un vélo. Sa mère l’emmène au magasin et lui offre une guitare à moins de 8 dollars. Quel cadeau !'],
-      ['Un disque pour sa maman', 'Il devient chauffeur de camion. Un jour de 1953, il paie 4 dollars pour enregistrer un disque, en cadeau pour sa mère. Le patron du studio le remarque. Deux ans après, Elvis est une vedette, et lui offre une Cadillac rose.']
+      ['Un disque pour sa maman', 'Il devient chauffeur de camion. Un jour de 1953, il paie 4 dollars pour enregistrer un disque, en cadeau pour sa mère. On le remarque, et le voilà vedette ! En 1955, il offre à sa mère une Cadillac rose.']
     ] },
     jour: { dessin: 'couronne', pages: [
       ['1499 : Anne, deux fois reine', 'Le 8 janvier 1499, à Nantes, Anne de Bretagne épouse le roi Louis XII. Elle avait déjà été reine avec Charles VIII. C’est la seule femme de l’histoire à avoir été deux fois reine de France.'],
@@ -389,12 +389,12 @@ window.PapoteJournalTextes = {
       ['Il est revenu chez nous', 'Il y a cent ans, il n’en restait presque plus en France. On l’a protégé, et il est revenu : on le trouve sur 17 000 kilomètres de rivières. Il vit en couple pour la vie, et les petits restent deux hivers avec leurs parents.']
     ] },
     culture: { dessin: 'ds', pages: [
-      ['La DS, reine du Salon', 'Octobre 1955, au Grand Palais, à Paris. Citroën dévoile la DS. On n’a jamais vu cela : une ligne de poisson, une suspension douce comme un nuage. En 45 minutes, 750 sont déjà commandées !'],
+      ['La DS, reine du Salon', 'Octobre 1955, au Grand Palais, à Paris. Citroën dévoile la DS. On n’a jamais vu cela : une ligne de poisson, une suspension douce comme un nuage. En moins d’une heure, plus de 700 sont déjà commandées !'],
       ['12 000 en un jour', 'Le soir, on compte 12 000 commandes. En dix jours, près de 80 000 ! Son dessin est de Flaminio Bertoni, qui était aussi sculpteur. On en a fabriqué plus d’un million, jusqu’en 1975. Vous êtes peut-être déjà monté dedans ?']
     ] },
-    region: { dessin: 'bonbon', pages: [
-      ['Nord : la bêtise de Cambrai', 'On raconte qu’en 1830, à Cambrai, un apprenti confiseur se trompe dans sa recette. Quelle bêtise ! Mais les clients adorent ce bonbon à la menthe, et en redemandent.'],
-      ['Deux familles, un bonbon', 'Un petit coussin blanc, avec une rayure de caramel : voilà la bêtise. Deux maisons, Afchain et Despinoy, disent chacune l’avoir inventée. En 1889, un juge a même dû trancher ! Aujourd’hui, les deux en font toujours.']
+    region: { dessin: 'citron', pages: [
+      ['Le citron de Menton', 'À Menton, tout près de l’Italie, on cultive le citron depuis le quinzième siècle. Il est ovale, jaune vif et très parfumé. On le cueille à la main, presque toute l’année.'],
+      ['Des palais en agrumes', 'Tout commence en 1929, quand un hôtelier fait une exposition. Aujourd’hui, chaque mois de février, Menton fête son citron : des chars et des décors géants, faits avec 140 tonnes d’oranges et de citrons !']
     ] }
   },
   '01-16': {
@@ -519,7 +519,7 @@ window.PapoteJournalTextes = {
       ['Barry, le plus célèbre', 'Barry a sauvé plus de 40 personnes, vers 1800. Depuis, il y a toujours un chien nommé Barry chez les moines. Et le petit tonneau autour du cou ? C’est un peintre qui l’a inventé ! Mais il leur va si bien.']
     ] },
     culture: { dessin: 'chapiteau', pages: [
-      ['La Piste aux étoiles', 'Le mercredi soir, roulement de tambour : c’est « La Piste aux étoiles ». Dès 1954, la télévision s’installe au Cirque d’Hiver, à Paris. Clowns, trapézistes, dompteurs, magiciens : tout le cirque entre au salon.'],
+      ['La Piste aux étoiles', 'Le mercredi soir, roulement de tambour : c’est « La Piste aux étoiles ». La télévision s’installe au Cirque d’Hiver, à Paris. Clowns, trapézistes, dompteurs, magiciens : tout le cirque entre au salon.'],
       ['Monsieur Loyal et ses artistes', 'Roger Lanzac présente les numéros. On y voit les tigres de Gilbert Houcke, et le clown Yoyo, joué par Pierre Étaix. L’émission a duré plus de vingt ans ! Quel numéro aimiez-vous le plus ?']
     ] },
     region: { dessin: 'volcan', pages: [
@@ -582,7 +582,7 @@ window.PapoteJournalTextes = {
   '01-23': {
     femme: { dessin: 'cinema', pages: [
       ['Jeanne Moreau, la voix', 'Jeanne Moreau est née un 23 janvier, en 1928, à Paris. Sa mère est une danseuse anglaise, son père tient un restaurant. À 19 ans, elle débute à la Comédie-Française. Puis le cinéma l’appelle.'],
-      ['Le Tourbillon de la vie', 'En 1962, dans Jules et Jim, de François Truffaut, elle chante Le Tourbillon. Tout le monde s’en souvient ! Orson Welles disait qu’elle était la plus grande actrice du monde. En 1998, elle reçoit un Oscar d’honneur.']
+      ['Le Tourbillon de la vie', 'En 1962, dans Jules et Jim, de François Truffaut, elle chante Le Tourbillon. Tout le monde s’en souvient ! Orson Welles disait qu’elle était la plus grande actrice du monde. Elle a reçu un César, et un prix à Cannes.']
     ] },
     homme: { dessin: 'guitare', pages: [
       ['Django et sa guitare', 'Django Reinhardt est né un 23 janvier, en 1910, dans une roulotte, en Belgique. Personne ne lui apprend la guitare : il la découvre tout seul. À 13 ans, il joue déjà dans les bals musette.'],
@@ -644,9 +644,9 @@ window.PapoteJournalTextes = {
       ['1924 : Chamonix sous la neige', 'Le 25 janvier 1924, les premiers Jeux olympiques d’hiver s’ouvrent à Chamonix. Seize pays et environ 250 sportifs sont là : ski, patinage, curling… La France accueille le monde dans la neige !'],
       ['La petite de onze ans', 'Une Norvégienne de 11 ans, Sonja Henie, patine parmi les grandes. Elle finit huitième. Quatre ans plus tard, elle gagne l’or, puis encore en 1932 et en 1936 ! Elle deviendra une star du patinage.']
     ] },
-    nature: { dessin: 'neige', pages: [
-      ['Un flocon, six branches', 'Dans le nuage, l’eau gèle et devient un petit cristal. Il grossit, puis il tombe. Regardez bien : un flocon en étoile a toujours six branches. C’est la forme de la molécule d’eau qui le veut.'],
-      ['L’homme aux flocons', 'Wilson Bentley, un fermier américain, adorait la neige. Il fixe un appareil photo sur un microscope et réussit son premier cliché en 1885. Il en fera plus de 5 000. Il disait n’avoir jamais vu deux flocons pareils !']
+    nature: { dessin: 'houx', pages: [
+      ['Le houx est malin', 'Près du sol, ses feuilles piquent : les animaux n’osent pas y toucher. Tout en haut, où personne ne vient les manger, elles sont souvent lisses. Et il reste vert tout l’hiver !'],
+      ['Le festin des merles', 'Seuls les pieds femelles portent les belles boules rouges. Nous, on les regarde seulement. Mais les merles et les grives s’en régalent, puis sèment les graines. Un houx peut vivre plus de 300 ans !']
     ] },
     culture: { dessin: 'accordeon', pages: [
       ['La bourrée à Paris', 'Au dix-neuvième siècle, beaucoup d’Auvergnats s’installent à Paris et ouvrent des cafés. On y danse la bourrée, au son de la cabrette, la cornemuse du pays. On l’appelle aussi la musette.'],
@@ -756,9 +756,9 @@ window.PapoteJournalTextes = {
       ['Zorro est arrivé', 'En 1965, un cavalier masqué arrive à la télévision française. Le jour, Don Diego est un jeune homme tranquille. La nuit, sur son cheval noir, il devient Zorro, le défenseur des pauvres gens !'],
       ['Bernardo et le sergent', 'Guy Williams joue Zorro. Son ami Bernardo ne dit jamais un mot, mais il comprend tout. Et tout le monde aime le bon sergent Garcia ! Tournée en noir et blanc, la série a été mise en couleurs bien plus tard.']
     ] },
-    region: { dessin: 'citron', pages: [
-      ['Le citron de Menton', 'À Menton, tout près de l’Italie, on cultive le citron depuis le quinzième siècle. Il est ovale, jaune vif et très parfumé. On le cueille à la main, presque toute l’année.'],
-      ['Des palais en agrumes', 'Tout commence en 1929, quand un hôtelier fait une exposition. Aujourd’hui, chaque mois de février, Menton fête son citron : des chars et des décors géants, faits avec 140 tonnes d’oranges et de citrons !']
+    region: { dessin: 'berger', pages: [
+      ['Le parapluie d’Aurillac', 'Aurillac, dans le Cantal, est la capitale du parapluie ! Il y a cent ans, une dizaine de fabricants y travaillaient. La maison Piganiol, née en 1884, en fabrique toujours. On peut même visiter l’atelier !'],
+      ['Le parapluie de berger', 'Le plus célèbre est celui des bergers. Il est immense : 1 mètre 30, avec neuf baleines en jonc. On le porte à l’épaule, dans son étui. Ouvert, c’est presque une cabane ! Avec lui, il peut pleuvoir.']
     ] }
   },
   '01-30': {
