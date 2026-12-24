@@ -211,7 +211,41 @@ function editButton(label, onClick) {
 }
 
 // Ligne touchée hors de ses boutons : comme « Modifier » (audit des touchers, 17/11 : rien ne se passait).
-function item(kindClass, kindLabel, titleText, whenText, onOpen) {
+// Icône illustrée à gauche de la ligne (Tanguy, 24/12), dans le style des tuiles de l'accueil. Un rendez-vous à une
+// date précise la montre sur son calendrier ; un rendez-vous qui revient a un calendrier avec des cases.
+const OMBRE = 'fill="#000" opacity=".2"';
+const calendrier = (contenu) => `<g transform="rotate(5 32 32)"><rect x="9" y="11" width="46" height="49" rx="8" ${OMBRE}/><rect x="9" y="8" width="46" height="49" rx="8" fill="#fff"/><path d="M17 8h30a8 8 0 0 1 8 8v7H9v-7a8 8 0 0 1 8-8z" fill="#22201d"/>${contenu}</g>`;
+const DESSINS = {
+  medicament: `<g transform="rotate(-38 32 32)"><rect x="4" y="22" width="54" height="24" rx="12" ${OMBRE}/><rect x="6" y="20" width="52" height="24" rx="12" fill="#fff"/><path d="M32 20h14a12 12 0 0 1 0 24H32z" fill="#fde047"/></g>`,
+  rdv: calendrier('<path d="M17 30h7v7h-7zM28.500 30h7v7h-7zM17 42h7v7h-7zM40 42h7v7h-7z" fill="#c4b5fd"/><path d="M40 30h7v7h-7zM28.500 42h7v7h-7z" fill="#6d28d9"/>'),
+  autre: `<path d="M32 10c-10 0-16 7-16 17v9l-5 8c-1 1.700 0 4 2 4h38c2 0 3-2.300 2-4l-5-8v-9c0-10-6-17-16-17z" ${OMBRE}/><circle cx="32" cy="50" r="7" fill="#fde047"/><circle cx="32" cy="9" r="4" fill="#fde047"/><path d="M32 8c-10 0-16 7-16 17v9l-5 8c-1 1.700 0 4 2 4h38c2 0 3-2.300 2-4l-5-8v-9c0-10-6-17-16-17z" fill="#fff"/>`,
+  anniv: `<path d="M32 5c3 4 4.500 6 4.500 8.500a4.500 4.500 0 0 1-9 0C27.500 11 29 9 32 5z" fill="#fde047"/><path d="M29.500 19h5v10h-5z" fill="#fff"/><rect x="7" y="31" width="50" height="28" rx="6" ${OMBRE}/><rect x="7" y="28" width="50" height="28" rx="6" fill="#fff"/><path d="M7 38v-4a6 6 0 0 1 6-6h38a6 6 0 0 1 6 6v4c0 5-8 5-8 0 0 5-9 5-9 0 0 5-8 5-8 0 0 5-8 5-8 0 0 5-9 5-9 0 0 5-8 5-8 0z" fill="#f472b6"/>`,
+};
+const moisCourt = (d) => d.toLocaleDateString('fr-FR', { month: 'short' });
+function illustration(genre, cleDate) {
+  const s = document.createElement('span');
+  s.className = `reminder-ill fond-ill fond-${genre}`;
+  s.setAttribute('aria-hidden', 'true');
+  const d = genre === 'rdv' && cleDate ? new Date(`${cleDate}T00:00`) : null;
+  const dessin = d && !Number.isNaN(d.getTime())
+    ? calendrier(`<text class="il-mois" x="32" y="19.500">${moisCourt(d)}</text><text class="il-jour" x="32" y="50">${d.getDate()}</text>`)
+    : DESSINS[genre];
+  s.innerHTML = `<svg viewBox="0 0 64 64">${dessin}</svg>`;
+  return s;
+}
+
+// La tuile « Rappels » de l'accueil montre la date du jour, remise à jour au retour dans l'appli.
+function dateDeLaTuile() {
+  const mois = $('il-mois');
+  if (!mois) return; // ancienne page encore gardée par le téléphone : sans cette garde, l'appli ne démarrait plus
+  const d = new Date(`${todayKey()}T00:00`);
+  mois.textContent = moisCourt(d);
+  $('il-jour').textContent = d.getDate();
+}
+dateDeLaTuile();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') dateDeLaTuile(); });
+
+function item(kindClass, kindLabel, titleText, whenText, onOpen, dateRdv) {
   const li = document.createElement('li');
   li.className = 'reminder ligne-touchable';
   li.addEventListener('click', (e) => { if (!e.target.closest('button, a')) onOpen(); });
@@ -227,7 +261,7 @@ function item(kindClass, kindLabel, titleText, whenText, onOpen) {
   when.className = 'muted small reminder-when';
   when.textContent = whenText;
   body.append(kind, title, when);
-  li.append(body);
+  li.append(illustration(kindClass.replace('k-', ''), dateRdv), body);
   return { li, body };
 }
 
@@ -255,7 +289,7 @@ function renderReminders() {
   ul.replaceChildren();
   for (const r of reminders) {
     const gere = peutGerer(r);
-    const { li, body } = item(`k-${r.kind || 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => (gere ? openEdit('reminders', r) : nonAutorise(r, 'ce rappel')));
+    const { li, body } = item(`k-${KINDS[r.kind] ? r.kind : 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => (gere ? openEdit('reminders', r) : nonAutorise(r, 'ce rappel')), /^(daily|weekly)$/.test(r.repeat) ? null : r.date);
     li.dataset.rappel = r.id; // touché sur la cloche (« Mamie a confirmé le rappel… ») : ce rappel s'éclaire
     const plus = document.createElement('p');
     plus.className = 'muted small';

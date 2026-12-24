@@ -63,3 +63,28 @@ test('première connexion avec le service worker actif : « Envoyer une photo »
   await julie.page.locator('#hors-ligne').waitFor({ state: 'hidden', timeout: 20_000 });
   banc.tolerer(julie, /Could not reach Cloud Firestore backend|client is offline|ERR_INTERNET_DISCONNECTED|unavailable|Failed to get document/i);
 });
+
+// Relecture du 24/12 : au-delà de 6 s, sw.js rend l'ancienne page gardée, avec les scripts neufs. Juste après une
+// publication, agenda.js écrivait la date dans une tuile que l'ancienne page n'a pas : l'appli ne démarrait plus.
+test('première ouverture après une publication, réseau lent : ancienne page et scripts neufs, l\'appli s\'ouvre', { skip: banc.nonCouvert('webkit', 'service worker : voir plus haut') }, async () => {
+  const lea = await banc.telephone('Léa', { serviceWorker: true });
+  await g.ouvrir(lea);
+  await g.attendreVue(lea, 'view-login');
+  await copiePrete(lea);
+  // La page gardée est celle d'avant les icônes : pas de date dans la tuile « Rappels ».
+  await lea.page.evaluate(async () => {
+    const cache = await caches.open('papote-app-1');
+    const cle = `${location.origin}/`;
+    const page = await (await cache.match(cle, { ignoreSearch: true })).text();
+    await cache.put(cle, new Response(page.replace(/<text id="il-(mois|jour)"[^>]*><\/text>/g, ''), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+  });
+  // La page met plus de 6 s à venir ; les scripts, eux, arrivent.
+  await lea.context.route((u) => u.pathname === '/' || u.pathname === '/index.html', async (route) => {
+    await new Promise((ok) => setTimeout(ok, 9000));
+    await route.continue().catch(() => {});
+  });
+  await lea.page.reload();
+  assert.strictEqual(await lea.page.evaluate(() => document.getElementById('il-mois')), null, 'c\'est bien l\'ancienne page');
+  await lea.page.waitForFunction(() => document.getElementById('loading').hidden && !document.getElementById('view-login').hidden, null, { timeout: 20_000 })
+    .catch(async () => assert.fail(`l'appli n'a pas démarré (écran : ${await g.vue(lea)})\n${lea.console.slice(-8).join('\n')}\n${lea.erreurs.join('\n')}`));
+});

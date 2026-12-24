@@ -302,11 +302,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .tile-icon {
   width: 52px;
   height: 52px;
-  padding: 13px;
+  padding: 8px;
   border-radius: 16px;
-  color: var(--c);
-  background: color-mix(in srgb, var(--c) 14%, transparent);
-  stroke-width: 2.2;
   transition: opacity .3s;
 }
 .t-call { --c: var(--c-call); }
@@ -470,7 +467,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .reminder-body p { margin: 0; }
 .reminder-kind { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--c-agenda); }
 .k-medicament { color: var(--c-video); }
-.k-rdv { color: color-mix(in srgb, var(--c-photo) 75%, var(--text)); } /* cyan assombri : contraste 4,5 sur blanc */
+.k-autre { color: var(--c-call); } /* chaque genre à la couleur de son icône */
 .reminder-title { font-size: 18px; font-weight: 600; }
 .reminder-when { margin-top: 2px !important; }
 .reminder.en-pause .reminder-title, .reminder.en-pause .reminder-when { opacity: .55; }
@@ -1114,7 +1111,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .photo-cta strong { font-size: 21px; }
 .photo-cta .small { opacity: .85; }
 .photo-cta-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 58px; height: 58px; border-radius: 50%; background: color-mix(in srgb, var(--accent-text) 18%, transparent); color: var(--accent-text); }
-.photo-cta-icon svg { width: 30px; height: 30px; }
 
 .members li { display: flex; align-items: center; gap: 12px; }
 .bubble.with-face { position: relative; margin-left: 46px; }
@@ -2476,13 +2472,12 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 @media (max-height: 799px) {
   .tiles { gap: 8px; }
   .tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 18px; font-size: 17px; }
-  .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; flex: none; }
+  .tile-icon { width: 40px; height: 40px; padding: 6px; border-radius: 13px; flex: none; }
   /* « Envoyer une photo » à la taille des cases, sans sa 2e ligne (Tanguy, 22/11 : trop gros à côté du reste). */
   .photo-cta { padding: 10px 14px; gap: 12px; margin-bottom: 10px; border-radius: 18px; }
   .photo-cta strong { font-size: 19px; }
   .photo-cta br, .photo-cta .small { display: none; }
   .photo-cta-icon { width: 40px; height: 40px; }
-  .photo-cta-icon svg { width: 22px; height: 22px; }
   /* Case en ligne : « Appel vidéo » sur 2 lignes + sa note sortait de la case, sous « Envoyer une photo » (2e passe du 09/12). */
   .tile-note { margin-top: 0; font-size: 13px; line-height: 1.15; }
   .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
@@ -2492,14 +2487,14 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 @media (max-height: 799px) and (max-width: 340px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile { flex-direction: column; align-items: flex-start; gap: 6px; }
-  .tile-icon { width: 34px; height: 34px; padding: 7px; border-radius: 11px; }
+  .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
 }
 /* Grand téléphone (Tanguy, 22/11) : cases un peu moins hautes, pour que les six et « Installer l'app » tiennent
    à l'écran sans faire défiler. Même dessin (icône au-dessus du mot). */
 @media (min-height: 800px) and (max-height: 960px) {
   .tiles { gap: 12px; }
   .tile { min-height: 104px; gap: 10px; padding: 14px 16px; }
-  .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+  .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
 }
 
 /* Accueil : les six cases prennent la place qui reste (Tanguy, 04/12).
@@ -2523,20 +2518,20 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   #view-home > .tiles.souple:not(.serre) { flex: 1 1 0; min-height: 196px; max-height: 354px; grid-auto-rows: minmax(0, 1fr); }
   /* Par défaut (moins de 250 px pour les trois rangées) : le dessin « petit téléphone ». */
   #view-home > .tiles.souple:not(.serre) > .tile { min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 8px 12px; border-radius: 18px; font-size: 17px; }
-  #view-home > .tiles.souple:not(.serre) .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; flex: none; }
+  #view-home > .tiles.souple:not(.serre) .tile-icon { width: 40px; height: 40px; padding: 6px; border-radius: 13px; flex: none; }
   #view-home > .tiles.souple:not(.serre) .tile-note { margin-top: 0; font-size: 13px; line-height: 1.15; }
   #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
   /* De 250 à 310 px : toujours en ligne, icône de 44 px. */
   #view-home > .tiles.souple:not(.serre).cases-moyennes > .tile { gap: 8px; padding: 8px 10px; }
-  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
   /* 310 px et plus (98 px par case) : le dessin de l'appli installée. */
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 10px 14px; border-radius: 22px; font-size: 19px; }
-  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
   /* Case de 98 à 110 px : le mot et sa précision (« À son arrivée ») doivent tenir sous l'icône (24/12, ils sortaient de 9 px). */
   #view-home > .tiles.souple:not(.serre).cases-hautes .tile-note { margin-top: 0; font-size: 14px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile:has(.tile-note:not([hidden])) { gap: 2px; padding-block: 8px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
-  #view-home > .tiles.souple:not(.serre).cases-hautes > .tile:has(.tile-note:not([hidden])) .tile-icon { width: 40px; height: 40px; padding: 10px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes > .tile:has(.tile-note:not([hidden])) .tile-icon { width: 40px; height: 40px; padding: 6px; }
 }
 /* Sous 800 px, 8 px d'écart entre les cases (12 px au-dessus) : trois cases de 110 px au plus dans les deux cas. */
 @media (max-height: 799px) and (min-width: 341px) { #view-home > .tiles.souple:not(.serre) { max-height: 346px; } }
@@ -2548,21 +2543,18 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta strong { font-size: 21px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta br, #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta .small { display: inline; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta-icon { width: 58px; height: 58px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta-icon svg { width: 30px; height: 30px; }
 }
 @media (min-height: 800px) and (max-height: 960px) and (min-width: 341px) {
   #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta { padding: 10px 14px; gap: 12px; margin-bottom: 10px; border-radius: 18px; }
   #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta strong { font-size: 19px; }
   #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta br, #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta .small { display: none; }
   #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta-icon { width: 40px; height: 40px; }
-  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta-icon svg { width: 22px; height: 22px; }
 }
 @media (min-height: 800px) and (max-height: 815px) and (min-width: 341px) {
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta { padding: 10px 14px; gap: 12px; margin-bottom: 10px; border-radius: 18px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta strong { font-size: 19px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta br, #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta .small { display: none; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta-icon { width: 40px; height: 40px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta-icon svg { width: 22px; height: 22px; }
 }
 /* « Envoyer une photo » change de taille en douceur (250 ms, comme la place des cartes) quand la dernière chose à
    faire s'en va : jamais de saut des cases. Hauteurs fixes, donc seulement à la largeur d'un téléphone et sans gros
@@ -2868,7 +2860,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
    égales et l'icône au-dessus du mot, en petit. */
 .tiles.serre { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tiles.serre .tile { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; overflow-wrap: anywhere; }
-.tiles.serre .tile-icon { width: 34px; height: 34px; padding: 7px; border-radius: 11px; }
+.tiles.serre .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
 /* Barre du bas et choix en haut des Réglages : parts égales, le mot ne pousse plus rien hors de l'écran. */
 @media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; } }
 /* « La tablette / La famille / Mon profil » : côte à côte tant qu'ils tiennent, sinon l'un sous l'autre (ils se chevauchaient). */
@@ -3261,12 +3253,28 @@ body.abo-arrete #message-text { pointer-events: none; }
 /* Alerte de l'accueil : le point est aligné sur la première ligne du texte, plus au milieu du bloc (Tanguy, 08/12). */
 .activity::before, .activity:has(.activity-piste)::before { top: calc(12px + .75em); margin-top: -5px; }
 
-/* ---------- Accueil : tuiles plus chaleureuses (Tanguy, 08/12 : « les tuiles sont froides », proposition A) ----------
-   La pastille de chaque tuile est pleine, de la couleur de la tuile, avec son icône en blanc et une ombre légère de
-   la même couleur. Les tuiles restent blanches. Thème sombre : les couleurs y sont claires, l'icône passe en foncé. */
-.tile .tile-icon { color: #fff; background: var(--c); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) 30%, transparent); }
-:root[data-theme="dark"] .tile .tile-icon { color: var(--accent-text); box-shadow: none; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tile .tile-icon { color: #1c1917; box-shadow: none; } }
+/* ---------- Icônes illustrées (Tanguy, 24/12) ----------
+   Dans le style du menu Loisirs de la tablette : un dessin en couleurs sur un fond dégradé, le même de jour et de nuit.
+   Les tuiles restent blanches. --f1 sert aussi de couleur pleine sous le dégradé. */
+.fond-ill, .tile .tile-icon, .rg-liste[class*=" rg-"] .rg-ligne:not(.rg-danger) .rg-ico, .rg-liste[class*=" rg-"] .setting-head .rg-ico, .ordre-appel-btn .rg-ico { background: var(--f1, #4338ca) linear-gradient(135deg, var(--f1, #4338ca), var(--f2, #6366f1)); }
+.tile .tile-icon { box-shadow: 0 4px 10px rgba(34, 32, 29, .18); }
+.t-call, .rg-vert, .fond-autre { --f1: #0c4f33; --f2: #1f8a55; }
+.t-phone { --f1: #0b5155; --f2: #0f8a8a; }
+.t-photo, .rg-bleu { --f1: #0b5fa5; --f2: #1f7dba; }
+.t-video, .rg-rose, .fond-medicament { --f1: #9d174d; --f2: #db2777; }
+.t-message { --f1: #312e81; --f2: #4f46e5; }
+.t-agenda, .rg-violet, .ordre-appel-btn, .fond-rdv { --f1: #4c1d95; --f2: #7c3aed; }
+.t-invite, .rg-orange, .fond-anniv { --f1: #8a2c0d; --f2: #cf4d14; }
+.rg-liste[class*=" rg-"] .rg-ligne:not(.rg-danger) .rg-ico, .rg-liste[class*=" rg-"] .setting-head .rg-ico, .ordre-appel-btn .rg-ico { color: #fff; }
+.il-mois, .il-jour { font-family: var(--display); font-weight: 800; text-anchor: middle; }
+.il-mois { font-size: 10px; fill: #fff; }
+.il-jour { font-size: 28px; fill: #6d28d9; }
+.photo-cta { background: #4338ca linear-gradient(135deg, #4338ca, #5b5fe8); color: #fff; }
+.photo-cta .photo-cta-icon { border: 0; border-radius: 0; background: none; }
+.photo-cta .photo-cta-icon svg { width: 100%; height: 100%; }
+.reminder-ill { flex: none; width: 38px; height: 38px; margin: 2px 4px 0 -2px; padding: 5px; border-radius: 12px; box-sizing: border-box; }
+.reminder-ill svg { display: block; width: 100%; height: 100%; stroke: none; }
+.reminder.en-pause .reminder-ill { opacity: .55; }
 
 /* ---------- Photo ou vidéo en grand : le fond du thème (Tanguy, 09/12 : « le fond devrait être de la même couleur que
    le thème ») ----------
@@ -3325,9 +3333,9 @@ body.abo-arrete #message-text { pointer-events: none; }
   #view-home:has(> .tiles.souple:not(.serre)) > .home-head .brand { margin-top: 0; }
   #view-home > .tiles.souple:not(.serre) { flex: 1 1 0; min-height: 250px; max-height: 420px; grid-auto-rows: minmax(0, 1fr); }
   #view-home > .tiles.souple:not(.serre) > .tile { min-height: 0; justify-content: space-between; }
-  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; }
+  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 40px; height: 40px; padding: 6px; border-radius: 13px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
-  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
 }
 
 /* Accueil avec une alerte ou une carte « à faire » (Tanguy, 09/12 : « ça ressemble un peu à rien que ça s'emboîte
