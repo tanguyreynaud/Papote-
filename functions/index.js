@@ -556,13 +556,15 @@ exports.connexionParBillet = onCall({ maxInstances: 2 }, (request) => require('.
 exports.boiteProuvee = onCall({ maxInstances: 2 }, (request) => require('./connexion').creerBoiteProuvee({ db, logger, auth: admin.auth() })(request));
 
 // « Supprimer mon compte » dans l'appli (exigé par Apple et Google Play, décision de Tanguy du 05/12) : le proche quitte
-// toutes ses familles, son compte est effacé, ses envois restent dans l'album. Refusé s'il paie un abonnement en cours :
+// toutes ses familles, son compte est effacé, ses envois restent dans l'album, ou partent aussi s'il le demande
+// ({ effacerEnvois: true }, règle d'Apple). Refusé s'il paie un abonnement en cours :
 // l'appli affiche alors le texte de « refus » (suppression-compte.js). Une seule fois par toucher : maxInstances bas.
 // Compte vérifié seulement (e-mail ou Google) : jamais le compte sans adresse d'une tablette.
-exports.supprimerMonCompte = onCall({ maxInstances: 2 }, async (request) => {
+exports.supprimerMonCompte = onCall({ maxInstances: 2, timeoutSeconds: 300 }, async (request) => {
   const { uid, email } = compteVerifie(request);
   return require('./suppression-compte').supprimer({
     db, auth: { deleteUser: (u) => admin.auth().deleteUser(u) }, uid, email, logger,
+    effacerEnvois: request.data?.effacerEnvois === true,
   });
 });
 

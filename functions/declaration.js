@@ -57,6 +57,8 @@ const MOTIFS = {
   connexion: { libelle: 'Je n\u2019arrive pas à me connecter', photo: false },
   donnees: { libelle: 'Mes données personnelles', photo: false },
   autre: { libelle: 'Autre demande', photo: false },
+  // 25/12 : « Signaler » une photo, une vidéo, un message ou un proche (exigé par Google Play et par Apple).
+  signalement: { libelle: 'Contenu ou personne à signaler', photo: false },
   // « Une remarque ou une idée ? Écrivez à l'équipe » (Tanguy, 15-16/12) : un seul champ, pas de photo, pas d'accusé
   // de réception par e-mail (le merci s'affiche dans la bulle). Rangée à part dans l'admin (Clients > Remarques).
   remarque: { libelle: 'Remarque ou idée', photo: false },

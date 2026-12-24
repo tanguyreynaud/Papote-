@@ -257,7 +257,7 @@ test('contact : ni le guide ni le site ne renvoient vers l\'e-mail (hors pages l
   assert.ok(lignes[0].includes('justificatif d\'hospitalisation'));
   assert.ok(lignes[1].includes('ne pas envoyer les gens vers contact@mapapote.fr'));
   const vitrine = path.join(__dirname, '..', 'vitrine');
-  const legales = ['cgv.html', 'mentions.html', 'confidentialite.html', 'merci.html'];
+  const legales = ['cgv.html', 'mentions.html', 'confidentialite.html', 'regles.html', 'merci.html'];
   for (const f of fs.readdirSync(vitrine).filter((n) => n.endsWith('.html') && !legales.includes(n))) {
     const html = fs.readFileSync(path.join(vitrine, f), 'utf8');
     assert.ok(!/mailto:|contact@mapapote\.fr/.test(html), f + ' renvoie encore vers l\'e-mail');

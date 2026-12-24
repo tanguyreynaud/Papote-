@@ -736,5 +736,25 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), 'Bonjour');
       await contexte.close();
     });
+
+    test('applis à installer (25/12) : rien ne part à l\'IA avant « D\'accord » ; « Pas maintenant » mène à l\'équipe ; demandé une seule fois', async () => {
+      const crochets = `${APPLI} window.PapoteAndroid = {};`;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { crochets });
+      await envoyerQuestion(p, 'La tablette ne répond plus');
+      await p.locator('.ps-accord').waitFor();
+      assert.strictEqual(recues.length, 0, 'rien envoyé avant l\'accord');
+      await p.locator('.ps-accord-non').click();
+      await p.getByText('n’est pas partie').waitFor();
+      await p.locator('.ps-contacter').waitFor();
+      assert.strictEqual(recues.length, 0, 'rien envoyé après « Pas maintenant »');
+      await envoyerQuestion(p, 'Et le volume ?');
+      await p.locator('.ps-accord-oui').click();
+      await p.getByText('Réponse 1').waitFor();
+      assert.strictEqual(recues.length, 1);
+      await envoyerQuestion(p, 'Merci');
+      await p.getByText('Réponse 2').waitFor();
+      assert.strictEqual(await p.locator('.ps-accord').count(), 0, 'demandé une seule fois');
+      await contexte.close();
+    });
   });
 }

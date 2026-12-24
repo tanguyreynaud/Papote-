@@ -1,7 +1,8 @@
 # APK de l'appli Android des proches (telephone/) compilé et signé par GitHub (Tanguy, 23/12) : à installer à la
 # main sur un téléphone, sans Play Store. Lancé à chaque changement de telephone/ sur les branches du fil
 # « Essayer l'appli Android sur téléphone », ou à la main : Actions > « APK téléphone » > Run workflow.
-# Résultat : l'APK signé dans « Artifacts » en bas de la page du lancement, avec info.json (commit, version,
+# Aussi, depuis le 25/12, le fichier .aab du même code : la seule forme acceptée par le Play Store.
+# Résultat : l'APK signé et l'AAB dans « Artifacts » en bas de la page du lancement, avec info.json (commit, version,
 # empreinte SHA-256 du fichier et du certificat, à mettre dans web/.well-known/assetlinks.json).
 #
 # Clé de signature : secret TELEPHONE_SIGNATURE (zip en base64 : cle.jks, signing.properties, google-services.json),
@@ -11,7 +12,7 @@ name: APK téléphone
 
 on:
   push:
-    branches: ['claude/project-thread-khgyne', 'claude/project-thread-khgyne-*']
+    branches: ['claude/project-thread-khgyne', 'claude/project-thread-khgyne-*', 'claude/project-thread-g74e49']
     paths: ['telephone/**', '.github/workflows/apk-telephone.yml']
   workflow_dispatch:
 
@@ -67,7 +68,7 @@ jobs:
           chmod +x gradlew
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           # Numéro de version qui monte à chaque essai : Android installe la nouvelle par-dessus l'ancienne.
-          ./gradlew --no-daemon -q assembleRelease -PversionCode=$((100 + ${{ github.run_number }}))
+          ./gradlew --no-daemon -q assembleRelease bundleRelease -PversionCode=$((100 + ${{ github.run_number }}))
 
       - name: Signature et empreintes
         if: steps.cle.outputs.ok == '1'
@@ -84,8 +85,14 @@ jobs:
           code=$(echo "$badging" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
           nom=$(echo "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          # Fichier du Play Store : même code, même version, signé de la même clé (jarsigner : un .aab n'a pas la
+          # signature d'un APK).
+          aab=telephone/app/build/outputs/bundle/release/app-release.aab
+          [ -s "$aab" ] || { echo "::error::AAB introuvable après la compilation."; exit 1; }
+          jarsigner -verify "$aab" | grep -q 'jar verified' || { echo "::error::L'AAB n'est pas signé."; exit 1; }
           mkdir -p sortie
           cp "$apk" "sortie/Papote-telephone-$nom-$code.apk"
+          cp "$aab" "sortie/Papote-play-store-$nom-$code.aab"
           printf '{\n  "commit": "%s",\n  "versionCode": %s,\n  "versionName": "%s",\n  "sha256": "%s",\n  "certificat": "%s"\n}\n' \
             "$(git rev-parse HEAD)" "$code" "$nom" "$sha" "$deuxpoints" > sortie/info.json
           echo "nom=papote-telephone-$nom-$code" >> "$GITHUB_OUTPUT"
@@ -94,6 +101,7 @@ jobs:
             echo
             echo "- Commit \`$(git rev-parse --short HEAD)\`"
             echo "- Empreinte du fichier : \`$sha\`"
+            echo "- Play Store : \`Papote-play-store-$nom-$code.aab\`, $(du -m "$aab" | cut -f1) Mo"
             echo "- Certificat (pour assetlinks.json) : \`$deuxpoints\`"
             echo
             echo "Le fichier est dans « Artifacts » en bas de cette page."

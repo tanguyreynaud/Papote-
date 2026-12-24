@@ -185,6 +185,8 @@
     '.ps-rappel input{border:1px solid var(--ps-ligne);border-radius:10px;padding:.55rem .7rem;font:inherit;font-size:1.05rem;color:var(--ps-texte);background:var(--ps-fond)}' +
     '.ps-rappel button{border:0;border-radius:12px;background:var(--ps-indigo);color:#fff;font:inherit;font-weight:700;padding:.7rem;cursor:pointer}' +
     '.ps-rappel button:disabled{opacity:.5;cursor:default}' +
+    '.ps-accord strong{font:700 1.15rem/1.3 "Bricolage Grotesque","Segoe UI",system-ui,sans-serif}.ps-accord span{font-size:1rem;line-height:1.45}' +
+    '.ps-rappel button.ps-accord-non{background:none;color:var(--ps-indigo-fonce);box-shadow:inset 0 0 0 2px var(--ps-ligne)}' +
     '.ps-rappel button.ps-envoi{opacity:.85;display:flex;align-items:center;justify-content:center;gap:.5rem}' +
     '.ps-rappel button.ps-envoi::before{content:"";width:1rem;height:1rem;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;animation:ps-tourne .8s linear infinite}' +
     '@keyframes ps-tourne{to{transform:rotate(360deg)}}' +
@@ -1219,9 +1221,50 @@
     }
     joindre.onclick = function () { choisirImage(); };
 
+    // Applis à installer (25/12) : Apple demande un accord clair avant d'envoyer des informations à une IA tierce
+    // (règle 5.1.2(i)). Une fois, à la première question : rien ne part tant que la personne n'a pas dit « D'accord ».
+    // Le site et l'appli ouverte dans un navigateur ne changent pas.
+    var CLE_ACCORD = 'papote-ia-accord';
+    var accordIci = false; // mémoire du téléphone indisponible : l'accord vaut jusqu'à la fermeture
+    function accordAttendu() {
+      if (PAGE !== 'appli' || accordIci || !(window.PapoteiOS || window.PapoteAndroid)) return false;
+      try { return localStorage.getItem(CLE_ACCORD) !== 'oui'; } catch (e) { return true; }
+    }
+    function demanderAccord() {
+      var ancienne = fil.querySelector('.ps-accord');
+      if (ancienne) ancienne.remove();
+      var carte = el('div', 'ps-rappel ps-accord');
+      carte.appendChild(el('strong', '', 'Une IA va vous répondre'));
+      carte.appendChild(el('span', '', 'Votre question et les informations utiles de votre famille (prénoms, tablette, abonnement) sont envoyées à Anthropic, qui écrit la réponse.'));
+      var oui = el('button', 'ps-accord-oui', 'D’accord');
+      var non = el('button', 'ps-accord-non', 'Pas maintenant');
+      oui.type = non.type = 'button';
+      oui.onclick = function () {
+        accordIci = true;
+        try { localStorage.setItem(CLE_ACCORD, 'oui'); } catch (e) { /* gardé jusqu'à la fermeture */ }
+        carte.remove();
+        demander();
+      };
+      non.onclick = function () {
+        carte.remove();
+        imageEnRoute = null;
+        var entree = { role: 'assistant', content: 'Votre question n’est pas partie. L’équipe Papote peut vous répondre.', t: Date.now(), contact: true };
+        historique.push(entree);
+        sauver();
+        ajouter('assistant', entree.content);
+        suites(entree);
+      };
+      carte.appendChild(oui);
+      carte.appendChild(non);
+      fil.appendChild(carte);
+      majSaisie();
+      enBas();
+    }
+
     // Demande la réponse à la conversation telle qu'elle est. Si une demande est déjà en route (la personne vient
     // d'ajouter un message pour se corriger), elle est abandonnée : une seule réponse, qui tient compte de tout.
     function demander() {
+      if (accordAttendu()) { demanderAccord(); return; }
       var n = ++numero;
       var actuelle = function () { return n === numero; };
       if (enAttente) {
