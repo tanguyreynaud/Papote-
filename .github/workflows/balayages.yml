@@ -178,7 +178,11 @@ jobs:
         with:
           ref: ${{ needs.portee.outputs.outil }}
           path: outil
-          sparse-checkout: outils/galerie
+          # functions/services.js : liste de départ de la page Services de l'admin (outils/galerie/admin.js), sans dépendance.
+          sparse-checkout: |
+            outils/galerie
+            functions/services.js
+          sparse-checkout-cone-mode: false
       - run: rm -rf outil/web && cp -r web outil/web
         working-directory: .
       - uses: actions/setup-node@v4

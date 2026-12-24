@@ -48,3 +48,28 @@ test('Réactions : appui long, ❤️ chez l\'auteur (carte et cloche), une seul
   await julie.page.locator('#notifs li', { hasText: 'Paul a réagi 😂 à votre photo' }).waitFor({ timeout: 15_000 });
   assert.strictEqual(await julie.page.locator('#notifs li', { hasText: 'Paul a réagi ❤️' }).count(), 0, 'une seule réaction par proche');
 });
+
+// Écran Messages refait (Tanguy 23/12) : les messages écrits ont les mêmes réactions que les photos (appui long), avec
+// « Copier » et « Supprimer » dessous. Julie voit « ❤️ Paul » sur sa carte et « Paul a réagi ❤️ à votre message ».
+test('Réactions sur un message écrit : appui long, ❤️ sur la carte et dans la cloche de l\'auteur', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.reacmsg@exemple.fr', prenom: 'Julie' });
+  const paul = await banc.telephone('Paul');
+  await g.rejoindre(julie, fid, paul, { email: 'paul.reacmsg@exemple.fr', prenom: 'Paul' });
+  await g.ouvrirTuile(julie, 'messages');
+  await julie.page.fill('#message-text', 'On pense fort à toi');
+  await julie.page.click('#btn-message');
+  await julie.page.locator('#messages li.msg.mine:not(.en-route)', { hasText: 'On pense fort' }).waitFor({ timeout: 30_000 });
+  await g.ouvrirTuile(paul, 'messages');
+  const carte = paul.page.locator('#messages li.msg.theirs', { hasText: 'On pense fort' });
+  await carte.waitFor({ timeout: 30_000 });
+  await g.appuiLong(paul, '#messages li.msg.theirs .msg-texte', 800);
+  await paul.page.locator('.reac-menu').getByRole('button', { name: 'Copier' }).waitFor();
+  await paul.page.locator('.reac-barre').getByRole('button', { name: 'Réagir ❤️' }).click();
+  await carte.locator('.shot-reac', { hasText: 'Vous' }).waitFor();
+  await julie.page.locator('#messages li.msg.mine .shot-reac', { hasText: 'Paul' }).waitFor({ timeout: 15_000 });
+  await g.retourAccueil(julie);
+  await julie.page.click('#btn-bell');
+  await g.attendreVue(julie, 'view-notifs');
+  await julie.page.locator('#notifs li', { hasText: 'Paul a réagi ❤️ à votre message' }).waitFor({ timeout: 15_000 });
+});

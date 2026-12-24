@@ -5,6 +5,8 @@
 // comme la tuile. Essayé : app fermée (ouverte par l'adresse), app déjà ouverte (le vrai code du service worker, chargé
 // avec un faux `self` comme dans partage.test.js, prévient la page), notification touchée deux fois = une seule
 // fenêtre, double appui sur « Rappeler » = un seul appel.
+// Tablette sans numéro (carte SIM sans numéro noté) : « Rappeler » lance l'appel VIDÉO. Avec un numéro, qui arrive
+// avec la tablette depuis le 23/12, c'est un appel téléphonique (rappelerTablette, offerCallBack).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -97,7 +99,7 @@ function serviceWorker(t, data, { touchers = 1 } = {}) {
 
 test('SOS sans réponse, app fermée : la notification ouvre « Mamie Emma a appuyé sur SOS » à l\'heure du SOS ; double appui sur « Rappeler » = un appel', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
   const uid = (await g.lire(`families/${fid}`)).createdBy;
   const quand = Date.now() - 3 * 60_000;
 
@@ -114,7 +116,7 @@ test('SOS sans réponse, app fermée : la notification ouvre « Mamie Emma a app
 
 test('SOS sans réponse, app déjà ouverte : le service worker la prévient ; notification touchée deux fois = une fenêtre ; « Plus tard » n\'appelle pas ; « Rappeler » une fois', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
   const uid = (await g.lire(`families/${fid}`)).createdBy;
   await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   const quand = Date.now() - 60_000;
@@ -152,7 +154,7 @@ test('SOS sans réponse, app déjà ouverte : le service worker la prévient ; n
 
 test('Autres notifications inchangées : une alerte de la tablette ouvre l\'accueil, un appel manqué propose de rappeler sans parler de SOS', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
   await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   const alerte = await serviceWorker(julie, { type: 'alerte', titre: 'Tablette débranchée', texte: 'Branchez-la.' });
   assert.strictEqual(alerte.url, '/');
@@ -172,7 +174,7 @@ test('Autres notifications inchangées : une alerte de la tablette ouvre l\'accu
 // l'appel manqué porte la famille et propose toujours de rappeler.
 test('Appli ouverte : la demande pour rejoindre ouvre les proches, l\'appel manqué de la famille propose de rappeler', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie.demande@exemple.fr', prenom: 'Julie' });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.demande@exemple.fr', prenom: 'Julie', numeroTablette: false });
   await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   const demande = await serviceWorker(julie, { type: 'demande', fid, titre: 'Léa veut rejoindre la famille', texte: 'Touchez pour accepter ou refuser' });
   assert.strictEqual(demande.url, `/?famille=${fid}&voir=membres`);

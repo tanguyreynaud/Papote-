@@ -115,7 +115,9 @@ test('« Installer Papote » : en haut de l\'accueil, sa raison selon le télép
     return { encoreLa: !b.hidden, sEfface: b.classList.contains('part') };
   });
   assert.deepStrictEqual(depart, { encoreLa: true, sEfface: true }, 'l\'encart part en fondu');
-  await p.locator('#btn-install').waitFor({ state: 'hidden' });
+  // Rangé pour de bon (attribut hidden), pas seulement refermé à 0 px : avec une 2e carte à faire (numéro de la
+  // tablette, arrivé avec elle depuis le 23/12), la carte n'a plus de hauteur avant la fin du fondu.
+  await p.locator('#btn-install[hidden]').waitFor({ state: 'attached' });
   assert.strictEqual(await p.locator('#btn-install').getAttribute('style'), null, 'rien ne reste du fondu');
   // Ouverte depuis l'écran d'accueil de l'iPhone : jamais d'encart, même un instant.
   await p.evaluate(() => sessionStorage.setItem('installeeEssai', '1'));

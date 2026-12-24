@@ -13,7 +13,8 @@ const capture = (t, nom) => t.page.screenshot({ path: path.join(__dirname, '..',
 
 test('Accueil : « Envoyer une photo » en haut ; tuile Photos remplacée par « Appeler » quand la tablette a un numéro', async () => {
   const julie = await banc.telephone('Julie');
-  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  // Tablette dont la carte SIM n'a pas encore de numéro noté (depuis le 23/12, sinon il arrive avec la tablette).
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
 
   // Sans numéro : six tuiles dont Photos, pas de tuile téléphone.
   await julie.page.locator('#tile-photo').waitFor({ state: 'visible' });

@@ -105,7 +105,7 @@ export const FLUX = [
     resume: 'Mamie appuie sur SOS : qui est prévenu, dans quel ordre, et ce qui se passe si personne ne répond.',
     etapes: [
       { qui: 'mamie', titre: 'Appuie sur SOS', detail: 'Un décompte laisse le temps d\'annuler un appui par erreur.', cout: 'Gratuit', test: ['auto', 'Galerie tablette et double clic tablette'] },
-      { qui: 'tablette', titre: 'Envoie un SMS à tous et appelle', detail: 'SMS à tous les proches depuis la carte SIM, puis appels téléphone dans l\'ordre choisi par la famille.', cout: 'Dans le forfait de la ligne (SMS et appels illimités)', test: ['main', 'À essayer sur T-003 avec la vraie carte SIM'] },
+      { qui: 'tablette', titre: 'Envoie un SMS aux 5 premiers et les appelle', detail: 'SMS aux 5 premiers proches de l\'ordre choisi par la famille, depuis la carte SIM, puis appels téléphone à ces 5, un par un.', cout: 'Dans le forfait de la ligne (SMS et appels illimités)', test: ['main', 'À essayer sur T-003 avec la vraie carte SIM'] },
       { qui: 'papote', titre: 'Fait sonner les téléphones', detail: '« SOS : Mamie vous appelle ». Sans réponse au 2e essai, toute la famille reçoit « Mamie a appuyé sur SOS ». Aucun téléphone ne peut sonner : e-mail SOS à tous.', emails: ['appelSansTelephone'], cout: 'Gratuit', test: ['auto', 'Parcours « SOS sans réponse au 2e essai »'] },
     ],
   },
@@ -152,7 +152,7 @@ export const FLUX = [
     etapes: [
       { qui: 'client', titre: 'Demande son QR code de retour', detail: 'Dès la résiliation. Le QR code Mondial Relay est créé à la demande, une seule étiquette payée par commande, même avec un double clic. Sans adresse connue, un message clair.', emails: ['retourTablette', 'etiquetteRetour'], cout: 'Étiquette retour environ 3,70 € (ton chiffre, à vérifier chez Sendcloud), payée seulement si elle est demandée', test: ['auto', 'Parcours « étiquette de retour : une seule étiquette » ; vraie étiquette Sendcloud pas essayée'] },
       { qui: 'papote', titre: 'Rappelle 7 jours avant la date limite', detail: 'La tablette est à rendre dans les 30 jours après la fin.', emails: ['rappelRestitution'], cout: 'Gratuit', test: ['auto', 'Parcours « résiliation après le premier mois »'] },
-      { qui: 'tanguy', titre: 'Reçoit et vérifie le matériel', detail: '« Matériel reçu » : tu coches ce qui est revenu. Remboursement si c\'était une annulation ; un élément manquant est prélevé seul (tablette 130 €, chargeur 10 €).', emails: ['tabletteRecue'], cout: 'Gratuit', test: ['auto', 'Parcours « Matériel reçu deux fois (double clic) »'] },
+      { qui: 'tanguy', titre: 'Reçoit et vérifie le matériel', detail: '« Matériel reçu » : tu coches ce qui est revenu. Remboursement si c\'était une annulation ; un élément manquant est prélevé seul (tablette 130 €, chargeur 5 €, câble 5 €).', emails: ['tabletteRecue'], cout: 'Gratuit', test: ['auto', 'Parcours « Matériel reçu deux fois (double clic) »'] },
       { qui: 'papote', titre: 'Rien n\'est revenu à temps', detail: '30 jours après la fin : 150 € prélevés (carte SIM comprise), le client est prévenu.', emails: ['materielNonRendu'], cout: 'Tablette à racheter si le prélèvement échoue', test: ['auto', 'Parcours « 140 € si la tablette ne revient pas »'] },
       { qui: 'tanguy', titre: 'Remet la tablette en stock', detail: 'La tablette revenue est détachée de la famille et de ses comptes, remise à zéro, puis « en stock » ou « à réparer ».', cout: 'Ton temps', test: ['auto', 'Parcours « tablette revenue puis repartie chez un autre client »'] },
     ],

@@ -222,19 +222,21 @@ test('Appui long : réactions sur une photo, menu d\'actions sur un message ; po
   await julie.page.evaluate(() => document.getElementById('form-message').requestSubmit());
   await julie.page.waitForTimeout(150);
   assert.strictEqual(await champActif(julie), '', 'message envoyé : le clavier se range tout seul');
-  await julie.page.locator('#messages li.bubble.mine:not(.en-route)').first().waitFor({ timeout: 30_000 });
+  await julie.page.locator('#messages li.msg.mine:not(.en-route)').first().waitFor({ timeout: 30_000 });
   await julie.page.waitForTimeout(1500); // la bulle redessinée à l'arrivée de l'heure du serveur
-  await g.appuiLong(julie, '#messages li.bubble.mine:not(.en-route) .bubble-text', 800);
-  const menuMsg = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Ce message' });
+  await g.appuiLong(julie, '#messages li.msg.mine:not(.en-route) .msg-texte', 800);
+  // Écran refait (23/12) : les réactions au-dessus, « Copier » et « Supprimer » dessous.
+  const menuMsg = julie.page.locator('.reac-voile:not(.ferme) .reac-menu');
   await menuMsg.waitFor();
+  assert.ok(await julie.page.locator('.reac-voile:not(.ferme) .reac-barre').isVisible(), 'les réactions sont proposées');
   assert.ok(await menuMsg.getByRole('button', { name: 'Supprimer' }).isVisible(), '« Supprimer » proposé pour mon message');
   await julie.page.goBack();
-  await menuMsg.waitFor({ state: 'hidden' });
+  await julie.page.locator('.reac-voile').waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(900);
   // Le téléphone annule le toucher puis ouvre lui-même le menu (aucun doigt levé ne suit) : le premier toucher d'après
   // agit quand même (avant la relecture du 07/12, il était avalé).
   await julie.page.evaluate(() => {
-    const el = document.querySelector('#messages li.bubble.mine:not(.en-route)');
+    const el = document.querySelector('#messages li.msg.mine:not(.en-route)');
     const r = el.getBoundingClientRect();
     const ou = { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5, pointerType: 'touch', pointerId: 7 };
     el.dispatchEvent(new PointerEvent('pointerdown', ou));

@@ -1,4 +1,5 @@
-// Réactions entre proches sur les photos et les vidéos (liste à faire ap11, Tanguy 17-18/12 et 21/12) : comme dans les
+// Réactions entre proches sur les photos, les vidéos et les messages écrits (liste à faire ap11, Tanguy 17-18/12 et
+// 21/12 ; messages le 23/12) : comme dans les
 // grandes messageries, un appui long sur la carte la met en avant et fait flotter au-dessus une pilule blanche de
 // 7 emojis et un rond « + » (d'autres emojis). Un toucher pose la réaction ; toucher la sienne la retire ; une autre
 // la remplace (une réaction par proche et par envoi). Sous l'image, une ligne « ❤️ 😂 Julie et Paul » ; la toucher
@@ -125,9 +126,20 @@ export function fenetreQuiAReagi(post, moi, visage = () => '') {
  * (ou dessous s'il n'y a pas la place), « + » ouvre les autres emojis. Rend l'emoji choisi, null pour retirer le mien,
  * ou undefined si on ferme (toucher à côté, Retour du téléphone, Échap).
  */
-export function barreReactions(carte, actuel) {
+export function barreReactions(carte, actuel, actions = []) {
   return new Promise((resolve) => {
-    const rect = carte.getBoundingClientRect();
+    // La place de la carte au repos : sans l'enfoncement de l'appui (scale .97, famille.css), sinon la copie, un peu
+    // plus petite, laissait dépasser les bords de la vraie carte derrière elle.
+    const placeCarte = () => {
+      const { transform, transition } = carte.style;
+      carte.style.transition = 'none';
+      carte.style.transform = 'none';
+      const r = carte.getBoundingClientRect();
+      carte.style.transform = transform;
+      carte.style.transition = transition;
+      return r;
+    };
+    let rect = placeCarte();
     const voile = document.createElement('div');
     voile.className = 'reac-voile';
     const copie = carte.cloneNode(true);
@@ -169,6 +181,24 @@ export function barreReactions(carte, actuel) {
     for (const e of [...REACTIONS, ...AUTRES]) grille.append(bouton(e));
     voile.append(grille);
 
+    // Messages écrits (Tanguy 23/12) : sous la carte, un petit menu « Copier » / « Supprimer », comme les messageries.
+    // Rend alors { action }.
+    let menu = null;
+    if (actions.length) {
+      menu = document.createElement('div');
+      menu.className = 'reac-menu';
+      for (const a of actions) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `reac-action${a.danger ? ' danger' : ''}`;
+        b.innerHTML = `<svg aria-hidden="true"><use href="#i-${a.icone}"/></svg>`;
+        b.append(a.label);
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); finir({ action: a.value }); });
+        menu.append(b);
+      }
+      voile.append(menu);
+    }
+
     // Au-dessus de la carte si la place y est, sinon dessous, toujours dans l'écran (carte plus haute que l'écran :
     // en haut de l'écran, par-dessus la carte).
     const placer = (el) => {
@@ -189,6 +219,7 @@ export function barreReactions(carte, actuel) {
       fini = true;
       relacher();
       document.removeEventListener('keydown', echap, true);
+      document.removeEventListener('scroll', suivre, true);
       voile.classList.add('ferme');
       setTimeout(() => voile.remove(), 180);
       resolve(v);
@@ -197,15 +228,32 @@ export function barreReactions(carte, actuel) {
     plus.addEventListener('click', (ev) => {
       ev.stopPropagation();
       barre.hidden = true;
+      if (menu) menu.hidden = true;
       grille.hidden = false;
       placer(grille);
       grille.querySelector('.reac-emoji')?.focus({ preventScroll: true });
     });
+    // Si la page bouge quand même (le téléphone avait déjà commencé à défiler), la copie suit la carte : jamais la même
+    // photo deux fois, décalée, l'une derrière l'autre (Tanguy, 22/12).
+    const suivre = () => {
+      if (fini || !carte.isConnected) return;
+      rect = placeCarte();
+      Object.assign(copie.style, { top: `${rect.top}px`, left: `${rect.left}px` });
+      placer(barre.hidden ? grille : barre);
+    };
+    document.addEventListener('scroll', suivre, { capture: true, passive: true });
     voile.addEventListener('click', (e) => { if (e.target === voile || e.target === copie || copie.contains(e.target)) fermer(); });
     document.addEventListener('keydown', echap, true);
     const relacher = garderOuverte(fermer);
     document.body.append(voile);
     placer(barre);
+    if (menu) {
+      // Sous la carte ; sans la place, en bas de l'écran (la carte reste visible au-dessus).
+      const h = menu.offsetHeight;
+      const bas = (window.visualViewport?.height || innerHeight) - 12;
+      menu.style.top = `${Math.round(Math.min(rect.bottom + 10, bas - h))}px`;
+      menu.style.left = `${Math.round(Math.max(8, Math.min(rect.left + rect.width - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)))}px`;
+    }
     barre.querySelector(actuel ? '.reac-emoji.mien' : '.reac-emoji')?.focus({ preventScroll: true });
   });
 }

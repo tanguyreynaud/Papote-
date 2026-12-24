@@ -130,6 +130,7 @@ test('« Supprimer mon compte » d\'une responsable dont l\'abonnement court : g
   const vu = await temoin(julie);
   const pages = vu.pages();
   await g.ouvrirProfil(julie);
+  await julie.page.click('#btn-donnees'); // page « Vos données » (Tanguy, 23/12)
   const bouton = julie.page.locator('#btn-supprimer-compte');
   await bouton.scrollIntoViewIfNeeded();
   await julie.page.waitForFunction(() => document.getElementById('btn-supprimer-compte').classList.contains('grise-explique'), null, { timeout: 5000 });
@@ -145,7 +146,7 @@ test('« Supprimer mon compte » d\'une responsable dont l\'abonnement court : g
   assert.match(texte, /Résiliez-le d'abord dans « Abonnement »/);
   assert.doesNotMatch(texte, /refus/i);
   await g.repondre(julie, 'OK');
-  assert.strictEqual(await g.vue(julie), 'view-profile', 'on est resté sur Mon profil');
+  assert.strictEqual(await g.vue(julie), 'view-donnees', 'on est resté sur « Vos données »');
   assert.strictEqual(banc.appels.filter((a) => a.nom === 'supprimerMonCompte').length, appels, 'le serveur n\'a pas été dérangé');
   assert.strictEqual(await vu.chargements(), 0, 'l\'écran de chargement n\'est jamais revenu');
   assert.strictEqual(vu.pages(), pages, 'la page n\'a pas été rechargée');

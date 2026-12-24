@@ -261,7 +261,7 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   await p.getByRole('button', { name: 'Matériel reçu' }).click();
   const zone = p.locator('.zone-remplacement:not([hidden])');
   assert.match(await zone.innerText(), /la tablette \(130 €\)/);
-  assert.match(await zone.innerText(), /le chargeur et son câble \(10 €\)/);
+  assert.match(await zone.innerText(), /le chargeur \(5 €\)[\s\S]*le câble \(5 €\)/);
   assert.match(await zone.innerText(), /la carte SIM \(10 €\)/, 'carte SIM non rendue : 10 € (Tanguy, 09/12)');
   assert.doesNotMatch(await zone.innerText(), /enceinte/i, 'plus d\'enceinte (Tanguy, 27/11)');
   // Double appui sur « Enregistrer le retour » : une seule question, un seul retour.
@@ -394,7 +394,7 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
   const defauts = [];
   let vus = 0;
   // 3e passe (10/12) : toutes les pages du menu, pas seulement les quatre premières (l'assistant de l'Aide compris).
-  for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
+  for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#envois', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
     await p.evaluate((h) => { location.hash = h; }, page);
     await p.waitForTimeout(900);
     const champs = await p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && !e.disabled && !e.readOnly)

@@ -4,16 +4,17 @@
 // Une app Firebase à part (« admin ») : la connexion Google ne touche pas à la famille de ce navigateur.
 import './retour.js';
 import './clavier.js';
+import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   getFirestore, collection, collectionGroup, query, where, orderBy, limit,
-  getDocs, getDoc, doc, writeBatch, getCountFromServer, deleteDoc, updateDoc,
+  getDocs, getDoc, doc, writeBatch, getCountFromServer, deleteDoc, updateDoc, increment,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
   getStorage, ref, uploadBytes, getDownloadURL,
@@ -23,6 +24,8 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet, messageErreur } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
+import { listeQuantites, oublies, prevusParColis, quantitesEnClair } from './quantites.js';
+import { poserDroits, roleAffiche, appliquerDroits } from './droits.js';
 import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 
@@ -130,9 +133,23 @@ document.addEventListener('visibilitychange', () => {
 // Seul un compte avec le badge administrateur (claim admin, posé côté serveur) entre dans l'admin. Un autre compte
 // Google est déconnecté tout de suite et revient à l'écran de connexion avec une phrase claire (Tanguy, 20/11),
 // au lieu d'arriver sur un tableau de bord vide. Les fonctions du serveur refusent de toute façon ses demandes.
-const estAdmin = async (user) => !!user && (await user.getIdTokenResult().catch(() => null))?.claims?.admin === true;
+// Personne ajoutée dans Réglages > Personnes de l'admin (21/12) : à sa 1re connexion, son badge n'est pas encore posé ;
+// adminActiver le pose si son adresse (vérifiée par Google) est sur la liste, puis le jeton est relu.
+const badge = async (user, relire = false) => (await user.getIdTokenResult(relire).catch(() => null))?.claims || {};
+async function badgeAdmin(user) {
+  let claims = await badge(user);
+  if (claims.admin === true) return claims;
+  const r = await httpsCallable(functions, 'adminActiver')({}).catch(() => null);
+  if (r && r.data && r.data.ok) {
+    // Le serveur ferme les autres connexions du compte avant de poser le badge : il en rend une neuve pour cette page.
+    if (r.data.jeton) await signInWithCustomToken(auth, r.data.jeton).catch(() => null);
+    claims = await badge(auth.currentUser || user, true);
+  }
+  return claims;
+}
 onAuthStateChanged(auth, async (user) => {
-  if (user && !(await estAdmin(user))) {
+  const claims = user ? await badgeAdmin(user) : {};
+  if (user && claims.admin !== true) {
     $('dashboard').hidden = true;
     $('signin').hidden = false;
     faitEnGras($('signin-error'), `Le compte ${user.email || ''} n'a pas accès à l'administration. Connectez-vous avec le compte administrateur.`);
@@ -144,6 +161,16 @@ onAuthStateChanged(auth, async (user) => {
   $('signin').hidden = !!user;
   $('dashboard').hidden = !user;
   $('who').textContent = user ? user.email : '';
+  // Bas du menu (21/12, Tanguy) : qui est connecté, en clair (prénom et nom, rôle), l'adresse en petit dessous.
+  const nom = user ? ((user.displayName || '').trim() || user.email.split('@')[0]) : '';
+  if ($('who-nom')) $('who-nom').textContent = nom;
+  if ($('who-initiale')) $('who-initiale').textContent = nom ? nom.charAt(0).toUpperCase() : '';
+  if (user) {
+    poserDroits(claims);
+    if ($('who-role')) $('who-role').textContent = roleAffiche();
+    appliquerDroits();
+    window.dispatchEvent(new Event('droits-admin'));
+  }
   if (user) load();
 });
 
@@ -226,7 +253,14 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
-  const pour = (formule) => accessoires.filter((a) => a.parEnvoi === formule).map((a) => a.nom);
+  // Ce qui part vraiment : les quantités choisies à « Ce qui part », sinon celles des fiches.
+  const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule);
+  // Chargeur et câble sont des articles du stock depuis le 24/12 ; pas encore dans la liste : rappelés comme avant.
+  const articles = (e) => {
+    const noms = quantitesEnClair(accessoires, choisis(e));
+    const connu = (mot) => accessoires.some((a) => mot.test(a.nom || ''));
+    return [...(connu(/chargeur/i) ? [] : ['Le chargeur']), ...(connu(/c[âa]ble/i) ? [] : ['Le câble']), ...noms];
+  };
   const option = (valeur, texte, choisi) => creer('option', { value: valeur, selected: choisi }, texte);
   // Remise en main propre (A1, 2026-10-27) : ni étiquette ni relais, la commande est reçue le jour même.
   const enMain = (e) => e.mode === 'main';
@@ -239,14 +273,14 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   const sortirDuStock = async (e) => {
     try {
       if (e.sim) await appeler('gestionSim', { action: 'modifier', id: e.sim, champs: { tablette: e.tablette } });
-      await appeler('gestionStock', { action: 'modifier', id: e.tablette, champs: { etat: 'envoyee', commande: c.id } });
+      await appeler('gestionStock', { action: 'modifier', id: e.tablette, champs: { etat: 'envoyee', commande: c.id, ...(e.articles ? { articles: e.articles } : {}) } });
     } catch (err) {
       throw new Error(`Le départ est bien noté, mais la tablette n'est pas encore sortie du stock (${err.message}). Touchez à nouveau le bouton pour finir.`);
     }
   };
   // Groupes montrés dans la liste des étapes (style du 20/11) : les noms se lisent en entier, rangés par moment.
   const GROUPES = { mode: 'Tablette et carte SIM', tablette: 'Tablette et carte SIM', sim: 'Tablette et carte SIM', 'sim-installer': 'Tablette et carte SIM',
-    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
+    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', articles: 'Le colis', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
     feutre: 'Le colis', etiquette: 'L\'envoi', depot: 'L\'envoi', remise: 'L\'envoi' };
   return [    {
       cle: 'mode',
@@ -274,7 +308,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         // Une tablette jumelée à une autre famille (tablette de test) n'est jamais proposée : pas à vendre.
         // Seulement les tablettes préparées, avec leur numéro T-… (Tanguy, 13/11) : une tablette pas encore installée
         // n'apparaît plus.
-        const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !t.commande && (!t.fid || t.fid === c.fid))));
+        const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !pasInstallee(t) && !t.commande && (!t.fid || t.fid === c.fid))));
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
@@ -290,7 +324,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
-          alerte.textContent = dispo.length ? '' : 'Installez d\'abord une tablette : Matériel, « + Ajouter », « Recevoir une tablette ».';
+          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
@@ -644,14 +678,31 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
     },
     {
+      cle: 'articles',
+      titre: 'Ce qui part',
+      texte: 'Combien de chaque ? Ces quantités sortent du stock au départ. En option : 0 si tu n\'en mets pas.',
+      saute: () => !accessoires.length,
+      contenu(zone, e, maj) {
+        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        const manque = creer('p', { className: 'small texte-ko', role: 'status' });
+        const verifier = () => {
+          const noms = oublies(accessoires, e.articles, c.formule);
+          manque.textContent = noms.length ? `Obligatoire dans le colis : ${noms.join(', ')}.` : '';
+          manque.hidden = !noms.length;
+        };
+        verifier();
+        zone.append(listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }), manque);
+      },
+      pret: (e) => !oublies(accessoires, choisis(e), c.formule).length,
+    },
+    {
       cle: 'carton',
       plusTard: true,
       titre: 'La tablette dans le carton',
       saute: enMain,
       cases: (e) => [
         `La tablette ${nom(e)} est dans le carton`,
-        'Le chargeur et son câble sont dans le carton',
-        ...pour('tous').map((a) => `${a} : dans le carton`),
+        ...articles(e).map((a) => `${a} : dans le carton`),
       ],
     },
     {
@@ -661,7 +712,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Dernière vérification. Le carton contient :',
       contenu(zone, e, maj) {
         const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...pour('tous'),
+        const contenu = [`La tablette ${nom(e)}`, ...articles(e),
           ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         // Numéro lu sur la tablette mise dans le carton (A14-4) : vérifié au « Colis déposé », car la tablette
@@ -772,7 +823,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Donnez la tablette à la famille. Ensuite seulement, touchez « Tablette remise » : le client reçoit un e-mail, et ses 30 jours pour changer d\'avis commencent aujourd\'hui.',
       contenu(zone, e) {
         const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...pour('tous'),
+        const contenu = [`La tablette ${nom(e)}`, ...articles(e),
           ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         zone.append(ul);
@@ -797,7 +848,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
 }
 
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
-document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton));
+document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton, e.detail.tablette));
 
 // Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
 // (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
@@ -809,7 +860,8 @@ function reseauDeCarte(operateur) {
   return null;
 }
 
-async function preparerEnvoi(c, bouton) {
+// tablette : celle déjà choisie dans « J'envoie un colis » (colis.js).
+async function preparerEnvoi(c, bouton, tablette = null) {
   // Le bouton le dit tout de suite (« Préparation… » et une roue) : le stock et les accessoires mettent
   // 1 à 2 s à arriver avant que l'assistant s'ouvre (relecture du 28/10).
   const texte = bouton.textContent;
@@ -830,7 +882,7 @@ async function preparerEnvoi(c, bouton) {
   bouton.textContent = texte;
   const etat = { etape: 0, faits: {}, ...(c.preparation || {}) };
   etat.suivi = etat.suivi || c.etiquettes?.aller?.suivi || null;
-  if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || null;
+  if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || tablette;
   const fini = await ouvrirParcours({
     titre: `Envoi à ${c.livraison?.destinataire || c.nom || c.email}`,
     etapes: etapesEnvoi(c, ctx),
@@ -1330,8 +1382,8 @@ function el(tag, classe, texte) {
   if (texte != null) e.textContent = texte;
   return e;
 }
-// Luminosité de l'écran en journée (families/{fid}.luminosite, 40 à 100 %, réglée par un responsable dans l'app) :
-// affichée seulement. Absente ou hors bornes : « 70 % (par défaut) ».
+// Luminosité de l'écran en journée (families/{fid}.luminosite, 40 à 100 %). Plus réglable dans l'appli (14/12) :
+// l'admin la change à la demande d'une famille (23/12). Absente ou hors bornes : « 70 % (par défaut) ».
 function luminositeTexte(v) {
   return Number.isInteger(v) && v >= 40 && v <= 100 ? `${v} %` : '70 % (par défaut)';
 }
@@ -1395,10 +1447,36 @@ function carteFamille(f) {
   for (const [k, v] of [
     ['Code de la famille', f.code ? `${f.code.slice(0, 4)}-${f.code.slice(4)}` : '–'],
     ['Version de Papote', f.version || '–'],
-    ['Luminosité de jour', luminositeTexte(f.luminosite)],
     ['Créée', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'],
-    ['Identifiant', f.id],
   ]) dl.append(el('dt', null, k), el('dd', null, v));
+  // Luminosité : touchée, la ligne ouvre la liste de 40 à 100 %. La tablette la prend tout de suite (rev).
+  const lumActuelle = Number.isInteger(f.luminosite) && f.luminosite >= 40 && f.luminosite <= 100 ? f.luminosite : null;
+  const placeLum = dl.querySelectorAll('dt')[3] || null;
+  const ligneLum = ligneModifiable('Luminosité de jour', luminositeTexte(f.luminosite), {
+    valeur: String(lumActuelle ?? 70),
+    titreListe: 'Luminosité de la tablette le jour',
+    liste: [100, 90, 80, 70, 60, 50, 40].map((n) => ({ valeur: String(n), titre: `${n} %`,
+      detail: n === 70 ? 'Le réglage de départ' : n === 100 ? 'Plein soleil, vue fragile' : n === 40 ? 'Le plus doux' : null })),
+    convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 40 || n > 100) throw new Error('Choisissez une valeur de 40 à 100 %.'); return n; },
+    confirmer: (v) => `Mettre l'écran de « ${f.name} » à ${v} % le jour ?\n\nLa tablette change tout de suite. Le soir, elle baisse toujours toute seule.`,
+    enregistrer: async (v) => {
+      try {
+        if (v !== f.luminosite) {
+          const avant = Number.isInteger(f.luminosite) ? f.luminosite : null;
+          await patienter('Changement de la luminosité…', () => updateDoc(doc(db, 'families', f.id), { luminosite: v, rev: increment(1) }));
+          noterGeste(f.id, 'luminosite', { avant });
+        }
+        f.luminosite = v;
+        delete $('famille-fiche').dataset.fid;
+        render();
+        annoncer('Luminosité changée');
+        return true;
+      } catch (err) {
+        prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
+        return false;
+      }
+    } });
+  if (placeLum) dl.insertBefore(ligneLum[0], placeLum), dl.insertBefore(ligneLum[1], placeLum); else dl.append(...ligneLum);
   tete.append(titre, placeImpaye, tuiles, dl);
 
   // Membres affichés d'office, avec les demandes « veut rejoindre » en tête.
@@ -1450,7 +1528,8 @@ function menuFamille(f, tete, commandes) {
     aRendre || enCours || ['actif', 'impaye', 'suspendu'].includes(statut) ? null
       : { libelle: 'Supprimer la famille et ses données', danger: true, faire: (b) => supprimerFamille(f, tete, b, commandes) },
   ].filter(Boolean);
-  return items.length ? menuPoints(items, `Actions pour la famille ${f.name}`) : el('span');
+  // Toujours un ⋮, comme sur les autres fiches (23/12), même pour une seule action.
+  return items.length ? menuPoints(items, `Actions pour la famille ${f.name}`, { menu: true }) : el('span');
 }
 
 // Résultat d'une action (code de remplacement) sous les membres.

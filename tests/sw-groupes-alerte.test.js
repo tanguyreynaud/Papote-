@@ -167,3 +167,19 @@ test('« Mamie a vu vos photos » (19/12) : sa propre place, ouvre la bonne page
   assert.strictEqual(vu.options.tag, 'vu-F1');
   assert.strictEqual(vu.options.data.url, '/?famille=F1&voir=videos');
 });
+
+// 23/12 (functions/vu-mamie.js) : « Mamie a vu » regroupée et réactions des proches.
+test('« vu » et réactions : une place par envoi, la réaction sans son, l\'envoi à faire briller', async () => {
+  const vu = await notifier({ type: 'alerte', groupe: 'vu', fid: 'F1', titre: 'Mamie a vu votre photo', texte: 't', voir: 'photos', place: 'p1', post: 'p1' });
+  assert.strictEqual(vu.options.tag, 'vu-F1-p1');
+  assert.strictEqual(vu.options.silent, false);
+  assert.strictEqual(vu.options.data.url, '/?famille=F1&voir=photos&post=p1');
+  const re = await notifier({ type: 'alerte', groupe: 'reaction', fid: 'F1', titre: 'Paul a réagi ❤️ à votre photo', texte: 't', voir: 'photos', place: 'p1', post: 'p1', discret: '1' });
+  assert.strictEqual(re.options.tag, 'reaction-F1-p1');
+  assert.strictEqual(re.options.silent, true);
+  assert.strictEqual(re.options.renotify, undefined, 'mise à jour sans rien refaire sonner');
+  // Identifiants mal formés : ni dans la place ni dans l'adresse ; un serveur d'avant (sans place) garde l'ancienne place.
+  const mal = await notifier({ type: 'alerte', groupe: 'vu', fid: 'F1', titre: 'T', voir: 'photos', place: 'a/b', post: '"><x' });
+  assert.strictEqual(mal.options.tag, 'vu-F1');
+  assert.strictEqual(mal.options.data.url, '/?famille=F1&voir=photos');
+});

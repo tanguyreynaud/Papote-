@@ -57,7 +57,7 @@ test('Message avec emojis : affiché en entier chez Mamie, « Vu » chez Julie ;
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.fill('#message-text', texte);
   await julie.page.click('#btn-message');
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Bisous de Lyon' }).waitFor();
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).waitFor();
 
   await chezMamie(mamie, '#overlay:not([hidden])', 60_000);
   const affiche = (await mamie.texte('#overlay-text')).replace(/\s+/g, ' ').trim();
@@ -65,7 +65,7 @@ test('Message avec emojis : affiché en entier chez Mamie, « Vu » chez Julie ;
   // Aucun emoji remplacé par un carré vide ou un « ? » : le texte de la base est le même.
   assert.strictEqual((await postsDe(fid))[0].text, texte);
   await mamie.toucher('#overlay-close');
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Bisous de Lyon' }).locator('.bubble-foot', { hasText: 'Vu' }).waitFor({ timeout: 30_000 });
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).locator('.msg-vu', { hasText: 'Vu' }).waitFor({ timeout: 30_000 });
   assert.strictEqual(await mamie.visible('#overlay'), false);
 
   // Une vidéo.

@@ -576,7 +576,7 @@ test('appels SOS : seule la tablette en crée ; un proche ne relance pas un SOS 
   await assertFails(setDoc(doc(proche('julie'), `families/${FID}/calls/s3`), sos('julie', 'SOS')));
   await assertFails(setDoc(doc(proche('julie'), `families/${FID}/calls/s4`), sos('julie', 'SOS 2')));
   // Un appel ordinaire du proche (vers la tablette, sans calleeName) reste possible.
-  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { ...sos('julie', null), calleeName: null }));
+  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { ...sos('julie', null), callerName: 'Julie', calleeName: null }));
   // Le proche répond à un SOS qui sonne, ou le refuse : permis.
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/s1`), { state: 'missed' }));
   // … mais ne le remet pas à sonner, ni ne change son marquage.
@@ -640,6 +640,67 @@ test('SOS sur la fiche de la tablette (members/{uid}.sos) : la tablette seule, s
 const admin = (uid = 'tanguy') => env.authenticatedContext(uid, {
   email: `${uid}@exemple.fr`, email_verified: true, admin: true, firebase: { sign_in_provider: 'google.com' },
 }).firestore();
+
+// Personnes de l'admin (21/12) : une personne ajoutée porte « espaces » dans son badge et n'écrit que là.
+const personneAdmin = (uid, espaces, extra = {}) => env.authenticatedContext(uid, {
+  email: `${uid}@exemple.fr`, email_verified: true, admin: true, espaces, ...extra, firebase: { sign_in_provider: 'google.com' },
+}).firestore();
+
+test('personnes de l\'admin : chacune écrit dans son espace seulement ; le badge d\'origine partout', async () => {
+  await famille();
+  const lea = personneAdmin('lea', ['stock']);
+  const marc = personneAdmin('marc', ['compta']);
+  const anna = personneAdmin('anna', ['exploitation']);
+  // Photos, vidéos et messages des familles : exploitation (ou le badge d'origine), ni le stock ni la compta.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/posts/pa1`), { ...envoi('julie'), createdAt: Timestamp.now() }));
+  await assertFails(getDoc(doc(lea, `families/${FID}/posts/pa1`)));
+  await assertFails(getDoc(doc(marc, `families/${FID}/posts/pa1`)));
+  await assertFails(getDoc(doc(marc, `families/${FID}/posts/pa1/media/image`)));
+  await assertSucceeds(getDoc(doc(anna, `families/${FID}/posts/pa1`)));
+  await assertSucceeds(getDoc(doc(admin(), `families/${FID}/posts/pa1`)));
+  await assertSucceeds(getDoc(doc(admin(), `families/${FID}/posts/pa1/media/image`)));
+  // Ordres à la tablette : stock ou exploitation, pas la compta.
+  await assertSucceeds(setDoc(doc(lea, `families/${FID}/commands/s1`), ordre('lea')));
+  await assertSucceeds(setDoc(doc(anna, `families/${FID}/commands/s2`), ordre('anna')));
+  await assertFails(setDoc(doc(marc, `families/${FID}/commands/s3`), ordre('marc')));
+  // Nom de la famille et proche retiré : exploitation seulement.
+  await assertFails(updateDoc(doc(lea, `families/${FID}`), { name: 'Mamie Rose' }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { name: 'Mamie Rose' }));
+  await assertSucceeds(updateDoc(doc(anna, `families/${FID}`), { name: 'Mamie Rose' }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
+  await assertFails(deleteDoc(doc(lea, `families/${FID}/members/paul`)));
+  // Volumes : exploitation ou stock.
+  await assertSucceeds(updateDoc(doc(lea, `families/${FID}`), { volume: 50 }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { volume: 60 }));
+  // Ancienne tablette retirée : stock seulement.
+  await assertFails(deleteDoc(doc(anna, `families/${FID}/members/tab`)));
+  await assertSucceeds(deleteDoc(doc(lea, `families/${FID}/members/tab`)));
+  // Supprimer la famille : exploitation seulement.
+  await assertFails(deleteDoc(doc(lea, `families/${FID}`)));
+  await assertSucceeds(deleteDoc(doc(anna, `families/${FID}`)));
+  // Espace Validation : responsable ou propriétaire.
+  await assertFails(setDoc(doc(anna, 'validation/etat'), { e: {} }, { merge: true }));
+  await assertSucceeds(setDoc(doc(personneAdmin('zoe', ['exploitation', 'stock', 'compta'], { responsable: true }), 'validation/etat'), { e: {} }, { merge: true }));
+  await assertSucceeds(setDoc(doc(admin(), 'validation/etat'), { e: {} }, { merge: true }));
+  // La liste des personnes de l'admin ne se lit ni ne s'écrit depuis un navigateur (serveur seulement).
+  for (const db of [admin(), lea, proche('julie')]) {
+    await assertFails(getDoc(doc(db, 'adminPersonnes/lea@exemple.fr')));
+    await assertFails(setDoc(doc(db, 'adminPersonnes/eve@exemple.fr'), { prenom: 'Ève', espaces: ['compta'] }));
+  }
+});
+
+test('luminosité de jour changée depuis l\'admin (23/12) : exploitation ou badge d\'origine, 40 à 100, rien d\'autre', async () => {
+  await famille();
+  const lea = personneAdmin('lea', ['stock']);
+  const marc = personneAdmin('marc', ['compta']);
+  const anna = personneAdmin('anna', ['exploitation']);
+  await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { luminosite: 100, rev: increment(1) }));
+  await assertSucceeds(updateDoc(doc(anna, `families/${FID}`), { luminosite: 40, rev: increment(1) }));
+  await assertFails(updateDoc(doc(lea, `families/${FID}`), { luminosite: 80, rev: increment(1) }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { luminosite: 80, rev: increment(1) }));
+  for (const v of [39, 101, 70.5, '70', null]) await assertFails(updateDoc(doc(admin(), `families/${FID}`), { luminosite: v, rev: increment(1) }));
+  await assertFails(updateDoc(doc(admin(), `families/${FID}`), { luminosite: 70, abonnement: { statut: 'offert' } }));
+});
 
 test('erreurs signalées par les applis : l\'admin les lit une par une ; ni un proche ni la tablette, et personne n\'écrit', async () => {
   await famille();
@@ -1422,7 +1483,7 @@ test('R1 : aucune appli ne crée de famille, même un compte Google vérifié ; 
 test('compte ouvert par le billet de la page « Merci » : la famille de sa commande seulement, tant que la boîte n\'est pas prouvée', async () => {
   await deuxFamilles();
   const billet = (marque) => env.authenticatedContext('nadia', {
-    email: 'nadia@exemple.fr', email_verified: true, firebase: { sign_in_provider: 'custom' }, ...(marque ? { billet: true } : {}),
+    email: 'nadia@exemple.fr', email_verified: true, firebase: { sign_in_provider: 'custom' }, ...(marque ? { billet: true, billetFid: marque } : {}),
   }).firestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -1438,11 +1499,16 @@ test('compte ouvert par le billet de la page « Merci » : la famille de sa comm
     return lot.commit();
   };
   // Le paiement ne prouve pas la boîte e-mail : l'invitation d'une AUTRE famille à cette adresse ne fait pas entrer.
-  await assertFails(entrer(billet(true), FID, ''));
+  await assertFails(entrer(billet('sienne'), FID, ''));
   // … et il ne peut pas non plus l'effacer (passe sécurité 10/12) : la vraie personne la retrouve en se connectant.
-  await assertFails(deleteDoc(doc(billet(true), `families/${FID}/invitations/nadia@exemple.fr`)));
+  await assertFails(deleteDoc(doc(billet('sienne'), `families/${FID}/invitations/nadia@exemple.fr`)));
+  // Une autre famille préparée pour la même adresse, ou une marque sans famille : non plus (24/12).
+  for (const autre of ['ailleurs', true]) {
+    await assertFails(entrer(billet(autre), 'sienne', ''));
+    await assertFails(deleteDoc(doc(billet(autre), 'families/sienne/invitations/nadia@exemple.fr')));
+  }
   // La famille de sa commande : oui, tout de suite.
-  await assertSucceeds(entrer(billet(true), 'sienne', ''));
+  await assertSucceeds(entrer(billet('sienne'), 'sienne', ''));
   // Boîte prouvée (marque retirée par le serveur) : l'autre invitation marche.
   await assertSucceeds(entrer(billet(false), FID, ''));
 });
@@ -1868,8 +1934,9 @@ test('réactions : chacun pose, change et retire la sienne, jamais celle d\'un a
   await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('x'.repeat(40))));
   await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('❤️', { lien: 'x' })));
   await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), { 'reactions.paul': r('❤️'), text: 'Autre' }));
-  // Sur un message : pas de réaction (photos et vidéos seulement).
-  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/m1`), 'reactions.paul', r('❤️')));
+  // Sur un message écrit aussi (Tanguy 23/12), avec les mêmes limites.
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/posts/m1`), 'reactions.paul', r('❤️')));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/m1`), { 'reactions.paul': r('😂'), text: 'Autre' }));
   // Un inconnu à la famille : refusé.
   await assertFails(updateDoc(doc(proche('eve'), `families/${FID}/posts/p1`), 'reactions.eve', { e: '❤️', nom: 'Eve', le: serverTimestamp() }));
   // Retirer la sienne.

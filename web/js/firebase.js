@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
-  onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField,
+  onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 let DANS_APPLI_ANDROID = false;
@@ -167,6 +167,52 @@ export {
   increment, deleteField,
 };
 
+// ---------- Écrire tout de suite, ou pas du tout (relecture du 24/12) ----------
+// Une écriture ordinaire faite sans réseau ne répond jamais : elle reste gardée par l'appli, même fermée, et part à la
+// réouverture. Voulu pour un message, une photo, un rappel. Jamais pour ce qui n'a de sens qu'à l'instant : un appel
+// faisait sonner la tablette des heures après, un redémarrage la redémarrait à l'improviste. Une transaction, elle,
+// n'est jamais gardée : elle réussit maintenant ou échoue.
+export const horsReseau = () => navigator.onLine === false;
+export class PasDeReseauError extends Error {
+  constructor(message = 'Pas de réseau') { super(message); this.name = 'PasDeReseauError'; this.code = 'pas-de-reseau'; }
+}
+const DIRECT_MS = 10_000;
+/**
+ * ecrire(tx) : les écritures (tx.set, tx.update, tx.delete), sans lecture. Lève une erreur si rien n'a pu être écrit en
+ * « delai » millisecondes (PasDeReseauError sans réseau ou serveur muet).
+ * repere : document créé par cette écriture. Réponse du serveur perdue en route : au nouvel essai il existe déjà, on ne
+ * l'écrit pas une 2e fois (un appel déjà décroché repasserait à « sonne »).
+ * siTard : l'écriture est finalement passée après qu'on a dit « ça n'est pas parti » : de quoi la défaire.
+ */
+export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, delai = DIRECT_MS } = {}) {
+  if (horsReseau()) throw new PasDeReseauError();
+  // L'heure est relue à chaque essai : appli endormie par le téléphone en plein envoi, elle ne reprend pas au réveil.
+  const debut = Date.now();
+  let abandonne = false;
+  let essais = 0;
+  const ecriture = runTransaction(db, async (tx) => {
+    if (abandonne || Date.now() - debut > delai) throw new PasDeReseauError();
+    essais++;
+    if (essais > 1 && repere) {
+      const deja = await tx.get(repere).catch((err) => { if (err?.code === 'permission-denied') return null; throw err; });
+      if (deja?.exists()) return;
+    }
+    ecrire(tx);
+  });
+  let minuterie;
+  try {
+    await Promise.race([ecriture, new Promise((_, rate) => {
+      minuterie = setTimeout(() => {
+        abandonne = true;
+        ecriture.then(() => siTard?.(), () => {});
+        rate(new PasDeReseauError('Le serveur ne répond pas'));
+      }, delai);
+    })]);
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
 const FID_KEY = 'papote.fid';
 
 export function normalizeCode(raw) {
@@ -312,7 +358,12 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
 }
 
 export async function leaveFamily(fid, uid) {
-  try { await deleteDoc(doc(db, 'families', fid, 'members', uid)); } catch (e) { /* déjà parti */ }
+  // Sans réseau : lève une erreur, rien n'est gardé pour plus tard (24/12 : on quittait la famille à la réouverture).
+  try {
+    await ecrireMaintenant((tx) => tx.delete(doc(db, 'families', fid, 'members', uid)));
+  } catch (err) {
+    if (err?.code !== 'permission-denied') throw err; // refusé : déjà parti
+  }
   saveFamilyId(null);
 }
 

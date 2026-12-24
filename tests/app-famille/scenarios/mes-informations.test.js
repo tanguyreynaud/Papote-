@@ -178,7 +178,7 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
-  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Paul' }).locator('.join-ok').click();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home', 30_000);
   await g.fermerAccueil(paul);
@@ -205,7 +205,7 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await g.retourAccueil(paul);
   await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').dataset.sansNumero);
   assert.strictEqual(await paul.page.locator('#tile-phone').getAttribute('href'), 'tel:0698765432');
-  await paul.page.waitForFunction(() => /Mamie Emma vous appelle du/.test(document.querySelector('#contact-titre').textContent));
+  await paul.page.locator('#contact-encart').waitFor({ state: 'visible' }); // le numéro de la tablette à enregistrer
 
   // 2) Par l'admin : le numéro de Paul retiré puis remis, écrit directement sur sa fiche.
   await banc.s.db.doc(`families/${fid}/members/${uid}`).update({ telephone: '' });

@@ -298,12 +298,12 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     await g.ouvrirTuile(marc, 'messages');
     await marc.page.fill('#message-text', texte);
     await marc.page.click('#btn-message');
-    await marc.page.locator('#messages li.bubble.mine', { hasText: 'Bisous de Lyon' }).waitFor();
+    await marc.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).waitFor();
     await chezMamie(mamie, '#overlay:not([hidden])', 60_000);
     assert.strictEqual((await mamie.texte('#overlay-text')).replace(/\s+/g, ' ').trim(), texte.replace(/\s+/g, ' '));
     await photoEcran('message');
     await mamie.toucher('#overlay-close');
-    await marc.page.locator('#messages li.bubble.mine', { hasText: 'Bisous de Lyon' }).locator('.bubble-foot', { hasText: 'Vu' }).waitFor({ timeout: 30_000 });
+    await marc.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).locator('.msg-vu', { hasText: 'Vu' }).waitFor({ timeout: 30_000 });
     await marc.page.click('#view-messages .back').catch(() => {});
     await g.attendreVue(marc, 'view-home');
   });

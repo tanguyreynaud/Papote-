@@ -250,9 +250,9 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
       if (!(await el.isVisible().catch(() => false))) continue;
       await el.scrollIntoViewIfNeeded().catch(() => {});
       await shot(paul, `carte-${id}`);
-      const cible = id === 'contact-encart' ? p.locator('#contact-oui') : id === 'sepa-encart' ? null : el;
+      // Cartes compactes (23/12) : le toucher ouvre sa petite fenêtre ; le prélèvement n'est pas touché (page Stripe).
+      const cible = id === 'sepa-encart' ? null : el;
       if (!cible) continue;
-      if (id === 'notifs-nudge') { notes.cartesTouchees[id] = 'lien intent (appli Android)'; continue; }
       await cible.click({ timeout: 5000 }).catch((e) => { notes.cartesTouchees[id] = `toucher impossible : ${e.message.split('\n')[0]}`; });
       await p.waitForTimeout(1200);
       notes.cartesTouchees[id] = notes.cartesTouchees[id] || await texte(paul);

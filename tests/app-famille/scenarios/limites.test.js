@@ -33,7 +33,7 @@ test('Messages : le 50e part, le suivant est refusé calmement (texte gardé, ri
   // Le 50e part ; le serveur ferme la journée.
   await julie.page.fill('#message-text', 'Le cinquantième');
   await julie.page.click('#btn-message');
-  await julie.page.locator('#messages li.bubble.mine:not(.en-route)', { hasText: 'Le cinquantième' }).waitFor();
+  await julie.page.locator('#messages li.msg.mine:not(.en-route)', { hasText: 'Le cinquantième' }).waitFor();
   await g.attendreBase(async () => (await compteur(fid).get()).get('bloqueJusqua'), 'journée fermée par le serveur');
 
   // Le suivant : refusé par les règles, un mot calme à la place de la barre, le texte revient dans le champ.

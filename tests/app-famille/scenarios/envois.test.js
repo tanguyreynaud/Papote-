@@ -355,10 +355,10 @@ test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, 
   assert.match(await julie.page.getAttribute('#message-text', 'placeholder'), /Écrire à Mamie Emma/);
   await julie.page.fill('#message-text', 'Bisous de Lyon, à dimanche !');
   await julie.page.click('#btn-message');
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Bisous de Lyon' }).waitFor();
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).waitFor();
   assert.strictEqual(await julie.page.inputValue('#message-text'), '');
   await julie.page.click('.quick-msg:has-text("Bonne nuit")');
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Bonne nuit' }).waitFor();
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bonne nuit' }).waitFor();
   // La bulle s'affiche avant l'accord du serveur : on attend qu'il ait bien les deux.
   const messages = await g.attendreBase(async () => { const l = await postsDe(fid, 'message'); return l.length === 2 && l; }, '2 messages');
   assert.deepStrictEqual(messages.map((m) => m.text).sort(), ['Bisous de Lyon, à dimanche !', 'Bonne nuit']);
@@ -370,22 +370,26 @@ test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, 
   await julie.page.fill('#message-text', '');
   await julie.page.locator('#message-text').dispatchEvent('input');
 
-  // La tablette lit le message : « Vu ». Mamie répond d'un bouton : la réponse s'affiche à gauche.
+  // Écran refait (Tanguy 23/12) : tant que la tablette ne l'a pas lu, « Envoyé, pas vu », comme une photo.
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).locator('.msg-vu', { hasText: 'Envoyé, pas vu' }).waitFor();
+  // La tablette lit le message : « Vu ✓ ». Mamie répond d'un bouton : la réponse a le nom de Mamie.
   const bisous = messages.find((m) => m.text.startsWith('Bisous'));
   await s.db.doc(`families/${fid}/posts/${bisous.id}`).update({ seenAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Bisous de Lyon' }).locator('.bubble-foot', { hasText: 'Vu' }).waitFor();
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).locator('.msg-vu', { hasText: 'Vu ✓' }).waitFor();
   await s.db.collection(`families/${fid}/posts`).add({
     type: 'reply', text: 'Merci ma chérie !', replyTo: bisous.id, authorUid: tab.tabletUid, authorName: 'Mamie Emma',
     createdAt: s.FieldValue.serverTimestamp(), seenAt: null, hearts: 0,
   });
-  const reponse = julie.page.locator('#messages li.bubble.theirs.reply', { hasText: 'Merci ma chérie' });
+  const reponse = julie.page.locator('#messages li.msg.theirs.reply', { hasText: 'Merci ma chérie' });
   await reponse.waitFor();
-  assert.match(await reponse.locator('.bubble-who').innerText(), /Mamie Emma/);
+  assert.match(await reponse.locator('.msg-qui').innerText(), /Mamie Emma/);
 
-  // Julie supprime son message « Bonne nuit ».
-  await julie.page.locator('#messages li.bubble.mine', { hasText: 'Bonne nuit' }).locator('.bubble-del').click();
+  // Julie supprime son message « Bonne nuit » : plus de corbeille sur la carte (23/12), appui long puis « Supprimer ».
+  assert.strictEqual(await julie.page.locator('#messages .bubble-del').count(), 0, 'plus de corbeille sur les messages');
+  await g.appuiLong(julie, '#messages li.msg.mine:has-text("Bonne nuit") .msg-texte', 800);
+  await julie.page.locator('.reac-menu').getByRole('button', { name: 'Supprimer' }).click();
   await g.repondre(julie, 'Supprimer');
-  await julie.page.locator('#messages li.bubble', { hasText: 'Bonne nuit' }).waitFor({ state: 'detached' });
+  await julie.page.locator('#messages li.msg', { hasText: 'Bonne nuit' }).waitFor({ state: 'detached' });
   // La bulle part avant l'accord du serveur (vu une fois dans WebKit, 27/11) : on attend qu'il ait bien supprimé.
   const restants = await g.attendreBase(async () => { const l = await postsDe(fid, 'message'); return l.length === 1 && l; }, '1 message');
   assert.deepStrictEqual(restants.map((m) => m.text), ['Bisous de Lyon, à dimanche !']);
@@ -399,7 +403,7 @@ test('Emojis : un message avec emojis (famille, teinte, drapeau, cœur) gardé e
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.fill('#message-text', texte);
   await julie.page.click('#btn-message');
-  const bulle = julie.page.locator('#messages li.bubble.mine', { hasText: 'Bisous' });
+  const bulle = julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous' });
   await bulle.waitFor();
   assert.ok((await bulle.innerText()).includes(texte), 'bulle affichée avec tous ses emojis');
   const [m] = await g.attendreBase(async () => { const l = await postsDe(fid, 'message'); return l.length === 1 && l; }, '1 message');
@@ -409,7 +413,7 @@ test('Emojis : un message avec emojis (famille, teinte, drapeau, cœur) gardé e
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home');
   await g.ouvrirTuile(julie, 'messages');
-  const apres = julie.page.locator('#messages li.bubble.mine', { hasText: 'Bisous' });
+  const apres = julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous' });
   await apres.waitFor();
   assert.ok((await apres.innerText()).includes(texte));
 });
@@ -422,7 +426,7 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
   await g.inscrire(paul, 'paul@exemple.fr', 'Paul', { genre: 'homme', suite: `?code=${code}` });
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
-  await julie.page.locator('#badges-liste .join-ok').click();
+  await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
@@ -431,23 +435,29 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
   await julie.page.fill('#message-text', 'Message de Julie');
   await julie.page.click('#btn-message');
   await g.ouvrirTuile(paul, 'messages');
-  const deJulie = paul.page.locator('#messages li.bubble.theirs', { hasText: 'Message de Julie' });
+  const deJulie = paul.page.locator('#messages li.msg.theirs', { hasText: 'Message de Julie' });
   await deJulie.waitFor();
-  assert.match(await deJulie.locator('.bubble-who').innerText(), /Julie/);
-  assert.strictEqual(await deJulie.locator('.bubble-del').count(), 0, 'Paul ne supprime pas le message de Julie');
+  assert.match(await deJulie.locator('.msg-qui').innerText(), /Julie/);
+  // Appui long : les réactions et « Copier », jamais « Supprimer » sur le message d'un autre.
+  await g.appuiLong(paul, '#messages li.msg.theirs:has-text("Message de Julie") .msg-texte', 800);
+  await paul.page.locator('.reac-barre').waitFor();
+  assert.strictEqual(await paul.page.locator('.reac-menu').getByRole('button', { name: 'Supprimer' }).count(), 0, 'Paul ne supprime pas le message de Julie');
+  await paul.page.keyboard.press('Escape');
+  await paul.page.locator('.reac-voile').waitFor({ state: 'detached' });
   // Julie (responsable) peut supprimer celui de Paul.
   await paul.page.fill('#message-text', 'Message de Paul');
   await paul.page.click('#btn-message');
-  const dePaul = julie.page.locator('#messages li.bubble.theirs', { hasText: 'Message de Paul' });
+  const dePaul = julie.page.locator('#messages li.msg.theirs', { hasText: 'Message de Paul' });
   await dePaul.waitFor();
-  assert.strictEqual(await dePaul.locator('.bubble-del').count(), 1);
+  await g.appuiLong(julie, '#messages li.msg.theirs:has-text("Message de Paul") .msg-texte', 800);
+  await julie.page.locator('.reac-menu').getByRole('button', { name: 'Supprimer' }).waitFor();
 });
 
 // Vrais essais de Tanguy sur Chrome Android (10/12).
 // 1. La croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation continuait : son anneau
 //    revenait dans « Envoyer une photo ». La croix annule tout, et rien ne passe d'une feuille à l'autre.
 // 2. Vidéo en plein écran : aucun bouton pour en sortir. Le plein écran porte sur la boîte, avec « Fermer ».
-test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
+test('Vidéo : la croix pendant la préparation la garde, prête à la réouverture ; « Tout retirer » ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -459,7 +469,7 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.waitForTimeout(700); // en pleine préparation
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
-  // « Envoyer une photo », tout de suite puis bien après la fin qu'aurait eue la préparation : une feuille propre.
+  // « Envoyer une photo », tout de suite puis bien après la fin de la préparation : rien de la vidéo n'y arrive.
   await p.click('#view-videos .back');
   await g.attendreVue(julie, 'view-home');
   await p.click('#photo-nudge');
@@ -475,11 +485,15 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await propre('après la durée de la vidéo');
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
-  // « Envoyer une vidéo » rouverte : vide elle aussi. Une nouvelle vidéo se prépare et part normalement.
+  // « Envoyer une vidéo » rouverte : la vidéo s'est préparée fenêtre fermée, elle est prête.
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  assert.strictEqual(await p.locator('#video-review').isVisible(), true, 'l\'aperçu de la vidéo gardée');
+  // « Tout retirer », puis une autre vidéo, qui part normalement.
+  await p.click('#post-retirer');
   await p.locator('#video-hint').waitFor({ state: 'visible' });
-  assert.strictEqual(await p.locator('#video-prep').isVisible(), false);
+  assert.strictEqual(await p.locator('#video-review').isVisible(), false);
   await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   // Plein écran : la boîte (vidéo + « Fermer »), pas la vidéo seule.
@@ -495,7 +509,7 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.click('#btn-send');
   await g.toast(julie, 'Envoyé');
   await g.attendreBase(async () => (await postsDe(fid, 'video')).length === 1, 'une seule vidéo partie');
-  assert.ok((await postsDe(fid, 'video'))[0].duration < 4, 'c\'est la deuxième vidéo, pas celle annulée');
+  assert.ok((await postsDe(fid, 'video'))[0].duration < 4, 'c\'est la deuxième vidéo, pas celle retirée');
   // Dans la visionneuse aussi.
   await p.locator('#view-videos .shot').first().click();
   await p.locator('#viewer-video').waitFor({ state: 'visible' });
@@ -505,13 +519,12 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.waitForFunction(() => !document.fullscreenElement);
 });
 
-test('Photo : la croix pendant la préparation annule ; la photo n\'arrive pas dans la feuille rouverte', async () => {
+test('Photo : la croix pendant la préparation la garde ; elle est là dans la feuille rouverte', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
   await p.click('#photo-nudge');
   await p.locator('#pickers').waitFor({ state: 'visible' });
-  banc.prevoirIncidents(/feuille fermée pendant la préparation/); // la boîte noire le note, c'est voulu
   // Grande photo : sa préparation laisse le temps de fermer.
   const grande = await g.photo({ largeur: 6000, hauteur: 4500, texte: 'Grande' });
   // Pendant la préparation, une case qui respire tient la place de la photo (19/12) : la croix est touchée à ce moment.
@@ -519,9 +532,9 @@ test('Photo : la croix pendant la préparation annule ; la photo n\'arrive pas d
   await p.setInputFiles('#in-photo-gallery', grande);
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.click('#photo-nudge');
-  await p.locator('#pickers').waitFor({ state: 'visible' });
-  await p.waitForTimeout(4_000);
-  assert.strictEqual(await p.locator('#previews .preview').count(), 0, 'la photo annulée n\'arrive pas dans la feuille rouverte');
-  assert.strictEqual(await p.locator('#pickers').isVisible(), true);
+  await p.locator('#previews img').first().waitFor({ timeout: 20_000 });
+  assert.strictEqual(await p.locator('#previews .preview img').count(), 1, 'la photo est dans la feuille rouverte');
   assert.strictEqual(await p.locator('#previews .preview-attente').count(), 0, 'plus de case en préparation');
+  assert.strictEqual(await p.locator('#pickers').isVisible(), false);
+  assert.ok(await p.locator('#btn-send').isEnabled(), '« Envoyer » se touche');
 });

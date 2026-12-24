@@ -155,3 +155,13 @@ Raison : caméra et micro coupés puis rouverts : le WebKit de Playwright (Linux
 - `Retourner : caméra du dos indisponible, un mot calme et l'image de face continue`
 
 Raison : la même fausse caméra arrêtée puis rouverte tout de suite : le WebKit de Playwright (Linux) plante, comme pour appels.test.js « appli passée derrière » ; joué dans Chromium, à refaire sur un vrai iPhone
+
+### petits-defauts-photos (2 essais sur 4)
+
+- `Appui long puis le doigt qui glisse : la page ne bouge plus, la copie reste sur la carte`
+
+Raison : appui long puis doigt qui glisse : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP), aucun défilement de la page à empêcher ; à refaire sur un vrai iPhone
+
+- `Réglages touché pendant que la liste des photos défile encore : ouvert au premier toucher, une fois`
+
+Raison : toucher qui arrête une liste lancée : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP), la liste ne se lance pas ; à refaire sur un vrai iPhone
