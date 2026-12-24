@@ -202,6 +202,40 @@ test('colis perdu : la tablette partie passe « Perdue » avec sa carte SIM susp
   await assert.rejects(s.appeler('gestionReprendreColis', { commande: id, perdu: true }, a.TANGUY), /déjà entrée dans sa famille/);
 });
 
+test('colis perdu, tablette déjà reliée à sa famille : elle en sort, une autre peut partir', async () => {
+  const mia = await s.compte('Mia', 'mia@exemple.fr');
+  const t = await a.tablettePreparee();
+  const auth = require('firebase-admin').auth();
+  for (const uid of [t.tabletUid, t.callsUid]) await auth.createUser({ uid });
+  const { abonnement: id } = await a.commanderEtPayer({ email: mia.email });
+  await a.simSurTablette(t);
+  await a.afficherCode(t);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { commande: id } }, a.TANGUY);
+  const [reliee] = await Promise.all([s.appeler('gestionStock', { action: 'relier', stock: t.fiche, commande: id }, a.TANGUY), a.entrerChezPapote(t)]);
+  assert.strictEqual(reliee.ok, true, reliee.message);
+  await a.preparerEtEnvoyer(id, t, '33333333');
+  await s.calme();
+  const fid = (await commande(id)).fid;
+  assert.ok(await s.lire(`families/${fid}/members/${t.tabletUid}`), 'elle est dans la famille, chez Papote');
+  const cles = async () => (await s.db.collection('clesTablettes').where('serie', '==', t.serie).get()).size;
+  assert.strictEqual(await cles(), 1);
+  await s.appeler('gestionReprendreColis', { commande: id, perdu: true }, a.TANGUY);
+  await s.calme();
+  assert.strictEqual(await cles(), 0, 'clés supprimées');
+  for (const uid of [t.tabletUid, t.callsUid]) assert.ok(!await s.lire(`families/${fid}/members/${uid}`), 'plus dans la famille');
+  assert.strictEqual((await auth.getUser(t.callsUid)).disabled, true, 'compte des appels fermé');
+  assert.strictEqual((await s.lire(`pairings/${t.code}`)).status, 'closed', 'son code ne la fait plus rentrer');
+  assert.strictEqual((await s.lire(`families/${fid}`)).chezPapote, undefined);
+  // L'ordre de s'effacer l'attend ; exécuté, son compte est fermé aussi.
+  const [ordre] = (await s.db.collection(`families/${fid}/commands`).where('target', '==', t.tabletUid).get()).docs.filter((d) => d.get('revoquer'));
+  assert.deepStrictEqual([ordre.get('type'), ordre.get('state')], ['usine', 'pending']);
+  // Le déclencheur des ordres (index.js) n'est pas joué par la simulation : sa décision est vérifiée ici.
+  assert.strictEqual(require('../tablette-volee').apresOrdre(ordre.data(), { ...ordre.data(), state: 'done' }), t.tabletUid);
+  const fiche = await s.lire(`stock/${t.fiche}`);
+  assert.deepStrictEqual([fiche.etat, fiche.fid, fiche.commande], ['perdue', null, null]);
+  assert.strictEqual(fiche.historique.filter((h) => h.etat === 'perdue').length, 1);
+});
+
 test('colis perdu : refusé pour une tablette remise en main propre', async () => {
   const max = await s.compte('Max', 'max@exemple.fr');
   const t = await a.tablettePreparee();

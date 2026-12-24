@@ -87,7 +87,8 @@ async function revoquer(deps, params) {
     revocation: { le: deps.maintenant(), par: deps.qui || 'admin', fid: plan.fid, tabletUid: fiche.tabletUid || null,
       callsUid: fiche.callsUid || null, ordre: fait.ordre },
   };
-  if (fiche.etat !== 'perdue') {
+  // ajouterHistorique absent : celui qui appelle note lui-même l'état (« Colis perdu », gestion.js).
+  if (fiche.etat !== 'perdue' && deps.ajouterHistorique) {
     maj.etat = 'perdue';
     maj.historique = deps.ajouterHistorique({ le: deps.maintenant(), etat: 'perdue', par: deps.qui || 'admin', motif: 'volée ou perdue (révocation)' });
   }

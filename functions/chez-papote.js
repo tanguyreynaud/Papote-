@@ -33,6 +33,8 @@ const SANS_DEPOT_MS = HEURE;
 // « Elle est encore chez moi » après une arrivée dite à tort (allumée sur l'établi après « Colis déposé »).
 const RATTRAPAGE_MS = 30 * 24 * HEURE;
 const MAX_ENVOIS = 500;
+// Horloge de la tablette en avance : au-delà, sa date de démarrage n'est pas retenue.
+const AVANCE_MAX_MS = 10 * 60e3;
 
 const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : Number.isFinite(t) ? t : null);
 
@@ -63,11 +65,18 @@ function departDe(entree, commande) {
   return commande && commande.expedition === 'envoyee' ? ms(commande.envoyeeLe) : null;
 }
 
-// Heure du premier allumage chez le client (ms), ou null si elle n'y est pas encore.
-function arrivee({ entree, commande, membre }) {
+// Heure de démarrage donnée par la tablette, selon son horloge : quelques minutes d'avance comptent pour maintenant,
+// davantage ne se retient pas (null).
+function demarrageCroyable(membre, maintenant) {
+  const d = ms(membre && membre.colis && membre.colis.demarreLe);
+  return d == null || d - maintenant > AVANCE_MAX_MS ? null : Math.min(d, maintenant);
+}
+
+// Heure du premier allumage chez le client (ms), ou null si elle n'y est pas encore. Jamais après maintenant.
+function arrivee({ entree, commande, membre, maintenant = Date.now() }) {
   if (!membre) return null;
   const depart = departDe(entree, commande);
-  const demarree = ms(membre.colis && membre.colis.demarreLe);
+  const demarree = demarrageCroyable(membre, maintenant);
   // « Colis déposé » pas touché : jamais dite arrivée toute seule, réparée ou remplaçante comprises (relecture du 24/12 :
   // rallumée le lundi à l'atelier, elle passait « chez le client »). Une ligne « À faire » le demande (allumeeSansDepot).
   if (depart == null) return null;
@@ -81,7 +90,7 @@ function arrivee({ entree, commande, membre }) {
   const avantDepot = { ...entree, renvoyeeLe: null };
   if (signe > depart && allumeeSansDepot({ entree: avantDepot, commande: null, membre, maintenant: depart })) return depart;
   if (entree.motif === 'preparation' && commande.remise === 'main-propre' && signe >= depart - SIGNE_RECENT_MS) return depart;
-  if (signe - depart > ALLUMEE_SANS_DEMARRAGE_MS && membre.battery && membre.battery.charging === true) return signe;
+  if (signe - depart > ALLUMEE_SANS_DEMARRAGE_MS && membre.battery && membre.battery.charging === true) return Math.min(signe, maintenant);
   return null;
 }
 
@@ -238,7 +247,7 @@ async function regarder(deps, fid, { cle = null, maintenant = Date.now() } = {})
       if (await ecarter(deps, fid, k, entree, fiche, membre)) faits.push([k, 'ecartee']);
       continue;
     }
-    const le = arrivee({ entree, commande, membre });
+    const le = arrivee({ entree, commande, membre, maintenant });
     if (le != null) {
       if (await arriver(deps, fid, k, le)) faits.push([k, 'arrivee']);
       continue;

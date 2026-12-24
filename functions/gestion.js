@@ -4254,7 +4254,15 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
     const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
     for (const t of dansLeColis) {
-      // Déjà dans sa famille (reliée avant l'envoi, 23/12) : elle en sort, et s'effacera dès qu'elle aura internet.
+      // Mêmes gestes que « volée ou perdue » (tablette-volee.js), et elle sort de sa famille si elle y est déjà (reliée
+      // avant l'envoi, 23/12). Un raté est journalisé et n'empêche pas de préparer l'autre tablette.
+      if (t.get('serieAndroid')) {
+        const r = await require('./tablette-volee').revoquer({
+          db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => maintenant,
+          supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
+        }, { serie: t.get('serieAndroid'), effacer: true }).catch((e) => ({ ok: false, erreur: e.message }));
+        if (!r.ok || r.erreurs.length) logger.error(`Commande ${id} : colis perdu, tablette ${t.id} pas entièrement fermée`, r.erreur || r.erreurs.join(' ; '));
+      }
       if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
       await t.ref.update({
         ...(t.get('fid') ? { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() } : {}),
@@ -4609,8 +4617,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     const simsLibres = sims.filter((l) => l.statut === 'stock' && !l.tablette).length;
     if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim) liste.push(stockBasTexte('sim', simsLibres));
   }
-  ajouter(actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe)
-    && maintenant - ms(c.envoyeeLe) > JOURS(20)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
+  // Jamais retiré du relais, d'après le suivi : le colis est perdu ou revient. Sinon il est arrivé, la tablette pas installée.
+  const vingtJours = actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe) && maintenant - ms(c.envoyeeLe) > JOURS(20));
+  ajouter(vingtJours.filter((c) => !livraison.arriveeTablette(c)).length, 'colis jamais retiré(s) après 20 jours : regarder le suivi, puis « Colis perdu » ou « Colis revenu » sur la commande');
+  ajouter(vingtJours.filter((c) => livraison.arriveeTablette(c)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
   // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
   // me contacteront »). Celui qui a payé reçoit toujours sa relance ; alerteSansProche reste noté sur la commande.
   // Rallumée après « Éteindre pour le colis », et le colis n'est pas noté déposé (chez-papote.js).

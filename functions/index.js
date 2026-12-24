@@ -3776,7 +3776,8 @@ async function rappelsJumelage() {
       logger.warn(`Commande ${snap.id} : tablette toujours pas jumelée 20 jours après l'envoi.`);
       // Tanguy prévenu par e-mail (A3) : le premier prélèvement tombe dans 13 jours, à lui d'appeler le client.
       await prevenirPapote(`Tablette pas installée 20 jours après l'envoi : ${c.nom || c.email || snap.id}`, snap,
-        ['Appelez le client avant le premier prélèvement (33 jours après l\'envoi).', 'La tablette est partie il y a 20 jours et n\'est toujours pas reliée à une famille.', 'Colis revenu chez vous ? « Colis revenu » sur la commande l\'annule et rembourse les 60 €.']);
+        ['Appelez le client avant le premier prélèvement (33 jours après l\'envoi).', 'La tablette est partie il y a 20 jours et n\'est toujours pas reliée à une famille.', 'Colis revenu chez vous ? « Colis revenu » sur la commande l\'annule et rembourse les 60 €.',
+          ...(arrivee ? [] : ['Colis jamais retiré et introuvable ? « Colis perdu » sur la commande prépare une autre tablette.'])]);
     }
     const numero = livraison.rappelDu(depart, c.rappels, maintenant);
     if (!numero || !c.email) continue;

@@ -96,28 +96,43 @@ test('par tablette : seule celle qui est chez Papote est écartée ; sans le cha
   assert.deepStrictEqual(cp.chezLaFamille(fam, docs).map((d) => d.id), ['vieille']);
 });
 
+// T0 est dans le futur : l'heure du serveur est donnée.
+const arrivee = (x) => cp.arrivee({ maintenant: T0 + 400 * J, ...x });
 test('arrivée : seulement un démarrage après « Colis déposé »', () => {
   const entree = { motif: 'preparation' };
   const envoyee = { expedition: 'envoyee', envoyeeLe: T0 };
   const m = (demarre, plus = {}) => ({ colis: { demarreLe: demarre }, lastOnline: demarre, ...plus });
-  assert.strictEqual(cp.arrivee({ entree, commande: { expedition: 'a-preparer' }, membre: m(T0 + J) }), null, 'colis pas noté déposé');
-  assert.strictEqual(cp.arrivee({ entree, commande: envoyee, membre: m(T0 - H) }), null, 'démarrée avant : c\'était chez Papote');
-  assert.strictEqual(cp.arrivee({ entree, commande: envoyee, membre: m(T0 + 3 * J) }), T0 + 3 * J);
+  assert.strictEqual(arrivee({ entree, commande: { expedition: 'a-preparer' }, membre: m(T0 + J) }), null, 'colis pas noté déposé');
+  assert.strictEqual(arrivee({ entree, commande: envoyee, membre: m(T0 - H) }), null, 'démarrée avant : c\'était chez Papote');
+  assert.strictEqual(arrivee({ entree, commande: envoyee, membre: m(T0 + 3 * J) }), T0 + 3 * J);
   // « Colis déposé » touché alors qu'elle est déjà allumée chez le client.
   const lit = m(T0 - J, { lastOnline: T0 + 7 * H, battery: { charging: true } });
-  assert.strictEqual(cp.arrivee({ entree, commande: envoyee, membre: lit }), T0 + 7 * H);
-  assert.strictEqual(cp.arrivee({ entree, commande: envoyee, membre: { ...lit, battery: { charging: false } } }), null);
+  assert.strictEqual(arrivee({ entree, commande: envoyee, membre: lit }), T0 + 7 * H);
+  assert.strictEqual(arrivee({ entree, commande: envoyee, membre: { ...lit, battery: { charging: false } } }), null);
   // Main propre : allumée devant le client.
-  assert.strictEqual(cp.arrivee({ entree, commande: { ...envoyee, remise: 'main-propre' }, membre: m(T0 - H, { lastOnline: T0 - 10 * 60e3 }) }), T0);
+  assert.strictEqual(arrivee({ entree, commande: { ...envoyee, remise: 'main-propre' }, membre: m(T0 - H, { lastOnline: T0 - 10 * 60e3 }) }), T0);
 });
 
 test('arrivée d\'une tablette réparée : après son propre départ, pas celui de la commande', () => {
   const commande = { expedition: 'envoyee', envoyeeLe: T0 - 90 * J };
   const membre = { colis: { demarreLe: T0, eteinteLe: T0 - H }, lastOnline: T0 };
-  assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation' }, commande, membre }), null, 'allumée sur l\'établi');
-  assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation', renvoyeeLe: T0 - 2 * H }, commande, membre }), T0);
-  assert.strictEqual(cp.arrivee({ entree: { motif: 'reparation' }, commande, membre: { colis: { eteinteLe: T0 - 3 * J, demarreLe: T0 } } }), null,
+  assert.strictEqual(arrivee({ entree: { motif: 'reparation' }, commande, membre }), null, 'allumée sur l\'établi');
+  assert.strictEqual(arrivee({ entree: { motif: 'reparation', renvoyeeLe: T0 - 2 * H }, commande, membre }), T0);
+  assert.strictEqual(arrivee({ entree: { motif: 'reparation' }, commande, membre: { colis: { eteinteLe: T0 - 3 * J, demarreLe: T0 } } }), null,
     'rallumée le lundi à l\'atelier : sans « Colis déposé », jamais dite arrivée toute seule (relecture du 24/12)');
+});
+
+test('arrivée : horloge de la tablette en avance', () => {
+  const entree = { motif: 'preparation' };
+  const commande = { expedition: 'envoyee', envoyeeLe: T0 };
+  const m = (demarreLe, plus = {}) => ({ colis: { demarreLe }, lastOnline: T0 + H, ...plus });
+  const a = (x) => arrivee({ maintenant: T0 + J, commande, entree, ...x });
+  assert.strictEqual(a({ membre: m(T0 + 400 * J) }), null);
+  assert.strictEqual(a({ membre: m(T0 + J + 5 * 60e3) }), T0 + J, 'quelques minutes : maintenant');
+  assert.strictEqual(a({ membre: m(T0 - 5 * J) }), null);
+  // Branchée et en ligne depuis plus de 6 h : elle est arrivée, à l'heure du serveur.
+  assert.strictEqual(a({ membre: m(T0 + 400 * J, { lastOnline: T0 + 7 * H, battery: { charging: true } }) }), T0 + 7 * H);
+  assert.strictEqual(a({ entree: { motif: 'reparation', renvoyeeLe: T0 }, membre: m(T0 + 400 * J) }), null);
 });
 
 test('premier allumage : tout démarre, une seule fois ; envois d\'avant comptés vus sans le dire', async () => {
@@ -267,11 +282,11 @@ test('réparation avec remise à zéro : une seule ligne, dateese au dépôt, et
   const datees = cp.dater(fam, 'k4', depot);
   assert.strictEqual(datees.CODE.renvoyeeLe, depot);
   const membre = { colis: { eteinteLe: depot - H, demarreLe: depot + 18 * H }, lastOnline: depot + 18 * H };
-  assert.strictEqual(cp.arrivee({ entree: datees.CODE, commande: db.base.get('commandes/sub_1'), membre }), depot + 18 * H);
+  assert.strictEqual(arrivee({ entree: datees.CODE, commande: db.base.get('commandes/sub_1'), membre }), depot + 18 * H);
   // La date de la commande suffit, si la ligne ne la porte pas.
   const commande = { remplacement: { nouvelle: 'k4', renvoyeeLe: depot } };
-  assert.strictEqual(cp.arrivee({ entree: fam.chezPapote.CODE, commande, membre }), depot + 18 * H);
-  assert.strictEqual(cp.arrivee({ entree: { ...fam.chezPapote.CODE, stock: 'k9' }, commande, membre }), null, 'pas celle d\'une autre tablette');
+  assert.strictEqual(arrivee({ entree: fam.chezPapote.CODE, commande, membre }), depot + 18 * H);
+  assert.strictEqual(arrivee({ entree: { ...fam.chezPapote.CODE, stock: 'k9' }, commande, membre }), null, 'pas celle d\'une autre tablette');
 });
 
 test('« Colis déposé » date toutes les lignes de la tablette, et elle seule', () => {
@@ -341,7 +356,7 @@ test('« Colis déposé » touché après l\'allumage chez le client : arrivée 
     const entree = { motif, stock: 'k4', ...(prep ? {} : { renvoyeeLe: depot }) };
     const commande = { expedition: 'envoyee', envoyeeLe: prep ? depot : T0 - 60 * J };
     const m = (plus = {}) => ({ lastOnline: depot + 20 * 60e3, colis: { eteinteLe: T0 - J, demarreLe: T0 }, ...plus });
-    const dit = (membre) => cp.arrivee({ entree, commande, membre });
+    const dit = (membre) => arrivee({ entree, commande, membre });
     assert.strictEqual(dit(m()), depot, `${motif} : même débranchée`);
     assert.strictEqual(dit(m({ lastOnline: depot - 10 * 60e3 })), null, 'plus aucun signe depuis le toucher : éteinte à l\'atelier, dans son carton');
     assert.strictEqual(dit(m({ colis: { eteinteLe: depot - 30 * 60e3, demarreLe: T0 } })), null, 'éteinte pour le colis depuis');
