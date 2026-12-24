@@ -2,6 +2,7 @@
  * Mots du « Défi du jour » (24/12), écrits pour Papote : rien n'est copié d'un site ni téléchargé.
  * lettres : thème | mots (les majuscules sans accents sont fabriquées par defi-exercices.js, le niveau suit la longueur).
  * communs : le mot qui va avec trois expressions ; « … » est sa place.
+ * pieges : le même mot, puis trois réponses qui vont dans une des trois expressions, jamais dans les trois.
  * phrases : proverbes et expressions en morceaux à remettre dans l'ordre.
  * Relu par android/tests/defi.test.js : pas de doublon, pas de mot qui en cache un autre.
  */
@@ -9,21 +10,21 @@
   'use strict';
   window.PapoteDefiMots = {
     lettres: [
-      'Une ville de France|Rennes|Annecy|Bayonne|Vichy|Orléans|Avignon|Grenoble|Bordeaux|Marseille|Toulouse|Perpignan|Montpellier|Strasbourg|Cherbourg|Dunkerque|Besançon|Carcassonne|Montélimar|Biarritz|Honfleur|Privas|Valence|Clermont',
+      'Une ville de France|Rennes|Annecy|Bayonne|Vichy|Orléans|Avignon|Grenoble|Bordeaux|Marseille|Toulouse|Perpignan|Montpellier|Strasbourg|Cherbourg|Dunkerque|Besançon|Carcassonne|Montélimar|Biarritz|Honfleur|Privas|Valence',
       'Un pays|Italie|Grèce|Norvège|Canada|Mexique|Islande|Portugal|Danemark|Argentine|Australie|Belgique|Finlande|Roumanie|Indonésie|Luxembourg|Madagascar|Allemagne|Colombie|Hongrie|Irlande|Pologne|Suède',
       'Un animal|Girafe|Renard|Castor|Chameau|Écureuil|Hérisson|Kangourou|Marmotte|Éléphant|Crocodile|Hippopotame|Rhinocéros|Sanglier|Chevreuil|Dromadaire|Panthère|Blaireau|Hamster|Belette|Guépard|Bouquetin|Salamandre',
       'Un oiseau|Mésange|Pinson|Cigogne|Alouette|Perroquet|Hirondelle|Rossignol|Moineau|Corbeau|Tourterelle|Flamant|Autruche|Pingouin|Goéland|Faucon|Canari|Bouvreuil|Perdrix',
       'Une fleur|Tulipe|Muguet|Pivoine|Jonquille|Marguerite|Géranium|Hortensia|Coquelicot|Tournesol|Pâquerette|Orchidée|Violette|Mimosa|Glycine|Bégonia|Capucine|Edelweiss|Lavande|Jacinthe|Pervenche|Dahlia',
       'Un arbre|Bouleau|Platane|Peuplier|Châtaignier|Marronnier|Cerisier|Érable|Tilleul|Noisetier|Olivier|Acacia|Séquoia|Eucalyptus|Abricotier|Mélèze|Cyprès|Sapin|Amandier|Baobab',
       'Un légume|Poireau|Carotte|Épinard|Courgette|Aubergine|Concombre|Artichaut|Betterave|Citrouille|Asperge|Radis|Endive|Fenouil|Potiron|Salsifis|Topinambour|Navet|Haricot|Laitue',
-      'Un fruit|Cerise|Abricot|Framboise|Myrtille|Groseille|Clémentine|Mirabelle|Nectarine|Grenade|Ananas|Banane|Pastèque|Châtaigne|Mangue|Rhubarbe|Prune|Noisette|Mandarine',
+      'Un fruit|Cerise|Abricot|Framboise|Myrtille|Groseille|Clémentine|Mirabelle|Nectarine|Grenade|Ananas|Banane|Pastèque|Châtaigne|Mangue|Prune|Noisette|Mandarine',
       'Un métier|Facteur|Boulanger|Couturière|Menuisier|Charpentier|Horloger|Pharmacien|Architecte|Jardinier|Serrurier|Plombier|Bijoutier|Vigneron|Libraire|Fleuriste|Cordonnier|Instituteur|Notaire|Forgeron|Berger|Pompier|Maçon',
       'Dans la cuisine|Casserole|Fourchette|Couteau|Passoire|Saladier|Théière|Tablier|Cafetière|Louche|Entonnoir|Bouilloire|Cocotte|Marmite|Écumoire|Soupière|Torchon|Assiette|Tamis|Essoreuse',
       'Un instrument de musique|Guitare|Trompette|Violon|Accordéon|Clarinette|Saxophone|Contrebasse|Harmonica|Mandoline|Tambourin|Violoncelle|Flûte|Piano|Trombone|Xylophone|Clavecin|Cymbales|Banjo|Hautbois',
-      'Un dessert|Tiramisu|Clafoutis|Profiterole|Charlotte|Meringue|Crumble|Madeleine|Brioche|Sorbet|Éclair|Religieuse|Financier|Macaron',
+      'Un dessert|Tiramisu|Clafoutis|Profiterole|Charlotte|Meringue|Crumble|Madeleine|Sorbet|Éclair|Religieuse|Financier|Macaron',
       'Un vêtement|Manteau|Écharpe|Pantalon|Chemisier|Cravate|Imperméable|Salopette|Gilet|Blouson|Chaussette|Pyjama|Redingote|Débardeur|Cardigan|Ceinture|Mitaine|Veste',
       'Dans la maison|Fauteuil|Cheminée|Horloge|Commode|Tapisserie|Grenier|Escalier|Radiateur|Armoire|Canapé|Paillasson|Lampadaire|Rideau|Miroir|Buanderie|Véranda|Tabouret|Coussin|Guéridon',
-      'Au bord de la mer|Phare|Mouette|Coquillage|Parasol|Falaise|Marée|Voilier|Sauvetage|Embarcadère|Rocher|Homard|Chalutier|Crevette|Pêcheur|Marinière|Promontoire|Jetée|Galet|Épuisette',
+      'Au bord de la mer|Phare|Mouette|Coquillage|Parasol|Falaise|Marée|Voilier|Embarcadère|Rocher|Homard|Chalutier|Crevette|Pêcheur|Marinière|Promontoire|Jetée|Galet|Épuisette',
       'Dans une valise|Passeport|Maillot|Sandales|Parapluie|Serviette|Dentifrice|Lunettes|Chapeau|Trousse|Chaussures',
       'À la montagne|Glacier|Refuge|Chalet|Sentier|Avalanche|Télésiège|Alpiniste|Raquettes|Torrent|Sommet|Randonnée|Cascade|Piolet',
       'Un sport|Natation|Escrime|Tennis|Cyclisme|Équitation|Athlétisme|Gymnastique|Patinage|Pétanque|Volley|Aviron|Rugby|Badminton|Marathon|Basket|Handball',
@@ -63,6 +64,24 @@
       'soupe|cuillère à …|… à l’oignon|cheveu sur la …', 'citron|zeste de …|tarte au …|… pressé', 'miel|lune de …|pot de …|… de lavande', 'pêche|canne à …|partie de …|… Melba',
       'chasse|fusil de …|chien de …|… au trésor', 'jardin|nain de …|… potager|… secret', 'scène|metteur en …|entrée en …|… de ménage', 'théâtre|pièce de …|coup de …|… de Guignol',
       'pommes|compote de …|haut comme trois …|tomber dans les …', 'cerise|la … sur le gâteau|noyau de …|tomate-…', 'carotte|jus de …|soupe de …|la … et le bâton'
+    ],
+    pieges: [
+      'terre pin main douche', 'mer dos route saison', 'soleil vent ski lune', 'lune main mer page', 'eau huile encre arbre', 'feu poing main bois', 'pain papier linge voile', 'vin bière curry fleurs',
+      'lait lion sagesse chocolat', 'beurre terre déjeuner caramel', 'sel poivre lys gluten', 'sucre linge pêche mie', 'café soupe vent poivre', 'thé coiffure papier vigne', 'clés cartes monnaie mots', 'main dos porte vent',
+      'pied chambre vent porto', 'tête dos croix vent', 'cœur cils vent mois', 'nez biche pot doigt', 'dents cheveux vivre pipe', 'cheveux linge champagne dents', 'œil envoi épée essai', 'bras chemin garde rôle',
+      'dos main mer bonnet', 'chat bœuf perdrix tuyau', 'chien repos flûte cuisson', 'loup étoile lion bord', 'cheval repasser souder pie', 'coq bœuf cygne départ', 'poule crabe pie lapin', 'oiseau ange idée histoire',
+      'mouton vache verre pêche', 'âne homme hiver évêque', 'vache pot mouton banane', 'éléphant afficher entrer ordinateur', 'crocodile joie papier sagesse', 'lièvre lapin verre doigt', 'renard lapin singe blaireau', 'rose porte toilette source',
+      'fleur rave peinture miel', 'arbre orange jardin recherche', 'bois camp course blanc', 'papier bon boîte paquet', 'plomb coudre bébé linge', 'or argent étain orthographe', 'argent livre couteau paiement', 'fer ronde soie croix',
+      'pierre lion raison retraite', 'verre mouton soie course', 'soie laine verre riz', 'velours lapin ski toilette', 'laine ficelle ski page', 'aiguille pomme machine pignon', 'fil vent machine cabinet', 'bouton eau poignée pétale',
+      'chapeau botte homme mouchoir', 'chemise table nappe oiseau', 'gants outils vacances chaussettes', 'botte porte chapeau recette', 'poche chevet cuisine salon', 'sac frein scie tapis', 'table plat oiseau signe', 'chaise fauteuil marée cheval',
+      'lit ski cave veau', 'porte petit garde sac', 'escalier tapis fauteuil oiseau', 'cloche œuf couteau guitare', 'horloge lunette cuisine poupée', 'montre chaîne poche marée', 'boîte caisse chemise table', 'lettre chanson appel histoire',
+      'timbre avis éclat contrôle', 'carte souris adresse heure', 'livre couteau cahier mouchoir', 'page tête nuit colombe', 'mot lot lettre plan', 'jeu château échange flot', 'partie bateau maison château', 'balle terrain feuille club',
+      'ballon vin match maillot', 'tour équipe spectacle banque', 'château coffre jeu grain', 'roi valet dame volant', 'reine ruche fille sœur', 'moulin instrument couteau bac', 'pont jardin palais festival', 'roue sortie sœur trousse',
+      'vélo cheval essence pied', 'train piste machine fer', 'avion cocotte pilote entrée', 'bateau planche port char', 'voile repasser moteur robe', 'plage roue table couchage', 'montagne ski cloche ville', 'neige chemin gelée cristal',
+      'pluie rosée ciel poussière', 'vent café cordes main', 'orage étoiles attente électricité', 'nuit bain cuisine soie', 'jour lundi réveillon vent', 'heure vacances orange vitesse', 'année nuit livre fête', 'mariage soirée naissance chanson',
+      'enfant adresse échecs chef', 'père frère sapin repas', 'mère fille rue sœur', 'fille mère homme pousse', 'famille photos fête timbres', 'Noël chêne Pâques village', 'Pâques Pentecôte Ré poule', 'fromage bois fruits lait',
+      'chocolat citron vin lessive', 'poivre café beurre vent', 'moutarde miel gare fumée', 'œuf pain blé poisson', 'soupe café tarte langue', 'citron homme fromage chocolat', 'miel confiture champ fleurs', 'pêche sucre cartes campagne',
+      'chasse berger traîneau carte', 'jardin agent code carré', 'scène matière gare femme', 'théâtre monnaie vent spectacle', 'pommes poires escaliers abricots', 'cerise pêche bougie crème', 'carotte tomate raisin poisson'
     ],
     phrases: [
       'Qui vole/un œuf/vole/un bœuf', 'Pierre/qui roule/n’amasse/pas/mousse', 'Petit/à petit/l’oiseau/fait/son nid', 'Quand/le chat/n’est pas là/les souris/dansent',

@@ -139,7 +139,7 @@
 
   function ouvrirExercice(i) {
     rang = i;
-    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(defi.jour, defi.exos[i].id, defi.exos[i].n, niveau), e: {}, m: 0, juste: 0, niv: niveau };
+    if (!defi.ex[i]) defi.ex[i] = { d: X.creer(defi.jour, defi.exos[i].id, defi.exos[i].n, niveau, 0, enCours() % TABLEAUX.length), e: {}, m: 0, juste: 0, niv: niveau };
     aller('exercice');
   }
 
@@ -154,22 +154,21 @@
     var x = defi.ex[rang], q = defi.exos[rang];
     x.m = (x.m || 0) + 1;
     x.e = q.id === 'table' || q.id === 'commande' ? { vu: true } : {};
-    x.d = X.creer(defi.jour, q.id, q.n, x.niv === undefined ? niveau : x.niv, x.m);
+    x.d = X.creer(defi.jour, q.id, q.n, x.niv === undefined ? niveau : x.niv, x.m, enCours() % TABLEAUX.length);
     aller('exercice');
   }
   function exercice() {
     var x = defi.ex[rang];
     d = x.d; e = x.e;
     C.titre(d.nom);
-    // Pendant les manches, où on en est ; à la fin de l'exercice, les étoiles du jour.
-    if (manches() > 1 && !(e.fait && derniere())) C.enHaut(el('span', 'df-combien', ((x.m || 0) + 1) + ' sur ' + manches()));
-    else {
-      var h = '', n = etoiles();
-      for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
-      var r = el('div', 'lz-etoiles', h);
-      r.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile'));
-      C.enHaut(r);
-    }
+    // Les étoiles du jour, toujours ; pendant les manches, où on en est.
+    var tete = el('div', 'df-tete');
+    if (manches() > 1 && !(e.fait && derniere())) tete.appendChild(el('span', 'df-combien', ((x.m || 0) + 1) + ' sur ' + manches()));
+    var h = '', n = etoiles();
+    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
+    var r = el('div', 'lz-etoiles', h);
+    r.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile'));
+    tete.appendChild(r); C.enHaut(tete);
     page = el('div', 'df-ex dp-' + d.id);
     C.bas(retour(versJour));
     ECRANS[d.id]();
@@ -238,7 +237,9 @@
   }
 
   // Mémoire : on regarde autant qu'on veut, puis la question ; « Revoir » y ramène quand on veut.
-  function regarder() {
+  function regarder(texte) {
+    page.className += ' colonne';
+    page.insertBefore(el('h2', '', texte), page.firstChild);
     C.bas(C.bouton('C’est retenu', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } e.vu = true; C.montrer('defi'); }));
   }
   function revoir() { aide('Revoir', function () { e.vu = false; C.montrer('defi'); }); }
@@ -288,22 +289,23 @@
   function indices() { return '<ul class="df-indices n' + d.indices.length + '">' + d.indices.map(function (t) { return '<li class="df-arrive">' + t + '</li>'; }).join('') + '</ul>'; }
 
   var ECRANS = {
+    // Entre deux questions, seule la réponse se découvre ; toute la table à la fin.
     table: function () {
       var s = el('div', 'df-salle c' + d.cote), h = '<div class="df-nappe"></div>';
       d.places.forEach(function (g, i) {
-        var x = i % d.cote, bas = i >= d.cote, vu = !e.vu || e.fait || d.voit.indexOf(i) >= 0, l = 100 / d.cote;
+        var x = i % d.cote, bas = i >= d.cote, vu = !e.vu || e.fait && (derniere() || i === d.place) || d.voit.indexOf(i) >= 0, l = 100 / d.cote;
         h += '<span class="df-convive' + (vu ? '' : ' vide') + (e.fait && i === d.place ? ' bon' : '') + (bas ? ' bas' : '') + '" style="left:' + (x * l + l * 0.05) + '%;width:' + l * 0.9 + '%">' + (vu ? g : '') + '</span>' +
           '<i class="df-assiette' + (bas ? ' bas' : '') + '" style="left:' + (x * l + l / 2) + '%"></i>';
       });
       s.innerHTML = h;
-      if (!e.vu) { page.appendChild(s); regarder(); return; }
+      if (!e.vu) { page.appendChild(s); regarder('Retenez qui est assis où'); return; }
       aChoix(s); revoir();
     },
     commande: function () {
       if (!e.vu) {
         var r = el('div', 'df-commandes n' + d.gens.length);
         d.gens.forEach(function (g, i) { r.appendChild(el('div', 'lz-carte df-arrive', '<b>' + g + '</b><span>' + d.plats[i] + '</span>')); });
-        page.appendChild(r); regarder(); return;
+        page.appendChild(r); regarder('Retenez qui a commandé quoi'); return;
       }
       page.className += ' colonne';
       page.appendChild(question(d.question));
@@ -320,7 +322,7 @@
         r.appendChild(b);
       });
       page.appendChild(r);
-      if (e.vu) revoir(); else regarder();
+      if (e.vu) revoir(); else regarder('Retenez ces cartes');
     },
 
     addition: function () {
@@ -403,6 +405,7 @@
     phrase: function () {
       page.className += ' colonne';
       if (e.fait) { page.appendChild(question('')); page.appendChild(el('p', 'df-proverbe', '« ' + d.phrase.join(' ') + ' »')); return; }
+      page.appendChild(el('h2', d.tirage.length > 12 ? 'petit' : '', 'Remettez les mots dans l’ordre'));
       suite(d.tirage, d.phrase, 'mots n' + d.tirage.length).forEach(function (x) { page.appendChild(x); });
     },
 
@@ -439,7 +442,7 @@
         page.appendChild(dr); return;
       }
       dr.appendChild(el('p', 'df-definition', m.def));
-      var t = el('div', 'df-tas lettres croix');
+      var t = el('div', 'df-tas lettres croix' + (m.lettres.length > 10 ? ' serre' : ''));
       m.tirage.forEach(function (k) {
         if (k < m.mot.length && vides.indexOf(k) < 0) return;
         var pris = e.pose.indexOf(k) >= 0, b = el('button', 'df-tuile' + (pris ? ' pris' : ''), m.lettres[k]);
@@ -618,13 +621,18 @@
 
   // ---------- La fin ----------
 
+  // Un exercice du lendemain, celui où l'on pose ou cherche.
+  function demain() {
+    return X.journee(X.jour(new Date()) + 1).filter(function (x) { return X.poser.indexOf(x.id) >= 0; })[0].nom;
+  }
   function fin() {
     var n = etoiles(), k = Math.floor((finis - 1) / MORCEAUX), m = finis % MORCEAUX || MORCEAUX, t = TABLEAUX[k % TABLEAUX.length], neuf = !!defi.neuf;
     C.titre(defi.date);
     var p = el('div', 'df-jour'), h = '';
     p.appendChild(tableau(k, m, neuf));
-    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
-    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Quatre étoiles !' : 'Défi réussi !') + '</span><span class="e">' + h + '</span><span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span>');
+    // Seulement les étoiles gagnées, et ce qui attend demain.
+    for (var i = 0; i < n; i++) h += etoile(true);
+    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Quatre étoiles !' : n ? 'Défi réussi !' : 'Défi terminé !') + '</span>' + (h ? '<span class="e">' + h + '</span>' : '') + '<span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span><span class="d">Demain :<b>' + demain() + '</b></span>');
     p.appendChild(c);
     C.corps(p);
     var cache = p.querySelector('i.neuf');
