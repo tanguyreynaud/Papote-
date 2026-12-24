@@ -180,12 +180,23 @@ service cloud.firestore {
     // Invitation par e-mail encore valable : moins de 30 jours (Tanguy, 20/11). Celle de la famille préparée à la
     // commande (preparee, écrite par le serveur seulement) n'expire pas : celui qui a payé doit toujours pouvoir entrer.
     // Compte ouvert par le billet de la page « Merci » (marque « billet », functions/connexion.js) : le paiement ne
-    // prouve pas la boîte e-mail. Tant que la marque est là, il n'entre que dans la famille de sa commande (preparee) ;
-    // les autres invitations attendent qu'il soit entré une fois par un lien d'e-mail, Google ou le code (09/12).
-    function invitationValable(inv) {
+    // prouve pas la boîte e-mail. Tant que la marque est là, il n'entre que dans la famille de SA commande (preparee, et
+    // la même famille que « billetFid », posé avec la marque) ; les autres invitations attendent qu'il soit entré une
+    // fois par un lien d'e-mail, Google ou le code (09/12).
+    function invitationValable(fid, inv) {
       return inv.get('preparee', false) == true
-        || (request.auth.token.get('billet', false) != true
+        ? familleDuBillet(fid)
+        : (request.auth.token.get('billet', false) != true
           && inv.createdAt > request.time - duration.value(30, 'd'));
+    }
+    function familleDuBillet(fid) {
+      return request.auth.token.get('billet', false) != true || request.auth.token.get('billetFid', '') == fid;
+    }
+
+    // Photo d'un visage : une petite image dans la fiche elle-même, jamais une adresse internet (chargée par la tablette
+    // et par tous les proches).
+    function visageValide(v) {
+      return v is string && v.size() <= 200000 && v.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]*');
     }
 
     // Mes invitations : celles adressées à mon adresse e-mail vérifiée. La liste (requête de l'app
@@ -606,10 +617,17 @@ service cloud.firestore {
         }
         // Jeton de notification du téléphone (appels de la tablette) : visible de soi seul. Seulement « push »,
         // seulement dans une famille dont on a la fiche, champs connus et listes courtes (audit 8, R7).
+        // Connexions du compte fermées par le serveur (functions/sessions.js, limites/fermeture-{uid}) : une connexion
+        // d'avant n'enregistre plus de téléphone, même pendant l'heure où son jeton reste valable.
+        function connexionActuelle() {
+          let fermeture = /databases/$(database)/documents/limites/$('fermeture-' + request.auth.uid);
+          return !exists(fermeture) || request.auth.token.auth_time > get(fermeture).data.le;
+        }
         match /private/{name} {
           allow read, delete: if signedIn() && uid == request.auth.uid;
           allow create, update: if signedIn() && uid == request.auth.uid
             && name == 'push'
+            && connexionActuelle()
             && exists(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid))
             && request.resource.data.keys().hasOnly(['tokens', 'natifs', 'natifsV', 'ios', 'majLe', 'tablette', 'pingDemande', 'rappelsPhotos'])
             // « Petits rappels » (relances-photos.js, 20/11) : oui ou non, rien d'autre.
@@ -651,7 +669,7 @@ service cloud.firestore {
           // déconnexion pendant l'attente, et tout était redemandé. Genre, photo (mêmes limites que sur ma fiche), et
           // « moi » : le numéro et la date de naissance donnés, que l'appli reprend à l'entrée dans la famille.
           && (!('genre' in request.resource.data) || request.resource.data.genre in ['femme', 'homme'])
-          && (!('face' in request.resource.data) || (request.resource.data.face is string && request.resource.data.face.size() <= 200000))
+          && (!('face' in request.resource.data) || visageValide(request.resource.data.face))
           && (!('moi' in request.resource.data) || moiValide(request.resource.data.moi))
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
@@ -699,7 +717,7 @@ service cloud.firestore {
                 // ou le proche passe par le code famille et attend d'être accepté.
                 ((isCreatorAfter(fid)
                     || (exists(/databases/$(database)/documents/families/$(fid)/invitations/$(myEmail()))
-                      && invitationValable(get(/databases/$(database)/documents/families/$(fid)/invitations/$(myEmail())).data)
+                      && invitationValable(fid, get(/databases/$(database)/documents/families/$(fid)/invitations/$(myEmail())).data)
                       && !existsAfter(/databases/$(database)/documents/families/$(fid)/invitations/$(myEmail()))))
                   && request.resource.data.status == 'active')
                 // Arrivé avec le code famille : en attente d'un responsable.
@@ -792,7 +810,7 @@ service cloud.firestore {
               || (isRealAccount() && request.resource.data.email == myEmail()))
           // Photo de profil : petite image JPEG en data URL, ou null pour la retirer.
           && (!touche('face') || !('face' in request.resource.data) || request.resource.data.face == null
-              || (request.resource.data.face is string && request.resource.data.face.size() <= 200000))
+              || visageValide(request.resource.data.face))
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 40;
@@ -807,7 +825,7 @@ service cloud.firestore {
           && resource.data.role == 'tablette'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['face'])
           && (request.resource.data.face == null
-              || (request.resource.data.face is string && request.resource.data.face.size() <= 200000));
+              || visageValide(request.resource.data.face));
         // Quitter la famille : pas pour le propriétaire (personne ne pourrait le faire revenir), ni pour celui qui paie
         // tant que l'abonnement court (il ne pourrait plus ni payer ni résilier depuis l'appli).
         allow delete: if signedIn() && uid == request.auth.uid
@@ -840,7 +858,8 @@ service cloud.firestore {
         // l'adresse d'un autre pouvait effacer les invitations de vraies familles adressées à cette personne.
         allow delete: if isFamilyAdmin(fid)
           || (isRealAccount() && email == myEmail()
-            && (request.auth.token.get('billet', false) != true || resource.data.get('preparee', false) == true));
+            && (request.auth.token.get('billet', false) != true
+              || (resource.data.get('preparee', false) == true && familleDuBillet(fid))));
       }
 
       match /posts/{pid} {
@@ -937,9 +956,12 @@ service cloud.firestore {
           && request.resource.data.get('auteur', null) == request.auth.uid
           && rappelValide();
         allow update: if isMember(fid) && abonnementOk(fid) && rappelValide()
-          && ((gereAgenda(fid) && auteurGarde())
+          && ((gereAgenda(fid) && auteurGarde()
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastAck', 'lastSeen']))
             // La tablette note « vu » et « c'est fait », pour tous les rappels.
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAck', 'lastSeen']));
+            // Elle seule : noté par un proche, un médicament oublié passait pour pris.
+            || (get(memberPath(fid)).data.get('role', '') == 'tablette'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAck', 'lastSeen'])));
         allow delete: if isMember(fid) && gereAgenda(fid);
       }
 
@@ -984,6 +1006,8 @@ service cloud.firestore {
               || (request.resource.data.enPauseJusquau is string && request.resource.data.enPauseJusquau.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
           // pauseUneFois : la pause ne saute que la prochaine sonnerie (« Seulement la prochaine fois », 19/12).
           && (!('pauseUneFois' in request.resource.data) || request.resource.data.pauseUneFois == true)
+          && (!('lastAck' in request.resource.data) || request.resource.data.lastAck == null
+              || (request.resource.data.lastAck is string && request.resource.data.lastAck.size() <= 20))
           && (!('lastSeen' in request.resource.data) || request.resource.data.lastSeen == null
               || (request.resource.data.lastSeen is string && request.resource.data.lastSeen.size() <= 20))
           && request.resource.data.title is string
@@ -1110,12 +1134,26 @@ service cloud.firestore {
       // Appels vidéo : la famille appelle la tablette (signalisation WebRTC).
       match /calls/{cid} {
         allow read: if isMember(fid);
+        // Répondre, refuser ou raccrocher : la tablette, celui qui appelle, ou ceux que la tablette appelle (toute la
+        // famille quand calleeUid est vide). Un autre proche ne coupe pas la conversation de quelqu'un.
+        function concerneParAppel(fid) {
+          return get(memberPath(fid)).data.get('role', '') == 'tablette'
+            || resource.data.get('callerUid', '') == request.auth.uid
+            || resource.data.get('calleeUid', null) == request.auth.uid
+            || (resource.data.get('calleeUid', null) == null
+              && get(/databases/$(database)/documents/families/$(fid)/members/$(resource.data.get('callerUid', '-'))).data.get('role', '') == 'tablette'
+              && (resource.data.state == 'ringing' || (resource.data.get('answer', {}) is map
+                && resource.data.get('answer', {}).get('uid', request.auth.uid) == request.auth.uid)));
+        }
         // Appel marqué SOS (calleeName 'SOS' ou 'SOS 2', functions/appels.js essaiSos) : seule la tablette le lance
         // (A47, Tanguy 12/11). Un proche ne peut ni en créer un, ni en relancer un déjà fini (le remettre à
         // « ringing » puis à « missed » ferait partir l'alerte « Mamie a appuyé sur SOS » à toute la famille).
         allow create: if isMember(fid) && abonnementOk(fid)
           && request.resource.data.keys().hasOnly(['callerUid', 'callerName', 'calleeUid', 'calleeName', 'state', 'offer', 'answer', 'createdAt', 'endedAt'])
           && request.resource.data.callerUid == request.auth.uid
+          // Le prénom affiché chez Mamie est celui de la fiche. La tablette, elle, appelle sous le nom de la personne.
+          && (get(memberPath(fid)).data.get('role', '') == 'tablette'
+            || request.resource.data.callerName == get(memberPath(fid)).data.name)
           && request.resource.data.state == 'ringing'
           && (!(request.resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || get(memberPath(fid)).data.get('role', '') == 'tablette');
@@ -1132,6 +1170,7 @@ service cloud.firestore {
         allow update: if isMember(fid)
           && resource.data.get('sim', false) != true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'answer', 'endedAt'])
+          && concerneParAppel(fid)
           && request.resource.data.state in ['ringing', 'accepted', 'declined', 'missed', 'ended']
           && (!(resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || resource.data.state == 'ringing' || request.resource.data.state != 'ringing');

@@ -576,7 +576,7 @@ test('appels SOS : seule la tablette en crée ; un proche ne relance pas un SOS 
   await assertFails(setDoc(doc(proche('julie'), `families/${FID}/calls/s3`), sos('julie', 'SOS')));
   await assertFails(setDoc(doc(proche('julie'), `families/${FID}/calls/s4`), sos('julie', 'SOS 2')));
   // Un appel ordinaire du proche (vers la tablette, sans calleeName) reste possible.
-  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { ...sos('julie', null), calleeName: null }));
+  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { ...sos('julie', null), callerName: 'Julie', calleeName: null }));
   // Le proche répond à un SOS qui sonne, ou le refuse : permis.
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/s1`), { state: 'missed' }));
   // … mais ne le remet pas à sonner, ni ne change son marquage.
@@ -1483,7 +1483,7 @@ test('R1 : aucune appli ne crée de famille, même un compte Google vérifié ; 
 test('compte ouvert par le billet de la page « Merci » : la famille de sa commande seulement, tant que la boîte n\'est pas prouvée', async () => {
   await deuxFamilles();
   const billet = (marque) => env.authenticatedContext('nadia', {
-    email: 'nadia@exemple.fr', email_verified: true, firebase: { sign_in_provider: 'custom' }, ...(marque ? { billet: true } : {}),
+    email: 'nadia@exemple.fr', email_verified: true, firebase: { sign_in_provider: 'custom' }, ...(marque ? { billet: true, billetFid: marque } : {}),
   }).firestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -1499,11 +1499,16 @@ test('compte ouvert par le billet de la page « Merci » : la famille de sa comm
     return lot.commit();
   };
   // Le paiement ne prouve pas la boîte e-mail : l'invitation d'une AUTRE famille à cette adresse ne fait pas entrer.
-  await assertFails(entrer(billet(true), FID, ''));
+  await assertFails(entrer(billet('sienne'), FID, ''));
   // … et il ne peut pas non plus l'effacer (passe sécurité 10/12) : la vraie personne la retrouve en se connectant.
-  await assertFails(deleteDoc(doc(billet(true), `families/${FID}/invitations/nadia@exemple.fr`)));
+  await assertFails(deleteDoc(doc(billet('sienne'), `families/${FID}/invitations/nadia@exemple.fr`)));
+  // Une autre famille préparée pour la même adresse, ou une marque sans famille : non plus (24/12).
+  for (const autre of ['ailleurs', true]) {
+    await assertFails(entrer(billet(autre), 'sienne', ''));
+    await assertFails(deleteDoc(doc(billet(autre), 'families/sienne/invitations/nadia@exemple.fr')));
+  }
   // La famille de sa commande : oui, tout de suite.
-  await assertSucceeds(entrer(billet(true), 'sienne', ''));
+  await assertSucceeds(entrer(billet('sienne'), 'sienne', ''));
   // Boîte prouvée (marque retirée par le serveur) : l'autre invitation marche.
   await assertSucceeds(entrer(billet(false), FID, ''));
 });

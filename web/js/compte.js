@@ -302,9 +302,9 @@ export async function myInvitations() {
     const snap = await getDocs(query(collectionGroup(db, 'invitations'), where('email', '==', email)));
     // Compte ouvert par le billet de la page « Merci », boîte pas encore prouvée : seule la famille de sa commande
     // (firestore.rules, invitationValable). Les autres invitations reviennent dès qu'il entre par un lien d'e-mail.
-    const billet = !!(await marqueBillet());
+    const billet = await marqueBillet();
     // Une invitation expirée ne fait plus entrer (firestore.rules) : on ne la propose pas.
-    return snap.docs.map((d) => d.data()).filter((inv) => !invitationExpiree(inv) && (!billet || inv.preparee));
+    return snap.docs.map((d) => d.data()).filter((inv) => !invitationExpiree(inv) && (!billet || (inv.preparee && inv.fid === billet.claims.billetFid)));
   } catch (err) {
     console.warn('Invitations illisibles', err);
     return [];

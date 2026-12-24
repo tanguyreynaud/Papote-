@@ -326,3 +326,73 @@ test('appels : « je réponds » à son nom, à l\'heure du serveur, seulement p
   await assertSucceeds(updateDoc(doc(tablette('tab'), `families/${FID}/calls/p2`), { state: 'missed', endedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/p2`), { priseEnCours: { uid: 'julie', a: serverTimestamp() } }));
 });
+
+// ---------- Relecture du 24/12 ----------
+
+test('rappels : « c\'est fait » et « vu » notés par la tablette seule, dans une forme courte', async () => {
+  await famille();
+  await setDoc(doc(proche('julie'), `families/${FID}/reminders/r1`), {
+    title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Julie', auteur: 'julie', createdAt: serverTimestamp(), lastAck: null,
+  });
+  const r1 = (db) => doc(db, `families/${FID}/reminders/r1`);
+  await assertFails(updateDoc(r1(proche('paul')), { lastAck: '2026-12-24 12:01' }));
+  await assertFails(updateDoc(r1(proche('paul')), { lastSeen: '2026-12-24 12:01' }));
+  await assertFails(updateDoc(r1(proche('julie')), { lastAck: '2026-12-24 12:01' }));
+  await assertFails(updateDoc(r1(tablette('tab')), { lastAck: 'x'.repeat(21) }));
+  await assertFails(updateDoc(r1(tablette('tab')), { lastAck: '2026-12-24 12:01', title: 'Autre' }));
+  await assertSucceeds(updateDoc(r1(tablette('tab')), { lastAck: '2026-12-24 12:01' }));
+  await assertSucceeds(updateDoc(r1(tablette('tab')), { lastSeen: '2026-12-24 12:01' }));
+  // Déjà noté : les responsables modifient toujours le rappel, sans toucher à ces deux champs.
+  await assertSucceeds(updateDoc(r1(proche('julie')), { time: '13:00' }));
+});
+
+test('photo d\'un visage : une petite image dans la fiche, jamais une adresse', async () => {
+  await famille();
+  const paul = doc(proche('paul'), `families/${FID}/members/paul`);
+  const tab = doc(proche('julie'), `families/${FID}/members/tab`);
+  for (const face of ['https://exemple.fr/a.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,AA" onerror="x', 'data:text/html;base64,AAAA']) {
+    await assertFails(updateDoc(paul, { face }));
+    await assertFails(updateDoc(tab, { face }));
+    await assertFails(setDoc(doc(proche('zoe'), `families/${FID}/members/zoe`), fiche('zoe', { face })));
+  }
+  const face = `data:image/jpeg;base64,${'A'.repeat(150000)}==`;
+  await assertSucceeds(updateDoc(paul, { face }));
+  await assertSucceeds(updateDoc(tab, { face }));
+  await assertSucceeds(updateDoc(paul, { face: null }));
+  await assertSucceeds(setDoc(doc(proche('zoe'), `families/${FID}/members/zoe`), fiche('zoe', { face })));
+});
+
+test('appels : le prénom de sa fiche ; seuls ceux que l\'appel concerne y répondent ou l\'arrêtent', async () => {
+  await famille();
+  const appel = (callerUid, callerName, extra = {}) => ({ callerUid, callerName, state: 'ringing', createdAt: serverTimestamp(), ...extra });
+  const c = (db, id) => doc(db, `families/${FID}/calls/${id}`);
+  await assertFails(setDoc(c(proche('paul'), 'a'), appel('paul', 'Julie')));
+  await assertFails(setDoc(c(proche('paul'), 'a'), { callerUid: 'paul', state: 'ringing', createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(c(proche('paul'), 'a'), appel('paul', 'Paul')));
+  // Julie n'arrête pas l'appel de Paul ; la tablette y répond, Paul raccroche.
+  await assertFails(updateDoc(c(proche('julie'), 'a'), { state: 'ended' }));
+  await assertSucceeds(updateDoc(c(tablette('tab'), 'a'), { state: 'accepted', answer: { type: 'answer', sdp: 'x' } }));
+  await assertFails(updateDoc(c(proche('julie'), 'a'), { state: 'ended' }));
+  await assertSucceeds(updateDoc(c(proche('paul'), 'a'), { state: 'ended', endedAt: serverTimestamp() }));
+  // La tablette appelle Paul : Julie n'y répond pas.
+  await assertSucceeds(setDoc(c(tablette('tab'), 'b'), appel('tab', 'Mamie Emma', { calleeUid: 'paul', calleeName: 'Paul' })));
+  await assertFails(updateDoc(c(proche('julie'), 'b'), { state: 'declined' }));
+  await assertSucceeds(updateDoc(c(proche('paul'), 'b'), { state: 'declined', endedAt: serverTimestamp() }));
+  // Elle appelle toute la famille : chacun peut prendre l'appel, puis seul celui qui l'a pris y touche.
+  await assertSucceeds(setDoc(c(tablette('tab'), 'd'), appel('tab', 'Mamie Emma', { calleeUid: null, calleeName: 'la famille' })));
+  await assertSucceeds(updateDoc(c(proche('paul'), 'd'), { state: 'accepted', answer: { type: 'answer', sdp: 'x', uid: 'paul', name: 'Paul' } }));
+  await assertFails(updateDoc(c(proche('julie'), 'd'), { state: 'ended' }));
+  await assertSucceeds(updateDoc(c(proche('paul'), 'd'), { 'answer.video': true }));
+  await assertSucceeds(updateDoc(c(proche('paul'), 'd'), { state: 'ended', endedAt: serverTimestamp() }));
+});
+
+test('téléphone enregistré : pas par une connexion d\'avant la fermeture des connexions du compte', async () => {
+  await famille();
+  const maintenant = Math.floor(Date.now() / 1000);
+  const paul = (auth_time) => compte('paul', { email: 'paul@exemple.fr', email_verified: true, auth_time, firebase: { sign_in_provider: 'google.com' } });
+  const push = (db) => setDoc(doc(db, `families/${FID}/members/paul/private/push`), { natifs: ['jeton'] }, { merge: true });
+  await assertSucceeds(push(paul(maintenant - 600)));
+  await sansRegles((db) => setDoc(doc(db, 'limites/fermeture-paul'), { le: maintenant - 300 }));
+  await assertFails(push(paul(maintenant - 600)));
+  await assertSucceeds(push(paul(maintenant - 60)));
+});

@@ -54,7 +54,8 @@ const INTRUS = {
 const envoi = (uid) => ({ type: 'message', text: 'Coucou', authorUid: uid, authorName: 'X', createdAt: serverTimestamp(), seenAt: null, hearts: 0, image: null });
 const rappel = (uid) => ({ title: 'Médecin', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
 const anniversaire = (uid) => ({ name: 'Léa', day: 1, month: 2, year: null, createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
-const appel = (uid) => ({ callerUid: uid, callerName: 'X', calleeUid: 'tab', calleeName: 'Mamie', state: 'ringing', createdAt: serverTimestamp() });
+// callerName : le prénom des fiches posées plus bas (leur uid), sinon les règles diraient non pour cette seule raison.
+const appel = (uid) => ({ callerUid: uid, callerName: uid, calleeUid: 'tab', calleeName: 'Mamie', state: 'ringing', createdAt: serverTimestamp() });
 const ordre = (uid) => ({ type: 'restart', target: 'tab', createdBy: uid, createdAt: serverTimestamp(), state: 'pending' });
 const invitation = (email) => ({ email, fid: FID, familyName: 'Mamie Emma', invitedBy: 'X', createdAt: serverTimestamp() });
 const fiche = (uid, extra = {}) => ({ name: 'X', role: 'famille', code: CODE, uid, email: `${uid}@exemple.fr`, joinedAt: serverTimestamp(), ...extra });
@@ -69,7 +70,7 @@ function ecritures(db, uid) {
     ['appeler la tablette', () => setDoc(doc(db, `${f}/calls/n-${uid}`), appel(uid))],
     ['ajouter une adresse réseau à un appel', () => setDoc(doc(db, `${f}/calls/c1/callerCandidates/n-${uid}`), { candidate: 'x' })],
     ['noter un rappel « c\'est fait »', () => updateDoc(doc(db, `${f}/reminders/r1`), { lastAck: '2026-12-04' })],
-    ['changer l\'état d\'un appel', () => updateDoc(doc(db, `${f}/calls/c1`), { state: 'ended', endedAt: serverTimestamp() })],
+    ['changer l\'état d\'un appel', () => updateDoc(doc(db, `${f}/calls/c3`), { state: 'ended', endedAt: serverTimestamp() })],
     ['effacer un rappel', () => deleteDoc(doc(db, `${f}/reminders/r2`))],
     ['effacer un anniversaire', () => deleteDoc(doc(db, `${f}/birthdays/b2`))],
     ['prévenir la tablette (marqueur rev)', () => updateDoc(doc(db, f), { rev: 7 })],
@@ -137,6 +138,8 @@ async function poser() {
     await setDoc(doc(db, `${f}/commands/o1/secret/wifi`), { password: 'motdepasse-wifi', createdBy: 'julie', expireAt: Timestamp.fromMillis(Date.now() + 3600_000) });
     await setDoc(doc(db, `${f}/logs/tab`), { lines: 'journal', updatedAt: Timestamp.now() });
     for (const c of ['c1', 'c2']) await setDoc(doc(db, `${f}/calls/${c}`), { callerUid: 'julie', callerName: 'Julie', calleeUid: 'tab', calleeName: 'Mamie', state: 'ringing', createdAt: Timestamp.now() });
+    // La tablette appelle toute la famille : n'importe quel proche peut répondre ou refuser.
+    await setDoc(doc(db, `${f}/calls/c3`), { callerUid: 'tab', callerName: 'Mamie', calleeUid: null, calleeName: 'la famille', state: 'ringing', createdAt: Timestamp.now() });
     await setDoc(doc(db, `${f}/calls/c1/callerCandidates/k1`), { candidate: 'adresse réseau de Julie' });
     // L'autre famille (Rose) : Ève responsable, sa tablette.
     await setDoc(doc(db, `families/${FID2}`), { name: 'Mamie Rose', code: 'WXYZ6789', createdBy: 'eve', abonnement: { statut: 'actif' }, nbProches: 1 });
@@ -181,7 +184,9 @@ test('témoin : les mêmes gestes passent pour un vrai membre (Léa, proche) et 
   for (const chemin of DOCS.filter((d) => !/private|invitations|commands|logs|members\/marc/.test(d))) {
     await accepte(getDoc(doc(lea.firestore(), chemin)), `Léa lit ${chemin}`);
   }
-  for (const [quoi, faire] of ecritures(lea.firestore(), 'lea')) await accepte(faire(), `Léa : ${quoi}`);
+  // « C'est fait » : la tablette seule (relecture du 24/12), pas un proche à sa place.
+  const estFait = ([quoi]) => quoi.startsWith('noter un rappel');
+  for (const [quoi, faire] of ecritures(lea.firestore(), 'lea').filter((e) => !estFait(e))) await accepte(faire(), `Léa : ${quoi}`);
   await accepte(getBytes(ref(seau(lea), `families/${FID}/media/a.png`)), 'Léa voit la photo');
   await accepte(uploadString(ref(seau(lea), `families/${FID}/media/lea.png`), PNG, 'data_url', { contentType: 'image/png', customMetadata: { auteur: 'lea' } }), 'Léa dépose une photo');
   const julie = env.authenticatedContext('julie', GOOGLE('julie'));

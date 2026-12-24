@@ -44,6 +44,7 @@ service firebase.storage {
         && request.resource.size < 30 * 1024 * 1024
         && (!request.resource.contentType.matches('image/.*') || request.resource.size < 5 * 1024 * 1024)
         && request.resource.contentType.matches('image/.*|video/.*|audio/.*')
+        && !request.resource.contentType.matches('image/svg.*')
         && (request.resource.metadata == null
           || request.resource.metadata.get('auteur', request.auth.uid) == request.auth.uid);
       allow update: if false;
