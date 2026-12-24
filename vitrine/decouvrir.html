@@ -91,7 +91,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .coches { list-style: none; margin: 0; padding: 0; }
 .coches li { position: relative; padding-left: 1.9rem; margin: 0 0 .42rem; font-size: 1.04rem; line-height: 1.35; color: #3a352d; }
 .coches li::before { content: "✓"; position: absolute; left: 0; top: .05rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; font-size: .8rem; line-height: 1.3rem; text-align: center; }
-.lien-prix { display: block; margin: .7rem auto 0; background: none; border: 0; font-weight: 700; font-size: .98rem; color: var(--muted); text-decoration: underline; padding: .3rem .6rem; }
+.lien-prix { display: block; min-height: 44px; margin: .3rem auto 0; background: none; border: 0; font-weight: 700; font-size: .98rem; color: var(--muted); text-decoration: underline; padding: .3rem .6rem; }
 .deux { display: flex; gap: .6rem; margin-top: .6rem; }
 .deux button { flex: 1; border: 1.5px solid #d9d4f7; background: var(--surface); border-radius: 14px; padding: .65rem .3rem; font-size: .92rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
 @media (max-width: 899px) and (max-height: 790px) { .cadre { height: 210px; } }
@@ -108,6 +108,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .compteur b span { font: 400 1.05rem/1 var(--body); letter-spacing: 0; }
 .compteur i { display: block; font-style: normal; color: var(--accent); font-weight: 700; font-size: .95rem; }
 .choix { position: relative; display: block; width: 100%; text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: 20px; padding: .95rem 3.4rem .95rem 1.2rem; margin-bottom: .7rem; }
+.choix .qui { display: block; font-weight: 700; font-size: 1.1rem; line-height: 1.3; color: var(--text); margin-bottom: .15rem; }
 .choix small { display: block; font-size: .97rem; color: var(--muted); line-height: 1.3; }
 .choix small b { display: block; color: var(--accent-strong); }
 .choix .prix { display: block; font: 800 2.4rem/1.15 var(--display); letter-spacing: -.02em; color: #78716c; }
@@ -137,14 +138,15 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 @media (max-height: 700px) {
   .q { font-size: 1.2rem; margin-bottom: .6rem; }
   .choix { padding-block: .65rem; margin-bottom: .5rem; } .choix .prix { font-size: 1.9rem; }
-  .temps { display: none !important; }
+  .temps { padding: .5rem .8rem; } .temps div { font-size: .88rem; } .temps div + div { margin-top: .35rem; padding-top: .35rem; }
   .choix small { font-size: .9rem; } .note { font-size: .78rem; margin-top: .4rem; }
   .votre-prix { padding: .8rem 1rem .7rem; margin-bottom: .7rem; } .votre-prix .gros { font-size: 3.2rem; }
   .compris li { margin: .4rem 0; font-size: 1rem; } .plus60 { margin-bottom: .6rem; }
   .compteur { padding: .7rem; margin-bottom: .9rem; } .compteur b { font-size: 2.5rem; }
 }
-@media (max-width: 350px) { .bandeau { font-size: .82rem; gap: .1rem .8rem; flex-wrap: nowrap; white-space: nowrap; } }
+@media (max-width: 350px) { .deux button { font-size: .82rem; padding-inline: .1rem; } .tete .retour { flex: none; } .bandeau { font-size: .82rem; gap: .1rem .8rem; flex-wrap: nowrap; white-space: nowrap; } }
 @media (max-height: 600px) {
+  .temps { display: none !important; }
   .tete { min-height: 3rem; } .ecran { padding-bottom: .8rem; } .btn { min-height: 3.1rem; font-size: 1.05rem; }
   .choix .prix { font-size: 1.6rem; } .votre-prix .gros { font-size: 2.7rem; } .votre-prix .credit { font-size: .98rem; }
   .compris li { margin: .25rem 0; font-size: .95rem; } .rep { padding: .75rem 1rem; } .plus60 { padding: .5rem 1rem; margin-bottom: .4rem; }
@@ -193,7 +195,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
       <div class="tx"><p class="sur">Simplicité</p><h2>Rien à&nbsp;toucher</h2><p>On la branche, et les photos, les messages et les appels vidéo arrivent tout seuls.</p><p class="suite">Envie d'en faire plus&nbsp;? La suite va plaire.</p></div></div>
     <div class="dia"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Loisirs</p><h2>Et de quoi s'amuser</h2><p>Belote, rami, quiz, mots mêlés, météo de la semaine. Chacun son niveau, du plus simple au plus corsé.</p></div></div>
-    <div class="dia"><div class="cadre c5"><div class="tab"><img src="defile-famille.webp?v=07651eb5" alt="La tablette demande « Qui voulez-vous appeler ? » avec trois visages" width="1000" height="625" loading="lazy"></div></div>
+    <div class="dia"><div class="cadre c5"><div class="tab"><img src="defile-sos.webp?v=d46ccc9a" alt="L'écran d'accueil de la tablette, avec le bouton SOS en haut" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, pour tout le monde</h2>
         <ul class="coches"><li>Un bouton SOS prévient la famille.</li><li>Tout se règle depuis votre téléphone.</li><li>Le chat répond jour et nuit.</li><li>Avec ou sans box internet.</li></ul></div></div>
   </div>
@@ -275,11 +277,11 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
   <h1 class="q" id="e5-titre">Votre proche peut payer deux fois moins</h1>
   <div role="radiogroup" aria-labelledby="e5-titre">
-    <button type="button" class="choix" role="radio" aria-checked="true" data-qui="moi"><small>Je paierai moi-même</small><span class="prix"><span class="js-prix" style="font:inherit;letter-spacing:inherit;margin:0"></span><span>/ mois</span></span></button>
-    <button type="button" class="choix" role="radio" aria-checked="false" data-qui="proche"><small>Il paiera depuis son compte bancaire<b>Pas besoin de son RIB aujourd'hui</b></small><span class="prix"><span class="js-prix" style="font:inherit;letter-spacing:inherit;margin:0"></span><span>/ mois</span></span><em>soit <span class="js-moitie"></span> après crédit d'impôt*</em></button>
+    <button type="button" class="choix" role="radio" aria-checked="true" data-qui="moi"><span class="qui">Je paierai moi-même</span><small>Sans crédit d'impôt</small></button>
+    <button type="button" class="choix" role="radio" aria-checked="false" data-qui="proche"><span class="qui">Il paiera depuis son compte bancaire</span><em>La moitié lui revient, en crédit d'impôt*</em><small><b>Pas besoin de son RIB aujourd'hui</b></small></button>
   </div>
   <div class="temps" id="temps-rib" hidden><div><i>Aujourd'hui</i><span>Vous payez la mise en service par carte.</span></div><div><i>Ensuite</i><span>Vous mettez l'abonnement sur son RIB, dans l'appli.</span></div></div>
-  <p class="note">* <span class="js-prix"></span> prélevés chaque mois. La moitié lui est remboursée par les impôts l'année suivante, même s'il n'en paie pas.</p>
+  <p class="note">* Remboursée par les impôts l'année suivante, même s'il n'en paie pas.</p>
   <div class="bas"><button type="button" class="btn" id="valider-qui">Continuer</button></div>
 </section>
 
@@ -345,7 +347,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
       $('pied').hidden = !credit;
       $('pied').textContent = st.paie === 'aidant' ? '* La moitié vous est remboursée par les impôts l\'année suivante.'
         : '* La moitié est remboursée à votre proche par les impôts l\'année suivante, même s\'il ne paie pas d\'impôts.';
-      $('commander').href = 'commande.html?formule=' + st.formule + '&paie=' + st.paie;
+      $('commander').href = 'commande.html?formule=' + (st.formule === 'box' ? 'wifi' : 'sim') + '&paie=' + st.paie; // « wifi » : le nom de l'offre sur la box dans le code du serveur
       compter('prix-vu');
     }
     if (id === 'cxb' || id === 'cxf') ecran.querySelectorAll('.nom-ville').forEach(function (e) { e.textContent = st.ville ? st.ville.nom : ''; });
@@ -388,7 +390,8 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
     if (t.hasAttribute('data-retour')) { if (courant.e === 'tour' && etape() > 0) glisser(etape() - 1); else retour(); return; }
     if (t.dataset.aller) {
       // « Voir mon prix » : la question de la box n'est jamais reposée à qui y a déjà répondu (« Ça marche chez votre proche ? »).
-      if (t.dataset.aller === 'e1') { compter('prix-ouvert'); if (st.formule) { aller('e2'); return; } }
+      // La question reste juste derrière, dans l'historique : « Retour » y ramène, pour corriger sa réponse.
+      if (t.dataset.aller === 'e1') { compter('prix-ouvert'); if (st.formule) { var q1 = { e: 'e1', n: 0, p: courant.p + 1 }; history.pushState(q1, ''); courant = q1; aller('e2'); return; } }
       aller(t.dataset.aller); return;
     }
     if (t.dataset.cx) { aller(t.dataset.cx === 'oui' ? 'cxo' : 'cxv'); return; }
@@ -444,8 +447,10 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
       .catch(function () { dire('Nous n\'avons pas pu vérifier le réseau. Réessayez dans un instant.'); });
   }
 
-  history.replaceState({ e: premier, n: 0, p: 0 }, '');
-  montrer({ e: premier, n: 0, p: 0 });
+  // Retour depuis la commande, ou page rechargée : l'écran quitté revient (« Votre prix »), pas le début du défilé.
+  var repris = history.state && history.state.e && $(history.state.e) ? history.state : null;
+  history.replaceState(repris || { e: premier, n: 0, p: 0 }, '');
+  montrer(repris || { e: premier, n: 0, p: 0 });
   compter(premier === 'tour' ? 'decouvrir' : premier === 'e1' ? 'prix-ouvert' : 'connexion');
 })();
 </script>

@@ -80,6 +80,19 @@ test('offre unique : tout compris avec la carte SIM, même depuis un ancien lien
   assert.strictEqual(a.formuleVendue('4g', 'incluse'), null);
 });
 
+test('offre sur la box : vendue seulement quand le site l\'ouvre, jamais par un simple lien', () => {
+  assert.strictEqual(a.formuleVendue('wifi', 'incluse', { box: true }), 'wifi');
+  assert.strictEqual(a.formuleVendue('wifi', 'incluse', { box: false }), 'sim');
+  assert.strictEqual(a.formuleVendue('sim', 'incluse', { box: true }), 'sim');
+  assert.strictEqual(a.formuleVendue(undefined, 'incluse', { box: true }), 'sim');
+  assert.strictEqual(a.formuleVendue('wifi', 'achetee', { box: true }), null);
+  assert.strictEqual(a.payeurAnnonce('proche'), 'proche');
+  assert.strictEqual(a.payeurAnnonce('aidant'), 'aidant');
+  assert.strictEqual(a.payeurAnnonce('moi'), 'moi');
+  assert.strictEqual(a.payeurAnnonce('<script>'), null);
+  assert.strictEqual(a.payeurAnnonce(undefined), null);
+});
+
 test('résiliation sans engagement : à la fin du mois payé', () => {
   const periode = T0 + 10 * JOUR;
   assert.strictEqual(a.dateResiliation(periode, T0), periode);

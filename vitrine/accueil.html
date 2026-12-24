@@ -283,7 +283,8 @@ html.nova main > #fonctionnement { order: -1; }
   .histoire-carte .eyebrow { line-height: 3.6rem; margin: 0; }
   .histoire-carte blockquote { clear: both; padding-top: .75rem; font-size: 1.08rem; }
 }
-@media (max-width: 420px) { .combien3 { font-size: 1.7rem; } }
+@media (max-width: 420px) { .combien3 { font-size: 1.7rem; white-space: normal; } }
+@media (max-width: 350px) { html.nova .bandeau { font-size: .82rem; gap: .1rem .8rem; flex-wrap: nowrap; white-space: nowrap; } }
 /* NOVA (caché tant que NOVA est vide, voir la tête de la page) : prix après crédit d'impôt, « Suis-je éligible ? ». */
 .apd { flex-basis: 100%; font-family: var(--body); font-weight: 700; color: var(--text) !important; font-size: 1.1rem !important; }
 .impot { display: grid; gap: .35rem; background: var(--accent-soft); border-radius: 14px; padding: .8rem 1rem; }
@@ -506,7 +507,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <!-- Le prix vraiment payé en gros, le crédit d'impôt à part et plus petit (arrêté du 17 mars 2015, art. 5 ;
              fiche DGCCRF des services à domicile). Jamais le prix après crédit annoncé comme le prix. -->
         <div class="temps3"><i>1</i><div><span class="quand3">Aujourd'hui</span><span class="combien3">60&nbsp;€</span><p>Une seule fois, livraison comprise.</p></div></div>
-        <div class="temps3"><i>2</i><div><span class="quand3">Pendant 30 jours</span><span class="combien3">0&nbsp;€</span><p>Vous essayez. Si vous la renvoyez, les 60&nbsp;€ vous sont rendus.</p></div></div>
+        <div class="temps3"><i>2</i><div><span class="quand3">Pendant 30&nbsp;jours</span><span class="combien3">0&nbsp;€</span><p>Vous essayez. Si vous la renvoyez, les 60&nbsp;€ vous sont rendus.</p></div></div>
         <div class="temps3"><i>3</i><div><span class="quand3">Ensuite, chaque mois</span><span class="combien3"><small>Entre</small> 19,90&nbsp;€ <small>et</small> 29,90&nbsp;€</span><p class="credit3">soit 9,95&nbsp;€ à 14,95&nbsp;€ après crédit d'impôt</p><p>Payé à la fin de chaque mois. Vous arrêtez quand vous voulez.</p></div></div>
       </div>
       <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
