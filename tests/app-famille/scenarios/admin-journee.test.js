@@ -191,7 +191,8 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
   const vues = [];
   for (let i = 0; i < 4; i++) {
     const titre = await titreEtape(t);
-    assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
+    // « La tablette » : la tablette et la carte SIM sont déjà choisies (passe « moins de touchers », 24/12).
+    if (titre !== 'La tablette') assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
     // Tanguy se trompe de tablette en lisant le numéro collé dessus.
     vues.push(await remplirEtape(t, { tablette, lue: 'T-999' }));
     assert.ok(await p.locator('.pc-suivant').isEnabled(), `étape « ${titre} » : bouton allumé après les gestes`);
@@ -278,9 +279,8 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   assert.doesNotMatch(await zone.innerText(), /enceinte/i, 'plus d\'enceinte (Tanguy, 27/11)');
   // Double appui sur « Enregistrer le retour » : une seule question, un seul retour.
   await p.getByRole('button', { name: 'Enregistrer le retour' }).dblclick();
-  assert.strictEqual(await fenetre(t).count(), 1);
-  assert.match(await fenetre(t).innerText(), /Tout le matériel est revenu/);
-  await fenetre(t).locator('button.primary').click();
+  // Tout est revenu, rien à prélever : plus de fenêtre de confirmation, le bouton suffit (24/12).
+  assert.strictEqual(await fenetre(t).count(), 0);
   await p.locator('#dc-corps .annonce').waitFor();
   assert.match(await p.locator('#dc-corps .annonce').innerText(), /Retour enregistré/);
   await s.calme();

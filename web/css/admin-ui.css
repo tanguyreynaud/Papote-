@@ -1499,3 +1499,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .carte-a-faire .a-faire-texte + .a-faire-texte { margin-top: -8px; }
 .admin-body .ajouter-replie button.link { text-align: left; width: auto; padding: 0; }
 .admin-body .carte-a-faire .a-faire-doc { margin: 0 0 12px; }
+
+/* Ligne à faire validée par le bouton du bas (passe « moins de touchers », 24/12). */
+.admin-body .pc-rappel { display: flex; gap: 10px; align-items: baseline; margin: 6px 0; padding: 10px 14px; border-radius: 12px; background: var(--neutre-fond); font-size: 15px; }
+.admin-body .pc-rappel-puce { color: var(--muted); font-weight: 700; }
