@@ -1182,9 +1182,11 @@ function afficherAccueil() {
     const COURTE = 3;
     const ouvert = bloc.dataset.ouvert === 'oui' || siennes.length <= COURTE + 1;
     bloc.hidden = !siennes.length;
-    // La liste reste en place : seules ses lignes changent, elle ne réapparaît pas d'un coup quand l'une d'elles part.
+    // La liste et les lignes qui n'ont pas changé restent en place : rien ne réapparaît d'un coup quand une ligne part.
     if (!bloc.firstChild) bloc.append(h('h2', { class: 'titre-bloc' }, bloc.dataset.taches === 'Fonctionnement' ? 'Papote a un souci' : 'À faire'), h('ul', { class: 'a-faire liste-courte' }));
-    bloc.lastChild.replaceChildren(...[...(ouvert ? siennes : siennes.slice(0, COURTE)).map(ligneTache),
+    const enPlace = new Map([...bloc.lastChild.children].map((li) => [li.dessin, li])); // dessin : la ligne telle qu'écrite, sans son fondu
+    const garder = (li) => { li.dessin = li.outerHTML; const deja = enPlace.get(li.dessin); enPlace.delete(li.dessin); return deja || li; };
+    bloc.lastChild.replaceChildren(...[...(ouvert ? siennes : siennes.slice(0, COURTE)).map((t) => garder(ligneTache(t))),
       ouvert ? null : h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { bloc.dataset.ouvert = 'oui'; afficherAccueil(); } }, `Voir les ${siennes.length - COURTE} autres`))].filter(Boolean));
     fonduNouveaux(bloc.lastChild, [...bloc.lastChild.querySelectorAll(':scope > li.ligne-tache')]);
   }
