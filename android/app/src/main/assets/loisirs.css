@@ -94,7 +94,6 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-score small { font-size: 8vmin; }
 .lz-record { margin-top: 1vmin; font-size: 5.6vmin; line-height: 1.15; }
 .lz-confettis { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
-.lz-confettis i { position: absolute; width: 2vmin; height: 3.2vmin; border-radius: .5vmin; }
 
 /* ---------- Le soir : rien n'éblouit ---------- */
 body.night .lz-carte { background: #252238; border-color: #3a3556; color: #e6e3f0; box-shadow: none; }
@@ -111,3 +110,31 @@ body.night .lz-reponse { background: #22304d; border-color: #3b5788; color: #cfe
 body.night .lz-reponse.touchee { border-color: #cfe0ff; }
 body.night .lz-reponse.bonne { background: #166534; border-color: #166534; color: #fff; }
 body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0; }
+
+/* ---------- Couleurs du ciel et animations (24/12) ---------- */
+.lz-tuile[data-loisir=jeux] { background: #eef0fe; border-color: #d9dcfb; }
+.lz-tuile[data-loisir=meteo] { background: #fef7e0; border-color: #f7e6b5; }
+.lz-tuile[data-loisir=quiz] { background: #f4effe; border-color: #e2d6fb; }
+.lz-tuile .lz-ico { background-color: #fff !important; }
+.lz-ciel-soleil { background: -webkit-linear-gradient(top, #d3ebff, #fff6d6); background: linear-gradient(#d3ebff, #fff6d6); border-color: #cfe4f6; }
+.lz-ciel-eclaircie { background: -webkit-linear-gradient(top, #dcedfd, #f8fbff); background: linear-gradient(#dcedfd, #f8fbff); border-color: #d3e4f4; }
+.lz-ciel-gris { background: -webkit-linear-gradient(top, #e4e9ef, #f8f9fb); background: linear-gradient(#e4e9ef, #f8f9fb); border-color: #dbe1e8; }
+.lz-ciel-pluie { background: -webkit-linear-gradient(top, #cfdef0, #eef4fb); background: linear-gradient(#cfdef0, #eef4fb); border-color: #c6d6ea; }
+.lz-ciel-neige { background: -webkit-linear-gradient(top, #dfeaf6, #fff); background: linear-gradient(#dfeaf6, #fff); border-color: #d5e2f0; }
+.lz-ciel-orage { background: -webkit-linear-gradient(top, #c9cfe0, #eceef6); background: linear-gradient(#c9cfe0, #eceef6); border-color: #bfc6da; }
+.lz-ciel-nuit { background: -webkit-linear-gradient(top, #2b2f5e, #4a4f86); background: linear-gradient(#2b2f5e, #4a4f86); border-color: #2b2f5e; color: #fff; }
+.lz-aujourdhui { position: relative; overflow: hidden; }
+.lz-aujourdhui > span { position: relative; }
+.lz-aujourdhui > .lz-air { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.lz-air i { position: absolute; top: -6vmin; display: block; -webkit-animation: lz-tombe 1.5s linear 9 both; animation: lz-tombe 1.5s linear 9 both; }
+.lz-air .goutte { width: .7vmin; height: 4vmin; border-radius: .4vmin; background: rgba(59, 130, 246, .38); }
+.lz-air .flocon { width: 2vmin; height: 2vmin; border-radius: 50%; background: #fff; box-shadow: 0 0 .6vmin rgba(100, 140, 190, .5); -webkit-animation-duration: 4s; animation-duration: 4s; -webkit-animation-iteration-count: 4; animation-iteration-count: 4; }
+@-webkit-keyframes lz-tombe { from { -webkit-transform: translateY(0); } to { -webkit-transform: translateY(90vmin); } }
+@keyframes lz-tombe { from { transform: translateY(0); } to { transform: translateY(90vmin); } }
+.lz-theme.lz-juste { background: #15803d; color: #fff; }
+
+body.night .lz-tuile { background: #252238 !important; border-color: #3a3556 !important; }
+body.night .lz-tuile .lz-ico { background-color: #3a3556 !important; }
+body.night .lz-meteo .lz-carte { background: #252238; }
+body.night .lz-meteo .lz-ciel-nuit { background: #2b2f5e; }
+body.night .lz-theme.lz-juste { background: #166534; color: #fff; }

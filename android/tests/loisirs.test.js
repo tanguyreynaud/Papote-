@@ -40,7 +40,7 @@ const erreurs = async (b) => (await b.appels('erreurJS')).concat(await b.appels(
 const quiz = (b) => b.page.evaluate(() => window.PapoteLoisirs.etatQuiz());
 const textes = (b, s) => b.page.evaluate((x) => [...document.querySelectorAll('#view-jeux ' + x)].map((e) => e.textContent.trim()), s);
 // Rien ne dépasse de sa boîte ni de l'écran.
-const debords = (b) => b.page.evaluate(() => [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => {
+const debords = (b) => b.page.evaluate(() => (document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }), [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => {
   if (e.closest('svg') || e.closest('.lz-confettis')) return false;
   const r = e.getBoundingClientRect(), p = e.closest('.lz-carte, .lz-reponse, .jx-btn, .jx-tuile, .lz-question');
   if (!r.width) return false;
@@ -48,7 +48,7 @@ const debords = (b) => b.page.evaluate(() => [...document.querySelectorAll('#vie
   if (!p || p === e) return e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline';
   const q = p.getBoundingClientRect();
   return r.right > q.right + 1 || r.left < q.left - 1 || r.bottom > q.bottom + 1 || r.top < q.top - 1;
-}).map((e) => (e.className || e.tagName) + ' « ' + e.textContent.slice(0, 40) + ' »'));
+}).map((e) => (e.className || e.tagName) + ' « ' + e.textContent.slice(0, 40) + ' »')));
 async function capture(b, nom) {
   assert.deepStrictEqual(await debords(b), [], nom + ' : rien ne dépasse');
   if (!process.env.CAPTURES) return;
@@ -296,4 +296,39 @@ test('le soir : le quiz et la météo passent en sombre', async () => {
     await capture(b, 'vrai-10-quiz-soir');
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
+});
+
+test('animations : rien ne reste après, la fête s\'en va, et sans elles les jeux marchent pareil', async () => {
+  for (const sans of [false, true]) {
+    const b = await demarrer(null, METEO);
+    try {
+      if (sans) await b.page.evaluate(() => { delete Element.prototype.animate; });
+      await b.toucher('[data-loisir=jeux]');
+      await b.toucher('[data-jeu=paires]');
+      const cles = await b.page.evaluate(() => [...document.querySelectorAll('.jx-face')].map((f) => f.innerHTML + f.style.backgroundImage));
+      for (const c of new Set(cles)) for (const [i, x] of cles.entries()) if (x === c) await b.page.evaluate((k) => document.querySelectorAll('.jx-carte')[k].click(), i);
+      await b.avancer(700);
+      assert.strictEqual(await b.visible('.an-fete'), !sans, 'la fête');
+      await b.avancer(4000);
+      assert.ok(!(await b.visible('.an-fete')), 'la fête est finie');
+      // Partie finie rouverte : pas de deuxième fête.
+      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      await b.toucher('[data-jeu=paires]');
+      await b.avancer(700);
+      assert.ok(!(await b.visible('.an-fete')));
+      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      // Une donne de belote entière : aucune copie de carte oubliée, chaque carte visible une seule fois.
+      await b.toucher('[data-jeu=belote]');
+      for (let i = 0; i < 200 && !(await b.visible('.jx-autre')); i++) {
+        await b.page.evaluate(() => { const e = document.querySelector('[data-prendre], .jx-bel-main .jx-carte-main:not(.interdite)'); if (e && /^(À vous|Prenez|Choisissez)/.test(document.querySelector('.jx-aide').textContent)) e.click(); });
+        await b.avancer(950);
+        const ids = await b.page.evaluate(() => [...document.querySelectorAll('.jx-corps [data-id]')].map((e) => e.getAttribute('data-id')));
+        assert.strictEqual(new Set(ids).size, ids.length);
+      }
+      assert.ok(await b.visible('.jx-autre'), 'la donne va au bout');
+      await b.avancer(5000);
+      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.an-copie, .an-fete, .an-vol').length), 0);
+      assert.deepStrictEqual(await erreurs(b), []);
+    } finally { await b.fermer(); }
+  }
 });

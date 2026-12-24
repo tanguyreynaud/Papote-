@@ -86,26 +86,44 @@
       if (!g || !g.parties) return;
       var p = g.parties.paires, m = g.parties.mots;
       if (p && p.cartes && p.cartes.length === 12) {
-        parties.paires = { cartes: p.cartes, ouvertes: [], dessins: !!p.dessins, timer: null, commence: !!p.commence, fini: !!p.fini };
+        parties.paires = { cartes: p.cartes, ouvertes: [], dessins: !!p.dessins, timer: null, commence: !!p.commence, fini: !!p.fini, fete: !!p.fini };
       }
       if (m && m.lettres && m.places) {
-        parties.mots = { theme: m.theme, lettres: m.lettres, places: m.places, debut: -1, couleur: m.couleur || 0, commence: !!m.commence, fini: !!m.fini };
+        parties.mots = { theme: m.theme, lettres: m.lettres, places: m.places, debut: -1, couleur: m.couleur || 0, commence: !!m.commence, fini: !!m.fini, fete: !!m.fini };
       }
       var r = g.parties.rami;
       if (r && r.s && r.s.mains && window.PapoteRami) {
-        parties.rami = { s: r.s, sel: [], commence: !!r.commence, fini: !!r.fini, timer: null };
+        parties.rami = { s: r.s, sel: [], commence: !!r.commence, fini: !!r.fini, fete: !!r.fini, timer: null };
       }
       var jt = g.parties.jetons;
       if (jt && jt.s && jt.s.mains && window.PapoteJetons) {
-        parties.jetons = { s: jt.s, sel: [], commence: !!jt.commence, fini: !!jt.fini, timer: null };
+        parties.jetons = { s: jt.s, sel: [], commence: !!jt.commence, fini: !!jt.fini, fete: !!jt.fini, timer: null };
       }
       var bl = g.parties.belote;
       if (bl && bl.s && bl.s.mains && window.PapoteBelote) {
-        parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, timer: null, vuPli: 0 };
+        parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, fete: !!bl.fini, timer: null, vuPli: 0 };
       }
       if (g.ecran === 'quiz' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
   }
+
+  // Les animations (anime.js) sont du décor : sans elles, tout marche pareil.
+  var Anime = window.PapoteAnime || null;
+  // Redessine un jeu de cartes : ce qui a changé de place glisse jusqu'à la nouvelle.
+  function redessinerAnime(dessiner, origine, apres) {
+    var avant = Anime && corps.firstChild ? Anime.photo(corps) : null;
+    corps.innerHTML = '';
+    dessiner();
+    if (!avant) return;
+    Anime.voyager(corps, avant, origine);
+    if (apres) apres(avant);
+  }
+  // Une main neuve se distribue carte par carte.
+  function distribuer(origine) {
+    if (Anime) Anime.voyager(corps, { places: {}, copies: {} }, function (e) { return dansMaMain(e) ? origine : null; }, 55);
+  }
+  function dansMaMain(e) { return e.parentNode.className.indexOf('jx-carte-main') >= 0; }
+  function dataId(c) { return c.id == null ? '' : ' data-id="' + c.id + '"'; }
 
   function bouton(texte, cls, fn) {
     var b = el('button', 'jx-btn' + (cls ? ' ' + cls : ''), texte);
@@ -185,16 +203,23 @@
       garder();
       return;
     }
-    if (quoi === 'menu') { menu(liste); signe(corps, 'jx-entre'); garder(); return; }
+    if (quoi === 'menu') {
+      menu(liste); signe(corps, 'jx-entre');
+      if (Anime) Anime.arriver(corps.querySelectorAll('.jx-tuile'), 60);
+      garder(); return;
+    }
     var infos = null;
     for (var i = 0; i < JEUX.length; i++) if (JEUX[i].id === quoi) infos = JEUX[i];
     titreEl.textContent = infos.nom;
     boutonsDuBas(infos);
-    if (!parties[quoi] || MOTEURS[quoi].perime(parties[quoi])) parties[quoi] = MOTEURS[quoi].creer();
+    var neuve = !parties[quoi] || MOTEURS[quoi].perime(parties[quoi]);
+    if (neuve) parties[quoi] = MOTEURS[quoi].creer();
     MOTEURS[quoi].dessiner(parties[quoi]);
     aide(MOTEURS[quoi].aide());
     marquerFin(parties[quoi]);
     signe(corps, 'jx-entre');
+    if ((neuve || parties[quoi].neuve) && MOTEURS[quoi].entrer) MOTEURS[quoi].entrer();
+    parties[quoi].neuve = false;
     garder();
   }
 
@@ -204,6 +229,8 @@
   var CADRE = {
     el: el, on: on, bouton: bouton, signe: signe, montrer: montrer,
     corps: function (e) { corps.appendChild(e); },
+    vue: function () { return vue; },
+    surPlace: function () { return !fonduBas; }, // l'écran se redessine sans qu'on y arrive
     bas: function (b) { if (fonduBas) b.className += ' jx-entre'; bas.appendChild(b); },
     titre: function (t) { titreEl.textContent = t; },
     enHaut: function (e) { enHaut = e; titreEl.parentNode.appendChild(e); },
@@ -213,6 +240,7 @@
 
   function nouvelle(id) {
     parties[id] = MOTEURS[id].creer();
+    parties[id].neuve = true;
     if (ecran === id) montrer(id);
   }
 
@@ -220,7 +248,15 @@
   function marquerFin(p) {
     var b = bas.querySelector('.jx-autre');
     if (!b) return;
-    if (p && p.fini) { if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); } }
+    if (p && p.fini) {
+      if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); }
+      // Gagné à l'instant (pas une vieille partie rouverte) : la fête, une seule fois.
+      if (Anime && p.fete !== true && jeuCourant() && jeuCourant().gagne(p)) {
+        // Le temps que la dernière carte arrive.
+        setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue); }, 500);
+      }
+      p.fete = true;
+    }
     else b.setAttribute('hidden', '');
   }
 
@@ -233,7 +269,7 @@
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
       (function (j) {
-        var t = el('button', 'jx-tuile');
+        var t = el('button', 'jx-tuile jx-t-' + j.id);
         t.setAttribute('data-jeu', j.id);
         t.appendChild(el('span', 'jx-dessin', dessinDuMenu(j.id, photos)));
         var texte = el('span', 'jx-texte');
@@ -261,7 +297,7 @@
       return '<span class="jx-mini-jetons">' + Jetons.jetonHtml({ v: 7, c: 'B' }) + Jetons.jetonHtml({ v: 7, c: 'R' }) + Jetons.jetonHtml({ v: 7, c: 'V' }) + '</span>';
     }
     if (id === 'mots') {
-      var l = 'SOLEILAMOURTJARDINEPCHATO', h = '<span class="jx-mini-grille">';
+      var l = 'SOLEIAMOURLTJARDINEPCHATO', h = '<span class="jx-mini-grille">';
       for (var i = 0; i < 25; i++) h += '<i' + (i >= 5 && i <= 9 ? ' class="t' + (i === 5 ? ' t1' : i === 9 ? ' t2' : '') + '"' : '') + '>' + l.charAt(i) + '</i>';
       return h + '</span>';
     }
@@ -287,6 +323,8 @@
       return p && p.dessins ? 'Trouvez deux dessins pareils' : 'Trouvez deux photos pareilles';
     },
     perime: function () { return false; },
+    gagne: function () { return true; },
+    entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-carte'), 45); },
     creer: function () {
       var photos = melanger((hote.photos ? hote.photos() : []).slice(0, 40)).slice(0, 6);
       var dessins = photos.length < 6;
@@ -334,6 +372,7 @@
       var a = p.ouvertes[0], b = p.ouvertes[1];
       if (p.cartes[a].cle === p.cartes[b].cle) {
         Paires.etat(p, a, 'trouvee'); Paires.etat(p, b, 'trouvee');
+        if (Anime) { Anime.sauter(p.els[a], 380); Anime.sauter(p.els[b], 380); }
         p.ouvertes = [];
         var reste = 0;
         for (var k = 0; k < p.cartes.length; k++) if (p.cartes[k].etat !== 'trouvee') reste++;
@@ -401,6 +440,8 @@
       // La consigne suit le doigt : d'abord la première lettre, puis la dernière.
       return p && p.debut >= 0 ? 'Puis touchez sa dernière lettre' : 'Touchez la première lettre d’un mot';
     },
+    gagne: function () { return true; },
+    entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-rang'), 50); },
     perime: function () { return false; },
     creer: function () {
       var t;
@@ -508,6 +549,11 @@
           Mots.choisirDebut(p, -1);
           pl.teinte = p.couleur++;
           Mots.peindre(p, pl, pl.teinte);
+          // Les lettres sautent l'une après l'autre, puis le mot de la liste.
+          if (Anime) {
+            for (var q = 0; q < cases.length; q++) Anime.sauter(p.cases[cases[q]], q * 70);
+            Anime.sauter(pl.item, cases.length * 70);
+          }
           var reste = 0;
           for (var m = 0; m < p.places.length; m++) if (!p.places[m].trouve) reste++;
           if (!reste) { p.fini = true; aide(Mots.aide()); marquerFin(p); }
@@ -536,9 +582,9 @@
 
   var Rami = {
     carteHtml: function (c, cls) {
-      if (c.c === 'J') return '<span class="jx-c joker' + (cls ? ' ' + cls : '') + '"><b>★</b><i>Joker</i></span>';
+      if (c.c === 'J') return '<span' + dataId(c) + ' class="jx-c joker' + (cls ? ' ' + cls : '') + '"><b>★</b><i>Joker</i></span>';
       var rouge = c.c === 'C' || c.c === 'K';
-      return '<span class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b><em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
+      return '<span' + dataId(c) + ' class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b><em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
     },
     aide: function () {
       var p = parties.rami;
@@ -555,6 +601,10 @@
       return 'Touchez « Poser »';
     },
     perime: function () { return false; },
+    gagne: function (p) { return p.s.gagnant === 0; },
+    entrer: function () { distribuer(corps.querySelector('[data-rami=pioche] .jx-dos-c')); },
+    // Une carte neuve vient de la pioche si elle arrive dans la main de Mamie, sinon de chez l'ordinateur.
+    origine: function (e) { return corps.querySelector(dansMaMain(e) ? '[data-rami=pioche] .jx-dos-c' : '.jx-ordi-nb .jx-dos-c'); },
     creer: function () {
       return { s: window.PapoteRami.nouvellePartie(), sel: [], commence: false, fini: false, timer: null };
     },
@@ -630,8 +680,7 @@
     },
     redessiner: function (p) {
       if (ecran !== 'rami' || parties.rami !== p) return;
-      corps.innerHTML = '';
-      Rami.dessiner(p);
+      redessinerAnime(function () { Rami.dessiner(p); }, Rami.origine);
       aide(Rami.aide());
       marquerFin(p);
       garder();
@@ -811,6 +860,13 @@
       return 'L’autre équipe a fait ' + eux + ' points contre ' + nous;
     },
     perime: function () { return false; },
+    gagne: function (p) { return p.s.resultat && p.s.resultat.marque[0] > p.s.resultat.marque[1]; },
+    entrer: function () { distribuer(corps.querySelector('.jx-bel-joueur.j2')); },
+    origine: function (e) {
+      if (dansMaMain(e)) return corps.querySelector('.jx-bel-joueur.j2');
+      var j = /\bj([123])\b/.exec(e.parentNode.className);
+      return j ? corps.querySelector('.jx-bel-joueur.j' + j[1]) : null;
+    },
     creer: function (donneur) {
       return { s: window.PapoteBelote.nouvelleDonne(donneur == null ? 3 : donneur), commence: false, fini: false, timer: null, vuPli: 0 };
     },
@@ -890,8 +946,12 @@
     },
     redessiner: function (p) {
       if (ecran !== 'belote' || parties.belote !== p) { garder(); return; }
-      corps.innerHTML = '';
-      Belote.dessiner(p);
+      redessinerAnime(function () { Belote.dessiner(p); }, Belote.origine, function (avant) {
+        // Pli ramassé : les quatre cartes partent chez celui qui l'a gagné.
+        var plis = p.s.plis, dernier = plis[plis.length - 1];
+        if (!dernier || p.vuPli || p.s.etape !== 'jeu') return;
+        Anime.ramasser(corps, avant, dernier.gagnant === 0 ? p.mainEl : corps.querySelector('.jx-bel-joueur.j' + dernier.gagnant));
+      });
       aide(Belote.aide());
       marquerFin(p);
       garder();
@@ -954,8 +1014,8 @@
 
   var Jetons = {
     jetonHtml: function (j, cls) {
-      if (j.c === 'J') return '<span class="jx-j joker' + (cls ? ' ' + cls : '') + '"><b>★</b></span>';
-      return '<span class="jx-j ' + j.c + (cls ? ' ' + cls : '') + '"><b>' + j.v + '</b></span>';
+      if (j.c === 'J') return '<span' + dataId(j) + ' class="jx-j joker' + (cls ? ' ' + cls : '') + '"><b>★</b></span>';
+      return '<span' + dataId(j) + ' class="jx-j ' + j.c + (cls ? ' ' + cls : '') + '"><b>' + j.v + '</b></span>';
     },
     aide: function () {
       var p = parties.jetons;
@@ -973,6 +1033,9 @@
       return 'Touchez « Poser »';
     },
     perime: function () { return false; },
+    gagne: function (p) { return p.s.gagnant === 0; },
+    entrer: function () { distribuer(corps.querySelector('.jx-pioche-nb')); },
+    origine: function (e) { return corps.querySelector(dansMaMain(e) ? '.jx-pioche-nb' : '.jx-ordi-nb .dos'); },
     creer: function () { return { s: window.PapoteJetons.nouvellePartie(), sel: [], commence: false, fini: false, timer: null }; },
     dessiner: function (p) {
       var s = p.s;
@@ -1024,8 +1087,7 @@
     },
     redessiner: function (p) {
       if (ecran !== 'jetons' || parties.jetons !== p) { garder(); return; }
-      corps.innerHTML = '';
-      Jetons.dessiner(p);
+      redessinerAnime(function () { Jetons.dessiner(p); }, Jetons.origine);
       aide(Jetons.aide());
       marquerFin(p);
       garder();

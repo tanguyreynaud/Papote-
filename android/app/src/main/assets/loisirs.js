@@ -9,6 +9,9 @@
 (function () {
   'use strict';
 
+  var Anime = window.PapoteAnime || null; // décor seulement (anime.js)
+  function arriver(e, sel, pas, depart) { if (Anime) Anime.arriver(e.querySelectorAll(sel), pas, depart); }
+
   var C = null; // cadre donné par jeux.js : { el, on, bouton, signe, corps, bas, titre, enHaut, montrer, meteo, autorise }
 
   // ---------- Dessins ----------
@@ -64,6 +67,8 @@
       })(liste[i]);
     }
     C.corps(rang);
+    arriver(rang, '.lz-tuile', 90);
+    arriver(rang, '.lz-ico svg', 90, 200);
   }
 
   // ---------- Météo ----------
@@ -92,6 +97,9 @@
     jour.appendChild(C.el('span', 'lz-jour', JOURS[now.getDay()] + '<br>' + (now.getDate() === 1 ? '1er' : now.getDate()) + ' ' + MOIS[now.getMonth()]));
     var auj = prevu[cle(now)];
     if (auj && m.data.current) {
+      var temps = ciel(m.data.current.weather_code, m.data.current.is_day);
+      jour.className += ' lz-ciel-' + temps;
+      if (air(temps)) jour.appendChild(C.el('span', 'lz-air', air(temps)));
       var ligne = C.el('span', 'lz-temps');
       ligne.appendChild(C.el('span', 'lz-ciel', m.dessin(m.data.current.weather_code, m.data.current.is_day)));
       ligne.appendChild(C.el('span', 'lz-degres', Math.round(m.data.current.temperature_2m) + '°'));
@@ -107,6 +115,7 @@
       if (!auj || !p) break;
       var c = C.el('div', 'lz-carte');
       c.appendChild(C.el('span', 'lz-jour', JOURS[d.getDay()]));
+      c.className += ' lz-ciel-' + ciel(p.code, 1);
       c.appendChild(C.el('span', 'lz-ciel', m.dessin(p.code, 1)));
       c.appendChild(C.el('span', 'lz-degres', Math.round(p.max) + '°'));
       semaine.appendChild(c);
@@ -115,7 +124,29 @@
     if (!n) semaine.appendChild(C.el('p', 'lz-attente', 'La météo arrive bientôt.'));
     page.appendChild(semaine);
     C.corps(page);
+    // Une météo neuve arrivée pendant qu'on regarde ne refait pas l'entrée.
+    if (!C.surPlace()) { arriver(page, '.lz-carte', 60); arriver(page, '.lz-ciel svg', 60, 250); }
     bas([retour('Loisirs', versLoisirs)]);
+  }
+
+  // Couleur du ciel d'une carte, d'après le code météo.
+  function ciel(code, jour) {
+    if (!jour) return 'nuit';
+    if (code <= 1) return 'soleil';
+    if (code === 2) return 'eclaircie';
+    if (code >= 95 || code === 82) return 'orage';
+    if ((code >= 71 && code <= 77) || code === 68 || code >= 85) return 'neige';
+    if (code >= 51) return 'pluie';
+    return 'gris';
+  }
+  // Gouttes ou flocons derrière le temps d'aujourd'hui : quelques passages, puis plus rien ne bouge.
+  function air(temps) {
+    if (temps !== 'pluie' && temps !== 'neige' && temps !== 'orage') return '';
+    var h = '';
+    for (var i = 0; i < 14; i++) {
+      h += '<i class="' + (temps === 'neige' ? 'flocon' : 'goutte') + '" style="left:' + (i * 37) % 97 + '%;-webkit-animation-delay:' + (i * 23) % 17 / 10 + 's;animation-delay:' + (i * 23) % 17 / 10 + 's"></i>';
+    }
+    return h;
   }
 
   // ---------- Quiz ----------
@@ -200,6 +231,8 @@
       })(n[i]);
     }
     C.corps(rang);
+    arriver(rang, '.lz-carte', 90);
+    arriver(rang, '.lz-medaille', 90, 220);
     bas([retour('Loisirs', versLoisirs)]);
   }
 
@@ -228,6 +261,7 @@
       })(k);
     }
     C.corps(rang);
+    arriver(rang, '.lz-carte', 35);
     var autre = (page + 1) % (window.PapoteQuestions.parties / 10);
     bas([
       retour('Retour', function () { aller('niveaux'); }),
@@ -235,8 +269,9 @@
     ]);
   }
 
+  var GENTILS = ['Bravo !', 'Bien vu !', 'Exact !', 'Parfait !', 'Très bien !'];
   function question() {
-    var q = jeu.questions[jeu.i], fait = jeu.repondu >= 0;
+    var q = jeu.questions[jeu.i], fait = jeu.repondu >= 0, juste = fait && jeu.repondu === q.bonne;
     C.titre('Question ' + (jeu.i + 1));
     var e = '';
     var n = total(jeu);
@@ -246,7 +281,8 @@
     C.enHaut(rang);
 
     var page = C.el('div', 'lz-question');
-    page.appendChild(C.el('span', 'lz-theme', q.theme));
+    // Bonne réponse : le thème laisse la place à un mot gentil.
+    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', GENTILS[(jeu.k + jeu.i) % GENTILS.length]) : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
     var rep = C.el('div', 'lz-reponses'), premiere = false;
     for (var c = 0; c < q.choix.length; c++) {
@@ -267,6 +303,7 @@
     }
     page.appendChild(rep);
     C.corps(page);
+    if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.lz-reponse', 90, 140); }
 
     var boutons = [retour('Retour', allerParties)];
     if (fait) boutons.push(C.bouton(jeu.i + 1 < jeu.questions.length ? 'Question suivante' : 'Voir le résultat', 'plein lz-fort', suivante));
@@ -280,6 +317,13 @@
     jeu.repondu = c;
     jeu.etoiles[jeu.i] = c === jeu.questions[jeu.i].bonne;
     C.montrer('quiz', true);
+    if (!Anime) return;
+    var bonne = document.querySelector('.lz-reponse.bonne');
+    Anime.sauter(bonne);
+    if (!jeu.etoiles[jeu.i]) return;
+    // L'étoile gagnée vole de la réponse jusqu'à sa place en haut.
+    Anime.sauter(document.querySelector('.lz-juste'));
+    Anime.voler(etoile(true), bonne, document.querySelector('.lz-etoiles .lz-etoile:nth-child(' + total(jeu) + ')'), C.vue());
   }
   function tropTot() { var d = Date.now() - dessineA; return d >= 0 && d < 400; }
 
@@ -291,6 +335,8 @@
     for (var c = 0; c < q.choix.length; c++) if (c !== q.bonne) mauvaises.push(c);
     jeu.retire = melanger(mauvaises)[0];
     C.montrer('quiz', true);
+    var restent = document.querySelectorAll('.lz-reponse:not(.retiree)');
+    if (Anime) for (c = 0; c < restent.length; c++) Anime.sauter(restent[c]);
   }
 
   function suivante() {
@@ -317,27 +363,23 @@
     var s = total(jeu), m = metal(s), k = jeu.k;
     C.titre('Quiz');
     var carte = C.el('div', 'lz-carte lz-fin');
-    if (m === 'or') carte.appendChild(C.el('span', 'lz-confettis', confettis()));
+    var pluie = C.el('span', 'lz-confettis');
+    carte.appendChild(pluie);
     carte.appendChild(C.el('span', 'lz-prix', m ? medaille(m) : etoile(true)));
     carte.appendChild(C.el('span', 'lz-bravo', m ? MOTS[m] : 'Bien joué !'));
     carte.appendChild(C.el('span', 'lz-score', s + '<small> sur ' + jeu.questions.length + '</small>'));
     if (jeu.record) carte.appendChild(C.el('span', 'lz-record', 'Nouveau record !'));
     else if (score(niveau, k) > s) carte.appendChild(C.el('span', 'lz-record', 'Meilleur score : ' + score(niveau, k)));
     C.corps(carte);
+    if (Anime) {
+      // Une médaille se fête : beaucoup de confettis pour l'or, quelques-uns pour l'argent et le bronze.
+      if (m) Anime.confettis(pluie, m === 'or' ? 34 : 14, true);
+      Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 900, delay: 150, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
+      arriver(carte, '.lz-bravo, .lz-score, .lz-record', 220, 700);
+    }
     var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k); })];
     if (k + 1 < window.PapoteQuestions.parties) boutons.push(C.bouton('Partie suivante', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } commencer(k + 1); }));
     bas(boutons);
-  }
-
-  // Confettis posés sur les bords, toujours les mêmes : rien ne bouge ni ne clignote.
-  function confettis() {
-    var teintes = ['#fbbf24', '#4f46e5', '#db2777', '#15803d', '#3b82f6'], h = '';
-    for (var i = 0; i < 34; i++) {
-      var x = (i * 37) % 24, y = (i * 53) % 92 + 3;
-      if (i % 2) x = 98 - x;
-      h += '<i style="left:' + x + '%;top:' + y + '%;background:' + teintes[i % 5] + ';-webkit-transform:rotate(' + (i * 47) % 180 + 'deg);transform:rotate(' + (i * 47) % 180 + 'deg)"></i>';
-    }
-    return h;
   }
 
   var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
