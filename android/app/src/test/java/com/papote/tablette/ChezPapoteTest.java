@@ -52,6 +52,9 @@ public class ChezPapoteTest {
         assertEquals("sur la carte SIM", mamie, ChezPapote.wifiMaison(java.util.Collections.singletonList("Livebox-Mamie"), false, ""));
         assertTrue("nom illisible : aucun, dans le doute", ChezPapote.wifiMaison(connus, true, "").isEmpty());
         assertTrue(ChezPapote.wifiMaison(connus, true, null).isEmpty());
+        // Entrée en réparation sur sa carte SIM : l'atelier, déjà connu, est écarté au moment de l'éteindre.
+        java.util.Set<String> notes = ChezPapote.wifiMaison(connus, false, "");
+        assertEquals(mamie, ChezPapote.wifiMaison(notes, true, "Papote-Atelier"));
     }
 
     @Test

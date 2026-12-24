@@ -249,3 +249,19 @@ test('Écran de fin du SOS : l’appel manqué d’un proche le laisse revenir, 
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+test('Écran de fin du SOS : appel vidéo d’un proche décroché, l’écran ne revient pas après l’appel', async () => {
+  const b = await tablette();
+  const vue = (oui) => b.page.evaluate((o) => { document.getElementById('call-view').hidden = !o; }, oui);
+  try {
+    await sosSansReponse(b);
+    await vue(true); // l'écran de l'appel vidéo (appels.js) par-dessus
+    await b.page.evaluate(() => window.Papote.appelAbouti('julie', 'Julie'));
+    await b.avancer(20000);
+    assert.ok(await b.visible('.urgence-fermer'), 'rien ne bouge pendant l’appel');
+    await vue(false);
+    await b.avancer(2000);
+    assert.ok(!(await b.visible('.call-out')), 'appel fini : l’accueil');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});

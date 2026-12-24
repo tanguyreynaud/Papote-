@@ -69,6 +69,8 @@ final class Wifi {
     int oublierSauf(java.util.Set<String> gardes) {
         try {
             WifiManager wm = wm();
+            // Celui où elle est connectée au moment d'être emballée est celui de l'atelier : jamais gardé.
+            gardes = ChezPapote.wifiMaison(gardes, enWifi(), nomActuel(wm));
             List<WifiConfiguration> confs = wm.getConfiguredNetworks();
             if (confs == null) return 0;
             int n = 0;
@@ -84,6 +86,25 @@ final class Wifi {
         return ssid == null || "<unknown ssid>".equals(ssid) ? "" : ssid.replace("\"", "");
     }
 
+    @SuppressWarnings("deprecation")
+    private static String nomActuel(WifiManager wm) {
+        WifiInfo info = wm.getConnectionInfo();
+        return info == null ? "" : nom(info.getSSID());
+    }
+
+    /**
+     * Connectée en Wi-Fi ? Demandé au système et pas au numéro du réseau : localisation coupée, Android cache le nom ET ce
+     * numéro (revérification du 24/12), et la tablette gardait alors le Wi-Fi de l'atelier.
+     */
+    private boolean enWifi() {
+        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+        }
+        return false;
+    }
+
     /** Les Wi-Fi de la maison de Mamie, notés quand la tablette arrive en réparation (ChezPapote.wifiMaison). */
     @SuppressWarnings({"deprecation", "MissingPermission"})
     java.util.Set<String> maison() {
@@ -93,8 +114,9 @@ final class Wifi {
             List<WifiConfiguration> confs = wm.getConfiguredNetworks();
             List<String> noms = new ArrayList<>();
             for (WifiConfiguration c : confs == null ? new ArrayList<WifiConfiguration>() : confs) noms.add(nom(c.SSID));
-            WifiInfo info = wm.getConnectionInfo();
-            return ChezPapote.wifiMaison(noms, info != null && info.getNetworkId() != -1, info == null ? null : nom(info.getSSID()));
+            // Localisation tout juste rallumée : le nom arrive un instant après.
+            for (int i = 0; i < 10 && enWifi() && nomActuel(wm).isEmpty(); i++) Thread.sleep(200);
+            return ChezPapote.wifiMaison(noms, enWifi(), nomActuel(wm));
         } catch (Exception e) {
             Log.w(TAG, "Wi-Fi de la maison", e);
             return new java.util.HashSet<>();

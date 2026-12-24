@@ -2754,6 +2754,8 @@
     // être une messagerie (Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15). Une seule annonce
     // par SOS.
     if (!appelDuSos && (uid || name)) sosDireFin('repondu', { uid: uid || '', name: name || '' });
+    // Appel vidéo décroché par-dessus l'écran de fin du SOS : elle a parlé à quelqu'un, il ne revient pas après l'appel.
+    if (!appelDuSos && urgenceTextes) { clearTimeout(urgenceTimer); urgenceTimer = setTimeout(urgenceSeFerme, 1000); }
     if (!uid && !name) return;
     var avant = essaisAppel.length;
     essaisAppel = essaisAppel.filter(function (m) { return !memePersonne(m, uid, name); });
@@ -3750,7 +3752,7 @@
   var urgenceTimer = null;
   function urgenceSeFerme() {
     if (!urgenceTextes || !/\bsos-urgence\b/.test(callScreen.className)) return; // le 15 ou un proche en ligne
-    if (inCall()) { urgenceTimer = setTimeout(urgenceSeFerme, 5000); return; }
+    if (inCall()) { urgenceTimer = setTimeout(urgenceSeFerme, 1000); return; }
     closeCallScreen();
   }
   function sosEcranUrgence(title, sub) {
