@@ -370,5 +370,187 @@ window.PapoteJournalTextes = {
       ['Aveyron : le laguiole', 'On écrit Laguiole, mais là-bas, on dit « Layole ». En 1829, dans ce village de l’Aubrac, Pierre-Jean Calmels fabrique un couteau de poche pour les paysans. Il a vite du succès dans toute la région.'],
       ['Pourquoi un tire-bouchon ?', 'Vers 1880, beaucoup d’Aveyronnais montent à Paris pour tenir des cafés. Il leur faut ouvrir des bouteilles : on ajoute un tire-bouchon ! Et la petite abeille sur le manche ? Les couteliers l’appellent « la mouche ».']
     ] }
+  },
+  '01-15': {
+    femme: { dessin: 'tableau', pages: [
+      ['Sofia et les murs savants', 'Sofia Kovalevskaïa est née un 15 janvier, en 1850, à Moscou. Un jour, il manque du papier peint pour sa chambre. On colle à la place de vieilles pages de calculs. La petite fille passe des heures à les regarder, et y prend goût !'],
+      ['La première professeure', 'L’université était fermée aux femmes. Un savant de Berlin lui donne des cours particuliers. En 1889, à Stockholm, elle devient la première femme du monde professeure de mathématiques à l’université. Elle écrivait aussi des pièces.']
+    ] },
+    homme: { dessin: 'theatre', pages: [
+      ['Molière, enfant de Paris', 'Molière a été baptisé un 15 janvier, en 1622, à Paris. Il s’appelle en vrai Jean-Baptiste Poquelin. Son père est tapissier du roi, et la place l’attend. Mais à 21 ans, il choisit le théâtre, et fonde une troupe avec ses amis.'],
+      ['Le roi rit aux éclats', 'Pendant douze ans, il joue de ville en ville. En 1658, il fait rire le jeune Louis XIV, qui lui donne une salle à Paris. « L’Avare », « Le Bourgeois gentilhomme », « Le Malade imaginaire » : on les joue toujours, partout dans le monde.']
+    ] },
+    jour: { dessin: 'globe', pages: [
+      ['2001 : Wikipédia est lancée', 'Le 15 janvier 2001, deux Américains ouvrent une encyclopédie sur internet. L’idée est folle : tout le monde peut y écrire, et c’est gratuit. Un an après, il y a déjà 20 000 articles, dans 18 langues.'],
+      ['Wiki veut dire vite', 'En hawaïen, « wiki » veut dire rapide. Aujourd’hui, on la lit dans plus de 300 langues. Des volontaires du monde entier écrivent, corrigent, ajoutent des photos. Vos petits-enfants s’en servent sûrement.']
+    ] },
+    nature: { dessin: 'castor', pages: [
+      ['Le castor, maître maçon', 'Il pèse 20 kilos et porte de grandes dents orange. Avec elles, le castor coupe des arbres, puis bâtit des barrages et des huttes, en branches et en terre. L’entrée de la maison est cachée sous l’eau.'],
+      ['Il est revenu chez nous', 'Il y a cent ans, il n’en restait presque plus en France. On l’a protégé, et il est revenu : on le trouve sur 17 000 kilomètres de rivières. Il vit en couple pour la vie, et les petits restent deux hivers avec leurs parents.']
+    ] },
+    culture: { dessin: 'ds', pages: [
+      ['La DS, reine du Salon', 'Octobre 1955, au Grand Palais, à Paris. Citroën dévoile la DS. On n’a jamais vu cela : une ligne de poisson, une suspension douce comme un nuage. En 45 minutes, 750 sont déjà commandées !'],
+      ['12 000 en un jour', 'Le soir, on compte 12 000 commandes. En dix jours, près de 80 000 ! Son dessin est de Flaminio Bertoni, qui était aussi sculpteur. On en a fabriqué plus d’un million, jusqu’en 1975. Vous êtes peut-être déjà monté dedans ?']
+    ] },
+    region: { dessin: 'bonbon', pages: [
+      ['Nord : la bêtise de Cambrai', 'On raconte qu’en 1830, à Cambrai, un apprenti confiseur se trompe dans sa recette. Quelle bêtise ! Mais les clients adorent ce bonbon à la menthe, et en redemandent.'],
+      ['Deux familles, un bonbon', 'Un petit coussin blanc, avec une rayure de caramel : voilà la bêtise. Deux maisons, Afchain et Despinoy, disent chacune l’avoir inventée. En 1889, un juge a même dû trancher ! Aujourd’hui, les deux en font toujours.']
+    ] }
+  },
+  '01-16': {
+    femme: { dessin: 'gorille', pages: [
+      ['Dian, l’amie des gorilles', 'Dian Fossey est née un 16 janvier, en 1932, en Californie. Elle rêve d’Afrique. Elle emprunte à la banque et part voir les gorilles des montagnes. Le coup de foudre ! Elle restera près d’eux pendant 17 ans.'],
+      ['Elle parlait leur langue', 'Pour se faire accepter, elle marche comme eux, sur ses poings, et croque du céleri. Elle les reconnaît à leur nez, et leur donne des noms : Peanut, Oncle Bert... Son livre, « Gorilles dans la brume », est devenu un grand film.']
+    ] },
+    homme: { dessin: 'pneu', pages: [
+      ['Michelin et le bonhomme', 'André Michelin est né un 16 janvier, en 1853, à Paris. Avec son frère Édouard, il fait des pneus à Clermont-Ferrand. En 1894, devant une pile de pneus, Édouard lui dit : avec des bras, ce serait un bonhomme !'],
+      ['Bibendum et le guide', 'Un dessinateur en fait Bibendum, en 1898. « Le pneu boit l’obstacle ! » En 1900, André a une autre idée : un petit guide pour les voyageurs, avec les garages et les hôtels. C’est le Guide Michelin, celui des étoiles.']
+    ] },
+    jour: { dessin: 'moulin', pages: [
+      ['1605 : voici Don Quichotte', 'Le 16 janvier 1605, à Madrid, on met en vente un drôle de roman. Un vieux monsieur a lu trop d’histoires de chevaliers. Il se croit l’un d’eux, et part à l’aventure sur son cheval maigre, Rossinante.'],
+      ['Les moulins sont des géants', 'Il voit des châteaux à la place des auberges, et attaque des moulins à vent qu’il prend pour des géants. Son ami Sancho, sur son âne, essaie de le raisonner. C’est l’un des livres les plus traduits du monde. Jacques Brel l’a chanté !']
+    ] },
+    nature: { dessin: 'abeille', pages: [
+      ['Les abeilles se serrent', 'L’hiver, les abeilles ne dorment pas. Elles se serrent en boule, bien au chaud, avec la reine au milieu. Elles font vibrer leurs muscles, comme nous quand on frissonne. Au centre, il fait plus de 30 degrés !'],
+      ['Le miel sert à se chauffer', 'Tout le miel gardé l’été leur donne des forces. La boule avance doucement dans la ruche, d’une réserve à l’autre. Dès qu’il fait un peu plus de 10 degrés, quelques-unes sortent faire un tour. Regardez bien, un jour de soleil !']
+    ] },
+    culture: { dessin: 'petanque', pages: [
+      ['La pétanque, née à La Ciotat', 'En 1907, à La Ciotat, Jules Lenoir, un champion de boules, a des rhumatismes. Il ne peut plus courir pour lancer. Avec son ami Ernest, le patron du café, il trouve la solution : on joue sans bouger, dans un rond.'],
+      ['Les pieds plantés', '« Pè tanca », en provençal, ce sont les pieds plantés au sol. Voilà la pétanque ! Le premier concours a lieu en 1910. Aujourd’hui, on y joue dans le monde entier, même au Japon. Et vous, vous tirez ou vous pointez ?']
+    ] },
+    region: { dessin: 'pont', pages: [
+      ['Cahors : le pont du diable', 'Le pont Valentré, à Cahors, a demandé 70 ans de travaux. On raconte que le maçon demanda de l’aide au diable. Le prix : son âme. À la fin, le malin lui donna un dernier travail : rapporter de l’eau... dans une passoire !'],
+      ['Il est encore là-haut', 'Le diable a perdu. Alors, chaque nuit, il enlevait une pierre de la tour du milieu. En 1879, un architecte qui avait de l’humour y a fait sculpter un petit diable, les griffes coincées dans le mur. Il est toujours là.']
+    ] }
+  },
+  '01-17': {
+    femme: { dessin: 'guitare', pages: [
+      ['Françoise Hardy, 18 ans', 'Françoise Hardy est née un 17 janvier, en 1944, à Paris. Pour son bac, son père lui offre un cadeau au choix. Elle hésite, puis demande une guitare. Dans sa chambre, elle invente ses premières chansons.'],
+      ['Un soir à la télévision', 'Le 28 octobre 1962, toute la France est devant la télévision. Entre deux nouvelles, une jeune fille chante « Tous les garçons et les filles ». Le lendemain, on ne parle que d’elle ! Même Bob Dylan a écrit un poème pour elle.']
+    ] },
+    homme: { dessin: 'eclair', pages: [
+      ['Franklin et la foudre', 'Benjamin Franklin est né un 17 janvier, en 1706, à Boston. Quinzième enfant de la famille, il quitte l’école à 10 ans. Il a tout appris dans les livres. Un jour, il prouve que la foudre est de l’électricité.'],
+      ['Il n’a rien fait payer', 'Le paratonnerre, c’est lui. Les lunettes à double foyer, aussi ! Il a offert ses inventions à tout le monde. À Paris, il se promène avec un bonnet de fourrure : on l’adore, et on vend son portrait sur des boîtes à tabac.']
+    ] },
+    jour: { dessin: 'ancre', pages: [
+      ['1929 : bonjour Popeye !', 'Le 17 janvier 1929, dans un journal américain, un marin borgne, la pipe à la bouche, entre dans une bande dessinée. Il ne devait faire que passer. Les lecteurs l’adorent : il devient le héros. C’est Popeye !'],
+      ['Et les épinards ?', 'Au début, sa force vient d’une poule magique, qu’il caresse sur la tête ! Les épinards arrivent plus tard. Dans le dessin animé, il en avale une boîte, et sauve Olive. Beaucoup de mamans ont dit merci à Popeye, à l’heure du repas.']
+    ] },
+    nature: { dessin: 'picvert', pages: [
+      ['Le pic, batteur de la forêt', 'Toc-toc-toc-toc ! Dès janvier, le pic épeiche frappe un arbre creux avec son bec. Il ne cherche pas à manger : c’est sa chanson. Il dit aux autres « ici, c’est chez moi », et il appelle sa belle.'],
+      ['12 000 coups par jour', 'Il peut donner 12 000 coups de bec dans la journée, sans avoir mal à la tête ! Son cerveau est tout petit et bien calé. Et sa langue est si longue qu’elle s’enroule autour de son crâne. Pratique, pour attraper les insectes.']
+    ] },
+    culture: { dessin: 'teppaz', pages: [
+      ['Le Teppaz, fête en valise', 'Une petite valise, un haut-parleur dans le couvercle : c’est l’électrophone Teppaz, fabriqué à Lyon. On l’emporte partout, et la fête commence. Dans les années 1960, toute la jeunesse en rêve.'],
+      ['Un 45 tours, et on danse', 'Le modèle le plus connu s’appelle Oscar. Il s’en est vendu des millions, dans le monde entier. On posait le 45 tours, puis l’aiguille, tout doucement... Quel était votre disque préféré ? Le twist, le rock ou le slow ?']
+    ] },
+    region: { dessin: 'espadrille', pages: [
+      ['L’espadrille de Mauléon', 'De la corde, de la toile, une aiguille : l’espadrille est née dans les Pyrénées. Sa capitale est Mauléon, au Pays basque. On y fabrique toujours la plus grande partie des espadrilles françaises.'],
+      ['De la mine aux défilés', 'Vers 1910, les mineurs du Nord en usaient des quantités : légères, elles ne glissaient pas. Puis Yves Saint Laurent en commande avec des talons, et les voilà sur les défilés de mode ! Des mineurs aux mannequins, quel chemin.']
+    ] }
+  },
+  '01-18': {
+    femme: { dessin: 'micro', pages: [
+      ['Billie Holiday à l’Opéra', 'Le 18 janvier 1944, à New York, Billie Holiday chante au Metropolitan Opera. C’est le tout premier concert de jazz dans cette maison ! Elle a 28 ans, et une voix que l’on n’oublie pas. 3 400 personnes sont venues.'],
+      ['L’Opéra tape des mains', 'Avec elle, il y a Louis Armstrong à la trompette et Lionel Hampton. On siffle, on applaudit, on bouge les épaules : l’Opéra n’avait jamais vu cela. On surnommait Billie « Lady Day ». Elle portait souvent des gardénias dans les cheveux.']
+    ] },
+    homme: { dessin: 'chapeaumelon', pages: [
+      ['Hardy, l’ami de Laurel', 'Oliver Hardy est né un 18 janvier, en 1892, en Amérique. Enfant, il chante si bien qu’il monte sur scène. Puis il fait du cinéma. Vers 1927, on lui donne un compagnon : Stan Laurel. Ils feront plus de cent films !'],
+      ['Ils parlaient français !', 'Pour nos cinémas, ils rejouaient leurs films en français, sans connaître la langue. D’où ce drôle d’accent ! En 1953, leur bateau arrive en Irlande : les cloches de l’église jouent leur musique. Tous les deux en ont pleuré de joie.']
+    ] },
+    jour: { dessin: 'surf', pages: [
+      ['1778 : les îles d’Hawaï', 'Le 18 janvier 1778, le capitaine Cook cherche un passage vers le nord. À l’aube, surprise : des îles qui ne sont sur aucune carte d’Europe ! Les habitants viennent en pirogue, curieux, et l’accueil est très bon.'],
+      ['Ils glissent sur les vagues', 'Les marins n’en croient pas leurs yeux : des gens debout sur une planche filent sur la mer, plus vite que leurs bateaux ! C’est le surf. L’un des marins l’a noté dans son carnet. Le reste du monde s’y est mis bien plus tard.']
+    ] },
+    nature: { dessin: 'dauphin', pages: [
+      ['Le dauphin a un prénom', 'Tout petit, le dauphin invente un sifflement à lui. Il le garde toute sa vie : c’est son prénom ! Quand un ami veut l’appeler, il imite ce sifflement. Presque aucun autre animal ne fait cela.'],
+      ['Vingt ans après', 'Des savants ont fait écouter à une dauphine, Bailey, le sifflement d’Allie, une amie d’enfance. Elles ne s’étaient pas vues depuis vingt ans. Bailey l’a reconnue tout de suite ! C’est l’une des plus belles mémoires du monde animal.']
+    ] },
+    culture: { dessin: 'velo', pages: [
+      ['Jour de fête, avec Tati', 'En 1947, Jacques Tati tourne dans un village de l’Indre, Sainte-Sévère. Il joue François, un facteur à vélo qui veut aller aussi vite que les Américains. Les habitants du village jouent dans le film !'],
+      ['La couleur arrive en 1995', 'Tati a filmé avec deux caméras, dont une en couleurs. Mais personne n’a su développer la pellicule. On a gardé le noir et blanc. Bien plus tard, sa fille y est arrivée. À Sainte-Sévère, une maison raconte toute l’histoire.']
+    ] },
+    region: { dessin: 'geant', pages: [
+      ['Douai : la famille Gayant', 'À Douai, dans le Nord, vit monsieur Gayant. Il mesure 8 mètres 50 et pèse 370 kilos ! Il est né en 1530. Six hommes le portent, cachés sous sa jupe d’osier. On le sort chaque année, en juillet.'],
+      ['Une femme et trois enfants', 'Madame s’appelle Marie Cagenon. Les enfants sont Jacquot, Fillon et le petit Binbin. Dans le Nord, les géants se marient et ont même des papiers d’identité. Ils sont si aimés que l’UNESCO les a mis au patrimoine du monde.']
+    ] }
+  },
+  '01-19': {
+    femme: { dessin: 'livre', pages: [
+      ['Dolly Parton, reine country', 'Dolly Parton est née un 19 janvier, en 1946, dans une cabane du Tennessee. Quatrième de douze enfants ! La famille a peu d’argent : le docteur est payé avec un sac de farine de maïs. Mais tout le monde chante.'],
+      ['Des livres pour les petits', 'Elle a écrit « I Will Always Love You », chantée aussi par Whitney Houston. Son père ne savait pas lire. Pour lui faire honneur, elle envoie des livres gratuits aux jeunes enfants. Elle en a déjà offert plus de 200 millions !']
+    ] },
+    homme: { dessin: 'pomme', pages: [
+      ['Cézanne et la pomme', 'Paul Cézanne est né un 19 janvier, en 1839, à Aix-en-Provence. Son père, banquier, le voulait dans sa banque. Lui préfère les pinceaux. « Avec une pomme, je veux étonner Paris ! », aurait-il dit.'],
+      ['La montagne, 60 fois', 'De sa fenêtre et des chemins, il a peint la montagne Sainte-Victoire près de 60 fois. Il travaillait très lentement, et recommençait toujours. Picasso et Matisse l’admiraient tant qu’ils l’appelaient « notre père à tous ».']
+    ] },
+    jour: { dessin: 'neon', pages: [
+      ['1915 : le néon s’allume', 'Le 19 janvier 1915, un Français, Georges Claude, reçoit en Amérique le brevet du tube au néon. On enferme un gaz dans un tube de verre, on branche, et une belle lumière rouge orangé apparaît.'],
+      ['Un coiffeur, puis Las Vegas', 'La première enseigne éclaire un coiffeur des Grands Boulevards, à Paris, en 1912. Puis un marchand de voitures de Los Angeles en achète : on s’arrête en pleine rue pour regarder ! Et plus tard, tout Las Vegas s’est mis à briller.']
+    ] },
+    nature: { dessin: 'hermine', pages: [
+      ['L’hermine change de manteau', 'L’été, l’hermine est brune. L’hiver, elle devient toute blanche, comme la neige. Une seule chose ne change jamais : le bout de sa queue reste noir. Elle est petite, vive, et court sur la neige sans s’enfoncer.'],
+      ['L’amie de la Bretagne', 'Une légende dit qu’une duchesse vit un jour une hermine refuser de traverser la boue, pour garder son manteau blanc. Elle en fit l’emblème de la Bretagne. Les petites taches noires du drapeau breton, ce sont des hermines !']
+    ] },
+    culture: { dessin: 'cocotte', pages: [
+      ['La Cocotte-Minute siffle', 'En 1953, à Selongey, en Bourgogne, les frères Lescure fabriquent une marmite qui cuit très vite : la Cocotte-Minute. Elle siffle, elle tourne, et le pot-au-feu est prêt. La première année, il s’en vend 130 000.'],
+      ['Un mur de cocottes', 'Le Salon des arts ménagers ne voulait pas d’eux. Qu’à cela ne tienne : ils bâtissent un mur de cocottes, juste devant l’entrée ! Tout Paris en parle. Depuis, il s’en est vendu plus de 70 millions, jusqu’au Japon, pour le riz.']
+    ] },
+    region: { dessin: 'santon', pages: [
+      ['Provence : les petits saints', '« Santoun », en provençal, veut dire petit saint. Vers 1797, à Marseille, Jean-Louis Lagnel moule des figurines en argile, pas chères. Chaque famille peut enfin avoir sa crèche à la maison.'],
+      ['Le ravi lève les bras', 'Le meunier, la poissonnière, le maire, l’aveugle et son fils : tout le village vient à la crèche. Le plus joyeux, c’est le ravi. Il n’a pas de cadeau, mais il lève les bras au ciel, si heureux ! La foire aux santons existe depuis 1803.']
+    ] }
+  },
+  '01-20': {
+    femme: { dessin: 'lionne', pages: [
+      ['Joy et la lionne Elsa', 'Joy Adamson est née un 20 janvier, en 1910, en Autriche-Hongrie. Elle vit au Kenya, et peint des fleurs. En 1956, son mari ramène trois bébés lions. La plus petite s’appelle Elsa. Elle la nourrit au biberon.'],
+      ['« Vivre libre »', 'Elsa grandit dans la maison, comme un gros chat. Puis Joy lui apprend à chasser et à vivre dans la nature. Un jour, la lionne revient, fière, montrer ses trois petits ! Le livre fait le tour du monde, et devient un film.']
+    ] },
+    homme: { dessin: 'lune', pages: [
+      ['Buzz, le deuxième sur la Lune', 'Buzz Aldrin est né un 20 janvier, en 1930, en Amérique. Petite, sa sœur n’arrivait pas à dire « brother », frère : elle disait « buzzer ». Le surnom est resté. Et sa mère s’appelait Moon, comme la Lune !'],
+      ['Une note de frais', 'En juillet 1969, il pose le pied sur la Lune, 19 minutes après Armstrong. « Magnifique désolation », dit-il en regardant autour de lui. Au retour, il a rempli une note de frais pour le voyage : 33 dollars et 31 cents !']
+    ] },
+    jour: { dessin: 'manege', pages: [
+      ['1885 : les montagnes russes', 'Le 20 janvier 1885, l’Américain LaMarcus Thompson reçoit un brevet pour un petit train qui descend tout seul des pentes en bois. Le tour coûte 5 cents. On y roule à 10 kilomètres à l’heure, et on crie déjà !'],
+      ['Pourquoi « russes » ?', 'Bien avant, près de Saint-Pétersbourg, les Russes glissaient sur de grandes pentes de glace, hautes comme un immeuble. L’impératrice Catherine adorait cela. Le plus drôle : en Russie, on les appelle les montagnes américaines !']
+    ] },
+    nature: { dessin: 'saintbernard', pages: [
+      ['Le saint-bernard, bon géant', 'Entre la Suisse et l’Italie, à 2 400 mètres, des moines accueillent les voyageurs. Leurs grands chiens retrouvent les gens dans la neige, et les réchauffent. En deux siècles, ils ont aidé plus de 2 000 personnes.'],
+      ['Barry, le plus célèbre', 'Barry a sauvé plus de 40 personnes, vers 1800. Depuis, il y a toujours un chien nommé Barry chez les moines. Et le petit tonneau autour du cou ? C’est un peintre qui l’a inventé ! Mais il leur va si bien.']
+    ] },
+    culture: { dessin: 'chapiteau', pages: [
+      ['La Piste aux étoiles', 'Le mercredi soir, roulement de tambour : c’est « La Piste aux étoiles ». Dès 1954, la télévision s’installe au Cirque d’Hiver, à Paris. Clowns, trapézistes, dompteurs, magiciens : tout le cirque entre au salon.'],
+      ['Monsieur Loyal et ses artistes', 'En habit de Monsieur Loyal, Roger Lanzac présente les numéros, avec un grand orchestre. L’émission a duré jusqu’en 1978. On la regardait chez soi, ou chez le voisin qui avait la télévision. Quel numéro aimiez-vous le plus ?']
+    ] },
+    region: { dessin: 'volcan', pages: [
+      ['Auvergne : 80 volcans', 'Près de Clermont-Ferrand, 80 volcans dorment, bien alignés. Le plus haut, le puy de Dôme, monte à 1 465 mètres. Les Romains y avaient bâti un grand temple à Mercure, le dieu des voyageurs.'],
+      ['Un avion sur le volcan', 'En 1908, les frères Michelin offrent un prix à celui qui ira de Paris au sommet en avion, en moins de six heures. Impossible, dit-on. En mars 1911, Eugène Renaux se pose là-haut, après 5 heures et 10 minutes de vol !']
+    ] }
+  },
+  '01-21': {
+    femme: { dessin: 'echarpe', pages: [
+      ['La toute première Miss France', 'Agnès Souret est née un 21 janvier, en 1902, à Bayonne. En 1920, un journal cherche la plus belle femme de France. Elle envoie sa photo de communion et demande : est-ce que cela vaut la peine de venir ?'],
+      ['On votait au cinéma', 'Oh oui, cela valait la peine ! On montre les photos au cinéma, avant le film, et chacun vote par carte postale. Sur 2 000 candidates, la jeune Basque gagne avec 115 000 voix. On la voit ensuite au cinéma et sur scène.']
+    ] },
+    homme: { dessin: 'muguet', pages: [
+      ['Christian Dior et le muguet', 'Christian Dior est né un 21 janvier, en 1905, à Granville, en Normandie. Il adore les fleurs du jardin, surtout le muguet. Plus tard, il en glisse un brin dans l’ourlet de ses robes, pour porter chance.'],
+      ['L’étoile sur le trottoir', 'En 1946, il hésite à ouvrir sa maison. Dans la rue, son pied bute sur une étoile en métal : c’est un signe ! En février 1947, ses robes à taille fine et à grandes jupes font le tour du monde : on parle de « New Look ».']
+    ] },
+    jour: { dessin: 'concorde', pages: [
+      ['1976 : en route, Concorde !', 'Le 21 janvier 1976, à la même heure, deux Concorde décollent : l’un de Paris vers Rio, par Dakar, l’autre de Londres vers Bahreïn. C’est la première fois qu’il emmène des voyageurs. Ils sont une centaine à bord.'],
+      ['Plus vite que le son', 'Il file à plus de 2 000 kilomètres à l’heure, à 18 000 mètres de haut, deux fois plus haut que les autres. De là, on voit que la Terre est ronde ! Les Français et les Anglais l’ont construit ensemble. Quelle belle silhouette.']
+    ] },
+    nature: { dessin: 'coccinelle', pages: [
+      ['Où dort la coccinelle ?', 'En janvier, les coccinelles dorment, serrées les unes contre les autres : sous une écorce, dans un vieux mur ou un tas de feuilles. Laissez-les tranquilles : au printemps, elles soigneront vos rosiers.'],
+      ['Les points ne disent pas l’âge', 'On croit que ses points donnent son âge. Eh non ! Ils disent sa famille : il y en a à 2, 7 ou 22 points. Elle peut manger des dizaines de pucerons par jour. Un secret : quand elle vient de naître, elle est toute jaune.']
+    ] },
+    culture: { dessin: 'lettres', pages: [
+      ['Des chiffres et des lettres', 'En 1965, un nouveau jeu arrive à la télévision : « Le mot le plus long ». En 1972, on y ajoute des calculs : voilà « Des chiffres et des lettres », avec Patrice Laffont. Consonne, voyelle... à vous de jouer !'],
+      ['Le candidat est resté', 'En 1974, Bertrand Renard, 19 ans, vient jouer et gagne douze fois de suite. On le garde comme arbitre... pendant 47 ans ! Les Anglais ont copié le jeu, et y jouent encore. En France, il y a eu plus de 12 000 émissions.']
+    ] },
+    region: { dessin: 'dune', pages: [
+      ['Le géant de sable du Pilat', 'Près d’Arcachon, une montagne de sable monte à plus de 100 mètres : c’est la dune du Pilat, la plus haute d’Europe. Elle fait près de 3 kilomètres de long. En haut, d’un côté la mer, de l’autre la forêt.'],
+      ['Une dune qui marche', 'Elle avance ! Le vent la pousse vers la forêt, d’un à cinq mètres chaque année. À la belle saison, un escalier de 160 marches aide à monter. Pour descendre, les enfants ont une autre idée : tout droit, en courant.']
+    ] }
   }
 };

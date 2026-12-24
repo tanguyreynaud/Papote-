@@ -113,3 +113,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Chêne d’Allouville : en.wikipedia.org ; pariszigzag.fr
 - Bonne nuit les petits : 24matins.fr ; en.wikipedia.org
 - Laguiole : en.wikipedia.org ; letribunaldunet.fr
+
+## 15 janvier
+- Sofia Kovalevskaïa : mathshistory.st-andrews.ac.uk ; uni-heidelberg.de
+- Molière : lalibre.be ; en.wikipedia.org
+- Wikipédia : history.com (15 janvier) ; time.com
+- Castor : ofb.gouv.fr ; vikidia.org
+- DS : largus.fr ; historytoday.com
+- Bêtise de Cambrai : france.fr ; en.wikipedia.org
+
+## 16 janvier
+- Dian Fossey : mentalfloss.com ; larousse.fr
+- André Michelin : en.wikipedia.org ; guide.michelin.com
+- Don Quichotte : history.com (16 janvier) ; dhnet.be
+- Abeilles : slate.fr ; demotivateur.fr
+- Pétanque : letribunaldunet.fr ; provence-alpes-cotedazur.com
+- Pont Valentré : sncf-connect.com ; tourisme-occitanie.com
+
+## 17 janvier
+- Françoise Hardy : en.wikipedia.org ; vikidia.org
+- Benjamin Franklin : worldhistory.org ; vikidia.org
+- Popeye : mentalfloss.com ; techno-science.net
+- Pic épeiche : futura-sciences.com ; letribunaldunet.fr
+- Teppaz : leclaireur.fnac.com ; radiomuseum.org
+- Espadrille : marques-de-france.fr ; belambra.fr
+
+## 18 janvier
+- Billie Holiday : info.mysticstamp.com ; patrickmurfin.blogspot.com
+- Oliver Hardy : georgiaencyclopedia.org ; wikiwand.com
+- Hawaï : history.com (18 janvier) ; smithsonianmag.com (surf)
+- Dauphins : futura-sciences.com (prénoms ; mémoire de vingt ans)
+- Jour de fête : allocine.fr ; en.wikipedia.org
+- Gayant : en.wikipedia.org ; routard.com
+
+## 19 janvier
+- Dolly Parton : bookriot.com ; komonews.com
+- Paul Cézanne : worldhistory.org ; npr.org
+- Néon : cbsnews.com ; aps.org
+- Hermine : vikidia.org ; breizh-info.com
+- Cocotte-Minute : letribunaldunet.fr ; webmanagercenter.com
+- Santons : marseille-tourisme.com ; francetoday.com
+
+## 20 janvier
+- Joy Adamson : en.wikipedia.org (Joy Adamson ; Elsa the lioness)
+- Buzz Aldrin : mentalfloss.com ; livescience.com
+- Montagnes russes : historyandheadlines.com (20 janvier 1885) ; aps.org
+- Saint-bernard : smithsonianmag.com ; en.wikipedia.org (Barry)
+- La Piste aux étoiles : univ-montp3.fr (une seule source lue)
+- Puy de Dôme : tourmag.com ; techno-science.net
+
+## 21 janvier
+- Agnès Souret : letribunaldunet.fr ; en.wikipedia.org
+- Christian Dior : dior.com ; snl.no ; elle.be
+- Concorde : history.com (21 janvier) ; air-journal.fr
+- Coccinelle : vikidia.org ; futura-sciences.com
+- Des chiffres et des lettres : en.wikipedia.org ; ozap.com
+- Dune du Pilat : vikidia.org ; sncf-connect.com
