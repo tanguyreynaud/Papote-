@@ -28,7 +28,7 @@ const CAS = [
   ['C\'est disponible quand ?', 'site', 'selon le stock ; jamais de date'],
   ['Je peux précommander ?', 'site', 'non ; Commander si disponible, sinon « Être prévenu »'],
   ['Vous livrez en Suisse ?', 'site', 'pas pour le moment, France métropolitaine seulement'],
-  ['Je peux payer par carte bancaire ?', 'site', 'oui, carte (Apple Pay, Google Pay) ou prélèvement SEPA'],
+  ['Je peux payer par carte bancaire ?', 'site', 'oui, carte ou prélèvement SEPA ; ni Apple Pay ni Google Pay'],
   ['Je peux payer par chèque ?', 'site', 'non : carte ou SEPA (IBAN France, Belgique, Luxembourg)'],
   ['Je peux l\'offrir à ma grand-mère pour Noël ?', 'site', 'oui'],
   ['Y a-t-il une réduction d\'impôts ?', 'site', 'pas pour le moment'],
