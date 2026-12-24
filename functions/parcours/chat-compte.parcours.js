@@ -10,6 +10,7 @@ const path = require('node:path');
 
 // Fausse IA : garde chaque requête (consignes, fiche, conversation) et répond une phrase fixe.
 const requetesIA = [];
+let muette = false;
 const sdk = require.resolve('@anthropic-ai/sdk', { paths: [path.join(__dirname, '..')] });
 require.cache[sdk] = {
   id: sdk, filename: sdk, loaded: true,
@@ -17,7 +18,12 @@ require.cache[sdk] = {
     constructor() {
       const finale = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Réponse simulée.' }] };
       this.messages = {
-        create: async (corps) => { requetesIA.push(corps); return finale; },
+        create: async (corps, options) => {
+          requetesIA.push(corps);
+          if (!muette) return finale;
+          // IA qui ne répond jamais : seul l'abandon de supportChat l'arrête, comme le vrai SDK.
+          return new Promise((_, non) => { options.signal.addEventListener('abort', () => non(new Error('Request was aborted.'))); });
+        },
         // Réponse suivie pendant qu'elle s'écrit (bulle en étapes) : deux morceaux de texte, puis la réponse entière.
         stream: (corps) => {
           requetesIA.push(corps);
@@ -297,4 +303,24 @@ test('appli : famille offerte, le chat sait que la tablette est déclarée en pa
   const { fiche } = await demander('La tablette ne marche plus, que faire ?', { idToken: await jeton(julie.uid), famille: fid });
   assert.match(fiche, /Abonnement : offert/);
   assert.match(fiche, /Tablette déclarée en panne : Papote attend son retour.*Inutile de la dépanner/);
+});
+
+// Passe du 24/12 : une IA muette laissait la fonction s'arrêter à 60 s, sans message ni alerte.
+test('IA qui ne répond pas : la personne a un message et peut réessayer, la panne est comptée', async () => {
+  const { ATTENTE } = require('../support')._test;
+  const avant = ATTENTE.maxMs;
+  muette = true;
+  ATTENTE.maxMs = 300;
+  try {
+    const r = await s.requete('supportChat', { depuis: '198.18.9.1', corps: { page: 'site', messages: [{ role: 'user', content: 'Combien ça coûte ?' }] } });
+    assert.strictEqual(r.statut, 200);
+    assert.strictEqual(r.json.panne, true);
+    assert.strictEqual(r.json.contact, true);
+    assert.match(r.json.reponse, /indisponible/);
+    assert.strictEqual((await s.lire('interne/panneIa')).echecs.length, 1);
+    assert.deepStrictEqual(s.erreurs, ['logger.error : supportChat timeout']);
+    s.erreurs.length = 0; // attendu : c'est le sujet du scénario
+  } finally { muette = false; ATTENTE.maxMs = avant; }
+  // Elle répond de nouveau : rien ne reste bloqué.
+  assert.strictEqual((await demander('Combien ça coûte ?', { page: 'site' })).fiche, null);
 });
