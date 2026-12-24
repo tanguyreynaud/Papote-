@@ -12002,8 +12002,18 @@ function profilPourLaFiche() {
   if (Object.keys(moi).length) p.moi = moi;
   return p;
 }
-// propose : prénom de celui qui a payé, tiré du nom donné au paiement (invitation préparée, 09/12) ; il reste modifiable.
-function showMoi(propose = '') {
+// Numéro tapé à la commande (24/12), proposé dans « Vos informations » à celui qui a payé, lui seul. Il le confirme par
+// le code SMS, le change ou l'efface ; rien n'en est écrit sur sa fiche avant.
+let telCommande = '';
+function aideTelMoi() {
+  const qui = nomDuProche() || 'Votre proche';
+  $('moi-tel-aide').textContent = telCommande && telPropre($('moi-tel').value) === telCommande
+    ? `C'est le numéro de votre commande, à confirmer par un code SMS. ${qui} vous appelle à ce numéro, seule la famille le voit.`
+    : `${qui} vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.`;
+}
+// propose, tel : prénom et numéro de celui qui a payé, donnés à la commande (invitation préparée) ; ils restent modifiables.
+function showMoi(propose = '', tel = '') {
+  telCommande = savedTel() ? '' : telPropre(tel);
   $('moi-prenom').value = (savedPrenom() || defaultName() || propose).replace(HORS_PRENOM, '').trim().slice(0, 40);
   marquerGenre($('form-moi'), savedGenre() || GENRE_PAR_DEFAUT);
   montrerVisage(visageGarde());
@@ -12011,13 +12021,13 @@ function showMoi(propose = '') {
   $('moi-jour').value = a ? String(a.day) : '';
   $('moi-mois').value = a ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
-  $('moi-tel').value = telGarde().replace(/ /g, '');
+  $('moi-tel').value = (telGarde() || telCommande).replace(/ /g, '');
   const qui = nomDuProche();
   $('moi-visage-aide').textContent = `Pour que ${qui || 'votre proche'} vous reconnaisse`;
-  $('moi-tel-aide').textContent = `${qui || 'Votre proche'} vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.`;
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
   reprendreBrouillonMoi();
+  aideTelMoi();
   moiComplet();
   show('view-moi');
 }
@@ -12039,7 +12049,8 @@ function reprendreBrouillonMoi() {
     const b = brouillonLire(MOI_BROUILLON_KEY, authUser?.uid);
     if (!b) return;
     if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
-    if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
+    // Numéro de la commande effacé avant le rechargement : il ne revient pas.
+    if (b.tel || telCommande) $('moi-tel').value = String(b.tel || '').slice(0, 20);
     for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
     if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
   } catch (e) { /* rien */ }
@@ -12150,6 +12161,7 @@ document.addEventListener('input', (e) => {
   el.value = propre;
   el.setSelectionRange(pos, pos);
 }, true);
+$('moi-tel').addEventListener('input', aideTelMoi);
 for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee']) {
   $(id).addEventListener('input', moiComplet);
   $(id).addEventListener('change', moiComplet);
@@ -13077,7 +13089,7 @@ async function entrerDansLAppli() {
     fidFicheMoi = memberships.find((m) => m.member && m.member.role !== 'tablette')?.fid || '';
     inviteParEmail = invitationsLues.length > 0 || !!fidFicheMoi;
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
-    if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
+    if (!window.PapoteNatif && !connaitMoi(memberships)) { const commande = invitationsLues.find((inv) => inv.preparee); showMoi(commande?.prenom, commande?.telephone); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
     // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.
