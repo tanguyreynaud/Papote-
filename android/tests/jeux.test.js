@@ -152,6 +152,8 @@ test('regard neuf (24/12) : les noms des jeux alignés, aucun choix poussé à l
     await demarrer(b, vues(8));
     await ouvrirJeux(b);
     await b.avancer(900);
+    // L'entrée des tuiles suit la vraie heure, pas l'horloge du banc : finie avant de mesurer.
+    await b.page.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }));
     const noms = await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile .jx-nom')].map((e) => Math.round(e.getBoundingClientRect().top)));
     assert.strictEqual(new Set(noms.slice(0, 3)).size, 1, noms.join(' '));
     assert.strictEqual(new Set(noms.slice(3)).size, 1, noms.join(' '));
