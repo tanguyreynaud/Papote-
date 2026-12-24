@@ -126,8 +126,13 @@ test('services : dépense reliée par le vendeur, une seule ligne « À faire »
       for (const re of [/services? payants? sans dépense/, /SIM sans achat lié/, /accessoires? sans achat lié/]) {
         assert.strictEqual(textes.filter((t) => re.test(t)).length, attendues, `${re} après ${jours} jours`);
       }
-      // Cinq articles en stock sans achat, dont un gratuit : quatre à signaler.
-      if (attendues) assert.ok(textes.some((t) => /^\W*4 accessoires sans achat lié/.test(t)), 'l\'accessoire gratuit n\'est pas signalé');
+      // Tous les articles de la scène sont en stock sans achat : tous à signaler, sauf le gratuit.
+      if (attendues) {
+        const gratuits = g.accessoires.filter((x) => x.gratuit).length;
+        assert.strictEqual(gratuits, 1, 'la scène doit avoir un accessoire gratuit');
+        const ligne = textes.find((t) => /accessoires sans achat lié/.test(t));
+        assert.strictEqual(Number(/^\D*(\d+)/.exec(ligne)[1]), g.accessoires.length - gratuits, `l'accessoire gratuit n'est pas signalé : ${ligne}`);
+      }
       if (!attendues) continue;
       await page.evaluate(() => { location.hash = '#service/postmark'; });
       await page.locator('#ds-depenses a').first().waitFor();
