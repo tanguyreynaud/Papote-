@@ -1134,7 +1134,7 @@ function afficherAccueil() {
         h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, texte.slice(0, i)), h('span', { class: 'tache-detail' }, h('strong', {}, doc.nom), texte.slice(i + 3 + doc.nom.length))),
         h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien, tache))),
       h('div', { class: 'tache-boutons' },
-        h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { location.hash = '#compta/depenses'; rangerATrier(doc); } }, 'Ranger quand même'),
+        h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { location.hash = '#compta/depenses'; rangerATrier(doc); } }, doc.devise ? 'Écrire le montant' : 'Ranger quand même'),
         h('button', { type: 'button', class: 'secondary small-btn', onclick: () => ecarterDocument(doc) }, 'Pas pour Papote')));
     }
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
@@ -5361,7 +5361,7 @@ function materielTexte(m) {
   return x.length ? `En plus, iront dans le stock : ${x.join(', ')}.` : '';
 }
 const messageLu = (r) => ['Fiche remplie d\'après le document : vérifiez avant d\'enregistrer.',
-  r.devise && r.devise !== 'EUR' ? `Attention, montants en ${r.devise}.` : null, materielTexte(r), r.remarque].filter(Boolean).join(' ');
+  r.devise && r.devise !== 'EUR' ? (r.montant == null ? `Facture en ${r.devise} : écrivez le montant débité en euros.` : `Facture en ${r.devise}, montant débité en euros trouvé dans le document.`) : null, materielTexte(r), r.remarque].filter(Boolean).join(' ');
 
 // Lit la facture choisie dans le formulaire et remplit la fiche ; renvoie la lecture (ou null).
 async function preremplir(f, fichier) {

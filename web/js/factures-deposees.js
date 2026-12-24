@@ -15,6 +15,9 @@ function h(tag, attrs = {}, ...enfants) {
   return el;
 }
 const euros = (c) => (Number.isFinite(c) ? (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : null);
+// « 10,47 » ou « 10,47 € » → 1047 ; null si ce n'est pas un montant.
+const centimesDe = (t) => { const m = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(String(t).replace(/[\s€]/g, '')); return m && (Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0'))) || null; };
+const enDevise = (r) => (r.montantDevise != null ? `${(r.montantDevise / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${r.devise}` : r.devise);
 const jour = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR') : null);
 const joindre = (...x) => x.filter(Boolean).join(' · ');
 
@@ -69,7 +72,8 @@ export function ajouterFactures(fichiers) {
 export function rangerATrier(d) {
   if (!lignes.some((l) => l.trier && l.trier.id === d.id && !FINIES.includes(l.etat))) {
     if (!tourne) lignes = lignes.filter((l) => !FINIES.includes(l.etat));
-    lignes.push({ fichier: { name: d.nom }, trier: d, etat: 'attente', commentaire: '' });
+    lignes.push({ fichier: { name: d.nom }, trier: d, commentaire: '',
+      ...(d.devise ? { etat: 'montant', r: { fournisseur: d.fournisseur, devise: d.devise, montantDevise: d.montantDevise } } : { etat: 'attente' }) });
   }
   ouverte = true;
   tourner();
@@ -91,7 +95,7 @@ async function tourner() {
       l.etat = 'lecture';
       dessiner();
       try {
-        const r = await appeler('gestionLireFacture', { ranger: true, ...(l.trier ? { trier: l.trier.id } : {}), ...(l.pages ? { pages: l.pages } : {}), ...(l.force ? { force: true } : {}), ...(l.commentaire.trim() ? { commentaire: l.commentaire.trim() } : {}), ...(l.depense ? { depense: l.depense } : {}), ...(l.trier ? {} : await outils.preparer(l.fichier)) });
+        const r = await appeler('gestionLireFacture', { ranger: true, ...(l.trier ? { trier: l.trier.id } : {}), ...(l.pages ? { pages: l.pages } : {}), ...(l.force ? { force: true } : {}), ...(l.commentaire.trim() ? { commentaire: l.commentaire.trim() } : {}), ...(l.depense ? { depense: l.depense } : {}), ...(l.montant ? { montant: l.montant } : {}), ...(l.trier ? {} : await outils.preparer(l.fichier)) });
         if (!r || !r.etat || (r.etat === 'plusieurs' && l.pages)) throw new Error('internal'); // serveur pas encore à jour : rien n'est rangé
         if (r.etat === 'plusieurs' && !l.pages) {
           // Plusieurs factures dans ce PDF : une ligne chacune, à la place de la sienne.
@@ -168,6 +172,21 @@ function contenu(l) {
       r.aVerifier && l.etat !== 'deja' && r.remarque ? h('span', { class: 'df-detail muted' }, r.remarque) : null,
     ];
   }
+  if (l.etat === 'montant') {
+    // Autre monnaie sans montant en euros lu : demandé, jamais inventé (24/12).
+    const champ = h('input', { type: 'text', inputmode: 'decimal', class: 'df-montant', placeholder: 'Montant débité en euros', 'aria-label': `Montant débité en euros pour ${l.fichier.name}` });
+    const envoyer = () => {
+      const montant = centimesDe(champ.value);
+      if (!montant) { champ.setAttribute('aria-invalid', 'true'); champ.focus(); return; }
+      Object.assign(l, { etat: 'attente', montant });
+      tourner();
+    };
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); envoyer(); } });
+    return [
+      h('span', { class: 'df-detail' }, `${joindre(r.fournisseur, enDevise(r))}. Quel montant a été débité en euros ?`),
+      h('div', { class: 'df-choix' }, champ, bouton('Ranger', envoyer), l.trier ? null : bouton('Retirer', () => retirer(l))),
+    ];
+  }
   if (l.etat === 'douteux') {
     const quoi = joindre(r.fournisseur, euros(r.montant));
     return [
@@ -190,6 +209,7 @@ function etatDe(l) {
   if (l.etat === 'pret') return bouton('Retirer', () => retirer(l));
   if (l.etat === 'lecture') return h('span', { class: 'roue-attente df-roue', 'aria-hidden': 'true' });
   if (l.etat === 'choisir' || l.etat === 'douteux') return badge(l.etat === 'choisir' ? 'à choisir' : 'à vérifier', 'warn');
+  if (l.etat === 'montant') return badge('montant à écrire', 'warn');
   if (l.etat === 'erreur' || l.etat === 'pasFacture') return badge('pas rangée', 'ko');
   if (!FINIES.includes(l.etat)) return null;
   return [l.r.aVerifier && l.etat !== 'deja' ? badge('à vérifier', 'warn') : badge(l.etat === 'deja' ? 'déjà là' : 'rangée', l.etat === 'deja' ? 'info' : 'ok'),
