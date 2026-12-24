@@ -3510,11 +3510,27 @@ function depenseService(x) {
     : { gratuit: 'gratuit', inclus: x.id === 'ovh-mail' ? 'avec le domaine' : 'comprise ailleurs', retenu: x.fournisseur ? `retenue par ${x.fournisseur}` : 'retenue' }[x.paiement] || '—');
 }
 
+// Service sans rien à faire (25/12) : se renouvelle seul, gratuit ou compris ailleurs, et sa dépense n'est pas attendue.
+const serviceCalme = (x) => (x.auto || ['gratuit', 'inclus'].includes(x.paiement)) && x.etatDepense !== 'manque';
+
 function afficherServices() {
-  const liste = (donnees.services || []).slice();
-  remplirTable($('t-services'), [
+  // Ceux qui demandent un geste d'abord ; les autres repliés sous une ligne (11 lignes dont 7 sans rien à faire).
+  const tous = donnees.services || [];
+  const calmes = tous.filter(serviceCalme);
+  const liste = [...tous.filter((x) => !serviceCalme(x)), ...calmes];
+  const table = $('t-services');
+  let voir = table.parentElement.nextElementSibling;
+  if (!voir || !voir.classList.contains('voir-calmes')) {
+    voir = h('button', { type: 'button', class: 'secondary voir-calmes', onclick: () => { table.classList.add('tout'); voir.hidden = true; } });
+    table.parentElement.after(voir);
+  }
+  voir.textContent = `Voir ${calmes.length > 1 ? `les ${calmes.length} services` : 'le service'} sans rien à faire`;
+  voir.hidden = !calmes.length || table.classList.contains('tout') || calmes.length === tous.length;
+  if (calmes.length === tous.length) table.classList.add('tout');
+  remplirTable(table, [
     { titre: 'Service' }, { titre: 'Dépense' }, { titre: 'Échéance', classe: 'pc' }, { titre: 'Prix', classe: 'pc' },
   ], liste.map((x) => ({
+    classe: serviceCalme(x) ? 'service-calme' : null,
     onclick: () => { location.hash = `#service/${encodeURIComponent(x.id)}`; },
     cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null,
       x.lien ? h('a', { href: x.lien, target: '_blank', rel: 'noopener', class: 'service-ouvrir', onclick: (e) => e.stopPropagation() }, 'Ouvrir ↗') : null,

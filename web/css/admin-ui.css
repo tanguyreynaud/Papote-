@@ -1506,3 +1506,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 /* Ligne à faire validée par le bouton du bas (passe « moins de touchers », 24/12). */
 .admin-body .pc-rappel { display: flex; gap: 10px; align-items: baseline; margin: 6px 0; padding: 10px 14px; border-radius: 12px; background: var(--neutre-fond); font-size: 15px; }
 .admin-body .pc-rappel-puce { color: var(--muted); font-weight: 700; }
+
+/* Services sans rien à faire, repliés sous « Voir les N services… » (25/12). */
+#t-services:not(.tout) tr.service-calme { display: none; }
+.voir-calmes { margin: 10px 0 0; }
