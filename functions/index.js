@@ -236,19 +236,21 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
 // Une commande résiliée de la famille attend encore le retour de sa tablette : elle est toujours chez le proche.
 // Matériel non rendu déjà prélevé (« facturee ») : la tablette est toujours chez le proche aussi ; à la reprise, les
 // 150 € sont remboursés (Tanguy, 12/11, A5 ; relierTabletteInstallee).
+// Colis noté reçu (« Matériel reçu », recueLe) mais élément manquant pas payé (« echec ») : plus rien chez le proche, il
+// reste une somme à régler (24/12 ; repriseRefusee).
 const RETOUR_CHEZ_LE_PROCHE = ['attendue', 'echec', 'facturee'];
-async function tabletteARendre(fid) {
-  const attendues = await db.collection('commandes').where('fid', '==', fid)
+const chezLeProche = (r) => Boolean(r && RETOUR_CHEZ_LE_PROCHE.includes(r.statut) && !(r.statut === 'echec' && r.recueLe));
+async function retoursAttendus(fid) {
+  const { docs } = await db.collection('commandes').where('fid', '==', fid)
     .where('restitution.statut', 'in', RETOUR_CHEZ_LE_PROCHE).get();
-  return !attendues.empty;
+  return docs.filter((d) => chezLeProche(d.get('restitution')));
 }
+const tabletteARendre = async (fid) => (await retoursAttendus(fid)).length > 0;
 
 // Un colis de retour de cette famille est-il déjà déposé chez Mondial Relay ? Sendcloud illisible : on refuse
 // pour le moment (« réessayez »), plutôt que de faire payer une reprise d'une tablette peut-être en route.
 async function colisRetourParti(fid) {
-  const attendues = await db.collection('commandes').where('fid', '==', fid)
-    .where('restitution.statut', 'in', RETOUR_CHEZ_LE_PROCHE).get();
-  const colis = attendues.docs.map((d) => d.get('etiquettes.retour.colis')).filter(Boolean);
+  const colis = (await retoursAttendus(fid)).map((d) => d.get('etiquettes.retour.colis')).filter(Boolean);
   if (!colis.length) return false;
   const api = sendcloud.client(SENDCLOUD_API.value());
   for (const id of colis) {
@@ -269,8 +271,10 @@ async function colisRetourParti(fid) {
 //   - mois d'abonnement impayés (facture d'abonnement ouverte chez Stripe, dernier mois refusé par la banque) : à
 //     régler d'abord, sinon la reprise les effacerait ; la facture se paie depuis « Abonnement et paiement » ;
 //   - prélèvement contesté auprès de la banque : « écrivez-nous ».
-// Le matériel non rendu dont le prélèvement a échoué (restitution « echec ») ne bloque PAS : à la reprise, la
-// tablette reste chez le proche et son retour est annulé (relierTabletteInstallee), rien n'est prélevé.
+//   - colis revenu avec un élément manquant pas payé : à régler d'abord, la tablette n'est plus chez le proche (24/12).
+// Le matériel non rendu dont le prélèvement a échoué (restitution « echec », rien reçu) ne bloque PAS : à la reprise,
+// la tablette reste chez le proche et son retour est annulé (relierTabletteInstallee), rien n'est prélevé.
+const REPRISE_A_REGLER = 'Un paiement de votre ancien abonnement reste à régler : écrivez-nous pour reprendre Papote.';
 const REPRISE_DETTE = 'Réglez d\'abord le paiement en retard : la facture à payer est dans « Abonnement et paiement ». Ensuite, vous pourrez reprendre Papote.';
 async function repriseRefusee(fid, abonnement) {
   if (!abonnement || !['resilie', 'aucun'].includes(abonnement.statut)) return '';
@@ -286,7 +290,8 @@ async function repriseRefusee(fid, abonnement) {
       return 'Un paiement de votre ancien abonnement a été contesté : écrivez-nous pour reprendre Papote.';
     }
     const dernier = commandes.docs.find((d) => d.get('dernierMois.statut') === 'echec');
-    if (dernier) return dernier.get('dernierMois.facture') ? REPRISE_DETTE : 'Un paiement de votre ancien abonnement reste à régler : écrivez-nous pour reprendre Papote.';
+    if (dernier) return dernier.get('dernierMois.facture') ? REPRISE_DETTE : REPRISE_A_REGLER;
+    if (commandes.docs.some((d) => d.get('restitution.statut') === 'echec' && d.get('restitution.recueLe'))) return REPRISE_A_REGLER;
     // Mois d'abonnement restés impayés (famille suspendue puis arrêtée) : factures de l'abonnement encore ouvertes.
     // Les factures à part (dernier mois en cours de prélèvement SEPA) sont jugées par dernierMois ci-dessus.
     if (abonnement.stripeCustomerId) {
@@ -319,13 +324,11 @@ async function tabletteInstallee(fid) {
 // tablette, la nouvelle commande attend son retour et les 150 € redeviennent dus à J+30, comme toute résiliation.
 async function relierTabletteInstallee(fid, commande, { reprise = false } = {}) {
   if (reprise) {
-    const anciennes = await db.collection('commandes').where('fid', '==', fid)
-      .where('restitution.statut', 'in', RETOUR_CHEZ_LE_PROCHE).get();
-    for (const d of anciennes.docs.filter((x) => x.id !== commande)) {
+    for (const d of (await retoursAttendus(fid)).filter((x) => x.id !== commande)) {
       // Statut relu dans une transaction : un message Stripe rejoué ne note (et ne rembourse) qu'une fois.
       const preleve = await db.runTransaction(async (tx) => {
         const r = (await tx.get(d.ref)).get('restitution') || {};
-        if (!RETOUR_CHEZ_LE_PROCHE.includes(r.statut)) return null;
+        if (!chezLeProche(r)) return null;
         const paye = r.statut === 'facturee' && r.paiement ? r.paiement : null;
         tx.update(d.ref, {
           'restitution.statut': 'annulee', 'restitution.motif': 'reprise', 'restitution.reprisePar': commande,
@@ -1713,7 +1716,7 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   }
   // Matériel non rendu déjà prélevé (« facturee ») : le QR code reste possible, les 150 € sont remboursés à réception
   // (Tanguy, 12/11, A6 ; tabletteRendue).
-  if (!r || !RETOUR_CHEZ_LE_PROCHE.includes(r.statut)) throw new HttpsError('failed-precondition', "Il n'y a pas de tablette à nous renvoyer.");
+  if (!chezLeProche(r)) throw new HttpsError('failed-precondition', "Il n'y a pas de tablette à nous renvoyer.");
   if (r.etiquette) return { etiquette: r.etiquette, qr: r.qr || null };
   if (nouvelleAdresse) await ref.update({ retourAdresse: nouvelleAdresse });
   else if (!sendcloud.adresseRetour(c)) {
@@ -3092,6 +3095,10 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
   const refusRetour = statuts.refusRetourMateriel(snap.data());
   if (refusRetour) throw new HttpsError('failed-precondition', refusRetour);
   const liste = [...new Set(manquants || [])].filter((m) => regles.materielPrete(snap.data()).includes(m));
+  // Casse déjà annoncée ou prélevée (possible dès le colis reçu, casse.js) : le même élément n'est pas compté deux fois.
+  const cassee = (snap.get('casse') || {}).statut;
+  const double = cassee && !['annulee', 'remboursee'].includes(cassee) && liste.find((m) => (snap.get('casse.elements') || []).includes(m));
+  if (double) throw new HttpsError('failed-precondition', `La casse est déjà facturée pour cet élément (${regles.NOMS_MATERIEL[double]}) : annulez-la d'abord, ou décochez-le.`);
   const montant = regles.montantManquants(snap.data(), liste);
   // recueLe : le matériel est chez Papote, même si le prélèvement de ce qui manque est refusé ensuite.
   const restitution = { statut: 'rendue', recueLe: Date.now(), majLe: FieldValue.serverTimestamp() };
@@ -3197,7 +3204,7 @@ exports.etiquetteRetour = onCall(async (request) => {
   const ref = db.doc(`commandes/${commande}`);
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
-  if (!RETOUR_CHEZ_LE_PROCHE.includes(snap.get('restitution.statut'))) {
+  if (!chezLeProche(snap.get('restitution'))) {
     throw new HttpsError('failed-precondition', "Aucune tablette n'est attendue pour cette commande.");
   }
   await ref.update({ 'restitution.etiquette': lien.trim(), 'restitution.etiquetteLe': FieldValue.serverTimestamp() });

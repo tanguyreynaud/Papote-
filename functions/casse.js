@@ -6,7 +6,8 @@
 // « cassée » (seulement non rendue, tabletteRendue).
 //
 // Parcours (commandes/{id}.casse) :
-//   1. L'admin, sur la commande dont le retour est enregistré (restitution « rendue »), touche « Facturer la casse »,
+//   1. L'admin, sur la commande dont le retour est enregistré (restitution « rendue », ou colis reçu avec un élément
+//      manquant pas encore payé : « echec » avec recueLe, 24/12), touche « Facturer la casse »,
 //      coche le ou les cas et ajoute 1 à 3 photos (gestionCasse, action « annoncer »). Les photos sont rangées dans
 //      gestion/casses/{commande}/ (aucune règle Storage ne les ouvre : seuls le serveur et l'admin).
 //   2. Le client reçoit un e-mail calme : les photos (jointes, affichées dans l'e-mail), le montant, la date du
@@ -56,7 +57,7 @@ function refusAnnonce(commande, cas, maintenant = Date.now()) {
   // Offerte, ou code promo à 100 % pour toujours : la casse n'est jamais facturée (regles.materielOffert).
   if (regles.materielOffert(commande)) return 'Commande offerte : rien n\'est jamais facturé.';
   const r = commande.restitution || {};
-  if (r.statut !== 'rendue') return 'Enregistrez d\'abord le retour du matériel (« Matériel reçu ») : la casse se facture sur ce qui est revenu.';
+  if (r.statut !== 'rendue' && !(r.statut === 'echec' && r.recueLe)) return 'Enregistrez d\'abord le retour du matériel (« Matériel reçu ») : la casse se facture sur ce qui est revenu.';
   const choisis = casValides(cas);
   if (!choisis.length) return 'Cochez ce qui est cassé, parmi les cas des conditions de vente.';
   const manquants = r.manquants || [];

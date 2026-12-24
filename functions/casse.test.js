@@ -19,6 +19,11 @@ test('montants : 130 € la tablette (quel que soit le nombre de cas), 5 € le 
 test('« Facturer la casse » refusé sans retour enregistré, pour un élément manquant, une offerte, sans e-mail', () => {
   assert.strictEqual(k.refusAnnonce(rendue(), ['ecran']), '');
   assert.match(k.refusAnnonce({ ...rendue(), restitution: { statut: 'attendue' } }, ['ecran']), /Matériel reçu/);
+  // Colis reçu, élément manquant pas payé (carte refusée) : possible ; prélèvement refusé sans rien avoir reçu : non.
+  const impaye = { statut: 'echec', recueLe: 1, manquants: ['chargeur'] };
+  assert.strictEqual(k.refusAnnonce(rendue({ restitution: impaye }), ['ecran']), '');
+  assert.match(k.refusAnnonce(rendue({ restitution: impaye }), ['chargeur']), /noté manquant/);
+  assert.match(k.refusAnnonce(rendue({ restitution: { statut: 'echec' } }), ['ecran']), /Matériel reçu/);
   assert.match(k.refusAnnonce(rendue({ offerte: true }), ['ecran']), /offerte/);
   assert.match(k.refusAnnonce(rendue({ codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' } }), ['ecran']), /offerte/, 'code promo à 100 % pour toujours');
   assert.strictEqual(k.refusAnnonce(rendue({ codePromo: { code: 'AMIS', pourcent: 100, duree: 'forever', horsAbonnement: true } }), ['ecran']), '', 'code limité à la mise en service : la casse reste due');
