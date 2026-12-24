@@ -4,7 +4,7 @@ import {
   db, auth, doc, getDoc, collection, addDoc, updateDoc, onSnapshot, serverTimestamp, jetonsRest, adresseRest,
   ecrireMaintenant, horsReseau, PasDeReseauError,
 } from './firebase.js';
-import { query, where, getDocs, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { query, where, limit, getDocs, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { renforcerVoix } from './renfort-voix.js';
 
 // ---------- « J'ai raccroché », même quand la page se ferme ----------
@@ -822,7 +822,10 @@ export function watchTabletBusy(fid, onChange) {
 
 // Un autre appel vivant (qui sonne ou décroché) écrit avant celui-ci ? Lu au serveur, heures du serveur comparées.
 async function premierAutreAppel(fid, monId) {
-  const snap = await getDocsFromServer(busyQuery(fid));
+  // limit : une requête que personne d'autre n'écoute, donc une vraie lecture au serveur. L'accueil écoute déjà busyQuery
+  // (watchTabletBusy) : le SDK rendait sa vue à lui, où l'appel écrit à l'instant n'est pas forcément arrivé ; les deux
+  // téléphones sonnaient (iPhone, 24/12).
+  const snap = await getDocsFromServer(query(busyQuery(fid), limit(50)));
   const docs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
   const mien = docs.find((d) => d.id === monId);
   const heure = (d) => (d.data.createdAt && d.data.createdAt.toMillis ? d.data.createdAt.toMillis() : Infinity);
