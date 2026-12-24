@@ -7,7 +7,7 @@ import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
-import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
+import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
@@ -1050,10 +1050,26 @@ async function preparerEnvoi(c, bouton, tablette = null) {
   if (fini) loadShipped();
   // Passe « moins de touchers » (24/12) : colis déposé, la commande suivante s'ouvre tout de suite (un lundi à 15 colis,
   // plus de retour à la liste). « Fermer » arrête l'enchaînement.
+  // « Colis déposé » en un toucher : « Annuler » quelques secondes (le colis est repris, rien ne part). L'e-mail
+  // « en route » attend côté serveur la fin de ce délai (functions/index.js, toujoursDepose).
+  const depose = fini && etat.faits && etat.faits.depot;
+  const annulerDepot = async () => {
+    await patienter('Annulation…', () => appeler('gestionReprendreColis', { commande: c.id }));
+    signalerChangement();
+    await loadOrders();
+    loadShipped();
+  };
   if (fini && !tablette) {
     const suivante = [...document.querySelectorAll('#orders li[data-commande]')].find((li) => li.dataset.commande !== c.id);
     const b = suivante && suivante.querySelector('.envoi-suite button');
     if (b) b.click();
+  }
+  if (depose) {
+    // Après l'ouverture de l'envoi suivant (s'il y en a un), pour que la bulle soit dans sa fenêtre.
+    for (let i = 0; i < 25 && document.querySelector('#orders li[data-commande]') && !document.querySelector('dialog.parcours[open]'); i++) {
+      await new Promise((r) => { setTimeout(r, 100); });
+    }
+    proposerAnnuler(annulerDepot, `Colis de ${c.nom || c.email || 'ce client'} déposé`);
   }
 }
 
