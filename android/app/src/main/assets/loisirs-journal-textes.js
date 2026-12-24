@@ -1,18 +1,19 @@
 /*
  * « Journal du jour » : les histoires, par date (mois-jour). Écrites avec nos mots, faits vérifiés sur deux sites
  * (liens dans android/journal-sources.md). Règles de Tanguy (24/12) : des histoires vraiment intéressantes, dire toujours
- * qui est la personne et pourquoi on en parle, « Ce jour-là » connu de presque tous, rien d'infantilisant.
+ * qui est la personne et pourquoi on en parle, « Ce jour-là » connu de presque tous, rien d'infantilisant ; Femme et Homme du
+ * jour sont nés ce jour-là, ou ont fait leur exploit ce jour-là, et la première page le dit.
  * pages : [titre (36 lettres au plus), texte (235 au plus)] ; dessin : voir loisirs-journal.js.
  */
 window.PapoteJournalTextes = {
   '01-01': {
-    femme: { dessin: 'bus', pages: [
-      ['Rosa Parks dit non', 'En 1955, dans le sud des États-Unis, les Noirs doivent laisser leur place aux Blancs dans le bus. Le 1er décembre, Rosa Parks, couturière, rentre du travail. Le chauffeur lui ordonne de se lever. Elle refuse.'],
-      ['Un an sans prendre le bus', 'Elle est arrêtée. Alors, les Noirs de la ville ne montent plus dans les bus. Ils marchent, ou partagent des voitures, pendant plus d’un an. Et ils gagnent : fin 1956, chacun peut enfin s’asseoir où il veut.']
+    femme: { dessin: 'radio', pages: [
+      ['Noor, la radio secrète', 'Noor Inayat Khan est née un 1er janvier, en 1914. Elle a grandi près de Paris, jouait de la harpe et écrivait pour les enfants. En 1943, les Anglais l’envoient dans la France occupée, pour tenir une radio secrète.'],
+      ['Elle refuse de partir', 'Son réseau est arrêté. Londres propose de la ramener. Elle reste : il n’y a plus qu’elle pour envoyer les messages. Elle tient plus de trois mois. Prise, elle n’aide pas l’ennemi. Elle est morte à 30 ans, en héroïne.']
     ] },
-    homme: { dessin: 'puce', pages: [
-      ['Le père de la carte à puce', 'Le petit carré doré de la carte Vitale et de la carte bancaire, on le doit à un Français : Roland Moreno. Il n’était pas ingénieur. Il avait quitté l’université et fait toutes sortes de métiers, même balayeur et charcutier.'],
-      ['Au départ, c’était une bague', 'En 1974, il imagine d’abord une bague à puce. Puis il en fait une carte. Les banques françaises mettent plus de dix ans à l’adopter. Pour s’amuser, il a aussi inventé une machine à jouer à pile ou face !']
+    homme: { dessin: 'medaille', pages: [
+      ['Le père des Jeux olympiques', 'Pierre de Coubertin est né un 1er janvier, en 1863, à Paris. Ce baron a un rêve : faire revivre les Jeux de la Grèce antique. En 1896, il y arrive : les premiers Jeux olympiques modernes ont lieu à Athènes.'],
+      ['Un cœur resté en Grèce', 'C’est lui aussi qui a imaginé les cinq anneaux, en 1913. Mais il ne voulait pas de femmes aux Jeux ! Elles sont venues quand même. Il est enterré en Suisse. Son cœur, lui, repose en Grèce, à Olympie.']
     ] },
     jour: { dessin: 'franc', pages: [
       ['1960 : le nouveau franc', 'Le 1er janvier 1960, les Français changent de monnaie. Cent anciens francs deviennent un seul nouveau franc. Du jour au lendemain, il faut enlever deux zéros à tous les prix : 1 000 francs n’en font plus que 10.'],

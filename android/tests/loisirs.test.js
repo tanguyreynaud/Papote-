@@ -350,6 +350,10 @@ test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apo
   for (const d of DATES) {
     assert.match(d, /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
     assert.deepStrictEqual(Object.keys(TEXTES[d]).sort(), [...JOURNAL.rubriques].map((r) => r[0]).sort(), d);
+    // Femme, Homme et Ce jour-là : liés à la date, et la première page le dit (Tanguy, 24/12).
+    const [m, j] = d.split('-').map(Number);
+    const enClair = `${j === 1 ? '1er' : j} ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][m - 1]}`;
+    for (const id of ['femme', 'homme', 'jour']) assert.ok(TEXTES[d][id].pages[0][1].includes(enClair), `${d} ${id} : « ${enClair} » attendu`);
     for (const [id, h] of Object.entries(TEXTES[d])) {
       assert.ok(JOURNAL.dessins[h.dessin], d + ' ' + id + ' : dessin ' + h.dessin);
       assert.strictEqual(h.pages.length, 2, d + ' ' + id);
