@@ -547,7 +547,7 @@ test('admin : « Colis déposé » puis « Annuler » : la commande revient à p
   process.env.PAPOTE_DELAI_MAIL_ENVOI = '5000';
   try {
     const { tablette, id } = await commandePrete();
-    const t = await ouvrirAdmin('annuler-depot');
+    const t = await ouvrirAdmin('annuler-depot', { largeur: 390, hauteur: 844 });
     const p = t.page;
     await p.goto(`${banc.origine}/admin.html#commande/${id}`);
     await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
@@ -559,6 +559,7 @@ test('admin : « Colis déposé » puis « Annuler » : la commande revient à p
     const annuler = p.locator('.bulle-annonce.visible button.annuler-bulle');
     await annuler.waitFor({ timeout: 5_000 });
     assert.match(await p.locator('.bulle-annonce').innerText(), /déposé/);
+    if (process.env.PAPOTE_CAPTURES) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/annuler-depot.png` });
     await annuler.click();
     await p.waitForFunction(() => /annulé/i.test(document.querySelector('.bulle-annonce')?.textContent || ''), null, { timeout: 10_000 });
     await s.calme();
