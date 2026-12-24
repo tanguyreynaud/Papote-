@@ -3086,12 +3086,6 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
   const refusRetour = statuts.refusRetourMateriel(snap.data());
   if (refusRetour) throw new HttpsError('failed-precondition', refusRetour);
-  // Matériel déjà reçu, seul le prélèvement de ce qui manquait a été refusé (24/12) : un 2e « Matériel reçu » n'efface
-  // pas ce qui reste dû.
-  const deja = snap.get('restitution') || {};
-  if (deja.statut === 'echec' && deja.recueLe) {
-    throw new HttpsError('failed-precondition', `Le retour est déjà enregistré : il reste ${((deja.montant || 0) / 100).toFixed(2).replace('.', ',')} € de matériel manquant à faire payer au client.`);
-  }
   const liste = [...new Set(manquants || [])].filter((m) => regles.materielPrete(snap.data()).includes(m));
   const montant = regles.montantManquants(snap.data(), liste);
   // recueLe : le matériel est chez Papote, même si le prélèvement de ce qui manque est refusé ensuite.
