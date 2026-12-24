@@ -231,8 +231,16 @@ function limiteRetractation(creeMs, envoyeeMs, recueMs) {
 }
 
 // Date de réception connue d'une commande (millisecondes), sinon null.
+// Tablette entrée dans sa famille chez Papote (tabletteEntreeLe, 23/12) : les 30 jours partent du premier allumage chez
+// le client (allumeeLe), au plus tard 7 jours après le retrait du colis (Tanguy, 23/12 ; CGV art. 5 et 7).
+const ALLUMAGE_MAX_JOURS = 7;
 function receptionDe(commande) {
-  return enMillis(commande && commande.preparation && commande.preparation.recuLe);
+  const recu = enMillis(commande && commande.preparation && commande.preparation.recuLe);
+  if (!commande || !commande.tabletteEntreeLe) return recu;
+  const auPlusTard = recu == null ? null : recu + ALLUMAGE_MAX_JOURS * JOUR;
+  const allumee = enMillis(commande.allumeeLe);
+  if (allumee == null) return auPlusTard;
+  return auPlusTard == null ? allumee : Math.min(allumee, auPlusTard);
 }
 
 // La tablette est-elle partie chez le client ? Pas tant que la commande est à préparer ou que la banque

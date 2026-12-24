@@ -243,7 +243,7 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
     if (!estActif(famille.abonnement) || enPause.has(fam.id) || (famille.fin && famille.fin.etat === 'panne')) continue;
     try {
       const membres = await fam.ref.collection('members').get();
-      const tablettes = membres.docs.filter((m) => m.get('role') === 'tablette').map((m) => m.data());
+      const tablettes = require('./chez-papote').chezLaFamille(famille, membres.docs.filter((m) => m.get('role') === 'tablette')).map((m) => m.data());
       if (!tabletteRegardee(tablettes, famille, maintenant)) continue;
       const proches = membres.docs.filter((m) => m.get('role') === 'famille' && m.get('status') !== 'pending');
       if (!proches.length) continue;

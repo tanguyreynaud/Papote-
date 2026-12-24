@@ -110,6 +110,15 @@ test('panne remplacée : la nouvelle tablette entre dans la famille', async () =
   await s.calme();
   const p = await s.lire(`pairings/${n.code}`);
   assert.deepStrictEqual([p.status, p.fid], ['confirmed', fid]);
+  // Elle entre et s'allume : encore chez Papote tant que « Colis déposé » n'est pas touché (statut du 23/12).
+  await a.entrerDansLaFamille(n);
+  await a.allumer(n);
+  await s.calme();
+  assert.strictEqual((await fiche(n)).etat, 'envoyee');
+  await s.appeler('gestionStock', { action: 'renvoyee', commande: id }, a.TANGUY);
+  s.avancer(1);
+  await a.allumer(n);
+  await s.calme();
   assert.strictEqual((await fiche(n)).etat, 'chez-client');
   assert.strictEqual((await fiche(t)).etat, 'revenue');
 });
