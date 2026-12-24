@@ -1112,18 +1112,32 @@ button.action-directe.discret:hover { color: var(--text); }
 /* Test des 5 secondes (30/11) : le bouton « choisir un fichier » au style Papote, pas celui du navigateur. */
 .admin-body input[type=file] { font: inherit; font-size: 13px; color: var(--muted); max-width: 100%; }
 .admin-body input[type=file]::file-selector-button { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line, #e6e1d8); border-radius: 10px; padding: 7px 12px; margin-right: 10px; cursor: pointer; }
-/* Bloc « Impayé » (30/11), en haut de la commande et de la famille : petits boutons de même taille, sur une ligne
-   à l'ordinateur, deux par ligne au téléphone. */
-.admin-body .alerte-impaye .impaye-montant { font-weight: 700; }
-.admin-body .alerte-impaye .boutons-impaye { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
-.admin-body .contenu .alerte-impaye .boutons-impaye > * {
-  flex: 0 1 auto; min-height: 32px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; text-decoration: none; box-sizing: border-box; margin: 0;
-  background: #fff; border: 1px solid var(--line); color: var(--text); max-height: 32px;
-}
-.admin-body .contenu .alerte-impaye .boutons-impaye > a[target="_blank"]::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
-.admin-body .contenu .alerte-impaye .boutons-impaye > .danger { color: var(--danger); }
-@media (max-width: 640px) { .admin-body .contenu .alerte-impaye .boutons-impaye > * { flex: 1 1 calc(50% - 6px); min-height: 40px; height: 40px; max-height: 40px; } }
+/* Carte « À faire » (passe téléphone, 24/12) : en haut de chaque fiche, la question et ses boutons. Fond blanc, bord
+   violet ; rouge quand c'est urgent (impayé). Le bouton plein prend toute la largeur, les autres se partagent une ligne. */
+.admin-body .carte-a-faire { border: 2px solid var(--accent); background: var(--surface, #fff); }
+.admin-body .carte-a-faire.urgent { border-color: var(--danger, #c62828); }
+.admin-body .carte-a-faire .a-faire-quoi { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.admin-body .carte-a-faire.urgent .a-faire-quoi { color: var(--danger, #c62828); }
+.admin-body .carte-a-faire h2 { margin: 0 0 4px; }
+.admin-body .carte-a-faire .a-faire-texte { margin: 0 0 12px; color: var(--muted); }
+.admin-body .carte-a-faire .a-faire-texte:last-child { margin-bottom: 0; }
+.admin-body .carte-a-faire .impaye-montant { margin: 0 0 4px; font-weight: 700; }
+.admin-body .carte-a-faire .a-faire-actions { display: flex; flex-direction: column; gap: 8px; }
+.admin-body .carte-a-faire .a-faire-actions > :is(button, a, .bouton-message) { width: 100%; margin: 0; box-sizing: border-box; }
+.admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { width: 100%; }
+.admin-body .carte-a-faire .a-faire-actions a:is(.primary, .secondary) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
+.admin-body .carte-a-faire .a-faire-actions > :is(button, a) { min-height: 44px; }
+.admin-body .carte-a-faire .a-faire-deux { display: flex; gap: 8px; }
+.admin-body .carte-a-faire .a-faire-deux > * { flex: 1 1 0; min-width: 0; }
+.admin-body .carte-a-faire a[target="_blank"].secondary::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
+.admin-body .carte-a-faire .danger { color: var(--danger); }
+.admin-body .carte-a-faire .a-faire-note { margin: 10px 0 0; }
+.admin-body .carte-a-faire .a-faire-resume { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 10px; }
+.admin-body .carte-a-faire .a-faire-resume strong.montant { font-size: 20px; white-space: nowrap; }
+.admin-body .carte-a-faire .a-faire-adresse { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--indigo-fond); }
+.admin-body .carte-a-faire .a-faire-adresse button { width: auto; min-height: 0; padding: 6px 12px; }
+.admin-body .carte-a-faire .a-faire-ou { text-align: center; margin: 10px 0 6px; }
+.admin-body .ajouter-replie { margin: 6px 0 0; }
 .admin-body li.family .alerte-impaye { margin: 12px 0; }
 /* Paiements d'une commande : le total en gras, puis chaque tableau sous son titre. */
 .admin-body .total-paiements { margin: 0 0 6px; font-size: 14px; }
@@ -1453,3 +1467,24 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 @media (max-width: 860px) { .admin-body .cote-accueil { display: none; } }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre > strong { padding: 14px 16px 10px; }
 .colis-carte.serre > small { display: block; padding: 0 16px 10px; }
+
+/* « Préparer l'envoi » en 5 étapes (Tanguy, 24/12) : parties d'une étape, choix côte à côte, lignes à cocher du colis. */
+.admin-body .pc-partie + .pc-partie { margin-top: 18px; }
+.admin-body .pc-sous-titre { margin: 0 0 4px; font: 700 16px var(--display); }
+.admin-body .pc-partie .pc-texte.small { font-size: 13px; margin: 0 0 6px; }
+.admin-body .pc-partie .pc-reliee { margin-top: 10px; }
+.admin-body .pc-reliee .link { display: inline; min-height: 0; padding: 0; font-size: 14px; }
+.admin-body .pc-choix-deux { display: flex; gap: 8px; margin: 4px 0 10px; }
+.admin-body .pc-choix { flex: 1; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 15px; cursor: pointer; }
+.admin-body .pc-choix input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.admin-body .pc-choix:has(input:checked) { border-color: var(--accent); background: var(--indigo-fond); font-weight: 700; }
+.admin-body .quantite-ligne.avec-coche { padding-left: 10px; cursor: pointer; }
+.admin-body .quantite-ligne .pc-coche { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ok); }
+.admin-body .quantite-ligne:has(.pc-coche:checked) { border-color: var(--ok); background: var(--vert-fond); }
+.admin-body .quantite-ligne:has(.pc-coche:disabled) { opacity: .65; }
+.admin-body .pc-numero-carton { display: block; margin-top: 14px; }
+.admin-body .pc-numero-carton input { display: block; width: 130px; margin-top: 6px; }
+.admin-body .carte-a-faire .a-faire-actions a.primary { color: #fff; background: var(--accent); }
+.admin-body .carte-a-faire .a-faire-actions > .bouton-message { display: block; }
+.admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { width: 100%; min-height: 44px; }
+.admin-body .carte-a-faire ~ * .ajouter-replie, .admin-body .ajouter-replie { text-align: left; }

@@ -211,7 +211,7 @@ const titreEtape = (t) => t.page.locator('.pc-corps h3').innerText();
 const nbAppels = (nom) => banc.appels.filter((x) => x.nom === nom && !(x.data && x.data.action === 'reveil')).length;
 
 async function cocher(t) {
-  for (const c of await t.page.locator('.pc-case input[type=checkbox]').all()) if (!(await c.isChecked())) await c.click();
+  for (const c of await t.page.locator('.pc-case input[type=checkbox], input.pc-requis').all()) if (!(await c.isChecked())) await c.click();
 }
 
 async function suivant(t, { double = false } = {}) {
@@ -229,38 +229,44 @@ async function suivant(t, { double = false } = {}) {
   return (await parcours(t).count()) && await erreur.isVisible() ? erreur.innerText() : '';
 }
 
+/** Remplit l'étape affichée (5 étapes depuis le 24/12 : chaque partie à l'écran, dans l'ordre). */
 async function remplirEtape(t, { tablette, lue = tablette.ref }) {
   const p = t.page;
   const titre = await titreEtape(t);
-  if (/Choisir la tablette/.test(titre)) {
-    const choix = p.locator('.pc-contenu select').first();
+  const corps = p.locator('.pc-corps');
+  if (await corps.locator('select[aria-label="Tablette"]').count()) {
+    const choix = corps.locator('select[aria-label="Tablette"]');
     await choix.selectOption({ label: await choix.locator('option', { hasText: tablette.ref }).innerText() });
-    const sim = p.locator('.pc-contenu select').nth(1);
+    const sim = corps.locator('select[aria-label="Carte SIM"]');
     if (await sim.isVisible()) await sim.selectOption({ index: 1 });
   }
-  if (/Activer la carte SIM/.test(titre)) {
-    await p.locator('.pc-champ input').nth(0).fill(`07 45 00 00 ${tablette.ref.slice(-2)}`);
-    await p.locator('.pc-champ input').nth(2).fill('2,99');
+  const numero = corps.locator('.pc-champ', { hasText: 'Numéro de la ligne' }).locator('input');
+  if (await numero.count()) {
+    await numero.fill(`07 45 00 00 ${tablette.ref.slice(-2)}`);
+    await corps.locator('.pc-champ', { hasText: 'Prix par mois' }).locator('input').fill('2,99');
   }
-  if (/Installer la carte SIM/.test(titre)) {
+  if (await corps.getByRole('button', { name: 'Tester la carte' }).isVisible().catch(() => false)) {
     if (!tablette.code) await a.afficherCode(tablette);
-    await p.getByRole('button', { name: 'Tester la carte' }).click();
+    await corps.getByRole('button', { name: 'Tester la carte' }).click();
     await p.waitForFunction(() => /Ordre envoyé à T-\d+/.test(document.querySelector('.pc-sim-info')?.textContent || ''), null, { timeout: 10_000 });
     await g.repondreSim(tablette);
-    await p.waitForFunction(() => /La carte marche/.test(document.querySelector('.pc-sim-message')?.textContent || ''), null, { timeout: 15_000 })
-      .catch(async () => { throw new Error(`« Installer la carte SIM » : ${await p.locator('.pc-corps').innerText()}\nsimEtat ${JSON.stringify(await s.appeler('gestionStock', { action: 'simEtat', stock: tablette.fiche }, a.TANGUY).catch((e) => e.message))}\nfiche ${JSON.stringify(await s.lire(`stock/${tablette.fiche}`))}\npairing ${JSON.stringify(await s.lire(`pairings/${tablette.code}`))}`); });
+    await corps.locator('.pc-reliee', { hasText: 'Carte testée' }).waitFor({ timeout: 15_000 })
+      .catch(async () => { throw new Error(`« Tester la carte » : ${await p.locator('.pc-corps').innerText()}\nsimEtat ${JSON.stringify(await s.appeler('gestionStock', { action: 'simEtat', stock: tablette.fiche }, a.TANGUY).catch((e) => e.message))}\nfiche ${JSON.stringify(await s.lire(`stock/${tablette.fiche}`))}\npairing ${JSON.stringify(await s.lire(`pairings/${tablette.code}`))}`); });
   }
-  if (/Relier à la famille/.test(titre)) {
+  const relier = corps.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' });
+  if (await relier.isVisible().catch(() => false)) {
     if (!tablette.code) await a.afficherCode(tablette);
     const entree = a.entrerChezPapote(tablette);
-    await p.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' }).click();
+    await relier.click();
     await entree;
     await p.locator('.pc-reliee:not([hidden])', { hasText: 'Reliée à ' }).waitFor({ timeout: 15_000 })
       .catch(async () => { throw new Error(`« Relier à la famille » : ${await p.locator('.pc-corps').innerText()}`); });
   }
-  if (/Fermer le colis/.test(titre)) await p.locator('.pc-contenu input').fill(lue);
-  if (/étiquette/i.test(titre) && await p.getByRole('button', { name: 'Créer l\'étiquette' }).isVisible()) {
-    await p.getByRole('button', { name: 'Créer l\'étiquette' }).click();
+  const carton = corps.locator('.pc-numero-carton input');
+  if (await carton.count()) await carton.fill(lue);
+  const creer = corps.getByRole('button', { name: 'Créer l\'étiquette' });
+  if (await creer.isVisible().catch(() => false)) {
+    await creer.click();
     await p.locator('.pc-lien').waitFor({ state: 'visible' });
   }
   await cocher(t);
@@ -356,13 +362,13 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   const etapes = [];
   for (let i = 0; i < 20; i++) {
     const titre = await titreEtape(tg);
-    if (/Déposer au relais/.test(titre)) break;
+    if (/dépôt/.test(titre)) break;
     etapes.push(await remplirEtape(tg, { tablette }));
     const err = await suivant(tg);
     assert.strictEqual(err, '', `étape « ${titre} »`);
   }
+  await remplirEtape(tg, { tablette });
   await capture(tg, 'admin-deposer');
-  await cocher(tg);
   await suivant(tg);
   await parcours(tg).waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
   await s.calme();
@@ -456,11 +462,11 @@ async function envoyerDepuisAdmin(tg, id, tablette, { ouvrir = true } = {}) {
   const etapes = [];
   for (let i = 0; i < 20; i++) {
     const titre = await titreEtape(tg);
-    if (/Déposer au relais/.test(titre)) break;
+    if (/dépôt/.test(titre)) break;
     etapes.push(await remplirEtape(tg, { tablette }));
     assert.strictEqual(await suivant(tg), '', `étape « ${titre} »`);
   }
-  await cocher(tg);
+  await remplirEtape(tg, { tablette });
   const err = await suivant(tg);
   await parcours(tg).waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
   await s.calme();
@@ -622,7 +628,7 @@ test('colis perdu par Mondial Relay : « Colis perdu » dans le ⋮, une autre t
   const avant = envois.length;
   const { etapes, err } = await envoyerDepuisAdmin(tg, id, autre);
   assert.strictEqual(err, '');
-  assert.ok(etapes.includes('Choisir la tablette'), `le parcours repart du choix de la tablette : ${etapes}`);
+  assert.ok(etapes.includes('La tablette'), `le parcours repart du choix de la tablette : ${etapes}`);
   assert.strictEqual(envois.length - avant, 1, 'une nouvelle étiquette');
   const c = await s.lire(`commandes/${id}`);
   assert.strictEqual(c.expedition, 'envoyee');
@@ -700,7 +706,7 @@ test('« Préparer l\'envoi » fermé au milieu (croix, puis page rechargée) : 
   await tg.page.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(tg).waitFor();
   const faites = [];
-  for (let i = 0; i < 5; i++) { faites.push(await remplirEtape(tg, { tablette })); assert.strictEqual(await suivant(tg), ''); }
+  for (let i = 0; i < 2; i++) { faites.push(await remplirEtape(tg, { tablette })); assert.strictEqual(await suivant(tg), ''); }
   const ou = await titreEtape(tg);
   // La croix.
   await tg.page.locator('dialog.parcours[open] button.fermer').first().click();

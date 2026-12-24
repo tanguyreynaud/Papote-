@@ -56,8 +56,11 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
   await p.goto(`${banc.origine}/admin.html#commande/${id}`);
   await p.getByRole('button', { name: 'Reprendre la préparation' }).first().click();
   await p.locator('dialog.parcours[open]').waitFor();
-  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Hors-forfait bloqué ?');
-  assert.match(await p.locator('.pc-texte').innerText(), new RegExp(`^La tablette ${tablette.ref} ${PHRASE.source}$`));
+  // Depuis le 24/12 (5 étapes), c'est une partie de « La carte SIM » : « Chez l'opérateur ».
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'La carte SIM');
+  const partie = p.locator('.pc-partie', { has: p.locator('h4.pc-sous-titre', { hasText: 'Chez l\'opérateur' }) });
+  assert.match(await partie.locator('.pc-texte').innerText(), /hors-forfait bloqué/);
+  assert.strictEqual(await partie.locator('.pc-case input').isChecked(), false);
   assert.ok(await p.locator('.pc-suivant').isDisabled(), '« C\'est fait » éteint tant que la case n\'est pas cochée');
   // Le serveur refuse aussi le départ (ici la remise en main propre), avec la même explication.
   await assert.rejects(s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true }, a.TANGUY),
@@ -93,7 +96,7 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
   await p.goto(`${banc.origine}/admin.html#commande/${id}`);
   await p.getByRole('button', { name: 'Reprendre la préparation' }).first().click();
   await p.locator('dialog.parcours[open]').waitFor();
-  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Relier à la famille');
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Relier et éteindre');
   await p.locator('dialog.parcours .fermer').click();
   await s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true }, a.TANGUY);
   assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'envoyee');

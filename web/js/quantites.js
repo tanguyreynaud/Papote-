@@ -39,7 +39,9 @@ export const quantitesEnClair = (articles, valeurs) => articles.filter((a) => (v
   .map((a) => (valeurs[a.id] > 1 ? `${valeurs[a.id]} × ${a.nom}` : a.nom));
 
 // valeurs : { id → nombre }, modifié sur place ; changer() après chaque appui.
-export function listeQuantites(articles, valeurs, changer = () => {}) {
+// coches : { id → true } (« Le colis », Tanguy 24/12) : une case par article à cocher en le mettant dans le carton,
+// obligatoire tant que sa quantité n'est pas 0 (input.pc-requis).
+export function listeQuantites(articles, valeurs, changer = () => {}, { coches = null } = {}) {
   const zone = el('div', { className: 'quantites' });
   const ligne = (a) => {
     const nombre = el('strong', { ariaLive: 'polite' });
@@ -50,16 +52,19 @@ export function listeQuantites(articles, valeurs, changer = () => {}) {
       changer();
     } }, texte);
     const moins = bouton('−', 'un de moins', -1);
+    const coche = coches ? el('input', { type: 'checkbox', className: 'pc-coche', checked: !!coches[a.id], ariaLabel: `${a.nom} : dans le carton`,
+      onchange: () => { coches[a.id] = coche.checked; changer(); } }) : null;
     const maj = () => {
       const n = valeurs[a.id] || 0;
       nombre.textContent = String(n);
       moins.disabled = !n;
+      if (coche) { coche.classList.toggle('pc-requis', n > 0); coche.disabled = !n; if (!n) { coche.checked = false; coches[a.id] = false; } }
       const court = n > (a.quantite || 0) && !a.sansStock;
       stock.textContent = a.sansStock ? '' : `${a.quantite || 0} en stock`;
       stock.className = court ? 'texte-ko' : 'muted';
     };
     maj();
-    return el('div', { className: 'quantite-ligne' }, el('span', {}, el('span', {}, a.nom), stock), moins, nombre, bouton('+', 'un de plus', 1));
+    return el('div', { className: `quantite-ligne${coche ? ' avec-coche' : ''}` }, coche, el('span', {}, el('span', {}, a.nom), stock), moins, nombre, bouton('+', 'un de plus', 1));
   };
   const prevus = articles.filter((a) => a.id in valeurs);
   const autres = articles.filter((a) => !(a.id in valeurs));

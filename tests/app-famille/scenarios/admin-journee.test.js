@@ -94,9 +94,9 @@ const titreEtape = (t) => t.page.locator('.pc-corps h3').innerText();
 const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog');
 const nbAppels = (nom) => banc.appels.filter((x) => x.nom === nom && !(x.data && x.data.action === 'reveil')).length;
 
-/** Coche toutes les cases de l'étape. */
+/** Coche toutes les cases de l'étape (et chaque chose mise dans le carton). */
 async function cocher(t) {
-  for (const c of await t.page.locator('.pc-case input[type=checkbox]').all()) if (!(await c.isChecked())) await c.click();
+  for (const c of await t.page.locator('.pc-case input[type=checkbox], input.pc-requis').all()) if (!(await c.isChecked())) await c.click();
 }
 
 /** « C'est fait » : attend l'étape suivante, la fin du parcours ou le message d'erreur. Rend le message d'erreur. */
@@ -115,41 +115,50 @@ async function suivant(t, { double = false } = {}) {
   return (await parcours(t).count()) && await erreur.isVisible() ? erreur.innerText() : '';
 }
 
-/** Remplit l'étape affichée de « Préparer l'envoi » comme Tanguy (tablette, carte SIM, cases…). */
+/**
+ * Remplit l'étape affichée de « Préparer l'envoi » comme Tanguy. Depuis le 24/12, une étape réunit plusieurs parties
+ * (5 étapes) : chaque partie présente à l'écran est remplie, dans l'ordre.
+ */
 async function remplirEtape(t, { tablette, lue = tablette.ref }) {
   const p = t.page;
   const titre = await titreEtape(t);
-  if (/Choisir la tablette/.test(titre)) {
-    const choix = p.locator('.pc-contenu select').first();
+  const corps = p.locator('.pc-corps');
+  if (await corps.locator('select[aria-label="Tablette"]').count()) {
+    const choix = corps.locator('select[aria-label="Tablette"]');
     await choix.selectOption({ label: await choix.locator('option', { hasText: tablette.ref }).innerText() });
-    const sim = p.locator('.pc-contenu select').nth(1);
+    const sim = corps.locator('select[aria-label="Carte SIM"]');
     if (await sim.isVisible()) await sim.selectOption({ index: 1 });
   }
-  if (/Activer la carte SIM/.test(titre)) {
-    await p.locator('.pc-champ input').nth(0).fill('07 45 00 00 11');
-    await p.locator('.pc-champ input').nth(2).fill('2,99');
+  // La ligne notée (avant le test : « Tester la carte » l'enregistre d'abord).
+  const numero = corps.locator('.pc-champ', { hasText: 'Numéro de la ligne' }).locator('input');
+  if (await numero.count()) {
+    await numero.fill('07 45 00 00 11');
+    await corps.locator('.pc-champ', { hasText: 'Prix par mois' }).locator('input').fill('2,99');
   }
   // La carte mise dans la tablette (qui affiche son code, écran Bienvenue), testée par la tablette elle-même.
-  if (/Installer la carte SIM/.test(titre)) {
+  if (await corps.getByRole('button', { name: 'Tester la carte' }).isVisible().catch(() => false)) {
     if (!tablette.code) await a.afficherCode(tablette);
-    await p.getByRole('button', { name: 'Tester la carte' }).click();
+    await corps.getByRole('button', { name: 'Tester la carte' }).click();
     await p.waitForFunction(() => /Ordre envoyé à T-\d+/.test(document.querySelector('.pc-sim-info')?.textContent || ''), null, { timeout: 10_000 });
     await g.repondreSim(tablette);
-    await p.waitForFunction(() => /La carte marche/.test(document.querySelector('.pc-sim-message')?.textContent || ''), null, { timeout: 15_000 });
+    await corps.locator('.pc-reliee', { hasText: 'Carte testée' }).waitFor({ timeout: 15_000 });
   }
   // « Relier à la famille » (07/12) : le serveur rejoue l'entrée dans la famille avec le code affiché.
-  if (/Relier à la famille/.test(titre)) {
+  const relier = corps.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' });
+  if (await relier.isVisible().catch(() => false)) {
     if (!tablette.code) await a.afficherCode(tablette);
     const entree = a.entrerChezPapote(tablette);
-    await p.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' }).click();
+    await relier.click();
     await entree;
     await p.locator('.pc-reliee:not([hidden])', { hasText: 'Reliée à ' }).waitFor({ timeout: 15_000 }).catch(async () => { throw new Error(`« Relier à la famille » : ${await p.locator('.pc-corps').innerText()}`); });
+    if (process.env.PAPOTE_CAPTURE) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/relier.png` });
   }
-  if (process.env.PAPOTE_CAPTURE && /Relier à la famille/.test(titre)) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/relier.png` });
-  if (/Fermer le colis/.test(titre)) await p.locator('.pc-contenu input').fill(lue);
-  if (/étiquette/i.test(titre) && await p.getByRole('button', { name: 'Créer l\'étiquette' }).isVisible()) {
+  const carton = corps.locator('.pc-numero-carton input');
+  if (await carton.count()) await carton.fill(lue);
+  const creer = corps.getByRole('button', { name: 'Créer l\'étiquette' });
+  if (await creer.isVisible().catch(() => false)) {
     // Double appui : une seule étiquette payée.
-    await p.getByRole('button', { name: 'Créer l\'étiquette' }).dblclick();
+    await creer.dblclick();
     await p.locator('.pc-lien').waitFor({ state: 'visible' });
   }
   await cocher(t);
@@ -166,7 +175,7 @@ async function commandePrete() {
 
 // ---------- Le matin ----------
 
-test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi » en 12 étapes, mauvais numéro T-… refusé, colis déposé une seule fois', async () => {
+test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi » en 5 étapes, mauvais numéro T-… refusé, colis déposé une seule fois', async () => {
   const { tablette, id } = await commandePrete();
   const t = await ouvrirAdmin('ordinateur');
   const p = t.page;
@@ -180,31 +189,31 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
 
   // Chaque étape : « C'est fait » reste éteint tant que tout n'est pas rempli et coché.
   const vues = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 4; i++) {
     const titre = await titreEtape(t);
-    if (!/Envoi ou main propre/.test(titre)) assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
+    assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
     // Tanguy se trompe de tablette en lisant le numéro collé dessus.
     vues.push(await remplirEtape(t, { tablette, lue: 'T-999' }));
     assert.ok(await p.locator('.pc-suivant').isEnabled(), `étape « ${titre} » : bouton allumé après les gestes`);
     assert.strictEqual(await suivant(t), '', `étape « ${titre} »`);
   }
-  assert.deepStrictEqual(vues, ['Envoi ou main propre ?', 'Choisir la tablette', 'Activer la carte SIM', 'Installer la carte SIM', 'Hors-forfait bloqué ?', 'Blocages chez l\'opérateur', 'Relier à la famille', 'Éteindre la tablette',
-    'La tablette dans le carton', 'Fermer le colis', 'Le numéro au feutre', 'L\'étiquette']);
-  assert.strictEqual(envois.length, 1, 'double appui sur « Créer l\'étiquette » : une seule étiquette payée');
-  assert.strictEqual(nbAppels('gestionEtiquette'), 1);
+  assert.deepStrictEqual(vues, ['La tablette', 'La carte SIM', 'Relier et éteindre', 'Le colis']);
 
   // « Colis déposé » avec le mauvais numéro : refusé, rien n'est parti, le message le dit.
-  assert.strictEqual(await titreEtape(t), 'Déposer au relais');
-  await cocher(t);
+  assert.strictEqual(await titreEtape(t), 'Étiquette et dépôt');
+  await remplirEtape(t, { tablette });
+  assert.strictEqual(envois.length, 1, 'double appui sur « Créer l\'étiquette » : une seule étiquette payée');
+  assert.strictEqual(nbAppels('gestionEtiquette'), 1);
   assert.match(await suivant(t), /pas celle de cette commande/);
   banc.tolerer(t, /pas celle de cette commande/); // le refus attendu est aussi écrit dans la console
   assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'a-preparer');
   assert.strictEqual(s.boite.filter((m) => /en route/i.test(m.sujet)).length, 0, 'pas d\'e-mail « en route » avant le vrai dépôt');
-  // Il revient corriger le numéro (3 étapes en arrière), puis redescend : tout ce qui est fait reste fait.
-  for (let i = 0; i < 3; i++) await p.locator('.pc-retour').click();
-  assert.strictEqual(await titreEtape(t), 'Fermer le colis');
-  await p.locator('.pc-contenu input').fill(tablette.ref);
-  for (let i = 0; i < 3; i++) { await cocher(t); assert.strictEqual(await suivant(t), ''); }
+  // Il revient corriger le numéro (une étape en arrière), puis redescend : l'étiquette déjà faite reste faite.
+  await p.locator('.pc-retour').click();
+  assert.strictEqual(await titreEtape(t), 'Le colis');
+  await p.locator('.pc-numero-carton input').fill(tablette.ref);
+  await cocher(t);
+  assert.strictEqual(await suivant(t), '');
   assert.strictEqual(envois.length, 1, 'l\'étiquette déjà faite est gardée');
 
   // Double appui sur « Colis déposé » : un seul envoi noté, un seul e-mail au client.
@@ -304,15 +313,15 @@ test('admin : « Colis déposé » dont la sortie du stock échoue reste ouvert,
   const p = t.page;
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 4; i++) {
     await remplirEtape(t, { tablette });
     assert.strictEqual(await suivant(t), '', `étape ${i + 1}`);
   }
-  assert.strictEqual(await titreEtape(t), 'Déposer au relais');
-  await cocher(t);
+  assert.strictEqual(await titreEtape(t), 'Étiquette et dépôt');
+  await remplirEtape(t, { tablette });
   banc.pannes.set('gestionStock', { status: 'UNAVAILABLE' });
   assert.match(await suivant(t), /pas encore sortie du stock/, 'le message reste dans l\'étape');
-  assert.strictEqual(await titreEtape(t), 'Déposer au relais', 'l\'étape n\'est pas passée pour faite');
+  assert.strictEqual(await titreEtape(t), 'Étiquette et dépôt', 'l\'étape n\'est pas passée pour faite');
   assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'envoyee', 'le départ, lui, est noté');
   assert.notStrictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'envoyee');
   banc.pannes.delete('gestionStock');
@@ -337,11 +346,11 @@ test('admin : « Colis déposé » en panne puis parcours fermé, « Finir le d�
   const p = t.page;
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 4; i++) {
     await remplirEtape(t, { tablette });
     assert.strictEqual(await suivant(t), '', `étape ${i + 1}`);
   }
-  await cocher(t);
+  await remplirEtape(t, { tablette });
   banc.pannes.set('gestionStock', { status: 'UNAVAILABLE' });
   assert.match(await suivant(t), /pas encore sortie du stock/);
   banc.pannes.delete('gestionStock');
@@ -370,7 +379,7 @@ test('admin sur téléphone (390 px) : chaque étape de « Préparer l\'envoi »
   const p = t.page;
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < 5; i++) {
     const titre = await remplirEtape(t, { tablette });
     const m = await p.evaluate(() => {
       const b = document.querySelector('dialog.parcours .pc-suivant').getBoundingClientRect();
@@ -379,7 +388,7 @@ test('admin sur téléphone (390 px) : chaque étape de « Préparer l\'envoi »
     assert.strictEqual(m.large, false, `étape « ${titre} » : pas plus large que le téléphone`);
     assert.ok(m.haut >= 0 && m.bas <= m.ecran, `étape « ${titre} » : le bouton du bas est à l'écran`);
     assert.strictEqual(await suivant(t), '', `étape « ${titre} »`);
-    if (/Déposer/.test(titre)) break;
+    if (/dépôt/.test(titre)) break;
   }
   await s.calme();
   assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'envoyee');
@@ -455,8 +464,9 @@ test('admin : commande offerte (pas de famille préparée), « Préparer l\'envo
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
   const liste = await p.locator('dialog.parcours .pc-etapes').innerText();
-  assert.match(liste, /Choisir la tablette/);
-  assert.doesNotMatch(liste, /Relier à la famille/);
+  assert.match(liste, /La tablette/);
+  assert.match(liste, /Éteindre la tablette/);
+  assert.doesNotMatch(liste, /Relier/);
 });
 
 // ---------- Compta : relevé de factures@ et liste des dépenses (Tanguy, 19/11) ----------

@@ -44,13 +44,14 @@ async function aLEtapeSim({ iccid = ICCID } = {}) {
   const t = await ouvrirAdmin('ordinateur', `#commande/${id}`);
   await t.page.getByRole('button', { name: 'Reprendre la préparation' }).first().click();
   await t.page.locator('dialog.parcours[open]').waitFor();
-  assert.strictEqual(await t.page.locator('.pc-corps h3').innerText(), 'Installer la carte SIM');
+  assert.strictEqual(await t.page.locator('.pc-corps h3').innerText(), 'La carte SIM');
   return { t, tablette, id, sim: sim && sim.id };
 }
 
 const message = (t) => t.page.locator('.pc-sim-message');
 const suivantEteint = (t) => t.page.locator('.pc-suivant').isDisabled();
-const toutesCoches = (t) => t.page.locator('.pc-sim-coches li').evaluateAll((li) => li.map((x) => `${x.classList.contains('ok') ? '✓' : '·'} ${x.innerText.replace(/\s+/g, ' ').trim()}`));
+const toutesCoches = (t) => t.page.locator('.pc-sim-coches li').evaluateAll((li) => li.map((x) => `${x.classList.contains('ok') ? '✓' : '·'} ${x.textContent.replace(/\s+/g, ' ').trim().replace(/^✓(?=\S)/u, '✓ ')}`));
+// (textContent : la liste est repliée une fois la carte testée, 24/12 ; la coche reste séparée du texte.)
 // Les coches de la carte, sans celle du répondeur (19/11, présente seulement avec les fonctions qui la donnent).
 const coches = async (t) => (await toutesCoches(t)).filter((c) => !/Répondeur/.test(c));
 const nbOrdres = () => banc.appels.filter((x) => x.nom === 'gestionStock' && x.data && x.data.action === 'simOrdre').length;
@@ -117,7 +118,7 @@ test('refus du serveur avec son écran : le message donne le lien direct, dans u
   const [onglet] = await Promise.all([t.context.waitForEvent('page'), lien.click()]);
   await onglet.waitForLoadState('domcontentloaded');
   assert.match(onglet.url(), new RegExp(`/admin\\.html#tablette/${tablette.fiche}$`));
-  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Installer la carte SIM');
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'La carte SIM');
   await onglet.close();
 });
 
@@ -143,12 +144,12 @@ test('carte SIM : chaque état en mots simples, « C\'est fait » éteint tant q
   const tailles = await p.locator('.pc-sim-boutons button').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
   assert.deepStrictEqual(tailles[0], tailles[1], 'boutons de même taille');
   // Aucun orange, pas de fond vert.
-  const couleurs = await p.locator('.pc-contenu').evaluate((z) => [z, ...z.querySelectorAll('*')]
+  const couleurs = await p.locator('.pc-contenu', { has: p.locator('.pc-sim-boutons') }).last().evaluate((z) => [z, ...z.querySelectorAll('*')]
     .flatMap((x) => [getComputedStyle(x).backgroundColor, getComputedStyle(x).color, getComputedStyle(x).borderLeftColor])
     .map((c) => (c.match(/\d+/g) || []).map(Number)));
   const orange = ([r, v, b]) => r > 200 && v >= 90 && v <= 190 && b < 90;
   assert.ok(!couleurs.some(orange), 'aucun orange');
-  const fonds = await p.locator('.pc-contenu').evaluate((z) => [z, ...z.querySelectorAll('*')].map((x) => getComputedStyle(x).backgroundColor));
+  const fonds = await p.locator('.pc-contenu', { has: p.locator('.pc-sim-boutons') }).last().evaluate((z) => [z, ...z.querySelectorAll('*')].map((x) => getComputedStyle(x).backgroundColor));
   assert.ok(!fonds.some((c) => /^rgba?\((21, 128, 61|22, 163, 74|74, 222, 128)/.test(c)), 'pas de fond vert');
 
   // Chaque état de la carte, chacun après un nouveau « Tester la carte ».
@@ -194,9 +195,9 @@ test('carte SIM : chaque état en mots simples, « C\'est fait » éteint tant q
   assert.deepStrictEqual(await coches(t), ['✓ ✓ Bonne carte (…4321)', '✓ ✓ Réseau français (Orange)', '✓ ✓ Inscrite au réseau', '✓ ✓ Internet par la carte (230 ms)']);
   assert.ok(!(await suivantEteint(t)));
   await p.locator('.pc-suivant').click();
-  await p.waitForFunction(() => document.querySelector('.pc-corps h3')?.textContent !== 'Installer la carte SIM');
+  await p.waitForFunction(() => document.querySelector('.pc-corps h3')?.textContent !== 'La carte SIM');
   // Hors-forfait et blocages déjà notés sur la carte : l'étape suivante vérifie la famille (07/12), puis le carton.
-  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Relier à la famille');
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Relier et éteindre');
   assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).simTest.ok, true);
 });
 
