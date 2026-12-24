@@ -130,7 +130,9 @@ jobs:
     # sur 3 morceaux (essais réseau et boîte noire ajoutés), un 4e morceau les ramène sous la limite.
     # 10/12 soir : WebKit iPhone SE, morceau 6 coupé à 25 min alors que ses essais n'avaient tourné que 14 min (le runner a mis
     # 11 min à démarrer le conteneur) : 35 min, pour que la lenteur de démarrage ne coupe plus un morceau en bonne santé.
-    timeout-minutes: 35
+    # 24/12 : iPhone 15 à 31-33 min par morceau, coupé 3 fois à 35 min les 23 et 24/12 (machines lentes) : 45 min. À terme,
+    # un 8e morceau vaudra mieux.
+    timeout-minutes: 45
     # Image officielle de Playwright 1.63.0 (même version que le package.json) : navigateurs et paquets système
     # déjà dedans. L'apt des runners (110 ko/s le 18/11) prenait jusqu'à 21 min et faisait couper des jobs.
     container:
