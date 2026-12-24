@@ -1486,7 +1486,8 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .quantite-ligne.avec-coche { padding-left: 10px; cursor: pointer; }
 .admin-body .quantite-ligne .pc-coche { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ok); }
 .admin-body .quantite-ligne:has(.pc-coche:checked) { border-color: var(--ok); background: var(--vert-fond); }
-.admin-body .quantite-ligne:has(.pc-coche:disabled) { opacity: .65; }
+/* Ligne qu'on ne peut pas cocher : seule la case pâlit, le texte reste lisible (contraste). */
+.admin-body .quantite-ligne .pc-coche:disabled { opacity: .5; }
 .admin-body .pc-numero-carton { display: block; margin-top: 14px; }
 .admin-body .pc-numero-carton input { display: block; width: 130px; margin-top: 6px; }
 .admin-body .carte-a-faire .a-faire-actions a.primary { color: #fff; background: var(--accent); }
