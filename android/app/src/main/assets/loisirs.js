@@ -1,5 +1,5 @@
 /*
- * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz), la météo de la semaine avec le saint du jour, et le quiz.
+ * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz, Journal : loisirs-journal.js), la météo de la semaine avec le saint du jour, et le quiz.
  * Vit dans la même vue que les jeux : jeux.js garde le cadre (titre, corps, boutons du bas) et appelle dessiner().
  * Rien n'est téléchargé : la météo est celle déjà lue pour l'accueil, les questions et les saints sont dans la tablette.
  * Règles de Tanguy : grands noms et dessins, pas de phrase inutile ni de texte gris, « Accueil » à droite s'il y a un retour à gauche,
@@ -12,15 +12,51 @@
   var Anime = window.PapoteAnime || null; // décor seulement (anime.js)
   function arriver(e, sel, pas, depart) { if (Anime) Anime.arriver(e.querySelectorAll(sel), pas, depart); }
 
+  var Journal = window.PapoteJournal || null; // loisirs-journal.js
   var C = null; // cadre donné par jeux.js : { el, on, bouton, signe, corps, bas, titre, enHaut, montrer, meteo, autorise }
 
   // ---------- Dessins ----------
 
-  var ICONES = {
-    defi: ['#ffe4e6', '<rect x="3" y="4.6" width="18" height="16.4" rx="3" fill="#fff" stroke="#be123c" stroke-width="1.6"/><path d="M3 9.4V7.6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v1.8z" fill="#be123c"/><path d="M8 2.8v3.4M16 2.8v3.4" stroke="#be123c" stroke-width="1.8" stroke-linecap="round"/><path fill="#fbbf24" stroke="#d97706" stroke-width=".6" d="M12 10.3l1.5 3 3.3.4-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.4z"/>'],
-    jeux: ['#e0e7ff', '<rect x="3" y="4" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(-10 8 11)"/><rect x="9" y="5" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(8 14 12)"/><path fill="#e11d48" d="M15 15.6s-3-1.9-3.6-3.6c-.4-1.2.4-2.4 1.6-2.4.9 0 1.5.6 2 1.3.5-.7 1.1-1.3 2-1.3 1.2 0 2 1.2 1.6 2.4-.6 1.7-3.6 3.6-3.6 3.6z" transform="rotate(8 14 12)"/>'],
-    meteo: ['#fef3c7', '<circle cx="9" cy="9" r="4" fill="#f59e0b"/><path stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" d="M9 1.8v1.8M9 14.4v1.8M1.8 9h1.8M3.9 3.9l1.3 1.3M12.8 5.2l1.3-1.3M3.9 14.1l1.3-1.3"/><path fill="#94a3b8" d="M8 21h11a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5 1A3 3 0 0 0 8 21z"/>'],
-    quiz: ['#ede9fe', '<path fill="#7c3aed" d="M12 2.5c5.2 0 9.5 3.6 9.5 8s-4.3 8-9.5 8c-1 0-2-.1-2.9-.4L4 20.5l1.3-4A7.6 7.6 0 0 1 2.5 10.5c0-4.4 4.3-8 9.5-8z"/><path d="M9.6 8.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.1" fill="#fff"/>']
+  // Les dessins des grandes tuiles (24/12, « vraiment beaux » pour Tanguy) : vraies cartes, vraie date, vraie météo.
+  function svg(dedans) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + dedans + '</svg>'; }
+  function texte(x, y, taille, couleur, quoi) {
+    return '<text x="' + x + '" y="' + y + '" font-size="' + taille + '" fill="' + couleur + '" text-anchor="middle">' + quoi + '</text>';
+  }
+  var COEUR = 'M0 8.5C-9 2-9.5-2-9.5-3.7A4.9 4.9 0 0 1 0-5.9 4.9 4.9 0 0 1 9.5-3.7C9.5-2 9 2 0 8.5z';
+  var PIQUE = 'M0-9.5C7-3 9.5 0 9.5 3A4.7 4.7 0 0 1 1.5 6.2L3.5 10h-7l2-3.8A4.7 4.7 0 0 1-9.5 3C-9.5 0-7-3 0-9.5z';
+  var TREFLE = 'M0-9.5a4.7 4.7 0 0 1 3.9 7.3A4.7 4.7 0 1 1 1.5 5L3.5 10h-7l2-5a4.7 4.7 0 1 1-2.4-7.2A4.7 4.7 0 0 1 0-9.5z';
+  function carte(tourne, lettre, couleur, signe) {
+    return '<g transform="' + tourne + '"><rect x="1" y="3" width="40" height="57" rx="5" fill="#000" opacity=".22"/><rect width="40" height="57" rx="5" fill="#fff"/>' +
+      texte(10.5, 18, 17, couleur, lettre) + '<path transform="translate(27 42) scale(1.05)" fill="' + couleur + '" d="' + signe + '"/></g>';
+  }
+  var NUAGE = 'M29 82a17 17 0 0 1 0-34 1 1 0 0 0 1 0 23 23 0 0 1 43-6 20 20 0 0 1 3 40z';
+  function goutte(x) { return '<path d="M' + x + ' 79l-4 10" stroke="#bfe3ff" stroke-width="5" stroke-linecap="round"/>'; }
+  function flocon(x) { return '<circle cx="' + x + '" cy="85" r="4.5" fill="#fff"/>'; }
+  var CIELS = {
+    soleil: '<circle cx="50" cy="50" r="24" fill="#fcd34d"/><path d="M50 8v9M50 83v9M8 50h9M83 50h9M20.3 20.3l6.4 6.4M73.3 73.3l6.4 6.4M20.3 79.7l6.4-6.4M73.3 26.7l6.4-6.4" stroke="#fcd34d" stroke-width="7" stroke-linecap="round"/>',
+    eclaircie: '<circle cx="36" cy="33" r="22" fill="#fcd34d"/><path fill="#fff" d="' + NUAGE + '"/>',
+    gris: '<path fill="#a9cdec" transform="translate(18 -16) scale(.85)" d="' + NUAGE + '"/><path fill="#fff" d="' + NUAGE + '"/>',
+    pluie: '<path fill="#fff" transform="translate(0 -13)" d="' + NUAGE + '"/>' + goutte(32) + goutte(52) + goutte(72),
+    neige: '<path fill="#fff" transform="translate(0 -13)" d="' + NUAGE + '"/>' + flocon(30) + flocon(51) + flocon(72),
+    orage: '<path fill="#fff" transform="translate(0 -13)" d="' + NUAGE + '"/><path fill="#fcd34d" d="M53 54L38 76h11l-4 16 18-24H52l6-14z"/>',
+    nuit: '<path fill="#fde68a" d="M62 12a40 40 0 1 0 27 55A34 34 0 0 1 62 12z"/>'
+  };
+  var DESSINS = {
+    defi: function (d) {
+      return svg('<g transform="rotate(4 50 50)"><rect x="8" y="9" width="86" height="88" rx="10" fill="#000" opacity=".22"/><rect x="7" y="5" width="86" height="88" rx="10" fill="#fff"/>' +
+        '<path fill="#22201d" d="M17 5h66a10 10 0 0 1 10 10v16H7V15A10 10 0 0 1 17 5z"/>' +
+        texte(50, 23.5, 15, '#fff', MOIS[d.getMonth()]) + texte(50, 81, 55, '#9f1239', d.getDate()) + '</g>');
+    },
+    jeux: function () {
+      return svg(carte('translate(-9 27) rotate(-14)', 'A', '#1c1917', PIQUE) + carte('translate(70 17) rotate(16)', 'R', '#1c1917', TREFLE) + carte('translate(29 14) rotate(2)', 'D', '#c81e1e', COEUR));
+    },
+    journal: function () {
+      return svg('<g transform="rotate(5 50 50)"><rect x="9" y="8" width="84" height="90" rx="7" fill="#000" opacity=".22"/><rect x="8" y="4" width="84" height="90" rx="7" fill="#fff"/>' +
+        '<path fill="#22201d" d="M16 13h68v13H16z"/><rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>' +
+        '<path d="M59 37h23M59 47h23M59 57h23M18 71h64M18 81h43" stroke="#b9b2a7" stroke-width="5" stroke-linecap="round"/></g>');
+    },
+    meteo: function (d, temps) { return svg(CIELS[temps] || CIELS.eclaircie); },
+    quiz: function () { return svg('<g transform="rotate(10 90 50)" opacity=".2">' + texte(88, 128, 190, '#fff', '?') + '</g><g transform="translate(-14 0) rotate(-8 50 50)">' + texte(50, 88, 108, '#fde047', '?') + '</g>'); }
   };
   var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var COCHE = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -53,16 +89,18 @@
     var liste = [];
     if (window.PapoteDefi) liste.push(['defi', 'Le défi <br>du jour', 'defi']);
     if (C.autorise('jeux')) liste.push(['jeux', 'Jeux', 'menu']);
+    if (Journal && Journal.disponible()) liste.push(['journal', 'Journal <br>du jour', 'journal']);
     if (C.autorise('meteo')) liste.push(['meteo', 'Météo', 'meteo']);
     if (window.PapoteQuestions) liste.push(['quiz', 'Quiz', 'quiz']);
-    var rang = C.el('div', 'lz-menu' + (liste.length > 3 ? ' deux' : ''));
+    var rang = C.el('div', 'lz-menu' + (liste.length > 4 ? ' trois' : liste.length > 3 ? ' deux' : ''));
+    var now = new Date(), m = C.meteo(), actuel = parDate(m.data, now)[cle(now)] && m.data.current;
+    var temps = actuel ? ciel(actuel.weather_code, actuel.is_day) : '';
     for (var i = 0; i < liste.length; i++) {
       (function (r) {
         var t = C.el('button', 'jx-tuile lz-tuile');
         t.setAttribute('data-loisir', r[0]);
-        var ico = C.el('span', 'lz-ico', '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONES[r[0]][1] + '</svg>');
-        ico.style.backgroundColor = ICONES[r[0]][0];
-        t.appendChild(ico);
+        t.appendChild(C.el('span', 'lz-art', DESSINS[r[0]](now, temps)));
+        if (r[0] === 'meteo' && actuel) t.appendChild(C.el('span', 'lz-temp', Math.round(actuel.temperature_2m) + '°'));
         t.appendChild(C.el('span', 'jx-nom', r[1]));
         C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); if (r[0] === 'defi') window.PapoteDefi.ouvrir(); C.montrer(r[2]); });
         rang.appendChild(t);
@@ -70,7 +108,7 @@
     }
     C.corps(rang);
     arriver(rang, '.lz-tuile', 90);
-    arriver(rang, '.lz-ico svg', 90, 200);
+    arriver(rang, '.lz-art svg', 90, 200);
   }
 
   // ---------- Météo ----------
@@ -396,8 +434,14 @@
 
   var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
   if (window.PapoteDefi) ECRANS.defi = window.PapoteDefi.dessiner; // defi.js
+  if (Journal) { ECRANS.journal = Journal.ecrans.journal; ECRANS.histoire = Journal.ecrans.histoire; }
   window.PapoteLoisirs = {
-    init: function (cadre) { C = cadre; reprendre(); if (window.PapoteDefi) window.PapoteDefi.init(cadre); },
+    init: function (cadre) {
+      C = cadre;
+      reprendre();
+      if (window.PapoteDefi) window.PapoteDefi.init(cadre);
+      if (Journal) Journal.init(cadre, { retour: retour, bas: bas, arriver: arriver });
+    },
     connait: function (ecran) { return !!ECRANS[ecran]; },
     dessiner: function (ecran) { ECRANS[ecran](); },
     // Une partie de quiz ou un exercice du défi est ouvert : un appel passé, on y revient.

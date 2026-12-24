@@ -168,10 +168,10 @@ if (-not $Oui) {
 }
 
 # 2. Code tablette
-# Sans code (cas normal) : la tablette attend sur « On prépare votre tablette… » et entre seule dans la famille de sa
-# commande, à son premier allumage chez le client après « Colis déposé » (09/12). Rien à scanner, rien à taper.
+# Sans code (cas normal) : la tablette attend sur « On prépare votre tablette… ». Elle entre dans la famille de sa
+# commande pendant « Préparer l'envoi », avec « Relier à la famille » (24/12). Rien à scanner, rien à taper.
 if (-not $Code -and -not $Oui) {
-    Say "`nCode tablette : appuyez sur Entrée sans rien taper (cas normal, elle entrera seule dans sa famille chez le client)."
+    Say "`nCode tablette : appuyez sur Entrée sans rien taper (cas normal, vous la relierez à sa famille dans « Préparer l'envoi »)."
     $Code = Read-Host 'Code tablette'
 }
 $Code = ($Code.ToUpper() -replace '[^A-Z0-9]', '')
@@ -359,7 +359,7 @@ if ($Code) {
     Adb shell am start -n "$Package/.MainActivity" --es code $Code @pinArgs --ez lock true | Out-Null
 } else {
     Adb shell am start -n "$Package/.MainActivity" @pinArgs --ez lock true | Out-Null
-    Say "`nLa tablette affiche « On prépare votre tablette… » : elle entrera seule dans sa famille, allumée chez le client après « Colis déposé »." 'Cyan'
+    Say "`nLa tablette affiche « On prépare votre tablette… » : reliez-la à sa famille dans « Préparer l'envoi », le jour où vous préparez le colis." 'Cyan'
 }
 
 # 7 bis. À sa première ouverture, la mini-appli de charge fait afficher par Android, une seule fois, « Cette appli a
@@ -528,10 +528,11 @@ if ($ok) {
 }
 # 10 ter. Version de Papote (3e passe, 10/12) : sans internet, ou si la dernière version n'est publiée que pour les
 #         tablettes de test, le script installait l'APK du dossier (2.99.133) ou une version ancienne, en vert.
-#         Une tablette de client doit avoir au moins la 2.99.135 (242) : « Éteindre pour le colis » (sans lui, elle
-#         part allumée et entre dans la famille dans le carton) et le premier allumage sans aucun bouton que
-#         décrivent les guides. Monter ce nombre quand une version devient indispensable à l'envoi.
-$VersionMinClient = 242
+#         Une tablette de client doit avoir au moins la 255 : elle connaît le statut « chez Papote » (24/12). Plus
+#         ancienne, reliée à sa famille pendant la préparation, elle afficherait les photos et sonnerait ici, et la
+#         famille lirait « Mamie a vu ». Même numéro que VERSION_CHEZ_PAPOTE (functions/famille-preparee.js).
+#         Monter ce nombre quand une version devient indispensable à l'envoi.
+$VersionMinClient = 255
 $vcFinale = Installed-VersionCode
 if ($canalChoisi -ne 'test' -and $vcFinale -lt $VersionMinClient) {
     $problemes += "Papote en version $vcFinale, trop ancienne pour un client (il faut $VersionMinClient ou plus) : publiez d'abord la dernière version pour toutes les tablettes (publier-mise-a-jour.ps1 puis promouvoir-mise-a-jour.ps1), puis relancez avec internet"
@@ -554,5 +555,5 @@ if ($canalChoisi -eq 'test') {
 }
 Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
 # Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
-Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit.'
+Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit. Elle oublie alors le Wi-Fi : il faudra le remettre pour préparer le colis (ou elle passe par sa carte SIM).'
 if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }

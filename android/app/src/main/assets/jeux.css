@@ -6,9 +6,14 @@
 .view.jeux { padding: 3vmin 5vmin 3.5vmin; background: #fbf6ef; }
 .jx-haut { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-shrink: 0; flex-shrink: 0; min-height: 11vmin; }
 .jx-titre { margin: 0; white-space: nowrap; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 8vmin; font-weight: 800; line-height: 1.1; }
-.jx-aide { -webkit-flex: 1; flex: 1; margin: 0 0 0 5vmin; text-align: right; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.4vmin; font-weight: 700; line-height: 1.25; color: #57534e; }
+.jx-aide { -webkit-flex: 1; flex: 1; margin: 0 0 0 3vmin; text-align: right; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.1vmin; font-weight: 700; line-height: 1.25; color: #57534e; }
 .jx-corps { position: relative; -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; margin: 2.5vmin 0; }
-.jx-bas { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.jx-bas { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; min-height: 9.5vmin; }
+.jx-haut .jx-accueil { -webkit-flex-shrink: 0; flex-shrink: 0; width: 30vmin; min-height: 9.5vmin; margin-left: 3.5vmin; padding: 0 1.5vmin; font-size: 4.6vmin; }
+.jx-haut .jx-accueil .icon { width: 5vmin; height: 5vmin; margin-right: 1.8vmin; }
+/* Le menu n'a que « Accueil » : les tuiles prennent la place du bas. */
+.jx-loisirs .jx-bas { display: none; }
+.jx-loisirs .jx-corps { margin-bottom: 0; }
 /* Barre du bas discrète (Tanguy, 09/12) : petits boutons de même taille, « Autre partie » ajouté à la fin d'une partie. */
 .jx-bas .jx-btn { width: 42vmin; min-height: 9.5vmin; padding: 0 3vmin; font-size: 4.6vmin; }
 .jx-bas .jx-btn .icon { width: 5vmin; height: 5vmin; margin-right: 1.8vmin; }
@@ -62,8 +67,8 @@
 /* ---------- Choix du niveau (cartes du quiz, loisirs.css) ---------- */
 
 /* « Retour » et « Accueil » : même taille et même place sur tous les écrans ; « Autre partie » au milieu. */
-.jeux.retour-a-gauche .jx-bas .jx-btn { width: 33vmin; padding: 0 2vmin; }
-.jeux.retour-a-gauche .jx-bas .jx-autre { margin-left: auto; width: 42vmin; }
+.jeux .jx-bas .jx-btn { width: 33vmin; padding: 0 2vmin; }
+.jeux .jx-bas .jx-autre { margin-left: auto; width: 42vmin; }
 .jeux.jx-puzzle .jx-bas .jx-aide-moi { margin-left: 3vmin; }
 .jeux.jx-puzzle .jx-bas .jx-pz-nb { margin-left: auto; }
 .jx-niveaux.deux { -webkit-justify-content: center; justify-content: center; }

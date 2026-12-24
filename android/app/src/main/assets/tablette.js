@@ -1743,7 +1743,14 @@
     // Première installation chez le client : nom, wifi, puis appairage (bienvenue.js).
     if (window.PapoteBienvenue) {
       // Pas encore de famille (ou remise sur Bienvenue) : pas d'écran « en pause » d'une famille d'avant.
-      if (status.state === 'welcome') { setPaused(''); window.PapoteBienvenue.show(status); return; }
+      chezPapote = status.state === 'welcome' && (status.step === 'atelier' || status.step === 'voyage') ? status : null;
+      if (status.state === 'welcome') {
+        setPaused('');
+        // Premier allumage chez le client : « Bonjour Mamie Jeanne » d'abord, même sans internet (23/12).
+        if (status.step === 'voyage') bonjourSiDemande();
+        if (bonjourEtat !== 2) window.PapoteBienvenue.show(status);
+        return;
+      }
       // La tablette vient d'entrer dans sa famille : « Bonjour Emma », une fois, puis l'accueil (09/12).
       // Redit à la demande de Papote (« Redire Bonjour » dans l'admin, 10/12 : remise en main propre d'une tablette
       // installée avant) : jamais par-dessus un appel ou un SOS ; il attend le « ok » suivant.
@@ -1774,17 +1781,22 @@
   // 3 fini. Android ne l'oublie (bonjourDit) qu'une fois l'écran vu jusqu'au bout : éteinte en plein « Bonjour »,
   // la tablette le redit au rallumage.
   var bonjourEtat = 0;
+  // Encore chez Papote (préparation, réparation) : rien ne s'affiche, rien ne sonne (Sync.java, ChezPapote.java).
+  var chezPapote = null;
   var bonjourVoix = null;
   var bonjourTexte = '';
   var bonjourRetard = null;
   var bonjourRetenuA = 0;
   function bonjourSiDemande() {
     clearTimeout(bonjourRetard);
-    if (etatAvant !== 'ok' || !(bonjourEtat === 0 || bonjourEtat === 3)) return;
+    if ((etatAvant !== 'ok' && !(chezPapote && chezPapote.step === 'voyage')) || !(bonjourEtat === 0 || bonjourEtat === 3)) return;
     var a = android();
     var demande = false;
     try { demande = !!(a && a.bonjourADire && a.bonjourADire()); } catch (e) { demande = false; }
     if (!demande) { bonjourRetenuA = 0; return; }
+    // Au premier allumage, jamais « Bonjour » sans prénom (Tanguy, 23/12) : il viendra une fois la famille lue.
+    var connu = familyName || (chezPapote && chezPapote.nom);
+    if (chezPapote && (!connu || connu === 'Votre proche')) return;
     // Écran éteint (veille du soir), abonnement en pause ou tablette verrouillée, ou un envoi, un rappel, la carte
     // d'anniversaire, « Redémarrer ? » à l'écran : il attend, sans être oublié (journée de Mamie rejouée, 5e passe,
     // 10/12). Avant, touché le soir, il était dit à voix haute dans le noir puis oublié ; touché pendant une photo,
@@ -1809,7 +1821,7 @@
     }
     bonjourRetenuA = 0;
     bonjourEtat = 1;
-    setTimeout(function () { bonjourMontre(true); }, 5000);
+    setTimeout(function () { bonjourMontre(true); }, chezPapote ? 1500 : 5000); // premier allumage : tout de suite, le prénom est connu
     bonjourMontre(false);
   }
   function bonjourMontre(force) {
@@ -1827,13 +1839,15 @@
     }
     // Nom du proche pas encore donné dans l'appli : la famille porte son nom d'attente (« Votre proche », serveur :
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
-    var nom = familyName === 'Votre proche' ? '' : familyName;
-    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, voix: bonjourVoix, voixTexte: bonjourTexte, jouer: voixForte }, function () {
+    var nom = familyName || (chezPapote && chezPapote.nom) || '';
+    if (nom === 'Votre proche') nom = '';
+    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches }, function () {
       // Seulement le « Bonjour » encore à l'écran : pas celui qu'un appel a interrompu, ni celui que le filet a repris.
       if (bonjourEtat !== 2) return;
       clearTimeout(bonjourGarde);
       bonjourEtat = 3;
       try { android().bonjourDit(); } catch (e) { }
+      if (chezPapote) { window.PapoteBienvenue.show(chezPapote); return; } // le serveur ne l'a pas encore dite arrivée
       window.PapoteBienvenue.hide();
       apresBonjour();
     });
@@ -2122,6 +2136,7 @@
   }
 
   function checkReminders() {
+    if (chezPapote) return;
     if (isShown('view-home')) renderFrame();
     if (!heureSure()) return; // horloge pas à l'heure : pas de rappel au mauvais moment
     var now = new Date();
@@ -2397,6 +2412,7 @@
   }
 
   function checkBirthdays() {
+    if (chezPapote) return;
     renderBirthdayBanner();
     majAccueil();
     if (isShown('bday-alert') || asleep || !heureSure() || window.papotePaused) return;
@@ -2741,6 +2757,8 @@
     // être une messagerie (Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15). Une seule annonce
     // par SOS.
     if (!appelDuSos && (uid || name)) sosDireFin('repondu', { uid: uid || '', name: name || '' });
+    // Appel vidéo décroché par-dessus l'écran de fin du SOS : elle a parlé à quelqu'un, il ne revient pas après l'appel.
+    if (!appelDuSos && urgenceTextes) { clearTimeout(urgenceTimer); urgenceTimer = setTimeout(urgenceSeFerme, 1000); }
     if (!uid && !name) return;
     var avant = essaisAppel.length;
     essaisAppel = essaisAppel.filter(function (m) { return !memePersonne(m, uid, name); });
@@ -2924,6 +2942,8 @@
     // Écran du décompte fermé (Annuler, garde-fou…) : le SOS n'est plus « en décompte ».
     if (sosEtat && sosEtat.phase === 'decompte') { clearInterval(sosTimer); sosFini(); }
     if (callScreen) { callScreen.setAttribute('hidden', ''); callScreen.innerHTML = ''; }
+    urgenceTextes = null;
+    clearTimeout(urgenceTimer);
     outCall = null;
     apparu('visages'); // l'accueil revient sous le doigt : un visage touché trop tôt n'appelle personne
     // Un rappel arrivé pendant « Qui voulez-vous appeler ? » ou le décompte du SOS s'affiche tout de suite, pas à la minute suivante.
@@ -3074,11 +3094,11 @@
 
   // Liaison de l'appel perdue puis refaite toute seule (appels.js, états reconnecting / reconnected) : seule la
   // petite ligne sous le nom change, l'écran ne bouge pas et « Raccrocher » reste sous le doigt.
-  var PARLEZ = 'Parlez normalement, la tablette vous entend.';
+  var EN_LIGNE = '\u00a0'; // pas de consigne pour parler (Tanguy, 24/12) : la ligne attend « Reconnexion… »
   function liaisonAppel(state) {
     if (state !== 'reconnecting' && state !== 'reconnected') return false;
     var sub = callScreen && !callScreen.hasAttribute('hidden') ? callScreen.querySelector('.call-sub') : null;
-    if (sub && /state-connected/.test(callScreen.className)) sub.textContent = state === 'reconnecting' ? 'Reconnexion…' : PARLEZ;
+    if (sub && /state-connected/.test(callScreen.className)) sub.textContent = state === 'reconnecting' ? 'Reconnexion…' : EN_LIGNE;
     return true;
   }
   var decrocheA = 0, DECROCHE_GARDE_MS = 1000; // voir « Raccrocher » ci-dessous
@@ -3301,10 +3321,13 @@
     var uid = gsm && gsm.uid, nom = gsm && gsm.name;
     gsmClear();
     if (onEnd) { onEnd(repondu); return; }
+    // Un proche a appelé sans que Mamie décroche : l'écran de fin du SOS qu'il couvrait revient ensuite.
+    var urgence = !repondu && !backToList ? urgenceTextes : null;
     renderCall('ended', title, sub, uid, nom);
     setTimeout(function () {
       if (!gsm && /state-ended/.test(callScreen.className)) {
-        if (backToList && CALL_MODE === 'personne') showPickerApresAppel(); else closeCallScreen();
+        if (urgence && urgenceTextes) sosEcranUrgence(urgence.title, urgence.sub);
+        else if (backToList && CALL_MODE === 'personne') showPickerApresAppel(); else closeCallScreen();
       }
     }, 4000);
   }
@@ -3337,7 +3360,11 @@
       yes.disabled = true;
       // Android n'a pas pris l'appel, ou ne répond pas : « Décrocher » revient, jamais grisé pour de bon tant que ça
       // sonne (revue des boutons du 04/12). Appel pris : l'écran change et ce bouton n'existe plus.
-      setTimeout(function () { if (document.body.contains(yes)) yes.disabled = false; }, pris ? 5000 : 1500);
+      setTimeout(function () {
+        if (!document.body.contains(yes)) return;
+        yes.disabled = false;
+        gsmVisageGuetter(yes); // le visage aussi a droit à un autre essai (relecture du 24/12)
+      }, pris ? 5000 : 1500);
     });
     // Plus de « Pas maintenant » (Tanguy, 20/11) : un seul bouton, Mamie ne refuse pas l'appel par erreur.
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
@@ -3349,6 +3376,9 @@
     // (appels.js, papoteWatchPresence : visage bien en face 1,2 s) touche « Décrocher » à sa place. Sans caméra ou
     // sans détecteur : le bouton, comme avant. Une ligne au journal de la tablette à la fin (« Visage (sonnerie
     // téléphone) : … »).
+    gsmVisageGuetter(yes);
+  }
+  function gsmVisageGuetter(yes) {
     gsmVisageStop();
     if (typeof window.papoteWatchPresence === 'function') {
       try {
@@ -3445,7 +3475,7 @@
       // Appel parti de la tablette (SOS ou ordinaire) : c'est peut-être une messagerie, pas de « a répondu » ici.
       appelAbouti(gsm.uid, gsm.name, !!gsm.sos || !!gsm.sortant);
       if (android() && android().ring) android().ring(false);
-      renderCall('connected', 'En ligne avec ' + gsm.who, PARLEZ, gsm.uid, gsm.name);
+      renderCall('connected', 'En ligne avec ' + gsm.who, EN_LIGNE, gsm.uid, gsm.name);
       gsmSurveiller();
     } else if (e === 'fin') {
       // SOS : la messagerie du proche « décroche » aussi (STATE_ACTIVE) ; seul un appel resté en ligne
@@ -3525,7 +3555,7 @@
             renderCall('ringing', 'Ça sonne…', uid ? 'Chez ' + who : (info.names && info.names.length ? 'Chez ' + info.names.join(', ') : 'Chez toute la famille'), uid, name);
           } else if (state === 'connected') {
             appelAbouti(info.uid || uid, info.name || name);
-            renderCall('connected', 'En ligne avec ' + (info.name || who), PARLEZ, uid || null, info.name || name, info.face);
+            renderCall('connected', 'En ligne avec ' + (info.name || who), EN_LIGNE, uid || null, info.name || name, info.face);
           } else if (state === 'ended') {
             finish('Appel terminé', '');
           } else if (state === 'missed') {
@@ -3715,10 +3745,23 @@
   // Personne n'a répondu (Tanguy, 27/11) : l'écran de fin lui dit quoi faire, et reste plus longtemps.
   var SOS_SI_GRAVE = 'Si c’est grave, appelez le 15.';
   // Personne n'a répondu au SOS (ap16, Tanguy 18/12) : « Appeler le 15 » en grand et en rouge en haut, « Fermer » en bas,
-  // sans confirmation ; l'écran ne se ferme plus tout seul. Le 15 (SAMU) plutôt que le 18 : malaise, chute, douleur.
+  // sans confirmation. Le 15 (SAMU) plutôt que le 18 : malaise, chute, douleur.
   // Sans carte SIM, pas de bouton : la phrase « Si c'est grave, appelez le 15. » reste.
+  // Il se ferme par « Fermer », ou tout seul au bout de 2 minutes (Tanguy, 24/12), jamais autrement : resté ouvert, aucun
+  // rappel ne sonnait et l'écran restait allumé la nuit. Un rappel arrivé entre-temps s'affiche à la fermeture.
   var URGENCE_GARDE_MS = 800; // un doigt resté posé sur l'écran d'avant ne touche pas « Appeler le 15 »
+  var URGENCE_DUREE_MS = 2 * 60000;
+  var urgenceTextes = null; // { title, sub } de l'écran affiché, pour le remettre après l'appel manqué d'un proche
+  var urgenceTimer = null;
+  function urgenceSeFerme() {
+    if (!urgenceTextes || !/\bsos-urgence\b/.test(callScreen.className)) return; // le 15 ou un proche en ligne
+    if (inCall()) { urgenceTimer = setTimeout(urgenceSeFerme, 1000); return; }
+    closeCallScreen();
+  }
   function sosEcranUrgence(title, sub) {
+    urgenceTextes = { title: title, sub: sub };
+    clearTimeout(urgenceTimer);
+    urgenceTimer = setTimeout(urgenceSeFerme, URGENCE_DUREE_MS);
     var sim = simPresente() && !!(android() && android().phoneEmergency);
     renderCall('ended', title, sim ? sub : sub + ' ' + SOS_SI_GRAVE);
     callScreen.className += ' sos-urgence';
@@ -4151,7 +4194,7 @@
             sosFini();
             sosDireFin('repondu', { uid: info.uid, name: info.name }); // décroché dans l'app : une vraie personne
             appelAbouti(info.uid, info.name);
-            renderCall('connected', 'En ligne avec ' + (info.name || 'la famille'), PARLEZ, info.uid || null, info.name, info.face);
+            renderCall('connected', 'En ligne avec ' + (info.name || 'la famille'), EN_LIGNE, info.uid || null, info.name, info.face);
           } else if (state === 'ended') {
             sosFini();
             finish('Appel terminé', '');
@@ -4192,7 +4235,7 @@
   }
 
   // Ni internet ni réseau téléphonique (nuit du 02/12) : l'écran restait figé sur « L'appel part dans 1 seconde »
-  // ou « On réessaie… » jusqu'au garde-fou des 3 minutes. Il dit ce qui se passe, 20 s, puis l'accueil ; le SOS
+  // ou « On réessaie… » jusqu'au garde-fou des 3 minutes. Il dit ce qui se passe, 2 min, puis l'accueil ; le SOS
   // continue d'attendre le réseau derrière (sosAttendreGsm).
   function sosEcranSansReseau() {
     sosEcranUrgence('Pas de réseau pour le moment', 'La tablette réessaie toute seule.');
@@ -4690,6 +4733,10 @@
         // Une même photo envoyée deux fois (ou deux photos presque pareilles) n'y est qu'une fois : sinon deux cartes
         // identiques ne faisaient pas une paire (journée de Mamie rejouée, 10/12). L'empreinte de chaque photo est
         // calculée en fond (empreintePhotos) ; pas encore connue, la photo compte par son adresse.
+        photoLa: function (u) {
+          for (var i = 0; i < photos.length; i++) if (photos[i] && photos[i].image === u && photos[i].garder !== false) return true;
+          return false;
+        },
         photos: function () {
           var out = [], vus = {};
           for (var i = 0; i < photos.length; i++) {
@@ -5257,6 +5304,9 @@
     onLeave: function () { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
     // Famille supprimée ou installation annulée : le compte des appels oublie l'ancienne famille et
     // attendra le prochain jumelage (sa fiche a déjà disparu avec la famille).
+    chezPapote: function () { return !!chezPapote; },
+    // Bouton « Éteindre pour le colis » de l'écran « Prête pour… » (bienvenue.js) : le même cadre que l'appui de 5 s.
+    eteindreColis: function () { ouvrirIdentite(); extinctionColis($('identite')); },
     onFamilyLost: function () { if (window.papoteAppelsForget) window.papoteAppelsForget(); },
     // Réveil par le serveur (Push.java) : un proche appelle, un ordre, la famille a changé.
     onPush: function (p) { if (window.papoteReveil) window.papoteReveil(p && p.type, p && p.id); },
@@ -5646,7 +5696,7 @@
       ligneIdentite(cadre, 'identite-titre', 'Prête pour le colis');
       // Encore sur son chargeur : le dire d'abord (elle part dans le carton sans son câble branché).
       ligneIdentite(cadre, '', (r.branchee ? 'Débranchez-la, puis appuyez' : 'Appuyez') + ' 3 secondes sur le bouton marche/arrêt, sur le côté, puis touchez «\u00a0Éteindre\u00a0».');
-      ligneIdentite(cadre, 'identite-version', pourcent + 'Possible pendant ' + (r.minutes || 10) + ' minutes. Au rallumage, Papote revient seule.');
+      ligneIdentite(cadre, 'identite-version', pourcent + 'Possible pendant ' + (r.minutes || 10) + ' minutes. Le Wi-Fi est oublié en s’éteignant. Au rallumage, Papote revient seule.');
       boutonIdentite(cadre, 'Annuler', false, function () {
         try { android().annulerExtinction(); } catch (e) { }
         fermerIdentite();

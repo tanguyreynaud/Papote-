@@ -94,8 +94,6 @@
 
   function jour() {
     C.titre(defi.date);
-    var b = C.bouton('Niveau : ' + X.niveaux[niveau], 'df-niveau', function () { aller('niveaux'); });
-    if (!defi.fini) C.enHaut(b);
     var page = el('div', 'df-jour'), n = defi.fini ? (finis % MORCEAUX || MORCEAUX) : finis % MORCEAUX, k = defi.fini ? Math.floor((finis - 1) / MORCEAUX) : enCours();
     var cadre = tableau(k, n);
     C.on(cadre, 'click', function () { montre = -1; aller('tableaux'); });
@@ -112,7 +110,10 @@
     arriver(page, '.lz-carte', 60);
     C.bas(retour(function () { C.montrer('loisirs'); }));
     if (defi.fini) C.bas(C.bouton('Mes tableaux', 'plein lz-fort', function () { montre = -1; aller('tableaux'); }));
-    else C.bas(C.bouton(commence() ? 'Continuer' : 'Commencer', 'plein lz-fort', function () { ouvrirExercice(suivant()); }));
+    else {
+      C.bas(C.bouton('Niveau : ' + X.niveaux[niveau], 'df-niveau', function () { aller('niveaux'); }));
+      C.bas(C.bouton(commence() ? 'Continuer' : 'Commencer', 'plein lz-fort', function () { ouvrirExercice(suivant()); }));
+    }
   }
 
   function niveaux() {

@@ -69,7 +69,7 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
     assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'paires', 'mots'], 'six jeux au choix, les cartes en premier');
-    await b.toucher('.jx-bas .jx-btn'); // Accueil
+    await b.toucher('.jx-accueil'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : les autres jeux viennent avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
@@ -256,7 +256,7 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
         assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), mots.length);
         await b.toucher('.jx-autre');
       }
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour
+      await b.toucher('.jx-bas .jx-btn'); // Retour
       assert.strictEqual(await b.texte(`[data-niveau=${niveau}] .lz-compte`), '8 grilles');
     }
     assert.deepStrictEqual(await erreurs(b), []);
@@ -265,11 +265,12 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
 
 test('niveaux : une partie commencée attend à son niveau, même si on en joue un autre et si Papote se relance', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  const photos = vues(12);
   try {
-    await demarrer(b, vues(12));
+    await demarrer(b, photos);
     await ouvrirJeux(b);
     const cartes = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-carte')].map((c) => c.querySelector('.jx-face').style.backgroundImage + c.querySelector('.jx-face').innerHTML + /trouvee/.test(c.className)));
-    const retour = () => b.toucher('.jx-bas .jx-btn:nth-child(2)');
+    const retour = () => b.toucher('.jx-bas .jx-btn');
     await ouvrirNiveau(b, 'paires', 'expert');
     const avant = await cartes();
     assert.strictEqual(avant.length, 36);
@@ -282,7 +283,7 @@ test('niveaux : une partie commencée attend à son niveau, même si on en joue 
     await b.toucher('[data-niveau=releve]');
     assert.strictEqual((await cartes()).length, 24);
     await b.page.reload();
-    await demarrer(b, vues(12));
+    await demarrer(b, photos);
     await b.toucher('.jeux-btn');
     if (!(await b.visible('.jx-carte'))) { await b.toucher('[data-loisir=jeux]'); await b.toucher('[data-jeu=paires]'); } else await retour();
     await b.toucher('[data-niveau=expert]');
@@ -300,11 +301,12 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
     const barre = () => b.page.evaluate(() => {
       document.getAnimations().forEach((x) => { try { x.finish(); } catch (_) { /* sans fin */ } });
       const l = [...document.querySelectorAll('.jx-bas .jx-btn:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, g: Math.round(r.left), d: Math.round(r.right), icone: !!e.querySelector('svg') }; }).sort((x, y) => x.g - y.g);
-      return { retour: l[0], accueil: l[l.length - 1], colles: l.some((x, i) => i && x.g - l[i - 1].d < 8) };
+      const a = document.querySelector('.jx-accueil').getBoundingClientRect(), r = document.querySelector('.jeux').getBoundingClientRect();
+      return { retour: l[0], accueil: { h: Math.round(a.top), g: Math.round(a.left), d: Math.round(r.right - a.right) }, colles: l.some((x, i) => i && x.g - l[i - 1].d < 8) };
     });
     const menu = await barre();
     assert.strictEqual(menu.retour.t, 'Retour');
-    assert.strictEqual(menu.accueil.t, 'Accueil');
+    assert.ok(menu.accueil.h < 60 && menu.accueil.d < 60, '« Accueil » en haut à droite');
     const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
     for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
       await b.toucher(`[data-jeu=${jeu}]`);
@@ -327,8 +329,9 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
 for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
   test(`${jeu} : « Retour », « Accueil » et un redémarrage ne perdent jamais la partie commencée`, async () => {
     const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+    const photos = vues(3); // les mêmes après le redémarrage : une photo absente du lot a été supprimée
     try {
-      await demarrer(b, vues(3));
+      await demarrer(b, photos);
       await ouvrirJeux(b);
       const niveau = jeu === 'belote' ? '' : jeu === 'rami' || jeu === 'jetons' ? 'releve' : 'expert';
       const ouvre = async () => { await b.toucher(`[data-jeu=${jeu}]`); if (niveau) await b.toucher(`[data-niveau=${niveau}]`); };
@@ -353,7 +356,7 @@ for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
       await retour(b);
       if (niveau) await retour(b);
       await b.page.reload();
-      await demarrer(b, vues(3));
+      await demarrer(b, photos);
       await ouvrirJeux(b);
       await ouvre();
       assert.strictEqual(await partie(), avant, 'après un redémarrage');
@@ -377,8 +380,8 @@ test('Rami : « Relevé » joue contre un ordinateur plus fort que « Classique 
       await b.toucher('.jx-carte-main');
       await b.toucher('.jx-jeter');
       await b.avancer(2000);
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
-      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
+      await b.toucher('.jx-bas .jx-btn');
+      await b.toucher('.jx-bas .jx-btn');
     }
     assert.deepStrictEqual(await b.page.evaluate(() => window.__forces), ['facile', 'normal']);
     assert.deepStrictEqual(await erreurs(b), []);
@@ -417,7 +420,7 @@ test('pendant un jeu : un envoi passe devant puis la partie reprend, accueil apr
     // La famille éteint les jeux pendant la partie : rien ne bouge ; au retour à l'accueil, le bouton s'en va.
     await b.android('onPosts', lot(posts));
     assert.ok(await b.visible('#view-jeux'), 'la partie continue');
-    await b.toucher('.jx-bas .jx-btn');
+    await b.toucher('.jx-accueil');
     await b.android('onPosts', lot(posts));
     assert.ok(!(await b.visible('.jeux-btn')), 'plus de bouton « Jeux »');
     assert.ok(await b.visible('#view-home .call-btn'), '« Appeler » toujours là');
@@ -680,6 +683,52 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
     assert.match(fin, /^(Gagné|Tous les plis|L’autre équipe a fait)/, 'la donne se termine par une phrase simple : ' + fin);
     assert.ok(!/perdu/i.test(fin), 'jamais « perdu »');
     assert.strictEqual((await etat(b)).fini, true);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Les paires : une photo supprimée par la famille ne reste pas dans la partie commencée, même après un redémarrage (relecture du 24/12)', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  // La partie commencée se rouvre toute seule ; mise de côté, elle se retrouve par son niveau.
+  const rouvrir = async () => {
+    await b.toucher('.jeux-btn');
+    if (await b.visible('[data-loisir=jeux]')) { await b.toucher('[data-loisir=jeux]'); await ouvrirNiveau(b, 'paires'); }
+    await b.avancer(400);
+  };
+  try {
+    await photosVraies(b);
+    const photos = vraies(9);
+    await demarrer(b, photos);
+    await b.patienter(4000);
+    await ouvrirJeux(b);
+    await ouvrirNiveau(b, 'paires');
+    await b.avancer(400);
+    await b.toucher('.jx-carte');
+    await b.avancer(400);
+    const avant = await faces(b);
+    const deLaFamille = photos.filter((p) => avant.some((f) => f.includes(p.image)));
+    assert.ok(deLaFamille.length >= 2, 'des photos de la famille dans la partie');
+    await b.toucher('.jx-accueil');
+    await b.android('onPosts', avecJeux(photos));
+    await rouvrir();
+    assert.deepStrictEqual(await faces(b), avant, 'mêmes photos : la partie reprend');
+    await b.page.reload();
+    await demarrer(b, photos);
+    await rouvrir();
+    assert.deepStrictEqual(await faces(b), avant, 'après un redémarrage aussi');
+    await b.toucher('.jx-accueil');
+    const sans = (p) => photos.filter((x) => x !== p);
+    await b.android('onPosts', avecJeux(sans(deLaFamille[0])));
+    await rouvrir();
+    const apres = await faces(b);
+    assert.ok(!apres.some((i) => i.includes(deLaFamille[0].image)), 'photo supprimée : nouvelle partie sans elle');
+    // Supprimée pendant que la tablette était éteinte.
+    const autre = sans(deLaFamille[0]).find((p) => apres.some((f) => f.includes(p.image)));
+    await b.toucher('.jx-carte');
+    await b.page.reload();
+    await demarrer(b, sans(deLaFamille[0]).filter((x) => x !== autre));
+    await rouvrir();
+    assert.ok(!(await faces(b)).some((i) => i.includes(autre.image)));
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

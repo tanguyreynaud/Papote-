@@ -1304,7 +1304,7 @@ test('« Redire Bonjour » demandé par Papote : redit sur l\'accueil, une fois 
 
 // « Bonjour Emma » (Tanguy, 09/12, piste A) : une fois, quand la tablette entre dans sa famille. Rien à toucher :
 // 6 s puis l'accueil ; Android ne l'oublie qu'une fois l'écran vu jusqu'au bout.
-test('entrée dans la famille : « Bonjour Emma » avec le proche, dit à voix haute, 6 s, puis l\'accueil ; une seule fois', async () => {
+test('entrée dans la famille : « Bonjour Emma » avec le proche, sans voix, 6 s, puis l\'accueil ; une seule fois', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'prepare', etape: '' });
@@ -1321,7 +1321,7 @@ test('entrée dans la famille : « Bonjour Emma » avec le proche, dit à voix h
     assert.match(await b.texte('.bonjour-noms'), /^Julie pense à vous\.$/);
     assert.strictEqual(await b.page.locator('.bonjour-visage').count(), 1);
     assert.strictEqual(await b.page.locator('.welcome button').count(), 0, 'aucun bouton');
-    assert.ok((await b.appels('speakGuide')).some((a) => /Bonjour Emma\. Votre famille vous souhaite la bienvenue\./.test(a.args[0])), 'dit à voix haute');
+    assert.deepStrictEqual((await b.appels()).filter((a) => ['audio', 'speak', 'speakGuide'].includes(a.nom)), [], 'rien dit à voix haute (Tanguy, 23/12)');
     assert.deepStrictEqual(await b.appels('bonjourDit'), [], 'pas encore oublié');
     await b.avancer(5000);
     assert.ok(await b.visible('.bonjour'), 'encore là à 5 s');
@@ -1337,26 +1337,21 @@ test('entrée dans la famille : « Bonjour Emma » avec le proche, dit à voix h
   } finally { await b.fermer(); }
 });
 
-// « Bonjour » en voix Google (Tanguy, 11/12 : « c'est une voix robotique ») : le fichier préparé par le serveur pour
-// CE texte est joué, pas la voix d'Android. Prénom changé depuis (autre texte) : la voix d'Android, comme avant.
-test('« Bonjour Emma » : la voix Google préparée pour ce texte est jouée ; texte différent : la voix d\'Android', async () => {
-  for (const [texte, google] of [['Bonjour Emma. Votre famille vous souhaite la bienvenue.', true], ['Bonjour Jeanne. Votre famille vous souhaite la bienvenue.', false]]) {
-    const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
-    try {
-      await b.android('onStatus', { state: 'ok' });
-      await b.android('onPosts', { ...lot([]), familyName: 'Emma', bonjourVoix: 'file:///bonjour.mp3', bonjourTexte: texte });
-      await b.android('onFamily', { people: [{ uid: 'julie', name: 'Julie', tel: '0600000000', responsable: true }], faces: {} });
-      await b.avancer(300);
-      assert.match(await b.texte('.bonjour-titre'), /^Bonjour Emma$/);
-      const joue = (await b.appels('audio')).some((a) => a.args[0] === 'file:///bonjour.mp3');
-      const android = (await b.appels('speakGuide')).some((a) => /Bonjour Emma\./.test(a.args[0]));
-      assert.strictEqual(joue, google, texte);
-      assert.strictEqual(android, !google, texte);
-      await b.avancer(6500);
-      assert.ok(!(await b.visible('.welcome')), 'l\'accueil');
-      await sansErreur(b);
-    } finally { await b.fermer(); }
-  }
+// Plus de voix au « Bonjour » (Tanguy, 23/12 : au premier allumage, une voix « fait plus peur qu'autre chose ») :
+// même avec la voix Google préparée par le serveur pour ce texte, rien n'est joué.
+test('« Bonjour Emma » : même avec la voix Google préparée, rien n\'est dit à voix haute', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', { ...lot([]), familyName: 'Emma', bonjourVoix: 'file:///bonjour.mp3', bonjourTexte: 'Bonjour Emma. Votre famille vous souhaite la bienvenue.' });
+    await b.android('onFamily', { people: [{ uid: 'julie', name: 'Julie', tel: '0600000000', responsable: true }], faces: {} });
+    await b.avancer(300);
+    assert.match(await b.texte('.bonjour-titre'), /^Bonjour Emma$/);
+    assert.deepStrictEqual((await b.appels()).filter((a) => ['audio', 'speak', 'speakGuide'].includes(a.nom)), [], 'ni voix Google ni voix d\'Android');
+    await b.avancer(6500);
+    assert.ok(!(await b.visible('.welcome')), 'l\'accueil');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
 });
 
 test('« Bonjour » sans prénom ni proche connus au bout de 5 s : « Bienvenue sur Papote », pas de rond vide ; un toucher va à l\'accueil', async () => {
