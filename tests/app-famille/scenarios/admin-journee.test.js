@@ -261,7 +261,7 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   await p.getByRole('button', { name: 'Matériel reçu' }).click();
   const zone = p.locator('.zone-remplacement:not([hidden])');
   assert.match(await zone.innerText(), /la tablette \(130 €\)/);
-  assert.match(await zone.innerText(), /le chargeur et son câble \(10 €\)/);
+  assert.match(await zone.innerText(), /le chargeur \(5 €\)[\s\S]*le câble \(5 €\)/);
   assert.match(await zone.innerText(), /la carte SIM \(10 €\)/, 'carte SIM non rendue : 10 € (Tanguy, 09/12)');
   assert.doesNotMatch(await zone.innerText(), /enceinte/i, 'plus d\'enceinte (Tanguy, 27/11)');
   // Double appui sur « Enregistrer le retour » : une seule question, un seul retour.

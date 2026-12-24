@@ -145,6 +145,7 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
   let connues = null; // commandes d'avant celle qu'on vient de joindre : la nouvelle est cochée d'office
   let manque = null; // reçu moins que commandé : ce qui reste attendu, rappelé après « Recevoir »
   let inconnues = 0; // boîtes « Je ne sais pas » : les commandes les plus anciennes
+  let absents = {}; // chargeurs et câbles qui manquaient dans les boîtes : { chargeur, cable }
   let lecture = null; // ce que la photo du papier a donné
   let cle = null; // ce colis-ci : un nouvel essai après une coupure ne crée pas les boîtes deux fois
   let vueAvant = null;
@@ -221,6 +222,8 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
     const nombre = (genre) => coches.filter((x) => x.p.genre === genre).reduce((a, x) => a + x.n, 0);
     const nBoites = nombre('tablette') + inconnues;
     const nAutres = nombre('sim') + nombre('accessoire');
+    // Chargeur et câble fournis dans chaque boîte (Tanguy, 24/12) : en stock avec la tablette, sauf ceux qui manquent.
+    const trouve = (k) => Math.max(0, nBoites - (absents[k] || 0));
     const total = nBoites + nAutres;
     const recevoir = h('button', { type: 'button', class: 'primary colis-valider', disabled: !total, onclick: async (e) => {
       const touche = e.currentTarget;
@@ -231,10 +234,11 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
       const ids = arrives('tablette').flatMap(({ p, n }) => p.ids.slice(0, n)).concat(libres.slice(0, inconnues).map((t) => t.id));
       cle = cle || crypto.randomUUID();
       try {
-        const r = await patienter('Entrée en stock…', () => appeler('gestionParcours', { type: 'colis', ids, sims, accessoires, cle }));
+        const r = await patienter('Entrée en stock…', () => appeler('gestionParcours', { type: 'colis', ids, sims, accessoires, cle,
+          ...(nBoites ? { boites: { chargeur: trouve('chargeur'), cable: trouve('cable') } } : {}) }));
         const restes = groupes.filter((g) => choix.has(g.cle)).flatMap((g) => g.produits.filter((p) => p.max > pris(g, p)).map((p) => `${p.max - pris(g, p)} × ${p.nom} (${g.vendeur})`));
         manque = restes.join(', ') || null;
-        choix = new Map(); inconnues = 0; lecture = null; cle = null;
+        choix = new Map(); inconnues = 0; lecture = null; cle = null; absents = {};
         // Des tablettes : leurs numéros à coller. Sinon rien d'autre à faire.
         location.hash = r.boites.length ? `#colis/boites/${r.boites.map((b) => b.ref).join(',')}` : '#colis';
         if (nAutres) annoncer(`${pluriel(nAutres, 'produit')} en stock`);
@@ -256,6 +260,9 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
           : g.produits[0].max > 1 ? compteur(pris(g, g.produits[0]), g.produits[0].max, (n) => { choix.get(g.cle)[g.produits[0].cle] = n; redessiner(); }, 'Dans ce carton') : null)),
       libres.length ? ligne(inconnues > 0, 'Je ne sais pas', 'Tablettes : la commande la plus ancienne', () => { inconnues = inconnues ? 0 : 1; redessiner(); },
         inconnues && libres.length > 1 ? compteur(inconnues, libres.length, (n) => { inconnues = n; redessiner(); }) : null) : null,
+      nBoites ? h('div', { class: 'colis-carte serre' }, h('strong', {}, nBoites > 1 ? 'Dans les boîtes des tablettes' : 'Dans la boîte de la tablette'),
+        h('small', { class: 'muted' }, 'Comptés en stock aussi. Il en manque ? Touche −.'),
+        ...[['chargeur', 'Chargeur'], ['cable', 'Câble']].map(([k, texte]) => compteur(trouve(k), nBoites, (n) => { absents[k] = nBoites - n; redessiner(); }, texte, 0))) : null,
       h('a', { class: 'colis-ligne lien', href: '#colis/commande' }, h('span', {}, h('strong', {}, 'Ma commande n\'est pas là'), h('small', {}, 'Joindre sa facture ou son mail')),
         h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›')),
       groupes.some((g) => g.fiches.length || g.produits.length) ? h('a', { class: 'colis-ligne lien', href: '#colis/probleme' }, h('span', {}, h('strong', {}, 'Signaler un problème'), h('small', {}, 'Pas arrivé, ou boîte abîmée')),
