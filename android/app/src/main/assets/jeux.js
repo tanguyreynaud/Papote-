@@ -81,7 +81,7 @@
       }
       if (parties.puzzle) {
         var pz = parties.puzzle;
-        out.parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, commence: pz.commence, fini: pz.fini };
+        out.parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, gardes: pz.gardes, commence: pz.commence, fini: pz.fini };
       }
       localStorage.setItem(CLE, JSON.stringify(out));
     } catch (e) { /* sans stockage : gardée tant que la page vit, comme avant */ }
@@ -110,8 +110,8 @@
         parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, fete: !!bl.fini, timer: null, vuPli: 0 };
       }
       var pz = g.parties.puzzle;
-      if (pz && pz.liste && pz.nb && window.PapotePuzzle && (pz.etape === 'choix' || pz.jeu)) {
-        parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, sel: -1, commence: !!pz.commence, fini: !!pz.fini, fete: !!pz.fini };
+      if (pz && pz.liste && pz.gardes && window.PapotePuzzle && window.PapotePuzzle.TAILLES[pz.nb] && (pz.etape === 'choix' || pz.jeu)) {
+        parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, gardes: pz.gardes, sel: -1, commence: !!pz.commence, fini: !!pz.fini, fete: !!pz.fini };
       }
       if (g.ecran === 'quiz' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
@@ -152,7 +152,11 @@
   }
   function listePermis() {
     var out = [];
-    for (var i = 0; i < JEUX.length; i++) if (permis[JEUX[i].id]) out.push(JEUX[i]);
+    for (var i = 0; i < JEUX.length; i++) {
+      // Pas encore de photo dans la tablette : pas de puzzle.
+      if (JEUX[i].id === 'puzzle' && !(hote.photos && hote.photos().length)) continue;
+      if (permis[JEUX[i].id]) out.push(JEUX[i]);
+    }
     return out;
   }
 
@@ -1241,8 +1245,12 @@
   }
 
   // ---------- Puzzle avec les photos (24/12) ----------
-  // Découpe et dessin des pièces dans puzzle.js (PapotePuzzle). On choisit une photo, puis on touche une pièce et sa place,
-  // ou on la glisse. Une pièce mal posée revient d'elle-même ; la photo se devine en dessous.
+  // Découpe, dessin et ordre des pièces dans puzzle.js (PapotePuzzle). On choisit une photo, puis on touche une pièce et sa
+  // place, ou on la glisse. Les bords d'abord, puis l'intérieur zone par zone, 8 pièces au plus à la fois, grossies à
+  // droite pour le doigt. Lâchée à peu près au bon endroit, une pièce s'aimante. Les puzzles commencés sont gardés.
+
+  var AIMANT = 6;       // vmin, environ 1 cm : à quelle distance une pièce s'aimante
+  var PUZZLES_GARDES = 3;
 
   var Puzzle = {
     aide: function () {
@@ -1251,51 +1259,55 @@
       if (p.fini) return 'Bravo, la photo est finie !';
       if (p.etape === 'choix') return 'Choisissez une photo';
       if (p.sel >= 0) return 'Touchez sa place';
-      return p.jeu.poses.length < 2 ? 'Touchez une pièce, puis sa place' : '';
+      if (!p.jeu.poses.length) return 'On commence par les bords';
+      return p.jeu.poses.length < 3 ? 'Touchez une pièce, puis sa place' : '';
     },
     perime: function () { return false; },
     gagne: function () { return true; },
     creer: function () {
-      var avant = parties.puzzle;
-      return { etape: 'choix', nb: avant ? avant.nb : 12, liste: Puzzle.photos(avant && avant.jeu ? avant.jeu.photo : ''), jeu: null, sel: -1, commence: false, fini: false };
+      var avant = parties.puzzle, gardes = avant ? avant.gardes : [];
+      return { etape: 'choix', nb: avant ? avant.nb : 24, liste: Puzzle.photos(gardes, avant && avant.jeu ? avant.jeu.photo : ''), jeu: null, gardes: gardes, sel: -1, commence: false, fini: false };
     },
-    // Six photos de la tablette au hasard (pas celle qu'on vient de finir), complétées par nos dessins.
-    photos: function (sauf) {
-      var toutes = (hote.photos ? hote.photos() : []).slice(0, 40), out = [];
+    // Des photos de la tablette au hasard, pour faire six avec les puzzles commencés (pas celle qu'on vient de finir).
+    photos: function (gardes, sauf) {
+      var toutes = (hote.photos ? hote.photos() : []).slice(0, 40), out = [], derniere = false;
       melanger(toutes);
-      for (var i = 0; i < toutes.length && out.length < 6; i++) if (toutes[i] !== sauf) out.push(toutes[i]);
-      var d = window.PapotePuzzle.dessins();
-      for (i = 0; i < d.length && out.length < 6; i++) if (d[i] !== sauf) out.push('dessin:' + i);
+      for (var i = 0; i < toutes.length && out.length + gardes.length < 6; i++) {
+        if (toutes[i] === sauf) { derniere = true; continue; }
+        var prise = false;
+        for (var k = 0; k < gardes.length; k++) if (gardes[k].photo === toutes[i]) prise = true;
+        if (!prise) out.push(toutes[i]);
+      }
+      if (derniere && !out.length && !gardes.length) out.push(sauf); // une seule photo dans la tablette
       return out;
     },
-    adresse: function (photo) { return photo.indexOf('dessin:') === 0 ? window.PapotePuzzle.dessins()[+photo.slice(7)] : photo; },
     dessiner: function (p) {
       if (p.etape === 'choix') Puzzle.choix(p); else Puzzle.plateau(p);
     },
     choix: function (p) {
-      var page = el('div', 'jx-pz-choix'), premieres = p.jeu ? [p.jeu.photo] : [];
-      for (var i = 0; i < p.liste.length && premieres.length < 6; i++) if (!p.jeu || p.liste[i] !== p.jeu.photo) premieres.push(p.liste[i]);
-      for (i = 0; i < premieres.length; i++) {
-        (function (photo, reprise, i) {
-          var b = el('button', 'jx-pz-photo', reprise ? '<span>Continuer</span>' : '');
-          b.setAttribute('aria-label', reprise ? 'Continuer ce puzzle' : 'Photo ' + (i + 1));
-          b.style.backgroundImage = 'url("' + Puzzle.adresse(photo) + '")';
-          on(b, 'click', function () {
-            if (!reprise) { p.jeu = { photo: photo, nb: p.nb, format: 0, graine: 1 + alea(1e6), ordre: [], poses: [] }; p.neuf = true; }
-            p.etape = 'jeu'; p.sel = -1;
-            montrer('puzzle');
-          });
-          page.appendChild(b);
-        })(premieres[i], !!p.jeu && i === 0, i);
+      var page = el('div', 'jx-pz-choix'), i;
+      function tuile(photo, jeu, n) {
+        var b = el('button', 'jx-pz-photo', jeu ? '<span>Continuer</span>' : '');
+        b.setAttribute('aria-label', jeu ? 'Continuer ce puzzle' : 'Photo ' + n);
+        b.style.backgroundImage = 'url("' + photo + '")';
+        on(b, 'click', function () {
+          p.neuf = !jeu;
+          p.jeu = jeu || { photo: photo, nb: p.nb, format: 0, graine: 1 + alea(1e6), poses: [] };
+          p.etape = 'jeu'; p.sel = -1;
+          montrer('puzzle');
+        });
+        page.appendChild(b);
       }
+      for (i = 0; i < p.gardes.length; i++) tuile(p.gardes[i].photo, p.gardes[i]);
+      for (i = 0; i < p.liste.length; i++) tuile(p.liste[i], null, i + 1);
       corps.appendChild(page);
       if (Anime) Anime.arriver(page.childNodes, 50);
       // Le nombre de pièces, en bas : celui d'avant est déjà choisi.
       bas.appendChild(el('span', 'jx-espace'));
-      var nbs = [6, 12, 20], groupe = el('div', 'jx-pz-nb');
+      var nbs = [24, 48, 100], groupe = el('div', 'jx-pz-nb');
       for (i = 0; i < 3; i++) {
         (function (n) {
-          var b = bouton(n + (n === 20 ? ' pièces' : ''), n === p.nb ? 'plein' : '', function () {
+          var b = bouton(n + (n === 100 ? ' pièces' : ''), n === p.nb ? 'plein' : '', function () {
             p.nb = n;
             var l = groupe.querySelectorAll('.jx-btn');
             for (var k = 0; k < l.length; k++) l[k].className = 'jx-btn' + (l[k] === b ? ' plein' : '');
@@ -1309,14 +1321,14 @@
       bas.appendChild(groupe);
     },
     plateau: function (p) {
-      var j = p.jeu, zone = el('div', 'jx-puzzle');
+      var zone = el('div', 'jx-puzzle');
       corps.appendChild(zone);
-      p.zone = zone; p.els = [];
+      p.zone = zone; p.els = {}; p.pret = false;
       bas.appendChild(el('span', 'jx-espace'));
       if (!p.fini) {
         bas.appendChild(bouton('Autre photo', 'jx-pz-autre', function () {
           p.etape = 'choix'; p.sel = -1;
-          p.liste = Puzzle.photos(j.photo);
+          p.liste = Puzzle.photos(p.gardes, p.jeu.photo);
           montrer('puzzle');
         }));
         bas.appendChild(bouton('Aide-moi', 'jx-aide-moi', function () { Puzzle.aideMoi(p); }));
@@ -1324,26 +1336,35 @@
       var img = new Image();
       img.onload = function () {
         if (p.zone !== zone || !zone.parentNode) return;
-        try { Puzzle.poserTout(p, img); } catch (e) { Puzzle.sansPhoto(p); }
+        try { Puzzle.installer(p, img); } catch (e) { Puzzle.sansPhoto(p); }
       };
       // Photo effacée de la tablette depuis : on en choisit une autre.
       img.onerror = function () { if (p.zone === zone && zone.parentNode) Puzzle.sansPhoto(p); };
-      img.src = Puzzle.adresse(j.photo);
+      img.src = p.jeu.photo;
     },
     sansPhoto: function (p) {
-      p.liste = Puzzle.photos(p.jeu.photo);
+      var photo = p.jeu.photo;
+      Puzzle.oublier(p, p.jeu);
+      p.liste = Puzzle.photos(p.gardes, '').filter(function (u) { return u !== photo; });
       p.jeu = null; p.etape = 'choix'; p.fini = false; p.sel = -1;
-      if (ecran === 'puzzle' && parties.puzzle === p) montrer('puzzle'); else garder();
+      if (ecran === 'puzzle' && parties.puzzle === p) montrer(p.liste.length + p.gardes.length ? 'puzzle' : 'menu'); else garder();
     },
-    // Où est chaque chose, en px : la photo à gauche, les pièces rangées à droite.
+    // Puzzles commencés, le dernier touché en premier.
+    oublier: function (p, jeu) { p.gardes = p.gardes.filter(function (j) { return j.photo !== jeu.photo; }); },
+    retenir: function (p) {
+      Puzzle.oublier(p, p.jeu);
+      p.gardes = [p.jeu].concat(p.gardes).slice(0, PUZZLES_GARDES);
+    },
+    // Où est chaque chose, en px : la photo à gauche, les pièces à poser à droite.
     mesurer: function (p, zone) {
       var P = window.PapotePuzzle, d = p.d, L = zone.clientWidth, H = zone.clientHeight, vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
-      var bord = 1.2 * vmin, h = (H - 2 * bord) / d.rangs, l = (H - 2 * bord) * d.format / d.cols, n = d.cols * d.rangs;
-      var m = { l: l, h: h, x: bord, y: bord, marge: P.marge(l, h), large: l * d.cols, haut: h * d.rangs };
+      var bord = 1.2 * vmin, h = (H - 2 * bord) / d.rangs, l = (H - 2 * bord) * d.format / d.cols, n = P.PAR_VAGUE;
+      var m = { l: l, h: h, x: bord, y: bord, marge: P.marge(l, h), large: l * d.cols, haut: h * d.rangs, vmin: vmin };
       var x0 = m.large + 2 * bord + 2 * vmin, W = L - x0, pl = l + m.marge * 1.8, ph = h + m.marge * 1.8, k = 0;
       for (var c = 1; c <= n; c++) {
-        var r = Math.ceil(n / c), e = Math.min(1, W / c / pl, H / r / ph);
-        if (e > k) { k = e; m.cols = c; m.rangs = r; }
+        // Une petite pièce est grossie dans la réserve, jusqu'à 20 vmin (3 cm) : le doigt la prend sans viser.
+        var r = Math.ceil(n / c), e = Math.min(Math.max(1, 20 * vmin / Math.max(l, h)), W / c / pl, H / r / ph);
+        if (e > k + 0.001) { k = e; m.cols = c; m.rangs = r; }
       }
       m.k = k; m.x0 = x0; m.W = W; m.H = H;
       return m;
@@ -1352,68 +1373,101 @@
     place: function (p, i, posee) {
       var m = p.m, d = p.d;
       if (posee) return { x: m.x + (i % d.cols) * m.l, y: m.y + Math.floor(i / d.cols) * m.h, k: 1 };
-      var o = p.jeu.ordre.indexOf(i), c = o % m.cols, r = Math.floor(o / m.cols);
+      var o = d.vagues[p.vague].indexOf(i), c = o % m.cols, r = Math.floor(o / m.cols);
       return { x: m.x0 + (c + 0.5) * m.W / m.cols - m.l / 2, y: (r + 0.5) * m.H / m.rangs - m.h / 2, k: m.k };
     },
     mettre: function (p, i, dx, dy) {
       var e = p.els[i], posee = p.jeu.poses.indexOf(i) >= 0, q = Puzzle.place(p, i, posee), porte = dx != null, sel = p.sel === i;
       arreter(e);
       e.className = 'jx-pz-piece' + (posee ? ' posee' : porte ? ' porte' : sel ? ' choisie' : '');
-      e.style.transform = 'translate(' + (q.x + (dx || 0)).toFixed(1) + 'px,' + (q.y + (dy || 0)).toFixed(1) + 'px) scale(' + (porte ? 1 : sel ? Math.min(1, q.k * 1.12) : q.k).toFixed(3) + ')';
-      return q;
+      e.style.transform = 'translate(' + (q.x + (dx || 0)).toFixed(1) + 'px,' + (q.y + (dy || 0)).toFixed(1) + 'px) scale(' + (porte ? 1 : sel ? q.k * 1.08 : q.k).toFixed(3) + ')';
     },
-    poserTout: function (p, img) {
+    installer: function (p, img) {
       var P = window.PapotePuzzle, j = p.jeu, zone = p.zone, i;
       if (!j.format) j.format = img.naturalWidth / img.naturalHeight;
+      p.img = img;
       p.d = P.decouper(j.nb, j.format, j.graine);
-      var n = p.d.cols * p.d.rangs;
-      if (j.ordre.length !== n) { j.ordre = []; for (i = 0; i < n; i++) j.ordre.push(i); melanger(j.ordre); }
-      var m = p.m = Puzzle.mesurer(p, zone), q = P.cadrage(img, p.d.format);
-      // Le cadre, avec la photo toute pâle au fond et la forme de chaque pièce.
-      var cadre = el('div', 'jx-pz-cadre'), fond = document.createElement('canvas');
-      cadre.style.width = m.large + 'px'; cadre.style.height = m.haut + 'px';
-      fond.width = Math.round(m.large); fond.height = Math.round(m.haut);
-      fond.getContext('2d').drawImage(img, q.x, q.y, q.l, q.h, 0, 0, fond.width, fond.height);
-      cadre.appendChild(fond);
-      var traits = '';
-      for (i = 0; i < n; i++) traits += '<path d="' + P.contour(p.d, i, (i % p.d.cols) * m.l, Math.floor(i / p.d.cols) * m.h, m.l, m.h) + '"/>';
-      cadre.appendChild(el('div', 'jx-pz-traits', '<svg width="' + m.large + '" height="' + m.haut + '">' + traits + '</svg>'));
-      zone.appendChild(cadre);
-      p.cadre = cadre; p.fond = fond;
-      for (i = 0; i < n; i++) {
-        (function (i) {
-          var b = el('button', 'jx-pz-piece'), c = document.createElement('canvas');
-          b.setAttribute('data-piece', String(i));
-          b.setAttribute('aria-label', 'Pièce ' + (j.ordre.indexOf(i) + 1));
-          b.style.width = m.l + 'px'; b.style.height = m.h + 'px';
-          P.peindre(c, img, p.d, i, m.l, m.h);
-          c.style.margin = -m.marge + 'px';
-          b.appendChild(c);
-          on(b, 'click', function (e) { e.stopPropagation(); Puzzle.choisir(p, i); });
-          zone.appendChild(b);
-          p.els.push(b);
-          Puzzle.mettre(p, i);
-        })(i);
+      var m = p.m = Puzzle.mesurer(p, zone), q = P.cadrage(img, p.d.format), dpr = Math.min(2, window.devicePixelRatio || 1);
+      function toile() {
+        var c = document.createElement('canvas');
+        c.width = Math.round(m.large * dpr); c.height = Math.round(m.haut * dpr);
+        return c;
       }
+      // Le cadre : la photo toute pâle au fond, la forme des pièces à poser, et par-dessus les pièces déjà posées.
+      var cadre = el('div', 'jx-pz-cadre');
+      cadre.style.width = m.large + 'px'; cadre.style.height = m.haut + 'px';
+      p.entiere = toile();
+      p.entiere.getContext('2d').drawImage(img, q.x, q.y, q.l, q.h, 0, 0, p.entiere.width, p.entiere.height);
+      var fond = toile();
+      fond.className = 'jx-pz-fond';
+      fond.getContext('2d').drawImage(p.entiere, 0, 0);
+      cadre.appendChild(fond);
+      p.traits = el('div', 'jx-pz-traits');
+      cadre.appendChild(p.traits);
+      p.faites = toile();
+      p.faites.className = 'jx-pz-faites';
+      p.faites.getContext('2d').scale(dpr, dpr);
+      cadre.appendChild(p.faites);
+      zone.appendChild(cadre);
+      p.cadre = cadre;
+      for (i = 0; i < j.poses.length; i++) Puzzle.fixer(p, j.poses[i]);
       on(zone, 'click', function (e) { Puzzle.toucher(p, e.clientX, e.clientY); });
       Puzzle.gestes(p, zone);
+      p.pret = true;
       if (p.fini) Puzzle.finir(p, true);
-      else if (p.neuf && Anime) Puzzle.melange(p);
+      else {
+        Puzzle.sortir(p);
+        if (p.neuf && Anime) Puzzle.presenter(p);
+      }
       p.neuf = false;
       garder();
     },
-    // Une photo neuve : on la voit entière un instant, puis ses pièces partent se ranger à droite.
-    melange: function (p) {
-      for (var i = 0; i < p.els.length; i++) {
-        var a = Puzzle.place(p, i, true), b = Puzzle.place(p, i, false);
+    // Une pièce posée rejoint l'image des pièces posées : jamais cent morceaux à bouger dans la page.
+    fixer: function (p, i) {
+      var m = p.m;
+      window.PapotePuzzle.piece(p.faites.getContext('2d'), p.img, p.d, i, (i % p.d.cols) * m.l, Math.floor(i / p.d.cols) * m.h, m.l, m.h);
+    },
+    // Les pièces de la vague en cours arrivent à droite ; leur zone se dessine sur la photo.
+    sortir: function (p) {
+      var P = window.PapotePuzzle, m = p.m, d = p.d, traits = '', n = d.cols * d.rangs, i;
+      p.vague = P.vague(d, p.jeu.poses);
+      var vague = d.vagues[p.vague];
+      for (i = 0; i < n; i++) traits += '<path' + (vague.indexOf(i) >= 0 ? ' class="zone"' : '') + ' d="' + P.contour(d, i, (i % d.cols) * m.l, Math.floor(i / d.cols) * m.h, m.l, m.h) + '"/>';
+      p.traits.innerHTML = '<svg width="' + m.large + '" height="' + m.haut + '">' + traits + '</svg>';
+      for (i = 0; i < vague.length; i++) if (p.jeu.poses.indexOf(vague[i]) < 0) Puzzle.piece(p, vague[i], i);
+    },
+    piece: function (p, i, rang) {
+      var m = p.m, b = el('button', 'jx-pz-piece'), c = document.createElement('canvas');
+      b.setAttribute('data-piece', String(i));
+      b.setAttribute('aria-label', 'Pièce ' + (rang + 1));
+      b.style.width = m.l + 'px'; b.style.height = m.h + 'px';
+      window.PapotePuzzle.peindre(c, p.img, p.d, i, m.l, m.h, m.k);
+      c.style.margin = -m.marge + 'px';
+      b.appendChild(c);
+      on(b, 'click', function (e) { e.stopPropagation(); Puzzle.choisir(p, i); });
+      p.els[i] = b;
+      Puzzle.mettre(p, i);
+      p.zone.appendChild(b);
+      if (Anime && !p.neuf) Anime.jouer(c, [{ transform: 'translateX(30vmin)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: rang * 55, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' });
+    },
+    // Une photo neuve : on la voit entière un instant, puis les premières pièces partent se ranger à droite.
+    presenter: function (p) {
+      var e = p.entiere.cloneNode();
+      e.getContext('2d').drawImage(p.entiere, 0, 0);
+      e.className = 'jx-pz-faites';
+      p.cadre.appendChild(e);
+      Anime.jouer(e, [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 2000, fill: 'forwards' });
+      setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 2000);
+      for (var i in p.els) {
+        var a = Puzzle.place(p, +i, true), b = Puzzle.place(p, +i, false);
         p.els[i].vol = Anime.jouer(p.els[i], [
           { transform: 'translate(' + a.x + 'px,' + a.y + 'px)' },
           { transform: 'translate(' + b.x + 'px,' + b.y + 'px) scale(' + b.k + ')' }
-        ], { duration: 650, delay: 1100 + p.jeu.ordre.indexOf(i) * 45, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' });
+        ], { duration: 700, delay: 1300 + p.d.vagues[p.vague].indexOf(+i) * 60, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' });
       }
     },
     choisir: function (p, i) {
-      if (p.fini) return;
+      if (p.fini || p.jeu.poses.indexOf(i) >= 0) return;
       var avant = p.sel;
       p.sel = avant === i ? -1 : i;
       if (avant >= 0) Puzzle.mettre(p, avant);
@@ -1421,26 +1475,42 @@
       Puzzle.cible(p, -1);
       aide(Puzzle.aide());
     },
-    // La case sous ce point de l'écran, -1 en dehors de la photo.
-    caseA: function (p, x, y) {
-      var r = p.cadre.getBoundingClientRect(), c = Math.floor((x - r.left) / p.m.l), l = Math.floor((y - r.top) / p.m.h);
-      return c < 0 || l < 0 || c >= p.d.cols || l >= p.d.rangs ? -1 : l * p.d.cols + c;
+    // Ce point de l'écran est-il à peu près à la place de la pièce i ?
+    pres: function (p, i, x, y) {
+      var r = p.cadre.querySelector('canvas').getBoundingClientRect(), m = p.m, a = AIMANT * m.vmin;
+      var dx = Math.abs(x - r.left - (i % p.d.cols + 0.5) * m.l), dy = Math.abs(y - r.top - (Math.floor(i / p.d.cols) + 0.5) * m.h);
+      return dx < Math.max(a, m.l * 0.55) && dy < Math.max(a, m.h * 0.55);
+    },
+    surPhoto: function (p, x, y) {
+      var r = p.cadre.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     },
     toucher: function (p, x, y) {
-      var c = Puzzle.caseA(p, x, y);
-      if (p.fini || c < 0) return;
-      if (p.jeu.poses.indexOf(c) >= 0) { if (Anime) Anime.jouer(p.els[c].firstChild, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 260 }); return; }
+      if (p.fini || !Puzzle.surPhoto(p, x, y)) return;
       if (p.sel < 0) { aide('Touchez d’abord une pièce', true); signe(p.cadre); return; }
-      if (p.sel === c) Puzzle.poser(p, c); else Puzzle.pasLa(p, p.sel);
+      if (Puzzle.pres(p, p.sel, x, y)) Puzzle.poser(p, p.sel); else Puzzle.pasLa(p, p.sel);
     },
     poser: function (p, i) {
+      var j = p.jeu, v = p.vague, zone = p.zone, e = p.els[i];
       p.sel = -1; p.commence = true;
-      p.jeu.poses.push(i);
+      j.poses.push(i);
       Puzzle.mettre(p, i);
       Puzzle.cible(p, -1);
-      if (Anime) Anime.jouer(p.els[i].firstChild, [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 300, delay: 330 });
-      if (p.jeu.poses.length === p.els.length) { p.fini = true; Puzzle.finir(p, false); }
+      delete p.els[i];
+      if (Anime) Anime.jouer(e.firstChild, [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 260, delay: 330 });
+      if (window.PapotePuzzle.vague(p.d, j.poses) < 0) { p.fini = true; Puzzle.oublier(p, j); } else Puzzle.retenir(p);
       aide(Puzzle.aide());
+      // Arrivée à sa place : elle rejoint les autres, puis la suite sort quand la vague est finie.
+      setTimeout(function () {
+        if (p.zone !== zone || !zone.parentNode) return;
+        Puzzle.fixer(p, i);
+        zone.removeChild(e);
+        if (p.fini) { if (!zone.querySelector('.jx-pz-piece')) Puzzle.finir(p, false); return; }
+        var suite = window.PapotePuzzle.vague(p.d, j.poses);
+        if (suite === v || p.vague !== v || zone.querySelector('.jx-pz-piece')) return;
+        Puzzle.sortir(p);
+        if (suite === p.d.bords) aide('Les bords sont faits !', true);
+      }, 620);
       marquerFin(p);
       garder();
     },
@@ -1453,14 +1523,10 @@
     finir: function (p, tout) {
       var autres = bas.querySelectorAll('.jx-pz-autre, .jx-aide-moi');
       for (var i = 0; i < autres.length; i++) bas.removeChild(autres[i]);
-      var z = p.zone, entiere = document.createElement('canvas');
-      entiere.width = p.fond.width; entiere.height = p.fond.height;
-      entiere.getContext('2d').drawImage(p.fond, 0, 0);
-      entiere.className = 'jx-pz-entiere';
-      entiere.style.left = p.m.x + 'px'; entiere.style.top = p.m.y + 'px';
-      z.appendChild(entiere);
-      z.className = 'jx-puzzle finie' + (tout ? ' tout-de-suite' : '');
-      z.style.transform = 'translateX(' + (z.clientWidth - p.m.large - 2 * p.m.x) / 2 + 'px)';
+      p.entiere.className = 'jx-pz-entiere';
+      p.cadre.appendChild(p.entiere);
+      p.zone.className = 'jx-puzzle finie' + (tout ? ' tout-de-suite' : '');
+      p.zone.style.transform = 'translateX(' + (p.zone.clientWidth - p.m.large - 2 * p.m.x) / 2 + 'px)';
     },
     cible: function (p, i) {
       var c = p.zone.querySelector('.jx-pz-cible');
@@ -1469,36 +1535,37 @@
       var m = p.m, q = Puzzle.place(p, i, true);
       c = el('div', 'jx-pz-cible', '<svg width="' + (m.l + 2 * m.marge) + '" height="' + (m.h + 2 * m.marge) + '"><path d="' + window.PapotePuzzle.contour(p.d, i, m.marge, m.marge, m.l, m.h) + '"/></svg>');
       c.style.left = (q.x - m.marge) + 'px'; c.style.top = (q.y - m.marge) + 'px';
-      p.zone.insertBefore(c, p.els[0]);
+      p.zone.insertBefore(c, p.cadre.nextSibling);
       if (Anime) Anime.jouer(c, [{ opacity: 0 }, { opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }], { duration: 900 });
     },
     aideMoi: function (p) {
-      if (p.fini || !p.els.length) return;
-      // Sans pièce choisie : la première qui reste.
-      for (var k = 0; p.sel < 0 && k < p.jeu.ordre.length; k++) {
-        if (p.jeu.poses.indexOf(p.jeu.ordre[k]) < 0) { p.sel = p.jeu.ordre[k]; Puzzle.mettre(p, p.sel); }
-      }
+      if (p.fini || !p.pret) return;
+      // Sans pièce choisie : la première qui reste à droite.
+      var l = p.d.vagues[p.vague];
+      for (var k = 0; p.sel < 0 && k < l.length; k++) if (p.els[l[k]]) { p.sel = l[k]; Puzzle.mettre(p, p.sel); }
+      if (p.sel < 0) return; // les suivantes arrivent
       Puzzle.cible(p, p.sel);
       aide('Touchez la place entourée');
     },
     gestes: function (p, zone) {
+      // Une petite pièce se tient au-dessus du doigt, sinon il la cache.
+      var haut = Math.min(p.m.l, p.m.h) < 12 * p.m.vmin ? 7 * p.m.vmin : 0;
       glisser(zone, {
         prendre: function (cible) {
           while (cible && cible !== zone && cible.nodeName !== 'BUTTON') cible = cible.parentNode;
           var i = cible && cible !== zone ? +cible.getAttribute('data-piece') : -1;
-          return i < 0 || p.fini || p.jeu.poses.indexOf(i) >= 0 ? null : { i: i };
+          return i < 0 || p.fini || !p.els[i] ? null : { i: i };
         },
         bouger: function (o, dx, dy) {
           if (p.sel >= 0 && p.sel !== o.i) { var s = p.sel; p.sel = -1; Puzzle.mettre(p, s); Puzzle.cible(p, -1); }
-          Puzzle.mettre(p, o.i, dx, dy);
+          Puzzle.mettre(p, o.i, dx, dy - haut);
         },
-        lacher: function (o, x, y, dx, dy) {
-          var q = Puzzle.place(p, o.i, false), bon = Puzzle.place(p, o.i, true), m = p.m;
-          var ex = Math.abs(q.x + dx - bon.x), ey = Math.abs(q.y + dy - bon.y);
-          if (x !== null && ex < m.l * 0.55 && ey < m.h * 0.55) { Puzzle.poser(p, o.i); return; }
-          p.sel = p.sel === o.i ? o.i : -1;
+        lacher: function (o, x, y) {
+          var r = p.els[o.i].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          // Le milieu de la pièce ou le bout du doigt : l'un des deux suffit.
+          if (x !== null && (Puzzle.pres(p, o.i, cx, cy) || Puzzle.pres(p, o.i, x, y))) { Puzzle.poser(p, o.i); return; }
           Puzzle.mettre(p, o.i); // elle retourne à sa place à droite
-          if (x !== null && Puzzle.caseA(p, x, y) >= 0) aide('Essayez une autre place', true); else aide(Puzzle.aide());
+          if (x !== null && Puzzle.surPhoto(p, cx, cy)) aide('Essayez une autre place', true); else aide(Puzzle.aide());
         }
       });
     }
