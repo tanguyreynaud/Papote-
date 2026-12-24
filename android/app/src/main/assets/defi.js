@@ -1,5 +1,5 @@
 /*
- * « Le défi du jour » (24/12, Tanguy) : cinq exercices courts par jour, et un tableau qui se dévoile, un morceau par
+ * « Le défi du jour » (24/12, Tanguy) : quatre exercices courts par jour, et un tableau qui se dévoile, un morceau par
  * défi terminé. Les écrans et la partie gardée ; les exercices viennent de defi-exercices.js, les dessins de
  * defi-dessins.js. Vit dans la vue des jeux, comme loisirs.js, qui l'appelle.
  * Règles : on parle à un adulte, jamais « faux » ni « perdu », pas de chrono, pas de texte gris ; un jour sans défi ne se
@@ -13,6 +13,7 @@
   var X = window.PapoteDefiExercices, D = window.PapoteDefiDessins, Anime = window.PapoteAnime || null;
   var TABLEAUX = window.PapoteDefiTableaux || [];
   var C = null;
+  var PAR_JOUR = X.parJour;
   var MORCEAUX = 7, ORDRE = [5, 0, 3, 6, 2, 4, 1]; // 4 morceaux en haut, 3 en bas ; l'ordre où ils se dévoilent
   var JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -43,15 +44,15 @@
       niveau = X.niveaux[g.niveau] ? g.niveau : 0;
       var d = g.defi;
       // Un défi d'une version où l'un des exercices n'existe plus : on repart sur celui du jour.
-      if (d && d.exos && d.exos.length === 5 && d.res && d.ex && d.exos.every(function (e) { return X.familles.indexOf(e.id) >= 0; })) {
+      if (d && d.exos && d.exos.length === PAR_JOUR && d.res && d.ex && d.exos.every(function (e) { return X.familles.indexOf(e.id) >= 0; })) {
         defi = d;
         if (g.etape === 'exercice' && !d.fini && d.ex[g.rang]) { etape = 'exercice'; rang = g.rang; }
       }
     } catch (e) { defi = null; /* rien de lisible : défi neuf */ }
   }
 
-  function faits() { var n = 0; for (var i = 0; i < 5; i++) if (defi.res[i] !== null) n++; return n; }
-  function etoiles() { var n = 0; for (var i = 0; i < 5; i++) if (defi.res[i] === 1) n++; return n; }
+  function faits() { var n = 0; for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] !== null) n++; return n; }
+  function etoiles() { var n = 0; for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === 1) n++; return n; }
   function commence() { return !defi.fini && (faits() > 0 || defi.ex.some(function (e) { return !!e; })); }
   // Le défi d'aujourd'hui, sauf si un autre est commencé : il attend qu'on le finisse.
   function duJour() {
@@ -61,7 +62,7 @@
     if (defi && defi.fini && defi.jour > j && defi.jour - j < 3) return;
     defi = { jour: j, date: JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()], exos: X.journee(j), res: [null, null, null, null, null], ex: [null, null, null, null, null], fini: false };
   }
-  function suivant() { for (var i = 0; i < 5; i++) if (defi.res[i] === null && defi.ex[i]) return i; for (i = 0; i < 5; i++) if (defi.res[i] === null) return i; return -1; }
+  function suivant() { for (var i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null && defi.ex[i]) return i; for (i = 0; i < PAR_JOUR; i++) if (defi.res[i] === null) return i; return -1; }
 
   // ---------- Morceaux communs ----------
 
@@ -98,7 +99,7 @@
     var page = el('div', 'df-jour'), n = defi.fini ? (finis % MORCEAUX || MORCEAUX) : finis % MORCEAUX, k = defi.fini ? Math.floor((finis - 1) / MORCEAUX) : enCours();
     page.appendChild(tableau(k, n));
     var liste = el('div', 'df-liste'), suite = suivant();
-    for (var i = 0; i < 5; i++) (function (i) {
+    for (var i = 0; i < PAR_JOUR; i++) (function (i) {
       var r = defi.res[i], c = el('button', 'lz-carte' + (i === suite ? ' lz-suite' : ''), '<span>' + defi.exos[i].nom + '</span>' + (r === 0 ? COCHE : etoile(r === 1)));
       c.setAttribute('data-exo', defi.exos[i].id);
       C.on(c, 'click', function () { if (r !== null || tropTot()) C.signe(c); else ouvrirExercice(i); });
@@ -122,7 +123,7 @@
       b.appendChild(el('span', 'df-force', h));
       C.on(b, 'click', function () {
         // Les exercices pas encore finis changent de niveau ; ce qui est gagné reste.
-        if (i !== niveau) for (var x = 0; x < 5; x++) if (defi.res[x] === null) defi.ex[x] = null;
+        if (i !== niveau) for (var x = 0; x < PAR_JOUR; x++) if (defi.res[x] === null) defi.ex[x] = null;
         niveau = i; aller('jour');
       });
       r.appendChild(b);
@@ -147,7 +148,7 @@
     d = x.d; e = x.e;
     C.titre(d.nom);
     var h = '', n = etoiles();
-    for (var i = 0; i < 5; i++) h += etoile(i < n);
+    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
     var r = el('div', 'lz-etoiles', h);
     r.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile'));
     C.enHaut(r);
@@ -155,13 +156,13 @@
     C.bas(retour(versJour));
     ECRANS[d.id]();
     C.corps(page);
-    if (e.fait) C.bas(C.bouton(faits() < 5 ? 'Exercice suivant' : 'Voir le résultat', 'plein lz-fort df-suivant', function () { if (tropTot()) { C.signe(this); return; } apres(); }));
+    if (e.fait) C.bas(C.bouton(faits() < PAR_JOUR ? 'Exercice suivant' : 'Voir le résultat', 'plein lz-fort df-suivant', function () { if (tropTot()) { C.signe(this); return; } apres(); }));
     if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.df-arrive, .lz-reponse', 60, 120); }
   }
   function aide(texte, fn) { if (!e.fait) C.bas(C.bouton(texte, 'lz-aide', function () { if (tropTot()) C.signe(this); else fn(this); })); }
 
   function apres() {
-    if (faits() < 5) { ouvrirExercice(suivant()); return; }
+    if (faits() < PAR_JOUR) { ouvrirExercice(suivant()); return; }
     if (!defi.fini) { defi.fini = true; finis++; defi.neuf = true; }
     aller('fin');
   }
@@ -485,8 +486,8 @@
     C.titre(defi.date);
     var p = el('div', 'df-jour'), h = '';
     p.appendChild(tableau(k, m, neuf));
-    for (var i = 0; i < 5; i++) h += etoile(i < n);
-    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === 5 ? 'Sans faute !' : 'Défi réussi !') + '</span><span class="e">' + h + '</span><span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span>');
+    for (var i = 0; i < PAR_JOUR; i++) h += etoile(i < n);
+    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? 'Sans faute !' : 'Défi réussi !') + '</span><span class="e">' + h + '</span><span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : 'Un nouveau morceau<br>du tableau') + '</span>');
     p.appendChild(c);
     C.corps(p);
     var cache = p.querySelector('i.neuf');
@@ -495,7 +496,7 @@
       cache.style.opacity = 0;
     }
     if (Anime && neuf) {
-      Anime.confettis(c.querySelector('.lz-confettis'), n === 5 || m === MORCEAUX ? 30 : 12, true);
+      Anime.confettis(c.querySelector('.lz-confettis'), n === PAR_JOUR || m === MORCEAUX ? 30 : 12, true);
       Anime.arriver(c.querySelectorAll('.lz-etoile'), 110, 300);
     }
     defi.neuf = false;

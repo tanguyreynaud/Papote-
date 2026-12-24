@@ -431,10 +431,11 @@
   };
   var GENRES = [['table', 'main', 'commande'], ['addition', 'appoint', 'affaire', 'horaire'], ['lettres', 'commun', 'phrase'], ['voisins', 'sudoku', 'file'], ['differences', 'carreaux']];
 
-  // Les cinq exercices du jour n (nombre de jours depuis le 1er janvier 2026) : [{ id, nom, n }], n = passage de la famille.
+  // Quatre genres sur les cinq, chacun se repose un jour sur cinq. Les exercices du jour n (nombre de jours depuis le 1er janvier 2026) : [{ id, nom, n }], n = passage de la famille.
+  var PAR_JOUR = 4;
   function journee(jour) {
     var out = [];
-    for (var g = 0; g < 5; g++) {
+    for (var g = 0; g < PAR_JOUR; g++) {
       var l = GENRES[(g + jour * 2) % 5], x = GENRES.indexOf(l), rang = jour + x, id = l[rang % l.length];
       out.push({ id: id, nom: FAMILLES[id][0], n: Math.floor(rang / l.length) });
     }
@@ -448,7 +449,7 @@
   }
 
   window.PapoteDefiExercices = {
-    journee: journee, creer: creer, scenes: SCENES, familles: Object.keys(FAMILLES),
+    parJour: PAR_JOUR, journee: journee, creer: creer, scenes: SCENES, familles: Object.keys(FAMILLES),
     niveaux: ['Classique', 'Relevé', 'Expert'], euros: euros, permisCase: permisCase, solutions: solutions, majuscules: majuscules,
     jour: function (d) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 86400000); }
   };

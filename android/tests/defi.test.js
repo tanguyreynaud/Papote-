@@ -113,12 +113,12 @@ function indice(t, rang, maisons) {
   throw new Error('indice inconnu : ' + t);
 }
 
-test('trois ans d’exercices, trois niveaux : une seule bonne réponse, cinq genres par jour, jamais deux jours de suite la même famille', () => {
+test('trois ans d’exercices, trois niveaux : une seule bonne réponse, quatre genres par jour, jamais deux jours de suite la même famille', () => {
   assert.deepStrictEqual([...X.familles].sort(), Object.keys(VERIFIE).sort());
   let hier = [];
   for (let j = DEBUT; j < DEBUT + 1100; j++) {
     const jour = [...X.journee(j)];
-    assert.strictEqual(new Set(jour.map((e) => e.id)).size, 5);
+    assert.strictEqual(new Set(jour.map((e) => e.id)).size, 4);
     for (const e of jour) {
       assert.ok(!hier.includes(e.id), `${e.id} deux jours de suite`);
       for (let v = 0; v < 3; v++) {
@@ -251,7 +251,7 @@ for (let niv = 0; niv < 3; niv++) test(`niveau ${X.niveaux[niv]} : ${JOURS} jour
       if (j === 0) await capture(b, `jour-${niv}`);
       if (niv) { await clic(b, '.df-niveau'); await b.avancer(600); if (j === 0) await capture(b, 'niveaux'); await clic(b, '.lz-niveaux .lz-carte', niv); await b.avancer(600); }
       await clic(b, '.lz-fort');
-      for (let i = 0; i < 5; i++) { const { exos, rang } = await etat(b); await resoudre(b, { nom: `${X.niveaux[niv].slice(0, 1)}-${iso.slice(5)}-${exos[rang].id}` }); }
+      for (let i = 0; i < 4; i++) { const { exos, rang } = await etat(b); await resoudre(b, { nom: `${X.niveaux[niv].slice(0, 1)}-${iso.slice(5)}-${exos[rang].id}` }); }
       const e = await etat(b);
       assert.strictEqual(e.etape, 'fin'); assert.strictEqual(e.finis, 1);
       await capture(b, `fin-${niv}-${j}`);
@@ -287,7 +287,7 @@ test('on quitte et on revient : rien ne se perd, même le lendemain ; « Aide-mo
     await b.avancer(600);
     assert.strictEqual((await etat(b)).jour, ouvert.jour);
     if ((await etat(b)).etape === 'jour') await clic(b, '.lz-fort');
-    for (let i = 0; i < 4; i++) await resoudre(b, { parAide: true });
+    for (let i = 0; i < 3; i++) await resoudre(b, { parAide: true });
     assert.strictEqual((await etat(b)).finis, 1);
     assert.ok(!/faux|perdu|raté|dommage/i.test(await b.page.evaluate(() => document.querySelector('#view-jeux').textContent)));
     // Fini : Loisirs puis le défi donne celui d'aujourd'hui.
@@ -305,7 +305,7 @@ test('sept défis finis : tableau entier avec son nom, « Mes tableaux », Retou
     await relancer(b, JSON.stringify({ ...g, finis: 13 }));
     await b.toucher('[data-loisir=defi]'); await b.avancer(600);
     await clic(b, '.lz-fort');
-    for (let i = 0; i < 5; i++) await resoudre(b);
+    for (let i = 0; i < 4; i++) await resoudre(b);
     assert.strictEqual((await etat(b)).finis, 14);
     assert.match(await b.page.evaluate(() => document.querySelector('.df-fin').textContent), new RegExp(TABLEAUX[1 % TABLEAUX.length].titre));
     await capture(b, 'tableau-entier');
