@@ -239,6 +239,7 @@ async function relancer(b, garde) {
   await b.android('onStatus', { state: 'ok' });
   await b.android('onPosts', lot(Array.from({ length: 4 }, () => envoi({ seen: true })), OPTIONS));
   await b.avancer(2500);
+  await b.page.evaluate(() => { const x = document.getElementById('boot'); if (x) x.remove(); });
   await b.toucher('.jeux-btn'); await b.avancer(500);
 }
 
@@ -316,5 +317,34 @@ test('sept défis finis : tableau entier avec son nom, « Mes tableaux », Retou
     await capture(b, 'tableau-en-grand');
     for (const attendu of ['Mes tableaux', 'Jeudi 24 décembre', 'Loisirs']) { await clic(b, '.lz-retour'); await b.avancer(600); assert.strictEqual(await titre(b), attendu); }
     assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('tableaux : chaque fichier existe, titre, peintre, date et petite histoire remplis, poids tenu', () => {
+  const dossier = path.join(__dirname, '../app/src/main/assets');
+  const f = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dossier, 'defi-tableaux.js'), 'utf8'), f);
+  const l = [...f.window.PapoteDefiTableaux];
+  assert.ok(l.length >= 20);
+  assert.strictEqual(new Set(l.map((t) => t.f)).size, l.length);
+  assert.deepStrictEqual(fs.readdirSync(path.join(dossier, 'defi')).sort(), l.map((t) => t.f.slice(5)).sort(), 'ni manquant ni en trop');
+  for (const t of l) for (const k of ['titre', 'peintre', 'date', 'mot']) assert.ok(t[k] && t[k].length < 60, t.f + ' ' + k);
+  assert.ok(l.reduce((s, t) => s + fs.statSync(path.join(dossier, t.f)).size, 0) < 3.2e6, 'moins de 3,2 Mo en tout');
+});
+
+test('chaque tableau en grand : titre, peintre et petite histoire tiennent dans l’écran', async () => {
+  const b = await demarrer('2026-12-24T10:00:00');
+  try {
+    await relancer(b, JSON.stringify({ ...JSON.parse(await b.page.evaluate(() => localStorage.getItem('papote.defi'))), finis: 7 * TABLEAUX.length }));
+    await b.toucher('[data-loisir=defi]'); await b.avancer(600);
+    await clic(b, '.df-tableau'); await b.avancer(600);
+    assert.strictEqual(await titre(b), 'Mes tableaux');
+    await capture(b, 'galerie');
+    for (let i = 0; i < TABLEAUX.length; i++) {
+      await clic(b, '.df-cadre', i); await b.avancer(300);
+      const t = TABLEAUX[TABLEAUX.length - 1 - i];
+      assert.strictEqual(await titre(b), t.titre);
+      await capture(b, 'tableau-' + t.f.slice(5, -4));
+      await clic(b, '.lz-retour'); await b.avancer(300);
+    }
   } finally { await b.fermer(); }
 });

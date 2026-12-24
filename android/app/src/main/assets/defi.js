@@ -97,7 +97,9 @@
     var b = C.bouton('Niveau : ' + X.niveaux[niveau], 'df-niveau', function () { aller('niveaux'); });
     if (!defi.fini) C.enHaut(b);
     var page = el('div', 'df-jour'), n = defi.fini ? (finis % MORCEAUX || MORCEAUX) : finis % MORCEAUX, k = defi.fini ? Math.floor((finis - 1) / MORCEAUX) : enCours();
-    page.appendChild(tableau(k, n));
+    var cadre = tableau(k, n);
+    C.on(cadre, 'click', function () { montre = -1; aller('tableaux'); });
+    page.appendChild(cadre);
     var liste = el('div', 'df-liste'), suite = suivant();
     for (var i = 0; i < PAR_JOUR; i++) (function (i) {
       var r = defi.res[i], c = el('button', 'lz-carte' + (i === suite ? ' lz-suite' : ''), '<span>' + defi.exos[i].nom + '</span>' + (r === 0 ? COCHE : etoile(r === 1)));
@@ -511,7 +513,7 @@
       var t = TABLEAUX[montre % TABLEAUX.length], q = montre < n ? MORCEAUX : reste;
       C.titre(q === MORCEAUX ? t.titre : 'À découvrir');
       var g = el('div', 'df-grand'); g.appendChild(tableau(montre, q));
-      if (q === MORCEAUX) g.appendChild(el('span', 'df-peintre', t.peintre + (t.date ? '<br>' + t.date : '')));
+      if (q === MORCEAUX) g.appendChild(el('span', 'df-peintre', '<b>' + t.peintre + '</b>' + t.date + '<em>' + t.mot + '</em>'));
       C.corps(g);
       C.bas(retour(function () { montre = -1; aller('tableaux'); }));
       return;
