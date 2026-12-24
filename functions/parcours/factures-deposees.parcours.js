@@ -5,17 +5,19 @@ const path = require('node:path');
 
 // Fausse IA : rend la lecture posée juste avant l'appel.
 let lecture = {};
+const demandes = []; // texte envoyé avec chaque document
 const sdk = require.resolve('@anthropic-ai/sdk', { paths: [path.join(__dirname, '..')] });
 require.cache[sdk] = {
   id: sdk, filename: sdk, loaded: true,
   exports: class FausseIA {
     constructor() {
-      this.beta = { messages: { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(lecture) }] }) } };
+      this.beta = { messages: { create: async (c) => { demandes.push(c.messages[0].content[1].text); return ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(lecture) }] }); } } };
     }
   },
 };
 const s = require('./simulation');
 const { brancher } = require('./commun');
+const { regles: g } = require('../gestion');
 brancher();
 
 const TANGUY = { uid: 'tanguy-admin', email: 'tanguy@mapapote.fr', prenom: 'Tanguy', admin: true };
@@ -82,4 +84,25 @@ test('nouvelle dépense, dépense saisie sans document, document sans rapport, m
   await assert.rejects(deposer(facture({ fournisseur: 'Lidl', totalTTC: null, tablettes: null })), /Rien n'est enregistré : montant illisible/);
   await assert.rejects(deposer(simple, {}, { uid: 'julie', email: 'julie@exemple.fr' }), /administrateur/);
   assert.strictEqual(await combien('depenses'), avant);
+});
+
+test('commentaire : lu avec la facture, gardé sur la dépense, corrigeable', async () => {
+  const simple = facture({ fournisseur: 'Castorama', categorie: 'materiel', libelle: 'Colle', numero: 'CA-1', totalTTC: 8, tablettes: null });
+  const r = await deposer(simple, { commentaire: 'colle pour les supports' });
+  assert.match(demandes.at(-1), /Commentaire de la personne qui l'envoie : « colle pour les supports »/);
+  assert.strictEqual((await s.lire(`depenses/${r.id}`)).commentaire, 'colle pour les supports');
+  await s.appeler('gestionDepense', { action: 'modifier', id: r.id, champs: { commentaire: 'colle et vis' } }, TANGUY);
+  assert.strictEqual((await s.lire(`depenses/${r.id}`)).commentaire, 'colle et vis');
+  await deposer({ ...simple, numero: 'CA-2', totalTTC: 9 });
+  assert.ok(!/Commentaire/.test(demandes.at(-1)), 'sans commentaire : rien de plus');
+});
+
+test('texte d\'un e-mail : lu seulement s\'il vient d\'une personne de l\'admin', async () => {
+  const auth = require('firebase-admin').auth();
+  await auth.createUser({ uid: 'mail-admin', email: 'patron@exemple.fr' });
+  await auth.setCustomUserClaims('mail-admin', { admin: true });
+  await auth.createUser({ uid: 'mail-proche', email: 'proche@exemple.fr' });
+  const de = (address) => g.mailDeLAdmin({ from: { value: [{ address }] } }, 'boite@exemple.fr');
+  assert.deepStrictEqual([await de('Patron@exemple.fr'), await de('boite@exemple.fr'), await de('proche@exemple.fr'), await de('inconnu@exemple.fr'), await g.mailDeLAdmin({}, 'x')],
+    [true, true, false, false, false]);
 });

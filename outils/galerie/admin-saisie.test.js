@@ -109,6 +109,17 @@ test('factures glissées : la page Dépenses s\'ouvre, chacune est envoyée à s
   const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, où chacune est rangée');
   const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, page: '#stock', faire: undefined }, admin.TAILLES.pc);
   try {
+    const scenePret = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, un commentaire avant de ranger');
+    await scenePret.faire(page);
+    assert.strictEqual(await page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').length), 0, 'rien ne part avant « Ranger »');
+    for (let i = 0; i < 2; i++) await page.locator('.df-ligne button', { hasText: 'Retirer' }).first().click();
+    assert.strictEqual(await page.locator('.df-ligne input').inputValue(), 'Colle pour les supports, payée avec ma carte perso');
+    await page.locator('.df-ligne input').press('Enter');
+    await page.waitForFunction(() => window.__appels.some((a) => a.nom === 'gestionLireFacture'), null, { timeout: 5000 });
+    assert.strictEqual(await page.evaluate(() => window.__appels.find((a) => a.nom === 'gestionLireFacture').data.commentaire), 'Colle pour les supports, payée avec ma carte perso');
+    await page.waitForSelector('.df-ligne .badge.ko', { timeout: 5000 }); // réponse vide de la scène : pas rangée
+    await page.locator('.df-ligne button', { hasText: 'Retirer' }).click();
+    await page.evaluate(() => { window.__appels.length = 0; });
     await scene.faire(page);
     assert.match(await page.evaluate(() => location.hash), /^#compta\/depenses/);
     const appels = () => page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').map((a) => a.data));

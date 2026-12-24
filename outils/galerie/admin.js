@@ -452,6 +452,7 @@ const deposerFactures = (p, noms) => p.evaluate((liste) => {
   for (const n of liste) dt.items.add(new File(['%PDF-1.4'], n, { type: n.endsWith('.jpg') ? 'image/jpeg' : 'application/pdf' }));
   document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
 }, noms);
+const rangerDeposees = async (p) => { await p.waitForSelector('#df-ranger', { state: 'visible', timeout: 5000 }); await p.click('#df-ranger'); };
 
 const SCENES = [
   { groupe: 'Connexion', titre: 'Se connecter', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ user: null }) },
@@ -565,14 +566,21 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Bilan', page: '#compta/bilan', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Factures', page: '#compta/factures', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Dépenses', page: '#compta/depenses', tailles: ['pc'], plein: true, donnees: () => donnees() },
-  // Factures glissées dans l'admin (Tanguy, 24/12) : chaque état de la liste, puis la lecture en cours.
+  // Factures glissées dans l'admin (Tanguy, 24/12) : le commentaire, la lecture en cours, puis chaque résultat.
+  { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, un commentaire avant de ranger', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
+    await deposerFactures(p, ['facture-cdiscount-1.pdf', 'facture-cdiscount-2.pdf', 'facture-colle.pdf']);
+    await p.locator('.df-ligne input').nth(2).fill('Colle pour les supports, payée avec ma carte perso');
+    await p.waitForTimeout(500);
+  } },
   { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, où chacune est rangée', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
     await deposerFactures(p, Object.keys(FACTURES_DEPOSEES.__parNom).filter((n) => n !== 'facture-lente.pdf'));
+    await rangerDeposees(p);
     await p.waitForFunction(() => document.querySelectorAll('.df-ligne .df-etat .badge').length === 5, null, { timeout: 5000 });
     await p.waitForTimeout(500);
   } },
   { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, lecture en cours', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
     await deposerFactures(p, ['facture-cdiscount-1.pdf', 'facture-lente.pdf', 'facture-lente.pdf']);
+    await rangerDeposees(p);
     await p.waitForSelector('.df-roue', { timeout: 5000 });
     await p.waitForTimeout(500);
   } },

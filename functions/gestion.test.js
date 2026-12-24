@@ -1080,3 +1080,13 @@ test('facture d\'un vendeur tiers Cdiscount : n° de facture qui est une date, n
   assert.ok(g.estUneDate('30/10/2026') && g.estUneDate('2026-10-30') && !g.estUneDate('F-2026-10'));
   assert.strictEqual(g.nomFichierPourLecture('2610201554N6KT7-SP-10.30.pdf'), '2610201554N6KT7-SP-10.30.pdf');
 });
+
+test('commentaireDuMail : ce que la personne a écrit, sans le message transféré, la citation ni la signature (24/12)', () => {
+  const transfere = g.commentaireDuMail({ subject: 'Fwd: Votre facture Cdiscount', text: 'Supports pour les\u00a0tablettes d\'essai\n\n---------- Forwarded message ---------\nDe : Cdiscount <x@cdiscount.com>\nVotre facture' });
+  assert.deepStrictEqual(transfere, { corps: 'Supports pour les tablettes d\'essai', indication: 'Supports pour les tablettes d\'essai' });
+  assert.deepStrictEqual(g.commentaireDuMail({ subject: 'facture colle', text: 'Payée avec ma carte perso\n-- \nTanguy' }), { corps: 'Payée avec ma carte perso', indication: 'facture colle\nPayée avec ma carte perso' });
+  assert.deepStrictEqual(g.commentaireDuMail({ subject: 'TR: x', text: '\nDe : Amazon <a@b.fr>\nEnvoyé : lundi\nVotre commande' }), { corps: null, indication: null });
+  assert.strictEqual(g.commentaireDuMail({ subject: 'Re: x', text: 'Pour Mamie\nLe lun. 21 déc. 2026 à 10:00, Amazon <a@b.fr> a écrit :\n> Bonjour' }).corps, 'Pour Mamie');
+  assert.strictEqual(g.commentaireDuMail({ text: 'Envoyé de mon iPhone' }).corps, null);
+  assert.strictEqual(g.commentaireDuMail(null).corps, null);
+});
