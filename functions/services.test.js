@@ -60,3 +60,62 @@ test('à faire : stock bas de tablettes et de cartes SIM sous le seuil', () => {
   assert.ok(!vide.some((l) => l.includes('tablette libre')));
   assert.strictEqual(g.stockBasTexte('tablette', 0), 'Stock bas : plus aucune tablette libre, à commander');
 });
+
+// ---------- La dépense de chaque service (Tanguy, 24/12) ----------
+const dep = (fournisseur, libelle, o = {}) => ({ id: libelle, fournisseur, libelle, categorie: 'hebergement', date: Date.UTC(2026, 11, 8, 12), ...o });
+
+test('service d\'une dépense : trouvé par le vendeur, OVH départagé par le libellé, rien dans le doute', () => {
+  const liste = s.fusionner([]);
+  const de = (...a) => s.serviceDe(dep(...a), liste);
+  assert.strictEqual(de('Postmark', 'Abonnement mensuel, forfait Basic'), 'postmark');
+  assert.strictEqual(de('Google Cloud EMEA Limited', 'Firebase'), 'google-cloud');
+  assert.strictEqual(de('Anthropic, PBC', 'Crédit'), 'anthropic');
+  assert.strictEqual(de('OVH SAS', 'Pack 100 SMS'), 'ovh-sms');
+  assert.strictEqual(de('OVHcloud', 'Renouvellement du domaine mapapote.fr'), 'ovh-domaine');
+  assert.strictEqual(de('OVH', 'Facture FR82912989'), null, 'deux services possibles : à choisir');
+  assert.strictEqual(de('OVH', 'Domaine et pack SMS'), null);
+  assert.strictEqual(de('Cdiscount', 'Tablette'), null);
+  assert.strictEqual(de(null, 'Sans vendeur'), null);
+  assert.strictEqual(de('Stripe', 'Frais'), null, 'Stripe retient ses frais : aucune dépense attendue');
+  assert.strictEqual(de('Google', 'Compte Google Play', { categorie: 'stores' }), null);
+});
+
+test('service d\'une dépense : le choix à la main gagne, un service retiré ne compte plus', () => {
+  const liste = s.fusionner([]);
+  assert.strictEqual(s.serviceDe(dep('OVH', 'Facture', { service: 'ovh-sms' }), liste), 'ovh-sms');
+  assert.strictEqual(s.serviceDe(dep('Postmark', 'x', { service: 'aucun' }), liste), null);
+  assert.strictEqual(s.serviceDe(dep('Postmark', 'x', { service: 'supprime' }), liste), 'postmark');
+  assert.strictEqual(s.serviceDe(dep('Postmark', 'x'), s.fusionner([{ id: 'postmark', retire: true }])), null);
+});
+
+test('dépense attendue : 7 jours de délai, puis chaque mois, chaque année, ou une seule fois', () => {
+  const t = Date.UTC(2027, 0, 31, 12);
+  const etat = (paiement, dates, quand, o = {}) => s.etatDepense({ paiement, creeLe: t, ...o }, dates.map((date) => ({ date })), quand);
+  assert.strictEqual(etat('usage', [], t + 6 * JOUR), 'avenir');
+  assert.strictEqual(etat('usage', [], t + 8 * JOUR), 'manque');
+  assert.strictEqual(etat('usage', [t], t + 900 * JOUR), 'ok');
+  assert.strictEqual(etat('avance', [t], t + 900 * JOUR), 'ok');
+  assert.strictEqual(etat('mois', [t], Date.UTC(2027, 1, 27)), 'ok');
+  assert.strictEqual(etat('mois', [t], Date.UTC(2027, 2, 5)), 'avenir', '31 janvier + 1 mois = 28 février');
+  assert.strictEqual(etat('mois', [t], Date.UTC(2027, 2, 9)), 'manque');
+  assert.strictEqual(etat('an', [t], Date.UTC(2028, 0, 20)), 'ok');
+  assert.strictEqual(etat('an', [t], Date.UTC(2028, 1, 9)), 'manque');
+  for (const p of ['gratuit', 'inclus', 'retenu']) assert.strictEqual(etat(p, [], t + 99 * JOUR), null);
+  assert.strictEqual(etat('mois', [], t + 20 * JOUR, { paiementLe: t + 15 * JOUR }), 'avenir', 'devenu payant : le délai repart');
+  assert.strictEqual(s.etatDepense({ paiement: 'usage' }, [], s.DEPART_LE + 3 * JOUR), 'avenir', 'liste de départ');
+});
+
+test('« À faire » : une seule ligne pour tous les services sans dépense', () => {
+  const quand = s.DEPART_LE + 8 * JOUR;
+  const depenses = [dep('Postmark', 'Abonnement'), dep('OVH', 'Pack SMS'), dep('OVH', 'Domaine mapapote.fr')];
+  const ligne = '3 services payants sans dépense depuis plus de 7 jours : Anthropic, Google Cloud, Sendcloud. Envoyer la facture à factures@';
+  assert.strictEqual(s.ligneSansDepense(s.relier(s.fusionner([]), depenses, quand).services), ligne);
+  assert.strictEqual(s.ligneSansDepense(s.relier(s.fusionner([]), depenses, s.DEPART_LE + JOUR).services), null);
+  const base = { commandes: [], stock: [], automatique: null, sims: [], accessoires: [], reglages: {}, services: s.fusionner([]) };
+  assert.ok(g.aFaire({ ...base, depenses, maintenant: quand }).includes(ligne));
+});
+
+test('services : « Se paie » n\'accepte que les choix connus', () => {
+  assert.strictEqual(s.champsService({ paiement: 'an' }).paiement, 'an');
+  assert.deepStrictEqual(s.champsService({ paiement: 'toString' }), {});
+});

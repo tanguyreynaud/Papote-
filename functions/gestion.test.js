@@ -568,10 +568,11 @@ test('achat enregistré après l\'installation : complète les fiches sans factu
   assert.deepStrictEqual(g.fichesARattacher(partie, ['s1'], 1), ['c']);
 });
 
-test('tablette reçue sans facture depuis 5 jours', () => {
+test('tablette reçue sans facture depuis 7 jours (Tanguy, 24/12 : 5 avant)', () => {
   const maintenant = Date.UTC(2026, 9, 20);
-  const vieille = maintenant - 6 * 86400000;
+  const vieille = maintenant - 8 * 86400000;
   assert.strictEqual(g.sansFacture({ etat: 'en-stock', prixAchat: null, creeLe: vieille }, maintenant), true);
+  assert.strictEqual(g.sansFacture({ etat: 'en-stock', prixAchat: null, creeLe: maintenant - 6 * 86400000 }, maintenant), false);
   assert.strictEqual(g.sansFacture({ etat: 'preparee', prixAchat: null, preparee: maintenant - 86400000 }, maintenant), false);
   assert.strictEqual(g.sansFacture({ etat: 'en-stock', prixAchat: 8000, creeLe: vieille }, maintenant), false);
   assert.strictEqual(g.sansFacture({ etat: 'perdue', prixAchat: null, creeLe: vieille }, maintenant), false);

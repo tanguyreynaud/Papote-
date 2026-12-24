@@ -107,7 +107,7 @@ function gestionDonnees(o = {}) {
   const depenses = [
     { id: 'D-A0', date: il(80), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '8 Blackview Tab 60 Pro', montant: 103992, quantite: 8, pieces: [{ nom: 'facture.pdf', chemin: 'x', type: 'application/pdf', le: il(80) }] },
     { id: 'D-A1', date: il(40), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '2 Blackview Tab 60 Pro', montant: 25998, quantite: 2, pieces: [] },
-    { id: 'D-A2', date: il(6), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '2 Blackview Tab 60 Pro', montant: 25998, quantite: 2, numero: 'CD-778899', confirmation: true, pieces: [] },
+    { id: 'D-A2', date: il(9), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '2 Blackview Tab 60 Pro', montant: 25998, quantite: 2, numero: 'CD-778899', confirmation: true, pieces: [] },
     { id: 'D-S1', date: il(2), categorie: 'sim', fournisseur: 'Sosh', libelle: 'Facture du forfait Sosh 07 45 12 34 56', montant: 299, sim: 'S1', pieces: [] },
     { id: 'D-S2', date: il(28), categorie: 'sim', fournisseur: 'Lyca', libelle: 'Recharge du forfait Lyca 07 45 98 76 54', montant: 499, sim: 'S2', pieces: [] },
     { id: 'D-S4', date: il(3), categorie: 'sim', fournisseur: 'Lyca', libelle: 'Recharge du forfait Lyca 07 51 23 45 67', montant: 499, sim: 'S4', pieces: [] },
@@ -153,6 +153,7 @@ function gestionDonnees(o = {}) {
       { id: 'X1', nom: 'Chargeur + câble USB-C', quantite: 6, envoi: 'tous', depenses: ['D-M1'] },
       { id: 'X2', nom: 'Support de tablette', quantite: 1, envoi: 'tous', depenses: [] },
       { id: 'X3', nom: 'Notice imprimée', quantite: 0, envoi: 'tous', depenses: [] },
+      { id: 'X4', nom: 'Feuillet Bienvenue', quantite: 20, parEnvoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
     ],
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
@@ -162,8 +163,9 @@ function gestionDonnees(o = {}) {
     services: require('../../functions/services').fusionner([
       { id: 'ovh-domaine', echeance: il(-12) },
       { id: 'postmark', echeance: il(-20) },
-      { id: 'canva', nom: 'Logiciel de dessin', fournisseur: 'Canva', prix: '12 € par mois', echeance: il(-80), auto: true },
+      { id: 'canva', nom: 'Logiciel de dessin', fournisseur: 'Canva', prix: '12 € par mois', echeance: il(-80), auto: true, paiement: 'mois', creeLe: il(3) },
     ]),
+    paiementsService: require('../../functions/services').PAIEMENTS,
     genresAlerte: { debranchee: 'Tablette débranchée', neRepondPlus: 'Tablette qui ne répond plus', pasVue: 'Photo pas vue depuis 48 h', sos: 'SOS famille', forfait: 'Forfait internet presque épuisé' },
     alertesJours: 90,
     genresGardeFou: { ecran: 'écran bloqué', page: 'page rechargée', appli: 'appli relancée', redemarrage: 'tablette redémarrée', autre: 'autre' },
@@ -173,6 +175,10 @@ function gestionDonnees(o = {}) {
     courrier: { le: il(0.1), boite: 'factures@mapapote.fr', recus: 5, pourFactures: 2, rangees: ['Lyca, recharge 4,99 €'], ignorees: ['Publicité Cdiscount'], erreurs: [], precedent: null },
     archives: { mois: { '2026-10': { recettes: { total: 17500 }, achats: { total: 4200 }, le: il(9), controle: ['Facture PAP-0007 : pas de copie du PDF chez Papote', 'Numérotation : PAP-0007 manque (aucune copie gardée)'], fichiers: [{ nom: 'livre-des-recettes-2026-10.csv', chemin: 'c' }, { nom: 'registre-des-achats-2026-10.csv', chemin: 'd' }] }, '2026-09': { recettes: { total: 8500 }, achats: { total: 129980 }, le: il(25), controle: [], fichiers: [{ nom: 'livre-des-recettes-2026-09.csv', chemin: 'a' }, { nom: 'registre-des-achats-2026-09.csv', chemin: 'b' }] } } },
   };
+  // Dépense de chaque service, reliée comme par le vrai serveur (functions/services.js, relier) ; heure de la galerie.
+  const relies = require('../../functions/services').relier(d.services.map((s) => ({ creeLe: il(60), ...s })), d.depenses, MAINTENANT);
+  d.services = relies.services;
+  for (const x of d.depenses) x.serviceLie = relies.liens.get(x.id) || null;
   if (o.vide) {
     for (const k of ['commandes', 'stock', 'depenses', 'familles', 'sims', 'alertes', 'accessoires']) d[k] = [];
     d.automatique = null; d.aVendre = 0;
@@ -566,6 +572,9 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
+  { groupe: 'Stock', titre: 'Services : une fiche et ses dépenses', page: '#service/postmark', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Services : une fiche sans dépense', page: '#service/anthropic', tailles: ['tel'], plein: true, donnees: () => { const g = gestionDonnees({}); g.depenses = g.depenses.filter((x) => x.serviceLie !== 'anthropic'); g.services = g.services.map((x) => (x.id === 'anthropic' ? { ...x, etatDepense: 'manque' } : x)); return donnees({ donnees: g }); } },
+  { groupe: 'Stock', titre: 'Accessoire gratuit, sans facture', page: '#accessoire/X4', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Services : la liste', page: '#services', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un service à renouveler dans 12 jours', page: '#service/ovh-domaine', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Nouveau service', page: '#service/nouveau', tailles: ['pc'], donnees: () => donnees() },

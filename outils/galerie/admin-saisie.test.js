@@ -104,6 +104,38 @@ test('« À faire » : facture à télécharger et tablette reçue sans facture 
   } finally { await ctx.close(); }
 });
 
+// 24/12 (Tanguy) : chaque service payant a sa dépense, et rien dans « À faire » avant 7 jours.
+test('services : dépense reliée par le vendeur, une seule ligne « À faire », rien pour ce qui a moins de 7 jours', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Accueil : à faire, chiffres du mois, alertes');
+  const { relier } = require('../../functions/services');
+  const maintenant = new Date('2026-10-26T10:30:00+01:00').getTime();
+  const base = scene.donnees();
+  const g = base.fonctions.gestionDonnees;
+  const preparer = (jours) => {
+    const creeLe = maintenant - jours * 864e5;
+    const r = relier(g.services.map((x) => ({ ...x, creeLe })), g.depenses, maintenant);
+    return { ...base, fonctions: { ...base.fonctions, gestionDonnees: { ...g, services: r.services,
+      sims: g.sims.map((x) => ({ ...x, depense: null, creeLe })), accessoires: g.accessoires.map((x) => ({ ...x, depenses: [], quantite: 3, creeLe })) } } };
+  };
+  for (const [jours, attendues] of [[5, 0], [9, 1]]) {
+    const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, donnees: () => preparer(jours) }, admin.TAILLES.pc);
+    try {
+      await page.locator('#filtres-taches button', { hasText: 'Tout' }).click();
+      await page.locator('text=/Voir les \\d+ autres/').click().catch(() => null);
+      const textes = await page.evaluate(() => [...document.querySelectorAll('.ligne-tache')].map((l) => l.textContent));
+      for (const re of [/services? payants? sans dépense/, /SIM sans achat lié/, /accessoires? sans achat lié/]) {
+        assert.strictEqual(textes.filter((t) => re.test(t)).length, attendues, `${re} après ${jours} jours`);
+      }
+      // Quatre accessoires en stock sans achat, dont un gratuit : trois à signaler.
+      if (attendues) assert.ok(textes.some((t) => /^\W*3 accessoires sans achat lié/.test(t)), 'l\'accessoire gratuit n\'est pas signalé');
+      if (!attendues) continue;
+      await page.evaluate(() => { location.hash = '#service/postmark'; });
+      await page.locator('#ds-depenses a').first().waitFor();
+      assert.strictEqual(await page.locator('#ds-depenses a').count(), g.depenses.filter((d) => d.fournisseur === 'Postmark').length);
+    } finally { await ctx.close(); }
+  }
+});
+
 // 24/12 (Tanguy) : plusieurs factures glissées d'un coup, depuis n'importe quelle page de l'admin.
 test('factures glissées : la page Dépenses s\'ouvre, chacune est envoyée à son tour, la commande choisie est rangée', async () => {
   const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, où chacune est rangée');

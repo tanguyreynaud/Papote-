@@ -10,7 +10,7 @@ const base = require('./base');
 const db = () => base.db();
 
 // Champs qui bougent tout seuls ou qui sont déjà leur propre historique : jamais comparés.
-const IGNORES = new Set(['historique', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
+const IGNORES = new Set(['paiementLe', 'historique', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
 // Actions qui ne font que lire (ou réveiller la fonction) : rien à noter.
 const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avantColis']);
 // Appels sans changement voulu : la fiche d'une commande lue (gestionCommande sans action), l'avancement d'un parcours
