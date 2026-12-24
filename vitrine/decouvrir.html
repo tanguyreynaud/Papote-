@@ -42,6 +42,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem
 button { font: inherit; color: inherit; cursor: pointer; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+.dit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bandeau { display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem 1.5rem; margin: 0; padding: .3rem 16px; background: var(--accent-soft); color: var(--accent-strong); font-size: .95rem; font-weight: 700; line-height: 1.35; }
 .coche::before { content: "✓ "; color: var(--accent); font-weight: 800; }
 /* Jamais de défilement (Tanguy, 24/12 : « toujours des boutons ») : chaque écran tient dans la hauteur du téléphone. */
@@ -51,10 +53,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ecran.on > :not(.tete) { animation: entre .18s ease-out; }
 @keyframes entre { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ecran.on > :not(.tete) { animation: none; } }
-.tete { display: flex; align-items: center; justify-content: space-between; min-height: 3.5rem; }
+.tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 3.5rem; }
 .brand { display: flex; align-items: center; gap: .5rem; font: 800 1.25rem/1 var(--display); color: var(--text); text-decoration: none; }
 .brand img { width: 1.7rem; height: 1.7rem; }
-.retour { border: 2px solid var(--accent); background: transparent; color: var(--accent); font-weight: 700; font-size: .92rem; border-radius: 999px; padding: .4rem .85rem; min-height: 2.5rem; }
+.retour { white-space: nowrap; border: 2px solid var(--accent); background: transparent; color: var(--accent); font-weight: 700; font-size: .92rem; border-radius: 999px; padding: .4rem .85rem; min-height: 2.5rem; }
 .sur { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0; }
 h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25rem 0 .6rem; text-wrap: balance; }
 .q { font: 800 1.35rem/1.25 var(--display); margin: .35rem 0 .9rem; text-wrap: balance; }
@@ -92,7 +94,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .coches li { position: relative; padding-left: 1.9rem; margin: 0 0 .42rem; font-size: 1.04rem; line-height: 1.35; color: #3a352d; }
 .coches li::before { content: "✓"; position: absolute; left: 0; top: .05rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; font-size: .8rem; line-height: 1.3rem; text-align: center; }
 .lien-prix { display: block; min-height: 44px; margin: .3rem auto 0; background: none; border: 0; font-weight: 700; font-size: .98rem; color: var(--muted); text-decoration: underline; padding: .3rem .6rem; }
-.deux { display: flex; gap: .6rem; margin-top: .6rem; }
+.deux { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .6rem; }
 .deux button { flex: 1; border: 1.5px solid #d9d4f7; background: var(--surface); border-radius: 14px; padding: .65rem .3rem; font-size: .92rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
 @media (max-width: 899px) and (max-height: 790px) { .cadre { height: 210px; } }
 @media (max-width: 899px) and (max-height: 700px) { .cadre { height: 150px; } .tx h2 { font-size: 1.45rem; } }
@@ -119,13 +121,14 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .choix[aria-checked="true"] .prix { color: var(--text); }
 .choix[aria-checked="true"]::after { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, #fff 50%); }
 .temps { background: #f5f4ff; border: 2px solid #c7c2f5; border-radius: 18px; padding: .85rem 1rem; }
-.temps div { display: flex; gap: .75rem; align-items: flex-start; font-size: .97rem; line-height: 1.35; }
+.temps div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; font-size: .97rem; line-height: 1.35; }
 .temps div + div { margin-top: .7rem; padding-top: .7rem; border-top: 2px dashed #c7c2f5; }
+.temps span { flex: 1 1 8.5rem; }
 .temps i { flex: none; font-style: normal; background: var(--accent); color: #fff; font-weight: 700; font-size: .78rem; border-radius: 999px; padding: .3rem 0; width: 5.6rem; text-align: center; }
 .note { font-size: .82rem; color: var(--muted); line-height: 1.4; margin: .7rem 0 0; }
 .votre-prix { background: var(--surface); border: 2px solid var(--accent); border-radius: 24px; padding: 1.15rem 1rem 1rem; text-align: center; margin: .3rem 0 1rem; }
 .votre-prix small { display: block; color: var(--muted); font-size: .95rem; }
-.votre-prix .gros { font: 800 3.9rem/1.05 var(--display); letter-spacing: -.03em; white-space: nowrap; }
+.votre-prix .gros { font: 800 min(3.9rem, 19vw)/1.05 var(--display); letter-spacing: -.03em; }
 .votre-prix .gros span { font: 400 1.2rem/1 var(--body); letter-spacing: 0; }
 .votre-prix .credit { font-size: 1.1rem; font-weight: 700; color: var(--vert); margin-top: .2rem; }
 .plus60 { display: flex; justify-content: space-between; align-items: center; gap: .6rem; background: #f5f4ff; border-radius: 14px; padding: .7rem 1rem; margin-bottom: .9rem; }
@@ -140,7 +143,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   .choix { padding-block: .65rem; margin-bottom: .5rem; } .choix .prix { font-size: 1.9rem; }
   .temps { padding: .5rem .8rem; } .temps div { font-size: .88rem; } .temps div + div { margin-top: .35rem; padding-top: .35rem; }
   .choix small { font-size: .9rem; } .note { font-size: .78rem; margin-top: .4rem; }
-  .votre-prix { padding: .8rem 1rem .7rem; margin-bottom: .7rem; } .votre-prix .gros { font-size: 3.2rem; }
+  .votre-prix { padding: .8rem 1rem .7rem; margin-bottom: .7rem; } .votre-prix .gros { font-size: min(3.2rem, 18vw); }
   .compris li { margin: .4rem 0; font-size: 1rem; } .plus60 { margin-bottom: .6rem; }
   .compteur { padding: .7rem; margin-bottom: .9rem; } .compteur b { font-size: 2.5rem; }
 }
@@ -181,9 +184,11 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 <body>
 <p class="bandeau"><span class="coche">30&nbsp;jours d'essai</span><span class="coche">Sans engagement</span></p>
 <main class="app">
+<p class="dit" id="dit" role="status"></p>
 
 <!-- 1. Le défilé. « Suivant » avance, « Retour » (ou le retour du téléphone) recule d'une étape. Aucun prix ici. -->
 <section class="ecran" id="tour" aria-label="Comprendre Papote">
+  <h1 class="dit">Comprendre Papote</h1>
   <div class="barres" id="barres" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
   <div class="defile" id="defile">
@@ -218,7 +223,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 
 <section class="ecran" id="cxo">
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
-  <div class="reponse oui"><b>Oui, ça marche.</b><p>La tablette se branche sur sa box, en Wi-Fi. On entre le code de la box une seule fois.</p></div>
+  <div class="reponse oui"><b role="heading" aria-level="1">Oui, ça marche.</b><p>La tablette se branche sur sa box, en Wi-Fi. On entre le code de la box une seule fois.</p></div>
   <div class="bas"><button type="button" class="btn" data-formule="box">Voir mon prix</button></div>
 </section>
 
@@ -234,14 +239,14 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 
 <section class="ecran" id="cxb">
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
-  <div class="reponse oui"><b>Bonne nouvelle, ça marche.</b><p>Le réseau mobile passe bien à <span class="nom-ville"></span>. La tablette marche avec sa carte SIM, sans box.</p></div>
+  <div class="reponse oui"><b role="heading" aria-level="1">Bonne nouvelle, ça marche.</b><p>Le réseau mobile passe bien à <span class="nom-ville"></span>. La tablette marche avec sa carte SIM, sans box.</p></div>
   <div class="bas"><button type="button" class="btn" data-formule="sim">Voir mon prix</button></div>
 </section>
 
 <!-- Réseau trop faible pour promettre la carte SIM dans toute la ville : jamais un refus sec, la box d'abord. -->
 <section class="ecran" id="cxf">
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
-  <div class="reponse"><b>Avec une box chez votre proche, ça marche.</b><p>Sans box, à <span class="nom-ville"></span>, cela dépend de sa rue&nbsp;: le réseau mobile ne passe pas bien partout.</p></div>
+  <div class="reponse"><b role="heading" aria-level="1">Avec une box chez votre proche, ça marche.</b><p>Sans box, à <span class="nom-ville"></span>, cela dépend de sa rue&nbsp;: le réseau mobile ne passe pas bien partout.</p></div>
   <div class="bas"><button type="button" class="btn" data-formule="box">Mon proche a une box&nbsp;: voir mon prix</button>
     <a class="lien" href="commande.html?verifier=4g" style="text-align:center;text-decoration:none">Vérifier sa rue</a>
     <button type="button" class="lien" data-ouvrir-chat>J'ai une question</button></div>
@@ -287,7 +292,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 
 <section class="ecran" id="e4">
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
-  <div class="votre-prix"><small>Votre prix</small><div class="gros"><span class="js-prix" style="font:inherit;letter-spacing:inherit"></span> <span>/ mois</span></div><div class="credit" id="credit" hidden>soit <span class="js-moitie"></span> après crédit d'impôt*</div></div>
+  <div class="votre-prix"><small role="heading" aria-level="1">Votre prix</small><div class="gros"><span class="js-prix" style="font:inherit;letter-spacing:inherit"></span> <span>/ mois</span></div><div class="credit" id="credit" hidden>soit <span class="js-moitie"></span> après crédit d'impôt*</div></div>
   <div class="plus60"><span>Mise en service, une seule fois</span><b>+ 60&nbsp;€</b></div>
   <ul class="compris"><li>Tablette prêtée, prête à l'emploi</li><li id="compris-reseau"></li><li>30 jours pour essayer, sinon on vous rembourse</li></ul>
   <p class="note" id="pied" hidden></p>
@@ -317,12 +322,23 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   var ENTREES = { '#prix': 'e1', '#connexion': 'cx1' };
   var premier = ENTREES[location.hash] || 'tour';
   var courant = null;
+  // Lecteur d'écran et clavier : le bouton touché disparaît avec son écran, et plus rien n'était dit ni suivi (24/12).
+  // Le nouvel écran prend la main sur sa question ; le prix du moment est lu avec.
+  function lire(texte) { $('dit').textContent = texte; }
+  function prendreLaMain(ecran) {
+    var cible = ecran.querySelector('h1, .reponse, .votre-prix');
+    var prix = ecran.querySelector('.compteur');
+    lire(prix ? [].map.call(prix.children, function (e) { return e.textContent; }).filter(Boolean).join(' : ') : '');
+    if (cible) { cible.tabIndex = -1; cible.focus({ preventScroll: true }); }
+  }
   function montrer(etat) {
+    var change = courant && courant.e !== etat.e;
     courant = etat;
     document.querySelectorAll('.ecran').forEach(function (e) { e.classList.toggle('on', e.id === etat.e); });
     preparer(etat.e);
     if (etat.e === 'tour') { defile.style.scrollBehavior = 'auto'; defile.scrollLeft = (etat.n || 0) * defile.clientWidth; defile.style.scrollBehavior = ''; vu = etat.n || 0; majTour(); }
     else scrollTo(0, 0);
+    if (change && etat.e !== 'tour') prendreLaMain($(etat.e));
   }
   function aller(e, n) { var etat = { e: e, n: n || 0, p: (courant ? courant.p : 0) + 1 }; history.pushState(etat, ''); montrer(etat); }
   function retour() {
@@ -357,10 +373,18 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   // ---------- Le défilé.
   var vu = 0; // l'étape pour laquelle l'historique est à jour
   function etape() { return Math.round(defile.scrollLeft / defile.clientWidth); }
+  var lue = -1;
   function majTour() {
-    var n = etape(), fin = n >= NB - 1;
+    var n = etape(), fin = n >= NB - 1, surSuivant = document.activeElement === $('suivant');
     $('barres').querySelectorAll('i').forEach(function (b, i) { b.classList.toggle('on', i <= n); });
     $('suivant').hidden = fin; $('lien-prix').hidden = fin; $('fin-prix').hidden = !fin; $('fin-liens').hidden = !fin;
+    if (n === lue) return;
+    // Gros caractères : la page a pu défiler jusqu'à « Suivant » ; l'étape d'après se lit depuis son titre.
+    if (lue !== -1 && scrollY > 0) scrollTo(0, 0);
+    if (fin && surSuivant) $('fin-prix').focus({ preventScroll: true });
+    [].forEach.call(defile.children, function (d, i) { if (i === n) d.removeAttribute('aria-hidden'); else d.setAttribute('aria-hidden', 'true'); });
+    if (lue !== -1) lire('Étape ' + (n + 1) + ' sur ' + NB + '. ' + [].map.call(defile.children[n].querySelectorAll('h2, .tx p:not(.sur), li'), function (e) { return e.textContent; }).join(' '));
+    lue = n;
   }
   function glisser(n) { defile.scrollTo({ left: n * defile.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   defile.addEventListener('scroll', function () {
@@ -379,6 +403,15 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
     if (!courant || courant.e !== 'tour') return;
     if (e.key === 'ArrowRight') glisser(Math.min(NB - 1, etape() + 1));
     if (e.key === 'ArrowLeft') glisser(Math.max(0, etape() - 1));
+  });
+  // « Qui paie ? » : deux choix liés, les flèches du clavier passent de l'un à l'autre, comme partout ailleurs.
+  document.querySelector('[role="radiogroup"]').addEventListener('keydown', function (e) {
+    if (!/^Arrow/.test(e.key)) return;
+    e.preventDefault();
+    var c = [].slice.call(this.children), i = c.indexOf(document.activeElement);
+    if (i < 0) return;
+    var suivant = c[(i + 1) % c.length];
+    suivant.focus(); suivant.click();
   });
   addEventListener('resize', function () { if (courant && courant.e === 'tour') { defile.style.scrollBehavior = 'auto'; defile.scrollLeft = vu * defile.clientWidth; defile.style.scrollBehavior = ''; } });
 
@@ -431,6 +464,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
             li.appendChild(b); liste.appendChild(li);
           });
           liste.hidden = !liste.children.length;
+          if (liste.children.length) lire(liste.children.length + (liste.children.length > 1 ? ' villes proposées' : ' ville proposée') + ' sous le champ.');
           if (!liste.children.length) dire('Nous ne trouvons pas cette ville. Essayez avec son code postal.');
         })
         .catch(function () { if (moi === tour) dire('La recherche n\'a pas abouti. Vérifiez votre connexion, puis réessayez.'); });
@@ -438,14 +472,18 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   });
   function verifier(ville) {
     liste.hidden = true; champ.value = ville.nom; dire('');
+    // La carte du réseau met parfois plusieurs secondes : l'écran ne bougeait plus (24/12).
+    var aide = $('ville-aide'), avant = aide.textContent;
+    var fini = function () { aide.textContent = avant; };
+    aide.textContent = 'Un instant, nous regardons si le réseau passe bien à ' + ville.nom + '…'; lire(aide.textContent);
     fetch(COUVERTURE + '?insee=' + encodeURIComponent(ville.insee), { signal: limite(20000) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
-        st.ville = ville;
+        st.ville = ville; fini();
         compter(d.eligible ? 'couverture-ok' : 'couverture-non');
         aller(d.eligible ? 'cxb' : 'cxf');
       })
-      .catch(function () { dire('Nous n\'avons pas pu vérifier le réseau. Réessayez dans un instant.'); });
+      .catch(function () { fini(); champ.focus(); dire('Nous n\'avons pas pu vérifier le réseau. Réessayez dans un instant.'); });
   }
 
   // Retour depuis la commande, ou page rechargée : l'écran quitté revient (« Votre prix »), pas le début du défilé.
