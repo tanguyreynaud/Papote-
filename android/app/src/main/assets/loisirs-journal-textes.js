@@ -757,7 +757,7 @@ window.PapoteJournalTextes = {
       ['Bernardo et le sergent', 'Guy Williams joue Zorro. Son ami Bernardo ne dit jamais un mot, mais il comprend tout. Et tout le monde aime le bon sergent Garcia ! Tournée en noir et blanc, la série a été mise en couleurs bien plus tard.']
     ] },
     region: { dessin: 'berger', pages: [
-      ['Le parapluie d’Aurillac', 'Aurillac, dans le Cantal, est la capitale du parapluie ! Il y a cent ans, une dizaine de fabricants y travaillaient. L’un d’eux, né en 1884, en fait toujours. On peut même visiter l’atelier !'],
+      ['Le parapluie d’Aurillac', 'Aurillac, dans le Cantal, est la capitale du parapluie ! Il y a cent ans, une dizaine de fabricants y travaillaient. La maison Piganiol, née en 1884, en fabrique toujours. On peut même visiter l’atelier !'],
       ['Le parapluie de berger', 'Le plus célèbre est celui des bergers. Il est immense : 1 mètre 30, avec neuf baleines en jonc. On le porte à l’épaule, dans son étui. Ouvert, c’est presque une cabane ! Avec lui, il peut pleuvoir.']
     ] }
   },
