@@ -297,3 +297,91 @@ body.night .jeux.jx-jetons .jx-table { background: #5d4029; border-color: #47302
 body.night .jx-tuile[data-jeu] { background: #252238; border-color: #3a3556; }
 body.night .jx-t-mots .jx-mini-grille i { color: #e6e3f0; }
 body.night .an-bravo { background: #252238; color: #e6e3f0; }
+
+/* ---------- Solitaire (24/12) ---------- */
+/* Grandes cartes : le chiffre et le signe côte à côte en haut, pour rester lisibles quand les cartes se recouvrent. */
+.jx-t-solitaire { background: #ddf3f3; border-color: #b9e2e2; }
+.jx-t-puzzle { background: #fce7f0; border-color: #f7cbdf; }
+.jx-soli { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; padding: 1.6vmin; background: #2f7a5a; border: 1vmin solid #25634a; border-radius: 4vmin; touch-action: none; }
+.jx-soli button { padding: 0; border: 0; background: none; }
+.jx-soli .jx-c { width: 14.5vmin; height: 19.5vmin; padding: .4vmin .9vmin; -webkit-flex-direction: row; flex-direction: row; -webkit-align-items: flex-start; align-items: flex-start; border-color: #a8a29e; }
+.jx-soli .jx-c b { font-size: 6vmin; line-height: 1; }
+.jx-soli .jx-c em { margin-left: .5vmin; font-size: 5.4vmin; line-height: 1.1; }
+.jx-soli .jx-c i { right: .9vmin; bottom: .4vmin; font-size: 10vmin; }
+.jx-soli .jx-dos-c { width: 14.5vmin; height: 19.5vmin; margin: 0; }
+.jx-soli-cote { position: relative; -webkit-flex-shrink: 0; flex-shrink: 0; width: 30.6vmin; margin-right: 2.6vmin; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-content: space-between; align-content: space-between; }
+.jx-soli-cote button { position: relative; width: 14.5vmin; height: 19.5vmin; }
+.jx-soli-sous, .jx-soli-dessus { position: absolute; top: 0; left: 0; display: block; }
+.jx-soli-place { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 14.5vmin; height: 19.5vmin; border: .5vmin solid rgba(255, 255, 255, .34); border-radius: 1.8vmin; background: rgba(0, 0, 0, .1); color: rgba(255, 255, 255, .85); }
+.jx-soli-place i { font-style: normal; font-size: 10vmin; line-height: 1; opacity: .6; }
+.jx-soli-place svg { width: 9vmin; height: 9vmin; }
+.jx-soli-cols { position: relative; -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-soli-col { position: relative; width: 14.5vmin; height: 100%; }
+.jx-soli-col.dessus { z-index: 2; }
+.jx-soli .porte, .jx-soli-dessus.porte { z-index: 5; }
+.jx-soli-c { position: absolute; left: 0; width: 14.5vmin; height: 19.5vmin; }
+.jx-soli-c:active .jx-c { background: #eef2ff; }
+.an-vol .jx-soli-cote { z-index: 1; }
+.jeux.jx-solitaire .jx-bas .jx-btn, .jeux.jx-puzzle .jx-bas .jx-btn { width: 34.5vmin; padding: 0 2vmin; font-size: 4.3vmin; }
+.jx-mini-soli .jx-dos-c { width: 11.6vmin; height: 16.2vmin; }
+.jx-mini-soli .jx-dos-c + .jx-c { margin-left: -6vmin; }
+
+/* ---------- Puzzle (24/12) ---------- */
+.jx-mini-puzzle { display: block; width: 21vmin; height: 21vmin; }
+.jx-pz-choix { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-content: space-between; align-content: space-between; }
+.jx-pz-photo { position: relative; width: 32%; height: 48.4%; padding: 0; border: 1vmin solid #fff; border-radius: 4vmin; background: #e8e6fd center 35% / cover no-repeat; box-shadow: 0 .8vmin 2.4vmin rgba(55, 48, 163, .2); }
+.jx-pz-photo:active { -webkit-transform: scale(.98); transform: scale(.98); }
+.jx-pz-photo span { position: absolute; left: 50%; bottom: 2vmin; -webkit-transform: translateX(-50%); transform: translateX(-50%); padding: 1vmin 4vmin; border-radius: 99vmin; background: #3730a3; color: #fff; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 800; }
+.jx-pz-nb { display: -webkit-flex; display: flex; }
+.jeux.jx-puzzle .jx-pz-nb .jx-btn { width: 17vmin; }
+.jeux.jx-puzzle .jx-pz-nb .jx-btn + .jx-btn { margin-left: 1.6vmin; }
+.jeux.jx-puzzle .jx-pz-nb .jx-btn:last-child { width: 27vmin; }
+.jx-corps > .jx-puzzle { position: relative; -webkit-flex: 1; flex: 1; min-width: 0; touch-action: none; -webkit-transition: -webkit-transform .8s ease-in-out .5s; transition: transform .8s ease-in-out .5s; }
+.jx-corps > .jx-puzzle.tout-de-suite, .jx-corps > .tout-de-suite .jx-pz-entiere { -webkit-transition: none; transition: none; -webkit-animation: none; animation: none; }
+.jx-pz-cadre { position: absolute; left: 0; top: 0; box-sizing: content-box; border: 1.2vmin solid #b98556; border-radius: 1.6vmin; background: #fff; box-shadow: 0 .8vmin 2.4vmin rgba(60, 35, 10, .22); }
+.jx-pz-cadre canvas { display: block; width: 100%; height: 100%; opacity: .24; }
+.jx-pz-traits { position: absolute; top: 0; left: 0; }
+.jx-pz-traits svg { display: block; }
+.jx-pz-traits path { fill: none; stroke: rgba(68, 50, 30, .3); stroke-width: 1.5; }
+.jx-pz-piece { position: absolute; left: 0; top: 0; z-index: 2; padding: 0; border: 0; background: none; -webkit-transition: -webkit-transform .4s cubic-bezier(.22, .8, .3, 1); transition: transform .4s cubic-bezier(.22, .8, .3, 1); }
+.jx-pz-piece canvas { display: block; -webkit-filter: drop-shadow(0 .5vmin .6vmin rgba(0, 0, 0, .28)); filter: drop-shadow(0 .5vmin .6vmin rgba(0, 0, 0, .28)); }
+.jx-pz-piece.posee { z-index: 1; pointer-events: none; }
+.jx-pz-piece.posee canvas { -webkit-filter: none; filter: none; }
+.jx-pz-piece.choisie { z-index: 3; }
+.jx-pz-piece.choisie canvas { -webkit-filter: drop-shadow(0 0 .5vmin #4f46e5) drop-shadow(0 0 .9vmin #4f46e5); filter: drop-shadow(0 0 .5vmin #4f46e5) drop-shadow(0 0 .9vmin #4f46e5); }
+.jx-pz-piece.porte { z-index: 6; -webkit-transition: none; transition: none; }
+.jx-pz-cible { position: absolute; z-index: 1; pointer-events: none; }
+.jx-pz-cible svg { display: block; }
+.jx-pz-cible path { fill: rgba(251, 191, 36, .4); stroke: #f59e0b; stroke-width: 5; stroke-linejoin: round; }
+.jx-pz-entiere { position: absolute; z-index: 7; -webkit-animation: jx-entre .9s ease-out .4s backwards; animation: jx-entre .9s ease-out .4s backwards; }
+
+/* Sept ou huit jeux : quatre colonnes. */
+.jx-tuiles.huit { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-between; align-content: space-between; -webkit-justify-content: center; justify-content: center; }
+.jx-tuiles.huit .jx-tuile { -webkit-flex: none; flex: none; width: 23.5%; max-width: none; height: 48.5%; margin: 0 0 0 2%; padding: 1.6vmin .8vmin; }
+.jx-tuiles.huit .jx-tuile:nth-child(4n+1) { margin-left: 0; }
+.jx-tuiles.huit .jx-dessin { height: 19vmin; }
+.jx-tuiles.huit .jx-mini-grille { -webkit-transform: scale(.62); transform: scale(.62); }
+.jx-tuiles.huit .jx-mini-cartes i { width: 8.6vmin; height: 12vmin; margin: 0 .5vmin; }
+.jx-tuiles.huit .jx-mini-rami .jx-c, .jx-tuiles.huit .jx-mini-soli .jx-dos-c { width: 11vmin; height: 15.6vmin; }
+.jx-tuiles.huit .jx-mini-rami .jx-c b { font-size: 5vmin; }
+.jx-tuiles.huit .jx-mini-rami .jx-c i { font-size: 6vmin; }
+.jx-tuiles.huit .jx-mini-jetons .jx-j { width: 9.4vmin; height: 13vmin; }
+.jx-tuiles.huit .jx-mini-jetons .jx-j b { font-size: 6.8vmin; }
+.jx-tuiles.huit .jx-mini-puzzle { width: 18.5vmin; height: 18.5vmin; }
+.jx-tuiles.huit .jx-nom { margin-top: 2vmin; font-size: 5vmin; white-space: nowrap; }
+
+body.night .jx-soli { background: #1f4a39; border-color: #18392c; }
+body.night .jx-soli .jx-c { background: #d9d5cd; }
+body.night .jx-pz-photo { border-color: #3a3556; opacity: .85; }
+body.night .jx-pz-cadre { background: #252238; border-color: #5d4029; }
+body.night .jx-pz-piece canvas, body.night .jx-pz-entiere { opacity: .85; }
+
+/* Solitaire fini : plus que les quatre rois, en grand au milieu du tapis. */
+.jx-soli.finie .jx-soli-cols, .jx-soli.finie .jx-soli-pioche, .jx-soli.finie .jx-soli-vue { display: none; }
+.jx-soli.finie .jx-soli-cote { -webkit-flex: 1; flex: 1; width: auto; margin: 0; -webkit-justify-content: center; justify-content: center; -webkit-align-content: center; align-content: center; }
+.jx-soli.finie .jx-soli-base, .jx-soli.finie .jx-c { width: 26vmin; height: 35vmin; }
+.jx-soli.finie .jx-soli-base { margin: 0 2.4vmin; }
+.jx-soli.finie .jx-c { padding: 1.4vmin 2vmin; border-radius: 3vmin; }
+.jx-soli.finie .jx-c b { font-size: 11vmin; }
+.jx-soli.finie .jx-c em { font-size: 10vmin; }
+.jx-soli.finie .jx-c i { right: 2vmin; bottom: 1vmin; font-size: 18vmin; }

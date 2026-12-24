@@ -1,4 +1,4 @@
-// Jeux de la tablette (07/12) : Les paires, Mots mêlés, allumés par la famille (options.jeux). Solitaire retiré le 09/12.
+// Jeux de la tablette (07/12) : Les paires, Mots mêlés, allumés par la famille (options.jeux). Solitaire et Puzzle : solitaire-puzzle.test.js.
 // Vérifié : rien ne change sans le réglage, « Appeler » reste sur l'accueil, chaque jeu se joue jusqu'au bout sans
 // erreur, un envoi passe devant puis la partie reprend, le retour à l'accueil attend 5 minutes, la nuit ferme le jeu.
 // Lancement : node --test android/tests/jeux.test.js
@@ -55,14 +55,14 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await ouvrirJeux(b);
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'paires', 'mots'], 'cinq jeux au choix, les cartes en premier');
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'solitaire', 'puzzle', 'paires', 'mots'], 'sept jeux au choix, les cartes en premier');
     await b.toucher('.jx-bas .jx-btn'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
-    // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : le rami vient avec, le solitaire ne revient pas.
+    // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : les autres jeux viennent avec.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
     await ouvrirJeux(b);
     await b.avancer(400);
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'mots']);
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'solitaire', 'puzzle', 'mots']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
