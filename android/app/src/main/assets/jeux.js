@@ -1,9 +1,8 @@
 /*
- * Jeux de la tablette (07/12) : Rami contre l'ordinateur (23/12), Les paires, Mots mêlés, Solitaire et Puzzle (24/12).
+ * Jeux de la tablette (07/12) : Rami contre l'ordinateur (23/12), Les paires, Mots mêlés et Puzzle (24/12). Solitaire retiré le 09/12, puis de nouveau le 24/12 (Tanguy).
  * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }, un seul interrupteur dans l'appli), éteints
  * sans réglage. Rami, belote et rami à jetons suivent le même interrupteur ; leurs règles : rami.js, belote.js, jetons.js.
- * Solitaire (solitaire.js ; refait en grand, l'ancien avait été retiré le 09/12 : colonnes qui débordaient, cartes
- * illisibles) et Puzzle (puzzle.js) aussi.
+ * Puzzle (puzzle.js) aussi.
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
  * Règles de Tanguy : ni chrono, ni score, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
@@ -26,7 +25,6 @@
     { id: 'rami', nom: 'Rami', mot: 'Contre l’ordinateur' },
     { id: 'belote', nom: 'Belote', mot: 'Avec l’ordinateur' },
     { id: 'jetons', nom: 'Rami à jetons', mot: 'Contre l’ordinateur' },
-    { id: 'solitaire', nom: 'Solitaire', mot: 'Des cartes à ranger' },
     { id: 'puzzle', nom: 'Puzzle', mot: 'Avec les photos de la famille' },
     { id: 'paires', nom: 'Les paires', mot: 'Avec les photos de la famille' },
     { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' }
@@ -81,10 +79,6 @@
         var bl = parties.belote;
         out.parties.belote = { s: bl.s, commence: bl.commence, fini: bl.fini };
       }
-      if (parties.solitaire) {
-        var so = parties.solitaire;
-        out.parties.solitaire = { donne: so.s.donne, coups: so.s.coups, commence: so.commence, fini: so.fini };
-      }
       if (parties.puzzle) {
         var pz = parties.puzzle;
         out.parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, commence: pz.commence, fini: pz.fini };
@@ -114,13 +108,6 @@
       var bl = g.parties.belote;
       if (bl && bl.s && bl.s.mains && window.PapoteBelote) {
         parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, fete: !!bl.fini, timer: null, vuPli: 0 };
-      }
-      var so = g.parties.solitaire, S = window.PapoteSolitaire;
-      if (so && so.donne && so.coups && S) {
-        // Rejouée depuis la donne : un coup illisible arrête la reprise là, sans rien casser.
-        var s = S.nouvelle(so.donne);
-        for (var n = 0; n < so.coups.length; n++) if (!S.jouer(s, so.coups[n])) break;
-        parties.solitaire = { s: s, commence: !!so.commence, fini: S.gagnee(s), fete: S.gagnee(s), timer: null };
       }
       var pz = g.parties.puzzle;
       if (pz && pz.liste && pz.nb && window.PapotePuzzle && (pz.etape === 'choix' || pz.jeu)) {
@@ -288,7 +275,7 @@
     aide('');
     boutonsDuBas(null);
     if (window.PapoteLoisirs) bas.appendChild(bouton('Loisirs', 'jx-entre', function () { montrer('loisirs'); }));
-    var rang = el('div', 'jx-tuiles' + (liste.length > 6 ? ' huit' : liste.length > 4 ? ' six' : liste.length > 3 ? ' quatre' : ''));
+    var rang = el('div', 'jx-tuiles' + (liste.length > 4 ? ' six' : liste.length > 3 ? ' quatre' : ''));
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
       (function (j) {
@@ -318,9 +305,6 @@
     }
     if (id === 'jetons') {
       return '<span class="jx-mini-jetons">' + Jetons.jetonHtml({ v: 7, c: 'B' }) + Jetons.jetonHtml({ v: 7, c: 'R' }) + Jetons.jetonHtml({ v: 7, c: 'V' }) + '</span>';
-    }
-    if (id === 'solitaire') {
-      return '<span class="jx-mini-rami jx-mini-soli"><span class="jx-dos-c"></span>' + Rami.carteHtml({ v: 13, c: 'P' }) + Rami.carteHtml({ v: 12, c: 'C' }) + '</span>';
     }
     if (id === 'puzzle') return window.PapotePuzzle.dessinDuMenu();
     if (id === 'mots') {
@@ -1224,7 +1208,7 @@
     }
   };
 
-  // ---------- Glisser du doigt (solitaire, puzzle) ----------
+  // ---------- Glisser du doigt (puzzle) ----------
   // Un doigt qui bouge de plus de 30 px emporte ce qu'il touche (en dessous, appui.js en fait un simple toucher).
   //   prendre(cible) -> ce qu'on emporte, ou null ; bouger(o, dx, dy) ; lacher(o, x, y, dx, dy), x null = geste interrompu
   // Reprise en plein vol : le doigt l'emporte sur l'animation.
@@ -1255,233 +1239,6 @@
     on(zone, 'touchend', function (e) { var t = doigt(e); if (t) fin(t.clientX, t.clientY); });
     on(zone, 'touchcancel', function (e) { if (doigt(e)) fin(null, null); });
   }
-
-  // ---------- Solitaire (24/12) ----------
-  // Règles dans solitaire.js (PapoteSolitaire). Mamie touche une carte : elle se place toute seule. On peut aussi la glisser.
-  // Toutes les donnes se gagnent, « Annuler » remonte jusqu'au début et « Aide-moi » trouve toujours une suite.
-
-  var HAUT_CARTE = 19.5; // vmin, comme .jx-soli .jx-c dans jeux.css
-
-  var Soli = {
-    aide: function () {
-      var p = parties.solitaire;
-      if (!p) return '';
-      if (p.fini) return 'Bravo, tout est rangé !';
-      if (window.PapoteSolitaire.finToute(p.s)) return 'Tout se range tout seul !';
-      return p.s.coups.length < 6 ? 'Touchez une carte, elle se place' : '';
-    },
-    perime: function () { return false; },
-    gagne: function () { return true; },
-    entrer: function () {
-      if (Anime) Anime.voyager(corps, { places: {}, copies: {} }, function (e) { return e.parentNode.className.indexOf('jx-soli-c') >= 0 || e.className.indexOf('jx-soli-c') >= 0 ? corps.querySelector('.jx-soli-pioche') : null; }, 35);
-    },
-    creer: function () {
-      var avant = parties.solitaire;
-      return { s: window.PapoteSolitaire.auHasard(null, avant && avant.s.donne), commence: false, fini: false, timer: null };
-    },
-    dessiner: function (p) {
-      var s = p.s, zone = el('div', 'jx-soli' + (p.fini ? ' finie' : '')), cote = el('div', 'jx-soli-cote');
-      // À gauche : la pioche, la carte sortie, et les quatre rangements.
-      var reste = s.talon.length - s.vu;
-      var pioche = el('button', 'jx-soli-pioche', reste ? '<span class="jx-dos-c"></span>' : '<span class="jx-soli-place">' + (s.talon.length ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.200-5.100M17.500 2.500v5h-5" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') + '</span>');
-      pioche.setAttribute('aria-label', reste ? 'Pioche' : 'Reprendre la pioche');
-      on(pioche, 'click', function () { Soli.piocher(p); });
-      cote.appendChild(pioche);
-      var vue = el('button', 'jx-soli-vue');
-      // La carte d'en dessous est déjà là quand celle du dessus s'en va.
-      if (s.vu > 1) vue.appendChild(el('span', 'jx-soli-sous', Rami.carteHtml(s.talon[s.vu - 2])));
-      if (s.vu) vue.appendChild(el('span', 'jx-soli-dessus', Rami.carteHtml(s.talon[s.vu - 1])));
-      else vue.appendChild(el('span', 'jx-soli-place'));
-      vue.setAttribute('aria-label', s.vu ? nomCarte(s.talon[s.vu - 1]) : 'Pas de carte sortie');
-      on(vue, 'click', function () { Soli.toucher(p, ['t'], vue); });
-      cote.appendChild(vue);
-      var couleurs = ['P', 'C', 'T', 'K'];
-      for (var k = 0; k < 4; k++) {
-        (function (c) {
-          var b = el('button', 'jx-soli-base'), v = s.base[c];
-          b.setAttribute('data-base', c);
-          b.setAttribute('aria-label', 'Rangement ' + NOMS_COULEUR[c]);
-          var ids = 'PCKT'.indexOf(c) * 13;
-          if (v > 1) b.appendChild(el('span', 'jx-soli-sous', Rami.carteHtml({ id: ids + v - 1, v: v - 1, c: c })));
-          b.appendChild(v ? el('span', 'jx-soli-dessus', Rami.carteHtml({ id: ids + v, v: v, c: c })) : el('span', 'jx-soli-place', '<i>' + SIGNES[c] + '</i>'));
-          on(b, 'click', function () { signe(b); });
-          cote.appendChild(b);
-        })(couleurs[k]);
-      }
-      zone.appendChild(cote);
-      // Les sept colonnes : elles se resserrent juste ce qu'il faut pour ne jamais dépasser du tapis.
-      var cols = el('div', 'jx-soli-cols');
-      zone.appendChild(cols);
-      corps.appendChild(zone);
-      var vmin = Math.min(window.innerWidth, window.innerHeight) / 100, place = (cols.clientHeight || 64 * vmin) / vmin - HAUT_CARTE - 0.6;
-      for (var i = 0; i < 7; i++) {
-        (function (i) {
-          var c = s.col[i], col = el('div', 'jx-soli-col' + (p.arrivee === i ? ' dessus' : ''));
-          col.setAttribute('data-col', String(i));
-          var n = c.face.length, serre = c.dos.length * 1.9 + (n - 1) * 6.4 > place;
-          var dos = serre ? 1.1 : 1.9, pas = n > 1 ? Math.min(6.4, (place - c.dos.length * dos) / (n - 1)) : 6.4;
-          if (!n) {
-            var vide = el('button', 'jx-soli-vide', '<span class="jx-soli-place"></span>');
-            vide.setAttribute('aria-label', 'Colonne vide, pour un roi');
-            on(vide, 'click', function () { signe(vide); aide('Ici, on pose un roi', true); });
-            col.appendChild(vide);
-          }
-          for (var j = 0; j < c.dos.length; j++) {
-            var d = el('span', 'jx-dos-c jx-soli-c');
-            d.setAttribute('data-id', String(c.dos[j].id));
-            d.style.top = (j * dos) + 'vmin';
-            col.appendChild(d);
-          }
-          for (var f = 0; f < n; f++) {
-            (function (f) {
-              var b = el('button', 'jx-soli-c', Rami.carteHtml(c.face[f]));
-              b.setAttribute('data-carte', String(c.face[f].id));
-              b.setAttribute('data-rang', String(f));
-              b.setAttribute('aria-label', nomCarte(c.face[f]));
-              b.style.top = (c.dos.length * dos + f * pas) + 'vmin';
-              // Colonne serrée : le chiffre rapetisse avec la bande qui reste visible.
-              if (pas < 6 && f < n - 1) { var t = b.querySelectorAll('b, em'); t[0].style.fontSize = pas * 0.93 + 'vmin'; t[1].style.fontSize = pas * 0.84 + 'vmin'; }
-              on(b, 'click', function () { Soli.toucher(p, ['c', i, f], b); });
-              col.appendChild(b);
-            })(f);
-          }
-          cols.appendChild(col);
-        })(i);
-      }
-      p.zone = zone;
-      Soli.gestes(p, zone);
-      Soli.boutons(p);
-      Soli.suite(p);
-    },
-    boutons: function (p) {
-      var annuler = bas.querySelector('.jx-annuler'), aideMoi = bas.querySelector('.jx-aide-moi');
-      if (!annuler) {
-        bas.appendChild(el('span', 'jx-espace'));
-        annuler = bouton('Annuler', 'jx-annuler', function () { Soli.annuler(parties.solitaire); });
-        aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Soli.aideMoi(parties.solitaire); });
-        bas.appendChild(annuler); bas.appendChild(aideMoi);
-      }
-      var joue = !p.fini && !window.PapoteSolitaire.finToute(p.s);
-      if (joue && p.s.coups.length) annuler.removeAttribute('hidden'); else annuler.setAttribute('hidden', '');
-      if (joue) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
-    },
-    redessiner: function (p) {
-      if (ecran !== 'solitaire' || parties.solitaire !== p) { garder(); return; }
-      redessinerAnime(function () { Soli.dessiner(p); }, function (e) {
-        // Seule la carte qu'on vient de piocher sort de la pioche.
-        return p.pioche && e.parentNode.className === 'jx-soli-dessus' ? corps.querySelector('.jx-soli-pioche') : null;
-      }, function (avant) {
-        // Une carte découverte se retourne sur place.
-        for (var id in avant.copies) {
-          if (avant.copies[id].className.indexOf('jx-dos-c') < 0) continue;
-          var e = corps.querySelector('.jx-soli-cols button [data-id="' + id + '"]');
-          if (e) Anime.jouer(e, [{ transform: 'perspective(120vmin) rotateY(90deg)' }, { transform: 'none' }], { duration: 260, delay: 200, easing: 'ease-out', fill: 'backwards' });
-        }
-      });
-      p.pioche = false;
-      aide(Soli.aide());
-      marquerFin(p);
-      garder();
-    },
-    libre: function (p) { return !p.fini && !window.PapoteSolitaire.finToute(p.s); },
-    piocher: function (p) {
-      if (!Soli.libre(p) || !window.PapoteSolitaire.jouer(p.s, ['p'])) { signe(corps.querySelector('.jx-soli-pioche')); return; }
-      p.commence = true; p.montre = null; p.arrivee = -1; p.pioche = p.s.vu > 0;
-      Soli.redessiner(p);
-    },
-    // qui : la carte touchée, sans dire où (['t'] ou ['c', colonne, rang]).
-    toucher: function (p, qui, e) {
-      var S = window.PapoteSolitaire, m = p.montre;
-      if (!Soli.libre(p)) { signe(e); return; }
-      if (qui[0] === 't' && !p.s.vu) { Soli.piocher(p); return; }
-      // « Aide-moi » a montré cette carte : elle va là où il le disait.
-      var but = m && m.slice(0, -1).join() === qui.join() ? m[m.length - 1] : S.meilleurBut(p.s, qui);
-      if (but === null) { signe(e, 'jx-non'); aide('Elle ne se place pas pour l’instant', true); return; }
-      Soli.jouer(p, qui.concat([but]));
-    },
-    jouer: function (p, coup) {
-      var but = coup[coup.length - 1], carte = window.PapoteSolitaire.cartesDe(p.s, coup)[0];
-      if (!window.PapoteSolitaire.jouer(p.s, coup)) return false;
-      p.commence = true; p.montre = null; p.arrivee = but;
-      if (window.PapoteSolitaire.gagnee(p.s)) p.fini = true;
-      Soli.redessiner(p);
-      if (but === 'b' && Anime && ecran === 'solitaire') Anime.sauter(corps.querySelector('[data-base="' + carte.c + '"]'), 440);
-      return true;
-    },
-    gestes: function (p, zone) {
-      function porter(l, dx, dy) { for (var i = 0; i < l.length; i++) { arreter(l[i]); l[i].style.transform = dx === null ? '' : 'translate(' + dx + 'px,' + dy + 'px)'; } }
-      function poserDevant(o, oui) { var c = o.els[0].parentNode; c.classList[oui ? 'add' : 'remove']('porte'); c.parentNode.classList[oui ? 'add' : 'remove']('porte'); }
-      glisser(zone, {
-        prendre: function (cible) {
-          if (!Soli.libre(p)) return null;
-          while (cible && cible !== zone && cible.nodeName !== 'BUTTON') cible = cible.parentNode;
-          if (!cible || cible === zone) return null;
-          if (cible.className.indexOf('jx-soli-vue') >= 0 && p.s.vu) return { qui: ['t'], els: [cible.querySelector('.jx-soli-dessus')] };
-          if (!cible.getAttribute('data-rang')) return null;
-          var col = cible.parentNode, rang = +cible.getAttribute('data-rang');
-          return { qui: ['c', +col.getAttribute('data-col'), rang], els: [].slice.call(col.querySelectorAll('button')).slice(rang) };
-        },
-        bouger: function (o, dx, dy) { poserDevant(o, true); porter(o.els, dx, dy); },
-        lacher: function (o, x, y) {
-          var S = window.PapoteSolitaire, r = o.els[0].getBoundingClientRect(), but = null, mieux = 0;
-          // La pile la plus recouverte par la carte lâchée, parmi celles qui l'acceptent.
-          var piles = zone.querySelectorAll('[data-col], [data-base]');
-          for (var i = 0; x !== null && i < piles.length; i++) {
-            var q = piles[i].getBoundingClientRect(), n = piles[i].getAttribute('data-col');
-            var large = Math.min(r.right, q.right) - Math.max(r.left, q.left), haut = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
-            if (large <= 0 || haut <= 0 || large * haut <= mieux || !S.permis(p.s, o.qui.concat([n === null ? 'b' : +n]))) continue;
-            mieux = large * haut; but = n === null ? 'b' : +n;
-          }
-          if (but !== null && Soli.jouer(p, o.qui.concat([but]))) return;
-          // Pas là : la carte revient à sa place en glissant.
-          porter(o.els, null);
-          var a = o.els[0].getBoundingClientRect();
-          if (Anime) for (i = 0; i < o.els.length; i++) o.els[i].vol = Anime.jouer(o.els[i], [{ transform: 'translate(' + (r.left - a.left) + 'px,' + (r.top - a.top) + 'px)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
-          setTimeout(function () { poserDevant(o, false); }, 300);
-        }
-      });
-    },
-    annuler: function (p) {
-      if (!Soli.libre(p) || !p.s.coups.length) return;
-      var c = p.s.coups[p.s.coups.length - 1];
-      p.s = window.PapoteSolitaire.revenir(p.s, 1);
-      p.montre = null; p.arrivee = c[0] === 'c' ? c[1] : -1;
-      Soli.redessiner(p);
-    },
-    aideMoi: function (p) {
-      if (!Soli.libre(p)) return;
-      var c = window.PapoteSolitaire.conseil(p.s);
-      if (!c) return;
-      if (c.quoi === 'reculer') {
-        p.s = window.PapoteSolitaire.revenir(p.s, c.n);
-        p.montre = null; p.arrivee = -1;
-        Soli.redessiner(p);
-        aide('On reprend un peu plus tôt', true);
-        return;
-      }
-      var vieux = corps.querySelectorAll('.jx-conseil');
-      for (var i = 0; i < vieux.length; i++) vieux[i].classList.remove('jx-conseil');
-      if (c.quoi === 'piocher') { Soli.entourer(corps.querySelector('.jx-soli-pioche').firstChild); aide('Touchez la pioche', true); return; }
-      p.montre = c.coup;
-      var col = c.coup[0] === 'c' ? corps.querySelector('[data-col="' + c.coup[1] + '"] [data-rang="' + c.coup[2] + '"]') : corps.querySelector('.jx-soli-dessus');
-      Soli.entourer(col.querySelector('.jx-c'));
-      aide('Touchez la carte entourée', true);
-    },
-    entourer: function (e) { e.classList.add('jx-conseil'); if (Anime) Anime.sauter(e); },
-    // Plus rien de caché : les cartes montent toutes seules, l'une après l'autre.
-    suite: function (p) {
-      var S = window.PapoteSolitaire;
-      if (p.timer || p.fini || !S.finToute(p.s)) return;
-      p.timer = setTimeout(function () {
-        p.timer = null;
-        if (ecran !== 'solitaire' || parties.solitaire !== p) return; // reprend quand on revient sur l'écran
-        S.rangerUne(p.s);
-        p.arrivee = 'b';
-        if (S.gagnee(p.s)) p.fini = true;
-        Soli.redessiner(p);
-      }, p.s.coups.length ? 190 : 600);
-    }
-  };
 
   // ---------- Puzzle avec les photos (24/12) ----------
   // Découpe et dessin des pièces dans puzzle.js (PapotePuzzle). On choisit une photo, puis on touche une pièce et sa place,
@@ -1747,7 +1504,7 @@
     }
   };
 
-  var MOTEURS = { rami: Rami, belote: Belote, jetons: Jetons, solitaire: Soli, puzzle: Puzzle, paires: Paires, mots: Mots };
+  var MOTEURS = { rami: Rami, belote: Belote, jetons: Jetons, puzzle: Puzzle, paires: Paires, mots: Mots };
 
   // ---------- Ce que tablette.js appelle ----------
 
@@ -1759,8 +1516,6 @@
     if (o && (o.paires || o.mots) && window.PapoteBelote) permis.belote = true;
     if (o && (o.paires || o.mots) && window.PapoteJetons) permis.jetons = true;
     if (o && (o.paires || o.mots) && window.PapotePuzzle) permis.puzzle = true;
-    // « solitaire » seul (vieux réglage resté en base) n'allume rien : même interrupteur que les autres.
-    permis.solitaire = !!(o && (o.paires || o.mots) && window.PapoteSolitaire);
   }
 
   window.PapoteJeux = {

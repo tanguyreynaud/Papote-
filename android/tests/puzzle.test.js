@@ -1,5 +1,5 @@
-// Écrans du solitaire et du puzzle photo (24/12), dans la page de la tablette.
-// Lancement : node --test android/tests/solitaire-puzzle.test.js
+// Écran du puzzle photo (24/12), dans la page de la tablette.
+// Lancement : node --test android/tests/puzzle.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 const { ouvrir, lot, envoi } = require('./banc');
@@ -12,8 +12,6 @@ async function demarrer(b, posts) {
   await b.android('onFamily', PROCHES);
   await b.avancer(2500);
 }
-// Les cartes ont fini d'arriver (les animations suivent le vrai temps, pas l'horloge de la page).
-const pose = () => new Promise((r) => setTimeout(r, 2000));
 async function ouvrirJeu(b, jeu, posts = vues(8)) {
   await demarrer(b, posts);
   await b.toucher('.jeux-btn'); await b.toucher('[data-loisir=jeux]'); await b.toucher(`[data-jeu=${jeu}]`);
@@ -34,113 +32,6 @@ const glisser = (b, sel, x, y) => b.page.evaluate(([sel, x, y]) => {
   t('touchend', x, y);
   return Math.abs(enVol.left + enVol.width / 2 - x);
 }, [sel, x, y]);
-const milieu = (b, sel) => b.page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
-
-test('Solitaire : une partie entière avec « Aide-moi », fin rangée toute seule, « Autre partie »', async () => {
-  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
-  try {
-    await ouvrirJeu(b, 'solitaire');
-    assert.strictEqual(await b.texte('.jx-aide'), 'Touchez une carte, elle se place');
-    assert.ok(!(await b.visible('.jx-annuler')), 'rien à annuler au début');
-    let n = 0;
-    while (!(await etat(b)).fini && n++ < 400) {
-      if (!(await b.visible('.jx-aide-moi'))) { await b.avancer(250); continue; }
-      await b.toucher('.jx-aide-moi');
-      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-conseil').length), 1, 'une seule chose entourée');
-      await b.page.evaluate(() => document.querySelector('.jx-conseil').closest('button').click());
-    }
-    assert.ok((await etat(b)).fini);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Bravo, tout est rangé !');
-    assert.ok(!(await b.visible('.jx-aide-moi')) && !(await b.visible('.jx-annuler')));
-    const donne = (await garde(b, 'solitaire')).donne;
-    await b.toucher('.jx-autre');
-    assert.notStrictEqual((await garde(b, 'solitaire')).donne, donne, 'une autre donne');
-    assert.ok(!(await etat(b)).fini);
-    assert.deepStrictEqual(await erreurs(b), []);
-  } finally { await b.fermer(); }
-});
-
-test('Solitaire : piocher, annuler, partie gardée si Papote se relance ; une carte qui ne va nulle part le dit', async () => {
-  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
-  try {
-    await ouvrirJeu(b, 'solitaire');
-    for (let i = 0; i < 3; i++) await b.toucher('.jx-soli-pioche');
-    assert.strictEqual((await garde(b, 'solitaire')).coups.length, 3);
-    await b.toucher('.jx-annuler');
-    assert.strictEqual((await garde(b, 'solitaire')).coups.length, 2);
-    const cartes = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-soli [data-id]')].map((e) => e.getAttribute('data-id')).join());
-    const avant = await cartes();
-    await b.page.reload();
-    await demarrer(b, vues(8));
-    await b.avancer(6000);
-    await b.toucher('.jeux-btn');
-    assert.strictEqual((await etat(b)).ecran, 'solitaire');
-    assert.strictEqual(await cartes(), avant, 'même partie');
-    // Une carte sans place possible.
-    const sans = await b.page.evaluate(() => {
-      const S = window.PapoteSolitaire, g = JSON.parse(localStorage.getItem('papote.jeux')).parties.solitaire, s = S.nouvelle(g.donne);
-      g.coups.forEach((c) => S.jouer(s, c));
-      for (let i = 0; i < 7; i++) if (S.meilleurBut(s, ['c', i, 0]) === null) return i;
-      return -1;
-    });
-    await b.toucher(`[data-col="${sans}"] button`);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Elle ne se place pas pour l’instant');
-    assert.strictEqual(await cartes(), avant, 'rien n\'a bougé');
-    assert.deepStrictEqual(await erreurs(b), []);
-  } finally { await b.fermer(); }
-});
-
-// Position préparée, posée avant d'ouvrir le jeu : la plus longue colonne possible (6 cachées, du roi au 2).
-const LONGUE = () => {
-  const S = window.PapoteSolitaire, C = (v, c) => ({ id: 'PCKT'.indexOf(c) * 13 + v, v, c });
-  const face = []; for (let v = 13; v >= 2; v--) face.push(C(v, v % 2 ? 'P' : 'C'));
-  const s = S.nouvelle(S.DONNES[0]), dos = [2, 3, 4, 5, 6, 7].map((v) => C(v, 'T'));
-  s.col = [{ dos: [], face: [C(9, 'T')] }, { dos: [], face: [C(8, 'K')] }, { dos: [], face: [C(9, 'K')] }, { dos: [], face: [] }, { dos: [], face: [] }, { dos: [], face: [] }, { dos, face }];
-  S.auHasard = () => s;
-};
-
-for (const [largeur, hauteur] of [[1280, 800], [1340, 800]]) {
-  test(`Solitaire : la plus longue colonne reste sur le tapis et lisible (${largeur} × ${hauteur})`, async () => {
-    const b = await ouvrir('2026-10-26T10:00:00', { telephone: true, ecran: { width: largeur, height: hauteur } });
-    try {
-      await b.page.evaluate(LONGUE);
-      await ouvrirJeu(b, 'solitaire');
-      await pose();
-      const m = await b.page.evaluate(() => {
-        const r = (e) => e.getBoundingClientRect(), tapis = r(document.querySelector('.jx-soli'));
-        const col = [...document.querySelectorAll('[data-col="6"] .jx-c')].map(r), chiffres = [...document.querySelectorAll('[data-col="6"] .jx-c b')];
-        return {
-          bas: Math.max(...[...document.querySelectorAll('.jx-soli .jx-c, .jx-soli .jx-dos-c')].map((e) => r(e).bottom)), droite: Math.max(...col.map((c) => c.right)),
-          tapis: { bas: tapis.bottom, droite: tapis.right }, bande: Math.min(...col.slice(1).map((c, i) => c.top - col[i].top)),
-          police: Math.min(...chiffres.map((e) => parseFloat(getComputedStyle(e).fontSize))), boutons: r(document.querySelector('.jx-bas')).top,
-        };
-      });
-      assert.ok(m.bas <= m.tapis.bas && m.droite <= m.tapis.droite, 'rien ne dépasse du tapis : ' + JSON.stringify(m));
-      assert.ok(m.tapis.bas <= m.boutons, 'ni sur les boutons');
-      assert.ok(m.bande >= 26 && m.police >= 24, `bande ${m.bande} px, chiffre ${m.police} px`);
-    } finally { await b.fermer(); }
-  });
-}
-
-test('Solitaire : une carte se glisse là où on veut, et revient si elle n\'y va pas', async () => {
-  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
-  try {
-    await b.page.evaluate(LONGUE);
-    await ouvrirJeu(b, 'solitaire');
-    await pose();
-    const col = (n) => b.page.evaluate((k) => document.querySelectorAll(`[data-col="${k}"] .jx-c`).length, n);
-    let [x, y] = await milieu(b, '[data-col="2"]');
-    assert.ok(await glisser(b, '[data-col="1"] button', x, y) < 3, 'la carte suit le doigt');
-    assert.strictEqual(await col(1), 1, 'un 8 rouge ne va pas sur un 9 rouge');
-    await b.avancer(400);
-    await new Promise((r) => setTimeout(r, 500)); // le retour de la carte se joue en vrai temps
-    [x, y] = await milieu(b, '[data-col="0"] .jx-c');
-    await glisser(b, '[data-col="1"] button', x, y);
-    assert.strictEqual(await col(0), 2, 'il va sur le 9 noir');
-    assert.strictEqual(await col(1), 0);
-    assert.deepStrictEqual(await erreurs(b), []);
-  } finally { await b.fermer(); }
-});
 
 const pieces = (b) => b.page.evaluate(() => [...document.querySelectorAll('.jx-pz-piece')].map((e) => +e.getAttribute('data-piece')));
 const posees = (b) => b.page.evaluate(() => document.querySelectorAll('.jx-pz-piece.posee').length);
