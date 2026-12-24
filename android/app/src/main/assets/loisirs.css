@@ -138,3 +138,44 @@ body.night .lz-tuile .lz-ico { background-color: #3a3556 !important; }
 body.night .lz-meteo .lz-carte { background: #252238; }
 body.night .lz-meteo .lz-ciel-nuit { background: #2b2f5e; }
 body.night .lz-theme.lz-juste { background: #166534; color: #fff; }
+
+/* ---------- Menu à quatre tuiles : deux par deux, dessin à gauche ---------- */
+.lz-menu.deux { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-content: space-between; align-content: space-between; }
+.lz-menu.deux .lz-tuile { -webkit-flex: none; flex: none; width: 48.8%; height: 48%; max-width: none; margin: 0; padding: 2vmin 4vmin; -webkit-flex-direction: row; flex-direction: row; -webkit-justify-content: flex-start; justify-content: flex-start; }
+.lz-menu.deux .lz-ico { width: 24vmin; height: 24vmin; margin-right: 4.5vmin; }
+.lz-menu.deux .lz-ico svg { width: 17vmin; height: 17vmin; }
+.lz-menu.deux .jx-nom { margin: 0; font-size: 7.6vmin; }
+.lz-tuile[data-loisir=nouvelles] { background: #e9f6ec; border-color: #c8e6d0; }
+
+/* ---------- Nouvelles (loisirs-nouvelles.js) ---------- */
+.lz-themes { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-content: space-between; align-content: space-between; }
+.lz-themes .jx-tuile { -webkit-flex: none; flex: none; width: 31.8%; height: 48.3%; max-width: none; margin: 0 2.3% 0 0; padding: 1vmin; }
+.lz-themes .jx-tuile:nth-child(3n) { margin-right: 0; }
+.lz-themes:not(.quatre) { -webkit-justify-content: flex-start; justify-content: flex-start; }
+.lz-themes.quatre .jx-tuile { width: 48.8%; margin-right: 0; }
+.lz-themes.peu { -webkit-justify-content: center; justify-content: center; }
+.lz-themes.peu .jx-tuile { height: 100%; }
+.lz-themes .jx-tuile:last-child { margin-right: 0; }
+.lz-themes svg { width: 19vmin; height: 19vmin; }
+.lz-themes.peu svg { width: 28vmin; height: 28vmin; }
+.lz-themes .jx-nom { margin-top: 1.5vmin; font-size: 6.4vmin; line-height: 1.1; white-space: nowrap; }
+.lz-th-region { background: #e9f6ec; border-color: #c8e6d0; }
+.lz-th-nature { background: #e8f2fd; border-color: #c9dff7; }
+.lz-th-sport { background: #fdeee6; border-color: #f7d5c5; }
+.lz-th-culture { background: #f3edfe; border-color: #dfd2fb; }
+.lz-th-pratique { background: #e4f5f3; border-color: #bfe3df; }
+.lz-th-jour { background: #fdecef; border-color: #f6cfd7; }
+.lz-article { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-width: 0; min-height: 0; }
+.lz-image { -webkit-flex-shrink: 0; flex-shrink: 0; width: 45vmin; margin-right: 4.5vmin; border-radius: 5vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.lz-image svg { width: 36vmin; height: 36vmin; }
+.lz-texte { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; color: #22201d; }
+.lz-texte h2 { margin: 0; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 7.8vmin; font-weight: 800; line-height: 1.1; }
+.lz-texte h2.long { font-size: 7vmin; }
+.lz-texte p { margin: 0; font-size: 6vmin; line-height: 1.32; }
+.lz-texte p.long { font-size: 5.4vmin; }
+.lz-texte .lz-source { font-size: 3.7vmin; font-weight: 700; line-height: 1.2; color: #5b21b6; }
+.jeux.jx-nouvelle .jx-bas .lz-fort { width: 50vmin; margin-left: auto; }
+body.night .lz-themes .jx-tuile, body.night .lz-image { background: #252238; border-color: #3a3556; }
+body.night .lz-texte { color: #e6e3f0; }
+body.night .lz-texte .lz-source { color: #c7c2f0; }
+body.night .lz-themes svg, body.night .lz-image svg { opacity: .85; }

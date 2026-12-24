@@ -1,5 +1,5 @@
 /*
- * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz), la météo de la semaine avec le saint du jour, et le quiz.
+ * « Loisirs » (24/12, Tanguy) : le menu (Jeux, Météo, Quiz, Nouvelles : loisirs-nouvelles.js), la météo de la semaine avec le saint du jour, et le quiz.
  * Vit dans la même vue que les jeux : jeux.js garde le cadre (titre, corps, boutons du bas) et appelle dessiner().
  * Rien n'est téléchargé : la météo est celle déjà lue pour l'accueil, les questions et les saints sont dans la tablette.
  * Règles de Tanguy : grands noms et dessins, pas de phrase inutile ni de texte gris, « Accueil » à droite s'il y a un retour à gauche,
@@ -12,6 +12,7 @@
   var Anime = window.PapoteAnime || null; // décor seulement (anime.js)
   function arriver(e, sel, pas, depart) { if (Anime) Anime.arriver(e.querySelectorAll(sel), pas, depart); }
 
+  var Nouvelles = window.PapoteNouvelles || null; // loisirs-nouvelles.js
   var C = null; // cadre donné par jeux.js : { el, on, bouton, signe, corps, bas, titre, enHaut, montrer, meteo, autorise }
 
   // ---------- Dessins ----------
@@ -19,7 +20,8 @@
   var ICONES = {
     jeux: ['#e0e7ff', '<rect x="3" y="4" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(-10 8 11)"/><rect x="9" y="5" width="11" height="15" rx="2" fill="#fff" stroke="#3730a3" stroke-width="1.4" transform="rotate(8 14 12)"/><path fill="#e11d48" d="M15 15.6s-3-1.9-3.6-3.6c-.4-1.2.4-2.4 1.6-2.4.9 0 1.5.6 2 1.3.5-.7 1.1-1.3 2-1.3 1.2 0 2 1.2 1.6 2.4-.6 1.7-3.6 3.6-3.6 3.6z" transform="rotate(8 14 12)"/>'],
     meteo: ['#fef3c7', '<circle cx="9" cy="9" r="4" fill="#f59e0b"/><path stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" d="M9 1.8v1.8M9 14.4v1.8M1.8 9h1.8M3.9 3.9l1.3 1.3M12.8 5.2l1.3-1.3M3.9 14.1l1.3-1.3"/><path fill="#94a3b8" d="M8 21h11a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5 1A3 3 0 0 0 8 21z"/>'],
-    quiz: ['#ede9fe', '<path fill="#7c3aed" d="M12 2.5c5.2 0 9.5 3.6 9.5 8s-4.3 8-9.5 8c-1 0-2-.1-2.9-.4L4 20.5l1.3-4A7.6 7.6 0 0 1 2.5 10.5c0-4.4 4.3-8 9.5-8z"/><path d="M9.6 8.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.1" fill="#fff"/>']
+    quiz: ['#ede9fe', '<path fill="#7c3aed" d="M12 2.5c5.2 0 9.5 3.6 9.5 8s-4.3 8-9.5 8c-1 0-2-.1-2.9-.4L4 20.5l1.3-4A7.6 7.6 0 0 1 2.5 10.5c0-4.4 4.3-8 9.5-8z"/><path d="M9.6 8.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.1" fill="#fff"/>'],
+    nouvelles: ['#dcfce7', '<rect x="2.5" y="4" width="16" height="16.5" rx="2" fill="#fff" stroke="#166534" stroke-width="1.5"/><path d="M18.5 9H21a.8.8 0 0 1 .8.8v8.7a2 2 0 0 1-2 2h-3.3" fill="#bbf7d0" stroke="#166534" stroke-width="1.5"/><path fill="#22a35a" d="M5 7h5v5H5z"/><path d="M12 7.8h4M12 11h4M5.3 14.5H16M5.3 17.3H16" stroke="#166534" stroke-width="1.4" stroke-linecap="round"/>']
   };
   var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var COCHE = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -53,6 +55,7 @@
     if (C.autorise('jeux')) liste.push(['jeux', 'Jeux', 'menu']);
     if (C.autorise('meteo')) liste.push(['meteo', 'Météo', 'meteo']);
     if (window.PapoteQuestions) liste.push(['quiz', 'Quiz', 'quiz']);
+    if (Nouvelles && Nouvelles.disponible()) liste.push(['nouvelles', 'Nouvelles', 'nouvelles']);
     var rang = C.el('div', 'lz-menu' + (liste.length > 3 ? ' deux' : ''));
     for (var i = 0; i < liste.length; i++) {
       (function (r) {
@@ -383,8 +386,9 @@
   }
 
   var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
+  if (Nouvelles) { ECRANS.nouvelles = Nouvelles.ecrans.nouvelles; ECRANS.nouvelle = Nouvelles.ecrans.nouvelle; }
   window.PapoteLoisirs = {
-    init: function (cadre) { C = cadre; reprendre(); },
+    init: function (cadre) { C = cadre; reprendre(); if (Nouvelles) Nouvelles.init(cadre, { retour: retour, bas: bas, arriver: arriver }); },
     connait: function (ecran) { return !!ECRANS[ecran]; },
     dessiner: function (ecran) { ECRANS[ecran](); },
     quizEnCours: enCours,
