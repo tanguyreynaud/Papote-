@@ -228,10 +228,23 @@ body.depot-actif::after {
 .df-texte { flex: 1; min-width: 0; }
 .df-nom { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .df-detail { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.df-texte input { width: 100%; max-width: 560px; box-sizing: border-box; margin: 6px 0 0; }
+#df-pied { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+#df-pied[hidden] { display: none; }
+#df-pied p { margin: 0; flex: 1 1 260px; }
+#df-pied button { margin: 0; }
 .df-choix { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .df-choix button { margin: 0; }
 .df-etat { flex: none; display: flex; align-items: center; gap: 12px; min-height: 26px; }
 .df-etat .df-roue { width: 20px; height: 20px; }
+/* Téléphone : l'état en haut à droite, le reste sur toute la largeur. */
+@media (max-width: 700px) {
+  .df-ligne { position: relative; }
+  .df-etat { position: absolute; top: 8px; right: 0; }
+  .df-nom { padding-right: 140px; }
+  .df-texte:has(> input) .df-nom { min-height: 38px; display: flex; align-items: center; }
+  .df-date { display: none; }
+}
 .scan-video { width: 100%; max-height: 50vh; border-radius: 14px; background: #24212f; object-fit: cover; }
 
 /* ---------- Graphiques ---------- */

@@ -16,7 +16,7 @@ import {
 } from './gestion-api.js';
 import { ouvrirParcours, fermerParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
-import { installerDepot, rangerFactures } from './factures-deposees.js';
+import { installerDepot, ajouterFactures } from './factures-deposees.js';
 import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
@@ -4893,6 +4893,7 @@ function remplirPageDepense(id) {
         } }),
         ...modif('dont TVA', d.tva != null ? euros(d.tva) : null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', vide: 'aucune',
           convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
+        ...modif('Commentaire', d.commentaire, 'commentaire', { valeur: d.commentaire || '', vide: 'aucun' }),
         ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
         ligne('Entré au stock', (d.materiel || []).length ? d.materiel.join(', ') : null)), valider)),
       h('div', {}, ...[
@@ -5397,10 +5398,11 @@ async function deposer(fichier) {
 
 installerDepot({
   preparer: fichierLisible,
-  remplir: (fichier, relire) => {
-    if (relire) { deposer(fichier); return; }
-    ouvrirFormulaire('d-depense');
-    mettreFichier($('f-depense'), fichier);
+  // Le commentaire déjà écrit n'est pas perdu : il sert de libellé si la fiche n'en a pas.
+  remplir: async (fichier, relire, commentaire) => {
+    if (relire) await deposer(fichier);
+    else { ouvrirFormulaire('d-depense'); mettreFichier($('f-depense'), fichier); }
+    if (commentaire && !$('f-depense').libelle.value) $('f-depense').libelle.value = commentaire;
   },
   relire: async () => { donnees = await lireDonnees(true); afficherTout(); signalerChangement(); },
   annoncer,
@@ -5430,10 +5432,10 @@ document.addEventListener('drop', (e) => {
     mettreFichier(f, fichier);
     preremplir(f, fichier);
   } else if (pagePermise('compta')) {
-    // Formulaire en cours : la page reste, sa saisie n'est pas perdue ; les factures se rangent pendant ce temps.
-    if (ouvert) annoncer('Factures en cours de rangement dans Dépenses');
+    // Formulaire en cours : la page reste, sa saisie n'est pas perdue ; les factures attendent dans Dépenses.
+    if (ouvert) annoncer('Factures à ranger dans Dépenses');
     else if (!/^#compta\/depenses/.test(location.hash)) location.hash = '#compta/depenses';
-    rangerFactures(fichiers);
+    ajouterFactures(fichiers);
     if (!ouvert) setTimeout(() => $('depot-factures').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 100);
   } else {
     deposer(fichier); // personne du stock seul : pas de page Dépenses

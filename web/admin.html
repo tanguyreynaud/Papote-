@@ -455,6 +455,10 @@
             </div>
             <p class="small muted" id="df-suivi" role="status"></p>
             <ul id="df-liste" hidden></ul>
+            <div id="df-pied" hidden>
+              <p class="muted small">Un commentaire aide à bien ranger : à quoi ça sert, pour quelle commande, payé avec quelle carte…</p>
+              <button type="button" class="primary small-btn" id="df-ranger">Ranger la facture</button>
+            </div>
           </div>
           <div class="card"><div class="tuiles trois" id="kpi-depenses"></div></div>
           <div class="table courte"><table id="t-achats"></table></div>
@@ -471,7 +475,7 @@
           <div class="card">
             <h2>Factures reçues par e-mail</h2>
             <details class="aide-repliee"><summary>Comment ça marche ?</summary>
-              <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Une facture glissée sur cette page est rangée de la même façon.</p>
+              <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Une facture glissée sur cette page est rangée de la même façon. Le texte que vous écrivez dans votre e-mail, ou le commentaire, aide à la lecture et reste sur la dépense.</p>
             </details>
             <p id="courrier" class="small"></p>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-courrier">Relever maintenant</button>

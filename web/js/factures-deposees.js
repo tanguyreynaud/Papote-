@@ -18,8 +18,8 @@ const euros = (c) => (Number.isFinite(c) ? (c / 100).toLocaleString('fr-FR', { s
 const jour = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR') : null);
 const joindre = (...x) => x.filter(Boolean).join(' · ');
 
-let outils = null; // { preparer(fichier) → { type, contenu, nom }, remplir(fichier, relire), relire(), annoncer(texte) }
-let lignes = []; // { fichier, etat, r, message, depense }
+let outils = null; // { preparer(fichier) → { type, contenu, nom }, remplir(fichier, relire, commentaire), relire(), annoncer(texte) }
+let lignes = []; // { fichier, etat, commentaire, r, message, depense } ; etat « pret » : attend « Ranger »
 let tourne = false;
 const FINIES = ['rattachee', 'ajoutee', 'deja'];
 
@@ -30,15 +30,22 @@ export function installerDepot(o) {
   choix.addEventListener('change', () => {
     const fichiers = [...choix.files];
     choix.value = '';
-    rangerFactures(fichiers);
+    ajouterFactures(fichiers);
   });
+  $('df-ranger').addEventListener('click', ranger);
 }
 
-export function rangerFactures(fichiers) {
+export function ajouterFactures(fichiers) {
   if (!fichiers.length) return;
   // Nouveau dépôt une fois tout fini : la liste repart de zéro. Une facture qui attend un choix reste.
   if (!tourne) lignes = lignes.filter((l) => !FINIES.includes(l.etat));
-  lignes.push(...fichiers.map((fichier) => ({ fichier, etat: 'attente' })));
+  lignes.push(...fichiers.map((fichier) => ({ fichier, etat: 'pret', commentaire: '' })));
+  dessiner();
+}
+
+// Rien ne part au dépôt : le temps d'écrire un commentaire, ou de retirer un fichier lâché par erreur.
+function ranger() {
+  for (const l of lignes) if (l.etat === 'pret') l.etat = 'attente';
   tourner();
 }
 
@@ -52,7 +59,8 @@ async function tourner() {
       l.etat = 'lecture';
       dessiner();
       try {
-        const r = await appeler('gestionLireFacture', { ranger: true, ...(l.depense ? { depense: l.depense } : {}), ...await outils.preparer(l.fichier) });
+        const r = await appeler('gestionLireFacture', { ranger: true, ...(l.commentaire.trim() ? { commentaire: l.commentaire.trim() } : {}), ...(l.depense ? { depense: l.depense } : {}), ...await outils.preparer(l.fichier) });
+        if (!r || !r.etat) throw new Error('internal'); // serveur pas encore à jour : rien n'est rangé
         l.r = r;
         l.etat = r.etat;
         if (r.etat === 'rattachee' || r.etat === 'ajoutee') rangees += 1;
@@ -74,13 +82,19 @@ async function tourner() {
 const suivante = () => lignes.find((l) => l.etat === 'attente');
 
 const retirer = (l) => { lignes = lignes.filter((x) => x !== l); dessiner(); };
-const bouton = (texte, faire) => h('button', { type: 'button', class: 'secondary small-btn', onclick: faire }, texte);
+const bouton = (texte, faire) => h('button', { type: 'button', class: 'secondary small-btn', onclick: faire }, ...[texte].flat());
 const badge = (texte, type) => h('span', { class: `badge ${type}` }, texte);
 // relire : la lecture remplit la fiche. Sinon le fichier y est seulement joint (il n'a pas pu être lu).
-const aLaMain = (l, relire, texte = 'Remplir à la main') => bouton(texte, () => { retirer(l); outils.remplir(l.fichier, relire); });
+const aLaMain = (l, relire, texte = 'Remplir à la main') => bouton(texte, () => { retirer(l); outils.remplir(l.fichier, relire, l.commentaire.trim()); });
 
 function contenu(l) {
   const r = l.r || {};
+  if (l.etat === 'pret') {
+    const champ = h('input', { type: 'text', maxlength: 500, placeholder: 'Commentaire (facultatif)', 'aria-label': `Commentaire pour ${l.fichier.name}`,
+      oninput: () => { l.commentaire = champ.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); ranger(); } } });
+    champ.value = l.commentaire;
+    return [champ];
+  }
   if (l.etat === 'attente') return [h('span', { class: 'df-detail muted' }, 'En attente')];
   if (l.etat === 'lecture') return [h('span', { class: 'df-detail muted' }, 'Lecture en cours…')];
   if (l.etat === 'choisir') {
@@ -89,7 +103,7 @@ function contenu(l) {
     return [
       h('span', { class: 'df-detail' }, `${joindre(r.fournisseur, euros(r.montant))}. Pour quelle commande ?`),
       h('div', { class: 'df-choix' },
-        ...r.choix.filter((c) => !prises.has(c.id)).map((c) => bouton(joindre(c.numero ? `N° ${c.numero}` : c.libelle, euros(c.montant), jour(c.date)), () => {
+        ...r.choix.filter((c) => !prises.has(c.id)).map((c) => bouton([joindre(c.numero ? `N° ${c.numero}` : c.libelle, euros(c.montant)), jour(c.date) ? h('span', { class: 'df-date' }, ` · ${jour(c.date)}`) : null], () => {
           Object.assign(l, { etat: 'attente', depense: c.id });
           tourner();
         })),
@@ -118,6 +132,7 @@ function contenu(l) {
 }
 
 function etatDe(l) {
+  if (l.etat === 'pret') return bouton('Retirer', () => retirer(l));
   if (l.etat === 'lecture') return h('span', { class: 'roue-attente df-roue', 'aria-hidden': 'true' });
   if (l.etat === 'choisir') return badge('à choisir', 'warn');
   if (l.etat === 'erreur' || l.etat === 'pasFacture') return badge('pas rangée', 'ko');
@@ -142,7 +157,10 @@ function dessiner() {
   const voulues = lignes.map((l) => l.el);
   if (voulues.length !== zone.children.length || voulues.some((el, i) => zone.children[i] !== el)) zone.replaceChildren(...voulues);
   zone.hidden = !lignes.length;
+  const prets = lignes.filter((l) => l.etat === 'pret').length;
+  $('df-pied').hidden = !prets;
+  $('df-ranger').textContent = prets > 1 ? `Ranger les ${prets} factures` : 'Ranger la facture';
   const reste = lignes.filter((l) => l.etat === 'attente' || l.etat === 'lecture').length;
   $('df-suivi').textContent = tourne && reste
-    ? `${lignes.length - reste} sur ${lignes.length} : gardez cette page ouverte.` : '';
+    ? `${lignes.length - reste - prets} sur ${lignes.length - prets} : gardez cette page ouverte.` : '';
 }
