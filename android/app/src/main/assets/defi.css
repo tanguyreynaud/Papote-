@@ -22,7 +22,7 @@
 .df-liste .lz-suite { color: #fff; } .df-liste .lz-suite .lz-etoile path { fill: #3730a3; stroke: #a5a0dc; }
 .df-liste .lz-etoile { width: 8vmin; height: 8vmin; -webkit-flex-shrink: 0; flex-shrink: 0; } .df-liste .lz-coche { width: 8vmin; height: 8vmin; color: #3730a3; -webkit-flex-shrink: 0; flex-shrink: 0; }
 .df-fin { position: relative; overflow: hidden; -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 4vmin; border-radius: 5vmin; background: #fef3c7; border: .5vmin solid #fcd34d; color: #78350f; font-weight: 800; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-around; justify-content: space-around; text-align: center; }
-.df-fin .g { font-size: 9.2vmin; line-height: 1.05; } .df-fin .e { display: -webkit-flex; display: flex; } .df-fin .e .lz-etoile { width: 10vmin; height: 10vmin; }
+.df-fin .g { font-size: 7.8vmin; line-height: 1.05; } .df-fin .e { display: -webkit-flex; display: flex; } .df-fin .e .lz-etoile { width: 10vmin; height: 10vmin; }
 .df-fin .p { padding: 0 2vmin; font-size: 4.8vmin; line-height: 1.2; } .df-fin .p b { display: block; font-size: 6.4vmin; }
 .df-galerie { -webkit-justify-content: center; justify-content: center; -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
 .df-cadre { width: 31.6%; margin: 0 2.6% 0 0; padding: 0; border: 0; background: none; } .df-cadre:last-child { margin-right: 0; }
@@ -175,3 +175,5 @@ body.night .df-croix, body.night .df-gauche span { background: #252238; border-c
 .dp-commun.colonne .lz-reponses.n4 .lz-reponse { padding: 1vmin; font-size: 5.4vmin; }
 .lettres.croix.serre .df-tuile { width: 11.6vmin; height: 12.6vmin; margin: .7vmin; font-size: 8.4vmin; }
 .dp-phrase h2.petit { font-size: 5.6vmin; } .dp-phrase h2.petit ~ .mots .df-tuile { height: 10vmin; margin: .7vmin; } .dp-phrase h2.petit ~ .mots .df-case { height: 10vmin; margin: .6vmin; }
+.df-rep .lz-coche { width: 6vmin; height: 6vmin; }
+.df-droite h2.dense { font-size: 6.4vmin; }
