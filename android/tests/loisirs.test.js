@@ -72,7 +72,7 @@ async function jouer(b, justes) {
 
 test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes différents, aucune en double ; 366 jours', () => {
   const vues = new Set();
-  assert.deepStrictEqual([...QUESTIONS.niveaux].map((n) => n.nom), ['Facile', 'Moyen', 'Difficile']);
+  assert.deepStrictEqual([...QUESTIONS.niveaux].map((n) => n.nom), ['Classique', 'Relevé', 'Expert']);
   for (const n of QUESTIONS.niveaux) for (let k = 0; k < 30; k++) {
     const p = QUESTIONS.partie(n.id, k);
     assert.strictEqual(p.length, 10, `${n.nom} ${k + 1}`);
@@ -102,9 +102,12 @@ test('menu Loisirs : Jeux, Météo, Quiz ; « Accueil » à droite quand « Lois
     assert.ok(await gauche() < 60, 'seul en bas : à gauche');
     await b.toucher('[data-loisir=jeux]');
     await b.toucher('[data-jeu=mots]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
     assert.ok(await gauche() < 60, 'dans un jeu : à gauche, comme avant');
-    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Changer de jeu
+    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : le choix du niveau
+    assert.ok(await gauche() > 60, 'choix du niveau : à droite, « Retour » à gauche');
+    await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Retour : les jeux
     await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Loisirs
     for (const quoi of ['jeux', 'meteo', 'quiz']) {
       await b.toucher(`[data-loisir=${quoi}]`);
@@ -160,7 +163,7 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
   try {
     await b.toucher('[data-loisir=quiz]');
     await b.avancer(500);
-    assert.deepStrictEqual(await textes(b, '.lz-nom'), ['Facile', 'Moyen', 'Difficile']);
+    assert.deepStrictEqual(await textes(b, '.lz-nom'), ['Classique', 'Relevé', 'Expert']);
     await b.toucher('[data-niveau=facile]');
     await b.avancer(500);
     assert.strictEqual((await textes(b, '[data-partie]')).length, 10);
@@ -214,7 +217,7 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await capture(b, 'vrai-8-medaille-or');
     await b.toucher('.lz-rejouer');
     await jouer(b, 2);
-    assert.strictEqual(await b.texte('.lz-bravo'), 'Bien joué !');
+    assert.strictEqual(await b.texte('.lz-bravo'), 'Partie terminée');
     assert.strictEqual(await b.texte('.lz-record'), 'Meilleur score : 9');
     assert.deepStrictEqual(await debords(b), []);
     await b.toucher('.lz-fort'); // Partie suivante
@@ -305,17 +308,20 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       if (sans) await b.page.evaluate(() => { delete Element.prototype.animate; });
       await b.toucher('[data-loisir=jeux]');
       await b.toucher('[data-jeu=paires]');
+      await b.toucher('[data-niveau=classique]');
       const cles = await b.page.evaluate(() => [...document.querySelectorAll('.jx-face')].map((f) => f.innerHTML + f.style.backgroundImage));
       for (const c of new Set(cles)) for (const [i, x] of cles.entries()) if (x === c) await b.page.evaluate((k) => document.querySelectorAll('.jx-carte')[k].click(), i);
       await b.avancer(700);
       assert.strictEqual(await b.visible('.an-fete'), !sans, 'la fête');
       await b.avancer(4000);
       assert.ok(!(await b.visible('.an-fete')), 'la fête est finie');
-      // Partie finie rouverte : pas de deuxième fête.
+      // Partie finie, puis une neuve : pas de deuxième fête.
       await b.toucher('.jx-bas .jx-btn:nth-child(2)');
-      await b.toucher('[data-jeu=paires]');
+      assert.strictEqual(await b.texte('[data-niveau=classique] .lz-compte'), 'Record : 9 coups');
+      await b.toucher('[data-niveau=classique]');
       await b.avancer(700);
       assert.ok(!(await b.visible('.an-fete')));
+      await b.toucher('.jx-bas .jx-btn:nth-child(2)');
       await b.toucher('.jx-bas .jx-btn:nth-child(2)');
       // Une donne de belote entière : aucune copie de carte oubliée, chaque carte visible une seule fois.
       await b.toucher('[data-jeu=belote]');

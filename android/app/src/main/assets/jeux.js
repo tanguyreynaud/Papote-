@@ -5,7 +5,9 @@
  * Puzzle (puzzle.js) aussi.
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
- * Règles de Tanguy : ni chrono, ni score, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
+ * Niveaux (Tanguy, 24/12) : mots mêlés, paires, rami et jetons demandent d'abord le niveau, comme le quiz ; aucun ne
+ * s'appelle « facile » et rien n'infantilise. Une partie commencée est gardée pour chaque niveau.
+ * Règles de Tanguy : ni chrono, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
  * toujours là ; la partie en cours est gardée quand un appel, un envoi ou l'accueil passe devant.
  * Écrit comme tablette.js (ES5, pas de grid) ; tablette.js ouvre la vue et lui donne les photos (PapoteJeux).
  */
@@ -31,6 +33,7 @@
   ];
 
   var MAISON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>';
+  var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'; // comme loisirs.js
 
   function el(tag, cls, html) {
     var e = document.createElement(tag);
@@ -48,40 +51,57 @@
   // l'efface plus (journée de Mamie rejouée, 10/12 : la grille à moitié faite repartait de zéro). Seules les données
   // du jeu sont gardées : les cartes retournées sans paire se referment, la première lettre touchée est oubliée.
   var CLE = 'papote.jeux';
+  function figer(id, p) {
+    var o = { niveau: p.niveau, commence: p.commence, fini: p.fini };
+    if (id === 'paires') {
+      o.cartes = []; o.dessins = p.dessins; o.coups = p.coups;
+      for (var i = 0; i < p.cartes.length; i++) {
+        var c = p.cartes[i];
+        o.cartes.push({ cle: c.cle, image: c.image, motif: c.motif, etat: c.etat === 'trouvee' ? 'trouvee' : 'dos' });
+      }
+    } else if (id === 'mots') {
+      o.theme = p.theme; o.lettres = p.lettres; o.couleur = p.couleur; o.places = [];
+      for (var k = 0; k < p.places.length; k++) {
+        var pl = p.places[k];
+        o.places.push({ mot: pl.mot, cases: pl.cases, trouve: pl.trouve, teinte: pl.teinte });
+      }
+    } else if (id === 'puzzle') {
+      o.etape = p.etape; o.nb = p.nb; o.liste = p.liste; o.jeu = p.jeu; o.gardes = p.gardes;
+    } else o.s = p.s;
+    return o;
+  }
+  // Une partie relue, ou null si elle n'est plus lisible (grille ou nombre de cartes d'une ancienne version).
+  function relire(id, g) {
+    if (!g) return null;
+    var niv = NIVEAUX[id] ? niveauDe(id, g.niveau) : null;
+    if (NIVEAUX[id] && !niv) {
+      // Rami et jetons d'avant les niveaux : la partie continue, au premier.
+      if (id === 'mots' || id === 'paires') return null;
+      niv = NIVEAUX[id][0];
+    }
+    var p = { niveau: niv ? niv.id : undefined, commence: !!g.commence, fini: !!g.fini, fete: !!g.fini, timer: null };
+    if (id === 'paires') {
+      if (!g.cartes || g.cartes.length !== niv.paires * 2) return null;
+      p.cartes = g.cartes; p.ouvertes = []; p.dessins = !!g.dessins; p.coups = g.coups || 0;
+    } else if (id === 'mots') {
+      if (!g.places || !g.lettres || g.lettres.length !== niv.cols * niv.rangs) return null;
+      p.theme = g.theme; p.lettres = g.lettres; p.places = g.places; p.couleur = g.couleur || 0; p.debut = -1;
+    } else if (id === 'puzzle') {
+      if (!g.liste || !g.gardes || !window.PapotePuzzle || !window.PapotePuzzle.TAILLES[g.nb] || (g.etape !== 'choix' && !g.jeu)) return null;
+      p.etape = g.etape; p.nb = g.nb; p.liste = g.liste; p.jeu = g.jeu; p.gardes = g.gardes; p.sel = -1;
+    } else {
+      if (!g.s || !g.s.mains || !window[{ rami: 'PapoteRami', jetons: 'PapoteJetons', belote: 'PapoteBelote' }[id]]) return null;
+      p.s = g.s; p.sel = []; p.vuPli = 0;
+    }
+    return p;
+  }
   function garder() {
     try {
-      var out = { ecran: ecran, parties: {} };
-      if (parties.paires) {
-        var p = parties.paires, cartes = [];
-        for (var i = 0; i < p.cartes.length; i++) {
-          var c = p.cartes[i];
-          cartes.push({ cle: c.cle, image: c.image, motif: c.motif, etat: c.etat === 'trouvee' ? 'trouvee' : 'dos' });
-        }
-        out.parties.paires = { cartes: cartes, dessins: p.dessins, commence: p.commence, fini: p.fini };
-      }
-      if (parties.mots) {
-        var m = parties.mots, places = [];
-        for (var k = 0; k < m.places.length; k++) {
-          var pl = m.places[k];
-          places.push({ mot: pl.mot, cases: pl.cases, trouve: pl.trouve, teinte: pl.teinte });
-        }
-        out.parties.mots = { theme: m.theme, lettres: m.lettres, places: places, couleur: m.couleur, commence: m.commence, fini: m.fini };
-      }
-      if (parties.rami) {
-        var r = parties.rami;
-        out.parties.rami = { s: r.s, commence: r.commence, fini: r.fini };
-      }
-      if (parties.jetons) {
-        var jt = parties.jetons;
-        out.parties.jetons = { s: jt.s, commence: jt.commence, fini: jt.fini };
-      }
-      if (parties.belote) {
-        var bl = parties.belote;
-        out.parties.belote = { s: bl.s, commence: bl.commence, fini: bl.fini };
-      }
-      if (parties.puzzle) {
-        var pz = parties.puzzle;
-        out.parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, gardes: pz.gardes, commence: pz.commence, fini: pz.fini };
+      var out = { ecran: ecran, parties: {}, attente: {}, scores: scores };
+      for (var id in parties) if (parties[id]) out.parties[id] = figer(id, parties[id]);
+      for (id in attente) {
+        out.attente[id] = {};
+        for (var n in attente[id]) out.attente[id][n] = figer(id, attente[id][n]);
       }
       localStorage.setItem(CLE, JSON.stringify(out));
     } catch (e) { /* sans stockage : gardée tant que la page vit, comme avant */ }
@@ -90,31 +110,104 @@
     try {
       var g = JSON.parse(localStorage.getItem(CLE) || 'null');
       if (!g || !g.parties) return;
-      var p = g.parties.paires, m = g.parties.mots;
-      if (p && p.cartes && p.cartes.length === 12) {
-        parties.paires = { cartes: p.cartes, ouvertes: [], dessins: !!p.dessins, timer: null, commence: !!p.commence, fini: !!p.fini, fete: !!p.fini };
-      }
-      if (m && m.lettres && m.places) {
-        parties.mots = { theme: m.theme, lettres: m.lettres, places: m.places, debut: -1, couleur: m.couleur || 0, commence: !!m.commence, fini: !!m.fini, fete: !!m.fini };
-      }
-      var r = g.parties.rami;
-      if (r && r.s && r.s.mains && window.PapoteRami) {
-        parties.rami = { s: r.s, sel: [], commence: !!r.commence, fini: !!r.fini, fete: !!r.fini, timer: null };
-      }
-      var jt = g.parties.jetons;
-      if (jt && jt.s && jt.s.mains && window.PapoteJetons) {
-        parties.jetons = { s: jt.s, sel: [], commence: !!jt.commence, fini: !!jt.fini, fete: !!jt.fini, timer: null };
-      }
-      var bl = g.parties.belote;
-      if (bl && bl.s && bl.s.mains && window.PapoteBelote) {
-        parties.belote = { s: bl.s, commence: !!bl.commence, fini: !!bl.fini, fete: !!bl.fini, timer: null, vuPli: 0 };
-      }
-      var pz = g.parties.puzzle;
-      if (pz && pz.liste && pz.gardes && window.PapotePuzzle && window.PapotePuzzle.TAILLES[pz.nb] && (pz.etape === 'choix' || pz.jeu)) {
-        parties.puzzle = { etape: pz.etape, nb: pz.nb, liste: pz.liste, jeu: pz.jeu, gardes: pz.gardes, sel: -1, commence: !!pz.commence, fini: !!pz.fini, fete: !!pz.fini };
+      scores = g.scores || {};
+      for (var i = 0; i < JEUX.length; i++) {
+        var id = JEUX[i].id, p = relire(id, g.parties[id]), mises = g.attente && g.attente[id];
+        if (p) parties[id] = p;
+        for (var n in mises || {}) if (p = relire(id, mises[n])) (attente[id] = attente[id] || {})[n] = p;
       }
       if (g.ecran === 'quiz' || parties[g.ecran]) ecran = g.ecran;
     } catch (e) { /* rien de lisible : partie neuve */ }
+  }
+
+  // ---------- Niveaux ----------
+
+  // Rami et jetons : « ordi » est la force donnée à rami.js et jetons.js.
+  var NIVEAUX = {
+    mots: [
+      { id: 'classique', nom: 'Classique', cols: 11, rangs: 8, mots: 8, sens: [[0, 1], [1, 0]] },
+      { id: 'releve', nom: 'Relevé', cols: 13, rangs: 9, mots: 11, sens: [[0, 1], [1, 0], [1, 1], [-1, 1]] },
+      { id: 'expert', nom: 'Expert', cols: 15, rangs: 10, mots: 14, sens: [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]] }
+    ],
+    paires: [
+      { id: 'classique', nom: 'Classique', paires: 9, parRang: 6 },
+      { id: 'releve', nom: 'Relevé', paires: 12, parRang: 8 },
+      { id: 'expert', nom: 'Expert', paires: 18, parRang: 9 }
+    ],
+    rami: [{ id: 'classique', nom: 'Classique', ordi: 'facile' }, { id: 'releve', nom: 'Relevé', ordi: 'normal' }],
+    jetons: [{ id: 'classique', nom: 'Classique', ordi: 'facile' }, { id: 'releve', nom: 'Relevé', ordi: 'normal' }]
+  };
+  var attente = {}; // parties commencées, laissées de côté : attente[jeu][niveau]
+  var scores = {};  // scores[jeu][niveau] : parties gagnées ; aux paires, le plus petit nombre de coups
+  function niveauDe(id, niv) {
+    var l = NIVEAUX[id] || [];
+    for (var i = 0; i < l.length; i++) if (l[i].id === niv) return l[i];
+    return null;
+  }
+  // La partie en cours est mise de côté : on la retrouve en retouchant son niveau.
+  function mettreDeCote(id) {
+    var p = parties[id];
+    delete parties[id];
+    if (!p) return;
+    if (id === 'paires' && p.els) Paires.refermer(p);
+    clearTimeout(p.timer); p.timer = null;
+    if (p.commence && !p.fini) (attente[id] = attente[id] || {})[p.niveau] = p;
+  }
+  function choisirNiveau(id, niv) {
+    var p = attente[id] && attente[id][niv];
+    if (p) delete attente[id][niv];
+    else { p = MOTEURS[id].creer(niv); p.neuve = true; }
+    p.niveau = niv;
+    parties[id] = p;
+    montrer(id);
+  }
+  function compter(id, p) {
+    if (!p.niveau) return;
+    var s = scores[id] = scores[id] || {}, avant = s[p.niveau];
+    if (id === 'paires') s[p.niveau] = avant ? Math.min(avant, p.coups) : p.coups;
+    else s[p.niveau] = (avant || 0) + 1;
+  }
+  function ligneDeScore(id, niv) {
+    if (attente[id] && attente[id][niv]) return 'Reprendre';
+    var n = scores[id] && scores[id][niv];
+    if (!n) return '';
+    if (id === 'paires') return 'Record : ' + n + ' coups';
+    return n + (id === 'mots' ? ' grille' : ' victoire') + (n > 1 ? 's' : '');
+  }
+  function dessinDuNiveau(id, n) {
+    function suite(html) {
+      var v = n.ordi === 'normal' ? 11 : 5, c = id === 'rami' ? (v === 11 ? 'P' : 'C') : (v === 11 ? 'R' : 'B');
+      return html({ v: v, c: c }) + html({ v: v + 1, c: c }) + html({ v: v + 2, c: c });
+    }
+    if (id === 'rami') return '<span class="jx-mini-rami">' + suite(Rami.carteHtml) + '</span>';
+    if (id === 'jetons') return '<span class="jx-mini-jetons">' + suite(Jetons.jetonHtml) + '</span>';
+    // Une petite grille à la taille du niveau : on voit tout de suite laquelle est la plus grande.
+    var cols = n.cols || n.parRang, rangs = n.rangs || n.paires * 2 / n.parRang, l = n.cols ? 8 : 10, h = n.cols ? 8 : 14, x = '';
+    for (var r = 0; r < rangs; r++) for (var c = 0; c < cols; c++) {
+      var plein = n.cols ? (n.sens.length > 2 ? r === c - 2 : r === 2) && c > 1 && c < 8 : (r * 7 + c * 3) % 8 === 1;
+      x += '<rect x="' + (c * (l + 2) + 1) + '" y="' + (r * (h + 2) + 1) + '" width="' + l + '" height="' + h + '" rx="2" class="' + (plein ? 'p' : '') + '"/>';
+    }
+    return '<svg class="jx-apercu" viewBox="0 0 ' + (n.cols ? '152 102' : '110 66') + '"><g transform="translate(' + ((n.cols ? 152 : 110) - cols * (l + 2)) / 2 + ' ' + ((n.cols ? 102 : 66) - rangs * (h + 2)) / 2 + ')">' + x + '</g></svg>';
+  }
+  function niveaux(infos) {
+    var id = infos.id, l = NIVEAUX[id], rang = el('div', 'lz-niveaux jx-niveaux' + (l.length === 2 ? ' deux' : ''));
+    aide('');
+    boutonsDuBas(null);
+    var plusieurs = listePermis().length > 1;
+    if (plusieurs || window.PapoteLoisirs) bas.appendChild(bouton(RETOUR + '<span>Retour</span>', 'jx-entre', function () { montrer(plusieurs ? 'menu' : 'loisirs'); }));
+    for (var i = 0; i < l.length; i++) {
+      (function (n) {
+        var b = el('button', 'lz-carte');
+        b.setAttribute('data-niveau', n.id);
+        b.appendChild(el('span', 'lz-nom', n.nom));
+        b.appendChild(el('span', 'jx-dessin', dessinDuNiveau(id, n)));
+        b.appendChild(el('span', 'lz-compte', ligneDeScore(id, n.id) || (n.mots ? n.mots + ' mots' : n.paires ? n.paires * 2 + ' cartes' : '')));
+        on(b, 'click', function () { choisirNiveau(id, n.id); });
+        rang.appendChild(b);
+      })(l[i]);
+    }
+    corps.appendChild(rang);
+    if (Anime) Anime.arriver(rang.querySelectorAll('.lz-carte'), 90);
   }
 
   // Les animations (anime.js) sont du décor : sans elles, tout marche pareil.
@@ -186,7 +279,8 @@
     while (bas.lastChild && bas.lastChild !== accueilBtn) bas.removeChild(bas.lastChild);
     if (!jeu) return;
     var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
-    if (listePermis().length > 1) ajoute(bouton('Changer de jeu', '', function () { montrer('menu'); }));
+    if (NIVEAUX[jeu.id]) ajoute(bouton(RETOUR + '<span>Retour</span>', '', function () { mettreDeCote(jeu.id); montrer(jeu.id); }));
+    else if (listePermis().length > 1) ajoute(bouton('Changer de jeu', '', function () { montrer('menu'); }));
     // « Autre partie » n'apparaît qu'à la fin d'une partie (Tanguy, 09/12 : barre du bas trop chargée) :
     // pendant le jeu, rien ne peut effacer la partie par erreur, donc plus de question à poser.
     var autre = bouton('Autre partie', 'jx-autre plein', function () { nouvelle(jeu.id); });
@@ -205,7 +299,9 @@
     // Un seul jeu allumé : pas d'écran de choix, on y va tout droit.
     if (quoi === 'menu' && liste.length === 1) quoi = liste[0].id;
     ecran = quoi;
-    vue.className = 'view jeux jx-' + quoi + (L && quoi !== 'loisirs' && (rubrique || quoi === 'menu') ? ' retour-a-gauche' : '');
+    // Jeu à niveaux sans partie en cours (jamais ouverte, ou finie la dernière fois) : d'abord le choix du niveau.
+    var auChoix = !!NIVEAUX[quoi] && !parties[quoi];
+    vue.className = 'view jeux jx-' + quoi + (auChoix || (L && quoi !== 'loisirs' && (rubrique || quoi === 'menu')) ? ' retour-a-gauche' : '');
     corps.innerHTML = '';
     if (enHaut) { enHaut.parentNode.removeChild(enHaut); enHaut = null; }
     if (rubrique) {
@@ -225,9 +321,10 @@
     var infos = null;
     for (var i = 0; i < JEUX.length; i++) if (JEUX[i].id === quoi) infos = JEUX[i];
     titreEl.textContent = infos.nom;
+    if (auChoix) { niveaux(infos); signe(corps, 'jx-entre'); garder(); return; }
     boutonsDuBas(infos);
     var neuve = !parties[quoi] || MOTEURS[quoi].perime(parties[quoi]);
-    if (neuve) parties[quoi] = MOTEURS[quoi].creer();
+    if (neuve) { var niv = parties[quoi] && parties[quoi].niveau; parties[quoi] = MOTEURS[quoi].creer(niv); parties[quoi].niveau = niv; }
     MOTEURS[quoi].dessiner(parties[quoi]);
     aide(MOTEURS[quoi].aide());
     marquerFin(parties[quoi]);
@@ -253,7 +350,9 @@
   };
 
   function nouvelle(id) {
-    parties[id] = MOTEURS[id].creer();
+    var niv = parties[id] && parties[id].niveau;
+    parties[id] = MOTEURS[id].creer(niv);
+    parties[id].niveau = niv;
     parties[id].neuve = true;
     if (ecran === id) montrer(id);
   }
@@ -265,7 +364,9 @@
     if (p && p.fini) {
       if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); }
       // Gagné à l'instant (pas une vieille partie rouverte) : la fête, une seule fois.
-      if (Anime && p.fete !== true && jeuCourant() && jeuCourant().gagne(p)) {
+      var gagnee = p.fete !== true && jeuCourant() && jeuCourant().gagne(p);
+      if (gagnee) compter(ecran, p);
+      if (Anime && gagnee) {
         // Le temps que la dernière carte arrive.
         setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue); }, 500);
       }
@@ -289,7 +390,7 @@
         var texte = el('span', 'jx-texte');
         texte.appendChild(el('span', 'jx-nom', j.nom));
         t.appendChild(texte);
-        on(t, 'click', function () { montrer(j.id); });
+        on(t, 'click', function () { if (NIVEAUX[j.id] && parties[j.id] && parties[j.id].fini) delete parties[j.id]; montrer(j.id); });
         rang.appendChild(t);
       })(liste[i]);
     }
@@ -298,7 +399,7 @@
 
   function dessinDuMenu(id, photos) {
     if (id === 'paires') {
-      var face = photos.length ? '<i style="background-image:url(\'' + photos[0] + '\')"></i>' : '<i class="jx-motif">' + MOTIFS[0] + '</i>';
+      var face = photos.length ? '<i style="background-image:url(\'' + photos[0] + '\')"></i>' : '<i class="jx-motif">' + figure(12, 'C') + '</i>';
       return '<span class="jx-mini-cartes">' + face + '<i class="jx-mini-dos"></i>' + face + '</span>';
     }
     if (id === 'rami') {
@@ -321,21 +422,23 @@
 
   // ---------- Les paires ----------
 
-  // Sans assez de photos dans la tablette : six dessins simples à la place.
-  var MOTIFS = [
-    '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f59e0b"/><path stroke="#f59e0b" stroke-width="2" stroke-linecap="round" d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
-    '<svg viewBox="0 0 24 24"><path fill="#e11d48" d="M12 21s-7.5-4.6-9.6-9C.9 8.8 2.6 5 6.3 4.6 8.6 4.4 10.4 5.6 12 7.6c1.6-2 3.4-3.2 5.7-3 3.7.4 5.4 4.2 3.9 7.4C19.5 16.4 12 21 12 21z"/></svg>',
-    '<svg viewBox="0 0 24 24"><path fill="#4f46e5" d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>',
-    '<svg viewBox="0 0 24 24"><path fill="#15803d" d="M12 2c4 3 6 6.5 6 10a6 6 0 0 1-5 5.9V22h-2v-4.1A6 6 0 0 1 6 12c0-3.5 2-7 6-10z"/></svg>',
-    '<svg viewBox="0 0 24 24"><path fill="#b45309" d="M12 3 2 11.5h3V21h14v-9.5h3z"/><path fill="#fff" d="M10 14h4v7h-4z"/></svg>',
-    '<svg viewBox="0 0 24 24"><path fill="#0891b2" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>'
-  ];
+  // Pas assez de photos dans la tablette : des figures de jeu de cartes complètent (jamais de dessins d'enfant).
+  var SIGNES_FIGURE = { P: '♠', C: '♥', K: '♦', T: '♣' };
+  function figure(v, c) {
+    return '<svg viewBox="0 0 24 24"><text x="12" y="11.5" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="12.5" fill="' + (c === 'C' || c === 'K' ? '#c81e1e' : '#1c1917') + '">' + ({ 1: 'A', 11: 'V', 12: 'D', 13: 'R' }[v] || v) + '</text>'
+      + '<text x="12" y="22.5" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="' + (c === 'C' || c === 'K' ? '#c81e1e' : '#1c1917') + '">' + SIGNES_FIGURE[c] + '</text></svg>';
+  }
+  function figures() {
+    var out = [], v = [1, 13, 12, 11, 10], c = ['P', 'C', 'K', 'T'];
+    for (var i = 0; i < 20; i++) out.push(figure(v[Math.floor(i / 4)], c[i % 4]));
+    return out;
+  }
 
   var Paires = {
     aide: function () {
       var p = parties.paires;
-      if (p && p.fini) return 'Bravo, tout est trouvé !';
-      return p && p.dessins ? 'Trouvez deux dessins pareils' : 'Trouvez deux photos pareilles';
+      if (p && p.fini) return 'Tout est trouvé en ' + p.coups + ' coups';
+      return p && p.dessins ? 'Trouvez deux cartes pareilles' : 'Trouvez deux photos pareilles';
     },
     // Photo supprimée par la famille ou sortie du diaporama : la partie commencée avec elle ne se reprend pas (relecture
     // du 24/12 : elle restait sur deux cartes, sans limite de temps).
@@ -346,17 +449,17 @@
     },
     gagne: function () { return true; },
     entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-carte'), 45); },
-    creer: function () {
-      var photos = melanger((hote.photos ? hote.photos() : []).slice(0, 40)).slice(0, 6);
-      var dessins = photos.length < 6;
-      var cartes = [];
-      for (var i = 0; i < 6; i++) {
-        for (var k = 0; k < 2; k++) cartes.push({ cle: i, image: dessins ? '' : photos[i], motif: dessins ? MOTIFS[i] : '', etat: 'dos' });
+    creer: function (niv) {
+      var n = niveauDe('paires', niv).paires;
+      var photos = melanger((hote.photos ? hote.photos() : []).slice(0, 60)).slice(0, n);
+      var dessins = photos.length < n, cartes = [], fig = melanger(figures());
+      for (var i = 0; i < n; i++) {
+        for (var k = 0; k < 2; k++) cartes.push({ cle: i, image: photos[i] || '', motif: photos[i] ? '' : fig[i], etat: 'dos' });
       }
-      return { cartes: melanger(cartes), ouvertes: [], dessins: dessins, timer: null, commence: false, fini: false };
+      return { cartes: melanger(cartes), ouvertes: [], dessins: dessins, coups: 0, timer: null, commence: false, fini: false };
     },
     dessiner: function (p) {
-      var plateau = el('div', 'jx-plateau');
+      var plateau = el('div', 'jx-plateau n-' + p.niveau);
       p.els = [];
       for (var i = 0; i < p.cartes.length; i++) {
         (function (i) {
@@ -390,6 +493,7 @@
       Paires.etat(p, i, 'vue');
       p.ouvertes.push(i);
       if (p.ouvertes.length < 2) return;
+      p.coups++;
       var a = p.ouvertes[0], b = p.ouvertes[1];
       if (p.cartes[a].cle === p.cartes[b].cle) {
         Paires.etat(p, a, 'trouvee'); Paires.etat(p, b, 'trouvee');
@@ -407,24 +511,28 @@
 
   // ---------- Mots mêlés ----------
 
-  // Mots sans accent, de 3 à 8 lettres (la grille fait 9 lettres sur 7).
+  // Mots sans accent, de 3 à 10 lettres.
   var THEMES = [
-    ['le jardin', 'ROSE TULIPE ARBRE HERBE FLEUR RATEAU POTAGER TOMATE SALADE BANC HAIE LILAS PERSIL RADIS'],
-    ['la cuisine', 'FOUR TARTE SOUPE BEURRE FARINE SUCRE POIVRE TASSE BOL COUTEAU PAIN SEL LAIT MIEL'],
-    ['les animaux', 'CHAT CHIEN LAPIN POULE VACHE CHEVAL MOUTON CANARD RENARD OISEAU SOURIS COCHON CERF HIBOU'],
-    ['la mer', 'PLAGE SABLE VAGUE BATEAU PHARE CRABE MOUETTE PORT VOILE DUNE ALGUE GALET SOLEIL'],
-    ['les fruits', 'POMME POIRE CERISE FRAISE RAISIN ORANGE CITRON PRUNE FIGUE MELON ABRICOT BANANE NOIX KIWI'],
-    ['la maison', 'PORTE TABLE CHAISE LAMPE TAPIS RIDEAU SALON CHAMBRE BALCON MIROIR HORLOGE ARMOIRE TOIT VOLET'],
-    ['la famille', 'MAMIE PAPI ENFANT COUSIN ONCLE TANTE FILLE FILS MAMAN PAPA NEVEU PARRAIN MARI BISOU AMOUR'],
-    ['la montagne', 'NEIGE SAPIN CHALET SOMMET LAC SENTIER ROCHER SKI LUGE MARMOTTE TORRENT ALPAGE COL CHAMOIS GLACIER'],
-    ['les saisons', 'HIVER AUTOMNE NEIGE PLUIE SOLEIL VENT ORAGE NUAGE FEUILLE FLEUR GIVRE CHALEUR BRUME MOISSON']
+    ['le jardin', 'ROSE TULIPE ARBUSTE PELOUSE GLYCINE RATEAU POTAGER TOMATE SALADE TONNELLE HAIE LILAS PERSIL RADIS SECATEUR SERRE COMPOST PIVOINE DAHLIA BECHE'],
+    ['la cuisine', 'FOUR TARTE BOUILLON BEURRE FARINE SUCRE POIVRE COCOTTE CASSEROLE COUTEAU PAIN MIEL LOUCHE SAFRAN GRATIN MOUTARDE RAGOUT THYM LAURIER VINAIGRE'],
+    ['les animaux', 'LYNX BLAIREAU LAPIN PINTADE VACHE CHEVAL MOUTON CANARD RENARD FAUCON SOURIS SANGLIER CERF HIBOU CHAMOIS LOUTRE BELETTE HERISSON CHEVREUIL CIGOGNE'],
+    ['la mer', 'PLAGE SABLE VAGUE BATEAU PHARE CRABE MOUETTE PORT VOILE DUNE ALGUE GALET MAREE ECUME FALAISE HORIZON CHALUTIER ANCRE BOUEE TEMPETE'],
+    ['les fruits', 'POMME POIRE CERISE FRAISE RAISIN ORANGE CITRON PRUNE FIGUE MELON ABRICOT BANANE NOIX CASSIS MYRTILLE FRAMBOISE GRENADE COING PECHE MANDARINE'],
+    ['la maison', 'PORTE TABLE CHAISE LAMPE TAPIS RIDEAU SALON CHAMBRE BALCON MIROIR HORLOGE ARMOIRE TOITURE VOLET GRENIER ESCALIER PARQUET BUFFET FAUTEUIL CHEMINEE'],
+    ['la musique', 'VALSE TANGO PIANO VIOLON HARPE FLUTE OPERA REFRAIN COUPLET CHORALE ORCHESTRE ACCORDEON GUITARE PARTITION RYTHME MELODIE TROMPETTE CONCERT CLARINETTE JAZZ'],
+    ['la montagne', 'NEIGE SAPIN CHALET SOMMET LAC SENTIER ROCHER CORDEE LUGE MARMOTTE TORRENT ALPAGE REFUGE CHAMOIS GLACIER VALLEE CASCADE BOUQUETIN EDELWEISS CREVASSE'],
+    ['les saisons', 'HIVER AUTOMNE PRINTEMPS PLUIE SOLEIL VENT ORAGE NUAGE FEUILLAGE GIVRE CHALEUR BRUME MOISSON VENDANGES AVERSE EQUINOXE CANICULE ROSEE BOURGEON SEMAILLES'],
+    ['Paris', 'SEINE LOUVRE METRO BASTILLE MONTMARTRE OPERA BISTROT QUAIS PIGALLE BELLEVILLE TUILERIES PANTHEON MARAIS NATION KIOSQUE TERRASSE BOULEVARD ODEON INVALIDES CATACOMBES'],
+    ['le cinéma', 'ACTRICE ACTEUR ECRAN FILM GABIN FERNANDEL BOURVIL BARDOT STUDIO SCENARIO CAMERA WESTERN COMEDIE AFFICHE FESTIVAL CANNES RAIMU SEANCE TOURNAGE VEDETTE'],
+    ['le vin', 'CAVE TONNEAU BOUCHON VIGNE GRAPPE BORDEAUX BOURGOGNE CHABLIS CARAFE BOUQUET CEPAGE VENDANGE TERROIR SOMMELIER CHAMPAGNE MILLESIME BOUTEILLE COTEAU ROSE PRESSOIR'],
+    ['les voyages', 'VALISE TRAIN AVION HOTEL PASSEPORT GARE BAGAGES CROISIERE ROUTE CARTE SOUVENIR GUIDE BILLET MUSEE DEPART ESCALE VENISE LISBONNE ATHENES AUBERGE'],
+    ['les métiers', 'BOULANGER NOTAIRE MACON PLOMBIER COIFFEUR FACTEUR MENUISIER TAILLEUR LIBRAIRE BERGER HORLOGER JUGE AVOCAT MEUNIER FORGERON EPICIER PECHEUR TONNELIER VIGNERON POTIER']
   ];
-  var COLS = 9, RANGS = 7, NB_MOTS = 7;
-  var SENS = [[0, 1], [1, 0], [1, 1]]; // de gauche à droite, de haut en bas, en biais vers le bas : jamais à l'envers
   var REMPLISSAGE = 'AAAEEEEIIOOUULNRSTTCDMPBGV';
   var dernierTheme = -1;
 
-  function grilleDeMots(mots) {
+  function grilleDeMots(mots, n) {
+    var COLS = n.cols, RANGS = n.rangs, SENS = n.sens;
     for (var essai = 0; essai < 40; essai++) {
       var g = [], places = [], ok = true;
       for (var i = 0; i < COLS * RANGS; i++) g.push('');
@@ -432,8 +540,10 @@
         var mot = mots[m], pose = false;
         for (var t = 0; t < 300 && !pose; t++) {
           var s = SENS[alea(SENS.length)];
-          var r0 = alea(RANGS - s[0] * (mot.length - 1)), c0 = alea(COLS - s[1] * (mot.length - 1));
-          if (RANGS - s[0] * (mot.length - 1) <= 0 || COLS - s[1] * (mot.length - 1) <= 0) continue;
+          var long = mot.length - 1;
+          if ((s[0] && long >= RANGS) || (s[1] && long >= COLS)) continue;
+          var r0 = (s[0] < 0 ? long : 0) + alea(RANGS - (s[0] ? long : 0));
+          var c0 = (s[1] < 0 ? long : 0) + alea(COLS - (s[1] ? long : 0));
           var cases = [], libre = true;
           for (var k = 0; k < mot.length; k++) {
             var idx = (r0 + s[0] * k) * COLS + c0 + s[1] * k;
@@ -457,27 +567,27 @@
   var Mots = {
     aide: function () {
       var p = parties.mots;
-      if (p && p.fini) return 'Bravo, tout est trouvé !';
+      if (p && p.fini) return 'Tous les mots sont trouvés';
       // La consigne suit le doigt : d'abord la première lettre, puis la dernière.
       return p && p.debut >= 0 ? 'Puis touchez sa dernière lettre' : 'Touchez la première lettre d’un mot';
     },
     gagne: function () { return true; },
     entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-rang'), 50); },
     perime: function () { return false; },
-    creer: function () {
+    creer: function (niv) {
       var t;
       do { t = alea(THEMES.length); } while (t === dernierTheme && THEMES.length > 1);
       dernierTheme = t;
-      var tous = melanger(THEMES[t][1].split(' ')), mots = [];
-      for (var i = 0; i < tous.length && mots.length < NB_MOTS; i++) if (tous[i].length <= RANGS && mots.indexOf(tous[i]) < 0) mots.push(tous[i]);
-      // Un mot de 8 lettres au plus par grille (il ne tient qu'en largeur).
-      for (i = 0; i < tous.length; i++) if (tous[i].length === 8) { mots[0] = tous[i]; break; }
+      var n = niveauDe('mots', niv), tous = melanger(THEMES[t][1].split(' ')), mots = [];
+      for (var i = 0; i < tous.length && mots.length < n.mots; i++) mots.push(tous[i]);
       mots.sort(function (a, b) { return b.length - a.length; });
-      var g = grilleDeMots(mots) || grilleDeMots(mots.slice(0, 5)) || grilleDeMots(mots.slice(-4)) || grilleDeMots(mots.slice(-1));
+      var g = null;
+      while (!g) { g = grilleDeMots(mots, n); if (!g) mots.pop(); } // presque jamais : un mot de moins
       return { theme: THEMES[t][0], lettres: g.lettres, places: g.places, debut: -1, couleur: 0, commence: false, fini: false };
     },
     dessiner: function (p) {
-      var zone = el('div', 'jx-mots');
+      var n = niveauDe('mots', p.niveau), COLS = n.cols, RANGS = n.rangs;
+      var zone = el('div', 'jx-mots n-' + p.niveau);
       var grille = el('div', 'jx-grille');
       p.cases = [];
       for (var r = 0; r < RANGS; r++) {
@@ -492,13 +602,15 @@
         grille.appendChild(rang);
       }
       var cote = el('div', 'jx-liste');
-      cote.appendChild(el('p', 'jx-theme', 'Thème : ' + p.theme));
+      cote.appendChild(el('p', 'jx-theme', majuscule(p.theme)));
+      var mots = el('div', 'jx-mots-liste');
+      cote.appendChild(mots);
       p.items = [];
       var liste = p.places.slice().sort(function (a, b) { return a.mot < b.mot ? -1 : 1; });
       for (var k = 0; k < liste.length; k++) {
         var li = el('p', 'jx-mot-a-trouver', liste[k].mot);
         liste[k].item = li;
-        cote.appendChild(li);
+        mots.appendChild(li);
       }
       zone.appendChild(grille); zone.appendChild(cote);
       corps.appendChild(zone);
@@ -545,7 +657,7 @@
       if (ecran === 'mots' && parties.mots === p) aide(Mots.aide());
     },
     // Les cases de a à b quand elles sont sur une même ligne (droite, debout ou en biais), sinon null.
-    ligne: function (a, b) {
+    ligne: function (a, b, COLS) {
       var ra = Math.floor(a / COLS), ca = a % COLS, rb = Math.floor(b / COLS), cb = b % COLS;
       var dr = rb - ra, dc = cb - ca, n = Math.max(Math.abs(dr), Math.abs(dc));
       if (!n || (dr && dc && Math.abs(dr) !== Math.abs(dc))) return null;
@@ -559,7 +671,7 @@
       if (p.debut === i) { Mots.choisirDebut(p, -1); signe(p.cases[i]); return; }
       // Les lettres de la première touchée à celle-ci, si elles sont alignées, forment-elles un mot de la liste ?
       // Dans un sens ou dans l'autre, et où que soit le mot : s'il apparaît deux fois par hasard, les deux comptent.
-      var cases = Mots.ligne(p.debut, i);
+      var cases = Mots.ligne(p.debut, i, niveauDe('mots', p.niveau).cols);
       if (cases) {
         var lu = '', envers = '';
         for (var c = 0; c < cases.length; c++) { lu += p.lettres[cases[c]]; envers = p.lettres[cases[c]] + envers; }
@@ -611,7 +723,7 @@
       var p = parties.rami;
       if (!p) return '';
       var s = p.s;
-      if (s.gagnant === 0) return 'Bravo, vous avez fini !';
+      if (s.gagnant === 0) return 'Vous avez gagné !';
       if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
       if (s.tour === 1) return 'L’ordinateur joue…';
       if (s.etape === 'piocher') return 'Prenez une carte';
@@ -811,7 +923,7 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var coups = window.PapoteRami.ordiJoue(p.s, null, 'facile'); // niveau facile pour tous (Tanguy, 23/12)
+        var coups = window.PapoteRami.ordiJoue(p.s, null, niveauDe('rami', p.niveau).ordi);
         if (p.s.gagnant === 1) p.fini = true;
         garder();
         if (ecran !== 'rami' || parties.rami !== p) return; // il a joué ; l'écran se refera à la prochaine ouverture
@@ -876,8 +988,8 @@
     },
     fin: function (s) {
       var r = s.resultat, nous = r.marque[0], eux = r.marque[1];
-      if (r.capot === 0) return 'Bravo, tous les plis pour vous !';
-      if (nous > eux) return 'Bravo ! ' + nous + ' points contre ' + eux;
+      if (r.capot === 0) return 'Tous les plis sont pour vous !';
+      if (nous > eux) return 'Gagné ! ' + nous + ' points contre ' + eux;
       return 'L’autre équipe a fait ' + eux + ' points contre ' + nous;
     },
     perime: function () { return false; },
@@ -1044,7 +1156,7 @@
       var s = p.s;
       if (s.bloquee && s.gagnant === 0) return 'Plus de pioche : vous gagnez !';
       if (s.bloquee && s.gagnant === 1) return 'Plus de pioche : l’ordinateur gagne';
-      if (s.gagnant === 0) return 'Bravo, vous avez fini !';
+      if (s.gagnant === 0) return 'Vous avez gagné !';
       if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
       if (s.tour === 1) return 'L’ordinateur joue…';
       var n = p.sel.length;
@@ -1174,7 +1286,7 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var coups = window.PapoteJetons.ordiJoue(p.s, null, 'facile');
+        var coups = window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi);
         if (p.s.gagnant >= 0) p.fini = true;
         garder();
         if (ecran !== 'jetons' || parties.jetons !== p) return;
