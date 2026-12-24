@@ -85,6 +85,8 @@ const CIBLES = {
   // « Changer le payeur » (qui paie et qui est responsable principal : à garder en trace).
   gestionReprendreColis: commandeEt,
   gestionMailErreurRegle: (d) => fiche('commande', 'commandes', d.commande),
+  // Matériel rendu cassé (casse.js, 21/12) : annonce, contestation notée, prélèvement, annulation, remboursement.
+  gestionCasse: commandeEt,
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.
   tabletteEnvoyee: commandeEt,

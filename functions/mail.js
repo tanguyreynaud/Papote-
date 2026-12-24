@@ -1215,6 +1215,56 @@ function remplacementPreleve({ nom, montant, raison }) {
   ].filter(Boolean));
 }
 
+// Matériel rendu cassé à la fin de l'abonnement (casse.js ; Tanguy 17/12, conditions de vente article 9) : un e-mail
+// calme AVANT tout prélèvement, avec les photos des dégâts (jointes et affichées), la date du prélèvement (14 jours
+// après) et un lien pour dire « je ne suis pas d'accord ». Aucun mot qui accuse : on constate, on montre, on explique.
+// Le lien mène à mapapote.fr/casse (fonction contesterCasse, page vitrine/casse.html) : ouvrir le lien ne change rien,
+// seul le bouton de la page conteste (les antivirus ouvrent les liens des e-mails).
+const lienContesterCasse = (c, j) => `${SITE}/casse?c=${encodeURIComponent(c)}&j=${encodeURIComponent(j)}`;
+const NOMS_CASSE = { tablette: 'la tablette', chargeur: 'le chargeur', cable: 'le câble' };
+const quoiCasse = (elements) => elements.map((e) => NOMS_CASSE[e]).join(', ').replace(/, ([^,]*)$/, ' et $1');
+const accordCasse = (elements) => (elements.length > 1 ? 's' : elements[0] === 'tablette' ? 'e' : '');
+const revenuCasse = (elements) => `nous ${elements.length > 1 ? 'sont' : 'est'} revenu${accordCasse(elements)} abîmé${accordCasse(elements)}`;
+function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1, precision = '' }) {
+  const quoi = quoiCasse(elements);
+  const images = Array.from({ length: photos }, (_, i) => `<img src="cid:casse-${i + 1}@papote" alt="Photo ${i + 1} des dégâts" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:0 0 12px;border-radius:12px;border:1px solid ${C.ligne}">`).join('\n');
+  const titre = elements.includes('tablette') ? 'Votre tablette Papote nous est revenue abîmée'
+    : elements.length > 1 ? 'Le chargeur et le câble Papote nous sont revenus abîmés' : `${elements[0] === 'cable' ? 'Le câble' : 'Le chargeur'} Papote nous est revenu abîmé`;
+  return message(titre, [
+    bonjour(nom),
+    `Merci d'avoir renvoyé le matériel Papote. En le vérifiant, nous avons vu que <b>${quoi} ${revenuCasse(elements)}</b> :`,
+    { section: { titre: 'Ce que nous avons constaté', items: cas.map((t) => echapper(t.charAt(0).toUpperCase() + t.slice(1))) } },
+    // Précision écrite par Papote (où, quelle taille…), échappée : jamais de HTML venu de l'admin.
+    precision ? `<i>${echapper(String(precision).slice(0, 300))}</i>` : null,
+    { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'} :</p>\n${images}`,
+      texte: photos > 1 ? 'Les photos prises à l\'arrivée du colis sont jointes à cet e-mail.' : 'La photo prise à l\'arrivée du colis est jointe à cet e-mail.' },
+    { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
+    `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : <b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>`,
+  ], { texte: 'Je ne suis pas d\'accord', lien }, { apercu: `${quoi.charAt(0).toUpperCase() + quoi.slice(1)} ${revenuCasse(elements)} : photos, et ce qui est prévu.` });
+}
+function cassePrelevee({ nom, montant, elements = ['tablette'] }) {
+  return message(`Matériel abîmé : prélèvement de ${euros(montant)}`, [
+    bonjour(nom),
+    // Vrai que la banque ait déjà payé ou non (SEPA « en attente de la banque ») : jamais « ont été prélevés ».
+    { encadre: `Comme annoncé dans notre e-mail avec les photos, le prélèvement de <b>${euros(montant)}</b> pour ${quoiCasse(elements)} abîmé${accordCasse(elements)} est lancé sur votre compte. Il peut mettre quelques jours à apparaître.` },
+    'Vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
+  ]);
+}
+function casseAnnulee({ nom }) {
+  return message('Rien ne sera prélevé pour le matériel', [
+    bonjour(nom),
+    '<b>Le prélèvement annoncé pour le matériel abîmé est annulé.</b> Vous n\'avez rien à payer ni rien à faire.',
+    'Merci pour votre patience, et merci d\'avoir fait confiance à Papote.',
+  ], null, { sansQuestion: true });
+}
+function casseRemboursee({ nom, montant }) {
+  return message(`${euros(montant)} vous sont remboursés`, [
+    bonjour(nom),
+    `<b>Nous vous remboursons les ${euros(montant)}</b> prélevés pour le matériel abîmé. L'argent revient sur votre compte sous 5 à 10 jours, selon votre banque.`,
+    'Merci pour votre patience.',
+  ], null, { sansQuestion: true });
+}
+
 // Panne déclarée puis annulée : la tablette remarche (5e passe « états de transition », 10/12). Le client avait reçu
 // l'étiquette de retour « dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle » : il la garde.
 function panneAnnulee({ nom }) {
@@ -1604,7 +1654,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

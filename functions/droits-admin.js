@@ -48,6 +48,7 @@ const FONCTIONS = {
   retracter: [E],
   familleAdmin: [E], // gestes de l'admin sur une famille (fonctions de l'appli faites « par Papote »)
   gestionDeclarations: [E, C],
+  gestionCasse: [E, C], // casse d'une tablette rendue : photos, e-mail, prélèvement 14 jours après
   // Stock et envois : tablettes, cartes SIM, accessoires, colis, retours.
   gestionStock: [S],
   gestionSim: [S],

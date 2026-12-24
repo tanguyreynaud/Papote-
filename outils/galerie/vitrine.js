@@ -260,6 +260,11 @@ const SCENES = [
   { groupe: 'Se désinscrire', titre: 'Se désinscrire : c\'est fait', fichier: `desinscription.html?c=${DESINSCRIT}&j=${DESINSCRIT}`, plein: true, faire: (p) => p.click('#valider').then(() => p.waitForSelector('#fait:not([hidden])')) },
   { groupe: 'Se désinscrire', titre: 'Se désinscrire : pas de connexion', fichier: `desinscription.html?c=${DESINSCRIT}&j=${DESINSCRIT}`, plein: true, routes: (p) => p.route('**/desinscription', (r) => r.abort()), faire: (p) => p.click('#valider').then(() => p.waitForSelector('#erreur:not([hidden])')) },
   { groupe: 'Se désinscrire', titre: 'Se désinscrire : lien pas valable', fichier: 'desinscription.html?c=abc', plein: true },
+  // Matériel rendu cassé (casse.js, 21/12) : lien « Je ne suis pas d'accord » de l'e-mail avec photos (POST /casse).
+  { groupe: 'Casse contestée', titre: 'Casse : je ne suis pas d\'accord', fichier: `casse.html?c=sub_TEST1&j=${DESINSCRIT}`, plein: true },
+  { groupe: 'Casse contestée', titre: 'Casse : c\'est noté', fichier: `casse.html?c=sub_TEST1&j=${DESINSCRIT}`, plein: true, routes: (p) => p.route('**/casse', (r) => r.fulfill({ contentType: 'application/json', body: '{"ok":true,"statut":"contestee"}' })), faire: (p) => p.fill('#message', 'Elle était en bon état dans le carton.').then(() => p.click('#valider')).then(() => p.waitForSelector('#fait:not([hidden])')) },
+  { groupe: 'Casse contestée', titre: 'Casse : pas de connexion', fichier: `casse.html?c=sub_TEST1&j=${DESINSCRIT}`, plein: true, routes: (p) => p.route('**/casse', (r) => r.abort()), faire: (p) => p.click('#valider').then(() => p.waitForSelector('#erreur:not([hidden])')) },
+  { groupe: 'Casse contestée', titre: 'Casse : lien pas valable', fichier: 'casse.html?c=abc', plein: true },
   { groupe: 'Textes', titre: 'Page introuvable (404)', fichier: '404.html', plein: true },
 ];
 

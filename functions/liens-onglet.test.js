@@ -45,7 +45,7 @@ const nouvelOnglet = (attrs) => attr(attrs, 'target') === '_blank' && /noopener/
 const dansZone = (dans) => dans.some((x) => ['form', 'dialog'].includes(x.nom) || ['alert', 'status'].includes(x.role) || /(^|\s)alerte(\s|$)/.test(x.classe));
 const dansHaut = (dans) => dans.some((x) => /(^|\s)haut(\s|$)/.test(x.classe));
 
-const PAGES_EN_COURS = ['commande.html', 'resilier.html', 'desinscription.html', 'merci.html'];
+const PAGES_EN_COURS = ['commande.html', 'resilier.html', 'desinscription.html', 'casse.html', 'merci.html'];
 const PAGES = fs.readdirSync(path.join(racine, 'vitrine')).filter((f) => f.endsWith('.html'));
 
 test('site : sur une page de tâche, dans un formulaire ou une alerte, un lien s\'ouvre dans un nouvel onglet', () => {
