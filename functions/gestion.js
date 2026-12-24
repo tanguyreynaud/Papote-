@@ -893,6 +893,8 @@ exports.gestionDonnees = onCall(async (request) => {
   ]);
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
+  // Dépense de chaque service payant, reliée par le vendeur (services.js, relier).
+  const relies = require('./services').relier(services, depenses.docs.map((d) => ({ id: d.id, ...d.data() })));
   const parFid = new Map(familles.docs.map((f) => [f.id, f.data()]));
   // Compte de la tablette -> sa fiche de stock (T-…), pour compter les alertes sur la page de la tablette.
   const ficheParCompte = new Map(stock.docs.filter((d) => d.get('tabletUid')).map((d) => [d.get('tabletUid'), d.id]));
@@ -969,7 +971,8 @@ exports.gestionDonnees = onCall(async (request) => {
       const batterie = batteries.get(d.id) || d.get('batterie') || null;
       return aplatir({ id: d.id, ...d.data(), batterie, usure: usureBatterie(batterie, debutTablette(d.data())), gardeFous: gardes.get(d.id) || [] });
     }),
-    depenses: depenses.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
+    // serviceLie : le service payé par cette dépense, trouvé ou choisi (`service` = seulement le choix à la main).
+    depenses: depenses.docs.map((d) => aplatir({ id: d.id, ...d.data(), serviceLie: relies.liens.get(d.id) || null })),
     familles: familles.docs.map((f) => aplatir(familleResume(f))),
     etats: ETATS,
     categories: CATEGORIES,
@@ -980,7 +983,8 @@ exports.gestionDonnees = onCall(async (request) => {
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
     sims: sims.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     accessoires: accessoires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
-    services: services.map(aplatir),
+    services: relies.services.map(aplatir),
+    paiementsService: require('./services').PAIEMENTS,
     statutsSim: STATUTS_SIM,
     envoisAccessoire: ENVOIS_ACCESSOIRE,
     alertes: alertes.docs.map((d) => {
@@ -2093,6 +2097,8 @@ function champsDepense(c) {
   }
   // Ligne SIM rechargée par cette dépense (vérifiée par gestionDepense), null pour retirer le lien.
   if ('sim' in c) maj.sim = texte(c.sim, 100) || null;
+  // Service payé, choisi à la main (vérifié par gestionDepense) ; 'aucun' = pas un service ; null = trouvé par le vendeur.
+  if ('service' in c) maj.service = texte(c.service, 60) || null;
   if ('date' in c) {
     const t = Number(c.date);
     if (!Number.isFinite(t) || t < Date.UTC(2020, 0, 1) || t > Date.now() + 366 * 86400000) throw new HttpsError('invalid-argument', 'Date invalide.');
@@ -2143,6 +2149,9 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
     const maj = champsDepense(d.champs || {});
     if (!Object.keys(maj).length) throw new HttpsError('invalid-argument', 'Rien à modifier.');
     if (maj.sim && !(await db().doc(`sims/${maj.sim}`).get()).exists) throw new HttpsError('not-found', 'Carte SIM introuvable.');
+    if (maj.service && maj.service !== 'aucun' && !(await require('./services').lire(db())).some((x) => x.id === maj.service)) {
+      throw new HttpsError('not-found', 'Service introuvable.');
+    }
     await ref.update({ ...maj, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
     // Facture de forfait reliée à sa ligne : la fin du forfait suit (sa date ou la nouvelle).
     if (maj.sim) await noterRecharge(maj.sim, maj.date ? maj.date.toMillis() : ms(snap.get('date')) || Date.now());
@@ -2963,6 +2972,7 @@ async function depensesRecurrentes(maintenant, bilan) {
             montant: m.montant,
             tva: m.tva == null ? null : m.tva,
             sim: m.sim || null,
+            service: m.service || null,
             justificatif: null,
             recurrence: null,
             depuis: snap.id,
@@ -3175,7 +3185,8 @@ exports.gestionService = onCall(avecHistorique('gestionService', async (request)
     const champs = services.champsService(d.champs || {});
     if ('nom' in champs && !champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
     // Un service de départ est écrit en entier la première fois : la fiche ne dépend plus de la liste du code.
-    await ref.set({ ...(depart || {}), ...champs, majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
+    // paiementLe : le délai de 7 jours repart quand un service devient payant.
+    await ref.set({ ...(depart || {}), ...champs, ...('paiement' in champs ? { paiementLe: FieldValue.serverTimestamp() } : {}), majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
     return { ok: true };
   }
   if (d.action === 'retirer') {
@@ -3926,9 +3937,9 @@ async function argentDepuis(depuis) {
 
 // Ce qui attend l'administrateur, à partir des données Firestore (même logique que l'accueil de la page).
 // Tablette reçue avant sa facture (fiche sans prix ni achat, créée à la réception ou à l'installation) depuis
-// plus de 5 jours : la facture est à envoyer à factures@, l'achat complétera cette fiche (fichesARattacher).
+// plus de 7 jours (5 avant le 24/12) : la facture est à envoyer à factures@, l'achat complétera cette fiche (fichesARattacher).
 const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t.depense
-  && !['perdue', 'hors-service'].includes(t.etat) && (ms(t.creeLe) || ms(t.preparee) || maintenant) < maintenant - JOURS(5);
+  && !['perdue', 'hors-service'].includes(t.etat) && (ms(t.creeLe) || ms(t.preparee) || maintenant) < maintenant - JOURS(JOURS_FACTURE_MANQUANTE);
 
 // familles : [{ id, nom, statut, suspenduLe, resiliationLe, majLe }] ; lues pour un seul cas, l'arrêt automatique raté.
 // courriels : e-mails perdus (courriels-perdus.js, enAttente) ; seuls ceux « a-faire » font une ligne.
@@ -4021,7 +4032,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(depenses.filter((d) => ms(d.date) > maintenant - JOURS(90) && !(d.pieces || []).length && !d.justificatif).length,
     'dépense(s) des 3 derniers mois sans justificatif');
   // Achat enregistré depuis la confirmation de commande : la facture est à télécharger chez le vendeur.
-  const attendues = depenses.filter((d) => d.confirmation && !d.depuis && ms(d.date) < maintenant - JOURS(5));
+  const attendues = depenses.filter((d) => d.confirmation && !d.depuis && ms(d.date) < maintenant - JOURS(JOURS_FACTURE_MANQUANTE));
   // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12).
   // Seulement les 3 derniers mois (comme « sans justificatif ») : une dépense mensuelle sans facture (il y en a) ne
   // rajoute pas une ligne de plus chaque mois, sans fin (relecture du 21/12).
@@ -4035,7 +4046,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   }
   ajouter(depenses.filter((d) => d.aVerifier).length, 'facture(s) reçue(s) par e-mail à vérifier');
   ajouter(stock.filter((t) => sansFacture(t, maintenant)).length,
-    'tablette(s) reçue(s) sans facture depuis 5 jours : transférez la facture du vendeur à factures@mapapote.fr');
+    'tablette(s) reçue(s) sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr');
   ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (promo, activation, carte bancaire)');
   liste.push(...incoherences({ commandes: actives, stock, sims }));
   for (const a of accessoiresAPrevoir(accessoires, actives.filter((c) => c.expedition === 'a-preparer' && !retour(c)))) {
@@ -4050,6 +4061,9 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   liste.push(...declarations);
   // Services à renouveler à la main dans les 30 jours (services.js).
   liste.push(...require('./services').lignesAFaire(services, maintenant));
+  // Services payants sans dépense depuis plus de 7 jours : une seule ligne (Tanguy, 24/12).
+  const sansDepense = require('./services').ligneSansDepense(require('./services').relier(services, depenses, maintenant).services);
+  if (sansDepense) liste.push(sansDepense);
   return liste;
 }
 
@@ -4089,7 +4103,7 @@ async function recapitulatif() {
     familles: familles.docs.map((f) => familleResume(f)),
     commandes,
     stock: stockSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-    depenses: depensesSnap.docs.map((d) => d.data()),
+    depenses: depensesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     sims: simsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     accessoires: accessoiresSnap.docs.map((d) => d.data()),
     automatique: automatique.data(),
