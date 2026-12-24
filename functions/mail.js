@@ -883,7 +883,7 @@ const ETAPES_RETOUR_QR = [
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
 ];
 const APPLI_RETOUR = { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT };
-const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €.';
+const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €.';
 
 // Abonnement terminé ou commande annulée après l'envoi : la tablette prêtée est attendue.
 // retractation : montant remboursé au retour (centimes), sinon null.
@@ -1155,7 +1155,7 @@ function detteRappel({ nom, famille, montant, liens = [], dernier = false }) {
 function materielNonRendu({ nom, montant, avant }) {
   return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
     bonjour(nom),
-    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, carte SIM, chargeur et câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
+    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, carte SIM, chargeur, câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }

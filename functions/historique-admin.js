@@ -11,7 +11,7 @@ const db = () => base.db();
 
 // Champs qui bougent tout seuls ou qui sont déjà leur propre historique : jamais comparés.
 // (mouvements : la fiche d'un article les montre déjà un par un.)
-const IGNORES = new Set(['paiementLe', 'historique', 'mouvements', 'colisRecus', 'articlesPartis', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
+const IGNORES = new Set(['paiementLe', 'historique', 'mouvements', 'jetes', 'colisRecus', 'articlesPartis', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
 // Actions qui ne font que lire (ou réveiller la fonction) : rien à noter.
 const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avantColis']);
 // Appels sans changement voulu : la fiche d'une commande lue (gestionCommande sans action), l'avancement d'un parcours
