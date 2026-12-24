@@ -359,7 +359,7 @@ function alertesSim(l, maintenant) {
   return liste;
 }
 
-const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis, moForfait } = require('./forfait-sim');
+const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis, moForfait, MO_DEFAUT, visioPourForfait } = require('./forfait-sim');
 
 // Nos cartes sont des forfaits mensuels (Tanguy 08/12) : ils repartent tout seuls le même jour chaque
 // mois, sans recharge, donc aucune alerte. Seule une ancienne ligne « pass » (Lyca, abandonné), notée en jours et
@@ -2184,15 +2184,16 @@ async function ecrireForfaitFamille(simId) {
   const famille = await ref.get();
   if (!famille.exists) return;
   const avant = famille.get('forfaitSim') || null;
-  // Le réglage d'essai de la visio (outils/admin/visio-sim.bat) reste tel quel.
-  const forfait = { ...forfaitFamille(l), ...(avant && avant.visio ? { visio: avant.visio } : {}) };
+  // Qualité des appels : le choix de la famille suit la taille de la carte (5 Go : trois images plus belles, 24/12).
+  const reglage = forfaitFamille(l), visio = visioPourForfait(reglage.mo, avant);
+  const forfait = { ...reglage, ...(visio ? { visio } : {}) };
   if (JSON.stringify(avant) === JSON.stringify(forfait)) return;
   await ref.update({ forfaitSim: forfait });
 }
 
 // Carte retirée de la tablette « t » : sa famille ne garde pas le forfait de l'ancienne carte. Sinon une carte de 1 Go
 // glissée ensuite sans être notée tournerait avec les réglages d'un 5 Go (Tanguy, 23/12 : inconnu = 1 Go, la tablette
-// sans réglage). La qualité choisie par la famille (visio) reste. Une autre tablette de la famille a déjà sa carte
+// sans réglage). La qualité choisie par la famille (visio) reste, ramenée à celle d'un petit forfait. Une autre tablette de la famille a déjà sa carte
 // (remplacement) : c'est son forfait qui est recopié.
 async function oublierForfaitFamille(t) {
   const fid = t && t.fid;
@@ -2204,7 +2205,8 @@ async function oublierForfaitFamille(t) {
   const autre = (await db().collection('stock').where('fid', '==', fid).get()).docs.find((d) => d.get('simId'));
   if (autre) return ecrireForfaitFamille(autre.get('simId'));
   if (Object.keys(avant).every((k) => k === 'visio')) return;
-  await ref.update({ forfaitSim: avant.visio ? { visio: avant.visio } : FieldValue.delete() });
+  const visio = visioPourForfait(MO_DEFAUT, avant);
+  await ref.update({ forfaitSim: visio ? { visio } : FieldValue.delete() });
 }
 
 // Chaque matin (alertes.js, alerteMatin) : le forfait de chaque tablette recopié à nouveau sur sa famille. Une fiche

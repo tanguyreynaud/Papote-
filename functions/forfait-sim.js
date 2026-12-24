@@ -45,15 +45,37 @@ const MO_DEFAUT = 1000;
 const moForfait = (l) => (l && Number.isFinite(l.go) && l.go >= 0 ? Math.round(l.go * 1000) : MO_DEFAUT);
 // Durée d'appel vidéo par mois sur 1 Go pour les trois qualités de l'appli, en minutes (place gardée pour les photos).
 const MINUTES_PAR_GO = { tresNette: 150, nette: 180, econome: 210 };
+// Forfait d'au moins 5 Go (Tanguy, 24/12) : les trois mêmes choix, tous plus beaux. « Économe » y est la « Très nette »
+// d'un petit forfait. Durées calculées (Mo par minute du banc + 10 %), à recaler sur un vrai appel.
+const MO_GRAND = 5000;
+const grandForfait = (mo) => Number.isFinite(mo) && (mo === 0 || mo >= MO_GRAND);
+const MINUTES_PAR_GO_GRAND = { tresNette: 108, nette: 126, econome: 150 };
+// families/{fid}.forfaitSim.visio, en kbit/s : ce que la tablette reçoit et envoie sur la SIM. « Nette » d'un petit
+// forfait = pas de champ (325 / 160, réglage de la tablette). Mêmes couples dans web/js/forfait.js et firestore.rules.
+const VISIO = {
+  petit: { tresNette: { reception: 400, envoi: 160 }, econome: { reception: 275, envoi: 120 } },
+  grand: { tresNette: { reception: 700, envoi: 250 }, nette: { reception: 500, envoi: 200 }, econome: { reception: 400, envoi: 160 } },
+};
+// Réglage à écrire pour une carte de « mo », d'après ce que la famille avait (forfaitSim d'avant) : le choix (« Très
+// nette », « Nette », « Économe ») est gardé, traduit pour la nouvelle taille ; « Nette » au départ. Un réglage d'essai
+// (outils/admin/visio-sim.bat) reste tel quel. null = pas de champ.
+function visioPourForfait(mo, avant) {
+  const v = avant && avant.visio;
+  const vers = VISIO[grandForfait(mo) ? 'grand' : 'petit'];
+  if (!v) return vers.nette || null;
+  const de = VISIO[grandForfait(avant.mo) ? 'grand' : 'petit'];
+  const choix = Object.keys(de).find((k) => de[k].reception === v.reception && de[k].envoi === v.envoi);
+  return choix ? vers[choix] || null : v;
+}
 // Pour ce forfait, à la demi-heure du dessous (jamais plus que ce qui est vrai) ; null sans limite.
 function minutesVisio(mo, qualite = 'nette') {
   if (!(mo > 0)) return null;
-  return Math.max(30, Math.floor((MINUTES_PAR_GO[qualite] * mo) / 1000 / 30) * 30);
+  return Math.max(30, Math.floor(((grandForfait(mo) ? MINUTES_PAR_GO_GRAND : MINUTES_PAR_GO)[qualite] * mo) / 1000 / 30) * 30);
 }
 const dureeTexte = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`);
 const goTexte = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${mo} Mo`);
 
 module.exports = {
-  MO_DEFAUT, moForfait, minutesVisio, dureeTexte, goTexte,
+  MO_DEFAUT, moForfait, minutesVisio, dureeTexte, goTexte, grandForfait, visioPourForfait,
   estPass, jourDuForfait, prochainRenouvellement, jourDeParis, decalageParis,
 };
