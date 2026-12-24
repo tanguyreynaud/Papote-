@@ -239,7 +239,7 @@ async function relier(db, { stock, commande, attendre = 20000, pause = 1000 }, l
     if (!v.ok) return v;
     // Écrite par la tablette avec son code (Sync.newPairing) ; absente : version d'avant.
     if (!(((await db.doc(`pairings/${v.code}`).get()).data() || {}).version >= VERSION_CHEZ_PAPOTE)) {
-      return { ok: false, etat: 'ancienne-version', message: 'Cette tablette n\'a pas encore la dernière version de Papote. Mettez-la à jour, attendez son nouveau code (15 min au plus), puis recommencez.' };
+      return { ok: false, etat: 'ancienne-version', message: 'Mettez d\'abord la tablette à jour. Attendez son nouveau code (15 min au plus), puis recommencez.' };
     }
     const fait = await db.runTransaction(async (tx) => {
       const cRef = db.doc(`commandes/${commande}`);

@@ -236,6 +236,7 @@ test('relier : tablette restée sur une version d\'avant « chez Papote » : ref
     db.base.get('pairings/CODE').version = version;
     const r = await fp.relier(db, { stock: 'k4', commande: 'sub_1', attendre: 0 }, logger);
     assert.deepStrictEqual([r.ok, r.etat], [false, 'ancienne-version']);
+    assert.match(r.message, /^Mettez d'abord la tablette à jour\./);
     assert.strictEqual(db.base.get('families/F1').chezPapote, undefined);
     assert.strictEqual(db.base.get('pairings/CODE').status, 'waiting');
   }
