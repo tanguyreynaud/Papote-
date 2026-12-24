@@ -480,6 +480,9 @@ const A_TRIER = [
   { id: 'a'.repeat(32), nom: 'Facture-fenetres.pdf', type: 'application/pdf', chemin: 'gestion/a-trier/x/Facture-fenetres.pdf', raison: 'ne semble pas être pour Papote', fournisseur: 'Menuiserie Dupont', montant: 320000, le: il(0.2), reste: null },
   { id: 'b'.repeat(32), nom: 'dossier-complet.pdf', type: 'application/pdf', chemin: 'gestion/a-trier/y/dossier-complet.pdf', raison: '35 pages, trop long pour être lu en entier', fournisseur: 'Orange', montant: null, le: il(1), reste: null },
 ];
+const EN_DOLLARS = [
+  { id: 'c'.repeat(32), nom: 'Invoice-Anthropic.pdf', type: 'application/pdf', chemin: 'gestion/a-trier/z/Invoice-Anthropic.pdf', raison: 'est en 12,00 USD : écrivez le montant débité en euros', fournisseur: 'Anthropic', montant: null, devise: 'USD', montantDevise: 1200, le: il(0.1), reste: null },
+];
 // Vrai dépôt de fichiers sur la page, comme une souris qui les lâche.
 const deposerFactures = (p, noms) => p.evaluate((liste) => {
   const dt = new DataTransfer();
@@ -541,6 +544,12 @@ const SCENES = [
     await deposerFactures(p, ['fenetres.pdf']);
     await rangerDeposees(p);
     await p.getByText('Pas pour Papote').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(500);
+  } },
+  { groupe: 'Comptabilité', titre: 'Dépenses : facture en dollars, montant en euros à écrire', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: EN_DOLLARS } }), faire: async (p) => {
+    await p.click('#filtres-taches button:has-text("Comptabilité")');
+    await p.click('button:has-text("Écrire le montant")');
+    await p.locator('.df-montant').waitFor({ timeout: 5000 });
     await p.waitForTimeout(500);
   } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },

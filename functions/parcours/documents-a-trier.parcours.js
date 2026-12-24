@@ -145,6 +145,42 @@ test('document à trier avec plusieurs factures : il reste dans « À faire » t
   assert.deepStrictEqual(await aTrier(), []);
 });
 
+test('factures en dollars : les euros écrits dans le mail, sinon demandés dans « À faire » (24/12)', async () => {
+  contenu = { 1: f('Anthropic', 'AN-1', 12, { tva: 2, devise: 'USD', montantDebiteEuros: 10.47, categorie: 'logiciels' }) };
+  await relever(piece('dollars.pdf', await pdfDe(1)));
+  let d = (await depenses()).find((x) => x.numero === 'AN-1');
+  assert.deepStrictEqual([d.montant, d.tva], [1047, 175]);
+  assert.match(d.remarque, /^Facture de 12,00 USD, 10,47\s€ débités/);
+
+  // Sans les euros : rien d'enregistré à 6,00 €, la ligne attend le montant.
+  contenu = { 1: f('Anthropic', 'AN-2', 6, { tva: 1, devise: 'USD', montantDebiteEuros: 0, categorie: 'logiciels' }) };
+  const avant = (await depenses()).length;
+  await relever(piece('dollars-2.pdf', await pdfDe(1)));
+  assert.strictEqual((await depenses()).length, avant);
+  const [t] = await aTrier();
+  assert.deepStrictEqual([t.raison, t.montant, t.devise, t.montantDevise], ['est en 6,00 USD : écrivez le montant débité en euros', null, 'USD', 600]);
+  // « Ranger » sans montant ne l'invente pas.
+  assert.deepStrictEqual(await s.appeler('gestionLireFacture', { trier: t.id }, TANGUY), { etat: 'montant', fournisseur: 'Anthropic', devise: 'USD', montantDevise: 600 });
+  const r = await s.appeler('gestionLireFacture', { trier: t.id, montant: 536 }, TANGUY);
+  assert.deepStrictEqual([r.etat, r.montant], ['ajoutee', 536]);
+  assert.strictEqual((await s.lire(`depenses/${r.id}`)).tva, 89);
+  assert.deepStrictEqual(await aTrier(), []);
+});
+
+test('même forfait, un mois plus tard : une dépense à part, la bonne garde sa facture (24/12)', async () => {
+  const jourDe = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const attendue = s.db.collection('depenses').doc();
+  await attendue.set({ date: s.Timestamp.fromMillis(Date.now()), categorie: 'sim', fournisseur: 'Sosh', libelle: 'Forfait', montant: 299, numero: null, confirmation: true });
+  const sosh = (numero, jours) => f('Sosh (Orange)', numero, 2.99, { categorie: 'sim', date: jourDe(jours) });
+  contenu = { 1: sosh('3440069001', 29) };
+  await relever(piece('novembre.pdf', await pdfDe(1)));
+  assert.strictEqual((await attendue.get()).get('confirmation'), true);
+  contenu = { 1: sosh('3440070497', 0) };
+  await relever(piece('decembre.pdf', await pdfDe(1)));
+  assert.deepStrictEqual([(await attendue.get()).get('confirmation'), (await attendue.get()).get('numero')], [false, '3440070497']);
+  assert.strictEqual((await depenses()).filter((x) => /^34400/.test(x.numero || '')).length, 2);
+});
+
 test('600 000 jetons lus dans la journée : la suite attend demain', async () => {
   contenu = { 1: f('Demain', 'DE-1', 5) };
   await s.db.doc(`iaFactures/${new Date(Date.now()).toISOString().slice(0, 10)}`).set({ entree: 600000 }, { merge: true });
