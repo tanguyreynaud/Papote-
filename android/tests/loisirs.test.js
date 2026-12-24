@@ -96,7 +96,7 @@ test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes dif
 test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » à droite quand « Retour » est à gauche, sinon à gauche ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Le défi du jour', 'Jeux', 'Météo', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Météo', 'Quiz']);
     await capture(b, 'vrai-1-menu');
     const gauche = () => b.page.evaluate(() => document.querySelector('.jx-accueil').getBoundingClientRect().left);
     assert.ok(await gauche() < 60, 'seul en bas : à gauche');
@@ -125,7 +125,7 @@ test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » à droite quand 
     assert.ok(await b.visible('#view-home'));
     await b.android('onPosts', lot([], { options: { ...JEUX.options, meteo: false } }));
     await b.toucher('.jeux-btn');
-    assert.deepStrictEqual(await textes(b, '.lz-tuile'), ['Le défi du jour', 'Jeux', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Quiz']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
