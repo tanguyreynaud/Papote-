@@ -1025,14 +1025,28 @@ function payeurRemplace({ nom, famille, par }) {
   ], APPLI_RETOUR);
 }
 // Au nouveau payeur : c'est noté.
-function payeurConfirme({ nom, famille }) {
+function payeurConfirme({ nom, famille, code = null }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Vous payez maintenant l\'abonnement Papote', [
     bonjour(nom),
     `<b>C'est noté : l'abonnement Papote${de} est maintenant prélevé sur votre moyen de paiement.</b> Même montant, même date.`,
     'Les factures sont à votre nom, et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
+    numeroDuPayeur(code),
   ], APPLI_RETOUR);
 }
+// Au nouveau payeur, quand c'est Papote qui a fait le changement dans l'admin, à la demande de la famille. Rien sur le
+// moyen de paiement : il ne change pas à ce moment-là.
+function payeurChange({ nom, famille, code }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message('L\'abonnement Papote est maintenant à votre nom', [
+    bonjour(nom),
+    `<b>À la demande de la famille, l'abonnement Papote${de} est maintenant à votre nom.</b>`,
+    'Les factures et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
+    numeroDuPayeur(code),
+  ], APPLI_RETOUR);
+}
+const numeroDuPayeur = (code) => (code
+  ? `Votre numéro de commande : <b>${echapper(code)}</b>. Gardez-le : il remplace l'ancien et peut vous être demandé par notre assistant.` : null);
 
 // fin : abonnement terminé ou commande annulée (le seul e-mail de retour, avec le mode d'emploi) ;
 // sinon remplacement d'un élément du kit. qr : lien vers le QR code à montrer au point relais (sans impression).
@@ -1667,7 +1681,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

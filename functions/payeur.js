@@ -10,12 +10,15 @@
 //                      le principal ; la commande, la famille et le client Stripe passent à son adresse (et à son nom
 //                      s'il est donné). L'abonnement et le moyen de paiement ne bougent pas : le nouveau payeur met sa
 //                      carte dans « Abonnement et paiement ».
+//                      La commande qui change d'adresse prend aussi un nouveau numéro (XXXX-XXXX) : il va avec celui
+//                      qui paie, son e-mail le lui donne. L'ancien reste dans `payeurs`, l'historique de la commande.
 //   « Payer à la place de… » dans l'appli (Tanguy, 09/12 : « Oui, le nouveau payeur le fait ») : payerALaPlace ouvre la
 //                      page Stripe où le responsable met sa carte ; quand elle est enregistrée (payeurEnregistre,
 //                      index.js), `changer` fait de lui le payeur, sa carte remplace l'ancienne, l'ancien payeur
 //                      reçoit un e-mail.
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue } = require('firebase-admin/firestore');
+const { nouveauCode } = require('./abonnement');
 
 const ADMINS_MAX = 10;
 const minuscules = (t) => String(t || '').trim().toLowerCase();
@@ -81,9 +84,20 @@ async function devenirPrincipal(db, fid, email, { logger = console } = {}) {
   return fait;
 }
 
+// Nouveau numéro (XXXX-XXXX, unique) d'une commande qui passe à l'adresse `email` ; null si elle y est déjà.
+async function numeroDuNouveauPayeur(tx, db, commande, email) {
+  if (minuscules(commande.get('email')) === email) return null;
+  let code;
+  do {
+    code = nouveauCode();
+  } while (!(await tx.get(db.collection('commandes').where('code', '==', code).limit(1))).empty);
+  return code;
+}
+
 /**
  * « Changer le payeur » (admin). stripe : client Stripe ou null (famille sans abonnement Stripe) ; nom : nom complet
- * pour les factures (facultatif) ; qui : l'administrateur. → { ok, email, stripe: 'fait' | 'aucun' | 'echec' }.
+ * pour les factures (facultatif) ; qui : l'administrateur. → { ok, email, code, stripe: 'fait' | 'aucun' | 'echec' }.
+ * code : le nouveau numéro de la commande, null s'il n'a pas changé (même adresse, commande offerte ou absente).
  */
 async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger = console }) {
   const famRef = db.doc(`families/${fid}`);
@@ -100,16 +114,18 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger
     // La commande suivie par la famille : celle de son abonnement, sinon celle de la famille préparée.
     const commandeId = abo.stripeSubscriptionId || (fam.get('installation') || {}).commande || null;
     const commande = commandeId ? await tx.get(db.doc(`commandes/${commandeId}`)) : null;
+    const suivie = commande && commande.exists && !commande.get('offerte');
+    const code = suivie ? await numeroDuNouveauPayeur(tx, db, commande, email) : null; // lecture : avant toute écriture
     ecrirePrincipal(tx, db, fam, uid, ancienne, { email });
     let avant = null;
-    if (commande && commande.exists && !commande.get('offerte')) {
-      avant = { email: commande.get('email') || null, nom: commande.get('nom') || null };
+    if (suivie) {
+      avant = { email: commande.get('email') || null, nom: commande.get('nom') || null, ...(code ? { code: commande.get('code') || null } : {}) };
       tx.update(commande.ref, {
-        email, ...(nom ? { nom } : {}),
+        email, ...(nom ? { nom } : {}), ...(code ? { code } : {}),
         payeurs: FieldValue.arrayUnion({ le: Date.now(), par: qui, avant, apres: { email, nom: nom || avant.nom } }),
       });
     }
-    return { email, client: abo.stripeCustomerId || null, commande: avant ? commandeId : null, avant, ancien: ancien !== uid ? ancien : null };
+    return { email, code, client: abo.stripeCustomerId || null, commande: avant ? commandeId : null, avant, ancien: ancien !== uid ? ancien : null };
   });
   // Stripe après la base : factures et reçus à la nouvelle adresse. S'il refuse, la base est déjà juste et
   // l'admin le dit : l'adresse se corrige alors sur la fiche du client dans Stripe.
@@ -124,7 +140,7 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger
     }
   }
   logger.info(`Famille ${fid} : payeur changé par ${qui}, ${uid} est responsable principal (Stripe : ${etat}).`);
-  return { ok: true, email: resultat.email, commande: resultat.commande, stripe: etat, avant: resultat.avant, ancien: resultat.ancien };
+  return { ok: true, email: resultat.email, code: resultat.code, commande: resultat.commande, stripe: etat, avant: resultat.avant, ancien: resultat.ancien };
 }
 
 module.exports = { adminsApres, refusPayeur, devenirPrincipal, changer };

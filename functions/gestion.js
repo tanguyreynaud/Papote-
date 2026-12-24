@@ -5674,7 +5674,7 @@ exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', a
 // celui qui payait ne peut plus ou ne veut plus (décès, adresse fausse à la commande, un autre enfant reprend). Le
 // proche choisi devient responsable principal ; la commande, la famille et le client Stripe passent à son adresse
 // (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif.
-exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
+exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
   verifierAdmin(request, 'gestionChangerPayeur');
   if (reveil(request)) return { ok: true };
   const { fid, uid } = request.data || {};
@@ -5684,6 +5684,18 @@ exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 
   const r = await require('./payeur').changer({
     db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, logger,
   });
+  // Nouveau numéro de commande : le nouveau payeur le reçoit. Un e-mail raté ne défait rien, l'admin voit le numéro.
+  if (r.code) {
+    try {
+      const [fam, membre] = await db().getAll(db().doc(`families/${fid}`), db().doc(`families/${fid}/members/${uid}`));
+      await mail.envoyer({
+        smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
+        a: r.email, contenu: mail.payeurChange({ nom: membre.get('name') || null, famille: require('./nom-famille').nomDonne(fam.data()), code: require('./abonnement').afficherCode(r.code) }),
+      });
+    } catch (e) {
+      logger.error(`Famille ${fid} : e-mail au nouveau payeur non parti`, e && e.message);
+    }
+  }
   return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe };
 }));
 

@@ -1811,6 +1811,11 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
     const meta = s.metadata || {};
     const details = s.customer_details || {};
     const commande = (await db.doc(`commandes/${s.subscription}`).get()).data();
+    // L'abonnement est passé à un autre payeur depuis : cette page était celle du premier, elle n'a plus rien à donner.
+    if (commande && (commande.payeurs || []).some((p) => p && p.avant && 'code' in p.avant)) {
+      res.status(404).json({ erreur: 'Paiement inconnu' });
+      return;
+    }
     let famille = await lienFamille(commande).catch(() => null);
     // Celui qui vient de payer entre sans se connecter (connexion.js, billet de la page « Merci »).
     if (famille) {
@@ -2271,7 +2276,7 @@ async function payeurEnregistre(session) {
   if (!r.ancien) return; // déjà fait (événement rejoué) : pas de 2e e-mail
   const famille = require('./nom-famille').nomDonne(fam.data());
   const prenom = (membre.exists && membre.get('name')) || null;
-  const envois = [envoyerMail(r.email, mail.payeurConfirme({ nom: prenom, famille }))];
+  const envois = [envoyerMail(r.email, mail.payeurConfirme({ nom: prenom, famille, code: r.code ? regles.afficherCode(r.code) : null }))];
   if (r.avant && r.avant.email && r.avant.email.toLowerCase() !== r.email) {
     envois.push(envoyerMail(r.avant.email, mail.payeurRemplace({ nom: r.avant.nom, famille, par: prenom })));
   }

@@ -479,6 +479,8 @@ test('deuil : un élément manquant prélevé, sans « Comme prévu »', () => {
 
 test('payeur remplacé : les mots de l\'appli, et l\'assistant plutôt qu\'« écrivez-nous »', () => {
   assert.match(mail.payeurConfirme({ nom: 'Thomas', famille: 'Mamie Jeanne' }).text, /Vous devenez responsable principal de la famille\./);
+  assert.match(mail.payeurConfirme({ nom: 'Thomas', famille: 'Mamie Jeanne', code: 'K7PM-3XTR' }).text, /numéro de commande : K7PM-3XTR/);
+  assert.match(mail.payeurChange({ nom: 'Thomas', famille: 'Mamie Jeanne', code: 'K7PM-3XTR' }).text, /à votre nom[\s\S]*numéro de commande : K7PM-3XTR/);
   const r = mail.payeurRemplace({ nom: 'Julie', famille: 'Mamie Jeanne', par: 'Thomas' }).text;
   assert.doesNotMatch(r, /écrivez-nous|rubrique/);
   assert.match(r, /posez la question à notre assistant : bouton « Aide », en bas de l'appli/);

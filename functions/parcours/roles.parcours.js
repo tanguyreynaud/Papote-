@@ -114,6 +114,50 @@ test('« Changer le payeur » dans l\'admin : le proche choisi devient responsab
   assert.strictEqual((await famille(fid)).createdBy, lea.uid);
 });
 
+test('changement de payeur (admin, puis « Payer à la place ») : la commande prend un nouveau numéro, écrit au nouveau payeur seulement', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const lea = await s.compte('Lea', 'lea@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { session, abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  await a.preparerEtEnvoyer(id, t);
+  await a.afficherCode(t);
+  const fid = await a.installer(paul, t);
+  await a.rejoindre(lea, fid);
+  await s.calme();
+  const affiche = (c) => `${c.slice(0, 4)}-${c.slice(4)}`;
+  const surLeSite = (email, code) => s.requete('resilierSansCompte', { corps: { email, code }, depuis: '198.51.100.45' });
+  const merci = () => s.requete('codeCommande', { query: { session } });
+  const premier = (await commande(id)).code;
+  assert.strictEqual((await merci()).json.code, affiche(premier));
+
+  // Même payeur : rien ne change, et aucun e-mail.
+  s.boite.length = 0;
+  await s.appeler('gestionChangerPayeur', { fid, uid: paul.uid }, a.TANGUY);
+  assert.strictEqual((await commande(id)).code, premier);
+  assert.strictEqual(s.boite.length, 0);
+
+  await s.appeler('gestionChangerPayeur', { fid, uid: lea.uid }, a.TANGUY);
+  const c = await commande(id);
+  assert.notStrictEqual(c.code, premier);
+  assert.strictEqual(c.payeurs.at(-1).avant.code, premier, 'l\'ancien numéro reste dans l\'historique');
+  assert.deepStrictEqual(s.boite.map((m) => m.a), [lea.email]);
+  assert.ok(s.boite[0].texte.includes(affiche(c.code)));
+  assert.strictEqual((await surLeSite(lea.email, premier)).statut, 404);
+  assert.strictEqual((await surLeSite(paul.email, premier)).statut, 404);
+  assert.strictEqual((await surLeSite(lea.email, affiche(c.code))).statut, 200, 'le nouveau payeur, avec son numéro');
+  assert.strictEqual((await merci()).statut, 404, 'la page « Merci » du premier paiement ne donne plus rien');
+
+  // Paul reprend le paiement depuis l'appli : encore un nouveau numéro, dans son e-mail, pas dans celui de Léa.
+  s.boite.length = 0;
+  const { url } = await s.appeler('payerALaPlace', { fid }, paul);
+  s.stripe.mettreSaCarte(url.split('/').pop(), { nom: 'Paul Durand' });
+  await s.calme();
+  const apres = (await commande(id)).code;
+  assert.ok(![premier, c.code].includes(apres));
+  assert.ok(s.boite.find((m) => m.a === paul.email).texte.includes(affiche(apres)));
+  assert.ok(!s.boite.find((m) => m.a === lea.email).texte.includes(affiche(apres)));
+});
+
 test('demande refusée, puis redemandée avec le code famille : les responsables sont prévenus de nouveau', async () => {
   const julie = await s.compte('Julie', 'julie@exemple.fr');
   const marc = await s.compte('Marc', 'marc@exemple.fr');
