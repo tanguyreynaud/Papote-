@@ -1437,7 +1437,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
       return enCours(p);
     });
     await ajusterPauseStripe(commande);
-    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille }));
+    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, formule: snap.get('formule') }));
     return { ok: true, reprise: true };
   }
   const fin = Number(jusqua);
