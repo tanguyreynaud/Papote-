@@ -4045,7 +4045,7 @@ async function chargerCommences() {
       text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false };
     b.photos = Array.isArray(medias?.photos) ? medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
     b.video = meta.kind === 'video' && medias?.video?.blob instanceof Blob ? medias.video : null;
-    if (!commenceValable(b) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
+    if (!commenceValable(b) || pidsPartis.has(b.pid) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
     // Déjà en mémoire (fenêtre ouverte ou fermée depuis le chargement de la page) : c'est la plus récente.
     if (commences[b.kind] && !commences[b.kind].fini) continue;
     commences[b.kind] = b;
@@ -4239,10 +4239,13 @@ async function plusDansLaFamille(fid) {
   }
 }
 /** Mes envois pas encore partis, toutes familles confondues (déconnexion). */
-async function mesEnvoisGardes() {
-  return (await outbox('readonly', (store) => store.getAll()).catch(() => [])).filter(envoiAMoi);
+async function mesEnvoisGardes(uid = session?.uid) {
+  return (await outbox('readonly', (store) => store.getAll()).catch(() => [])).filter((item) => (compteEnvoi(item) || uid) === uid);
 }
 let flushing = false;
+// Envois de fond partis depuis l'ouverture : la fenêtre commencée du même envoi ne se rouvre pas, même si elle est relue
+// juste après qu'il a quitté la file (24/12).
+const pidsPartis = new Set();
 async function flushOutbox() {
   if (flushing || !session || !navigator.onLine) return;
   flushing = true;
@@ -4268,7 +4271,7 @@ async function flushOutbox() {
         continue;
       }
       // Parti pour de bon juste avant que l'appli ne soit fermée : rien à refaire.
-      if (await dejaArrive(item)) { await outbox('readwrite', (store) => store.delete(item.id)); continue; }
+      if (await dejaArrive(item)) { pidsPartis.add(item.pid); await outbox('readwrite', (store) => store.delete(item.id)); continue; }
       const parti = { kind: item.kind, photos: item.photos?.length || 0 }; // avant l'envoi, qui vide item.photos
       item.silencieux = true; // envoi de fond : pas d'avancement sur le bouton Envoyer
       const envoi = sendItem(item);
@@ -4301,6 +4304,7 @@ async function flushOutbox() {
         }
         throw err;
       }
+      pidsPartis.add(item.pid);
       await outbox('readwrite', (store) => store.delete(item.id));
       partis++;
       dernierParti = parti;
@@ -5218,9 +5222,10 @@ async function supprimerMonCompte() {
       }
     }
     if (r.refus) { await notice(r.refus); return; }
-    // Compte supprimé : ses envois pas encore partis ne partiront plus, rien de lui ne reste sur ce téléphone.
-    for (const item of await mesEnvoisGardes()) await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
     stopSession();
+    // Compte supprimé : ses envois pas encore partis ne partiront plus. Sans attendre : la mémoire du téléphone ne
+    // retient jamais la suite.
+    mesEnvoisGardes(uid).then((l) => l.forEach((item) => outbox('readwrite', (store) => store.delete(item.id)).catch(() => {})));
     clearTimeout(toast.timer);
     $('toast').hidden = true;
     show('loading');
