@@ -2329,8 +2329,12 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
   // Dépense créée depuis une facture reçue par e-mail, relue par l'administrateur.
   if (d.action === 'verifier') {
     const ref = db().doc(`depenses/${d.id || '-'}`);
-    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Dépense introuvable.');
-    await ref.update({ aVerifier: false });
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    // Ce que le document reçu par e-mail proposait (rangerFacture) se fait maintenant : une personne l'a relu.
+    if (snap.get('rechargeAValider') && snap.get('sim')) await noterRecharge(snap.get('sim'), snap.get('rechargeAValider'));
+    if (snap.get('prixAValider') != null) await prixDesTablettes(ref.id, snap.get('prixAValider'));
+    await ref.update({ aVerifier: false, rechargeAValider: FieldValue.delete(), prixAValider: FieldValue.delete() });
     return { ok: true };
   }
   // Correction d'une dépense (facture mal lue, faute de frappe) : seuls les champs envoyés changent.
@@ -2346,6 +2350,8 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
     }
     await ref.update({ ...maj, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
     // Facture de forfait reliée à sa ligne : la fin du forfait suit (sa date ou la nouvelle).
+    if (maj.sim && snap.get('rechargeAValider')) await ref.update({ rechargeAValider: FieldValue.delete() });
+    else if (maj.date && snap.get('rechargeAValider')) await ref.update({ rechargeAValider: maj.date.toMillis() });
     if (maj.sim) await noterRecharge(maj.sim, maj.date ? maj.date.toMillis() : ms(snap.get('date')) || Date.now());
     // Mois déjà clôturé (livres envoyés) : la page propose de le refaire.
     const clos = (await db().doc('gestion/archives').get()).get('mois') || {};
@@ -4749,7 +4755,22 @@ async function noterDevise(id, r) {
 
 // qui : auteur noté sur la dépense. depense : achat choisi à la main dans l'admin (rien n'est deviné). suivi : reçoit id
 // (dépense créée, complétée ou déjà là), avant (la dépense avant le rattachement) et choix (plusieurs commandes possibles).
+// Venue d'un e-mail (n'importe qui peut écrire à cette adresse, et se faire passer pour un vendeur) : la dépense est créée
+// « à vérifier », mais la fin d'un forfait et le prix des tablettes ne bougent qu'une fois la dépense validée
+// (rechargeAValider, prixAValider ; gestionDepense « verifier »).
+const deLaBoite = (source) => /^e-mail de /.test(source || '');
+const prixDesTablettes = async (depense, prixAchat) => {
+  const fiches = (await db().collection('stock').where('depense', '==', depense).get()).docs;
+  await Promise.all(fiches.map((f) => f.ref.update({ prixAchat, majLe: FieldValue.serverTimestamp() })));
+};
+const REMARQUE_RECHARGE = 'La fin du forfait de cette carte SIM avance quand vous touchez « Valider ».';
 async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null, suivi = {} } = {}) {
+  const avancerForfait = async (id, sim, date) => {
+    if (!deLaBoite(source)) { await noterRecharge(sim, date); return; }
+    const ref = db().doc(`depenses/${id}`);
+    const remarque = (await ref.get()).get('remarque');
+    await ref.update({ aVerifier: true, rechargeAValider: date, remarque: [remarque, REMARQUE_RECHARGE].filter(Boolean).join(' ') });
+  };
   let choisie = null;
   if (depense) {
     const d = await db().doc(`depenses/${depense}`).get();
@@ -4809,7 +4830,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
       const p = trouvee.depense;
       Object.assign(suivi, { id: p.id, avant: p.brut });
       await p.ref.update({
-        confirmation: false, numero: r.numero || p.numero || null,
+        confirmation: false, numero: r.numero || p.numero || null, ...(deLaBoite(source) ? { factureDe: source } : {}),
         ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero } : {}),
         ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
         ...(trouvee.montantLoin ? { aVerifier: true, remarque: `Montant prévu ${eurosTexte(p.montant)}, facture de ${eurosTexte(r.montant)} : vérifier que c'est bien la facture de cette dépense.` } : {}),
@@ -4824,13 +4845,14 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
       if (trouvee.montantDifferent && p.categorie === 'tablettes') {
         const fiches = (await db().collection('stock').where('depense', '==', p.id).get()).docs;
         const prix = prixParTablette(r, fiches.length);
-        if (prix != null) await Promise.all(fiches.map((f) => f.ref.update({ prixAchat: prix, majLe: FieldValue.serverTimestamp() })));
+        if (prix != null && deLaBoite(source)) await p.ref.update({ prixAValider: prix });
+        else if (prix != null) await prixDesTablettes(p.id, prix);
       }
       if (autreMonnaie(r)) await noterDevise(p.id, r);
       await enregistrerPiece('depenses', p.id, piece.filename || 'facture', piece.contentType, piece.content);
       await completerSims(p.id, r);
       // Facture d'un forfait reçue pour sa dépense du mois : la ligne SIM suit, comme pour une facture nouvelle.
-      if (p.depuis && p.sim) await noterRecharge(p.sim, r.date || Date.now());
+      if (p.depuis && p.sim) await avancerForfait(p.id, p.sim, r.date || Date.now());
       return { materiel: [], rattachee: true, montantDifferent: trouvee.montantDifferent, mensuelle: !!p.depuis };
     }
   }
@@ -4865,7 +4887,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
       await db().doc(`depenses/${id}`).update({ doublonDe: peutEtre.id,
         remarque: `Peut-être déjà enregistrée : même vendeur et même montant le ${jj}. Si c'est la même facture, supprimez l'une des deux.` });
     }
-    if (ligneSim) await noterRecharge(ligneSim.id, r.date || Date.now());
+    if (ligneSim) await avancerForfait(id, ligneSim.id, r.date || Date.now());
   }
   suivi.id = id;
   if (autreMonnaie(r)) await noterDevise(id, r);
@@ -4901,6 +4923,20 @@ const jetonsDuJour = async (jour) => Number((await db().doc(`iaFactures/${jour}`
 // Un e-mail dont la lecture a échoué est repris à l'heure suivante seulement pour une panne passagère.
 const aReessayer = (e) => Boolean(e) && e.code === 'unavailable';
 
+// Expéditeurs jamais vus gardés par jour : au-delà, l'e-mail attend le lendemain (repris pendant 4 jours).
+const INCONNUS_PAR_JOUR = 10;
+// Dernière adresse écrite entre < et >, à la toute fin : le nom affiché devant est choisi par l'expéditeur.
+const adresseDeSource = (source) => ((/^e-mail de (?:.*<)?([^<>\s"]+@[^<>\s"]+?)>?$/s.exec(source || '') || [])[1] || '').toLowerCase() || null;
+// Vendeurs connus : ceux dont une facture reçue par e-mail a déjà été validée. Rien à régler, la liste se fait seule.
+async function vendeursConnus() {
+  // source : la dépense vient de cet e-mail ; factureDe : la facture l'a rejointe (commande, forfait du mois).
+  const adresses = await Promise.all(['source', 'factureDe'].map(async (champ) => {
+    const snap = await db().collection('depenses').where(champ, '>=', 'e-mail de ').where(champ, '<', 'e-mail de\uffff').get();
+    return snap.docs.filter((d) => d.get('aVerifier') !== true).map((d) => adresseDeSource(d.get(champ)));
+  }));
+  return new Set(adresses.flat().filter(Boolean));
+}
+
 async function releverFactures() {
   const { ImapFlow } = require('imapflow');
   const { simpleParser } = require('mailparser');
@@ -4924,6 +4960,15 @@ async function releverFactures() {
     // (les e-mails restent non traités, repris pendant 4 jours).
     const jour = new Date(Date.now()).toISOString().slice(0, 10);
     let lusJour = vusSnap.get('jour') === jour ? Number(vusSnap.get('lusJour')) || 0 : 0;
+    let inconnusJour = vusSnap.get('jour') === jour ? Number(vusSnap.get('inconnusJour')) || 0 : 0;
+    let inconnusEnAttente = 0;
+    const vendeurs = await vendeursConnus();
+    const expediteurs = new Map();
+    const expediteurConnu = async (de) => {
+      if (!de) return false;
+      if (!expediteurs.has(de)) expediteurs.set(de, vendeurs.has(de) || await mailDeLAdmin({ from: { value: [{ address: de }] } }, adresse));
+      return expediteurs.get(de);
+    };
     let plafondAtteint = false;
     // Boîte de réception, puis courrier indésirable : un e-mail transféré peut y être classé par OVH.
     const dossiers = ['INBOX', ...(await client.list()).filter((b) => b.specialUse === '\\Junk').map((b) => b.path)];
@@ -4941,11 +4986,16 @@ async function releverFactures() {
           const cle = String((entete && entete.envelope && entete.envelope.messageId) || `uid-${uid}`).slice(0, 200);
           if (vus.has(cle)) continue;
           if (lusJour >= COURRIER_LUS_PAR_JOUR || await jetonsDuJour(jour) >= JETONS_PAR_JOUR) { plafondAtteint = true; break; }
-          lus += 1;
-          lusJour += 1;
+          // Déjà trop d'inconnus aujourd'hui : l'en-tête suffit, l'e-mail n'est pas téléchargé.
+          const annonce = String((((entete && entete.envelope && entete.envelope.from) || [])[0] || {}).address || '').toLowerCase();
+          if (annonce && inconnusJour >= INCONNUS_PAR_JOUR && !await expediteurConnu(annonce)) { inconnusEnAttente += 1; continue; }
           const { content } = await client.download(String(uid), undefined, { uid: true });
           const mailLu = await simpleParser(content);
-          const de = (mailLu.from && mailLu.from.text) || 'expéditeur inconnu';
+          const auteurs = (mailLu.from && mailLu.from.value) || [];
+          const adresseDe = auteurs.length === 1 ? String(auteurs[0].address || '').toLowerCase() : '';
+          const texteDe = (mailLu.from && mailLu.from.text) || 'expéditeur inconnu';
+          // Nom à rallonge : l'adresse seule, sinon elle serait coupée et le nom passerait pour elle.
+          const de = texteDe.length > 180 && adresseDe ? adresseDe.slice(0, 180) : texteDe;
           const sujet = mailLu.subject || '(sans objet)';
           const ecartees = [];
           const pieces = piecesFacture(mailLu.attachments, ecartees);
@@ -4954,6 +5004,26 @@ async function releverFactures() {
           const corps = corpsDuMail(mailLu);
           if (!pieces.length && !corps && !ecartees.length) bilan.ignorees.push(`« ${sujet} » (${de}) : aucune facture en pièce jointe`);
           // Facture jointe à un e-mail écrit par Tanguy : son texte aide la lecture (un seul pour toutes les pièces).
+          // Expéditeur jamais vu : rien n'est lu ni enregistré, ses documents attendent dans « À faire ». Une fois sa
+          // facture rangée puis validée, il est connu.
+          if (!await expediteurConnu(adresseDe)) {
+            if (inconnusJour >= INCONNUS_PAR_JOUR) { inconnusEnAttente += 1; continue; }
+            inconnusJour += 1;
+            const documents = pieces.length ? pieces : ecartees.length ? ecartees.map((x) => x.piece) : corps ? [corps] : [];
+            for (const piece of documents.slice(0, MAX_PIECES_MAIL)) {
+              const nom = piece === corps ? `Texte de l'e-mail « ${sujet.slice(0, 80)} »` : piece.filename || 'document';
+              const neuf = await aTrier.garder(outilsTri, `${cle}|${nom}|${piece.content.length}`, { ...piece, filename: nom }, {
+                raison: `expéditeur inconnu (${adresseDe || de.slice(0, 100)})`, de: de.slice(0, 200), sujet: sujet.slice(0, 200),
+                source: `e-mail de ${de}`.slice(0, 200), commentaire: null, fournisseur: null, montant: null });
+              if (neuf) bilan.ignorees.push(`${nom} (${de}) : expéditeur inconnu, à trier dans « À faire »`);
+            }
+            traites.push(cle);
+            vus.add(cle);
+            await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+            continue;
+          }
+          lus += 1;
+          lusJour += 1;
           const ecrit = pieces.length && await mailDeLAdmin(mailLu, adresse) ? commentaireDuMail(mailLu) : null;
           const source = `e-mail de ${de}`.slice(0, 200);
           const budget = { pages: pdf.MAX_PAGES_MAIL };
@@ -5047,7 +5117,8 @@ async function releverFactures() {
     }
     if (plafondAtteint) bilan.ignorees.push(lusJour >= COURRIER_LUS_PAR_JOUR ? `Plus de ${COURRIER_LUS_PAR_JOUR} e-mails lus aujourd'hui : la suite sera lue demain.`
       : 'Beaucoup de pages lues aujourd\'hui : la suite sera lue demain.');
-    if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-500), jour, lusJour });
+    if (inconnusEnAttente) bilan.ignorees.push(`${inconnusEnAttente} e-mail${inconnusEnAttente > 1 ? 's' : ''} d'expéditeurs inconnus en plus aujourd'hui : gardé${inconnusEnAttente > 1 ? 's' : ''} dans la boîte, à regarder s'il manque une facture.`);
+    if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-500), jour, lusJour, inconnusJour });
     await client.logout();
   } catch (e) {
     bilan.erreurs.push(`Boîte ${utilisateur} : ${e.authenticationFailed ? 'mot de passe refusé' : e.message}`);

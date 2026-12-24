@@ -58,6 +58,8 @@ class FausseBoite {
 const resoudre = (m) => require.resolve(m, { paths: [path.join(__dirname, '..')] });
 require.cache[resoudre('imapflow')] = { exports: { ImapFlow: FausseBoite } };
 require.cache[resoudre('mailparser')] = { exports: { simpleParser: async (uid) => ({ from: { text: 'Vendeur <v@exemple.com>', value: [{ address: 'v@exemple.com' }] }, subject: mails[uid - 1].id, text: '', ...mails[uid - 1] }) } };
+// Vendeur déjà connu : une de ses factures reçues par e-mail a été validée.
+test.beforeEach(() => s.db.doc('depenses/ancienne').set({ fournisseur: 'Vendeur', categorie: 'materiel', montant: 100, date: new Date(Date.now() - 200 * s.JOUR), aVerifier: false, source: 'e-mail de Vendeur <v@exemple.com>' }));
 let n = 0;
 const relever = async (...attachments) => {
   n += 1;
@@ -190,4 +192,64 @@ test('600 000 jetons lus dans la journée : la suite attend demain', async () =>
   s.avancer(1);
   await s.tache('gestionCourrier');
   assert.deepStrictEqual(lues, [1]);
+});
+
+test('expéditeur jamais vu : rien de lu, « À faire » ; une fois sa facture rangée puis validée, il est connu', async () => {
+  const de = { from: { text: '"Vendeur <v@exemple.com>" <nouveau@boutique.example>', value: [{ address: 'nouveau@boutique.example' }] } };
+  const recevoir = async (id, reste) => { mails = [{ id, ...de, ...reste }]; lues.length = 0; await s.tache('gestionCourrier'); return s.lire('gestion/courrier'); };
+  contenu = { 1: f('Boutique', 'BO-1', 12) };
+  const avant = (await depenses()).length;
+  const bilan = await recevoir('nouveau-1', { attachments: [piece('facture.pdf', await pdfDe(1))] });
+  assert.deepStrictEqual(lues, [], 'pas envoyé à la lecture automatique');
+  assert.strictEqual((await depenses()).length, avant);
+  assert.match(bilan.ignorees[0], /expéditeur inconnu, à trier/);
+  const [d] = await aTrier();
+  assert.strictEqual(d.raison, 'expéditeur inconnu (nouveau@boutique.example)');
+  const r = await s.appeler('gestionLireFacture', { trier: d.id }, TANGUY);
+  assert.strictEqual(r.etat, 'ajoutee');
+  // Rangée, pas encore validée : toujours inconnu.
+  contenu = { 1: f('Boutique', 'BO-2', 13) };
+  await recevoir('nouveau-2', { attachments: [piece('facture-2.pdf', await pdfDe(1))] });
+  const [d2] = await aTrier();
+  await s.appeler('gestionLireFacture', { trier: d2.id, action: 'ecarter' }, TANGUY);
+  await s.appeler('gestionDepense', { action: 'verifier', id: r.id }, TANGUY);
+  contenu = { 1: f('Boutique', 'BO-3', 14) };
+  const suite = await recevoir('nouveau-3', { attachments: [piece('facture-3.pdf', await pdfDe(1))] });
+  assert.strictEqual(suite.rangees.length, 1);
+  assert.deepStrictEqual(await aTrier(), []);
+});
+
+test('expéditeurs jamais vus en nombre : 10 gardés par jour, le vendeur connu est lu quand même', async () => {
+  contenu = { 1: f('Vendeur', 'VC-1', 21) };
+  const inconnu = (i) => ({ id: `masse-${i}`, from: { text: `x${i}@ailleurs.example`, value: [{ address: `x${i}@ailleurs.example` }] }, attachments: [piece(`f${i}.pdf`, Buffer.from(`%PDF ${i}`))] });
+  s.avancer(1);
+  mails = [...Array.from({ length: 30 }, (_, i) => inconnu(i)), { id: 'connu', attachments: [piece('vraie.pdf', await pdfDe(1))] }];
+  await s.tache('gestionCourrier');
+  const bilan = await s.lire('gestion/courrier');
+  assert.strictEqual(bilan.rangees.length, 1);
+  assert.ok(bilan.ignorees.some((x) => /^20 e-mails d'expéditeurs inconnus en plus/.test(x)), bilan.ignorees.at(-1));
+  assert.strictEqual((await aTrier()).length, 10);
+  await s.tache('gestionCourrier');
+  assert.strictEqual((await aTrier()).length, 10);
+  s.avancer(1);
+  await s.tache('gestionCourrier');
+  assert.strictEqual((await aTrier()).length, 20);
+});
+
+test('recharge reçue par e-mail : le rappel du forfait reste jusqu\'à « Valider »', async () => {
+  const { regles: g } = require('../gestion');
+  const { id } = await s.appeler('gestionSim', { action: 'ajouter', champs: {
+    statut: 'active', operateur: 'Lyca', periode: 'jours', numero: '07 51 23 45 67', prix: 499, prochaineRecharge: Date.now() + 2 * s.JOUR } }, TANGUY);
+  const alertes = async () => g.alertesSim(await s.lire(`sims/${id}`), Date.now());
+  const lu = { facture: true, confirmation: false, fournisseur: 'Lyca Mobile', categorie: 'sim', libelle: 'Recharge', montant: 499, tva: null,
+    numero: null, ligne: null, date: Date.now(), accessoires: [], tablettes: null, cartesSim: null };
+  const texte = { filename: 'e-mail.txt', contentType: 'text/plain', content: Buffer.from('Recharge') };
+  const suivi = {};
+  await g.rangerFacture(lu, texte, 'e-mail de Lyca <recharge@lyca.example>', { suivi });
+  assert.deepStrictEqual(await alertes(), ['à recharger dans 2 j']);
+  assert.match((await s.lire(`depenses/${suivi.id}`)).remarque, /quand vous touchez « Valider »/);
+  await s.appeler('gestionDepense', { action: 'verifier', id: suivi.id }, TANGUY);
+  assert.deepStrictEqual(await alertes(), []);
+  const d = await s.lire(`depenses/${suivi.id}`);
+  assert.deepStrictEqual([d.aVerifier, 'rechargeAValider' in d], [false, false]);
 });
