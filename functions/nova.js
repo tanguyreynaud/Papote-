@@ -2,7 +2,7 @@
 // clients (Tanguy 21/12). Tout est prêt et éteint tant qu'il n'y a pas de numéro.
 //
 // Deux interrupteurs, à basculer le même jour :
-//   - le site : var NOVA = 'SAP…' dans vitrine/accueil.html et vitrine/commande.html. Le chat le lit dans la page
+//   - le site : var NOVA = 'SAP…' dans vitrine/accueil.html, vitrine/commande.html et vitrine/decouvrir.html. Le chat le lit dans la page
 //     (numeroDuSite) : il parle du crédit d'impôt exactement quand le site en parle, jamais avant ;
 //   - le serveur : NUMERO ci-dessous, pour les attestations fiscales annuelles (attestations.js).
 //

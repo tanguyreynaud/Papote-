@@ -27,11 +27,32 @@ test('NOVA : le chat ne lit pas le texte caché (sans numéro) ni l\'ancien prix
   assert.doesNotMatch(sans, /crédit d'impôt|14,95/);
   assert.match(sans, /29,90&nbsp;€/);
   const avec = main(nova.pageVisible(accueil, 'SAP123456789'));
-  assert.match(avec, /14,95/);
   assert.doesNotMatch(avec, /class="[^"]*sans-nova/);
-  // Rien d'autre n'a disparu : la FAQ et les tarifs restent.
-  assert.match(avec, /id="tarifs"/);
-  assert.match(avec, /Sans qu'elle touche à rien/);
+  // Avec NOVA (24/12) : nouveau haut de page sans prix, « Ce que vous payez » avec le prix payé ; la FAQ reste.
+  assert.match(avec, /pour papoter/);
+  assert.match(avec, /id="questions"/);
+  assert.doesNotMatch(avec, /Sans qu'elle touche à rien|id="tarifs"/);
+});
+
+test('NOVA : le prix payé en gros, le crédit d\'impôt à part (arrêté du 17 mars 2015, art. 5)', () => {
+  const avec = nova.pageVisible(accueil, 'SAP123456789').match(/<main[\s\S]*<\/main>/)[0];
+  // Jamais un prix après crédit d'impôt annoncé comme le prix : ni « À partir de 14,95 € », ni « 9,95 € » en gros.
+  assert.doesNotMatch(avec, /À partir de/);
+  assert.match(avec, /class="combien3"><small>Entre<\/small> 19,90&nbsp;€ <small>et<\/small> 29,90&nbsp;€<\/span><p class="credit3">soit 9,95&nbsp;€ à 14,95&nbsp;€ après crédit d'impôt<\/p>/);
+  for (const m of avec.matchAll(/(9,95|14,95)/g)) assert.match(avec.slice(Math.max(0, m.index - 60), m.index + 60), /credit3/, 'un prix après crédit hors de sa ligne');
+  // Le haut de page n'annonce aucun prix : deux boutons seulement.
+  const haut = avec.match(/<section class="hero">[\s\S]*?<\/section>/)[0];
+  assert.doesNotMatch(haut, /€/);
+  assert.match(haut, /href="decouvrir\.html#prix">Voir mon prix<[\s\S]*href="decouvrir\.html">Comprendre Papote</);
+});
+
+test('NOVA : decouvrir.html (défilé, « Voir mon prix ») n\'existe pour personne tant que NOVA est vide', () => {
+  const decouvrir = fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'decouvrir.html'), 'utf8');
+  assert.strictEqual(nova.numeroDuSite(decouvrir), '');
+  assert.match(decouvrir, /var NOVA = '';\n\s*if \(!NOVA\) location\.replace\('\/'\);/);
+  assert.match(decouvrir, /<meta name="robots" content="noindex">/);
+  // Sans NOVA, l'accueil ne mène nulle part vers cette page.
+  assert.doesNotMatch(nova.pageVisible(accueil, ''), /decouvrir\.html/);
 });
 
 test('NOVA : balises imbriquées retirées entières', () => {
