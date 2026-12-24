@@ -578,8 +578,12 @@ function affinerBoutons(actions, reponse, page) {
 // Stock (Tanguy, 10/12 : le chat proposait « Commander » alors que tout était parti) : à stock épuisé, seul
 // « Être prévenu » est proposé ; avec des tablettes, seul « Commander ». Stock illisible : « Commander », la page de
 // commande vérifie elle-même le stock dès l'affichage et montre « Être prévenu » s'il le faut.
+const CONNEXION_SITE = 'écran « Ça marche chez votre proche ? » : la personne dit si son proche a une box internet, sinon tape sa ville, et sait tout de suite si la tablette aura internet (à proposer dès qu\u2019on parle de box, de Wi-Fi, de 4G, de réseau ou de « est-ce que ça marchera chez elle »)';
 function actionsDuSite(stockDuJour) {
   const { commander, prevenir, ...reste } = ACTIONS.site;
+  // « Vérifier la connexion » (Tanguy, 24/12) : l'écran « Ça marche chez votre proche ? » de decouvrir.html, qui
+  // n'existe pour les visiteurs qu'avec le numéro de services à la personne (nova.js).
+  if (require('./nova').NUMERO) reste.connexion = CONNEXION_SITE;
   return stockDuJour === STOCK_EPUISE ? { prevenir, ...reste } : { commander, ...reste };
 }
 // Remarques et idées (Tanguy, 16/12 : « si quelqu'un est frustré de quelque chose, je dois le savoir ») : dans l'appli
@@ -598,7 +602,7 @@ const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:tra
 function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuestion = '') {
   // Balises de bouton : retirées du texte dans tous les cas, gardées seulement si elles sont dans la liste de la page.
   // Sur le site, les écrans de l'appli sont permis aussi : la bulle en fait un bouton « Dans l'appli ».
-  const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : page === 'appli' ? { ...ACTIONS.appli, remarque: 'carte « Votre remarque ou idée »' } : (ACTIONS[page] || {});
+  const permises = page === 'site' ? { ...ACTIONS.site, ...(require('./nova').NUMERO ? { connexion: CONNEXION_SITE } : {}), ...ACTIONS.appli } : page === 'appli' ? { ...ACTIONS.appli, remarque: 'carte « Votre remarque ou idée »' } : (ACTIONS[page] || {});
   const actions = [];
   texte = String(texte).replace(BALISE_ACTION, (_, nom) => {
     nom = nom.toLowerCase();

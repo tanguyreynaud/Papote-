@@ -69,3 +69,18 @@ test('NOVA : guide du chat inchangé sans numéro ; avec, plus de « aucun avant
   assert.match(g, /14,95 € par mois/);
   assert.match(g, /APA/);
 });
+
+test('NOVA : le guide du chat connaît les deux offres et annonce le prix payé avant le crédit d\'impôt', () => {
+  const g = nova.guideNova('SAP123456789');
+  assert.match(g, /29,90 € par mois avec la carte SIM/);
+  assert.match(g, /19,90 € par mois quand la tablette passe par la box/);
+  assert.match(g, /Ne jamais donner 14,95 € ou 9,95 € comme « le prix »/);
+  assert.doesNotMatch(g, /au lieu de 29,90/);
+});
+
+test('chat du site : « Vérifier la connexion » n\'est proposé que lorsque la page existe pour les visiteurs (avec NOVA)', () => {
+  const support = fs.readFileSync(path.join(__dirname, 'support.js'), 'utf8');
+  assert.match(support, /if \(require\('\.\/nova'\)\.NUMERO\) reste\.connexion = CONNEXION_SITE;/);
+  assert.strictEqual(nova.NUMERO, '', 'numéro rempli : vérifier aussi accueil.html, commande.html et decouvrir.html');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'chat-support.js'), 'utf8'), /connexion: \['Vérifier la connexion', 'decouvrir\.html#connexion'\]/);
+});
