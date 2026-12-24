@@ -229,7 +229,7 @@ test('tâche : aucun téléphone atteint → la relance part par e-mail, au mêm
   assert.deepStrictEqual(mails.map((m) => [m.fid, m.uids.join()]), [['f1', 'paul']]);
   assert.strictEqual(mails[0].sujet, 'Mamie Emma n\'a rien reçu depuis 7 jours');
   assert.match(mails[0].html, /Envoyez-lui une photo de votre journée/);
-  assert.match(mails[0].html, /Petits rappels/);
+  assert.match(mails[0].html, /Me rappeler d’envoyer/);
   // « Ne plus recevoir ces rappels » ouvre « Mon profil », où est le réglage (lien direct, 08/12).
   assert.match(mails[0].html, /<a href="https:\/\/app\.mapapote\.fr\/\?famille=f1&amp;reglages=1"[^>]*>Ne plus recevoir ces rappels<\/a>/);
   // Le bouton « Envoyer une photo » mène droit à l'envoi d'une photo, dans la bonne famille (lien direct, 07/12).

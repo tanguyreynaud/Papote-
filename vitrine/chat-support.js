@@ -829,7 +829,11 @@
       return true;
     }
     function ouvrirContact(m) {
-      if (declarationPossible()) proposerDeclaration(m.motif); else proposerRappel(true);
+      // motifForce (sujet choisi tout droit dans l'appli) ne joue qu'une fois : ensuite, la demande en cours, même
+      // passée à un autre sujet par « Changer », est retrouvée telle quelle.
+      var force = !!m.motifForce;
+      if (force) { delete m.motifForce; sauver(); }
+      if (declarationPossible()) proposerDeclaration(m.motif, force); else proposerRappel(true);
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
@@ -870,12 +874,12 @@
 
     // Appli à jour (jeton exposé) et chat-declaration.js chargé : demande guidée ; sinon l'ancien « Être rappelé ».
     function declarationPossible() { return PAGE === 'appli' && window.PapoteDeclaration && window.papoteJeton; }
-    function proposerDeclaration(motif) {
+    function proposerDeclaration(motif, force) {
       window.PapoteDeclaration.proposer({
         fil: fil, ajouter: ajouter, sauver: sauver,
         historique: function () { return historique; },
         fermer: function () { historique = []; sauver(); ouvrir(false); },
-      }, motif);
+      }, motif, force);
     }
 
     // « Votre remarque ou idée » (chat-declaration.js) : appli à jour et connectée seulement.
@@ -1408,6 +1412,32 @@
       if (!remarquePossible()) return false;
       ouvrir(true);
       return ouvrirRemarque(texte, origine);
+    },
+    // « Un gros problème avec la tablette ? » de la page Aide de l'appli (ap59, 21/12) : la demande à l'équipe s'ouvre
+    // tout droit sur ce sujet. Renvoie false si elle ne peut pas (appli pas à jour, pas connecté) : l'appli pose alors
+    // la question à l'assistant.
+    // Rangée dans la conversation comme une main passée par l'assistant : elle survit au bonjour, à la fermeture et au
+    // retour, comme une demande ouverte par « Contacter l'équipe ».
+    contacter: function (motif) {
+      if (!declarationPossible() || enAttente) return false;
+      // D'abord l'ouverture habituelle : conversation relue (autre onglet) et remise à zéro si la famille a changé.
+      if (!panneau.classList.contains('ps-ouvert')) ouvrir(true);
+      var dernier = historique[historique.length - 1];
+      // Question restée sans réponse : on ne la recouvre pas (l'appli la pose alors à l'assistant).
+      if (dernier && dernier.role === 'user') return false;
+      if (!(dernier && dernier.contact && dernier.contactOuvert && dernier.motif === motif)) {
+        if (dernier && dernier.contact) dernier.contactOuvert = false;
+        // Début reconnu par le serveur comme une main déjà passée (support.js, PHRASES_AVANT).
+        historique.push({ role: 'assistant', content: 'Remplissez la petite demande juste en dessous : l\u2019équipe Papote s\u2019en occupe et vous répond sous 48 h.', contact: true, contactOuvert: true, motif: motif, motifForce: true, t: Date.now() });
+        sauver();
+        contenu(false, true);
+      }
+      // On lit la demande depuis son titre (pas depuis son bas, où le fil se pose d'habitude).
+      setTimeout(function () {
+        var c = fil.querySelector('.ps-decl');
+        if (c) fil.scrollTop += c.getBoundingClientRect().top - fil.getBoundingClientRect().top - 12;
+      }, 60);
+      return true;
     },
     ouvrir: function (question) {
       ouvrir(true);
