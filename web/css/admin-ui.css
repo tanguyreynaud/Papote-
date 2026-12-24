@@ -1350,6 +1350,9 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body .contenu .page-colis:not(.accueil) + .taches-espace { display: none; }
   .admin-body .contenu .page-colis + .taches-espace { margin-top: 18px; }
 }
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .admin-body .contenu .page-colis.accueil + .taches-espace:not([hidden]) { animation: admin-fondu .25s ease-out; }
+}
 .admin-body :is(#page-colis, #page-inventaire) .colis-dessin { flex: none; line-height: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-dessin svg { width: 36px; height: 36px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-bouton strong { display: block; font: 700 20px var(--display); }

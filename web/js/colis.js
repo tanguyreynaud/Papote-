@@ -103,7 +103,8 @@ export function messageVendeur({ achat, probleme: p }) {
 
 // Même écran redessiné (nombre changé, case cochée) : les éléments déjà là restent en place, avec leurs nouveaux textes et
 // gestes. Rien ne clignote et le bouton touché garde la main ; seul ce qui est nouveau arrive en fondu.
-const memeElement = (a, b) => a.nodeName === b.nodeName && a.type !== 'file' && (a.classList || [])[0] === (b.classList || [])[0]
+const sorte = (el) => [...(el.classList || [])].find((c) => c !== 'arrive-tout');
+const memeElement = (a, b) => a.nodeName === b.nodeName && a.type !== 'file' && sorte(a) === sorte(b)
   && Object.keys(a.gestes || {}).join() === Object.keys(b.gestes || {}).join();
 function fusionner(ancien, nouveau) {
   if (ancien.nodeType !== 1) { if (ancien.data !== nouveau.data) ancien.data = nouveau.data; return; }
