@@ -2428,7 +2428,7 @@ function cartesAFaire(c, carte) {
 // Panne confirmée (Tanguy, 25/12) : le mois de panne n'est pas dû, mais rien n'est remboursé sans son oui.
 function carteMoisPanne(c) {
   return carteAFaire({ titre: 'Rembourser le mois de panne ?',
-    texte: `Panne notée le ${jour(c.moisPanne.le)}. Le dernier mois payé serait remboursé, et le client prévenu par e-mail.`,
+    texte: `${(c.moisPanne.avant || []).length ? `Pannes notées le ${[...c.moisPanne.avant, c.moisPanne.le].map((x) => jour(x)).join(' et le ')}` : `Panne notée le ${jour(c.moisPanne.le)}`}. Le dernier mois payé serait remboursé, et le client prévenu par e-mail.`,
     actions: [
       h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(() => rembourserMois(c)) }, 'Rembourser un mois'),
       h('button', { type: 'button', class: 'secondary', onclick: () => lancerActionCommande(async () => {
