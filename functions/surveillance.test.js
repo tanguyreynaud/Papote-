@@ -419,3 +419,21 @@ test('État de Papote : Anthropic en panne (3 échecs dans l\'heure) et OVH qui 
   assert.strictEqual(ok.lignes.find((l) => l.sujet === 'ia').etat, 'ok');
   assert.strictEqual(ok.lignes.find((l) => l.sujet === 'sms').etat, 'ok');
 });
+
+test('tâche de chaque heure en erreur : rien à la première, un e-mail et une ligne rouge à partir de deux de suite', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout, taches: { rates: { restitutions: { n: 1, le: T0 - H } } } } });
+  const un = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+  assert.strictEqual(un.lignes[0].etat, 'ok');
+  assert.deepStrictEqual(un.problemes, []);
+  db.docs.get(s.DOCUMENT).taches.rates.restitutions.n = 2;
+  const deux = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+  assert.strictEqual(deux.lignes[0].etat, 'panne');
+  assert.match(deux.lignes[0].texte, /En échec : les rappels de retour et les prélèvements du matin \(2 fois de suite/);
+  assert.deepStrictEqual(deux.problemes.map((p) => p.cle), ['tache-ratee:restitutions']);
+  const { PLANNING } = require('./taches');
+  for (const nom of Object.keys(PLANNING)) {
+    db.docs.get(s.DOCUMENT).taches.rates = { [nom]: { n: 3, le: T0 } };
+    const c = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+    assert.notStrictEqual(c.problemes[0].titre, `Une tâche automatique échoue : ${nom}`, `${nom} a un nom lisible`);
+  }
+});

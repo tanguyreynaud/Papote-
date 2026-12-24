@@ -235,3 +235,37 @@ test('mise à jour : tablette éteinte → pas d\'e-mail ; fichiers de version e
   assert.strictEqual(recus().filter((m) => /Les fichiers de version des tablettes ne répondent plus/.test(m.sujet)).length, 1);
   s.erreurs.length = 0;
 });
+
+test('tâche du jour en erreur : relancée l\'heure d\'après ; deux fois de suite, un seul e-mail à Papote et la ligne rouge, puis oubliée', async () => {
+  const { PLANNING, planifier } = require('../taches');
+  const vraies = s.fonctions.tachesHoraires.taches;
+  let panne = true;
+  const passages = [];
+  const f = planifier({ ...Object.fromEntries(Object.keys(PLANNING).map((nom) => [nom, async () => {}])),
+    bilanSurveillance: vraies.bilanSurveillance,
+    restitutions: async () => { passages.push(1); if (panne) throw new Error('base en panne'); } });
+  const base0 = Date.parse(`${new Date(Date.now() + 2 * s.JOUR).toISOString().slice(0, 10)}T00:00:00Z`);
+  // Heure pile de Paris, `jour` jours plus tard.
+  const heure = (jour, h) => { const t = base0 + jour * s.JOUR + h * 3600e3; const d = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t))) - h; return new Date(t - d * 3600e3).toISOString(); };
+  const passer = (jour, h) => s.enFonction('tachesHoraires', () => f.run({ scheduleTime: heure(jour, h) }));
+  s.boite.length = 0;
+  await s.tache('alertesTablettes');
+  await passer(0, 9);
+  assert.strictEqual((await surv()).taches.rates.restitutions.n, 1);
+  await passer(0, 10);
+  await passer(0, 11);
+  await passer(0, 12);
+  assert.strictEqual(passages.length, 4, 'relancée à chaque heure');
+  const alertes = s.boite.filter((m) => /Une tâche automatique échoue/.test(m.sujet));
+  assert.strictEqual(alertes.length, 1, s.boite.map((m) => m.sujet).join(' | '));
+  assert.strictEqual((await etat()).taches.etat, 'panne');
+  panne = false;
+  await passer(0, 13);
+  await passer(0, 14);
+  assert.strictEqual(passages.length, 5, 'réussie : plus relancée');
+  assert.deepStrictEqual((await surv()).taches.rates, {});
+  assert.strictEqual((await etat()).taches.etat, 'ok');
+  await passer(1, 9);
+  assert.strictEqual(passages.length, 6, 'le lendemain, à son heure');
+  s.erreurs.length = 0;
+});
