@@ -65,9 +65,13 @@ final class ChezPapote {
         return demarrage == boot ? "atelier" : "voyage";
     }
 
-    /** Envoi fait avant l'arrivée et jamais vu : directement dans le diaporama, jamais en grand (Tanguy, 17 et 23/12). */
-    static boolean avantArrivee(long createdAt, long arriveeLe) {
-        return arriveeLe > 0 && createdAt > 0 && createdAt <= arriveeLe;
+    /**
+     * Photo ou vidéo faite avant l'arrivée et jamais vue : directement dans le diaporama, jamais en grand (Tanguy, 17 et
+     * 23/12). Un message écrit ou vocal n'a pas de place dans le diaporama : il s'affiche en grand après « Bonjour »
+     * (relecture du 24/12 : il n'était jamais montré).
+     */
+    static boolean auDiaporama(String type, long createdAt, long arriveeLe) {
+        return arriveeLe > 0 && createdAt > 0 && createdAt <= arriveeLe && ("photo".equals(type) || "video".equals(type));
     }
 
     /** Heure du démarrage : l'heure du serveur moins le temps écoulé depuis l'allumage. */

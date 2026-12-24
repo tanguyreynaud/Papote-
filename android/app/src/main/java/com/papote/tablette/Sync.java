@@ -925,7 +925,7 @@ final class Sync {
             JSONObject doc = result.getJSONObject(i).optJSONObject("document");
             if (doc == null) continue;
             Post p = parse(doc);
-            if (p.seenAt == 0 && ChezPapote.avantArrivee(p.createdAt, prefs.getLong(ChezPapote.ARRIVEE, 0))) p.diaporama = true;
+            if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, prefs.getLong(ChezPapote.ARRIVEE, 0))) p.diaporama = true;
             // Non gardé, déjà vu : absent de seenIds, donc oublié avec ses fichiers au prochain tour complet (et
             // jamais retéléchargé).
             if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
@@ -4002,7 +4002,7 @@ final class Sync {
         long maintenant = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
         oublierChezPapote();
         prefs.edit().putLong(ChezPapote.ARRIVEE, maintenant).putBoolean("bonjourADire", !dit).apply();
-        for (Post p : posts.values()) if (p.seenAt == 0) p.diaporama = true;
+        for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, maintenant)) p.diaporama = true;
         lastPostsJson = null;
         lastStatusJson = null;
         lastRemindersJson = null;
