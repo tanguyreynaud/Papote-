@@ -44,7 +44,7 @@ async function verifierLargeur(t, ecran) {
 const visible = (t, selecteur) => t.page.locator(selecteur).filter({ visible: true });
 
 /** Touche le bouton « OK », « Supprimer »… d'une fenêtre de l'app (ui.js). */
-async function repondre(t, libelle) {
+async function repondre(t, libelle, { fait: titre = null } = {}) {
   const bouton = t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first();
   await bouton.waitFor();
   // La fenêtre ignore un toucher à moins de 0,5 s et 40 px de celui qui l'a ouverte (double appui, ui.js DOUBLE_MS) :
@@ -53,7 +53,14 @@ async function repondre(t, libelle) {
   // précédent (noté par le banc, NOTER_TOUCHERS). S'il ne fait rien, l'essai reste rouge.
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await bouton.click();
+  if (titre) { await fait(t, titre); return; }
   await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
+}
+/** La réponse d'une action dans la fenêtre elle-même (24/12) : coche verte et titre, puis « OK ». */
+async function fait(t, titre) {
+  await t.page.locator('.dialog-back:not(.closing) .dialog-fait .dialog-title', { hasText: titre }).waitFor({ timeout: 15_000 });
+  assert.strictEqual(await t.page.locator('.dialog-back:not(.closing) .dialog-fait button:visible:not(.dialog-croix)').count(), 1, 'un seul bouton');
+  await repondre(t, 'OK');
 }
 
 /**
@@ -549,19 +556,16 @@ async function verifierNumero(t, fid, email) {
   if (await fenetre.count()) {
     await t.page.fill('#fen-code', code);
     await fenetre.locator('button', { hasText: 'Valider' }).click();
-    await fenetre.waitFor({ state: 'detached' });
+    await fait(t, 'Numéro vérifié');
   } else {
     // Carte « Tapez le code reçu par SMS » de l'accueil : son toucher rouvre la fenêtre du code (23/12).
     await ouvrirCarte(t, '#tel-encart');
     await t.page.fill('#fen-code', code);
     await fenetre.locator('button', { hasText: 'Valider' }).click();
-    await fenetre.waitFor({ state: 'detached' });
+    await fait(t, 'Numéro vérifié');
   }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
   await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
-  // Le message « Numéro vérifié » (2,5 s) parti, comme on attend qu'il s'efface avant de toucher ailleurs : sur un
-  // petit écran (iPhone SE), il recouvrait le toucher suivant (chat-aller, feuilles-glisser, 19/12).
-  await t.page.locator('#toast', { hasText: 'Numéro vérifié' }).waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
   return membre.id;
 }
 
@@ -577,7 +581,7 @@ async function taperCodeFenetre(t, fid, uid) {
   const code = await codeEnvoye(m.telephoneAVerifier, depuis);
   await t.page.fill('#fen-code', code);
   await fenetre.locator('button', { hasText: 'Valider' }).click();
-  await fenetre.waitFor({ state: 'detached' });
+  await fait(t, 'Numéro vérifié');
   await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return !!x.telephone && !x.telephoneAVerifier; }, 'numéro confirmé');
 }
 
@@ -590,7 +594,7 @@ async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme', 
   await attendreVue(t, 'view-pending');
   // La carte compacte de la demande ouvre sa fenêtre « Accepter / Refuser » (23/12).
   await ouvrirCarte(responsable, `#badges-liste > .join-card:has-text("${prenom}")`);
-  await repondre(responsable, 'Accepter');
+  await repondre(responsable, 'Accepter', { fait: 'a rejoint la famille' });
   await attendreVue(t, 'view-home');
   await fermerAccueil(t);
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email), 'membre');
@@ -1096,6 +1100,7 @@ async function toutTelecharger(t, { ligne = 0, bouton = null, parties = 1 } = {}
 }
 
 module.exports = {
+  fait,
   ouvrirCarte,
   boutonFenetre,
   toutTelecharger,

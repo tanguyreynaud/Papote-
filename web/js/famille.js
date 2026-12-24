@@ -25,7 +25,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir } from './reactions.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, fenetreFaite, questionFaire } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -5166,7 +5166,7 @@ $('btn-share').addEventListener('click', async () => {
     // Presse-papiers refusé (navigateur ancien, permission) : le lien s'affiche, à copier à la main.
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`);
-      notice('Lien copié. Collez-le dans un SMS ou un e-mail.');
+      fenetreFaite('Lien copié', 'Collez-le dans un SMS ou un e-mail.');
     } catch (e) {
       notice(`Envoyez ce lien par SMS ou par e-mail : ${url}`);
     }
@@ -5247,7 +5247,7 @@ async function supprimerMonCompte() {
     oublierCompte();
     menageEnCours = viderCacheLocal().then(() => true, () => true);
     showLogin(false);
-    toast('Votre compte est supprimé.');
+    fenetreFaite('Votre compte est supprimé');
   } finally {
     suppressionEnCours = false;
   }
@@ -7093,7 +7093,8 @@ function renderMembers(all) {
             const msg = isAdmin
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
               : `Rendre ${m.name} responsable ? Cette personne pourra accepter des membres, changer les réglages de la tablette et gérer l'abonnement.`;
-            if (await askConfirm(msg, isAdmin ? 'Retirer le rôle' : 'Rendre responsable')) setFamilyAdmin(m.id, !isAdmin);
+            questionFaire(msg, async () => await setFamilyAdmin(m.id, !isAdmin)
+              && [isAdmin ? `${m.name} n'est plus responsable` : `${m.name} est responsable`], isAdmin ? 'Retirer le rôle' : 'Rendre responsable');
           } else if (choix === 'remove') {
             removeMember(m);
           }
@@ -7171,21 +7172,24 @@ $('members').addEventListener('click', (e) => {
 async function setFamilyAdmin(uid, on) {
   // arrayUnion / arrayRemove, pas la liste entière : deux responsables qui en nomment chacun un au même instant
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
-  await enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
+  return enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
     'Le changement n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».');
 }
 
 async function removeMember(m) {
-  if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`)) return;
+  await questionFaire(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`, () => retirerProche(m));
+}
+async function retirerProche(m) {
   try {
     // Jamais gardé pour plus tard (24/12) : ce proche aurait été retiré à la réouverture de l'appli, sans prévenir.
     if (!await enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.delete(doc(db, 'families', session.fid, 'members', m.id))),
-      `${m.name} n'a pas pu être retiré de la famille. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».`)) return;
+      `${m.name} n'a pas pu être retiré de la famille. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».`)) return null;
     if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false);
-    toast(`${m.name} ne fait plus partie de la famille.`);
+    return [`${m.name} ne fait plus partie de la famille`];
   } catch (err) {
     console.error(err);
     notice("Ce membre n'a pas pu être retiré.");
+    return null;
   }
 }
 
@@ -7263,12 +7267,12 @@ async function fenetreDemande(m) {
     adresse.className = 'dialog-adresse';
     adresse.textContent = m.email;
   }
-  const r = await fenetreChamp(`${m.name} veut rejoindre la famille`,
+  await fenetreChamp(`${m.name} veut rejoindre la famille`,
     'Cette personne verra les photos et pourra en envoyer sur la tablette.', adresse, [
     { label: 'Accepter', cls: 'primary', action: (b, api) => {
       if (familyFull) { api.fermer(false); notice('La famille est complète : 30 proches au maximum.'); return; }
       occupe(b, 'Un instant…', async () => {
-        try { await acceptMember(fid, m.id); api.fermer(false); toast(`${m.name} a rejoint la famille.`); } catch (err) {
+        try { await acceptMember(fid, m.id); api.faite(`${m.name} a rejoint la famille`); } catch (err) {
           // Demande refusée entre-temps par un autre responsable : rien à accepter.
           const parti = err?.code === 'not-found'
             || !(await getDoc(ref).then((d) => d.exists()).catch(() => true));
@@ -7278,9 +7282,13 @@ async function fenetreDemande(m) {
         }
       });
     } },
-    { label: 'Refuser', value: 'refuser', cls: 'secondary' },
+    { label: 'Refuser', cls: 'secondary', action: (b, api) => occupe(b, 'Un instant…', async () => {
+      const fait = await refuserDemande(m, ref);
+      if (fait) api.faite(...fait); else api.fermer(false);
+    }) },
   ], 'user-plus');
-  if (r !== 'refuser') return;
+}
+async function refuserDemande(m, ref) {
   // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
   // un proche déjà entré, seulement une demande encore en attente.
   try {
@@ -7291,8 +7299,9 @@ async function fenetreDemande(m) {
       tx.delete(ref);
       return 'refuse';
     });
-    toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
-  } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
+    if (etat === 'entre') { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.`); return null; }
+    return ['Demande non acceptée', `${m.name} ne voit rien de la famille.`];
+  } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); return null; }
 }
 
 // Invitations par e-mail pas encore utilisées (refonte du 23/11, Tanguy) : l'adresse tient sur une ligne, la date
@@ -7335,8 +7344,14 @@ async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
     return;
   }
   // Tanguy, 16/12 : une fenêtre de confirmation avant de renvoyer (pas pour « Réessayer » après un échec).
-  if (!sansDelai && !await askConfirm('Renvoyer l’e-mail d’invitation ?', 'Renvoyer', 'Annuler', email)) return;
-  if (envoisEnCours.has(cle)) return;
+  if (sansDelai) {
+    const fait = await renvoyerVraiment(inv, cle);
+    if (fait) fenetreFaite(...fait);
+  } else await questionFaire('Renvoyer l’e-mail d’invitation ?', () => renvoyerVraiment(inv, cle), 'Renvoyer', 'Annuler', email);
+}
+async function renvoyerVraiment(inv, cle) {
+  const email = inv.email;
+  if (envoisEnCours.has(cle)) return null;
   envoisEnCours.add(cle);
   dessinerInvitations();
   let parti = false;
@@ -7359,14 +7374,15 @@ async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
     }
     dessinerInvitations();
   }
-  if (parti) { toast(`E-mail renvoyé à ${email}`, 4000); return; }
+  if (parti) return ['E-mail renvoyé', `À ${email}`];
   const code = erreur?.code || '';
-  if (code.endsWith('resource-exhausted')) { notice('Trop d’invitations aujourd’hui. Vous pourrez renvoyer l’e-mail demain.'); return; }
-  if (code.endsWith('failed-precondition') && messageServeur(erreur)) { notice(messageServeur(erreur)); return; }
+  if (code.endsWith('resource-exhausted')) { notice('Trop d’invitations aujourd’hui. Vous pourrez renvoyer l’e-mail demain.'); return null; }
+  if (code.endsWith('failed-precondition') && messageServeur(erreur)) { notice(messageServeur(erreur)); return null; }
   fenetreReessayer({
     titre: 'L’e-mail n’est pas parti',
     texte: 'Vérifiez la connexion du téléphone, puis réessayez.',
   }, () => renvoyerInvitation(inv, { sansDelai: true }));
+  return null;
 }
 
 function ligneInvitation(inv) {
@@ -7465,14 +7481,16 @@ function watchInvitations() {
 
 // « Annuler » une invitation : on demande d'abord, puis la ligne se replie avant de disparaître.
 async function annulerInvitation(inv, li) {
-  if (!await askConfirm("Annuler l'invitation ? Son lien ne marchera plus.", 'Oui, annuler', 'Garder', inv.email)) return;
+  await questionFaire("Annuler l'invitation ? Son lien ne marchera plus.", () => retirerInvitation(inv, li), 'Oui, annuler', 'Garder', inv.email);
+}
+async function retirerInvitation(inv, li) {
   li.style.height = `${li.offsetHeight}px`;
   li.offsetHeight; // la hauteur de départ est posée avant le repli
   li.classList.add('invitation-part');
   if (!SANS_ANIMATION()) await new Promise((r) => setTimeout(r, 260));
   try {
     await cancelInvitation(session.fid, inv.email);
-    toast('Invitation annulée');
+    return ['Invitation annulée'];
   } catch (err) {
     console.error(err);
     li.classList.remove('invitation-part');
@@ -7489,23 +7507,17 @@ $('form-invite').addEventListener('submit', async (e) => {
   const bouton = $('form-invite').querySelector('button[type=submit]');
   if (bouton.disabled) return;
   // On demande avant d'écrire à quelqu'un : une faute de frappe se voit ici (Tanguy, 23/11).
-  if (!await askConfirm('Inviter cette personne ? Elle reçoit un e-mail avec un lien.', 'Inviter', 'Annuler', email)) return;
-  // Le temps d'enregistrer l'invitation et d'envoyer l'e-mail : le bouton garde sa taille et tourne, le champ est figé.
-  const libelle = bouton.textContent;
-  bouton.style.minWidth = `${bouton.offsetWidth}px`;
-  bouton.disabled = true;
-  $('invite-email').disabled = true;
-  bouton.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }));
-  bouton.setAttribute('aria-label', 'Envoi en cours');
-  try {
-    await envoyerInvitation(email);
-  } finally {
-    bouton.disabled = familyFull;
-    $('invite-email').disabled = familyFull;
-    bouton.textContent = libelle;
-    bouton.removeAttribute('aria-label');
-    bouton.style.minWidth = '';
-  }
+  // L'attente et « Invitation envoyée » dans cette même fenêtre (24/12) ; la page derrière est figée pendant l'envoi.
+  await questionFaire('Inviter cette personne ? Elle reçoit un e-mail avec un lien.', async () => {
+    bouton.disabled = true;
+    $('invite-email').disabled = true;
+    try {
+      return await envoyerInvitation(email) && ['Invitation envoyée', `À ${email}`];
+    } finally {
+      bouton.disabled = familyFull;
+      $('invite-email').disabled = familyFull;
+    }
+  }, 'Inviter', 'Annuler', email);
 });
 
 // mot : ce que la ligne dit quelques secondes une fois l'e-mail parti (« Envoyée à l'instant »).
@@ -7523,6 +7535,7 @@ async function envoyerInvitation(email, mot = 'Envoyée à l’instant') {
     }
     dessinerInvitations();
   }
+  return partie;
 }
 
 /** Enregistre l'invitation et envoie l'e-mail. Rend true si l'e-mail est parti. */
@@ -7545,7 +7558,6 @@ async function envoyerInvitationVraiment(email) {
   try {
     await inviterParEmail(session.fid, email);
     $('invite-email').value = '';
-    toast(`Invitation envoyée à ${email}`, 4000);
     return true;
   } catch (err) {
     console.warn('E-mail d\'invitation non envoyé', err);
@@ -7570,14 +7582,16 @@ async function envoyerInvitationVraiment(email) {
 
 
 $('btn-new-code').addEventListener('click', async () => {
-  if (!await askConfirm("Changer le code famille ? L'ancien code et l'ancien QR code ne permettront plus de rejoindre la famille.")) return;
-  try {
-    await changeFamilyCode(session.fid, session.family.code);
-    toast('Nouveau code famille');
-  } catch (err) {
-    console.error(err);
-    notice("Le code n'a pas pu être changé.");
-  }
+  await questionFaire("Changer le code famille ? L'ancien code et l'ancien QR code ne permettront plus de rejoindre la famille.", async () => {
+    try {
+      await changeFamilyCode(session.fid, session.family.code);
+      return ['Nouveau code famille', 'C\'est lui qu\'il faut donner maintenant.'];
+    } catch (err) {
+      console.error(err);
+      notice("Le code n'a pas pu être changé.");
+      return null;
+    }
+  });
 });
 
 // ---------- Apparence : clair, sombre ou automatique (propre à ce téléphone) ----------
@@ -8126,8 +8140,8 @@ $('btn-resilier').addEventListener('click', async () => {
   await withAboError(async () => {
     const { le, annulee } = await resilier(session.fid);
     // Commande encore annulable (écran resté ouvert) : le serveur l'annule, plus avantageux que la résiliation.
-    if (annulee) { notice('Votre commande est annulée : aucun mois n\'est prélevé et ce que vous avez payé vous est remboursé.\nUn e-mail de confirmation part à l\'adresse de la commande.'); return; }
-    notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`);
+    if (annulee) { fenetreFaite('Votre commande est annulée', 'Aucun mois n\'est prélevé et ce que vous avez payé vous est remboursé.\nUn e-mail de confirmation part à l\'adresse de la commande.'); return; }
+    fenetreFaite('Résiliation enregistrée', `Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`);
   });
 });
 
@@ -8159,7 +8173,7 @@ async function resilierDeces() {
 
 $('btn-garder').addEventListener('click', () => withAboError(async () => {
   await annulerResiliation(session.fid);
-  notice('Résiliation annulée : votre abonnement continue comme avant.');
+  fenetreFaite('Résiliation annulée', 'Votre abonnement continue comme avant.');
 }));
 
 
@@ -8435,11 +8449,11 @@ $('btn-retracter').addEventListener('click', async () => {
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
     if (res?.remboursement === 'fait') {
-      notice(`Commande annulée. ${res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''}`);
+      fenetreFaite('Commande annulée', res.montant ? `${euros(res.montant)} vous sont remboursés.` : '');
       return;
     }
     // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).
-    notice('Commande annulée. Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.')
+    fenetreFaite('Commande annulée', 'Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.')
       .then(() => {
         if (page !== 'abonnement') return;
         history.back();
@@ -8566,7 +8580,7 @@ function renderAbonnement() {
   try { waiting = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   if (waiting && statut === 'actif') {
     try { localStorage.removeItem(ABO_OK_KEY); } catch (e) { /* rien */ }
-    notice('Abonnement activé. Merci !');
+    fenetreFaite('Abonnement activé', 'Merci !');
   }
   // Commande reliée ou abonnement perdu pendant qu'on regarde : on passe à la bonne page.
   const surAccueil = !$('view-home').hidden, surSansAbo = !$('view-sans-abo').hidden;
@@ -11325,7 +11339,6 @@ async function verifierCodeTel(saisi) {
     renderTel();
     renderTuileTelephone();
     renderContact();
-    toast('Numéro vérifié');
     return '';
   } catch (err) {
     const c = String(err?.code || '').replace('functions/', '');
@@ -11458,11 +11471,13 @@ async function fenetreMonNumero() {
         const erreur = await demanderCodeTel(tel);
         if (erreur) { showError(err, erreur); return; }
         rememberTel(tel);
-        api.fermer('code');
+        if (telAVerifier()) api.fermer('code'); else api.faite(...NUMERO_VERIFIE());
       }) },
     ]);
   if (r === 'code') fenetreCodeTel();
 }
+// Le numéro vient d'être confirmé : dit dans la fenêtre où l'on a tapé le code.
+const NUMERO_VERIFIE = () => ['Numéro vérifié', `${nomDuProche() || 'Votre proche'} peut maintenant vous appeler.`];
 async function fenetreCodeTel() {
   const aVerif = telAVerifier();
   if (!aVerif) return;
@@ -11475,12 +11490,12 @@ async function fenetreCodeTel() {
       { label: 'Valider', cls: 'primary', action: (b, api) => occupe(b, 'Vérification…', async () => {
         showError(err, '');
         const erreur = await verifierCodeTel(champ.value);
-        if (erreur) showError(err, erreur); else api.fermer(true);
+        if (erreur) showError(err, erreur); else api.faite(...NUMERO_VERIFIE());
       }) },
-      { label: 'Renvoyer un code', cls: 'secondary', action: (b) => occupe(b, 'Envoi…', async () => {
+      { label: 'Renvoyer un code', cls: 'secondary', action: (b, api) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
         const erreur = await demanderCodeTel(telAVerifier());
-        if (erreur) showError(err, erreur); else toast('Nouveau code envoyé par SMS.');
+        if (erreur) showError(err, erreur); else api.texte(`Nouveau code envoyé par SMS au ${aVerif.replace(/ /g, '\u00a0')}.`);
       }).then(() => attenteRenvoi(b)) },
     ]);
 }
@@ -11518,18 +11533,19 @@ async function fenetreConfirmerNumero() {
   const ouverte = session;
   const nom = nomDuProche() || 'votre proche';
   const tel = telPropre(session.member.telephone) || telAVerifier();
-  let erreur = '';
-  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, null, [
+  const err = Object.assign(document.createElement('p'), { className: 'error', hidden: true });
+  err.setAttribute('role', 'alert');
+  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, err, [
     { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
-      erreur = await demanderCodeTel(tel);
-      api.fermer('code');
+      showError(err, '');
+      const erreur = await demanderCodeTel(tel);
+      if (erreur) showError(err, erreur);
+      else if (telAVerifier()) api.fermer('code');
+      else api.faite(...NUMERO_VERIFIE()); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
     }) },
     { label: 'Plus tard', value: false, cls: 'link' },
   ]);
-  if (r !== 'code' || session !== ouverte) return;
-  if (erreur) toast(erreur, 5000);
-  else if (telAVerifier()) fenetreCodeTel();
-  else toast('Numéro vérifié'); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
+  if (r === 'code' && session === ouverte) fenetreCodeTel();
 }
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
@@ -13196,12 +13212,12 @@ async function entrerDansLAppli() {
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
     ecrireSepa(SEPA_ENVOYE_KEY, session.fid, Date.now());
     renderSepa();
-    notice('C\'est noté : les prochains mois seront prélevés sur votre compte. Merci !');
+    fenetreFaite('C\'est fait', 'Les prochains mois seront prélevés sur votre compte. Merci !');
   }
   if (payeurOkPending) {
     payeurOkPending = false;
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
-    notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
+    fenetreFaite('C\'est fait', 'Vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
   }
   chargerJetonNatif();
   if (appelerPending) { appelerPending = false; appelerDesQuePossible(); }
@@ -13246,9 +13262,8 @@ function annoncerDemande() {
   demandeEnvoyee = null;
   if (!demande || demande.fid === session?.fid) return;
   const famille = demande.pour ? `la famille ${deOuD(demande.pour)}${demande.pour}` : 'cette famille';
-  notice(demande.deja
-    ? `Vous avez déjà demandé à rejoindre ${famille} : un responsable doit accepter votre arrivée.`
-    : `Demande envoyée pour rejoindre ${famille} : un responsable va accepter votre arrivée. Elle apparaîtra ici, avec vos autres familles.`);
+  if (demande.deja) notice(`Vous avez déjà demandé à rejoindre ${famille} : un responsable doit accepter votre arrivée.`);
+  else fenetreFaite('Demande envoyée', `Un responsable de ${famille} va accepter votre arrivée. Elle apparaîtra ici, avec vos autres familles.`);
 }
 
 function renderFamilySwitch(current) {

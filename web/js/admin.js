@@ -7,7 +7,7 @@ import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
-import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
+import { demander, saisir, prevenir, menuPoints, patienter, annoncer, faireVoir, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
@@ -911,6 +911,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           try {
             await patienter('Annulation de l\'étiquette…', () => appeler('gestionAnnulerEtiquette', { commande: c.id, sens: 'aller' }));
             delete c.etiquettes.aller;
+            annoncer('Étiquette annulée');
           } catch (err) {
             prevenir(`L'étiquette n'a pas pu être annulée.\n\n${messageErreur(err)}`);
           }
@@ -1025,7 +1026,7 @@ async function preparerEnvoi(c, bouton, tablette = null) {
   c.preparation = etat;
   signalerChangement();
   loadOrders();
-  if (fini) loadShipped();
+  if (fini) { loadShipped(); annoncer('Envoi terminé'); }
 }
 
 // La tablette de cette commande est-elle chez sa famille ? Même règle que le serveur (functions/famille-preparee.js,
@@ -1231,6 +1232,7 @@ async function showPending(f, li) {
         noterGeste(f.id, 'accepte', { nom: m.name });
         if (asOwner) { await updateDoc(doc(db, 'families', f.id), { createdBy: d.id }); noterGeste(f.id, 'proprietaire', { nom: m.name }); }
         row.replaceChildren(el('span', 'membre-nom', asOwner ? `${m.name} est maintenant propriétaire.` : `${m.name} a été accepté.`));
+        annoncer(asOwner ? `${m.name} est maintenant propriétaire` : `${m.name} est dans la famille`);
       } catch (err) {
         console.error(err);
         prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez.");
@@ -1268,8 +1270,8 @@ async function toggleMembers(f, li) {
   const data = fam.data() || {};
   const admins = new Set(data.admins || []);
   const rerender = () => { out.hidden = true; toggleMembers(f, li); };
-  const act = async (fn) => {
-    try { await patienter('Enregistrement…', fn); annoncer('Enregistré'); rerender(); } catch (err) { console.error(err); prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez."); }
+  const act = async (fn, fait = 'Enregistré') => {
+    try { await patienter('Enregistrement…', fn); annoncer(fait); rerender(); } catch (err) { console.error(err); prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez."); }
   };
   const famRef = doc(db, 'families', f.id);
   const rows = snap.docs.filter((d) => d.data().status !== 'pending').map((d) => {
@@ -1289,7 +1291,7 @@ async function toggleMembers(f, li) {
           if (isResp) next.delete(d.id); else next.add(d.id);
           await updateDoc(famRef, { admins: [...next] });
           noterGeste(f.id, isResp ? 'plusResponsable' : 'responsable', { nom: m.name });
-        });
+        }, isResp ? `${m.name} n'est plus responsable` : `${m.name} est responsable`);
       } },
       // « Changer le payeur » (Tanguy, 09/12) remplace « Faire propriétaire » : celui qui paie est le responsable
       // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
@@ -1298,7 +1300,7 @@ async function toggleMembers(f, li) {
         const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nFactures et e-mails de paiement partiront à **${m.email || 'son adresse'}**. L'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
         if (nomFactures === null) return;
         let r = null;
-        await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });
+        await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); }, 'Payeur changé');
         // La commande a changé de nom et d'adresse : le cadre « Commande, client et tablette » se relit.
         if (r) signalerChangement();
         if (r && r.stripe === 'echec') prevenir(`${m.name} est bien le nouveau payeur.\n\nMais Stripe n'a pas pris sa nouvelle adresse : corrigez-la sur la fiche du client dans Stripe.`);
@@ -1309,7 +1311,7 @@ async function toggleMembers(f, li) {
           if (admins.has(d.id)) { const next = new Set(admins); next.delete(d.id); await updateDoc(famRef, { admins: [...next] }); }
           await deleteDoc(d.ref);
           noterGeste(f.id, 'retire', { nom: m.name });
-        });
+        }, `${m.name} ne fait plus partie de la famille`);
       } },
     ], `Actions pour ${m.name}`));
     return row;
@@ -1406,6 +1408,7 @@ async function removeOldTablets(f, btn) {
   try {
     for (const t of old) await deleteDoc(t.ref);
     btn.textContent = 'Ancienne tablette retirée';
+    annoncer('Ancienne tablette retirée');
   } catch (err) {
     console.error(err);
     prevenir('L\'ancienne tablette n\'a pas pu être retirée.\n\nVérifiez la connexion, puis réessayez.');
@@ -1443,7 +1446,7 @@ async function supprimerFamille(f, li, btn, commandes = []) {
     li.remove();
     location.hash = '#clients/familles';
     render();
-    prevenir(`La famille « ${f.name} » est supprimée.\n\nToutes ses données sont effacées.`);
+    faireVoir(`Famille supprimée. Toutes les données de « ${f.name} » sont effacées.`);
   } catch (err) {
     prevenir(`La famille n'a pas pu être supprimée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
     btn.disabled = false;

@@ -2194,6 +2194,14 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
 .dialog-camera .dialog-buttons:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
+/* « C'est fait » dans la fenêtre (ui.js, faite) : coche verte, titre vert, une phrase, « OK ». */
+.dialog-fait { text-align: center; }
+.dialog-fait .dialog-icone { background: #16a34a; color: #fff; animation: fait-coche .3s ease-out; }
+.dialog-fait .dialog-title { color: #15803d; animation: fait-texte .25s ease-out; }
+.dialog-fait > p { white-space: pre-line; overflow-wrap: anywhere; animation: fait-texte .25s ease-out; }
+@keyframes fait-coche { from { opacity: 0; transform: scale(.6); } }
+@keyframes fait-texte { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dialog-fait .dialog-icone, .dialog-fait .dialog-title, .dialog-fait > p { animation: none; } }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule
    phrase) ; chacune occupe sa ligne sans retour à la ligne écrit. */
 .dialog p.dialog-msg { margin: 0 0 20px; line-height: 0; }

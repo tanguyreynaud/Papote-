@@ -281,8 +281,11 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   assert.strictEqual(await fenetre(t).count(), 1);
   assert.match(await fenetre(t).innerText(), /Tout le matériel est revenu/);
   await fenetre(t).locator('button.primary').click();
-  await p.locator('#dc-corps .annonce').waitFor();
-  assert.match(await p.locator('#dc-corps .annonce').innerText(), /Retour enregistré/);
+  const retourFait = p.locator('.dialog-back:not(.closing) .dialog-fait');
+  await retourFait.waitFor();
+  assert.match(await retourFait.innerText(), /Retour enregistré/);
+  await p.waitForTimeout(600);
+  await retourFait.getByRole('button', { name: 'OK' }).click();
   await s.calme();
   assert.strictEqual(nbAppels('tabletteRendue'), 1);
   assert.strictEqual((await s.lire(`commandes/${id}`)).restitution.statut, 'rendue');
