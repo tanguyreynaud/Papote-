@@ -1,5 +1,5 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
-import { libelleFormule, questionReprise } from './prix-formule.js';
+import { libelleFormule, questionReprise, surBox, gesteArrivee, textesSos } from './prix-formule.js';
 import './retour.js';
 import './vieux-navigateur.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
@@ -2498,7 +2498,7 @@ function showIntroTablette() {
         <h2>Les options</h2>
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span id="intro-sos-texte"></span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
@@ -2529,6 +2529,7 @@ function showIntroTablette() {
   }
   $i('#intro-lecture').checked = choix.options.lecture;
   $i('#intro-sos').checked = choix.options.sos;
+  $i('#intro-sos-texte').textContent = textesSos(surBox(session?.family?.abonnement)).option;
 
   // Étape plus haute que la fenêtre (téléphone couché) : un fondu en bas montre qu'il y a une suite à faire défiler.
   const suite = () => steps.forEach((s) => s.classList.toggle('suite', !s.hidden && s.scrollTop + s.clientHeight < s.scrollHeight - 4));
@@ -10522,7 +10523,8 @@ function applyFamily() {
   renderSleep();
   $('alerte-pas-vue-card').hidden = !amFamilyAdmin();
   renderAlertePasVue();
-  $('qualite-visio-card').hidden = !amFamilyAdmin();
+  // Sur la box, pas de carte SIM : cette qualité ne règle rien.
+  $('qualite-visio-card').hidden = !amFamilyAdmin() || surBox(session.family?.abonnement);
   renderQualiteVisio();
   $('volume-card').hidden = !amFamilyAdmin();
   renderVolume();
@@ -10578,6 +10580,9 @@ function renderPreparee() {
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
   $('tablette-en-route').hidden = nomADonner || !tabletteEnRoute();
   if (!$('tablette-en-route').hidden) renderColis(fam);
+  const sos = textesSos(surBox(fam?.abonnement));
+  $('sos-ordre-aide').textContent = sos.ordre;
+  $('aide-sos').textContent = sos.aide;
 }
 
 // Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
@@ -10586,21 +10591,21 @@ function renderPreparee() {
 const TEXTES_COLIS = {
   paiement: () => 'Votre commande est enregistrée. La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.',
   preparation: (nom) => `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`,
-  'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
-  arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
+  'en-route': (nom, box) => `La tablette est en route. À son arrivée, ${gesteArrivee(box)}`,
+  arrivee: (nom, box) => `La tablette est arrivée. ${gesteArrivee(box).replace(/^b/, 'B')}`,
 };
 // En réparation chez Papote, ou une autre part à sa place : le colis d'origine (fam.colis) ne parle plus de celle-ci.
 function texteReparation(fam) {
   const e = Object.values(fam.chezPapote || {}).find((x) => x.motif === 'reparation' || x.motif === 'remplacement');
   if (!e) return null;
-  if (e.renvoyeeLe) return TEXTES_COLIS['en-route']();
+  if (e.renvoyeeLe) return TEXTES_COLIS['en-route'](fam.name, surBox(fam.abonnement));
   return e.motif === 'reparation' ? `La tablette ${deOuD(fam.name)}${fam.name} est chez Papote pour une réparation. Vos envois l'attendent.`
     : `Nous préparons une autre tablette pour ${fam.name}. Vos envois l'attendent.`;
 }
 function renderColis(fam) {
   const reparation = texteReparation(fam);
   const colis = reparation ? {} : fam.colis || {};
-  const texte = reparation || (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  const texte = reparation || (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name, surBox(fam.abonnement));
   const carte = $('tablette-en-route');
   // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
   const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;

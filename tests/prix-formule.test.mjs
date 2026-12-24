@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { prixDuMois, libelleFormule, questionReprise } from '../web/js/prix-formule.js';
+import { prixDuMois, libelleFormule, questionReprise, surBox, gesteArrivee, textesSos } from '../web/js/prix-formule.js';
 
 test('prix du mois : 19,90 € sur la box, 29,90 € avec la carte SIM ou sans formule connue', () => {
   assert.equal(prixDuMois('wifi'), '19,90 €');
@@ -29,4 +29,23 @@ test('famille.js : plus de prix d\'abonnement en dur, la reprise envoie la formu
   assert.doesNotMatch(code, /29,90 € par mois|20 € par mois|19,90 € par mois/);
   assert.match(code, /const formule = abo\.formule === 'wifi' \? 'wifi' : 'sim';/);
   assert.match(fs.readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8'), /'js\/prix-formule\.js'/);
+});
+
+test('sur la box : aucun SMS ni appel téléphonique promis pour le SOS, et le code du Wi-Fi annoncé', () => {
+  assert.equal(surBox({ formule: 'wifi' }), true);
+  for (const abo of [{ formule: 'sim' }, {}, null, undefined]) assert.equal(surBox(abo), false);
+  const box = textesSos(true);
+  assert.doesNotMatch(box.option, /SMS|5 premiers/);
+  assert.match(box.ordre, /sans SMS/);
+  assert.match(box.aide, /ni SMS ni appel téléphonique/);
+  assert.match(box.aide, /box est en panne.*ne peut pas partir/);
+  assert.match(gesteArrivee(true), /code Wi-Fi de la box/);
+  assert.doesNotMatch(gesteArrivee(false), /Wi-Fi/);
+  for (const t of [box.option, box.aide, textesSos(false).option, textesSos(false).aide]) assert.match(t, /15 ou (le )?112/);
+});
+
+test('avec la carte SIM : les phrases du SOS sont celles déjà écrites dans la page', () => {
+  const page = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  assert.ok(page.includes(`id="aide-sos">${textesSos(false).aide}<`));
+  assert.ok(page.includes(`id="sos-ordre-aide">${textesSos(false).ordre}<`));
 });
