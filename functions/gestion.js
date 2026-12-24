@@ -2759,16 +2759,27 @@ async function rembourserMois(snap, qui) {
     throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : rien n'a été remboursé deux fois, réessayez.`);
   }
   const note = { facture: facture.id, montant: remb.amount, remboursement: remb.id, le: Date.now(), par: qui };
-  await db().runTransaction(async (tx) => {
+  const premier = await db().runTransaction(async (tx) => {
     const liste = (await tx.get(snap.ref)).get('moisRembourses') || [];
-    if (!liste.some((m) => m.facture === facture.id)) tx.update(snap.ref, { moisRembourses: [...liste, note] });
+    if (liste.some((m) => m.facture === facture.id)) return false;
+    tx.update(snap.ref, { moisRembourses: [...liste, note] });
+    return true;
   });
+  // Le remboursement est fait : un e-mail raté n'y change rien. Un seul e-mail, même en double appui.
+  if (premier && snap.get('email')) {
+    try {
+      const fam = snap.get('fid') ? await db().doc(`families/${snap.get('fid')}`).get() : null;
+      await envoyerMailCasse(snap.get('email'), mail.moisRembourse({ nom: snap.get('nom'), famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam.data()) : null, montant: remb.amount }));
+    } catch (e) {
+      logger.error(`Commande ${commande} : e-mail « un mois remboursé » non parti`, e && e.message);
+    }
+  }
   logger.info(`Commande ${commande} : un mois remboursé (${mail.euros(remb.amount)}, facture ${facture.id}).`);
   return { ok: true, montant: remb.amount, facture: facture.id, le: note.le };
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
-exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('gestionCommande', async (request) => {
+exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionCommande', async (request) => {
   verifierAdmin(request, 'gestionCommande');
   if (reveil(request)) return { ok: true };
   const { commande } = request.data || {};
@@ -4598,7 +4609,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
   for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir')) {
-    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${(c.dette.montant || 0) / 100} € à régler)`);
+    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${mail.euros(c.dette.montant || 0)} à régler)`);
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');

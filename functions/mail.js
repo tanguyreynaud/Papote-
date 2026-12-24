@@ -844,6 +844,15 @@ function pausePrelevements({ nom, famille, jusqua }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
+// « Rembourser un mois » (gestionCommande, rembourserMois) : dit au client ce qui revient, et sur quoi.
+function moisRembourse({ nom, famille, montant }) {
+  return message('Un mois de Papote vous est remboursé', [
+    bonjour(nom),
+    `<b>Nous vous remboursons ${euros(montant)}</b>, votre dernier mois d'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.`,
+    'La somme revient sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
 function reprisePrelevements({ nom, famille }) {
   return message('Vos prélèvements Papote reprennent', [
     bonjour(nom),
@@ -1691,7 +1700,7 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse,
   // fin de contrat
   retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin

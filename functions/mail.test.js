@@ -50,6 +50,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   assert.match(l.html, /demandé un e-mail dès qu'une tablette/);
   const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20) });
   assert.match(p.text, /Rien ne sera prélevé jusqu'au 20 décembre 2026/);
+  assert.match(mail.moisRembourse({ nom: 'Julie', famille: 'Mamie Jeanne', montant: 2990 }).text, /remboursons 29,90 €/);
   assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /reprennent/);
   const n = mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) });
   assert.match(n.text, /150 € ont été prélevés/);

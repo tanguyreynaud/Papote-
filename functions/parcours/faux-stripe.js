@@ -270,7 +270,7 @@ function creerFauxStripe(horloge) {
       list: ({ created } = {}) => liste([
         ...charges().map((c) => ({ id: `txn_${c.id}`, type: 'charge', amount: c.amount, net: c.amount, fee: 0, created: c.created, source: c, description: c.description })),
         ...etat.remboursements.map((r) => ({ id: `txn_${r.id}`, type: 'refund', amount: -r.amount, net: -r.amount, fee: 0, created: r.created, source: r, description: 'Remboursement' })),
-      ].filter((bt) => !created || !created.gte || bt.created >= created.gte)),
+      ].filter((bt) => !created || ((!created.gte || bt.created >= created.gte) && (!created.lt || bt.created < created.lt)))),
     },
     creditNotes: {
       list: ({ invoice, created } = {}) => liste(etat.avoirs.filter((a) => (!invoice || a.invoice === invoice)

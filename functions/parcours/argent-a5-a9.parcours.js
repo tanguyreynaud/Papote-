@@ -395,6 +395,7 @@ test('A9 : « Rembourser un mois » : 29,90 € sur le dernier mois payé, une s
   assert.strictEqual(r1.facture, dernier.id);
   assert.strictEqual(r2.facture, dernier.id);
   assert.deepStrictEqual(remboursements(), [2990], 'un seul remboursement de 29,90 €');
+  assert.deepStrictEqual(s.boite.filter((m) => /mois de Papote vous est remboursé/.test(m.sujet)).map((m) => m.a), [paul.email], 'un seul e-mail au client');
   const r3 = await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
   assert.strictEqual(r3.deja, true);
   assert.deepStrictEqual(remboursements(), [2990]);
