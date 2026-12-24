@@ -510,6 +510,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 }
 .admin-body .alerte-couverture label.case { margin: 6px 0 0; font-size: 14px; }
 .admin-body .annonce { border-radius: 14px; background: var(--vert-fond); color: var(--ok); font-size: 14px; padding: 10px 14px; margin-bottom: 12px; }
+.admin-body .annonce.annonce-ko { background: var(--rouge-fond); color: var(--danger); }
 .admin-body dl.fiche.kv { gap: 0; }
 .admin-body dl.fiche.kv dt { padding-right: 14px; }
 /* Fiche : pas de grand titre de rubrique (le menu dit déjà où l'on est), « ‹ Clients » à sa place. */
@@ -1128,6 +1129,7 @@ button.action-directe.discret:hover { color: var(--text); }
 .admin-body .carte-a-faire .a-faire-actions a:is(.primary, .secondary) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
 .admin-body .carte-a-faire .a-faire-actions > :is(button, a) { min-height: 44px; }
 .admin-body .carte-a-faire .a-faire-deux { display: flex; gap: 8px; }
+.admin-body .carte-a-faire .a-faire-actions a:is(.primary, .secondary) { border-radius: 12px; }
 .admin-body .carte-a-faire .a-faire-deux > * { flex: 1 1 0; min-width: 0; }
 .admin-body .carte-a-faire a[target="_blank"].secondary::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
 .admin-body .carte-a-faire .danger { color: var(--danger); }

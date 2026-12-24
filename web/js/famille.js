@@ -3840,8 +3840,11 @@ async function openShared() {
 // l'accueil, ni dans ses photos, ni dans les jeux, une fois vu.
 function textesGarder(kind, garder = true) {
   document.querySelector(`input[name="garder"][value="${garder ? 'oui' : 'non'}"]`).checked = true;
+  $('garder-choix').hidden = tabletteEnRoute();
 }
-function garderChoisi() { return document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
+// Pas encore arrivée : ce qui part avant va tout droit au diaporama (Tanguy, 23/12), la question n'a pas de sens.
+// « Non » n'aurait été montré nulle part (24/12).
+function garderChoisi() { return tabletteEnRoute() || document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
 document.querySelectorAll('input[name="garder"]').forEach((i) => i.addEventListener('change', () => garderBrouillonEnvoi(false)));
 
 $('form-post').addEventListener('submit', async (e) => {
@@ -6977,6 +6980,7 @@ let lienOrdreAppel = null;
 
 function renderMembers(all) {
   allMembers = all;
+  renderTelEncart(); // un proche vient de donner (ou de retirer) son numéro
   // « Qui paie » (page « Abonnement et paiement ») nomme le payeur : la liste vient d'arriver ou de changer.
   if (session?.family) renderPayeur(amFamilyAdmin(), session.family.abonnement);
   majSupprimerCompte();
@@ -8345,6 +8349,13 @@ async function renderFinDeContrat(abo) {
     box.hidden = false;
     $('retour-text').textContent = 'Vous pouvez nous renvoyer la tablette dès maintenant';
     montrerChoixRetour();
+  } else if (rest?.statut === 'reste-du') {
+    // Colis reçu, prélèvement de ce qui manquait pas passé : plus rien à renvoyer, une somme à régler.
+    box.hidden = false;
+    $('abo-choices').hidden = true; // pas de nouvel abonnement proposé sous une somme à régler
+    $('retour-text').textContent = 'Colis bien reçu, merci';
+    $('retour-info').textContent = `Il manquait : ${rest.manquants.join(', ')}. Il reste ${euros(rest.resteDu)} à régler : vérifiez votre moyen de paiement, puis nous relançons le prélèvement.`;
+    $('retour-info').hidden = false;
   } else if (rest?.statut === 'rendue') {
     box.hidden = false;
     $('retour-text').textContent = 'Tablette bien reçue, merci';
@@ -8414,14 +8425,26 @@ $('btn-retracter').addEventListener('click', async () => {
   if (!r) return;
   const quand = r.jusqua === null || r.jusqua === undefined ? 'tout de suite' : 'dès que la tablette nous revient';
   const montant = r.montant ? ` Tout ce que vous avez payé (${euros(r.montant)}) vous est remboursé ${quand}.` : '';
-  if (!await askConfirm(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, 'Annuler ma commande')) return;
+  // « Annuler » à côté d'« Annuler ma commande » ne disait pas lequel des deux garde Papote (24/12).
+  if (!await askConfirm(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, 'Annuler ma commande', 'Garder Papote')) return;
   // Attendu : le bouton tourne pendant l'appel et un 2e appui ne repose pas la question (retour.js).
   await withAboError(async () => {
     const res = await retracter(session.fid);
+    // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
+    // jusqu'à la réouverture de l'appli (24/12).
     finCle = null;
-    notice(res?.remboursement === 'fait'
-      ? `Commande annulée. ${res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''}`
-      : "Commande annulée. Vous recevez par e-mail les instructions pour nous renvoyer la tablette ; le remboursement suit sa réception.");
+    await renderFinDeContrat(session.family.abonnement);
+    if (res?.remboursement === 'fait') {
+      notice(`Commande annulée. ${res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''}`);
+      return;
+    }
+    // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).
+    notice('Commande annulée. Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.')
+      .then(() => {
+        if (page !== 'abonnement') return;
+        history.back();
+        setTimeout(() => { if (!$('retour-box').hidden) $('retour-box').scrollIntoView({ block: 'center' }); }, 600);
+      });
   });
 });
 
@@ -8470,7 +8493,7 @@ function renderAbonnement() {
     // Chaque mois est payé une fois écoulé : le premier prélèvement tombe à la fin du premier mois.
     else if (statut === 'actif' && enAttenteEnvoi(abo)) {
       // Avant l'envoi, l'essai Stripe court 90 jours par sécurité : la vraie date n'est connue qu'à la réception.
-      details.push('Premier prélèvement 30 jours après la réception de la tablette, pour le mois écoulé');
+      details.push('Premier prélèvement 30 jours après le premier allumage de la tablette, pour le mois écoulé');
     } else if (statut === 'actif' && (futur(abo.essaiJusqua) || abo.finPeriode)) {
       details.push(`Prochain prélèvement le ${dateLongue(futur(abo.essaiJusqua) ? abo.essaiJusqua : abo.finPeriode)}, pour le mois écoulé`);
     }
@@ -11250,14 +11273,25 @@ function numeroEnGras(tel) {
   n.textContent = tel;
   return n;
 }
+// Aucun proche n'a de numéro : la tablette n'appelle personne, SOS compris, et seul Réglages le disait (24/12).
+function personneJoignable() {
+  if (!session?.fid || !session.member || membresDuCache) return false;
+  return !telPropre(session.member.telephone) && !allMembers.some((m) => m.role !== 'tablette' && m.status === 'active' && telPropre(m.telephone));
+}
 function renderTelEncart() {
   if (!$('tel-encart')) return;
   const aVerif = telAVerifier();
   const grace = !aVerif && telEnGrace();
-  const voir = !!(session?.fid && session.member && (aVerif || grace) && session.family?.abonnement?.statut !== 'resilie');
+  const personne = !aVerif && !grace && personneJoignable();
+  const voir = !!(session?.fid && session.member && (aVerif || grace || personne) && session.family?.abonnement?.statut !== 'resilie');
   badgeDu('tel-encart', voir);
   if (!voir) return;
   const nom = nomDuProche() || 'votre proche';
+  if (personne) {
+    $('tel-titre').textContent = 'Ajoutez votre numéro';
+    $('tel-texte').textContent = 'Pour ses appels et le SOS';
+    return;
+  }
   // Carte compacte (Tanguy, 23/12) : le toucher ouvre la fenêtre « Confirmez votre numéro », ou celle du code s'il
   // est déjà parti.
   if (grace || codeTelADemander()) {
@@ -11269,7 +11303,8 @@ function renderTelEncart() {
   $('tel-texte').replaceChildren('Envoyé au ', numeroEnGras(aVerif));
 }
 $('tel-encart').addEventListener('click', () => {
-  if (telEnGrace() || codeTelADemander()) fenetreConfirmerNumero(); else fenetreCodeTel();
+  if (!telAVerifier() && !telEnGrace()) fenetreMonNumero();
+  else if (telEnGrace() || codeTelADemander()) fenetreConfirmerNumero(); else fenetreCodeTel();
 });
 // Vérifie le code tapé. '' si le numéro est vérifié (fiche, tuile et cartes remises à jour), sinon le message.
 async function verifierCodeTel(saisi) {

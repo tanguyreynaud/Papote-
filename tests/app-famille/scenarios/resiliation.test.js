@@ -284,7 +284,7 @@ test('Résilié, tablette pas rendue : « Garder la tablette et reprendre », re
   await g.texteFenetre(julie);
   await g.repondre(julie, 'OK');
   await s.calme();
-  await julie.page.goBack();
+  // On est mené au bouton du retour, dans « Mon profil » (24/12).
   await g.attendreVue(julie, 'view-profile');
   await julie.page.locator('#retour-box', { hasText: 'Tablette à nous rendre' }).waitFor();
   await julie.page.locator('#btn-reprendre').waitFor({ state: 'visible' });

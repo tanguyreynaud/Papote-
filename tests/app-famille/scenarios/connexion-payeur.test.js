@@ -102,7 +102,7 @@ test('commande annulée avant l\'envoi : plus de « tablette en route », le ban
   await s.calme();
   const fid = await anne.page.evaluate(() => localStorage.getItem('papote.fid'));
   assert.deepStrictEqual((await g.lire(`families/${fid}`)).colis, { etape: 'annulee' });
-  await anne.page.goBack();
+  // On est mené au bouton du retour, dans « Mon profil » (24/12).
   await g.attendreVue(anne, 'view-profile');
   await g.retourAccueil(anne);
   await anne.page.locator('#abo-banner-text', { hasText: 'Votre commande est annulée : aucune tablette ne partira' }).waitFor();

@@ -833,6 +833,13 @@ function departPasFini(c) {
   return liees.find((x) => x.etat === 'preparee') || null;
 }
 
+// Matériel reçu, mais le prélèvement de ce qui manquait a été refusé : la somme encore due (centimes), 0 sinon. Une part
+// peut déjà avoir été gardée sur le remboursement (retenue, functions/index.js tabletteRendue).
+function resteDuAuRetour(c) {
+  const r = c.restitution || {};
+  return r.statut === 'echec' && r.recueLe ? Math.max(0, (r.montant || 0) - (r.retenue || 0)) : 0;
+}
+
 // État d'une commande pour le suivi.
 function etatCommande(c) {
   if (c.expedition === 'annulee') return 'annulee';
@@ -1034,7 +1041,7 @@ function afficherAccueil() {
     ...cmd.filter((c) => departPasFini(c)).map((c) => [1, `Départ pas fini : ${nomT(departPasFini(c))} est encore « Préparée » alors que le colis de ${c.nom || c.email || 'la commande'} est déposé`, versTablette(departPasFini(c)), 'ko']),
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec')
       .map((c) => [1, c.restitution.recueLe
-        ? `Matériel manquant pas payé (${euros(c.restitution.montant || 0)}) : ${c.nom || c.email || 'client'}, le contacter`
+        ? `Matériel manquant pas payé (${euros(resteDuAuRetour(c))}) : ${c.nom || c.email || 'client'}, le contacter`
         : `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
     ...cmd.filter((c) => (c.contestations || []).some((x) => Date.now() - x.le < 60 * 864e5))
       .map((c) => [1, `Prélèvement contesté à la banque : ${c.nom || c.email || 'client'}, voir le litige dans Stripe`, versCommande(c), 'ko']),
@@ -1466,11 +1473,14 @@ async function remplirCommande(id) {
   // Tablette arrivée après le prélèvement des 150 € : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
   const recueApres = !!(c.restitution && c.restitution.statut === 'facturee');
   const aRecuperer = etatCommande(c) === 'retour' || recueApres;
-  const zoneReception = aRecuperer ? zoneMaterielRecu(c, t) : null;
+  // Carte refusée pour ce qui manquait : « Matériel reçu » se retouche, il prélève le reste ou rembourse l'objet retrouvé.
+  const zoneReception = aRecuperer || resteDuAuRetour(c) ? zoneMaterielRecu(c, t) : null;
   zoneReceptionAffichee = zoneReception;
   const sansEtiquette = !(c.etiquettes && c.etiquettes.retour) && !(c.restitution && c.restitution.etiquette);
   const annonce = annonceCommande;
   annonceCommande = null;
+  const rouge = annonceRouge;
+  annonceRouge = false;
   const doublon = c.alerteDoublon;
   const liv = c.livraison || {};
   const relais = liv.transporteur === 'mondial-relay';
@@ -1484,7 +1494,7 @@ async function remplirCommande(id) {
     arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
   }) : null;
   $('dc-corps').replaceChildren(...[
-    annonce ? h('p', { class: 'annonce', role: 'status' }, annonce) : null,
+    annonce ? h('p', { class: `annonce${rouge ? ' annonce-ko' : ''}`, role: 'status' }, annonce) : null,
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
     h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email || `Commande ${codeCommande(c.code)}`), badge(texte, classe),
       // Passe téléphone (24/12) : plus de boutons sur la ligne du nom, seulement l'état et le ⋮. Ce qu'il y a à faire
@@ -1728,6 +1738,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
 
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
 let annonceCommande = null; // Résultat de la dernière action, affiché en haut de la page commande rechargée.
+let annonceRouge = false; // cette phrase annonce un échec : en rouge
 
 // « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11, resserré le 09/12) : commande acceptée sur
 // la ville seule, ou ni Orange ni Bouygues en très bonne couverture à l'adresse. Tanguy regarde la carte de l'ARCEP
@@ -2107,7 +2118,8 @@ function zoneMaterielRecu(c, t) {
       const suite = r.ficheKo
         ? ` Attention : la fiche de la tablette n'a pas changé (${messageErreur(r.ficheKo)}). Sur sa page : ${manquants.includes('tablette') ? '⋮ puis « Déclarer perdue »' : '« Revenue, à vérifier »'}.`
         : '';
-      annonceCommande = (r && r.erreur ? `Prélèvement non autorisé : ${r.erreur}. Une fois la carte changée par le client, retouchez « Matériel reçu ».`
+      annonceRouge = !!(r && r.erreur);
+      annonceCommande = (annonceRouge ? 'Retour enregistré, mais le prélèvement n\'est pas passé.'
         : c.restitution && c.restitution.statut === 'facturee' ? 'Retour enregistré : le matériel prélevé est remboursé au client.'
         : `Retour enregistré.${t && !manquants.includes('tablette') && !r.ficheKo ? ' La tablette est à vérifier avant de repartir.' : ''}`) + suite;
       if (facturerCasse && !(r && r.erreur)) ouvrirCasseApres(c.id);
@@ -2340,8 +2352,9 @@ function prochaineEtape(c, t) {
       return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
         : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
     }
-    case 'en-route': return [c.famillePreparee ? 'attendre que la tablette entre dans sa famille : elle y entre seule, allumée chez le client.'
-      : 'attendre que la famille relie la tablette avec son code de commande.', c.code ? boutonRenvoyerCode(c) : null];
+    case 'en-route': return [c.tabletteEntreeLe ? 'attendre le premier allumage de la tablette chez le client.'
+      : c.famillePreparee ? 'attendre que la tablette entre dans sa famille : elle y entre seule, allumée chez le client.'
+      : 'attendre que la famille relie la tablette avec son code de commande.', c.code && !c.tabletteEntreeLe ? boutonRenvoyerCode(c) : null];
     case 'active':
       if (c.resiliationLe) return [`l'abonnement s'arrête le ${jour(c.resiliationLe)}. Le client recevra alors l'étiquette pour rendre la tablette.`];
       if (estImpaye(c.abonnement)) return ['faire régler le client.'];
@@ -2354,6 +2367,9 @@ function prochaineEtape(c, t) {
       if (c.remplacement && c.remplacement.nouvelle && !c.remplacement.renvoyeeLe && ['reparation', 'fait'].includes(c.remplacement.statut)) {
         const reparee = c.remplacement.statut === 'reparation';
         return [`${reparee ? 'réparer la tablette' : `envoyer la tablette ${nom}`}, l'éteindre avec « Éteindre pour le colis », puis la déposer au relais.`, boutonsRenvoi(c, reparee)];
+      }
+      if (c.remplacement && c.remplacement.renvoyeeLe && !c.remplacement.arriveeLe && ['reparation', 'fait'].includes(c.remplacement.statut)) {
+        return ['attendre l\'arrivée du colis : la tablette est repartie.'];
       }
       if (t && !t.jumeleeLe && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
       return ['rien à faire, la tablette est chez le client.'];
@@ -2396,12 +2412,13 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
     const noms = { tablette: 'tablette', chargeur: 'chargeur', cable: 'câble', sim: 'carte SIM' };
     const quoi = (restit.manquants || []).map((m) => noms[m] || m).join(', ');
     return carteAFaire({ urgent: true, titre: 'Matériel manquant pas payé',
-      texte: `Retour reçu le ${jour(restit.recueLe)}${quoi ? ` sans : ${quoi}` : ''}. Le prélèvement de ${euros(restit.montant || 0)} a été refusé${restit.erreur ? ` (${restit.erreur})` : ''} : contactez le client.`,
+      texte: `Retour reçu le ${jour(restit.recueLe)}${quoi ? ` sans : ${quoi}` : ''}. Le prélèvement de ${euros(resteDuAuRetour(c))} n'est pas passé\u00a0: contactez le client. Carte changée ou matériel retrouvé\u00a0: «\u00a0Matériel reçu\u00a0».`,
       actions: [
         c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${c.telephone}`) : null,
         h('div', { class: 'a-faire-deux' },
           c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null,
           c.stripeCustomerId ? h('a', { class: 'secondary', href: `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}`, target: '_blank', rel: 'noopener' }, 'Stripe') : null),
+        zoneReception ? h('button', { type: 'button', class: 'secondary', onclick: () => zoneReception.ouvrir(!!restit.mainPropreLe) }, 'Matériel reçu') : null,
       ] });
   }
   if (aRecuperer) {

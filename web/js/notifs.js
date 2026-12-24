@@ -127,7 +127,8 @@ function events() {
     // Ce que j'ai envoyé moi-même n'est pas une nouvelle pour moi (Tanguy, 16/12 : lignes inutiles retirées) ; seul
     // « Mamie a vu … que vous avez envoyé » reste.
     if (author !== 'Vous') add(toDate(p.createdAt), p.type, text, false, false, PAGE[p.type], false, { post: p.id }, p.authorUid);
-    if (p.seenAt) {
+    // Envoi fait avant l'arrivée de la tablette : compté comme vu, mais elle ne l'a pas encore regardé (24/12).
+    if (p.seenAt && !p.vuAvantArrivee) {
       // Envoi de plusieurs photos : une seule ligne, « a vu les 5 photos de Emmanuel » (Tanguy, 17/12).
       const plusieurs = p.type === 'photo' && p.photos?.length > 1;
       const quoi = plusieurs ? `les ${p.photos.length} photos` : WHAT_OF[p.type];
