@@ -162,6 +162,33 @@ test('cadre des factures : caché, ouvert par « + Ajouter » > « Des factures 
   } finally { await ctx.close(); }
 });
 
+// 24/12 (Tanguy) : « plus rien ne disparaît en silence ».
+test('document reçu à trier : « Pas pour Papote » s\'annule, « Ranger quand même » sépare les factures du PDF', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Accueil : à faire, documents reçus à trier');
+  const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, donnees: () => {
+    const d = scene.donnees();
+    return { ...d, fonctions: { ...d.fonctions, gestionLireFacture: { etat: 'plusieurs', parties: [{ debut: 1, fin: 2 }, { debut: 3, fin: 3 }] } } };
+  } }, admin.TAILLES.pc);
+  const appels = () => page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').map((a) => a.data));
+  try {
+    const lignes = page.locator('.ligne-tache.a-trier');
+    assert.strictEqual(await lignes.count(), 2);
+    await lignes.first().getByText('Pas pour Papote').click();
+    await page.waitForFunction(() => document.querySelectorAll('.ligne-tache.a-trier').length === 1, null, { timeout: 5000 });
+    await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.ligne-tache.a-trier').length === 2, null, { timeout: 5000 });
+    assert.deepStrictEqual((await appels()).map((d) => d.action), ['ecarter', 'remettre']);
+    // Le serveur annonce deux factures, puis chacune est demandée avec ses pages.
+    await page.evaluate(() => { window.__appels.length = 0; });
+    await lignes.first().getByText('Ranger quand même').click();
+    await page.waitForFunction(() => window.__appels.filter((a) => a.nom === 'gestionLireFacture').length >= 2, null, { timeout: 5000 });
+    assert.match(await page.evaluate(() => location.hash), /^#compta\/depenses/);
+    const [tout, une] = await appels();
+    assert.ok(tout.trier && !tout.pages && !tout.contenu);
+    assert.deepStrictEqual([une.trier, une.pages], [tout.trier, [1, 2]]);
+  } finally { await ctx.close(); }
+});
+
 test('une seule facture glissée sur « Ajouter une dépense » ouvert : elle remplit la fiche, la page ne change pas', async () => {
   const scene = admin.SCENES.find((s) => s.titre === 'Dépenses : factures glissées, lecture en cours');
   const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, page: '#nouveau/depense', faire: undefined }, admin.TAILLES.pc);

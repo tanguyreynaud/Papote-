@@ -444,8 +444,14 @@ const FACTURES_DEPOSEES = { __parNom: {
     { id: 'D-S7', numero: 'CD-778901', libelle: '1 Blackview Tab 60 Pro', montant: 11759, date: il(5) },
     { id: 'D-S8', numero: 'CD-778902', libelle: '1 Blackview Tab 60 Pro', montant: 11759, date: il(5) }] },
   'photo.jpg': { etat: 'pasFacture' },
+  'fenetres.pdf': { etat: 'douteux', raison: 'ne semble pas être pour Papote', fournisseur: 'Menuiserie Dupont', montant: 320000 },
   'facture-lente.pdf': 'attend',
 } };
+// Documents reçus à factures@ et pas rangés (functions/factures-a-trier.js).
+const A_TRIER = [
+  { id: 'a'.repeat(32), nom: 'Facture-fenetres.pdf', type: 'application/pdf', chemin: 'gestion/a-trier/x/Facture-fenetres.pdf', raison: 'ne semble pas être pour Papote', fournisseur: 'Menuiserie Dupont', montant: 320000, le: il(0.2), reste: null },
+  { id: 'b'.repeat(32), nom: 'dossier-complet.pdf', type: 'application/pdf', chemin: 'gestion/a-trier/y/dossier-complet.pdf', raison: '35 pages, trop long pour être lu en entier', fournisseur: 'Orange', montant: null, le: il(1), reste: null },
+];
 // Vrai dépôt de fichiers sur la page, comme une souris qui les lâche.
 const deposerFactures = (p, noms) => p.evaluate((liste) => {
   const dt = new DataTransfer();
@@ -500,6 +506,13 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande : tablette à récupérer, menu ⋮ (Retour en main propre)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees(), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
   { groupe: 'Commandes', titre: 'Commande : retour en main propre, menu ⋮ (Retour par Mondial Relay)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees({ donnees: retourEnMain() }), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
   { groupe: 'Commandes', titre: 'Commande : retour demandé avant l’arrêt, menu ⋮ (Reprendre l’abonnement)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees({ donnees: retourAnticipe() }), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
+  { groupe: 'Accueil', titre: 'Accueil : à faire, documents reçus à trier', page: '#accueil', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: A_TRIER } }), faire: toucher('#filtres-taches button:has-text("Comptabilité")') },
+  { groupe: 'Comptabilité', titre: 'Dépenses : facture glissée qui ne semble pas être pour Papote', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
+    await deposerFactures(p, ['fenetres.pdf']);
+    await rangerDeposees(p);
+    await p.getByText('Pas pour Papote').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(500);
+  } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
   { groupe: 'Commandes', titre: 'Nouvelle commande offerte', page: '#commandes', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('#b-offerte') },
 
@@ -580,7 +593,7 @@ const SCENES = [
     await p.waitForTimeout(500);
   } },
   { groupe: 'Comptabilité', titre: 'Dépenses : factures glissées, où chacune est rangée', page: '#compta/depenses', tailles: ['pc', 'tel'], donnees: () => donnees({ fonctions: { gestionLireFacture: FACTURES_DEPOSEES } }), faire: async (p) => {
-    await deposerFactures(p, Object.keys(FACTURES_DEPOSEES.__parNom).filter((n) => n !== 'facture-lente.pdf'));
+    await deposerFactures(p, Object.keys(FACTURES_DEPOSEES.__parNom).filter((n) => !['facture-lente.pdf', 'fenetres.pdf'].includes(n)));
     await rangerDeposees(p);
     await p.waitForFunction(() => document.querySelectorAll('.df-ligne .df-etat .badge').length === 5, null, { timeout: 5000 });
     await p.waitForTimeout(500);
