@@ -7985,7 +7985,9 @@ $('btn-resilier').addEventListener('click', async () => {
   });
   if (!partir) { toast('Merci de rester avec Papote.'); return; }
   await withAboError(async () => {
-    const { le } = await resilier(session.fid);
+    const { le, annulee } = await resilier(session.fid);
+    // Commande encore annulable (écran resté ouvert) : le serveur l'annule, plus avantageux que la résiliation.
+    if (annulee) { notice('Votre commande est annulée : aucun mois n\'est prélevé et ce que vous avez payé vous est remboursé.\nUn e-mail de confirmation part à l\'adresse de la commande.'); return; }
     notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`);
   });
 });
