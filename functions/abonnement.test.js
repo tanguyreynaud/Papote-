@@ -188,8 +188,9 @@ test('matériel non rendu : prix par élément, plafonné au matériel prêté',
   assert.strictEqual(a.penaliteRestitution({ formule: 'sim', enceinteFournie: true }), 15000);
   assert.strictEqual(a.montantManquants({ formule: 'sim' }, ['sim']), 1000);
   assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['sim']), 0, 'pas de carte SIM prêtée, rien à facturer');
-  assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['chargeur']), 1000);
-  assert.strictEqual(a.montantManquants({}, ['enceinte', 'chargeur', 'chargeur']), 1000);
+  assert.strictEqual(a.montantManquants({ formule: 'wifi' }, ['chargeur']), 500);
+  assert.strictEqual(a.montantManquants({}, ['enceinte', 'chargeur', 'chargeur']), 500);
+  assert.strictEqual(a.montantManquants({}, ['chargeur', 'cable']), 1000, 'les deux : 10 €, comme avant');
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, ['enceinte']), 0);
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, []), 0);
   assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);

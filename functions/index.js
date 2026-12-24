@@ -2933,8 +2933,8 @@ function verifierAdmin(request, fonction) {
   droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
 
-// manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'sim'.
-// Chacun est prélevé à son prix (tablette 130 €, chargeur et câble 10 €, carte SIM 10 €).
+// manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'cable', 'sim'.
+// Chacun est prélevé à son prix (tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €).
 exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('tabletteRendue', async (request) => {
   verifierAdmin(request, 'tabletteRendue');
   const { commande, manquants } = request.data || {};
