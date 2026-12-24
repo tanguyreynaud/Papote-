@@ -638,3 +638,16 @@ test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « 
   assert.match(client, /reprenez l'abonnement dans l'appli/);
   assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
 });
+
+test('commande sur la box : Tanguy lit qu\'il ne faut ni carte SIM ni ligne, le client relancé voit 19,90 €', () => {
+  const texteDe = (m) => JSON.stringify(m);
+  const box = texteDe(mail.nouvelleCommande({ nom: 'Marie Dupont', email: 'marie@exemple.fr', code: 'PAP-1', formule: 'wifi' }));
+  assert.match(box, /PAS de carte SIM, aucune ligne à ouvrir/);
+  assert.ok(!/Ligne SIM à ouvrir/.test(box));
+  const sim = texteDe(mail.nouvelleCommande({ nom: 'Marie Dupont', email: 'marie@exemple.fr', code: 'PAP-1', formule: 'sim' }));
+  assert.match(sim, /Ligne SIM à ouvrir pour cette commande/);
+  const relance = texteDe(mail.relancePanier({ etape: 1, nom: 'Marie', formule: 'wifi', lien: 'https://mapapote.fr/x' }));
+  assert.match(relance, /19,90 € par mois/);
+  assert.ok(!/29,90/.test(relance));
+  assert.match(texteDe(mail.relancePanier({ etape: 1, nom: 'Marie', formule: 'sim', lien: 'https://mapapote.fr/x' })), /29,90 € par mois/);
+});

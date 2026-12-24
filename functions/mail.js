@@ -314,6 +314,10 @@ function tabletteRemise({ nom, code, preparee, lien }) {
 
 // Offre unique depuis le 29/10/2026 (Tanguy) : un seul prix, carte SIM toujours fournie.
 const OFFRE = '29,90 € par mois, tout compris (carte SIM incluse)';
+// Deuxième offre (Tanguy, 24/12/2026), formule « wifi » dans le code : la tablette passe par la box du proche, sans carte SIM.
+const OFFRE_BOX = '19,90 € par mois, tout compris (sur la box internet de votre proche)';
+const offre = (formule) => (formule === 'wifi' ? OFFRE_BOX : OFFRE);
+const ficheOffre = (formule) => (formule === 'wifi' ? FICHE_OFFRE.map((l) => (l[0] === 'Ensuite' ? ['Ensuite', `${OFFRE_BOX}, sans engagement`] : l)) : FICHE_OFFRE);
 const FICHE_OFFRE = [
   ['À la commande', '60 € de mise en service'],
   ['Ensuite', `${OFFRE}, sans engagement`],
@@ -413,7 +417,7 @@ function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
   const textes = {
     1: ['Votre commande Papote vous attend', [
       '<b>Votre commande est gardée de côté.</b> Vous la reprenez en un clic, avec le même point relais.',
-      { fiche: FICHE_OFFRE },
+      { fiche: ficheOffre(formule) },
       RIEN_A_INSTALLER,
     ]],
     2: ['Une question avant de vous décider ?', [
@@ -472,7 +476,7 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   const client = [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')], ['Téléphone', telephone ? echapper(telephone) : null]];
   if (dejaInstallee) {
     return message(`${reprise ? 'Abonnement repris' : 'Nouvel abonnement'} ${code || ''}`.trim(), [
-      { fiche: [...client, ['Offre', OFFRE], ligneCodePromo(codePromo)] },
+      { fiche: [...client, ['Offre', offre(formule)], ligneCodePromo(codePromo)] },
       reprise
         ? '<b>Rien à envoyer, pas de mise en service.</b> Abonnement repris après une résiliation, tablette restée chez le proche. Premier prélèvement dans 30 jours.'
         : '<b>Rien à envoyer.</b> Abonnement pris dans l\'appli, tablette déjà installée chez le proche. Premier prélèvement dans 30 jours.',
@@ -484,7 +488,8 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   return message(`Nouvelle commande ${code || ''}`.trim(), [
     { fiche: [
       ...client,
-      ['Offre', `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
+      // Sur la box : surtout pas de ligne ouverte ni de carte dans la tablette, on le dit à Tanguy en toutes lettres.
+      ['Offre', formule === 'wifi' ? '<b>Sur la box du proche : 19,90 € par mois. PAS de carte SIM, aucune ligne à ouvrir</b>' : `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
       ligneCodePromo(codePromo),
       relais && relais.transporteur
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
