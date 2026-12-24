@@ -96,8 +96,8 @@ test('« À faire » : facture à télécharger et tablette reçue sans facture 
   const { ctx, page } = await admin.ouvrir(browser, srv.url, scene, admin.TAILLES.pc);
   try {
     await page.locator('#filtres-taches button', { hasText: 'Tout' }).click();
-    await page.locator('text=/Voir les \\d+ autres/').click().catch(() => null);
-    const lignes = await page.evaluate(() => [...document.querySelectorAll('.ligne-tache')].map((l) => ({ urgent: l.querySelector('a').classList.contains('urgent'), texte: l.textContent })));
+    await page.locator('#a-faire .voir-plus button').click().catch(() => null);
+    const lignes = await page.evaluate(() => [...document.querySelectorAll('#a-faire .ligne-tache')].map((l) => ({ urgent: l.querySelector('a').classList.contains('urgent'), texte: l.textContent })));
     const factures = lignes.filter((l) => /à télécharger|sans facture/.test(l.texte));
     assert.ok(factures.length >= 2, 'la scène doit montrer une facture à télécharger et une tablette sans facture');
     for (const l of factures) assert.ok(!l.urgent, `rangée en urgent : ${l.texte.slice(0, 60)}`);
@@ -121,13 +121,13 @@ test('services : dépense reliée par le vendeur, une seule ligne « À faire »
     const { ctx, page } = await admin.ouvrir(browser, srv.url, { ...scene, donnees: () => preparer(jours) }, admin.TAILLES.pc);
     try {
       await page.locator('#filtres-taches button', { hasText: 'Tout' }).click();
-      await page.locator('text=/Voir les \\d+ autres/').click().catch(() => null);
-      const textes = await page.evaluate(() => [...document.querySelectorAll('.ligne-tache')].map((l) => l.textContent));
+      await page.locator('#a-faire .voir-plus button').click().catch(() => null);
+      const textes = await page.evaluate(() => [...document.querySelectorAll('#a-faire .ligne-tache')].map((l) => l.textContent));
       for (const re of [/services? payants? sans dépense/, /SIM sans achat lié/, /accessoires? sans achat lié/]) {
         assert.strictEqual(textes.filter((t) => re.test(t)).length, attendues, `${re} après ${jours} jours`);
       }
-      // Quatre accessoires en stock sans achat, dont un gratuit : trois à signaler.
-      if (attendues) assert.ok(textes.some((t) => /^\W*3 accessoires sans achat lié/.test(t)), 'l\'accessoire gratuit n\'est pas signalé');
+      // Cinq articles en stock sans achat, dont un gratuit : quatre à signaler.
+      if (attendues) assert.ok(textes.some((t) => /^\W*4 accessoires sans achat lié/.test(t)), 'l\'accessoire gratuit n\'est pas signalé');
       if (!attendues) continue;
       await page.evaluate(() => { location.hash = '#service/postmark'; });
       await page.locator('#ds-depenses a').first().waitFor();
