@@ -32,7 +32,7 @@ if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1
 # Moteur des pages copié depuis la tablette d'atelier (maj-moteur-pages.ps1) : la version installée devient celle de la copie.
 if [[ "$1" == install* ]] && [[ "$*" == *moteur-pages* ]]; then set_ webview "${FAKE_WEBVIEW_COPIE:-151.0.1}"; echo Success; exit 0; fi
 if [ "$1" = install ]; then
-  [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-242}
+  [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-255}
   echo Success; exit 0
 fi
 shift
@@ -118,7 +118,7 @@ function Assert-Complete($r) {
     Assert-Vrai ($r.Etat.bvmax -eq '70') 'limite de charge 70 %'
     Assert-Vrai ($r.Etat.bvclean -eq '0') 'nettoyage automatique Blackview coupé'
     Assert-Vrai ($r.Etat.restr -match 'enabled') 'économie de données'
-    Assert-Vrai ($r.Etat.vc -eq '242') 'appli installée'
+    Assert-Vrai ($r.Etat.vc -eq '255') 'appli installée'
     Assert-Vrai ($r.Etat.stayon -eq '7') 'écran allumé sur le chargeur'
 }
 
@@ -194,13 +194,13 @@ foreach ($moment in @('getprop ro.build.version.sdk', 'settings put global auto_
 }
 
 Test-Cas 'deuxième lancement sur une tablette déjà installée : rien ne casse, « Terminé ! »' {
-    $r = Installer @{ FAKE_KIOSQUE = '1'; FAKE_VC = '242' }
+    $r = Installer @{ FAKE_KIOSQUE = '1'; FAKE_VC = '255' }
     Assert-Vrai ($r.Sortie -match 'Mode kiosque déjà actif') 'kiosque reconnu'
     Assert-Vrai ($r.Sortie -match 'Terminé !') 'Terminé'
 }
 
 Test-Cas 'deuxième lancement en kiosque sans Wi-Fi : l''écran Wi-Fi (qui ne peut pas s''ouvrir) n''est pas attendu' {
-    $r = Installer @{ FAKE_KIOSQUE = '1'; FAKE_VC = '242'; FAKE_WIFI = '0' } @('-SansControle') "O`n`n`n`n"
+    $r = Installer @{ FAKE_KIOSQUE = '1'; FAKE_VC = '255'; FAKE_WIFI = '0' } @('-SansControle') "O`n`n`n`n"
     Assert-Vrai (-not ($r.Journal -match 'WIFI_SETTINGS')) 'écran Wi-Fi pas demandé'
     Assert-Vrai ($r.Sortie -match '-Wifi') 'dit comment donner le Wi-Fi'
     Assert-Vrai ($r.Sortie -match 'Terminé !') "Terminé (sortie : $($r.Sortie))"
@@ -213,10 +213,10 @@ Test-Cas 'carte SIM à code PIN : « NE PAS ENVOYER », code 1' {
     Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
 }
 
-Test-Cas 'version trop ancienne installée (pas d''internet, APK du dossier en 2.99.133) : « NE PAS ENVOYER », code 1' {
-    $r = Installer @{ FAKE_INSTALL_VC = '240' }
+Test-Cas 'version trop ancienne installée (pas d''internet, version d''avant « chez Papote ») : « NE PAS ENVOYER », code 1' {
+    $r = Installer @{ FAKE_INSTALL_VC = '254' }
     Assert-Vrai ($r.Sortie -match 'NE PAS ENVOYER') "NE PAS ENVOYER (sortie : $($r.Sortie))"
-    Assert-Vrai ($r.Sortie -match 'version 240, trop ancienne') 'dit la version trouvée'
+    Assert-Vrai ($r.Sortie -match 'version 254, trop ancienne') 'dit la version trouvée'
     Assert-Vrai ($r.Sortie -match 'promouvoir-mise-a-jour') 'dit quoi faire'
     Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
 }
