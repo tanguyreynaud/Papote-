@@ -374,7 +374,8 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
           if (uid && !neufs.includes(uid)) tx.delete(db.doc(`families/${d.fid}/members/${uid}`));
         }
         chezPapote.poser(tx, famRef, { ...fam.data(), chezPapote: reste }, ref.id, {
-          motif: 'remplacement', stock: fiche.id, commande: t.commande, uids: [p.tabletUid || null, p.callsUid || null],
+          // La même, réparée puis remise à zéro (recueLe : « Réparée, je renvoie la même ») : les derniers envois en grand.
+          motif: commande.remplacement.recueLe ? 'reparation' : 'remplacement', stock: fiche.id, commande: t.commande, uids: [p.tabletUid || null, p.callsUid || null],
           ...(commande.remplacement.renvoyeeLe ? { renvoyeeLe: commande.remplacement.renvoyeeLe } : {}),
         });
       }

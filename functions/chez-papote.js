@@ -74,6 +74,10 @@ function arrivee({ entree, commande, membre }) {
   const signe = ms(membre.lastOnline);
   if (demarree != null && demarree > depart) return demarree;
   if (signe == null) return null;
+  // « Colis déposé » touché après coup, depuis la ligne « À faire » (rallumée depuis une heure) : elle est chez le client,
+  // tout de suite, si elle donne encore signe de vie. Les 30 jours partent du toucher, jamais plus tôt. Avant, muette encore 6 h.
+  const avantDepot = { ...entree, renvoyeeLe: null };
+  if (signe >= depart - SIGNE_RECENT_MS && allumeeSansDepot({ entree: avantDepot, commande: null, membre, maintenant: depart })) return depart;
   if (entree.motif === 'preparation' && commande.remise === 'main-propre' && signe >= depart - SIGNE_RECENT_MS) return depart;
   if (signe - depart > ALLUMEE_SANS_DEMARRAGE_MS && membre.battery && membre.battery.charging === true) return signe;
   return null;
@@ -261,6 +265,13 @@ async function encoreIci({ db }, commande, qui, maintenant = Date.now()) {
       const lignes = siennes.map(([k, { renvoyeeLe, ...e }]) => [k, { ...e, encoreIciLe: maintenant }]);
       tx.update(famRef, { chezPapote: { ...fam.data().chezPapote, ...Object.fromEntries(lignes) }, rev: FieldValue.increment(1) });
       tx.update(cRef, oubliee);
+      // Réparée notée partie : elle n'est plus « envoyée », elle est sur l'établi.
+      if (sRef && r.recueLe && fiche.exists && fiche.get('etat') === 'envoyee' && fiche.get('commande') === commande) {
+        tx.update(sRef, {
+          etat: 'en-retour', majLe: FieldValue.serverTimestamp(),
+          historique: FieldValue.arrayUnion({ le: maintenant, etat: 'en-retour', par: qui || null, commande, motif: 'encore chez Papote' }),
+        });
+      }
       return { ok: true };
     }
     if (!repart || !(maintenant - ms(r.arriveeLe) < RATTRAPAGE_MS)) return non('Cette tablette est notée chez le client.');

@@ -260,6 +260,7 @@ test('réparation avec remise à zéro : une seule ligne, dateese au dépôt, et
   assert.deepStrictEqual(Object.keys(fam.chezPapote), ['CODE']);
   assert.ok(!db.base.has('families/F1/members/vieux') && !db.base.has('families/F1/members/vieuxA'), 'comptes d\'avant la remise à zéro partis');
   assert.ok(db.base.has('families/F1/members/julie') && db.base.has('families/F1/members/tab'));
+  assert.strictEqual(fam.chezPapote.CODE.motif, 'reparation', 'la même tablette revient : derniers envois en grand');
   // « Colis déposé » (gestion.js renvoyee), puis allumée le lendemain midi.
   const depot = T0;
   const datees = cp.dater(fam, 'k4', depot);
@@ -330,4 +331,19 @@ test('remplaçante allumée, « Colis déposé » oublié : ligne « À faire »
   assert.strictEqual(dit({ ...entree, encoreIciLe: T0 + H }, membre, T0 + 3 * H), false, '« Elle est encore chez moi » la fait taire');
   assert.strictEqual(dit({ ...entree, renvoyeeLe: T0 - H }, membre, T0 + 3 * H), false, 'colis noté déposé');
   assert.strictEqual(dit({ ...entree, motif: 'reparation' }, membre, T0 + 3 * H), false, 'réparée : seulement après une extinction');
+});
+
+test('« Colis déposé » touché après l\'allumage chez le client : arrivée tout de suite, 30 jours comptés du toucher', () => {
+  for (const motif of ['preparation', 'reparation', 'remplacement']) {
+    const depot = T0 + 4 * H;
+    const prep = motif === 'preparation';
+    const entree = { motif, stock: 'k4', ...(prep ? {} : { renvoyeeLe: depot }) };
+    const commande = { expedition: 'envoyee', envoyeeLe: prep ? depot : T0 - 60 * J };
+    const m = (plus = {}) => ({ lastOnline: depot - 20 * 60e3, colis: { eteinteLe: T0 - J, demarreLe: T0 }, ...plus });
+    const dit = (membre) => cp.arrivee({ entree, commande, membre });
+    assert.strictEqual(dit(m()), depot, `${motif} : même débranchée`);
+    assert.strictEqual(dit(m({ lastOnline: T0 + H })), null, 'silencieuse depuis 3 h : dans son carton');
+    assert.strictEqual(dit(m({ colis: { eteinteLe: depot - 30 * 60e3, demarreLe: T0 } })), null, 'éteinte pour le colis depuis');
+    assert.strictEqual(dit(m({ colis: { eteinteLe: T0 - J, demarreLe: depot - 30 * 60e3 } })), null, 'allumée depuis moins d\'une heure');
+  }
 });

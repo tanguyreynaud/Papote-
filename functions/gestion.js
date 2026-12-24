@@ -1478,6 +1478,8 @@ async function renvoyee(commande, qui) {
       historique: FieldValue.arrayUnion({ le: maintenant, etat: 'envoyee', par: qui, commande, motif: 'colis déposé' }),
     });
   }
+  // Déjà allumée chez le client (« Colis déposé » oublié) : elle sort du statut tout de suite.
+  await exports.suivreChezPapote(c.fid).catch((e) => logger.error(`Commande ${commande} : statut « chez Papote » non suivi`, e.message));
   return { ok: true };
 }
 
