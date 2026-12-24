@@ -868,6 +868,22 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .decl .tete h3 { margin: 0; overflow-wrap: anywhere; }
 .decl p { overflow-wrap: anywhere; }
 .decl-traitee { opacity: .8; }
+/* « Publier comme témoignage » (21/12) : sous les boutons de la remarque, séparé par un trait. */
+.temoin { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.temoin-form h4 { margin: 0 0 4px; }
+.temoin-form input:not([type=checkbox]):not([type=file]) { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+.temoin-form label.case-hors-forfait { display: flex; max-width: none; font-size: 14px; }
+.temoin-photo { margin: 8px 0; font-size: 14px; }
+.temoin-deux { display: grid; grid-template-columns: 1fr 2fr; gap: 0 12px; }
+@media (max-width: 600px) { .temoin-deux { grid-template-columns: 1fr; } }
+.temoin-note { margin: 8px 0; font-size: 14px; }
+.temoin-form button.temoin-etoile { border: 0; background: none; box-shadow: none; min-height: 0; padding: 0 2px; font-size: 34px; line-height: 1.1; color: #d9d4ca; cursor: pointer; }
+.temoin-libelle { display: block; font-weight: 700; }
+.temoin-form button.temoin-etoile.pleine { color: #e0a100; }
+.temoin-etoile:focus-visible { outline: 3px solid #4f46e5; outline-offset: 2px; border-radius: 6px; }
+.temoin-ligne { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.temoin-apercu:empty { display: none; }
+.temoin-apercu img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: block; }
 .decl-reponses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 8px 0; }
 .decl-reponses dt { font-weight: 700; }
 .decl-reponses dd { margin: 0 0 6px; }
@@ -950,3 +966,4 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .bloc-casse label.casse-titre { display: block; }
 .bloc-casse .casse-groupe .small.muted { margin: 0 0 6px; }
 .bloc-casse #casse-precision { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; resize: vertical; }
+.temoin-etoile span { font-size: 34px; line-height: 1; display: block; }
