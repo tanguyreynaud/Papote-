@@ -1,7 +1,8 @@
 // Appel vidéo de la famille vers la tablette, en WebRTC.
 // La signalisation passe par Firestore : families/{fid}/calls/{cid} et ses sous-collections de candidats.
 import {
-  db, auth, doc, getDoc, collection, setDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, jetonsRest, adresseRest,
+  db, auth, doc, getDoc, collection, addDoc, updateDoc, onSnapshot, serverTimestamp, jetonsRest, adresseRest,
+  ecrireMaintenant, horsReseau, PasDeReseauError,
 } from './firebase.js';
 import { query, where, getDocs, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { renforcerVoix } from './renfort-voix.js';
@@ -830,6 +831,7 @@ async function premierAutreAppel(fid, monId) {
     && (d.data.state === 'accepted' || heure(d) < heure(mien) || (heure(d) === heure(mien) && d.id < monId)));
 }
 
+const PREPARATION_MS = 15_000;
 /**
  * Lance un appel. `ui` reçoit les vidéos et les changements d'état :
  *   ui.local / ui.remote : éléments <video>
@@ -838,7 +840,8 @@ async function premierAutreAppel(fid, monId) {
  *   ui.onReseau(reseau)  : réseau de la tablette, 'sim' ou 'wifi' (quand elle le donne)
  *   ui.onRegime(regime)  : 'eco' | 'audio', forfait de la tablette presque épuisé (facultatif)
  *   ui.signal            : AbortSignal ; « Raccrocher » avant la fin du démarrage annule tout
- * Renvoie { hangup() }, ou lève une AbortError si l'appel a été annulé pendant le démarrage.
+ * Renvoie { hangup() }, ou lève une AbortError si l'appel a été annulé pendant le démarrage, une PasDeReseauError si le
+ * téléphone n'a pas de réseau (ou si le serveur reste muet).
  */
 export async function startCall(fid, caller, ui) {
   // Raccrocher pendant le démarrage ne doit jamais laisser la caméra tourner ni l'appel sonner
@@ -848,7 +851,10 @@ export async function startCall(fid, caller, ui) {
   const abortError = () => new DOMException('Appel annulé', 'AbortError');
   // Une seule communication à la fois avec la tablette.
   // ui.camera : caméra et micro déjà ouverts (demandés pendant le toucher, autorisations.js).
-  if (await tabletBusy(fid).catch(() => false)) {
+  // « Préparation de la caméra… » ne dure jamais plus de PREPARATION_MS : passé ce délai, l'appel s'arrête et on le dit.
+  const finPreparation = Date.now() + PREPARATION_MS;
+  const aTemps = (p, sinon) => Promise.race([p, new Promise((r) => setTimeout(() => r(sinon), Math.max(0, finPreparation - Date.now())))]);
+  if (await aTemps(tabletBusy(fid).catch(() => false), false)) {
     if (ui.camera) arreter(ui.camera);
     const busy = new Error('La tablette est déjà en communication');
     busy.name = 'BusyError';
@@ -864,8 +870,9 @@ export async function startCall(fid, caller, ui) {
   if (ui.local.play) ui.local.play().catch(() => {});
   if (cancelled()) { sent.stop(); throw abortError(); }
 
-  const ice = await iceServers();
+  const ice = await aTemps(iceServers(), null);
   if (cancelled()) { sent.stop(); throw abortError(); }
+  if (!ice || horsReseau()) { sent.stop(); throw new PasDeReseauError(); }
   const pc = new RTCPeerConnection(ice);
   stream.getTracks().forEach((t) => pc.addTrack(t, stream));
   renforcerEnvoi(pc);
@@ -876,8 +883,12 @@ export async function startCall(fid, caller, ui) {
   };
 
   const callRef = doc(collection(db, 'families', fid, 'calls'));
+  // Gardés ici tant que l'appel n'est pas écrit : un appel qui ne part pas ne laisse rien derrière lui.
+  let enAttente = [];
+  const donnerCandidat = (c) => addDoc(collection(callRef, 'callerCandidates'), c).catch(() => {});
   pc.onicecandidate = (e) => {
-    if (e.candidate) addDoc(collection(callRef, 'callerCandidates'), e.candidate.toJSON()).catch(() => {});
+    if (!e.candidate) return;
+    if (enAttente) enAttente.push(e.candidate.toJSON()); else donnerCandidat(e.candidate.toJSON());
   };
 
   limiterALaConnexion(pc);
@@ -910,15 +921,29 @@ export async function startCall(fid, caller, ui) {
   await pc.setLocalDescription(offer);
   limiterVideo(pc);
   if (cancelled()) { arreterCapture(); pc.close(); sent.stop(); throw abortError(); }
-  await setDoc(callRef, {
-    callerUid: caller.uid,
-    callerName: caller.name,
-    state: 'ringing',
-    offer: { type: offer.type, sdp: offer.sdp },
-    answer: null,
-    createdAt: serverTimestamp(),
-    endedAt: null,
-  });
+  // Jamais gardé pour plus tard (24/12) : touché sans réseau, l'appel partait à la réouverture de l'appli et la tablette
+  // sonnait toute seule. Il part maintenant, ou la caméra s'éteint et on le dit.
+  const raccrocher = () => updateDoc(callRef, { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
+  try {
+    await ecrireMaintenant((tx) => tx.set(callRef, {
+      callerUid: caller.uid,
+      callerName: caller.name,
+      state: 'ringing',
+      offer: { type: offer.type, sdp: offer.sdp },
+      answer: null,
+      createdAt: serverTimestamp(),
+      endedAt: null,
+    }), { repere: callRef, siTard: raccrocher, delai: Math.max(5_000, finPreparation - Date.now()) });
+  } catch (err) {
+    arreterCapture();
+    pc.close();
+    sent.stop();
+    // Écrit malgré tout (réponse du serveur perdue en route) : la tablette ne sonne pas pour personne.
+    if (err?.code !== 'permission-denied') raccrocher();
+    throw err;
+  }
+  enAttente.forEach(donnerCandidat);
+  enAttente = null;
   // Deux proches qui appellent au même instant passent tous deux la vérification d'avant la caméra (audit du 19/11) :
   // l'appel écrit le premier garde la tablette, l'autre s'efface et entend « déjà en communication » au lieu de sonner
   // dans le vide puis de lire « n'a pas répondu ». Même instant au serveur : le plus petit identifiant l'emporte.
@@ -931,7 +956,7 @@ export async function startCall(fid, caller, ui) {
     arreterCapture();
     pc.close();
     sent.stop();
-    updateDoc(callRef, { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
+    raccrocher();
     const busy = new Error('La tablette est déjà en communication');
     busy.name = 'BusyError';
     throw busy;
@@ -1350,8 +1375,14 @@ export async function answerIncoming(fid, callId, me, ui) {
 }
 
 // Refuser un appel de la tablette : il s'arrête aussitôt pour Mamie (« n'a pas pu répondre »).
+// Seulement s'il sonne encore, et jamais gardé pour plus tard (24/12) : « Refuser » touché sans réseau arrivait des
+// minutes après et raccrochait l'appel qu'un autre proche avait décroché entre-temps.
 export function declineIncoming(fid, callId) {
-  return updateDoc(doc(db, 'families', fid, 'calls', callId), { state: 'declined', endedAt: serverTimestamp() }).catch(() => {});
+  const ref = doc(db, 'families', fid, 'calls', callId);
+  return runTransaction(db, async (tx) => {
+    const appel = await tx.get(ref);
+    if (appel.exists() && appel.data().state === 'ringing') tx.update(ref, { state: 'declined', endedAt: serverTimestamp() });
+  }).catch(() => {});
 }
 
 // ---------- Relevé des appels qui échouent ----------

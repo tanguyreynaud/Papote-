@@ -91,6 +91,7 @@ const MORCEAUX = [
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
     'fenetre-numero.test.js', 'reactions.test.js',
+    'hors-reseau.test.js', // 24/12 (appel, ordre et envois sans réseau, ~4 min)
   ],
 ];
 
