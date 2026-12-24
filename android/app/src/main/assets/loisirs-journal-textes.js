@@ -51,7 +51,7 @@ window.PapoteJournalTextes = {
       ['Des provisions sous la terre', 'Son secret est dans son bulbe : il y garde des réserves, pour pousser avant tout le monde. Et il a des aides : les fourmis emportent ses graines et les sèment plus loin. Voilà comment un sous-bois devient tout blanc.']
     ] },
     culture: { dessin: 'musique', pages: [
-      ['Vienne tape dans ses mains', 'Au concert du Nouvel An, à Vienne, tout finit par la Marche de Radetzky. Dès les premières notes, la salle entière tape dans ses mains. Parfois, le chef d’orchestre se retourne et dirige... le public !'],
+      ['Vienne bat des mains', 'Au concert du Nouvel An, à Vienne, tout finit par la Marche de Radetzky. Dès les premières notes, la salle entière tape dans ses mains. Parfois, le chef d’orchestre se retourne et dirige... le public !'],
       ['Un air de 1848', 'C’est Johann Strauss père qui l’a écrite, en 1848. Dès le premier soir, le public a tapé dans ses mains. Son fils, lui, a composé « Le Beau Danube bleu ». Depuis 1946, la marche termine le concert de Vienne.']
     ] },
     region: { dessin: 'bonbon', pages: [
@@ -103,7 +103,7 @@ window.PapoteJournalTextes = {
       ['L’ami du jardinier', 'Il pèse 20 grammes, à peine plus qu’une lettre. Si vous bêchez, il arrive : la terre retournée est pleine de vers. Certains viennent de très loin, de Suède ou de Finlande, passer l’hiver dans nos jardins.']
     ] },
     culture: { dessin: 'bulle', pages: [
-      ['Astérix, né en un quart d’heure', 'En 1959, René Goscinny et Albert Uderzo cherchent une idée pour un nouveau journal, « Pilote ». Ils se retrouvent chez Uderzo, dans un HLM de Bobigny. Et si on parlait des Gaulois ? En un quart d’heure, tout est trouvé.'],
+      ['Astérix en un quart d’heure', 'En 1959, René Goscinny et Albert Uderzo cherchent une idée pour un nouveau journal, « Pilote ». Ils se retrouvent chez Uderzo, à Bobigny. Et si on parlait des Gaulois ? En un quart d’heure, tout est trouvé.'],
       ['Des Gaulois autour du monde', 'Le petit Gaulois a conquis le monde : plus de 390 millions d’albums vendus, dans plus de 110 langues. Le nom du chien, Idéfix, a été trouvé par les lecteurs. Et le premier satellite français, en 1965, s’appelait Astérix !']
     ] },
     region: { dessin: 'papillote', pages: [
@@ -373,12 +373,12 @@ window.PapoteJournalTextes = {
   },
   '01-15': {
     femme: { dessin: 'tableau', pages: [
-      ['Sofia et les murs savants', 'Sofia Kovalevskaïa est née un 15 janvier, en 1850, à Moscou. Un jour, il manque du papier peint pour sa chambre. On colle à la place de vieilles pages de calculs. La petite fille passe des heures à les regarder, et y prend goût !'],
-      ['La première professeure', 'L’université était fermée aux femmes. Un savant de Berlin lui donne des cours particuliers. En 1889, à Stockholm, elle devient la première femme du monde professeure de mathématiques à l’université. Elle écrivait aussi des pièces.']
+      ['Sofia et les murs savants', 'Sofia Kovalevskaïa est née un 15 janvier, en 1850, à Moscou. Le papier peint manque pour sa chambre ? On colle de vieilles pages de calculs. La petite passe des heures à les regarder, et y prend goût !'],
+      ['La première professeure', 'L’université était fermée aux femmes. Un savant de Berlin lui donne des cours particuliers. En 1889, à Stockholm, elle devient la première femme du monde professeure de mathématiques à l’université.']
     ] },
     homme: { dessin: 'theatre', pages: [
       ['Molière, enfant de Paris', 'Molière a été baptisé un 15 janvier, en 1622, à Paris. Il s’appelle en vrai Jean-Baptiste Poquelin. Son père est tapissier du roi, et la place l’attend. Mais à 21 ans, il choisit le théâtre, et fonde une troupe avec ses amis.'],
-      ['Le roi rit aux éclats', 'Pendant douze ans, il joue de ville en ville. En 1658, il fait rire le jeune Louis XIV, qui lui donne une salle à Paris. « L’Avare », « Le Bourgeois gentilhomme », « Le Malade imaginaire » : on les joue toujours, partout dans le monde.']
+      ['Le roi rit aux éclats', 'Pendant douze ans, il joue de ville en ville. En 1658, il fait rire le jeune Louis XIV, qui lui donne une salle à Paris. « L’Avare », « Le Bourgeois gentilhomme » : on les joue toujours, partout dans le monde.']
     ] },
     jour: { dessin: 'globe', pages: [
       ['2001 : Wikipédia est lancée', 'Le 15 janvier 2001, deux Américains ouvrent une encyclopédie sur internet. L’idée est folle : tout le monde peut y écrire, et c’est gratuit. Un an après, il y a déjà 20 000 articles, dans 18 langues.'],
@@ -408,7 +408,7 @@ window.PapoteJournalTextes = {
     ] },
     jour: { dessin: 'moulin', pages: [
       ['1605 : voici Don Quichotte', 'Le 16 janvier 1605, à Madrid, on met en vente un drôle de roman. Un vieux monsieur a lu trop d’histoires de chevaliers. Il se croit l’un d’eux, et part à l’aventure sur son cheval maigre, Rossinante.'],
-      ['Les moulins sont des géants', 'Il voit des châteaux à la place des auberges, et attaque des moulins à vent qu’il prend pour des géants. Son ami Sancho, sur son âne, essaie de le raisonner. C’est l’un des livres les plus traduits du monde. Jacques Brel l’a chanté !']
+      ['Les moulins sont des géants', 'Il voit des châteaux à la place des auberges, et attaque des moulins à vent qu’il prend pour des géants. Son ami Sancho, sur son âne, essaie de le raisonner. C’est l’un des livres les plus lus du monde !']
     ] },
     nature: { dessin: 'abeille', pages: [
       ['Les abeilles se serrent', 'L’hiver, les abeilles ne dorment pas. Elles se serrent en boule, bien au chaud, avec la reine au milieu. Elles font vibrer leurs muscles, comme nous quand on frissonne. Au centre, il fait plus de 30 degrés !'],
@@ -452,7 +452,7 @@ window.PapoteJournalTextes = {
   '01-18': {
     femme: { dessin: 'micro', pages: [
       ['Billie Holiday à l’Opéra', 'Le 18 janvier 1944, à New York, Billie Holiday chante au Metropolitan Opera. C’est le tout premier concert de jazz dans cette maison ! Elle a 28 ans, et une voix que l’on n’oublie pas. 3 400 personnes sont venues.'],
-      ['L’Opéra tape des mains', 'Avec elle, il y a Louis Armstrong à la trompette et Lionel Hampton. On siffle, on applaudit, on bouge les épaules : l’Opéra n’avait jamais vu cela. On surnommait Billie « Lady Day ». Elle portait souvent des gardénias dans les cheveux.']
+      ['L’Opéra tape des mains', 'Avec elle, il y a Louis Armstrong à la trompette et Lionel Hampton. On siffle, on applaudit, on bouge les épaules : l’Opéra n’avait jamais vu cela. On surnommait Billie « Lady Day ». Dans ses cheveux, des gardénias.']
     ] },
     homme: { dessin: 'chapeaumelon', pages: [
       ['Hardy, l’ami de Laurel', 'Oliver Hardy est né un 18 janvier, en 1892, en Amérique. Enfant, il chante si bien qu’il monte sur scène. Puis il fait du cinéma. Vers 1927, on lui donne un compagnon : Stan Laurel. Ils feront plus de cent films !'],
@@ -472,7 +472,7 @@ window.PapoteJournalTextes = {
     ] },
     region: { dessin: 'geant', pages: [
       ['Douai : la famille Gayant', 'À Douai, dans le Nord, vit monsieur Gayant. Il mesure 8 mètres 50 et pèse 370 kilos ! Il est né en 1530. Six hommes le portent, cachés sous sa jupe d’osier. On le sort chaque année, en juillet.'],
-      ['Une femme et trois enfants', 'Madame s’appelle Marie Cagenon. Les enfants sont Jacquot, Fillon et le petit Binbin. Dans le Nord, les géants se marient et ont même des papiers d’identité. Ils sont si aimés que l’UNESCO les a mis au patrimoine du monde.']
+      ['Une femme et trois enfants', 'Madame s’appelle Marie Cagenon. Les enfants sont Jacquot, Fillon et le petit Binbin. Dans le Nord, les géants se marient et ont même des papiers d’identité. L’UNESCO les a mis au patrimoine du monde.']
     ] }
   },
   '01-19': {
@@ -512,7 +512,7 @@ window.PapoteJournalTextes = {
     ] },
     jour: { dessin: 'manege', pages: [
       ['1885 : les montagnes russes', 'Le 20 janvier 1885, l’Américain LaMarcus Thompson reçoit un brevet pour un petit train qui descend tout seul des pentes en bois. Le tour coûte 5 cents. On y roule à 10 kilomètres à l’heure, et on crie déjà !'],
-      ['Pourquoi « russes » ?', 'Bien avant, près de Saint-Pétersbourg, les Russes glissaient sur de grandes pentes de glace, hautes comme un immeuble. L’impératrice Catherine adorait cela. Le plus drôle : en Russie, on les appelle les montagnes américaines !']
+      ['Pourquoi « russes » ?', 'Bien avant, les Russes glissaient sur de grandes pentes de glace, hautes comme un immeuble. L’impératrice Catherine adorait cela. Le plus drôle : en Russie, on les appelle les montagnes américaines !']
     ] },
     nature: { dessin: 'saintbernard', pages: [
       ['Le saint-bernard, bon géant', 'Entre la Suisse et l’Italie, à 2 400 mètres, des moines accueillent les voyageurs. Leurs grands chiens retrouvent les gens dans la neige, et les réchauffent. En deux siècles, ils ont aidé plus de 2 000 personnes.'],
