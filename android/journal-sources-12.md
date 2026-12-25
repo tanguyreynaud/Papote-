@@ -40,7 +40,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Fin de la Prohibition : themobmuseum.org ; constitutioncenter.org
 - Daim : larousse.fr ; fr.vikidia.org
 - Blanche-Neige : en.wikipedia.org ; rtbf.be
-- Vanille de La Réunion : fr.wikipedia.org ; france.fr
+- Four solaire d’Odeillo : en.wikipedia.org ; generationvoyage.fr
 
 ## 6 décembre
 - Agnes Moorehead : en.wikipedia.org ; televisionheaven.co.uk
@@ -48,7 +48,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - 13e amendement : constitutioncenter.org ; prologue.blogs.archives.gov
 - Clémentine : fr.aleteia.org ; en.wikipedia.org
 - Saint Nicolas : routard.com ; touteleurope.eu
-- Mirabelle : frenchmoments.eu ; connexionfrance.com
+- Peyrepertuse : vinci-autoroutes.com ; techno-science.net
 
 ## 7 décembre
 - Ellen Burstyn : en.wikipedia.org ; biography.com
@@ -127,7 +127,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Kandinsky : artsper.com ; en.wikipedia.org
 - Thé de Boston : history.com ; en.wikipedia.org
 - Théier : fr.vikidia.org ; fr.wikipedia.org
-- Dinky Toys : brightontoymuseum.co.uk ; en.wikipedia.org
+- Ours en peluche : history.com ; fr.vikidia.org ; slate.fr
 - Bredele : aleteia.org ; fr.wikipedia.org
 
 ## 17 décembre
@@ -136,7 +136,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Frères Wright : history.com ; en.wikipedia.org
 - Albatros : fr.vikidia.org ; en.wikipedia.org
 - Aéropostale : fr.vikidia.org ; en.wikipedia.org
-- Albi : pariszigzag.fr ; fr.wikipedia.org
+- Moulin de Daudet : futura-sciences.com ; provenceweb.fr
 
 ## 18 décembre
 - Betty Grable : legacy.com ; en.wikipedia.org
