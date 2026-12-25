@@ -802,7 +802,7 @@
     // « Aide-moi » : la première lettre d'un mot est choisie à sa place ; un deuxième toucher montre aussi la dernière.
     aideMoi: function (p) {
       var pl = p.indice;
-      if (pl && !pl.trouve && p.debut === pl.cases[0]) { p.cases[pl.cases[pl.cases.length - 1]].classList.add('indice'); signe(p.cases[pl.cases[pl.cases.length - 1]]); return; }
+      if (pl && !pl.trouve && p.debut === pl.cases[0]) { p.cases[pl.cases[pl.cases.length - 1]].classList.add('indice'); signe(p.cases[pl.cases[pl.cases.length - 1]]); aide(pl.item ? 'Et il finit ici' : 'Et le mot caché finit ici'); return; }
       var reste = p.places.filter(function (x) { return !x.trouve; });
       pl = reste.length ? reste[alea(reste.length)] : Mots.resteCache(p) ? p.cache : null;
       if (!pl) return;
@@ -2008,7 +2008,7 @@
       if (qui) {
         var l = el('p', 'jx-pz-legende' + (cote ? ' cote' : ''));
         l.appendChild(el('span', ''));
-        l.firstChild.textContent = cote ? qui.replace(', ', '\n') : qui;
+        l.firstChild.textContent = cote ? qui.replace(', ', '\n').replace(/ (\d{4})$/, '\u00a0$1') : qui;
         if (cote) l.style.left = (p.m.large + 2 * p.m.x + 4 * p.m.vmin) + 'px';
         (cote ? p.zone : p.cadre).appendChild(l);
       }
