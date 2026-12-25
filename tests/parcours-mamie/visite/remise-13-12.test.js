@@ -131,8 +131,7 @@ test('Visite : la remise du 13/12 sur le dernier lot (APK par-dessus, route sans
     await tanguy.page.locator('#invite-email-card').waitFor({ state: 'visible' });
     await tanguy.page.fill('#invite-email', email);
     await tanguy.page.click('#form-invite button[type=submit]');
-    await g.repondre(tanguy, 'Inviter');
-    await g.toast(tanguy, 'Invitation envoyée à');
+    await g.repondre(tanguy, 'Inviter', { fait: 'Invitation envoyée' }); // « C'est fait » (24/12) au lieu du toast
     const mail = g.dernierMail(email);
     assert.ok(mail, 'e-mail d\'invitation parti');
     return { mail, lien: g.lienInvitation(mail.texte) };

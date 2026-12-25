@@ -189,8 +189,7 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
     await julie.page.fill('#invite-email', 'marc@exemple.fr');
     await julie.page.click('#form-invite button[type=submit]');
-    await g.repondre(julie, 'Inviter');
-    await g.toast(julie, 'Invitation envoyée à');
+    await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « C'est fait » (24/12) au lieu du toast
     const mail = g.dernierMail('marc@exemple.fr');
     assert.ok(mail, 'e-mail d\'invitation parti');
     const lien = g.lienInvitation(mail.texte);

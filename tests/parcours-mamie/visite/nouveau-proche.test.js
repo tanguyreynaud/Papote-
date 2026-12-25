@@ -109,8 +109,7 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
   await tanguy.page.fill('#invite-email', 'paul@exemple.fr');
   await tanguy.page.click('#form-invite button[type=submit]');
   await shot(tanguy, 'tanguy-inviter-confirmer');
-  await g.repondre(tanguy, 'Inviter');
-  await g.toast(tanguy, 'Invitation envoyée à');
+  await g.repondre(tanguy, 'Inviter', { fait: 'Invitation envoyée' }); // « C'est fait » (24/12) au lieu du toast
   await shot(tanguy, 'tanguy-invitation-envoyee');
   const mail = g.dernierMail('paul@exemple.fr');
   notes.mailInvitation = { sujet: mail.sujet, texte: mail.texte };
