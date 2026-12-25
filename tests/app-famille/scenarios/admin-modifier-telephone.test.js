@@ -1,7 +1,7 @@
 // Modifier une ligne d'une fiche au téléphone (Tanguy 25/12 : « chaque modif est compliquée et trop petite, il faut que
 // ça ouvre un truc ») : toucher la ligne ouvre une fenêtre en bas de l'écran, titre = nom de la ligne, grand champ sur
 // toute la largeur, « Enregistrer » / « Annuler » en grand ; une catégorie se choisit dans une vraie liste.
-// Sur ordinateur, le champ reste dans la ligne.
+// Sur ordinateur, la même fenêtre au centre (« pareil sur ordi, ça serait plus simple »).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -81,24 +81,44 @@ test('admin au téléphone : une ligne se modifie dans une grande fenêtre en ba
   for (let i = 0; i < 30 && (await s.lire('depenses/achat-cables')).montant !== 450; i++) await new Promise((r) => setTimeout(r, 300));
   assert.strictEqual((await s.lire('depenses/achat-cables')).montant, 450);
 
-  // Catégorie : une vraie liste, enregistrée au toucher.
+  // Catégorie : une vraie liste dans la même fenêtre ; toucher coche seulement, « Enregistrer » valide.
   await p.locator('dd.modifiable', { hasText: /Accessoires \(support/ }).first().click();
-  const liste = p.locator('.dialog-choix');
-  await liste.waitFor();
+  await feuille.waitFor();
+  const actuel = feuille.locator('.feuille-choix.coche');
+  assert.match(await actuel.innerText(), /Accessoires[\s\S]*actuel/);
   await capture(p, 'modifier-3-categorie');
-  assert.ok(await liste.locator('.choix-ligne').count() > 3);
-  await liste.locator('.choix-ligne', { hasText: /Emballage/ }).click();
+  await feuille.locator('.feuille-choix', { hasText: /Emballage/ }).click();
+  await p.waitForTimeout(500);
+  assert.strictEqual((await s.lire('depenses/achat-cables')).categorie, 'materiel', 'toucher un choix n\'enregistre pas encore');
+  await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+  await feuille.waitFor({ state: 'detached', timeout: 15_000 });
   for (let i = 0; i < 30 && (await s.lire('depenses/achat-cables')).categorie !== 'emballage'; i++) await new Promise((r) => setTimeout(r, 300));
   assert.strictEqual((await s.lire('depenses/achat-cables')).categorie, 'emballage');
   await t.context.close();
 });
 
-test('admin sur ordinateur : le champ reste dans la ligne', async () => {
+test('admin sur ordinateur : la même fenêtre, au centre ; Entrée enregistre, Échap annule', async () => {
   await poserAchat();
-  const t = await ouvrirAdmin('admin-modif-pc', '#depense/achat-cables', { largeur: 1280, hauteur: 900 });
+  const t = await ouvrirAdmin('admin-modif-pc', '#depense/achat-cables', { largeur: 1280, hauteur: 800, ordinateur: true });
   const p = t.page;
   await p.getByRole('button', { name: 'Modifier : Vendeur' }).click();
-  await p.locator('.saisie-champ input').waitFor();
-  assert.strictEqual(await p.locator('dialog.feuille-saisie').count(), 0);
+  const feuille = p.locator('dialog.feuille-saisie[open]');
+  await feuille.waitFor();
+  await p.waitForTimeout(300);
+  const fb = await feuille.boundingBox();
+  assert.ok(Math.abs(fb.x + fb.width / 2 - 640) < 3 && fb.y > 100, `fenêtre au centre (${JSON.stringify(fb)})`);
+  // La main est déjà dans le champ : on tape, Échap annule.
+  await p.keyboard.type('Amazon');
+  await p.keyboard.press('Escape');
+  await feuille.waitFor({ state: 'detached' });
+  assert.strictEqual((await s.lire('depenses/achat-cables')).fournisseur, 'Temu');
+  await p.getByRole('button', { name: 'Modifier : Vendeur' }).click();
+  await feuille.waitFor();
+  await p.keyboard.type('Amazon');
+  await capture(p, 'modifier-4-ordinateur');
+  await p.keyboard.press('Enter');
+  await feuille.waitFor({ state: 'detached', timeout: 15_000 });
+  for (let i = 0; i < 30 && (await s.lire('depenses/achat-cables')).fournisseur !== 'Amazon'; i++) await new Promise((r) => setTimeout(r, 300));
+  assert.strictEqual((await s.lire('depenses/achat-cables')).fournisseur, 'Amazon');
   await t.context.close();
 });

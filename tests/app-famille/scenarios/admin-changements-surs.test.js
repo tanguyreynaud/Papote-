@@ -29,15 +29,14 @@ async function ouvrirAdmin(nom, hash, taille = { largeur: 1280, hauteur: 900 }) 
   return t;
 }
 
-// La ligne « libellé » d'une fiche : son crayon, puis le champ.
+// La ligne « libellé » d'une fiche : son crayon ouvre la fenêtre « Modifier » (25/12), on remplit, « Enregistrer ».
 async function modifier(p, libelle, valeur) {
   await p.getByRole('button', { name: `Modifier : ${libelle}` }).click();
-  // Au téléphone, la ligne s'ouvre dans une fenêtre en bas de l'écran (25/12).
   const feuille = p.locator('dialog.feuille-saisie[open]');
-  const champ = p.locator('dialog.feuille-saisie[open] .feuille-champ, .saisie-champ input, .saisie-champ select').first();
-  await champ.fill(valeur);
-  if (await feuille.count()) await feuille.getByRole('button', { name: 'Enregistrer' }).click();
-  else await p.locator('.saisie-champ button.ok').click();
+  await feuille.waitFor();
+  if (await feuille.locator('.feuille-choix').count()) await feuille.locator('.feuille-choix', { hasText: valeur }).first().click();
+  else await feuille.locator('.feuille-champ').fill(valeur);
+  await feuille.getByRole('button', { name: 'Enregistrer' }).click();
 }
 const fenetre = (p) => p.locator('.dialog-back:not(.closing) .dialog').last();
 const bulle = (p) => p.locator('.bulle-annonce.visible');
@@ -77,7 +76,7 @@ test('admin, carte SIM chez un client : « Changer » demandé, Annuler ne chang
   assert.strictEqual((await s.lire(`sims/${simId}`)).numero, '06 11 22 33 44');
 
   // 2. « Changer » : enregistré, la bulle porte « Annuler ».
-  await p.locator('.saisie-champ button.ok').click();
+  await p.locator('dialog.feuille-saisie[open]').getByRole('button', { name: 'Enregistrer' }).click();
   await fenetre(p).getByRole('button', { name: 'Changer' }).click();
   await bulle(p).getByRole('button', { name: 'Annuler' }).waitFor({ timeout: 15_000 });
   assert.strictEqual((await s.lire(`sims/${simId}`)).numero, '06 99 88 77 66');

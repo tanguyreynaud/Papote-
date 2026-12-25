@@ -433,6 +433,7 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
         const b = [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length && !x.disabled
           && /^(modifier|changer)/i.test((x.getAttribute('aria-label') || x.textContent || '').trim()))[n];
         if (!b) return null;
+        document.querySelectorAll('[data-essai-crayon]').forEach((x) => { delete x.dataset.essaiCrayon; });
         b.dataset.essaiCrayon = '1';
         return (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 40);
       }, k);
