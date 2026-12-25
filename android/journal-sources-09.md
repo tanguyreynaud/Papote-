@@ -57,3 +57,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Dahlia : gardensillustrated.com ; fr.wikipedia.org
 - Osselets : fr.vikidia.org ; fr.wikipedia.org
 - Dentelle d’Alençon : ich.unesco.org ; fr.wikipedia.org
+
+## 8 septembre
+- Patsy Cline : encyclopediavirginia.org ; en.wikipedia.org
+- Peter Sellers : ebsco.com ; fr.wikipedia.org
+- David de Michel-Ange : euronews.com ; fr.wikipedia.org
+- Muscardin : espace-sciences.org ; fr.wikipedia.org
+- Luis Mariano : rtbf.be ; fr.wikipedia.org
+- Albi : routard.com ; fr.wikipedia.org
+
+## 9 septembre
+- Angela Cartwright : panoramatours.com ; fr.wikipedia.org
+- Harland Sanders : history.com ; fr.wikipedia.org
+- Premier « bug » : si.edu ; fr.wikipedia.org
+- Hippopotame : fr.vikidia.org ; fr.wikipedia.org
+- Poêle Tefal : slate.fr ; fr.wikipedia.org
+- Jambon de Bayonne : connexionfrance.com ; fr.wikipedia.org
+
+## 10 septembre
+- Elsa Schiaparelli : slate.fr ; fr.wikipedia.org
+- José Feliciano : blogs.loc.gov ; fr.wikipedia.org
+- Abebe Bikila : worldathletics.org ; fr.wikipedia.org
+- Rosée : techno-science.net ; fr.wikipedia.org
+- Traction avant : media.stellantis.com ; fr.wikipedia.org
+- Gros-Horloge : frenchmoments.eu ; fr.wikipedia.org
+
+## 11 septembre
+- Asta Nielsen : bfi.org.uk ; fr.wikipedia.org
+- Ronsard : lalanguefrancaise.com ; en.wikipedia.org (la date du 11 est la plus citée, sans certitude : « dit-on »)
+- Diamant bleu : nationalgeographic.com ; pariszigzag.fr ; fr.wikipedia.org
+- Nuage : meteofrance.com ; fr.wikipedia.org
+- Boule et Bill : lalibre.be ; fr.wikipedia.org
+- Saint-nectaire : sancy.com ; fr.wikipedia.org
+
+## 12 septembre
+- Irène Joliot-Curie : en.wikipedia.org ; fr.wikipedia.org
+- François Ier : worldhistory.org ; fr.wikipedia.org
+- Mariage Kennedy : history.com ; fashionhistory.fitnyc.edu
+- Amanite tue-mouches : en.wikipedia.org ; fr.wikipedia.org
+- Les Frères Jacques : deezer.com ; fr.wikipedia.org
+- Tenture de l’Apocalypse : selvedge.org ; fr.wikipedia.org
+
+## 13 septembre
+- Claudette Colbert : tcm.com ; larousse.fr ; fr.wikipedia.org
+- Roald Dahl : britishcouncil.org ; en.wikipedia.org
+- Super Mario Bros. : ilpost.it ; en.wikipedia.org
+- Poisson-clown : nausicaa.fr ; fr.wikipedia.org
+- Arsène Lupin : crimereads.com ; fr.wikipedia.org
+- Socca : nationalgeographic.com ; fr.wikipedia.org
+
+## 14 septembre
+- Nathalie Roussel : allocine.fr ; en.wikipedia.org
+- Théodore Botrel : geneastar.org ; fr.wikipedia.org
+- Luna 2 : nasa.gov ; fr.wikipedia.org
+- Platane : synonyme-du-mot.com ; ontario.ca ; fr.wikipedia.org
+- Concours Lépine : neozone.org ; fr.wikipedia.org
+- Bénédictine : pariszigzag.fr ; en.wikipedia.org
