@@ -228,6 +228,23 @@ async function ouvrir(t, suite = '') {
   await t.page.goto(`${banc.origine}/${suite}`);
 }
 
+/** La place d'un élément une fois qu'il ne bouge plus (glissement ou fondu fini) : rendue comme boundingBox(). Un
+ *  toucher à des coordonnées mesurées pendant un mouvement tombe ailleurs que prévu. */
+async function immobile(t, selecteur) {
+  const place = await t.page.waitForFunction((s) => {
+    const el = document.querySelector(s);
+    if (!el || !el.offsetHeight) return false;
+    const enRoute = (x) => x.getAnimations().some((a) => a.playState === 'running' || a.pending);
+    for (let x = el; x; x = x.parentElement) if (enRoute(x)) { window.__place = null; return false; }
+    const r = el.getBoundingClientRect();
+    const ici = JSON.stringify([r.x, r.y, r.width, r.height]);
+    // La même place pendant au moins 100 ms : le ResizeObserver a eu le temps de lancer son glissement.
+    if (!window.__place || window.__place.s !== s || window.__place.ici !== ici) { window.__place = { s, ici, a: performance.now() }; return false; }
+    return performance.now() - window.__place.a >= 100 && { x: r.x, y: r.y, width: r.width, height: r.height };
+  }, selecteur);
+  return place.jsonValue();
+}
+
 /** L'appli fermée sans prévenir (onglet fermé) ; le téléphone garde sa mémoire. t.page devient un onglet vide, où
  *  rouvrir Papote. L'onglet vide est ouvert AVANT de fermer l'autre. Le 07/12, sous WebKit (essai « Appli fermée
  *  pendant Envoi… d'une photo »), 4 ratés sur 23 : la mémoire entière du téléphone simulé a été trouvée vide après
@@ -1100,7 +1117,7 @@ module.exports = {
   boutonFenetre,
   toutTelecharger,
   verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
-  fermerAppli,
+  fermerAppli, immobile,
   lienInvitation,
   voitEtEntend,
   choisirDansListe,

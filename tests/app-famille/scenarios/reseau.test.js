@@ -32,7 +32,10 @@ test('La tablette perd le réseau en plein appel vidéo : le téléphone ferme l
   await mamie.page.evaluate(() => { window.pc.getSenders().forEach((s2) => s2.track && s2.track.stop()); window.pc.close(); });
   const debut = Date.now();
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 60_000 })
-    .catch(() => assert.fail('60 s après la coupure, le téléphone montre toujours l\'écran d\'appel'));
+    .catch((e) => {
+      if (e.name !== 'TimeoutError') throw e; // page plantée : ce n'est pas l'appel qui reste affiché
+      assert.fail('60 s après la coupure, le téléphone montre toujours l\'écran d\'appel');
+    });
   const duree = Math.round((Date.now() - debut) / 1000);
   console.log(`appel fermé ${duree} s après la coupure`);
   assert.ok(duree <= 45, `l'appel devrait se fermer en moins de 45 s (ici ${duree} s)`);
