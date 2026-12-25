@@ -113,3 +113,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Zèbre : fr.wikipedia.org/wiki/Zèbre ; en.wikipedia.org/wiki/Zebra
 - La caméra explore le temps : fr.wikipedia.org ; thetvdb.com
 - D’Artagnan : fr.wikipedia.org (D’Artagnan, Lupiac) ; en.wikipedia.org
+
+## 15 mai
+- Ellen Church : fr.wikipedia.org ; en.wikipedia.org
+- Pierre Curie : fr.wikipedia.org ; en.wikipedia.org ; history.aip.org (Marie Curie, bicyclettes du mariage)
+- Las Vegas : fr.wikipedia.org ; en.wikipedia.org
+- Paon : fr.wikipedia.org/wiki/Paon_bleu ; en.wikipedia.org/wiki/Indian_peafowl
+- Le Petit Bal perdu : fr.wikipedia.org ; french-iceberg.com
+- Pézenas : fr.wikipedia.org ; myfrenchlife.org (a city, Molière and a chair) (fauteuil : « on raconte »)
+
+## 16 mai
+- Junko Tabei : fr.wikipedia.org ; en.wikipedia.org
+- Henry Fonda : fr.wikipedia.org ; en.wikipedia.org
+- Premiers Oscars : fr.wikipedia.org ; en.wikipedia.org/wiki/1st_Academy_Awards
+- Aubépine : fr.wikipedia.org ; en.wikipedia.org/wiki/Crataegus_monogyna
+- Frigidaire : fr.wikipedia.org ; en.wikipedia.org
+- La Piscine de Roubaix : fr.wikipedia.org ; france.fr (Bain de culture à La Piscine)
+
+## 17 mai
+- Maureen O’Sullivan : fr.wikipedia.org ; en.wikipedia.org
+- Jean Gabin : fr.wikipedia.org ; en.wikipedia.org
+- Première photo en couleurs : fr.wikipedia.org (Photographie en couleurs) ; en.wikipedia.org (Thomas Sutton) ; mathshistory.st-andrews.ac.uk (17 mai)
+- Perroquet gris : fr.wikipedia.org ; en.wikipedia.org (Alex the parrot)
+- Mon oncle : fr.wikipedia.org ; en.wikipedia.org/wiki/Mon_Oncle
+- Oyonnax : fr.wikipedia.org ; hautbugey-tourisme.com (La plasturgie)
+
+## 18 mai
+- Margot Fonteyn : fr.wikipedia.org ; en.wikipedia.org
+- Charles Trenet : fr.wikipedia.org ; en.wikipedia.org
+- Aliénor d’Aquitaine : fr.wikipedia.org ; en.wikipedia.org
+- Autruche : fr.wikipedia.org ; en.wikipedia.org/wiki/Common_ostrich
+- Tube Citroën : fr.wikipedia.org (Citroën Type H) ; en.wikipedia.org/wiki/Citroën_H_Van
+- Marteau-pilon du Creusot : fr.wikipedia.org ; en.wikipedia.org/wiki/Creusot_steam_hammer
+
+## 19 mai
+- Nellie Melba : fr.wikipedia.org (Pêche Melba) ; en.wikipedia.org
+- André le Géant : fr.wikipedia.org ; en.wikipedia.org/wiki/André_the_Giant (cricket : raconté par André)
+- Légion d’honneur : fr.wikipedia.org ; en.wikipedia.org/wiki/Legion_of_Honour
+- Colibri : fr.wikipedia.org/wiki/Trochilidae ; en.wikipedia.org/wiki/Hummingbird
+- Poly : fr.wikipedia.org (Poly, série télévisée) ; en.wikipedia.org (Cécile Aubry)
+- Le Mastrou : fr.wikipedia.org (Train de l’Ardèche) ; drome-cestmanature.com (Train de l’Ardèche)
+
+## 20 mai
+- Cher : fr.wikipedia.org ; en.wikipedia.org
+- Balzac : fr.wikipedia.org ; en.wikipedia.org
+- Premier atlas : fr.wikipedia.org ; en.wikipedia.org (Theatrum Orbis Terrarum, Abraham Ortelius)
+- Robinier : fr.wikipedia.org ; en.wikipedia.org/wiki/Robinia_pseudoacacia
+- Lagarde et Michard : fr.wikipedia.org ; slate.fr (manuels scolaires)
+- Échasses des Landes : fr.wikipedia.org (Sylvain Dornon) ; amusingplanet.com (Stilt-walking shepherds of Landes) (tour Eiffel : « on raconte »)
+
+## 21 mai
+- Mary Anning : fr.wikipedia.org ; en.wikipedia.org
+- Le Douanier Rousseau : fr.wikipedia.org ; en.wikipedia.org
+- Lindbergh : fr.wikipedia.org ; en.wikipedia.org/wiki/Spirit_of_St._Louis (nombre de sandwichs discuté)
+- Kangourou : fr.wikipedia.org ; en.wikipedia.org/wiki/Kangaroo
+- La Famille Duraton : fr.wikipedia.org ; en.wikipedia.org (Ded Rysel, Jane Sourza)
+- Badoit : fr.wikipedia.org ; en.wikipedia.org/wiki/Badoit
