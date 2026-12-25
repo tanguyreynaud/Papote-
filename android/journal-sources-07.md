@@ -134,7 +134,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Berenice Abbott : moma.org ; en.wikipedia.org
 - James Cagney : kennedy-center.org ; en.wikipedia.org
 - Disneyland : history.com ; pbs.org
-- Nénuphar : claudemonetgiverny.fr ; fr.wikipedia.org ; musee-orsay.fr
+- Panicaut maritime : techno-science.net ; patrimoine-iroise.fr
 - Le Grand Bleu : cnc.fr ; en.wikipedia.org
 - Gruissan : belambra.fr ; yonder.fr
 
@@ -142,7 +142,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Nadia Comaneci : olympics.com ; guinnessworldrecords.com
 - Gino Bartali : encyclopedia.ushmm.org ; olympics.com
 - Polonium : iupac.org ; explore.psl.eu
-- Goéland : futura-sciences.com ; consoglobe.com
+- Bernique : techno-science.net (Patella vulgata) ; en.wikipedia.org/wiki/Common_limpet
 - Perrier : en.wikipedia.org ; letribunaldunet.fr
 - Locronan : tourismebretagne.com ; connexionfrance.com
 
@@ -176,7 +176,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Paris-Rouen : history.com ; en.wikipedia.org
 - Myrtille : quechoisir.org ; consoglobe.com
 - Capri, c’est fini : en.wikipedia.org ; purepeople.com
-- Pont-Aven : tourismebretagne.com ; en.wikipedia.org (Pension Gloanec)
+- Dinan : tourismebretagne.com ; en.wikipedia.org
 
 ## 23 juillet
 - Vera Rubin : womenshistory.org ; smithsonianmag.com

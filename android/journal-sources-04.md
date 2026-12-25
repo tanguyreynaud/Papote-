@@ -102,7 +102,7 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 ## 13 avril
 - Catherine de Médicis : fr.wikipedia ; visittuscany.com
 - Stanley Donen : fr.wikipedia ; rogerebert.com
-- Le Messie de Haendel : history.com ; en.wikipedia (à doubler pour le public debout)
+- Le Messie de Haendel : history.com ; en.wikipedia Messiah
 - Cerisiers : fr.wikipedia (Hanami) ; sortiraparis.com
 - Orangina : fr.wikipedia ; letribunaldunet.fr
 - Ânes en culotte : iledere.com ; amusingplanet.com ; fr.wikipedia (Baudet du Poitou)

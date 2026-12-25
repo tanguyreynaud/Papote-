@@ -24,7 +24,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Godzilla : en.wikipedia.org ; history.com
 - Grand-duc : fr.wikipedia.org ; futura-sciences.com ; fr.vikidia.org
 - La Tête et les Jambes : fr.wikipedia.org ; time.com (Brains v. Brawn)
-- Brouage : en.wikipedia.org (à doubler)
+- Brouage : en.wikipedia.org ; les-plus-beaux-villages-de-france.org
 
 ## 4 novembre
 - Loretta Swit : en.wikipedia.org ; thefamouspeople.com
@@ -48,7 +48,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Journal lumineux de Times Square : en.wikipedia.org (Motograph News Bulletin) ; wnyc.org
 - If : en.wikipedia.org (Taxus baccata) ; ancient-yew.org ; openagenda.com et visorando.com (La Haye-de-Routot)
 - 36 Chandelles : fr.wikipedia.org ; wikimonde.com
-- Bêtises de Cambrai : france.fr ; en.wikipedia.org (Bêtise de Cambrai)
+- Cassel : en.wikipedia.org (Cassel,_Nord) ; connexionfrance.com 475854 ; pariszigzag.fr
 
 ## 7 novembre
 - Marie Curie : fr.wikipedia.org ; fr.vikidia.org
@@ -95,7 +95,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Auguste Rodin : larousse.fr ; biography.com
 - Jules Léotard : en.wikipedia.org ; cbsnews.com
 - Cormoran : techno-science.net ; louvre.fr
-- La Samaritaine : en.wikipedia.org (à doubler)
+- La Samaritaine : en.wikipedia.org ; letribunaldunet.fr
 - Lac d'Annecy : reporterre.net ; annecy-ville.fr
 
 ## 13 novembre

@@ -615,8 +615,8 @@
         ['Une chanson au galop', 'On lui avait proposé dix chansons, et c’est celle-là qu’elle a choisie. À côté des chansons douces, on dirait un cheval au galop ! Elle a gagné, avec 32 points. Connaissez-vous encore le refrain ?']
       ] },
       region: { dessin: 'gatteville', pages: [
-        ['Manche : le grand phare', 'Près de Barfleur, en Normandie, le phare de Gatteville a été bâti comme un calendrier : 365 marches, comme les jours, 52 fenêtres, comme les semaines, et 12 étages, comme les mois !'],
-        ['Barfleur, petit port de granit', 'Haut de près de 75 mètres, c’est l’un des plus grands phares du monde. À ses pieds, Barfleur a des maisons de granit, et des moules réputées. Le bateau de Guillaume le Conquérant était barré par un marin d’ici.']
+        ['Manche : le grand phare', 'Près de Barfleur, en Normandie, le phare de Gatteville a été bâti comme un calendrier : 365 marches, comme les jours, et 52 fenêtres, comme les semaines. Au sud, il y en a 12, comme les mois !'],
+        ['Barfleur, petit port de granit', 'Haut de près de 75 mètres, c’est le deuxième plus haut phare d’Europe. Tout près, Barfleur a de belles maisons de granit. C’est là, dit-on, que fut bâti le navire de Guillaume le Conquérant.']
       ] }
     },
     '03-21': {

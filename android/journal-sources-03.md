@@ -115,7 +115,7 @@
 ## 15 mars
 - Marjorie Merriweather Post : en.wikipedia ; ebsco.com
 - Philippe de Broca : en.wikipedia ; dhnet.be
-- My Fair Lady : en.wikipedia (à doubler)
+- My Fair Lady : en.wikipedia ; time.com 4251162
 - La poule et son œuf : vikidia ; futura-sciences 54101
 - Le Pont de la rivière Kwaï : en.wikipedia ; cineserie.com
 - Saint-Nazaire : en.wikipedia ; vikidia
@@ -125,7 +125,7 @@
 - Jerry Lewis : en.wikipedia ; universalis
 - Goddard : en.wikipedia ; history.com
 - Prunellier : en.wikipedia ; techno-science
-- Les Mystères de l’Ouest : en.wikipedia (à doubler)
+- Les Mystères de l’Ouest : en.wikipedia ; cineserie.com 4979449
 - Riz de Camargue : myprovence.fr ; connexionfrance.com
 
 ## 17 mars
@@ -137,7 +137,7 @@
 - Fest-noz : en.wikipedia ; bcd.bzh
 
 ## 18 mars
-- Irene Cara : en.wikipedia (année de naissance discutée : non écrite) (à doubler)
+- Irene Cara : en.wikipedia (année de naissance discutée : non écrite) ; yahoo.com
 - Rudolf Diesel : en.wikipedia ; ebsco.com
 - Carrosses à cinq sols : en.wikipedia ; bonjourparis.com
 - Radis : en.wikipedia ; jardiner-malin.fr
@@ -156,9 +156,9 @@
 - Vera Lynn : en.wikipedia ; historyhit.com
 - Ibsen : en.wikipedia ; universalis
 - Pile de Volta : en.wikipedia ; napoleon.org
-- Printemps : futura-sciences 133024 (à doubler)
+- Printemps : futura-sciences 133024 (linfodurable.fr 44394 donne 2008 au lieu de 2012 : autre heure de référence)
 - Poupée de cire : en.wikipedia ; nostalgie.fr
-- Phare de Gatteville, Barfleur : en.wikipedia (52 fenêtres, 12 étages, moules, pilote de Guillaume : à doubler)
+- Phare de Gatteville, Barfleur : wikimanche.fr ; en.wikipedia ; pariszigzag.fr (la Mora)
 
 ## 21 mars
 - Françoise Dorléac : en.wikipedia (et Catherine_Deneuve) ; encyclopedia.com
