@@ -166,6 +166,6 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Nina Simone : biography.com ; pbs.org americanmasters
 - Andrés Segovia : universalis ; en.wikipedia
 - Premier annuaire : smithsonianmag 180962173 ; todayincthistory.com
-- Grand corbeau : areq.net Grand_Corbeau ; futura-sciences 84991 (vu en recherche seulement, une seule page lue)
+- Grand corbeau : areq.net Grand_Corbeau ; futura-sciences 84991
 - Le Gendarme de Saint-Tropez : cnc.fr ; cotedazurfrance.fr (musée)
 - Lascaux : futura-sciences 135992 et 65529 ; archeologie.culture.gouv.fr
