@@ -419,7 +419,7 @@
       if (gagnee) compter(ecran, p);
       if (Anime && gagnee) {
         // Le temps que la dernière carte arrive.
-        setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue); }, 500);
+        setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue, ecran === 'puzzle' ? '' : undefined); }, 500);
       }
       p.fete = true;
     }
@@ -1440,7 +1440,7 @@
     aide: function () {
       var p = parties.puzzle;
       if (!p) return '';
-      if (p.fini) return 'Bravo, la photo est finie !';
+      if (p.fini) return 'Bravo, quelle belle photo !';
       if (p.etape === 'choix') return 'Choisissez une photo';
       if (p.sel >= 0) return 'Touchez sa place';
       if (!p.jeu.poses.length) return 'On commence par les bords';
@@ -1478,7 +1478,9 @@
     choix: function (p) {
       var page = el('div', 'jx-pz-choix'), i;
       function tuile(photo, jeu, n) {
-        var b = el('button', 'jx-pz-photo', jeu ? '<span>Continuer</span>' : '');
+        // Un puzzle commencé montre jusqu'où on en est.
+        var fait = jeu ? Math.max(4, Math.round(jeu.poses.length * 100 / jeu.nb)) : 0;
+        var b = el('button', 'jx-pz-photo', jeu ? '<span>Continuer</span><i class="jx-pz-avance"><i style="width:' + fait + '%"></i></i>' : '');
         b.setAttribute('aria-label', jeu ? 'Continuer ce puzzle' : 'Photo ' + n);
         b.style.backgroundImage = 'url("' + photo + '")';
         on(b, 'click', function () {
@@ -1689,7 +1691,10 @@
       Puzzle.mettre(p, i);
       Puzzle.cible(p, -1);
       delete p.els[i];
-      if (Anime) Anime.jouer(e.firstChild, [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 260, delay: 330 });
+      if (Anime) {
+        Anime.jouer(e.firstChild, [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 260, delay: 330 });
+        Puzzle.eclat(p, i);
+      }
       if (window.PapotePuzzle.vague(p.d, j.poses) < 0) { p.fini = true; Puzzle.oublier(p, j); } else Puzzle.retenir(p);
       aide(Puzzle.aide());
       // Arrivée à sa place : elle rejoint les autres, puis la suite sort quand la vague est finie.
@@ -1701,7 +1706,8 @@
         var suite = window.PapotePuzzle.vague(p.d, j.poses);
         if (suite === v || p.vague !== v || zone.querySelector('.jx-pz-piece')) return;
         Puzzle.sortir(p);
-        if (suite === p.d.bords) aide('Les bords sont faits !', true);
+        Puzzle.arriver(p);
+        if (suite === p.d.bords) { aide('Les bords sont faits !', true); Puzzle.tour(p); } else Puzzle.reflet(p, 0);
       }, 620);
       marquerFin(p);
       garder();
@@ -1711,13 +1717,64 @@
       Puzzle.mettre(p, i);
       signe(p.els[i].firstChild, 'jx-non');
     },
+    // Une pièce à sa place : son contour s'illumine et quelques éclats dorés en partent.
+    eclat: function (p, i) {
+      var m = p.m, q = Puzzle.place(p, i, true), P = window.PapotePuzzle;
+      var c = el('div', 'jx-pz-eclat', '<svg width="' + (m.l + 2 * m.marge) + '" height="' + (m.h + 2 * m.marge) + '"><path d="' + P.contour(p.d, i, m.marge, m.marge, m.l, m.h) + '"/></svg>');
+      c.style.left = (q.x - m.marge) + 'px'; c.style.top = (q.y - m.marge) + 'px';
+      for (var k = 0; k < 8; k++) {
+        var g = el('i'), a = Math.PI * (k + 0.5) / 4;
+        g.style.left = (m.marge + m.l / 2) + 'px'; g.style.top = (m.marge + m.h / 2) + 'px';
+        c.appendChild(g);
+        Anime.jouer(g, [
+          { transform: 'translate(' + Math.cos(a) * m.l * 0.45 + 'px,' + Math.sin(a) * m.h * 0.45 + 'px) scale(1)', opacity: 1 },
+          { transform: 'translate(' + Math.cos(a) * (m.l * 0.55 + 4 * m.vmin) + 'px,' + Math.sin(a) * (m.h * 0.55 + 4 * m.vmin) + 'px) scale(.2)', opacity: 0 }
+        ], { duration: 520, delay: 340, easing: 'ease-out', fill: 'both' });
+      }
+      p.zone.appendChild(c);
+      Anime.jouer(c.firstChild, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 760, delay: 320, fill: 'both' });
+      setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 1100);
+    },
+    // Un groupe fini : un reflet de lumière traverse la photo.
+    reflet: function (p, attente) {
+      if (!Anime) return;
+      var boite = el('div', 'jx-pz-reflet', '<i></i>');
+      p.cadre.appendChild(boite);
+      Anime.jouer(boite.firstChild, [{ transform: 'translateX(-60%) skewX(-18deg)' }, { transform: 'translateX(330%) skewX(-18deg)' }], { duration: 1100, delay: attente, easing: 'ease-in-out', fill: 'both' });
+      setTimeout(function () { if (boite.parentNode) boite.parentNode.removeChild(boite); }, attente + 1120);
+    },
+    // Les bords finis : une lumière fait le tour du cadre.
+    tour: function (p) {
+      if (!Anime) return;
+      var l = p.cadre.clientWidth, h = p.cadre.clientHeight, b = el('div', 'jx-pz-tour', '<svg width="' + l + '" height="' + h + '"><rect x="4" y="4" width="' + (l - 8) + '" height="' + (h - 8) + '" rx="4"/></svg>');
+      var total = 2 * (l + h) - 32, rect = b.querySelector('rect');
+      rect.style.strokeDasharray = total + ' ' + total;
+      p.cadre.appendChild(b);
+      Anime.jouer(rect, [{ strokeDashoffset: total, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: 0, opacity: 0 }], { duration: 1900, easing: 'ease-in-out', fill: 'both' });
+      setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b); }, 1920);
+    },
+    // Les pièces du groupe suivant viennent se ranger l'une après l'autre.
+    arriver: function (p) {
+      if (!Anime) return;
+      var n = 0;
+      for (var i in p.els) {
+        var b = Puzzle.place(p, +i, false);
+        p.els[i].vol = Anime.jouer(p.els[i], [
+          { transform: 'translate(' + (b.x + 30 * p.m.vmin) + 'px,' + b.y + 'px) scale(' + b.k + ') rotate(25deg)', opacity: 0 },
+          { transform: 'translate(' + b.x + 'px,' + b.y + 'px) scale(' + b.k + ')', opacity: 1 }
+        ], { duration: 480, delay: 60 * n++, easing: 'cubic-bezier(.22,1.2,.4,1)', fill: 'backwards' });
+      }
+    },
     // Photo finie : les traits s'effacent, elle vient au milieu de l'écran.
     finir: function (p, tout) {
       var autres = bas.querySelectorAll('.jx-aide-moi');
       for (var i = 0; i < autres.length; i++) bas.removeChild(autres[i]);
       p.entiere.className = 'jx-pz-entiere';
       p.cadre.appendChild(p.entiere);
+      var qui = hote.legende ? hote.legende(p.jeu.photo) : '';
+      if (qui) { var l = el('p', 'jx-pz-legende'); l.appendChild(el('span', '')); l.firstChild.textContent = qui; p.cadre.appendChild(l); }
       p.zone.className = 'jx-puzzle finie' + (tout ? ' tout-de-suite' : '');
+      if (!tout) Puzzle.reflet(p, 1200);
       p.zone.style.transform = 'translateX(' + (p.zone.clientWidth - p.m.large - 2 * p.m.x) / 2 + 'px)';
     },
     cible: function (p, i) {

@@ -381,6 +381,45 @@ body.night .jx-pz-photo { border-color: #3a3556; opacity: .85; }
 body.night .jx-pz-cadre { background: #252238; border-color: #5d4029; }
 body.night .jx-pz-piece canvas, body.night .jx-pz-entiere { opacity: .85; }
 
+/* ---------- Choix du niveau en couleur (25/12) : la teinte du jeu, plus profonde à chaque niveau ---------- */
+.jx-niveaux .lz-carte, .jx-quiz .lz-niveaux .lz-carte { border: 0; color: #fff; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); }
+.jx-rami .lz-niveaux .lz-carte:nth-child(1) { background: #24925c; background: -webkit-linear-gradient(-45deg, #0f5c3c, #24925c); background: linear-gradient(135deg, #0f5c3c, #24925c); }
+.jx-rami .lz-niveaux .lz-carte:nth-child(2) { background: #14663f; background: -webkit-linear-gradient(-45deg, #083b27, #14663f); background: linear-gradient(135deg, #083b27, #14663f); }
+.jx-jetons .lz-niveaux .lz-carte:nth-child(1) { background: #b86f17; background: -webkit-linear-gradient(-45deg, #a0560c, #b86f17); background: linear-gradient(135deg, #a0560c, #b86f17); }
+.jx-jetons .lz-niveaux .lz-carte:nth-child(2) { background: #a9601a; background: -webkit-linear-gradient(-45deg, #6e3508, #a9601a); background: linear-gradient(135deg, #6e3508, #a9601a); }
+.jx-paires .lz-niveaux .lz-carte:nth-child(1) { background: #6366f1; background: -webkit-linear-gradient(-45deg, #3730a3, #6366f1); background: linear-gradient(135deg, #3730a3, #6366f1); }
+.jx-paires .lz-niveaux .lz-carte:nth-child(2) { background: #4f46e5; background: -webkit-linear-gradient(-45deg, #2c2585, #4f46e5); background: linear-gradient(135deg, #2c2585, #4f46e5); }
+.jx-paires .lz-niveaux .lz-carte:nth-child(3) { background: #3730a3; background: -webkit-linear-gradient(-45deg, #1e1a5e, #3730a3); background: linear-gradient(135deg, #1e1a5e, #3730a3); }
+.jx-mots .lz-niveaux .lz-carte:nth-child(1) { background: #1f86c4; background: -webkit-linear-gradient(-45deg, #0b6aa8, #1f86c4); background: linear-gradient(135deg, #0b6aa8, #1f86c4); }
+.jx-mots .lz-niveaux .lz-carte:nth-child(2) { background: #1f7fc0; background: -webkit-linear-gradient(-45deg, #0a4f86, #1f7fc0); background: linear-gradient(135deg, #0a4f86, #1f7fc0); }
+.jx-mots .lz-niveaux .lz-carte:nth-child(3) { background: #135c9c; background: -webkit-linear-gradient(-45deg, #0a3563, #135c9c); background: linear-gradient(135deg, #0a3563, #135c9c); }
+.jx-quiz .lz-niveaux .lz-carte:nth-child(1) { background: #9a5cf5; background: -webkit-linear-gradient(-45deg, #5b2bc4, #9a5cf5); background: linear-gradient(135deg, #5b2bc4, #9a5cf5); }
+.jx-quiz .lz-niveaux .lz-carte:nth-child(2) { background: #7c3aed; background: -webkit-linear-gradient(-45deg, #43209f, #7c3aed); background: linear-gradient(135deg, #43209f, #7c3aed); }
+.jx-quiz .lz-niveaux .lz-carte:nth-child(3) { background: #5b2bc4; background: -webkit-linear-gradient(-45deg, #2c1470, #5b2bc4); background: linear-gradient(135deg, #2c1470, #5b2bc4); }
+.jx-niveaux .jx-apercu rect { fill: rgba(255, 255, 255, .32); }
+.jx-niveaux .jx-apercu rect.p { fill: #fff; }
+.jx-quiz .lz-niveaux .lz-ruban { fill: #fcd34d; }
+.jx-quiz .lz-niveaux .vide .lz-ruban { fill: rgba(255, 255, 255, .3); }
+.jx-quiz .lz-niveaux .lz-creux { fill: none; stroke: rgba(255, 255, 255, .75); }
+/* Les parties du quiz : le numéro prend la couleur de sa médaille. */
+.lz-parties .lz-carte { background: #efeafd; border-color: #dcd3fa; }
+.lz-parties .lz-carte .lz-creux { fill: #f8f5ff; stroke: #a78bda; }
+.lz-parties .lz-carte .vide .lz-ruban { fill: #d6cbf6; }
+.lz-parties .lz-or { background: #fef0c3; border-color: #f8d66d; }
+.lz-parties .lz-argent { background: #e9eef4; border-color: #c5d0dd; }
+.lz-parties .lz-bronze { background: #f9e4d4; border-color: #e6bd9c; }
+.lz-parties .lz-suite { background: #7c3aed; background: -webkit-linear-gradient(-45deg, #43209f, #7c3aed); background: linear-gradient(135deg, #43209f, #7c3aed); border-color: #5b2bc4; }
+.lz-parties .lz-suite .lz-creux { fill: none; stroke: #d6cbf6; }
+body.night .lz-niveaux .lz-carte { -webkit-filter: brightness(.78); filter: brightness(.78); }
+body.night .lz-parties .lz-carte:not(.lz-suite) { background: #252238; border-color: #3a3556; }
+.jx-niveaux.deux .jx-dessin > span { -webkit-transform: scale(1.45); transform: scale(1.45); }
+
+/* ---------- Dos des photos aux paires (25/12) : losanges et cœur ---------- */
+.jx-carte .jx-dos { background: #4f46e5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 1L23 12 12 23 1 12z' fill='none' stroke='%23fff' stroke-opacity='.2' stroke-width='1.2'/%3E%3Ccircle cx='12' cy='12' r='1.8' fill='%23fff' fill-opacity='.26'/%3E%3C/svg%3E") center / 5vmin 5vmin; }
+.jx-carte .jx-dos:after { width: 13vmin; height: 13vmin; margin: -6.5vmin 0 0 -6.5vmin; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='30' r='28' fill='%233730a3'/%3E%3Ccircle cx='30' cy='30' r='26' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='1.5'/%3E%3Cpath d='M30 44C17 35 15 29 15 25a7.7 7.7 0 0 1 15-3 7.7 7.7 0 0 1 15 3c0 4-2 10-15 19z' fill='%23fff' fill-opacity='.92'/%3E%3C/svg%3E") center / contain no-repeat; }
+.jx-plateau.n-expert .jx-dos:after { width: 10vmin; height: 10vmin; margin: -5vmin 0 0 -5vmin; }
+body.night .jx-carte .jx-dos { background-color: #3730a3; }
+
 /* ---------- Sept ou huit jeux : quatre colonnes ---------- */
 .jx-tuiles.huit { -webkit-justify-content: flex-start; justify-content: flex-start; }
 .jx-tuiles.huit .jx-tuile, .jx-tuiles.huit .jx-tuile:nth-child(3n+1) { width: 23.5%; margin-left: 2%; padding: 1.6vmin 1vmin; }
@@ -439,3 +478,21 @@ body.night .jx-pz-piece canvas, body.night .jx-pz-entiere { opacity: .85; }
 .jx-mini-damier i.f { background: #b17f52; }
 .jx-mini-damier .jx-dp { width: 3.6vmin; height: 3.6vmin; }
 body.night .jx-damier { border-color: #473020; -webkit-filter: brightness(.72); filter: brightness(.72); }
+.jx-dames .lz-niveaux .lz-carte:nth-child(1) { background: #a56f3f; background: -webkit-linear-gradient(-45deg, #8a5a30, #a56f3f); background: linear-gradient(135deg, #8a5a30, #a56f3f); }
+.jx-dames .lz-niveaux .lz-carte:nth-child(2) { background: #94602f; background: -webkit-linear-gradient(-45deg, #643c1c, #94602f); background: linear-gradient(135deg, #643c1c, #94602f); }
+.jx-dames .lz-niveaux .lz-carte:nth-child(3) { background: #6e4320; background: -webkit-linear-gradient(-45deg, #3b2210, #6e4320); background: linear-gradient(135deg, #3b2210, #6e4320); }
+
+/* ---------- Puzzle, le plaisir de poser (25/12) : décor qui passe une fois ---------- */
+.jx-pz-eclat { position: absolute; z-index: 5; pointer-events: none; }
+.jx-pz-eclat svg { display: block; }
+.jx-pz-eclat path { fill: rgba(255, 236, 170, .35); stroke: #fbbf24; stroke-width: 5; stroke-linejoin: round; }
+.jx-pz-eclat i { position: absolute; width: 1.5vmin; height: 1.5vmin; margin: -.75vmin 0 0 -.75vmin; border-radius: 50%; background: #fbbf24; }
+.jx-pz-reflet, .jx-pz-tour { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 8; overflow: hidden; pointer-events: none; }
+.jx-pz-reflet i { position: absolute; left: 0; top: 0; bottom: 0; width: 32%; background: -webkit-linear-gradient(left, rgba(255, 255, 255, 0), rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)); background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)); }
+.jx-pz-tour svg { display: block; }
+.jx-pz-tour rect { fill: none; stroke: #fbbf24; stroke-width: 8; stroke-linecap: round; }
+.jx-pz-avance { position: absolute; left: 6%; right: 6%; top: 2vmin; height: 1.8vmin; border: .35vmin solid #fff; border-radius: 99vmin; background: rgba(34, 32, 29, .45); overflow: hidden; }
+.jx-pz-avance i { display: block; height: 100%; border-radius: 99vmin; background: #fbbf24; }
+.jx-pz-legende { position: absolute; left: 0; right: 0; bottom: 2.4vmin; z-index: 9; margin: 0; text-align: center; -webkit-animation: jx-entre .6s ease-out 1.4s backwards; animation: jx-entre .6s ease-out 1.4s backwards; }
+.tout-de-suite .jx-pz-legende { -webkit-animation: none; animation: none; }
+.jx-pz-legende span { display: inline-block; padding: 1vmin 4vmin; border-radius: 99vmin; background: rgba(255, 255, 255, .92); color: #22201d; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.4vmin; font-weight: 700; white-space: nowrap; }

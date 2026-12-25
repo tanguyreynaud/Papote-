@@ -112,9 +112,11 @@ test('Puzzle : les bords d\'abord ; mauvaise place sans effet, bonne place posé
     assert.ok(vague.length === 8 && vague.every((i) => !auBord(i, cols, 4)));
     for (const i of vague) await poserPiece(b, i);
     assert.ok((await etat(b)).fini);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Bravo, la photo est finie !');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Bravo, quelle belle photo !');
     await b.avancer(700);
     assert.ok(await b.visible('.jx-pz-entiere'));
+    assert.strictEqual(await b.texte('.jx-pz-legende'), 'Photo de Julie, 26 octobre');
+    assert.ok(!(await b.page.evaluate(() => !!document.querySelector('.an-bravo'))), 'rien ne cache la photo');
     await b.toucher('.jx-autre');
     assert.ok(!(await b.page.evaluate(() => document.querySelector('.jx-corps').textContent)).includes('Continuer'), 'une photo finie n\'est plus à continuer');
     assert.deepStrictEqual(await erreurs(b), []);

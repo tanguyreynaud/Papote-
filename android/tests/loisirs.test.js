@@ -143,7 +143,7 @@ test('météo : le jour, le saint, six jours suivants (nouvel an compris) ; viei
   try {
     await b.toucher('[data-loisir=meteo]');
     await b.avancer(500);
-    assert.deepStrictEqual(await textes(b, '.lz-aujourdhui > *'), ['Mardi29 décembre', '9°', 'Saint David']);
+    assert.deepStrictEqual(await textes(b, '.lz-aujourdhui > *:not(.lz-air)'), ['Mardi29 décembre', '9°', 'Saint David']);
     assert.deepStrictEqual(await textes(b, '.lz-semaine .lz-jour'), ['Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche', 'Lundi']);
     assert.deepStrictEqual(await textes(b, '.lz-semaine .lz-degres'), ['12°', '9°', '-10°', '1°', '6°', '10°']);
     await capture(b, 'vrai-2-meteo');
@@ -159,7 +159,7 @@ test('météo : le jour, le saint, six jours suivants (nouvel an compris) ; viei
   b = await demarrer('2027-01-01T10:00:00', null);
   try {
     await b.toucher('[data-loisir=meteo]');
-    assert.deepStrictEqual(await textes(b, '.lz-aujourdhui > *'), ['Vendredi1er janvier', 'Jour de l’An']);
+    assert.deepStrictEqual(await textes(b, '.lz-aujourdhui > *:not(.lz-air)'), ['Vendredi1er janvier', 'Jour de l’An']);
     assert.strictEqual(await b.texte('.lz-attente'), 'La météo arrive bientôt.');
     assert.deepStrictEqual(await debords(b), []);
     assert.deepStrictEqual(await erreurs(b), []);
