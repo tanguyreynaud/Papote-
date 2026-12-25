@@ -123,9 +123,7 @@ async function sousPlafondDuJour(db, maintenant = Date.now()) {
 
 // Adresse internet de l'appelant : le DERNIER élément de X-Forwarded-For, ajouté par Google (stock.js, adresseVisiteur).
 function adresseAppelant(rawRequest) {
-  const h = (rawRequest && rawRequest.headers) || {};
-  const chaine = String(h['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
-  return chaine.length ? chaine[chaine.length - 1] : String((rawRequest && rawRequest.ip) || '');
+  return rawRequest ? require('./stock').adresseVisiteur({ headers: rawRequest.headers, ip: rawRequest.ip }) : '';
 }
 
 // La fonction, avec ce dont elle a besoin (index.js : la base, admin.auth(), envoyerMail, logger ; les essais : des faux).

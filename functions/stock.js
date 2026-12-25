@@ -87,8 +87,10 @@ function delai(n) {
 // Une tablette mise de côté par page de paiement ouverte : jamais plus de pages ouvertes que de tablettes, donc jamais
 // une tablette vendue deux fois quand beaucoup de gens commandent dans la même demi-heure (répétition du lancement,
 // 25/12 ; décision du 30/10 : on ne vend que le stock réel). Seule limite (audit 8, N1, 11/11) : au plus 3 tablettes
-// mises de côté pour une même adresse internet. Au-delà, sa page s'ouvre encore mais ne met plus rien de côté.
+// mises de côté pour une même adresse internet (ou un même compte, depuis l'appli). Au-delà, sa page s'ouvre encore
+// mais ne met plus rien de côté. Sans adresse connue : tous comptés ensemble.
 const RESERVATIONS_MAX = 3;
+const INCONNUE = 'inconnue';
 
 async function reserver(db, { ip, email } = {}) {
   const maintenant = Date.now();
@@ -101,13 +103,12 @@ async function reserver(db, { ip, email } = {}) {
     const n = await lireEtCompter(db, (q) => tx.get(q), maintenant);
     if (!vendable(n)) return null;
     const enCours = await tx.get(db.collection('reservations').where('expireLe', '>', Timestamp.fromMillis(maintenant)));
-    const adresse = hacher(ip);
-    sansReservation = adresse != null
-      && enCours.docs.filter((x) => x.get('bloque') !== false && x.get('ip') === adresse).length >= RESERVATIONS_MAX;
+    const adresse = hacher(ip || INCONNUE);
+    sansReservation = enCours.docs.filter((x) => x.get('bloque') !== false && x.get('ip') === adresse).length >= RESERVATIONS_MAX;
     // L'essai est toujours noté (limite par adresse et par e-mail, tropDEssais), même sans tablette mise de côté.
     tx.set(ref, {
       creeLe: Timestamp.fromMillis(maintenant), expireLe: Timestamp.fromMillis(maintenant + DUREE_PAIEMENT_MS + MARGE_MS),
-      ip: hacher(ip), email: email ? String(email).toLowerCase() : null, ...(sansReservation ? { bloque: false } : {}),
+      ip: adresse, email: email ? String(email).toLowerCase() : null, ...(sansReservation ? { bloque: false } : {}),
     });
     tx.set(verrou, { derniereReservation: FieldValue.serverTimestamp() }, { merge: true });
     return delai(n);
@@ -116,6 +117,19 @@ async function reserver(db, { ip, email } = {}) {
   // doc : le document reservations/{doc} de cet essai, même sans tablette mise de côté (noterSession).
   if (sansReservation) return { id: null, expireA: null, delai: d, doc: ref.id };
   return { id: ref.id, expireA: Math.floor((maintenant + DUREE_PAIEMENT_MS) / 1000), delai: d, doc: ref.id };
+}
+
+// Un client vient de lire « complet » : est-ce seulement à cause de pages de paiement ouvertes et pas payées ? Rend le
+// nombre de tablettes ainsi retenues, ou 0. Une vraie affluence n'en est pas une : quelqu'un a payé dans la demi-heure,
+// ou les pages viennent de s'ouvrir.
+const RETENUES_MIN = 4;
+async function retenuesSansPaiement(db, maintenant = Date.now()) {
+  const enCours = (await db.collection('reservations').where('expireLe', '>', Timestamp.fromMillis(maintenant)).get()).docs
+    .filter((d) => d.get('bloque') !== false);
+  if (enCours.length < RETENUES_MIN) return 0;
+  if (Math.min(...enCours.map((d) => ms(d.get('creeLe')) || maintenant)) > maintenant - 10 * 60 * 1000) return 0;
+  const payees = await db.collection('commandes').where('creeLe', '>', Timestamp.fromMillis(maintenant - DUREE_PAIEMENT_MS)).limit(1).get();
+  return payees.empty ? enCours.length : 0;
 }
 
 // Une seule page de paiement ouverte par e-mail (audit du 11/11, Tanguy : « oui la 1 »). Le client qui revient de
@@ -151,7 +165,20 @@ async function remplacer(db, doc) {
 function adresseVisiteur(req) {
   const chaine = String((req.get ? req.get('x-forwarded-for') : req.headers && req.headers['x-forwarded-for']) || '')
     .split(',').map((x) => x.trim()).filter(Boolean);
-  return chaine.length ? chaine[chaine.length - 1] : String(req.ip || '');
+  return blocInternet(chaine.length ? chaine[chaine.length - 1] : String(req.ip || ''));
+}
+
+// Une box ou un téléphone en IPv6 change d'adresse sans cesse, mais garde le même début (les 64 premiers bits) : c'est
+// lui qui compte pour toutes les limites par adresse. Une adresse IPv4 reste entière.
+function blocInternet(ip) {
+  const adresse = String(ip).split('%')[0].toLowerCase();
+  const v4 = adresse.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) return v4[1];
+  if (!require('node:net').isIPv6(adresse)) return String(ip);
+  const [debut, fin] = adresse.split('::').map((x) => (x ? x.split(':') : []));
+  const longueur = (groupes) => groupes.reduce((n, g) => n + (g.includes('.') ? 2 : 1), 0);
+  const groupes = fin ? [...debut, ...Array(8 - longueur(debut) - longueur(fin)).fill('0'), ...fin] : debut;
+  return `${groupes.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
 }
 
 // Garde-fou (inspection 5, 3/11) : quelqu'un qui ouvre des pages de paiement sans jamais payer bloquerait tout le
@@ -173,7 +200,7 @@ async function tropDEssais(db, { ip, email }) {
     const snap = await db.collection('reservations').where(champ, '==', valeur).get();
     return snap.docs.filter((d) => (ms(d.get('creeLe')) || 0) >= depuis && !(champ === 'email' && d.get('remplacee'))).length;
   };
-  const [parIp, parEmail] = await Promise.all([recentes('ip', hacher(ip)), recentes('email', email ? String(email).toLowerCase() : null)]);
+  const [parIp, parEmail] = await Promise.all([recentes('ip', hacher(ip || INCONNUE)), recentes('email', email ? String(email).toLowerCase() : null)]);
   return parIp >= ESSAIS_HEURE_IP || parEmail >= ESSAIS_HEURE_EMAIL;
 }
 
@@ -235,4 +262,4 @@ function pageAvecStock(html, etat) {
 const ERREUR_COMPLET = () => new HttpsError('resource-exhausted',
   "Toutes les tablettes sont parties pour l'instant. Sur mapapote.fr, touchez « Être prévenu » : nous vous écrivons dès qu'il y en a.");
 
-module.exports = { noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
+module.exports = { blocInternet, retenuesSansPaiement, noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
