@@ -2677,9 +2677,13 @@
   function placerBatterie() {
     if (!powerBanner) return;
     var surJeu = batterieVide && isShown('view-jeux');
-    var parent = surJeu ? document.body : $('view-home');
+    // Pendant un appel aussi (25/12) : elle s'éteignait au milieu de la conversation. Jamais sur un écran du SOS.
+    var surAppel = batterieVide && inCall() && !sosActif();
+    if (surAppel) surJeu = false;
+    var parent = surJeu || surAppel ? document.body : $('view-home');
     if (powerBanner.parentNode !== parent) parent.appendChild(powerBanner);
     powerBanner.classList.toggle('sur-jeu', surJeu);
+    powerBanner.classList.toggle('sur-appel', surAppel);
     document.body.classList.toggle('batterie-jeu', surJeu); // la consigne du jeu lui laisse la place
   }
   // etat (true / false) : donné par Android à l'instant où le chargeur est branché ou retiré (Papote.onPower), pour
@@ -4857,6 +4861,10 @@
       jeuxPret = true;
       J.init($('view-jeux'), {
         accueil: function () { showView('view-home'); },
+        // Un appel, un rappel, une photo ou une fenêtre devant le jeu : la partie attend.
+        couvert: function () {
+          return ecranAppelOuvert() || isShown('overlay') || isShown('reminder-alert') || fenetreDessus();
+        },
         // La météo déjà reçue pour l'accueil (rien de plus n'est téléchargé), avec les dessins de l'accueil.
         meteo: function () {
           return {
@@ -5917,6 +5925,7 @@
     return null;
   }
   function douxCouches() {
+    placerBatterie(); // un appel s'ouvre ou se ferme : l'étiquette « Branchez vite » le suit
     var c = coucheVisible();
     if (c) {
       if (!coucheVue) {

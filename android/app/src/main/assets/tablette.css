@@ -1972,6 +1972,12 @@ html .power-banner.longtemps .power-plug { width: 6.5vmin; height: 6.5vmin; }
 /* Batterie presque vide pendant un jeu : sur le titre du jeu, à gauche de « Accueil » (24/12). */
 html .power-banner.sur-jeu { position: fixed; left: 3vmin; right: auto; z-index: 8; background: #fdfaf5; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
 html .power-banner.sur-jeu .power-plug { width: 5vmin; height: 5vmin; }
+/* Batterie presque vide pendant un appel : en haut à gauche, au-dessus du nom ou sur l'image, aucun bouton dessous (25/12). */
+html .power-banner.sur-appel { position: fixed; left: 5vmin; right: auto; top: 5vmin; z-index: 920; background: #fdfaf5; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
+html .power-banner.sur-appel .power-plug { width: 5vmin; height: 5vmin; }
+/* Appel vidéo : à droite si la petite image de Mamie est à gauche, plus bas si « … a coupé son micro » est affiché. */
+.cam-left .call-view:not([hidden]) ~ .power-banner.sur-appel { left: auto; right: 5vmin; }
+.micro-coupe:not([hidden]) ~ .power-banner.sur-appel { top: 28vmin; }
 /* La place de l'étiquette, au lieu du titre : la consigne commence après elle. */
 body.batterie-jeu .jx-titre { visibility: hidden; overflow: hidden; width: 61vmin; -webkit-flex: none; flex: none; }
 /* « Pas d'internet » : même étiquette, sous « Tablette débranchée » quand les deux sont là (02/11). */

@@ -290,6 +290,20 @@
     if (aideEl.textContent !== texte) aideEl.textContent = texte;
     if (passager) aideTimer = setTimeout(function () { var j = jeuCourant(); if (j) aide(j.aide()); }, 3500);
   }
+  // Le coup de l'ordinateur, le pli ramassé, les deux cartes refermées : un peu plus tard, et jamais pendant qu'un appel,
+  // un rappel ou une photo couvre le jeu (25/12 : une donne de belote se jouait seule sous l'appel). Le jeu découvert,
+  // le délai repart du début : Mamie voit ce qui se joue.
+  function quandVisible(p, f, delai) {
+    clearTimeout(p.timer);
+    p.timer = setTimeout(function () {
+      if (!couvert()) { p.timer = null; f(); return; }
+      p.timer = setTimeout(function verifier() {
+        if (couvert()) p.timer = setTimeout(verifier, 500);
+        else quandVisible(p, f, delai);
+      }, 500);
+    }, delai);
+  }
+  function couvert() { return !!hote.couvert && hote.couvert(); }
   function listePermis() {
     var out = [];
     for (var i = 0; i < JEUX.length; i++) {
@@ -560,7 +574,7 @@
         if (!reste) { p.fini = true; aide(Paires.aide()); marquerFin(p); }
       } else {
         // Une seconde pour regarder les deux photos, puis elles se retournent (Tanguy 09/12 : 2,5 s, trop long).
-        p.timer = setTimeout(function () { Paires.refermer(p); }, 1000);
+        quandVisible(p, function () { Paires.refermer(p); }, 1000);
       }
     }
   };
@@ -971,9 +985,7 @@
       if (!r.fini) Rami.tourOrdi(p);
     },
     tourOrdi: function (p) {
-      clearTimeout(p.timer);
-      p.timer = setTimeout(function () {
-        p.timer = null;
+      quandVisible(p, function () {
         var coups = window.PapoteRami.ordiJoue(p.s, null, niveauDe('rami', p.niveau).ordi);
         if (p.s.gagnant === 1) p.fini = true;
         garder();
@@ -1182,8 +1194,7 @@
         };
       }
       if (!pas) return;
-      p.timer = setTimeout(function () {
-        p.timer = null;
+      quandVisible(p, function () {
         pas();
         Belote.redessiner(p);
         if (p.annonce) { aide(p.annonce + ' !', true); p.annonce = null; }
@@ -1338,9 +1349,7 @@
       if (p.s.gagnant < 0) Jetons.tourOrdi(p);
     },
     tourOrdi: function (p) {
-      clearTimeout(p.timer);
-      p.timer = setTimeout(function () {
-        p.timer = null;
+      quandVisible(p, function () {
         var vide = !p.s.pioche.length, coups = window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi);
         if (p.s.gagnant >= 0) p.fini = true;
         garder();
