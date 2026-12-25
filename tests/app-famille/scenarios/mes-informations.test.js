@@ -341,7 +341,7 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
   await prenomRefuseDansVosInformations(paul, 'code famille');
 
   // Invitation par e-mail.
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'lea@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');

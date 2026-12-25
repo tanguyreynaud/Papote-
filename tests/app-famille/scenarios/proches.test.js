@@ -13,7 +13,7 @@ test('Invitation par e-mail : le proche invité voit l\'invitation et entre dire
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
 
   // Julie invite Paul depuis « Inviter ».
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'Paul@Exemple.fr');
@@ -164,7 +164,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
 test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « Renvoyer l’e-mail » et « Annuler » sur la ligne (renvoi limité, annulation confirmée), l\'adresse tient sur une ligne', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   const adresse = 'christophe.delacroix@exemple.fr';
@@ -239,7 +239,7 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
 test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessayer » le renvoie', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
@@ -264,7 +264,7 @@ test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessa
 test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez le responsable, « Renvoyer l’e-mail d’invitation » la remet en route', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'paul@exemple.fr');

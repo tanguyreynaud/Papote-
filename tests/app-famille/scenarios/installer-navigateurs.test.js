@@ -181,7 +181,7 @@ test('« Inviter » : le QR code est prêt dès l\'ouverture de la page', async 
   await p.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
   await p.waitForFunction(() => typeof window.qrcode === 'function', null, { timeout: 8000 });
-  await p.click('#tile-invite');
+  await p.click('#btn-invite');
   // Dans la même image que l'ouverture (ou presque) : pas d'attente du réseau.
   const svg = await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(!!document.querySelector('#invite-qr svg')))));
   assert.ok(svg, 'QR code dessiné dès l\'ouverture');

@@ -1375,8 +1375,6 @@ h1, h2, h3, .brand, .tile, .splash-name { font-family: var(--display); letter-sp
 .home-head { position: relative; }
 .invite-btn { position: absolute; right: 0; top: 4px; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 15px; background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
 .invite-btn svg { width: 20px; height: 20px; }
-.invite-btn[hidden] { display: none; }
-.invite-btn[hidden] + .bell-btn { right: 0; }
 /* La cloche des notifications, à gauche de « Inviter » (la barre du bas mène aux photos et messages). */
 .bell-btn { position: absolute; right: 108px; top: 4px; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); color: var(--accent); box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center; }
 .bell-btn svg { width: 22px; height: 22px; }

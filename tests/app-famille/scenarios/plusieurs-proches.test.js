@@ -156,7 +156,7 @@ test('Adresse e-mail sans « .fr » : refusée à la connexion et à l\'invitati
 
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'lea@exemple');
   await julie.page.click('#form-invite button[type=submit]');
@@ -170,7 +170,7 @@ test('Même adresse invitée deux fois (renvoi, ou deux responsables au même in
   const { julie, paul, fid } = await trois();
   await s.db.doc(`families/${fid}`).update({ admins: s.FieldValue.arrayUnion(paul.uid) });
   for (const t of [julie, paul]) {
-    await t.page.click('#tile-invite');
+    await t.page.click('#btn-invite');
     await g.attendreVue(t, 'view-invite');
     await t.page.locator('#invite-email-card').waitFor({ state: 'visible' });
     await t.page.fill('#invite-email', 'lea@exemple.fr');
@@ -234,7 +234,7 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   // Invitation : « Vouliez-vous dire … ? » sous la ligne du champ, « Corriger » remplace l'adresse.
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'paul@gmial.com');
   await julie.page.locator('#invite-email').blur();

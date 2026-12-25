@@ -34,7 +34,7 @@ async function compteur(t) {
 test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, touchers comptés', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#tile-invite');
+  await julie.page.click('#btn-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
