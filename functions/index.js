@@ -2836,10 +2836,17 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
   if (!stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) {
     throw new HttpsError('failed-precondition', 'Aucune tablette n\'est en vente : mettez-en une « en vente » dans Stock avant de prévenir la liste d\'attente.');
   }
-  const contacts = await db.collection('contacts').where('listeAttente', '==', true).get();
+  const [contacts, commandes] = await Promise.all([
+    db.collection('contacts').where('listeAttente', '==', true).get(),
+    db.collection('commandes').select('email', 'expedition').get(),
+  ]);
+  // Inscrite puis cliente avant l'envoi (elle a vu la tablette d'elle-même) : elle a déjà la sienne, ce n'est plus pour
+  // elle. Une commande annulée ne compte pas : elle attend peut-être de nouveau.
+  const clients = new Set(commandes.docs.filter((d) => d.get('email') && d.get('expedition') !== 'annulee')
+    .map((d) => String(d.get('email')).toLowerCase()));
   const aPrevenir = contacts.docs.filter((c) => {
     const d = c.data();
-    return d.email && !d.desinscritLe && !d.lancementEnvoyeLe;
+    return d.email && !d.desinscritLe && !d.lancementEnvoyeLe && !clients.has(String(d.email).toLowerCase());
   });
   // Quota du jour (Brevo seulement, BREVO_PLAFOND_JOUR) : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
   // les autres partent quand on relance le lendemain (lancementEnvoyeLe évite les doublons).
