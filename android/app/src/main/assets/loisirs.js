@@ -329,6 +329,13 @@
   }
 
   var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
+  // Bonnes réponses d'affilée : on le dit à la troisième, à la cinquième, à la septième et à la dixième.
+  var SUITES = { 3: 'Trois de suite !', 5: 'Cinq de suite !', 7: 'Sept de suite !', 10: 'Dix sur dix !' };
+  function motGentil() {
+    var n = 0;
+    for (var i = jeu.i; i >= 0 && jeu.etoiles[i]; i--) n++;
+    return SUITES[n] || GENTILS[(jeu.k + jeu.i) % GENTILS.length];
+  }
   function question() {
     var q = jeu.questions[jeu.i], fait = jeu.repondu >= 0, juste = fait && jeu.repondu === q.bonne;
     C.titre('Question ' + (jeu.i + 1));
@@ -341,7 +348,7 @@
 
     var page = C.el('div', 'lz-question');
     // Bonne réponse : le thème laisse la place à un mot gentil.
-    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', GENTILS[(jeu.k + jeu.i) % GENTILS.length]) : C.el('span', 'lz-theme', q.theme));
+    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', motGentil()) : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
     var rep = C.el('div', 'lz-reponses'), premiere = false;
     // Les trois réponses à la même taille, celle de la plus longue : aucune ne se remarque. Un mot ne se coupe pas.
@@ -422,6 +429,11 @@
   }
 
   var MOTS = { or: 'Médaille d’or !', argent: 'Médaille d’argent !', bronze: 'Médaille de bronze !' };
+  // Ce qui manque pour la médaille d'au-dessus : l'envie de rejouer.
+  function prochaineMedaille(s) {
+    var but = s < 5 ? 5 : s < 7 ? 7 : 9, n = but - s;
+    return 'Encore ' + n + (n > 1 ? ' étoiles' : ' étoile') + ' pour ' + { 5: 'le bronze', 7: 'l’argent', 9: 'l’or' }[but];
+  }
   function fin() {
     var s = total(jeu), m = metal(s), k = jeu.k;
     C.titre('Quiz');
@@ -430,15 +442,22 @@
     carte.appendChild(pluie);
     carte.appendChild(C.el('span', 'lz-prix', m ? medaille(m) : etoile(true)));
     carte.appendChild(C.el('span', 'lz-bravo', m ? MOTS[m] : 'Partie terminée'));
+    var gagnees = '';
+    for (var g = 0; g < jeu.questions.length; g++) gagnees += etoile(g < s);
+    carte.appendChild(C.el('span', 'lz-gagnees', gagnees));
     carte.appendChild(C.el('span', 'lz-score', s + '<small> sur ' + jeu.questions.length + '</small>'));
     if (jeu.record) carte.appendChild(C.el('span', 'lz-record', 'Nouveau record !'));
     else if (score(niveau, k) > s) carte.appendChild(C.el('span', 'lz-record', 'Meilleur score : ' + score(niveau, k)));
+    else if (s < 9) carte.appendChild(C.el('span', 'lz-record', prochaineMedaille(s)));
     C.corps(carte);
     if (Anime) {
       // Une médaille se fête : beaucoup de confettis pour l'or, quelques-uns pour l'argent et le bronze.
       if (m) Anime.confettis(pluie, m === 'or' ? 34 : 14, true);
-      Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 900, delay: 150, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
-      arriver(carte, '.lz-bravo, .lz-score, .lz-record', 220, 700);
+      // Les étoiles gagnées se comptent une par une, puis la médaille tombe.
+      var compte = 200 + s * 70;
+      arriver(carte, '.lz-gagnees .pleine', 70, 150);
+      Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 600, delay: compte, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
+      arriver(carte, '.lz-bravo, .lz-score, .lz-record', 100, compte + 200);
     }
     var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k, true); })];
     if (k + 1 < window.PapoteQuestions.parties) boutons.push(C.bouton('Partie suivante', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } commencer(k + 1); }));
