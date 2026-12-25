@@ -424,7 +424,7 @@ body.night .jx-carte .jx-dos { background-color: #3730a3; }
 .jx-tuiles.huit { -webkit-justify-content: flex-start; justify-content: flex-start; }
 .jx-tuiles.huit .jx-tuile, .jx-tuiles.huit .jx-tuile:nth-child(3n+1) { width: 23.5%; margin-left: 2%; padding: 1.6vmin 1vmin; }
 .jx-tuiles.huit .jx-tuile:nth-child(4n+1) { margin-left: 0; }
-.jx-tuiles.huit .jx-nom { font-size: 5.2vmin; white-space: nowrap; }
+.jx-tuiles.huit .jx-nom { font-size: 4.9vmin; white-space: nowrap; }
 .jx-tuiles.huit .jx-mini-cartes i { width: 8.6vmin; height: 11.8vmin; }
 .jx-tuiles.huit .jx-mini-rami .jx-c { width: 10.6vmin; height: 15vmin; }
 .jx-tuiles.huit .jx-mini-jetons .jx-j { width: 9.4vmin; height: 13vmin; }
@@ -559,7 +559,7 @@ body.night .jx-tuiles .jx-tuile[data-jeu] { background: #252238; color: #c7c2f0;
 body.night .jx-tuile[data-jeu] .jx-nom { color: #c7c2f0; }
 body.night .jx-t-mots .jx-mini-grille { background: none; }
 body.night .jx-reprendre { background: #b98a1a; }
-.jx-tuile.commencee .jx-dessin { -webkit-transform: translate(-6vmin, 1.6vmin) scale(.8); transform: translate(-6vmin, 1.6vmin) scale(.8); }
+.jx-tuile.commencee .jx-dessin { -webkit-transform: translateY(2.6vmin) scale(.76); transform: translateY(2.6vmin) scale(.76); }
 .jx-t-mots .jx-mini-grille i.t { background: #fde68a; }
 
 /* ---------- Fin d'une partie de rami ou de jetons (25/12) ---------- */
