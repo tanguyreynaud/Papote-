@@ -554,7 +554,7 @@ function afficherFiche() {
 }
 window.addEventListener('hashchange', afficherPage);
 // Le bloc « À faire » de la page des commandes suit « Envois » ou « Clients ».
-window.addEventListener('hashchange', () => { if (donnees && /^#(envois|clients|commandes|commande\/)/.test(location.hash)) afficherAccueil(); });
+window.addEventListener('hashchange', () => { if (donnees && /^#(envois|clients|commandes|commande\/|compta)/.test(location.hash)) afficherAccueil(); });
 // Droits lus après la connexion (web/js/droits.js) : le menu, la page et « À faire » se recalent.
 window.addEventListener('droits-admin', () => { afficherPage(); if (donnees) afficherAccueil(); });
 
@@ -885,7 +885,7 @@ const REMBOURSEMENTS = {
   'en-cours': 'en cours de remboursement', 'au-retour': 'remboursés au retour', fait: 'remboursés', echec: 'à rembourser depuis Stripe',
 };
 // Offre unique depuis le 29/10/2026 : « wifi » ne reste que pour les anciennes commandes de test.
-const FORMULES = { sim: 'Tout compris', wifi: 'Wi-Fi (ancienne formule)' };
+const FORMULES = { sim: 'Tout compris', wifi: 'Sur la box' };
 const formuleTexte = (c) => [FORMULES[c.formule] || c.formule, c.tablette === 'achetee' ? 'tablette achetée' : null,
   c.offerte ? 'offerte' : null]
   .filter(Boolean).join(', ');
@@ -1026,12 +1026,15 @@ function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
       .sort((a, b) => Number(!!Object.keys((b.preparation || {}).faits || {}).length) - Number(!!Object.keys((a.preparation || {}).faits || {}).length));
     const n = cmds.length || nEnvois || 1;
     titre = n > 1 ? `${n} tablettes à préparer` : `Préparer la tablette de ${(cmds[0] && (cmds[0].nom || cmds[0].email)) || 'la commande'}`;
-    const sansEtiquette = cmds.filter((c) => !(c.etiquettes && c.etiquettes.aller) && c.remise !== 'main-propre');
+    // Une étiquette d'envoi demande la tablette reliée et sa carte SIM notée (règle du 8/11, functions/gestion.js
+    // creerEtiquette) : le bouton ne compte que les colis prêts pour elle ; le serveur revérifie chacun.
+    const prete = (c) => { const t = donnees.stock.find((x) => x.commande === c.id && ['en-stock', 'preparee'].includes(x.etat)); return !!t && (c.formule === 'wifi' || !!t.sim); };
+    const sansEtiquette = cmds.filter((c) => !(c.etiquettes && c.etiquettes.aller) && c.remise !== 'main-propre' && prete(c));
     const premiere = cmds[0];
     const preparer = (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: premiere, bouton: e.currentTarget } }));
     const nomP = premiere && (premiere.nom || premiere.email || '').split(' ')[0];
     if (sansEtiquette.length > 1) {
-      detail = 'D\'abord les étiquettes, d\'un coup. Puis dans l\'ordre : la suivante s\'ouvre toute seule.';
+      detail = `${sansEtiquette.length} tablettes prêtes (reliées, carte SIM notée) : leurs étiquettes d'un coup, puis chaque colis dans l'ordre.`;
       boutons.push(bouton(`Créer les ${sansEtiquette.length} étiquettes`, () => creerEtiquettes(sansEtiquette), true));
       suite = premiere ? `Ensuite : « Préparer ${nomP}${n > 1 ? ` (1 sur ${n})` : ''} »` : null;
     } else {
@@ -1384,7 +1387,9 @@ function afficherAccueil() {
     const siennes = [...urgentes, ...taches.filter((t) => !urgentes.includes(t))].filter((t) => noms.includes(groupe(t[2], t)));
     const COURTE = 3;
     const ouvert = bloc.dataset.ouvert === 'oui' || siennes.length <= COURTE + 1;
-    bloc.hidden = !siennes.length;
+    // Comptabilité : « À faire » en haut du Bilan seulement, pas répété sur Recettes, Dépenses, Déclarations (25/12).
+    const autreOngletCompta = bloc.closest('[data-panneau="compta"]') && !/^#compta(\/bilan)?$/.test(location.hash);
+    bloc.hidden = !siennes.length || !!autreOngletCompta;
     // La liste et les lignes qui n'ont pas changé restent en place : rien ne réapparaît d'un coup quand une ligne part.
     if (!bloc.firstChild) bloc.append(h('h2', { class: 'titre-bloc' }, bloc.dataset.taches === 'Fonctionnement' ? 'Papote a un souci' : 'À faire'), h('ul', { class: 'a-faire liste-courte' }));
     const enPlace = new Map([...bloc.lastChild.children].map((li) => [li.dessin, li])); // dessin : la ligne telle qu'écrite, sans son fondu
@@ -1687,6 +1692,8 @@ async function remplirCommande(id) {
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
     ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
+    // Une famille = une fiche (25/12) : la tablette tout de suite sous ce qu'il y a à faire.
+    carteTabletteClient(t),
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? blocMailErreur(c) : null,
@@ -1719,15 +1726,11 @@ async function remplirCommande(id) {
     h('div', { class: 'deux-colonnes' },
       // À gauche ce qui avance (parcours, paiements) ; à droite ce qui ne bouge pas (client, livraison, matériel).
       h('div', {},
-        h('div', { class: 'card' }, h('h2', {}, 'Parcours'),
-          // Frise : ce qui s'est passé, chaque étape avec sa date. Ce qui vient est dans la carte « À faire » (24/12).
-          h('ol', { class: 'frise' }, ...parcoursCommande(c).map(([le, texteEtape, date]) => {
-            const quand = Number.isFinite(le) ? le : date;
-            return h('li', {}, h('span', { class: 'frise-date' }, quand ? jour(quand) : ''), h('span', { class: 'frise-texte' }, texteEtape));
-          }))),
-        h('div', { class: 'card' }, h('h2', {}, 'Paiements'), factures)),
+        // Échanges (25/12) : le parcours, les appels notés, les remarques et demandes de la famille, en une liste.
+        carteEchanges(c),
+        blocFicheReplie('Paiements', c.offerte ? 'commande offerte' : 'factures et prélèvements', factures)),
       h('div', {},
-        blocFiche('Client',
+        blocFicheReplie('Client', [c.telephone, c.email].filter(Boolean).join(' · '),
           // Le nom ouvre la fiche du client (ses autres commandes, sa famille, ses paiements).
           ligne('Nom', c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : c.nom),
           ligne('E-mail', c.nom ? c.email : null),
@@ -1738,7 +1741,7 @@ async function remplirCommande(id) {
           ligne('Famille', c.famille ? (c.fid
             ? h('a', { href: `#clients/familles/${encodeURIComponent(c.fid)}` }, `${c.famille}${c.abonnement ? ` (${ABONNEMENTS[c.abonnement] || c.abonnement})` : ''}`)
             : `${c.famille}${c.abonnement ? ` (${ABONNEMENTS[c.abonnement] || c.abonnement})` : ''}`) : null)),
-        blocFiche('Livraison',
+        blocFicheReplie('Livraison', [relais ? liv.nom : null, c.preparation && c.preparation.recuLe ? `reçue le ${jour(c.preparation.recuLe)}` : c.suivi ? `suivi ${c.suivi}` : null].filter(Boolean).join(' · '),
           ...(relais ? [ligne('Point relais', `${liv.nom || ''} (n° ${liv.id || '?'})`),
             ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
             ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
@@ -1747,7 +1750,7 @@ async function remplirCommande(id) {
           ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
           ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
           ligne('Étiquettes', etiquettesDe(c))),
-        blocFiche('Matériel',
+        blocFicheReplie('Matériel', [t && t.ref, t && t.sim, t && (t.accessoires || []).length ? pluriel(t.accessoires.length, 'accessoire') : null].filter(Boolean).join(' · '),
           ligne('Tablette', t ? h('button', { type: 'button', class: 'link', onclick: () => ouvrirTablette(t.id) },
             (t.ref ? [t.ref, donnees.etats[etatTablette(t)]] : [t.numero || 'sans n° de série', t.modele, donnees.etats[etatTablette(t)]]).filter(Boolean).join(' · ')) : null),
           ligne('Carte SIM', simDuKit(t)),
@@ -1759,7 +1762,7 @@ async function remplirCommande(id) {
               : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, deux choix en haut de la page ; si elle remarche, ⋮ « La tablette remarche »`)
             : c.remplacement && c.remplacement.statut === 'reparation' ? `tablette en réparation chez Papote (reçue le ${jour(c.remplacement.recueLe)})`
             : c.remplacement && c.remplacement.annulePar === 'la tablette remarche' ? `panne annulée le ${jour(c.remplacement.annuleLe)} : la tablette remarchait` : null)),
-        blocFiche('Retour et remboursements',
+        blocFicheReplie('Retour et remboursements', c.restitution ? retourTexte(c.restitution) : c.remboursement ? 'remboursement' : null,
           ligne('Retour', c.restitution ? `${retourTexte(c.restitution)}${c.restitution.avant && c.restitution.statut === 'attendue' ? ` avant le ${jour(c.restitution.avant)}${c.restitution.prolongations ? ' (délai prolongé)' : ''}` : ''}` : null),
           ligne('Suivi du retour', suiviRetourDe(c)),
           ligne('Remboursement', c.remboursement ? `${euros(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}` : null),
@@ -2716,6 +2719,100 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
 }
 
 // Grandes étapes d'une commande, de la commande au retour de la tablette (seulement ce qui s'est passé).
+// ---------- Une famille = une fiche (25/12, admin « la plus simple possible ») ----------
+// Bloc qui se replie au téléphone : le titre et une ligne de résumé ; le détail au toucher. L'ordinateur montre tout.
+function blocFicheReplie(titre, resume, ...lignes) {
+  const l = lignes.flat();
+  if (!l.length) return null;
+  const carte = h('div', { class: 'card repliable' });
+  carte.append(h('button', { type: 'button', class: 'repliable-tete', 'aria-expanded': 'false', onclick: (e) => {
+    const ouvert = carte.classList.toggle('ouvert');
+    e.currentTarget.setAttribute('aria-expanded', String(ouvert));
+  } }, h('span', {}, h('h2', {}, titre), resume ? h('small', {}, resume) : null), h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›')),
+  l.every((x) => x && ['DT', 'DD'].includes(x.tagName)) ? h('dl', { class: 'fiche kv' }, l) : h('div', {}, ...l));
+  return carte;
+}
+
+// La tablette de la famille, sur la fiche du client : en ligne ou pas, batterie, carte SIM, et les deux gestes à
+// distance qui servent quand on appelle (« ça ne marche pas ») ; ils s'ouvrent sur la page de la tablette.
+function carteTabletteClient(t) {
+  if (!t || !relieeAUneFamille(t)) return null;
+  const b = t.batterie || {};
+  const enLigne = b.enLigneLe || null;
+  const retard = enLigne && Date.now() - enLigne > silenceTolereMs();
+  const agir = (type) => {
+    ouvrirTablette(t.id);
+    if (!type) return;
+    let n = 0;
+    const essai = () => {
+      const bouton = document.querySelector(`#dt-agir-menu button[data-ordre="${type}"]:not(:disabled)`);
+      if (bouton) bouton.click(); else if (n++ < 30) setTimeout(essai, 100);
+    };
+    essai();
+  };
+  return h('div', { class: 'card carte-tablette-client' }, h('h2', {}, 'La tablette'),
+    h('dl', { class: 'fiche kv' },
+      h('dt', {}, t.ref || 'Tablette'), h('dd', {}, enLigne ? badge(retard ? `pas de nouvelles depuis ${ilYA(enLigne).replace(/^il y a /, '')}` : `vue ${ilYA(enLigne)}`, retard ? 'ko' : 'ok') : badge('pas encore de nouvelles', '')),
+      ...(b.niveau != null ? [h('dt', {}, 'Batterie'), h('dd', {}, `${b.niveau} %${b.enCharge ? ', en charge' : ''}`)] : []),
+      ...(t.sim ? [h('dt', {}, 'Carte SIM'), h('dd', {}, simDuKit(t))] : [])),
+    h('div', { class: 'boutons-fiche' },
+      h('button', { type: 'button', class: 'secondary', onclick: () => agir('restart') }, 'Redémarrer'),
+      h('button', { type: 'button', class: 'secondary', onclick: () => agir(null) }, 'Dépanner')));
+}
+
+// Échanges avec la famille, du plus récent au plus ancien : ce qui s'est passé (parcours), les appels et relances
+// notés, les remarques et demandes du chat. « Joint » / « Pas de réponse » se notent ici après un appel.
+const ECHANGES_COURT = 6;
+function carteEchanges(c) {
+  const prenom = (c.nom || '').split(' ')[0] || 'le client';
+  const liste = h('ol', { class: 'echanges' });
+  const pied = h('div', {});
+  let remarques = [];
+  let tout = false;
+  const dessiner = () => {
+    const appels = (c.relances || []).map((r) => [r.le, r.moyen === 'appel'
+      ? `Appel${r.resultat === 'joint' ? ' : joint' : r.resultat === 'sans-reponse' ? ' : pas de réponse' : ''}`
+      : r.moyen === 'e-mail' ? 'E-mail envoyé' : 'Relance', 'moi']);
+    const parcours = parcoursCommande(c).map(([le, texte, date]) => [Number.isFinite(le) ? le : date, texte, 'auto']);
+    const mots = remarques.map((d) => [d.creeLe, `« ${String(d.message || d.libelle || '').slice(0, 160)} »`, 'elle', d.auteur && d.auteur.prenom
+      ? `${d.motif === 'remarque' ? 'remarque' : (d.libelle || 'demande').toLowerCase()} de ${d.auteur.prenom}` : null]);
+    const tous = [...appels, ...parcours, ...mots].filter((x) => x[0]).sort((a, b) => b[0] - a[0]);
+    const vus = tout ? tous : tous.slice(0, ECHANGES_COURT);
+    liste.replaceChildren(...vus.map(([le, texte, qui, sous]) => h('li', { class: qui }, texte,
+      h('small', {}, [jour(le), sous].filter(Boolean).join(' · ')))));
+    pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { tout = true; dessiner(); } },
+      `Voir les ${tous.length - vus.length} plus anciens`) : null].filter(Boolean));
+  };
+  const noter = async (resultat, bouton) => {
+    bouton.disabled = true;
+    try {
+      await appeler('gestionCommande', { commande: c.id, action: 'relance', moyen: 'appel', resultat });
+      c.relances = [...(c.relances || []), { le: Date.now(), moyen: 'appel', resultat }];
+      dessiner();
+      annoncer(resultat === 'joint' ? 'Appel noté : joint' : 'Appel noté : pas de réponse');
+      signalerChangement();
+    } catch (e) {
+      prevenir(messageErreur(e), { lien: lienErreur(e) });
+    }
+    bouton.disabled = false;
+  };
+  dessiner();
+  if (c.fid) {
+    appeler('gestionDeclarations', { action: 'lister' }).then((r) => {
+      remarques = ((r && r.declarations) || []).filter((d) => d.fid === c.fid);
+      if (remarques.length) dessiner();
+    }).catch(() => {});
+  }
+  const tel = c.telephone ? String(c.telephone).replace(/[^\d+]/g, '') : null;
+  return h('div', { class: 'card carte-echanges' }, h('h2', {}, 'Échanges'), liste, pied,
+    h('div', { class: 'boutons-fiche' },
+      tel ? h('a', { class: 'primary', href: `tel:${tel}` }, `Appeler ${prenom}`) : null,
+      c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null),
+    h('p', { class: 'noter-appel' }, 'Après un appel : ',
+      h('button', { type: 'button', class: 'link', onclick: (e) => noter('joint', e.currentTarget) }, 'Joint'), ' · ',
+      h('button', { type: 'button', class: 'link', onclick: (e) => noter('sans-reponse', e.currentTarget) }, 'Pas de réponse')));
+}
+
 function parcoursCommande(c) {
   // La commande ouvre toujours le parcours, même créée dans la même seconde que la réservation.
   const etapes = [[-Infinity, c.offerte ? `Commande offerte créée${c.famille ? ` pour la famille ${c.famille}` : ''}` : 'Commande passée', c.creeLe]];
@@ -2755,7 +2852,7 @@ function parcoursCommande(c) {
 // Mêmes règles et mêmes textes que le récap (functions/gestion.js, aFaire et stockBasTexte) : tablettes libres une
 // fois les commandes à envoyer servies, cartes SIM en stock reliées à aucune tablette, au seuil réglé ou en dessous.
 function stockBasTexte(quoi, n) {
-  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : 'Stock bas : plus aucune tablette libre, à commander';
+  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : "Stock bas : plus aucune tablette d'avance (celles en stock sont déjà promises aux commandes), à commander";
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 function stockBas() {
@@ -2807,7 +2904,7 @@ function afficherStock() {
   // Filtres en pastilles : chacun montre ses tablettes, avec leur nombre.
   filtresPastilles($('filtres-stock'), [
     { valeur: '', libelle: 'Toutes', n: stock.length },
-    { valeur: 'g:disponibles', libelle: 'Libres', n: nGroupe('g:disponibles') },
+    { valeur: 'g:disponibles', libelle: 'En stock', n: nGroupe('g:disponibles') },
     { valeur: 'g:reservees', libelle: 'Réservées', n: nGroupe('g:reservees') },
     { valeur: 'g:chez', libelle: 'Chez les clients', n: nGroupe('g:chez') },
     { valeur: 'g:verifier', libelle: 'À vérifier', n: nGroupe('g:verifier') },
@@ -2818,7 +2915,7 @@ function afficherStock() {
   const valeurChez = stock.filter((t) => dansGroupe(GROUPES_STOCK['g:chez'], t)).reduce((x, t) => x + (t.prixAchat || 0), 0);
   const valeurLibres = stock.filter((t) => dansGroupe(GROUPES_STOCK['g:disponibles'], t)).reduce((x, t) => x + (t.prixAchat || 0), 0);
   $('kpi-stock-suite').textContent = !stock.length ? '' : [
-    valeurLibres ? `Tablettes libres : ${euros(valeurLibres)}` : null,
+    valeurLibres ? `Tablettes en stock : ${euros(valeurLibres)}` : null,
     valeurChez ? `tablettes chez les clients : ${euros(valeurChez)}` : null,
     donnees.aVendre == null ? null : donnees.aVendre
       ? `le site peut encore en vendre ${donnees.aVendre}`
@@ -6763,7 +6860,7 @@ function afficherReglagesCalculs() {
       const prix = (donnees.sims || []).filter((l) => l.statut === 'active').map(coutLigne).filter((p) => p != null);
       return prix.length ? [h('dt', {}, 'Vos cartes SIM actives'), h('dd', {}, `${euros(Math.round(prix.reduce((a, b) => a + b, 0) / prix.length))} par mois (moyenne)`)] : [];
     })(),
-    ...reglage('Durée de vie d\'une tablette', 'vieTablette', `${r.vieTablette} mois`, r.vieTablette, { mode: 'numeric', suffixe: 'mois', nombre: { entier: true, min: 1 } }),
+    ...reglage('Durée de vie d\'une tablette (pour la rentabilité ; l\'amortissement des Déclarations reste sur 3 ans)', 'vieTablette', `${r.vieTablette} mois`, r.vieTablette, { mode: 'numeric', suffixe: 'mois', nombre: { entier: true, min: 1 } }),
     ...reglage('Mise en service', 'miseEnService', euros(r.miseEnService), enEuros(r.miseEnService), { suffixe: '€', nombre: { centimes: true } }),
     ...reglage('Envoi d\'un colis', 'fraisEnvoi', euros(r.fraisEnvoi), enEuros(r.fraisEnvoi), { suffixe: '€', nombre: { centimes: true } }),
     ...reglage('Retour d\'un colis', 'fraisRetour', euros(r.fraisRetour), enEuros(r.fraisRetour), { suffixe: '€', nombre: { centimes: true } }),
@@ -7110,7 +7207,7 @@ async function remplirClient(email) {
         ligne('Situation', [TYPES_CLIENT[c.type] || '', c.statut && c.type !== 'panier' ? ` (${STATUTS_CLIENT[c.statut] || c.statut})` : ''].join('')),
         ligne('E-mail', h('a', { href: `mailto:${c.email}` }, c.email)),
         ligne('Téléphone', c.telephone ? h('a', { href: `tel:${c.telephone.replace(/\s/g, '')}` }, c.telephone) : null),
-        ligne('Formule', c.formule ? (c.formule === 'sim' ? 'Tout compris (carte SIM)' : 'Wi-Fi (ancienne formule)') : null),
+        ligne('Formule', c.formule ? (c.formule === 'sim' ? 'Tout compris (carte SIM)' : 'Sur la box (sans carte SIM)') : null),
         ligne('Client depuis', jour(c.depuis)),
         // Fenêtres claires (29/11) : l'état en clair et un lien qui dit ce qu'il fait (il demande confirmation), à la
         // place d'un interrupteur qui ne basculait qu'après une fenêtre.

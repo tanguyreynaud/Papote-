@@ -1,0 +1,390 @@
+// Une journée de Tanguy dans l'admin (web/admin.html), par les vrais clics, avec les vraies fonctions serveur :
+// le matin une commande à envoyer (« À faire », « Préparer l'envoi » étape par étape, colis déposé), l'après-midi
+// une tablette qui revient (« Matériel reçu », remise en stock), et l'envoi refait sur un téléphone.
+// Audit du 11/11/2026 : l'admin n'avait aucun test de bout en bout (seulement la galerie, sur un faux serveur).
+
+const test = require('node:test');
+const assert = require('node:assert');
+const banc = require('../banc');
+const g = require('../gestes');
+
+const { s, acteurs: a } = banc;
+const GSTATIC = 'https://www.gstatic.com/firebasejs/12.19.0/';
+
+banc.brancher();
+test.after(() => g.fermerTablettes());
+
+// ---------- Faux Sendcloud : l'étiquette d'ENVOI (la simulation de functions/parcours ne connaît que les retours) ----------
+
+const envois = []; // colis d'envoi payés chez Sendcloud pendant le scénario
+const fetchSimulation = global.fetch;
+global.fetch = async (url, options = {}) => {
+  const u = String(url);
+  if (u.startsWith('https://panel.sendcloud.sc/') && !s.sendcloud.panne) {
+    const chemin = new URL(u).pathname.replace(/^\/api\/v[23]/, '');
+    const corps = options.body ? JSON.parse(options.body) : null;
+    const json = (c) => new Response(JSON.stringify(c), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (chemin === '/shipping-options' && !(corps.functionalities && corps.functionalities.returns)) {
+      return json({ data: [{
+        code: 'mondial_relay:point-relais', carrier: { code: 'mondial_relay' },
+        functionalities: { last_mile: corps.to_service_point ? 'service_point' : 'home_delivery' },
+        weight: { min: { value: '0', unit: 'kg' }, max: { value: '30', unit: 'kg' } },
+      }] });
+    }
+    if (chemin === '/shipments/announce') {
+      const id = s.sendcloud.prochain++;
+      s.sendcloud.colis.set(id, { id, aller: true, statut: 1000, annule: false });
+      envois.push({ id, corps });
+      return json({ data: { parcels: [{ id, tracking_number: `MR00000${id}`, tracking_url: `https://suivi/MR00000${id}`, label_file: Buffer.from('%PDF faux').toString('base64') }] } });
+    }
+  }
+  return fetchSimulation(url, options);
+};
+test.beforeEach(() => { envois.length = 0; });
+
+// ---------- Gestes ----------
+
+/** L'admin ouverte et connectée (badge administrateur), à l'heure de la simulation. */
+async function ouvrirAdmin(nom, { hash = '#accueil', largeur = 1280, hauteur = 900 } = {}) {
+  await banc.admin.auth().createUser({ uid: a.TANGUY.uid, email: a.TANGUY.email, emailVerified: true, displayName: 'Tanguy' }).catch(() => {});
+  const jeton = await banc.admin.auth().createCustomToken(a.TANGUY.uid, { admin: true });
+  const t = await banc.telephone(nom, { largeur, hauteur });
+  await t.context.route('**/version.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  // Les fenêtres ouvertes par l'admin (PDF de l'étiquette) ne servent pas ici.
+  t.context.on('page', (autre) => { if (autre !== t.page) autre.close().catch(() => {}); });
+  await t.page.clock.install({ time: new Date(Date.now()) });
+  await t.page.goto(`${banc.origine}/admin.html${hash}`);
+  await t.page.evaluate(async ({ jeton: j, G }) => {
+    const { getApp } = await import(`${G}firebase-app.js`);
+    const { getAuth, signInWithCustomToken } = await import(`${G}firebase-auth.js`);
+    await signInWithCustomToken(getAuth(getApp('admin')), j);
+  }, { jeton, G: GSTATIC });
+  await t.page.locator('#dashboard').waitFor({ state: 'visible' });
+  await aFaire(t);
+  return t;
+}
+
+/** Le texte de « À faire », une fois les données arrivées. */
+async function aFaire(t) {
+  await t.page.waitForFunction(() => document.querySelector('#a-faire') && !document.querySelector('#a-faire .fantome-ligne'), null, { timeout: 20_000 });
+  // La liste est redessinée à chaque nouvelle donnée reçue (lignes remplacées, même texte). Un toucher qui tombe pile
+  // pendant ce remplacement vise une ligne retirée et n'ouvre rien : WebKit, lots j et k (22/11), 30 s d'attente puis
+  // échec. On attend donc que les lignes ne soient plus remplacées depuis 1 s avant de les lire ou de les toucher.
+  await t.page.waitForFunction(() => {
+    const premiere = document.querySelector('#a-faire').firstElementChild;
+    const avant = window.__lignesAFaire;
+    if (!avant || avant.premiere !== premiere) { window.__lignesAFaire = { premiere, depuis: performance.now() }; return false; }
+    return performance.now() - avant.depuis > 1000;
+  }, null, { timeout: 20_000, polling: 100 });
+  return (await t.page.locator('#a-faire').innerText()).replace(/\n+/g, ' | ');
+}
+
+/** Retour à l'accueil, données relues. */
+async function accueil(t) {
+  await t.page.goto(`${banc.origine}/admin.html#accueil`);
+  // On n'attend pas « load » : sur WebKit, une écoute Firestore encore ouverte l'a retardé au-delà de 30 s (lot h,
+  // 21/11). Le tableau de bord visible, attendu juste après, dit que la page est prête.
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.locator('#dashboard').waitFor({ state: 'visible' });
+  return aFaire(t);
+}
+
+const parcours = (t) => t.page.locator('dialog.parcours[open]');
+const titreEtape = (t) => t.page.locator('.pc-corps h3').innerText();
+const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog');
+const nbAppels = (nom) => banc.appels.filter((x) => x.nom === nom && !(x.data && x.data.action === 'reveil')).length;
+
+/** Coche toutes les cases de l'étape (et chaque chose mise dans le carton). */
+async function cocher(t) {
+  for (const c of await t.page.locator('.pc-case input[type=checkbox], input.pc-requis').all()) if (!(await c.isChecked())) await c.click();
+}
+
+/** « C'est fait » : attend l'étape suivante, la fin du parcours ou le message d'erreur. Rend le message d'erreur. */
+async function suivant(t, { double = false } = {}) {
+  const avant = await t.page.locator('.pc-numero').innerText();
+  const bouton = t.page.locator('.pc-suivant');
+  if (double) await bouton.dblclick(); else await bouton.click();
+  await t.page.waitForFunction((n) => {
+    const d = document.querySelector('dialog.parcours');
+    if (!d || !d.open) return true;
+    if (!d.querySelector('.pc-erreur').hidden) return true;
+    const e = d.querySelector('.pc-numero');
+    return e && e.textContent !== n;
+  }, avant, { timeout: 20_000 });
+  const erreur = t.page.locator('.pc-erreur');
+  return (await parcours(t).count()) && await erreur.isVisible() ? erreur.innerText() : '';
+}
+
+/**
+ * Remplit l'étape affichée de « Préparer l'envoi » comme Tanguy. Depuis le 24/12, une étape réunit plusieurs parties
+ * (5 étapes) : chaque partie présente à l'écran est remplie, dans l'ordre.
+ */
+async function remplirEtape(t, { tablette, lue = tablette.ref }) {
+  const p = t.page;
+  const titre = await titreEtape(t);
+  const corps = p.locator('.pc-corps');
+  if (await corps.locator('select[aria-label="Tablette"]').count()) {
+    const choix = corps.locator('select[aria-label="Tablette"]');
+    await choix.selectOption({ label: await choix.locator('option', { hasText: tablette.ref }).innerText() });
+    const sim = corps.locator('select[aria-label="Carte SIM"]');
+    if (await sim.isVisible()) await sim.selectOption({ index: 1 });
+  }
+  // La ligne notée (avant le test : « Tester la carte » l'enregistre d'abord).
+  const numero = corps.locator('.pc-champ', { hasText: 'Numéro de la ligne' }).locator('input');
+  if (await numero.count()) {
+    await numero.fill('07 45 00 00 11');
+    await corps.locator('.pc-champ', { hasText: 'Prix par mois' }).locator('input').fill('2,99');
+  }
+  // La carte mise dans la tablette (qui affiche son code, écran Bienvenue), testée par la tablette elle-même.
+  if (await corps.getByRole('button', { name: 'Tester la carte' }).isVisible().catch(() => false)) {
+    if (!tablette.code) await a.afficherCode(tablette);
+    await corps.getByRole('button', { name: 'Tester la carte' }).click();
+    await p.waitForFunction(() => /Ordre envoyé à T-\d+/.test(document.querySelector('.pc-sim-info')?.textContent || ''), null, { timeout: 10_000 });
+    await g.repondreSim(tablette);
+    await corps.locator('.pc-reliee', { hasText: 'Carte testée' }).waitFor({ timeout: 15_000 });
+  }
+  // « Relier à la famille » (07/12) : le serveur rejoue l'entrée dans la famille avec le code affiché.
+  const relier = corps.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' });
+  if (await relier.isVisible().catch(() => false)) {
+    if (!tablette.code) await a.afficherCode(tablette);
+    const entree = a.entrerChezPapote(tablette);
+    await relier.click();
+    await entree;
+    await p.locator('.pc-reliee:not([hidden])', { hasText: 'Reliée à ' }).waitFor({ timeout: 15_000 }).catch(async () => { throw new Error(`« Relier à la famille » : ${await p.locator('.pc-corps').innerText()}`); });
+    if (process.env.PAPOTE_CAPTURE) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/relier.png` });
+  }
+  const carton = corps.locator('.pc-numero-carton input');
+  if (await carton.count()) await carton.fill(lue);
+  const creer = corps.getByRole('button', { name: 'Créer l\'étiquette' });
+  if (await creer.isVisible().catch(() => false)) {
+    // Double appui : une seule étiquette payée.
+    await creer.dblclick();
+    await p.locator('.pc-lien').waitFor({ state: 'visible' });
+  }
+  await cocher(t);
+  return titre;
+}
+
+async function commandePrete() {
+  await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
+  const tablette = await a.tablettePreparee();
+  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000000011' } }, a.TANGUY);
+  const { abonnement: id } = await a.commanderEtPayer({ email: 'claire@exemple.fr', nom: 'Claire Dupont', carte: true });
+  return { tablette, id };
+}
+
+// ====== Relecture du 24/12 : histoires au téléphone (390 × 844). Chaque essai ÉCHOUE tant que le défaut est là. ======
+const TEL = { largeur: 390, hauteur: 844 };
+const PREUVES = '/tmp/preuves';
+const photo = (t, nom) => t.page.screenshot({ path: `${PREUVES}/${nom}.png` });
+const ouvrirPreparation = async (t, id) => {
+  await t.page.goto(`${banc.origine}/admin.html#commande/${id}`);
+  await t.page.getByRole('button', { name: /Préparer l'envoi|Reprendre/ }).first().click();
+  await parcours(t).waitFor();
+};
+
+// ---------- Le lundi chargé : semis ----------
+const L = { prets: [], perdus: [], retours: [], refus: [], casse: null };
+const PRENOMS = ['Alice', 'Bruno', 'Chloé', 'Denis', 'Emma', 'Fabien', 'Gaëlle', 'Hugo', 'Inès', 'Jules', 'Karine', 'Léo', 'Manon', 'Noé', 'Odile', 'Pierre', 'Quitterie', 'Rémi', 'Sophie', 'Théo', 'Ursule', 'Victor', 'Wendy', 'Xavier', 'Yanis', 'Zoé', 'Agathe', 'Basile', 'Clara'];
+let np = 0;
+const personne = () => { const p = PRENOMS[np++]; return { prenom: p, nom: `${p} Test${np}`, email: `client${np}@exemple.fr`, telephone: `+3361${String(1000000 + np * 37)}` }; };
+const commander = async (q, extra = {}) => { const session = await a.commanderSurLeSite({ email: q.email }); const { abonnement } = s.stripe.payerSession(session, { email: q.email, nom: q.nom, telephone: q.telephone, iban: `FR76-${q.telephone.slice(-7)}`, ...extra }); await s.calme(); return { abonnement }; };
+async function semer({ anciens = true } = {}) {
+  np = 0; L.prets = []; L.perdus = []; L.retours = []; L.refus = []; L.casse = null;
+  await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
+  const anciennes = [];
+  if (anciens) {
+  // Il y a deux mois : 8 familles installées (4 qui résilieront, 4 dont la banque refusera le prélèvement).
+  for (let i = 0; i < 8; i++) {
+    const q = personne();
+    const compte = await s.compte(q.prenom, q.email);
+    const t = await a.tablettePreparee();
+    const { abonnement: id } = await commander(q);
+    await a.preparerEtEnvoyer(id, t, `1000000${i}`);
+    anciennes.push({ q, compte, t, id });
+  }
+  s.avancer(2);
+  for (const x of anciennes) { await a.afficherCode(x.t); x.fid = await a.installer(x.compte, x.t, { nom: `Mamie de ${x.q.prenom}` }); }
+  s.avancer(31);
+  for (const x of anciennes) s.stripe.finirEssai(x.id);
+  await s.calme();
+  let fin = 0;
+  for (const x of anciennes.slice(0, 4)) { const { le } = await s.appeler('resilierAbonnement', { fid: x.fid }, x.compte); fin = Math.max(fin, le); }
+  await s.calme();
+  const reste = (fin - Date.now()) / s.JOUR;
+  s.avancer(Math.max(0, reste - 6));
+  // Il y a une semaine : 2 colis partis, qui n'arriveront pas.
+  for (let i = 0; i < 2; i++) {
+    const q = personne();
+    const t = await a.tablettePreparee();
+    const { abonnement: id } = await commander(q);
+    await a.preparerEtEnvoyer(id, t, `2000000${i}`);
+    L.perdus.push({ q, t, id });
+  }
+  s.avancer((fin - Date.now()) / s.JOUR + 0.1);
+  for (const x of anciennes.slice(0, 4)) s.stripe.arreterALaDate(x.id);
+  await s.calme();
+  for (const x of anciennes.slice(4)) s.stripe.banqueRefusePrelevement(x.id);
+  await s.calme();
+  s.avancer(2);
+  await s.calme();
+  L.retours = anciennes.slice(0, 3); L.casse = anciennes[3]; L.refus = anciennes.slice(4);
+  }
+  // Le week-end de la promo : 15 commandes payées, 15 tablettes préparées, 15 cartes SIM en stock.
+  for (let i = 0; i < 15; i++) {
+    const q = personne();
+    const t = await a.tablettePreparee();
+    await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: `89330100000000001${String(i).padStart(2, '0')}` } }, a.TANGUY);
+    const { abonnement: id } = await commander(q, { carte: true });
+    L.prets.push({ q, t, id });
+  }
+  if (anciens) {
+  // 6 mots du chat d'aide (remarques et questions des proches), arrivés pendant le week-end.
+  const mots = ['La tablette ne sonne pas assez fort, peut-on monter le son ?', 'Comment ajouter mon frère dans la famille ?', 'Ma mère ne voit pas les vidéos, seulement les photos', 'Peut-on changer le jour du prélèvement ?', 'Le chargeur chauffe un peu, est-ce normal ?', 'Bravo, ma grand-mère adore, une idée : un bouton météo'];
+  for (let i = 0; i < 6; i++) {
+    const x = anciennes[4 + (i % 4)];
+    await s.db.doc(`declarations/${require('crypto').randomBytes(12).toString('hex')}`).set({ motif: 'remarque', libelle: 'Remarque ou idée', reponses: [], message: mots[i], conversation: [], photos: [], fid: x.fid, famille: `Mamie de ${x.q.prenom}`, auteur: { uid: x.compte.uid, nom: x.q.nom, prenom: x.q.prenom, email: x.q.email, telephone: x.q.telephone, role: 'Responsable' }, tablette: null, abonnement: null, origine: 'chat', statut: 'nouvelle', creeLe: s.Timestamp.fromMillis(Date.now() - i * 3600e3) });
+  }
+  // 5 factures de fournisseurs arrivées par e-mail, lues, à vérifier.
+  const fact = [['OVH', 'services', 1439, 'Hébergement'], ['Sosh', 'sim', 1999, 'Forfait'], ['Anthropic', 'services', 536, 'API'], ['Cdiscount', 'materiel', 23998, '2 tablettes'], ['Sendcloud', 'envois', 4520, 'Étiquettes']];
+  for (const [fournisseur, categorie, montant, libelle] of fact) await s.db.collection('depenses').add({ fournisseur, categorie, montant, libelle, date: s.Timestamp.now(), aVerifier: true, source: 'mail', numero: `F-${montant}`, tva: Math.round(montant / 6), creeLe: s.FieldValue.serverTimestamp() });
+  }
+  // Le banc donne à tous la même adresse de facturation : l'alerte « même client » serait partout, on la retire.
+  for (const d of (await s.db.collection('commandes').get()).docs) if (d.get('alerteDoublon')) await d.ref.update({ alerteDoublon: s.FieldValue.delete() });
+  await s.calme();
+}
+
+// ---------- Compteur de gestes ----------
+const gestes = { touchers: 0, caracteres: 0, defilement: 0 };
+const journal = [];
+let T = null;
+async function compter(t) {
+  await t.page.exposeBinding('__geste', (_, type, n) => { gestes[type] += n || 1; });
+  await t.context.addInitScript(() => {
+    addEventListener('click', (e) => { if (e.isTrusted) window.__geste('touchers'); }, true);
+    let y = 0; addEventListener('scroll', () => { const d = Math.abs(scrollY - y); y = scrollY; if (d) window.__geste('defilement', d); }, true);
+  });
+}
+const taper = async (champ, texte) => { await champ.fill(texte); gestes.touchers += 1; gestes.caracteres += texte.length; };
+const choisir = async (liste, option) => { await liste.selectOption(option); gestes.touchers += 2; };
+const tache = async (nom, f) => {
+  const avant = { ...gestes }; const debut = Date.now();
+  let erreur = null;
+  try { await f(); } catch (e) { erreur = e; if (T) { await T.page.screenshot({ path: `${PREUVES}/ERREUR-${nom.replace(/[^a-z0-9]+/gi, '-')}.png` }).catch(() => {}); console.log('   ÉCRAN À L\'ERREUR :', (await T.page.locator('dialog[open], main').first().innerText().catch(() => '')).replace(/\n+/g, ' | ').slice(0, 900)); await T.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await T.page.waitForTimeout(1500); } }
+  const ligne = { nom, touchers: gestes.touchers - avant.touchers, caracteres: gestes.caracteres - avant.caracteres, ecrans: Math.round((gestes.defilement - avant.defilement) / 844 * 10) / 10, s: Math.round((Date.now() - debut) / 1000), ...(erreur ? { erreur: String(erreur.message).split('\n')[0].slice(0, 300) } : {}) };
+  journal.push(ligne); console.log('   GESTES', JSON.stringify(ligne));
+};
+const texte = async (loc) => (await loc.innerText().catch(() => '(absent)')).replace(/\n+/g, ' | ');
+
+const tablettes = () => new Map(L.prets.map((x) => [x.t.ref, x.t]));
+const aller = async (t, h) => { await t.page.goto(`${banc.origine}/admin.html${h}`); await t.page.waitForTimeout(1200); };
+const capt = (t, nom, plein = false) => t.page.screenshot({ path: `${PREUVES}/${nom}.png`, fullPage: plein });
+const perdreReponse = (t, nom) => t.context.route((u) => u.pathname.endsWith(`/${nom}`), async (route) => { await route.fetch().catch(() => {}); await route.abort(); }, { times: 1 });
+
+/** Une étape de « Préparer l'envoi », gestes comptés. */
+async function etape(t, pool, etat) {
+  const p = t.page; const corps = p.locator('.pc-corps'); const titre = await titreEtape(t);
+  if (await corps.locator('select[aria-label="Tablette"]').count()) {
+    const choix = corps.locator('select[aria-label="Tablette"]');
+    const options = await choix.locator('option').allInnerTexts();
+    etat.options = options.length;
+    // Déjà choisie (préremplie) et libre dans le banc : on la garde, sans toucher.
+    const dejaLa = await choix.evaluate((x) => (x.value ? x.options[x.selectedIndex].text : ''));
+    const garde = dejaLa && [...pool.keys()].find((r) => dejaLa.includes(r));
+    const libre = garde ? dejaLa : options.find((o) => [...pool.keys()].some((r) => o.includes(r)));
+    etat.tablette = pool.get([...pool.keys()].find((r) => libre.includes(r)));
+    pool.delete(etat.tablette.ref);
+    if (!garde) await choisir(choix, { label: libre });
+    const sim = corps.locator('select[aria-label="Carte SIM"]');
+    if (await sim.isVisible() && !(await sim.inputValue())) await choisir(sim, { index: 1 });
+  }
+  const numero = corps.locator('.pc-champ', { hasText: 'Numéro de la ligne' }).locator('input');
+  if (await numero.count()) {
+    await taper(numero, `07 45 00 00 ${String(etat.i).padStart(2, '0')}`);
+    const prix = corps.locator('.pc-champ', { hasText: 'Prix par mois' }).locator('input');
+    if (!(await prix.inputValue())) await taper(prix, '2,99');
+  }
+  if (await corps.getByRole('button', { name: 'Tester la carte' }).isVisible().catch(() => false)) {
+    if (!etat.tablette.code) await a.afficherCode(etat.tablette);
+    await corps.getByRole('button', { name: 'Tester la carte' }).click();
+    await p.waitForFunction(() => /Ordre envoyé à T-\d+/.test(document.querySelector('.pc-sim-info')?.textContent || ''), null, { timeout: 10_000 });
+    await g.repondreSim(etat.tablette);
+    await corps.locator('.pc-reliee', { hasText: 'Carte testée' }).waitFor({ timeout: 15_000 });
+  }
+  const relier = corps.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' });
+  if (await relier.isVisible().catch(() => false)) {
+    if (!etat.tablette.code) await a.afficherCode(etat.tablette);
+    const entree = a.entrerChezPapote(etat.tablette);
+    await relier.click();
+    await entree;
+    await p.locator('.pc-reliee:not([hidden])', { hasText: 'Reliée à ' }).waitFor({ timeout: 15_000 });
+  }
+  const carton = corps.locator('.pc-numero-carton input');
+  if (await carton.count()) await taper(carton, etat.tablette.ref);
+  const creer = corps.getByRole('button', { name: 'Créer l\'étiquette' });
+  if (await creer.isVisible().catch(() => false)) { await creer.click(); await p.locator('.pc-lien').waitFor({ state: 'visible' }); }
+  etat.cases = (etat.cases || 0) + await p.locator('.pc-case input[type=checkbox], input.pc-requis').count();
+  await cocher(t);
+  if (etat.i === 1) { etat.textes = (etat.textes || []); etat.textes.push(`${titre} : ${(await corps.innerText()).length} caractères, hauteur ${await corps.evaluate((e) => e.scrollHeight)} px`); await capt(t, `L1-etape-${etat.textes.length}`, false); }
+  return titre;
+}
+
+
+
+test('admin au téléphone (25/12) : accueil « Maintenant », étiquettes en un bouton, une fiche par famille, compta en trois chiffres', async () => {
+  await semer();
+  const t = await ouvrirAdmin('ideal-tel', TEL);
+  const p = t.page; banc.tolerer(t, /./);
+  const D = process.env.IDEAL_DIR || null;
+  const capture = async (nom) => { if (D) { require('fs').mkdirSync(D, { recursive: true }); await p.screenshot({ path: `${D}/${nom}.png`, fullPage: true }); } };
+  const fenetre = () => p.locator('.dialog-back:not(.closing) .dialog');
+
+  // Accueil : 5 cartes au plus, dans l'ordre des bandes ; la remarque n'est pas « Urgent ».
+  const cartes = p.locator('#maintenant .carte-maintenant');
+  await cartes.first().waitFor();
+  const n = await cartes.count();
+  assert.ok(n >= 1 && n <= 5, `${n} cartes`);
+  const textes = await cartes.allInnerTexts();
+  assert.ok(!/^\d\s*URGENT[\s\S]*Remarque/i.test(textes[0]), 'une remarque n\'est pas urgente');
+  assert.match(await p.locator('#maintenant').innerText(), /Voir les \d+ autres choses/);
+  await capture('accueil');
+
+  // Étiquettes du jour : seulement pour les tablettes prêtes (reliées, carte SIM notée, règle du 8/11). Ici aucune
+  // ne l'est : pas de bouton qui paierait des étiquettes refusées, la carte propose la première préparation.
+  const colis = cartes.filter({ hasText: '15 tablettes à préparer' });
+  assert.strictEqual(await colis.getByRole('button', { name: /^Créer les/ }).count(), 0);
+  await colis.getByRole('button', { name: /^Préparer .+ \(1 sur 15\)$/ }).waitFor();
+
+  // Une fiche par famille : la tablette, les échanges, « Joint » noté.
+  const refus = L.refus[0];
+  const cmd = (await s.db.collection('commandes').get()).docs.find((d) => d.get('email') === refus.q.email);
+  await p.goto(`${banc.origine}/admin.html#commande/${cmd.id}`);
+  await p.locator('#dashboard').waitFor({ state: 'visible' });
+  await p.locator('.carte-tablette-client').waitFor();
+  assert.match(await p.locator('.carte-tablette-client').innerText(), /Redémarrer[\s\S]*Dépanner/);
+  const echanges = p.locator('.carte-echanges');
+  assert.match(await echanges.innerText(), /Commande passée/);
+  assert.match(await echanges.innerText(), /Appeler/);
+  // Au téléphone, « Client » est replié sur une ligne ; un toucher l'ouvre.
+  const client = p.locator('.repliable').filter({ hasText: 'Client' }).first();
+  assert.strictEqual(await client.locator('dl').isVisible(), false);
+  await client.locator('.repliable-tete').click();
+  assert.strictEqual(await client.locator('dl').isVisible(), true);
+  await capture('fiche');
+  await echanges.getByRole('button', { name: 'Joint' }).click();
+  await echanges.locator('li', { hasText: 'Appel : joint' }).waitFor();
+  await s.calme();
+  const relances = (await cmd.ref.get()).get('relances') || [];
+  assert.strictEqual(relances[relances.length - 1].resultat, 'joint');
+
+  // Compta : le mois en trois chiffres, le détail au toucher.
+  await p.goto(`${banc.origine}/admin.html#compta`);
+  await p.locator('#dashboard').waitFor({ state: 'visible' });
+  await p.locator('#compta-mois .cm-chiffre').first().waitFor();
+  assert.strictEqual(await p.locator('#compta-mois .cm-chiffre').count(), 3);
+  assert.strictEqual(await p.locator('#t-bilan').isVisible(), false);
+  await capture('compta');
+  await p.getByRole('button', { name: 'Voir le détail' }).click();
+  assert.strictEqual(await p.locator('#t-bilan').isVisible(), true);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'rien ne déborde');
+});

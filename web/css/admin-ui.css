@@ -1562,3 +1562,33 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body .compta-mois .cm-boutons { display: flex; gap: 8px; }
   .admin-body .compta-mois .cm-boutons > * { flex: 1; min-height: 44px; }
 }
+
+/* Une famille = une fiche (25/12) : la tablette, les échanges, les blocs repliés au téléphone. */
+.admin-body .repliable-tete, .admin-body .repliable-tete:hover { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 !important; margin: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: inherit; text-align: left; cursor: default; }
+.admin-body .repliable-tete > span:first-child { flex: 1; min-width: 0; }
+.admin-body .repliable-tete h2 { margin: 0; }
+.admin-body .repliable-tete small { display: none; color: var(--muted); font-size: 14px; }
+.admin-body .repliable-tete .fleche { display: none; color: var(--muted); font-size: 20px; }
+.admin-body .repliable > :not(.repliable-tete) { margin-top: 10px; }
+@media (max-width: 860px) {
+  .admin-body .repliable-tete { cursor: pointer; }
+  .admin-body .repliable-tete small, .admin-body .repliable-tete .fleche { display: block; }
+  .admin-body .repliable:not(.ouvert) > :not(.repliable-tete) { display: none; }
+  .admin-body .repliable.ouvert .repliable-tete .fleche { transform: rotate(90deg); }
+}
+.admin-body .boutons-fiche { display: flex; gap: 8px; margin-top: 10px; }
+.admin-body .boutons-fiche > * { flex: 1; min-height: 44px; display: grid; place-items: center; text-align: center; text-decoration: none; border-radius: 12px; }
+.admin-body .boutons-fiche > a.primary { color: #fff; background: var(--accent); font-weight: 700; }
+.admin-body .boutons-fiche > a.secondary { border: 1px solid var(--line); color: var(--accent); font-weight: 700; background: #fff; }
+.admin-body .echanges { list-style: none; margin: 0; padding: 0; }
+.admin-body .echanges li { position: relative; margin-left: 6px; padding: 7px 0 7px 18px; border-left: 2px solid var(--line); font-size: 15px; }
+.admin-body .echanges li::before { content: ''; position: absolute; left: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: #b8b2c2; }
+.admin-body .echanges li.moi::before { background: var(--accent); }
+.admin-body .echanges li.elle::before { background: #f97316; }
+.admin-body .echanges li small { display: block; color: var(--muted); font-size: 12px; }
+.admin-body .noter-appel { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+
+/* Au téléphone : onglets et petits boutons à 44 px de haut au moins (25/12). */
+@media (max-width: 860px) {
+  .admin-body .onglets > button, .admin-body .onglets > a { min-height: 44px; }
+}
