@@ -2780,6 +2780,20 @@ async function rembourserMois(snap, qui) {
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
+// Notifications de l'admin sur ce téléphone (push-admin.js, 25/12) : { action: 'ajouter' | 'retirer', jeton }.
+exports.gestionNotifAdmin = onCall({ maxInstances: 2 }, async (request) => {
+  verifierAdmin(request, 'gestionNotifAdmin');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  if (!['ajouter', 'retirer'].includes(d.action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
+  try {
+    const n = await require('./push-admin').ranger(db(), request.auth.uid, request.auth.token.email, d);
+    return { ok: true, telephones: n };
+  } catch (e) {
+    throw new HttpsError('invalid-argument', e.message);
+  }
+});
+
 // E-mails avec une famille dans sa fiche (Tanguy, 25/12) : { commande, action: 'lire' } rend les e-mails de contact@
 // reçus de son adresse ou envoyés à elle ; { commande, action: 'repondre', texte, reponseA?, sujet? } lui répond de
 // contact@, dans la même conversation, note l'e-mail dans ses échanges et en range une copie dans « Envoyés ».
