@@ -52,7 +52,7 @@ const MORCEAUX = [
     'vie-client.test.js', // 24/12 (la vie d'un client : numéro pour le SOS, annulation, colis reçu, photo avant l'arrivée)
   ],
   [
-    'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
+    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js', 'premiere-visite.test.js',

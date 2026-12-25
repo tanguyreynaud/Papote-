@@ -836,6 +836,7 @@ async function enregistrerOuReessayer(ecrire, texte = TEXTE_REGLAGE_RATE) {
 // déjà dans la mémoire de l'appli et partira d'elle-même : le bouton est rendu et on le dit (comme les rappels,
 // agenda.js), au lieu de tourner sans fin. Rend true si le serveur a répondu.
 const TOAST_REGLAGE_GARDE = 'Pas de réseau : enregistré dès son retour';
+const REGLAGE_FINALEMENT_REFUSE = 'Votre dernier changement n\'a pas pu être enregistré. Refaites-le, s\'il vous plaît.';
 let reglagesGardes = 0;
 async function ecrireReglage(ecriture) {
   let minuterie;
@@ -844,7 +845,8 @@ async function ecrireReglage(ecriture) {
   if (!parti) {
     reglagesGardes++;
     toast(TOAST_REGLAGE_GARDE, 4000);
-    ecriture.catch((err) => console.warn('Réglage : écriture en attente non autorisée', err));
+    // « Enregistré dès son retour » a été dit : refusé finalement, ça se dit aussi (25/12).
+    ecriture.catch((err) => { console.warn('Réglage : écriture en attente non autorisée', err); toast(REGLAGE_FINALEMENT_REFUSE, 6000); });
   }
   return parti;
 }
@@ -4305,6 +4307,8 @@ async function queue(item) {
     else if (item.photosEnAttente && !item.silencieux) toast(`Connexion instable. Vos ${item.photos.length} photos seront envoyées automatiquement dès que possible.`, 7000);
     // Repoussé par le serveur, pas par le réseau (25/12) : on n'accuse pas la connexion.
     else if (item.refuse) toast('Pas encore envoyé. Nouvel essai automatique dans un instant.');
+    // Le téléphone a du réseau (serveur muet, erreur passagère) : « Pas de réseau » serait faux (25/12).
+    else if (!horsReseau()) toast('Pas encore envoyé. Nouvel essai automatique dans un instant.');
     else toast("Pas de réseau. L'envoi partira automatiquement dès son retour.");
   } catch (err) {
     console.error(err);
@@ -4818,15 +4822,8 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
 }
 
 async function removePost(post) {
-  const paths = new Set([post.storagePath, ...(post.photos || []).map((p) => p.storagePath), ...cheminsLegers(post)].filter(Boolean));
-  // Le serveur efface aussi les fichiers d'un envoi supprimé (functions/menage-fichiers.js) : ceci n'est qu'un
-  // premier essai, sans conséquence s'il est refusé.
-  if (storage && paths.size) await assurerBadge('m');
-  if (storage) {
-    for (const path of paths) {
-      try { await deleteObject(ref(storage, path)); } catch (err) { console.warn('Fichier déjà absent', err); }
-    }
-  }
+  // Sans réseau : dit tout de suite, et rien n'est supprimé plus tard tout seul (25/12 : le toucher restait sans réponse).
+  if (horsReseau()) throw new PasDeReseauError();
   try {
     await deletePost(session.fid, post);
   } catch (err) {
@@ -4834,6 +4831,17 @@ async function removePost(post) {
     // mais le résultat voulu est là (inspection 5, 3/11).
     if (err?.code === 'permission-denied' && !(await getDoc(doc(db, 'families', session.fid, 'posts', post.id))).exists()) return;
     throw err;
+  }
+  // Les fichiers après, jamais avant : suppression refusée, la photo restait affichée mais ses fichiers étaient déjà
+  // effacés (25/12). Le serveur les efface aussi (functions/menage-fichiers.js) : premier essai, sans attendre.
+  effacerFichiers(post);
+}
+async function effacerFichiers(post) {
+  const paths = new Set([post.storagePath, ...(post.photos || []).map((p) => p.storagePath), ...cheminsLegers(post)].filter(Boolean));
+  if (!storage || !paths.size) return;
+  try { await assurerBadge('m'); } catch (err) { console.warn('Fichiers laissés au serveur', err); return; }
+  for (const path of paths) {
+    try { await deleteObject(ref(storage, path)); } catch (err) { console.warn('Fichier déjà absent', err); }
   }
 }
 
@@ -5332,6 +5340,9 @@ async function supprimerMonCompte() {
       try {
         r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: 30000 })({})).data || {};
       } catch (e) {
+        // Réponse perdue ou trop longue : le compte est peut-être déjà supprimé. Le serveur le dit (25/12).
+        const parti = await authUser?.reload?.().then(() => false, (err) => /user-not-found|user-token-expired|user-disabled/.test(err?.code || ''));
+        if (parti) { r = {}; break; }
         if (!await askConfirm('Votre compte n\'a pas pu être supprimé. Vérifiez la connexion.', 'Réessayer', 'Fermer')) return;
       }
     }
@@ -11500,7 +11511,7 @@ async function verifierCodeTel(saisi) {
     const c = String(err?.code || '').replace('functions/', '');
     return c === 'deadline-exceeded' || c === 'failed-precondition' ? 'Ce code n\'est plus valable. Touchez « Renvoyer un code ».'
       : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».'
-        : 'Pas de connexion pour vérifier le code. Réessayez.';
+        : 'Le code n\'a pas pu être vérifié. Vérifiez la connexion, puis réessayez.';
   }
 }
 // Étape « Confirmez votre numéro » (view-moi-tel, Tanguy 17/12) : juste après « Vos informations », avant la famille
@@ -11566,7 +11577,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
       const c = String(err?.code || '').replace('functions/', '');
       if (c === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
       return c === 'deadline-exceeded' || c === 'failed-precondition' ? 'Ce code n\'est plus valable. Touchez « Renvoyer un code ».'
-        : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».' : 'Pas de connexion pour vérifier le code. Réessayez.';
+        : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».' : 'Le code n\'a pas pu être vérifié. Vérifiez la connexion, puis réessayez.';
     }
   });
   if (erreur === undefined) return;
@@ -11830,6 +11841,15 @@ function renderActivity() {
         { icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` },
         { icone: 'chrono', nom: 'Dernier signe', valeur: ilYACourt(online) },
       ],
+    }, true));
+  } else if (now - online > enLigneMs() && tabletMembers.some((m) => m.alerteRetenue)) {
+    // Muette en même temps que beaucoup d'autres : sans doute une panne de Papote (functions/panne-tablettes.js, 25/12).
+    // On ne demande pas à Mamie de brancher sa tablette.
+    el.classList.add('calme');
+    poserBandeau(el, 'Plusieurs tablettes ne répondent plus', () => fenetreBandeau({
+      icone: 'chrono', titre: 'Plusieurs tablettes ne répondent plus',
+      texte: `Le problème vient sans doute de Papote, pas de chez ${name}. En attendant, vous pouvez essayer par téléphone.`,
+      lignes: [{ icone: 'chrono', nom: 'Dernier signe', valeur: ilYACourt(online) }],
     }, true));
   } else if (now - online > enLigneMs()) {
     // Une ligne en rouge ; la toucher ouvre « Que faire ? » (Tanguy, 20/11 puis 14/12), qui dit depuis quand et les
@@ -13379,7 +13399,7 @@ async function entrerDansLAppli() {
     carteAjouteeLe = Date.now();
     renderSepa();
     renderPayeur(amFamilyAdmin(), session.family?.abonnement);
-    notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
+    annoncerPayeur();
   }
   chargerJetonNatif();
   if (appelerPending) { appelerPending = false; appelerDesQuePossible(); }
@@ -13390,6 +13410,20 @@ async function entrerDansLAppli() {
   else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
   if (!parLien) fenetreTelOuverture();
+}
+
+// Retour de la page de paiement de « Payer à la place de… » : « vous payez maintenant » seulement quand le serveur l'a
+// noté (25/12 ; l'adresse de retour seule ne le prouve pas). Il lui faut quelques secondes ; au bout de 20, on dit où on en est.
+async function annoncerPayeur() {
+  const ouverte = session;
+  for (let i = 0; i < 40 && session === ouverte; i++) {
+    if ((session.family?.payeurUid || session.family?.createdBy) === session.uid) {
+      notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
+      return;
+    }
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  if (session === ouverte) notice('Le changement de payeur est en cours. Il s\'affichera dans « Abonnement » dans quelques minutes.');
 }
 
 // « Donner mon avis » (e-mail « Papote, un mois après », Tanguy 16/12) : la page Aide s'ouvre, puis l'assistant sur
