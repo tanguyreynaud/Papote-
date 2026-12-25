@@ -335,6 +335,7 @@ async function etape(t, pool, etat) {
 function imiterBoite(dossiers) {
   const resoudre = (m) => require.resolve(m, { paths: [process.env.PAPOTE_FONCTIONS || require('node:path').join(__dirname, '..', '.fonctions', 'functions')] });
   class FausseBoite {
+    on() {}
     async connect() {}
     async list() { return [{ path: 'INBOX' }, { path: 'Envoyés', specialUse: '\\Sent' }]; }
     async getMailboxLock(d) { this.d = d; return { release() {} }; }
