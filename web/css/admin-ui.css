@@ -1587,3 +1587,39 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .liste-banque li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, #eee); font-size: 14px; }
 .liste-banque li span { min-width: 0; overflow-wrap: anywhere; }
 .liste-banque li button { flex: none; }
+
+/* Compta au téléphone (25/12) : détail court, mois par mois en barres simples ; l'ordinateur garde tableau et graphiques. */
+@media (max-width: 860px) {
+  .admin-body #bilan-zone .pc-seul { display: none; }
+}
+@media (min-width: 861px) {
+  .admin-body #mois-tel { display: none; }
+}
+.mois-liste { list-style: none; margin: 4px 0 0; padding: 0; }
+.mois-liste li { padding: 12px 0; border-top: 1px solid var(--line, #eee); }
+.mois-liste li:first-child { border-top: 0; padding-top: 4px; }
+.mt-tete { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 16px; }
+.mt-tete .pos { font-weight: 700; color: var(--ok, #1a7f37); }
+.mt-tete .neg { font-weight: 700; }
+.mt-barre { display: grid; grid-template-columns: 70px 1fr 72px; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; }
+.mt-nom { color: var(--muted, #666); }
+.mt-piste { height: 12px; border-radius: 6px; background: var(--fond-doux, #f1ede6); overflow: hidden; }
+.mt-piste i { display: block; height: 100%; border-radius: 6px; }
+.mt-piste i.g-depense { background: #f08a4b; }
+.mt-val { text-align: right; font-variant-numeric: tabular-nums; }
+.mt-abonnes { margin: 6px 0 0; }
+
+/* Listes au téléphone (25/12) : « Voir les N suivants » après 10 lignes (gestion.js couperAuTelephone). */
+.admin-body tr.voir-suite td { text-align: center; padding: 12px; }
+.admin-body tr.voir-suite { cursor: default; }
+/* Envois au téléphone : une ligne par commande (nom, étape) et le bouton à droite ; adresse et date sur la fiche. */
+@media (max-width: 860px) {
+  .admin-body #orders > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
+  .admin-body #orders > li > strong { grid-column: 1; grid-row: 1; min-width: 0; }
+  .admin-body #orders > li > .muted, .admin-body #orders > li > .adresse { display: none; }
+  .admin-body #orders > li .envoi-suite { display: contents; }
+  .admin-body #orders > li .avancement { grid-column: 1; grid-row: 2; }
+  .admin-body #orders > li .envoi-suite button { grid-column: 2; grid-row: 1 / 3; margin: 0; }
+}
+.admin-body .table.courte tr[hidden] { display: none !important; }
+.admin-body .table.courte tr.voir-suite td::before { content: none !important; }

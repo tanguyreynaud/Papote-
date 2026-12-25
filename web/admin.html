@@ -429,7 +429,9 @@
         <div data-onglet="bilan" id="bilan-zone">
           <!-- Téléphone (25/12) : le mois en 3 chiffres ; le reste du bilan sous « Voir le détail ». -->
           <div class="card compta-mois" id="compta-mois"></div>
-          <div class="card bilan-detail">
+          <!-- Téléphone : mois par mois en barres simples (Tanguy 25/12 : graphiques « horribles et illisibles »). -->
+          <div class="card bilan-detail mois-tel" id="mois-tel"></div>
+          <div class="card bilan-detail pc-seul">
             <div class="tete-fiche">
               <h2>Sur la période</h2>
               <div class="tete-actions no-print">
@@ -442,7 +444,7 @@
             <div class="tuiles quatre" id="kpi-argent"></div>
           </div>
           <div class="deux-colonnes bilan-detail">
-            <div>
+            <div class="pc-seul">
               <div class="card">
                 <h2>Mois par mois</h2>
                 <div class="table"><table id="t-bilan"></table></div>
