@@ -482,3 +482,16 @@ body.night .jx-reprendre { background: #b98a1a; }
 .jx-fin-reste .jx-j + .jx-j { margin-left: -1vmin; }
 body.night .jx-main.jx-fin { background: #252238; box-shadow: none; }
 body.night .jx-fin-mot, body.night .jx-fin-mot b { color: #c7c2f0; }
+
+/* ---------- Les joueurs de la tablette (25/12) : un visage et un prénom ---------- */
+.jx-visage { display: block; -webkit-flex-shrink: 0; flex-shrink: 0; width: 11vmin; height: 11vmin; border-radius: 50%; }
+.jx-ordi-nb, .jx-jetons .jx-ordi-nb { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 1.4vmin; line-height: 1.2; }
+.jx-ordi-nb .jx-visage { margin-right: 1.8vmin; }
+.jx-bel-milieu .jx-bel-joueur .jx-visage { width: 12vmin; height: 12vmin; margin-bottom: .6vmin; }
+.jx-bel-qui { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
+.jx-bel-haut .jx-bel-joueur { -webkit-flex-direction: row; flex-direction: row; padding: .4vmin 1.6vmin; }
+.jx-bel-haut .jx-bel-qui { margin-left: 1.8vmin; -webkit-align-items: flex-start; align-items: flex-start; }
+.jx-fin-qui { margin-right: 2.6vmin; }
+.jx-fin-qui .jx-visage { width: 14vmin; height: 14vmin; }
+.jx-fin-mot { -webkit-flex: 1; flex: 1; }
+body.night .jx-visage { opacity: .8; }

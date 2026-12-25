@@ -504,12 +504,12 @@ test('Rami : prendre, jeter, puis l\'ordinateur joue ; chaque toucher a un effet
     await b.toucher(`[data-carte="${ids[2]}"]`);
     await b.toucher('.jx-jeter');
     assert.strictEqual((await cartesMain(b)).length, 13);
-    assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole joue…');
     assert.strictEqual((await etatRami(b)).tour, 1);
     await b.avancer(1500);
     assert.strictEqual((await etatRami(b)).tour, 0, 'le tour entier est gardé avant d’être montré geste par geste');
     await finDuTour(b);
-    assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (jeté|posé, puis jeté) /);
+    assert.match(await b.texte('.jx-aide'), /^Anatole a (jeté|posé, puis jeté) /);
     assert.strictEqual((await etatRami(b)).tour, 0, 'à Mamie de nouveau');
     await b.avancer(4000);
     assert.strictEqual(await b.texte('.jx-aide'), 'Prenez une carte');
@@ -645,10 +645,10 @@ test('Rami à jetons : moins de 30 points refusé sans rien perdre ; « Aide-moi
     const avant = (await mainJetons(b)).length;
     await b.toucher('.jx-finir');
     assert.strictEqual((await mainJetons(b)).length, avant, 'pas de jeton pioché');
-    assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole joue…');
     assert.ok(!(await b.visible('.jx-aide-moi')), 'pas d\'« Aide-moi » pendant le tour de l\'ordinateur');
     await finDuTour(b);
-    assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (pioché|posé des jetons)$/);
+    assert.match(await b.texte('.jx-aide'), /^Anatole a (pioché|posé des jetons)$/);
     assert.strictEqual((await etatJetons(b)).tour, 0);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
