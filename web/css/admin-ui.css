@@ -1604,5 +1604,5 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 /* « Changements faits dans l'admin » au téléphone : mêmes marges et même titre que les cartes repliées de la fiche. */
 @media (max-width: 860px) {
   .admin-body details.repli.historique-fiche { padding: 14px; }
-  .admin-body details.repli.historique-fiche > summary h2 { font-size: revert-layer; }
+  .admin-body details.repli.historique-fiche > summary h2 { font: 700 17px var(--display); }
 }
