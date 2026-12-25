@@ -137,6 +137,28 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
       total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null),
   );
   fonduNouveaux(table, [...table.querySelectorAll('tbody > tr:not(.total)')].filter((tr) => !tr.querySelector('td.vide')));
+  couperAuTelephone(table);
+}
+
+// Au téléphone, une longue liste montre 10 lignes, puis « Voir les N suivants » (Tanguy 25/12 : pages trop longues).
+// Seulement les listes (« table courte ») ; la liste reste ouverte en entier une fois dépliée, jusqu'au changement de page.
+const LIGNES_TELEPHONE = 10;
+const listesOuvertes = new Set();
+addEventListener('hashchange', () => listesOuvertes.clear());
+function couperAuTelephone(table) {
+  if (!table.id || !table.closest('.table.courte') || !matchMedia('(max-width: 860px)').matches) return;
+  const corps = table.tBodies[0];
+  if (!corps) return;
+  const lignes = [...corps.rows].filter((tr) => !tr.classList.contains('total') && !tr.classList.contains('voir-suite') && !tr.querySelector('td.vide'));
+  const montrees = listesOuvertes.has(table.id) ? lignes.length : LIGNES_TELEPHONE;
+  lignes.forEach((tr, i) => { tr.hidden = i >= montrees; });
+  const reste = lignes.length - montrees;
+  if (reste <= 0) return;
+  const bouton = h('button', { type: 'button', class: 'link', onclick: () => { listesOuvertes.add(table.id); couperAuTelephone(table); suite.remove(); } },
+    reste > 1 ? `Voir les ${reste} suivants` : 'Voir le suivant');
+  const suite = h('tr', { class: 'voir-suite' }, h('td', { colSpan: table.tHead ? table.tHead.rows[0].cells.length : 1 }, bouton));
+  const total = corps.querySelector('tr.total');
+  corps.insertBefore(suite, total || null);
 }
 
 function stat(valeur, texte, detail, classe) {
@@ -5456,7 +5478,10 @@ function afficherBilan() {
       `${enCours.filter((a) => a.statut === 'trialing').length} au premier mois · ${((n) => `${n} impayé${n > 1 ? 's' : ''}`)(enCours.filter((a) => a.statut === 'past_due').length)}`),
     detail('Commandes', String(commandes.length), `${commandes.filter((c) => c.formule === 'sim').length} tout compris`),
     detail('Abonnements terminés', String(abos.filter((a) => dansPeriode(a.finLe)).length)),
+    // Au téléphone, « Sur la période » (qui répétait les 3 chiffres du haut) est caché : le revenu mensuel vient ici.
+    detail('Revenu mensuel', euros(mrr), 'abonnements payants'),
   );
+  afficherMoisTelephone();
   const montant = (c) => h('span', { class: c < 0 ? 'neg' : null }, euros(c));
   const mois = bilanMensuel();
   const sansMouvement = (l) => !l.encaisse && !l.rembourse && !l.frais && !l.depenses;
@@ -6663,6 +6688,33 @@ function afficherGraphiques() {
     { nom: 'Départs', type: 'barre', classe: 'g-depart', valeurs: mois.map((cle) => abos.filter((a) => a.finLe && moisCle(a.finLe) === cle).length) },
     { nom: 'En cours', type: 'ligne', classe: 'g-encours', valeurs: mois.map((cle) => abos.filter((a) => a.debut < finDuMois(cle) && (!a.finLe || a.finLe >= finDuMois(cle))).length) },
   ]);
+}
+
+// Téléphone (Tanguy 25/12 : graphiques « horribles et illisibles », page trop longue) : un mois par ligne, le plus
+// récent en haut, deux barres simples écrites en clair (encaissé, dépensé), le résultat et les abonnés. Les mois sans
+// rien sont laissés de côté. L'ordinateur garde le tableau et les graphiques.
+function afficherMoisTelephone() {
+  const zone = $('mois-tel');
+  if (!zone) return;
+  const lignes = bilanMensuel().filter((l) => l.encaisse || l.depenses || l.rembourse || l.frais).reverse();
+  const abos = stripe.abonnements.filter((a) => !['incomplete', 'incomplete_expired'].includes(a.statut));
+  const finDuMois = (cle) => { const [a, m] = cle.split('-').map(Number); return Math.min(new Date(a, m, 1).getTime(), Date.now()); };
+  const max = Math.max(1, ...lignes.flatMap((l) => [l.encaisse, l.depenses]));
+  const barre = (v, classe, texte) => h('div', { class: 'mt-barre' },
+    h('span', { class: 'mt-nom' }, texte),
+    h('span', { class: 'mt-piste' }, h('i', { class: classe, style: `width:${Math.max(v > 0 ? 2 : 0, Math.round((v / max) * 100))}%` })),
+    h('strong', { class: 'mt-val' }, eurosRonds(v)));
+  zone.replaceChildren(h('h2', {}, 'Mois par mois'), lignes.length ? h('ul', { class: 'mois-liste' }, ...lignes.map((l) => {
+    const enCours = abos.filter((a) => a.debut < finDuMois(l.cle) && (!a.finLe || a.finLe >= finDuMois(l.cle))).length;
+    const arrivees = abos.filter((a) => moisCle(a.debut) === l.cle).length;
+    const departs = abos.filter((a) => a.finLe && moisCle(a.finLe) === l.cle).length;
+    return h('li', {},
+      h('p', { class: 'mt-tete' }, h('strong', {}, moisNom(l.cle)),
+        h('span', { class: l.resultat < 0 ? 'neg' : 'pos' }, `${l.resultat > 0 ? '+' : ''}${eurosRonds(l.resultat)}`)),
+      barre(l.encaisse, 'g-encaisse', 'Encaissé'),
+      barre(l.depenses, 'g-depense', 'Dépensé'),
+      h('p', { class: 'mt-abonnes small muted' }, `${pluriel(enCours, 'abonné')}`, arrivees || departs ? ` (${[arrivees ? `+${arrivees}` : null, departs ? `−${departs}` : null].filter(Boolean).join(', ')})` : ''));
+  })) : h('p', { class: 'muted small' }, 'Rien sur cette période.'));
 }
 
 // ---------- Impôt sur les sociétés ----------
