@@ -2,10 +2,10 @@
  * Jeux de la tablette (07/12) : Rami contre l'ordinateur (23/12), Les paires, Mots mêlés et Puzzle (24/12). Solitaire retiré le 09/12, puis de nouveau le 24/12 (Tanguy).
  * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }, un seul interrupteur dans l'appli), éteints
  * sans réglage. Rami, belote et rami à jetons suivent le même interrupteur ; leurs règles : rami.js, belote.js, jetons.js.
- * Puzzle (puzzle.js) et dames (dames.js, 25/12) aussi.
+ * Puzzle (puzzle.js) dames et dominos (dames.js, dominos.js, 25/12) aussi.
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
- * Niveaux (Tanguy, 24/12) : mots mêlés, paires, rami, jetons et dames demandent d'abord le niveau, comme le quiz ; aucun ne
+ * Niveaux (Tanguy, 24/12) : mots mêlés, paires, rami, jetons, dames et dominos demandent d'abord le niveau, comme le quiz ; aucun ne
  * s'appelle « facile » et rien n'infantilise. Une partie commencée est gardée pour chaque niveau.
  * Règles de Tanguy : ni chrono, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
  * toujours là ; la partie en cours est gardée quand un appel, un envoi ou l'accueil passe devant.
@@ -30,7 +30,8 @@
     { id: 'puzzle', nom: 'Puzzle', mot: 'Avec les photos de la famille' },
     { id: 'paires', nom: 'Les paires', mot: 'Avec les photos de la famille' },
     { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' },
-    { id: 'dames', nom: 'Dames', mot: 'Contre l’ordinateur' }
+    { id: 'dames', nom: 'Dames', mot: 'Contre l’ordinateur' },
+    { id: 'dominos', nom: 'Dominos', mot: 'Contre l’ordinateur' }
   ];
 
   var MAISON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>';
@@ -94,7 +95,8 @@
       if (!g.s || !g.s.t || g.s.t.length !== 50 || !g.s.ids || !g.s.vues || !window.PapoteDames) return null;
       p.s = g.s; p.sel = -1;
     } else {
-      if (!g.s || !g.s.mains || !window[{ rami: 'PapoteRami', jetons: 'PapoteJetons', belote: 'PapoteBelote' }[id]]) return null;
+      if (!g.s || !g.s.mains || !window[{ rami: 'PapoteRami', jetons: 'PapoteJetons', belote: 'PapoteBelote', dominos: 'PapoteDominos' }[id]]) return null;
+      if (id === 'dominos' && (!g.s.chaine || !g.s.manque)) return null;
       p.s = g.s; p.sel = []; p.vuPli = 0;
     }
     return p;
@@ -140,7 +142,8 @@
     ],
     rami: [{ id: 'classique', nom: 'Classique', ordi: 'facile' }, { id: 'releve', nom: 'Relevé', ordi: 'normal' }],
     jetons: [{ id: 'classique', nom: 'Classique', ordi: 'facile' }, { id: 'releve', nom: 'Relevé', ordi: 'normal' }],
-    dames: [{ id: 'classique', nom: 'Classique', force: 1 }, { id: 'releve', nom: 'Relevé', force: 2 }, { id: 'expert', nom: 'Expert', force: 3 }]
+    dames: [{ id: 'classique', nom: 'Classique', force: 1 }, { id: 'releve', nom: 'Relevé', force: 2 }, { id: 'expert', nom: 'Expert', force: 3 }],
+    dominos: [{ id: 'classique', nom: 'Classique', domino: [1, 2] }, { id: 'releve', nom: 'Relevé', domino: [3, 4] }, { id: 'expert', nom: 'Expert', domino: [6, 6] }]
   };
   var attente = {}; // parties commencées, laissées de côté : attente[jeu][niveau]
   var scores = {};  // scores[jeu][niveau] : parties gagnées ; aux paires, le plus petit nombre de coups
@@ -186,6 +189,7 @@
     }
     if (id === 'rami') return '<span class="jx-mini-rami">' + suite(Rami.carteHtml) + '</span>';
     if (id === 'jetons') return '<span class="jx-mini-jetons">' + suite(Jetons.jetonHtml) + '</span>';
+    if (id === 'dominos') return '<span class="jx-mini-domino">' + Dominos.dominoHtml(n.domino[0], n.domino[1]) + '</span>';
     if (id === 'dames') return '<span class="jx-mini-dames f' + n.force + '">' + Dames.pieceHtml(1) + (n.force > 1 ? Dames.pieceHtml(-1) : '') + (n.force > 2 ? Dames.pieceHtml(2) : '') + '</span>';
     // Une petite grille à la taille du niveau : on voit tout de suite laquelle est la plus grande.
     var cols = n.cols || n.parRang, rangs = n.rangs || n.paires * 2 / n.parRang, l = n.cols ? 8 : 10, h = n.cols ? 8 : 14, x = '';
@@ -463,6 +467,7 @@
       return '<span class="jx-mini-jetons">' + Jetons.jetonHtml({ v: 7, c: 'B' }) + Jetons.jetonHtml({ v: 7, c: 'R' }) + Jetons.jetonHtml({ v: 7, c: 'V' }) + '</span>';
     }
     if (id === 'puzzle') return window.PapotePuzzle.dessinDuMenu();
+    if (id === 'dominos') return '<span class="jx-mini-dominos">' + Dominos.dominoHtml(5, 3, true) + Dominos.dominoHtml(6, 6, true) + Dominos.dominoHtml(4, 2, true) + '</span>';
     if (id === 'dames') {
       var cases = '';
       for (var q = 0; q < 16; q++) cases += '<i' + ((q + (q >> 2)) % 2 ? ' class="f"' : '') + '>' + (q === 1 || q === 6 ? Dames.pieceHtml(-1) : q === 9 ? Dames.pieceHtml(2) : q === 12 ? Dames.pieceHtml(1) : '') + '</i>';
@@ -2055,7 +2060,184 @@
     }
   };
 
-  var MOTEURS = { rami: Rami, belote: Belote, jetons: Jetons, puzzle: Puzzle, paires: Paires, mots: Mots, dames: Dames };
+  // ---------- Dominos contre l'ordinateur (25/12) ----------
+  // Règles et ordinateur dans dominos.js (PapoteDominos). On touche un domino : il se pose. S'il va aux deux bouts, les
+  // deux places s'allument et on choisit. La chaîne tourne au bord de la table et rapetisse un peu : rien ne défile.
+
+  var Dominos = {
+    // Un domino : g à gauche et d à droite, ou g en haut et d en bas (debout).
+    dominoHtml: function (g, d, debout) {
+      var P = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]], h = '';
+      function moitie(n, dx, dy) {
+        for (var i = 0; i < P[n].length; i++) {
+          var c = P[n][i] % 3, r = Math.floor(P[n][i] / 3);
+          if (!debout) { var t = c; c = r; r = 2 - t; } // les six points restent dans la longueur
+          h += '<circle cx="' + (dx + 24 + c * 26) + '" cy="' + (dy + 24 + r * 26) + '" r="9.5"/>';
+        }
+      }
+      moitie(g, 0, 0); moitie(d, debout ? 0 : 100, debout ? 100 : 0);
+      return '<svg class="jx-do" viewBox="0 0 ' + (debout ? '100 200' : '200 100') + '"><rect x="2" y="2" width="' + (debout ? 96 : 196) + '" height="' + (debout ? 196 : 96) + '" rx="15"/>' +
+        '<path d="' + (debout ? 'M14 100H86' : 'M100 14V86') + '"/>' + h + '</svg>';
+    },
+    aide: function () {
+      var p = parties.dominos, D = window.PapoteDominos;
+      if (!p) return '';
+      var s = p.s;
+      if (s.bloque) {
+        var moi = D.points(s.mains[0]), lui = D.points(s.mains[1]);
+        return s.gagnant === 2 ? 'Jeu bloqué : égalité, ' + moi + ' points partout' : 'Jeu bloqué : ' + (s.gagnant === 0 ? 'vous gagnez, ' + moi + ' points contre ' + lui : 'l’ordinateur gagne, ' + lui + ' points contre ' + moi);
+      }
+      if (s.gagnant === 0) return 'Domino ! Vous avez gagné';
+      if (s.gagnant === 1) return 'L’ordinateur a posé son dernier domino';
+      if (s.tour === 1) return 'L’ordinateur joue…';
+      if (p.sel >= 0) return 'De quel côté ? Touchez la place';
+      if (!s.chaine.length) return 'Vous commencez : touchez le domino levé';
+      if (!D.coups(s, 0).length) return s.pioche.length ? 'Rien à poser : piochez' : 'Rien à poser : passez';
+      return 'À vous : touchez un domino';
+    },
+    perime: function () { return false; },
+    gagne: function (p) { return p.s.gagnant === 0; },
+    entrer: function () { distribuer(corps.querySelector('.jx-do-pioche')); },
+    origine: function (e) { return corps.querySelector(dansMaMain(e) ? '.jx-do-pioche' : '.jx-do-ordi'); },
+    creer: function () { return { s: window.PapoteDominos.nouvellePartie(), sel: -1, commence: false, fini: false, timer: null }; },
+    dessiner: function (p) {
+      var s = p.s, D = window.PapoteDominos, zone = el('div', 'jx-rami-jeu jx-dominos-jeu'), haut = el('div', 'jx-rami-haut'), gauche = el('div', 'jx-gauche'), i;
+      var nb = s.mains[1].length, dos = '';
+      for (i = 0; i < nb; i++) dos += '<i></i>';
+      gauche.appendChild(el('p', 'jx-lab', 'L’ordinateur'));
+      // Partie finie : on voit ce qu'il lui restait.
+      if (s.gagnant >= 0 && nb) {
+        dos = '';
+        for (i = 0; i < nb; i++) dos += Dominos.dominoHtml(s.mains[1][i].a, s.mains[1][i].b, true);
+      }
+      gauche.appendChild(el('div', 'jx-do-ordi' + (nb > 10 ? ' serre' : ''), dos));
+      gauche.appendChild(el('p', 'jx-lab jx-do-pioche', 'Pioche : ' + s.pioche.length));
+      haut.appendChild(gauche);
+      var table = el('div', 'jx-zone jx-table jx-do-table');
+      haut.appendChild(table);
+      zone.appendChild(haut);
+      // La main : ce qui ne va pas est pâli, comme à la belote.
+      var coups = s.tour === 0 ? D.coups(s, 0) : [], n = s.mains[0].length, pas = Math.min(10.4, 150 / Math.max(1, n)), large = Math.min(9, pas - 0.7);
+      var main = el('div', 'jx-main jx-do-main');
+      for (i = 0; i < n; i++) {
+        (function (d) {
+          var ok = coups.some(function (c) { return c.id === d.id; });
+          var b = el('button', 'jx-carte-main' + (s.tour === 0 && s.gagnant < 0 && coups.length && !ok ? ' interdite' : '') + (p.sel === d.id || (!s.chaine.length && ok) ? ' choisie' : ''), '<span data-id="' + d.id + '">' + Dominos.dominoHtml(d.a, d.b, true) + '</span>');
+          b.setAttribute('data-domino', String(d.id));
+          b.setAttribute('aria-label', 'Domino ' + d.a + ' et ' + d.b);
+          b.style.width = pas + 'vmin';
+          b.firstChild.style.width = large + 'vmin'; b.firstChild.style.height = large * 2 + 'vmin';
+          on(b, 'click', function () { Dominos.toucher(p, d.id, b); });
+          main.appendChild(b);
+        })(s.mains[0][i]);
+      }
+      zone.appendChild(main);
+      corps.appendChild(zone);
+      p.mainEl = main; p.table = table;
+      Dominos.chaine(p, table);
+      Dominos.boutons(p);
+      if (s.tour === 1 && s.gagnant < 0 && !p.timer) Dominos.tourOrdi(p);
+    },
+    chaine: function (p, table) {
+      var s = p.s, vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
+      if (!s.chaine.length) return;
+      var L = table.clientWidth / vmin - 2, H = table.clientHeight / vmin - 2, u = 7.2, q;
+      do { u -= 0.2; q = window.PapoteDominos.disposer(s.chaine, s.premier, L / u); } while (u > 3.4 && (q.maxY - q.minY) * u > H);
+      var cx = table.clientWidth / vmin / 2, cy = table.clientHeight / vmin / 2 - (q.minY + q.maxY) / 2 * u;
+      var poser = function (e, x) {
+        var l = x.debout ? 1 : 2, h = x.debout ? 2 : 1;
+        e.style.width = l * u + 'vmin'; e.style.height = h * u + 'vmin';
+        e.style.left = cx + (x.x - l / 2) * u + 'vmin'; e.style.top = cy + (x.y - h / 2) * u + 'vmin';
+        table.appendChild(e);
+      };
+      for (var i = 0; i < s.chaine.length; i++) {
+        var d = s.chaine[i], x = q.l[i], e = el('span', 'jx-do-pose' + (p.dernier === d.id ? ' dernier' : ''), x.inverse ? Dominos.dominoHtml(d.d, d.g, x.debout) : Dominos.dominoHtml(d.g, d.d, x.debout));
+        e.setAttribute('data-id', String(d.id));
+        poser(e, x);
+      }
+      if (p.sel < 0) return;
+      ['g', 'd'].forEach(function (bout) {
+        var b = el('button', 'jx-do-but' + (p.conseil === bout ? ' conseil' : ''));
+        b.setAttribute('data-bout', bout);
+        on(b, 'click', function () { Dominos.poser(p, p.sel, bout); });
+        poser(b, q[bout]);
+      });
+    },
+    boutons: function (p) {
+      var s = p.s, aMoi = s.tour === 0 && s.gagnant < 0, rien = aMoi && !window.PapoteDominos.coups(s, 0).length;
+      if (!bas.querySelector('.jx-aide-moi')) {
+        bas.appendChild(bouton('Aide-moi', 'jx-aide-moi', function () { Dominos.aideMoi(parties.dominos); }));
+        bas.appendChild(bouton('Piocher', 'jx-piocher plein', function () { Dominos.piocher(parties.dominos); }));
+      }
+      var m = function (b, oui) { if (oui) b.removeAttribute('hidden'); else b.setAttribute('hidden', ''); };
+      var pioche = bas.querySelector('.jx-piocher');
+      pioche.innerHTML = s.pioche.length ? 'Piocher' : 'Passer';
+      m(pioche, rien);
+      m(bas.querySelector('.jx-aide-moi'), s.gagnant < 0 && !rien);
+    },
+    redessiner: function (p) {
+      if (ecran !== 'dominos' || parties.dominos !== p) { garder(); return; }
+      redessinerAnime(function () { Dominos.dessiner(p); }, Dominos.origine);
+      aide(Dominos.aide());
+      marquerFin(p);
+      garder();
+    },
+    toucher: function (p, id, b) {
+      var s = p.s, D = window.PapoteDominos;
+      if (s.gagnant >= 0 || s.tour !== 0) { signe(b); return; }
+      var l = D.coups(s, 0).filter(function (c) { return c.id === id; }), x = D.bouts(s);
+      if (!l.length) {
+        aide(!x ? 'C’est le domino levé qui commence' : x.g === x.d ? 'Il faut un ' + x.g : 'Il faut un ' + x.g + ' ou un ' + x.d, true);
+        signe(b, 'jx-non');
+        return;
+      }
+      if (p.sel === id) { p.sel = -1; p.conseil = null; Dominos.redessiner(p); return; }
+      // Un seul bout possible, ou le même nombre aux deux : il se pose tout seul.
+      if (l.length < 2 || x.g === x.d) { Dominos.poser(p, id, l[l.length - 1].bout); return; }
+      p.sel = id; p.conseil = null;
+      Dominos.redessiner(p);
+    },
+    poser: function (p, id, bout) {
+      if (!window.PapoteDominos.poser(p.s, 0, id, bout)) return;
+      p.sel = -1; p.conseil = null; p.dernier = id; p.commence = true;
+      if (p.s.gagnant >= 0) p.fini = true;
+      Dominos.redessiner(p);
+    },
+    piocher: function (p) {
+      var pris = window.PapoteDominos.piocher(p.s, 0);
+      if (!pris) return;
+      p.commence = true;
+      if (p.s.gagnant >= 0) p.fini = true;
+      Dominos.redessiner(p);
+      if (pris.length > 1 && p.s.tour === 0) aide('Vous avez pioché ' + pris.length + ' dominos. À vous', true);
+    },
+    tourOrdi: function (p) {
+      p.timer = setTimeout(function () {
+        p.timer = null;
+        var s = p.s, r = window.PapoteDominos.ordiJoue(s, p.niveau);
+        if (!r) return;
+        if (r.coup) p.dernier = r.coup.id;
+        if (s.gagnant >= 0) p.fini = true;
+        Dominos.redessiner(p);
+        if (p.fini || ecran !== 'dominos' || parties.dominos !== p) return;
+        var n = r.pris.length, suite = window.PapoteDominos.coups(s, 0).length ? '. À vous' : '. Rien à poser';
+        if (n || !r.coup) aide((n ? 'L’ordinateur a pioché ' + n + (n > 1 ? ' dominos' : ' domino') : 'L’ordinateur passe') + suite, true);
+      }, ATTENTE_ORDI);
+    },
+    aideMoi: function (p) {
+      var s = p.s;
+      if (s.gagnant >= 0) return;
+      if (s.tour !== 0) { signe(p.mainEl); return; }
+      var c = window.PapoteDominos.choisir(s, 0, 'expert');
+      if (!c) return;
+      if (!s.chaine.length) { signe(p.mainEl.querySelector('.choisie')); return; }
+      p.sel = c.id; p.conseil = c.bout;
+      Dominos.redessiner(p);
+      aide('Un bon coup : touchez la place entourée', true);
+    }
+  };
+
+  var MOTEURS = { rami: Rami, belote: Belote, jetons: Jetons, puzzle: Puzzle, paires: Paires, mots: Mots, dames: Dames, dominos: Dominos };
 
   // ---------- Ce que tablette.js appelle ----------
 
@@ -2068,6 +2250,7 @@
     if (o && (o.paires || o.mots) && window.PapoteJetons) permis.jetons = true;
     if (o && (o.paires || o.mots) && window.PapotePuzzle) permis.puzzle = true;
     if (o && (o.paires || o.mots) && window.PapoteDames) permis.dames = true;
+    if (o && (o.paires || o.mots) && window.PapoteDominos) permis.dominos = true;
   }
 
   window.PapoteJeux = {

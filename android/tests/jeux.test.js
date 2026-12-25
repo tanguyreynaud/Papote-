@@ -68,14 +68,14 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await ouvrirJeux(b);
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'paires', 'mots', 'dames'], 'les jeux au choix, les cartes en premier');
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'paires', 'mots', 'dames', 'dominos'], 'les jeux au choix, les cartes en premier');
     await b.toucher('.jx-accueil'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : les autres jeux viennent avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
     await ouvrirJeux(b);
     await b.avancer(400);
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'mots', 'dames']);
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'mots', 'dames', 'dominos']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -331,7 +331,7 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
     assert.strictEqual(menu.retour.t, 'Retour');
     assert.ok(menu.accueil.h < 60 && menu.accueil.d < 60, '« Accueil » en haut à droite');
     const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
-    for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames']) {
+    for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
       await b.toucher(`[data-jeu=${jeu}]`);
       assert.deepStrictEqual(await barre(), menu, jeu);
       if (jeu !== 'belote') {
@@ -349,7 +349,7 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
 });
 
 // Tanguy, 24/12 : « retour fait quitter ? il faut mettre un message ? » Non : rien ne se perd, dans aucun jeu.
-for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames']) {
+for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
   test(`${jeu} : « Retour », « Accueil » et un redémarrage ne perdent jamais la partie commencée`, async () => {
     const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
     const photos = vues(3); // les mêmes après le redémarrage : une photo absente du lot a été supprimée
@@ -366,6 +366,7 @@ for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames']) {
       if (jeu === 'paires') await b.page.evaluate(() => { const l = [...document.querySelectorAll('.jx-carte')]; const g = l.map((c) => c.querySelector('.jx-face').style.backgroundImage); l[0].click(); l[g.indexOf(g[0], 1)].click(); });
       if (jeu === 'mots') await b.page.evaluate(() => { const x = JSON.parse(localStorage.getItem('papote.jeux')).parties.mots.places[0].cases; const l = document.querySelectorAll('.jx-case'); l[x[0]].click(); l[x[x.length - 1]].click(); });
       if (jeu === 'dames') { await b.toucher('.jx-aide-moi'); await b.toucher('.jx-da-but.conseil'); await b.avancer(8000); }
+      if (jeu === 'dominos') { for (let i = 0; i < 6; i++) { await b.page.evaluate(() => { const e = document.querySelector('.jx-piocher:not([hidden])') || document.querySelector('.jx-do-main .jx-carte-main:not(.interdite)'); e.click(); const x = document.querySelector('.jx-do-but'); if (x) x.click(); }); await b.avancer(2500); } }
       const partie = () => b.page.evaluate((j) => { const p = { ...JSON.parse(localStorage.getItem('papote.jeux')).parties[j] }; return JSON.stringify(p); }, jeu);
       const avant = await partie();
       assert.ok(JSON.parse(avant).commence, 'partie commencée');
