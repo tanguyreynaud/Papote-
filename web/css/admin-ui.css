@@ -335,6 +335,9 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 @font-face { font-family: "Bricolage Grotesque"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+/* Chiffres pris dans la police des titres, comme l'appli des proches (25/12) : le zéro barré d'Atkinson faisait écran d'ordinateur. */
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+30-39; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
 
 .admin-body {
   --line: #ece5d9; --muted: #6b6577; --rayon: 14px; --rayon-petit: 10px; --chevron: #b9b2c3;
@@ -1596,4 +1599,10 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 /* Comptabilité au téléphone : « Ce mois-ci » n'a pas besoin du choix de la période (il revient avec le détail). */
 @media (max-width: 860px) {
   .admin-body:has([data-panneau="compta"]:not([hidden]) #bilan-zone:not([hidden]):not(.detail-ouvert)) #periode { display: none !important; }
+}
+
+/* « Changements faits dans l'admin » au téléphone : mêmes marges et même titre que les cartes repliées de la fiche. */
+@media (max-width: 860px) {
+  .admin-body details.repli.historique-fiche { padding: 14px; }
+  .admin-body details.repli.historique-fiche > summary h2 { font-size: revert-layer; }
 }
