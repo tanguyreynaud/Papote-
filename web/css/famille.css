@@ -3807,7 +3807,7 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 .join-list > .af .af-titre { display: none; }
 
 /* 5. Pendant l'appel : une phrase sur l'image a la même carte claire que « Déjà 10 minutes », lisible d'un coup d'œil. */
-.call:not(.sonne):not(.audio) .call-status { padding: 14px 22px; border-radius: 18px; background: #fdfaf5; color: #24212f; font-size: 17px; font-weight: 700; line-height: 1.4; text-wrap: balance; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
+.call:not(.sonne):not(.audio) .call-status { padding: 14px 22px; border-radius: 18px; background: #fdfaf5; color: #24212f; font-size: 17px; font-weight: 400; line-height: 1.4; text-wrap: balance; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
 .call-forfait-ico { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
 .incoming .call-face, .call.sonne .call-face, .call.audio .call-face { border-radius: 28px; font-family: var(--display); }
 /* Écran étroit : « Appel vidéo » et « À son arrivée » restent dans la case. */
@@ -3829,3 +3829,5 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 .mail-parti-icone { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
 /* Aide ouverte depuis une page : la flèche et le titre à la même place que sur les autres pages. */
 #view-support:not(.depuis-barre) .page-head { padding-left: 8px; }
+/* Titre vert de « C'est fait » : le vert clair du mode sombre, lisible sur fond noir. */
+body:not(.admin-body) :is(.dialog-fait, .dialog-camera.bien) .dialog-title { color: var(--ok); }
