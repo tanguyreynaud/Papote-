@@ -65,7 +65,7 @@
 - Vallée des Merveilles : france.fr ; routard
 
 ## 9 mars
-- Vita Sackville-West : en.wikipedia (et Sissinghurst) (à doubler)
+- Vita Sackville-West : en.wikipedia (et Sissinghurst) ; encyclopedia.com
 - Vespucci : en.wikipedia ; vikidia
 - Barbie : en.wikipedia ; vikidia
 - Buse : vikidia ; techno-science
@@ -170,11 +170,11 @@
 
 ## 22 mars
 - Fanny Ardant : en.wikipedia ; encyclopedia.com
-- Marcel Marceau : en.wikipedia ; biography.com (naissance ; anecdotes à doubler)
-- Journée de l’eau : en.wikipedia World_Water_Day (à doubler)
+- Marcel Marceau : en.wikipedia ; biography.com ; imdb.com (anecdotes)
+- Journée de l’eau : en.wikipedia World_Water_Day ; notre-planete.info
 - Brochet : en.wikipedia ; vikidia
 - Père Castor : leclaireur.fnac.com cp38340 ; cnlj.bnf.fr (dates et titres)
-- Piton de la Fournaise : en.wikipedia (à doubler)
+- Piton de la Fournaise : en.wikipedia ; france.fr (altitude)
 
 ## 23 mars
 - Fannie Farmer : en.wikipedia ; encyclopedia.com
@@ -203,26 +203,26 @@
 ## 26 mars
 - Diana Ross : en.wikipedia ; biography.com (concert de 1983 : en.wikipedia seul)
 - Tennessee Williams : en.wikipedia ; biography.com
-- Davy Crockett : en.wikipedia The_Ballad_of_Davy_Crockett (à doubler)
-- Pouillot véloce : en.wikipedia (à doubler)
+- Davy Crockett : en.wikipedia The_Ballad_of_Davy_Crockett ; todayindisneyhistory.blogspot.com
+- Pouillot véloce : en.wikipedia ; louvre.fr
 - Moulin à café : us.peugeot-saveurs.com ; graindexpert.fr
 - Citadelle de Lille : en.wikipedia ; techno-science
 
 ## 27 mars
 - Gloria Swanson : en.wikipedia ; encyclopedia.com (mariage : 1924 ou 1925, année non écrite)
 - Haussmann : en.wikipedia ; paris.fr (80 ou 64 km : chiffre non écrit)
-- Journée du théâtre : en.wikipedia World_Theatre_Day et Trois_coups (à doubler)
-- Cognassier du Japon : en.wikipedia (à doubler)
+- Journée du théâtre : en.wikipedia World_Theatre_Day et Trois_coups ; londontheatredirect.com
+- Cognassier du Japon : en.wikipedia ; jardiner-malin.fr
 - Almanach Vermot : arthur-conan-doyle.com (1886) ; laprocure.com (édition 2026) et timbres laposte.fr 1886-2026, titres seulement
-- Armoire normande : artsandculture.google.com, Mucem (à doubler)
+- Armoire normande : artsandculture.google.com, Mucem ; proantic.com 1586944
 
 ## 28 mars
-- Lady Gaga : en.wikipedia (à doubler)
-- Dirk Bogarde : en.wikipedia (à doubler)
+- Lady Gaga : en.wikipedia ; nrj.fr
+- Dirk Bogarde : en.wikipedia ; bfi.org.uk, beyond.fr
 - Hydravion : en.wikipedia Henri_Fabre ; aerovfr.com (600 ou 800 m : chiffre non écrit)
-- Carpe : en.wikipedia (à doubler)
+- Carpe : en.wikipedia ; areq.net
 - Œufs et cloches de Pâques : letribunaldunet.fr ; lalibre.be
-- Pâté de Pâques : petitchef.com (à doubler)
+- Pâté de Pâques : petitchef.com ; aufilduthym.fr
 
 ## 29 mars
 - Pearl Bailey : en.wikipedia ; playbill.com
@@ -236,14 +236,14 @@
 - Céline Dion : thecanadianencyclopedia.ca ; larousse.fr
 - Van Gogh : worldhistory.org ; vikidia
 - Crayon à gomme : en.wikipedia ; cbsnews.com
-- Laitue : nationalgeographic.com ; lanutrition.fr (nom venu du lait : à doubler)
+- Laitue : nationalgeographic.com ; lanutrition.fr ; encyclopedia.com (nom)
 - Modes et Travaux : en.wikipedia ; histclo.com
 - Cancale : saint-malo-tourisme.co.uk ; tourmag.com
 
 ## 31 mars
 - Shirley Jones : en.wikipedia ; encyclopedia.com
 - Haydn : worldhistory.org ; classical-music.com
-- Tour Eiffel : toureiffel.paris (chiffres et 31 mars 1889) (à doubler)
+- Tour Eiffel : toureiffel.paris (chiffres et 31 mars 1889) ; history.com
 - Concert de l’aube : wwf.ch ; synonyme-du-mot.com
 - Sylvain et Sylvette : en.wikipedia ; vikidia
 - Cathédrale d’Amiens : sncf-connect.com ; rtbf.be 11244828
