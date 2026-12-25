@@ -161,7 +161,7 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 - Jacques Cartier : fr.wikipedia ; vikidia ; en.wikipedia
 - Mille Bornes : fr.wikipedia ; en.wikipedia
 - Faïence de Quimper : fr.wikipedia ; en.wikipedia
-- Loir : vikidia (Loir gris) ; techno-science.net (Glis glis)
+- Fritillaire pintade : en.wikipedia.org/wiki/Fritillaria_meleagris ; vikidia
 
 ## 21 avril
 - Élisabeth II : fr.wikipedia ; biography.com
