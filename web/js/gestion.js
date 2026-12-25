@@ -1668,7 +1668,7 @@ async function remplirCommande(id) {
   const statutPaiement = fam && estImpaye(fam.statut) ? fam.statut : estImpaye(c.abonnement) ? c.abonnement : null;
   const impaye = statutPaiement && !c.offerte && ['active', 'arret', 'en-route'].includes(etatCommande(c)) ? blocImpaye({
     statut: statutPaiement === 'past_due' ? 'impaye' : statutPaiement, graceJusqua: fam && fam.graceJusqua, suspenduLe: fam && (fam.suspenduLe || (fam.statut === 'suspendu' ? fam.majLe : null)),
-    resiliationLe: c.resiliationLe, payeur: c.nom, telephone: c.telephone, email: c.email,
+    resiliationLe: c.resiliationLe, payeur: c.nom, telephone: telLisible(c.telephone), email: c.email,
     relances: c.relances || [], noter: (moyen) => appeler('gestionCommande', { commande: c.id, action: 'relance', moyen }),
     stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null,
     arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
