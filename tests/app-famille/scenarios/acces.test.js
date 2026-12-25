@@ -75,6 +75,9 @@ test('Petit téléphone : message du bas annoncé puis effacé par la question, 
   await p.setViewportSize({ width: 277, height: 490 });
   const nom = await carte.locator('.msg-qui strong').evaluate((e) => ({ vu: e.clientWidth, entier: e.scrollWidth }));
   assert.ok(nom.vu >= nom.entier && nom.vu > 20, `« Vous » lisible en entier (${JSON.stringify(nom)})`);
+  const bord = (sel) => carte.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), haut: Math.round(r.top), bas: Math.round(r.bottom) }; });
+  const [texte, etat] = [await bord('.msg-texte'), await bord('.msg-vu')];
+  assert.ok(Math.abs(etat.x - texte.x) <= 1 && etat.haut >= texte.bas, `« Envoyé, pas vu » sous le message, au même bord (${JSON.stringify({ texte, etat })})`);
   await p.setViewportSize({ width: 320, height: 568 });
   await g.retourAccueil(julie);
 
