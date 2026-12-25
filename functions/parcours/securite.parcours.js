@@ -181,9 +181,9 @@ test('refus de commander : chaque renvoi vers la page de commande dit son motif'
 });
 
 // Audit 8 (N1, 11/11) : le visiteur écrit ce qu'il veut au début de X-Forwarded-For ; seule l'adresse ajoutée par
-// Google compte. Et jamais plus de 3 tablettes mises de côté pour une même adresse : au-delà, la page de paiement
-// s'ouvre quand même mais ne bloque plus de stock.
-test('en-tête X-Forwarded-For inventé : la limite par adresse tient ; 3 tablettes au plus mises de côté par adresse, le site reste « disponible »', async () => {
+// Google compte. Et jamais plus de 3 tablettes mises de côté en même temps : au-delà, la page de paiement s'ouvre
+// quand même mais ne bloque plus de stock.
+test('en-tête X-Forwarded-For inventé : la limite par adresse tient ; 3 tablettes au plus mises de côté, le site reste « disponible »', async () => {
   for (let i = 0; i < 8; i++) await a.tablettePreparee();
   const stock = require('../stock');
   const ouvert = (r) => r.statut === 303 && /checkout\.stripe\.test/.test(r.redirection || '');
@@ -193,9 +193,9 @@ test('en-tête X-Forwarded-For inventé : la limite par adresse tient ; 3 tablet
   assert.deepStrictEqual(res, [true, true, true, true, true, false, false, false], 'même vraie adresse : 5 puis refus');
   const bloquees = async () => (await s.db.collection('reservations').get()).docs.filter((d) => d.get('bloque') !== false).length;
   assert.strictEqual(await bloquees(), stock.RESERVATIONS_MAX);
-  // D'autres vraies adresses : la page s'ouvre, chacune avec sa tablette mise de côté (25/12).
+  // D'autres vraies adresses : la page s'ouvre, sans rien mettre de côté de plus.
   for (const depuis of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) assert.ok(ouvert(await payer({}, depuis)));
-  assert.strictEqual(await bloquees(), stock.RESERVATIONS_MAX + 3);
+  assert.strictEqual(await bloquees(), stock.RESERVATIONS_MAX);
   assert.strictEqual((await s.requete('stockDisponible')).json.disponible, true, 'le site vend toujours');
 });
 

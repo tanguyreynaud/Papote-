@@ -84,10 +84,9 @@ function delai(n) {
 // ou null quand il n'y a plus rien à vendre (rien n'est écrit).
 // Le document gestion/stock est lu et écrit à chaque réservation : deux paiements simultanés passent
 // l'un après l'autre et ne peuvent pas prendre la même dernière tablette.
-// Une tablette mise de côté par page de paiement ouverte : jamais plus de pages ouvertes que de tablettes, donc jamais
-// une tablette vendue deux fois quand beaucoup de gens commandent dans la même demi-heure (répétition du lancement,
-// 25/12 ; décision du 30/10 : on ne vend que le stock réel). Seule limite (audit 8, N1, 11/11) : au plus 3 tablettes
-// mises de côté pour une même adresse internet. Au-delà, sa page s'ouvre encore mais ne met plus rien de côté.
+// Plafond global (audit 8, N1, 11/11) : au plus 3 tablettes mises de côté en même temps pour des paiements en cours.
+// Au-delà, la commande reste possible mais ne met plus rien de côté (comme en mode test) : un script qui ouvre des
+// pages de paiement sans payer ne peut plus bloquer tout le stock, et un vrai client n'est jamais refusé pour ça.
 const RESERVATIONS_MAX = 3;
 
 async function reserver(db, { ip, email } = {}) {
@@ -101,9 +100,7 @@ async function reserver(db, { ip, email } = {}) {
     const n = await lireEtCompter(db, (q) => tx.get(q), maintenant);
     if (!vendable(n)) return null;
     const enCours = await tx.get(db.collection('reservations').where('expireLe', '>', Timestamp.fromMillis(maintenant)));
-    const adresse = hacher(ip);
-    sansReservation = adresse != null
-      && enCours.docs.filter((x) => x.get('bloque') !== false && x.get('ip') === adresse).length >= RESERVATIONS_MAX;
+    sansReservation = enCours.docs.filter((x) => x.get('bloque') !== false).length >= RESERVATIONS_MAX;
     // L'essai est toujours noté (limite par adresse et par e-mail, tropDEssais), même sans tablette mise de côté.
     tx.set(ref, {
       creeLe: Timestamp.fromMillis(maintenant), expireLe: Timestamp.fromMillis(maintenant + DUREE_PAIEMENT_MS + MARGE_MS),

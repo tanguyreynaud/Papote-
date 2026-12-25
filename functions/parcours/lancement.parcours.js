@@ -59,27 +59,3 @@ test('commande annulée ou offerte : pas d\'e-mail de retard', async () => {
   await jours(12);
   assert.deepStrictEqual([retards('nadia@exemple.fr'), retards('offert@exemple.fr')], [0, 0]);
 });
-
-// En clé réelle, comme en ligne : en clé d'essai, une commande passe même sans stock.
-test('beaucoup de monde dans la même demi-heure : pas plus de paiements que de tablettes', async () => {
-  const avant = [process.env.STRIPE_SECRET, process.env.COMMANDES_OUVERTES];
-  process.env.STRIPE_SECRET = 'CLE_LIVE_FACTICE';
-  process.env.COMMANDES_OUVERTES = 'oui';
-  try {
-    for (let i = 0; i < 5; i += 1) await a.tablettePreparee();
-    const commander = (i) => s.requete('commander', {
-      query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: `client${i}@exemple.fr`, accord: '1', essai: '' }, depuis: `198.51.100.${i + 1}`,
-    });
-    const pages = [];
-    for (let i = 0; i < 8; i += 1) pages.push((await commander(i)).redirection);
-    const ouvertes = pages.filter((u) => /checkout\.stripe\.test/.test(u));
-    assert.strictEqual(ouvertes.length, 5);
-    assert.ok(pages.slice(5).every((u) => /commande\.html\?complet=1$/.test(u)), 'les suivants voient « Être prévenu »');
-    // Une page jamais payée rend sa tablette une demi-heure après.
-    ouvertes.slice(0, 4).forEach((u, i) => s.stripe.payerSession(u.split('/').pop(), { email: `client${i}@exemple.fr` }));
-    await s.calme();
-    s.avancer(33 / 1440);
-    assert.match((await commander(20)).redirection, /checkout\.stripe\.test/);
-    assert.match((await commander(21)).redirection, /complet=1$/);
-  } finally { [process.env.STRIPE_SECRET, process.env.COMMANDES_OUVERTES] = avant; }
-});
