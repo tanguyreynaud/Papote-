@@ -12,7 +12,7 @@ const { s } = banc;
 banc.brancher();
 
 const REGLES = fs.readFileSync(path.join(__dirname, '..', '.regles', 'firestore.rules'), 'utf8');
-const REFUS = /permission|insufficient|Missing|PERMISSION_DENIED|Failed to load resource|access control checks/i;
+const VOULU = /Entrée dans l'appli|Familles illisibles|permission|Could not reach Cloud Firestore|WebChannelConnection|net::ERR_FAILED|Failed to load resource|access control checks/i;
 async function regles(content) {
   const hote = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8087';
   const r = await fetch(`http://${hote}/emulator/v1/projects/${banc.PROJET}/databases/europe:securityRules`, {
@@ -24,7 +24,7 @@ async function regles(content) {
 const SANS_MEMBRES = REGLES.replace(/match \/members\/\{uid\} \{[\s\S]*?allow read: if isMember\(fid\);[\s\S]*?allow get: if signedIn\(\) && uid == request\.auth\.uid;/,
   (bloc) => bloc.replace('allow read: if isMember(fid);', '').replace(/allow read: if isAdmin\(\);(?=[^{}]*$)/, '').replace(/allow get: if signedIn\(\) && uid == request\.auth\.uid;$/, ''))
   .replace("allow read: if signedIn() && resource.data.get('uid', '') == request.auth.uid;", '');
-test.afterEach(() => regles(REGLES));
+test.beforeEach(() => regles(REGLES)); // aussi après un essai raté en plein refus
 
 /** L'appli reste plus d'une minute derrière, puis revient : elle relit les membres. */
 const revenir = (t) => t.page.evaluate(() => {
@@ -48,7 +48,6 @@ async function jamaisAnnonce(t, ms) {
 async function julieInstallee() {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  banc.tolerer(julie, REFUS);
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   return { julie, fid, uid };
 }
@@ -71,6 +70,7 @@ test('Lecture des membres refusée un moment : aucun retrait annoncé, l\'appli 
   await julie.page.locator('#members li', { hasText: 'Juliette' }).waitFor({ timeout: 15_000 });
   assert.strictEqual(await annonce(julie), 0);
 
+  banc.tolerer(julie, VOULU);
   // Fiche vraiment effacée : le message arrive.
   await s.db.doc(`families/${fid}/members/${uid}`).delete();
   assert.match(await g.texteFenetre(julie), /Vous ne faites plus partie de la famille de Mamie Emma/);
@@ -99,4 +99,55 @@ test('Liste des membres arrivée sans ma fiche alors qu\'elle existe : aucun ret
   await jamaisAnnonce(julie, 6500);
   await g.ouvrirFamille(julie);
   await julie.page.locator('#members li', { hasText: 'Julie' }).waitFor();
+});
+
+// Ouverture : « Rejoindre une famille » seulement si le serveur a répondu qu'il n'y en a pas (25/12).
+const JAMAIS_REJOINDRE = () => {
+  addEventListener('DOMContentLoaded', () => {
+    const v = document.getElementById('view-join');
+    if (v) new MutationObserver(() => { if (!v.hidden) window.__rejoindre = true; }).observe(v, { attributes: true });
+  });
+};
+async function ouvertureRatee(t) {
+  await t.page.getByText('Papote n\'a pas pu s\'ouvrir').waitFor({ timeout: 40_000 })
+    .catch(async () => assert.fail(`écran montré : ${await g.vue(t)}`));
+  assert.ok(!await t.page.evaluate(() => window.__rejoindre), '« Rejoindre une famille » montré à un membre');
+}
+async function revenue(t) {
+  await t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await g.attendreVue(t, 'view-home');
+  assert.ok(!await t.page.evaluate(() => window.__rejoindre), '« Rejoindre une famille » montré à un membre');
+}
+
+test('Ouverture pendant un refus passager : jamais « Rejoindre une famille », l\'accueil revient au retour sur l\'appli', async () => {
+  const { julie, fid } = await julieInstallee();
+  banc.prevoirIncidents(/entrée dans l'appli/);
+  await julie.context.addInitScript(JAMAIS_REJOINDRE);
+  await regles(SANS_MEMBRES);
+  await g.ouvrir(julie);
+  await ouvertureRatee(julie);
+  assert.strictEqual(await julie.page.evaluate(() => localStorage.getItem('papote.fid')), fid);
+  await regles(REGLES);
+  await revenue(julie);
+  banc.tolerer(julie, VOULU);
+});
+
+test('Ouverture sans réponse de la base, rien gardé sur le téléphone : jamais « Rejoindre une famille »', async () => {
+  const { julie } = await julieInstallee();
+  banc.prevoirIncidents(/entrée dans l'appli/);
+  await julie.context.addInitScript(JAMAIS_REJOINDRE);
+  // Copie locale de la base effacée, connexion et choix de la base gardés, famille oubliée ; puis base injoignable.
+  await julie.page.goto(`${banc.origine}/manifest.webmanifest`);
+  await julie.page.evaluate(async () => {
+    localStorage.removeItem('papote.fid');
+    const bases = (await indexedDB.databases()).filter((b) => b.name.startsWith('firestore/'));
+    await Promise.all(bases.map((b) => new Promise((ok) => { const r = indexedDB.deleteDatabase(b.name); r.onsuccess = r.onerror = r.onblocked = ok; })));
+  });
+  let muette = true;
+  await julie.context.route(/google\.firestore|databases\/europe/, (route) => (muette ? route.abort('failed') : route.fallback()));
+  await g.ouvrir(julie);
+  await ouvertureRatee(julie);
+  muette = false;
+  await revenue(julie);
+  banc.tolerer(julie, VOULU);
 });

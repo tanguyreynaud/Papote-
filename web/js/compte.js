@@ -250,6 +250,8 @@ export function logOut() {
 export async function myMemberships() {
   const uid = auth.currentUser.uid;
   const snap = await getDocs(query(collectionGroup(db, 'members'), where('uid', '==', uid)));
+  // Vide sans réponse du serveur (réseau faible, rien gardé sur ce téléphone) : on ne sait pas, ce n'est pas « aucune ».
+  if (snap.empty && snap.metadata.fromCache) throw new Error('Familles pas encore lues : le serveur n\'a pas répondu');
   return snap.docs.map((d) => {
     const member = d.data();
     return { fid: d.ref.parent.parent.id, status: member.status || 'active', member };
