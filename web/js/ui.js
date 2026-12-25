@@ -67,10 +67,12 @@ export function tenirLaMain({ auDessus, ouverture, retour }) {
     if (!dessus) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      // Échap gardé enfoncé : une seule fermeture (le Retour suivant quitterait la page).
-      if (e.repeat || performance.now() - fermeeLe < 400) return;
+      if (e.repeat) return;
+      if (!dessus.matches('.sheet')) { fermerFenetre(); return; }
+      // La feuille se ferme par un Retour, un peu plus tard : un 2e Échap pressé entre-temps quitterait la page.
+      if (performance.now() - fermeeLe < 400) return;
       fermeeLe = performance.now();
-      if (dessus.matches('.sheet')) retour(); else fermerFenetre();
+      retour();
       return;
     }
     const arrets = [...dessus.querySelectorAll('button, a[href], input, select, textarea, summary, video[controls], [tabindex]')]
