@@ -33,9 +33,13 @@ $messageChargeReste = $false
 $Apk = Join-Path $PSScriptRoot 'Papote.apk'
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
+# Fenêtre « Installer une tablette » (23/12) : sans elle, rien ne change (voir fenetre-liaison.ps1).
+. (Join-Path $PSScriptRoot 'fenetre-liaison.ps1')
+function Attendre-Fermeture { if (-not $Oui -and -not $script:Fenetre) { Read-Host "`nAppuyez sur Entrée pour fermer" | Out-Null } }
 function Fail($text) {
     Say "`n$text" 'Red'
-    if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }
+    Signaler-Fin $false @("$text".Trim())
+    Attendre-Fermeture
     exit 1
 }
 
@@ -44,7 +48,8 @@ function Fail($text) {
 trap {
     Say "`nL'installation s'est arrêtée sur une erreur imprévue : $($_.Exception.Message)" 'Red'
     Say 'Rien n''est abîmé. Vérifiez le câble, puis relancez installer-tablette.bat : ce qui est déjà fait est gardé.' 'Red'
-    if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }
+    Signaler-Fin $false @("Arrêt sur une erreur imprévue : $($_.Exception.Message). Rien n'est abîmé : vérifiez le câble puis réessayez.")
+    Attendre-Fermeture
     exit 1
 }
 
@@ -101,8 +106,10 @@ if (-not $script:AdbExe) {
 }
 
 # 1. Tablette branchée et autorisée
+Signaler-Etape 2
 Adb start-server | Out-Null
 if ($Serial) { $env:ANDROID_SERIAL = $Serial }
+$attenteDite = ''
 while ($true) {
     $lines = (Adb devices) -split "`n" | Select-Object -Skip 1 | Where-Object { $_.Trim() }
     if ($Serial) { $lines = @($lines | Where-Object { $_ -match "^$([regex]::Escape($Serial))\s" }) }
@@ -110,11 +117,13 @@ while ($true) {
     $unauthorized = @($lines | Where-Object { $_ -match 'unauthorized' })
     if ($ready.Count -eq 1) { break }
     if ($ready.Count -gt 1) { Fail 'Plusieurs appareils sont branchés. Ne laissez que la tablette à installer (ou utilisez -Serial).' }
-    if ($unauthorized.Count) {
-        Say "Sur la tablette, acceptez la fenêtre « Autoriser le débogage USB ? » (cochez « Toujours autoriser »)." 'Yellow'
+    $attente = if ($unauthorized.Count) {
+        "Sur la tablette, acceptez la fenêtre « Autoriser le débogage USB ? » (cochez « Toujours autoriser »)."
     } else {
-        Say 'En attente de la tablette : branchez-la en USB, avec le débogage USB activé.' 'Yellow'
+        'En attente de la tablette : branchez-la en USB, avec le débogage USB activé.'
     }
+    # Dit une fois par changement (dans la fenêtre, la même phrase répétée toutes les 3 s remplissait le détail).
+    if ($attente -ne $attenteDite -or -not $script:Fenetre) { Say $attente 'Yellow'; $attenteDite = $attente }
     Start-Sleep -Seconds 3
 }
 # La suite parle à CETTE tablette seulement : un autre appareil branché après coup n'est jamais installé par erreur.
@@ -141,7 +150,9 @@ if ((Adb shell cmd wifi status) -notmatch 'connected to') {
     } elseif (-not $Oui) {
         Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
         do {
-            $r = Read-Host "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
+            $r = Demander 'wifi' "Connectez la tablette au Wi-Fi de la maison, sur l'écran qui vient de s'ouvrir." @(
+                @{ v = ''; x = "C'est fait" }, @{ v = 'passer'; x = 'Continuer sans Wi-Fi' }
+            ) "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
         } while ($r -ne 'passer' -and (Adb shell cmd wifi status) -notmatch 'connected to')
     }
 }
@@ -163,14 +174,18 @@ if ($refus.Count) {
 }
 # Garde-fou : ne jamais installer le mode kiosque sur un téléphone branché par erreur.
 if (-not $Oui) {
-    $answer = Read-Host "Installer Papote sur cet appareil ? (O/N)"
+    $answer = Demander 'confirmer' "Installer Papote sur $model (Android $android) ?" @(
+        @{ v = 'O'; x = 'Oui, installer' }, @{ v = 'N'; x = 'Non, annuler' }
+    ) "Installer Papote sur cet appareil ? (O/N)"
     if ($answer -notmatch '^[oOyY]') { Fail 'Installation annulée.' }
 }
+Signaler-Etape 3
 
 # 2. Code tablette
 # Sans code (cas normal) : la tablette attend sur « On prépare votre tablette… ». Elle entre dans la famille de sa
 # commande pendant « Préparer l'envoi », avec « Relier à la famille » (24/12). Rien à scanner, rien à taper.
-if (-not $Code -and -not $Oui) {
+# La fenêtre ne le demande pas : un code tablette ne sert qu'aux essais (-Code).
+if (-not $Code -and -not $Oui -and -not $script:Fenetre) {
     Say "`nCode tablette : appuyez sur Entrée sans rien taper (cas normal, vous la relierez à sa famille dans « Préparer l'envoi »)."
     $Code = Read-Host 'Code tablette'
 }
@@ -443,8 +458,9 @@ if ($refus.Count) {
             } else {
                 Say "`nPlusieurs commandes de ce modèle attendent leur installation :" 'Cyan'
                 for ($i = 0; $i -lt $choix.Count; $i++) { Say ("  {0}) {1}" -f ($i + 1), $choix[$i].Libelle) }
+                $boutons = @(for ($i = 0; $i -lt $choix.Count; $i++) { @{ v = "$($i + 1)"; x = $choix[$i].Libelle } })
                 while (-not $achat) {
-                    $n = Read-Host 'Quelle commande correspond à la boîte que vous avez en main ? (numéro)'
+                    $n = Demander 'commande' 'Quelle commande correspond à la boîte que vous avez en main ?' $boutons 'Quelle commande correspond à la boîte que vous avez en main ? (numéro)'
                     if ($n -match '^\d+$' -and [int]$n -ge 1 -and [int]$n -le $choix.Count) { $achat = $choix[[int]$n - 1].Id }
                 }
                 $sortie = (& node $outil --serie $serie --modele $modele --achat $achat 2>&1 | ForEach-Object { "$_" }) -join "`n"
@@ -458,7 +474,13 @@ if ($refus.Count) {
                 if ($ligne -match '>>>') { Write-Host " $ligne " -ForegroundColor Black -BackgroundColor Yellow } else { Say $ligne 'Green' }
             }
             # Le T-… est aussi gardé par la tablette : appui de 5 s sur l'heure pour le revoir (autocollant arraché).
+            # La fenêtre dit à quel achat la tablette est reliée, en une ligne (« Tablette T-004 : Tab 60 Pro · Cdiscount · … »).
+            $ligneAchat = @($sortie -split "`n" | Where-Object { $_ -match '^Tablette T-\d+ (: |ajoutée|réinstallée)|^Tablette déjà notée' }) | Select-Object -First 1
+            if ($ligneAchat -match '^Tablette T-\d+ : (.+?)\.?$') { $script:AchatCarton = $Matches[1] }
+            elseif ($ligneAchat -match 'ajoutée au stock') { $script:AchatCarton = 'aucun achat rattaché : ajoutez sa facture dans l''admin' }
+            elseif ($ligneAchat) { $script:AchatCarton = 'déjà notée dans le stock' }
             if ($sortie -match '>>> .*?(T-\d{1,5})') {
+                $script:RefCarton = $Matches[1]
                 Adb shell am start -n "$Package/.MainActivity" --es ref $Matches[1] | Out-Null
             }
         }
@@ -470,6 +492,7 @@ if ($refus.Count) {
 # 9 bis. Contrôle atelier du matériel (controle-atelier.ps1) : questions O/N ; avec -Oui, la version
 #        rapide sans question (photo, voix, vidéo, son et micro, caméra, internet : ~40 s).
 $controleOk = $true
+Signaler-Etape 4
 if ($SansControle) {
     Say "`nContrôle atelier non fait : à faire avant l'envoi (controle-atelier.ps1)." 'Yellow'
 } elseif ($Oui) {
@@ -483,6 +506,7 @@ if ($SansControle) {
 # 10. Contrôle final, comme chez le client : la tablette redémarre et doit revenir seule sur Papote,
 #     verrouillée, en moins d'une minute. Sinon elle ne part pas (la Blackview Tab 60 Pro restait
 #     1 à 2 min sur son bureau, et le kiosque passait pour actif alors qu'il ne l'était pas).
+Signaler-Etape 5
 Say "`nContrôle final : redémarrage de la tablette. Ne débranchez pas le câble avant la fin."
 $problemes = @()
 if (-not (KiosqueActif)) { $problemes += 'mode kiosque absent' }
@@ -542,7 +566,8 @@ if ($messageChargeReste -and "$(Adb shell dumpsys window)" -match 'mCurrentFocus
 if ($problemes.Count) {
     Say "`n!!! NE PAS ENVOYER CETTE TABLETTE : $($problemes -join ' ; ')." 'Red'
     Say 'Relancez installer-tablette.bat (ce qui est fait est gardé). Si ça revient : diagnostic.bat, et prévenez Claude.' 'Red'
-    if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }
+    Signaler-Fin $false $problemes
+    Attendre-Fermeture
     exit 1
 }
 Say ("Redémarrage contrôlé : Papote revient seule, verrouillée, en {0:N0} s." -f ((Get-Date) - $debut).TotalSeconds) 'Green'
@@ -556,4 +581,9 @@ if ($canalChoisi -eq 'test') {
 Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
 # Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
 Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit. Elle oublie alors le Wi-Fi : il faudra le remettre pour préparer le colis (ou elle passe par sa carte SIM).'
-if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }
+# Une tablette de test, ou d'essai hors critères, ne part jamais chez un client : la fenêtre le dit au lieu de « Prête ».
+$avertissements = @()
+if ($canalChoisi -eq 'test') { $avertissements += 'Tablette sur le canal TEST : ne pas l''envoyer à un client ainsi.' }
+if ($refus.Count) { $avertissements += 'Tablette d''essai hors critères : ne pas l''envoyer à un client.' }
+if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton }
+Attendre-Fermeture
