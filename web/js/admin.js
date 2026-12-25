@@ -1634,25 +1634,29 @@ function carteFamille(f) {
 function menuFamille(f, tete, commandes) {
   const statut = f.abonnement?.statut || 'aucun';
   const offerte = statut === 'offert';
+  const paie = ['actif', 'impaye', 'suspendu'].includes(statut);
   const enService = ['actif', 'impaye', 'suspendu', 'offert'].includes(statut);
   const aRendre = commandes.find((c) => c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.expedition !== 'annulee');
   const enCours = commandes.find((c) => !['annulee'].includes(c.expedition) && !c.restitution && ['actif', 'impaye', 'suspendu', 'active', 'trialing', 'past_due'].includes(c.abonnement));
   const items = [
     aRendre ? { libelle: 'Voir le retour de la tablette', faire: () => { location.hash = `#commande/${encodeURIComponent(aRendre.id)}`; } } : null,
     enService && f.hasTablet ? { libelle: 'Préparer une tablette de remplacement', faire: () => prepareReplacement(f, $('famille-actions')) } : null,
-    // Offrir : seulement une famille sans abonnement (jamais pour une famille qui paie ou qui a résilié).
-    offerte || statut === 'aucun' ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
+    // Offrir : aussi une famille qui paie (son abonnement s'arrête, sans dernier mois ni retour : functions/passer-offerte.js),
+    // ou arrêtée dont la tablette est encore chez le proche.
+    offerte || statut === 'aucun' || paie || (statut === 'resilie' && aRendre && !aRendre.restitution.recueLe) ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
       if (!await demander(offerte
         ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se met en pause. La tablette et ses accessoires sont à récupérer. Les photos et messages restent.`
-        : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
+        : paie ? `Offrir le service à « ${f.name} » ?\n\nSon abonnement **s'arrête tout de suite** : plus rien n'est prélevé. ${statut === 'actif' ? '' : 'Les mois en retard **sont effacés** : ils ne seront jamais réclamés. '}La tablette reste chez le proche. Les mois déjà payés ne sont pas remboursés.\nAucun e-mail ne part : prévenez la famille.`
+          : aRendre ? `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera plus rien** et garde la tablette : son retour n'est plus demandé.`
+            : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
       { oui: offerte ? 'Ne plus offrir' : 'Offrir le service' })) return;
       const { partie, recupere, annule } = offerte ? await questionMateriel(commandes) : {};
       if (annule) return;
       b.disabled = true;
       try {
         await patienter(offerte ? 'Arrêt du service offert…' : 'Mise en place du service offert…',
-          () => appeler('gestionFamilleOfferte', { fid: f.id, offerte: !offerte, ...(partie ? { recupere } : {}) }));
-        f.abonnement = { ...(f.abonnement || {}), statut: offerte ? 'aucun' : 'offert' };
+          () => appeler('gestionFamilleOfferte', { fid: f.id, offerte: !offerte, ...(paie ? { arreter: true } : {}), ...(partie ? { recupere } : {}) }));
+        f.abonnement = { ...(f.abonnement || {}), statut: offerte ? 'aucun' : 'offert', ...(paie ? { finPeriode: null, resiliationLe: null, graceJusqua: null, essaiJusqua: null } : {}) };
         signalerChangement();
         render();
         annoncer(offerte ? 'Service plus offert' : 'Service offert');
