@@ -167,3 +167,59 @@
 - Bourgeon : vikidia ; futura-sciences 1187
 - Frère Jacques : en.wikipedia ; frenchmoments.eu
 - Tomme de Savoie : en.wikipedia ; leman-mountains-explore.com
+
+## 22 mars
+- Fanny Ardant : en.wikipedia ; encyclopedia.com
+- Marcel Marceau : en.wikipedia (à doubler)
+- Journée de l’eau : en.wikipedia World_Water_Day (à doubler)
+- Brochet : en.wikipedia ; vikidia
+- Père Castor : leclaireur.fnac.com cp38340 (à doubler)
+- Piton de la Fournaise : en.wikipedia (à doubler)
+
+## 23 mars
+- Fannie Farmer : en.wikipedia ; encyclopedia.com
+- Kurosawa : en.wikipedia ; allocine 18675266
+- Journée de la météo : en.wikipedia ; meteo.be
+- Vanneau huppé : en.wikipedia ; techno-science
+- Paris Match : en.wikipedia (à doubler pour la date et le tirage)
+- Gâteau nantais : en.wikipedia ; levoyageanantes.fr
+
+## 24 mars
+- La Malibran : en.wikipedia ; encyclopedia.com
+- Houdini : en.wikipedia ; biography.com
+- Concertos brandebourgeois : en.wikipedia (à doubler)
+- Jacinthe : en.wikipedia ; daily.jstor.org
+- Chocolat Menier : en.wikipedia Menier_Chocolate et Firmin_Bouisset (affiche : 1892 ou 1893, année non écrite)
+- Cloches Paccard : en.wikipedia ; frenchmoments.eu
+
+## 25 mars
+- Aretha Franklin : en.wikipedia ; jambase.com
+- Elton John : en.wikipedia ; biography.com
+- Jour de la gaufre : en.wikipedia ; lepetitjournal.com 408769
+- Cresson : en.wikipedia ; iledefrance.fr
+- Walkman : en.wikipedia ; mentalfloss.com (deux prises : à doubler)
+- Terrils de Lens : lebonbon.fr ; amusingplanet.com
+
+## 26 mars
+- Diana Ross : en.wikipedia (à doubler)
+- Tennessee Williams : en.wikipedia (à doubler)
+- Davy Crockett : en.wikipedia The_Ballad_of_Davy_Crockett (à doubler)
+- Pouillot véloce : en.wikipedia (à doubler)
+- Moulin à café : us.peugeot-saveurs.com ; graindexpert.fr
+- Citadelle de Lille : en.wikipedia ; techno-science
+
+## 27 mars
+- Gloria Swanson : en.wikipedia (à doubler)
+- Haussmann : en.wikipedia (à doubler)
+- Journée du théâtre : en.wikipedia World_Theatre_Day et Trois_coups (à doubler)
+- Cognassier du Japon : en.wikipedia (à doubler)
+- Almanach Vermot : aucune page lue encore (à vérifier : 1886, paraît toujours)
+- Armoire normande : artsandculture.google.com, Mucem (à doubler)
+
+## 28 mars
+- Lady Gaga : en.wikipedia (à doubler)
+- Dirk Bogarde : en.wikipedia (à doubler)
+- Hydravion : en.wikipedia Henri_Fabre (à doubler)
+- Carpe : en.wikipedia (à doubler)
+- Œufs et cloches de Pâques : letribunaldunet.fr ; lalibre.be
+- Pâté de Pâques : petitchef.com (à doubler)
