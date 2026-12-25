@@ -1,7 +1,7 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
 import './vieux-navigateur.js';
-import { suivreSelecteur, libererCameras } from './boite-noire.js';
+import { suivreSelecteur, libererCameras, noter } from './boite-noire.js';
 import './clavier.js';
 // Version du code qui tourne sur CE téléphone, écrite à la publication par outils/web/version.mjs (« dev » ailleurs).
 // Notée dans chaque erreur relevée (Tanguy, 19/12 : on ne savait pas si son frère avait déjà le correctif des photos).
@@ -4244,10 +4244,11 @@ function texteEnvoiParti({ kind, photos }) {
 const QUOI_ENVOI = { message: 'Votre message', photo: 'Votre photo', video: 'Votre vidéo' };
 // Seulement sur une réponse claire du serveur : « cette fiche n'existe pas ». Chacun peut toujours lire sa propre fiche,
 // même retiré (firestore.rules) : un refus, comme une coupure, est une panne passagère, jamais la preuve d'un retrait.
-async function plusDansLaFamille(fid) {
+async function plusDansLaFamille(fid, siIllisible = () => {}) {
   try {
     return !(await getDocFromServer(doc(db, 'families', fid, 'members', session.uid))).exists();
   } catch (err) {
+    siIllisible(err);
     return false;
   }
 }
@@ -10859,13 +10860,13 @@ function abonnerMembres() {
     membresDuCache = fromCache;
     if (!fromCache) pret();
     // Ma fiche n'y est plus : retiré par un responsable ? Vérifié auprès du serveur avant de le dire.
-    if (!fromCache && !all.some((m) => m.id === session.uid)) { verifierRetrait(fid); return; }
+    if (!fromCache && !all.some((m) => m.id === session.uid)) { verifierRetrait(fid, `liste sans moi (${all.length})`); return; }
     renderMembers(all);
     renderActivity();
   }, (err) => {
     pret();
     // Plus le droit de lire : on vérifie si l'on fait encore partie de la famille.
-    if (err?.code === 'permission-denied') { verifierRetrait(fid); return; }
+    if (err?.code === 'permission-denied') { verifierRetrait(fid, 'liste refusée'); return; }
     console.warn('Membres illisibles, nouvelle écoute dans 5 s', err);
     relancerMembres(fid);
   });
@@ -10874,10 +10875,28 @@ function relancerMembres(fid) {
   clearTimeout(relanceMembres);
   relanceMembres = setTimeout(() => { if (session?.fid === fid) abonnerMembres(); }, 5000);
 }
+/** L'état de la connexion au moment du doute : compte, validité du jeton, retour sur l'appli, réseau. */
+function etatConnexion() {
+  const u = auth.currentUser;
+  const fin = u?.stsTokenManager?.expirationTime;
+  const min = Number(fin) ? Math.round((fin - Date.now()) / 60_000) : null;
+  return [
+    !u ? 'aucun compte' : min === null ? 'jeton inconnu' : min > 0 ? `jeton valable ${min} min` : `jeton expiré depuis ${-min} min`,
+    revenuLe ? `revenu il y a ${Math.round((Date.now() - revenuLe) / 1000)} s` : 'jamais quittée',
+    navigator.connection?.type || navigator.connection?.effectiveType || 'réseau inconnu',
+  ].join(', ');
+}
 // « Vous ne faites plus partie de la famille » seulement si le serveur répond que ma fiche n'existe plus. Un refus ou
 // une coupure n'est pas une réponse (Tanguy, 25/12 : annoncé à tort en 4G, sa fiche était là) : on réessaie sans rien dire.
-async function verifierRetrait(fid) {
-  if (!await plusDansLaFamille(fid)) {
+async function verifierRetrait(fid, cause) {
+  const etat = etatConnexion();
+  let reponse = '';
+  const retire = await plusDansLaFamille(fid, (err) => { reponse = `fiche illisible ${err?.code || err?.name || ''}`; });
+  // Trace pour comprendre la prochaine fois (Tanguy, 25/12), sans nom ni contenu. Fausse alerte : partie un peu plus
+  // tard, une fois la connexion revenue.
+  const trace = () => noter('appli-retrait', `${cause} | ${retire ? 'fiche absente' : reponse || 'fiche présente'} | ${etat}`);
+  if (retire) trace(); else setTimeout(trace, 15_000);
+  if (!retire) {
     console.warn('Retrait non confirmé par le serveur, nouvelle écoute dans 5 s');
     if (session?.fid === fid) relancerMembres(fid);
     return;
@@ -10920,8 +10939,10 @@ async function quitterFamilleRetire(fid) {
 }
 
 let cacheDepuis = 0;
+let revenuLe = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { cacheDepuis = Date.now(); return; }
+  revenuLe = Date.now();
   if (session && cacheDepuis && Date.now() - cacheDepuis > 60_000) abonnerMembres();
 });
 

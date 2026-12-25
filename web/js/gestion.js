@@ -3678,7 +3678,7 @@ function blocEtat(zone, etat) {
 // Les 50 dernières, de la plus récente à la plus ancienne : qui (prénom du proche ou la tablette, et sa famille),
 // quand, ce qui s'est passé en mots simples, sur quel téléphone. Filtre « Photos » (envois, stockage) et « Appels ».
 const RAISONS_INCIDENT = {
-  'appli-selecteur': 'Le choix de photo ne s\'est pas ouvert', 'appli-toucher-couvert': 'Un bouton était caché',
+  'appli-selecteur': 'Le choix de photo ne s\'est pas ouvert', 'appli-toucher-couvert': 'Un bouton était caché', 'appli-retrait': 'Retrait de la famille vérifié',
   'appli-camera-restee-ouverte': 'Caméra restée ouverte avant une photo',
   reprise: 'Appel coupé puis repris', 'liaison-video': 'Appel : image jamais arrivée', 'video-coupee': 'Appel : image coupée',
   'liaison-audio': 'Appel : son jamais arrivé', 'audio-coupe': 'Appel : son coupé', lent: 'Appel : liaison lente',
