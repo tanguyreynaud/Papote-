@@ -41,3 +41,51 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Brouillard : fr.wikipedia.org ; terre-net.fr ; fao.org (filets du Chili)
 - Certificat d'études : fr.wikipedia.org ; rfgenealogie.com
 - Praline : pariszigzag.fr ; francetoday.com
+
+## 6 novembre
+- Sally Field : en.wikipedia.org ; biography.com
+- James Naismith : en.wikipedia.org ; thecanadianencyclopedia.ca ; history.com
+- Journal lumineux de Times Square : en.wikipedia.org (Motograph News Bulletin) ; wnyc.org
+- If : en.wikipedia.org (Taxus baccata) ; ancient-yew.org ; openagenda.com et visorando.com (La Haye-de-Routot)
+- 36 Chandelles : fr.wikipedia.org ; wikimonde.com
+- Lentille verte du Puy : fr.wikipedia.org ; myhauteloire.fr
+
+## 7 novembre
+- Marie Curie : fr.wikipedia.org ; fr.vikidia.org
+- Albert Camus : fr.wikipedia.org ; uefa.com
+- MoMA : en.wikipedia.org (Museum of Modern Art, The Boat) ; ebsco.com ; news.artnet.com
+- Bouvreuil : fr.wikipedia.org ; faune-rhone.org
+- Cachou Lajaunie : fr.wikipedia.org ; lequotidiendupharmacien.fr
+- Fontaine-de-Vaucluse : fr.wikipedia.org ; pariszigzag.fr
+
+## 8 novembre
+- Patti Page : en.wikipedia.org ; okhistory.org
+- Alain Delon : cnc.fr ; fr.vikidia.org
+- Rayons X : worldhistory.org ; dpma.de
+- Mousse : fr.vikidia.org ; nippon.com
+- Le Guépard : cineserie.com ; napoleon.org
+- Faïence de Gien : gien.com ; fr.wikipedia.org
+
+## 9 novembre
+- Hedy Lamarr : womenshistory.org ; futura-sciences.com
+- Raymond Devos : fr.wikipedia.org ; universalis.fr
+- Mur de Berlin : herodote.net ; deutschland.de
+- Endive : vrt.be ; focusonbelgium.be
+- Baguette : sortiraparis.com ; info.gouv.fr
+- Vézelay : pariszigzag.fr ; vinci-autoroutes.com
+
+## 10 novembre
+- Sabah : en.wikipedia.org ; telquel.ma
+- Ennio Morricone : fr.wikipedia.org ; rtbf.be
+- Sesame Street : en.wikipedia.org ; history.com ; mentalfloss.com
+- Oie : fr.vikidia.org (Oies du Capitole) ; ofb.gouv.fr
+- Harmonica : smithsonianmag.com ; fr.wikipedia.org
+- Cité du Train : sncf-connect.com ; en.wikipedia.org
+
+## 11 novembre
+- Bibi Andersson : en.wikipedia.org ; bfi.org.uk
+- Paul Signac : fr.wikipedia.org ; mdig.fr
+- Armistice : paris.fr ; pariszigzag.fr
+- Saint Martin : letribunaldunet.fr ; herodote.net
+- La Madelon : eduscol.education.fr ; fr.vikidia.org
+- Brou : herodote.net ; pariszigzag.fr
