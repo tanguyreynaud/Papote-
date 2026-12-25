@@ -3776,3 +3776,48 @@ body:not(.admin-body) :is(.dialog-fait .dialog-icone, .dialog-camera.bien .dialo
 /* « Appareil photo », « Galerie », « Filmer » : le même carré de couleur. */
 .picker svg { box-sizing: border-box; width: 56px; height: 56px; padding: 8px; stroke: none; border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
 #pick-gallery svg { background: #0b5fa5 linear-gradient(135deg, #0b5fa5, #1f7dba); }
+
+/* 2. Boutons : « le bouton blanc » est le même partout (fond blanc, fin contour, texte foncé), sur une page comme dans une
+   fenêtre. Avant : crème ici, transparent là. */
+body:not(.admin-body) .secondary { background: var(--surface); }
+.anniv-soi-vide { gap: 10px; }
+.anniv-soi-vide .link { min-height: 40px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+/* Onglets de Rappels : comme ceux de Réglages. */
+#agenda-onglets { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+#agenda-onglets .seg { color: var(--text); }
+#agenda-onglets .seg.active { color: var(--accent-text); }
+/* Code famille : l'écriture des titres de Papote, plus celle des ordinateurs. Chiffres et lettres de même largeur. */
+.code { font: 700 25px/1.2 var(--display); font-variant-numeric: tabular-nums; letter-spacing: .06em; white-space: nowrap; }
+
+/* 3. Accueil : le même espace entre la carte « À faire », « Envoyer une photo » et les cases ; l'ombre du grand bouton ne
+   déborde plus sur les cases. */
+#view-home > :is(.badges, .photo-cta, .card) { margin-bottom: 12px; }
+#view-home > .photo-cta { margin-bottom: 12px !important; }
+.photo-cta { box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 24%, transparent); }
+#badges-liste > .af { margin-bottom: 0; }
+#badges .badges-pied:has(.badges-points:not([hidden])) { margin: 8px 0 0; }
+.badges-liste > .af { border-width: 1.5px; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 12%, transparent); }
+.af-icone { border-radius: 30%; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); color: #fff; }
+.join-card .af-icone { border-radius: 50%; }
+
+/* 4. Demande pour rejoindre, dans Réglages : la même carte que sur l'accueil (« À faire » au-dessus, puis la personne à
+   gauche). Avant, « À / faire » s'écrasait sur deux lignes à côté d'un point rouge vide. */
+.join-list > .af { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; margin: 0; padding: 12px 14px 14px; text-align: left; font: inherit; font-weight: 400; color: var(--text); white-space: normal; border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); transition: transform .12s; }
+.join-list > .af:active { transform: scale(.98); }
+.join-list > .af .af-titre { display: none; }
+
+/* 5. Pendant l'appel : une phrase sur l'image a la même carte claire que « Déjà 10 minutes », lisible d'un coup d'œil. */
+.call:not(.sonne):not(.audio) .call-status { padding: 14px 22px; border-radius: 18px; background: #fdfaf5; color: #24212f; font-size: 17px; font-weight: 700; line-height: 1.4; text-wrap: balance; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
+.call-forfait-ico { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+.incoming .call-face, .call.sonne .call-face, .call.audio .call-face { border-radius: 28px; font-family: var(--display); }
+/* Écran étroit : « Appel vidéo » et « À son arrivée » restent dans la case. */
+@media (max-height: 960px) and (max-width: 340px) {
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) { gap: 2px; padding-block: 8px; }
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
+  #view-home > .tiles.souple:not(.serre) .tile-note { margin-top: 0; font-size: 13px; line-height: 1.15; }
+}
+
+/* 6. Membres : le prénom en gras, l'adresse en normal, comme toutes les autres lignes de Réglages. */
+.member-name { font-weight: 700; }
+.member-name :is(.member-email, .member-tel, .member-vcard) { font-weight: 400; }
