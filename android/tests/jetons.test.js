@@ -19,7 +19,7 @@ test('le sac : 106 jetons, 14 chacun', () => {
   const s = J.nouvellePartie(graine(1));
   assert.strictEqual(s.mains[0].length, 14);
   assert.strictEqual(s.mains[1].length, 14);
-  assert.strictEqual(s.pioche.length, 78);
+  assert.strictEqual(s.pioche.length, 30, 'une partie courte (25/12)');
 });
 
 test('combinaisons : groupes de couleurs différentes, suites d\'une couleur, 1 jamais après 13, jokers', () => {
@@ -45,6 +45,24 @@ test('première pose : 30 points ; sinon on pioche en finissant son tour', () =>
   const s2 = partie([...g, T(2, 'N')]);
   assert.ok(J.poser(s2, 0, [g.map((j) => j.id)]).ok);
   assert.strictEqual(J.finirTour(s2, 0).pioche, null, 'posé : pas de pioche');
+});
+
+test('après avoir pioché, on peut encore poser ; on ne pioche qu\'une fois, et jamais après avoir posé', () => {
+  const s = partie([T(10, 'B'), T(10, 'R'), T(2, 'N')]);
+  assert.strictEqual(J.peutPoser(s, 0), false);
+  s.pioche.push(T(10, 'V'));
+  assert.strictEqual(J.piocher(s, 0).pioche.v, 10);
+  assert.strictEqual(s.tour, 0, 'c\'est encore à Mamie');
+  assert.strictEqual(J.peutPoser(s, 0), true);
+  assert.match(J.piocher(s, 0).raison, /déjà pioché/);
+  assert.ok(J.poser(s, 0, [s.mains[0].filter((j) => j.v === 10).map((j) => j.id)]).ok);
+  const pioche = s.pioche.length;
+  J.finirTour(s, 0);
+  assert.strictEqual(s.pioche.length, pioche, 'pas de deuxième jeton');
+  assert.strictEqual(s.tour, 1);
+  const s2 = partie([T(10, 'B'), T(10, 'R'), T(10, 'V'), T(2, 'N')]);
+  J.poser(s2, 0, [s2.mains[0].slice(0, 3).map((j) => j.id)]);
+  assert.match(J.piocher(s2, 0).raison, /déjà posé/);
 });
 
 test('compléter la table après sa première pose ; dernier jeton posé = fini', () => {
@@ -74,7 +92,7 @@ test('parties entières ordinateur contre ordinateur : elles finissent, aucun je
     const h = graine(g * 13);
     const s = J.nouvellePartie(h);
     let tours = 0;
-    while (s.gagnant < 0 && tours < 1000) {
+    while (s.gagnant < 0 && tours < 60) {
       if (s.tour === 0) {
         s.mains.reverse(); s.aPose.reverse(); s.tour = 1;
         J.ordiJoue(s, h, g % 2 ? 'facile' : 'normal');
@@ -83,7 +101,7 @@ test('parties entières ordinateur contre ordinateur : elles finissent, aucun je
       } else J.ordiJoue(s, h);
       tours++;
       const total = s.mains[0].length + s.mains[1].length + s.pioche.length + s.table.reduce((t, c) => t + c.jetons.length, 0);
-      assert.strictEqual(total, 106, 'partie ' + g);
+      assert.strictEqual(total, 58, 'partie ' + g);
       for (const c of s.table) assert.ok(J.combinaison(c.jetons).ok);
     }
     assert.ok(s.gagnant >= 0, 'partie ' + g + ' finie');

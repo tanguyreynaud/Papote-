@@ -69,6 +69,7 @@
       }
     } else if (id === 'puzzle') {
       o.etape = p.etape; o.nb = p.nb; o.liste = p.liste; o.jeu = p.jeu; o.gardes = p.gardes;
+    } else if (id === 'belote') { o.s = p.s; o.ardoise = p.ardoise; o.compte = p.compte;
     } else if (p.vrai) { o.s = p.vrai; o.fini = p.vrai.gagnant >= 0; } else o.s = p.s;
     return o;
   }
@@ -98,6 +99,7 @@
       if (!g.s || !g.s.mains || !window[{ rami: 'PapoteRami', jetons: 'PapoteJetons', belote: 'PapoteBelote', dominos: 'PapoteDominos' }[id]]) return null;
       if (id === 'dominos' && (!g.s.chaine || !g.s.manque)) return null;
       p.s = g.s; p.sel = []; p.vuPli = 0;
+      if (id === 'belote') { p.ardoise = g.ardoise || [0, 0]; p.compte = !!g.compte; if (g.s.etape === 'fini') Belote.finirDonne(p); }
     }
     return p;
   }
@@ -315,8 +317,8 @@
   function finDePartie(s, mot, html, points) {
     var box = el('div', 'jx-main jx-fin'), gagne = s.gagnant === 0, reste = s.mains[gagne ? 1 : 0], n = reste.length;
     var combien = n + ' ' + (n > 1 ? mot : mot.slice(0, -1));
-    var titre = points ? (gagne ? 'La pioche est vide, vous gagnez !' : 'La pioche est vide, Anatole gagne') : gagne ? 'Vous avez tout posé, bravo !' : 'Anatole a tout posé';
-    var suite = points ? 'Il vous reste ' + points[0] + ' points, à Anatole ' + points[1]
+    var titre = points ? (gagne ? 'Vous gagnez, bravo !' : 'Anatole gagne cette fois') : gagne ? 'Vous avez tout posé, bravo !' : 'Anatole a tout posé';
+    var suite = points ? 'La pioche est vide : il vous reste ' + points[0] + ' points, à Anatole ' + points[1]
       : gagne ? 'Il lui restait ' + combien : n > 3 ? 'Il vous restait ' + combien : 'Il vous restait ' + combien + ', c’était serré !';
     box.appendChild(el('span', 'jx-fin-qui', visage(3, true))); // beau joueur : il sourit aussi quand Mamie gagne
     box.appendChild(el('p', 'jx-fin-mot', '<b>' + titre + '</b><span>' + suite + '</span>'));
@@ -498,7 +500,7 @@
 
   function nouvelle(id) {
     var niv = parties[id] && parties[id].niveau;
-    parties[id] = MOTEURS[id].creer(niv);
+    parties[id] = MOTEURS[id].creer(niv, parties[id]);
     parties[id].niveau = niv;
     parties[id].neuve = true;
     if (ecran === id) montrer(id);
@@ -510,6 +512,7 @@
     var b = bas.querySelector('.jx-autre');
     if (!b) return;
     if (p && p.fini) {
+      if (ecran === 'belote') b.innerHTML = Belote.vainqueur(p) < 0 ? 'Donne suivante' : 'Autre partie';
       if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); }
       // Gagné à l'instant (pas une vieille partie rouverte) : la fête, une seule fois.
       var gagnee = p.fete !== true && jeuCourant() && jeuCourant().gagne(p);
@@ -556,6 +559,7 @@
     var p = parties[id];
     if (id === 'puzzle') return !!p && p.gardes.length > 0;
     if (p && p.commence && !p.fini) return true;
+    if (id === 'belote') return !!p && p.ardoise[0] + p.ardoise[1] > 0 && Belote.vainqueur(p) < 0;
     for (var n in attente[id] || {}) return true;
     return false;
   }
@@ -1222,11 +1226,11 @@
 
   // ---------- Belote contre l'ordinateur (23/12) ----------
   // Les règles sont dans belote.js (PapoteBelote). Mamie (en bas) joue avec Philomène en face, contre Anatole
-  // à gauche et Basile à droite (JOUEURS). Une donne à la fois, sans tableau des scores : à la fin, on dit simplement qui a
-  // fait le plus de points. Les cartes qu'elle n'a pas le droit de jouer sont pâlies.
+  // à gauche et Basile à droite (JOUEURS). Une partie va à 501 points, en plusieurs donnes. Les cartes qu'elle n'a pas le droit de jouer sont pâlies.
 
   // Ordre de jeu 0 → 1 → 2 → 3 (vers la droite).
   var NOMS_JOUEUR = ['vous', JOUEURS[1].nom, JOUEURS[2].nom, JOUEURS[3].nom];
+  var BUT_BELOTE = 501;
   var ATTENTE_BELOTE = 900;   // entre deux cartes des ordinateurs
   var ATTENTE_PLI = 1500;     // le temps de voir le pli fini avant qu'il soit ramassé
 
@@ -1239,7 +1243,7 @@
       if (!p) return '';
       var s = p.s;
       if (s.etape === 'rien') return 'Personne n’a pris : on redistribue';
-      if (s.etape === 'fini') return Belote.fin(s);
+      if (s.etape === 'fini') return Belote.fin(p);
       if (s.etape === 'enchere') {
         if (s.tour !== 0) return majuscule(NOMS_JOUEUR[s.tour]) + ' réfléchit…';
         return s.tourEnchere === 1 ? 'Prenez-vous à ' + NOMS_COULEUR[s.retournee.c] + ' ?' : 'Choisissez l’atout, ou passez';
@@ -1251,25 +1255,41 @@
       if (s.tour !== 0) return majuscule(NOMS_JOUEUR[s.tour]) + ' joue…';
       return s.pli.length ? 'À vous : touchez une carte' : 'À vous de commencer';
     },
-    fin: function (s) {
-      var r = s.resultat, nous = r.marque[0], eux = r.marque[1];
+    /*
+     * L'ardoise (Tanguy, 25/12) : les donnes s'additionnent jusqu'à 501 points, et la partie se garde d'un jour à
+     * l'autre. p.ardoise = [vous, eux] ; p.compte : la donne finie y est déjà écrite.
+     */
+    vainqueur: function (p) {
+      var a = p.ardoise;
+      return Math.max(a[0], a[1]) < BUT_BELOTE || a[0] === a[1] ? -1 : a[0] > a[1] ? 0 : 1;
+    },
+    finirDonne: function (p) {
+      p.fini = true;
+      if (p.compte) return;
+      p.compte = true;
+      for (var i = 0; i < 2; i++) p.ardoise[i] += p.s.resultat.marque[i];
+    },
+    fin: function (p) {
+      var r = p.s.resultat, nous = r.marque[0], eux = r.marque[1], v = Belote.vainqueur(p);
+      if (v === 0) return 'Vous gagnez la partie, bravo !';
+      if (v === 1) return 'Anatole et Basile gagnent la partie';
       if (r.capot === 0) return 'Tous les plis sont pour vous !';
       // Le preneur n'a pas fait assez de points : toute la donne va à l'autre équipe, on dit pourquoi (24/12).
-      if (!r.reussi && r.capot < 0) return nous > eux ? 'Gagné ! L’autre équipe est « dedans »'
-        : 'Votre équipe est « dedans »';
-      if (nous > eux) return 'Gagné ! ' + nous + ' points contre ' + eux;
-      return 'L’autre équipe a fait ' + eux + ' points contre ' + nous;
+      if (!r.reussi && r.capot < 0) return nous > eux ? 'Pour vous ! L’autre équipe est « dedans »' : 'Votre équipe est « dedans »';
+      return nous > eux ? 'La donne est pour vous !' : 'La donne est pour Anatole et Basile';
     },
     perime: function () { return false; },
-    gagne: function (p) { return p.s.resultat && p.s.resultat.marque[0] > p.s.resultat.marque[1]; },
+    gagne: function (p) { return !!p.compte && Belote.vainqueur(p) === 0; }, // la fête à 501, pas à chaque donne
     entrer: function () { distribuer(corps.querySelector('.jx-bel-joueur.j2')); },
     origine: function (e) {
       if (dansMaMain(e)) return corps.querySelector('.jx-bel-joueur.j2');
       var j = /\bj([123])\b/.exec(e.parentNode.className);
       return j ? corps.querySelector('.jx-bel-joueur.j' + j[1]) : null;
     },
-    creer: function (donneur) {
-      return { s: window.PapoteBelote.nouvelleDonne(donneur == null ? 3 : donneur), commence: false, fini: false, timer: null, vuPli: 0 };
+    // avant : la donne finie. La suivante continue son ardoise et change de donneur ; à 501, on repart de zéro.
+    creer: function (niv, avant) {
+      var suite = avant && Belote.vainqueur(avant) < 0;
+      return { s: window.PapoteBelote.nouvelleDonne(suite ? (avant.s.donneur + 1) % 4 : 3), ardoise: suite ? avant.ardoise : [0, 0], compte: false, commence: false, fini: false, timer: null, vuPli: 0 };
     },
     dessiner: function (p) {
       var s = p.s, B = window.PapoteBelote;
@@ -1281,14 +1301,15 @@
       haut.appendChild(Belote.joueur(s, 2, p.vuPli));
       var plis = [0, 0];
       for (var i = 0; i < s.plis.length; i++) plis[B.equipe(s.plis[i].gagnant)]++;
-      haut.appendChild(el('p', 'jx-bel-plis', 'Plis<span class="nous">Vous ' + plis[0] + '</span><span>Eux ' + plis[1] + '</span>'));
+      haut.appendChild(el('p', 'jx-bel-plis', 'Plis<span class="nous">Vous ' + plis[0] + '</span><span>Eux ' + plis[1] + '</span>' +
+        '<b class="jx-ardoise">Partie<i>' + p.ardoise[0] + '</i><i>' + p.ardoise[1] + '</i></b>'));
       zone.appendChild(haut);
       // Au milieu : à gauche, le tapis (pli en cours ou choix de l'atout), à droite.
       var milieu = el('div', 'jx-bel-milieu');
       milieu.appendChild(Belote.joueur(s, 3, p.vuPli));
       var tapis = el('div', 'jx-tapis');
       if (s.etape === 'enchere' || s.etape === 'rien') tapis.appendChild(Belote.enchere(p));
-      else if (s.etape === 'fini' && !p.vuPli) tapis.appendChild(Belote.bilan(s));
+      else if (s.etape === 'fini' && !p.vuPli) tapis.appendChild(Belote.bilan(p));
       else {
         var gagnant = !s.pli.length && p.vuPli ? s.plis[s.plis.length - 1].gagnant : -1;
         var cartes = s.pli.length ? s.pli : (p.vuPli ? s.plis[s.plis.length - 1].cartes : []);
@@ -1321,14 +1342,15 @@
       p.mainEl = main;
       Belote.suite(p);
     },
-    // La donne finie : les points de chaque équipe, en grand sur le tapis.
-    bilan: function (s) {
-      var m = s.resultat.marque, haut = Math.max(m[0], m[1], 1), box = el('div', 'jx-bilan');
+    // La donne finie, en grand sur le tapis : ce qu'elle rapporte, le total, et le chemin jusqu'à 501.
+    bilan: function (p) {
+      var m = p.s.resultat.marque, t = p.ardoise, box = el('div', 'jx-bilan');
       ['Vous', 'Eux'].forEach(function (nom, i) {
-        var l = el('div', 'jx-bilan-l' + (m[i] > m[1 - i] ? ' mieux' : ''), '<span>' + nom + '</span><i><u></u></i><b>' + m[i] + '</b>');
-        l.querySelector('u').style.width = Math.max(4, m[i] * 100 / haut) + '%';
+        var l = el('div', 'jx-bilan-l' + (t[i] > t[1 - i] ? ' mieux' : ''), '<span>' + nom + '</span><i><u></u></i><em>+ ' + m[i] + '</em><b>' + t[i] + '</b>');
+        l.querySelector('u').style.width = Math.min(100, t[i] * 100 / BUT_BELOTE) + '%';
         box.appendChild(l);
       });
+      if (Belote.vainqueur(p) < 0) box.appendChild(el('p', 'jx-bilan-but', 'La partie se gagne à ' + BUT_BELOTE + ' points'));
       return box;
     },
     // Un ordinateur : son nom et le dos de ses cartes (combien il lui en reste).
@@ -1400,7 +1422,7 @@
     // Après une carte jouée : pli fini à montrer, annonce de belote, fin de donne.
     apres: function (p, r) {
       if (r.pli) p.vuPli = 1;
-      if (p.s.etape === 'fini') p.fini = true;
+      if (p.s.etape === 'fini') Belote.finirDonne(p);
       Belote.redessiner(p);
       if (r.annonce) aide(r.annonce + ' !', true);
     },
@@ -1417,7 +1439,7 @@
         pas = function () {
           var r = window.PapoteBelote.ordiJoue(p.s);
           if (r && r.pli) p.vuPli = 1;
-          if (p.s.etape === 'fini') p.fini = true;
+          if (p.s.etape === 'fini') Belote.finirDonne(p);
           p.annonce = r && r.annonce;
         };
       }
@@ -1451,7 +1473,7 @@
       if (s.gagnant >= 0) return ''; // la fin s'écrit en grand (finDePartie)
       if (s.tour === 1) return 'Anatole joue…';
       var n = p.sel.length;
-      if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Posez, ou passez';
+      if (!n) return s.posesDuTour || s.aPioche ? 'Posez, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Posez, ou passez';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
       return aideDePose(window.PapoteJetons, Jetons.decouper, s.mains[0].filter(function (j) { return p.sel.indexOf(j.id) >= 0; }), s.aPose[0], 'jetons');
@@ -1532,7 +1554,7 @@
       // Un seul bouton bleu à la fois : « Poser » quand 3 jetons sont levés, sinon « Piocher » / « J'ai fini ».
       if (aMoi && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
       if (aMoi && n < 3) fin.removeAttribute('hidden'); else fin.setAttribute('hidden', '');
-      fin.innerHTML = s.posesDuTour ? 'J’ai fini' : s.pioche.length ? 'Piocher' : 'Passer';
+      fin.innerHTML = s.posesDuTour || s.aPioche ? 'J’ai fini' : s.pioche.length ? 'Piocher' : 'Passer';
       fin.classList.remove('jx-conseil');
       if (aMoi) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
     },
@@ -1568,10 +1590,20 @@
       Jetons.redessiner(p);
     },
     finir: function (p) {
-      var r = window.PapoteJetons.finirTour(p.s, 0);
+      var J = window.PapoteJetons, s = p.s, pris = null, r;
+      // On pioche d'abord ; si le jeton permet de poser, c'est encore à Mamie, sinon son tour finit tout seul.
+      if (!s.posesDuTour && !s.aPioche && s.pioche.length && s.tour === 0 && s.gagnant < 0) {
+        pris = J.piocher(s, 0).pioche;
+        if (J.peutPoser(s, 0)) {
+          p.sel = []; p.commence = true; p.neuves = null; p.nouveau = pris.id;
+          Jetons.redessiner(p);
+          return;
+        }
+      }
+      r = J.finirTour(s, 0);
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
       p.sel = []; p.commence = true; p.neuves = null;
-      p.nouveau = r.pioche ? r.pioche.id : null;
+      p.nouveau = pris ? pris.id : null;
       if (p.s.gagnant >= 0) p.fini = true;
       Jetons.redessiner(p);
       if (p.s.gagnant < 0) Jetons.tourOrdi(p);
@@ -1588,6 +1620,7 @@
     },
     refaire: function (s, c) {
       var J = window.PapoteJetons;
+      if (c.coup === 'piocher') { J.piocher(s, 1); s.mains[1][s.mains[1].length - 1] = c.jeton; }
       if (c.coup === 'poser') { s.aPose[1] = true; J.poser(s, 1, [c.groupes[0].map(function (k) { return k.id; })]); }
       if (c.coup === 'completer') J.completer(s, 1, c.jeton.id, c.combinaison);
     },
@@ -1597,7 +1630,7 @@
       if (c.quoi === 'piocher') {
         var f = bas.querySelector('.jx-finir');
         if (f) { f.classList.add('jx-conseil'); signe(f); }
-        aide(p.s.posesDuTour ? 'Plus rien à poser : « J’ai fini »' : p.s.pioche.length ? 'Rien à poser : piochez' : 'Rien à poser : passez', true);
+        aide(p.s.posesDuTour || p.s.aPioche ? 'Plus rien à poser : « J’ai fini »' : p.s.pioche.length ? 'Rien à poser : piochez' : 'Rien à poser : passez', true);
         return;
       }
       p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];

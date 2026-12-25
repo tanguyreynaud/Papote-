@@ -829,9 +829,66 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
       }
       await b.avancer(1000);
     }
-    assert.match(fin, /^(Gagné|Tous les plis|L’autre équipe a fait|Votre équipe est)/, 'la donne se termine par une phrase simple : ' + fin);
+    assert.match(fin, /^(La donne est pour|Pour vous !|Tous les plis|Votre équipe est)/, 'la donne se termine par une phrase simple : ' + fin);
     assert.ok(!/perdu/i.test(fin), 'jamais « perdu »');
-    assert.strictEqual((await etat(b)).fini, true);
+    // L'ardoise (25/12) : les points s'écrivent une seule fois, tiennent un redémarrage, et la donne suivante continue.
+    const ardoise = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-ardoise i')].map((e) => +e.textContent));
+    const un = await ardoise();
+    assert.ok(un[0] + un[1] >= 162, 'une donne vaut au moins 162 points : ' + un);
+    assert.strictEqual(await b.texte('.jx-autre'), 'Donne suivante');
+    assert.ok(!(await b.visible('.an-fete')), 'la fête attend 501');
+    await b.page.reload();
+    await demarrer(b, vues(8));
+    await b.toucher('.jeux-btn');
+    if (await b.visible('[data-loisir=jeux]')) await b.toucher('[data-loisir=jeux]');
+    if (await b.visible('[data-jeu=belote]')) await b.toucher('[data-jeu=belote]');
+    assert.deepStrictEqual(await ardoise(), un, 'gardée après un redémarrage, pas comptée deux fois');
+    await b.toucher('.jx-autre');
+    assert.deepStrictEqual(await ardoise(), un, 'la donne suivante continue la partie');
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Belote en 501 : la partie s\'arrête à la bonne donne, la fête une seule fois, puis l\'ardoise repart de zéro', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await b.toucher('[data-jeu=belote]');
+    for (let i = 0; i < 9 && !(await etat(b)).commence; i++) {
+      await b.page.evaluate(() => { const e = document.querySelector('[data-prendre], .jx-bel-main .jx-carte-main:not(.interdite)'); if (e) e.click(); });
+      await b.avancer(950);
+    }
+    // La même partie, relue après un redémarrage, avec une donne qui vient de finir.
+    const donneFinie = async (ardoise, marque) => {
+      const garde = await b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.jeux')));
+      const p = garde.parties.belote;
+      p.ardoise = ardoise; p.compte = false; p.fini = false;
+      p.s.etape = 'fini'; p.s.pli = []; p.s.resultat = { marque, capot: -1, reussi: marque[0] > marque[1] };
+      await b.page.evaluate((g) => { window.onbeforeunload = null; localStorage.setItem('papote.jeux', JSON.stringify(g)); }, garde);
+      await b.page.reload();
+      await demarrer(b, vues(8));
+      await b.toucher('.jeux-btn');
+      if (await b.visible('[data-loisir=jeux]')) await b.toucher('[data-loisir=jeux]');
+      if (await b.visible('[data-jeu=belote]')) await b.toucher('[data-jeu=belote]');
+      await b.avancer(700);
+    };
+    const totaux = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-ardoise i')].map((e) => +e.textContent));
+    await donneFinie([390, 380], [110, 52]);
+    assert.deepStrictEqual(await totaux(), [500, 432]);
+    assert.strictEqual(await b.texte('.jx-autre'), 'Donne suivante', '500 points : la partie continue');
+    assert.strictEqual(await b.texte('.jx-aide'), 'La donne est pour vous !');
+    assert.ok(!(await b.visible('.an-fete')));
+    await donneFinie([440, 490], [62, 100]);
+    assert.deepStrictEqual(await totaux(), [502, 590]);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole et Basile gagnent la partie');
+    await donneFinie([480, 300], [90, 72]);
+    assert.deepStrictEqual(await totaux(), [570, 372]);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Vous gagnez la partie, bravo !');
+    assert.ok(await b.visible('.an-fete'), 'la fête');
+    assert.strictEqual(await b.texte('.jx-autre'), 'Autre partie');
+    await b.toucher('.jx-autre');
+    assert.deepStrictEqual(await totaux(), [0, 0]);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
