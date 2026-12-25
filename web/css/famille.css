@@ -3762,3 +3762,15 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 @supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
 @media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
 .rg-liste .toggle-text .rg-lien { color: var(--accent); font-weight: 700; white-space: nowrap; }
+
+/* Petit téléphone (25/12) : dans « Inviter par e-mail », le bouton passe sous le champ, pour relire l'adresse entière. */
+@media (max-width: 359px) {
+  #form-invite.inline-field { flex-wrap: wrap; }
+  #form-invite.inline-field input, #form-invite.inline-field button { flex: 1 1 100%; }
+}
+/* Texte agrandi (25/12) : « Envoyé, pas vu » passe à la ligne au lieu de prendre la place du nom. */
+@media (max-width: 340px) {
+  .msg-tete { flex-wrap: wrap; }
+  .msg-qui { flex-basis: 100px; }
+  #messages .msg-vu { margin-left: auto; }
+}
