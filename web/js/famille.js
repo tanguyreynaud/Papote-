@@ -3,6 +3,7 @@ import './retour.js';
 import './vieux-navigateur.js';
 import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid } from './appli-android.js';
 import { configurerAFaire, ouvrirConfigurer } from './configurer.js';
+import { moderationIci, chargerMasques, estMasque, sansMasques, masquer, surMasques, signaler } from './moderation.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
 // Version du code qui tourne sur CE téléphone, écrite à la publication par outils/web/version.mjs (« dev » ailleurs).
@@ -558,7 +559,12 @@ function watchFeed(type, render) {
   let stop = null;
   const subscribe = () => {
     stop?.();
-    stop = watchType([type], feedLimit, (posts) => { feedCount = posts.length; render(posts); });
+    stop = watchType([type], feedLimit, (posts, lus) => {
+      feedCount = lus;
+      render(posts);
+      // Presque tout est masqué dans ce qui est chargé : la suite vient seule, sinon la page paraîtrait vide.
+      if (posts.length < lus && posts.length < FEED_STEP / 2) setTimeout(() => chargerPlusDEnvois[type]?.(), 0);
+    });
   };
   subscribe();
   chargerPlusDEnvois[type] = () => {
@@ -1318,7 +1324,12 @@ function quitterApp(surSortie) {
 
 // Les derniers envois d'un type, du plus récent au plus ancien.
 // Sans l'index Firestore (type + date), on lit les derniers envois et on trie ici.
-function watchType(types, max, callback) {
+// rendre(envois à montrer, nombre d'envois lus) : ceux d'une personne masquée (moderation.js) n'y sont pas, et la liste
+// est redessinée dès qu'on masque ou qu'on remontre quelqu'un.
+function watchType(types, max, rendre) {
+  let lus = null;
+  const callback = (liste) => { lus = liste; rendre(sansMasques(liste), liste.length); };
+  const finMasques = surMasques(() => { if (lus) callback(lus); });
   const posts = collection(db, 'families', session.fid, 'posts');
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
   let stop = onSnapshot(
@@ -1331,7 +1342,7 @@ function watchType(types, max, callback) {
       }, (e) => console.error('Lecture des envois impossible', e));
     },
   );
-  return () => stop();
+  return () => { finMasques(); stop(); };
 }
 
 // Date courte, toujours sur une ligne dans la carte d'une photo ou d'une vidéo, même à côté de « Envoyé, pas vu » :
@@ -1629,6 +1640,9 @@ function viewerHabiller(post, racine = document) {
   q('viewer-avant').hidden = rang <= 0;
   q('viewer-apres').hidden = rang < 0 || rang >= viewerListe.length - 1;
   q('viewer-delete').hidden = !canDelete(post);
+  // Applis à installer : « Signaler » l'envoi d'un autre (bouton absent d'une page gardée d'avant : sw.js).
+  const drapeau = q('viewer-signaler') || racine.querySelector('[data-v="viewer-signaler"]');
+  if (drapeau) drapeau.hidden = !moderationIci() || post.authorUid === session?.uid;
 }
 // « Vu par Mamie Jeanne hier à 11 h » (coche verte), « Pas encore vu par Mamie Jeanne », ou la vidéo retenue jusqu'au
 // renouvellement du forfait (« Visible le 13 »).
@@ -1979,6 +1993,22 @@ $('viewer-delete').addEventListener('click', async () => {
   try { await removePost(post); toast(post.type === 'video' ? 'Vidéo supprimée' : 'Photo supprimée'); } catch (err) { console.error(err); notice('La suppression a échoué. Vérifiez la connexion.'); }
 });
 
+$('viewer-signaler')?.addEventListener('click', () => {
+  const post = viewerPost;
+  if (post && !post.portrait) signalerEnvoi(post);
+});
+// Signaler un envoi (applis à installer). L'envoi masqué dans la foulée quitte la visionneuse.
+async function signalerEnvoi(post) {
+  const tablette = post.type === 'reply';
+  await signaler({
+    fid: session.fid, post, peutMasquer: !tablette,
+    qui: { uid: post.authorUid, nom: tablette ? session.family.name : post.authorName || 'cette personne' },
+  });
+  if (!estMasque(post.authorUid)) return;
+  if (!$('viewer').hidden && viewerPost?.authorUid === post.authorUid) history.back();
+  toast(`Les envois ${deOuD(post.authorName)}${post.authorName} sont masqués`);
+}
+
 // Enregistrer sur le téléphone : feuille de partage sur iPhone (« Enregistrer l'image »),
 // téléchargement ailleurs (la photo arrive dans la galerie, dossier Téléchargements).
 $('viewer-save').addEventListener('click', async () => {
@@ -2097,11 +2127,13 @@ function carteMessage(post, grand) {
   appuiLong(li, async () => {
     const actions = [];
     if (post.text && navigator.clipboard?.writeText) actions.push({ label: 'Copier', value: 'copier', icone: 'copie' });
+    if (moderationIci() && !mine) actions.push({ label: 'Signaler', value: 'signaler', icone: 'drapeau' });
     if (canDelete(post)) actions.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
     const actuel = listeReactions(post).find((x) => x.uid === session.uid)?.e || null;
     const choix = await barreReactions(li, actuel, actions);
     if (choix && typeof choix === 'object') {
       if (choix.action === 'copier') navigator.clipboard.writeText(post.text).then(() => toast('Message copié'), () => toast("Le message n'a pas pu être copié."));
+      else if (choix.action === 'signaler') signalerEnvoi(post);
       else if (choix.action === 'supprimer') confirmDelete(post, 'ce message', li);
     } else if (choix !== undefined) poserReaction(post, choix);
   });
@@ -5246,7 +5278,20 @@ async function supprimerMonCompte() {
   try {
     const raison = pourquoiPasSupprimer();
     if (raison) { await notice(raison); return; }
-    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles.\nVos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
+    // Ses envois : gardés par la famille (Tanguy, 05/12) ou effacés avec le compte (exigé par Apple : la personne doit
+    // pouvoir faire effacer ce qu'elle a partagé). Sans famille, rien à choisir.
+    let effacerEnvois = false;
+    if (session?.fid || myFamilies.length) {
+      const choix = await chooseAction('Supprimer votre compte ?', [
+        { label: 'Laisser mes photos à la famille', value: 'garder', icone: 'famille' },
+        { label: 'Effacer aussi mes photos', value: 'effacer', icone: 'trash', danger: true },
+      ], null, '', 'Que faire de vos photos, vidéos et messages déjà envoyés ?');
+      if (!choix) return;
+      effacerEnvois = choix === 'effacer';
+    }
+    if (!await askConfirm(effacerEnvois
+      ? 'Supprimer votre compte et vos envois ? Vous quitterez toutes vos familles.\nVos photos, vidéos et messages disparaissent de la tablette et chez vos proches. C\'est définitif.'
+      : 'Supprimer votre compte Papote ? Vous quitterez toutes vos familles.\nVos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
@@ -5256,7 +5301,7 @@ async function supprimerMonCompte() {
     // Échec (connexion coupée, serveur muet) : message calme et « Réessayer », sans refaire tout le chemin.
     while (!r) {
       try {
-        r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: 30000 })({})).data || {};
+        r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: effacerEnvois ? 120000 : 30000 })({ effacerEnvois })).data || {};
       } catch (e) {
         if (!await askConfirm('Votre compte n\'a pas pu être supprimé. Vérifiez la connexion.', 'Réessayer', 'Fermer')) return;
       }
@@ -7131,7 +7176,16 @@ function renderMembers(all) {
       // pas être retiré (règles Firestore) : pas de « ⋮ » pour lui.
       // Celui qui paie non plus, tant que l'abonnement court (payeurProtege, 6e passe du 10/12) : retiré ou privé de son
       // rôle, il payait encore sans plus pouvoir ni régler ni résilier depuis l'appli.
-      if (amFamilyAdmin() && m.id !== session.uid && !isCreator && !payeurProtege(m.id)) {
+      // Applis à installer : chacun peut aussi signaler un proche ou masquer ses envois (moderation.js).
+      const gerable = amFamilyAdmin() && m.id !== session.uid && !isCreator && !payeurProtege(m.id);
+      const moderable = moderationIci() && m.id !== session.uid;
+      if (estMasque(m.id)) {
+        const cache = document.createElement('span');
+        cache.className = 'badge badge-masque';
+        cache.textContent = 'Envois masqués';
+        name.append(cache);
+      }
+      if (gerable || moderable) {
         // Un bouton « ⋮ » ouvre les actions possibles, chacune confirmée avant d'agir.
         const more = document.createElement('button');
         more.type = 'button';
@@ -7140,9 +7194,13 @@ function renderMembers(all) {
         more.textContent = '⋮';
         more.addEventListener('click', async () => {
           const options = [];
-          options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
-          options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'sortie' });
-          const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: m.email || '' });
+          if (gerable) options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
+          if (moderable) {
+            options.push({ label: estMasque(m.id) ? 'Remontrer ses envois' : 'Masquer ses envois', value: 'masquer', icone: estMasque(m.id) ? 'eye' : 'oeil-barre' });
+            options.push({ label: 'Signaler', value: 'signaler', icone: 'drapeau' });
+          }
+          if (gerable) options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'sortie' });
+          const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: amFamilyAdmin() ? m.email || '' : '' });
           if (choix === 'admin') {
             const msg = isAdmin
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
@@ -7150,6 +7208,11 @@ function renderMembers(all) {
             if (await askConfirm(msg, isAdmin ? 'Retirer le rôle' : 'Rendre responsable')) setFamilyAdmin(m.id, !isAdmin);
           } else if (choix === 'remove') {
             removeMember(m);
+          } else if (choix === 'signaler') {
+            signaler({ fid: session.fid, qui: { uid: m.id, nom: m.name } });
+          } else if (choix === 'masquer') {
+            if (estMasque(m.id)) { masquer(m.id, false); toast(`Les envois ${deOuD(m.name)}${m.name} sont de nouveau là`); }
+            else if (await askConfirm(`Masquer les envois ${deOuD(m.name)}${m.name} ?\nSes photos, vidéos et messages ne s'affichent plus sur ce téléphone. La tablette ne change pas.`, 'Masquer')) masquer(m.id, true);
           }
         });
         li.append(more);
@@ -7205,6 +7268,9 @@ function membreVisible(uid) {
   if (li?.hidden) { membresOuverts = true; membresRepli(); }
   return li;
 }
+
+// Personne masquée ou remontrée (moderation.js) : sa ligne le dit tout de suite.
+surMasques(() => { if (session && allMembers.length) renderMembers(allMembers); });
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
 // s'il y en a ; soi-même : où changer ses informations ; sinon un mot.
@@ -12423,6 +12489,8 @@ if (inIosApp() || dansAppliAndroid() || /PapoteAndroid\//.test(navigator.userAge
   const ou = $('btn-google').nextElementSibling;
   if (ou && ou.classList.contains('or')) ou.hidden = true;
 }
+// Règles acceptées avant le premier envoi (Google Play et Apple l'exigent des applis où l'on partage des photos).
+if (moderationIci() && $('login-regles')) $('login-regles').hidden = false;
 // Messenger, Facebook, Instagram… (navigateur intégré à une autre appli) : Google n'y connecte pas. Le bouton n'y est
 // plus montré du tout, seul le lien par e-mail reste (Tanguy, 14/12 : une fenêtre d'explication à la place ne servait
 // à rien). Dans Chrome, Safari et l'appli Papote, rien ne change.
@@ -13191,6 +13259,7 @@ async function entrerDansLAppli() {
   }
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);
+  chargerMasques(session.fid, session.uid);
   startNotifs(session);
   const install = renderInstallCard();
   renderAccount();

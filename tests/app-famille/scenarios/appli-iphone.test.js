@@ -95,6 +95,7 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   let coupe = true;
   await julie.page.route('**/supprimerMonCompte', (route) => (coupe ? route.abort('connectionfailed') : route.continue()));
   await julie.page.click('#btn-supprimer-compte');
+  await g.repondre(julie, 'Laisser mes photos à la famille'); // le choix de garder ou d'effacer ses envois (25/12)
   await g.repondre(julie, 'Supprimer');
   await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'n\'a pas pu être supprimé' }).waitFor({ timeout: 30_000 });
   assert.ok((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, 'connexion coupée : fiche gardée');

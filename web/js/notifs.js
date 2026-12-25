@@ -6,6 +6,7 @@ import {
   db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
 import { heureFr, deOuD } from './ui.js';
+import { sansMasques, surMasques } from './moderation.js';
 
 const $ = (id) => document.getElementById(id);
 const WHAT = { photo: 'une photo', video: 'une vidéo', message: 'un message' };
@@ -113,7 +114,7 @@ function events() {
     if (date) list.push({ date, icon, text, mine, missed, page, info, cible, qui });
   };
   const addInfo = (date, icon, text, page = PAGE[icon], cible = null, qui = null) => add(date, icon, text, false, false, page, true, cible, qui);
-  for (const p of posts) {
+  for (const p of sansMasques(posts)) {
     if (p.type === 'reply') {
       add(toDate(p.createdAt), 'message', `${grand} a répondu : « ${p.text} »`, false, false, PAGE.message, false, { post: p.id }, MAMIE);
       continue;
@@ -371,6 +372,7 @@ export function startNotifs(current) {
   lireVues();
   const base = (name) => collection(db, 'families', session.fid, name);
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  stops.push(surMasques(() => render()));
   stops.push(onSnapshot(query(base('posts'), orderBy('createdAt', 'desc'), limit(30)),
     (snap) => { posts = read(snap); envoisLus = true; render(); },
     (err) => console.error('Notifications : envois illisibles', err)));

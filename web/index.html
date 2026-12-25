@@ -121,6 +121,7 @@
     <symbol id="i-accueil" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M12 4v14M3 14h9"/></symbol>
     <symbol id="i-jeux" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
     <symbol id="i-sos" viewBox="0 0 24 24"><path d="M12 3l8 3.500V12c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6.500z"/><path d="M12 8.500v4.500M12 16h.01"/></symbol>
+    <symbol id="i-drapeau" viewBox="0 0 24 24"><path d="M6 21V4M6 4.500h11.500l-2.200 4 2.200 4H6"/></symbol>
     <symbol id="i-bouclier" viewBox="0 0 24 24"><path d="M12 3l8 3.500V12c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6.500z"/></symbol>
     <symbol id="i-oeil-barre" viewBox="0 0 24 24"><path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></symbol>
     <symbol id="i-carte" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h3"/></symbol>
@@ -228,6 +229,8 @@
         <p id="login-error" class="error" hidden></p>
         <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
       </div>
+      <!-- Applis Android et iPhone (25/12) : règles acceptées en se connectant, exigé par les deux magasins. -->
+      <p id="login-regles" class="login-regles" hidden>En continuant, vous acceptez les <a href="https://mapapote.fr/regles.html" target="_blank" rel="noopener">règles de Papote</a>.</p>
       <button type="button" class="link wide" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
     </section>
 
@@ -1150,7 +1153,7 @@
         <p id="delete-family-info" class="muted small donnees-famille" hidden>Pour effacer toutes les données de la famille, écrivez à <a id="btn-delete-family" href="mailto:contact@mapapote.fr">contact@mapapote.fr</a> : c'est définitif pour tous, nous en parlons ensemble avant.</p>
         <h3 class="settings-group">Mon compte</h3>
         <div class="rg-liste">
-          <button type="button" id="btn-supprimer-compte" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-trash"/></svg></span><span class="rg-texte"><strong class="rg-titre">Supprimer mon compte</strong><span class="rg-valeur">Vous quittez toutes vos familles. Vos envois restent sur la tablette.</span></span></button>
+          <button type="button" id="btn-supprimer-compte" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-trash"/></svg></span><span class="rg-texte"><strong class="rg-titre">Supprimer mon compte</strong><span class="rg-valeur">Vous quittez toutes vos familles. Vous choisissez pour vos envois.</span></span></button>
         </div>
       </div>
     </section>
@@ -1452,6 +1455,7 @@
     <p class="viewer-etat"><span id="viewer-vu" class="viewer-vu"></span><span id="viewer-rang" class="viewer-rang"></span></p>
     <div class="viewer-actions">
       <button type="button" id="viewer-save" class="viewer-btn"><svg><use href="#i-download"/></svg>Télécharger</button>
+      <button type="button" id="viewer-signaler" class="viewer-btn" hidden><svg><use href="#i-drapeau"/></svg>Signaler</button>
       <button type="button" id="viewer-delete" class="viewer-btn"><svg><use href="#i-trash"/></svg>Supprimer</button>
     </div>
   </div>

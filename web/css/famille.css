@@ -3764,3 +3764,20 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .eclaire { animation: eclaire 2.2s ease-out; border-radius: 12px; }
 @supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
 @media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
+
+/* « Signaler » et « Masquer ses envois », règles acceptées à la connexion : applis Android et iPhone (25/12). */
+.login-regles { margin: 14px 12px 0; font-size: 15px; line-height: 1.45; text-align: center; color: var(--muted); }
+.login-regles a { color: var(--accent); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.viewer #viewer-signaler, .viewer-fantome [data-v="viewer-signaler"] { color: var(--muted); }
+/* Un responsable a trois boutons : tous sur une ligne, sans dessin quand la place manque. */
+.viewer-actions:has(#viewer-signaler:not([hidden])):has(#viewer-delete:not([hidden])) .viewer-btn,
+.viewer-actions:has([data-v="viewer-signaler"]:not([hidden])):has([data-v="viewer-delete"]:not([hidden])) .viewer-btn { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; font-size: 15px; }
+@media (max-width: 430px) {
+  .viewer-actions:has(#viewer-signaler:not([hidden])):has(#viewer-delete:not([hidden])) .viewer-btn svg,
+  .viewer-actions:has([data-v="viewer-signaler"]:not([hidden])):has([data-v="viewer-delete"]:not([hidden])) .viewer-btn svg { display: none; }
+}
+.dialog.signaler-attente::after {
+  content: ""; display: block; width: 34px; height: 34px; margin: 6px auto 10px; border-radius: 50%;
+  border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
+}
+.badge.badge-masque { background: var(--line); color: var(--muted); }
