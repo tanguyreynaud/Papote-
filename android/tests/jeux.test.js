@@ -275,13 +275,59 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
           // Un mot sur deux touché de la fin vers le début : les deux sens marchent.
           if (n % 2) { await caseI(ou[1]); await caseI(ou[0]); } else { await caseI(ou[0]); await caseI(ou[1]); }
         }
-        assert.strictEqual(await b.texte('.jx-aide'), 'Tous les mots sont trouvés', `partie ${partie} finie`);
+        const reste = /^Il reste un mot caché de (\d) lettres$/.exec(await b.texte('.jx-aide'));
+        assert.ok(reste, `partie ${partie} finie`);
+        // Le mot caché : « Aide-moi » deux fois montre son début et sa fin, sans l'écrire dans la liste.
+        await b.toucher('.jx-aide-moi');
+        assert.strictEqual(await b.texte('.jx-aide'), 'Le mot caché commence ici');
+        await b.toucher('.jx-aide-moi');
+        await b.toucher('.jx-case.indice');
+        const cache = /^Le mot caché était ([A-Z]+)$/.exec(await b.texte('.jx-aide'))[1];
+        assert.ok(cache.length === +reste[1] && !mots.includes(cache), cache);
+        assert.ok(!(await b.visible('.jx-aide-moi')), 'plus rien à chercher');
         assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), mots.length);
         await b.toucher('.jx-autre');
       }
       await b.toucher('.jx-bas .jx-btn'); // Retour
       assert.strictEqual(await b.texte(`[data-niveau=${niveau}] .lz-compte`), '8 grilles');
     }
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('« Aide-moi » : la jumelle, puis une paire ; une partie aidée ne fait pas de record ; le début d\'un mot ; thèmes tous différents', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(4));
+    await ouvrirJeux(b);
+    await ouvrirNiveau(b, 'paires');
+    await b.toucher('.jx-carte');
+    await b.toucher('.jx-aide-moi');
+    assert.strictEqual(await b.texte('.jx-aide'), 'La même photo est ici');
+    await b.toucher('.jx-carte.indice');
+    assert.strictEqual(await b.texte('.jx-aide'), '1 paire sur 9');
+    for (let i = 0; i < 8; i++) {
+      await b.toucher('.jx-aide-moi');
+      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-carte.indice').length), 2);
+      await b.page.evaluate(() => [...document.querySelectorAll('.jx-carte.indice')].forEach((c) => c.click()));
+      if (i === 0) assert.strictEqual(await b.texte('.jx-aide'), 'Deux de suite !');
+    }
+    assert.strictEqual(await b.texte('.jx-aide'), 'Tout est trouvé en 9 coups');
+    await retour(b);
+    assert.strictEqual(await b.texte('[data-niveau=classique] .lz-compte'), '18 cartes', 'pas de record');
+    await retour(b);
+    await ouvrirNiveau(b, 'mots');
+    const themes = [await b.texte('.jx-theme')];
+    await b.toucher('.jx-aide-moi');
+    assert.match(await b.texte('.jx-aide'), /^«.[A-Z]+.» commence ici$/);
+    await b.toucher('.jx-aide-moi');
+    await b.toucher('.jx-case.indice');
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), 1);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.indice, .cherche, .debut').length), 0);
+    assert.ok(await b.page.evaluate(() => { const g = JSON.parse(localStorage['papote.jeux']); return g.themes.length === 21 && !!g.parties.mots.cache; }), 'thèmes et mot caché gardés');
+    await retour(b);
+    for (let i = 0; i < 21; i++) { await b.toucher('[data-niveau=releve]'); themes.push(await b.texte('.jx-theme')); await retour(b); }
+    assert.strictEqual(new Set(themes).size, 22, 'tous les thèmes avant d\'en revoir un');
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -674,7 +720,7 @@ test('Rami à jetons : une partie entière en suivant « Aide-moi », jusqu\'à 
       assert.ok((await b.texte('.jx-aide')).length <= 36, 'consigne d\'une ligne');
     }
     assert.ok(fini, 'la partie va jusqu\'au bout');
-    assert.match(await b.texte('.jx-aide'), /gagn|fini/);
+    assert.match(await b.texte('.jx-fin-mot'), /posé|gagne/);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

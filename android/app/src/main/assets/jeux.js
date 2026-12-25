@@ -55,13 +55,13 @@
   function figer(id, p) {
     var o = { niveau: p.niveau, commence: p.commence, fini: p.fini };
     if (id === 'paires') {
-      o.cartes = []; o.coups = p.coups;
+      o.cartes = []; o.coups = p.coups; o.aidee = p.aidee;
       for (var i = 0; i < p.cartes.length; i++) {
         var c = p.cartes[i];
         o.cartes.push({ cle: c.cle, image: c.image, etat: c.etat === 'trouvee' ? 'trouvee' : 'dos' });
       }
     } else if (id === 'mots') {
-      o.theme = p.theme; o.lettres = p.lettres; o.couleur = p.couleur; o.places = [];
+      o.theme = p.theme; o.lettres = p.lettres; o.couleur = p.couleur; o.cache = p.cache; o.places = [];
       for (var k = 0; k < p.places.length; k++) {
         var pl = p.places[k];
         o.places.push({ mot: pl.mot, cases: pl.cases, trouve: pl.trouve, teinte: pl.teinte });
@@ -83,10 +83,10 @@
     var p = { niveau: niv ? niv.id : undefined, commence: !!g.commence, fini: !!g.fini, fete: !!g.fini, timer: null };
     if (id === 'paires') {
       if (!g.cartes || g.cartes.length !== niv.paires * 2 || !g.cartes.every(function (c) { return c.image; })) return null;
-      p.cartes = g.cartes; p.ouvertes = []; p.coups = g.coups || 0;
+      p.cartes = g.cartes; p.ouvertes = []; p.coups = g.coups || 0; p.aidee = !!g.aidee;
     } else if (id === 'mots') {
       if (!g.places || !g.lettres || g.lettres.length !== niv.cols * niv.rangs) return null;
-      p.theme = g.theme; p.lettres = g.lettres; p.places = g.places; p.couleur = g.couleur || 0; p.debut = -1;
+      p.theme = g.theme; p.lettres = g.lettres; p.places = g.places; p.couleur = g.couleur || 0; p.cache = g.cache || null; p.debut = -1;
     } else if (id === 'puzzle') {
       if (!g.liste || !g.gardes || !window.PapotePuzzle || !window.PapotePuzzle.TAILLES[g.nb] || (g.etape !== 'choix' && !g.jeu)) return null;
       p.etape = g.etape; p.nb = g.nb; p.liste = g.liste; p.jeu = g.jeu; p.gardes = g.gardes; p.sel = -1;
@@ -101,7 +101,7 @@
   }
   function garder() {
     try {
-      var out = { ecran: ecran, parties: {}, attente: {}, scores: scores };
+      var out = { ecran: ecran, parties: {}, attente: {}, scores: scores, themes: themes };
       for (var id in parties) if (parties[id]) out.parties[id] = figer(id, parties[id]);
       for (id in attente) {
         out.attente[id] = {};
@@ -115,6 +115,7 @@
       var g = JSON.parse(localStorage.getItem(CLE) || 'null');
       if (!g || !g.parties) return;
       scores = g.scores || {};
+      themes = (g.themes || []).filter(function (t) { return t < THEMES.length; });
       for (var i = 0; i < JEUX.length; i++) {
         var id = JEUX[i].id, p = relire(id, g.parties[id]), mises = g.attente && g.attente[id];
         if (p) parties[id] = p;
@@ -170,7 +171,12 @@
   function compter(id, p) {
     if (!p.niveau) return;
     var s = scores[id] = scores[id] || {}, avant = s[p.niveau];
-    if (id === 'paires') s[p.niveau] = avant ? Math.min(avant, p.coups) : p.coups;
+    // Aux paires, « Aide-moi » montre une paire : cette partie-là ne compte pas pour le record.
+    if (id === 'paires') {
+      if (p.aidee) return;
+      p.record = !!avant && p.coups < avant;
+      s[p.niveau] = avant ? Math.min(avant, p.coups) : p.coups;
+    }
     else s[p.niveau] = (avant || 0) + 1;
   }
   function ligneDeScore(id, niv) {
@@ -503,8 +509,10 @@
       var gagnee = p.fete !== true && jeuCourant() && jeuCourant().gagne(p);
       if (gagnee) compter(ecran, p);
       if (Anime && gagnee) {
-        // Le temps que la dernière carte arrive.
-        setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue, ecran === 'puzzle' ? '' : undefined); }, 500);
+        // Le temps que la dernière carte arrive, ou que la vague traverse la grille.
+        var vague = jeuCourant().vague;
+        if (vague) vague(p);
+        setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue, p.record ? 'Record battu !' : ecran === 'puzzle' ? '' : undefined); }, vague ? 1500 : 500);
       }
       p.fete = true;
     }
@@ -577,12 +585,39 @@
   // jouer, trop pareilles, ni de dessins d'enfant). Elles sont dans l'APK ; sources et droits : LICENCES-IMAGES.md.
   var IMAGES = 'amandier baiser chardonneret danse dejeuner fuji glaneuses iris joconde laitiere lievre neige nuit-etoilee nympheas ombrelle parapluies perle terre vague venise voilier voyageur'.split(' ').map(function (n) { return 'images-paires/' + n + '.jpg'; });
 
+  var SUITE = ['', '', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six'];
+  // « Aide-moi », en bas à droite des paires et des mots mêlés ; il s'en va quand il n'y a plus rien à trouver.
+  function boutonAide(id, p) {
+    var b = bas.querySelector('.jx-aide-moi'), utile = !p.fini || (id === 'mots' && Mots.resteCache(p));
+    if (!b) {
+      b = bouton('Aide-moi', 'jx-aide-moi jx-entre', function () { MOTEURS[id].aideMoi(parties[id]); });
+      bas.insertBefore(b, bas.querySelector('.jx-autre'));
+    }
+    if (utile) b.removeAttribute('hidden'); else b.setAttribute('hidden', '');
+  }
+
   var Paires = {
     aide: function () {
       var p = parties.paires;
-      if (p && p.fini) return 'Tout est trouvé en ' + p.coups + ' coups';
-      return 'Trouvez deux photos pareilles';
+      if (p && p.fini) return p.record ? p.coups + ' coups, record battu !' : 'Tout est trouvé en ' + p.coups + ' coups';
+      var n = p ? p.cartes.filter(function (c) { return c.etat === 'trouvee'; }).length / 2 : 0;
+      return n ? n + (n > 1 ? ' paires' : ' paire') + ' sur ' + p.cartes.length / 2 : 'Trouvez deux photos pareilles';
     },
+    vague: function (p) { Anime.vague(p.els, niveauDe('paires', p.niveau).parRang, 500); },
+    // « Aide-moi » : une carte retournée, on montre sa jumelle ; sinon, deux cartes qui vont ensemble.
+    aideMoi: function (p) {
+      if (p.fini) return;
+      if (p.ouvertes.length === 2) Paires.refermer(p);
+      Paires.oublierAide(p);
+      var a = p.ouvertes.length ? p.ouvertes[0] : -1, dos = [];
+      for (var i = 0; i < p.cartes.length; i++) if (p.cartes[i].etat === 'dos') dos.push(i);
+      if (a < 0) a = dos[alea(dos.length)];
+      for (i = 0; i < p.cartes.length; i++) if (p.cartes[i].cle === p.cartes[a].cle && p.cartes[i].etat === 'dos') { p.els[i].className += ' indice'; signe(p.els[i]); }
+      p.aidee = true;
+      aide(p.ouvertes.length ? 'La même photo est ici' : 'Ces deux-là vont ensemble');
+      garder();
+    },
+    oublierAide: function (p) { for (var i = 0; i < p.els.length; i++) p.els[i].classList.remove('indice'); },
     // Photo supprimée par la famille ou sortie du diaporama : la partie commencée avec elle ne se reprend pas (relecture
     // du 24/12). Les images de l'APK n'ont rien à voir avec la famille ; une photo toujours là dont le fichier manque
     // est remplacée (verifier).
@@ -596,7 +631,7 @@
       var photos = (hote.photosVariees ? hote.photosVariees() : []).slice(0, n), cartes = [];
       photos = photos.concat(melanger(IMAGES.slice()).slice(0, n - photos.length));
       for (var i = 0; i < n; i++) for (var k = 0; k < 2; k++) cartes.push({ cle: i, image: photos[i], etat: 'dos' });
-      return { cartes: melanger(cartes), ouvertes: [], coups: 0, timer: null, commence: false, fini: false };
+      return { cartes: melanger(cartes), ouvertes: [], coups: 0, suite: 0, aidee: false, timer: null, commence: false, fini: false };
     },
     dessiner: function (p) {
       var plateau = el('div', 'jx-plateau n-' + p.niveau);
@@ -616,6 +651,7 @@
         })(i);
       }
       corps.appendChild(plateau);
+      boutonAide('paires', p);
       Paires.verifier(p);
     },
     // Photo effacée de la tablette depuis (partie laissée longtemps) : une image de l'APK prend sa place, des deux côtés.
@@ -652,6 +688,8 @@
       // Deux cartes différentes encore visibles : elles se referment tout de suite, sans faire attendre.
       if (p.ouvertes.length === 2) Paires.refermer(p);
       p.commence = true;
+      Paires.oublierAide(p);
+      aide(Paires.aide());
       Paires.etat(p, i, 'vue');
       p.ouvertes.push(i);
       if (p.ouvertes.length < 2) return;
@@ -663,8 +701,11 @@
         p.ouvertes = [];
         var reste = 0;
         for (var k = 0; k < p.cartes.length; k++) if (p.cartes[k].etat !== 'trouvee') reste++;
-        if (!reste) { p.fini = true; aide(Paires.aide()); marquerFin(p); }
+        p.suite = (p.suite || 0) + 1;
+        if (!reste) { p.fini = true; marquerFin(p); boutonAide('paires', p); }
+        aide(!reste || p.suite < 2 ? Paires.aide() : (p.suite < SUITE.length ? SUITE[p.suite] : p.suite) + ' de suite !', !!reste);
       } else {
+        p.suite = 0;
         // Une seconde pour regarder les deux photos, puis elles se retournent (Tanguy 09/12 : 2,5 s, trop long).
         p.timer = setTimeout(function () { Paires.refermer(p); }, 1000);
       }
@@ -688,10 +729,19 @@
     ['le cinéma', 'ACTRICE ACTEUR ECRAN FILM GABIN FERNANDEL BOURVIL BARDOT STUDIO SCENARIO CAMERA WESTERN COMEDIE AFFICHE FESTIVAL CANNES RAIMU SEANCE TOURNAGE VEDETTE'],
     ['le vin', 'CAVE TONNEAU BOUCHON VIGNE GRAPPE BORDEAUX BOURGOGNE CHABLIS CARAFE BOUQUET CEPAGE VENDANGE TERROIR SOMMELIER CHAMPAGNE MILLESIME BOUTEILLE COTEAU ROSE PRESSOIR'],
     ['les voyages', 'VALISE TRAIN AVION HOTEL PASSEPORT GARE BAGAGES CROISIERE ROUTE CARTE SOUVENIR GUIDE BILLET MUSEE DEPART ESCALE VENISE LISBONNE ATHENES AUBERGE'],
-    ['les métiers', 'BOULANGER NOTAIRE MACON PLOMBIER COIFFEUR FACTEUR MENUISIER TAILLEUR LIBRAIRE BERGER HORLOGER JUGE AVOCAT MEUNIER FORGERON EPICIER PECHEUR TONNELIER VIGNERON POTIER']
+    ['les métiers', 'BOULANGER NOTAIRE MACON PLOMBIER COIFFEUR FACTEUR MENUISIER TAILLEUR LIBRAIRE BERGER HORLOGER JUGE AVOCAT MEUNIER FORGERON EPICIER PECHEUR TONNELIER VIGNERON POTIER'],
+    ['la forêt', 'CHENE HETRE BOULEAU CHAMPIGNON CEPE GIROLLE FOUGERE MOUSSE SENTIER CLAIRIERE ECUREUIL RENARD GLAND BRUYERE BUCHERON CHATAIGNE HOUX RUISSEAU ECORCE TERRIER'],
+    ['la couture', 'AIGUILLE BOBINE BOUTON CISEAUX DENTELLE ETOFFE FERMOIR GALON JUPE LAINE OURLET PATRON POCHE RUBAN SATIN SOIE TRICOT VELOURS DOUBLURE MERCERIE'],
+    ['la boulangerie', 'BAGUETTE BRIOCHE CROISSANT ECLAIR FARINE FICELLE FLAN FOUR LEVURE MACARON MERINGUE CHAUSSON PATE PETRIN TARTE CROUTE FOURNIL GALETTE CHOUQUETTE SEIGLE'],
+    ['la Provence', 'LAVANDE OLIVIER CIGALE MISTRAL AVIGNON ARLES MARSEILLE CASSIS PETANQUE PASTIS SANTON THYM GARRIGUE CALANQUE AIOLI CYPRES PAGNOL MANOSQUE TOULON LUBERON'],
+    ['le train', 'GARE QUAI RAIL WAGON LOCOMOTIVE BILLET VOYAGEUR TUNNEL VIADUC SIGNAL HORAIRE COUCHETTE BAGAGE CONTROLEUR SIFFLET AIGUILLAGE BANQUETTE VAPEUR PORTIERE RETARD'],
+    ['la fête', 'BAL MUSETTE LAMPION GUIRLANDE CONFETTI MANEGE GUINGUETTE DANSE FANFARE TOMBOLA CADEAU CHAMPAGNE GATEAU INVITATION ORCHESTRE BOUGIE COTILLON BALLON BUVETTE DEFILE'],
+    ['la ferme', 'TRACTEUR ETABLE GRANGE FOIN PAILLE COQ POULE OIE DINDON CHEVRE BREBIS LAITERIE FROMAGE TROUPEAU CHARRUE MOISSON PRAIRIE ABREUVOIR CLOTURE BERGERIE'],
+    ['les fleurs', 'ROSE TULIPE JONQUILLE MUGUET MARGUERITE OEILLET PENSEE IRIS JACINTHE GLAIEUL COQUELICOT BLEUET ORCHIDEE HORTENSIA LAVANDE MIMOSA JASMIN GERANIUM CROCUS AZALEE']
   ];
   var REMPLISSAGE = 'AAAEEEEIIOOUULNRSTTCDMPBGV';
-  var dernierTheme = -1;
+  // Les thèmes pas encore joués, gardés : tous passent avant qu'un seul revienne.
+  var themes = [], dernierTheme = -1;
 
   function grilleDeMots(mots, n) {
     var COLS = n.cols, RANGS = n.rangs, SENS = n.sens;
@@ -729,23 +779,46 @@
   var Mots = {
     aide: function () {
       var p = parties.mots;
-      if (p && p.fini) return 'Tous les mots sont trouvés';
+      if (p && p.fini) {
+        if (!p.cache) return 'Tous les mots sont trouvés';
+        return p.cache.trouve ? 'Le mot caché était ' + p.cache.mot : 'Il reste un mot caché de ' + p.cache.mot.length + ' lettres';
+      }
       // La consigne suit le doigt : d'abord la première lettre, puis la dernière.
       return p && p.debut >= 0 ? 'Puis touchez sa dernière lettre' : 'Touchez la première lettre d’un mot';
     },
     gagne: function () { return true; },
+    vague: function (p) { Anime.vague(p.cases, niveauDe('mots', p.niveau).cols, 600); },
+    resteCache: function (p) { return !!p.cache && !p.cache.trouve; },
+    // « Aide-moi » : la première lettre d'un mot est choisie à sa place ; un deuxième toucher montre aussi la dernière.
+    aideMoi: function (p) {
+      var pl = p.indice;
+      if (pl && !pl.trouve && p.debut === pl.cases[0]) { p.cases[pl.cases[pl.cases.length - 1]].classList.add('indice'); signe(p.cases[pl.cases[pl.cases.length - 1]]); return; }
+      var reste = p.places.filter(function (x) { return !x.trouve; });
+      pl = reste.length ? reste[alea(reste.length)] : Mots.resteCache(p) ? p.cache : null;
+      if (!pl) return;
+      Mots.choisirDebut(p, pl.cases[0]);
+      p.indice = pl;
+      if (pl.item) { pl.item.classList.add('cherche'); if (Anime) Anime.sauter(pl.item); }
+      aide(pl.item ? '« ' + pl.mot + ' » commence ici' : 'Le mot caché commence ici');
+    },
     entrer: function () { if (Anime) Anime.arriver(corps.querySelectorAll('.jx-rang'), 50); },
     perime: function () { return false; },
     creer: function (niv) {
-      var t;
-      do { t = alea(THEMES.length); } while (t === dernierTheme && THEMES.length > 1);
-      dernierTheme = t;
+      if (!themes.length) {
+        themes = melanger(THEMES.map(function (x, i) { return i; }));
+        if (themes[themes.length - 1] === dernierTheme) themes.unshift(themes.pop());
+      }
+      var t = dernierTheme = themes.pop();
       var n = niveauDe('mots', niv), tous = melanger(THEMES[t][1].split(' ')), mots = [];
       for (var i = 0; i < tous.length && mots.length < n.mots; i++) mots.push(tous[i]);
       mots.sort(function (a, b) { return b.length - a.length; });
-      var g = null;
+      // Un mot du même thème est caché en plus, hors de la liste : une surprise pour la fin, ou pour qui le voit avant.
+      var secret = tous.slice(mots.length).filter(function (s) {
+        return s.length > 3 && s.length < 9 && mots.every(function (m) { var r = m.split('').reverse().join(''); return m.indexOf(s) < 0 && s.indexOf(m) < 0 && r.indexOf(s) < 0 && s.indexOf(r) < 0; });
+      })[0];
+      var g = secret ? grilleDeMots(mots.concat(secret), n) : null, cache = g ? g.places.pop() : null;
       while (!g) { g = grilleDeMots(mots, n); if (!g) mots.pop(); } // presque jamais : un mot de moins
-      return { theme: THEMES[t][0], lettres: g.lettres, places: g.places, debut: -1, couleur: 0, commence: false, fini: false };
+      return { theme: THEMES[t][0], lettres: g.lettres, places: g.places, cache: cache, debut: -1, couleur: 0, commence: false, fini: false };
     },
     dessiner: function (p) {
       var n = niveauDe('mots', p.niveau), COLS = n.cols, RANGS = n.rangs;
@@ -778,12 +851,14 @@
       corps.appendChild(zone);
       // Mots déjà trouvés (partie reprise).
       for (k = 0; k < p.places.length; k++) if (p.places[k].trouve) Mots.peindre(p, p.places[k], p.places[k].teinte);
+      if (p.cache && p.cache.trouve) Mots.peindre(p, p.cache, -1);
+      boutonAide('mots', p);
       if (p.debut >= 0) p.cases[p.debut].classList.add('debut');
       Mots.ecouter(p, grille);
     },
     peindre: function (p, place, n) {
-      for (var k = 0; k < place.cases.length; k++) p.cases[place.cases[k]].className = 'jx-case trouve c' + (n % 5);
-      place.item.className = 'jx-mot-a-trouver trouve';
+      for (var k = 0; k < place.cases.length; k++) p.cases[place.cases[k]].className = 'jx-case trouve ' + (n < 0 ? 'or' : 'c' + n % 5);
+      if (place.item) place.item.className = 'jx-mot-a-trouver trouve';
     },
     ecouter: function (p, grille) {
       var depart = -1, sansClic = 0;
@@ -814,6 +889,11 @@
     },
     choisirDebut: function (p, i) {
       if (p.debut >= 0) p.cases[p.debut].classList.remove('debut');
+      if (p.indice) {
+        p.cases[p.indice.cases[p.indice.cases.length - 1]].classList.remove('indice');
+        if (p.indice.item) p.indice.item.classList.remove('cherche');
+        p.indice = null;
+      }
       p.debut = i;
       if (i >= 0) { p.cases[i].classList.add('debut'); signe(p.cases[i]); }
       if (ecran === 'mots' && parties.mots === p) aide(Mots.aide());
@@ -828,7 +908,7 @@
       return out;
     },
     toucher: function (p, i) {
-      if (p.fini) { signe(p.cases[i]); return; }
+      if (p.fini && !Mots.resteCache(p)) { signe(p.cases[i]); return; }
       if (p.debut < 0) { Mots.choisirDebut(p, i); return; }
       if (p.debut === i) { Mots.choisirDebut(p, -1); signe(p.cases[i]); return; }
       // Les lettres de la première touchée à celle-ci, si elles sont alignées, forment-elles un mot de la liste ?
@@ -851,7 +931,16 @@
           }
           var reste = 0;
           for (var m = 0; m < p.places.length; m++) if (!p.places[m].trouve) reste++;
-          if (!reste) { p.fini = true; aide(Mots.aide()); marquerFin(p); }
+          if (!reste) { p.fini = true; aide(Mots.aide()); marquerFin(p); boutonAide('mots', p); }
+          return;
+        }
+        if (Mots.resteCache(p) && (p.cache.mot === lu || p.cache.mot === envers)) {
+          p.cache.trouve = true; p.cache.cases = cases; p.commence = true;
+          Mots.choisirDebut(p, -1);
+          Mots.peindre(p, p.cache, -1);
+          if (Anime) { for (q = 0; q < cases.length; q++) Anime.sauter(p.cases[cases[q]], q * 70); if (p.fini) Anime.feter(vue, 'Bien vu !'); }
+          boutonAide('mots', p);
+          aide(p.fini ? Mots.aide() : 'Vous avez trouvé le mot caché !', !p.fini);
           return;
         }
       }
