@@ -1651,7 +1651,7 @@ function budget({ quoi, montant, plafond, familles, economie, urgence, limite, m
     ].filter(Boolean), versAdmin, { interne: true });
   }
   if (quoi === 'rappel') {
-    return message(`Rappel : facture Google Cloud à ${montant}, toujours au-dessus du double du plafond`, [
+    return message(`Rappel : facture Google Cloud à ${montant}, au-dessus du double du plafond`, [
       { encadre: '<b>Rien ne sera coupé tout seul ce mois-ci</b> : vous avez dit « ne coupe pas ». La facture continue de monter.' },
       fiche,
       'Un rappel par jour tant que ça dure.',
