@@ -107,3 +107,33 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   assert.strictEqual((await fiche.ref.get()).get('telephone'), '06 11 22 33 44');
   assert.ok(await julie.page.locator('#tile-phone .tile-note').isHidden());
 });
+
+test('Accueil : « Mamie Emma a vu votre photo il y a … » à la place de « Pour Mamie Emma », le toucher ouvre la photo ; rien de récent : comme avant', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const ligne = p.locator('#derniere-vue');
+  assert.strictEqual(await ligne.isVisible(), false, 'rien de vu : « Pour Mamie Emma »');
+  assert.ok(await p.locator('#family-title').isVisible());
+  const moi = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const ilYA = (h) => new Date(Date.now() - h * 3600_000);
+  const post = (id, champs) => banc.s.db.doc(`families/${fid}/posts/${id}`).set({ type: 'photo', text: '', authorUid: moi, authorName: 'Julie',
+    createdAt: ilYA(60), seenAt: null, hearts: 0, image: null, thumb: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', ...champs });
+  // Vue il y a trois jours, ou comptée vue avant l'arrivée de la tablette : rien à dire.
+  await post('ancienne', { seenAt: ilYA(72) });
+  await post('avant', { seenAt: ilYA(1), vuAvantArrivee: true });
+  await p.waitForTimeout(1500);
+  assert.strictEqual(await ligne.isVisible(), false, 'trop ancien, ou pas vraiment vu');
+  // Celle d'un autre proche, puis la mienne : la mienne passe devant, même vue un peu avant.
+  await post('paul', { authorUid: 'paul', authorName: 'Paul', seenAt: ilYA(1.2) });
+  await ligne.filter({ hasText: /Mamie Emma a vu la photo de Paul il\sy\sa\s1\sh/ }).waitFor();
+  await post('mienne', { seenAt: ilYA(2.2), text: 'Au jardin' });
+  await ligne.filter({ hasText: /Mamie Emma a vu votre photo il\sy\sa\s2\sh/ }).waitFor();
+  assert.strictEqual(await p.locator('#family-title').isVisible(), false, 'une seule ligne');
+  if (process.env.PAPOTE_IMAGES) await p.screenshot({ path: `${process.env.PAPOTE_IMAGES}/1.png` });
+  await ligne.click();
+  await g.attendreVue(julie, 'view-photos');
+  await p.locator('#photos li[data-post="mienne"]').waitFor();
+  await p.goBack();
+  await g.attendreVue(julie, 'view-home');
+});

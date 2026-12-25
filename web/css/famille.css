@@ -1363,6 +1363,11 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Titres dans la police du site */
 h1, h2, h3, .brand, .tile, .splash-name { font-family: var(--display); letter-spacing: -.01em; }
 
+/* Accueil : « Mamie Emma a vu votre photo il y a 2 h » (la coche des envois vus, pas un point « en ligne »). */
+.derniere-vue { position: relative; display: flex; align-items: flex-start; justify-content: flex-start; gap: 6px; width: fit-content; max-width: 100%; min-height: 0; margin: 2px 0 0; padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ok); font-size: 16px; font-weight: 600; line-height: 1.4; text-align: left; }
+.derniere-vue[hidden] { display: none; }
+.derniere-vue::before { content: ""; position: absolute; inset: -8px 0 -14px; }
+.derniere-vue svg { flex: none; width: 18px; height: 18px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 /* Bouton « Inviter » en haut à droite de l'accueil */
 .home-head { position: relative; }
 .invite-btn { position: absolute; right: 0; top: 4px; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 15px; background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
