@@ -103,6 +103,7 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-reponse.touchee { border-color: #1e3a8a; }
 .lz-reponse.bonne { background: #15803d; border-color: #15803d; color: #fff; }
 .lz-coche { width: 9vmin; height: 9vmin; }
+.lz-plus { -webkit-flex-shrink: 0; flex-shrink: 0; max-width: 146vmin; margin: 2.4vmin 0 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 700; line-height: 1.2; text-align: center; color: #22201d; }
 
 .lz-fin { position: relative; -webkit-flex: 1; flex: 1; overflow: hidden; background: #fef3c7; border-color: #fcd34d; border-radius: 5vmin; color: #78350f; }
 .lz-prix .lz-medaille, .lz-prix .lz-etoile { display: block; width: 24vmin; height: 26.4vmin; }
@@ -203,3 +204,4 @@ body.night .lz-themes svg, body.night .lz-image svg { opacity: .85; }
 .lz-du-jour { position: absolute; left: 3.6vmin; top: 3.2vmin; width: 15vmin; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
 .lz-du-jour .lz-etoile { width: 6.8vmin; height: 6.8vmin; margin: 0 .6vmin .4vmin 0; }
 .lz-du-jour .lz-etoile:not(.pleine) path { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .7); }
+body.night .lz-plus { color: #e6e3f0; }

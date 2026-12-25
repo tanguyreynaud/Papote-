@@ -278,7 +278,7 @@
     var brutes = window.PapoteQuestions.partie(niveau, k), qs = [];
     for (var i = 0; i < brutes.length; i++) {
       var choix = melanger([brutes[i].bonne].concat(brutes[i].autres));
-      qs.push({ theme: brutes[i].theme, q: brutes[i].q, choix: choix, bonne: choix.indexOf(brutes[i].bonne) });
+      qs.push({ theme: brutes[i].theme, q: brutes[i].q, choix: choix, bonne: choix.indexOf(brutes[i].bonne), plus: brutes[i].plus });
     }
     jeu = { k: k, questions: qs, i: 0, etoiles: [], repondu: -1, retire: -1, fini: false, record: false };
     commencees[numero(k)] = jeu;
@@ -398,6 +398,8 @@
       })(c);
     }
     page.appendChild(rep);
+    // Une phrase à raconter, que la réponse soit bonne ou non.
+    if (fait && q.plus) page.appendChild(C.el('p', 'lz-plus', q.plus));
     C.corps(page);
     if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.lz-reponse', 90, 140); }
 
@@ -416,6 +418,7 @@
     if (!Anime) return;
     var bonne = document.querySelector('.lz-reponse.bonne');
     Anime.sauter(bonne);
+    Anime.arriver(document.querySelectorAll('.lz-plus'), 0, 250);
     if (!jeu.etoiles[jeu.i]) return;
     // L'étoile gagnée vole de la réponse jusqu'à sa place en haut.
     Anime.sauter(document.querySelector('.lz-juste'));

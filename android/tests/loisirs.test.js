@@ -82,6 +82,8 @@ test('questions et saints : 3 niveaux, 30 parties de 10 questions de thèmes dif
       const r = [q.bonne, ...q.autres];
       assert.ok(r.every((x) => x.trim() === x && x.length > 0) && new Set(r.map((x) => x.toLowerCase())).size === 3, q.q);
       assert.ok(!/['"]/.test(q.q + r.join('')), 'apostrophes françaises : ' + q.q);
+      // Une phrase à raconter après chacune des 100 premières questions du premier niveau.
+      if (n.id === 'facile' && k < 10) assert.ok(q.plus && q.plus.length <= 90 && /[.!]$/.test(q.plus) && !/['"]/.test(q.plus), 'phrase : ' + q.q);
     }
   }
   assert.strictEqual(vues.size, 900);
@@ -356,6 +358,29 @@ test('mots mêlés : thèmes de 20 mots sans doublon, de 3 à 10 lettres', () =>
     assert.strictEqual(new Set(m).size, 20, nom);
     assert.ok(m.every((x) => /^[A-Z]{3,10}$/.test(x)), nom);
   }
+});
+
+test('quiz : la phrase à raconter se lit en entier après chaque réponse, bonne ou non', async () => {
+  const b = await demarrer();
+  try {
+    await b.toucher('[data-loisir=quiz]');
+    await b.toucher('[data-niveau=facile]');
+    for (let k = 1; k <= 10; k++) {
+      await b.avancer(600);
+      await b.toucher(`[data-partie="${k}"]`);
+      for (let i = 0; i < 10; i++) {
+        assert.deepStrictEqual(await textes(b, '.lz-plus'), [], 'rien avant la réponse');
+        await repondre(b, i % 3 > 0);
+        const [plus] = await textes(b, '.lz-plus');
+        assert.strictEqual(plus, QUESTIONS.partie('facile', k - 1)[i].plus);
+        await (k === 1 && i < 2 ? capture(b, 'vrai-7-phrase-' + i) : assert.deepStrictEqual(await debords(b), [], plus));
+        await b.toucher('.lz-fort');
+      }
+      await b.avancer(600);
+      await b.toucher('.lz-retour');
+    }
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
 });
 
 test('quiz : « Retour » au milieu d\'une partie ne perd rien, même si on en commence une autre', async () => {
