@@ -3832,7 +3832,7 @@ async function mailEnvoi(event, avant, apres) {
   }
 }
 
-// Délai d'« Annuler » après « Colis déposé » (admin : 12 s visibles) ; PAPOTE_DELAI_MAIL_ENVOI le règle pour les essais.
+// Délai d'« Annuler » après « Colis déposé » (admin : 8 s visibles, 2,5 s au plus pour l’afficher) ; PAPOTE_DELAI_MAIL_ENVOI le règle pour les essais.
 const DELAI_MAIL_ENVOI_MS = 20_000;
 async function toujoursDepose(ref, apres) {
   const delai = process.env.PAPOTE_DELAI_MAIL_ENVOI != null ? Number(process.env.PAPOTE_DELAI_MAIL_ENVOI) : DELAI_MAIL_ENVOI_MS;
