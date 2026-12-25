@@ -2642,6 +2642,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .sans-coupure { white-space: nowrap; }
 /* Le bouton qui a la main : le même anneau indigo partout (avant, l'anneau noir du navigateur sur les fenêtres
    ouvertes sans toucher : « Voulez-vous quitter ? », « Abonnement activé »). */
+.sheet-head h2:focus { outline: none; }
 button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 /* Rien ne surgit, rien ne disparaît d'un coup : le petit message noir, les feuilles du bas et leur fond gris
    arrivent et repartent en douceur ; un réglage qu'on ouvre se découvre en fondu. Sans animation si le téléphone
