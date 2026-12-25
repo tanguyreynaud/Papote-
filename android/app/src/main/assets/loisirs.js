@@ -51,8 +51,9 @@
       return svg(carte('translate(-9 27) rotate(-14)', 'A', '#1c1917', PIQUE) + carte('translate(70 17) rotate(16)', 'R', '#1c1917', TREFLE) + carte('translate(29 14) rotate(2)', 'D', '#c81e1e', COEUR));
     },
     journal: function () {
+      var du = Journal && Journal.dessinDuJour(); // l'image du journal change chaque jour
       return svg('<g transform="rotate(5 50 50)"><rect x="9" y="8" width="84" height="90" rx="7" fill="#000" opacity=".22"/><rect x="8" y="4" width="84" height="90" rx="7" fill="#fff"/>' +
-        '<path fill="#22201d" d="M16 13h68v13H16z"/><rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>' +
+        '<path fill="#22201d" d="M16 13h68v13H16z"/>' + (du ? '<svg x="15" y="29" width="38" height="36" viewBox="0 0 100 100">' + du + '</svg>' : '<rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>') +
         '<path d="M59 37h23M59 47h23M59 57h23M18 71h64M18 81h43" stroke="#b9b2a7" stroke-width="5" stroke-linecap="round"/></g>');
     },
     meteo: function (d, temps) { return svg(CIELS[temps] || CIELS.eclaircie); },
@@ -100,6 +101,7 @@
         var t = C.el('button', 'jx-tuile lz-tuile');
         t.setAttribute('data-loisir', r[0]);
         t.appendChild(C.el('span', 'lz-art', DESSINS[r[0]](now, temps)));
+        if (r[0] === 'defi' && etoilesDuDefi(now)) t.appendChild(C.el('span', 'lz-du-jour', etoilesDuDefi(now)));
         if (r[0] === 'meteo' && actuel) t.appendChild(C.el('span', 'lz-temp', Math.round(actuel.temperature_2m) + '°'));
         t.appendChild(C.el('span', 'jx-nom', r[1]));
         C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); if (r[0] === 'defi') window.PapoteDefi.ouvrir(); C.montrer(r[2]); });
@@ -109,6 +111,32 @@
     C.corps(rang);
     arriver(rang, '.lz-tuile', 90);
     arriver(rang, '.lz-art svg', 90, 200);
+    animerDessins(rang);
+  }
+
+  // Les exercices du jour déjà faits : leurs étoiles sur la tuile. Rien tant qu'on n'a pas commencé.
+  function etoilesDuDefi(d) {
+    var e = window.PapoteDefi.etat(), j = window.PapoteDefiExercices.jour(d), h = '', n = 0;
+    if (!e.res) return '';
+    for (var i = 0; i < e.res.length; i++) { if (e.res[i] !== null) n++; h += etoile(e.res[i] === 1); }
+    return !n || n === e.res.length && e.jour !== j ? '' : h;
+  }
+  // Une fois les tuiles posées, chaque dessin fait son petit geste, puis tout se repose.
+  function animerDessins(rang) {
+    if (!Anime) return;
+    function geste(sel, images, duree, attente) {
+      var l = rang.querySelectorAll(sel);
+      for (var i = 0; i < l.length; i++) {
+        l[i].style.transformOrigin = '50% 50%';
+        Anime.jouer(l[i], typeof images === 'function' ? images(i) : images, { duration: duree, delay: attente + (typeof images === 'function' ? i * 80 : 0), easing: 'ease-in-out' });
+      }
+    }
+    // Les cartes s'ouvrent en éventail, le journal et le calendrier se balancent, le soleil et le point d'interrogation tournent un peu.
+    geste('[data-loisir=jeux] .lz-art', [{ transform: 'none' }, { transform: 'rotate(-7deg) scale(1.08)' }, { transform: 'rotate(4deg) scale(1.04)' }, { transform: 'none' }], 1100, 1000);
+    geste('[data-loisir=defi] .lz-art', [{ transform: 'none' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(-4deg)' }, { transform: 'none' }], 900, 800);
+    geste('[data-loisir=journal] .lz-art', [{ transform: 'none' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'none' }], 900, 1300);
+    geste('[data-loisir=meteo] .lz-art', [{ transform: 'none' }, { transform: 'translateX(-3vmin)' }, { transform: 'translateX(1.5vmin)' }, { transform: 'none' }], 1500, 1500);
+    geste('[data-loisir=quiz] .lz-art', [{ transform: 'none' }, { transform: 'rotate(-10deg) scale(1.1)' }, { transform: 'rotate(7deg)' }, { transform: 'none' }], 1000, 1700);
   }
 
   // ---------- Météo ----------
@@ -329,6 +357,13 @@
   }
 
   var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
+  // Bonnes réponses d'affilée : on le dit à la troisième, à la cinquième, à la septième et à la dixième.
+  var SUITES = { 3: 'Trois de suite !', 5: 'Cinq de suite !', 7: 'Sept de suite !', 10: 'Dix sur dix !' };
+  function motGentil() {
+    var n = 0;
+    for (var i = jeu.i; i >= 0 && jeu.etoiles[i]; i--) n++;
+    return SUITES[n] || GENTILS[(jeu.k + jeu.i) % GENTILS.length];
+  }
   function question() {
     var q = jeu.questions[jeu.i], fait = jeu.repondu >= 0, juste = fait && jeu.repondu === q.bonne;
     C.titre('Question ' + (jeu.i + 1));
@@ -341,7 +376,7 @@
 
     var page = C.el('div', 'lz-question');
     // Bonne réponse : le thème laisse la place à un mot gentil.
-    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', GENTILS[(jeu.k + jeu.i) % GENTILS.length]) : C.el('span', 'lz-theme', q.theme));
+    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', motGentil()) : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
     var rep = C.el('div', 'lz-reponses'), premiere = false;
     // Les trois réponses à la même taille, celle de la plus longue : aucune ne se remarque. Un mot ne se coupe pas.
@@ -422,6 +457,11 @@
   }
 
   var MOTS = { or: 'Médaille d’or !', argent: 'Médaille d’argent !', bronze: 'Médaille de bronze !' };
+  // Ce qui manque pour la médaille d'au-dessus : l'envie de rejouer.
+  function prochaineMedaille(s) {
+    var but = s < 5 ? 5 : s < 7 ? 7 : 9, n = but - s;
+    return 'Encore ' + n + (n > 1 ? ' étoiles' : ' étoile') + ' pour ' + { 5: 'le bronze', 7: 'l’argent', 9: 'l’or' }[but];
+  }
   function fin() {
     var s = total(jeu), m = metal(s), k = jeu.k;
     C.titre('Quiz');
@@ -430,15 +470,22 @@
     carte.appendChild(pluie);
     carte.appendChild(C.el('span', 'lz-prix', m ? medaille(m) : etoile(true)));
     carte.appendChild(C.el('span', 'lz-bravo', m ? MOTS[m] : 'Partie terminée'));
+    var gagnees = '';
+    for (var g = 0; g < jeu.questions.length; g++) gagnees += etoile(g < s);
+    carte.appendChild(C.el('span', 'lz-gagnees', gagnees));
     carte.appendChild(C.el('span', 'lz-score', s + '<small> sur ' + jeu.questions.length + '</small>'));
     if (jeu.record) carte.appendChild(C.el('span', 'lz-record', 'Nouveau record !'));
     else if (score(niveau, k) > s) carte.appendChild(C.el('span', 'lz-record', 'Meilleur score : ' + score(niveau, k)));
+    else if (s < 9) carte.appendChild(C.el('span', 'lz-record', prochaineMedaille(s)));
     C.corps(carte);
     if (Anime) {
       // Une médaille se fête : beaucoup de confettis pour l'or, quelques-uns pour l'argent et le bronze.
       if (m) Anime.confettis(pluie, m === 'or' ? 34 : 14, true);
-      Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 900, delay: 150, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
-      arriver(carte, '.lz-bravo, .lz-score, .lz-record', 220, 700);
+      // Les étoiles gagnées se comptent une par une, puis la médaille tombe.
+      var compte = 200 + s * 70;
+      arriver(carte, '.lz-gagnees .pleine', 70, 150);
+      Anime.jouer(carte.querySelector('.lz-prix'), [{ transform: 'translateY(-60vmin) rotate(-25deg)' }, { transform: 'none' }], { duration: 600, delay: compte, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' });
+      arriver(carte, '.lz-bravo, .lz-score, .lz-record', 100, compte + 200);
     }
     var boutons = [retour('Retour', allerParties), C.bouton('Rejouer', 'lz-rejouer', function () { if (tropTot()) { C.signe(this); return; } commencer(k, true); })];
     if (k + 1 < window.PapoteQuestions.parties) boutons.push(C.bouton('Partie suivante', 'plein lz-fort', function () { if (tropTot()) { C.signe(this); return; } commencer(k + 1); }));

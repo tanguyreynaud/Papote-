@@ -139,6 +139,8 @@
     return { ok: true };
   }
 
+  function pointsEnMain(m) { return m.reduce(function (t, j) { return t + (estJoker(j) ? 30 : j.v); }, 0); }
+
   // finirTour : si rien n'a été posé ce tour-ci, on pioche un jeton ; puis c'est à l'autre.
   function finirTour(s, joueur) {
     var e = verifier(s, joueur);
@@ -151,7 +153,7 @@
     s.tour = 1 - joueur;
     // Plus de pioche et les deux joueurs n'ont plus rien posé : celui qui a le moins de points en main a fini.
     if (s.passes >= 2) {
-      var pts = s.mains.map(function (m) { return m.reduce(function (t, j) { return t + (estJoker(j) ? 30 : j.v); }, 0); });
+      var pts = s.mains.map(pointsEnMain);
       s.gagnant = pts[0] <= pts[1] ? 0 : 1;
       s.bloquee = true;
     }
@@ -251,7 +253,7 @@
   var api = {
     PREMIERE_POSE: PREMIERE_POSE, sac: sac, combinaison: combinaison, nouvellePartie: nouvellePartie, poser: poser,
     completer: completer, finirTour: finirTour, conseil: conseil, ordiJoue: ordiJoue, trierMain: trierMain,
-    chercherCombinaisons: chercherCombinaisons
+    chercherCombinaisons: chercherCombinaisons, pointsEnMain: pointsEnMain
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.PapoteJetons = api;
