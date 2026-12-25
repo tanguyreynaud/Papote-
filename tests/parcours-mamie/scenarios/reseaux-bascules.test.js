@@ -94,7 +94,8 @@ test('Mamie appelle Julie (son seul) et Julie change de réseau : c\'est la tabl
   console.log(`# Appel de Mamie, Wi-Fi → 4G chez Julie : ils s'entendent de nouveau en ${Math.round((Date.now() - debut) / 100) / 10} s.`);
   // Rien n'a bougé à l'écran : Mamie est toujours « En ligne avec Julie », la durée de l'appel de Julie continue.
   await mamie.page.locator('.call-title', { hasText: 'En ligne avec Julie' }).waitFor({ timeout: 5_000 });
-  await mamie.page.locator('.call-sub', { hasText: 'Parlez normalement' }).waitFor({ timeout: 10_000 });
+  // Plus de « Parlez normalement » depuis le 24/12 (Tanguy) : la petite ligne ne dit simplement plus « Reconnexion… ».
+  await mamie.page.waitForFunction(() => { const l = document.querySelector('.call-sub'); return !!l && !/Reconnexion/.test(l.textContent); }, null, { timeout: 10_000 });
   await julie.page.locator('#call-status').waitFor({ state: 'hidden', timeout: 10_000 });
   const duree = await julie.page.locator('#call-timer').innerText();
   assert.match(duree, /^0:(0[8-9]|[1-5]\d)$/, `la durée de l'appel n'est pas repartie de zéro (${duree})`);
