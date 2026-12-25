@@ -32,7 +32,32 @@
     microscope: '<path d="M22 88h56" stroke="#334155" stroke-width="8" stroke-linecap="round"/><path d="M58 84c18-8 20-34 2-46" fill="none" stroke="#475569" stroke-width="8"/><path d="M38 14l14-6 14 34-14 6z" fill="#64748b"/><path d="M34 12 48 4l4 8-14 6z" fill="#1e293b"/><path d="M54 48l8-4 4 8-8 4z" fill="#fbbf24"/><path d="M30 66h36" stroke="#334155" stroke-width="5"/><path d="M14 30l8 12M22 30l-8 12M80 20l5 7 5-7M85 27v9" stroke="#db2777" stroke-width="4" stroke-linecap="round" fill="none"/>',
     pain: '<path d="M10 40c-8-14 6-22 18-20h40c14-4 28 6 20 20v38H10z" fill="#c08457"/><path d="M10 40c-8-14 6-22 18-20 12 0 20 8 14 20v38H10z" fill="#fde9c8" stroke="#a16b3c" stroke-width="3"/><path d="M52 24v54M64 24v54M76 24v54" stroke="#a16b3c" stroke-width="3"/><path d="M4 86h92" stroke="#7c4a1e" stroke-width="6" stroke-linecap="round"/>',
     hippocampe: '<path d="M44 18c14-8 26 4 22 18-2 8-10 10-8 18 4 14-2 24-12 26-10 1-12-12-4-12" fill="none" stroke="#f59e0b" stroke-width="13" stroke-linecap="round"/><path d="M46 20 24 30" stroke="#f59e0b" stroke-width="8" stroke-linecap="round"/><path d="M52 12l4-8 4 8 6-4v8" fill="#f59e0b"/><circle cx="50" cy="20" r="3" fill="#1e293b"/><path d="M66 48c10 0 12 10 4 14z" fill="#fbbf24"/><path d="M84 96c-6-14 6-22 0-38M14 96c6-12-4-20 0-32" stroke="#4d9b6a" stroke-width="5" fill="none"/>',
-    remparts: '<circle cx="82" cy="16" r="9" fill="#fbbf24"/><path d="M0 74c16-6 34 6 50 0s34-6 50 0v22H0z" fill="#3b82f6"/><path d="M22 40V26l10-10 10 10v14zM46 40V22l12-12 12 12v18z" fill="#e7e5e4"/><path d="M20 27l12-13 12 13zM44 23 58 7l14 16z" fill="#475569"/><path d="M6 76V46h6v-7h9v7h8v-7h9v7h8v-7h9v7h8v-7h9v7h8v-7h9v7h5v30z" fill="#a8a29e"/><path d="M42 76V64a8 8 0 0 1 16 0v12z" fill="#57534e"/><path d="M14 58h12M68 56h14M16 68h16M70 68h12" stroke="#78716c" stroke-width="3"/>'
+    remparts: '<circle cx="82" cy="16" r="9" fill="#fbbf24"/><path d="M0 74c16-6 34 6 50 0s34-6 50 0v22H0z" fill="#3b82f6"/><path d="M22 40V26l10-10 10 10v14zM46 40V22l12-12 12 12v18z" fill="#e7e5e4"/><path d="M20 27l12-13 12 13zM44 23 58 7l14 16z" fill="#475569"/><path d="M6 76V46h6v-7h9v7h8v-7h9v7h8v-7h9v7h8v-7h9v7h8v-7h9v7h5v30z" fill="#a8a29e"/><path d="M42 76V64a8 8 0 0 1 16 0v12z" fill="#57534e"/><path d="M14 58h12M68 56h14M16 68h16M70 68h12" stroke="#78716c" stroke-width="3"/>',
+    caravelle: '<path d="M0 78c16-7 32 7 50 0s34-7 50 0v18H0z" fill="#60a5fa"/><path d="M14 62h72l-10 18H26z" fill="#a16b3c"/><path d="M34 62V14M62 62V8" stroke="#7c4a1e" stroke-width="4"/><path d="M20 22h28c5 11 5 21 0 32H20c5-11 5-21 0-32zM48 16h30c6 13 6 25 0 38H48c6-13 6-25 0-38z" fill="#fff" stroke="#94a3b8" stroke-width="2"/><path d="M64 26v18M55 35h18M35 30v16M27 38h16" stroke="#dc2626" stroke-width="4"/>',
+    crabe: '<path d="M24 62 8 72M26 70 14 84M34 76l-6 14M76 62l16 10M74 70l12 14M66 76l6 14M30 50 18 38M70 50l12-12" stroke="#c2410c" stroke-width="6" stroke-linecap="round"/><path d="M18 40C4 34 4 16 16 12l2 12 10-8c4 12 0 22-10 24zM82 40c14-6 14-24 2-28l-2 12-10-8c-4 12 0 22 10 24z" fill="#ef4444"/><ellipse cx="50" cy="60" rx="30" ry="20" fill="#ef4444"/><path d="M42 42v-8M58 42v-8" stroke="#c2410c" stroke-width="4"/><circle cx="42" cy="31" r="5" fill="#1e293b"/><circle cx="58" cy="31" r="5" fill="#1e293b"/><path d="M40 66c6 5 14 5 20 0" stroke="#7f1d1d" stroke-width="3" fill="none"/>',
+    cornet: '<path d="M28 46h44L50 97z" fill="#e0a458"/><path d="M36 48l22 30M50 48l14 18M64 48 42 78M50 48 36 66" stroke="#a16b3c" stroke-width="2.5"/><circle cx="35" cy="34" r="16" fill="#f9a8d4"/><circle cx="65" cy="34" r="16" fill="#86c79b"/><circle cx="50" cy="19" r="16" fill="#fde68a"/><path d="M26 46h48" stroke="#c98a3c" stroke-width="7" stroke-linecap="round"/>',
+    etoilemer: '<path d="M50 6c6 0 9 24 14 28s28 1 30 7-20 18-22 24 10 26 5 30-22-12-27-12-22 16-27 12 7-24 5-30S4 47 6 41s25-3 30-7S44 6 50 6z" fill="#f97316" stroke="#c2410c" stroke-width="3"/><path d="M50 18v22M80 44 60 50M70 80 57 62M30 80l13-18M20 44l20 6" stroke="#fed7aa" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="50" cy="53" r="4" fill="#fed7aa"/>',
+    chateausable: '<path d="M0 82h100v14H0z" fill="#f0c674"/><path d="M12 84V46h6v6h6v-6h6v14h12V32h5v6h6v-6h5v28h12V46h6v6h6v-6h6v38z" fill="#e0a458" stroke="#b7793a" stroke-width="2"/><path d="M42 84V72a8 8 0 0 1 16 0v12z" fill="#7c4a1e"/><path d="M50 32V8" stroke="#7c4a1e" stroke-width="3"/><path d="M50 8l20 7-20 7z" fill="#ef4444"/><circle cx="22" cy="68" r="3" fill="#7c4a1e"/><circle cx="78" cy="68" r="3" fill="#7c4a1e"/>',
+    barque: '<circle cx="82" cy="18" r="10" fill="#fbbf24"/><path d="M42 62V10" stroke="#7c4a1e" stroke-width="4"/><path d="M12 40 74 6c2 20-10 38-32 46z" fill="#fff" stroke="#94a3b8" stroke-width="2"/><path d="M6 58c26 6 62 6 88-4-4 18-14 28-22 28H26C16 82 8 72 6 58z" fill="#ef4444"/><path d="M8 65c26 6 58 6 83-3" stroke="#fbbf24" stroke-width="5" fill="none"/><path d="M0 82c16-6 32 6 50 0s34-6 50 0v14H0z" fill="#2563eb"/>',
+    satellite: '<path d="M6 92a90 90 0 0 1 88 0v8H6z" fill="#60a5fa"/><path d="M50 14V4M50 72v8" stroke="#64748b" stroke-width="4"/><circle cx="50" cy="43" r="29" fill="#e2e8f0" stroke="#64748b" stroke-width="3"/><path d="M31 26h38M23 36h54M23 52h54M32 62h36" stroke="#1d4ed8" stroke-width="6" stroke-dasharray="7 4"/><path d="M21 44h58" stroke="#f59e0b" stroke-width="4"/><path d="M8 20l3 3M90 16l-3 3M90 66l-3-2" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>',
+    salicorne: '<path d="M0 78c20-6 40-6 100 0v18H0z" fill="#c9a26b"/><path d="M0 88c20-5 34 5 52 0s32-5 48 0v12H0z" fill="#60a5fa"/><path d="M50 82V16M50 60 28 34M50 60l22-26M50 74 22 60M50 74l28-14M28 34V18M72 34V18M22 60V44M78 60V44" stroke="#3f8f4f" stroke-width="9" stroke-linecap="round"/><path d="M50 80V16M50 60 28 34M50 60l22-26M28 34V18M72 34V18" stroke="#a7d98b" stroke-width="3" stroke-dasharray="2 7"/>',
+    cartepostale: '<path d="M6 22h88v58H6z" fill="#fff" stroke="#94a3b8" stroke-width="3"/><path d="M52 30v42" stroke="#94a3b8" stroke-width="2"/><path d="M14 36h30M14 46h30M14 56h30M14 66h18" stroke="#2563eb" stroke-width="3" stroke-linecap="round"/><path d="M60 56h26M60 64h26M60 72h18" stroke="#64748b" stroke-width="3"/><path d="M70 28h17v20H70z" fill="#fca5a5" stroke="#dc2626" stroke-width="2"/><circle cx="68" cy="40" r="9" fill="none" stroke="#475569" stroke-width="2"/>',
+    bigben: '<path d="M0 88h100v8H0z" fill="#4d9b6a"/><path d="M34 88V30h32v58z" fill="#e0b872"/><path d="M30 30 50 4l20 26z" fill="#475569"/><path d="M40 56v32M50 56v32M60 56v32" stroke="#b7793a" stroke-width="3"/><circle cx="50" cy="42" r="11" fill="#fff" stroke="#1e293b" stroke-width="3"/><path d="M50 42v-7M50 42l5 3" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/><path d="M14 36c-6 6-6 14 0 20M24 40c-4 4-4 8 0 12M86 36c6 6 6 14 0 20M76 40c4 4 4 8 0 12" stroke="#f59e0b" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    bernard: '<path d="M0 82h100v14H0z" fill="#fde68a"/><path d="M34 80C22 40 50 8 92 12 84 24 92 34 88 48S74 82 34 80z" fill="#e0a458" stroke="#a16b3c" stroke-width="3"/><path d="M42 70c0-28 18-46 46-52M56 76c0-20 10-34 32-40" stroke="#a16b3c" stroke-width="4" fill="none"/><path d="M38 60 14 54M38 70 10 72M40 78l-22 10" stroke="#dc2626" stroke-width="6" stroke-linecap="round"/><path d="M16 60C2 56 2 40 12 38l2 8 8-4c2 8 0 16-6 18z" fill="#ef4444"/><path d="M38 56 30 40M44 54l-4-16" stroke="#dc2626" stroke-width="3"/><circle cx="30" cy="38" r="4" fill="#1e293b"/><circle cx="40" cy="36" r="4" fill="#1e293b"/>',
+    transat: '<circle cx="80" cy="18" r="10" fill="#fbbf24"/><path d="M0 84h100v12H0z" fill="#fde68a"/><path d="M14 84 72 30M86 84 28 22" stroke="#a16b3c" stroke-width="6" stroke-linecap="round"/><path d="M28 22c2 34 18 48 52 44l-6 10C38 80 20 58 18 28z" fill="#ef4444"/><path d="M24 30c2 28 18 42 50 41" stroke="#fff" stroke-width="4" fill="none"/>',
+    calanque: '<path d="M0 0h100v100H0z" fill="#bfe3f7"/><path d="M0 100V22l14-8 16 18 8 40-4 28zM100 100V12L84 22 74 40l-10 30 6 30z" fill="#f1e6d0" stroke="#cbb58c" stroke-width="2"/><path d="M0 70c16-5 30 5 50 0s34-5 50 0v30H0z" fill="#22a7c9"/><path d="M50 70V38l16 26H50" fill="#fff"/><path d="M38 70h28l-6 9H44z" fill="#ef4444"/><circle cx="14" cy="16" r="9" fill="#4d9b6a"/><circle cx="88" cy="16" r="10" fill="#4d9b6a"/>',
+    appareilphoto: '<path d="M8 32h22l6-12h28l6 12h22v54H8z" fill="#334155"/><path d="M8 44h84v10H8zM8 66h84" fill="#7c4a1e"/><circle cx="50" cy="58" r="22" fill="#cbd5e1"/><circle cx="50" cy="58" r="15" fill="#1e293b"/><circle cx="50" cy="58" r="8" fill="#60a5fa"/><circle cx="46" cy="54" r="3" fill="#fff"/><path d="M14 24h12v8H14z" fill="#dc2626"/><path d="M76 38h9" stroke="#fbbf24" stroke-width="5"/>',
+    machaon: '<path d="M48 48C36 14 14 8 4 18c0 20 16 34 42 36zM52 48c12-34 34-40 44-30 0 20-16 34-42 36z" fill="#fde047" stroke="#1e293b" stroke-width="4"/><path d="M47 54C26 54 16 66 20 82l8 2 4 12 4-12c8-6 11-18 11-30zM53 54c21 0 31 12 27 28l-8 2-4 12-4-12c-8-6-11-18-11-30z" fill="#fde047" stroke="#1e293b" stroke-width="4"/><path d="M14 20l16 22M26 20l12 24M86 20 70 42M74 20 62 44" stroke="#1e293b" stroke-width="4"/><path d="M24 74l12 4M76 74l-12 4" stroke="#3b82f6" stroke-width="5"/><circle cx="38" cy="76" r="4" fill="#dc2626"/><circle cx="62" cy="76" r="4" fill="#dc2626"/><path d="M50 40v34M50 42 42 26M50 42l8-16" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>',
+    vignettes: '<path d="M10 26 44 16l16 54-34 10z" fill="#fff" stroke="#94a3b8" stroke-width="3"/><path d="M40 18h38v58H40z" fill="#fff" stroke="#94a3b8" stroke-width="3"/><path d="M45 24h28v38H45z" fill="#60a5fa"/><circle cx="59" cy="36" r="7" fill="#f2c9a5"/><path d="M52 33c2-7 12-7 14 0z" fill="#7c4a1e"/><path d="M47 62c0-12 6-17 12-17s12 5 12 17z" fill="#dc2626"/><path d="M48 69h22" stroke="#334155" stroke-width="4"/><circle cx="82" cy="80" r="13" fill="#fff" stroke="#1e293b" stroke-width="3"/><path d="M82 74l6 4-2 7h-8l-2-7z" fill="#1e293b"/>',
+    phoque: '<path d="M0 78h100v18H0z" fill="#fde68a"/><path d="M0 60h100v20H0z" fill="#60a5fa"/><path d="M12 82C8 60 10 26 34 24c20-2 22 18 26 30 6 14 18 18 30 14l6-8c2 12-2 24-12 24z" fill="#94a3b8"/><path d="M34 84l-6 10 20-2-2-10z" fill="#64748b"/><circle cx="28" cy="38" r="3.5" fill="#1e293b"/><circle cx="42" cy="38" r="3.5" fill="#1e293b"/><ellipse cx="35" cy="46" rx="5" ry="3.5" fill="#1e293b"/><path d="M28 49 16 47M28 52l-11 3M42 49l12-2M42 52l11 3" stroke="#475569" stroke-width="2"/>',
+    paquebot: '<circle cx="84" cy="16" r="9" fill="#fbbf24"/><path d="M4 58h92L84 82H18z" fill="#1e293b"/><path d="M6 64h87" stroke="#dc2626" stroke-width="4"/><path d="M20 44h60v14H20zM28 34h44v10H28z" fill="#fff" stroke="#94a3b8" stroke-width="2"/><path d="M34 34V14h11v20zM56 34V14h11v20z" fill="#dc2626"/><path d="M34 18h11M56 18h11" stroke="#1e293b" stroke-width="5"/><path d="M26 51h50M34 39h34" stroke="#2563eb" stroke-width="4" stroke-dasharray="4 5"/><path d="M0 82c16-6 32 6 50 0s34-6 50 0v14H0z" fill="#60a5fa"/>',
+    grillon: '<path d="M4 88h92" stroke="#4d9b6a" stroke-width="8" stroke-linecap="round"/><path d="M58 66 74 26l12 58M38 70 30 86M50 72l-2 14" stroke="#1e293b" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="54" cy="60" rx="32" ry="13" fill="#7c4a1e"/><path d="M40 50c16-4 32 0 46 9" stroke="#c98a3c" stroke-width="4" fill="none"/><circle cx="24" cy="58" r="14" fill="#1e293b"/><circle cx="19" cy="55" r="3" fill="#fff"/><path d="M18 46C14 28 20 18 34 10M26 45c0-12 8-18 22-20" stroke="#1e293b" stroke-width="3" fill="none"/><path d="M8 32c-4 4-4 8 0 12M2 26c-4 8-4 16 0 24" stroke="#f59e0b" stroke-width="3" fill="none"/>',
+    collierperles: '<ellipse cx="50" cy="48" rx="36" ry="38" fill="none" stroke="#fde68a" stroke-width="3"/><g><circle cx="50" cy="86" r="10" fill="#ef4444"/><circle cx="30" cy="80" r="9" fill="#fbbf24"/><circle cx="70" cy="80" r="9" fill="#22a7c9"/><circle cx="17" cy="64" r="8" fill="#22c55e"/><circle cx="83" cy="64" r="8" fill="#f97316"/><circle cx="13" cy="46" r="7" fill="#a855f7"/><circle cx="87" cy="46" r="7" fill="#ef4444"/><circle cx="18" cy="29" r="6" fill="#ef4444"/><circle cx="82" cy="29" r="6" fill="#22c55e"/><circle cx="30" cy="17" r="5" fill="#22a7c9"/><circle cx="70" cy="17" r="5" fill="#fbbf24"/></g>',
+    cristal: '<path d="M0 84h100v12H0z" fill="#4d9b6a"/><path d="M14 84 30 40l16 44zM34 84 56 12l14 72zM62 84l16-50 12 50z" fill="#93c5fd" stroke="#1d4ed8" stroke-width="3" stroke-linejoin="round"/><path d="M56 12l-6 72M30 40l2 44M78 34l-2 50" stroke="#fff" stroke-width="4"/><circle cx="24" cy="20" r="11" fill="#f1f5f9" stroke="#94a3b8" stroke-width="3"/>',
+    chameau: '<circle cx="16" cy="18" r="10" fill="#fbbf24"/><path d="M0 84c30-8 60-8 100 0v12H0z" fill="#fde68a"/><path d="M26 60v28M38 62v26M60 62v26M70 58v30" stroke="#a16b3c" stroke-width="7"/><path d="M18 52c4-10 14-10 18-8 6-20 20-20 26 0 8 4 12 0 14-12l2-12 16 2c2 8-2 10-8 10-2 20-10 34-24 36H26c-8-2-10-8-8-16z" fill="#c98a3c"/><path d="M36 44c6-14 20-14 26 0l2 10H34z" fill="#dc2626"/><circle cx="84" cy="25" r="2" fill="#1e293b"/>',
+    lampions: '<path d="M0 14c30 14 70 14 100 0" stroke="#475569" stroke-width="3" fill="none"/><path d="M22 22v10M50 24v14M78 22v10" stroke="#475569" stroke-width="3"/><ellipse cx="22" cy="48" rx="16" ry="18" fill="#2563eb"/><ellipse cx="50" cy="56" rx="17" ry="20" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><ellipse cx="78" cy="48" rx="16" ry="18" fill="#dc2626"/><path d="M6 48h32M34 50h32M34 62h32M62 48h32M9 39h26M9 57h26M65 39h26M65 57h26" stroke="#fbbf24" stroke-width="2"/><path d="M22 66v14M50 76v16M78 66v14" stroke="#f59e0b" stroke-width="5"/>',
+    lucane: '<path d="M34 50 16 40M32 62H12M34 74 18 88M66 50l18-10M68 62h20M66 74l16 14" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/><path d="M44 30C22 28 22 8 32 2c-2 10 2 12 8 14-2 4 0 8 6 12zM56 30C78 28 78 8 68 2c2 10-2 12-8 14 2 4 0 8-6 12z" fill="#b45309"/><path d="M36 28h28v12H36z" fill="#1e293b"/><path d="M34 40h32v10H34z" fill="#451a03"/><path d="M32 50h36c4 24-4 42-18 46-14-4-22-22-18-46z" fill="#7c2d12"/><path d="M50 50v44" stroke="#451a03" stroke-width="3"/>',
+    chantilly: '<path d="M22 58c-6-10 4-18 12-16-4-12 10-18 16-26 4 8 20 14 16 26 10-2 18 8 12 16z" fill="#fffbeb" stroke="#e2d6b5" stroke-width="3"/><path d="M34 44c10 6 22 6 32 0M28 54c14 5 30 5 44 0" stroke="#e2d6b5" stroke-width="3" fill="none"/><path d="M14 58h72c-2 18-14 28-28 28H42C28 86 16 76 14 58z" fill="#60a5fa"/><path d="M34 90h32" stroke="#1d4ed8" stroke-width="7" stroke-linecap="round"/><circle cx="58" cy="26" r="7" fill="#ef4444"/><path d="M58 20c2-6 6-8 10-8" stroke="#4d9b6a" stroke-width="3" fill="none"/>'
   },
   jours: {
     '07-01': {
@@ -215,6 +240,188 @@
       region: { dessin: 'remparts', pages: [
         ['Bretagne : Saint-Malo', 'On fait le tour de Saint-Malo par le haut : une heure de marche sur les remparts, la ville d’un côté, la mer de l’autre. De là partaient les corsaires, avec une lettre du roi, et Jacques Cartier, en route vers le Canada.'],
         ['Les chiens du soir', 'Autrefois, on lâchait la nuit de gros chiens sur la plage, pour garder les bateaux. Aujourd’hui, à marée basse, on va à pied sec jusqu’aux petites îles. Mais gare à l’heure : la mer revient vite, et l’île redevient une île !']
+      ] }
+    },
+    '07-08': {
+      femme: { dessin: 'theatre', pages: [
+        ['Mimie Mathy, l’ange gardien', 'Mimie Mathy est née un 8 juillet, en 1957, à Lyon. Cette comédienne pleine de malice débute au Petit Théâtre de Bouvard. Puis elle forme un trio très drôle avec Michèle Bernier et Isabelle de Botton.'],
+        ['Un claquement de doigts', 'Depuis 1997, elle est Joséphine, l’ange gardien de la télévision. Elle arrive avec son grand sac, arrange tout, et repart d’un claquement de doigts. Elle a même sa statue de cire au musée Grévin, à Paris.']
+      ] },
+      homme: { dessin: 'renard', pages: [
+        ['La Fontaine et ses bêtes', 'Jean de La Fontaine est né un 8 juillet, en 1621, à Château-Thierry. Son père surveillait les eaux et les forêts du roi. Il fera de même, et connaîtra bien le renard, le loup, la grenouille et le héron.'],
+        ['Toujours dans la lune', 'Il a écrit près de 240 fables. Derrière le lion, on reconnaît souvent le roi Louis XIV ! On le disait très distrait : il aurait salué un jeune homme sans voir que c’était son fils. Et vous, laquelle savez-vous par cœur ?']
+      ] },
+      jour: { dessin: 'caravelle', pages: [
+        ['En route pour l’Inde', 'Le 8 juillet 1497, Vasco de Gama quitte Lisbonne avec quatre navires et environ 170 hommes. Le Portugal cherche une route par la mer pour rapporter les épices d’Asie. Personne ne l’a encore trouvée.'],
+        ['Noël au bout du monde', 'Il fait le tour de l’Afrique. À Noël, il longe une côte et l’appelle Natal, Noël en portugais. En mai 1498, il arrive enfin en Inde. Poivre et cannelle pourront venir jusqu’à nos cuisines par bateau.']
+      ] },
+      nature: { dessin: 'crabe', pages: [
+        ['Pourquoi de travers ?', 'Le crabe marche de côté, et vite ! Il a huit pattes pour courir, et deux pinces pour se défendre. Des savants japonais y voient une ruse : celui qui le poursuit ne sait jamais de quel côté il va filer.'],
+        ['Du petit pois au géant', 'Il existe près de 7 000 sortes de crabes. Certains sont minuscules. Le plus grand, pattes ouvertes, mesure près de quatre mètres ! Les nôtres se cachent sous les rochers. L’épuisette est prête ?']
+      ] },
+      culture: { dessin: 'cornet', pages: [
+        ['Qui a inventé le cornet ?', 'On raconte qu’en 1904, à la grande foire de Saint Louis, en Amérique, un marchand de glaces n’avait plus de coupes. Son voisin, Ernest Hamwi, vendait des gaufres. Il en roule une : voilà le cornet !'],
+        ['Vanille ou fraise ?', 'À New York, Italo Marchiony avait eu presque la même idée un an plus tôt, avec des coupes qui se mangent. Peu importe le premier : il faut lécher vite, avant que ça coule. Quel était votre parfum préféré ?']
+      ] },
+      region: { dessin: 'rose', pages: [
+        ['Oise : Gerberoy en roses', 'Près de Beauvais, Gerberoy n’a que 80 habitants environ, mais c’est une ville ! Le roi Philippe Auguste lui a donné ce titre en 1202. On l’appelle donc la plus petite ville de France.'],
+        ['Un rosier par maison', 'En 1901, le peintre Henri Le Sidaner tombe amoureux du village. Il plante un grand jardin et demande à ses voisins de fleurir leurs murs. Depuis, les roses grimpent partout. En juin, on leur fait une grande fête.']
+      ] }
+    },
+    '07-09': {
+      femme: { dessin: 'livre', pages: [
+        ['La dame en rose', 'Barbara Cartland est née un 9 juillet, en 1901, en Angleterre. Reine du roman d’amour, elle a écrit plus de 700 livres. Ses héroïnes trouvent toujours le grand amour à la dernière page.'],
+        ['Des romans à voix haute', 'Elle ne tapait pas ses romans : elle les dictait, des milliers de mots par jour. Elle aimait les robes roses et son petit chien. En 1976, elle en publie 23 en une seule année. Un record ! En avez-vous lu un ?']
+      ] },
+      homme: { dessin: 'guitare', pages: [
+        ['Pierre Perret, l’ami Pierrot', 'Pierre Perret est né un 9 juillet, en 1934, à Castelsarrasin. Ses parents y tenaient le Café du Pont. Il y apprend les mots savoureux des clients. Il étudie aussi le saxophone, et décroche un premier prix.'],
+        ['Les jolies colonies', 'Brassens l’encourage à chanter. En 1966, toute la France reprend « Les Jolies Colonies de vacances ». Il y aura aussi « Lily », pleine de tendresse, et « Le Zizi », qui a fait rire tout le pays. Laquelle chantiez-vous ?']
+      ] },
+      jour: { dessin: 'tennis', pages: [
+        ['1877 : le premier Wimbledon', 'Le 9 juillet 1877, près de Londres, 22 hommes jouent le premier tournoi de Wimbledon. Le club voulait surtout payer la réparation de son rouleau, celui qui aplatit le gazon. L’entrée coûte un shilling.'],
+        ['La pluie, déjà !', 'La finale est retardée par la pluie. Environ 200 personnes voient gagner l’Anglais Spencer Gore. Les dames arrivent en 1884. Et le tournoi se joue toujours sur l’herbe, en juillet.']
+      ] },
+      nature: { dessin: 'etoilemer', pages: [
+        ['L’étoile de mer', 'Ce n’est pas un poisson, et elle n’a pas de vrais yeux. Au bout de chaque bras, une petite tache lui dit s’il fait clair ou sombre. Elle a le plus souvent cinq bras. S’il lui en manque un, il repousse !'],
+        ['Des centaines de pieds', 'Dessous, des centaines de petites ventouses la font avancer, tout doucement. Pour manger une moule, elle tire sur la coquille, puis sort son estomac et le glisse dedans. Si vous en trouvez une, remettez-la à l’eau.']
+      ] },
+      culture: { dessin: 'chateausable', pages: [
+        ['Le bon château de sable', 'Un seau, une pelle, et un grand château. Le secret, disent les savants, c’est le sable humide, mais pas trempé. L’eau fait comme une colle entre les grains. Trop d’eau, et la tour s’écroule !'],
+        ['Haut comme sept étages', 'En 2021, au Danemark, des sculpteurs en ont bâti un de plus de 21 mètres, avec près de 5 000 tonnes de sable. Le vôtre était plus petit, mais il avait sûrement des douves, et un drapeau tout en haut.']
+      ] },
+      region: { dessin: 'barque', pages: [
+        ['Collioure en couleurs', 'En 1905, le peintre Matisse passe l’été à Collioure, près de l’Espagne. Il invite son ami Derain. Le port est si lumineux qu’ils peignent avec des couleurs éclatantes, comme jamais avant. Un nouvel art est né : le fauvisme.'],
+        ['Un clocher dans la mer', 'On peut suivre leurs pas : des copies de leurs tableaux sont posées là où ils ont peint. Le clocher a les pieds dans l’eau. Et l’on goûte les anchois, salés et rangés à la main, un par un. Une vraie spécialité !']
+      ] }
+    },
+    '07-10': {
+      femme: { dessin: 'tarte', pages: [
+        ['L’école des tartes', 'Mary McLeod Bethune est née un 10 juillet, en 1875, en Amérique, dans une famille d’anciens esclaves. Un jour, une fillette lui dit : « Pose ce livre, tu ne sais pas lire. » Elle décide d’apprendre.'],
+        ['De la tarte à l’université', 'En 1904, elle ouvre une école pour filles en Floride. Pour la payer, elle vend des tartes à la patate douce ! Sa petite école est devenue une université. Elle a conseillé le président Roosevelt, et a sa statue à Washington.']
+      ] },
+      homme: { dessin: 'plume', pages: [
+        ['Marcel Proust, la nuit', 'Marcel Proust est né un 10 juillet, en 1871, à Paris. Il est l’auteur d’« À la recherche du temps perdu », un roman en sept volumes. Il y fait revivre son enfance, les vacances à la campagne et les baisers du soir.'],
+        ['Une chambre en liège', 'Il écrivait la nuit et dormait le jour. Pour ne plus entendre la rue, il avait fait tapisser sa chambre de liège ! En 1919, il reçoit le prix Goncourt. Le village de ses vacances a pris le nom du roman : Illiers-Combray.']
+      ] },
+      jour: { dessin: 'satellite', pages: [
+        ['L’Amérique en direct', 'Le 10 juillet 1962, une fusée emporte Telstar, une boule de moins d’un mètre. Ce satellite va faire passer des images de télévision au-dessus de l’Atlantique. En Bretagne, une antenne géante l’attend.'],
+        ['Sept minutes de magie', 'La nuit suivante, à Pleumeur-Bodou, l’image arrive d’Amérique, bien nette ! Elle dure sept minutes. En retour, la France envoie une chanson d’Yves Montand. L’antenne se visite encore, sous sa grande boule blanche.']
+      ] },
+      nature: { dessin: 'salicorne', pages: [
+        ['La salicorne', 'On dirait un petit cactus sans piquants. La salicorne pousse au bord de la mer et aime la terre salée que les autres plantes fuient. On la cueille l’été, jeune et verte. Elle croque sous la dent, avec un goût d’iode.'],
+        ['Du verre et du savon', 'On la cuit comme des haricots verts, ou on la met au vinaigre, comme les cornichons. Autrefois, on la brûlait : ses cendres servaient à faire du verre et du savon. Et en automne, elle devient toute rouge.']
+      ] },
+      culture: { dessin: 'cartepostale', pages: [
+        ['Bons baisers de la plage', '« Il fait beau, on se baigne, gros bisous. » La carte postale est née en Autriche, le 1er octobre 1869. La France l’adopte l’année suivante. Elle n’avait pas d’image : une simple carte pour écrire deux mots.'],
+        ['La tour Eiffel s’envoie', 'En 1889, une carte de la tour Eiffel part dans toute la France. Vers 1900, c’est la folie : on en collectionne des albums entiers. Qui vous en envoyait, l’été ? Et les gardiez-vous dans une boîte ?']
+      ] },
+      region: { dessin: 'phare', pages: [
+        ['Bretagne : l’île de Bréhat', 'On prend le bateau, et on laisse la voiture sur le quai : à Bréhat, on va à pied ou à vélo. L’île est toute petite, 3,5 kilomètres de long. Le climat y est si doux que les mimosas y fleurissent.'],
+        ['L’île aux fleurs', 'Hortensias, agapanthes, camélias : on l’appelle l’île aux fleurs. Au nord, le phare du Paon est planté dans des rochers roses. Et un très vieux moulin tourne sans vent : c’est la marée qui le fait marcher !']
+      ] }
+    },
+    '07-11': {
+      femme: { dessin: 'tasse', pages: [
+        ['Suzanne Vega, la voix', 'Suzanne Vega est née un 11 juillet, en 1959, en Californie. Elle débute dans les petits cafés de New York. En 1987, un disque la rend célèbre, avec deux chansons : « Luka » et « Tom’s Diner ».'],
+        ['Une chanson au café', '« Tom’s Diner » raconte un petit déjeuner dans un café, sans aucun instrument. Un savant allemand choisit cette voix si pure pour mettre au point la musique sur ordinateur, le MP3. On appelle Suzanne « la mère du MP3 » !']
+      ] },
+      homme: { dessin: 'cowboy', pages: [
+        ['Yul Brynner, sans cheveux', 'Yul Brynner est né un 11 juillet, en 1920, à Vladivostok, en Russie. Avant le cinéma, il vit en France : il est trapéziste dans un cirque, puis joue de la guitare et chante dans les cabarets de Paris.'],
+        ['Un roi et sept cow-boys', 'Pour « Le Roi et moi », il se rase la tête. Il gardera ce crâne lisse toute sa vie ! Il joue ce roi plus de 4 000 fois au théâtre, et reçoit un Oscar pour le film. En 1960, il mène « Les Sept Mercenaires ».']
+      ] },
+      jour: { dessin: 'bigben', pages: [
+        ['1859 : Big Ben sonne', 'Le 11 juillet 1859, à Londres, une énorme cloche sonne pour la première fois : Big Ben. Elle pèse plus de 13 tonnes. Seize chevaux l’avaient tirée à travers la ville. C’est bien la cloche qui s’appelle Big Ben.'],
+        ['Réglée avec des sous', 'Pour la mettre à l’heure, on pose une vieille pièce d’un penny sur son balancier, et elle gagne moins d’une demi-seconde par jour. En 1949, des étourneaux posés sur l’aiguille l’ont retardée de plus de quatre minutes !']
+      ] },
+      nature: { dessin: 'bernard', pages: [
+        ['Le bernard-l’ermite', 'Son ventre est tout mou. Alors ce petit crustacé loge dans une coquille vide, et l’emporte partout. Quand il grandit, il déménage. Souvent, une anémone vit sur son toit : elle pique les curieux !'],
+        ['Chacun son tour !', 'On voit parfois une chose étonnante sur la plage. Devant une grande coquille vide, ils se rangent par taille. Le plus gros s’y installe et laisse la sienne au suivant, jusqu’au plus petit !']
+      ] },
+      culture: { dessin: 'transat', pages: [
+        ['Le transat vient de loin', 'Son nom vient des paquebots transatlantiques. Au début du 20e siècle, les voyageurs s’y allongeaient sur le pont, face à la mer. En 1936, avec les congés payés, le transat descend sur la plage.'],
+        ['Attention aux doigts !', 'De la toile rayée, deux cadres de bois, et un petit mystère : dans quel sens l’ouvrir ? Sans accoudoirs, il s’appelle une chilienne. Une fois qu’on est dedans, on y est si bien qu’on ne veut plus se lever.']
+      ] },
+      region: { dessin: 'calanque', pages: [
+        ['Provence : Cassis', 'Entre Marseille et Cassis, la mer entre dans la roche blanche. Ce sont les calanques. On y va à pied ou en bateau : Port-Miou, Port-Pin, En-Vau. L’eau y est verte et bleue, et les pins poussent sur la pierre.'],
+        ['La pierre des ports', 'Au-dessus du port se dresse le cap Canaille, une falaise de 394 mètres. Avec la pierre de Cassis, on a fait les quais de grands ports de la Méditerranée. Dans les maisons, on en faisait aussi des éviers.']
+      ] }
+    },
+    '07-12': {
+      femme: { dessin: 'livre', pages: [
+        ['Malala veut l’école', 'Malala Yousafzai est née un 12 juillet, en 1997, au Pakistan. Son père tenait une école de filles. Quand on veut fermer ces écoles, la petite Malala prend la parole. Le monde entier finit par l’écouter.'],
+        ['Un Nobel pour une élève', 'En 2014, elle reçoit le prix Nobel de la paix. Elle a 17 ans, et elle va encore en classe ! Elle étudie ensuite à la grande université d’Oxford. Son combat : que chaque enfant puisse aller à l’école.']
+      ] },
+      homme: { dessin: 'appareilphoto', pages: [
+        ['Eastman, monsieur Kodak', 'George Eastman est né un 12 juillet, en 1854, en Amérique. Avant lui, prendre une photo demandait un gros matériel. En 1888, il vend une petite boîte toute simple, avec une pellicule de cent photos : le Kodak.'],
+        ['« Appuyez sur le bouton… »', '« … nous faisons le reste », disait la réclame. On renvoyait tout l’appareil à l’usine, et il revenait avec les photos et une pellicule neuve. Eastman a donné une fortune aux écoles et aux musiciens. Souriez !']
+      ] },
+      jour: { dessin: 'football', pages: [
+        ['1998 : et un, et deux…', 'Le 12 juillet 1998, au Stade de France, les Bleus jouent la finale de la Coupe du monde contre le Brésil. Zinédine Zidane marque deux fois avant la pause, et deux fois de la tête, sur corner. Tout le pays saute de joie.'],
+        ['Trois à zéro !', 'À la dernière minute, Emmanuel Petit marque le troisième. La France est championne du monde pour la première fois. Sur les Champs-Élysées, la foule chante toute la nuit. Et vous, où étiez-vous ce soir-là ?']
+      ] },
+      nature: { dessin: 'machaon', pages: [
+        ['Le machaon du potager', 'C’est l’un de nos plus grands papillons. Le machaon a des ailes jaunes et noires, avec deux petites queues, des taches bleues et deux ronds rouges. Il vole de fleur en fleur, les jours de soleil.'],
+        ['Une chenille gourmande', 'Sa chenille est verte, rayée de noir et piquée d’orange. Elle adore le fenouil, l’aneth et les feuilles de carotte. Si on la dérange, elle sort une petite corne orange qui sent très mauvais. Au large !']
+      ] },
+      culture: { dessin: 'vignettes', pages: [
+        ['L’album Panini', 'Il manquait toujours le même joueur ! À Modène, en Italie, les frères Panini distribuent des journaux. Vers 1960, ils ont l’idée de mettre des images de footballeurs dans des pochettes. En 1961, voici le premier album.'],
+        ['Je l’ai, je l’ai pas', 'En 1970, leur album de la Coupe du monde part à la conquête de la planète. Dans la cour de l’école, on échange ses doubles : « Je l’ai… je l’ai… je l’ai pas ! » Vos enfants les collectionnaient-ils ?']
+      ] },
+      region: { dessin: 'phoque', pages: [
+        ['Picardie : baie de Somme', 'À marée basse, la mer s’en va très loin, et des phoques se reposent sur le sable. La baie de Somme en a la plus grande colonie de France. Depuis le phare du Hourdel, on les observe sans les déranger.'],
+        ['Le petit train à vapeur', 'Depuis 1887, un train à vapeur fait le tour de la baie, tout doucement. Par la fenêtre, on voit les moutons brouter l’herbe salée. Jules Verne venait au Crotoy. On se demande s’il y rêvait déjà de voyages !']
+      ] }
+    },
+    '07-13': {
+      femme: { dessin: 'moulin', pages: [
+        ['La plume de Julia Daudet', 'Julia Daudet est née un 13 juillet, en 1844, à Paris. Femme de lettres, elle épouse Alphonse Daudet, l’auteur des « Lettres de mon moulin ». Ils travaillent ensemble. Elle écrit aussi ses propres livres.'],
+        ['« Pas une page… »', '« Pas une page qu’elle n’ait revue ou retouchée », disait Alphonse. Elle publie des poèmes et ses souvenirs de petite Parisienne. Le jeudi, son salon était plein : Zola, Maupassant et les Goncourt y venaient causer.']
+      ] },
+      homme: { dessin: 'feutre', pages: [
+        ['Le charpentier d’Hollywood', 'Harrison Ford est né un 13 juillet, en 1942, à Chicago. Acteur sans grand rôle, il gagne sa vie comme menuisier. Parmi ses clients, il y a des cinéastes. L’un d’eux s’appelle George Lucas.'],
+        ['Un chapeau et un fouet', 'En 1977, Lucas lui donne un rôle dans « La Guerre des étoiles », et tout change. En 1981, il devient Indiana Jones, le professeur au chapeau qui court après les trésors. Et il est aussi pilote d’avion, pour de vrai.']
+      ] },
+      jour: { dessin: 'paquebot', pages: [
+        ['1930 : le premier but', 'Le 13 juillet 1930, en Uruguay, commence la première Coupe du monde de football. La France joue contre le Mexique. À la 19e minute, Lucien Laurent marque, d’une belle volée. C’est le premier but de l’histoire !'],
+        ['Deux semaines en mer', 'Lucien Laurent travaillait chez Peugeot. Pour venir, l’équipe avait passé deux semaines sur un paquebot, le Conte Verde, avec les Belges et les Roumains. Résultat : la France gagne 4 à 1 !']
+      ] },
+      nature: { dessin: 'grillon', pages: [
+        ['Le grillon violoniste', 'Il ne chante pas avec sa bouche : il frotte ses ailes l’une contre l’autre, comme un archet sur un violon. Seul le mâle joue, pour attirer une belle. Ses ailes ne lui servent même pas à voler !'],
+        ['Un chanteur à sa porte', 'Le grillon des champs creuse un terrier, profond comme une main ouverte. Il se met devant sa porte et donne son concert. Dès qu’on approche, silence ! Il rentre. Attendez sans bouger, et il recommence.']
+      ] },
+      culture: { dessin: 'collierperles', pages: [
+        ['Le Club Med sous la tente', 'En 1950, un Belge, Gérard Blitz, installe 200 tentes de l’armée américaine sur une plage de Majorque. Pas d’eau courante, pas d’électricité, mais la mer, le sport et la bonne humeur. Le Club Méditerranée est né.'],
+        ['Payer avec un collier', 'On y dit « tu » à tout le monde. Les clients sont les « gentils membres ». Et comme on vit en maillot de bain, plus de porte-monnaie : on paie ses boissons avec les boules d’un collier de couleurs !']
+      ] },
+      region: { dessin: 'cristal', pages: [
+        ['Poitou : le Futuroscope', 'Près de Poitiers, il n’y avait que des champs. Un élu, René Monory, y imagine un parc du futur. Il ouvre le 31 mai 1987, avec des bâtiments de verre et de métal aux formes de cristaux.'],
+        ['Du cinéma géant', 'Pas de manège au début : on venait voir une image immense, qui vous enveloppait. On n’avait jamais vu ça. On y regardait aussi travailler des robots. Depuis, le parc a reçu des dizaines de millions de visiteurs.']
+      ] }
+    },
+    '07-14': {
+      femme: { dessin: 'chameau', pages: [
+        ['La dame du désert', 'Gertrude Bell est née un 14 juillet, en 1868, en Angleterre. À Oxford, elle est l’une des premières femmes à étudier l’histoire, et brille. Puis elle part voyager à travers les déserts d’Orient.'],
+        ['Un musée à Bagdad', 'Elle apprend l’arabe et le persan, et ne part jamais sans son appareil photo. Elle aide ensuite à créer le grand musée de Bagdad, en Irak. Pour commencer, elle y apporte des objets de sa propre collection.']
+      ] },
+      homme: { dessin: 'palette', pages: [
+        ['Klimt, le peintre en or', 'Gustav Klimt est né un 14 juillet, en 1862, près de Vienne, en Autriche. Son père gravait l’or. Le fils s’en souviendra : il colle de vraies feuilles d’or sur ses tableaux. Ils brillent comme des bijoux.'],
+        ['Le Baiser', 'Son tableau le plus connu montre deux amoureux enlacés sur un tapis de fleurs, dans un grand manteau doré. Il l’a peint au début du 20e siècle. On le voit partout, sur des affiches, des tasses et des foulards.']
+      ] },
+      jour: { dessin: 'lampions', pages: [
+        ['1880 : la première fête', 'Le 14 juillet 1880, la France célèbre sa première fête nationale. La loi vient tout juste d’être votée, huit jours plus tôt ! À Paris, l’armée défile à Longchamp, sur le champ de courses.'],
+        ['Deux anniversaires en un', 'La date rappelle la Bastille, en 1789, et aussi la grande fête de 1790, où les Français s’étaient réunis au Champ-de-Mars. Le défilé est passé aux Champs-Élysées en 1919. Ce soir, bal et feu d’artifice !']
+      ] },
+      nature: { dessin: 'lucane', pages: [
+        ['Le lucane cerf-volant', 'C’est le géant de nos coléoptères : le mâle mesure jusqu’à huit centimètres. Ses énormes pinces ressemblent aux bois d’un cerf. Il s’en sert pour lutter avec ses rivaux. Il a l’air terrible, mais ne craignez rien !'],
+        ['Une vie dans le vieux bois', 'Il passe trois à cinq ans sous terre, petit ver blanc qui mange du bois mort. Puis il vole un seul été, le soir, presque debout dans l’air. On le trouve près des vieux chênes. Un vieux tronc est une maison !']
+      ] },
+      culture: { dessin: 'accordeon', pages: [
+        ['Le bal des pompiers', 'On raconte qu’un 14 juillet, en 1937, des Parisiens suivent les pompiers de Montmartre jusqu’à leur caserne, après le défilé. Pour leur faire plaisir, on ouvre les portes. Le bal des pompiers est né.'],
+        ['Une valse dans la cour', 'Au début, les pompiers faisaient aussi des démonstrations de gymnastique. L’idée a plu à toutes les casernes. Des lampions, un accordéon, la cour pleine de monde : avez-vous déjà dansé avec un pompier ?']
+      ] },
+      region: { dessin: 'chantilly', pages: [
+        ['Chantilly et sa crème', 'On dit que Vatel, le maître d’hôtel du château de Chantilly, a inventé la crème fouettée. C’est une légende : on battait déjà la crème avant lui. Mais c’est bien Chantilly qui lui a donné son nom.'],
+        ['Le goûter des princes', 'Au 18e siècle, le prince de Condé fait bâtir un petit hameau dans son parc, avec des maisons de paysans. Une baronne y goûte la crème et la trouve merveilleuse. Le secret : une crème très froide, et bien grasse.']
       ] }
     }
   }

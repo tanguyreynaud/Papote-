@@ -57,3 +57,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Hippocampe : larousse.fr ; fr.vikidia.org
 - Festival d’Avignon : larousse.fr ; fresques.ina.fr
 - Saint-Malo : sncf-connect.com ; bouger-voyager.com ; fr.vikidia.org
+
+## 8 juillet
+- Mimie Mathy : purepeople.com ; fr.wikipedia.org
+- La Fontaine : fr.vikidia.org ; en.wikipedia.org
+- Vasco de Gama : fr.vikidia.org ; en.wikipedia.org
+- Crabe : fr.vikidia.org ; futura-sciences.com ; letribunaldunet.fr (étude de Nagasaki)
+- Cornet de glace : en.wikipedia.org ; time.com
+- Gerberoy : routard.com ; connexionfrance.com
+
+## 9 juillet
+- Barbara Cartland : lithub.com ; en.wikipedia.org
+- Pierre Perret : purepeople.com ; fr.wikipedia.org
+- Wimbledon : history.com ; en.wikipedia.org
+- Étoile de mer : fr.vikidia.org ; larousse.fr
+- Château de sable : futura-sciences.com ; slate.fr ; rtbf.be (record 2021)
+- Collioure : metmuseum.org ; tourisme-pyreneesorientales.com
+
+## 10 juillet
+- Mary McLeod Bethune : womenshistory.org ; en.wikipedia.org
+- Marcel Proust : fr.vikidia.org ; paris.fr
+- Telstar : espace-sciences.org ; futura-sciences.com
+- Salicorne : fr.vikidia.org ; consoglobe.com
+- Carte postale : pariszigzag.fr ; post.ch
+- Bréhat : tourismebretagne.com ; belambra.fr
+
+## 11 juillet
+- Suzanne Vega : en.wikipedia.org (Suzanne Vega, Tom’s Diner) ; songfacts.com
+- Yul Brynner : biography.com ; en.wikipedia.org
+- Big Ben : en.wikipedia.org ; timeout.com
+- Bernard-l’ermite : techno-science.net ; brut.media
+- Transat : rtbf.be ; en.wikipedia.org (Deckchair)
+- Cassis : pariszigzag.fr ; marseille-tourisme.com ; en.wikipedia.org
+
+## 12 juillet
+- Malala : nobelprize.org ; fr.vikidia.org
+- George Eastman : lemelson.mit.edu ; en.wikipedia.org
+- Finale de 1998 : fff.fr ; en.wikipedia.org
+- Machaon : futura-sciences.com ; fr.vikidia.org
+- Panini : slate.fr ; en.ara.cat
+- Baie de Somme : routard.com ; sncf-connect.com
+
+## 13 juillet
+- Julia Daudet : fr.wikipedia.org ; encyclopedia.com
+- Harrison Ford : biography.com ; mentalfloss.com
+- Premier but de 1930 : inside.fifa.com ; fff.fr
+- Grillon : fr.vikidia.org ; consoglobe.com
+- Club Méditerranée : letribunaldunet.fr ; collierbar.fr ; en.wikipedia.org
+- Futuroscope : en.wikipedia.org ; letribunaldunet.fr
+
+## 14 juillet
+- Gertrude Bell : worldhistory.org ; research.ncl.ac.uk
+- Klimt : biography.com ; fr.vikidia.org
+- Fête nationale 1880 : info.gouv.fr ; vie-publique.fr
+- Lucane : futura-sciences.com ; sarthe.fr
+- Bal des pompiers : letribunaldunet.fr ; connexionfrance.com
+- Chantilly : ville-chantilly.fr ; thegoodlifefrance.com
