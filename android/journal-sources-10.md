@@ -48,7 +48,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Moulin Rouge : en.wikipedia.org ; letribunaldunet.fr
 - Poisson volant : en.wikipedia.org/wiki/Flying_fish ; figaronautisme.meteoconsult.fr ; techno-science.net (Kon-Tiki)
 - Kaléidoscope : en.wikipedia.org ; qz.com/1007704
-- Ronchamp : en.wikipedia.org/wiki/Notre-Dame_du_Haut ; culture.gouv.fr (70 ans)
+- Besançon : ryo.co ; actu-juridique.fr
 
 ## 7 octobre
 - June Allyson : en.wikipedia.org ; tcm.com
@@ -115,3 +115,59 @@ Secondes lectures faites le 25/12 : Diderot et Catherine II (en.wikipedia.org), 
 - Phasme : vikidia.org ; laculturegenerale.com
 - Fantômas : en.wikipedia.org ; frenchfilms.org
 - Pelote basque : en.wikipedia.org ; cparici.com
+
+## 15 octobre
+- Jane Darwell : en.wikipedia.org ; tvguide.com
+- Torricelli : en.wikipedia.org ; universalis.fr ; lindahall.org
+- Premier homme en ballon : guinnessworldrecords.com ; space.com
+- Pigeon : letribunaldunet.fr ; futura-sciences.com
+- Calendrier du facteur : icalendrier.fr ; connexionfrance.com
+- Puy de Dôme : en.wikipedia.org ; lindahall.org
+
+## 16 octobre
+- Angela Lansbury : biography.com ; thewaltdisneycompany.com
+- Oscar Wilde : en.wikipedia.org ; lepetitjournal.com
+- Disney : history.com ; thewaltdisneycompany.com
+- Safran : francetoday.com ; alimentarium.org
+- Winnie : thecanadianencyclopedia.ca ; rtbf.be
+- Saint-Émilion : saint-emilion-tourisme.com ; en.wikipedia.org
+
+## 17 octobre
+- Rita Hayworth : en.wikipedia.org ; universalis.fr
+- Arthur Miller : en.wikipedia.org ; biography.com
+- Einstein : jta.org ; paw.princeton.edu
+- Étourneau : consoglobe.com ; bio4climate.org
+- Rouge Baiser : picturethiscollection.com ; numerabilis.u-paris.fr
+- Collonges-la-Rouge : connexionfrance.com ; brive-tourisme.com
+
+## 18 octobre
+- Melina Mercouri : en.wikipedia.org ; european-union.europa.eu
+- Chuck Berry : kennedy-center.org ; en.wikipedia.org
+- BBC : en.wikipedia.org ; inkl.com
+- Chevêche : vikidia.org ; vendee.fr
+- Sirtaki : en.wikipedia.org ; greekreporter.com
+- Fontevraud : vikidia.org ; france.fr
+
+## 19 octobre
+- Annie Smith Peck : en.wikipedia.org ; atlasobscura.com
+- John le Carré : universalis.fr ; newworldencyclopedia.org
+- Santos-Dumont : fly.historicwings.com ; migflug.com
+- Lierre : vikidia.org ; LPO Occitanie
+- Bateaux-mouches : pariszigzag.fr ; lyonmag.com
+- Chaumont-sur-Loire : en.wikipedia.org ; domaine-chaumont.fr ; dominikgehl.com
+
+## 20 octobre
+- Dolores Hart : en.wikipedia.org ; aleteia.org ; ncronline.org
+- Rimbaud : en.wikipedia.org ; ardennes.com
+- Opéra de Sydney : history.com ; nma.gov.au
+- Ornithorynque : vikidia.org ; dhnet.be
+- Photo de classe : slate.fr ; umontpellier.fr
+- Charleville : routard.com ; lalibre.be
+
+## 21 octobre
+- Celia Cruz : en.wikipedia.org ; nmaahc.si.edu
+- Dizzy Gillespie : smithsonianmag.com ; en.wikipedia.org
+- Cancan d’Offenbach : en.wikipedia.org ; yourclassical.org
+- Coing : provence7.com ; worldwidewords.org
+- Quitte ou double : slate.fr ; purepeople.com ; history.uni.lu
+- La Bonne Mère : aleteia.org ; marseille-tourisme.com ; atlasobscura.com
