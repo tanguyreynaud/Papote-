@@ -169,3 +169,43 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Solstice d’hiver : starwalk.space ; fr.vikidia.org
 - Tricot : gralon.net ; fr.wikipedia.org
 - Mont Ventoux : fr.vikidia.org ; fr.wikipedia.org
+
+## 22 décembre
+- Lady Bird Johnson : biography.com ; en.wikipedia.org
+- Puccini : biography.com ; fr.wikipedia.org
+- Sapin électrique : guinnessworldrecords.com ; smithsonianmag.com
+- Bousier : futura-sciences.com ; en.wikipedia.org
+- Sucre d’orge : aleteia.org ; pariszigzag.fr
+- Volaille de Bresse : jura-tourism.com ; connexionfrance.com ; fr.wikipedia.org
+
+## 23 décembre
+- Silvia de Suède : en.wikipedia.org ; fr.wikipedia.org
+- Champollion : fr.vikidia.org ; rtbf.be
+- Voyager : history.com ; en.wikipedia.org
+- Poinsettia : nationalgeographic.com ; en.wikipedia.org
+- Train électrique : brightontoymuseum.co.uk ; fr.wikipedia.org (Jouef)
+- Figeac : batiweb.com ; fr.wikipedia.org
+
+## 24 décembre
+- Ava Gardner : biography.com ; en.wikipedia.org
+- William Anders : nasa.gov ; en.wikipedia.org
+- Douce nuit : aleteia.org ; en.wikipedia.org
+- Âne : futura-sciences.com ; en.wikipedia.org
+- Bûche de Noël : gaultmillau.com ; fr.wikipedia.org
+- Pastorale : marseille-tourisme.com ; myprovence.fr
+
+## 25 décembre
+- Clara Barton : biography.com ; en.wikipedia.org
+- Humphrey Bogart : biography.com ; en.wikipedia.org
+- Première crèche : aleteia.org ; fr.wikipedia.org
+- Étoile du berger : stelvision.com ; fr.vikidia.org
+- Père Noël en rouge : 24matins.fr ; fr.wikipedia.org
+- Sapin de Sélestat : parcsetloisirs.fr ; fr.wikipedia.org
+
+## 26 décembre
+- Mary Somerville : lindahall.org ; en.wikipedia.org
+- Charles Pathé : fr.wikipedia.org ; en.wikipedia.org
+- Radium : fr.vikidia.org ; en.wikipedia.org (Marie Curie)
+- Ours polaire : fr.vikidia.org ; en.wikipedia.org
+- Lettre au Père Noël : laposte.fr ; fr.wikipedia.org
+- Brie de Meaux : tastefrance.com ; en.wikipedia.org
