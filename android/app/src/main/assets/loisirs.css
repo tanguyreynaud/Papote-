@@ -204,4 +204,5 @@ body.night .lz-themes svg, body.night .lz-image svg { opacity: .85; }
 .lz-du-jour { position: absolute; left: 3.6vmin; top: 3.2vmin; width: 15vmin; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
 .lz-du-jour .lz-etoile { width: 6.8vmin; height: 6.8vmin; margin: 0 .6vmin .4vmin 0; }
 .lz-du-jour .lz-etoile:not(.pleine) path { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .7); }
+.lz-plus.deux { max-width: 116vmin; }
 body.night .lz-plus { color: #e6e3f0; }

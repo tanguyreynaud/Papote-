@@ -400,7 +400,7 @@
     }
     page.appendChild(rep);
     // Une phrase à raconter, que la réponse soit bonne ou non.
-    if (fait && q.plus) page.appendChild(C.el('p', 'lz-plus', q.plus));
+    if (fait && q.plus) page.appendChild(C.el('p', 'lz-plus' + (q.plus.length > 54 ? ' deux' : ''), q.plus));
     C.corps(page);
     if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.lz-reponse', 90, 140); }
 

@@ -98,7 +98,7 @@
       'Qui ferrait les chevaux ?|Le maréchal-ferrant|Le bourrelier|Le charron|Le sabot d’un cheval pousse d’environ un centimètre par mois.',
       'Quelles chaussures en bois portait-on à la ferme ?|Des sabots|Des guêtres|Des espadrilles|On les taillait souvent dans le bouleau ou le hêtre.',
       'Dans quoi faisait-on bouillir le linge ?|Une lessiveuse|Une baratte|Un saloir|Avant les poudres, on lavait le linge avec de la cendre de bois.',
-      'Quel vêtement mettait-on pour aller à l’école ?|Une blouse|Une redingote|Un gilet|Elle protégeait les habits des taches d’encre.',
+      'Quel vêtement mettait-on pour aller à l’école ?|Une blouse|Une redingote|Un gilet|Elle a longtemps fait partie de l’uniforme des écoliers.',
       'Que buvait-on à la place du café pendant la guerre ?|De la chicorée|Du maté|Du thé vert|C’est une racine que l’on fait griller.'],
     ['Nature',
       'Quelle fleur offre-t-on le 1er mai ?|Le muguet|Le lilas|La primevère|Joli mais toxique : même l’eau de son vase est dangereuse.',
