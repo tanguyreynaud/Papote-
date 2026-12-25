@@ -275,6 +275,23 @@
     for (var i = 0; i < g.length; i++) total += R.combinaison(g[i]).points;
     return dejaPose || total >= R.PREMIERE_POSE ? 'Touchez « Poser »' : total + ' points : il en faut ' + R.PREMIERE_POSE;
   }
+  /*
+   * La fin d'une partie de rami ou de jetons (25/12), à la place de la main : une phrase en grand et ce qui restait à
+   * chacun. mot : « cartes » ou « jetons » ; points : seulement quand la pioche vide a arrêté la partie.
+   */
+  function finDePartie(s, mot, html, points) {
+    var box = el('div', 'jx-main jx-fin'), gagne = s.gagnant === 0, reste = s.mains[gagne ? 1 : 0], n = reste.length;
+    var combien = n + ' ' + (n > 1 ? mot : mot.slice(0, -1));
+    var titre = points ? (gagne ? 'La pioche est vide, vous gagnez !' : 'La pioche est vide, l’ordinateur gagne') : gagne ? 'Vous avez tout posé, bravo !' : 'L’ordinateur a tout posé';
+    var suite = points ? 'Il vous reste ' + points[0] + ' points, à l’ordinateur ' + points[1]
+      : gagne ? 'Il lui restait ' + combien : n > 3 ? 'Il vous restait ' + combien : 'Il vous restait ' + combien + ', c’était serré !';
+    box.appendChild(el('p', 'jx-fin-mot', '<b>' + titre + '</b><span>' + suite + '</span>'));
+    var l = el('div', 'jx-fin-reste'), h = '', max = 9;
+    for (var i = 0; i < Math.min(n, max); i++) h += html(reste[i], 'p');
+    l.innerHTML = h;
+    box.appendChild(l);
+    return box;
+  }
   function dansMaMain(e) { return e.parentNode.className.indexOf('jx-carte-main') >= 0; }
   function dataId(c) { return c.id == null ? '' : ' data-id="' + c.id + '"'; }
 
@@ -845,8 +862,7 @@
       var p = parties.rami;
       if (!p) return '';
       var s = p.s;
-      if (s.gagnant === 0) return 'Vous avez gagné !';
-      if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
+      if (s.gagnant >= 0) return ''; // la fin s'écrit en grand (finDePartie)
       if (s.tour === 1) return 'L’ordinateur joue…';
       if (s.etape === 'piocher') return 'Prenez une carte';
       var n = p.sel.length;
@@ -920,6 +936,7 @@
           main.appendChild(b);
         })(cartes[j], j);
       }
+      if (s.gagnant >= 0) main = finDePartie(s, 'cartes', Rami.carteHtml);
       zone.appendChild(main);
       corps.appendChild(zone);
       p.mainEl = main;
@@ -931,6 +948,7 @@
     redessiner: function (p) {
       if (ecran !== 'rami' || parties.rami !== p) return;
       redessinerAnime(function () { Rami.dessiner(p); }, Rami.origine);
+      if (Anime && p.s.gagnant >= 0) Anime.arriver(corps.querySelectorAll('.jx-fin-mot, .jx-fin-reste > span'), 70, 500);
       aide(Rami.aide());
       marquerFin(p);
       garder();
@@ -1295,10 +1313,7 @@
       var p = parties.jetons;
       if (!p) return '';
       var s = p.s;
-      if (s.bloquee && s.gagnant === 0) return 'Plus de pioche : vous gagnez !';
-      if (s.bloquee && s.gagnant === 1) return 'Plus de pioche : l’ordinateur gagne';
-      if (s.gagnant === 0) return 'Vous avez gagné !';
-      if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
+      if (s.gagnant >= 0) return ''; // la fin s'écrit en grand (finDePartie)
       if (s.tour === 1) return 'L’ordinateur joue…';
       var n = p.sel.length;
       if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Posez, ou passez';
@@ -1354,6 +1369,7 @@
           ligne.appendChild(b);
         })(tri[j], j);
       }
+      if (s.gagnant >= 0) main = finDePartie(s, 'jetons', Jetons.jetonHtml, s.bloquee && s.mains.map(window.PapoteJetons.pointsEnMain));
       zone.appendChild(main);
       corps.appendChild(zone);
       p.mainEl = main;
@@ -1364,6 +1380,7 @@
     redessiner: function (p) {
       if (ecran !== 'jetons' || parties.jetons !== p) { garder(); return; }
       redessinerAnime(function () { Jetons.dessiner(p); }, Jetons.origine);
+      if (Anime && p.s.gagnant >= 0) Anime.arriver(corps.querySelectorAll('.jx-fin-mot, .jx-fin-reste > span'), 70, 500);
       aide(Jetons.aide());
       marquerFin(p);
       garder();
