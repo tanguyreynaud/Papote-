@@ -54,6 +54,6 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Nettie Stevens : womenshistory.org ; en.wikipedia.org
 - Chagall : centrepompidou.fr (plafond) ; herodote.net
 - Pain en tranches : lemelson.mit.edu ; history.com (6 ou 7 juillet selon les sites)
-- Hippocampe : fr.vikidia.org ; à compléter
+- Hippocampe : larousse.fr ; fr.vikidia.org
 - Festival d’Avignon : larousse.fr ; fresques.ina.fr
 - Rocamadour : pariszigzag.fr ; visorando.com (216 ou 233 marches selon les sites)

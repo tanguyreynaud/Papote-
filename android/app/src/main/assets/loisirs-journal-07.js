@@ -205,7 +205,7 @@
         ['Seize ans de patience', 'Il y travaillait depuis 1912. Un incendie avait brûlé ses plans : il a tout recommencé. Les boulangers hésitaient, mais les clients adorent ! En Amérique, une bonne idée est « la meilleure depuis le pain en tranches ».']
       ] },
       nature: { dessin: 'hippocampe', pages: [
-        ['L’hippocampe, papa poisson', 'Une tête de cheval, une queue de singe : l’hippocampe est pourtant un poisson. Chez lui, c’est le père qui porte les petits ! La mère dépose ses œufs dans la poche qu’il a sur le ventre, et il les garde.'],
+        ['L’hippocampe, papa poisson', 'Une tête de cheval, une queue de singe : c’est pourtant un poisson ! Et c’est le père qui porte les petits. La mère dépose ses œufs dans la poche qu’il a sur le ventre.'],
         ['Un danseur accroché', 'Avant cela, les deux amoureux dansent longtemps, en imitant leurs gestes. Il nage debout, tout doucement, et s’accroche aux herbes avec sa queue pour ne pas être emporté. On en trouve dans le bassin d’Arcachon.']
       ] },
       culture: { dessin: 'theatre', pages: [
