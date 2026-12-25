@@ -142,3 +142,15 @@ test('site : chaque lien d\'image porte l\'empreinte du fichier (sinon : node ou
     fs.rmSync(d, { recursive: true, force: true });
   }
 });
+
+test('limites par adresse : une adresse IPv6 compte par son début (64 bits), une IPv4 reste entière', () => {
+  const { blocInternet, adresseVisiteur } = require('./stock');
+  const bloc = '2001:db8:1:2::/64';
+  for (const ip of ['2001:db8:1:2::1', '2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd', '2001:db8:1:2:3::', '2001:db8:1:2::1.2.3.4']) assert.strictEqual(blocInternet(ip), bloc, ip);
+  assert.strictEqual(blocInternet('2001:db8:1:3::1'), '2001:db8:1:3::/64');
+  assert.strictEqual(blocInternet('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.strictEqual(blocInternet('::1'), '0:0:0:0::/64');
+  assert.strictEqual(blocInternet('::ffff:203.0.113.9'), '203.0.113.9');
+  for (const ip of ['203.0.113.9', '', 'n\'importe quoi']) assert.strictEqual(blocInternet(ip), ip);
+  assert.strictEqual(adresseVisiteur({ headers: { 'x-forwarded-for': '10.0.0.1, 2001:db8:1:2::9' } }), bloc);
+});

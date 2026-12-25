@@ -743,6 +743,15 @@ function premierePhoto({ nom, proche, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
+// À Papote : le site affiche « complet » à cause de pages de paiement ouvertes et jamais payées (index.js).
+function tablettesRetenues({ n }) {
+  return message('Le site dit « complet », mais personne ne paie', [
+    `<b>${n} tablettes sont mises de côté par des pages de paiement ouvertes, et aucune commande n'a été payée depuis une demi-heure.</b>`,
+    'Chaque tablette revient en vente toute seule 32 minutes après l\'ouverture de sa page. En général, il n\'y a rien à faire.',
+    'Si vous recevez encore cet e-mail plus tard, dites-le à Claude : quelqu\'un ouvre peut-être des pages sans vouloir acheter.',
+  ], null, { interne: true });
+}
+
 // Tablette pas encore partie après le délai annoncé (index.js, envoisEnRetard) : à celui qui a payé, une seule fois. La
 // vérité, ce que ça change pour lui (rien) et la porte de sortie, sans attendre qu'il s'inquiète.
 function envoiEnRetard({ nom }) {
@@ -1821,7 +1830,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 module.exports = {
   deOuD, reglagesEnvoi,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard,
+  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement

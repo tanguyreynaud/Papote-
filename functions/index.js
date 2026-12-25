@@ -374,6 +374,21 @@ async function reserverTablette(qui = {}) {
   return { id: null, expireA: null };
 }
 
+// Le site dit « complet » alors que des tablettes attendent des paiements qui ne viennent pas (stock.js) : Papote est
+// prévenu, au plus une fois toutes les 6 heures.
+async function prevenirTablettesRetenues(maintenant = Date.now()) {
+  const n = await stock.retenuesSansPaiement(db, maintenant);
+  if (!n) return;
+  const ref = db.doc('interne/tablettesRetenues');
+  const aEcrire = await db.runTransaction(async (tx) => {
+    const le = (await tx.get(ref)).get('le');
+    if (le && le.toMillis() > maintenant - 6 * 3600e3) return false;
+    tx.set(ref, { le: Timestamp.fromMillis(maintenant), n });
+    return true;
+  });
+  if (aEcrire) await envoyerMail(EMAIL_PAPOTE, mail.tablettesRetenues({ n }));
+}
+
 // Remboursement du matériel non rendu prélevé, après une reprise de l'abonnement (A5) ou un retour arrivé après le
 // prélèvement (A6, tabletteRendue). Une clé d'idempotence par paiement : jamais deux remboursements, même rejoué
 // (message Stripe en double, tâche du matin). Refusé par Stripe : reste « a-faire », la tâche du matin réessaie.
@@ -841,7 +856,7 @@ async function fermerPaiement(r) {
   await stock.remplacer(db, r.doc);
 }
 
-exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
+exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (req, res) => {
   if (!commandesOuvertes()) {
     // Commandes pas encore ouvertes (clé réelle, COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
     // « Être prévenu » (avant 07/12 : une ancre #lancement qui n'existait plus, retour à l'accueil sans un mot).
@@ -898,6 +913,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     // (10/12 ; avant, retour à l'accueil).
     const reservation = await reserverTablette({ ip, email });
     if (!reservation) {
+      await prevenirTablettesRetenues().catch((e) => logger.error('Tablettes retenues : Papote pas prévenu', e.message));
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1`);
       return;
     }
@@ -975,7 +991,7 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
     return { url: session.url };
   }
-  const reservation = await reserverTablette();
+  const reservation = await reserverTablette({ ip: `compte:${request.auth.uid}`, email });
   if (!reservation) throw stock.ERREUR_COMPLET();
   const session = await sessionPaiement({ formule, tablette, fid, email, client, reservation });
   return { url: session.url };
