@@ -56,4 +56,4 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Pain en tranches : lemelson.mit.edu ; history.com (6 ou 7 juillet selon les sites)
 - Hippocampe : larousse.fr ; fr.vikidia.org
 - Festival d’Avignon : larousse.fr ; fresques.ina.fr
-- Rocamadour : pariszigzag.fr ; visorando.com (216 ou 233 marches selon les sites)
+- Saint-Malo : sncf-connect.com ; bouger-voyager.com ; fr.vikidia.org

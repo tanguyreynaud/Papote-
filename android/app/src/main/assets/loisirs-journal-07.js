@@ -32,7 +32,7 @@
     microscope: '<path d="M22 88h56" stroke="#334155" stroke-width="8" stroke-linecap="round"/><path d="M58 84c18-8 20-34 2-46" fill="none" stroke="#475569" stroke-width="8"/><path d="M38 14l14-6 14 34-14 6z" fill="#64748b"/><path d="M34 12 48 4l4 8-14 6z" fill="#1e293b"/><path d="M54 48l8-4 4 8-8 4z" fill="#fbbf24"/><path d="M30 66h36" stroke="#334155" stroke-width="5"/><path d="M14 30l8 12M22 30l-8 12M80 20l5 7 5-7M85 27v9" stroke="#db2777" stroke-width="4" stroke-linecap="round" fill="none"/>',
     pain: '<path d="M10 40c-8-14 6-22 18-20h40c14-4 28 6 20 20v38H10z" fill="#c08457"/><path d="M10 40c-8-14 6-22 18-20 12 0 20 8 14 20v38H10z" fill="#fde9c8" stroke="#a16b3c" stroke-width="3"/><path d="M52 24v54M64 24v54M76 24v54" stroke="#a16b3c" stroke-width="3"/><path d="M4 86h92" stroke="#7c4a1e" stroke-width="6" stroke-linecap="round"/>',
     hippocampe: '<path d="M44 18c14-8 26 4 22 18-2 8-10 10-8 18 4 14-2 24-12 26-10 1-12-12-4-12" fill="none" stroke="#f59e0b" stroke-width="13" stroke-linecap="round"/><path d="M46 20 24 30" stroke="#f59e0b" stroke-width="8" stroke-linecap="round"/><path d="M52 12l4-8 4 8 6-4v8" fill="#f59e0b"/><circle cx="50" cy="20" r="3" fill="#1e293b"/><path d="M66 48c10 0 12 10 4 14z" fill="#fbbf24"/><path d="M84 96c-6-14 6-22 0-38M14 96c6-12-4-20 0-32" stroke="#4d9b6a" stroke-width="5" fill="none"/>',
-    falaise: '<path d="M0 96V16h60c12 10 10 30 18 40s16 18 22 40z" fill="#d6c7a1"/><path d="M14 40h16v20H14zM34 34h18v26H34z" fill="#fff7ed"/><path d="M11 41 22 28l11 13zM31 35 43 20l12 15z" fill="#b45309"/><path d="M24 72h14v18H24zM46 70h16v20H46z" fill="#fff7ed"/><path d="M21 73l10-10 10 10zM43 71l11-11 11 11z" fill="#b45309"/><path d="M19 48h5v6h-5zM41 42h5v8h-5zM29 78h4v6h-4zM52 76h4v7h-4z" fill="#7c4a1e"/><path d="M12 16V6M6 10h12" stroke="#7c4a1e" stroke-width="3"/>'
+    remparts: '<circle cx="82" cy="16" r="9" fill="#fbbf24"/><path d="M0 74c16-6 34 6 50 0s34-6 50 0v22H0z" fill="#3b82f6"/><path d="M22 40V26l10-10 10 10v14zM46 40V22l12-12 12 12v18z" fill="#e7e5e4"/><path d="M20 27l12-13 12 13zM44 23 58 7l14 16z" fill="#475569"/><path d="M6 76V46h6v-7h9v7h8v-7h9v7h8v-7h9v7h8v-7h9v7h8v-7h9v7h5v30z" fill="#a8a29e"/><path d="M42 76V64a8 8 0 0 1 16 0v12z" fill="#57534e"/><path d="M14 58h12M68 56h14M16 68h16M70 68h12" stroke="#78716c" stroke-width="3"/>'
   },
   jours: {
     '07-01': {
@@ -212,9 +212,9 @@
         ['Avignon, théâtre sous le ciel', 'En 1947, Jean Vilar monte trois pièces à Avignon, dont une dans la grande cour du palais des Papes, à la belle étoile. L’année suivante, on choisit le mois de juillet. Le Festival d’Avignon est né.'],
         ['Gérard Philipe arrive', 'En 1951, Gérard Philipe rejoint la troupe. Il est la plus grande vedette du moment, et le public accourt, des jeunes surtout. Depuis, chaque été, toute la ville devient un théâtre, jusque dans les rues et les cours.']
       ] },
-      region: { dessin: 'falaise', pages: [
-        ['Lot : Rocamadour', 'À Rocamadour, les maisons, les chapelles et le château s’accrochent à la falaise, les uns au-dessus des autres. Pour monter au sanctuaire, il faut gravir plus de 200 marches. Des pèlerins le faisaient à genoux.'],
-        ['L’épée dans le rocher', 'Levez la tête : une vieille épée est plantée dans la roche. La légende dit que c’est Durandal, l’épée de Roland, le neveu de Charlemagne, et qu’elle a volé jusqu’ici. Un petit fromage de chèvre porte le nom du village.']
+      region: { dessin: 'remparts', pages: [
+        ['Bretagne : Saint-Malo', 'On fait le tour de Saint-Malo par le haut : une heure de marche sur les remparts, la ville d’un côté, la mer de l’autre. De là partaient les corsaires, avec une lettre du roi, et Jacques Cartier, en route vers le Canada.'],
+        ['Les chiens du soir', 'Autrefois, on lâchait la nuit de gros chiens sur la plage, pour garder les bateaux. Aujourd’hui, à marée basse, on va à pied sec jusqu’aux petites îles. Mais gare à l’heure : la mer revient vite, et l’île redevient une île !']
       ] }
     }
   }
