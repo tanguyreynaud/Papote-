@@ -13,6 +13,7 @@
 // families/{fid}.carteAttendue = { commande, uid, ancien (prénom), ancienUid } : ce que l'appli montre, sans adresse.
 
 const { FieldValue } = require('firebase-admin/firestore');
+const { etatFin } = require('./colis-famille');
 
 const JOUR = 86400e3;
 const RELANCES_JOURS = [3, 10];
@@ -92,6 +93,8 @@ async function relancer({ db, mail, envoyerMail, logger, maintenant = Date.now()
     if (!c.fid || !relanceDue(c.carteAttendue, maintenant)) continue;
     const fam = await db.doc(`families/${c.fid}`).get();
     if (!fam.exists || !deLaFamille(fam.data())) continue;
+    // Décès déclaré (25/12) : l'e-mail de condoléances promet qu'on n'écrit plus que pour le retour de la tablette.
+    if ((etatFin(c) || {}).etat === 'deces') continue;
     await d.ref.update({ 'carteAttendue.relances': FieldValue.increment(1) }); // avant l'envoi : jamais deux fois
     await demander({ db, mail, envoyerMail, logger, commandeId: d.id, relance: true });
   }

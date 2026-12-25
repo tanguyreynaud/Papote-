@@ -131,3 +131,19 @@ test('matériel prélevé après l\'arrêt alors que la carte manque : chez l\'a
   assert.ok(s.boite.some((m) => m.a === PAPOTE && /5 € prélevés chez l'ancien payeur : Paul Martin/.test(m.sujet)), JSON.stringify(s.boite.map((m) => m.sujet)));
   assert.strictEqual(await ligneAdmin(id), null, 'plus rien à prélever');
 });
+
+test('décès déclaré alors que la carte manque : plus aucun rappel « Ajoutez votre carte » ; abonnement gardé, il repart', async () => {
+  const { lea, fid } = await payeurChange('deuil');
+  const rappels = async (jours) => {
+    s.boite.length = 0;
+    for (let j = 0; j < jours; j += 1) { s.avancer(1); await s.tache('restitutions'); }
+    await s.calme();
+    return sujets(lea.email).filter((x) => /ajoutez votre carte/i.test(x));
+  };
+  await s.appeler('resilierAbonnement', { fid, motif: 'deces' }, lea);
+  await s.calme();
+  assert.deepStrictEqual(await rappels(12), []);
+  await s.appeler('annulerResiliation', { fid }, lea);
+  await s.calme();
+  assert.deepStrictEqual(await rappels(1), ['Rappel : ajoutez votre carte pour Papote']);
+});
