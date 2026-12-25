@@ -2768,6 +2768,9 @@ function carteTabletteClient(t) {
 // notés, les remarques et demandes du chat. « Joint » / « Pas de réponse » se notent ici après un appel.
 const ECHANGES_COURT = 6;
 // sansBoutons : la carte « À faire » (impayé) a déjà « Appeler » et « E-mail », pas deux fois.
+// Appel noté encore annulable, par commande. Un 2e appui pendant l'« Annuler » du premier (« Pas de réponse » puis
+// « Joint ») le corrige : une seule relance. Gardé hors de la carte, redessinée à chaque note.
+const appelsEnAttente = new Map();
 function carteEchanges(c, { sansBoutons = false } = {}) {
   const prenom = (c.nom || '').split(' ')[0] || 'le client';
   const liste = h('ol', { class: 'echanges' });
@@ -2791,6 +2794,8 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
   // Noté tout de suite à l'écran (la carte « À faire » aussi), écrit au serveur après le délai d'« Annuler » :
   // un appui de trop ne compte pas comme une relance. Page quittée avant : écrit aussitôt.
   const noter = (resultat) => {
+    const precedent = appelsEnAttente.get(c.id);
+    if (precedent) precedent();
     const note = { le: Date.now(), moyen: 'appel', resultat };
     c.relances = [...(c.relances || []), note];
     let fait = false;
@@ -2803,15 +2808,21 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
         .then(() => signalerChangement())
         .catch((e) => { c.relances = (c.relances || []).filter((x) => x !== note); redessiner(); prevenir(messageErreur(e), { lien: lienErreur(e) }); });
     };
-    const minuterie = setTimeout(ecrire, DUREE_ANNULER);
-    addEventListener('pagehide', ecrire);
-    redessiner();
-    proposerAnnuler(() => {
+    const retirer = () => {
       if (fait) return false;
       fait = true;
       clearTimeout(minuterie);
       removeEventListener('pagehide', ecrire);
       c.relances = (c.relances || []).filter((x) => x !== note);
+      if (appelsEnAttente.get(c.id) === retirer) appelsEnAttente.delete(c.id);
+      return true;
+    };
+    const minuterie = setTimeout(() => { if (appelsEnAttente.get(c.id) === retirer) appelsEnAttente.delete(c.id); ecrire(); }, DUREE_ANNULER);
+    addEventListener('pagehide', ecrire);
+    appelsEnAttente.set(c.id, retirer);
+    redessiner();
+    proposerAnnuler(() => {
+      if (!retirer()) return false;
       redessiner();
     }, resultat === 'joint' ? 'Appel noté : joint' : 'Appel noté : pas de réponse');
   };
