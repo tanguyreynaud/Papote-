@@ -27,6 +27,10 @@
     @font-face { font-family: "Bricolage Grotesque"; src: url(polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
     @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+    /* Les chiffres viennent de la police des titres (Tanguy, 25/12, passe beauté) : le zéro barré d'Atkinson (« 1Ø h 3Ø »,
+       « 29,9Ø € ») faisait écran d'ordinateur. Même fichier, déjà chargé. */
+    @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+30-39; }
+    @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
   </style>
   <!-- Écran de démarrage écrit ici même : fond crème et logo dès le premier dessin, avant la feuille de
        style et les scripts (un écran blanc attendait sinon jusqu'à 6 s en 4G faible). -->
