@@ -115,7 +115,7 @@ test('Puzzle : les bords d\'abord ; mauvaise place sans effet, bonne place posé
     assert.strictEqual(await b.texte('.jx-aide'), 'Bravo, quelle belle photo !');
     await b.avancer(700);
     assert.ok(await b.visible('.jx-pz-entiere'));
-    assert.strictEqual(await b.texte('.jx-pz-legende'), 'Photo de Julie, 26 octobre');
+    assert.match(await b.texte('.jx-pz-legende'), /^Photo de Julie(, |\n)26 octobre$/);
     assert.ok(!(await b.page.evaluate(() => !!document.querySelector('.an-bravo'))), 'rien ne cache la photo');
     await b.toucher('.jx-autre');
     assert.ok(!(await b.page.evaluate(() => document.querySelector('.jx-corps').textContent)).includes('Continuer'), 'une photo finie n\'est plus à continuer');

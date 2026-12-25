@@ -277,6 +277,7 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
         }
         const reste = /^Il reste un mot caché de (\d) lettres$/.exec(await b.texte('.jx-aide'));
         assert.ok(reste, `partie ${partie} finie`);
+        if (partie === 0 && niveau === 'classique') { await b.avancer(1800); assert.ok(!(await b.visible('.an-fete')), 'la fête attend le mot caché'); }
         // Le mot caché : « Aide-moi » deux fois montre son début et sa fin, sans l'écrire dans la liste.
         await b.toucher('.jx-aide-moi');
         assert.strictEqual(await b.texte('.jx-aide'), 'Le mot caché commence ici');
@@ -284,6 +285,7 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
         await b.toucher('.jx-case.indice');
         const cache = /^Le mot caché était ([A-Z]+)$/.exec(await b.texte('.jx-aide'))[1];
         assert.ok(cache.length === +reste[1] && !mots.includes(cache), cache);
+        if (partie === 0) assert.ok(await b.visible('.an-fete'), 'mot caché trouvé : la fête');
         assert.ok(!(await b.visible('.jx-aide-moi')), 'plus rien à chercher');
         assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), mots.length);
         await b.toucher('.jx-autre');

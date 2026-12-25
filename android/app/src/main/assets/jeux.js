@@ -297,8 +297,8 @@
    * Rangés comme à la belote : 1 à droite, 2 en face (avec Mamie), 3 à gauche ; au rami et aux jetons, Anatole ; aux dames, Basile ; aux dominos, Philomène.
    */
   var JOUEURS = [null,
-    { nom: 'Basile', fond: '#fde2c4', dessin: '<path d="M10 100q4-24 40-24t40 24z" fill="#2f7a5a"/><circle cx="50" cy="48" r="27" fill="#f0c4a0"/><path d="M22 47q-3-31 28-32 31 1 28 32-5-15-14-18-14 4-28 0-9 3-14 18z" fill="#8d8a88"/><path d="M36 58q7-6 14 0 7-6 14 0 0 6-14 5-14 1-14-5z" fill="#8d8a88"/>' },
-    { nom: 'Philomène', fond: '#e3dcfb', dessin: '<circle cx="50" cy="13" r="11" fill="#b9b4c9"/><path d="M20 58q-6-42 30-42t30 42q-4 12-10 12H30q-6 0-10-12z" fill="#b9b4c9"/><path d="M10 100q4-24 40-24t40 24z" fill="#b83a6b"/><circle cx="50" cy="50" r="25" fill="#f6d2b4"/><path d="M26 42q8-16 24-16t24 16q-14-2-24-9-10 7-24 9z" fill="#b9b4c9"/><g fill="none" stroke="#6b4a8a" stroke-width="2.6"><circle cx="40" cy="49" r="8"/><circle cx="60" cy="49" r="8"/><path d="M48 49h4"/></g>' },
+    { nom: 'Basile', fond: '#fde2c4', dessin: '<path d="M10 100q4-24 40-24t40 24z" fill="#2f7a5a"/><circle cx="50" cy="48" r="27" fill="#f3c9a6"/><path d="M22 50q0 34 28 34t28-34q-3 10-10 10-9-4-18-4t-18 4q-7 0-10-10z" fill="#b4532a"/><path d="M21 48q-6-34 24-34 8-6 18 0 20 6 16 34-3-12-9-18-16 4-34-2-9 6-15 20z" fill="#b4532a"/><ellipse cx="50" cy="66" rx="13" ry="7" fill="#f3c9a6"/>' },
+    { nom: 'Philomène', fond: '#e3dcfb', dessin: '<g fill="#2f211b"><circle cx="50" cy="26" r="19"/><circle cx="30" cy="34" r="15"/><circle cx="70" cy="34" r="15"/><circle cx="23" cy="52" r="13"/><circle cx="77" cy="52" r="13"/><circle cx="27" cy="68" r="10"/><circle cx="73" cy="68" r="10"/></g><path d="M10 100q4-22 40-22t40 22z" fill="#e0a920"/><path d="M42 66h16v14q-8 7-16 0z" fill="#a9683f"/><circle cx="50" cy="51" r="24" fill="#bd7a4e"/><path d="M27 48q3-20 23-20t23 20q-10-3-18-12-8 9-28 12z" fill="#2f211b"/><circle cx="26" cy="63" r="3.4" fill="#e0a920"/><circle cx="74" cy="63" r="3.4" fill="#e0a920"/>' },
     { nom: 'Anatole', fond: '#d5e6fa', dessin: '<path d="M10 100q4-24 40-24t40 24z" fill="#a8432f"/><circle cx="50" cy="50" r="27" fill="#d9a47c"/><path d="M23 52q-2-10 3-18h48q5 8 3 18-6-9-8-12H31q-3 4-8 12z" fill="#4a3a30"/><path d="M20 36q4-24 30-24t30 24q-30-9-60 0z" fill="#33507c"/><path d="M18 38q32-14 64 0-32-4-64 0z" fill="#22365c"/>' }
   ];
   function visage(j, content) {
@@ -438,6 +438,7 @@
   // sansFondu : l'écran se redessine sur place (réponse du quiz), rien ne doit clignoter.
   function montrer(quoi, sansFondu) {
     clearTimeout(aideTimer);
+    aideEl.className = 'jx-aide';
     var L = window.PapoteLoisirs, rubrique = !!L && L.connait(quoi);
     if (!rubrique && quoi !== 'menu' && !permis[quoi]) quoi = 'menu';
     var liste = listePermis();
@@ -505,6 +506,7 @@
 
   // Partie finie : « Autre partie » arrive en douceur, en bleu plein : c'est la suite naturelle.
   function marquerFin(p) {
+    aideEl.className = 'jx-aide' + (p && p.fini && jeuCourant() && jeuCourant().gagne(p) ? ' bravo' : '');
     var b = bas.querySelector('.jx-autre');
     if (!b) return;
     if (p && p.fini) {
@@ -516,7 +518,10 @@
         // Le temps que la dernière carte arrive, ou que la vague traverse la grille.
         var vague = jeuCourant().vague;
         if (vague) vague(p);
-        setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue, p.record ? 'Record battu !' : ecran === 'puzzle' ? '' : undefined); }, vague ? 1500 : 500);
+        // Il reste un mot caché : la fête attend qu'il soit trouvé. « Gagné ! » s'écrit seulement là où rien d'autre ne le
+        // dit : sur un plateau, une photo ou les points de la fin, les confettis suffisent.
+        var reste = ecran === 'mots' && Mots.resteCache(p), mot = p.record ? 'Record battu !' : ecran === 'paires' || ecran === 'mots' ? undefined : '';
+        if (!reste) setTimeout(function () { if (parties[ecran] === p && p.fini) Anime.feter(vue, mot); }, vague ? 1500 : 500);
       }
       p.fete = true;
     }
@@ -1998,10 +2003,18 @@
       p.entiere.className = 'jx-pz-entiere';
       p.cadre.appendChild(p.entiere);
       var qui = hote.legende ? hote.legende(p.jeu.photo) : '';
-      if (qui) { var l = el('p', 'jx-pz-legende'); l.appendChild(el('span', '')); l.firstChild.textContent = qui; p.cadre.appendChild(l); }
+      // La légende se tient à côté de la photo, sur deux lignes ; une photo très large la porte sur elle.
+      var libre = p.zone.clientWidth - p.m.large - 2 * p.m.x, cote = qui && libre > 46 * p.m.vmin;
+      if (qui) {
+        var l = el('p', 'jx-pz-legende' + (cote ? ' cote' : ''));
+        l.appendChild(el('span', ''));
+        l.firstChild.textContent = cote ? qui.replace(', ', '\n') : qui;
+        if (cote) l.style.left = (p.m.large + 2 * p.m.x + 4 * p.m.vmin) + 'px';
+        (cote ? p.zone : p.cadre).appendChild(l);
+      }
       p.zone.className = 'jx-puzzle finie' + (tout ? ' tout-de-suite' : '');
       if (!tout) Puzzle.reflet(p, 1200);
-      p.zone.style.transform = 'translateX(' + (p.zone.clientWidth - p.m.large - 2 * p.m.x) / 2 + 'px)';
+      p.zone.style.transform = 'translateX(' + (libre - (cote ? 46 * p.m.vmin : 0)) / 2 + 'px)';
     },
     cible: function (p, i) {
       var c = p.zone.querySelector('.jx-pz-cible');

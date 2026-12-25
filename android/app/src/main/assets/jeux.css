@@ -114,12 +114,12 @@ body.night .jx-apercu rect.p { fill: #6d66c9; }
 .jx-mots.n-classique .jx-case { font-size: 5.6vmin; }
 .jx-mots.n-classique .jx-mot-a-trouver { font-size: 4.8vmin; letter-spacing: .02em; }
 .jx-mots.n-releve .jx-case { margin: .25vmin; font-size: 5.1vmin; }
-.jx-mots.n-expert .jx-case { margin: .2vmin; border-radius: 1.6vmin; font-size: 4.7vmin; }
+.jx-mots.n-expert .jx-case { margin: .15vmin; border-radius: 1.6vmin; font-size: 5.3vmin; }
 .jx-mots.n-expert .jx-grille { padding: 1vmin; }
 .jx-mots.n-releve .jx-mot-a-trouver { font-size: 4.5vmin; line-height: 1.1; }
-.jx-mots.n-expert .jx-liste { width: 65vmin; margin-left: 3vmin; }
+.jx-mots.n-expert .jx-liste { width: 58vmin; margin-left: 2.4vmin; }
 .jx-mots.n-expert .jx-mots-liste { -webkit-flex-direction: row; flex-direction: row; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-around; align-content: space-around; }
-.jx-mots.n-expert .jx-mot-a-trouver { width: 50%; font-size: 3.8vmin; letter-spacing: 0; }
+.jx-mots.n-expert .jx-mot-a-trouver { width: 50%; font-size: 4vmin; letter-spacing: 0; }
 .jx-mots-liste { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-around; justify-content: space-around; }
 .jx-theme { margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 700; color: #57534e; }
 .jx-mot-a-trouver { margin: 0; white-space: nowrap; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 800; letter-spacing: .06em; color: #22201d; -webkit-transition: color .3s; transition: color .3s; }
@@ -507,8 +507,8 @@ body.night .jx-damier { border-color: #473020; -webkit-filter: brightness(.72); 
 .jx-mini-dominos { display: -webkit-flex; display: flex; }
 .jx-mini-dominos .jx-do { width: 7.6vmin; height: 15.2vmin; margin: 0 .7vmin; }
 .jx-mini-domino { display: block; width: 32vmin; height: 16vmin; }
-.jx-dominos-jeu .jx-gauche { width: 27vmin; }
-.jx-dominos-jeu .jx-gauche .jx-lab { font-size: 3.8vmin; }
+.jx-dominos-jeu .jx-gauche { width: 31vmin; }
+.jx-dominos-jeu .jx-gauche .jx-lab { font-size: 4.8vmin; }
 .jx-do-ordi { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-flex: 1; flex: 1; -webkit-align-content: flex-start; align-content: flex-start; min-height: 0; }
 .jx-do-ordi i, .jx-do-ordi .jx-do { display: block; width: 4.2vmin; height: 8.4vmin; margin: 0 .9vmin 1vmin 0; }
 .jx-do-ordi i { border-radius: .8vmin; border: .35vmin solid #fff; background: #1c6d73; box-shadow: 0 .3vmin .9vmin rgba(0, 0, 0, .2); }
@@ -523,7 +523,7 @@ body.night .jx-damier { border-color: #473020; -webkit-filter: brightness(.72); 
 .jx-main.jx-do-main { height: 21.6vmin; margin-top: 1vmin; padding-top: 2.8vmin; }
 .jx-do-main .jx-carte-main { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; height: 18.4vmin; }
 .jx-do-main .jx-carte-main > span { display: block; -webkit-filter: drop-shadow(0 .5vmin .7vmin rgba(0, 0, 0, .22)); filter: drop-shadow(0 .5vmin .7vmin rgba(0, 0, 0, .22)); }
-.jx-do-main .jx-carte-main.interdite > span { opacity: .4; }
+.jx-do-main .jx-carte-main.interdite > span { opacity: .62; }
 .jx-do-main .jx-carte-main.choisie .jx-do rect { stroke: #4f46e5; stroke-width: 7; }
 .jeux.jx-dominos .jx-bas .jx-aide-moi, .jeux.jx-dominos .jx-bas .jx-piocher { margin-left: auto; }
 .jeux.jx-dominos .jx-bas .jx-aide-moi:not([hidden]) ~ .jx-piocher { margin-left: 3vmin; }
@@ -555,7 +555,7 @@ body.night .jx-case.indice { box-shadow: 0 0 0 .7vmin #a5b4fc; }
 .jeux .jx-combi.neuve { border-color: #fbbf24; box-shadow: 0 0 0 .5vmin #fbbf24; }
 /* Belote : l'atout dans une pastille, les plis de chaque équipe, la carte qui gagne, les points à la fin. */
 .jx-bel-info { position: relative; }
-.jx-atout { position: absolute; left: 3.4vmin; top: 50%; width: 11vmin; margin-top: -8.4vmin; padding: 1vmin 0 1.2vmin; border-radius: 2.6vmin; background: #fef3c7; font-size: 9vmin; line-height: 1.05; text-align: center; box-shadow: 0 .6vmin 1.6vmin rgba(0, 0, 0, .25); }
+.jx-atout { position: absolute; z-index: 3; left: 3.4vmin; top: 50%; width: 11vmin; margin-top: -8.4vmin; padding: 1vmin 0 1.2vmin; border-radius: 2.6vmin; background: #fef3c7; font-size: 9vmin; line-height: 1.05; text-align: center; box-shadow: 0 .6vmin 1.6vmin rgba(0, 0, 0, .25); }
 .jx-atout small { display: block; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; color: #22201d; }
 .jx-bel-plis span { display: inline-block; margin-left: 1.2vmin; padding: .7vmin 2vmin; border-radius: 99vmin; background: #ebe7e0; color: #44403c; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; font-size: 3.8vmin; }
 .jx-bel-plis .nous { background: #3730a3; color: #fff; }
@@ -625,7 +625,14 @@ body.night .jx-visage { opacity: .8; }
 /* ---------- Basile aux dames, Philomène aux dominos (25/12) ---------- */
 .jx-face-a { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 0 0 1.6vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; font-weight: 800; color: #22201d; white-space: nowrap; }
 .jx-face-a span { margin-left: 1.6vmin; }
-.jx-dominos-jeu .jx-face-a { font-size: 3.4vmin; }
+.jx-dominos-jeu .jx-face-a { font-size: 4.2vmin; }
 .jx-dominos-jeu .jx-face-a span { margin-left: 1vmin; }
 .jx-dominos-jeu .jx-face-a .jx-visage { width: 8.6vmin; height: 8.6vmin; }
 body.night .jx-face-a { color: #e6e3f0; }
+
+/* La légende à côté de la photo finie ; la partie gagnée s'écrit en couleur, en haut, sans rien cacher. */
+.jx-pz-legende.cote { right: auto; top: 0; bottom: 0; width: 42vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; text-align: left; }
+.jx-pz-legende.cote span { padding: 0; background: none; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5.4vmin; line-height: 1.3; white-space: pre-line; }
+.jx-aide.bravo { color: #3730a3; font-size: 4.6vmin; }
+body.night .jx-pz-legende.cote span { color: #e6e3f0; }
+body.night .jx-aide.bravo { color: #c7c2f0; }
