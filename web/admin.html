@@ -425,8 +425,10 @@
           <button type="button" data-onglet="depenses">Dépenses</button>
           <button type="button" data-onglet="impots">Déclarations</button>
         </div>
-        <div data-onglet="bilan">
-          <div class="card">
+        <div data-onglet="bilan" id="bilan-zone">
+          <!-- Téléphone (25/12) : le mois en 3 chiffres ; le reste du bilan sous « Voir le détail ». -->
+          <div class="card compta-mois" id="compta-mois"></div>
+          <div class="card bilan-detail">
             <div class="tete-fiche">
               <h2>Sur la période</h2>
               <div class="tete-actions no-print">
@@ -438,7 +440,7 @@
             </div>
             <div class="tuiles quatre" id="kpi-argent"></div>
           </div>
-          <div class="deux-colonnes">
+          <div class="deux-colonnes bilan-detail">
             <div>
               <div class="card">
                 <h2>Mois par mois</h2>
@@ -459,7 +461,7 @@
               </div>
             </div>
           </div>
-          <details class="card repli" id="rentabilite">
+          <details class="card repli bilan-detail" id="rentabilite">
             <summary><h2>Rentabilité d'un abonné</h2><span class="badge" id="rentabilite-resume"></span></summary>
             <details class="aide-repliee"><summary>Comment c'est calculé ?</summary>
               <p class="muted small">Par abonné : ce qui reste chaque mois après frais Stripe et forfait SIM, avant l'impôt sur les sociétés ; ce que coûte un nouveau client au départ (matériel, colis, envoi et retour, moins la mise en service) ; et en combien de mois il est remboursé.</p>

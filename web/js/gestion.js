@@ -5276,9 +5276,35 @@ function afficherBilan() {
   $('t-bilan').classList.toggle('vides-caches', !montrer);
   $('bilan-vides').hidden = !vides || vides === mois.length;
   $('btn-bilan-vides').textContent = montrer ? 'Cacher les mois sans mouvement' : `Voir ${vides > 1 ? `les ${vides} mois` : 'le mois'} sans mouvement`;
+  afficherMoisCompta();
 }
 let bilanVidesOuverts = false;
 
+// Comptabilité au téléphone (25/12) : le mois en cours en 3 chiffres, les abonnés et les impayés, le dossier du
+// comptable ; graphiques, tableaux et rentabilité sous « Voir le détail » (l'ordinateur montre tout, comme avant).
+function afficherMoisCompta() {
+  const zone = $('compta-mois');
+  if (!zone) return;
+  const mois = bilanMensuel();
+  const cle = moisCle(Date.now());
+  const l = mois.find((x) => x.cle === cle) || mois[mois.length - 1] || { encaisse: 0, depenses: 0, resultat: 0, cle };
+  const abos = stripe.abonnements || [];
+  const enCours = abos.filter((a) => ['active', 'trialing', 'past_due'].includes(a.statut)).length;
+  const impayes = donnees.commandes.filter(commandeImpayee).length;
+  const rond = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const chiffre = (v, t, neg) => h('div', { class: 'cm-chiffre' }, h('strong', { class: neg ? 'neg' : null }, v), h('span', {}, t));
+  const ouvert = $('bilan-zone').classList.contains('detail-ouvert');
+  zone.replaceChildren(
+    h('h2', {}, l.cle === cle ? 'Ce mois-ci' : moisNom(l.cle)),
+    // À l'euro près : trois montants tiennent côte à côte sur 360 px ; le détail garde les centimes.
+    h('div', { class: 'cm-chiffres' }, chiffre(rond(l.encaisse), 'encaissés'), chiffre(rond(l.depenses), 'dépensés'),
+      chiffre(`${l.resultat > 0 ? '+' : ''}${rond(l.resultat)}`, 'résultat', l.resultat < 0)),
+    h('p', { class: 'cm-abonnes' }, `${pluriel(enCours, 'abonné')} en cours`, impayes ? ' · ' : '',
+      impayes ? h('a', { href: '#commandes', onclick: () => { vueCommandes = 'toutes'; $('filtre-commandes').value = 'impayes'; } }, `${impayes > 1 ? `${impayes} impayés` : '1 impayé'} ›`) : ''),
+    h('div', { class: 'cm-boutons' },
+      h('button', { type: 'button', class: 'secondary', onclick: () => $('x-tout').click() }, 'Exporter pour le comptable'),
+      h('button', { type: 'button', class: 'secondary', onclick: () => { $('bilan-zone').classList.toggle('detail-ouvert'); afficherMoisCompta(); } }, ouvert ? 'Cacher le détail' : 'Voir le détail')));
+}
 $('btn-bilan-vides').addEventListener('click', () => {
   bilanVidesOuverts = !bilanVidesOuverts;
   afficherBilan();
