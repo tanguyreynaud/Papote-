@@ -113,3 +113,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Pie : futura-sciences.com ; consoglobe.com
 - Peynet : drome-cestmanature.com ; universalis.fr
 - Chambord : france.fr ; vikidia.org
+
+## 15 février
+- Jane Seymour : wikiwand ; purepeople
+- Galilée : vikidia ; futura-sciences
+- Le Beau Danube bleu : en.wikipedia The_Blue_Danube ; classicfm.com
+- Blaireau : larousse ; futura-sciences
+- Vespa : en.wikipedia Vespa ; lalibre.be 2016
+- Dragée de Verdun : gillespudlowski.com ; connexionfrance.com
+
+## 16 février
+- Patty Andrews : encyclopedia.com andrews-sisters ; wikiwand
+- Georges Ulmer : en.wikipedia (date) ; filmstarpostcards.blogspot.com
+- Toutânkhamon : history.com ; nationalgeographic
+- Primevère : vikidia ; spot.creamontblanc.org
+- Tupperware : letribunaldunet.fr ; history.com tupperware-parties-brownie-wise
+- Marais poitevin : routard.com ; artsandculture.google.com
+
+## 17 février
+- Isabelle Eberhardt : universalis ; en.wikipedia
+- Laennec : en.wikipedia ; futura-sciences (date)
+- Madame Butterfly : en.wikipedia ; columbia.edu fiasco
+- Phoque veau marin : futura-sciences 5304 ; figaronautisme
+- La Caméra invisible : mediaclip.ina.fr (jacques-legras, the-invisible-thread) ; en.wikipedia
+- Tapisserie d'Aubusson : cite-tapisserie.fr ; ich.unesco.org 00250
+
+## 18 février
+- Toni Morrison : womenshistory.org ; biography.com
+- Enzo Ferrari : universalis ; biography.com
+- Pluton : space.com 19824 ; science.nasa.gov venetia-burney-phair
+- Sittelle : jardiner-malin.fr ; consoglobe
+- Scoubidou : en.wikipedia Scoubidou_(song) ; vikidia
+- Piment d'Espelette : tourisme64.com ; connexionfrance.com 461934
+
+## 19 février
+- Merle Oberon : en.wikipedia ; encyclopedia.com
+- Copernic : worldhistory.org ; vikidia
+- Phonographe : spectrum.ieee.org ; history.com february-19
+- Bouquetin : vanoise-parcnational.fr ; techno-science
+- Au théâtre ce soir : wikimonde ; shs.cairn.info SR_017_0247
+- Pipe de Saint-Claude : jura-tourism.com ; smokingpipes.com
+
+## 20 février
+- Gloria Vanderbilt : en.wikipedia ; biography.com
+- Sidney Poitier : biography.com ; aish.com (le serveur)
+- Le Barbier de Séville : en.wikipedia ; interlude.hk
+- Papillon citron : vikidia ; waldwissen.net
+- Bikini : en.wikipedia Louis_Réard ; history.com july-5
+- Coiffe bigoudène : destination-paysbigouden.com ; en.wikipedia Bigoudène
+
+## 21 février
+- Nina Simone : biography.com ; pbs.org americanmasters
+- Andrés Segovia : universalis ; en.wikipedia
+- Premier annuaire : smithsonianmag 180962173 ; todayincthistory.com
+- Grand corbeau : areq.net Grand_Corbeau ; futura-sciences 84991 (vu en recherche seulement, une seule page lue)
+- Le Gendarme de Saint-Tropez : cnc.fr ; cotedazurfrance.fr (musée)
+- Lascaux : futura-sciences 135992 et 65529 ; archeologie.culture.gouv.fr
