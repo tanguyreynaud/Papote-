@@ -760,7 +760,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 #call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; }
 #call-remote.remplit { object-fit: cover; }
 /* Thème sombre (automatique ou choisi dans Réglages) : le fond de l'appel vidéo suit le thème, comme le reste de
-   l'appli (Tanguy, 09/12). Les écrans « ça sonne » et « appel sans image » gardent leur fond clair et leurs couleurs. */
+   l'appli (Tanguy, 09/12). Les écrans « ça sonne », « vous appelle » et « appel sans image » : voir --appel-fond plus bas (25/12). */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .call:not(.sonne):not(.audio) { background: #121110; } }
 :root[data-theme="dark"] .call:not(.sonne):not(.audio) { background: #121110; }
 /* L'ancienne vidéo floutée : gardée dans la page (la galerie des écrans la cherche), jamais affichée ni alimentée. */
@@ -1578,9 +1578,21 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 #sheet-wifi .wifi-list { max-height: 55vh; overflow-y: auto; }
 
 /* Appels comme sur la tablette : crème, la photo en grand et carrée, deux grands boutons nommés. */
+.incoming, .call {
+  --appel-fond: #fdfaf5; --appel-nom: #312e81; --appel-texte: #5b5794; --appel-rond: #e8e6fd; --appel-initiale: #4f46e5;
+}
+/* Thème sombre (automatique ou choisi dans Réglages) : plus d'éclair blanc le soir quand ça sonne (25/12). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.incoming, .call) {
+    --appel-fond: #121110; --appel-nom: #e0e7ff; --appel-texte: #b9b5d6; --appel-rond: #2b2850; --appel-initiale: #c7d2fe;
+  }
+}
+:root[data-theme="dark"] :is(.incoming, .call) {
+  --appel-fond: #121110; --appel-nom: #e0e7ff; --appel-texte: #b9b5d6; --appel-rond: #2b2850; --appel-initiale: #c7d2fe;
+}
 .incoming, .call.audio, .call.sonne {
-  background: #fdfaf5;
-  color: #312e81;
+  background: var(--appel-fond);
+  color: var(--appel-nom);
 }
 .incoming {
   position: fixed; inset: 0; z-index: 40;
@@ -1591,7 +1603,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .incoming[hidden] { display: none; }
 /* Fenêtre déjà ouverte quand un appel arrive : dessous l'écran d'appel (36) et « vous appelle » (40), voir fenetresSousAppel. */
 .dialog-back.sous-appel { z-index: 34; }
-.incoming-kind { margin: 0 0 18px; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #5b5794; }
+.incoming-kind { margin: 0 0 18px; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--appel-texte); }
 .call-face {
   width: 148px; height: 148px; border-radius: 50%;
   display: grid; place-items: center; overflow: hidden;
@@ -1601,12 +1613,12 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 }
 .incoming .call-face, .call.sonne .call-face {
   width: min(72vw, 320px); height: min(72vw, 320px); border-radius: 14px;
-  font-size: 120px; background: #e8e6fd; color: #4f46e5;
+  font-size: 120px; background: var(--appel-rond); color: var(--appel-initiale);
   box-shadow: 0 6px 24px rgba(49, 46, 129, .14);
 }
 .call-face img { width: 100%; height: 100%; object-fit: cover; }
-.incoming-name, .call-name { margin: 24px 0 0; font-family: var(--display); font-size: 38px; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; color: #312e81; }
-.incoming-sub { margin: 6px 0 0; font-size: 20px; color: #5b5794; }
+.incoming-name, .call-name { margin: 24px 0 0; font-family: var(--display); font-size: 38px; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; color: var(--appel-nom); }
+.incoming-sub { margin: 6px 0 0; font-size: 20px; color: var(--appel-texte); }
 /* Remontés vers le tiers bas de l'écran : tout en bas, ils tombaient sous le pouce mal placé. */
 /* flex-wrap : avec un texte très agrandi, les deux boutons passent l'un sous l'autre au lieu de sortir de l'écran. */
 .incoming-actions { margin-top: auto; margin-bottom: 14vh; display: flex; flex-wrap: wrap; gap: 14px; width: 100%; }
@@ -1829,7 +1841,7 @@ a { text-decoration: none; }
   grid-area: face;
   width: var(--photo); height: var(--photo);
   border-radius: 14px;
-  background: #e8e6fd; color: #4f46e5;
+  background: var(--appel-rond); color: var(--appel-initiale);
   font-size: calc(var(--photo) * .4);
   box-shadow: 0 6px 24px rgba(49, 46, 129, .14);
 }
@@ -1839,13 +1851,13 @@ a { text-decoration: none; }
   font-size: clamp(28px, 4.6vh, 40px); font-size: clamp(28px, 4.6dvh, 40px);
   max-width: 100%; overflow-wrap: anywhere;
 }
-.call.audio .call-timer { grid-area: timer; margin: 6px 0 0; color: #5b5794; font-size: 20px; opacity: 1; min-height: 0; }
+.call.audio .call-timer { grid-area: timer; margin: 6px 0 0; color: var(--appel-texte); font-size: 20px; opacity: 1; min-height: 0; }
 .incoming .incoming-sub, .call.sonne .call-status, .call.audio .call-status {
   grid-area: sub;
   position: static; inset: auto;
   margin: 6px 0 0;
   font-size: 20px; font-weight: 500; text-shadow: none;
-  color: #5b5794;
+  color: var(--appel-texte);
   max-width: 440px;
 }
 .incoming .incoming-actions { grid-area: actions; margin: 0; width: 100%; max-width: 440px; }

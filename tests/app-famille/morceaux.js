@@ -39,6 +39,7 @@ const MORCEAUX = [
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
+    'appel-sombre.test.js', // 25/12 (écrans d'appel en mode sombre)
     'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
   ],
   [
