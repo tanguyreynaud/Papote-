@@ -38,7 +38,7 @@
     '06-01': {
       femme: { dessin: 'cinema', pages: [
         ['Marilyn, l’ouvrière', 'Marilyn Monroe est née un 1er juin, en 1926, à Los Angeles. À 18 ans, Norma Jeane, c’est son vrai nom, travaille en usine. Un photographe la remarque. Quelques années plus tard, elle est la plus grande vedette d’Hollywood.'],
-        ['Plus de 400 livres', '« Certains l’aiment chaud », « Sept ans de réflexion » : on la croit simple et drôle. Mais Marilyn lit sans cesse. Sa bibliothèque compte plus de 400 livres ! Et fin 1954, elle fonde sa propre maison de production.']
+        ['Plus de 400 livres', '« Certains l’aiment chaud », « Sept ans de réflexion » : à l’écran, elle pétille. Et chez elle, elle lit sans cesse. Sa bibliothèque compte plus de 400 livres ! Et fin 1954, elle fonde sa propre maison de production.']
       ] },
       homme: { dessin: 'theatre', pages: [
         ['Morgan Freeman, enfin !', 'Morgan Freeman est né un 1er juin, en 1937, à Memphis. À l’école, on l’oblige à jouer dans une pièce, pour le punir d’avoir fait une farce. Il gagne le premier prix ! Ce grand acteur américain a pourtant dû patienter.'],
@@ -98,7 +98,7 @@
       ] },
       jour: { dessin: 'astronaute', pages: [
         ['1965 : flotter dans l’espace', 'Le 3 juin 1965, Ed White ouvre la porte de sa capsule et sort. C’est le premier Américain à flotter dans l’espace, quelques semaines après un Russe. Un long cordon le relie au vaisseau. La Terre défile sous ses pieds.'],
-        ['Il ne veut plus rentrer', 'Il se déplace avec un petit pistolet à gaz. Quand il est vide, il tire sur son cordon et tournoie. Il s’amuse tant qu’il faut insister pour qu’il rentre, au bout de 23 minutes. « Le moment le plus triste de ma vie », dit-il !']
+        ['Il ne veut plus rentrer', 'Il se déplace avec un petit pistolet à gaz. Puis il tire sur son cordon et tournoie. Il s’amuse tant qu’il faut insister pour qu’il rentre, après une vingtaine de minutes. « Le moment le plus triste de ma vie », dit-il !']
       ] },
       nature: { dessin: 'bleuet', pages: [
         ['Le bleuet des moissons', 'En juin, il fleurit au milieu des blés, avec le coquelicot. Son bleu est si pur qu’on le remarque de loin. Il aime la terre des champs, là où l’on sème chaque année. On l’appelle aussi barbeau, ou casse-lunettes.'],
