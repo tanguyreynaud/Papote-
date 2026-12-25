@@ -113,3 +113,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Platane : synonyme-du-mot.com ; ontario.ca ; fr.wikipedia.org
 - Concours Lépine : neozone.org ; fr.wikipedia.org
 - Bénédictine : pariszigzag.fr ; en.wikipedia.org
+
+## 15 septembre
+- Agatha Christie : universalis.fr ; fr.wikipedia.org
+- Jean Renoir : universalis.fr ; en.wikipedia.org
+- Darwin aux Galápagos : en.wikipedia.org ; fr.wikipedia.org
+- Pélican : universalis.fr ; fr.wikipedia.org
+- Un singe en hiver : normandie-tourisme.fr ; fr.wikipedia.org
+- Pérouges : pariszigzag.fr ; fr.wikipedia.org
+
+## 16 septembre
+- Lauren Bacall : en.wikipedia.org ; fr.wikipedia.org
+- Peter Falk : en.wikipedia.org ; fr.wikipedia.org
+- Mayflower : en.wikipedia.org ; fr.wikipedia.org
+- Corail : en.wikipedia.org ; fr.wikipedia.org
+- L’Île aux enfants : fr.vikidia.org ; fr.wikipedia.org
+- Chasselas de Moissac : culture.gouv.fr ; fr.wikipedia.org
+
+## 17 septembre
+- Anne Bancroft : en.wikipedia.org ; fr.wikipedia.org
+- Stirling Moss : universalis.fr ; en.wikipedia.org
+- Leeuwenhoek : cbsnews.com ; en.wikipedia.org
+- Suricate : en.wikipedia.org ; fr.wikipedia.org
+- Le Tour de la France par deux enfants : fr.vikidia.org ; fr.wikipedia.org
+- Rillettes du Mans : tastefrance.com ; fr.wikipedia.org
+
+## 18 septembre
+- Greta Garbo : universalis.fr ; fr.wikipedia.org
+- Léon Foucault : universalis.fr ; fr.wikipedia.org
+- New York Times : en.wikipedia.org ; fr.wikipedia.org
+- Lama : en.wikipedia.org ; fr.wikipedia.org
+- Apostrophes : publicsenat.fr ; universalis.fr
+- Troyes : france.fr ; fr.wikipedia.org
+
+## 19 septembre
+- Twiggy : en.wikipedia.org ; fr.wikipedia.org
+- Emil Zátopek : universalis.fr ; en.wikipedia.org
+- Mouton, coq et canard : chateauversailles.fr ; fr.wikipedia.org
+- Chèvre : en.wikipedia.org ; fr.wikipedia.org
+- Gaston Lagaffe : en.wikipedia.org ; fr.wikipedia.org
+- Gâteau basque : france.fr ; fr.wikipedia.org
+
+## 20 septembre
+- Sophia Loren : universalis.fr ; fr.wikipedia.org
+- James Dewar : fr.wikipedia.org ; en.wikipedia.org
+- Ascenseur Otis : yahoo.com ; fr.wikipedia.org
+- Baobab : en.wikipedia.org ; fr.wikipedia.org
+- Marinella : universalis.fr ; fr.wikipedia.org
+- Vanille de La Réunion : europeana.eu ; fr.wikipedia.org
+
+## 21 septembre
+- Françoise Giroud : universalis.fr ; fr.wikipedia.org
+- Leonard Cohen : en.wikipedia.org ; fr.wikipedia.org
+- Le Hobbit : en.wikipedia.org ; fr.wikipedia.org
+- Paresseux : en.wikipedia.org ; fr.wikipedia.org
+- Les Champs-Élysées : nostalgie.fr ; en.wikipedia.org
+- Calanques de Piana : corsenetinfos.corsica ; en.wikipedia.org
