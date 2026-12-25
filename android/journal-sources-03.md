@@ -187,7 +187,7 @@
 ## 24 mars
 - La Malibran : en.wikipedia ; encyclopedia.com
 - Houdini : en.wikipedia ; biography.com
-- Concertos brandebourgeois : en.wikipedia (à doubler)
+- Concertos brandebourgeois : en.wikipedia ; rtbf.be 10726275
 - Jacinthe : en.wikipedia ; daily.jstor.org
 - Chocolat Menier : en.wikipedia Menier_Chocolate et Firmin_Bouisset (affiche : 1892 ou 1893, année non écrite)
 - Cloches Paccard : en.wikipedia ; frenchmoments.eu
@@ -202,7 +202,7 @@
 
 ## 26 mars
 - Diana Ross : en.wikipedia (à doubler)
-- Tennessee Williams : en.wikipedia (à doubler)
+- Tennessee Williams : en.wikipedia ; biography.com
 - Davy Crockett : en.wikipedia The_Ballad_of_Davy_Crockett (à doubler)
 - Pouillot véloce : en.wikipedia (à doubler)
 - Moulin à café : us.peugeot-saveurs.com ; graindexpert.fr
@@ -213,7 +213,7 @@
 - Haussmann : en.wikipedia (à doubler)
 - Journée du théâtre : en.wikipedia World_Theatre_Day et Trois_coups (à doubler)
 - Cognassier du Japon : en.wikipedia (à doubler)
-- Almanach Vermot : aucune page lue encore (à vérifier : 1886, paraît toujours)
+- Almanach Vermot : arthur-conan-doyle.com (1886) ; laprocure.com (édition 2026) et timbres laposte.fr 1886-2026, titres seulement
 - Armoire normande : artsandculture.google.com, Mucem (à doubler)
 
 ## 28 mars
@@ -223,3 +223,27 @@
 - Carpe : en.wikipedia (à doubler)
 - Œufs et cloches de Pâques : letribunaldunet.fr ; lalibre.be
 - Pâté de Pâques : petitchef.com (à doubler)
+
+## 29 mars
+- Pearl Bailey : en.wikipedia ; playbill.com
+- Vangelis : en.wikipedia ; soundonsound.com
+- Armée de terre cuite : history.com (29 mars) ; ebsco.com
+- Grèbe huppé : areq.net ; anigaido.com
+- Rémi sans famille : en.wikipedia ; areq.net
+- Yole ronde : culture.gouv.fr ; bateaux.com
+
+## 30 mars
+- Céline Dion : thecanadianencyclopedia.ca ; larousse.fr
+- Van Gogh : worldhistory.org ; vikidia
+- Crayon à gomme : en.wikipedia ; cbsnews.com
+- Laitue : nationalgeographic.com ; lanutrition.fr (nom venu du lait : à doubler)
+- Modes et Travaux : en.wikipedia ; histclo.com
+- Cancale : saint-malo-tourisme.co.uk (à doubler)
+
+## 31 mars
+- Shirley Jones : en.wikipedia ; encyclopedia.com
+- Haydn : worldhistory.org ; classical-music.com
+- Tour Eiffel : toureiffel.paris (chiffres et 31 mars 1889) (à doubler)
+- Concert de l’aube : wwf.ch ; synonyme-du-mot.com
+- Sylvain et Sylvette : en.wikipedia ; vikidia
+- Cathédrale d’Amiens : sncf-connect.com ; rtbf.be 11244828
