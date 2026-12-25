@@ -48,7 +48,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Journal lumineux de Times Square : en.wikipedia.org (Motograph News Bulletin) ; wnyc.org
 - If : en.wikipedia.org (Taxus baccata) ; ancient-yew.org ; openagenda.com et visorando.com (La Haye-de-Routot)
 - 36 Chandelles : fr.wikipedia.org ; wikimonde.com
-- Lentille verte du Puy : fr.wikipedia.org ; myhauteloire.fr
+- Bêtises de Cambrai : france.fr ; en.wikipedia.org (Bêtise de Cambrai)
 
 ## 7 novembre
 - Marie Curie : fr.wikipedia.org ; fr.vikidia.org
@@ -89,3 +89,43 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Saint Martin : letribunaldunet.fr ; herodote.net
 - La Madelon : eduscol.education.fr ; fr.vikidia.org
 - Brou : herodote.net ; pariszigzag.fr
+
+## 15 novembre
+- Petula Clark : en.wikipedia.org ; goldradio.com
+- Daniel Barenboim : simple.wikipedia.org ; deutschegrammophon.com
+- Beaujolais nouveau : letribunaldunet.fr ; en.wikipedia.org
+- Faisan : universalis.fr ; quebec.ca ; fr.vikidia.org
+- Garde champêtre : fr.geneawiki.com ; cehm.ville-st-apollinaire.fr
+- Blanquette de Limoux : thegoodlifefrance.com ; en.wikipedia.org (Limoux wine)
+
+## 16 novembre
+- Diana Krall : thecanadianencyclopedia.ca ; encyclopedia.com
+- W. C. Handy : en.wikipedia.org ; encyclopediaofalabama.org ; nps.gov
+- Unesco : herodote.net ; aleteia.org
+- Poire : anecdotrip.com ; countrylife.co.uk ; futura-sciences.com
+- Paquebot France : figaronautisme.meteoconsult.fr ; universalis.fr
+- Angoulême : banquedesterritoires.fr ; connexionfrance.com
+
+## 17 novembre
+- Sophie Marceau : purepeople.com ; en.wikipedia.org
+- Nicolas Appert : fr.vikidia.org ; napoleon.org
+- Lunokhod 1 : futura-sciences.com ; cnes.fr
+- Chou : jardiner-malin.fr ; evous.fr ; fr.vikidia.org
+- Télévision en couleurs : letribunaldunet.fr ; tendanceouest.com
+- Concarneau : tourismebretagne.com ; routard.com
+
+## 18 novembre
+- Linda Evans : en.wikipedia.org ; insp.com
+- Louis Daguerre : en.wikipedia.org ; futura-sciences.com
+- Steamboat Willie : d23.com ; abc7.com
+- Souris grise : fr.vikidia.org ; animalia.bio ; nwf.org ; universalis.fr
+- Bourvil : fr.vikidia.org ; sudradio.fr
+- Anis de Flavigny : france.fr ; aleteia.org
+
+## 19 novembre
+- Jodie Foster : biography.com ; thefamouspeople.com
+- Capablanca : en.wikipedia.org ; ebsco.com
+- Apollo 12 : nasa.gov ; npr.org ; astronomy.com
+- Pinson du Nord : faune-rhone.org ; techno-science.net
+- Diapositives : smtd.umich.edu ; invent.org ; en.wikipedia.org (Carousel slide projector)
+- Château de Pau : tourisme64.com ; sncf-connect.com
