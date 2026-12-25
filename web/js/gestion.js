@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, faireVoir } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, faireVoir } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -955,7 +955,12 @@ function bandeTache(t, groupe) {
   // Remarques et demandes des familles : à lire, pas une urgence d'argent (même rouges dans « À faire »).
   if (/pas jumelée|ne répond plus|sans carte SIM|^Remarque|^Demande|^Déclaration/i.test(texte)) return 3;
   // Tablette à récupérer dont la date de retour n'est pas passée (retour par l'appli en cours) : pas une urgence.
-  if (/à récupérer/.test(texte)) { const c = commandeDeTache(lien); const avant = c && c.restitution && c.restitution.avant; if (avant && avant > Date.now()) return 4; }
+  // Rien à faire tant que le client a le temps de renvoyer (étiquette ou QR dans l'appli) : en dernier, sous « Voir les
+  // autres ». Remonte en tête une fois la date passée, ou quand Tanguy va la chercher en main propre.
+  if (/à récupérer/.test(texte) && !/en main propre/.test(texte)) {
+    const c = commandeDeTache(lien); const avant = c && c.restitution && c.restitution.avant;
+    if (!avant || avant > Date.now()) return 6;
+  }
   if (/à récupérer|revenue chez Papote|revenue, à vérifier|2e commande|Couverture 4G|Ne pas envoyer|en retour chez vous/i.test(texte)) return 2;
   const g = groupe(lien, t);
   if (g === 'Clients') return classe === 'ko' ? 1 : 3;
@@ -1042,6 +1047,9 @@ function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
     suite ? h('p', { class: 'cm-suite' }, suite) : null);
 }
 
+// Pannes de Papote comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
+const pannesPapote = () => ((donnees.etat && donnees.etat.lignes) || []).filter((l) => l.etat === 'panne' && !(l.sujet === 'sauvegarde' && donnees.sauvegardeAFaire));
+
 function dessinerMaintenant(zone, { taches, groupe, cleTache, nEnvois }) {
   if (!zone) return;
   const avecBande = taches.map((t) => ({ t, b: bandeTache(t, groupe) })).sort((x, y) => x.b - y.b);
@@ -1059,7 +1067,7 @@ function dessinerMaintenant(zone, { taches, groupe, cleTache, nEnvois }) {
   const impayes = donnees.commandes.filter(commandeImpayee).length;
   // Le même total que les tuiles et l'ordinateur : une ligne par chose, chaque commande à envoyer pour une.
   const lignesEnvoi = taches.filter((t) => t[5] === 'envoi').length;
-  const total = taches.length - lignesEnvoi + (lignesEnvoi ? nEnvois : 0);
+  const total = taches.length - lignesEnvoi + (lignesEnvoi ? nEnvois : 0) + pannesPapote().length; // = somme des tuiles
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
   zone.replaceChildren(...[
     h('p', { class: 'cm-resume' }, ...[`${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)}`,
@@ -1273,6 +1281,12 @@ function afficherAccueil() {
   const enCours = ((donnees.reglages && donnees.reglages.masquees) || []).filter((m) => m.jusqua === 0 || m.jusqua > Date.now());
   const masquees = new Set(enCours.map((m) => m.cle));
   const nMasquees = taches.filter((t) => masquees.has(cleTache(t))).length;
+  // « Plus tard » (date de retour) et « vue » (jusqu'à du nouveau) ne se disent pas pareil.
+  const plusTardCles = new Set(enCours.filter((m) => m.jusqua > 0).map((m) => m.cle));
+  const nPlusTard = taches.filter((t) => plusTardCles.has(cleTache(t))).length;
+  const nVues = nMasquees - nPlusTard;
+  const texteMasquees = [nVues ? `${pluriel(nVues, 'ligne')} vue${nVues > 1 ? 's' : ''}, masquée${nVues > 1 ? 's' : ''} tant qu'il n'y a rien de nouveau` : null,
+    nPlusTard ? `${pluriel(nPlusTard, 'ligne')} remise${nPlusTard > 1 ? 's' : ''} à plus tard, de retour dans 3 jours au plus` : null].filter(Boolean).join(' ; ');
   // Dit au serveur, sans rien montrer, quelles lignes vues ont quitté la liste ou y sont revenues.
   const presentes = new Set(taches.map(cleTache));
   const suivi = {
@@ -1353,7 +1367,7 @@ function afficherAccueil() {
   $('a-faire').replaceChildren(...(taches.length ? vues.map(ligneTache) : [h('li', { class: 'vide' }, 'Rien à faire pour le moment.')]),
     ...(reste > 0 ? [h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { tachesToutes = true; afficherAccueil(); } },
       `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}`))] : []),
-    ...(nMasquees ? [h('li', { class: 'muted small masquees' }, `${pluriel(nMasquees, 'ligne')} vue${nMasquees > 1 ? 's' : ''}, masquée${nMasquees > 1 ? 's' : ''} tant qu'il n'y a rien de nouveau · `,
+    ...(nMasquees ? [h('li', { class: 'muted small masquees' }, `${texteMasquees} · `,
       h('button', { type: 'button', class: 'link', onclick: () => masquer(null, 0) }, 'Tout réafficher'))] : []));
   fonduApresFantomes($('a-faire'), tachesFantomes);
   fonduNouveaux($('a-faire'), [...$('a-faire').querySelectorAll(':scope > li.ligne-tache')]);
@@ -1401,8 +1415,7 @@ function afficherAccueil() {
   pastille('te-clients', parGroupe('Clients').length);
   pastille('te-compta', parGroupe('Comptabilité').length);
   // Pannes de Papote : comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
-  const pannes = ((donnees.etat && donnees.etat.lignes) || []).filter((l) => l.etat === 'panne' && !(l.sujet === 'sauvegarde' && donnees.sauvegardeAFaire));
-  pastille('te-services', parGroupe('Fonctionnement').length + pannes.length);
+  pastille('te-services', parGroupe('Fonctionnement').length + pannesPapote().length);
   pastille('n-envois', compteGroupe('Envois')); // le même nombre que la pastille « Envois » de « À faire » (25/12)
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
   pastille('n-services', services.length);
@@ -2764,19 +2777,35 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
     pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { tout = true; dessiner(); } },
       `Voir les ${tous.length - vus.length} plus anciens`) : null].filter(Boolean));
   };
-  const noter = async (resultat, bouton) => {
-    bouton.disabled = true;
-    try {
-      await appeler('gestionCommande', { commande: c.id, action: 'relance', moyen: 'appel', resultat });
-      c.relances = [...(c.relances || []), { le: Date.now(), moyen: 'appel', resultat }];
-      dessiner();
-      annoncer(resultat === 'joint' ? 'Appel noté : joint' : 'Appel noté : pas de réponse');
-      signalerChangement();
-    } catch (e) {
-      prevenir(messageErreur(e), { lien: lienErreur(e) });
-    }
-    bouton.disabled = false;
+  // Noté tout de suite à l'écran (la carte « À faire » aussi), écrit au serveur après le délai d'« Annuler » :
+  // un appui de trop ne compte pas comme une relance. Page quittée avant : écrit aussitôt.
+  const noter = (resultat) => {
+    const note = { le: Date.now(), moyen: 'appel', resultat };
+    c.relances = [...(c.relances || []), note];
+    let fait = false;
+    const ecrire = () => {
+      if (fait) return;
+      fait = true;
+      clearTimeout(minuterie);
+      removeEventListener('pagehide', ecrire);
+      appeler('gestionCommande', { commande: c.id, action: 'relance', moyen: 'appel', resultat })
+        .then(() => signalerChangement())
+        .catch((e) => { c.relances = (c.relances || []).filter((x) => x !== note); redessiner(); prevenir(messageErreur(e), { lien: lienErreur(e) }); });
+    };
+    const minuterie = setTimeout(ecrire, DUREE_ANNULER);
+    addEventListener('pagehide', ecrire);
+    redessiner();
+    proposerAnnuler(() => {
+      if (fait) return false;
+      fait = true;
+      clearTimeout(minuterie);
+      removeEventListener('pagehide', ecrire);
+      c.relances = (c.relances || []).filter((x) => x !== note);
+      redessiner();
+    }, resultat === 'joint' ? 'Appel noté : joint' : 'Appel noté : pas de réponse');
   };
+  // Toute la fiche (carte « À faire » : « Relancé N fois ») suit la note, pas seulement Échanges.
+  const redessiner = () => { commandeAffichee = null; afficherTout(); };
   dessiner();
   if (c.fid) {
     appeler('gestionDeclarations', { action: 'lister' }).then((r) => {
@@ -2790,8 +2819,8 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
       tel ? h('a', { class: 'primary', href: `tel:${tel}` }, `Appeler ${prenom}`) : null,
       c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null),
     h('p', { class: 'noter-appel' }, 'Après un appel : ',
-      h('button', { type: 'button', class: 'link', onclick: (e) => noter('joint', e.currentTarget) }, 'Joint'), ' · ',
-      h('button', { type: 'button', class: 'link', onclick: (e) => noter('sans-reponse', e.currentTarget) }, 'Pas de réponse')));
+      h('button', { type: 'button', class: 'link', onclick: () => noter('joint') }, 'Joint'), ' · ',
+      h('button', { type: 'button', class: 'link', onclick: () => noter('sans-reponse') }, 'Pas de réponse')));
 }
 
 function parcoursCommande(c) {
