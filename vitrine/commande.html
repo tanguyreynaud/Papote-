@@ -140,12 +140,12 @@ p { margin: 0; }
 .cherche input, .cherche select { font: inherit; color: var(--text); min-height: 3.25rem; padding: .5rem .9rem; border: 2px solid var(--line); border-radius: 14px; background: var(--bg); min-width: 0; }
 /* width: 0 : sinon la largeur par défaut du champ (20 caractères) élargit la page sur téléphone et oblige à dézoomer. */
 .cherche #cp { flex: 1 1 0; width: 0; }
-.cherche #autour { font: 700 1rem inherit; min-height: 3.25rem; padding: 0 1rem; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
+.cherche #autour { font-family: inherit; font-size: .9rem; font-weight: 700; min-height: 3.25rem; padding: 0 .75rem; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 .cherche #autour:disabled { color: var(--muted); }
 .cherche [hidden] { display: none; }
-/* Très gros texte (300 px ou moins) : la case « Code postal » n'avait plus que la place de deux chiffres à côté
+/* Petit téléphone ou très gros texte (340 px ou moins) : la case « Code postal » n'avait plus que la place de deux chiffres à côté
    de « Autour de moi ». Elle passe au-dessus, sur toute la largeur. */
-@media (max-width: 300px) {
+@media (max-width: 340px) {
   .cherche { flex-wrap: wrap; }
   .cherche #cp, .cherche #autour { flex: 1 1 100%; width: auto; }
 }
@@ -459,7 +459,7 @@ body .ps-bouton { bottom: 6.5rem; }
     <li><b>Tablette prêtée, sans engagement.</b> Vous arrêtez quand vous voulez, depuis l'appli.</li>
     <!-- Avec NOVA. Le prix payé reste celui de la barre du bas ; le crédit d'impôt est dit ici, à part et en petit
          (arrêté du 17 mars 2015, art. 5). Rien si la personne a dit qu'elle paierait elle-même sans y avoir droit. -->
-    <li class="avec-nova credit" data-nosnippet><b><span class="credit-sur">Crédit d'impôt de 50&nbsp;%.</span><span class="credit-peut-etre">Crédit d'impôt de 50&nbsp;%, selon qui paie.</span></b> <span class="credit-peut-etre">Si vous y avez droit&nbsp;: </span><span class="sans-box">Soit 14,95&nbsp;€ par mois après crédit d'impôt</span><span class="avec-box">Soit 9,95&nbsp;€ par mois après crédit d'impôt</span><span class="sauf-proche">, et 30&nbsp;€ qui reviennent sur les 60&nbsp;€ de mise en service</span>.<span class="sans-choix"> <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></span></li>
+    <li class="avec-nova credit" data-nosnippet><b><span class="credit-sur">Crédit d'impôt de 50&nbsp;%&nbsp;:</span><span class="credit-peut-etre">Crédit d'impôt de 50&nbsp;%, selon qui paie.</span></b> <span class="credit-peut-etre">Si vous y avez droit&nbsp;: </span><span class="sans-box">soit 14,95&nbsp;€ par mois après crédit d'impôt</span><span class="avec-box">soit 9,95&nbsp;€ par mois après crédit d'impôt</span><span class="sauf-proche">, et 30&nbsp;€ qui reviennent sur les 60&nbsp;€ de mise en service</span>.<span class="sans-choix"> <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></span></li>
     <li class="avec-nova rib-plus-tard" data-nosnippet><b>Pas besoin du RIB de votre proche aujourd'hui.</b> Vous payez la mise en service par carte. L'abonnement se met sur son compte ensuite, dans l'appli.</li>
   </ul>
   <p class="promo-info" id="promo-info" hidden>Un code promo&nbsp;? Vous le saisirez à l'étape suivante, sur la page de paiement.</p>
