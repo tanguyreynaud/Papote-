@@ -2008,7 +2008,7 @@
       if (qui) {
         var l = el('p', 'jx-pz-legende' + (cote ? ' cote' : ''));
         l.appendChild(el('span', ''));
-        l.firstChild.textContent = cote ? qui.replace(', ', '\n').replace(/ (\d{4})$/, '\u00a0$1') : qui;
+        l.firstChild.textContent = cote ? qui.replace(/, (.*)$/, function (t, date) { return '\n' + date.replace(/ /g, '\u00a0'); }) : qui;
         if (cote) l.style.left = (p.m.large + 2 * p.m.x + 4 * p.m.vmin) + 'px';
         (cote ? p.zone : p.cadre).appendChild(l);
       }
