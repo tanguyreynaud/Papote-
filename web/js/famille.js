@@ -28,6 +28,7 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
+import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
