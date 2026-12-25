@@ -310,7 +310,7 @@
     for (var k = page * 10; k < page * 10 + 10; k++) {
       (function (k) {
         var s = score(niveau, k);
-        var b = C.el('button', 'lz-carte' + (k === suite ? ' lz-suite' : ''));
+        var b = C.el('button', 'lz-carte' + (k === suite ? ' lz-suite' : s >= 0 && metal(s) ? ' lz-' + metal(s) : ''));
         b.setAttribute('data-partie', k + 1);
         b.setAttribute('aria-label', 'Partie ' + (k + 1));
         b.appendChild(C.el('span', 'lz-num', String(k + 1)));

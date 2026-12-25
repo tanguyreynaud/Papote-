@@ -380,3 +380,36 @@ body.night .an-bravo { background: #252238; color: #e6e3f0; }
 body.night .jx-pz-photo { border-color: #3a3556; opacity: .85; }
 body.night .jx-pz-cadre { background: #252238; border-color: #5d4029; }
 body.night .jx-pz-piece canvas, body.night .jx-pz-entiere { opacity: .85; }
+
+/* ---------- Choix du niveau en couleur (25/12) : la teinte du jeu, plus profonde à chaque niveau ---------- */
+.jx-niveaux .lz-carte, .jx-quiz .lz-niveaux .lz-carte { border: 0; color: #fff; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); }
+.jx-rami .lz-niveaux .lz-carte:nth-child(1) { background: #24925c; background: -webkit-linear-gradient(-45deg, #0f5c3c, #24925c); background: linear-gradient(135deg, #0f5c3c, #24925c); }
+.jx-rami .lz-niveaux .lz-carte:nth-child(2) { background: #14663f; background: -webkit-linear-gradient(-45deg, #083b27, #14663f); background: linear-gradient(135deg, #083b27, #14663f); }
+.jx-jetons .lz-niveaux .lz-carte:nth-child(1) { background: #b86f17; background: -webkit-linear-gradient(-45deg, #a0560c, #b86f17); background: linear-gradient(135deg, #a0560c, #b86f17); }
+.jx-jetons .lz-niveaux .lz-carte:nth-child(2) { background: #a9601a; background: -webkit-linear-gradient(-45deg, #6e3508, #a9601a); background: linear-gradient(135deg, #6e3508, #a9601a); }
+.jx-paires .lz-niveaux .lz-carte:nth-child(1) { background: #6366f1; background: -webkit-linear-gradient(-45deg, #3730a3, #6366f1); background: linear-gradient(135deg, #3730a3, #6366f1); }
+.jx-paires .lz-niveaux .lz-carte:nth-child(2) { background: #4f46e5; background: -webkit-linear-gradient(-45deg, #2c2585, #4f46e5); background: linear-gradient(135deg, #2c2585, #4f46e5); }
+.jx-paires .lz-niveaux .lz-carte:nth-child(3) { background: #3730a3; background: -webkit-linear-gradient(-45deg, #1e1a5e, #3730a3); background: linear-gradient(135deg, #1e1a5e, #3730a3); }
+.jx-mots .lz-niveaux .lz-carte:nth-child(1) { background: #1f86c4; background: -webkit-linear-gradient(-45deg, #0b6aa8, #1f86c4); background: linear-gradient(135deg, #0b6aa8, #1f86c4); }
+.jx-mots .lz-niveaux .lz-carte:nth-child(2) { background: #1f7fc0; background: -webkit-linear-gradient(-45deg, #0a4f86, #1f7fc0); background: linear-gradient(135deg, #0a4f86, #1f7fc0); }
+.jx-mots .lz-niveaux .lz-carte:nth-child(3) { background: #135c9c; background: -webkit-linear-gradient(-45deg, #0a3563, #135c9c); background: linear-gradient(135deg, #0a3563, #135c9c); }
+.jx-quiz .lz-niveaux .lz-carte:nth-child(1) { background: #9a5cf5; background: -webkit-linear-gradient(-45deg, #5b2bc4, #9a5cf5); background: linear-gradient(135deg, #5b2bc4, #9a5cf5); }
+.jx-quiz .lz-niveaux .lz-carte:nth-child(2) { background: #7c3aed; background: -webkit-linear-gradient(-45deg, #43209f, #7c3aed); background: linear-gradient(135deg, #43209f, #7c3aed); }
+.jx-quiz .lz-niveaux .lz-carte:nth-child(3) { background: #5b2bc4; background: -webkit-linear-gradient(-45deg, #2c1470, #5b2bc4); background: linear-gradient(135deg, #2c1470, #5b2bc4); }
+.jx-niveaux .jx-apercu rect { fill: rgba(255, 255, 255, .32); }
+.jx-niveaux .jx-apercu rect.p { fill: #fff; }
+.jx-quiz .lz-niveaux .lz-ruban { fill: #fcd34d; }
+.jx-quiz .lz-niveaux .vide .lz-ruban { fill: rgba(255, 255, 255, .3); }
+.jx-quiz .lz-niveaux .lz-creux { fill: none; stroke: rgba(255, 255, 255, .75); }
+/* Les parties du quiz : le numéro prend la couleur de sa médaille. */
+.lz-parties .lz-carte { background: #efeafd; border-color: #dcd3fa; }
+.lz-parties .lz-carte .lz-creux { fill: #f8f5ff; stroke: #a78bda; }
+.lz-parties .lz-carte .vide .lz-ruban { fill: #d6cbf6; }
+.lz-parties .lz-or { background: #fef0c3; border-color: #f8d66d; }
+.lz-parties .lz-argent { background: #e9eef4; border-color: #c5d0dd; }
+.lz-parties .lz-bronze { background: #f9e4d4; border-color: #e6bd9c; }
+.lz-parties .lz-suite { background: #7c3aed; background: -webkit-linear-gradient(-45deg, #43209f, #7c3aed); background: linear-gradient(135deg, #43209f, #7c3aed); border-color: #5b2bc4; }
+.lz-parties .lz-suite .lz-creux { fill: none; stroke: #d6cbf6; }
+body.night .lz-niveaux .lz-carte { -webkit-filter: brightness(.78); filter: brightness(.78); }
+body.night .lz-parties .lz-carte:not(.lz-suite) { background: #252238; border-color: #3a3556; }
+.jx-niveaux.deux .jx-dessin > span { -webkit-transform: scale(1.45); transform: scale(1.45); }
