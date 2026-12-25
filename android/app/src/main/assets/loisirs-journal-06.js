@@ -426,7 +426,7 @@
       ] },
       culture: { dessin: 'echecs', pages: [
         ['Le Grand Échiquier', 'De 1972 à 1989, Jacques Chancel invite les Français à une grande soirée de télévision en direct. Pendant près de trois heures, un artiste reçoit ses amis : musique, chansons, danse et surprises.'],
-        ['Des soirées en direct', 'Brassens, Brel, Karajan ou Lino Ventura s’y sentaient chez eux. On passait d’un violon à une chanson, puis à un pas de danse. Chaque émission se préparait pendant plusieurs jours, avec des décors faits exprès pour l’invité.']
+        ['Des soirées en direct', 'Georges Brassens, Lino Ventura ou le ténor Pavarotti y sont venus. On passait d’un violon à une chanson, puis à une danse. Chaque émission se préparait pendant plusieurs jours, avec des décors faits exprès pour l’invité.']
       ] },
       region: { dessin: 'lerins', pages: [
         ['Deux îles face à Cannes', 'À quelques minutes de bateau de Cannes, les îles de Lérins sentent le pin et l’eucalyptus. Sur la plus grande, Sainte-Marguerite, on visite la cellule de l’homme au masque de fer.'],
@@ -477,8 +477,8 @@
         ['Un plongeur sans palmes', 'Il avance contre le courant, les ailes à demi ouvertes, et cherche de petites bêtes entre les pierres. Son nid est une boule de mousse, souvent cachée derrière une cascade ou sous un pont.']
       ] },
       culture: { dessin: 'toureiffel', pages: [
-        ['Y a d’la joie !', '« Y a d’la joie, bonjour, bonjour les hirondelles ! » Charles Trenet trouve cette chanson à la caserne, pendant son service militaire. On raconte qu’il la rythmait en balayant la cour.'],
-        ['Chevalier change d’avis', 'Maurice Chevalier hésite : une tour Eiffel qui part en balade, quelle idée ! On le persuade, et il la chante en 1937 : c’est un triomphe. Il fait alors monter le jeune Trenet sur scène et le présente au public.']
+        ['Y a d’la joie !', '« Y a d’la joie, bonjour, bonjour les hirondelles ! » On raconte que Charles Trenet a trouvé cette chanson à la caserne, pendant son service militaire, en balayant la cour !'],
+        ['Chevalier change d’avis', 'On dit que Maurice Chevalier hésita : une tour Eiffel qui part en balade, quelle idée ! Il la chante en 1937, et Trenet aussi. C’est l’air de l’époque, celle des premiers congés payés.']
       ] },
       region: { dessin: 'transbordeur', pages: [
         ['La nacelle de Rochefort', 'À Rochefort, on traverse la Charente dans une nacelle suspendue sous un grand pont de fer. Ce pont transbordeur date de 1900. C’est le dernier de France encore debout.'],
@@ -530,11 +530,11 @@
       ] },
       culture: { dessin: 'magazine', pages: [
         ['Nous Deux', '« L’hebdomadaire qui porte bonheur » : depuis 1947, « Nous Deux » raconte des histoires d’amour. On se le prêtait entre voisines, entre sœurs, et on attendait la suite toute la semaine.'],
-        ['Les romans-photos', 'Des acteurs posaient, et leurs paroles s’écrivaient dans des bulles : c’était le roman-photo, venu d’Italie. Dans les années 50, le magazine se vendait à plus d’un million d’exemplaires par semaine.']
+        ['Les romans-photos', 'Des acteurs posaient, et leurs paroles s’écrivaient dans des bulles : c’était le roman-photo, venu d’Italie.  On raconte que la jeune Gina Lollobrigida fut l’une des toutes premières héroïnes !']
       ] },
       region: { dessin: 'broceliande', pages: [
         ['La forêt de Merlin', 'En Bretagne, la forêt de Paimpont porte un autre nom : Brocéliande. C’est là, dit la légende, que l’enchanteur Merlin rencontra la fée Viviane et lui apprit tous ses secrets.'],
-        ['La fontaine qui sourit', 'Dans la forêt, la fontaine de Barenton fait parfois monter de petites bulles : on dit qu’elle rit. Plus loin brille l’Arbre d’or, un châtaignier recouvert de vraies feuilles d’or, au bord d’un étang.']
+        ['La fontaine qui sourit', 'Dans la forêt, la fontaine de Barenton fait parfois monter de petites bulles : on dit qu’elle rit. Plus loin brille l’Arbre d’or, recouvert de vraies feuilles d’or, au bord d’un étang.']
       ] }
     },
     '06-16': {
@@ -566,7 +566,7 @@
     '06-17': {
       femme: { dessin: 'trousse', pages: [
         ['La docteure des Omahas', 'Née un 17 juin, en 1865, en Amérique, Susan La Flesche Picotte est la première Indienne devenue médecin. Fille d’un chef omaha, elle finit première de sa promotion, puis revient soigner son peuple.'],
-        ['À cheval chez ses malades', 'Elle veille sur plus de mille personnes et va les voir à cheval, par tous les temps. Une lanterne à sa fenêtre indiquait sa maison. En 1913, son rêve se réalise : elle ouvre un hôpital pour tous.']
+        ['La lanterne du docteur', 'Elle veille sur plus de mille personnes et va les voir en carriole, même sous la neige. Le soir, sa lanterne brille à sa fenêtre pour ceux qui ont besoin d’elle. En 1913, son rêve se réalise : elle ouvre un hôpital pour tous.']
       ] },
       homme: { dessin: 'escalier', pages: [
         ['Des escaliers impossibles', 'Né un 17 juin, en 1898, aux Pays-Bas, M. C. Escher est un graveur unique au monde. Il dessine des escaliers qui montent sans fin et des cascades qui remontent leur propre cours.'],
@@ -617,7 +617,7 @@
     },
     '06-19': {
       femme: { dessin: 'clap', pages: [
-        ['Une actrice inoubliable', 'Née un 19 juin, en 1930, en Amérique, Gena Rowlands est l’une des grandes actrices du cinéma. Son mari, John Cassavetes, écrivait ses films pour elle. Ils les tournaient souvent dans leur propre maison !'],
+        ['Une actrice inoubliable', 'Née un 19 juin, en 1930, en Amérique, Gena Rowlands est l’une des grandes actrices du cinéma. Son mari, John Cassavetes, écrivait ses films pour elle. Ils les tournaient parfois dans leur propre maison !'],
         ['Du cinéma en famille', 'Les amis jouaient, la famille aidait, et le salon servait de décor. Dans « Gloria », en 1980, elle protège un petit garçon à travers New York. Plus tard, son fils Nick l’a filmée à son tour. Un Oscar d’honneur l’a saluée.']
       ] },
       homme: { dessin: 'pascaline', pages: [
@@ -648,14 +648,14 @@
       ] },
       homme: { dessin: 'violoncelle', pages: [
         ['Le roi du french cancan', 'Né un 20 juin, en 1819, à Cologne, Jacques Offenbach arrive à Paris à 14 ans, son violoncelle sous le bras. Il deviendra le roi de l’opérette : « La Belle Hélène », « La Vie parisienne ».'],
-        ['Un farceur au violoncelle', 'Jeune musicien, il imitait à l’archet le chant des oiseaux et le cri des animaux : tout le monde riait. L’air du french cancan vient de son « Orphée aux enfers ». On le danse encore dans le monde entier.']
+        ['Un farceur au violoncelle', 'On raconte que, jeune musicien, il imitait à l’archet le cri des animaux, et que tout le monde riait. L’air du french cancan vient de son « Orphée aux enfers ». On le danse encore dans le monde entier.']
       ] },
       jour: { dessin: 'tandem', pages: [
         ['Les premiers congés payés', 'Le 20 juin 1936, une loi donne à tous les salariés quinze jours de vacances payées. C’est la première fois en France. Beaucoup d’ouvriers vont enfin pouvoir partir, à vélo, en train ou en tandem.'],
         ['Enfin voir la mer !', 'Un billet de train à prix réduit est créé pour eux : le billet Lagrange. Dès l’été, des centaines de milliers de personnes le prennent. Bien des familles ont vu la mer pour la première fois.']
       ] },
       nature: { dessin: 'meduse', pages: [
-        ['La méduse danse dans l’eau', 'La méduse n’a ni cœur, ni os, ni vrai cerveau. Son corps est presque entièrement fait d’eau. Elle avance en ouvrant et en fermant son ombrelle, comme un parapluie, au gré des courants.'],
+        ['La danse de la méduse', 'La méduse n’a ni cœur, ni os, ni vrai cerveau. Son corps est presque entièrement fait d’eau. Elle avance en ouvrant et en fermant son ombrelle, comme un parapluie, au gré des courants.'],
         ['Plus vieille que le dinosaure', 'Il y a des méduses dans la mer depuis plus de 500 millions d’années. Certaines brillent dans la nuit. Sur la plage, on l’admire sans la toucher. Et si elle pique, on rince à l’eau de mer.']
       ] },
       culture: { dessin: 'telephone', pages: [
@@ -690,7 +690,7 @@
       ] },
       region: { dessin: 'cadran', pages: [
         ['Saint-Véran, tout là-haut', 'Dans les Hautes-Alpes, Saint-Véran est l’un des plus hauts villages d’Europe : 2 040 mètres ! On dit qu’ici les coqs picorent les étoiles ! Ses vieilles maisons sont en bois de mélèze.'],
-        ['L’heure au soleil', 'Le soleil y brille presque toute l’année. Une vingtaine de cadrans solaires décorent les façades, souvent avec une petite phrase. Le foin séchait en haut des maisons, et la chaleur des bêtes chauffait la famille.']
+        ['L’heure au soleil', 'De vieux cadrans solaires décorent les façades, souvent avec une petite phrase. On raconte qu’autrefois, l’hiver, les bêtes logées sous le même toit tenaient chaud à toute la famille.']
       ] }
     },
     '06-22': {
@@ -716,7 +716,7 @@
       ] },
       region: { dessin: 'broderie', pages: [
         ['Les perles de Lunéville', 'À Lunéville, en Lorraine, on brode avec un petit crochet au lieu d’une aiguille. Le tissu est tendu sur un cadre, et la brodeuse pose les perles une à une… sur l’envers, sans les voir !'],
-        ['Des robes de lumière', 'Depuis plus d’un siècle, perles et paillettes de Lunéville font briller les robes des grands couturiers. Il faut des centaines d’heures pour une seule robe. Un conservatoire transmet encore ce savoir-faire.']
+        ['Des robes de lumière', 'Depuis plus d’un siècle, perles et paillettes de Lunéville font briller les robes des grands couturiers. Il faut de longues heures pour une seule robe. Un conservatoire transmet encore ce savoir-faire.']
       ] }
     },
     '06-23': {
@@ -730,7 +730,7 @@
       ] },
       jour: { dessin: 'feu', pages: [
         ['Les feux de la Saint-Jean', 'Le soir du 23 juin, partout en France, on allumait un grand feu sur la place ou sur la colline. Tout le village faisait la ronde autour. On fêtait la Saint-Jean et le début de l’été.'],
-        ['Sauter par-dessus les braises', 'Quand le feu baissait, les jeunes sautaient par-dessus les braises, parfois main dans la main : cela portait bonheur aux amoureux. On cueillait aussi des herbes ce soir-là. Bien des villages l’allument encore.']
+        ['Sauter par-dessus les braises', 'Quand le feu baissait, les jeunes sautaient par-dessus les braises, parfois main dans la main : on disait que cela portait bonheur. On cueillait aussi des herbes ce soir-là. Bien des villages l’allument encore.']
       ] },
       nature: { dessin: 'millepertuis', pages: [
         ['La fleur aux mille trous', 'Le millepertuis ouvre ses étoiles jaunes juste à la Saint-Jean. Levez une feuille vers le soleil : elle semble percée de mille petits trous. C’est ce que veut dire son nom !'],
@@ -786,7 +786,7 @@
       ] },
       nature: { dessin: 'vautour', pages: [
         ['Le grand planeur', 'Avec ses ailes de plus de 2 mètres 50, le vautour fauve plane des heures sans un battement. Il se laisse porter par l’air chaud qui monte le long des falaises, en dessinant de grands cercles.'],
-        ['Le retour dans les Cévennes', 'Il avait disparu du sud du Massif central. Au début des années 80, on l’a ramené avec patience dans les gorges de la Jonte et du Tarn. Aujourd’hui, des centaines de vautours y tournent dans le ciel.']
+        ['Le retour dans les Cévennes', 'Il avait disparu du sud du Massif central. Au début des années 80, on l’a ramené avec patience dans les gorges de la Jonte, en Lozère. Aujourd’hui, des centaines de vautours y tournent dans le ciel.']
       ] },
       culture: { dessin: 'photomaton', pages: [
         ['Ne bougeons plus !', 'On tire le rideau, on règle le tabouret, on ne sourit pas… et l’on rit quand même ! La première cabine Photomaton ouvre à New York en 1926. Son inventeur, Anatol Josepho, était un jeune immigré venu de Sibérie.'],
@@ -820,7 +820,7 @@
       ] },
       region: { dessin: 'lunettes', pages: [
         ['Les lunettes de Morez', 'Dans le Jura, la petite ville de Morez est la capitale des lunettes. Tout commence en 1796 : un fabricant de clous, Pierre-Hyacinthe Cazeaux, a l’idée de tordre du fil de fer pour en faire une monture.'],
-        ['Du clou à la lunette', 'L’hiver, les paysans des fermes voisines se mirent à en fabriquer à la maison, au coin du feu. Un siècle plus tard, Morez en faisait des millions par an ! Un musée raconte cette histoire, face aux montagnes.']
+        ['Du clou à la lunette', 'L’idée plaît, et les ateliers se multiplient au bord de la rivière. Un siècle plus tard, Morez fabriquait des millions de lunettes par an ! Un musée raconte cette histoire, face aux montagnes.']
       ] }
     },
     '06-27': {
@@ -872,7 +872,7 @@
       ] },
       region: { dessin: 'maroilles', pages: [
         ['Le maroilles, fort en goût', 'Dans le Nord, le maroilles sent fort mais reste doux en bouche. On dit que des moines l’ont inventé il y a plus de mille ans, à l’abbaye de Maroilles. Sa croûte orange vient de nombreux lavages.'],
-        ['Trempé dans le café', 'On le mange en tarte, la flamiche ou la goyère, avec une bière. Et dans « Bienvenue chez les Ch’tis », on le trempe dans le café du matin ! Après le film, les ventes ont grimpé d’un quart.']
+        ['Trempé dans le café', 'On le mange en tarte, la flamiche ou la goyère, avec une bière. Et dans « Bienvenue chez les Ch’tis », on le trempe dans le café du matin ! Après le film, toute la France a voulu y goûter.']
       ] }
     },
     '06-29': {
@@ -885,12 +885,12 @@
         ['Du papier de verre au concert', 'Il a aussi écrit pour du papier de verre, une horloge et un chat. Jerry Lewis a mimé la dactylo, et tout le monde a ri. Quant à « Sleigh Ride », sa promenade en traîneau, il l’a commencée en pleine canicule !']
       ] },
       jour: { dessin: 'football', pages: [
-        ['Pelé, champion à 17 ans', 'Le 29 juin 1958, en Suède, le Brésil gagne sa première Coupe du monde, 5 à 2. Le héros a 17 ans : c’est Pelé. Il marque deux buts en finale, puis pleure de joie sur l’épaule d’un camarade.'],
+        ['Pelé, champion à 17 ans', 'Le 29 juin 1958, en Suède, le Brésil gagne sa première Coupe du monde, 5 à 2. Le héros a 17 ans : c’est Pelé. Il marque deux buts en finale, puis pleure de joie au milieu de ses camarades.'],
         ['Et les Français ?', 'Cette année-là, la France finit troisième, son plus beau résultat jusqu’alors. Raymond Kopa distribue le jeu, et Just Fontaine marque treize buts en six matchs : un record que personne n’a jamais battu !']
       ] },
       nature: { dessin: 'gentiane', pages: [
         ['La reine des alpages', 'La grande gentiane jaune dresse ses étages de fleurs au-dessus des prairies de montagne. Elle a tout son temps : elle fleurit pour la première fois vers dix ans et peut vivre plus de cinquante ans.'],
-        ['Une racine bien amère', 'Sa racine, longue parfois d’un mètre, est très amère. On l’arrache avec une grande fourche à deux dents, « la fourche du diable ». Elle parfume des apéritifs comme la Suze, l’Avèze ou la Salers.']
+        ['Une racine bien amère', 'Sa racine, longue parfois d’un mètre, est très amère. On la récolte à la main, avec une grande fourche. Elle parfume des apéritifs comme la Suze, l’Avèze ou la Salers.']
       ] },
       culture: { dessin: 'coquillage', pages: [
         ['Le roudoudou', 'Un vrai coquillage rempli de caramel rouge, vert ou jaune : c’était le roudoudou. On l’achetait quelques centimes à l’épicerie du coin, en sortant de l’école.'],
@@ -898,7 +898,7 @@
       ] },
       region: { dessin: 'berlingot', pages: [
         ['Le berlingot de Carpentras', 'C’est un petit bonbon à quatre pointes, brillant et rayé de blanc. À Carpentras, on le fait depuis 1844 avec le sirop des fruits confits : une façon astucieuse de ne rien perdre.'],
-        ['Comment naissent les rayures', 'On étire le sucre chaud encore et encore : il devient blanc et nacré. On en pose des bandes sur la pâte colorée, puis on coupe. Rouge à la menthe, vert, jaune citron : lequel choisissait-on en premier ?']
+        ['Comment naissent les rayures', 'On étire le sucre chaud encore et encore : il devient blanc et nacré. On en pose des bandes sur la pâte colorée, puis on coupe. Menthe, citron, orange : lequel choisissait-on en premier ?']
       ] }
     },
     '06-30': {
@@ -916,7 +916,7 @@
       ] },
       nature: { dessin: 'loir', pages: [
         ['Dormir comme un loir', 'Le loir est un petit animal gris, à la queue touffue comme celle de l’écureuil. Il mérite son proverbe : il dort sept mois par an, d’octobre à avril, roulé en boule, la queue sur le nez.'],
-        ['Le locataire du grenier', 'Réveillé, il sort la nuit pour croquer noisettes, fruits et glands. Ses grands yeux noirs voient dans le noir. Il s’invite parfois au grenier, et on l’entend trotter au plafond comme s’il portait des sabots !']
+        ['Le locataire du grenier', 'Réveillé, il sort la nuit pour croquer noisettes, fruits et glands. Ses grands yeux noirs voient dans le noir. Il s’invite parfois au grenier, et alors, la nuit, on l’entend trotter au plafond !']
       ] },
       culture: { dessin: 'boitemusique', pages: [
         ['La boîte à musique', 'On soulève le couvercle, la petite danseuse tourne et la mélodie s’élève. La boîte à musique est née d’une idée d’Antoine Favre, un horloger de Genève, en 1796.'],
