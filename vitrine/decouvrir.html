@@ -95,7 +95,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .coches li::before { content: "✓"; position: absolute; left: 0; top: .05rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; font-size: .8rem; line-height: 1.3rem; text-align: center; }
 .lien-prix { display: block; min-height: 44px; margin: .3rem auto 0; background: none; border: 0; font-weight: 700; font-size: .98rem; color: var(--muted); text-decoration: underline; padding: .3rem .6rem; }
 .deux { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .6rem; }
-.deux button { flex: 1; border: 1.5px solid #d9d4f7; background: var(--surface); border-radius: 14px; padding: .65rem .3rem; font-size: .92rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.deux button { flex: 1; min-height: 44px; border: 1.5px solid #d9d4f7; background: var(--surface); border-radius: 14px; padding: .65rem .3rem; font-size: .92rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
 @media (max-width: 899px) and (max-height: 790px) { .cadre { height: 210px; } }
 @media (max-width: 899px) and (max-height: 700px) { .cadre { height: 150px; } .tx h2 { font-size: 1.45rem; } }
 @media (max-width: 899px) and (max-height: 660px) { .cadre { height: 118px; } }
@@ -163,7 +163,8 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .villes button { display: block; width: 100%; text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: .7rem .9rem; margin-bottom: .35rem; font-weight: 700; }
 .villes button:hover { border-color: var(--accent); }
 .erreur { color: #b91c1c; font-weight: 700; font-size: .95rem; margin: .5rem 0 0; }
-.lien { display: block; margin: .8rem auto 0; background: none; border: 0; font-weight: 700; color: var(--accent); padding: .3rem .6rem; }
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
+.lien { display: block; min-height: 44px; line-height: calc(44px - .6rem); margin: .4rem auto 0; background: none; border: 0; font-weight: 700; color: var(--accent); padding: .3rem .6rem; }
 
 /* --- Ordinateur : le texte à gauche, la tablette à droite ; les questions restent en colonne étroite. --- */
 @media (min-width: 900px) {
@@ -197,8 +198,8 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
     <div class="dia"><div class="cadre c2"><div class="tab"><img src="defile-photos.webp?v=9341a90e" alt="La tablette qui affiche une photo de la famille" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Photos</p><h2>Un cadre photo qui se remplit tout seul</h2><p>Vous envoyez une photo depuis votre téléphone&nbsp;: elle s'affiche dans la minute. Toute la journée, la tablette fait défiler les photos de la famille.</p></div></div>
     <div class="dia"><div class="cadre c3"><div class="tab"><img src="ecran-accueil-900.webp?v=b949ed3d" alt="L'écran d'accueil de la tablette : l'heure, la météo et une photo" width="900" height="563" loading="lazy"></div></div>
-      <div class="tx"><p class="sur">Simplicité</p><h2>Rien à&nbsp;toucher</h2><p>On la branche, et les photos, les messages et les appels vidéo arrivent tout seuls.</p><p class="suite">Envie d'en faire plus&nbsp;? La suite va plaire.</p></div></div>
-    <div class="dia"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625" loading="lazy"></div></div>
+      <div class="tx"><p class="sur">Simplicité</p><h2>Rien à&nbsp;toucher</h2><p>On la branche, et les photos, les messages et les appels vidéo arrivent tout seuls.</p><p class="suite si-loisirs">Envie d'en faire plus&nbsp;? La suite va plaire.</p></div></div>
+    <div class="dia si-loisirs"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Loisirs</p><h2>Et de quoi s'amuser</h2><p>Belote, rami, quiz, mots mêlés, météo de la semaine. Chacun son niveau, du plus simple au plus corsé.</p></div></div>
     <div class="dia"><div class="cadre c5"><div class="tab"><img src="defile-sos.webp?v=d46ccc9a" alt="L'écran d'accueil de la tablette, avec le bouton SOS en haut" width="1000" height="625" loading="lazy"></div></div>
       <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, pour tout le monde</h2>
@@ -316,6 +317,10 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
   function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
   function $(id) { return document.getElementById(id); }
   var defile = $('defile');
+  // Loisirs (jeux, quiz, météo de la semaine) : l'étape du défilé n'est montrée que lorsqu'ils sont sur les tablettes
+  // des clients. Passer LOISIRS à true ce jour-là ; d'ici là le défilé a quatre étapes et ne promet rien de plus.
+  var LOISIRS = false;
+  if (!LOISIRS) { document.querySelectorAll('.si-loisirs').forEach(function (e) { e.remove(); }); var bar = $('barres').lastElementChild; if (bar) bar.remove(); }
   var NB = defile.children.length;
 
   // ---------- Écrans et retour : chaque pas est une entrée de l'historique, le retour du téléphone recule d'un pas.
@@ -437,7 +442,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
       else { document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c.dataset.qui === 'moi')); }); $('temps-rib').hidden = true; aller('e5'); }
       return;
     }
-    if (t.dataset.qui) { document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c === t)); }); $('temps-rib').hidden = t.dataset.qui !== 'proche'; return; }
+    if (t.dataset.qui) { t.focus(); document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c === t)); }); $('temps-rib').hidden = t.dataset.qui !== 'proche'; return; }
     if (t.id === 'valider-qui') { st.paie = document.querySelector('[data-qui][aria-checked="true"]').dataset.qui; garder(); aller('e4'); }
   });
 
@@ -479,7 +484,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
     fetch(COUVERTURE + '?insee=' + encodeURIComponent(ville.insee), { signal: limite(20000) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
-        st.ville = ville; fini();
+        st.ville = ville; garder(); fini();
         compter(d.eligible ? 'couverture-ok' : 'couverture-non');
         aller(d.eligible ? 'cxb' : 'cxf');
       })
@@ -488,6 +493,8 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 
   // Retour depuis la commande, ou page rechargée : l'écran quitté revient (« Votre prix »), pas le début du défilé.
   var repris = history.state && history.state.e && $(history.state.e) ? history.state : null;
+  // Écran de prix repris sans les réponses (autre onglet, visite terminée) : on repart du début plutôt que d'afficher un prix au hasard.
+  if (repris && /^e[2-5]$/.test(repris.e) && (!st.formule || (repris.e === 'e4' && !st.paie))) repris = null;
   history.replaceState(repris || { e: premier, n: 0, p: 0 }, '');
   montrer(repris || { e: premier, n: 0, p: 0 });
   compter(premier === 'tour' ? 'decouvrir' : premier === 'e1' ? 'prix-ouvert' : 'connexion');
