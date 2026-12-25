@@ -13497,6 +13497,8 @@ barreDefilement(document.querySelector('#sheet-zip .sheet-body'));
   const mesurer = () => {
     if (!cases || !cases.clientWidth) return;
     cases.classList.remove('serre');
+    // Le dessin d'après la hauteur sans .serre, pas celle d'avant : sinon la mesure pouvait changer d'avis sans fin.
+    dessinerCases?.();
     const bord = cases.getBoundingClientRect().right + 1;
     const deborde = cases.scrollWidth > cases.clientWidth + 1
       || [...cases.children].some((c) => c.getBoundingClientRect().right > bord || c.scrollWidth > c.clientWidth + 1

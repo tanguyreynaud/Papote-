@@ -265,3 +265,29 @@ test('Affichage agrandi : les mots de la barre du bas (« Réglages ») sur une 
   }
   assert.deepStrictEqual(echecs, []);
 });
+
+// 25/12 : à 290 et 300 px, le dessin des cases changeait d'avis à chaque image, sans fin (vu sur l'iPhone 15 de la CI).
+test('Affichage agrandi : le dessin des cases de l\'accueil se pose et ne bouge plus, de 246 à 412 px', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.evaluate(() => {
+    window.__changements = 0;
+    new MutationObserver((l) => { window.__changements += l.length; }).observe(document.querySelector('#view-home .tiles'), { attributes: true, attributeFilter: ['class'] });
+  });
+  const echecs = [];
+  for (const width of [246, 260, 277, 290, 300, 320, 360, 412]) {
+    for (const height of [520, 640, 760]) {
+      await julie.page.setViewportSize({ width, height });
+      await julie.page.waitForTimeout(300);
+      const r = await julie.page.evaluate(async () => {
+        const avant = window.__changements;
+        await new Promise((ok) => setTimeout(ok, 300));
+        const cases = document.querySelector('#view-home .tiles');
+        const sortent = window.innerWidth <= 300 ? [...cases.children].filter((c) => c.scrollHeight > c.clientHeight + 1).map((c) => c.innerText.trim()) : [];
+        return { changements: window.__changements - avant, sortent };
+      });
+      if (r.changements || r.sortent.length) echecs.push(`${width} × ${height} : ${JSON.stringify(r)}`);
+    }
+  }
+  assert.deepStrictEqual(echecs, []);
+});
