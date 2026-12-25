@@ -2725,6 +2725,20 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
 // Grandes étapes d'une commande, de la commande au retour de la tablette (seulement ce qui s'est passé).
 // ---------- Une famille = une fiche (25/12, admin « la plus simple possible ») ----------
 // Bloc qui se replie au téléphone : le titre et une ligne de résumé ; le détail au toucher. L'ordinateur montre tout.
+// Carte déjà construite (titre h2 en tête) rendue repliable au téléphone, avec son résumé sous le titre.
+function replierCarte(carte, resume, ouvert = false) {
+  const titre = carte && carte.querySelector(':scope > h2');
+  if (!titre) return carte;
+  carte.classList.add('repliable');
+  carte.classList.toggle('ouvert', ouvert);
+  const tete = h('button', { type: 'button', class: 'repliable-tete', 'aria-expanded': String(ouvert), onclick: () => {
+    const o = carte.classList.toggle('ouvert');
+    tete.setAttribute('aria-expanded', String(o));
+  } }, h('span', {}, titre.cloneNode(true), resume ? h('small', {}, resume) : null), h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
+  titre.replaceWith(tete);
+  return carte;
+}
+
 function blocFicheReplie(titre, resume, ...lignes) {
   const l = lignes.flat();
   if (!l.length) return null;
@@ -3240,8 +3254,10 @@ function remplirPageSim(id) {
   const tuiles = l.statut === 'resiliee' ? [] : [
     conso ? stat(moOuGo(conso.mo), `utilisés sur ${moOuGo(conso.plafondMo)} ${conso.depuis ? `depuis le ${jourCourt(conso.depuis)}` : 'ce mois'}`,
       conso.niveau ? PALIERS[conso.niveau] || `${conso.pc} % du forfait` : `${conso.pc} % du forfait`, conso.pc >= 80 ? 'neg' : null) : null,
-    pass
-      ? stat(l.prochaineRecharge ? jour(l.prochaineRecharge) : 'pas notée', 'fin du pass', jProchain == null ? null : dansJ(jProchain), jProchain != null && jProchain <= 3 ? 'neg' : null)
+    // Fin du pass pas notée : la carte « Pass rechargé à la main » le dit déjà (relecture Fable : écrit deux fois).
+    pass && !l.prochaineRecharge ? null
+    : pass
+      ? stat(jour(l.prochaineRecharge), 'fin du pass', jProchain == null ? null : dansJ(jProchain), jProchain != null && jProchain <= 3 ? 'neg' : null)
       : stat(prochain ? jourCourt(prochain) : 'à noter', 'prochain renouvellement', prochain ? dansJ(jProchain) : 'jour du mois à noter plus bas'),
     vue && vue.sim.reseau ? stat(vue.sim.reseau, 'réseau vu par la tablette', vue.sim.signal >= 0 ? `signal ${vue.sim.signal} / 4` : null, vue.sim.signal === 0 ? 'neg' : null) : null,
     // « Bloqué / hors-forfait » retiré (21/12) : la carte « Blocages chez l'opérateur » le dit juste dessous.
@@ -3260,7 +3276,7 @@ function remplirPageSim(id) {
     tuiles.length ? h('div', { class: 'card' }, h('div', { class: `tuiles ${['', '', '', 'trois', 'quatre'][tuiles.length] || ''}` }, ...tuiles)) : null,
     h('div', { class: 'deux-colonnes egales' },
       h('div', {},
-        h('div', { class: 'card' }, h('h2', {}, 'Chez qui'),
+        replierCarte(h('div', { class: 'card' }, h('h2', {}, 'Chez qui'),
           h('dl', { class: 'fiche kv' },
             ...modif('Tablette', t ? h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'tablette') : null,
         'tablette', { valeur: l.tablette || '', vide: 'dans aucune tablette',
@@ -3268,9 +3284,10 @@ function remplirPageSim(id) {
           convertir: (v) => v || null }),
             ...ligne('Commande', c ? h('a', { href: `#commande/${encodeURIComponent(c.id)}` }, `Commande ${codeCommande(c.code)}`) : null),
             ...ligne('Client', c && c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : null))),
+        [t ? t.ref : 'dans aucune tablette', c ? c.nom || c.email : null].filter(Boolean).join(' · ')),
         recharges),
       h('div', {},
-        h('div', { class: 'card' }, h('h2', {}, 'La ligne'),
+        replierCarte(h('div', { class: 'card' }, h('h2', {}, 'La ligne'),
           h('dl', { class: 'fiche kv' },
             ...modif('Opérateur', l.operateur, 'operateur', { valeur: l.operateur }),
             ...modif('Numéro de ligne', l.numero, 'numero', { valeur: l.numero, mode: 'tel' }),
@@ -3289,6 +3306,7 @@ function remplirPageSim(id) {
           vides.length ? h('details', { class: 'aide-repliee a-completer', open: replieOuvert || null },
             h('summary', {}, `Autres infos à compléter (${vides.length})`),
             h('dl', { class: 'fiche kv' }, ...vides.flatMap(([, ligneSim]) => ligneSim))) : null),
+        [l.operateur, l.numero, l.prix != null ? `${euros(l.prix)} par mois` : null].filter(Boolean).join(' · '), replieOuvert),
         blocages)),
     vue ? h('details', { class: 'card repli' },
       h('summary', {}, h('h2', {}, 'Ce que dit la tablette'), (vue.vuLe || vue.vue) ? h('span', { class: 'badge' }, `vue le ${(vue.vuLe || vue.vue).toLocaleDateString('fr-FR')}`) : null),
@@ -3411,7 +3429,8 @@ function carteBlocages(l) {
     if (!ok) { envoi = false; cases.forEach((c) => { c.entree.disabled = false; }); afficher(); }
   });
   afficher();
-  return h('div', { class: 'card' },
+  const resteBloquer = cases.filter((c) => !enregistre[c.cle]).length;
+  return replierCarte(h('div', { class: 'card' },
     h('h2', {}, 'Blocages chez l\'opérateur'),
     h('div', { class: 'liste-blocages', role: 'group', 'aria-label': 'Blocages chez l\'opérateur' },
       h('div', { class: 'bloc-hors-forfait' }, horsForfait.ligne, aide),
@@ -3419,7 +3438,9 @@ function carteBlocages(l) {
     resume,
     bouton,
     h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment faire ?'),
-      h('p', {}, 'Activez chaque blocage dans l\'espace client de la ligne (ou au service client), cochez-le ici, puis touchez « Enregistrer ». C\'est la seule protection qui tient si quelqu\'un sort de l\'appli de la tablette.')));
+      h('p', {}, 'Activez chaque blocage dans l\'espace client de la ligne (ou au service client), cochez-le ici, puis touchez « Enregistrer ». C\'est la seule protection qui tient si quelqu\'un sort de l\'appli de la tablette.'))),
+  // Tout bloqué : replié au téléphone ; il en manque : ouvert, c'est ce qui empêche la tablette de partir.
+  resteBloquer ? `Encore ${resteBloquer} à cocher` : 'Tout est bloqué', !!resteBloquer);
 }
 
 // Ce que fait l'opérateur au bout du forfait (Tanguy, 5/11) : débit réduit (Lyca, Bouygues) ou internet coupé
@@ -3538,6 +3559,7 @@ function modifierSim(id) {
   // Tablettes sans autre carte, plus celle de cette ligne.
   f.tablette.replaceChildren(h('option', { value: '' }, 'Aucune'),
     ...donnees.stock.filter((t) => t.id === l.tablette || (!t.simId && !t.sim && !['perdue', 'hors-service'].includes(t.etat)))
+      .sort((a, b) => String(a.ref || '~').localeCompare(String(b.ref || '~'), 'fr', { numeric: true }))
       .map((t) => h('option', { value: t.id, selected: t.id === l.tablette },
         [t.ref, t.numero || (t.ref ? null : 'sans n° de série'), t.modele, donnees.etats[etatTablette(t)]].filter(Boolean).join(' · '))));
   for (const k of ['operateur', 'numero', 'iccid', 'client', 'cb', 'cbExp', 'note']) f.elements[k].value = l[k] || '';
@@ -3546,6 +3568,17 @@ function modifierSim(id) {
   f.prix.value = enEuros(l.prix);
   f.prixApres.value = enEuros(l.prixApres);
   for (const k of ['finPromo', 'activation', 'activerAvant']) f.elements[k].value = dateChamp(l[k]);
+  // Nouvelle carte : opérateur, forfait, prix, compte client et carte bancaire repris de la dernière carte rangée
+  // (les cartes arrivent par lots du même opérateur). « Plus de détails » ouvert pour une carte existante.
+  if (!id) {
+    const derniere = [...donnees.sims].sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0))[0];
+    if (derniere) {
+      for (const k of ['operateur', 'client', 'cb', 'cbExp']) f.elements[k].value = derniere[k] || '';
+      f.go.value = derniere.go != null ? derniere.go : '';
+      f.prix.value = enEuros(derniere.prix);
+    }
+  }
+  f.querySelector('.plus-sim').open = !!id;
   f.querySelector('.f-msg').hidden = true;
   // Le formulaire s'ouvre dans la page de la carte (plus de fenêtre par-dessus).
   simEdition = id || 'nouvelle';
@@ -6986,6 +7019,13 @@ $('btn-courrier').addEventListener('click', async () => {
     b.disabled = false;
   }
 });
+
+// Déclarations au téléphone (relecture Fable 24/12 : 6 196 px) : les registres et les tableaux longs repliés, leur titre
+// et une ligne qui dit ce qu'il y a dedans ; ce qui demande un geste (impôt, échéances, TVA) reste ouvert.
+for (const [table, resume] of [['t-recettes', 'chaque paiement reçu, pour le contrôle'], ['t-virements', 'chaque virement, sa date et son montant'],
+  ['t-archives', 'figés le 1er de chaque mois']]) {
+  replierCarte($(table) && $(table).closest('.card'), resume);
+}
 
 // ---------- Livres comptables archivés (clôture du mois) ----------
 

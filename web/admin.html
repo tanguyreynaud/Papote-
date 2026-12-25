@@ -926,22 +926,29 @@
   <dialog id="d-sim" class="fenetre">
     <div class="fenetre-tete"><h2 id="ds-titre">Carte SIM</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-sim" class="grille">
-      <label>Statut <select name="statut"></select></label>
-      <label>Tablette <select name="tablette"></select></label>
+      <!-- Les quatre champs qui rangent une carte (relecture Fable 24/12 : 15 champs sur 1 750 px). Opérateur, forfait
+           et prix repris de la dernière carte ; le reste replié. -->
       <label>Opérateur <input name="operateur" placeholder="Ex. : YouPrice"></label>
-      <label>Numéro de ligne <input name="numero" inputmode="tel" placeholder="06 12 34 56 78"></label>
       <label class="large">ICCID (numéro gravé sur la carte) <span class="avec-bouton"><input name="iccid" inputmode="numeric" placeholder="8933…"><button type="button" class="secondary small-btn scanner" data-cible="iccid" hidden>Scanner</button></span></label>
-      <label>Identifiant client <input name="client"></label>
       <label>Forfait (Go par mois) <input name="go" inputmode="decimal" placeholder="1"></label>
-      <label>Renouvelé le (jour du mois) <input name="jourRenouvellement" inputmode="numeric" maxlength="2" placeholder="ex. 13"></label>
       <label>Prix par mois (€) <input name="prix" inputmode="decimal" placeholder="2,99"></label>
-      <label>Prix après la promo (€) <input name="prixApres" inputmode="decimal"></label>
-      <label>Fin de la promo <input type="date" name="finPromo"></label>
-      <label>Activée le <input type="date" name="activation"></label>
-      <label>À activer avant (carte en stock) <input type="date" name="activerAvant"></label>
-      <label>Carte bancaire (4 derniers chiffres) <input name="cb" inputmode="numeric" maxlength="4"></label>
-      <label>Expiration de la carte <input type="month" name="cbExp"></label>
-      <label class="large">Note <textarea name="note" rows="2"></textarea></label>
+      <details class="large plus-sim">
+        <summary>Plus de détails <span class="muted small">(tablette, numéro, promo, carte bancaire, dates)</span></summary>
+        <div class="grille">
+          <label>Statut <select name="statut"></select></label>
+          <label>Tablette <select name="tablette"></select></label>
+          <label>Numéro de ligne <input name="numero" inputmode="tel" placeholder="06 12 34 56 78"></label>
+          <label>Identifiant client <input name="client"></label>
+          <label>Renouvelé le (jour du mois) <input name="jourRenouvellement" inputmode="numeric" maxlength="2" placeholder="ex. 13"></label>
+          <label>Prix après la promo (€) <input name="prixApres" inputmode="decimal"></label>
+          <label>Fin de la promo <input type="date" name="finPromo"></label>
+          <label>Activée le <input type="date" name="activation"></label>
+          <label>À activer avant (carte en stock) <input type="date" name="activerAvant"></label>
+          <label>Carte bancaire (4 derniers chiffres) <input name="cb" inputmode="numeric" maxlength="4"></label>
+          <label>Expiration de la carte <input type="month" name="cbExp"></label>
+          <label class="large">Note <textarea name="note" rows="2"></textarea></label>
+        </div>
+      </details>
       <div class="large boutons">
         <button type="submit" class="primary small-btn">Enregistrer</button>
         <button type="button" class="secondary small-btn" id="ds-annuler">Annuler</button>

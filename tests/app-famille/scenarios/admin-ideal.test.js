@@ -369,7 +369,7 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   assert.doesNotMatch(await echanges.innerText(), /Appeler/);
   assert.match(await echanges.innerText(), /Joint/);
   // Au téléphone, « Client » est replié sur une ligne ; un toucher l'ouvre.
-  const client = p.locator('.repliable').filter({ hasText: 'Client' }).first();
+  const client = p.locator('#dc-corps .repliable').filter({ hasText: 'Client' }).first();
   assert.strictEqual(await client.locator('dl').isVisible(), false);
   await client.locator('.repliable-tete').click();
   assert.strictEqual(await client.locator('dl').isVisible(), true);
@@ -406,4 +406,28 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   await p.getByRole('button', { name: 'Voir le détail' }).click();
   assert.strictEqual(await p.locator('#t-bilan').isVisible(), true);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'rien ne déborde');
+
+  // Nouvelle carte SIM : quatre champs, opérateur repris de la dernière carte, le reste replié.
+  await p.goto(`${banc.origine}/admin.html#sim/nouvelle`);
+  await p.locator('#dashboard').waitFor({ state: 'visible' });
+  const fsim = p.locator('#f-sim');
+  await fsim.waitFor({ state: 'visible' });
+  assert.strictEqual(await fsim.locator('details.plus-sim').evaluate((d) => d.open), false);
+  assert.strictEqual(await fsim.locator('input[name="operateur"]').inputValue(), 'Sosh');
+  assert.strictEqual(await fsim.locator('label:visible').count(), 4);
+  await p.waitForTimeout(800);
+  await capture('sim-nouvelle');
+  // Fiche d'une carte en service : repliée au téléphone, plus courte que l'écran et demi d'avant (1 830 px).
+  const simId = (await s.db.collection('sims').where('statut', '==', 'active').limit(1).get()).docs[0]?.id;
+  if (simId) {
+    await p.goto(`${banc.origine}/admin.html#sim/${simId}`);
+    await p.locator('#dsi-corps .repliable').first().waitFor();
+    await p.waitForTimeout(800);
+    await capture('sim-active');
+  }
+  await p.goto(`${banc.origine}/admin.html#compta/impots`);
+  await p.locator('#t-recettes').waitFor({ state: 'attached' });
+  assert.strictEqual(await p.locator('#t-recettes').isVisible(), false, 'livre des recettes replié au téléphone');
+  await p.waitForTimeout(1500);
+  await capture('declarations');
 });
