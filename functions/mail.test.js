@@ -645,3 +645,20 @@ test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « 
   assert.match(client, /reprenez l'abonnement dans l'appli/);
   assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
 });
+
+test('retour de la tablette après un changement de payeur : jamais « votre compte » quand c\'est celui d\'un autre', () => {
+  const avant = Date.UTC(2027, 0, 20);
+  const compte = { change: true, chez: 'Paul <b>' };
+  const annulee = mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000, compte });
+  assert.match(annulee.text, /nous remboursons 60 € sur le moyen de paiement qui a servi\./);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: null, montant: 15000, compte }).text, /150 € seront prélevés sur le moyen de paiement enregistré\./);
+  assert.match(mail.tabletteRecue({ nom: 'Léa', rembourse: 6000, manquants: [], montant: 0, compte }).text, /Nous venons de rembourser 60 € : la somme revient sur le moyen de paiement qui a servi sous 5 à 10 jours/);
+  const preleve = mail.materielNonRendu({ nom: 'Léa', avant, montant: 15000, compte });
+  assert.match(preleve.text, /150 € ont été prélevés chez Paul/);
+  assert.match(preleve.html, /chez Paul &lt;b&gt;/);
+  // Carte ajoutée depuis : ce qui est dû est bien pris chez elle, ce qui est rendu revient à celui qui avait payé.
+  const apres = { change: true, chez: null };
+  assert.match(mail.materielNonRendu({ nom: 'Léa', avant, montant: 15000, compte: apres }).text, /sur votre compte/);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000, compte: apres }).text, /moyen de paiement qui a servi/);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000 }).text, /nous vous remboursons 60 € sur votre compte\./);
+});

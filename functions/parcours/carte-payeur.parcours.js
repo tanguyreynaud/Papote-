@@ -130,6 +130,8 @@ test('matériel prélevé après l\'arrêt alors que la carte manque : chez l\'a
   await s.calme();
   assert.ok(s.boite.some((m) => m.a === PAPOTE && /5 € prélevés chez l'ancien payeur : Paul Martin/.test(m.sujet)), JSON.stringify(s.boite.map((m) => m.sujet)));
   assert.strictEqual(await ligneAdmin(id), null, 'plus rien à prélever');
+  const recue = s.boite.find((m) => m.a === lea.email && /bien reçu la tablette/.test(m.sujet));
+  assert.match(recue.texte, /5 € ont été prélevés chez Paul/);
 });
 
 test('décès déclaré alors que la carte manque : plus aucun rappel « Ajoutez votre carte » ; abonnement gardé, il repart', async () => {
