@@ -49,3 +49,12 @@ test('médiateur de la consommation : CM2C indiqué partout, plus de « en cours
     assert.doesNotMatch(lire(f), /en cours de désignation/, f);
   }
 });
+
+// Hébergeur (25/12/2026) : pour un client en France, le contrat Firebase (Hosting compris) et les factures sont au nom de
+// Google Cloud France, pas de Google LLC (cloud.google.com/terms/google-entity). Nom, adresse et téléphone obligatoires (LCEN).
+test('hébergeur des mentions légales : Google Cloud France, avec adresse et téléphone', () => {
+  const t = lire('vitrine/mentions.html');
+  assert.match(t, /Google Cloud France SARL, 8 rue de Londres, 75009 Paris/);
+  assert.match(t, /hébergés par[^<]*téléphone 01 42 68 53 00/);
+  assert.doesNotMatch(t, /Google LLC/);
+});
