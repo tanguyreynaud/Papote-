@@ -191,7 +191,8 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
   const vues = [];
   for (let i = 0; i < 4; i++) {
     const titre = await titreEtape(t);
-    assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
+    // « La tablette » : la tablette et la carte SIM sont déjà choisies (passe « moins de touchers », 24/12).
+    if (titre !== 'La tablette') assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
     // Tanguy se trompe de tablette en lisant le numéro collé dessus.
     vues.push(await remplirEtape(t, { tablette, lue: 'T-999' }));
     assert.ok(await p.locator('.pc-suivant').isEnabled(), `étape « ${titre} » : bouton allumé après les gestes`);
@@ -278,12 +279,12 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   assert.doesNotMatch(await zone.innerText(), /enceinte/i, 'plus d\'enceinte (Tanguy, 27/11)');
   // Double appui sur « Enregistrer le retour » : une seule question, un seul retour.
   await p.getByRole('button', { name: 'Enregistrer le retour' }).dblclick();
-  assert.strictEqual(await fenetre(t).count(), 1);
-  assert.match(await fenetre(t).innerText(), /Tout le matériel est revenu/);
-  await fenetre(t).locator('button.primary').click();
+  // Tout est revenu, rien à prélever : plus de question « Tout le matériel est revenu ? », le bouton suffit (24/12) ;
+  // reste « C'est fait » dans la fenêtre où l'on a agi.
   const retourFait = p.locator('.dialog-back:not(.closing) .dialog-fait');
   await retourFait.waitFor();
   assert.match(await retourFait.innerText(), /Retour enregistré/);
+  assert.strictEqual(await p.getByText('Tout le matériel est revenu').count(), 0);
   await p.waitForTimeout(600);
   await retourFait.getByRole('button', { name: 'OK' }).click();
   await s.calme();
@@ -540,5 +541,37 @@ test('admin : « Relever maintenant » sous le détail de factures@ : « Relevé
   } finally {
     if (avant === undefined) delete process.env.FACTURES_IMAP;
     else process.env.FACTURES_IMAP = avant;
+  }
+});
+
+// « Colis déposé » en un toucher (24/12) : « Annuler » quelques secondes ; l'e-mail « en route » attend ce délai côté
+// serveur et ne part pas si le dépôt est annulé.
+test('admin : « Colis déposé » puis « Annuler » : la commande revient à préparer, aucun e-mail « en route »', async () => {
+  const avantDelai = process.env.PAPOTE_DELAI_MAIL_ENVOI;
+  process.env.PAPOTE_DELAI_MAIL_ENVOI = '5000';
+  try {
+    const { tablette, id } = await commandePrete();
+    const t = await ouvrirAdmin('annuler-depot', { largeur: 390, hauteur: 844 });
+    const p = t.page;
+    await p.goto(`${banc.origine}/admin.html#commande/${id}`);
+    await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+    await parcours(t).waitFor();
+    for (let i = 0; i < 4; i++) { await remplirEtape(t, { tablette }); assert.strictEqual(await suivant(t), ''); }
+    await remplirEtape(t, { tablette });
+    const mailsAvant = s.boite.filter((m) => /en route/i.test(m.sujet)).length;
+    await suivant(t);
+    const annuler = p.locator('.bulle-annonce.visible button.annuler-bulle');
+    await annuler.waitFor({ timeout: 5_000 });
+    assert.match(await p.locator('.bulle-annonce').innerText(), /déposé/);
+    if (process.env.PAPOTE_CAPTURES) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/annuler-depot.png` });
+    await annuler.click();
+    await p.waitForFunction(() => /annulé/i.test(document.querySelector('.bulle-annonce')?.textContent || ''), null, { timeout: 10_000 });
+    await s.calme();
+    const c = await s.lire(`commandes/${id}`);
+    assert.strictEqual(c.expedition, 'a-preparer', 'le colis est repris');
+    assert.strictEqual(s.boite.filter((m) => /en route/i.test(m.sujet)).length, mailsAvant, 'aucun e-mail « en route »');
+    assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'preparee');
+  } finally {
+    if (avantDelai == null) delete process.env.PAPOTE_DELAI_MAIL_ENVOI; else process.env.PAPOTE_DELAI_MAIL_ENVOI = avantDelai;
   }
 });
