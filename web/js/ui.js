@@ -342,6 +342,8 @@ const DANGER = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annu
 // l'emporte : ce qu'on demande de faire, puis la panne de réseau, puis le sujet. « » : pas de dessin du tout.
 const DESSINS = [
   [/^Nous sommes sincèrement désolés|Toutes nos pensées/, ''],
+  // Une bonne nouvelle : la coche verte.
+  [/^(Résiliation (annulée|enregistrée)|Commande annulée|Votre commande est annulée : aucun mois|Abonnement activé|Lien copié\. Collez|C'est noté :)/, 'check'],
   // Ce qu'on demande de faire.
   [/^Supprimer|^Effacer/, 'trash'],
   [/^Retirer le rôle|^Rendre .* responsable|^Seuls? .*responsables?/, 'bouclier'],
