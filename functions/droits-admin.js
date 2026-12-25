@@ -70,6 +70,7 @@ const FONCTIONS = {
   installationQr: [S],
   // Achats : vus depuis Stock et envois et depuis Compta (Tanguy, 21/12).
   gestionDepense: [S, C],
+  gestionBanque: [C],
   gestionPiece: [S, C],
   gestionLireFacture: [S, C],
   gestionCourrierMaintenant: [S, C], // aussi depuis « J'ai reçu un colis », commande transférée à l'instant

@@ -934,6 +934,9 @@ exports.gestionDonnees = onCall(async (request) => {
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
+  // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
+  const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
+    .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
   const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
@@ -1079,6 +1082,7 @@ exports.gestionDonnees = onCall(async (request) => {
     }),
     // serviceLie : le service payé par cette dépense, trouvé ou choisi (`service` = seulement le choix à la main).
     depenses: depenses.docs.map((d) => aplatir({ id: d.id, ...d.data(), serviceLie: relies.liens.get(d.id) || null })),
+    banque: await banqueResume(lectureBanque, depenses.docs.map((d) => aplatir({ id: d.id, ...d.data() }))),
     familles: familles.docs.map((f) => aplatir(familleResume(f))),
     etats: ETATS,
     categories: CATEGORIES,
@@ -2807,6 +2811,59 @@ exports.gestionNotifAdmin = onCall({ maxInstances: 2 }, async (request) => {
   }
 });
 
+// Relevé du compte Shine (25/12, functions/banque.js). Les débits sans dépense vont dans l'À faire de la compta.
+async function banqueResume(lecture, depenses) {
+  const r = await lecture;
+  if (!r) return null;
+  const [ops, etat] = r;
+  const operations = ops.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return {
+    dernierImport: etat.exists ? etat.get('dernierImport') || null : null,
+    jusquAu: etat.exists ? etat.get('jusquAu') || null : null,
+    sansFacture: require('./banque').sansFacture(operations, depenses).map(({ id, date, libelle, montant }) => ({ id, date, libelle, montant })),
+  };
+}
+// { action: 'importer', texte } : le CSV exporté de Shine ; les opérations déjà connues sont gardées telles quelles
+// (« Pas une dépense » compris). { action: 'ignorer', id, ignoree } : ce débit n'attend pas de facture (ou de nouveau).
+// Qui a écarté un débit reste noté sur l'opération (ignoreePar) : pas de fiche d'historique pour un relevé.
+exports.gestionBanque = onCall({ maxInstances: 2 }, async (request) => {
+  verifierAdmin(request, 'gestionBanque');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  const banque = require('./banque');
+  if (d.action === 'importer') {
+    if (typeof d.texte !== 'string' || d.texte.length > 3e6) throw new HttpsError('invalid-argument', 'Fichier illisible ou trop gros.');
+    let lignes;
+    try {
+      lignes = banque.identifiants(banque.lireReleve(d.texte));
+    } catch (e) {
+      throw new HttpsError('invalid-argument', e.message);
+    }
+    const refs = lignes.map((l) => db().doc(`banque/${l.id}`));
+    const connues = new Set();
+    for (let i = 0; i < refs.length; i += 300) {
+      (await db().getAll(...refs.slice(i, i + 300))).forEach((x) => { if (x.exists) connues.add(x.id); });
+    }
+    const nouvelles = lignes.filter((l) => !connues.has(l.id));
+    for (let i = 0; i < nouvelles.length; i += 400) {
+      const lot = db().batch();
+      nouvelles.slice(i, i + 400).forEach(({ id, date, libelle, montant }) => lot.set(db().doc(`banque/${id}`), { date, libelle, montant, importeLe: Date.now() }));
+      await lot.commit();
+    }
+    const jusquAu = Math.max(...lignes.map((l) => l.date));
+    await db().doc('gestion/banque').set({ dernierImport: Date.now(), jusquAu }, { merge: true });
+    return { ok: true, lues: lignes.length, nouvelles: nouvelles.length };
+  }
+  if (d.action === 'ignorer') {
+    if (typeof d.id !== 'string' || !/^[0-9a-f]{24}$/.test(d.id)) throw new HttpsError('invalid-argument', 'Opération inconnue.');
+    const ref = db().doc(`banque/${d.id}`);
+    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Opération introuvable.');
+    await ref.update({ ignoree: d.ignoree !== false, ignoreeLe: Date.now(), ignoreePar: request.auth.token.email || request.auth.uid });
+    return { ok: true };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+});
+
 // E-mails avec une famille dans sa fiche (Tanguy, 25/12) : { commande, action: 'lire' } rend les e-mails de contact@
 // reçus de son adresse ou envoyés à elle ; { commande, action: 'repondre', texte, reponseA?, sujet? } lui répond de
 // contact@, dans la même conversation, note l'e-mail dans ses échanges et en range une copie dans « Envoyés ».
@@ -2837,8 +2894,9 @@ exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT
     try {
       return { ok: true, messages: await boiteContact((client) => echangesMail.lire({ client, simpleParser, email })) };
     } catch (e) {
+      // Boîte injoignable : la fiche le dit sans erreur (la lecture se refait à la prochaine ouverture).
       logger.warn('Lecture de contact@ pour la fiche', { commande: d.commande, erreur: e.message });
-      throw new HttpsError('unavailable', 'La boîte contact@ ne répond pas. Réessayez dans un instant.');
+      return { ok: true, messages: [], injoignable: true };
     }
   }
   if (d.action === 'repondre') {
