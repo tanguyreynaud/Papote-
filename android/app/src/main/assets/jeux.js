@@ -271,7 +271,7 @@
         refaire(copie, c);
         var n = c.coup === 'poser' ? copie.table.length - 1 : c.coup === 'completer' ? c.combinaison : -1;
         if (n >= 0 && p.neuves.indexOf(n) < 0) p.neuves.push(n);
-        p.timer = setTimeout(suivant, ATTENTE_GESTE); // avant de redessiner : un tour est déjà en route
+        quandVisible(p, suivant, ATTENTE_GESTE); // avant de redessiner : un tour est déjà en route
         redessiner(p);
         return;
       }
@@ -1554,7 +1554,7 @@
       rangerTable(p, table, combis, s.table.map(function (t) { return t.jetons; }), Jetons.dessiner);
       Jetons.boutons(p);
       if (s.tour === 1 && s.gagnant < 0 && !p.timer) Jetons.tourOrdi(p);
-      if (!p.vrai && !p.timer && Jetons.bloque(s)) p.timer = setTimeout(function () { p.timer = null; Jetons.finir(p); }, 2600);
+      if (!p.vrai && !p.timer && Jetons.bloque(s)) quandVisible(p, function () { Jetons.finir(p); }, 2600);
     },
     redessiner: function (p) {
       if (ecran !== 'jetons' || parties.jetons !== p) { garder(); return; }
@@ -2291,8 +2291,7 @@
         var t = Date.now(), pret = false;
         while (!pret && Date.now() - t < 25) pret = r.pas();
         if (!pret) { p.timer = setTimeout(tranche, 10); return; }
-        p.timer = setTimeout(function () {
-          p.timer = null;
+        quandVisible(p, function () {
           Dames.jouer(p, r.coup);
           var n = r.coup.pris.length;
           if (n && !p.fini && ecran === 'dames' && parties.dames === p && !Dames.prise(p)) aide(n > 1 ? 'Basile a pris ' + n + ' pièces. À vous' : 'Basile a pris un pion. À vous', true);
@@ -2500,8 +2499,7 @@
       if (pris.length > 1 && p.s.tour === 0) aide('Vous avez pioché ' + pris.length + ' dominos. À vous', true);
     },
     tourOrdi: function (p) {
-      p.timer = setTimeout(function () {
-        p.timer = null;
+      quandVisible(p, function () {
         var s = p.s, r = window.PapoteDominos.ordiJoue(s, p.niveau);
         if (!r) return;
         if (r.coup) p.dernier = r.coup.id;

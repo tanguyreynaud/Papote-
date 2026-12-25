@@ -84,8 +84,11 @@ for (const [id, coup] of [['rami', 'Rami'], ['jetons', 'Jetons']]) {
       await jeu(b, id);
       await b.toucher('[data-niveau=classique]');
       // Mamie pioche (et jette, au rami) : c'est à l'ordinateur.
-      if (id === 'jetons') await b.toucher('.jx-finir');
-      else { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); await b.toucher('.jx-jeter'); }
+      if (id === 'jetons') {
+        await b.toucher('.jx-finir');
+        // Le jeton pioché peut permettre de poser (règle du 25/12) : c'est alors encore à Mamie, qui dit « J'ai fini ».
+        if (await b.visible('.jx-finir')) await b.toucher('.jx-finir');
+      } else { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); await b.toucher('.jx-jeter'); }
       await b.avancer(200);
       const avant = await partie(b, id);
       assert.match(avant, /"tour":1/, 'c’est à l’ordinateur');
@@ -96,6 +99,67 @@ for (const [id, coup] of [['rami', 'Rami'], ['jetons', 'Jetons']]) {
       assert.strictEqual(await partie(b, id), avant, 'l’ordinateur a joué sous l’appel');
       await gsm(b, 'fin');
       await b.avancer(15000);
+      assert.notStrictEqual(await partie(b, id), avant, 'après l’appel, l’ordinateur devait jouer');
+    } finally { await b.fermer(); }
+  });
+}
+
+test('Jetons : pioche vide et rien à poser, le tour de Mamie ne passe pas tout seul sous un appel', async () => {
+  const b = await demarrer();
+  try {
+    await jeu(b, 'jetons');
+    await b.toucher('[data-niveau=classique]');
+    await b.page.evaluate(() => {
+      const g = JSON.parse(localStorage.getItem('papote.jeux')), s = g.parties.jetons.s;
+      s.pioche = []; s.table = []; s.tour = 0; s.aPose = [false, false];
+      s.mains = [[{ id: 901, v: 4, c: 'B' }, { id: 902, v: 9, c: 'R' }], [{ id: 903, v: 5, c: 'N' }, { id: 904, v: 8, c: 'V' }]];
+      g.parties.jetons.commence = true;
+      localStorage.setItem('papote.jeux', JSON.stringify(g));
+    });
+    await b.page.reload();
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot([], OPTIONS));
+    await b.android('onFamily', PROCHES);
+    await b.avancer(8000);
+    await b.toucher('.jeux-btn');
+    await b.avancer(500);
+    const avant = await partie(b, 'jetons');
+    assert.match(avant, /"tour":0/);
+    await gsm(b, 'sonne');
+    await b.avancer(2000);
+    await gsm(b, 'enLigne');
+    await b.avancer(20000);
+    assert.strictEqual(await partie(b, 'jetons'), avant, 'le tour a passé sous l’appel');
+    await gsm(b, 'fin');
+    await b.avancer(20000);
+    assert.notStrictEqual(await partie(b, 'jetons'), avant, 'après l’appel, la partie devait finir');
+  } finally { await b.fermer(); }
+});
+
+for (const id of ['dames', 'dominos']) {
+  test(id + ' : l’ordinateur attend la fin de l’appel pour jouer', async () => {
+    const b = await demarrer();
+    try {
+      await jeu(b, id);
+      await b.toucher('[data-niveau=classique]');
+      await b.avancer(1500);
+      // Mamie joue (« Aide-moi » choisit le coup) ou pioche, jusqu'à ce que ce soit à l'ordinateur.
+      for (let i = 0; i < 12 && !/"tour":1/.test(await partie(b, id)); i++) {
+        await b.page.evaluate((dames) => {
+          const toucher = (s) => { const e = document.querySelector(s); if (e) e.click(); return !!e; };
+          if (dames) { toucher('.jx-aide-moi'); toucher('.jx-da-but.conseil') || toucher('.jx-da-but'); return; }
+          if (toucher('.jx-piocher:not([hidden])')) return;
+          if (!document.querySelector('.jx-do-table .jx-do-pose')) { toucher('.jx-carte-main.choisie'); return; }
+          toucher('.jx-aide-moi'); toucher('.jx-do-but.conseil');
+        }, id === 'dames');
+      }
+      const avant = await partie(b, id);
+      assert.match(avant, /"tour":1/, 'c’est à l’ordinateur');
+      await gsm(b, 'sonne');
+      for (let i = 0; i < 40; i++) await b.avancer(500);
+      assert.strictEqual(await partie(b, id), avant, 'l’ordinateur a joué sous l’appel');
+      await gsm(b, 'fin');
+      for (let i = 0; i < 30; i++) await b.avancer(500);
       assert.notStrictEqual(await partie(b, id), avant, 'après l’appel, l’ordinateur devait jouer');
     } finally { await b.fermer(); }
   });
