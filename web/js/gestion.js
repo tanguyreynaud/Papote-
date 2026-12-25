@@ -1172,6 +1172,8 @@ function afficherAccueil() {
   const nEnvois = envois.length ? aEnvoyer : 0;
   const nUrgent = nEnvois + urgentes.length - envois.length;
   const parGroupe = (g) => taches.filter((t) => groupe(t[2], t) === g);
+  // Compte d'un groupe : la ligne « N commandes à envoyer » compte pour N, comme en haut de l'accueil (25/12).
+  const compteGroupe = (g) => { const l = parGroupe(g); const e = l.filter((t) => t[5] === 'envoi').length; return l.length - e + (e ? nEnvois : 0); };
   // Liste déjà courte (8 lignes au plus) : tout est montré, pas besoin de trier.
   const COURT = 8;
   if (filtreTaches === null || (filtreTaches !== 'tout' && filtreTaches !== 'urgent' && !parGroupe(filtreTaches).length)) filtreTaches = urgentes.length && taches.length > COURT ? 'urgent' : 'tout';
@@ -1181,7 +1183,7 @@ function afficherAccueil() {
   filtresPastilles($('filtres-taches'), [
     { valeur: 'tout', libelle: 'Tout', n: taches.length - envois.length + nEnvois },
     { valeur: 'urgent', libelle: 'Urgent', n: nUrgent },
-    ...['Clients', 'Envois', 'Matériel', 'Comptabilité', 'Fonctionnement'].map((g) => ({ valeur: g, libelle: g, n: parGroupe(g).length })),
+    ...['Clients', 'Envois', 'Matériel', 'Comptabilité', 'Fonctionnement'].map((g) => ({ valeur: g, libelle: g, n: compteGroupe(g) })),
   ], filtreTaches, (v) => { filtreTaches = v; tachesToutes = false; afficherAccueil(); });
   const ligneTache = (tache) => {
     const [, texte, lien, classe] = tache;
@@ -1251,7 +1253,7 @@ function afficherAccueil() {
   };
   pastille('n-accueil', total);
   // Tuiles du téléphone : autant que de lignes « À faire » de chaque espace.
-  pastille('te-stock', parGroupe('Envois').length - envois.length + nEnvois + parGroupe('Matériel').length);
+  pastille('te-stock', compteGroupe('Envois') + compteGroupe('Matériel'));
   pastille('te-clients', parGroupe('Clients').length);
   pastille('te-compta', parGroupe('Comptabilité').length);
   // Pannes de Papote : comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
