@@ -258,6 +258,11 @@
   window.PapoteJournal = {
     init: function (cadre, outils) { C = cadre; retour = outils.retour; bas = outils.bas; arriver = outils.arriver; },
     disponible: function () { return duJour().length > 0; },
+    // Pour la tuile du menu : le dessin de l'histoire « Ce jour-là », différent chaque jour.
+    dessinDuJour: function () {
+      var l = duJour(), x = l.filter(function (h) { return h.id === 'jour'; })[0] || l[0];
+      return x && DESSINS[x.dessin] ? DESSINS[x.dessin].replace('#<', new Date().getDate() + '<') : '';
+    },
     ecrans: { journal: journal, histoire: histoire },
     rubriques: RUBRIQUES, dessins: DESSINS // pour les essais
   };

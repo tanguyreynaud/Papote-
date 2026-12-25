@@ -145,6 +145,7 @@
       ], { duration: 1500 + (i * 71) % 900, delay: (i * 43) % 700, easing: poses ? DOUX : 'linear', fill: poses ? 'backwards' : 'both' });
     }
   }
+  // texte vide : les confettis seuls, rien ne cache la photo du puzzle.
   // Partie gagnée : « Gagné ! » et confettis par-dessus le jeu, sans gêner les touchers, puis tout s'en va.
   function feter(racine, texte) {
     if (!possible()) return;
@@ -157,7 +158,7 @@
     t.className = 'an-bravo';
     t.textContent = texte || 'Gagné !';
     confettis(f, 45, false);
-    f.appendChild(t);
+    if (texte !== '') f.appendChild(t);
     racine.appendChild(f);
     jouer(t, [
       { transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.14 }, { transform: 'scale(1)', opacity: 1, offset: 0.2 },

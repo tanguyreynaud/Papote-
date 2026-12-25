@@ -51,8 +51,9 @@
       return svg(carte('translate(-9 27) rotate(-14)', 'A', '#1c1917', PIQUE) + carte('translate(70 17) rotate(16)', 'R', '#1c1917', TREFLE) + carte('translate(29 14) rotate(2)', 'D', '#c81e1e', COEUR));
     },
     journal: function () {
+      var du = Journal && Journal.dessinDuJour(); // l'image du journal change chaque jour
       return svg('<g transform="rotate(5 50 50)"><rect x="9" y="8" width="84" height="90" rx="7" fill="#000" opacity=".22"/><rect x="8" y="4" width="84" height="90" rx="7" fill="#fff"/>' +
-        '<path fill="#22201d" d="M16 13h68v13H16z"/><rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>' +
+        '<path fill="#22201d" d="M16 13h68v13H16z"/>' + (du ? '<svg x="15" y="29" width="38" height="36" viewBox="0 0 100 100">' + du + '</svg>' : '<rect x="16" y="33" width="35" height="29" rx="2" fill="#7dd3fc"/><circle cx="43" cy="41" r="4.5" fill="#fcd34d"/><path fill="#1b7f4d" d="M16 62V54l10-10 11 11 5-5 9 9v3z"/>') +
         '<path d="M59 37h23M59 47h23M59 57h23M18 71h64M18 81h43" stroke="#b9b2a7" stroke-width="5" stroke-linecap="round"/></g>');
     },
     meteo: function (d, temps) { return svg(CIELS[temps] || CIELS.eclaircie); },
