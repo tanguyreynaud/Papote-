@@ -13087,6 +13087,7 @@ async function entrerDansLAppli() {
   // Lectures de l'ouverture faites en même temps plutôt que l'une après l'autre : deux allers-retours vers la
   // base au lieu de six avant d'afficher la famille.
   let lectureSession = null;
+  let illisible = null;
   try {
     const saved = savedFamilyId();
     const [completee, lues, invitationsLues] = await Promise.all([
@@ -13147,12 +13148,16 @@ async function entrerDansLAppli() {
     const chosen = active.find((m) => m.fid === choisie) || active[0];
     saveFamilyId(chosen.fid);
     lectureSession = loadMembership();
+    lectureSession.catch(() => {}); // attendue plus bas : son erreur y est traitée
     myFamilies = await Promise.all(active.map(async (m) => ({ fid: m.fid, name: await familyName(m.fid) || 'Famille' })));
     renderFamilySwitch(chosen.fid);
   } catch (err) {
     console.error('Familles illisibles', err);
+    illisible = err;
   }
   session = await (lectureSession || loadMembership());
+  // « Rejoindre une famille » seulement si le serveur a répondu ; sinon enterApp réessaie, puis le dit (25/12).
+  if (!session && illisible) throw illisible;
   if (!session) { showJoin(false); return; }
   // Mon numéro, s'il manque à ma fiche : écrit seulement s'il n'est celui d'aucun autre proche de la famille.
   if (await telALEntree()) return;
