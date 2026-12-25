@@ -53,3 +53,25 @@ test('rapprochement : montant exact à 10 jours près, une dépense pour un seul
   ];
   assert.deepStrictEqual(b.sansFacture(ops, deps, maintenant).map((o) => o.id), ['7', '2']);
 });
+
+test('montants et dates des relevés réels : « EUR » collé, mille, type Débit, mois/jour, lignes illisibles comptées', () => {
+  const r = b.lireReleveDetail('Date;Libellé;Montant;Type\n05/02/2027;OVH;-14,39 EUR;\n06/02/2027;Matériel;1.234;Débit\n12/25/2026;Netflix;19,99;Débit\n07/02/2027;Stripe;50,00;Crédit\npas une date;X;-3,00;\n08/02/2027;Zéro;0,00;\n');
+  assert.deepStrictEqual(r.operations.map((o) => [new Date(o.date).toISOString().slice(0, 10), o.montant]),
+    [['2027-02-05', -1439], ['2027-02-06', -123400], ['2026-12-25', -1999], ['2027-02-07', 5000]]);
+  assert.strictEqual(r.illisibles, 1);
+});
+
+test('rapprochement : même montant chez un autre vendeur 2 semaines avant ne cache pas le débit ; « Free » ne prend pas « FREENOW »', () => {
+  const maintenant = le('2027-03-01');
+  const ops = [
+    { id: 'n', date: le('2027-02-10'), libelle: 'PRLV NETFLIX', montant: -1999 },
+    { id: 'f', date: le('2027-02-10'), libelle: 'CB FREENOW', montant: -2050 },
+    { id: 'a', date: le('2027-02-10'), libelle: 'CB AMZN MKTP', montant: -4520 },
+  ];
+  const deps = [
+    { id: 's', date: le('2027-02-01'), montant: 1999, fournisseur: 'Sosh' },
+    { id: 'fr', date: le('2027-02-09'), montant: 2100, fournisseur: 'Free' },
+    { id: 'am', date: le('2027-02-09'), montant: 4520, fournisseur: 'Amazon' },
+  ];
+  assert.deepStrictEqual(b.sansFacture(ops, deps, maintenant).map((o) => o.id), ['n', 'f']);
+});

@@ -54,13 +54,22 @@ test('envoyer : tous les téléphones une fois, même titre pas renotifié, jeto
   assert.deepStrictEqual(envoyes[0].tokens, ['A', 'B', 'C']);
   assert.deepStrictEqual(envoyes[0].data, { type: 'admin', titre: 'Nouvel abonnement 7JSM', texte: 'Claire', lien: '#commande/x' });
   assert.deepStrictEqual(db.docs.get('adminPush/m').tokens, ['B']);
-  assert.strictEqual(await p.envoyer(db, { titre: 'Nouvel abonnement 7JSM' }, { messagerie: messagerie(envoyes), maintenant: 1e12 + 60e3 }), 0);
+  assert.strictEqual(await p.envoyer(db, { titre: 'Nouvel abonnement 7JSM', texte: 'Claire', lien: '#commande/x' }, { messagerie: messagerie(envoyes), maintenant: 1e12 + 60e3 }), 0);
   assert.strictEqual(envoyes.length, 1);
+  // Même titre, autre famille : notifié.
+  assert.strictEqual(await p.envoyer(db, { titre: 'Nouvel abonnement 7JSM', texte: 'Paul' }, { messagerie: messagerie(envoyes), maintenant: 1e12 + 90e3 }), 2);
 });
 
-test('envoyer : plafond du jour', async () => {
+test('texte court : ni e-mail ni téléphone sur l\'écran verrouillé', () => {
+  assert.strictEqual(p.texteCourt({ text: 'Titre\nClaire Martin, claire.martin@exemple.fr, 06 12 34 56 78' }), 'Claire Martin, …, …');
+});
+
+test('envoyer : plafond du jour, dit une fois, puis plus rien', async () => {
   const db = fausseBase({ 'adminPush/t': { tokens: ['A'] }, 'gestion/notifAdmin': { jour: '2001-09-09', n: p.PAR_JOUR } });
-  assert.strictEqual(await p.envoyer(db, { titre: 'x' }, { messagerie: messagerie([]), maintenant: 1e12 }), 0);
+  const envoyes = [];
+  assert.strictEqual(await p.envoyer(db, { titre: 'x' }, { messagerie: messagerie(envoyes), maintenant: 1e12 }), 1);
+  assert.match(envoyes[0].data.titre, /Beaucoup d'alertes/);
+  assert.strictEqual(await p.envoyer(db, { titre: 'y' }, { messagerie: messagerie(envoyes), maintenant: 1e12 + 1 }), 0);
 });
 
 test('ranger : ajout sans doublon, 5 téléphones au plus, retrait', async () => {

@@ -1750,7 +1750,8 @@ async function envoyer(options) {
   try {
     await module.exports.expedier(options);
   } catch (e) {
-    if (apresEchec && !options.enNombre && !estConfort(options.contenu)) {
+    // sansReprise : l'appelant montre l'échec à la personne, qui renvoie elle-même (réponse écrite dans l'admin).
+    if (apresEchec && !options.enNombre && !options.sansReprise && !estConfort(options.contenu)) {
       await Promise.resolve().then(() => apresEchec(options, e)).catch(() => null);
     }
     throw e;
@@ -1824,7 +1825,8 @@ module.exports = {
 for (const nom of CONFORT) module.exports[nom] = marquerConfort(module.exports[nom]);
 // Récapitulatifs envoyés à Papote : un e-mail seulement, jamais une notification sur le téléphone de l'admin
 // (push-admin.js : tout autre e-mail à contact@ demande un geste et part aussi en notification, 25/12).
-const SANS_NOTIFICATION = ['recapSemaine', 'livresComptables', 'bilanSupport', 'budget'];
+// Les e-mails « budget » (facture Google qui approche du plafond, coupe-circuit) demandent un geste : notifiés.
+const SANS_NOTIFICATION = ['recapSemaine', 'livresComptables', 'bilanSupport'];
 for (const nom of SANS_NOTIFICATION) {
   const f = module.exports[nom];
   module.exports[nom] = (...args) => Object.defineProperty(f(...args), 'sansNotification', { value: true });

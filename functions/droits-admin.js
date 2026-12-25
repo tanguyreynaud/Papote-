@@ -205,6 +205,8 @@ function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now()
         await auth().setCustomUserClaims(u.uid, reste);
         // Sa session en cours perd l'accès tout de suite (sinon jusqu'à une heure).
         await auth().revokeRefreshTokens(u.uid);
+        // Ses téléphones ne reçoivent plus les notifications de l'admin (relecture admin-8, point 5).
+        await db().collection('adminPush').doc(u.uid).delete();
       }
       await ref.delete();
       return { ok: true };
