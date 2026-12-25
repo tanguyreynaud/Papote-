@@ -80,7 +80,11 @@ const GARDE_SANS_RESEAU = 'Pas de réseau : enregistré dès son retour';
 async function ecrireSansAttendre(ecriture) {
   const parti = await Promise.race([ecriture.then(() => true),
     new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 15_000 : 600))]);
-  if (!parti) ecriture.catch((err) => console.warn('Agenda : écriture en attente refusée', err));
+  if (!parti) ecriture.catch((err) => {
+    console.warn('Agenda : écriture en attente refusée', err);
+    // « Enregistré dès son retour » a été dit : refusé finalement, ça se dit aussi (25/12).
+    toastAgenda('Votre dernier changement n\'a pas pu être enregistré. Refaites-le, s\'il vous plaît.');
+  });
   return parti;
 }
 

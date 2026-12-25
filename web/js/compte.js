@@ -11,7 +11,7 @@ import {
   collectionGroup, query, where, getDocs,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  auth, db, doc, getDoc, updateDoc, serverTimestamp, writeBatch, redirectionGooglePossible, ecrireMaintenant,
+  auth, db, doc, getDoc, updateDoc, serverTimestamp, redirectionGooglePossible, ecrireMaintenant,
 } from './firebase.js';
 
 const EMAIL_KEY = 'papote.emailLien';
@@ -359,10 +359,12 @@ function randomCode() {
 /** Nouveau code famille : l'ancien ne permet plus de rejoindre. */
 export async function changeFamilyCode(fid, oldCode) {
   const code = randomCode();
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'invites', code), { fid, createdBy: auth.currentUser.uid });
-  batch.update(doc(db, 'families', fid), { code });
-  if (oldCode) batch.delete(doc(db, 'invites', oldCode));
-  await batch.commit();
+  // Maintenant ou jamais (25/12) : sans réseau, le code changeait plus tard, sans un mot, et l'ancien déjà donné ne marchait plus.
+  const nouveau = doc(db, 'invites', code);
+  await ecrireMaintenant((tx) => {
+    tx.set(nouveau, { fid, createdBy: auth.currentUser.uid });
+    tx.update(doc(db, 'families', fid), { code });
+    if (oldCode) tx.delete(doc(db, 'invites', oldCode));
+  }, { repere: nouveau });
   return code;
 }

@@ -365,7 +365,9 @@ export async function leaveFamily(fid, uid) {
   try {
     await ecrireMaintenant((tx) => tx.delete(doc(db, 'families', fid, 'members', uid)));
   } catch (err) {
-    if (err?.code !== 'permission-denied') throw err; // refusé : déjà parti
+    // Refusé : déjà parti ? Seulement si le serveur dit que la fiche n'existe plus (25/12).
+    if (err?.code !== 'permission-denied'
+      || (await getDocFromServer(doc(db, 'families', fid, 'members', uid)).catch(() => null))?.exists() !== false) throw err;
   }
   saveFamilyId(null);
 }
@@ -426,15 +428,16 @@ export async function addPost(fid, {
 
 export async function deletePost(fid, post) {
   const postRef = doc(db, 'families', fid, 'posts', post.id);
-  const batch = writeBatch(db);
-  if (post.hasMedia) {
-    batch.delete(doc(postRef, 'media', 'image'));
-    batch.delete(doc(postRef, 'media', 'audio'));
-    for (let i = 0; i < (post.chunks || 0); i++) batch.delete(doc(postRef, 'media', `video${i}`));
-  }
-  batch.delete(postRef);
-  bumpRev(batch, fid);
-  await batch.commit();
+  // Maintenant ou jamais (25/12) : gardée sans réseau, la suppression n'avait aucune réponse et partait plus tard.
+  await ecrireMaintenant((tx) => {
+    if (post.hasMedia) {
+      tx.delete(doc(postRef, 'media', 'image'));
+      tx.delete(doc(postRef, 'media', 'audio'));
+      for (let i = 0; i < (post.chunks || 0); i++) tx.delete(doc(postRef, 'media', `video${i}`));
+    }
+    tx.delete(postRef);
+    bumpRev(tx, fid);
+  });
 }
 
 // ---------- Photos et sons en taille réelle, gardés en cache sur le téléphone ----------

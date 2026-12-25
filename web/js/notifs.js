@@ -7,6 +7,7 @@ import {
 } from './firebase.js';
 import { heureFr, deOuD } from './ui.js';
 import { signeSuite } from './suite.js';
+import { heureServeur } from './appel.js';
 
 const $ = (id) => document.getElementById(id);
 const WHAT = { photo: 'une photo', video: 'une vidéo', message: 'un message' };
@@ -207,8 +208,9 @@ function events(historique = false) {
     const suite = s.fin === 'repondu' ? (moi ? 'vous avez répondu' : `${qui} a répondu`)
       : s.fin === 'pris' ? (moi ? 'vous vous en occupez' : `${qui} s'en occupe`)
         : s.fin === 'arrete' ? 'SOS arrêté sur la tablette'
-          // Sans fin connue : rien de plus tant que ça sonne, ou tant qu'aucun essai n'est fini sur un SOS récent.
-          : s.sonne || (!s.essais && Date.now() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
+          // Sans fin connue : rien de plus tant que ça sonne, ni avant la fin du 2e essai sur un SOS récent : après le
+          // 1er, la tablette rappelle ou téléphone aux proches un par un (25/12 : « personne n'a pu répondre » trop tôt).
+          : s.sonne || (!(s.essais > 1) && heureServeur() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
     add(new Date(s.debut), 'sos', `${grand} a appuyé sur SOS${suite ? ` : ${suite}` : ''}`, moi, !s.fin, PAGE.sos, false, { sos: s.debut });
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille (sans calleeUid, comme les appels des proches vers
