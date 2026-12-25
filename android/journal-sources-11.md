@@ -91,28 +91,28 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Brou : herodote.net ; pariszigzag.fr
 
 ## 12 novembre
-- Grace Kelly : biography.com
+- Grace Kelly : biography.com ; en.wikipedia.org
 - Auguste Rodin : larousse.fr ; biography.com
 - Jules Léotard : en.wikipedia.org ; cbsnews.com
 - Cormoran : techno-science.net ; louvre.fr
 - Manufrance : wikimonde.com ; en.wikipedia.org (Étienne Mimard)
-- Lac d'Annecy : reporterre.net
+- Lac d'Annecy : reporterre.net ; annecy-ville.fr
 
 ## 13 novembre
 - Jean Seberg : en.wikipedia.org ; encyclopedia.com
-- Stevenson : fr.vikidia.org
+- Stevenson : fr.vikidia.org ; chemin-stevenson.org
 - Paul Cornu : letribunaldunet.fr ; herodote.net
-- Fouine : futura-sciences.com
+- Fouine : futura-sciences.com ; lahulotte.fr
 - Cadre noir : en.wikipedia.org ; connexionfrance.com
 - Johnnies de Roscoff : en.wikipedia.org (Onion Johnny) ; frenchentree.com
 
 ## 14 novembre
 - Astrid Lindgren : ebsco.com ; thefamouspeople.com
-- Claude Monet : biography.com
-- Eurostar : inkl.com
+- Claude Monet : biography.com ; worldhistory.org
+- Eurostar : inkl.com ; rtbf.be
 - Peuplier : fr.vikidia.org
 - Les Rois maudits : europe1.fr ; thebedlamfiles.com
-- Arras : pariszigzag.fr
+- Arras : pariszigzag.fr ; france.fr
 
 ## 15 novembre
 - Petula Clark : en.wikipedia.org ; goldradio.com
@@ -153,3 +153,51 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Pinson du Nord : faune-rhone.org ; techno-science.net
 - Diapositives : smtd.umich.edu ; invent.org ; en.wikipedia.org (Carousel slide projector)
 - Château de Pau : tourisme64.com ; sncf-connect.com
+
+## 20 novembre
+- Selma Lagerlöf : nobelprize.org ; en.wikipedia.org
+- Edwin Hubble : science.nasa.gov ; mathshistory.st-andrews.ac.uk
+- Droits de l'enfant : paris.fr ; unicef.org
+- Harfang des neiges : fr.vikidia.org ; thecanadianencyclopedia.ca
+- Bas nylon : smithsonianmag.com (deux articles)
+- Soufflenheim : en.wikipedia.org ; visit.alsace
+
+## 21 novembre
+- Goldie Hawn : biography.com ; en.wikipedia.org
+- René Magritte : rtbf.be ; dhnet.be
+- Dallas : history.com ; en.wikipedia.org (Who Done It)
+- Mélèze : waldwissen.net ; futura-sciences.com
+- Janique Aimée : a-suivre.org ; imdb.com
+- Serre-Ponçon : ulysse.com ; provence-alpes-cotedazur.com
+
+## 22 novembre
+- Billie Jean King : womenshistory.org ; biography.com
+- Hoagy Carmichael : dlib.indiana.edu ; songhall.org
+- Boléro : en.wikipedia.org ; rtbf.be
+- Lichen : espace-sciences.org ; esa.int
+- Sainte Cécile : selmer.fr ; aleteia.org
+- Saint-Jean-de-Luz : aleteia.org ; sncf-connect.com
+
+## 23 novembre
+- Shane Gould : en.wikipedia.org ; olympics.com
+- Harpo Marx : en.wikipedia.org ; marx-brothers.org
+- Life : en.wikipedia.org ; history.com
+- Grand tétras : techno-science.net ; jura-tourism.com
+- Harpe : universalis.fr ; collections.vam.ac.uk
+- Familistère de Guise : gites-de-france.com ; en.wikipedia.org (Godin)
+
+## 24 novembre
+- Frances H. Burnett : ebsco.com ; en.wikipedia.org
+- Walter Burley Griffin : nca.gov.au ; en.wikipedia.org
+- Lucy : livescience.com ; futura-sciences.com
+- Bouleau : thecanadianencyclopedia.ca ; espacepourlavie.ca
+- Lessive : fr.vikidia.org ; letribunaldunet.fr
+- Sidobre : tourisme-occitanie.com ; tourisme-tarn.com
+
+## 25 novembre
+- Catherine de Bragance : en.wikipedia.org ; tea.co.uk
+- Andrew Carnegie : en.wikipedia.org ; carnegie.org
+- La Souricière : agathachristie.com ; en.wikipedia.org
+- Poireau : fr.vikidia.org ; lanutrition.fr
+- Catherinettes : en.wikipedia.org ; sudradio.fr
+- Vannes : pariszigzag.fr ; bouger-voyager.com
