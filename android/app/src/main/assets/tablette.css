@@ -2553,6 +2553,9 @@ html .overlay.papier .ln-sign.coeur { color: #be123c; }
 .ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }
 /* ---------- Passe beauté (Tanguy, 25/12 : « T'as pas fait de passe sur l'UI ? ») ----------
    Accueil, envois, photos, appels : mêmes boutons et mêmes marges partout. Aucun texte ni comportement ne change. */
+/* Les chiffres viennent de la police de l'heure : le zéro barré d'Atkinson (« 11hØØ », « 1ØhØ5 ») faisait ordinateur. */
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; src: url(fonts/bricolage.ttf); unicode-range: U+30-39; }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; src: url(fonts/bricolage.ttf); unicode-range: U+30-39; }
 /* « Accueil » : la même pastille ronde dans les photos, « Qui voulez-vous appeler ? » et Loisirs. */
 html .photos .ln-btn.photo-home, html .call-out.picker .call-back { border-radius: 99vmin; }
 html .sans-connexion .sc-fermer { border-radius: 99vmin; }
