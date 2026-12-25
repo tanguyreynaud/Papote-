@@ -1130,7 +1130,7 @@
       var zone = el('div', 'jx-belote');
       // En haut : l'atout et qui a pris, le partenaire, les plis de chaque équipe.
       var haut = el('div', 'jx-bel-haut');
-      var info = s.atout ? '<span class="jx-atout">' + couleurHtml(s.atout) + '</span>Atout ' + NOMS_COULEUR[s.atout] + '<small>Pris par ' + NOMS_JOUEUR[s.preneur] + '</small>' : 'On choisit l’atout';
+      var info = s.atout ? 'Atout ' + NOMS_COULEUR[s.atout] + '<small>Pris par ' + NOMS_JOUEUR[s.preneur] + '</small>' : 'On choisit l’atout';
       haut.appendChild(el('p', 'jx-bel-info', info));
       haut.appendChild(Belote.joueur(s, 2));
       var plis = [0, 0];
@@ -1151,6 +1151,8 @@
           tapis.appendChild(place);
         }
       }
+      // L'atout en gros sur le tapis, sous les yeux pendant toute la donne.
+      if (s.atout && !tapis.querySelector('.jx-bilan')) tapis.insertBefore(el('div', 'jx-atout', couleurHtml(s.atout) + '<small>Atout</small>'), tapis.firstChild);
       milieu.appendChild(tapis);
       milieu.appendChild(Belote.joueur(s, 1));
       zone.appendChild(milieu);
