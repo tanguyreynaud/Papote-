@@ -4843,6 +4843,7 @@
     for (var i = 1; i < x.length; i++) if (x.charAt(i) !== y.charAt(i)) ecart++; // le 1er signe : couchée ou debout
     return ecart <= (memeJour ? 20 : 12);
   }
+  var MOIS_JEUX = 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre'.split(' ');
   function setupJeux() {
     var J = window.PapoteJeux;
     if (!J) return;
@@ -4864,6 +4865,16 @@
         photoLa: function (u) {
           for (var i = 0; i < photos.length; i++) if (photos[i] && photos[i].image === u && photos[i].garder !== false) return true;
           return false;
+        },
+        // Sous la photo d'un puzzle fini : « Photo de Julie, 12 décembre ».
+        legende: function (u) {
+          for (var i = 0; i < photos.length; i++) {
+            var p = photos[i];
+            if (!p || p.image !== u || !p.authorName) continue;
+            var d = p.createdAt ? new Date(p.createdAt) : null, an = d && d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '';
+            return 'Photo ' + deOuD(p.authorName) + p.authorName + (d ? ', ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS_JEUX[d.getMonth()] + an : '');
+          }
+          return '';
         },
         photos: function () {
           var out = [], vus = {};
