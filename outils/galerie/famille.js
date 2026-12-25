@@ -594,7 +594,7 @@ async function ouvrir(browser, base, scene, taille, video) {
   // (messages et chemins propres à l'iPhone), d'où l'agent Safari.
   const webkit = browser.browserType().name() === 'webkit';
   const ctx = await browser.newContext({
-    viewport: { width: taille.width, height: taille.height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    viewport: { width: taille.width, height: taille.height }, deviceScaleFactor: scene.zoom || 2, isMobile: true, hasTouch: true,
     locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block', permissions: webkit ? [] : ['camera', 'microphone'],
     userAgent: webkit
       ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
@@ -607,6 +607,18 @@ async function ouvrir(browser, base, scene, taille, video) {
   page.on('pageerror', (e) => erreurs.push(String(e.message || e)));
   await page.clock.install({ time: new Date(`${JOUR}T${scene.heure || '10:30'}:00+01:00`) });
   await page.addInitScript(poserDonnees, scene.donnees());
+  // scene.appli : la page dans l'appli installée (magasins.js), tout déjà autorisé : pas de carte « Installer ».
+  if (scene.appli) await page.addInitScript((appli) => {
+    if (appli === 'iphone') {
+      window.PapoteiOS = { jeton: 'x'.repeat(150), notifs: 'autorisees', camera: 'autorisees', version: '1.0' };
+      window.webkit = { messageHandlers: { papote: { postMessage: () => {} } } };
+      Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
+      return;
+    }
+    const ua = `${navigator.userAgent} PapoteAndroid/1.2`;
+    Object.defineProperty(navigator, 'userAgent', { get: () => ua, configurable: true });
+    window.PapoteAndroid = { autorisation: () => 'autorise', demander() {}, reglages() {}, contact() {}, limitePhotos() {}, envoi() {}, version: () => '1.2' };
+  }, scene.appli);
   // L'appli mesure l'écart entre son horloge et celle du serveur (en-tête Date d'un HEAD sur le manifeste, appel.js,
   // 03/12). Ici l'horloge de la page est arrêtée au ${JOUR} : le faux serveur répond la même heure que la page
   // (envoyée dans ?heure=), sinon la tablette paraît hors ligne depuis des semaines.
