@@ -3838,7 +3838,10 @@ async function toujoursDepose(ref, apres) {
   const delai = process.env.PAPOTE_DELAI_MAIL_ENVOI != null ? Number(process.env.PAPOTE_DELAI_MAIL_ENVOI) : DELAI_MAIL_ENVOI_MS;
   if (delai > 0) await new Promise((r) => { setTimeout(r, delai); });
   const c = (await ref.get()).data() || {};
-  return c.expedition === 'envoyee' && c.suivi === apres.suivi;
+  // Même dépôt : un « Annuler » puis un nouveau dépôt pendant l'attente change envoyeeLe, et c'est ce nouveau dépôt
+  // qui envoie (un seul e-mail).
+  const le = (x) => (x && x.toMillis ? x.toMillis() : x || null);
+  return c.expedition === 'envoyee' && c.suivi === apres.suivi && le(c.envoyeeLe) === le(apres.envoyeeLe);
 }
 
 // Tablette réparée ou de remplacement, « Colis déposé » : e-mail au client, une fois par colis (« Elle est encore chez
