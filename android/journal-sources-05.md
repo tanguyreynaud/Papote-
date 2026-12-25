@@ -169,3 +169,83 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Kangourou : fr.wikipedia.org ; en.wikipedia.org/wiki/Kangaroo
 - La Famille Duraton : fr.wikipedia.org ; en.wikipedia.org (Ded Rysel, Jane Sourza)
 - Badoit : fr.wikipedia.org ; en.wikipedia.org/wiki/Badoit
+
+## 22 mai
+- Mary Cassatt : fr.wikipedia.org ; en.wikipedia.org
+- Charles Aznavour : fr.wikipedia.org ; en.wikipedia.org
+- Pac-Man : fr.wikipedia.org ; en.wikipedia.org
+- Séquoia géant : fr.wikipedia.org ; en.wikipedia.org/wiki/Sequoiadendron_giganteum
+- Tissu vichy : fr.wikipedia.org (Vichy, tissu) ; nss-france.com (Histoire du vichy)
+- Saint-Cirq-Lapopie : fr.wikipedia.org ; en.wikipedia.org
+
+## 23 mai
+- Rosemary Clooney : fr.wikipedia.org ; en.wikipedia.org
+- Carl von Linné : fr.wikipedia.org ; en.wikipedia.org/wiki/Carl_Linnaeus
+- Bibliothèque de New York : fr.wikipedia.org ; en.wikipedia.org/wiki/New_York_Public_Library_Main_Branch
+- Orage : fr.wikipedia.org (Foudre) ; en.wikipedia.org (Lightning, Thunder)
+- Le Petit Rapporteur : fr.wikipedia.org ; dhnet.be (Un mythe de la télé en DVD)
+- Filitosa : fr.wikipedia.org ; en.wikipedia.org
+
+## 24 mai
+- Suzanne Lenglen : fr.wikipedia.org ; en.wikipedia.org
+- Bob Dylan : fr.wikipedia.org ; en.wikipedia.org (Bob Dylan, Hugues Aufray)
+- Pont de Brooklyn : fr.wikipedia.org ; en.wikipedia.org/wiki/Brooklyn_Bridge
+- Dromadaire : fr.wikipedia.org ; en.wikipedia.org/wiki/Dromedary
+- Le Temps des copains : fr.wikipedia.org ; thetvdb.com
+- Cathédrale de Beauvais : fr.wikipedia.org ; cathedrale-beauvais.fr (horloge d’Auguste Vérité)
+
+## 25 mai
+- Beverly Sills : fr.wikipedia.org ; en.wikipedia.org
+- Igor Sikorsky : fr.wikipedia.org ; en.wikipedia.org
+- Jesse Owens : fr.wikipedia.org ; en.wikipedia.org
+- Flamant rose : fr.wikipedia.org ; en.wikipedia.org/wiki/Greater_flamingo
+- L’Homme du Picardie : fr.wikipedia.org ; a-suivre.org (encyclopédie des séries)
+- Pèlerinage des Saintes-Maries : fr.wikipedia.org ; myprovence.fr (Immersion en culture gitane)
+
+## 26 mai
+- Peggy Lee : fr.wikipedia.org ; en.wikipedia.org
+- Miles Davis : fr.wikipedia.org ; en.wikipedia.org
+- 24 Heures du Mans 1923 : fr.wikipedia.org ; en.wikipedia.org/wiki/1923_24_Hours_of_Le_Mans
+- Bambou : fr.wikipedia.org ; en.wikipedia.org
+- Marelle : fr.wikipedia.org ; en.wikipedia.org/wiki/Hopscotch
+- Percheron : fr.wikipedia.org ; en.wikipedia.org
+
+## 27 mai
+- Rachel Carson : fr.wikipedia.org ; en.wikipedia.org
+- Christopher Lee : fr.wikipedia.org ; en.wikipedia.org
+- Saint-Pétersbourg : fr.wikipedia.org ; en.wikipedia.org/wiki/Saint_Petersburg
+- Pieuvre : fr.wikipedia.org ; en.wikipedia.org/wiki/Octopus ; nationalgeographic.com (Inky)
+- Martine : fr.wikipedia.org ; en.wikipedia.org/wiki/Martine_(character) (nom du chien : fr.wikipedia.org seul)
+- Téléphérique de Grenoble : fr.wikipedia.org ; en.wikipedia.org/wiki/Grenoble-Bastille_Cable_Car
+
+## 28 mai
+- Gladys Knight : fr.wikipedia.org ; en.wikipedia.org
+- Ian Fleming : fr.wikipedia.org ; en.wikipedia.org
+- Afsluitdijk : fr.wikipedia.org ; en.wikipedia.org
+- Rhubarbe : fr.wikipedia.org ; en.wikipedia.org/wiki/Rhubarb
+- L’Aigle noir : fr.wikipedia.org ; europe1.fr (année, succès) (tiroir et rêve : racontés par Barbara ; dédicace : fr.wikipedia.org seul)
+- Briançon : fr.wikipedia.org ; en.wikipedia.org
+
+## 29 mai
+- La Grande Mademoiselle : fr.wikipedia.org ; en.wikipedia.org (Anne Marie Louise d’Orléans)
+- Tenzing Norgay : fr.wikipedia.org ; en.wikipedia.org
+- Éclipse de 1919 : fr.wikipedia.org ; en.wikipedia.org (Eddington, Solar eclipse of May 29, 1919)
+- Caméléon : fr.wikipedia.org ; en.wikipedia.org/wiki/Chameleon
+- Maïté : fr.wikipedia.org ; en.wikipedia.org
+- Montenvers et mer de Glace : fr.wikipedia.org (Mer de Glace) ; en.wikipedia.org/wiki/Montenvers_Railway
+
+## 30 mai
+- Agnès Varda : fr.wikipedia.org ; en.wikipedia.org ; artsandculture.google.com (Le costume patate)
+- Fabergé : fr.wikipedia.org ; en.wikipedia.org/wiki/Fabergé_egg (secret du tsar : « on raconte »)
+- La Gazette : fr.wikipedia.org ; en.wikipedia.org
+- Rose : fr.wikipedia.org ; en.wikipedia.org (Rose, Rose oil) ; dom-hildesheim.de (âge du rosier incertain)
+- Fête des mères : fr.wikipedia.org ; connexionfrance.com
+- Théâtre du Peuple : fr.wikipedia.org ; en.wikipedia.org ; culture.gouv.fr (130 ans)
+
+## 31 mai
+- Brooke Shields : fr.wikipedia.org ; en.wikipedia.org
+- Clint Eastwood : fr.wikipedia.org ; en.wikipedia.org
+- James Moore : fr.wikipedia.org ; en.wikipedia.org
+- Macareux moine : fr.wikipedia.org ; en.wikipedia.org/wiki/Atlantic_puffin
+- Maritie et Gilbert Carpentier : fr.wikipedia.org ; dhnet.be
+- Honfleur : fr.wikipedia.org ; en.wikipedia.org
