@@ -169,3 +169,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Grand corbeau : areq.net Grand_Corbeau ; futura-sciences 84991
 - Le Gendarme de Saint-Tropez : cnc.fr ; cotedazurfrance.fr (musée)
 - Lascaux : futura-sciences 135992 et 65529 ; archeologie.culture.gouv.fr
+
+## 22 février
+- Giulietta Masina : en.wikipedia ; encyclopedia.com (année 1920 ou 1921 selon les sites, 1921 retenue)
+- Baden-Powell : southlondonscouts.org.uk ; ebsco.com ; en.wikipedia Brownsea_Island_Scout_camp
+- Dolly : ed.ac.uk ; history.com
+- Roitelet huppé : techno-science ; letribunaldunet.fr
+- La Mer : en.wikipedia La_Mer_(song) ; gmarlowe.medium.com
+- Châtaigne corse : visit-corsica.com ; corsenetinfos.corsica
+
+## 23 février
+- Régine Crespin : universalis ; en.wikipedia
+- Haendel : worldhistory.org ; vikidia
+- Bible de Gutenberg : history.com ; lithub.com (date)
+- Escargot : consoglobe ; dailygeekshow.com
+- Minitel : futura-sciences ; leclaireur.fnac.com
+- Baccarat : en.wikipedia ; lepetitjournal.com
+
+## 24 février
+- Emmanuelle Riva : en.wikipedia ; universalis emmanuelle-riva
+- Michel Legrand : en.wikipedia ; cnc.fr
+- Calendrier grégorien : en.wikipedia ; vikidia
+- Grandes marées : figaronautisme ; routard.com
+- Les Shadoks : en.wikipedia ; dailygeekshow.com
+- Cognac : cognac.fr ; lalibre.be 2004
+
+## 25 février
+- Myra Hess : en.wikipedia ; classical-music.com
+- Auguste Renoir : en.wikipedia ; vikidia
+- Bataille d'Hernani : larousse ; vikidia
+- Lynx : futura-sciences 114980 ; ferus.fr
+- Transistor : smithsonianmag ; provence7.com
+- Mont d'or : jura-tourism.com ; gaultmillau.com
+
+## 26 février
+- Betty Hutton : en.wikipedia ; encyclopedia.com
+- Victor Hugo : vikidia ; en.wikipedia
+- Radar : en.wikipedia Daventry_Experiment et Robert_Watson-Watt
+- Saumon : futura-sciences 125959 ; larousse
+- Dalida, Bambino : wikiwand Dalida ; en.wikipedia Bambino_(song)
+- Viaduc de Millau : france.fr ; techno-science
+
+## 27 février
+- Elizabeth Taylor : en.wikipedia ; biography.com
+- John Steinbeck : en.wikipedia ; biography.com
+- Sacre d'Henri IV : aleteia.org ; wikimonde
+- Girafe : zoo.montpellier.fr ; connexionfrance.com 102781
+- Chariot de supermarché : history.com ; letribunaldunet.fr
+- Reblochon : en.wikipedia ; annecy-ville.fr
+
+## 28 février
+- Geraldine Farrar : encyclopedia.com ; en.wikipedia
+- Marcel Pagnol : vikidia ; en.wikipedia
+- ADN : history.com february-28 ; en.wikipedia
+- Mouflon de Corse : techno-science ; grotte-de-han.be
+- La Traversée de Paris : en.wikipedia ; rtbf.be
+- Émaux de Longwy : homofaber.com ; france.fr
