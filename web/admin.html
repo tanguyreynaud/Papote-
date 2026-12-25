@@ -911,7 +911,8 @@
     <form id="f-offerte" class="grille">
       <p class="large small muted">Pour la famille : une commande sans paiement, avec son code, et un abonnement offert (jamais en pause).</p>
       <label>Nom <input name="nom" required placeholder="Ex. : Mamie Emma"></label>
-      <input type="hidden" name="formule" value="sim">
+      <!-- Tablette sur la box (25/12) : sans carte SIM, pour les essais de l'offre box. -->
+      <label>Internet <select name="formule"><option value="sim" selected>Carte SIM dans la tablette</option><option value="wifi">Sur la box (sans carte SIM)</option></select></label>
       <label>E-mail (facultatif) <input type="email" name="email" autocomplete="off" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
       <label>Téléphone (facultatif) <input name="telephone" inputmode="tel" autocorrect="off" spellcheck="false"></label>
       <label>Famille <select name="fid"></select></label>

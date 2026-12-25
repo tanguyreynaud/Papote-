@@ -351,8 +351,9 @@ function etapeDeReprise(etapes, etat) {
 
 // Étapes de l'envoi d'une commande. ctx : { stock, sims, accessoires } (vide pour seulement compter les étapes).
 function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
-  // Offre unique (29/10/2026) : la carte SIM part dans chaque tablette, même pour une ancienne commande Wi-Fi de test.
-  const internet = true;
+  // Carte SIM dans chaque tablette, sauf la tablette sur la box du client (formule « wifi », 25/12) : sans carte,
+  // l'étape « La carte SIM » disparaît d'elle-même.
+  const internet = c.formule !== 'wifi';
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
@@ -439,6 +440,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           const t = tablette(e);
           alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
+          // Sur la box : une tablette qui a une carte SIM suivrait le parcours SIM, et la ligne serait payée pour rien.
+          if (!internet && t && t.simId) alerte.textContent = `${t.ref || 'Cette tablette'} a une carte SIM : retirez-la ou prenez une autre tablette.`;
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
           const ligneSim = sims.find((l) => l.id === ((t && t.simId) || e.sim));
@@ -450,6 +453,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           } else if (conseil) {
             conseilP.textContent = `Chez ce proche, ${conseil} capte le mieux.`;
           }
+          if (!internet) conseilP.textContent = 'Sur la box du client : pas de carte SIM.';
           maj();
         };
         choix.addEventListener('change', majChoix);
@@ -457,7 +461,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         zone.append(choix, choixSim, conseilP, alerte);
         majChoix();
       },
-      pret: (e) => !!tablette(e) && !!tablette(e).ref && (!internet || !!tablette(e).simId || !!e.sim),
+      pret: (e) => !!tablette(e) && !!tablette(e).ref && (internet ? (!!tablette(e).simId || !!e.sim) : !tablette(e).simId),
       async valider(e) {
         // La tablette est réservée pour cette commande (et libère celle choisie avant, s'il y en avait une).
         const avant = stock.find((t) => t.commande === c.id && t.id !== e.tablette);
@@ -805,7 +809,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       // 07/12), remise le 10/12 : la tablette qui porte le bouton (2.99.134 et plus) est celle des tablettes du stock.
       // C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une seule fois.
       cle: 'eteindre',
-      saute: enMain,
+      // Sur la box, même remise en main propre : éteinte pour le colis, elle oublie le Wi-Fi de Papote et montre chez le
+      // client « Bonjour » puis le choix du Wi-Fi.
+      saute: (e) => enMain(e) && internet,
       titre: 'Éteindre la tablette',
       sousTitre: 'Éteindre pour le colis',
       texte: () => `${c.famillePreparee ? 'Sur la tablette, touchez' : 'Logo Papote appuyé 5 secondes, puis'} « Éteindre pour le colis ». Sous 50 % de batterie, branchez-la d'abord.`,
