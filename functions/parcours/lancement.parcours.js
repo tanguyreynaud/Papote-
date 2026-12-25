@@ -61,25 +61,68 @@ test('commande annulée ou offerte : pas d\'e-mail de retard', async () => {
 });
 
 // En clé réelle, comme en ligne : en clé d'essai, une commande passe même sans stock.
-test('beaucoup de monde dans la même demi-heure : pas plus de paiements que de tablettes', async () => {
+async function enVrai(faire) {
   const avant = [process.env.STRIPE_SECRET, process.env.COMMANDES_OUVERTES];
   process.env.STRIPE_SECRET = 'CLE_LIVE_FACTICE';
   process.env.COMMANDES_OUVERTES = 'oui';
-  try {
-    for (let i = 0; i < 5; i += 1) await a.tablettePreparee();
-    const commander = (i) => s.requete('commander', {
-      query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: `client${i}@exemple.fr`, accord: '1', essai: '' }, depuis: `198.51.100.${i + 1}`,
-    });
-    const pages = [];
-    for (let i = 0; i < 8; i += 1) pages.push((await commander(i)).redirection);
-    const ouvertes = pages.filter((u) => /checkout\.stripe\.test/.test(u));
-    assert.strictEqual(ouvertes.length, 5);
-    assert.ok(pages.slice(5).every((u) => /commande\.html\?complet=1$/.test(u)), 'les suivants voient « Être prévenu »');
-    // Une page jamais payée rend sa tablette une demi-heure après.
-    ouvertes.slice(0, 4).forEach((u, i) => s.stripe.payerSession(u.split('/').pop(), { email: `client${i}@exemple.fr` }));
-    await s.calme();
-    s.avancer(33 / 1440);
-    assert.match((await commander(20)).redirection, /checkout\.stripe\.test/);
-    assert.match((await commander(21)).redirection, /complet=1$/);
-  } finally { [process.env.STRIPE_SECRET, process.env.COMMANDES_OUVERTES] = avant; }
+  try { await faire(); } finally { [process.env.STRIPE_SECRET, process.env.COMMANDES_OUVERTES] = avant; }
+}
+const commander = async (email, depuis) => (await s.requete('commander', {
+  query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email, accord: '1', essai: '' }, depuis,
+})).redirection;
+const PAGE = /checkout\.stripe\.test/;
+const COMPLET = /commande\.html\?complet=1$/;
+
+test('beaucoup de monde dans la même demi-heure : pas plus de paiements que de tablettes', () => enVrai(async () => {
+  for (let i = 0; i < 5; i += 1) await a.tablettePreparee();
+  const pages = [];
+  for (let i = 0; i < 8; i += 1) pages.push(await commander(`client${i}@exemple.fr`, `198.51.100.${i + 1}`));
+  assert.strictEqual(pages.filter((u) => PAGE.test(u)).length, 5);
+  assert.ok(pages.slice(5).every((u) => COMPLET.test(u)), 'les suivants voient « Être prévenu »');
+  // Une page jamais payée rend sa tablette une demi-heure après.
+  pages.slice(0, 4).forEach((u, i) => s.stripe.payerSession(u.split('/').pop(), { email: `client${i}@exemple.fr` }));
+  await s.calme();
+  s.avancer(33 / 1440);
+  assert.match(await commander('client20@exemple.fr', '198.51.100.21'), PAGE);
+  assert.match(await commander('client21@exemple.fr', '198.51.100.22'), COMPLET);
+}));
+
+test('une même box, en IPv6 : 3 tablettes mises de côté et 5 pages par heure au plus, les autres clients commandent', () => enVrai(async () => {
+  for (let i = 0; i < 10; i += 1) await a.tablettePreparee();
+  const pages = [];
+  for (let i = 1; i <= 12; i += 1) pages.push(await commander(`voisin${i}@exemple.fr`, `2001:db8:1:2::${i.toString(16)}`));
+  assert.strictEqual(pages.filter((u) => PAGE.test(u)).length, 5);
+  assert.match(await commander('cliente@exemple.fr', '203.0.113.77'), PAGE);
+  assert.strictEqual((await s.db.collection('reservations').get()).docs.filter((d) => d.get('bloque') !== false).length, 4);
+}));
+
+test('le site dit « complet » sans que personne ne paie : Papote est prévenu une fois ; jamais pendant une vraie affluence', () => enVrai(async () => {
+  const PAPOTE = 'contact@mapapote.fr';
+  const alertes = () => mailsA(PAPOTE).filter((m) => /personne ne paie/.test(m)).length;
+  for (let i = 0; i < 5; i += 1) await a.tablettePreparee();
+  const pages = [];
+  for (let i = 0; i < 5; i += 1) pages.push(await commander(`lent${i}@exemple.fr`, `198.51.100.${i + 1}`));
+  assert.match(await commander('a@exemple.fr', '203.0.113.1'), COMPLET);
+  assert.strictEqual(alertes(), 0, 'les pages viennent de s\'ouvrir');
+  s.avancer(20 / 1440);
+  assert.match(await commander('b@exemple.fr', '203.0.113.2'), COMPLET);
+  assert.match(await commander('c@exemple.fr', '203.0.113.3'), COMPLET);
+  assert.strictEqual(alertes(), 1);
+  // Quelqu'un paie : c'est une vraie affluence, même des heures plus tard.
+  s.avancer(0.5);
+  pages.length = 0;
+  for (let i = 0; i < 5; i += 1) pages.push(await commander(`vif${i}@exemple.fr`, `198.51.100.${i + 11}`));
+  s.avancer(15 / 1440);
+  s.stripe.payerSession(pages[0].split('/').pop(), { email: 'vif0@exemple.fr' });
+  await s.calme();
+  assert.match(await commander('d@exemple.fr', '203.0.113.4'), COMPLET);
+  assert.strictEqual(alertes(), 1);
+}));
+
+test('depuis l\'appli : 3 tablettes mises de côté au plus pour un même compte', async () => {
+  for (let i = 0; i < 6; i += 1) await a.tablettePreparee();
+  const stock = require('../stock');
+  for (let i = 0; i < 5; i += 1) await stock.reserver(s.db, { ip: 'compte:paul', email: 'paul@exemple.fr' });
+  for (let i = 0; i < 2; i += 1) await stock.reserver(s.db);
+  assert.strictEqual((await s.db.collection('reservations').get()).docs.filter((d) => d.get('bloque') !== false).length, 5);
 });
