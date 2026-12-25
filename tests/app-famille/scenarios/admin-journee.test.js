@@ -411,7 +411,8 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
   let vus = 0;
   // 3e passe (10/12) : toutes les pages du menu, pas seulement les quatre premières (l'assistant de l'Aide compris).
   for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#envois', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
-    await p.evaluate((h) => { location.hash = h; }, page);
+    // Une fenêtre « Modifier » laissée ouverte par la page d'avant (une liste n'a pas de champ à essayer) : fermée.
+    await p.evaluate((h) => { document.querySelectorAll('dialog.feuille-saisie[open]').forEach((d) => d.close()); location.hash = h; }, page);
     await p.waitForTimeout(900);
     const champs = await p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && !e.disabled && !e.readOnly)
       .slice(0, 10).map((e, i) => { e.dataset.essaiClavier = `${location.hash}-${i}`; return e.dataset.essaiClavier; }), CHAMPS);

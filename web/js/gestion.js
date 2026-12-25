@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, faireVoir } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, faireVoir, propositionsSous, modifierDansFenetre } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -3995,7 +3995,7 @@ function remplirPageService(id) {
       h('div', { class: 'card' }, h('h2', {}, 'Le service'),
         h('dl', { class: 'fiche kv' },
           ...texteLibre('Nom', 'nom', { convertir: (v) => { if (!v.trim()) throw new Error('Il manque le nom.'); return v; } }),
-          ...texteLibre('Fournisseur', 'fournisseur'),
+          ...texteLibre('Fournisseur', 'fournisseur', { propositions: vendeursConnus }),
           ...texteLibre('Sert à', 'sert'),
           ...texteLibre('Limite', 'limite'),
           ...texteLibre('Si ça s\'arrête', 'siBloque'),
@@ -4931,43 +4931,33 @@ function blocAgir(zone, t) {
   }
 
   // Volumes (10 à 100) : mêmes réglages que la famille (families/{fid}.volume…), la tablette les relit au réveil.
+  // Volumes : la même fenêtre « Modifier » que les autres lignes (Tanguy 25/12), trois champs, « Enregistrer ».
   function choisirVolumes() {
     const f = familleTablette || {};
-    const champ = (nom, valeur, libelle) => {
-      const input = h('input', { type: 'number', min: 10, max: 100, step: 5, value: valeur ?? '', name: nom, 'aria-label': libelle, placeholder: 'auto' });
-      return [h('label', { class: 'small' }, `${libelle} `, input), input];
-    };
-    const [lg, ig] = champ('volume', f.volume, 'Général');
-    const [la, ia] = champ('volumeAppel', f.volumeAppel ?? 100, 'Appel');
-    const [ls, is] = champ('volumeSonnerie', f.volumeSonnerie ?? 100, 'Sonnerie');
-    const appliquer = h('button', { type: 'button', class: 'primary small-btn' }, 'Appliquer');
-    appliquer.addEventListener('click', async () => {
+    return modifierDansFenetre(`Volumes de ${nomTablette(t)}`, [
+      { nom: 'volume', libelle: 'Général', valeur: f.volume, mode: 'numeric', aide: 'auto' },
+      { nom: 'volumeAppel', libelle: 'Appel', valeur: f.volumeAppel ?? 100, mode: 'numeric' },
+      { nom: 'volumeSonnerie', libelle: 'Sonnerie', valeur: f.volumeSonnerie ?? 100, mode: 'numeric' },
+    ], async (valeurs) => {
       const champs = { rev: increment(1) };
-      for (const [cle, input] of [['volume', ig], ['volumeAppel', ia], ['volumeSonnerie', is]]) {
-        if (input.value === '') continue;
-        const v = Number(input.value);
-        if (!Number.isInteger(v) || v < 10 || v > 100) { montrer('**✗ Pas enregistré**\nChaque volume va de 10 à 100.', 'ko'); return; }
+      for (const [cle, brut] of Object.entries(valeurs)) {
+        if (String(brut).trim() === '') continue;
+        const v = Number(String(brut).trim());
+        if (!Number.isInteger(v) || v < 10 || v > 100) { prevenir('Chaque volume va de 10 à 100.\n\nLaissez « Général » vide pour le réglage automatique.'); return false; }
         champs[cle] = v;
       }
-      boutonCharge(appliquer, true);
       try {
         const d = await bdd();
         await updateDoc(doc(d, 'families', t.fid), champs);
         familleTablette = { ...f, ...champs, rev: undefined };
         rafraichirSousTitres();
         montrer(`**✓ C'est fait** (${heure()})\nVolumes enregistrés. La tablette les applique dans un instant.`, 'ok');
-        choix.hidden = true;
+        return true;
       } catch (err) {
         montrer(`**✗ Volumes pas enregistrés**\n${messageErreur(err)}`, 'ko');
-      } finally {
-        boutonCharge(appliquer, false);
+        return false;
       }
     });
-    const annuler = h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { choix.hidden = true; if (detail.hidden) zone.hidden = true; } }, 'Annuler');
-    choix.hidden = false;
-    zone.hidden = false;
-    choix.replaceChildren(h('strong', {}, 'Volumes'), lg, la, ls, h('span', { class: 'choix-boutons' }, appliquer, annuler));
-    ig.focus();
   }
 }
 
@@ -5838,7 +5828,7 @@ function remplirPageDepense(id) {
           if (!v) throw new Error('Date manquante.');
           return dateSaisie(v);
         } }),
-        ...modif('Vendeur', d.fournisseur, 'fournisseur', { valeur: d.fournisseur || '' }),
+        ...modif('Vendeur', d.fournisseur, 'fournisseur', { valeur: d.fournisseur || '', propositions: vendeursConnus }),
         ...modif(achat ? 'Ce qui a été acheté' : 'Libellé', d.libelle, 'libelle', { valeur: d.libelle || '' }),
         ...modif('N° de commande', d.numero, 'numero', { valeur: d.numero || '', vide: 'aucun' }),
         ...modif('Catégorie', donnees.categories[d.categorie] || d.categorie, 'categorie', { valeur: d.categorie, options: Object.entries(donnees.categories) }),
@@ -6107,6 +6097,16 @@ document.querySelectorAll('dialog .fermer').forEach((b) => b.addEventListener('c
 // Clic sur le fond : ferme la fenêtre.
 document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
+// Vendeurs déjà utilisés (dépenses et services), du plus fréquent au moins fréquent : proposés sous le champ « Vendeur ».
+function vendeursConnus() {
+  const compte = new Map();
+  for (const x of [...(donnees.depenses || []), ...(donnees.services || [])]) {
+    const n = String(x.fournisseur || '').trim();
+    if (n) compte.set(n, (compte.get(n) || 0) + 1);
+  }
+  return [...compte].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')).map(([n]) => n);
+}
+
 let formulairesPrets = false;
 function preparerFormulaires() {
   if (formulairesPrets) return;
@@ -6116,6 +6116,11 @@ function preparerFormulaires() {
   $('filtre-sim').append(...Object.entries(donnees.statutsSim).map(([k, v]) => h('option', { value: k }, v)));
   $('f-depense').elements.categorie.append(...Object.entries(donnees.categories)
     .map(([k, v]) => h('option', { value: k, selected: k === 'autre' }, v)));
+  // Ajouter une dépense ou un achat : les vendeurs déjà utilisés proposés sous le champ « Fournisseur ».
+  for (const id of ['f-depense', 'f-stock']) {
+    const champ = $(id).elements.fournisseur;
+    if (champ) champ.after(propositionsSous(champ, vendeursConnus()));
+  }
 }
 
 // Ajouts (achat de tablettes, dépense, commande offerte) : le formulaire s'affiche dans sa page
