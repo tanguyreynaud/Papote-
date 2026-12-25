@@ -169,3 +169,83 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Cachalot : fr.wikipedia.org/wiki/Grand_cachalot ; en.wikipedia.org/wiki/Sperm_whale
 - L'Été indien : en.wikipedia.org/wiki/L'Été_indien ; fr.wikipedia.org/wiki/L'Été_indien
 - Gorges du Tarn : routard.com ; fr.wikipedia.org/wiki/Gorges_du_Tarn
+
+## 22 août
+- Dorothy Parker : fr.wikipedia.org/wiki/Dorothy_Parker ; en.wikipedia.org/wiki/Dorothy_Parker
+- Henri Cartier-Bresson : fr.wikipedia.org/wiki/Henri_Cartier-Bresson ; en.wikipedia.org/wiki/Henri_Cartier-Bresson
+- Coupe de l’America : fr.wikipedia.org/wiki/Coupe_de_l'America ; en.wikipedia.org/wiki/America's_Cup
+- Bougainvillier : fr.wikipedia.org/wiki/Bougainvillea ; en.wikipedia.org/wiki/Bougainvillea
+- Fifi Brindacier : astridlindgren.com (histoire de Fifi) ; fr.wikipedia.org/wiki/Fifi_Brindacier
+- Château de Fougères : fr.wikipedia.org/wiki/Château_de_Fougères et Fougères ; en.wikipedia.org/wiki/Château_de_Fougères
+
+## 23 août
+- Vera Miles : fr.wikipedia.org/wiki/Vera_Miles ; en.wikipedia.org/wiki/Vera_Miles
+- Gene Kelly : fr.wikipedia.org/wiki/Gene_Kelly ; en.wikipedia.org/wiki/Gene_Kelly
+- Terre vue de la Lune : en.wikipedia.org/wiki/Lunar_Orbiter_1 ; fr.wikipedia.org/wiki/Lunar_Orbiter_1
+- Axolotl : fr.wikipedia.org/wiki/Axolotl ; en.wikipedia.org/wiki/Axolotl
+- La Mélodie du bonheur : fr.wikipedia.org/wiki/La_Mélodie_du_bonheur ; en.wikipedia.org/wiki/The_Sound_of_Music_(film)
+- Saut du Doubs : fr.wikipedia.org/wiki/Saut_du_Doubs ; routard.com
+
+## 24 août
+- Marlee Matlin : fr.wikipedia.org/wiki/Marlee_Matlin ; en.wikipedia.org/wiki/Marlee_Matlin
+- Jean-Michel Jarre : fr.wikipedia.org/wiki/Jean-Michel_Jarre ; en.wikipedia.org/wiki/Jean-Michel_Jarre
+- Windows 95 : fr.wikipedia.org/wiki/Windows_95 ; en.wikipedia.org/wiki/Windows_95
+- Anémone de mer : fr.wikipedia.org/wiki/Anémone_de_mer ; en.wikipedia.org/wiki/Sea_anemone
+- Chevaux de bois : smithsonianmag.com (Dizzy history of carousels) ; en.wikipedia.org/wiki/Carousel
+- Abbaye de Sénanque : fr.wikipedia.org/wiki/Abbaye_Notre-Dame_de_Sénanque ; en.wikipedia.org/wiki/Sénanque_Abbey
+
+## 25 août
+- Althea Gibson : fr.wikipedia.org/wiki/Althea_Gibson ; en.wikipedia.org/wiki/Althea_Gibson
+- Sean Connery : fr.wikipedia.org/wiki/Sean_Connery ; en.wikipedia.org/wiki/Sean_Connery
+- Libération de Paris : fr.wikipedia.org/wiki/Libération_de_Paris ; en.wikipedia.org/wiki/Liberation_of_Paris
+- Gendarme : fr.wikipedia.org/wiki/Gendarme_(insecte) ; en.wikipedia.org/wiki/Pyrrhocoris_apterus
+- Cartouche : fr.wikipedia.org/wiki/Cartouche_(film,_1962) ; en.wikipedia.org/wiki/Cartouche_(film)
+- Groix : lorientbretagnesudtourisme.fr (Sables Rouges, Grands Sables) ; en.wikipedia.org/wiki/Groix
+
+## 26 août
+- Mère Teresa : fr.wikipedia.org/wiki/Mère_Teresa ; en.wikipedia.org/wiki/Mother_Teresa
+- Guillaume Apollinaire : fr.wikipedia.org/wiki/Guillaume_Apollinaire ; en.wikipedia.org/wiki/Guillaume_Apollinaire
+- Mini : en.wikipedia.org/wiki/Mini ; fr.wikipedia.org/wiki/Mini_(automobile)
+- Aigrette garzette : calanques-parcnational.fr (Aigrette garzette) ; fr.wikipedia.org/wiki/Aigrette_garzette
+- Simca 1000 : fr.wikipedia.org/wiki/Simca_1000 ; en.wikipedia.org/wiki/Simca_1000
+- Provins : fr.wikipedia.org/wiki/Provins ; sortiraparis.com (rose de Provins)
+
+## 27 août
+- Cesária Évora : fr.wikipedia.org/wiki/Cesária_Évora ; en.wikipedia.org/wiki/Cesária_Évora
+- Man Ray : fr.wikipedia.org/wiki/Man_Ray ; en.wikipedia.org/wiki/Man_Ray
+- Ballon de Jacques Charles : fr.wikipedia.org/wiki/Jacques_Charles ; en.wikipedia.org/wiki/Jacques_Charles
+- Courgette : fr.wikipedia.org/wiki/Courgette ; en.wikipedia.org/wiki/Zucchini
+- Le Bossu : fr.wikipedia.org/wiki/Le_Bossu_(film,_1959) ; allocine.fr (secrets de tournage)
+- Corte : routard.com (Corte) ; en.wikipedia.org/wiki/Corte,_Haute-Corse
+
+## 28 août
+- Tasha Tudor : newengland.com (Tasha Tudor) ; en.wikipedia.org/wiki/Tasha_Tudor
+- Goethe : fr.wikipedia.org/wiki/Johann_Wolfgang_von_Goethe ; en.wikipedia.org/wiki/Johann_Wolfgang_von_Goethe
+- I have a dream : fr.wikipedia.org/wiki/I_Have_a_Dream ; en.wikipedia.org/wiki/I_Have_a_Dream
+- Rayon vert : fr.wikipedia.org/wiki/Rayon_vert ; en.wikipedia.org/wiki/Green_flash
+- Pâte à modeler : fr.wikipedia.org/wiki/Pâte_à_modeler ; en.wikipedia.org/wiki/Plasticine
+- Cité de la Mer et Le Redoutable : fr.wikipedia.org/wiki/Cité_de_la_Mer ; en.wikipedia.org/wiki/French_submarine_Redoutable_(S611)
+
+## 29 août
+- Ingrid Bergman : fr.wikipedia.org/wiki/Ingrid_Bergman ; en.wikipedia.org/wiki/Ingrid_Bergman
+- Richard Attenborough : fr.wikipedia.org/wiki/Richard_Attenborough ; en.wikipedia.org/wiki/Richard_Attenborough
+- Première moto : en.wikipedia.org/wiki/Daimler_Reitwagen ; auto123.com
+- Reine-claude : fr.wikipedia.org/wiki/Reine-claude ; en.wikipedia.org/wiki/Greengage
+- Pierrot Gourmand : dossier de presse Pierrot Gourmand (mifexpo.fr) ; fr.wikipedia.org/wiki/Pierrot_Gourmand
+- Nicéphore Niépce : fr.wikipedia.org/wiki/Nicéphore_Niépce ; en.wikipedia.org/wiki/Nicéphore_Niépce
+
+## 30 août
+- Mary Shelley : fr.wikipedia.org/wiki/Mary_Shelley ; en.wikipedia.org/wiki/Mary_Shelley
+- Jean-Claude Killy : fr.wikipedia.org/wiki/Jean-Claude_Killy ; en.wikipedia.org/wiki/Jean-Claude_Killy
+- Aspirateur : fr.wikipedia.org/wiki/Aspirateur ; en.wikipedia.org/wiki/Hubert_Cecil_Booth
+- Géranium : fr.wikipedia.org/wiki/Pelargonium ; en.wikipedia.org/wiki/Pelargonium
+- Le Lundi au soleil : fr.wikipedia.org/wiki/Le_Lundi_au_soleil ; lexilogos.com (Claude François, 1972)
+- Château de Sedan : routard.com (Château fort de Sedan) ; en.wikipedia.org/wiki/Château_de_Sedan
+
+## 31 août
+- Lily Laskine : encyclopedia.com (Lily Laskine) ; fr.wikipedia.org/wiki/Lily_Laskine
+- James Coburn : fr.wikipedia.org/wiki/James_Coburn ; en.wikipedia.org/wiki/James_Coburn
+- Voiture solaire : history.com (31 août) ; en.wikipedia.org/wiki/Solar_car
+- Algues : aquarium-larochelle.com (Les algues) ; fr.wikipedia.org/wiki/Algue
+- Ardoise : trouverecole.fr (De l’ardoise à la tablette) ; fr.wikipedia.org/wiki/Ardoise_(écriture)
+- Lac du Bourget : fr.wikipedia.org/wiki/Lac_du_Bourget ; en.wikipedia.org/wiki/Lac_du_Bourget
