@@ -5,7 +5,7 @@ import {
 import {
   db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
-import { heureFr, deOuD } from './ui.js';
+import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const WHAT = { photo: 'une photo', video: 'une vidéo', message: 'un message' };
@@ -350,7 +350,7 @@ function render() {
     const body = document.createElement('div');
     body.className = 'notif-body';
     const text = document.createElement('p');
-    text.textContent = e.text;
+    poserSansCoupure(text, e.text); // « jamais seul en fin ou en début de ligne
     const time = document.createElement('p');
     time.className = 'muted small notif-heure';
     time.textContent = when(e.date);

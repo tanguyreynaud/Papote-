@@ -3821,3 +3821,11 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 /* 6. Membres : le prénom en gras, l'adresse en normal, comme toutes les autres lignes de Réglages. */
 .member-name { font-weight: 700; }
 .member-name :is(.member-email, .member-tel, .member-vcard) { font-weight: 400; }
+
+/* 7. Aide et « Regardez vos e-mails » : les mêmes carrés de couleur que dans Réglages. */
+.gros-pb .rg-ligne:nth-child(1) .rg-ico { --f1: #0b5fa5; --f2: #1f7dba; }
+.gros-pb .rg-ligne:nth-child(2) .rg-ico { --f1: #9a4a08; --f2: #c26a14; }
+.gros-pb .rg-ligne:nth-child(3) .rg-ico { --f1: #4338ca; --f2: #6366f1; }
+.mail-parti-icone { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+/* Aide ouverte depuis une page : la flèche et le titre à la même place que sur les autres pages. */
+#view-support:not(.depuis-barre) .page-head { padding-left: 8px; }

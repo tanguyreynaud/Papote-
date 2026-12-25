@@ -486,7 +486,7 @@ function icon(name) {
 
 function toast(text, duree = 2500) {
   $('toast').classList.remove('attente');
-  $('toast').textContent = text;
+  poserSansCoupure($('toast'), text);
   // Un bouton rond du bas (« Envoyer une photo »…) à l'écran : le petit mot se pose au-dessus, sans le cacher (23/12).
   const fab = document.documentElement.classList.contains('clavier-ouvert') ? null
     : [...document.querySelectorAll('.page:not([hidden]) > .fab')].find((f) => f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden');
