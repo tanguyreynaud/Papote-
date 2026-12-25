@@ -32,7 +32,11 @@ const partie = (b, id) => b.page.evaluate((j) => {
   const g = JSON.parse(localStorage.getItem('papote.jeux') || '{}');
   return JSON.stringify(((g.parties || {})[j] || {}).s || null);
 }, id);
-const table = (b) => b.page.evaluate(() => document.querySelector('#view-jeux').innerText.replace(/\s+/g, ' '));
+// Ce qui est posé et la main de Mamie, sans la consigne : « Belote ! » s'y efface tout seul après 3,5 s, appel ou pas.
+const table = (b) => b.page.evaluate(() => {
+  const consigne = document.querySelector('#view-jeux .jx-aide').innerText;
+  return document.querySelector('#view-jeux').innerText.replace(consigne, '').replace(/\s+/g, ' ');
+});
 
 // Belote : Mamie prend, puis joue une carte ; c'est alors aux autres.
 async function belotePresqueJouee(b) {
