@@ -1038,6 +1038,8 @@ function afficherAccueil() {
       .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
     // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
     ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
+    // Panne confirmée : un mois à rembourser, oui ou non (functions/mois-panne.js, ligne).
+    ...cmd.filter((c) => c.moisPanne).map((c) => [2, c.moisPanne.texte, versCommande(c)]),
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
@@ -1460,7 +1462,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null, c.moisPanne || null]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -2422,8 +2424,21 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
 
 // La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
 function cartesAFaire(c, carte) {
-  if (!c.carteAttendue) return [carte];
-  return !carte || carte.classList.contains('a-faire-rien') ? [carteDuPayeur(c)] : [carte, carteDuPayeur(c)];
+  const autres = [c.carteAttendue ? carteDuPayeur(c) : null, c.moisPanne ? carteMoisPanne(c) : null].filter(Boolean);
+  if (!autres.length) return [carte];
+  return !carte || carte.classList.contains('a-faire-rien') ? autres : [carte, ...autres];
+}
+// Panne confirmée (Tanguy, 25/12) : le mois de panne n'est pas dû, mais rien n'est remboursé sans son oui.
+function carteMoisPanne(c) {
+  return carteAFaire({ titre: 'Rembourser le mois de panne ?',
+    texte: `${(c.moisPanne.avant || []).length ? `Pannes notées le ${[...c.moisPanne.avant, c.moisPanne.le].map((x) => jour(x)).join(' et le ')}` : `Panne notée le ${jour(c.moisPanne.le)}`}. Le dernier mois payé serait remboursé, et le client prévenu par e-mail.`,
+    actions: [
+      h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(() => rembourserMois(c)) }, 'Rembourser un mois'),
+      h('button', { type: 'button', class: 'secondary', onclick: () => lancerActionCommande(async () => {
+        await patienter('Enregistrement…', () => appeler('gestionCommande', { commande: c.id, action: 'moisPanneNon' }));
+        return 'Noté : ce mois n\'est pas remboursé.';
+      }) }, 'Ne pas rembourser'),
+    ] });
 }
 function carteDuPayeur(c) {
   const n = c.carteAttendue;

@@ -66,6 +66,7 @@ const MORCEAUX = [
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
+    'mois-panne-admin.test.js', // 25/12 (panne confirmée : rembourser un mois ?)
     'carte-payeur.test.js', // 24/12 (payeur changé dans l'admin : sa carte est demandée)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
