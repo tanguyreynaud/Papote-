@@ -10,6 +10,9 @@ Un fichier de textes par mois (`app/src/main/assets/loisirs-journal-MM.js`, dess
 - Journal positif, jusque dans les mots : ni mort, ni maladie, ni guerre racontée pour elle-même, ni moquerie, ni reproche. Pas de politique. Rien d'infantilisant ni d'offensant. Aucune phrase inutile.
 - Varier les pays, les époques, les métiers. Aucun sujet déjà pris un autre mois.
 
+## Éviter les doublons entre les mois
+Avant d'écrire, poser le plan du mois, jour par jour, dans le dossier partagé du projet : `nouvelles-24-12/sujets/MM.md`, et lire ceux des autres mois. Le premier qui a inscrit un sujet le garde.
+
 ## Vérifier
 - Deux sites indépendants, vraiment lus, par histoire. Un détail qu'un seul site donne : on l'enlève, ou on écrit « on raconte que ». Deux sites en désaccord : on reste vague (« en juillet 1962 »).
 - Attention aux dates russes d'avant 1918 : prendre la date de notre calendrier. Attention à ce qu'un pronom ou « l'un d'eux » désigne bien la bonne personne.
