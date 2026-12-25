@@ -7050,7 +7050,8 @@ function renderTelephonesAppels(members) {
     if (!lienOrdreAppel) {
       const lien = document.createElement('button');
       lien.type = 'button'; lien.className = 'ordre-appel-btn';
-      lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>'
+      // Le même dessin que la ligne « Ordre d'appel et SOS » de « La tablette », où ce bouton mène (Tanguy, 25/12).
+      lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-sos"/></svg></span>'
         + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Pour les appels et le SOS</span></span>'
         + '<svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
       // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
