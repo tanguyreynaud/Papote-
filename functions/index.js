@@ -1277,7 +1277,10 @@ async function arreterAbonnement({ fid, fam, id, parPapote, admin = false, deces
   await stripe().subscriptions.update(id, {
     cancel_at: Math.ceil(le / 1000),
     proration_behavior: 'none',
-    metadata: { ...abo.metadata, arretPar: parPapote || resteParPapote ? 'papote' : 'client', ...(deces ? { motif: 'deces' } : {}) },
+    metadata: { ...abo.metadata, arretPar: parPapote || resteParPapote ? 'papote' : 'client',
+      // L'e-mail de cet arrêt promet « Aucun nouveau mois ne sera prélevé » : la marque tient la promesse à la date d'arrêt,
+      // même si le retard est réglé entre-temps (prelevementDernierMois). Une autre demande ne la retire pas.
+      ...(impaye ? { arretImpaye: '1' } : {}), ...(deces ? { motif: 'deces' } : {}) },
   });
   if (deces) await noterDeces(id);
   await appliquer(fid, id);
@@ -1406,7 +1409,7 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
   // l'arrêt ; la trace reste (decesAnnule). Le désabonnement des e-mails d'information (noterDeces) reste : jamais
   // réabonné sans le demander.
   const deces = commande.motif === 'deces' || abo.metadata.motif === 'deces';
-  await stripe().subscriptions.update(id, { cancel_at: '', metadata: { ...abo.metadata, arretPar: '', ...(deces ? { motif: '' } : {}) } });
+  await stripe().subscriptions.update(id, { cancel_at: '', metadata: { ...abo.metadata, arretPar: '', arretImpaye: '', ...(deces ? { motif: '' } : {}) } });
   if (deces) await ref.update({ motif: FieldValue.delete(), motifLe: FieldValue.delete(), decesAnnule: { le: Date.now(), motifLe: commande.motifLe || null } });
   // Le retour disparaît (rien à rendre, plus de 150 € à prélever) ; un arrêt plus tard en recréera un.
   if (r) await ref.update({ restitution: FieldValue.delete(), retourAnnule: { le: Date.now(), par: 'papote', avant: r.avant || null } });
@@ -2913,6 +2916,12 @@ async function prelevementDernierMois(abo) {
     if (!snap.exists) return false;
     const c = snap.data();
     if (c.dernierMois || c.retractation || c.offerte || ['a-preparer', 'paiement-en-attente', 'annulee'].includes(c.expedition)) return false;
+    // Arrêt automatique pour impayé, retard réglé depuis (la famille n'est plus suspendue) : le client a lu « Aucun
+    // nouveau mois ne sera prélevé », et la tablette était en pause une partie de ce mois.
+    if (abo.metadata && abo.metadata.arretImpaye) {
+      tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'arrêt pour impayé', le: FieldValue.serverTimestamp() } }, { merge: true });
+      return false;
+    }
     // Hospitalisation de plus de 2 semaines pendant ce dernier mois (Tanguy, 12/11, A8) : il n'est pas prélevé.
     if (regles.moisOffertHospitalisation(c, finMs)) {
       tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'hospitalisation de plus de 2 semaines dans le mois', le: FieldValue.serverTimestamp() } }, { merge: true });
@@ -3084,13 +3093,20 @@ async function finDeGrace() {
   const impayes = require('./heures').deJour(maintenant)
     ? await db.collection('families').where('abonnement.statut', '==', 'impaye').get() : { docs: [] };
   for (const snap of impayes.docs) {
-    if (!regles.graceDepassee(snap.get('abonnement'), maintenant)) continue;
-    await snap.ref.update({
-      'abonnement.statut': 'suspendu',
-      'abonnement.suspenduLe': Timestamp.fromMillis(maintenant),
-      'abonnement.majLe': FieldValue.serverTimestamp(),
-      rev: FieldValue.increment(1),
+    // Relue dans une transaction : la tâche lancée deux fois au même instant (rare, chez Google) ne prévient qu'une fois,
+    // et une famille qui vient de régler n'est pas mise en pause.
+    const pause = await db.runTransaction(async (tx) => {
+      const abonnement = (await tx.get(snap.ref)).get('abonnement') || {};
+      if (abonnement.statut !== 'impaye' || !regles.graceDepassee(abonnement, maintenant)) return false;
+      tx.update(snap.ref, {
+        'abonnement.statut': 'suspendu',
+        'abonnement.suspenduLe': Timestamp.fromMillis(maintenant),
+        'abonnement.majLe': FieldValue.serverTimestamp(),
+        rev: FieldValue.increment(1),
+      });
+      return true;
     });
+    if (!pause) continue;
     logger.info(`Famille ${snap.id} suspendue : délai de grâce dépassé.`);
     // La famille est prévenue (C1) : la tablette affiche « la famille a été prévenue ».
     await prevenirPaiement(snap.id, snap.get('abonnement.stripeSubscriptionId'), 'suspendu', null);
@@ -3181,15 +3197,21 @@ async function restitutions() {
     // Annulée pendant que le colis roule, colis pas encore retiré : ni rappel ni prélèvement (Tanguy, 10/12). Retiré,
     // le mode d'emploi part et la date limite repart (suiviRetour) ; jamais retiré, il revient seul chez Papote.
     if (r.mailAuRetrait && !r.mailLe) continue;
-    if (regles.rappelRestitutionDu(r, maintenant) && snap.get('email')) {
+    // Noté avant l'envoi (tâche lancée deux fois au même instant : un seul e-mail) ; pas parti, la note est retirée.
+    if (regles.rappelRestitutionDu(r, maintenant) && snap.get('email') && await db.runTransaction(async (tx) => {
+      const actuelle = (await tx.get(snap.ref)).get('restitution');
+      if (!actuelle || !regles.rappelRestitutionDu(actuelle, maintenant)) return false;
+      tx.update(snap.ref, { 'restitution.rappelLe': FieldValue.serverTimestamp() });
+      return true;
+    })) {
       try {
         await envoyerMail(snap.get('email'), mail.rappelRestitution({
           compte: carteAttendue.compteDe(snap.data()),
           nom: snap.get('nom'), avant: r.avant.toMillis(), lien: r.qr || r.etiquette || null, qr: !!r.qr,
           montant: regles.penaliteRestitution(snap.data()), deces: snap.get('motif') === 'deces',
         }));
-        await snap.ref.update({ 'restitution.rappelLe': FieldValue.serverTimestamp() });
       } catch (e) {
+        await snap.ref.update({ 'restitution.rappelLe': FieldValue.delete() }).catch(() => null);
         logger.error(`Commande ${snap.id} : rappel de retour non parti`, e.message);
       }
     }
