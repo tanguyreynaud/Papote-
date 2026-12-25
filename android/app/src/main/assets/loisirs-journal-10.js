@@ -112,7 +112,7 @@
       ] },
       nature: { dessin: 'guepard', pages: [
         ['Le champion du sprint', 'Le guépard est l’animal le plus rapide sur la terre ferme : 110 kilomètres à l’heure ! En trois secondes à peine, il est lancé, mieux qu’une voiture de sport. Mais il s’essouffle au bout de quelques centaines de mètres.'],
-        ['Un grand félin qui miaule', 'Le guépard ne rugit pas : il miaule et il ronronne, comme un gros chat. Ses griffes ne se rentrent pas : elles l’aident à courir, comme des pointes. Joséphine Baker avait le sien : il s’appelait Chiquita.']
+        ['Un grand félin qui miaule', 'Le guépard ne rugit pas : il miaule et il ronronne, comme un gros chat. Ses griffes ne se rentrent pas : elles l’aident à courir, comme des pointes. Et vous, êtes-vous plutôt chat ou plutôt chien ?']
       ] },
       culture: { dessin: 'filtre', pages: [
         ['Le café de Melitta', 'En 1908, à Dresde, en Allemagne, Melitta Bentz en a assez du marc dans sa tasse. Elle perce un petit pot de laiton, prend le buvard du cahier d’écolier de son fils et verse le café dessus. Il coule tout clair !'],
