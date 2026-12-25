@@ -90,6 +90,30 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - La Madelon : eduscol.education.fr ; fr.vikidia.org
 - Brou : herodote.net ; pariszigzag.fr
 
+## 12 novembre
+- Grace Kelly : biography.com
+- Auguste Rodin : larousse.fr ; biography.com
+- Jules Léotard : en.wikipedia.org ; cbsnews.com
+- Cormoran : techno-science.net ; louvre.fr
+- Manufrance : wikimonde.com ; en.wikipedia.org (Étienne Mimard)
+- Lac d'Annecy : reporterre.net
+
+## 13 novembre
+- Jean Seberg : en.wikipedia.org ; encyclopedia.com
+- Stevenson : fr.vikidia.org
+- Paul Cornu : letribunaldunet.fr ; herodote.net
+- Fouine : futura-sciences.com
+- Cadre noir : en.wikipedia.org ; connexionfrance.com
+- Johnnies de Roscoff : en.wikipedia.org (Onion Johnny) ; frenchentree.com
+
+## 14 novembre
+- Astrid Lindgren : ebsco.com ; thefamouspeople.com
+- Claude Monet : biography.com
+- Eurostar : inkl.com
+- Peuplier : fr.vikidia.org
+- Les Rois maudits : europe1.fr ; thebedlamfiles.com
+- Arras : pariszigzag.fr
+
 ## 15 novembre
 - Petula Clark : en.wikipedia.org ; goldradio.com
 - Daniel Barenboim : simple.wikipedia.org ; deutschegrammophon.com
