@@ -45,6 +45,14 @@ async function jamaisAnnonce(t, ms) {
   }
 }
 
+async function traceRetrait(uid) {
+  for (let i = 0; i < 100; i++) {
+    const d = (await g.liste('incidentsAppels')).find((x) => x.raison === 'appli-retrait' && x.uid === uid);
+    if (d) return d.detail;
+    await new Promise((ok) => { setTimeout(ok, 300); });
+  }
+  return assert.fail('aucune trace du retrait écarté');
+}
 async function julieInstallee(avant = async () => {}) {
   const julie = await banc.telephone('Julie');
   await avant(julie);
@@ -67,6 +75,10 @@ test('Lecture des membres refusée un moment : aucun retrait annoncé, l\'appli 
   // Le serveur répond de nouveau : un changement de la base arrive à l'écran, sans rien toucher.
   await regles(REGLES);
   await s.db.doc(`families/${fid}/members/${uid}`).update({ name: 'Juliette' });
+  // La trace pour Papote : ce qui a été refusé et l'état de la connexion, sans nom ni adresse.
+  const trace = await traceRetrait(uid);
+  assert.match(trace, /liste refusée \| fiche illisible permission-denied \| jeton valable \d+ min, revenu il y a -?\d+ s/);
+  assert.doesNotMatch(trace, /Julie|@|Emma/);
   await g.ouvrirFamille(julie);
   await julie.page.locator('#members li', { hasText: 'Juliette' }).waitFor({ timeout: 15_000 });
   assert.strictEqual(await annonce(julie), 0);
