@@ -1900,7 +1900,8 @@ function menuCommande(c, zoneRemplacement, etiquette) {
       return r.envoyee ? 'Étiquette de retour créée et envoyée au client.' : 'Étiquette de retour créée (pas d\'e-mail client connu).';
     }) } : null,
   ].filter(Boolean);
-  return items.length ? menuPoints(items, `Actions pour la commande ${codeCommande(c.code)}`) : null;
+  // Toujours le ⋮ en tête de fiche, même pour une seule action (« Annuler la commande » ne doit pas être le bouton qu'on voit).
+  return items.length ? menuPoints(items, `Actions pour la commande ${codeCommande(c.code)}`, { menu: true }) : null;
 }
 
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
