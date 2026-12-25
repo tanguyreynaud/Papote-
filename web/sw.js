@@ -14,7 +14,7 @@ const PRECACHE = [
   'icons/badge-96.png',
   'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
   'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/abonnement.js', 'js/compte.js', 'js/notifs.js',
-  'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/impaye.js', 'vendor/qrcode.js',
+  'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/suite.js', 'js/impaye.js', 'vendor/qrcode.js',
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
   'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
   // Sonneries à écouter sur le téléphone (Réglages, Sonneries) : gardées, pour un « Écouter » sans attente.

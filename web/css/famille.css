@@ -360,7 +360,21 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   background: var(--surface);
   box-shadow: var(--shadow);
 }
-.feed-more { height: 1px; }
+.feed-more { min-height: 1px; }
+/* La suite de la liste arrive (suite.js) : trois points indigo qui sautillent, les mêmes sur Photos, Vidéos, Messages et
+   Notifications. Leur place reste prise ensuite : rien ne saute quand ils s'effacent. */
+.suite { position: relative; }
+.suite.place { height: 64px; }
+.suite-points { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; opacity: 0; transition: opacity .2s ease-out; pointer-events: none; }
+.suite.attend:not(.coupe) .suite-points { opacity: 1; }
+.suite-points span { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: .3; }
+.suite.attend:not(.coupe) .suite-points span { animation: suite-point 1.2s ease-in-out infinite; }
+.suite.attend:not(.coupe) .suite-points span:nth-child(2) { animation-delay: .15s; }
+.suite.attend:not(.coupe) .suite-points span:nth-child(3) { animation-delay: .3s; }
+@keyframes suite-point { 30% { opacity: 1; transform: translateY(-7px); } }
+@media (prefers-reduced-motion: reduce) { .suite.attend:not(.coupe) .suite-points span { animation-name: sq-respire; opacity: .8; } }
+.suite-mot:not(.sr-only) { position: absolute; inset: auto 16px 4px; margin: 0; text-align: center; }
+.suite.coupe .suite-mot { inset: 0 16px; display: flex; align-items: center; justify-content: center; }
 .shot-frame { display: block; position: relative; width: 100%; padding: 0; border-radius: 0; }
 .shot-frame img { display: block; width: 100%; height: auto; background: var(--line); }
 /* La place de la photo est réservée avant qu'elle n'arrive (4/3, la forme la plus courante) : la liste

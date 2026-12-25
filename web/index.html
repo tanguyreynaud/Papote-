@@ -60,6 +60,7 @@
   <link rel="modulepreload" href="js/compte.js">
   <link rel="modulepreload" href="js/notifs.js">
   <link rel="modulepreload" href="js/silence.js">
+  <link rel="modulepreload" href="js/suite.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js">
@@ -614,6 +615,7 @@
         <h1>Messages</h1>
       </header>
       <p class="outbox" hidden></p>
+      <div id="messages-more" class="feed-more"></div>
       <ul id="messages" class="chat"></ul>
       <div id="messages-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-message"/></svg></span><p class="vide-titre">Aucun message pour l'instant.</p></div>
       <form id="form-message" class="chat-bar">
@@ -1187,7 +1189,8 @@
       <ul id="notifs" class="notifs"></ul>
       <p id="notifs-empty" class="empty" hidden>Rien de nouveau pour l'instant.</p>
       <!-- Historique (25/12) : la suite, une page à la fois (notifs.js). -->
-      <div class="notifs-suite">
+      <div id="notifs-suite" class="notifs-suite">
+        <div id="notifs-more"></div>
         <button type="button" id="notifs-plus" class="secondary wide" hidden>Voir les plus anciennes</button>
         <p id="notifs-fin" class="muted small" hidden>C'est tout. Les appels restent ici 3 mois.</p>
       </div>

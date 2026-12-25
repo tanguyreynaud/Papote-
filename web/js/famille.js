@@ -31,6 +31,7 @@ import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
+import { listeParMorceaux, guetterBout, garderPlace } from './suite.js';
 import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, attestationsFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
@@ -562,9 +563,7 @@ let stopPage = null;
 
 // Photos et vidéos : 10 envois au départ, 10 de plus quand on arrive en bas du fil.
 const FEED_STEP = 10;
-let feedLimit = FEED_STEP;
 let envoiVise = 0; // rang de l'envoi d'une notification touchée (notifs.js) : la page ouverte en charge au moins autant
-let feedCount = 0;
 
 // Une image n'arrive jamais d'un coup (Tanguy, 1/12) : son cadre gris respire tant qu'elle charge, puis elle vient en
 // fondu. Une seule fois par image : la liste est redessinée en entier à chaque nouveauté, une image déjà montrée ne
@@ -611,33 +610,42 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
 // La visionneuse arrive au bout des envois chargés : elle demande les 10 suivants, comme le défilement de la page.
 const chargerPlusDEnvois = {}; // par type : photo, video
 function watchFeed(type, render) {
-  feedLimit = Math.max(FEED_STEP, envoiVise);
-  let stop = null;
-  const subscribe = () => {
-    stop?.();
-    stop = watchType([type], feedLimit, (posts) => { feedCount = posts.length; render(posts); });
-  };
-  subscribe();
-  chargerPlusDEnvois[type] = () => {
-    if (feedCount < feedLimit) return; // tout est déjà là
-    feedLimit += FEED_STEP;
-    subscribe();
-  };
-  const sentinel = $(`${type === 'photo' ? 'photos' : 'videos'}-more`);
-  const observer = new IntersectionObserver((entries) => {
-    if (entries[0].isIntersecting && feedCount >= feedLimit) {
-      feedLimit += FEED_STEP;
-      subscribe();
-    }
-  }, { rootMargin: '600px' });
-  observer.observe(sentinel);
-  return () => { observer.disconnect(); stop?.(); delete chargerPlusDEnvois[type]; };
+  const fil = listeParMorceaux({
+    el: $(type === 'photo' ? 'photos-more' : 'videos-more'),
+    depart: Math.max(FEED_STEP, envoiVise),
+    pas: FEED_STEP,
+    lire: (max, rendre, reponse) => watchType([type], max, rendre, reponse),
+    rendre: render,
+  });
+  chargerPlusDEnvois[type] = fil.plus;
+  return () => { fil.fermer(); delete chargerPlusDEnvois[type]; };
+}
+
+// Messages : les plus récents sont en bas, la suite (les plus anciens) vient en remontant (25/12 ; avant, on ne voyait
+// que les 60 derniers). messagesRemontes : des anciens ont été demandés, la liste redessinée garde sa place.
+const MESSAGES_PAS = 60;
+let messagesRemontes = false;
+function watchMessages(render) {
+  messagesRemontes = false;
+  // Message visé par une notification : un peu plus loin que lui, il n'est pas au bout de la liste.
+  const depart = Math.max(MESSAGES_PAS, envoiVise ? envoiVise + 20 : 0);
+  const fil = listeParMorceaux({
+    el: $('messages-more'),
+    depart,
+    pas: MESSAGES_PAS,
+    lire: (max, rendre, reponse) => {
+      if (max > depart) messagesRemontes = true;
+      return watchType(['message', 'reply'], max, rendre, reponse);
+    },
+    rendre: render,
+  });
+  return fil.fermer;
 }
 
 const PAGES = {
   photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
-  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, (r) => watchType(['message', 'reply'], Math.max(60, envoiVise), r)); },
+  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
@@ -945,10 +953,27 @@ $('notifs').addEventListener('click', (e) => {
   else if (anniv) allerA(() => $('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`), li.dataset.page);
 });
 
-$('notifs-plus').addEventListener('click', () => voirAnciennes().catch((err) => {
-  console.warn('Notifications plus anciennes illisibles', err);
-  toast('Pas de connexion. Réessayez dans un instant.');
-}));
+// La suite vient toute seule en arrivant en bas (Tanguy, 25/12), avec les mêmes points que les photos. Le bouton reste
+// pour une liste plus courte que l'écran, et après un échec : pas de nouvel essai en boucle tant qu'il n'est pas touché
+// ou que le réseau n'est pas revenu.
+let anciennesRatees = false;
+async function suiteDesNotifs() {
+  try {
+    const ajoutees = await voirAnciennes();
+    anciennesRatees = false;
+    if (ajoutees) guetNotifs.revoir();
+  } catch (err) {
+    anciennesRatees = true;
+    console.warn('Notifications plus anciennes illisibles', err);
+    toast('Pas de connexion. Réessayez dans un instant.');
+  }
+}
+const guetNotifs = guetterBout($('notifs-suite'), () => {
+  if (!anciennesRatees && window.scrollY > 0 && !$('notifs-plus').hidden) suiteDesNotifs();
+});
+$('notifs-plus').addEventListener('click', suiteDesNotifs);
+addEventListener('online', () => { if (anciennesRatees) { anciennesRatees = false; guetNotifs.revoir(); } });
+
 
 // Amène à l'écran l'élément que trouve `chercher` (il peut arriver un peu après l'ouverture de la page : fil des photos
 // qui se charge), puis l'éclaire doucement deux fois. Rien s'il n'arrive pas en 4 s (envoi supprimé, trop ancien pour
@@ -1410,16 +1435,26 @@ function quitterApp(surSortie) {
 
 // Les derniers envois d'un type, du plus récent au plus ancien.
 // Sans l'index Firestore (type + date), on lit les derniers envois et on trie ici.
-function watchType(types, max, callback) {
+// reponse(serveur), facultatif : appelée à chaque réponse, true quand elle vient du serveur, false tant que ce n'est que
+// la copie du téléphone (la suite d'une liste est encore en route, suite.js).
+function watchType(types, max, callback, reponse) {
   const posts = collection(db, 'families', session.fid, 'posts');
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  let premiere = true;
   let stop = onSnapshot(
     query(posts, where('type', 'in', types), orderBy('createdAt', 'desc'), limit(max)),
-    (snap) => callback(read(snap)),
+    { includeMetadataChanges: !!reponse },
+    (snap) => {
+      // Sans docChanges, seule l'origine de la réponse a changé : rien à redessiner.
+      if (premiere || !reponse || snap.docChanges().length) callback(read(snap));
+      premiere = false;
+      reponse?.(!snap.metadata.fromCache);
+    },
     (err) => {
-      if (err.code !== 'failed-precondition') { console.error('Lecture des envois impossible', err); return; }
+      if (err.code !== 'failed-precondition') { console.error('Lecture des envois impossible', err); reponse?.(true); return; }
       stop = onSnapshot(query(posts, orderBy('createdAt', 'desc'), limit(150)), (snap) => {
         callback(read(snap).filter((p) => types.includes(p.type)).slice(0, max));
+        reponse?.(true);
       }, (e) => console.error('Lecture des envois impossible', e));
     },
   );
@@ -2254,13 +2289,17 @@ function renderMessages(posts) {
       && (!p.createdAt || toDate(p.createdAt).getTime() >= b.depuis - 60_000));
     if (arrive) retirerBulleEnRoute(b);
   }
+  // Remonté lire les anciens : ils s'ajoutent au-dessus, sans bouger ce qu'on lit. Sinon, en bas, sur le dernier.
+  const enBas = document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 300;
+  const replacer = messagesRemontes && !enBas ? garderPlace(list) : null;
   list.replaceChildren(...items);
   // Mon propre message était déjà là en gris (« en route ») : seuls ceux des autres arrivent en fondu.
   fonduNouveaux(list, cles);
   fonduMesMessages(list, mesCartes);
   $('messages-empty').hidden = shown.length > 0;
   montrerBullesEnRoute();
-  requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+  if (replacer) replacer();
+  else requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 
 function updateCount() {

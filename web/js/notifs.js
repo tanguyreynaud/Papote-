@@ -6,6 +6,7 @@ import {
   db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
 import { heureFr, deOuD } from './ui.js';
+import { signeSuite } from './suite.js';
 
 const $ = (id) => document.getElementById(id);
 const WHAT = { photo: 'une photo', video: 'une vidéo', message: 'un message' };
@@ -20,13 +21,13 @@ let calls = [];
 let members = [];
 let reminders = [];
 // Historique (Tanguy, 25/12 : « pourquoi les notifs disparaissent au bout d'un moment ? »). La page s'ouvre sur les
-// lignes récentes, comme avant ; « Voir les plus anciennes » lit la suite dans la base, une page à la fois : rien de
+// lignes récentes, comme avant ; en bas de la liste (ou « Voir les plus anciennes »), la suite est lue dans la base, une page à la fois : rien de
 // plus à l'ouverture. Un envoi supprimé, ou un appel de plus de 3 mois (functions/menage.js), ne revient pas.
 const VIVANTS = 30; // derniers envois et derniers appels suivis en direct
 const LIGNES = 50; // lignes montrées au départ
 const PAGE_ANCIENS = 30; // envois ou appels lus à la fois
-const LIGNES_DE_PLUS = 30; // lignes ajoutées à chaque toucher
-const LECTURES_MAX = 8; // par toucher : des envois sans aucune ligne (les miens, pas encore vus) ne font pas tout lire
+const LIGNES_DE_PLUS = 30; // lignes ajoutées à chaque fois
+const LECTURES_MAX = 8; // par fois : des envois sans aucune ligne (les miens, pas encore vus) ne font pas tout lire
 const sourceVide = () => ({ plus: false, dernier: null, anciens: new Map() });
 // Par collection : reste-t-il plus ancien dans la base, où reprendre, et ce qui a déjà été relu (id -> fiche).
 let sources = { posts: sourceVide(), calls: sourceVide() };
@@ -305,9 +306,9 @@ async function lireAnciens(nom) {
   if (snap.docs.length) source.dernier = dernierDe(snap.docs);
 }
 
-/** « Voir les plus anciennes » : échoue si la base ne répond pas (famille.js le dit) ; rien ne change alors à l'écran. */
+/** La suite de l'historique ; rend true si des lignes sont arrivées. Échoue si la base ne répond pas (famille.js le dit) ; rien ne change alors à l'écran. */
 export async function voirAnciennes() {
-  if (!session || chargeAnciennes) return;
+  if (!session || chargeAnciennes) return false;
   const ici = sources; // une autre famille ouverte entre-temps : ses sources sont neuves
   const avant = lignesMontrees(events());
   const derniere = dernierDe(avant)?.date.getTime() ?? Infinity;
@@ -319,13 +320,14 @@ export async function voirAnciennes() {
     for (let i = 0; i < LECTURES_MAX && suite().length < LIGNES_DE_PLUS && (sources.posts.plus || sources.calls.plus); i++) {
       const fin = (nom) => (sources[nom].plus ? heure(dernierDe(tous(nom))?.createdAt) : -1);
       await lireAnciens(fin('posts') >= fin('calls') ? 'posts' : 'calls');
-      if (sources !== ici) return;
+      if (sources !== ici) return false;
     }
     const lignes = suite();
     // Rien de plus que des envois sans ligne : la limite descend quand même, le bouton reste.
     montreJusqua = lignes.length ? lignes[Math.min(LIGNES_DE_PLUS, lignes.length) - 1].date.getTime() : Math.min(derniere, complet());
+    return lignes.length > 0;
   } catch (err) {
-    if (sources !== ici) return;
+    if (sources !== ici) return false;
     throw err;
   } finally {
     if (sources === ici) { chargeAnciennes = false; sansBouger(render); }
@@ -344,14 +346,15 @@ function sansBouger(dessiner) {
   if (li) window.scrollBy(0, li.getBoundingClientRect().top - haut);
 }
 
+let signe = null; // les points d'attente, à la place du bouton
 function majBouton(recentes = events()) {
   const connues = montreJusqua === null ? null : events(true);
   const reste = sources.posts.plus || sources.calls.plus
     || (connues ? connues.some((e) => e.date.getTime() < montreJusqua) : events(true).length > recentes.length);
   const bouton = $('notifs-plus');
-  bouton.hidden = !reste;
-  bouton.disabled = chargeAnciennes;
-  bouton.textContent = chargeAnciennes ? 'Chargement…' : 'Voir les plus anciennes';
+  bouton.hidden = !reste || chargeAnciennes;
+  if (!signe) signe = signeSuite($('notifs-more'));
+  if (chargeAnciennes) signe.attend(); else signe.fermer();
   $('notifs-fin').hidden = reste || montreJusqua === null;
 }
 

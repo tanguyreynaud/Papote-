@@ -1,5 +1,5 @@
 // Historique des notifications (Tanguy, 25/12 : « pourquoi les notifs disparaissent au bout d'un moment ? »). La page
-// s'ouvre sur les lignes récentes, comme avant ; « Voir les plus anciennes » lit la suite, dans l'ordre et sans trou,
+// s'ouvre sur les lignes récentes, comme avant ; en bas de la liste, la suite arrive seule, dans l'ordre et sans trou,
 // jusqu'au premier envoi. La cloche ne compte rien de plus ; une vieille photo touchée s'ouvre sur elle ; sans réseau,
 // un mot et rien de perdu.
 
@@ -36,8 +36,8 @@ const photo = async (t, nom) => {
 
 async function voirPlus(t) {
   const avant = (await lignes(t)).length;
-  await t.page.click('#notifs-plus');
-  await t.page.waitForFunction((n) => document.querySelectorAll('#notifs li').length > n && !document.getElementById('notifs-plus').disabled, avant, { timeout: 15_000 });
+  await t.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await t.page.waitForFunction((n) => document.querySelectorAll('#notifs li').length > n && !document.querySelector('#notifs-more.attend'), avant, { timeout: 15_000 });
 }
 
 test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans toucher au chiffre de la cloche', async () => {
@@ -65,21 +65,19 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   await p.click('#btn-bell');
   await g.attendreVue(julie, 'view-notifs');
   assert.strictEqual((await lignes(julie)).length, 50, 'comme avant à l\'ouverture');
-  await p.locator('#notifs-plus').scrollIntoViewIfNeeded();
-  await photo(julie, 'apres-bas-de-liste');
 
-  // Sans réseau : un mot, la liste reste.
+  // Sans réseau, arrivé en bas : un mot, la liste reste, le bouton aussi (un seul essai, pas en boucle).
   await g.reseau(julie, true);
-  await p.click('#notifs-plus');
+  await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await g.toast(julie, 'Pas de connexion');
+  await photo(julie, 'apres-bas-de-liste');
   assert.strictEqual((await lignes(julie)).length, 50);
   assert.strictEqual(await p.locator('#notifs-plus').isEnabled(), true);
-  await g.reseau(julie, false);
-  await p.waitForTimeout(1500);
 
-  // Double appui : une seule suite. La ligne qu'on regardait ne bouge pas.
+  // Le réseau revient : la suite arrive toute seule. La ligne qu'on regardait ne bouge pas.
   const repere = await p.evaluate(() => { const l = document.querySelector('#notifs li:last-child'); return { cle: l.dataset.cle, haut: l.getBoundingClientRect().top }; });
-  await voirPlus(julie);
+  await g.reseau(julie, false);
+  await p.waitForFunction(() => document.querySelectorAll('#notifs li').length > 50, null, { timeout: 30_000 });
   const haut = await p.evaluate((c) => [...document.querySelectorAll('#notifs li')].find((l) => l.dataset.cle === c).getBoundingClientRect().top, repere.cle);
   assert.ok(Math.abs(haut - repere.haut) < 3, `la dernière ligne regardée reste en place (${repere.haut} puis ${haut})`);
   await photo(julie, 'apres-suite');
@@ -88,7 +86,7 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   await s.db.doc(`families/${fid}/posts/neuve`).set({ type: 'photo', text: 'Toute neuve', thumb: VIGNETTE, imageUrl: VIGNETTE, authorUid: 'paul', authorName: 'Paul', createdAt: s.Timestamp.now() });
   await p.waitForFunction(() => document.querySelector('#notifs li').innerText.includes('Toute neuve'));
 
-  for (let i = 0; i < 6 && !(await cachee(julie, 'notifs-plus')); i++) await voirPlus(julie);
+  for (let i = 0; i < 6 && await cachee(julie, 'notifs-fin'); i++) await voirPlus(julie);
   const tout = await lignes(julie);
   for (let i = 0; i < 70; i++) assert.strictEqual(tout.filter((x) => x.endsWith(`« Photo numéro ${i} »`)).length, 1, `photo ${i} une fois`);
   for (let i = 0; i < 40; i++) assert.strictEqual(tout.filter((x) => x === `Paul${i} n'a pas répondu`).length, 1, `appel ${i} une fois`);
