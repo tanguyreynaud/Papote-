@@ -1625,3 +1625,27 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .table tr.voir-suite td::before { content: none !important; }
 .admin-body .table tr.voir-suite td { display: block; width: 100%; }
 .mt-annee { cursor: pointer; }
+
+/* Modifier une ligne au téléphone (Tanguy 25/12) : fenêtre posée en bas de l'écran, grand champ sur toute la largeur. */
+dialog.feuille-saisie {
+  position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; box-sizing: border-box;
+  border: 0; border-radius: 20px 20px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom));
+  background: #fffdf9; color: inherit; font-family: var(--body); box-shadow: 0 -8px 30px rgba(30, 20, 60, .18);
+  animation: feuille-monte .18s ease-out;
+}
+dialog.feuille-saisie::backdrop { background: rgba(30, 24, 40, .45); }
+html.clavier-dessus dialog.feuille-saisie { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100vh)); transform: translateY(-100%); animation: none; }
+@keyframes feuille-monte { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.feuille-saisie .feuille-titre { margin: 0 0 14px; font: 700 20px/1.25 var(--display); }
+.feuille-saisie .feuille-ligne { display: flex; align-items: center; gap: 10px; }
+.feuille-saisie .feuille-champ {
+  flex: 1; min-width: 0; width: 100%; box-sizing: border-box; font: 18px/1.4 var(--body); padding: 14px;
+  border: 1.5px solid #cfc6e6; border-radius: 12px; background: #fff; color: inherit; resize: none;
+}
+.feuille-saisie input.feuille-champ { height: 56px; }
+.feuille-saisie .feuille-champ:focus { outline: none; border-color: var(--accent, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
+.feuille-saisie .feuille-suffixe { font-size: 18px; font-weight: 700; color: var(--muted); }
+.feuille-saisie .feuille-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.feuille-saisie .feuille-boutons button { min-height: 52px; font-size: 17px; font-weight: 700; border-radius: 14px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { dialog.feuille-saisie { animation: none; } }
+dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none; }

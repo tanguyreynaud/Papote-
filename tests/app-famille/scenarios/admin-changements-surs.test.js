@@ -32,9 +32,12 @@ async function ouvrirAdmin(nom, hash, taille = { largeur: 1280, hauteur: 900 }) 
 // La ligne « libellé » d'une fiche : son crayon, puis le champ.
 async function modifier(p, libelle, valeur) {
   await p.getByRole('button', { name: `Modifier : ${libelle}` }).click();
-  const champ = p.locator('.saisie-champ input, .saisie-champ select').first();
+  // Au téléphone, la ligne s'ouvre dans une fenêtre en bas de l'écran (25/12).
+  const feuille = p.locator('dialog.feuille-saisie[open]');
+  const champ = p.locator('dialog.feuille-saisie[open] .feuille-champ, .saisie-champ input, .saisie-champ select').first();
   await champ.fill(valeur);
-  await p.locator('.saisie-champ button.ok').click();
+  if (await feuille.count()) await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+  else await p.locator('.saisie-champ button.ok').click();
 }
 const fenetre = (p) => p.locator('.dialog-back:not(.closing) .dialog').last();
 const bulle = (p) => p.locator('.bulle-annonce.visible');
