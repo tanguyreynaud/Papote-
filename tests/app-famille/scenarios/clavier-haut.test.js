@@ -122,7 +122,7 @@ for (const tel of TELEPHONES) {
     await p.goBack();
 
     await g.retourAccueil(julie);
-    await p.click('#btn-invite');
+    await p.click('#tile-invite');
     await g.attendreVue(julie, 'view-invite');
     await p.locator('#invite-email-card').waitFor({ state: 'visible' });
     defauts.push(...await clavierHaut(julie, 'Inviter par e-mail', '#invite-email', '#view-invite'));

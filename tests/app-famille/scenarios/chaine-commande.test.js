@@ -414,7 +414,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await capture(tg, 'admin-commande-apres-reception');
 
   // Marie invite son frère par e-mail ; il touche le bouton de l'e-mail et entre.
-  await p.click('#btn-invite');
+  await p.click('#tile-invite');
   await g.attendreVue(marie, 'view-invite');
   await p.locator('#invite-email-card').waitFor({ state: 'visible' });
   await p.fill('#invite-email', 'paul@exemple.fr');

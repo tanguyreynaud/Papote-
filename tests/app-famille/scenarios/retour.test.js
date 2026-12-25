@@ -84,7 +84,7 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
     await g.ouvrirTuile(julie, tuile);
     await retour(julie, 'view-home');
   }
-  await julie.page.click('#btn-invite');
+  await julie.page.click('#tile-invite');
   await g.attendreVue(julie, 'view-invite');
   await retour(julie, 'view-home');
 

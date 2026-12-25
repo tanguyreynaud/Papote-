@@ -126,7 +126,7 @@ test('Invitation par e-mail d\'un proche déjà inscrit : l\'invitation, puis la
   const { julie, paul, emma, jean } = await deuxFamilles();
 
   // Julie invite Paul par e-mail.
-  await julie.page.click('#btn-invite');
+  await julie.page.click('#tile-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
@@ -218,7 +218,7 @@ test('Lien d\'invitation, pas encore connecté : la connexion dit qui invite et 
 test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; touché une 2e fois ailleurs, il ne connecte personne', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#btn-invite');
+  await julie.page.click('#tile-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'lea@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');

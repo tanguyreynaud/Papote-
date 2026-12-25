@@ -124,7 +124,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await julie.page.locator('#badges-liste', { hasText: 'Marie-Léa-Clémentine-Joséphine' }).waitFor();
   await julie.page.locator('#family-title, #family-switch').filter({ visible: true, hasText: NOM_TABLETTE }).first().waitFor();
   await debordements(julie, 'Accueil');
-  await julie.page.click('#btn-invite');
+  await julie.page.click('#tile-invite');
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', `invitee.${EMAIL_LONG}`);
   await julie.page.click('#form-invite button[type=submit]');
