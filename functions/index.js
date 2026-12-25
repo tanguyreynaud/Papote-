@@ -4371,12 +4371,13 @@ exports.tachesHoraires = require('./taches').planifier({
   // Juste avant : le relevé des mises à jour des tablettes (maj-tablettes.js), que le bilan lit. S'il échoue, le
   // bilan part quand même (et dit « relevé arrêté », e-mail au bout de 3 heures).
   bilanSurveillance: async () => {
-    try { await require('./maj-tablettes').releverMaj({ db }); } catch (e) {
+    let releveMaj = null;
+    try { releveMaj = await require('./maj-tablettes').releverMaj({ db }); } catch (e) {
       logger.error('Relevé des mises à jour des tablettes', e.message);
       await require('./maj-tablettes').noterEchec({ db, erreur: e.message }).catch(() => {});
     }
     return require('./surveillance').bilanSurveillance({
-      db, logger,
+      db, logger, releveMaj,
       // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
       prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
       responsables: (fid, famille) => responsablesActifs(db, fid, famille, { logger }),

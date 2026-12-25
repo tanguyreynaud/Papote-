@@ -423,7 +423,9 @@ const ATTENTE_COURRIEL_FAMILLE = { debranchee: 3 * 3600e3, silence: 80 * 60e3 };
 // Le bilan de chaque heure. prevenir(titre, detail) : e-mail à Papote (lève une erreur si l'envoi échoue) ;
 // secourir(fid, uids, { titre, texte }) : e-mail de secours aux responsables (sonnerie-perdue.ecrire), rend le nombre
 // d'e-mails partis. Rend { nouveaux, secours, sante }.
-async function bilanSurveillance({ db, prevenir, secourir, responsables, messageTablette, maintenant = Date.now(), lectures, estActif, logger = console }) {
+// releveMaj : ce que releverMaj vient de rendre (index.js). Le relevé et le nombre de tablettes ne sont pas relus.
+async function bilanSurveillance({ db, prevenir, secourir, responsables, messageTablette, maintenant = Date.now(), lectures, releveMaj = null, estActif, logger = console }) {
+  if (releveMaj) lectures = { ...(lectures || lecturesPar(db)), majTablettes: async () => releveMaj, tablettesTotal: async () => releveMaj.compte.total };
   const c = await constat(db, { maintenant, lectures, estActif });
   const doc = c.doc || {};
   const avant = doc.signales || {};
