@@ -3752,3 +3752,27 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 @supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
 @media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
 .rg-liste .toggle-text .rg-lien { color: var(--accent); font-weight: 700; white-space: nowrap; }
+
+/* ---------- Passe beauté (Tanguy, 25/12 : « T'as pas fait de passe sur l'UI ? ») ----------
+   Une seule famille de dessins, de boutons et d'espaces, d'un écran à l'autre. Seulement l'apparence : aucun ordre,
+   aucun texte ni aucun comportement ne change. */
+
+/* 1. Dessins des fenêtres, du petit guide et des pages vides : les mêmes carrés de couleur que les tuiles de l'accueil et
+   les lignes de Réglages, au lieu d'un trait fin sur fond lavande. */
+body:not(.admin-body) :is(.dialog-icone, .guide-icon, .vide-icone, .menu-icone) { border-radius: 30%; color: #fff; background: var(--f1, #4338ca) linear-gradient(135deg, var(--f1, #4338ca), var(--f2, #6366f1)); }
+body:not(.admin-body) :is(.dialog-icone, .guide-icon, .vide-icone) { box-shadow: 0 6px 16px rgba(34, 32, 29, .16); }
+body:not(.admin-body) .dialog-icone { width: 56px; height: 56px; }
+body:not(.admin-body) .dialog-icone svg { width: 28px; height: 28px; }
+body:not(.admin-body) .dialog-icone.illustre svg { width: 40px; height: 40px; }
+.guide-icon.illustre svg, .vide-icone.illustre svg { width: 52px; height: 52px; }
+body:not(.admin-body) .menu-icone.illustre svg { width: 72%; height: 72%; }
+body:not(.admin-body) .dialog-photo .photo-case .menu-icone { width: 56px; height: 56px; border-radius: 30%; }
+.illustre svg { stroke: none; }
+/* Rouge seulement pour ce qui supprime ; vert pour ce qui est fait. */
+body:not(.admin-body) :is(.dialog-icone.danger, .action-danger .menu-icone) { --f1: #b91c1c; --f2: #ef4444; }
+body:not(.admin-body) :is(.dialog-fait .dialog-icone, .dialog-camera.bien .dialog-icone) { --f1: #0c4f33; --f2: #1f8a55; }
+.dialog-camera.attente .dialog-icone::after { border-radius: 34%; animation-name: attente-respire; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+@keyframes attente-respire { 0%, 100% { opacity: .2; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+/* « Appareil photo », « Galerie », « Filmer » : le même carré de couleur. */
+.picker svg { box-sizing: border-box; width: 56px; height: 56px; padding: 8px; stroke: none; border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+#pick-gallery svg { background: #0b5fa5 linear-gradient(135deg, #0b5fa5, #1f7dba); }

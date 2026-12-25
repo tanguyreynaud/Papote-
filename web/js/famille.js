@@ -2585,7 +2585,7 @@ function showIntroTablette() {
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
-        <span class="guide-icon"><svg><use href="#i-user-plus"/></svg></span>
+        <span class="guide-icon illustre t-invite"><svg><use href="#il-invite"/></svg></span>
         <h2>C'est prêt</h2>
         <p></p>
       </div>

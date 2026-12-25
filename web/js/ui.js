@@ -150,9 +150,10 @@ export function dialog(message, buttons, extra = null) {
         b.textContent = label;
         if (icone) {
           const rond = document.createElement('span');
-          rond.className = 'menu-icone';
+          const { href, fond } = dessin(icone);
+          rond.className = `menu-icone${fond ? ` ${fond}` : ''}`;
           rond.setAttribute('aria-hidden', 'true');
-          rond.innerHTML = `<svg><use href="#i-${icone}"/></svg>`;
+          rond.innerHTML = `<svg><use href="${href}"/></svg>`;
           b.prepend(rond);
         }
         b.addEventListener('click', (e) => {
@@ -306,6 +307,32 @@ export function dialog(message, buttons, extra = null) {
   });
 }
 
+// Les mêmes dessins en couleurs que les tuiles de l'accueil (index.html, il-…), quand la page les a : ailleurs (admin),
+// le dessin au trait.
+const ILLUSTRES = { photo: 'photo', video: 'video', call: 'call', message: 'message', agenda: 'agenda', camera: 'camera', gallery: 'photo', phone: 'phone', 'user-plus': 'invite' };
+const DESSIN_FONDS = { video: 'video', call: 'call', photo: 'photo', gallery: 'photo', message: 'message', agenda: 'agenda', phone: 'phone', 'user-plus': 'invite' };
+
+/** Dessin d'une fenêtre : { href, fond }, illustré s'il existe. fond : la classe de couleur de la tuile du même nom. */
+export function dessin(icone) {
+  const ill = ILLUSTRES[icone];
+  if (!ill || !document.getElementById(`il-${ill}`)) return { href: `#i-${icone}`, fond: '' };
+  return { href: `#il-${ill}`, fond: `illustre${DESSIN_FONDS[icone] ? ` t-${DESSIN_FONDS[icone]}` : ''}` };
+}
+
+// Le petit dessin en haut d'une fenêtre.
+function rondDessin(icone, danger = false) {
+  const { href, fond } = dessin(icone);
+  const rond = document.createElement('span');
+  rond.className = `dialog-icone${danger ? ' danger' : ''}${fond ? ` ${fond}` : ''}`;
+  rond.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', href);
+  svg.append(use);
+  rond.append(svg);
+  return rond;
+}
+
 // Le bouton reprend l'action demandée : « Supprimer… ? » → Supprimer.
 function actionLabel(message) {
   if (message.startsWith('Se déconnecter')) return 'Se déconnecter';
@@ -316,10 +343,11 @@ function actionLabel(message) {
 // Le dessin de la fenêtre, d'après le premier mot de la question.
 function iconeDe(message) {
   const m = [
-    [/^Supprimer|^Effacer/, 'trash'], [/^Appeler/, 'video'], [/^Redémarrer/, 'tablette'],
+    [/^Supprimer|^Effacer/, 'trash'], [/^Appeler/, 'call'], [/^Redémarrer/, 'tablette'],
     [/^Quitter|^Se déconnecter/, 'sortie'], [/^Retirer|^Refuser|^Rendre|^Mettre|^Accepter/, 'user'],
     [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
     [/^Inviter|^Annuler l'invitation/, 'mail'],
+    [/^Renvoyer l.e-mail/, 'mail'], [/n.a pas répondu/, 'video'],
   ].find(([r]) => r.test(message));
   return m ? m[1] : 'help';
 }
