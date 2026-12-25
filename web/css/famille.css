@@ -3770,7 +3770,7 @@ body:not(.admin-body) .dialog-photo .photo-case .menu-icone { width: 56px; heigh
 .illustre svg { stroke: none; }
 /* Rouge seulement pour ce qui supprime ; vert pour ce qui est fait. */
 body:not(.admin-body) :is(.dialog-icone.danger, .action-danger .menu-icone) { --f1: #b91c1c; --f2: #ef4444; }
-body:not(.admin-body) :is(.dialog-fait .dialog-icone, .dialog-camera.bien .dialog-icone) { --f1: #0c4f33; --f2: #1f8a55; }
+body:not(.admin-body) :is(.dialog-icone.fait, .dialog-camera.bien .dialog-icone) { --f1: #0c4f33; --f2: #1f8a55; }
 .dialog-camera.attente .dialog-icone::after { border-radius: 34%; animation-name: attente-respire; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 @keyframes attente-respire { 0%, 100% { opacity: .2; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
 /* « Appareil photo », « Galerie », « Filmer » : le même carré de couleur. */

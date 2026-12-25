@@ -17,18 +17,20 @@ document.addEventListener('click', (e) => {
   if (!e.clientX && !e.clientY && dernierToucher && e.timeStamp - dernierToucher.t < 100) return;
   dernierToucher = { x: e.clientX, y: e.clientY, t: e.timeStamp, ev: e }; }, { capture: true, passive: true });
 
-// « Wi-Fi » ne se coupe jamais en deux lignes (« Wi- » en bout de ligne, « Fi » dessous) : le mot reste entier.
+// Ce qui ne se coupe jamais en deux lignes : « Wi-Fi », et un guillemet avec son mot (le « » » restait seul sur la
+// dernière ligne : « Livebox-6A2F / » »). Un mot très long garde le droit de passer à la ligne.
 // Le texte lu (textContent) ne change pas.
-function poserSansCoupure(el, texte) {
-  const morceaux = String(texte ?? '').split(/(Wi-Fi)/);
+const SANS_COUPURE = /(« \S{1,22} »|« \S{1,22}|\S{1,22} »|Wi-Fi)/;
+export function poserSansCoupure(el, texte) {
+  const morceaux = String(texte ?? '').split(SANS_COUPURE);
   if (morceaux.length === 1) { el.textContent = texte; return; }
-  el.replaceChildren(...morceaux.filter(Boolean).map((m) => {
-    if (m !== 'Wi-Fi') return m;
+  el.replaceChildren(...morceaux.map((m, i) => {
+    if (!(i % 2)) return m;
     const s = document.createElement('span');
     s.className = 'sans-coupure';
     s.textContent = m;
     return s;
-  }));
+  }).filter(Boolean));
 }
 
 // « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
@@ -254,7 +256,7 @@ export function dialog(message, buttons, extra = null) {
         const li = document.createElement('li');
         li.innerHTML = `<svg class="etat-icone" aria-hidden="true"><use href="#i-${l.icone}"/></svg><span class="etat-nom"></span><span class="etat-valeur"></span>`;
         li.querySelector('.etat-nom').textContent = l.nom;
-        li.querySelector('.etat-valeur').textContent = l.valeur;
+        poserSansCoupure(li.querySelector('.etat-valeur'), l.valeur);
         ul.append(li);
       }
       box.append(ul);
@@ -323,7 +325,7 @@ export function dessin(icone) {
 function rondDessin(icone, danger = false) {
   const { href, fond } = dessin(icone);
   const rond = document.createElement('span');
-  rond.className = `dialog-icone${danger ? ' danger' : ''}${fond ? ` ${fond}` : ''}`;
+  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${fond ? ` ${fond}` : ''}`;
   rond.setAttribute('aria-hidden', 'true');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
