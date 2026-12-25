@@ -397,3 +397,32 @@ test('nuits du changement d\'heure : une tablette qui se signale normalement n\'
     }
   }
 });
+
+// ---------- Retour après une coupure (Tanguy, 25/12 : pas de message grave sans en être sûr) ----------
+const { finCoupure } = require('./alertes');
+// Box coupée du samedi 21 à 9 h au lundi 23 à 14 h ; tablette vue pour la dernière fois le 21 au matin.
+const coupure = { de: new Date(nov('21T09:00')), a: new Date(nov('23T14:00')) };
+const revenue = (plus = {}) => tab({ lastSeen: new Date(nov('21T08:50')), coupure, ...plus });
+const pendantLaCoupure = [envoi('21T12:00'), envoi('22T12:00'), envoi('22T18:00'), envoi('23T10:00')];
+
+test('coupure : la tablette muette qui revient garde le début et la fin de sa coupure', () => {
+  assert.deepStrictEqual(finCoupure({ alerteType: 'silence', muetteDepuis: 'de' }, 5), { coupure: { de: 'de', a: new Date(5) }, muetteDepuis: null });
+  assert.deepStrictEqual(finCoupure({ alerteType: 'debranchee' }, 5), {});
+});
+
+test('coupure : envois arrivés tous ensemble au retour de la tablette : pas « n\'a pas vu vos derniers envois »', () => {
+  assert.strictEqual(nonVus({ tablettes: [revenue()], envois: pendantLaCoupure, maintenant: a16h }).due, false);
+  // Le lendemain, toujours rien vu alors que la tablette marche : l'alerte part bien.
+  assert.strictEqual(nonVus({ tablettes: [revenue({ lastOnline: new Date(nov('24T10:58')) })], envois: pendantLaCoupure, maintenant: nov('24T11:00') }).due, true);
+});
+
+test('coupure : les rappels de ce moment-là ne comptent pas ; une 2e tablette restée allumée compte comme avant', () => {
+  const rappels = [{ time: '10:00', repeat: 'daily', createdAt: new Date(nov('01T10:00')) }];
+  assert.strictEqual(nonVus({ tablettes: [revenue()], rappels, maintenant: a16h }).due, false);
+  assert.strictEqual(nonVus({ tablettes: [revenue(), tab({ uid: 'tab2', lastSeen: new Date(nov('21T08:50')) })], envois: pendantLaCoupure, maintenant: a16h }).due, true);
+});
+
+test('coupure : pas « Pas de nouvelles depuis 2 jours » juste au retour, mais le lendemain oui', () => {
+  assert.strictEqual(alertePasVueDue([revenue()], a16h, 2), false);
+  assert.strictEqual(alertePasVueDue([revenue({ lastOnline: new Date(nov('24T10:58')) })], nov('24T11:00'), 2), true);
+});

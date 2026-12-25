@@ -206,7 +206,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
       const type = etatAlerte(tablette, maintenant, famille.veille);
       try {
         if (!type) {
-          if (tablette.alerteType) await t.ref.update({ alerteType: null, alerteLe: null });
+          if (tablette.alerteType) await t.ref.update({ alerteType: null, alerteLe: null, ...finCoupure(tablette, maintenant) });
           continue;
         }
         if (tablette.alerteType === type) continue; // déjà prévenu pour cet épisode
@@ -215,7 +215,9 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
         // Deux tours en même temps (tour en retard, nouvel essai) : un seul prend l'épisode et prévient.
         const pris = await db.runTransaction(async (tx) => {
           if ((await tx.get(t.ref)).get('alerteType') === type) return false;
-          tx.update(t.ref, { alerteType: type, alerteLe: new Date(maintenant) });
+          tx.update(t.ref, { alerteType: type, alerteLe: new Date(maintenant),
+            // Débranchée puis muette, ou l'inverse : la coupure déjà terminée est gardée (coupureDe).
+            ...(type === 'silence' ? { muetteDepuis: tablette.lastOnline || null } : finCoupure(tablette, maintenant)) });
           return true;
         });
         if (!pris) continue;
@@ -294,12 +296,23 @@ function pasVueDepuisLongtemps(tablette, maintenant, jours) {
   return Boolean(vue) && maintenant - vue > delai;
 }
 
+// Coupure terminée : du dernier signe avant l'alerte « ne répond plus » (muetteDepuis) au retour de la tablette.
+// Pendant ce temps, éteinte ou sans internet, elle n'a rien montré ni rien vu : cela ne prouve rien sur Mamie
+// (Tanguy, 25/12 : pas de message grave sans en être sûr).
+const finCoupure = (tablette, maintenant) => (tablette.alerteType === 'silence'
+  ? { coupure: { de: tablette.muetteDepuis || tablette.alerteLe || null, a: new Date(maintenant) }, muetteDepuis: null } : {});
+const retourDeCoupure = (t) => enMillis(t.coupure && t.coupure.a) || 0;
+const pendantCoupure = (t, quand) => quand >= (enMillis(t.coupure && t.coupure.de) || Infinity) && quand <= retourDeCoupure(t);
+// Tout juste revenue : on lui laisse le temps de revoir Mamie avant de s'inquiéter (l'alerte passe à 10 h chaque jour).
+const REVOIR_APRES_COUPURE_MS = 20 * 3600 * 1000;
+
 // Due si aucune tablette ne l'a vue ni sentie depuis le délai de la famille (jours), et qu'au moins une tablette répond :
 // une tablette hors ligne (box ou prise coupée) a déjà valu l'alerte « ne répond plus » aux responsables,
 // inutile d'inquiéter en plus (D2, Tanguy 2026-10-27).
 function alertePasVueDue(tablettes, maintenant, jours) {
   if (!tablettes.length) return false;
   if (tablettes.some((t) => !pasVueDepuisLongtemps(t, maintenant, jours))) return false;
+  if (tablettes.some((t) => maintenant - retourDeCoupure(t) < REVOIR_APRES_COUPURE_MS)) return false;
   // Le compte d'appels de la tablette ne donne jamais de nouvelles : seules celles qui en ont donné comptent.
   return tablettes.some((t) => enMillis(t.lastOnline) && etatAlerte(t, maintenant) !== 'silence');
 }
@@ -458,12 +471,19 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
     }
   }
   const depuis = Math.max(signe, debut);
+  // Envoyé pendant une coupure de toutes les tablettes : arrivé seulement au retour de la première, Mamie a
+  // le temps de le voir (REVOIR_APRES_COUPURE_MS).
+  // Un rappel de ce moment-là n'a peut-être jamais été affiché : il ne compte pas.
+  const coupee = (quand) => tablettes.every((t) => pendantCoupure(t, quand));
+  const attente = (quand) => (coupee(quand)
+    ? maintenant - Math.min(...tablettes.map(retourDeCoupure)) > REVOIR_APRES_COUPURE_MS
+    : maintenant - quand > NON_VU_ENVOI_MS);
   // Pendant la veille, rien n'est montré : ce qui arrive la nuit ne compte pas.
   const envoisSansReponse = aMontrer.filter((e) => !videoRetenue(e))
     .map((e) => ({ quand: enMillis(e.createdAt), vu: enMillis(e.seenAt) }))
-    .filter((e) => e.quand && e.quand > depuis && maintenant - e.quand > NON_VU_ENVOI_MS && !e.vu && !enVeille(veille, e.quand))
+    .filter((e) => e.quand && e.quand > depuis && attente(e.quand) && !e.vu && !enVeille(veille, e.quand))
     .map((e) => e.quand);
-  const rappelsSansReponse = occ.filter((o) => !o.vu && o.quand > depuis && maintenant - o.quand > NON_VU_RAPPEL_MS && !enVeille(veille, o.quand))
+  const rappelsSansReponse = occ.filter((o) => !o.vu && o.quand > depuis && maintenant - o.quand > NON_VU_RAPPEL_MS && !coupee(o.quand) && !enVeille(veille, o.quand))
     .map((o) => o.quand);
   const quands = envoisSansReponse.concat(rappelsSansReponse);
   const nombre = quands.length;
@@ -521,6 +541,7 @@ exports.alerteNonVus = async () => {
 };
 
 exports.etatAlerte = etatAlerte;
+exports.finCoupure = finCoupure;
 exports.silenceTolere = silenceTolere;
 exports.famillesEnPause = famillesEnPause;
 exports.finEnCours = finEnCours;
