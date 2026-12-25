@@ -1,3 +1,6 @@
+# Journal du jour : sources de novembre
+
+Deux sites par histoire. Les faits seulement ; le texte est de nous.
 
 ## 1er novembre
 - Victoria de los Ángeles : en.wikipedia.org ; irishtimes.com (outstanding Spanish soprano)
