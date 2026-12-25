@@ -661,7 +661,7 @@
     '12-22': {
       femme: { dessin: 'lupin', pages: [
         ['Lady Bird, la dame fleurie', 'Elle s’appelait Claudia, mais sa nourrice la trouvait jolie comme une coccinelle : ce sera Lady Bird. Lady Bird Johnson est née un 22 décembre, en 1912, au Texas. Son mari deviendra président des États-Unis.'],
-        ['Des fleurs sur la route', 'Petite, elle guettait les fleurs sauvages au printemps. Devenue première dame, elle en fait planter le long des routes d’Amérique, et une loi de 1965 enlève des panneaux publicitaires. Un jardin porte son nom à Austin.']
+        ['Des fleurs sur la route', 'Petite, elle guettait les fleurs sauvages au printemps. Devenue première dame, elle en fait planter le long des routes d’Amérique, et une loi de 1965 limite les panneaux. Au Texas, un grand jardin porte son nom.']
       ] },
       homme: { dessin: 'eventail', pages: [
         ['Puccini, l’air d’opéra', 'Giacomo Puccini est né un 22 décembre, en 1858, à Lucques, en Italie. Chez lui, on est musicien depuis cinq générations. On raconte qu’à 17 ans, il fit 30 kilomètres à pied pour aller écouter un opéra de Verdi !'],
@@ -694,8 +694,8 @@
         ['La photo du siècle', 'Trois hommes étaient partis voir la Lune, et ils ont découvert la Terre : c’est Anders qui le disait. Sa photo a fait le tour du monde. Elle a donné à beaucoup de gens l’envie de prendre soin de la planète.']
       ] },
       jour: { dessin: 'guitare', pages: [
-        ['1818 : Douce nuit', 'Le 24 décembre 1818, dans l’église d’Oberndorf, en Autriche, on entend une chanson toute neuve. Le prêtre Joseph Mohr a écrit les paroles, l’instituteur Franz Gruber la musique. C’est Douce nuit !'],
-        ['Une simple guitare', 'Ce soir-là, pas d’orgue : deux voix et une guitare. Des chanteurs l’ont ensuite emportée de ville en ville. Elle existe aujourd’hui dans plus de 300 langues. Ce soir, on la chantera partout sur la Terre.']
+        ['1818 : Douce nuit', 'Le 24 décembre 1818, dans l’église d’Oberndorf, en Autriche, on entend une chanson toute neuve. Le prêtre Joseph Mohr a écrit les paroles, et Franz Gruber la musique. C’est Douce nuit !'],
+        ['Une simple guitare', 'Ce soir-là, pas d’orgue : une guitare suffit. La chanson voyage ensuite à Leipzig, à Londres, à New York. Elle existe aujourd’hui dans plus de 300 langues. Ce soir, on la chantera partout sur la Terre.']
       ] },
       nature: { dessin: 'ane', pages: [
         ['L’âne, le fidèle', 'Ses longues oreilles entendent de très loin, et le gardent au frais. Son hi-han porte à trois kilomètres ! L’âne aide les hommes depuis plus de cinq mille ans. Bien soigné, il peut vivre 30 ans, et même davantage.'],
@@ -706,14 +706,14 @@
         ['La bûche au beurre', 'Au XIXe siècle, un pâtissier a l’idée du gâteau roulé. Paris et Lyon se disputent l’honneur ! La crème imite l’écorce, et l’on pose dessus un petit nain ou un champignon en sucre. Café, chocolat ou marron ?']
       ] },
       region: { dessin: 'santon', pages: [
-        ['La pastorale de Provence', 'En Provence, à Noël, on joue la Nativité au théâtre, en provençal, avec des chansons et des rires. C’est la pastorale. La plus célèbre a été écrite à Marseille en 1844 par Antoine Maurel. On la joue toujours !'],
+        ['La pastorale de Provence', 'En Provence, à Noël, on joue la Nativité au théâtre, en provençal, avec des chansons et des rires. C’est la pastorale. La plus célèbre a été écrite en 1844 par Antoine Maurel. On la joue toujours !'],
         ['Les santons sur scène', 'Voici Pistachié, le comique, Roustide et Margarido, les vieux amis, et le Ravi, les bras au ciel. Ce sont les santons, mais en vrai ! Tous marchent vers la crèche. On la joue jusqu’à la Chandeleur.']
       ] }
     },
     '12-25': {
       femme: { dessin: 'secours', pages: [
-        ['Clara Barton, au secours', 'Clara Barton est née un 25 décembre, en 1821, en Amérique. À 11 ans, elle soigne son frère pendant deux ans, jusqu’à ce qu’il guérisse. Institutrice, elle ouvre une école gratuite pour tous les enfants.'],
-        ['La Croix-Rouge en Amérique', 'On la surnomme « l’Ange », car elle apporte des soins partout où l’on en a besoin. En 1881, elle fonde la Croix-Rouge américaine et en devient la première présidente. Une vraie fille de Noël, généreuse toute sa vie.']
+        ['Clara Barton, au secours', 'Clara Barton est née un 25 décembre, en 1821, en Amérique. À 11 ans, elle soigne son frère blessé, pendant deux ans. Institutrice, elle ouvre une école gratuite pour tous les enfants.'],
+        ['La Croix-Rouge en Amérique', 'On la surnomme « l’Ange », tant elle soigne et réconforte. En 1881, elle fonde la Croix-Rouge américaine, et en devient la première présidente. Une vraie fille de Noël !']
       ] },
       homme: { dessin: 'chapeau', pages: [
         ['Humphrey Bogart', 'Humphrey Bogart est né le jour de Noël, un 25 décembre, en 1899, à New York. Un chapeau, un imperméable, un demi-sourire : le voilà dans Le Faucon maltais, puis dans Casablanca, avec Ingrid Bergman.'],
@@ -721,7 +721,7 @@
       ] },
       jour: { dessin: 'creche', pages: [
         ['1223 : la première crèche', 'Dans la nuit du 24 au 25 décembre 1223, à Greccio, en Italie, François d’Assise veut montrer Noël à tous. Dans une grotte, il fait apporter de la paille et une mangeoire, et venir un vrai bœuf et un âne !'],
-        ['De Greccio à chez vous', 'Les villageois montent avec des torches. C’est, dit la tradition, la toute première crèche. Naples en a fait ensuite des merveilles, puis la Provence a inventé ses santons. En faisiez-vous une, à la maison ?']
+        ['De Greccio à chez vous', 'Les habitants des environs accourent. C’est, dit la tradition, la toute première crèche. Naples en a fait ensuite des merveilles, puis la Provence a inventé ses santons. En faisiez-vous une, à la maison ?']
       ] },
       nature: { dessin: 'venus', pages: [
         ['L’étoile du berger', 'C’est la première à s’allumer le soir, ou la dernière à s’éteindre le matin. Pour les bergers, elle marquait le début et la fin de la journée. Pourtant, ce n’est pas une étoile : c’est une planète, Vénus !'],
@@ -733,7 +733,7 @@
       ] },
       region: { dessin: 'sapinpommes', pages: [
         ['Sélestat et le sapin', 'À Sélestat, en Alsace, un vieux registre de 1521 parle déjà des arbres de Noël : les gardes devaient laisser les habitants couper de petits sapins. C’est l’une des plus anciennes traces écrites au monde !'],
-        ['Des pommes pour boules', 'On y accrochait des pommes rouges et des hosties, puis des roses en papier et des sucreries. À Paris, la mode arrive au XIXe siècle, grâce à une princesse allemande. Et chez vous, qu’accrochait-on au sapin ?']
+        ['Des pommes pour boules', 'On y accrochait des pommes rouges et des hosties, puis des roses en papier et des sucreries. À Paris, la mode arrive au XIXe siècle, grâce, dit-on, à la duchesse d’Orléans. Et chez vous, qu’accrochait-on au sapin ?']
       ] }
     }
   }
