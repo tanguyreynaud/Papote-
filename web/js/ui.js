@@ -325,7 +325,7 @@ export function dessin(icone) {
 function rondDessin(icone, danger = false) {
   const { href, fond } = dessin(icone);
   const rond = document.createElement('span');
-  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${fond ? ` ${fond}` : ''}`;
+  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${icone === 'manque' ? ' manque' : ''}${fond ? ` ${fond}` : ''}`;
   rond.setAttribute('aria-hidden', 'true');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -349,7 +349,7 @@ function iconeDe(message) {
     [/^Quitter|^Se déconnecter/, 'sortie'], [/^Retirer|^Refuser|^Rendre|^Mettre|^Accepter/, 'user'],
     [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
     [/^Inviter|^Annuler l'invitation/, 'mail'],
-    [/^Renvoyer l.e-mail/, 'mail'], [/n.a pas répondu/, 'video'],
+    [/^Renvoyer l.e-mail/, 'mail'], [/n.a pas répondu|ne peut pas répondre/, 'manque'],
   ].find(([r]) => r.test(message));
   return m ? m[1] : 'help';
 }

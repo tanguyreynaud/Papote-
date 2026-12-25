@@ -3768,8 +3768,8 @@ body:not(.admin-body) .dialog-icone.illustre svg { width: 40px; height: 40px; }
 body:not(.admin-body) .menu-icone.illustre svg { width: 72%; height: 72%; }
 body:not(.admin-body) .dialog-photo .photo-case .menu-icone { width: 56px; height: 56px; border-radius: 30%; }
 .illustre svg { stroke: none; }
-/* Rouge seulement pour ce qui supprime ; vert pour ce qui est fait. */
-body:not(.admin-body) :is(.dialog-icone.danger, .action-danger .menu-icone) { --f1: #b91c1c; --f2: #ef4444; }
+/* Rouge pour ce qui supprime et pour l'appel sans réponse (Tanguy, 25/12) ; vert pour ce qui est fait. */
+body:not(.admin-body) :is(.dialog-icone.danger, .dialog-icone.manque, .action-danger .menu-icone) { --f1: #b91c1c; --f2: #ef4444; }
 body:not(.admin-body) :is(.dialog-icone.fait, .dialog-camera.bien .dialog-icone) { --f1: #0c4f33; --f2: #1f8a55; }
 .dialog-camera.attente .dialog-icone::after { border-radius: 34%; animation-name: attente-respire; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 @keyframes attente-respire { 0%, 100% { opacity: .2; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
@@ -3833,3 +3833,4 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 #view-support:not(.depuis-barre) .page-head { padding-left: 8px; }
 /* Titre vert de « C'est fait » : le vert clair du mode sombre, lisible sur fond noir. */
 body:not(.admin-body) :is(.dialog-fait, .dialog-camera.bien) .dialog-title { color: var(--ok); }
+body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
