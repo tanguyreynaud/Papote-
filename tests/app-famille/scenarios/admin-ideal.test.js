@@ -480,7 +480,11 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await p.waitForTimeout(2500); // fondu de la page et bulle de l'appel noté, avant la capture
   await capture('compta');
   await p.getByRole('button', { name: 'Voir le détail' }).click();
-  assert.strictEqual(await p.locator('#t-bilan').isVisible(), true);
+  // Au téléphone : mois par mois en barres simples ; tableau, graphiques et « Sur la période » restent sur ordinateur.
+  await p.locator('#mois-tel .mois-liste li').first().waitFor();
+  assert.strictEqual(await p.locator('#t-bilan').isVisible(), false);
+  assert.strictEqual(await p.locator('#g-argent').isVisible(), false);
+  assert.strictEqual(await p.locator('#kpi-argent').isVisible(), false);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'rien ne déborde');
 
   // Relevé de la banque (Shine, CSV) : un débit avec sa dépense ne dit rien, un débit sans facture va dans « À faire »,
