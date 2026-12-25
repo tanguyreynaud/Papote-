@@ -50,6 +50,7 @@ const MORCEAUX = [
     'chez-papote.test.js', // 24/12 (statut « chez Papote » : relier, panne, colis repris)
     'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
     'vie-client.test.js', // 24/12 (la vie d'un client : numéro pour le SOS, annulation, colis reçu, photo avant l'arrivée)
+    'notifs-historique.test.js', // 25/12 (« Voir les plus anciennes », ~40 s)
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
