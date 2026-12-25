@@ -45,8 +45,9 @@ async function jamaisAnnonce(t, ms) {
   }
 }
 
-async function julieInstallee() {
+async function julieInstallee(avant = async () => {}) {
   const julie = await banc.telephone('Julie');
+  await avant(julie);
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   banc.tolerer(julie, REFUS);
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
@@ -79,17 +80,17 @@ test('Lecture des membres refusée un moment : aucun retrait annoncé, l\'appli 
 });
 
 test('Liste des membres arrivée sans ma fiche alors qu\'elle existe : aucun retrait annoncé, la liste est relue', async () => {
-  const { julie } = await julieInstallee();
-  // Une seule fois, au retour sur l'appli, la liste du serveur arrive sans Julie.
-  await julie.context.route('**/js/firebase.js*', async (route) => {
+  // Une seule fois, au retour sur l'appli, la liste du serveur arrive sans Julie. Route posée AVANT le premier
+  // chargement : WebKit garde sinon firebase.js en mémoire (même piège que mise-a-jour.test.js).
+  const { julie } = await julieInstallee((t) => t.context.route('**/js/firebase.js*', async (route) => {
     const r = await route.fetch();
     const avant = await r.text();
     const body = avant.replace('callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })), fromCache);',
       'const sansMoi = !fromCache && window.__sansMoi; if (sansMoi) { window.__sansMoi = false; window.__faite = true; }'
       + ' callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((m) => !sansMoi || m.id !== auth.currentUser.uid), fromCache);');
     assert.notStrictEqual(body, avant);
-    await route.fulfill({ response: r, body });
-  });
+    await route.fulfill({ response: r, body, headers: { ...r.headers(), 'cache-control': 'no-store' } });
+  }));
   await g.ouvrir(julie);
   await g.attendreVue(julie, 'view-home');
   await julie.page.waitForTimeout(1500);
