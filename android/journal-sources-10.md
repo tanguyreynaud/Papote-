@@ -55,7 +55,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Desmond Tutu : en.wikipedia.org ; universalis.fr
 - Luna 3 : en.wikipedia.org ; astronomy.com
 - Noix : vikidia.org ; alpes-isere.com
-- Le jeu des mille francs : en.wikipedia.org/wiki/Le_Jeu_des_1000_euros ; ozap.com ; wikimonde.com (Lucien Jeunesse)
+- Le télégramme : pariszigzag.fr (à doubler)
 - Chartreuse : alpes-isere.com ; lyoncapitale.fr
 
 Secondes lectures faites le 25/12 : Diderot et Catherine II (en.wikipedia.org), Tutu et la nation arc-en-ciel (vikidia.org), Spoutnik (earthsky.org).
@@ -96,7 +96,7 @@ Secondes lectures faites le 25/12 : Diderot et Catherine II (en.wikipedia.org), 
 - Thérèse, fête de la bière : muenchen.de ; universalis.fr
 - Pavarotti : en.wikipedia.org ; kennedy-center.org
 - Christophe Colomb : en.wikipedia.org ; vikidia.org
-- Chasselas : culture.gouv.fr ; en.wikipedia.org/wiki/Chasselas_de_Thomery
+- Nèfle : jardiner-malin.fr ; en.wikipedia.org/wiki/Mespilus_germanica
 - O sole mio : en.wikipedia.org ; classicfm.com
 - Cordes-sur-Ciel : en.wikipedia.org ; connexionfrance.com
 

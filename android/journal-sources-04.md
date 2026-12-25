@@ -102,7 +102,7 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 ## 13 avril
 - Catherine de Médicis : fr.wikipedia ; visittuscany.com
 - Stanley Donen : fr.wikipedia ; rogerebert.com
-- James Bond : fr.wikipedia (Casino Royale) ; euronews.com
+- Le Messie de Haendel : history.com ; en.wikipedia (à doubler pour le public debout)
 - Cerisiers : fr.wikipedia (Hanami) ; sortiraparis.com
 - Orangina : fr.wikipedia ; letribunaldunet.fr
 - Ânes en culotte : iledere.com ; amusingplanet.com ; fr.wikipedia (Baudet du Poitou)
@@ -161,7 +161,7 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 - Jacques Cartier : fr.wikipedia ; vikidia ; en.wikipedia
 - Mille Bornes : fr.wikipedia ; en.wikipedia
 - Faïence de Quimper : fr.wikipedia ; en.wikipedia
-- Loriot d’Europe : techno-science.net ; waldwissen.net
+- Loir : vikidia (Loir gris) ; techno-science.net (Glis glis)
 
 ## 21 avril
 - Élisabeth II : fr.wikipedia ; biography.com

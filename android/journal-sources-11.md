@@ -24,7 +24,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Godzilla : en.wikipedia.org ; history.com
 - Grand-duc : fr.wikipedia.org ; futura-sciences.com ; fr.vikidia.org
 - La Tête et les Jambes : fr.wikipedia.org ; time.com (Brains v. Brawn)
-- Groseilles de Bar-le-Duc : fr.wikipedia.org ; gaultmillau.com
+- Brouage : en.wikipedia.org (à doubler)
 
 ## 4 novembre
 - Loretta Swit : en.wikipedia.org ; thefamouspeople.com
@@ -95,7 +95,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Auguste Rodin : larousse.fr ; biography.com
 - Jules Léotard : en.wikipedia.org ; cbsnews.com
 - Cormoran : techno-science.net ; louvre.fr
-- Manufrance : wikimonde.com ; en.wikipedia.org (Étienne Mimard)
+- La Samaritaine : en.wikipedia.org (à doubler)
 - Lac d'Annecy : reporterre.net ; annecy-ville.fr
 
 ## 13 novembre
