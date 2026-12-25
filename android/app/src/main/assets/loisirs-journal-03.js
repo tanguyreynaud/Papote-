@@ -825,11 +825,11 @@
     },
     '03-27': {
       femme: { dessin: 'couronne', pages: [
-        ['Gloria Swanson', 'Gloria Swanson est née un 27 mars, en 1899, à Chicago. Dans les années 1920, c’est la plus grande star du cinéma muet. En 1925, elle épouse un marquis français. La voilà marquise !'],
+        ['Gloria Swanson', 'Gloria Swanson est née un 27 mars, en 1899, à Chicago. Dans les années 1920, c’est la plus grande star du cinéma muet. Un jour, à Paris, elle épouse un marquis français. La voilà marquise !'],
         ['Le grand retour', 'En 1950, à 51 ans, elle revient dans Boulevard du crépuscule : elle y joue une star du cinéma muet. Un triomphe ! Elle a aussi créé une société d’inventions. Et elle mangeait bio, bien avant tout le monde.']
       ] },
       homme: { dessin: 'immeuble', pages: [
-        ['Le baron Haussmann', 'Georges Haussmann est né un 27 mars, en 1809, à Paris. Napoléon III lui demande de refaire la ville. En dix-sept ans, il ouvre 80 kilomètres d’avenues, larges et droites, avec des arbres.'],
+        ['Le baron Haussmann', 'Georges Haussmann est né un 27 mars, en 1809, à Paris. Napoléon III lui demande de refaire la ville. En dix-sept ans, il ouvre des dizaines de kilomètres d’avenues, larges et droites, avec des arbres.'],
         ['De l’air, de l’eau, des parcs', 'On lui doit de beaux immeubles en pierre, à balcons. Mais aussi l’eau propre, les égouts, et de grands parcs, comme les Buttes-Chaumont. Quand on se promène à Paris, on marche presque toujours chez lui.']
       ] },
       jour: { dessin: 'rideaurouge', pages: [
@@ -859,7 +859,7 @@
         ['Une maison en Provence', 'Il tourne Mort à Venise, avec Visconti. Puis il choisit la Provence, et y vit de longues années. Là, il se met à écrire : des souvenirs et des romans, et ses livres ont du succès. En 1992, la reine le fait Sir.']
       ] },
       jour: { dessin: 'hydravion', pages: [
-        ['1910 : l’avion sur l’eau', 'Le 28 mars 1910, sur l’étang de Berre, près de Marseille, Henri Fabre décolle… de l’eau ! C’est le premier hydravion du monde. Ce jour-là, il fait quatre vols, et le plus long mesure 600 mètres.'],
+        ['1910 : l’avion sur l’eau', 'Le 28 mars 1910, sur l’étang de Berre, près de Marseille, Henri Fabre décolle… de l’eau ! C’est le premier hydravion du monde. Il vole sur plusieurs centaines de mètres, à ras de l’eau, et se repose tout doucement.'],
         ['Un inventeur centenaire', 'Son avion était fait de bois et de toile, et posé sur des flotteurs. L’idée a fait le tour de la Terre. Henri Fabre, lui, a vécu jusqu’à 101 ans ! Il a vu les hommes marcher sur la Lune.']
       ] },
       nature: { dessin: 'carpe', pages: [

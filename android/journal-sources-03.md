@@ -170,10 +170,10 @@
 
 ## 22 mars
 - Fanny Ardant : en.wikipedia ; encyclopedia.com
-- Marcel Marceau : en.wikipedia (à doubler)
+- Marcel Marceau : en.wikipedia ; biography.com (naissance ; anecdotes à doubler)
 - Journée de l’eau : en.wikipedia World_Water_Day (à doubler)
 - Brochet : en.wikipedia ; vikidia
-- Père Castor : leclaireur.fnac.com cp38340 (à doubler)
+- Père Castor : leclaireur.fnac.com cp38340 ; cnlj.bnf.fr (dates et titres)
 - Piton de la Fournaise : en.wikipedia (à doubler)
 
 ## 23 mars
@@ -181,7 +181,7 @@
 - Kurosawa : en.wikipedia ; allocine 18675266
 - Journée de la météo : en.wikipedia ; meteo.be
 - Vanneau huppé : en.wikipedia ; techno-science
-- Paris Match : en.wikipedia (à doubler pour la date et le tirage)
+- Paris Match : en.wikipedia ; areq.net
 - Gâteau nantais : en.wikipedia ; levoyageanantes.fr
 
 ## 24 mars
@@ -197,11 +197,11 @@
 - Elton John : en.wikipedia ; biography.com
 - Jour de la gaufre : en.wikipedia ; lepetitjournal.com 408769
 - Cresson : en.wikipedia ; iledefrance.fr
-- Walkman : en.wikipedia ; mentalfloss.com (deux prises : à doubler)
+- Walkman : en.wikipedia ; mentalfloss.com ; experience.sony-asia.com (deux prises)
 - Terrils de Lens : lebonbon.fr ; amusingplanet.com
 
 ## 26 mars
-- Diana Ross : en.wikipedia (à doubler)
+- Diana Ross : en.wikipedia ; biography.com (concert de 1983 : en.wikipedia seul)
 - Tennessee Williams : en.wikipedia ; biography.com
 - Davy Crockett : en.wikipedia The_Ballad_of_Davy_Crockett (à doubler)
 - Pouillot véloce : en.wikipedia (à doubler)
@@ -209,8 +209,8 @@
 - Citadelle de Lille : en.wikipedia ; techno-science
 
 ## 27 mars
-- Gloria Swanson : en.wikipedia (à doubler)
-- Haussmann : en.wikipedia (à doubler)
+- Gloria Swanson : en.wikipedia ; encyclopedia.com (mariage : 1924 ou 1925, année non écrite)
+- Haussmann : en.wikipedia ; paris.fr (80 ou 64 km : chiffre non écrit)
 - Journée du théâtre : en.wikipedia World_Theatre_Day et Trois_coups (à doubler)
 - Cognassier du Japon : en.wikipedia (à doubler)
 - Almanach Vermot : arthur-conan-doyle.com (1886) ; laprocure.com (édition 2026) et timbres laposte.fr 1886-2026, titres seulement
@@ -219,7 +219,7 @@
 ## 28 mars
 - Lady Gaga : en.wikipedia (à doubler)
 - Dirk Bogarde : en.wikipedia (à doubler)
-- Hydravion : en.wikipedia Henri_Fabre (à doubler)
+- Hydravion : en.wikipedia Henri_Fabre ; aerovfr.com (600 ou 800 m : chiffre non écrit)
 - Carpe : en.wikipedia (à doubler)
 - Œufs et cloches de Pâques : letribunaldunet.fr ; lalibre.be
 - Pâté de Pâques : petitchef.com (à doubler)
@@ -238,7 +238,7 @@
 - Crayon à gomme : en.wikipedia ; cbsnews.com
 - Laitue : nationalgeographic.com ; lanutrition.fr (nom venu du lait : à doubler)
 - Modes et Travaux : en.wikipedia ; histclo.com
-- Cancale : saint-malo-tourisme.co.uk (à doubler)
+- Cancale : saint-malo-tourisme.co.uk ; tourmag.com
 
 ## 31 mars
 - Shirley Jones : en.wikipedia ; encyclopedia.com
