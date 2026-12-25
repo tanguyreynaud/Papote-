@@ -97,6 +97,7 @@ test('pioche vide : rien à poser, le tour passe tout seul ; les points et l\'é
     await b.avancer(15000);
     assert.strictEqual(await b.texte('.jx-fin-mot b'), 'Égalité !');
     assert.strictEqual(await b.texte('.jx-fin-mot span'), 'La pioche est vide : 13 points chacun');
+    assert.ok(!(await b.visible('.jx-fin-reste .jx-j')), 'aucun jeton montré à côté d\'Anatole');
     assert.ok(!(await b.visible('.an-fete')));
   } finally { await b.fermer(); }
 });

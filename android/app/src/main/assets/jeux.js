@@ -323,7 +323,7 @@
     box.appendChild(el('span', 'jx-fin-qui', visage(3, true))); // beau joueur : il sourit aussi quand Mamie gagne
     box.appendChild(el('p', 'jx-fin-mot', '<b>' + titre + '</b><span>' + suite + '</span>'));
     var l = el('div', 'jx-fin-reste'), h = '', max = 6;
-    for (var i = 0; i < Math.min(n, max); i++) h += html(reste[i], 'p');
+    for (var i = 0; s.gagnant !== 2 && i < Math.min(n, max); i++) h += html(reste[i], 'p'); // égalité : rien à montrer
     l.innerHTML = h;
     box.appendChild(l);
     return box;
@@ -1497,7 +1497,10 @@
       gauche.appendChild(el('p', 'jx-ordi-nb', visage(3) + '<span>Anatole<br>' + nb + (nb > 1 ? ' jetons' : ' jeton') + '</span>'));
       gauche.appendChild(el('p', 'jx-pioche-nb', 'Pioche : ' + s.pioche.length + (s.pioche.length > 1 ? ' jetons' : ' jeton')));
       // La fin approche : ce qui décidera de la partie se voit avant qu'elle ne s'arrête (25/12).
-      if (s.pioche.length <= 5) gauche.appendChild(el('p', 'jx-mes-points' + (s.pioche.length === 5 ? ' jx-entre' : ''), 'Vos points : <b>' + window.PapoteJetons.pointsEnMain(s.mains[0]) + '</b><span>Le moins de points gagne</span>'));
+      if (s.pioche.length <= 5) {
+        gauche.appendChild(el('p', 'jx-mes-points' + (p.pointsVus ? '' : ' jx-entre'), 'Vos points : <b>' + window.PapoteJetons.pointsEnMain(s.mains[0]) + '</b><span>Le moins de points gagne</span>'));
+        p.pointsVus = true;
+      }
       haut.appendChild(gauche);
       var table = el('div', 'jx-zone jx-table');
       table.appendChild(el('p', 'jx-lab', 'Sur la table'));
