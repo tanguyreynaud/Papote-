@@ -139,7 +139,7 @@ body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0;
 .lz-ciel-nuit { background: -webkit-linear-gradient(top, #2b2f5e, #4a4f86); background: linear-gradient(#2b2f5e, #4a4f86); border-color: #2b2f5e; color: #fff; }
 .lz-aujourdhui { position: relative; overflow: hidden; }
 .lz-aujourdhui > span { position: relative; }
-.lz-aujourdhui > .lz-air { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.lz-aujourdhui > .lz-air { overflow: hidden; position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .lz-air i { position: absolute; top: -6vmin; display: block; -webkit-animation: lz-tombe 1.5s linear 9 both; animation: lz-tombe 1.5s linear 9 both; }
 .lz-air .goutte { width: .7vmin; height: 4vmin; border-radius: .4vmin; background: rgba(59, 130, 246, .38); }
 .lz-air .flocon { width: 2vmin; height: 2vmin; border-radius: 50%; background: #fff; box-shadow: 0 0 .6vmin rgba(100, 140, 190, .5); -webkit-animation-duration: 4s; animation-duration: 4s; -webkit-animation-iteration-count: 4; animation-iteration-count: 4; }
@@ -198,3 +198,8 @@ body.night .lz-themes .jx-tuile, body.night .lz-image { background: #252238; bor
 body.night .lz-texte { color: #e6e3f0; }
 body.night .lz-texte .lz-page-num { color: #c7c2f0; }
 body.night .lz-themes svg, body.night .lz-image svg { opacity: .85; }
+
+/* ---------- Le menu : le défi du jour montre ses étoiles gagnées (25/12) ---------- */
+.lz-du-jour { position: absolute; left: 3.6vmin; top: 3.2vmin; width: 15vmin; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.lz-du-jour .lz-etoile { width: 6.8vmin; height: 6.8vmin; margin: 0 .6vmin .4vmin 0; }
+.lz-du-jour .lz-etoile:not(.pleine) path { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .7); }

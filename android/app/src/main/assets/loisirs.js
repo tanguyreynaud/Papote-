@@ -100,6 +100,7 @@
         var t = C.el('button', 'jx-tuile lz-tuile');
         t.setAttribute('data-loisir', r[0]);
         t.appendChild(C.el('span', 'lz-art', DESSINS[r[0]](now, temps)));
+        if (r[0] === 'defi' && etoilesDuDefi(now)) t.appendChild(C.el('span', 'lz-du-jour', etoilesDuDefi(now)));
         if (r[0] === 'meteo' && actuel) t.appendChild(C.el('span', 'lz-temp', Math.round(actuel.temperature_2m) + '°'));
         t.appendChild(C.el('span', 'jx-nom', r[1]));
         C.on(t, 'click', function () { if (r[0] === 'quiz') ouvrirQuiz(); if (r[0] === 'defi') window.PapoteDefi.ouvrir(); C.montrer(r[2]); });
@@ -109,6 +110,32 @@
     C.corps(rang);
     arriver(rang, '.lz-tuile', 90);
     arriver(rang, '.lz-art svg', 90, 200);
+    animerDessins(rang);
+  }
+
+  // Les exercices du jour déjà faits : leurs étoiles sur la tuile. Rien tant qu'on n'a pas commencé.
+  function etoilesDuDefi(d) {
+    var e = window.PapoteDefi.etat(), j = window.PapoteDefiExercices.jour(d), h = '', n = 0;
+    if (!e.res) return '';
+    for (var i = 0; i < e.res.length; i++) { if (e.res[i] !== null) n++; h += etoile(e.res[i] === 1); }
+    return !n || n === e.res.length && e.jour !== j ? '' : h;
+  }
+  // Une fois les tuiles posées, chaque dessin fait son petit geste, puis tout se repose.
+  function animerDessins(rang) {
+    if (!Anime) return;
+    function geste(sel, images, duree, attente) {
+      var l = rang.querySelectorAll(sel);
+      for (var i = 0; i < l.length; i++) {
+        l[i].style.transformOrigin = '50% 50%';
+        Anime.jouer(l[i], typeof images === 'function' ? images(i) : images, { duration: duree, delay: attente + (typeof images === 'function' ? i * 80 : 0), easing: 'ease-in-out' });
+      }
+    }
+    // Les cartes s'ouvrent en éventail, le journal et le calendrier se balancent, le soleil et le point d'interrogation tournent un peu.
+    geste('[data-loisir=jeux] .lz-art', [{ transform: 'none' }, { transform: 'rotate(-7deg) scale(1.08)' }, { transform: 'rotate(4deg) scale(1.04)' }, { transform: 'none' }], 1100, 1000);
+    geste('[data-loisir=defi] .lz-art', [{ transform: 'none' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(-4deg)' }, { transform: 'none' }], 900, 800);
+    geste('[data-loisir=journal] .lz-art', [{ transform: 'none' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'none' }], 900, 1300);
+    geste('[data-loisir=meteo] .lz-art', [{ transform: 'none' }, { transform: 'translateX(-3vmin)' }, { transform: 'translateX(1.5vmin)' }, { transform: 'none' }], 1500, 1500);
+    geste('[data-loisir=quiz] .lz-art', [{ transform: 'none' }, { transform: 'rotate(-10deg) scale(1.1)' }, { transform: 'rotate(7deg)' }, { transform: 'none' }], 1000, 1700);
   }
 
   // ---------- Météo ----------

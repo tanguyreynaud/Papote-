@@ -41,7 +41,7 @@ const quiz = (b) => b.page.evaluate(() => window.PapoteLoisirs.etatQuiz());
 const textes = (b, s) => b.page.evaluate((x) => [...document.querySelectorAll('#view-jeux ' + x)].map((e) => e.textContent.trim()), s);
 // Rien ne dépasse de sa boîte ni de l'écran.
 const debords = (b) => b.page.evaluate(() => (document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }), [...document.querySelectorAll('#view-jeux, #view-jeux *')].filter((e) => {
-  if (e.closest('svg') || e.closest('.lz-confettis')) return false;
+  if (e.closest('svg') || e.closest('.lz-confettis') || (e.parentNode.closest && e.parentNode.closest('.lz-air'))) return false; // décor
   const r = e.getBoundingClientRect(), p = e.closest('.lz-carte, .lz-reponse, .jx-btn, .jx-tuile, .lz-question');
   if (!r.width) return false;
   if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1) return true;

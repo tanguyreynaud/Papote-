@@ -231,6 +231,21 @@
   function distribuer(origine) {
     if (Anime) Anime.voyager(corps, { places: {}, copies: {} }, function (e) { return dansMaMain(e) ? origine : null; }, 55);
   }
+  // Les combinaisons que l'ordinateur vient de poser ou de compléter : entourées jusqu'au prochain geste de Mamie.
+  function noterNeuves(p, quoi, jouer) {
+    var avant = p.s.table.map(function (t) { return t[quoi].length; }), coups = jouer();
+    p.neuves = [];
+    p.s.table.forEach(function (t, i) { if (t[quoi].length !== avant[i]) p.neuves.push(i); });
+    return coups;
+  }
+  // Trois cartes ou plus levées : vont-elles ensemble, et la première pose a-t-elle assez de points ?
+  function aideDePose(R, decouper, l, dejaPose, mot) {
+    if (l.length > 10) return 'Touchez « Poser »'; // au-delà, trop long à chercher à chaque toucher
+    var g = decouper(l), total = 0;
+    if (!g) return 'Choisissez des ' + mot + ' qui vont ensemble';
+    for (var i = 0; i < g.length; i++) total += R.combinaison(g[i]).points;
+    return dejaPose || total >= R.PREMIERE_POSE ? 'Touchez « Poser »' : total + ' points : il en faut ' + R.PREMIERE_POSE;
+  }
   function dansMaMain(e) { return e.parentNode.className.indexOf('jx-carte-main') >= 0; }
   function dataId(c) { return c.id == null ? '' : ' data-id="' + c.id + '"'; }
 
@@ -856,13 +871,19 @@
     if (c.c === 'J') return 'un joker';
     return (NOMS_VALEUR[c.v] || 'le ' + c.v) + ' de ' + NOMS_COULEUR[c.c];
   }
+  // Le valet, la dame et le roi portent leur coiffe, à côté de la valeur (25/12).
+  var COIFFES = {
+    11: '<path d="M4 25c1-9 6-14 14-14 6 0 9 4 10 9z" fill="#4f7fd6"/><path d="M3 25h27v5H3z" fill="#e0a920"/><path d="M19 11c1-6 6-9 12-9-1 7-5 10-12 9z" fill="#d6453d"/>',
+    12: '<path d="M4 28L3 12l7 7 6-11 6 11 7-7-1 16z" fill="#e0a920"/><path d="M4 28h24v3H4z" fill="#b97f10"/><circle cx="3" cy="11" r="2.4" fill="#d6453d"/><circle cx="16" cy="7" r="2.8" fill="#d6453d"/><circle cx="29" cy="11" r="2.4" fill="#d6453d"/>',
+    13: '<path d="M5 27C1 18 4 11 9 12c4 0 7 4 7 4s3-4 7-4c5-1 8 6 4 15z" fill="#c23a34"/><path d="M5 27C1 18 4 11 9 12c4 0 7 4 7 4s3-4 7-4c5-1 8 6 4 15M16 16v11" fill="none" stroke="#e0a920" stroke-width="2.6"/><path d="M4 26h24v5H4z" fill="#e0a920"/><path d="M14.7 2h2.6v3h3v2.600h-3v4h-2.600v-4h-3V5h3z" fill="#e0a920"/>'
+  };
   var ATTENTE_ORDI = 1400; // le temps de voir que c'est à l'ordinateur, puis ce qu'il a fait
 
   var Rami = {
     carteHtml: function (c, cls) {
       if (c.c === 'J') return '<span' + dataId(c) + ' class="jx-c joker' + (cls ? ' ' + cls : '') + '"><b>★</b><i>Joker</i></span>';
       var rouge = c.c === 'C' || c.c === 'K';
-      return '<span' + dataId(c) + ' class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b><em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
+      return '<span' + dataId(c) + ' class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b>' + (COIFFES[c.v] ? '<svg class="jx-coiffe" viewBox="0 0 32 32" aria-hidden="true">' + COIFFES[c.v] + '</svg>' : '') + '<em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
     },
     aide: function () {
       var p = parties.rami;
@@ -876,7 +897,7 @@
       if (!n) return 'Choisissez des cartes';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Jetez-la, ou ajoutez-la à la table' : 'Touchez « Jeter » pour la jeter';
       if (n === 2) return 'Il faut au moins 3 cartes pour poser';
-      return 'Touchez « Poser »';
+      return aideDePose(window.PapoteRami, Rami.decouper, s.mains[0].filter(function (c) { return p.sel.indexOf(c.id) >= 0; }), s.aPose[0], 'cartes');
     },
     perime: function () { return false; },
     gagne: function (p) { return p.s.gagnant === 0; },
@@ -917,7 +938,7 @@
       var combis = el('div', 'jx-combis');
       for (var n = 0; n < s.table.length; n++) {
         (function (n) {
-          var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : ''));
+          var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : '') + (p.neuves && p.neuves.indexOf(n) >= 0 ? ' neuve' : ''));
           b.setAttribute('data-combi', String(n));
           var h = '';
           for (var k = 0; k < t.cartes.length; k++) h += Rami.carteHtml(t.cartes[k], 'p');
@@ -1008,7 +1029,7 @@
       if (s.etape !== 'piocher') { Rami.erreur(p, 'Vous avez déjà pris une carte'); return; }
       var r = window.PapoteRami.piocher(s, 0, source);
       if (!r.ok) { Rami.erreur(p, r.raison); return; }
-      p.commence = true;
+      p.commence = true; p.neuves = null;
       p.nouvelle = r.carte.id; // la carte prise est entourée : on voit tout de suite laquelle c'est
       Rami.redessiner(p);
     },
@@ -1063,7 +1084,7 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var coups = window.PapoteRami.ordiJoue(p.s, null, niveauDe('rami', p.niveau).ordi);
+        var coups = noterNeuves(p, 'cartes', function () { return window.PapoteRami.ordiJoue(p.s, null, niveauDe('rami', p.niveau).ordi); });
         if (p.s.gagnant === 1) p.fini = true;
         garder();
         if (ecran !== 'rami' || parties.rami !== p) return; // il a joué ; l'écran se refera à la prochaine ouverture
@@ -1130,8 +1151,8 @@
       var r = s.resultat, nous = r.marque[0], eux = r.marque[1];
       if (r.capot === 0) return 'Tous les plis sont pour vous !';
       // Le preneur n'a pas fait assez de points : toute la donne va à l'autre équipe, on dit pourquoi (24/12).
-      if (!r.reussi && r.capot < 0) return nous > eux ? 'Gagné ! L’autre équipe est « dedans » : ' + nous + ' points pour vous'
-        : 'Votre équipe est « dedans » : ' + eux + ' points pour l’autre équipe';
+      if (!r.reussi && r.capot < 0) return nous > eux ? 'Gagné ! L’autre équipe est « dedans »'
+        : 'Votre équipe est « dedans »';
       if (nous > eux) return 'Gagné ! ' + nous + ' points contre ' + eux;
       return 'L’autre équipe a fait ' + eux + ' points contre ' + nous;
     },
@@ -1151,22 +1172,24 @@
       var zone = el('div', 'jx-belote');
       // En haut : l'atout et qui a pris, le partenaire, les plis de chaque équipe.
       var haut = el('div', 'jx-bel-haut');
-      var info = s.atout ? 'Atout : ' + couleurHtml(s.atout) + ' ' + NOMS_COULEUR[s.atout] + '<small>Pris par ' + NOMS_JOUEUR[s.preneur] + '</small>' : 'On choisit l’atout';
+      var info = s.atout ? '<span class="jx-atout">' + couleurHtml(s.atout) + '</span>Atout ' + NOMS_COULEUR[s.atout] + '<small>Pris par ' + NOMS_JOUEUR[s.preneur] + '</small>' : 'On choisit l’atout';
       haut.appendChild(el('p', 'jx-bel-info', info));
       haut.appendChild(Belote.joueur(s, 2));
       var plis = [0, 0];
       for (var i = 0; i < s.plis.length; i++) plis[B.equipe(s.plis[i].gagnant)]++;
-      haut.appendChild(el('p', 'jx-bel-plis', 'Plis : vous ' + plis[0] + ' · eux ' + plis[1]));
+      haut.appendChild(el('p', 'jx-bel-plis', 'Plis<span class="nous">Vous ' + plis[0] + '</span><span>Eux ' + plis[1] + '</span>'));
       zone.appendChild(haut);
       // Au milieu : à gauche, le tapis (pli en cours ou choix de l'atout), à droite.
       var milieu = el('div', 'jx-bel-milieu');
       milieu.appendChild(Belote.joueur(s, 3));
       var tapis = el('div', 'jx-tapis');
       if (s.etape === 'enchere' || s.etape === 'rien') tapis.appendChild(Belote.enchere(p));
+      else if (s.etape === 'fini' && !p.vuPli) tapis.appendChild(Belote.bilan(s));
       else {
+        var gagnant = !s.pli.length && p.vuPli ? s.plis[s.plis.length - 1].gagnant : -1;
         var cartes = s.pli.length ? s.pli : (p.vuPli ? s.plis[s.plis.length - 1].cartes : []);
         for (var k = 0; k < cartes.length; k++) {
-          var place = el('span', 'jx-pli j' + cartes[k].joueur, Rami.carteHtml(cartes[k].carte));
+          var place = el('span', 'jx-pli j' + cartes[k].joueur + (cartes[k].joueur === gagnant ? ' gagne' : ''), Rami.carteHtml(cartes[k].carte));
           tapis.appendChild(place);
         }
       }
@@ -1191,6 +1214,16 @@
       corps.appendChild(zone);
       p.mainEl = main;
       Belote.suite(p);
+    },
+    // La donne finie : les points de chaque équipe, en grand sur le tapis.
+    bilan: function (s) {
+      var m = s.resultat.marque, haut = Math.max(m[0], m[1], 1), box = el('div', 'jx-bilan');
+      ['Vous', 'Eux'].forEach(function (nom, i) {
+        var l = el('div', 'jx-bilan-l' + (m[i] > m[1 - i] ? ' mieux' : ''), '<span>' + nom + '</span><i><u></u></i><b>' + m[i] + '</b>');
+        l.querySelector('u').style.width = Math.max(4, m[i] * 100 / haut) + '%';
+        box.appendChild(l);
+      });
+      return box;
     },
     // Un ordinateur : son nom et le dos de ses cartes (combien il lui en reste).
     joueur: function (s, j) {
@@ -1225,12 +1258,17 @@
       redessinerAnime(function () { Belote.dessiner(p); }, Belote.origine, function (avant) {
         // Pli ramassé : les quatre cartes partent chez celui qui l'a gagné.
         var plis = p.s.plis, dernier = plis[plis.length - 1];
-        if (!dernier || p.vuPli || p.s.etape !== 'jeu') return;
+        if (!dernier || p.vuPli || p.s.etape !== 'jeu' && p.s.etape !== 'fini') return;
         Anime.ramasser(corps, avant, dernier.gagnant === 0 ? p.mainEl : corps.querySelector('.jx-bel-joueur.j' + dernier.gagnant));
       });
       aide(Belote.aide());
       marquerFin(p);
       garder();
+      if (Anime && p.vuPli) Anime.sauter(corps.querySelector('.jx-pli.gagne .jx-c'), 420);
+      if (Anime && p.s.etape === 'fini' && !p.vuPli) {
+        Anime.arriver(corps.querySelectorAll('.jx-bilan-l'), 160);
+        [].forEach.call(corps.querySelectorAll('.jx-bilan u'), function (u, i) { Anime.jouer(u, [{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 900, delay: 250 + i * 160, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' }); });
+      }
     },
     encherir: function (p, choix) {
       var r = window.PapoteBelote.encherir(p.s, 0, choix);
@@ -1256,7 +1294,7 @@
     // Ce qui doit se passer tout seul ensuite (ordinateurs, pli ramassé, nouvelle donne), un pas à la fois.
     suite: function (p) {
       var s = p.s;
-      if (p.timer || s.etape === 'fini') return;
+      if (p.timer || s.etape === 'fini' && !p.vuPli) return;
       var pas = null, delai = ATTENTE_BELOTE;
       if (p.vuPli) { pas = function () { p.vuPli = 0; }; delai = ATTENTE_PLI; }
       else if (s.etape === 'rien') {
@@ -1306,7 +1344,7 @@
       if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Posez, ou passez';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
-      return 'Touchez « Poser »';
+      return aideDePose(window.PapoteJetons, Jetons.decouper, s.mains[0].filter(function (j) { return p.sel.indexOf(j.id) >= 0; }), s.aPose[0], 'jetons');
     },
     perime: function () { return false; },
     gagne: function (p) { return p.s.gagnant === 0; },
@@ -1327,7 +1365,7 @@
       var combis = el('div', 'jx-combis');
       for (var n = 0; n < s.table.length; n++) {
         (function (n) {
-          var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : ''));
+          var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : '') + (p.neuves && p.neuves.indexOf(n) >= 0 ? ' neuve' : ''));
           b.setAttribute('data-combi', String(n));
           var h = '';
           for (var k = 0; k < t.jetons.length; k++) h += Jetons.jetonHtml(t.jetons[k], 'p');
@@ -1403,7 +1441,7 @@
       if (!groupes) { Jetons.erreur(p, window.PapoteJetons.combinaison(jetons).raison || 'Ces jetons ne vont pas ensemble'); return; }
       var r = window.PapoteJetons.poser(s, 0, groupes.map(function (g) { return g.map(function (j) { return j.id; }); }));
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
-      p.sel = []; p.commence = true;
+      p.sel = []; p.commence = true; p.neuves = null;
       if (s.gagnant === 0) p.fini = true;
       Jetons.redessiner(p);
     },
@@ -1413,14 +1451,14 @@
       if (p.sel.length !== 1) { Jetons.erreur(p, 'Choisissez un seul jeton'); return; }
       var r = window.PapoteJetons.completer(s, 0, p.sel[0], n);
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
-      p.sel = []; p.commence = true;
+      p.sel = []; p.commence = true; p.neuves = null;
       if (s.gagnant === 0) p.fini = true;
       Jetons.redessiner(p);
     },
     finir: function (p) {
       var r = window.PapoteJetons.finirTour(p.s, 0);
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
-      p.sel = []; p.commence = true;
+      p.sel = []; p.commence = true; p.neuves = null;
       p.nouveau = r.pioche ? r.pioche.id : null;
       if (p.s.gagnant >= 0) p.fini = true;
       Jetons.redessiner(p);
@@ -1430,7 +1468,7 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var vide = !p.s.pioche.length, coups = window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi);
+        var vide = !p.s.pioche.length, coups = noterNeuves(p, 'jetons', function () { return window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi); });
         if (p.s.gagnant >= 0) p.fini = true;
         garder();
         if (ecran !== 'jetons' || parties.jetons !== p) return;
