@@ -478,7 +478,7 @@ function montrerRecherche(page) {
 }
 
 // Adresses qui ouvrent une page sur un bloc précis (id de l'élément) plutôt qu'en haut.
-const ANCRES = { 'compta/depenses/releve': 'courrier', 'compta/bilan/rentabilite': 'rentabilite', 'compta/impots/registres': 'registres' };
+const ANCRES = { 'compta/depenses/releve': 'courrier', 'compta/depenses/banque': 'carte-banque', 'compta/bilan/rentabilite': 'rentabilite', 'compta/impots/registres': 'registres' };
 
 let pageVue = null; // dernière page affichée (afficherPage), pour n'animer le titre que quand on en change
 function afficherPage() {
@@ -1133,6 +1133,9 @@ function afficherAccueil() {
     ...(donnees.documentsATrier || []).map((d) => [1, `Document reçu à trier : ${d.nom}. ${[[d.fournisseur, d.montant != null ? euros(d.montant) : null].filter(Boolean).join(', '),
       d.reste ? `encore ${pluriel(d.reste, 'facture')} à ranger` : d.raison].filter(Boolean).join('. ').replace(/(^|\. )([a-z])/g, (x, p, c) => p + c.toUpperCase())}. Reçu le ${jour(d.le)}`,
       '#compta/depenses', '', { document: d }]),
+    // Prélèvement de la banque sans sa dépense (Tanguy, 15/12 et 25/12) : une ligne par débit, « Pas une dépense » dans le ⋮.
+    ...((donnees.banque && donnees.banque.sansFacture) || []).map((o) => [1, `Prélèvement sans facture : ${o.libelle}, ${euros(-o.montant)} le ${jour(o.date)}. Glisser la facture ici ou l'envoyer à factures@`,
+      '#compta/depenses', '', { libelle: 'Pas une dépense', faire: () => ignorerOperation(o.id) }]),
     // Services payants sans dépense : une seule ligne (Tanguy, 24/12), même texte que ligneSansDepense (functions/services.js).
     [sansDepense.length, `${pluriel(sansDepense.length, 'service')} payant${sansDepense.length > 1 ? 's' : ''} sans dépense depuis plus de 7 jours : ${[...new Set(sansDepense
       .map((x) => String(x.fournisseur || x.nom).replace(/\s*\(.*?\)/g, '')))].join(', ')}. Glisser la facture ici ou l'envoyer à factures@`,
@@ -1320,6 +1323,7 @@ function afficherAccueil() {
   // voit dans « État de Papote » (seuil proportionnel, functions/surveillance.js).
   afficherAutomatique();
   afficherCourrier();
+  afficherBanque();
   afficherArchives();
   afficherTva(tva);
 
@@ -2658,7 +2662,10 @@ const MAILS_GARDES_MS = 5 * 60e3;
 function lireMails(c) {
   const deja = mailsLus.get(c.id);
   if (deja && Date.now() - deja.le < MAILS_GARDES_MS) return deja.promesse;
-  const promesse = appeler('gestionEchangesMail', { commande: c.id, action: 'lire' }).then((r) => (r && r.messages) || []);
+  const promesse = appeler('gestionEchangesMail', { commande: c.id, action: 'lire' }).then((r) => {
+    if (r && r.injoignable) throw new Error('La boîte contact@ ne répond pas.');
+    return (r && r.messages) || [];
+  });
   mailsLus.set(c.id, { le: Date.now(), promesse });
   promesse.catch(() => mailsLus.delete(c.id));
   return promesse;
@@ -4335,6 +4342,41 @@ function courrielsAFaire() {
     commande: (liste.find((c) => c.commande) || {}).commande || null,
   }));
 }
+
+// Relevé de la banque (25/12) : un débit qui n'attend pas de facture (virement à soi, remboursement de frais…).
+async function ignorerOperation(id) {
+  try {
+    await patienter('Noté…', () => appeler('gestionBanque', { action: 'ignorer', id }));
+    if (donnees.banque) donnees.banque.sansFacture = donnees.banque.sansFacture.filter((o) => o.id !== id);
+    afficherAccueil();
+    annoncer('Noté : pas une dépense');
+    lireDonnees(true).then((d) => { donnees = d; afficherTout(); }).catch(() => null);
+  } catch (e) {
+    prevenir(`Ce n'est pas noté.\n\n${messageErreur(e)}`);
+  }
+}
+function afficherBanque() {
+  const b = donnees && donnees.banque;
+  const n = b && b.sansFacture ? b.sansFacture.length : 0;
+  $('banque-etat').replaceChildren(!b || !b.dernierImport
+    ? 'Pas encore de relevé. Dans l\'application Shine, exportez vos opérations en CSV puis ajoutez le fichier ici : chaque prélèvement sans facture apparaîtra dans « À faire ».'
+    : `Opérations lues jusqu'au ${jour(b.jusquAu)}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire ».` : 'Chaque prélèvement a sa facture.'}`);
+}
+async function importerReleve(fichier) {
+  if (!fichier) return;
+  try {
+    const texte = await fichier.text();
+    const r = await patienter('Lecture du relevé…', () => appeler('gestionBanque', { action: 'importer', texte }));
+    donnees = await lireDonnees(true);
+    afficherTout();
+    const n = (donnees.banque && donnees.banque.sansFacture || []).length;
+    annoncer(`${r.nouvelles ? `${pluriel(r.nouvelles, 'opération')} ajoutée${r.nouvelles > 1 ? 's' : ''}` : 'Relevé déjà ajouté, rien de nouveau'}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire »` : 'Chaque prélèvement a sa facture'}`);
+  } catch (e) {
+    prevenir(`Le relevé n'est pas lu.\n\n${messageErreur(e)}`);
+  }
+}
+for (const id of ['btn-banque', 'btn-banque-2']) $(id).addEventListener('click', () => $('banque-fichier').click());
+$('banque-fichier').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; importerReleve(f); });
 
 async function courrielsRegles(ids) {
   try {

@@ -482,6 +482,38 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   assert.strictEqual(await p.locator('#t-bilan').isVisible(), true);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'rien ne déborde');
 
+  // Relevé de la banque (Shine, CSV) : un débit avec sa dépense ne dit rien, un débit sans facture va dans « À faire »,
+  // « Pas une dépense » l'en retire. Le même relevé ajouté deux fois ne double rien.
+  const dep = { montant: 1439, date: Date.now() - 15 * 864e5 };
+  await s.db.doc('depenses/banque-essai').set({ libelle: 'Hébergement', fournisseur: 'OVH', categorie: 'logiciel', montant: dep.montant, date: s.Timestamp.fromMillis(dep.date) });
+  const jj = (ms) => new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+  const virgule = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const csv = `Date de l'opération;Libellé;Montant;Devise\n${jj(dep.date)};PRLV SEPA VENDEUR;-${virgule(dep.montant)};EUR\n`
+    + `${jj(Date.now() - 20 * 864e5)};PRLV SEPA FREE MOBILE;-9,99;EUR\n${jj(Date.now() - 19 * 864e5)};VIR STRIPE PAYMENTS;250,00;EUR\n`;
+  await p.goto(`${banc.origine}/admin.html#compta/depenses/banque`);
+  await p.locator('#banque-etat').waitFor({ state: 'visible' });
+  assert.match(await p.locator('#banque-etat').innerText(), /Pas encore de relevé/);
+  const fichier = { name: 'releve.csv', mimeType: 'text/csv', buffer: Buffer.from(`\ufeff${csv}`) };
+  await p.setInputFiles('#banque-fichier', fichier);
+  await p.locator('#banque-etat', { hasText: '1 prélèvement sans facture' }).waitFor();
+  await p.getByText(/^3 opérations ajoutées/).waitFor();
+  await p.getByRole('button', { name: 'OK' }).click();
+  await p.setInputFiles('#banque-fichier', fichier);
+  await p.getByText(/^Relevé déjà ajouté, rien de nouveau/).waitFor();
+  await p.getByRole('button', { name: 'OK' }).click();
+  assert.strictEqual((await s.db.collection('banque').get()).size, 3, 'le même relevé deux fois : rien en double');
+  await p.goto(`${banc.origine}/admin.html#compta/bilan`);
+  await p.locator('#compta-mois .cm-chiffre').first().waitFor();
+  const ligneBanque = p.locator('li.ligne-tache', { hasText: 'PRLV SEPA FREE MOBILE, 9,99' }).filter({ hasText: 'Prélèvement sans facture' }).last();
+  if (!(await ligneBanque.count())) await p.getByRole('button', { name: /^Voir les \d+ autres$/ }).last().click();
+  await ligneBanque.waitFor();
+  await capture('banque');
+  await ligneBanque.getByRole('button', { name: /Actions/ }).click();
+  await p.getByRole('menuitem', { name: 'Pas une dépense' }).click();
+  await ligneBanque.waitFor({ state: 'detached' });
+  await s.calme();
+  assert.strictEqual((await s.db.collection('banque').where('ignoree', '==', true).get()).size, 1);
+
   // Nouvelle carte SIM : quatre champs, opérateur repris de la dernière carte, le reste replié.
   await p.goto(`${banc.origine}/admin.html#sim/nouvelle`);
   await p.locator('#dashboard').waitFor({ state: 'visible' });
