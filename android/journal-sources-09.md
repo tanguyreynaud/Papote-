@@ -169,3 +169,75 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Paresseux : en.wikipedia.org ; fr.wikipedia.org
 - Les Champs-Élysées : nostalgie.fr ; en.wikipedia.org
 - Calanques de Piana : corsenetinfos.corsica ; en.wikipedia.org
+
+## 22 septembre
+- Rosamunde Pilcher : en.wikipedia.org ; inkl.com
+- Andrea Bocelli : en.wikipedia.org ; fr.wikipedia.org
+- National Geographic : nationalgeographic.com ; en.wikipedia.org
+- Équinoxe : fr.wikipedia.org ; en.wikipedia.org
+- Jean Mineur : universalis.fr ; fr.wikipedia.org
+- Salers : fr.wikipedia.org ; en.wikipedia.org
+
+## 23 septembre
+- Romy Schneider : universalis.fr ; fr.wikipedia.org
+- Ray Charles : en.wikipedia.org ; fr.wikipedia.org
+- Neptune : fr.wikipedia.org ; en.wikipedia.org
+- Panda géant : fr.vikidia.org ; en.wikipedia.org
+- Rustine : lejournaldesentreprises.com ; fr.wikipedia.org
+- Troglodytes de Saumur : parc-loire-anjou-touraine.fr ; routard.com
+
+## 24 septembre
+- Lottie Dod : en.wikipedia.org ; fr.wikipedia.org
+- Jim Henson : torch.si.edu ; en.wikipedia.org
+- Dirigeable de Giffard : fr.wikipedia.org ; en.wikipedia.org
+- Rhinocéros : universalis.fr ; fr.wikipedia.org
+- Velcro : fr.wikipedia.org ; en.wikipedia.org
+- Bol à prénom : marques-de-france.fr ; connexionfrance.com
+
+## 25 septembre
+- Phyllis Pearsall : britainexpress.com ; en.wikipedia.org
+- Glenn Gould : universalis.fr ; en.wikipedia.org
+- Câble téléphonique TAT-1 : fr.wikipedia.org ; en.wikipedia.org
+- Homard : fr.wikipedia.org ; en.wikipedia.org
+- Rabbi Jacob : fr.wikipedia.org ; en.wikipedia.org
+- Palais Jacques-Cœur : routard.com ; pariszigzag.fr
+
+## 26 septembre
+- Olivia Newton-John : en.wikipedia.org ; yahoo.com
+- John Chapman : loc.gov ; lindahall.org
+- West Side Story : fr.wikipedia.org ; universalis.fr
+- Érable à sucre : fr.wikipedia.org ; en.wikipedia.org
+- Le Grand Meaulnes : fr.wikipedia.org ; universalis.fr
+- Moulin Richard de Bas : auvergne-livradois-forez.com ; bookhistory.blogspot.com
+
+## 27 septembre
+- Grazia Deledda : en.wikipedia.org ; fr.wikipedia.org
+- William Conrad : en.wikipedia.org ; fr.wikipedia.org
+- Premier train de voyageurs : fr.wikipedia.org ; en.wikipedia.org
+- Bison d’Europe : fr.wikipedia.org ; en.wikipedia.org
+- Thalassa : ozap.com ; fr.wikipedia.org
+- Morbier : fr.wikipedia.org ; en.wikipedia.org
+
+## 28 septembre
+- Brigitte Bardot : universalis.fr ; fr.wikipedia.org
+- Marcello Mastroianni : universalis.fr ; fr.wikipedia.org
+- Pénicilline : en.wikipedia.org ; fr.wikipedia.org
+- Cactus : fr.wikipedia.org ; en.wikipedia.org
+- Tiercé : equidia.fr ; fr.wikipedia.org
+- Accordéons de Tulle : euronews.com ; ville-tulle.fr
+
+## 29 septembre
+- Anita Ekberg : universalis.fr ; en.wikipedia.org
+- Jerry Lee Lewis : biography.com ; encyclopedia.com
+- Bobbies : historic-uk.com ; en.wikipedia.org
+- Border collie : fr.wikipedia.org ; en.wikipedia.org
+- Renault 5 : renaultgroup.com ; largus.fr
+- Marais de Saint-Omer : tourisme-saintomer.com ; dawn.com
+
+## 30 septembre
+- Deborah Kerr : fr.wikipedia.org ; en.wikipedia.org
+- Truman Capote : universalis.fr ; en.wikipedia.org
+- La Flûte enchantée : fr.wikipedia.org ; en.wikipedia.org
+- Toucan : fr.wikipedia.org ; en.wikipedia.org
+- Fantômette : universalis.fr ; fr.vikidia.org
+- Nevers : en.wikipedia.org ; burgundy-tourism.com
