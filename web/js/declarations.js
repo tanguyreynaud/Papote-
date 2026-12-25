@@ -7,6 +7,9 @@
 // Clients > Remarques (Tanguy, 16/12) : les remarques et idées des familles (motif « remarque » : ligne « Une
 // remarque ou une idée ? » du chat d'aide, bouton proposé par l'assistant, e-mail « un mois après »). Même liste
 // lue une fois, rangée en deux onglets ; « Marquer lue » à la place de « Marquer traitée ».
+// « Publier comme témoignage » (Tanguy, 21/12) : la remarque part sur la page Témoignages du site
+// (mapapote.fr/temoignages, functions/avis.js), texte affiché seulement avec la case « accord reçu » cochée, sinon note seule (comptée dans la moyenne). Prénom, lien, ville,
+// texte et date sont repris de la remarque et modifiables ; photo facultative, réduite ici en JPEG 400 px.
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import { appeler, messageErreur } from './gestion-api.js';
@@ -100,6 +103,125 @@ function vignette(chemin, i) {
   return bouton;
 }
 
+// Photo choisie → JPEG carré de 400 px au plus (recadrée au centre), en base64, ou null si illisible.
+function photoReduite(fichier) {
+  return new Promise((resolve) => {
+    if (!fichier) return resolve(null);
+    const img = new Image();
+    const url = URL.createObjectURL(fichier);
+    img.onload = () => {
+      const cote = Math.min(img.naturalWidth, img.naturalHeight);
+      const taille = Math.min(400, cote);
+      const c = document.createElement('canvas');
+      c.width = taille; c.height = taille;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - cote) / 2, (img.naturalHeight - cote) / 2, cote, cote, 0, 0, taille, taille);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.85).replace(/^data:image\/jpeg;base64,/, ''));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+
+const jourIso = (ms) => new Date(ms || Date.now()).toISOString().slice(0, 10);
+
+// Bloc « Témoignage » d'une remarque : publié (avec Modifier / Retirer du site) ou bouton « Publier comme témoignage ».
+function blocTemoignage(d) {
+  const a = d.auteur || {};
+  const t = d.temoignage;
+  const zoneT = h('div', { class: 'temoin no-print' });
+  const formulaire = () => {
+    const v = t || { prenom: a.prenom || '', relation: '', ville: '', texte: d.message || '', recueilliLe: jourIso(d.creeLe) };
+    const msg = h('p', { class: 'f-msg small erreur', role: 'alert', hidden: true });
+    const champ = (nom, libelle, attrs = {}) => h('label', {}, libelle, h(attrs.tag || 'input', { name: nom, value: attrs.tag ? null : (v[nom] || ''), ...attrs.a }, attrs.tag ? v[nom] || '' : null));
+    // Note sur 5 obligatoire (Tanguy, 21/12) : 5 étoiles à toucher, celle donnée par la famille.
+    let note = Number(v.note) || 0;
+    const etoiles = [1, 2, 3, 4, 5].map((n) => h('button', { type: 'button', class: 'temoin-etoile', 'aria-label': `${n} sur 5` }, h('span', { 'aria-hidden': 'true' }, '★')));
+    const peindre = () => etoiles.forEach((e, i) => { e.classList.toggle('pleine', i < note); e.setAttribute('aria-pressed', String(i + 1 === note)); });
+    etoiles.forEach((e, i) => e.addEventListener('click', () => { note = i + 1; peindre(); }));
+    peindre();
+    // Photo : bouton de l'admin (jamais le « Choisir un fichier » du navigateur), aperçu rond une fois choisie.
+    const photo = h('input', { type: 'file', name: 'photo', accept: 'image/*', hidden: true });
+    const apercu = h('span', { class: 'temoin-apercu' }, t && t.photo ? h('img', { src: t.photo, alt: '' }) : null);
+    const choisir = h('button', { type: 'button', class: 'secondary' }, t && t.photo ? 'Changer la photo' : 'Ajouter une photo');
+    choisir.addEventListener('click', () => photo.click());
+    photo.addEventListener('change', () => {
+      const f0 = photo.files[0];
+      if (!f0) return;
+      apercu.replaceChildren(h('img', { src: URL.createObjectURL(f0), alt: '' }));
+      choisir.textContent = 'Changer la photo';
+    });
+    // Sans l'accord de la famille, la note est quand même gardée : elle compte dans la moyenne du site (toutes les
+    // notes reçues, publiées ou non : Tanguy 21/12), seul le texte n'est pas affiché.
+    const accord = h('input', { type: 'checkbox', name: 'accord', checked: !!t && t.accord !== false });
+    const publier = h('button', { type: 'submit', class: 'primary' });
+    const libelle = () => { publier.textContent = accord.checked ? (t && t.accord !== false ? 'Enregistrer' : 'Publier sur le site') : 'Garder la note seulement'; };
+    accord.addEventListener('change', libelle);
+    libelle();
+    const f = h('form', { class: 'campagne temoin-form' },
+      h('h4', {}, 'Témoignage sur le site'),
+      h('div', { class: 'temoin-deux' },
+        champ('prenom', 'Prénom', { a: { maxlength: 40, required: true } }),
+        champ('relation', 'Qui est-ce ?', { a: { maxlength: 80, placeholder: 'petite-fille de Jeanne, Lamastre' } })),
+      h('div', { class: 'temoin-note' }, h('span', { class: 'temoin-libelle' }, 'Note donnée par la famille'), h('div', {}, ...etoiles)),
+      champ('texte', 'Son texte, sans le réécrire', { tag: 'textarea', a: { rows: 3, maxlength: 400, required: true } }),
+      h('div', { class: 'temoin-ligne' }, apercu, choisir), photo,
+      h('label', { class: 'case-hors-forfait' }, accord, 'La famille est d\u2019accord pour être publiée'),
+      msg,
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'secondary', onclick: () => dessiner() }, 'Annuler'), publier));
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (publier.getAttribute('aria-busy') != null) return;
+      msg.hidden = true;
+      if (!note) { msg.textContent = 'Touchez la note donnée par la famille.'; msg.hidden = false; etoiles[0].focus(); return; }
+      boutonCharge(publier, true);
+      try {
+        const fd = new FormData(f);
+        const image = photo.files[0] ? await photoReduite(photo.files[0]) : null;
+        if (photo.files[0] && !image) throw new Error('Photo illisible : choisissez une autre image.');
+        const r = await appeler('gestionDeclarations', { action: 'temoigner', id: d.id, prenom: fd.get('prenom'), relation: fd.get('relation'),
+          ville: '', texte: fd.get('texte'), recueilliLe: v.recueilliLe, note, accord: accord.checked, ...(image ? { photo: image } : {}) });
+        d.temoignage = { avisId: r.avisId, prenom: fd.get('prenom'), relation: fd.get('relation'), ville: '', texte: fd.get('texte'),
+          recueilliLe: v.recueilliLe, note, accord: accord.checked, photo: r.photo || '', publieLe: Date.now() };
+        annoncer(accord.checked ? 'Publié sur le site (visible d\u2019ici 15 minutes)' : 'Note gardée : elle compte dans la moyenne du site');
+        dessiner();
+      } catch (err) {
+        boutonCharge(publier, false);
+        msg.textContent = err && err.message && !err.code ? err.message : messageErreur(err);
+        msg.hidden = false;
+      }
+    });
+    zoneT.replaceChildren(f);
+    f.querySelector('input[name="prenom"]').focus();
+  };
+  if (!t) {
+    zoneT.append(h('button', { type: 'button', class: 'secondary', onclick: formulaire }, 'Publier comme témoignage'));
+    return zoneT;
+  }
+  const retirer = h('button', { type: 'button', class: 'secondary' }, 'Retirer du site');
+  retirer.addEventListener('click', async () => {
+    if (retirer.getAttribute('aria-busy') != null) return;
+    boutonCharge(retirer, true);
+    try {
+      await appeler('gestionDeclarations', { action: 'retirerTemoignage', id: d.id });
+      delete d.temoignage;
+      annoncer('Retiré du site');
+      dessiner();
+    } catch (err) {
+      boutonCharge(retirer, false);
+      annoncer(messageErreur(err));
+    }
+  });
+  const publie = t.accord !== false;
+  zoneT.append(
+    h('p', { class: 'small' }, h('span', { class: 'badge ok' }, publie ? 'Publié sur le site' : `Note gardée (${t.note}/5), non publiée`), ` ${quand(t.publieLe)} · `,
+      h('a', { href: 'https://mapapote.fr/temoignages', target: '_blank', rel: 'noopener' }, 'Voir la page')),
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', onclick: formulaire }, 'Modifier'), retirer));
+  if (!publie) retirer.textContent = 'Effacer la note';
+  return zoneT;
+}
+
 // Remarque : le texte en premier, en gros ; qui, quand et d'où ensuite. « Marquer lue », « Répondre par e-mail ».
 function carteRemarque(d) {
   const a = d.auteur || {};
@@ -135,7 +257,8 @@ function carteRemarque(d) {
     (d.conversation || []).length ? h('details', { class: 'small' }, h('summary', {}, `Conversation avec l'assistant (${d.conversation.length} messages)`),
       ...d.conversation.map((m) => h('p', {}, h('b', {}, m.role === 'user' ? 'Client : ' : 'Assistant : '), m.content))) : null,
     h('div', { class: 'actions no-print' }, bouton,
-      a.email ? h('button', { type: 'button', class: 'secondary', onclick: () => { location.href = `mailto:${a.email}?subject=${encodeURIComponent('Votre remarque sur Papote')}`; } }, 'Répondre par e-mail') : null));
+      a.email ? h('button', { type: 'button', class: 'secondary', onclick: () => { location.href = `mailto:${a.email}?subject=${encodeURIComponent('Votre remarque sur Papote')}`; } }, 'Répondre par e-mail') : null),
+    blocTemoignage(d));
 }
 
 function carte(d) {

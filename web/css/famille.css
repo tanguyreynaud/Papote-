@@ -1081,11 +1081,30 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 }
 .badges-liste::-webkit-scrollbar { display: none; }
 .badges-liste > [data-badge] { flex: 0 0 100%; min-width: 0; margin: 0 0 16px; scroll-snap-align: start; scroll-snap-stop: always; }
-.badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 10px; }
 .badges-points { display: flex; justify-content: center; gap: 7px; margin: 0 0 14px; }
 .badges-points[hidden] { display: none; }
 .badges-points span { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 35%, transparent); transition: background-color .2s, transform .2s; }
 .badges-points span.ici { background: var(--accent); transform: scale(1.25); }
+/* Une flèche de chaque côté des points, sur ordinateur (Tanguy, 22/12 : à la souris, on ne pouvait pas passer à la carte
+   suivante) comme sur téléphone (Tanguy, 24/12). Au doigt, la liste glisse toujours. Dessin de 32 px, zone de toucher
+   de 44 px (::after) ; les marges sont resserrées pour que l'accueil ne s'allonge presque pas. */
+.badges-fleche { display: none; }
+.badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 6px; }
+.badges-pied:has(.badges-points:not([hidden])) { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 8px; }
+.badges-pied .badges-points { margin: 0; }
+.badges-pied:has(.badges-points:not([hidden])) .badges-fleche { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); cursor: pointer; transition: background-color .15s; }
+.badges-fleche::after { content: ""; position: absolute; inset: -6px; }
+.badges-pied .badges-fleche:active { background: color-mix(in srgb, var(--accent) 28%, var(--surface)); }
+.badges-fleche svg { width: 18px; height: 18px; }
+/* À la souris : les points se cliquent et la carte se tire (famille.js). */
+@media (hover: hover) and (pointer: fine) {
+  .badges-pied .badges-points { gap: 12px; }
+  .badges-pied .badges-points span { position: relative; cursor: pointer; }
+  .badges-pied .badges-points span::after { content: ""; position: absolute; inset: -12px -6px; } /* zone de clic */
+  .badges-pied .badges-fleche:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+  .badges-liste.tiree { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+  .badges-liste.tiree > * { pointer-events: none; }
+}
 .badges.figee { clip-path: inset(-24px -24px 0 -24px); }
 /* Toutes les cartes de la liste ont le même fond, le même bord et la même hauteur (celle de la plus haute) : le
    prélèvement y est donc resserré, ses deux boutons côte à côte, de même taille. */
@@ -1426,6 +1445,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 /* Place sous le dernier élément pour la barre du bas et le bouton du chat. */
 .support-pad { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 .support-ou { margin: 22px 0 16px; font-size: 16px; }
+.support-pad .gros-pb-titre { margin: 26px 4px 10px; }
+.support-pad .gros-pb { margin-bottom: 0; }
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
@@ -3733,3 +3754,4 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .eclaire { animation: eclaire 2.2s ease-out; border-radius: 12px; }
 @supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
 @media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
+.rg-liste .toggle-text .rg-lien { color: var(--accent); font-weight: 700; white-space: nowrap; }

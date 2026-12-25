@@ -66,6 +66,8 @@ const MORCEAUX = [
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
+    'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
+    'carte-payeur.test.js', // 24/12 (payeur changé dans l'admin : sa carte est demandée)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
   ],
@@ -95,6 +97,7 @@ const MORCEAUX = [
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
     'fenetre-numero.test.js', 'reactions.test.js',
+    'gros-probleme.test.js', // 24/12 (« Un gros problème avec la tablette ? » de l'Aide, ~1 min)
     'hors-reseau.test.js', // 24/12 (appel, ordre et envois sans réseau, ~4 min)
   ],
 ];

@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -1036,6 +1036,8 @@ function afficherAccueil() {
     // (functions/dette.js, Tanguy 10/12 : « il faut les réclamer »). Même texte que aFaire de functions/gestion.js.
     ...cmd.filter((c) => c.dette && c.dette.statut === 'a-voir')
       .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
+    // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
+    ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
@@ -1458,7 +1460,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions]]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -1506,7 +1508,7 @@ async function remplirCommande(id) {
           partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour'))))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
-    impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }),
+    ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? blocMailErreur(c) : null,
@@ -1585,7 +1587,7 @@ async function remplirCommande(id) {
           ligne('Remboursement', c.remboursement ? `${euros(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}` : null),
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
           ligne('Pause', c.pause && c.pause.jusqua > Date.now() ? `hospitalisation jusqu'au ${jour(c.pause.jusqua)} (mois offert au-delà de 2 semaines)` : null),
-          ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}`).join(', ') : null),
+          ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}${m.motif === 'hospitalisation' ? ' (hospitalisation)' : ''}`).join(', ') : null),
           ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Mois impayés', c.dette && c.dette.montant ? `${euros(c.dette.montant)} ${DETTES[c.dette.statut] || c.dette.statut}${c.dette.statut === 'due' ? ` (${c.dette.relances || 0} rappel${(c.dette.relances || 0) > 1 ? 's' : ''} sur 2)` : ''}` : null),
@@ -1699,14 +1701,16 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     c.fid && c.resiliationLe && c.resiliationLe > Date.now()
       && (!c.restitution || (c.restitution.anticipe && c.restitution.statut === 'attendue' && !c.restitution.mainPropreLe))
       ? { libelle: 'Reprendre l\'abonnement', faire: () => lancer(() => reprendreAbonnement(c)) } : null,
-    enCours && !annulable && !enPause ? { libelle: 'Pause hospitalisation…', faire: () => lancer(() => pauseHospitalisation(c)) } : null,
+    // Dès l'arrivée de la tablette (le premier mois suit la même règle), et encore après un arrêt : le certificat arrive tard.
+    !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee' && c.fid
+      ? { libelle: enPause ? 'Changer les dates d\'hospitalisation…' : 'Noter une hospitalisation…', faire: () => lancer(() => pauseHospitalisation(c)) } : null,
     enPause ? { libelle: 'Reprendre les prélèvements', faire: () => lancer(() => reprendrePrelevements(c)) } : null,
     // A7 (Tanguy, 12/11) : la tablette n'est pas encore revenue, le client a besoin de quelques jours de plus.
     c.restitution && c.restitution.statut === 'attendue' && c.restitution.avant && !c.offerte
       ? { libelle: 'Laisser plus de temps (15 jours)', faire: () => lancer(() => plusDeTemps(c)) } : null,
     // A9 (Tanguy, 12/11) : un mois rendu au client (remplacement trop long d'une tablette vraiment en panne…).
     !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee'
-      ? { libelle: 'Rembourser un mois (29,90 €)', faire: () => lancer(() => rembourserMois(c)) } : null,
+      ? { libelle: 'Rembourser un mois', faire: () => lancer(() => rembourserMois(c)) } : null,
     zoneRemplacement ? { libelle: 'Remplacer un élément du kit (cassé ou perdu)…', faire: () => {
       zoneRemplacement.hidden = false;
       zoneRemplacement.querySelector('select').focus();
@@ -1964,27 +1968,32 @@ async function annulerApresEnvoi(c) {
   return `Commande annulée. ${euros(r.montant)} seront remboursés au retour de la tablette.`;
 }
 
-// « 15/12/2026 » ou « 15/12 » → millisecondes (midi), ou null.
-function dateReprise(t) {
-  const m = String(t || '').trim().match(/^(\d{1,2})[/. -](\d{1,2})(?:[/. -](\d{2,4}))?$/);
-  if (!m) return null;
-  const n = new Date();
-  let annee = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : n.getFullYear();
-  let d = new Date(annee, Number(m[2]) - 1, Number(m[1]), 12);
-  if (!m[3] && d < n) d = new Date(++annee, Number(m[2]) - 1, Number(m[1]), 12);
-  return d.getDate() === Number(m[1]) ? d.getTime() : null;
-}
-
+// Hospitalisation : date d'entrée et date de sortie, passées ou non (le certificat arrive souvent après la sortie). Un
+// mois avec plus de 2 semaines à l'hôpital n'est pas dû, le premier et le dernier compris (Tanguy, 12/11, A8) ; déjà
+// prélevé, il est remboursé. Le serveur calcule (pauseHospitalisation) : un aperçu d'abord, rien n'est rendu sans le voir.
 async function pauseHospitalisation(c) {
-  // Règle de Tanguy (12/11, A8) : un mois pendant lequel la tablette est en pause hospitalisation plus de 2 semaines
-  // n'est pas prélevé, le dernier mois à l'arrêt compris. Le serveur fait le calcul (pauseHospitalisation).
-  const prochain = c.prochainPrelevement && c.prochainPrelevement > Date.now() ? ` Prochain prélèvement : **${jour(c.prochainPrelevement)}**.` : '';
-  const saisie = await saisir(`Mettre ${c.famille || c.nom || 'ce client'} en pause hospitalisation ?\n\nUn mois avec plus de 2 semaines à l'hôpital n'est pas prélevé. La tablette continue de marcher.${prochain}\nDate de sortie prévue (JJ/MM/AAAA) :`, '', { oui: 'Mettre en pause' });
-  if (saisie == null || saisie === false) throw 'non';
-  const jusqua = dateReprise(saisie);
-  if (!jusqua) throw new Error('Date illisible : écrivez par exemple 15/12/2026.');
-  const r = await patienter('Hospitalisation notée…', () => appeler('pauseHospitalisation', { commande: c.id, jusqua }));
-  return `Hospitalisation notée jusqu'au ${jour(jusqua)}. ${r && r.prochainOffert ? 'Le prochain prélèvement est annulé (plus de 2 semaines dans le mois).' : 'Le prochain prélèvement reste dû pour l\'instant (moins de 2 semaines dans le mois) ; Papote recalcule chaque matin.'}`;
+  const qui = c.famille || c.nom || 'ce client';
+  const aujourdhui = Date.now();
+  const enPause = c.pause && c.pause.jusqua > aujourdhui ? c.pause : null;
+  const saisie = await choisirDates(`${enPause ? 'Changer les dates d\'hospitalisation' : 'Noter une hospitalisation'}\n\n${majuscule(qui)} : un mois avec plus de 2 semaines à l'hôpital n'est pas dû.`, [
+    { nom: 'entree', libelle: 'Entrée à l\'hôpital', valeur: dateChamp(enPause ? enPause.debut || enPause.le : aujourdhui), max: dateChamp(aujourdhui), min: dateChamp(aujourdhui - 365 * 864e5) },
+    { nom: 'sortie', libelle: 'Sortie, prévue ou passée', valeur: enPause ? dateChamp(enPause.jusqua) : '', min: dateChamp(aujourdhui - 365 * 864e5), max: dateChamp(aujourdhui + 185 * 864e5) },
+  ]);
+  if (!saisie) throw 'non';
+  if (!saisie.entree || !saisie.sortie) throw new Error('Choisissez la date d\'entrée et la date de sortie.');
+  if (saisie.sortie <= saisie.entree) throw new Error('La sortie doit être après l\'entrée.');
+  const jusqua = dateSaisie(saisie.sortie);
+  const envoi = { commande: c.id, jusqua, ...(saisie.entree < dateChamp(aujourdhui) || enPause ? { depuis: Math.min(dateSaisie(saisie.entree), aujourdhui) } : {}) };
+  const vu = await patienter('Calcul des mois…', () => appeler('pauseHospitalisation', { ...envoi, apercu: true }));
+  const lignes = vu.mois.map((m) => (m.action === 'rembourser' ? `**${euros(m.montant)} remboursés** pour le mois fini le ${jour(m.mois)}, déjà prélevé.`
+    : m.action === 'annuler' ? `**${euros(m.montant)} annulés** pour le mois fini le ${jour(m.mois)}, refusé par la banque.`
+      : `**${euros(m.montant)} remboursés** pour le mois fini le ${jour(m.mois)}, dès que la banque aura répondu.`));
+  if (vu.prochain) lignes.push(`Le prélèvement du ${jour(vu.prochain)} est **${vu.prochainOffert ? 'annulé' : 'gardé'}**.`);
+  if (!await demander(`${qui}, à l'hôpital du ${jour(dateSaisie(saisie.entree))} au ${jour(jusqua)} ?\n\n${lignes.join('\n')}${c.email ? '\nLe client reçoit un e-mail.' : ''}`, { oui: vu.mois.some((m) => m.action === 'rembourser') ? 'Noter et rembourser' : 'Noter l\'hospitalisation' })) throw 'non';
+  const r = await patienter('Hospitalisation notée…', () => appeler('pauseHospitalisation', envoi));
+  const somme = (liste) => euros((liste || []).reduce((t, m) => t + m.montant, 0));
+  if ((r.echecs || []).length) throw new Error(`Hospitalisation notée, mais ${somme(r.echecs)} n'ont pas pu être remboursés : Papote réessaie chaque matin.`);
+  return `Hospitalisation notée.${(r.rembourses || []).length ? ` ${somme(r.rembourses)} remboursés.` : ''}${r.prochainOffert ? ' Le prochain prélèvement est annulé.' : ''}`;
 }
 
 // A7 : 15 jours de plus pour rendre la tablette. La date vue est envoyée : un double appui ne repousse qu'une fois.
@@ -1994,9 +2003,9 @@ async function plusDeTemps(c) {
   return `Nouvelle date limite du retour : ${jour(r.avant)}.`;
 }
 
-// A9 : 29,90 € remboursés sur le dernier mois payé (une seule fois par mois payé, même en double appui).
+// A9 : le dernier mois payé est remboursé, au prix payé (29,90 €, 19,90 € sur une box) (une seule fois par mois payé, même en double appui).
 async function rembourserMois(c) {
-  if (!await demander(`Rembourser 29,90 € à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé, sur le même moyen de paiement.`, { oui: 'Rembourser 29,90 €' })) throw 'non';
+  if (!await demander(`Rembourser un mois à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé au prix qu'il a payé, sur le même moyen de paiement.`, { oui: 'Rembourser' })) throw 'non';
   const r = await patienter('Remboursement en cours…', () => appeler('gestionCommande', { commande: c.id, action: 'rembourserMois' }));
   return r.deja ? `Ce mois était déjà remboursé (${euros(r.montant)}) : rien de plus.` : `${euros(r.montant)} remboursés sur le dernier mois payé.`;
 }
@@ -2398,7 +2407,7 @@ function prochaineEtape(c, t) {
 // l'instant » quand on attend quelqu'un d'autre. Fond blanc, bord violet ; rouge quand c'est urgent (impayé).
 function carteAFaire({ rien = false, urgent = false, titre = null, texte = null, corps = [], actions = [], apres = [], note = null, classe = '' }) {
   const boutons = [].concat(actions).filter(Boolean);
-  return h('div', { class: `card carte-a-faire${urgent ? ' urgent' : ''}${classe ? ` ${classe}` : ''}`, role: 'region', 'aria-label': 'À faire' },
+  return h('div', { class: `card carte-a-faire${urgent ? ' urgent' : ''}${rien ? ' a-faire-rien' : ''}${classe ? ` ${classe}` : ''}`, role: 'region', 'aria-label': 'À faire' },
     h('p', { class: 'a-faire-quoi' }, rien ? 'À faire : rien pour l\'instant' : 'À faire'),
     titre ? h('h2', {}, titre) : null,
     texte ? h('p', { class: 'a-faire-texte' }, texte) : null,
@@ -2406,6 +2415,35 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
     boutons.length ? h('div', { class: 'a-faire-actions no-print' }, ...boutons) : null,
     ...[].concat(apres).filter(Boolean),
     note ? h('p', { class: 'small muted a-faire-note' }, note) : null);
+}
+
+// La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
+function cartesAFaire(c, carte) {
+  if (!c.carteAttendue) return [carte];
+  return !carte || carte.classList.contains('a-faire-rien') ? [carteDuPayeur(c)] : [carte, carteDuPayeur(c)];
+}
+function carteDuPayeur(c) {
+  const n = c.carteAttendue;
+  const nom = n.nom || n.email;
+  const ancien = n.ancien.nom || 'l\'ancien payeur';
+  const envoyer = (action, message) => () => lancerActionCommande(async () => {
+    if (action === 'deja' && !await demander(`C'est déjà la carte de ${nom} ?\n\nÀ choisir seulement si la carte prélevée est bien la sienne. Papote ne lui demandera plus rien.`, { oui: 'C\'est déjà sa carte' })) throw 'non';
+    await patienter('Enregistrement…', () => appeler('gestionCartePayeur', { commande: c.id, action }));
+    return message;
+  });
+  const dernier = (n.preleves || []).slice(-1)[0];
+  const prochain = c.prochainPrelevement && c.prochainPrelevement > Date.now() ? ` Prochain prélèvement le ${jour(c.prochainPrelevement)}.` : '';
+  return carteAFaire({ urgent: true, titre: 'Carte du payeur à ajouter',
+    texte: `${nom} paie depuis le ${jour(n.le)}, mais sa carte manque : celle de ${ancien} est encore prélevée.${prochain}`,
+    corps: [
+      dernier ? h('p', { class: 'a-faire-texte' }, `Déjà prélevé chez ${ancien} : ${n.preleves.map((p) => `${euros(p.montant)} le ${jour(p.le)}`).join(', ')}.`) : null,
+      n.mailErreur ? h('p', { class: 'a-faire-texte' }, `L'e-mail à ${n.email} n'est pas parti.`) : null,
+    ],
+    actions: [
+      h('button', { type: 'button', class: 'primary', onclick: envoyer('renvoyer', `Demande renvoyée à ${n.email}.`) }, 'Renvoyer la demande'),
+      h('button', { type: 'button', class: 'secondary', onclick: envoyer('deja', 'Noté : c\'est déjà sa carte.') }, 'C\'est déjà sa carte'),
+    ],
+    note: n.demandeLe && !n.mailErreur ? `Dernier e-mail le ${jour(n.demandeLe)}.` : null });
 }
 
 const majuscule = (x) => (typeof x === 'string' && x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
@@ -3662,7 +3700,10 @@ function blocEtat(zone, etat) {
     h('span', { class: 'etat-texte' }, h('span', { class: 'etat-titre' }, l.titre),
       h('span', { class: 'etat-detail' }, `${l.etat === 'panne' ? 'À regarder : ' : l.etat === 'attention' ? 'À suivre : ' : ''}${l.texte}`),
       // Les erreurs une par une, en clair (Tanguy 19/12 : le nombre seul ne dit pas quoi réparer).
-      l.sujet === 'incidents' ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => voirIncidents() }, 'Voir les 50 dernières') : null));
+      l.sujet === 'incidents' ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => voirIncidents() }, 'Voir les 50 dernières') : null,
+      // Bouton donné par le serveur avec la ligne (« Relancer », « J'ai vu, ne coupe pas » : coupe-circuit des dépenses
+      // Google, functions/budget.js, 21/12). Responsables de l'admin seulement, comme sur le serveur.
+      l.sujet === 'depenses' && l.action && mesDroits().responsable ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => actionDepenses(l.action) }, l.action.texte) : null));
   const montrees = etatDeplie ? lignes : aVoir;
   const heure = etat.le ? new Date(etat.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ') : '';
   zone.replaceChildren(...[
@@ -3672,6 +3713,18 @@ function blocEtat(zone, etat) {
     lignes.length > aVoir.length ? h('button', { type: 'button', class: 'link small', onclick: () => { etatDeplie = !etatDeplie; blocEtat(zone, etat); } },
       etatDeplie ? 'Masquer ce qui va bien' : `Voir le détail (${lignes.length - aVoir.length} sans souci)`) : null,
   ].filter(Boolean));
+}
+
+// Ligne « Dépenses Google » : son bouton. Le serveur fait l'action (gestionBudget), puis la carte est relue : la ligne
+// change tout de suite. Échec : fenêtre calme, rien n'a changé, le bouton est toujours là pour réessayer.
+async function actionDepenses(action) {
+  try {
+    await patienter(action.nom === 'vu' ? 'C\'est noté…' : 'Relance…', () => appeler('gestionBudget', { action: action.nom }));
+  } catch (e) {
+    prevenir(`Rien n'a changé pour l'instant. Réessayez dans un instant.\n\n${messageErreur(e)}`);
+    return;
+  }
+  signalerChangement();
 }
 
 // ---------- Erreurs signalées par les applis (incidentsAppels) ----------
@@ -5982,7 +6035,7 @@ function rechercher(q) {
     // Numéro dicté avec un autre début (« CMD-RS45 », « commande RS45 ») : la fin du code suffit (30/11).
     const fin = compact.replace(/^(cmd|papo|commande|n°|no)/, '');
     const parLaFin = fin !== compact && fin.length >= 3 && normaliser(c.code).replace(/[\s-]/g, '').endsWith(fin);
-    if (parLaFin || trouve(c.code, c.nom, c.email, c.telephone, c.famille, ...suivisCommande(c), c.preparation?.tabletteLue, ...tablettes)) {
+    if (parLaFin || trouve(c.code, ...(c.anciensCodes || []), c.nom, c.email, c.telephone, c.famille, ...suivisCommande(c), c.preparation?.tabletteLue, ...tablettes)) {
       res.push({ texte: nomCommande(c), detail: `Commande · ${ETATS_COMMANDE[etatCommande(c)][0]}`, ouvrir: () => ouvrirCommande(c) });
     }
   }

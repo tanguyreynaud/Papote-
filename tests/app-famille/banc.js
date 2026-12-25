@@ -458,7 +458,7 @@ function NOTER_TOASTS() {
  * media : false = caméra et micro jamais autorisés pour de vrai (WebKit seulement : le navigateur rejette lui-même
  * getUserMedia, sans rien simuler dans la page ; `t.autoriserMedia()` les permet ensuite, comme dans les Réglages).
  */
-async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false, media = true } = {}) {
+async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false, media = true, ordinateur = false } = {}) {
   const webkit = WEBKIT && !android;
   if (WEBKIT && android && !navigateurAndroid) navigateurAndroid = await playwright.chromium.launch({ args: ARGS_CHROMIUM });
   let reglages;
@@ -471,6 +471,8 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
       // Captures nettes pour les retours d'essai (PAPOTE_ECHELLE=2 : écran de téléphone en double densité).
       ...(Number(process.env.PAPOTE_ECHELLE) > 1 ? { deviceScaleFactor: Number(process.env.PAPOTE_ECHELLE) } : {}),
     };
+    // Un ordinateur (souris, pas d'écran tactile), avec largeur: 1280. Sous WebKit, la largeur suffit (Safari sur Mac).
+    if (ordinateur) reglages = { viewport: { width: largeur || 1280, height: hauteur || 800 } };
   } else if (largeur > 600) {
     // L'admin, sur un ordinateur : Safari sur Mac.
     const { defaultBrowserType, ...mac } = playwright.devices['Desktop Safari'];

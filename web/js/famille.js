@@ -135,7 +135,7 @@ const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view
 // Ordre (Tanguy, 23/12) : Installer, accepter un proche (les demandes), confirmer son numéro par SMS, enregistrer le
 // numéro de la tablette, puis le reste. Plus de carte pour les notifications (« ça pollue plus qu'autre chose ») : elles
 // se règlent dans Réglages > Ce téléphone, et l'appli des stores les demandera elle-même au premier lancement.
-const BADGES = ['btn-install', 'tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
+const BADGES = ['btn-install', 'carte-encart', 'tel-encart', 'contact-encart', 'pause-nudge', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
@@ -175,12 +175,72 @@ function poserBadges(dus) {
 let badgesPoses = '';
 // Le point de la carte à l'écran.
 function pointerBadge() {
-  const liste = $('badges-liste');
-  const pas = Math.max(1, liste.clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
-  const n = Math.round(Math.abs(liste.scrollLeft) / pas);
+  const n = numeroBadge();
   [...$('badges-points').children].forEach((p, i) => p.classList.toggle('ici', i === n));
 }
+const pasBadge = () => Math.max(1, $('badges-liste').clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
+const numeroBadge = () => Math.round(Math.abs($('badges-liste').scrollLeft) / pasBadge());
 $('badges-liste').addEventListener('scroll', pointerBadge, { passive: true });
+
+// Les flèches, partout (Tanguy, 22 et 24/12) ; à la souris, aussi les points ou la carte tirée. Au doigt, la liste
+// glisse toute seule comme avant.
+let badgeVise = null; // la carte vers laquelle une flèche emmène : deux touchers rapides avancent bien de deux cartes
+let badgeViseFin = null;
+const oublierVise = () => { clearTimeout(badgeViseFin); badgeVise = null; };
+$('badges-liste').addEventListener('touchstart', oublierVise, { passive: true });
+function allerBadge(n) {
+  const cible = Math.max(0, Math.min(n, $('badges-points').children.length - 1));
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  oublierVise();
+  badgeVise = cible;
+  badgeViseFin = setTimeout(oublierVise, 600);
+  $('badges-liste').scrollTo({ left: cible * pasBadge(), behavior: calme ? 'auto' : 'smooth' });
+}
+// Après la dernière, la première : une flèche fait toujours quelque chose.
+const tournerBadge = (sens) => { const total = $('badges-points').children.length; allerBadge(((badgeVise ?? numeroBadge()) + sens + total) % total); };
+$('badges-prec').addEventListener('click', () => tournerBadge(-1));
+$('badges-suiv').addEventListener('click', () => tournerBadge(1));
+$('badges-points').addEventListener('click', (e) => {
+  const n = [...$('badges-points').children].indexOf(e.target);
+  if (n >= 0) allerBadge(n);
+});
+{
+  const liste = $('badges-liste');
+  let tire = null; // { x, depart, n, bouge }
+  let pose = null;
+  const poser = () => { clearTimeout(pose); pose = null; liste.classList.remove('tiree'); };
+  liste.addEventListener('dragstart', (e) => e.preventDefault());
+  liste.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || $('badges-points').children.length < 2) return;
+    poser();
+    oublierVise();
+    tire = { x: e.clientX, depart: liste.scrollLeft, n: numeroBadge(), bouge: false };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!tire) return;
+    const dx = e.clientX - tire.x;
+    if (!tire.bouge && Math.abs(dx) < 6) return; // un clic qui tremble reste un clic
+    tire.bouge = true;
+    liste.classList.add('tiree');
+    liste.scrollLeft = tire.depart - dx;
+  });
+  const lacher = (e) => {
+    if (!tire) return;
+    const { x, n, bouge } = tire;
+    tire = null;
+    if (!bouge) return;
+    // Le relâché d'un glissement n'ouvre pas la carte.
+    const avaler = (c) => { c.preventDefault(); c.stopPropagation(); };
+    window.addEventListener('click', avaler, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', avaler, { capture: true }), 0);
+    const dx = e.clientX - x;
+    allerBadge(e.type === 'pointercancel' || Math.abs(dx) < 40 ? n : n + (dx < 0 ? 1 : -1));
+    // L'arrêt sur une carte revient une fois arrivé : remis tout de suite, il ferait sauter la liste.
+    pose = setTimeout(poser, 500);
+  };
+  window.addEventListener('pointerup', lacher);
+  window.addEventListener('pointercancel', lacher);
+}
 
 // Hauteur exacte : offsetHeight l'arrondit au pixel ; figer la place (ou le bouton « Un instant… ») à cet entier
 // faisait bouger les tuiles d'un demi-pixel sous le doigt.
@@ -794,6 +854,29 @@ async function ecrireReglage(ecriture) {
 document.querySelectorAll('[data-aide]').forEach((b) => b.addEventListener('click', () => {
   if (b.classList.contains('aide-pastille')) ouvrirOnglet('support');
   else ouvrirAssistant(b.dataset.aide || undefined);
+}));
+
+// « Un gros problème avec la tablette ? » (ap59, Tanguy 21/12) : écran cassé, tablette éteinte pour de bon, perdue ou
+// volée. La demande guidée à l'équipe s'ouvre tout droit sur le bon sujet (photo demandée pour la casse) ; « Elle ne
+// s'allume plus » montre d'abord les deux gestes à faire sur place. Chat ancien ou pas chargé : l'assistant, avec la
+// phrase toute prête.
+const GROS_PB = {
+  ecran: { motif: 'ecran', question: 'L\u2019écran de la tablette est cassé ou la tablette est abîmée. Que faire ?' },
+  allume: { motif: 'panne', question: 'La tablette ne s\u2019allume plus. Que faire ?' },
+  vol: { motif: 'vol', question: 'La tablette est perdue ou a été volée. Que faire ?' },
+};
+function prevenirEquipe(cas) {
+  const c = GROS_PB[cas];
+  try { if (window.papoteChat?.contacter && window.papoteChat.contacter(c.motif)) return; } catch (e) { /* plus bas */ }
+  ouvrirAssistant(c.question);
+}
+document.querySelectorAll('[data-gros-pb]').forEach((b) => b.addEventListener('click', async () => {
+  const cas = b.dataset.grosPb;
+  if (cas === 'allume') {
+    const ok = await askConfirm('La tablette ne s\u2019allume plus ?\nÀ faire par quelqu\u2019un à côté d\u2019elle. Toujours rien après ? Prévenez l\u2019équipe.\n1. Branchez-la sur son chargeur et attendez 30 minutes.\n2. Gardez le doigt 3 secondes sur le bouton d\u2019allumage, sur le côté.', 'Prévenir l\u2019équipe', 'Fermer');
+    if (!ok) return;
+  }
+  prevenirEquipe(cas);
 }));
 
 // Un message d'alerte ou d'erreur ne s'affiche plus en un pavé tout en gras (contrôle mesuré du 24/11 : jusqu'à 5
@@ -2020,7 +2103,7 @@ $('viewer-save').addEventListener('click', async () => {
         // toucher et le refuse (NotAllowedError). Avant : « L'enregistrement a échoué », à chaque essai. Le fichier
         // est là : un toucher de plus suffit (nuit du 02/12).
         if (err.name !== 'NotAllowedError') throw err;
-        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer')) await navigator.share({ files: [file] });
+        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer sur ce téléphone')) await navigator.share({ files: [file] });
       }
     } else {
       const a = document.createElement('a');
@@ -4983,7 +5066,11 @@ async function renderPhoneCard() {
   }
   else if (pushRefused()) {
     // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
-    $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
+    // Une ligne courte et un « Comment faire ? » qui se voit touchable (Tanguy, 21/12 : « limite un truc cliquable »).
+    const lien = document.createElement('span');
+    lien.className = 'rg-lien';
+    lien.textContent = 'Comment faire ?';
+    $('phone-push-text').replaceChildren('Non autorisées. ', lien);
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = iphoneSansNotifs()
       ? `Votre iPhone est trop ancien pour sonner quand ${nom} appelle. Mettez-le à jour si c'est possible (Réglages, Général, Mise à jour logicielle).`
@@ -5126,7 +5213,7 @@ async function renderRappelsPhotos() {
   if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? `Après 7 jours sans envoi à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}, ou 14 jours sans envoi de votre part`
+    ? `Pour penser à envoyer à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}`
     : 'Coupés';
 }
 // Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »
@@ -5137,12 +5224,12 @@ $('rappels-photos').addEventListener('change', async () => {
   if (!actif) {
     el.disabled = true;
     const qui = session.family.nomAChoisir ? 'votre proche' : session.family.name;
-    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`);
+    const ok = await askConfirm(`Couper ces rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`);
     el.disabled = false;
     if (!ok) { el.checked = true; return; }
   }
   if (await enregistrerOuReessayer(() => ecrireReglage(setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true })))) {
-    toast(actif ? 'Petits rappels activés' : 'Petits rappels coupés');
+    toast(actif ? 'Rappels d\'envoi activés' : 'Rappels d\'envoi coupés');
   } else $('rappels-photos').checked = !actif;
   renderRappelsPhotos();
 });
@@ -7723,6 +7810,17 @@ function jePaie() {
   if (adresse) return !!myEmail() && adresse === myEmail();
   return !!session?.uid && session.uid === (f.payeurUid || f.createdBy);
 }
+// Payeur changé par Papote (functions/carte-attendue.js, 24/12) : la carte du nouveau payeur n'est pas encore ajoutée,
+// celle de l'ancien sert toujours. → families/{fid}.carteAttendue, ou null.
+let carteAjouteeLe = 0; // retour de la page Stripe : le serveur efface la note dans quelques secondes
+function carteAttendue() {
+  const n = session?.family?.carteAttendue;
+  const abo = session?.family?.abonnement;
+  if (!n || !abo?.stripeCustomerId || n.commande !== abo.stripeSubscriptionId || !['actif', 'impaye', 'suspendu'].includes(abo.statut)) return null;
+  return Date.now() - carteAjouteeLe < 10 * 60e3 ? null : n;
+}
+const maCarteAttendue = () => carteAttendue()?.uid === session?.uid && !!session?.uid;
+const textePortail = (id) => (maCarteAttendue() ? 'Ajouter ma carte' : TEXTES_PORTAIL[id]);
 function direPasLePayeur() {
   const nom = nomDuPayeur();
   notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
@@ -7730,18 +7828,29 @@ function direPasLePayeur() {
 // Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
 function majBoutonsPortail() {
   const grise = !jePaie();
-  for (const id of Object.keys(TEXTES_PORTAIL)) $(id).classList.toggle('grise-explique', grise);
+  for (const id of Object.keys(TEXTES_PORTAIL)) {
+    $(id).classList.toggle('grise-explique', grise);
+    if (!$(id).disabled) $(id).textContent = textePortail(id);
+  }
+  const n = carteAttendue();
+  const moi = maCarteAttendue();
+  $('btn-portail-page').classList.toggle('primary', moi);
+  $('btn-portail-page').classList.toggle('secondary', !moi);
+  $('moyen-titre').textContent = moi ? 'Ajoutez votre carte' : 'Moyen de paiement';
+  $('moyen-texte').textContent = moi
+    ? `Vous payez maintenant l'abonnement. En attendant votre carte, celle ${n.ancien ? `${deOuD(n.ancien)}${n.ancien}` : 'de l\'ancien payeur'} est encore prélevée.`
+    : 'Sur la page sécurisée de Stripe.';
 }
-for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
+for (const id of Object.keys(TEXTES_PORTAIL)) {
   $(id).addEventListener('click', async () => {
     const b = $(id);
     if (b.disabled) return;
     if (!jePaie()) { direPasLePayeur(); return; }
     b.disabled = true;
     b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
-    await withAboError(() => ouvrirPortail(session.fid));
+    await withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : ouvrirPortail(session.fid)));
     // En cas d'erreur, le bouton redevient normal ; sinon il garde « Ouverture… » jusqu'à Stripe.
-    if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
+    if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = textePortail(id); }
   });
 }
 // « Qui paie » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas voit qui paie, et
@@ -7760,7 +7869,11 @@ function renderPayeur(admin, abo) {
   $('payeur-carte').hidden = !voir;
   if (!voir) return;
   const nom = nomDuPayeur();
-  $('payeur-texte').textContent = nom ? `${nom} paie l'abonnement. Les factures sont à son nom.` : 'Un autre responsable paie l\'abonnement.';
+  // Sa carte pas encore ajoutée : dire laquelle est prélevée, surtout à celui dont c'est la carte.
+  const attendue = carteAttendue();
+  $('payeur-texte').textContent = attendue && nom
+    ? `${nom} paie bientôt l'abonnement. En attendant sa carte, ${attendue.ancienUid === session.uid ? 'la vôtre' : `celle ${attendue.ancien ? `${deOuD(attendue.ancien)}${attendue.ancien}` : 'de l\'ancien payeur'}`} est encore prélevée.`
+    : nom ? `${nom} paie l'abonnement. Les factures sont à son nom.` : 'Un autre responsable paie l\'abonnement.';
   const b = $('btn-payer-a-la-place');
   if (!b.disabled) b.textContent = nom ? `Payer à la place ${deOuD(nom)}${nom}` : 'Payer à la place';
 }
@@ -7778,7 +7891,7 @@ $('btn-payer-a-la-place').addEventListener('click', async () => {
 // Retour arrière depuis Stripe (page gardée en cache) : les boutons redeviennent normaux.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
-  for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) { $(id).disabled = false; $(id).textContent = texte; }
+  for (const id of Object.keys(TEXTES_PORTAIL)) { $(id).disabled = false; $(id).textContent = textePortail(id); }
   $('btn-payer-a-la-place').disabled = false;
   renderPayeur(amFamilyAdmin(), session?.family?.abonnement);
 });
@@ -8036,7 +8149,7 @@ $('abo-banner-btn').addEventListener('click', () => {
   const abo = session.family.abonnement;
   // La page de paiement met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
   // Un autre responsable que le payeur : la page « Abonnement et paiement », où il peut payer à sa place (10/12).
-  if (jePaie() && (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId))) return withAboError(() => ouvrirPortail(session.fid));
+  if (jePaie() && (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId))) return withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : ouvrirPortail(session.fid)));
   return ouvrirAbonnement();
 });
 // Encart doré « Passer au prélèvement » (Tanguy, 10/11) : responsables d'une famille qui paie par carte, 15 jours
@@ -8056,9 +8169,11 @@ function ecrireSepa(cle, fid, valeur) {
 function renderSepa() {
   const fid = session.fid;
   const fam = session.family;
+  // Payeur changé par Papote : d'abord sa carte. L'encart mène à la page qui dit pourquoi, avec le bouton.
+  badgeDu('carte-encart', !!fid && amFamilyAdmin() && maCarteAttendue());
   // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
   // Seulement à celui qui paie (10/12) : le compte bancaire devient celui de l'abonnement (le serveur le vérifie aussi).
-  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause;
+  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause && !carteAttendue();
   // SEPA actif : on oublie les petits mots gardés sur ce téléphone.
   if (fid && fam?.paiement?.moyen === 'sepa') ecrireSepa(SEPA_ENVOYE_KEY, fid, null);
   const masqueJusqua = Number(lireSepa(SEPA_PLUS_TARD_KEY)[fid]) || 0;
@@ -8068,6 +8183,7 @@ function renderSepa() {
   const voir = du && Date.now() >= masqueJusqua && !enCours;
   badgeDu('sepa-encart', voir);
 }
+$('carte-encart').addEventListener('click', () => { ouvrirReglages('profil'); $('btn-abo-page').click(); });
 // La carte compacte ouvre la question en petite fenêtre (Tanguy, 23/12) : les deux boutons d'avant, la phrase en dessus.
 $('sepa-encart').addEventListener('click', async () => {
   const fid = session?.fid;
@@ -8265,9 +8381,10 @@ const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day:
 // du 09/12). Même phrase que l'e-mail, à la place de la date. Appelée quand finInfo arrive et à chaque rendu.
 function direPause(abo) {
   if (!finInfo?.pause || abo?.statut !== 'actif' || abo.resiliationLe) return;
-  const pause = `Prélèvements en pause jusqu'au ${jourMois(finInfo.pause)}, la tablette fonctionne normalement`;
+  // Un mois n'est offert qu'au-delà de 2 semaines d'hôpital : la date du prochain vrai prélèvement vient du serveur.
+  const pause = `Hospitalisation notée jusqu'au ${jourMois(finInfo.pause)}${finInfo.pauseProchain ? ` · Prochain prélèvement le ${jourMois(finInfo.pauseProchain)}` : ''}`;
   for (const id of ['abo-details', 'abo-page-details']) {
-    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Prélèvements en pause/.test(t));
+    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Hospitalisation notée/.test(t));
     $(id).textContent = parts.concat(pause).join(' · ');
   }
   $('abo-page-resume').hidden = false;
@@ -10787,7 +10904,7 @@ function cheminInstaller(ua, iphone) {
   const autre = /FxiOS|EdgiOS|OPiOS|OPT\/|OPR\/|EdgA|Firefox|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|GSA\//.test(ua);
   const repli = (nav, intro, detail) => [intro, [
     e('i-expand', `Copiez le lien, puis ouvrez ${nav}`, detail),
-    e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
+    e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer Papote » : Papote vous guide.'),
   ], nav];
   if (iphone) {
     const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
@@ -13220,6 +13337,9 @@ async function entrerDansLAppli() {
   if (payeurOkPending) {
     payeurOkPending = false;
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
+    carteAjouteeLe = Date.now();
+    renderSepa();
+    renderPayeur(amFamilyAdmin(), session.family?.abonnement);
     notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
   }
   chargerJetonNatif();
