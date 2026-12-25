@@ -197,7 +197,10 @@ async function mesurerHorloge() {
     // L'en-tête est à la seconde près (d'où + 500 ms) ; une réponse qui a traîné ne dit rien de précis.
     if (rep.ok && serveur && duree < 5000) {
       const ecart = serveur + 500 - (depart + duree / 2);
+      const avant = ecartHorloge;
       ecartHorloge = Math.abs(ecart) > 10_000 ? ecart : 0;
+      // Ce qui a été affiché avec la fausse heure (« ne répond plus », SOS jugé trop vieux) est refait (famille.js).
+      if (Math.abs(ecartHorloge - avant) > 10_000) dispatchEvent(new Event('papote-heure'));
     }
   } catch (e) { /* hors ligne : on garde le dernier écart connu */ }
   horlogeEnCours = false;
@@ -1182,8 +1185,12 @@ export async function answerIncoming(fid, callId, me, ui) {
   // (EndedError ; revue du 03/12 : on disait « Un autre proche a déjà répondu » dans les deux cas).
   const taken = (d) => {
     micro.then(arreter, () => {});
+    // Pris par un autre : seulement si sa réponse est écrite. Appel qui sonne encore sans son offre (tablette trop
+    // lente, réseau) ou pas relu : on n'en sait rien, l'appel « n'a pas pu démarrer » (25/12 : on disait « Un autre
+    // proche a déjà répondu » alors que personne ne parlait à Mamie, SOS compris).
+    if (!d || (d.state === 'ringing' && !d.answer)) return new Error('Appel illisible ou sans offre');
     // 'missed' : la tablette a cessé de sonner d'elle-même (personne n'a répondu à temps, ou abonnement en pause).
-    const fini = !!d && !d.answer && (d.state === 'ended' || d.state === 'missed');
+    const fini = !d.answer && d.state !== 'accepted';
     const e = new Error(fini ? 'Appel terminé avant la réponse' : 'Un autre proche a déjà répondu');
     e.name = fini ? 'EndedError' : 'TakenError';
     e.raccroche = fini && d.state === 'ended';

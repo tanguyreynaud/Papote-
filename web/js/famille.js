@@ -1404,15 +1404,26 @@ function quitterApp(surSortie) {
 // Sans l'index Firestore (type + date), on lit les derniers envois et on trie ici.
 function watchType(types, max, callback) {
   const posts = collection(db, 'families', session.fid, 'posts');
-  const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  // enRoute : envoi encore seulement dans ce téléphone (le serveur ne l'a pas) : « Envoi… », pas « Envoyé » (25/12).
+  const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }),
+    enRoute: d.metadata.hasPendingWrites && !d.data().createdAt }));
+  let dernier = '';
+  const suivre = (rendre) => (snap) => {
+    // Avec les métadonnées, pour savoir quand un envoi est arrivé ; rien n'est redessiné si rien n'a changé à l'écran.
+    const cle = snap.docs.filter((d) => d.metadata.hasPendingWrites && !d.data().createdAt).map((d) => d.id).join();
+    if (dernier !== '' && !snap.docChanges().length && dernier === `:${cle}`) return;
+    dernier = `:${cle}`;
+    rendre(snap);
+  };
   let stop = onSnapshot(
-    query(posts, where('type', 'in', types), orderBy('createdAt', 'desc'), limit(max)),
-    (snap) => callback(read(snap)),
+    query(posts, where('type', 'in', types), orderBy('createdAt', 'desc'), limit(max)), { includeMetadataChanges: true },
+    suivre((snap) => callback(read(snap))),
     (err) => {
       if (err.code !== 'failed-precondition') { console.error('Lecture des envois impossible', err); return; }
-      stop = onSnapshot(query(posts, orderBy('createdAt', 'desc'), limit(150)), (snap) => {
+      dernier = '';
+      stop = onSnapshot(query(posts, orderBy('createdAt', 'desc'), limit(150)), { includeMetadataChanges: true }, suivre((snap) => {
         callback(read(snap).filter((p) => types.includes(p.type)).slice(0, max));
-      }, (e) => console.error('Lecture des envois impossible', e));
+      }), (e) => console.error('Lecture des envois impossible', e));
     },
   );
   return () => stop();
@@ -1568,15 +1579,15 @@ function galleryItem(post, what, onOpen) {
   // Vidéo pas vue alors que le forfait de la tablette est à 95 % : elle attend le Wi-Fi, ce n'est pas Mamie qui ne l'a pas
   // regardée (Tanguy, 07/12). Remis à jour quand la tablette change de réseau ou de forfait (majAttenteWifi).
   const creeLe = post.createdAt ? toDate(post.createdAt).getTime() : Date.now();
-  if (!post.seenAt && post.type === 'video') badge.dataset.attenteWifi = String(creeLe);
+  if (!post.seenAt && !post.enRoute && post.type === 'video') badge.dataset.attenteWifi = String(creeLe);
   const retenue = badge.dataset.attenteWifi !== undefined ? videosEnAttenteWifi(creeLe) : null;
-  badge.textContent = post.seenAt ? 'Vu ✓' : retenue ? texteAttenteVideo(retenue, 'badge') : 'Envoyé, pas vu';
+  badge.textContent = post.seenAt ? 'Vu ✓' : post.enRoute ? 'Envoi…' : retenue ? texteAttenteVideo(retenue, 'badge') : 'Envoyé, pas vu';
   // Touché : il dit quand (audit des touchers, 17/11 : il ne faisait rien).
   badge.setAttribute('role', 'button');
   badge.tabIndex = 0;
   badge.addEventListener('click', () => {
     const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
-    toast(post.seenAt
+    toast(post.enRoute ? TOAST_SERVEUR_MUET : post.seenAt
       ? `Vu par ${session.family.name} ${timeLabel(toDate(post.seenAt))}.`
       : attente
         ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
@@ -2160,10 +2171,10 @@ function carteMessage(post, grand) {
   if (post.type === 'message') {
     const badge = document.createElement('span');
     badge.className = `read-badge msg-vu ${post.seenAt ? 'read' : 'unread'}`;
-    badge.textContent = post.seenAt ? 'Vu ✓' : 'Envoyé, pas vu';
+    badge.textContent = post.seenAt ? 'Vu ✓' : post.enRoute ? 'Envoi…' : 'Envoyé, pas vu';
     badge.setAttribute('role', 'button');
     badge.tabIndex = 0;
-    badge.addEventListener('click', () => toast(post.seenAt
+    badge.addEventListener('click', () => toast(post.enRoute ? TOAST_SERVEUR_MUET : post.seenAt
       ? `Vu par ${grand} ${timeLabel(toDate(post.seenAt))}.`
       : `${grand} ne l'a pas encore vu.`));
     tete.append(badge);
@@ -3972,7 +3983,7 @@ $('form-post').addEventListener('submit', async (e) => {
         envoi.then(() => pruneOld(kind)).catch(async (err) => {
           console.warn('Envoi mis en attente', err);
           if (/trop lourde/.test(err.message)) await oublierEnvoi(item);
-          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; await queue(item); }
+          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = err.code === 'permission-denied'; await queue(item); }
         });
         return;
       }
@@ -3997,7 +4008,7 @@ $('form-post').addEventListener('submit', async (e) => {
       return;
     }
     console.warn('Envoi mis en attente', err);
-    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; await queue(item); }
+    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = err.code === 'permission-denied'; await queue(item); }
     fermer();
   } finally {
     if (ici()) setBusy('');
@@ -4292,6 +4303,8 @@ async function queue(item) {
     // frère voyait « réseau trop faible » alors que Storage refusait).
     else if (item.photosEnAttente && item.photosRefusees && !item.silencieux) toast(`Vos ${item.photos.length} photos partiront automatiquement dans un instant.`, 7000);
     else if (item.photosEnAttente && !item.silencieux) toast(`Connexion instable. Vos ${item.photos.length} photos seront envoyées automatiquement dès que possible.`, 7000);
+    // Repoussé par le serveur, pas par le réseau (25/12) : on n'accuse pas la connexion.
+    else if (item.refuse) toast('Pas encore envoyé. Nouvel essai automatique dans un instant.');
     else toast("Pas de réseau. L'envoi partira automatiquement dès son retour.");
   } catch (err) {
     console.error(err);
@@ -5768,7 +5781,7 @@ function tabletteOccupee() {
   const auTelephone = tabletMembers.some((m) => {
     const c = m.callable;
     const depuis = c && c.occupe && c.depuis && c.depuis.toMillis ? c.depuis.toMillis() : 0;
-    return !!depuis && Date.now() - depuis < 2 * 3600_000;
+    return !!depuis && heureServeur() - depuis < 2 * 3600_000;
   });
   return (tabletInCall || auTelephone) && !currentCall && !callStarting;
 }
@@ -5783,6 +5796,7 @@ function direOccupee() {
 // La tablette n'a plus donné signe de vie depuis trop longtemps (même règle que la pastille de l'accueil) : l'appel
 // vidéo sonnerait dans le vide en disant « Ça sonne… » (parcours rejoué le 09/12 ; Tanguy, 10/12 : la tuile se grise).
 // Une tablette qui ne s'est encore jamais signalée, ou la copie d'avant la réponse du serveur, ne comptent pas.
+addEventListener('papote-heure', () => { if (session) { renderActivity(); sosSuivre(); } });
 function tabletteHorsLigne() {
   return tabletMembers.length > 0 && !membresDuCache && !!targetTablet()?.lastOnline && !tabletteEnLigne();
 }
@@ -6155,7 +6169,7 @@ async function verifierAppelAttendu(cid) {
   try {
     const snap = await getDoc(doc(db, 'families', session.fid, 'calls', cid));
     etat = snap.exists() ? snap.data().state : 'absent';
-  } catch (e) { return; } // pas de réseau : l'attente de 15 s décide, comme avant
+  } catch (e) { return; } // pas de réseau : l'attente de 15 s, sans dire que l'appel est fini
   if (answerPending !== cid || etat === 'ringing' || currentCall || callStarting) return;
   answerPending = null;
   finDAppel(etat === 'accepted' ? 'Un autre proche a déjà répondu.' : "L'appel est terminé");
@@ -6187,8 +6201,9 @@ function answerOnArrival(cid) {
     if (answerPending !== cid) return;
     answerPending = null;
     if (currentCall || callStarting) return;
-    finDAppel("L'appel est terminé");
-    setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
+    // Fini, verifierAppelAttendu l'aurait déjà dit : ici, le serveur n'a pas répondu et Mamie sonne peut-être encore (25/12).
+    finDAppel(callErrorMessage(new Error('Appel attendu, sans réponse du serveur')));
+    setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 3000);
   }, 15000);
 }
 
@@ -6630,7 +6645,7 @@ function sosDeLaTablette() {
   const s = tabletMembers.map((m) => m.sos).filter((x) => x && Number.isSafeInteger(x.debut) && x.debut > 0)
     .sort((a, b) => b.debut - a.debut)[0];
   if (!s) return null;
-  const age = Date.now() - s.debut;
+  const age = heureServeur() - s.debut; // jamais l'heure du téléphone : en retard de 3 min, il cachait le SOS (25/12)
   return age < SOS_SUIVI_MS && age > -2 * 60_000 ? s : null;
 }
 // Où en est ce SOS : { fin, uid, nom, message }. Un « Je m'en occupe » enregistré par le serveur (sosPris du même SOS)
@@ -9319,6 +9334,7 @@ function renderRemote() {
   $('tablette-etat').textContent = !tablet ? 'Pas encore de tablette reliée'
     : joignable ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
       : tabletteEnLigne() ? 'Ne répond pas pour le moment'
+        : membresDuCache ? 'Mise à jour…' // pas « Hors ligne » sur une vieille copie (25/12)
         : `Hors ligne${vue ? `, vue ${ago(vue.getTime())}` : ''}`;
   // Tablette pas connectée ou muette : redémarrer n'a pas de sens, seul « Vérifier » (ou « Réessayer ») reste.
   const redemarrer = document.querySelector('#remote-card [data-cmd="restart"]');
@@ -9339,8 +9355,10 @@ function renderRemote() {
       p.textContent = online && tabletteEnLigne() ? `Tablette vue en ligne ${ago(online.getTime())}.` : 'La tablette répond.';
     } else {
       const titre = document.createElement('strong');
-      titre.textContent = tabletteEnLigne() ? 'La tablette ne répond pas pour le moment.' : 'La tablette n\'est pas connectée.';
-      p.replaceChildren(titre, ` ${!tabletteEnLigne() && online ? `Vue ${ago(online.getTime())}. ` : ''}${SANS_REPONSE}`);
+      titre.textContent = tabletteEnLigne() ? 'La tablette ne répond pas pour le moment.'
+        : membresDuCache ? 'Mise à jour de l\'état de la tablette…' : 'La tablette n\'est pas connectée.';
+      if (membresDuCache && !tabletteEnLigne()) p.replaceChildren(titre);
+      else p.replaceChildren(titre, ` ${!tabletteEnLigne() && online ? `Vue ${ago(online.getTime())}. ` : ''}${SANS_REPONSE}`);
     }
   }
 }
@@ -11024,11 +11042,13 @@ async function quitterFamilleRetire(fid) {
   // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
   viderEcransFamille();
   oublierChat();
+  // Sans dire « un responsable vous a retiré » (25/12) : la fiche a pu partir autrement (départ demandé sur un autre
+  // téléphone, famille effacée). Mêmes mots que l'e-mail (functions/mail.js retireDeLaFamille).
   // Le message d'abord, le ménage pendant qu'il est lu. Avant (vrai iPhone, 03/12) le ménage passait en premier : il
   // dure plusieurs secondes sur un iPhone, le proche avait le temps de retaper le code de la famille, et le message
   // « Vous ne faites plus partie… » arrivait alors par-dessus sa nouvelle demande, à contretemps.
   const menage = viderCacheLocal().then(() => true, () => true);
-  await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Un responsable vous a retiré.`);
+  await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Si c'est une erreur, demandez à un proche de vous inviter de nouveau.`);
   // « OK » touché avant la fin du ménage : on l'attend (8 s au plus) ; s'il ne finit pas, Papote se recharge propre.
   const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);
   quitteEnCours = false;
@@ -11185,6 +11205,7 @@ $('tablet-chip').addEventListener('click', () => {
   if (!t) return;
   const b = t.battery || {};
   const enLigne = tabletteEnLigne();
+  const pasSure = !enLigne && membresDuCache; // copie d'avant la réponse du serveur : ni « en ligne », ni « hors ligne » (25/12)
   const parSim = !t.wifi?.ssid && !!t.sim;
   const lignes = [];
   if (enLigne) lignes.push({ icone: parSim ? 'signal' : 'wifi', nom: 'Connexion', valeur: t.wifi?.ssid ? `Wi-Fi « ${t.wifi.ssid} »` : t.sim ? 'Carte SIM' : 'En ligne' });
@@ -11195,9 +11216,9 @@ $('tablet-chip').addEventListener('click', () => {
   if (f) lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
   if (f?.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
   fenetreEtatTablette({
-    ok: enLigne,
-    titre: enLigne ? 'La tablette est en ligne' : 'La tablette est hors ligne',
-    texte: enLigne ? '' : b.charging === true ? 'Le réseau a sans doute coupé : elle se reconnecte toute seule.' : 'Elle est peut-être éteinte : il faut la brancher.',
+    ok: enLigne || pasSure,
+    titre: enLigne ? 'La tablette est en ligne' : pasSure ? 'Mise à jour de l\'état de la tablette…' : 'La tablette est hors ligne',
+    texte: enLigne || pasSure ? '' : b.charging === true ? 'Le réseau a sans doute coupé : elle se reconnecte toute seule.' : 'Elle est peut-être éteinte : il faut la brancher.',
     lignes,
     apres: f?.fin && f.coupe ? ['Internet est coupé si le forfait est épuisé avant.'] : null,
   });
@@ -11752,7 +11773,8 @@ function renderActivity() {
   const copies = [];
   if (!online) { el.hidden = true; copies.forEach((id) => { $(id).hidden = true; }); return; }
   const name = session.family.name;
-  const now = Date.now();
+  // L'heure du serveur, comme la pastille : un téléphone en avance annonçait en rouge « La tablette ne répond plus » (25/12).
+  const now = heureServeur();
   el.hidden = false;
   el.classList.remove('warn', 'calme', 'attente', 'forfait', 'une-ligne');
   ouvrirBandeau = null;

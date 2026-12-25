@@ -365,7 +365,9 @@ export async function leaveFamily(fid, uid) {
   try {
     await ecrireMaintenant((tx) => tx.delete(doc(db, 'families', fid, 'members', uid)));
   } catch (err) {
-    if (err?.code !== 'permission-denied') throw err; // refusé : déjà parti
+    // Refusé : déjà parti ? Seulement si le serveur dit que la fiche n'existe plus (25/12).
+    if (err?.code !== 'permission-denied'
+      || (await getDocFromServer(doc(db, 'families', fid, 'members', uid)).catch(() => null))?.exists() !== false) throw err;
   }
   saveFamilyId(null);
 }
