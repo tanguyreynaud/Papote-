@@ -2785,29 +2785,89 @@ const ECHANGES_COURT = 6;
 // Appel noté encore annulable, par commande. Un 2e appui pendant l'« Annuler » du premier (« Pas de réponse » puis
 // « Joint ») le corrige : une seule relance. Gardé hors de la carte, redessinée à chaque note.
 const appelsEnAttente = new Map();
+// E-mails de contact@ avec la famille (25/12), gardés 5 minutes : la fiche est redessinée souvent, la boîte lue une fois.
+const mailsLus = new Map();
+const echangesTousVus = new Set();
+const MAILS_GARDES_MS = 5 * 60e3;
+function lireMails(c) {
+  const deja = mailsLus.get(c.id);
+  if (deja && Date.now() - deja.le < MAILS_GARDES_MS) return deja.promesse;
+  const promesse = appeler('gestionEchangesMail', { commande: c.id, action: 'lire' }).then((r) => (r && r.messages) || []);
+  mailsLus.set(c.id, { le: Date.now(), promesse });
+  promesse.catch(() => mailsLus.delete(c.id));
+  return promesse;
+}
 function carteEchanges(c, { sansBoutons = false } = {}) {
   const prenom = (c.nom || '').split(' ')[0] || 'le client';
   const liste = h('ol', { class: 'echanges' });
   const pied = h('div', {});
+  const ecrire = h('div', { class: 'ecrire-mail', hidden: true });
   let remarques = [];
-  let tout = false;
+  let mails = null;
+  let mailsEnPanne = false;
+  let tout = echangesTousVus.has(c.id); // « Voir les plus anciens » tient quand la fiche est redessinée
+  // Écrire ou répondre à la famille, de contact@, sans quitter la fiche. Répondre garde la conversation (même fil).
+  const ouvrirEcrire = (m = null) => {
+    const zone = h('textarea', { rows: 7, 'aria-label': `E-mail à ${prenom}` });
+    zone.value = `Bonjour ${prenom},\n\n\n\nBien à vous,\nTanguy, Papote`;
+    const envoyer = h('button', { type: 'button', class: 'primary' }, 'Envoyer');
+    envoyer.addEventListener('click', async () => {
+      const texte = zone.value.trim();
+      if (!texte || envoyer.disabled) return;
+      envoyer.disabled = true;
+      boutonCharge(envoyer, true);
+      try {
+        await appeler('gestionEchangesMail', { commande: c.id, action: 'repondre', texte,
+          ...(m ? { reponseA: m.id, references: m.references || [], sujet: m.sujet } : {}) });
+        const sujet = m ? (/^re\s*:/i.test(m.sujet) ? m.sujet : `Re: ${m.sujet}`) : 'Votre commande Papote';
+        mails = [{ id: `local-${Date.now()}`, le: Date.now(), sens: 'envoye', sujet, texte }, ...(mails || [])];
+        c.relances = [...(c.relances || []), { le: Date.now(), moyen: 'e-mail', sujet, texte }];
+        mailsLus.delete(c.id);
+        ecrire.hidden = true;
+        ecrire.replaceChildren();
+        dessiner();
+        annoncer(`E-mail envoyé à ${prenom}`);
+        signalerChangement();
+      } catch (e) {
+        envoyer.disabled = false;
+        boutonCharge(envoyer, false);
+        prevenir(messageErreur(e), { lien: lienErreur(e) });
+      }
+    });
+    ecrire.replaceChildren(
+      h('p', { class: 'small muted' }, m ? `Réponse à « ${m.sujet} », de contact@mapapote.fr` : `À ${c.email}, de contact@mapapote.fr`),
+      zone,
+      h('div', { class: 'boutons-fiche' }, envoyer,
+        h('button', { type: 'button', class: 'secondary', onclick: () => { ecrire.hidden = true; ecrire.replaceChildren(); } }, 'Annuler')));
+    ecrire.hidden = false;
+    zone.focus();
+    zone.setSelectionRange(`Bonjour ${prenom},\n\n`.length, `Bonjour ${prenom},\n\n`.length);
+  };
   const dessiner = () => {
-    const appels = (c.relances || []).map((r) => [r.le, r.moyen === 'appel'
+    // E-mails : ceux de la boîte quand elle est lue (« Envoyés » compris) ; sinon ceux notés à l'envoi.
+    const appels = (c.relances || []).filter((r) => !(mails && r.moyen === 'e-mail')).map((r) => [r.le, r.moyen === 'appel'
       ? `Appel${r.resultat === 'joint' ? ' : joint' : r.resultat === 'sans-reponse' ? ' : pas de réponse' : ''}`
-      : r.moyen === 'e-mail' ? 'E-mail envoyé' : 'Relance', 'moi']);
+      : r.moyen === 'e-mail' ? `E-mail envoyé${r.sujet ? ` : ${r.sujet}` : ''}` : 'Relance', 'moi']);
+    const courriels = (mails || []).map((m) => (m.sens === 'recu'
+      ? [m.le, sansCoupure(`« ${String(m.texte || m.sujet).slice(0, 300)} »`), 'elle', `e-mail de ${prenom}`, m]
+      : [m.le, `E-mail envoyé : ${m.sujet}`, 'moi', null, m]));
     const parcours = parcoursCommande(c).map(([le, texte, date]) => [Number.isFinite(le) ? le : date, texte, 'auto']);
     const mots = remarques.map((d) => [d.creeLe, sansCoupure(`« ${String(d.message || d.libelle || '').slice(0, 160)} »`), 'elle', d.auteur && d.auteur.prenom
       ? `${d.motif === 'remarque' ? 'remarque' : (d.libelle || 'demande').toLowerCase()} de ${d.auteur.prenom}` : null]);
-    const tous = [...appels, ...parcours, ...mots].filter((x) => x[0]).sort((a, b) => b[0] - a[0]);
+    const tous = [...appels, ...parcours, ...mots, ...courriels].filter((x) => x[0]).sort((a, b) => b[0] - a[0]);
     const vus = tout ? tous : tous.slice(0, ECHANGES_COURT);
-    liste.replaceChildren(...vus.map(([le, texte, qui, sous]) => h('li', { class: qui }, texte,
-      h('small', {}, [jour(le), sous].filter(Boolean).join(' · ')))));
-    pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { tout = true; dessiner(); } },
-      `Voir les ${tous.length - vus.length} plus anciens`) : null].filter(Boolean));
+    liste.replaceChildren(...vus.map(([le, texte, qui, sous, m]) => h('li', { class: qui }, texte,
+      h('small', {}, [jour(le), sous].filter(Boolean).join(' · '),
+        m && m.sens === 'recu' ? [' · ', h('button', { type: 'button', class: 'link', onclick: () => ouvrirEcrire(m) }, 'Répondre')] : null))));
+    if (mailsEnPanne) liste.append(h('li', { class: 'auto muted small' }, 'E-mails de contact@ pas lus pour l\'instant (boîte injoignable).'));
+    pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { tout = true; echangesTousVus.add(c.id); dessiner(); } },
+      tous.length - vus.length > 1 ? `Voir les ${tous.length - vus.length} plus anciens` : 'Voir le plus ancien') : null].filter(Boolean));
   };
   // Noté tout de suite à l'écran (la carte « À faire » aussi), écrit au serveur après le délai d'« Annuler » :
   // un appui de trop ne compte pas comme une relance. Page quittée avant : écrit aussitôt.
   const noter = (resultat) => {
+    // Les données ont pu être relues depuis le dessin de la carte (e-mail envoyé…) : la commande à jour.
+    c = donnees.commandes.find((x) => x.id === c.id) || c;
     const precedent = appelsEnAttente.get(c.id);
     if (precedent) precedent();
     const note = { le: Date.now(), moyen: 'appel', resultat };
@@ -2849,11 +2909,14 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
       if (remarques.length) dessiner();
     }).catch(() => {});
   }
+  if (c.email) {
+    lireMails(c).then((l) => { mails = l; dessiner(); }).catch(() => { mailsEnPanne = true; dessiner(); });
+  }
   const tel = c.telephone ? String(c.telephone).replace(/[^\d+]/g, '') : null;
-  return h('div', { class: 'card carte-echanges' }, h('h2', {}, 'Échanges'), liste, pied,
-    sansBoutons ? null : h('div', { class: 'boutons-fiche' },
-      tel ? h('a', { class: 'primary', href: `tel:${tel}` }, `Appeler ${prenom}`) : null,
-      c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null),
+  return h('div', { class: 'card carte-echanges' }, h('h2', {}, 'Échanges'), liste, pied, ecrire,
+    h('div', { class: 'boutons-fiche' },
+      tel && !sansBoutons ? h('a', { class: 'primary', href: `tel:${tel}` }, `Appeler ${prenom}`) : null,
+      c.email ? h('button', { type: 'button', class: 'secondary', onclick: () => ouvrirEcrire() }, `Écrire à ${prenom}`) : null),
     h('p', { class: 'noter-appel' }, 'Après un appel : ',
       h('button', { type: 'button', class: 'link', onclick: () => noter('joint') }, 'Joint'), ' · ',
       h('button', { type: 'button', class: 'link', onclick: () => noter('sans-reponse') }, 'Pas de réponse')));
