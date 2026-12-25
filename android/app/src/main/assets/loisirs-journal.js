@@ -1,7 +1,7 @@
 /*
  * « Journal du jour » (Loisirs, Tanguy 24/12) : chaque jour, six petites histoires vraies, sur deux pages chacune.
- * Écrites et vérifiées à l'avance (deux sites par histoire), rangées par date dans loisirs-journal-textes.js : rien n'est
- * téléchargé. Un jour sans histoires : pas de tuile. Suite de loisirs.js.
+ * Écrites et vérifiées à l'avance (deux sites par histoire), un fichier par mois (loisirs-journal-01.js à
+ * loisirs-journal-12.js), dont seul le mois en cours est lu : rien n'est téléchargé. Un jour sans histoires : pas de tuile. Suite de loisirs.js.
  */
 (function () {
   'use strict';
@@ -192,14 +192,32 @@
   var C = null, retour = null, bas = null, arriver = null; // donnés par loisirs.js
   var lues = null; // les histoires du jour ouvertes : passer minuit ne change rien sous les yeux
   var jour = 0;    // quantième du journal ouvert (dessin du calendrier)
+  var nomMois = ''; // son mois : les dessins propres au mois
   var rang = 0, page = 0;
 
   function rubrique(id) { for (var i = 0; i < RUBRIQUES.length; i++) if (RUBRIQUES[i][0] === id) return RUBRIQUES[i]; return null; }
 
+  // Le fichier du mois de demain est lu dès la veille : le 1er, la tuile est là tout de suite. Un mois pas encore écrit : rien.
+  var demandes = {};
+  function mois(d) { return ('0' + (d.getMonth() + 1)).slice(-2); }
+  function lireMois(m) {
+    if (demandes[m]) return;
+    demandes[m] = true;
+    var s = document.createElement('script');
+    s.src = 'loisirs-journal-' + m + '.js';
+    document.head.appendChild(s);
+  }
+  function preparer() {
+    var d = new Date();
+    lireMois(mois(d));
+    lireMois(mois(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)));
+  }
+
   // Les histoires d'aujourd'hui, dans l'ordre des rubriques : [{ id, dessin, pages: [[titre, texte], …] }]
   function duJour() {
-    var d = new Date(), T = window.PapoteJournalTextes || {}, out = [];
-    var h = T[('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)] || {};
+    preparer();
+    var d = new Date(), M = (window.PapoteJournalMois || {})[mois(d)], out = [];
+    var h = (M && M.jours[mois(d) + '-' + ('0' + d.getDate()).slice(-2)]) || {};
     for (var i = 0; i < RUBRIQUES.length; i++) {
       var x = h[RUBRIQUES[i][0]];
       if (x) out.push({ id: RUBRIQUES[i][0], dessin: x.dessin, pages: x.pages });
@@ -208,7 +226,7 @@
   }
 
   function dessin(nom) {
-    return '<svg viewBox="0 0 100 100" aria-hidden="true">' + DESSINS[nom].replace('#<', jour + '<') + '</svg>';
+    return '<svg viewBox="0 0 100 100" aria-hidden="true">' + (DESSINS[nom] || window.PapoteJournalMois[nomMois].dessins[nom]).replace('#<', jour + '<') + '</svg>';
   }
 
   // Espaces qui ne se coupent pas : « Un million », 10 000, Et vous ?
@@ -217,6 +235,7 @@
   function journal() {
     lues = duJour();
     jour = new Date().getDate();
+    nomMois = mois(new Date());
     if (!lues.length) { C.montrer('loisirs'); return; }
     C.titre('Journal du jour');
     var tout = C.el('div', 'lz-themes' + (lues.length <= 3 ? ' peu' : lues.length === 4 ? ' quatre' : ''));
@@ -254,6 +273,8 @@
     else if (rang + 1 < lues.length) boutons.push(C.bouton('Histoire suivante', 'plein lz-fort', function () { rang++; page = 0; C.montrer('histoire'); }));
     bas(boutons);
   }
+
+  if (typeof document !== 'undefined') { preparer(); setInterval(preparer, 3600000); }
 
   window.PapoteJournal = {
     init: function (cadre, outils) { C = cadre; retour = outils.retour; bas = outils.bas; arriver = outils.arriver; },
