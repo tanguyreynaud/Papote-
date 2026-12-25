@@ -57,3 +57,83 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Morse : larousse.fr ; pairidaiza.eu
 - Papier cadeau : slate.fr ; kcur.org
 - Clamecy : routes-touristiques.com ; daysontheclaise.blogspot.com
+
+## 8 décembre
+- Camille Claudel : culture.gouv.fr ; fr.wikipedia.org
+- Georges Méliès : fr.vikidia.org ; fr.wikipedia.org
+- Illuminations de Lyon : visiterlyon.com ; fr.wikipedia.org
+- Aurore boréale : starwalk.space ; fr.wikipedia.org
+- Le Voyage dans la Lune : en.wikipedia.org ; fr.vikidia.org
+- Quenelle : lyoncapitale.fr ; fr.wikipedia.org
+
+## 9 décembre
+- Grace Hopper : womenshistory.org ; en.wikipedia.org
+- Kirk Douglas : biography.com ; en.wikipedia.org
+- Fin de la variole : who.int ; history.com
+- Gypaète barbu : fr.vikidia.org ; fr.wikipedia.org
+- Vingt Mille Lieues sous les mers : mentalfloss.com ; fr.vikidia.org
+- Gâteau à la broche : lourdes-infotourisme.com ; fr.wikipedia.org
+
+## 10 décembre
+- Ada Lovelace : kids.nationalgeographic.com ; en.wikipedia.org
+- César Franck : larousse.fr ; en.wikipedia.org
+- Droits de l’homme : info.gouv.fr ; un.org
+- Amaryllis : espacepourlavie.ca ; en.wikipedia.org
+- Minuit, chrétiens : napoleon.org ; en.wikipedia.org
+- Uzès : pariszigzag.fr ; fr.wikipedia.org
+
+## 11 décembre
+- Annie Jump Cannon : womenshistory.org ; en.wikipedia.org
+- Jean Marais : fr.vikidia.org ; fr.wikipedia.org
+- Unicef : history.com ; sofii.org ; en.wikipedia.org
+- Chat sauvage : ofb.gouv.fr ; larousse.fr
+- La Belle et la Bête : allocine.fr ; en.wikipedia.org
+- Villandry : france.fr ; fr.wikipedia.org
+
+## 12 décembre
+- Connie Francis : biography.com ; en.wikipedia.org
+- Frank Sinatra : biography.com ; en.wikipedia.org (My Way)
+- Marconi : history.com ; mhs.ox.ac.uk
+- Dindon : en.wikipedia.org (Wild turkey) ; techno-science.net ; slate.fr
+- Téléphone à cadran : fr.vikidia.org ; fr.wikipedia.org (Téléphone S63) ; retrocom.fr (indicatifs)
+- Saucisse de Montbéliard : gaultmillau.com ; fr.wikipedia.org
+
+## 13 décembre
+- Emily Carr : thecanadianencyclopedia.ca ; en.wikipedia.org
+- Dick Van Dyke : history.com ; mentalfloss.com
+- Nouvelle-Zélande : nzhistory.govt.nz ; en.wikipedia.org
+- Kiwi : fr.vikidia.org ; nationalzoo.si.edu
+- Sainte-Lucie : lepetitjournal.com ; en.wikipedia.org
+- Marché de Noël de Strasbourg : strasbourg.eu ; en.wikipedia.org
+
+## 14 décembre
+- Jane Birkin : euronews.com ; en.wikipedia.org
+- Paul Éluard : larousse.fr ; fr.wikipedia.org
+- Pôle Sud : futura-sciences.com ; en.wikipedia.org
+- Chien de traîneau : futura-sciences.com ; en.wikipedia.org
+- Chocolat chaud : chateauversailles.fr ; rtbf.be
+- Le Havre : france.fr ; pariszigzag.fr
+
+## 15 décembre
+- Edna O’Brien : encyclopedia.com ; en.wikipedia.org
+- Gustave Eiffel : fr.wikipedia.org ; fr.vikidia.org
+- Tour de Pise : history.com ; en.wikipedia.org
+- Cèdre du Liban : pariszigzag.fr ; fr.wikipedia.org
+- Meccano : thetoyshop.com ; en.wikipedia.org
+- Viaduc de Garabit : pariszigzag.fr ; fr.vikidia.org
+
+## 16 décembre
+- Jane Austen : biography.com ; en.wikipedia.org
+- Kandinsky : artsper.com ; en.wikipedia.org
+- Thé de Boston : history.com ; en.wikipedia.org
+- Théier : fr.vikidia.org ; fr.wikipedia.org
+- Dinky Toys : brightontoymuseum.co.uk ; en.wikipedia.org
+- Bredele : aleteia.org ; fr.wikipedia.org
+
+## 17 décembre
+- Émilie du Châtelet : aps.org ; fr.wikipedia.org
+- Beethoven : biography.com ; fr.wikipedia.org
+- Frères Wright : history.com ; en.wikipedia.org
+- Albatros : fr.vikidia.org ; en.wikipedia.org
+- Aéropostale : fr.vikidia.org ; en.wikipedia.org
+- Albi : pariszigzag.fr ; fr.wikipedia.org
