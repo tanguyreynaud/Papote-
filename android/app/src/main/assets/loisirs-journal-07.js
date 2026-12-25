@@ -91,7 +91,39 @@
     capri: '<path d="M0 0h100v100H0z" fill="#fdba74"/><circle cx="50" cy="40" r="16" fill="#fef08a"/><path d="M0 70c16-6 32 6 50 0s34-6 50 0v30H0z" fill="#1d4ed8"/><path d="M58 72 64 34l8-8 6 14 6 30zM80 72l6-22 6-6 6 28z" fill="#a16b3c"/><path d="M0 72V44l14-10 16 18 10 20z" fill="#7c4a1e"/><circle cx="10" cy="34" r="8" fill="#15803d"/><circle cx="20" cy="42" r="5" fill="#15803d"/><path d="M40 82h24l-5 8H45z" fill="#fff"/><path d="M52 80V58l14 20z" fill="#fff"/><path d="M36 48h28" stroke="#fdba74" stroke-width="2"/>',
     machineecrire: '<path d="M26 4h48v32H26z" fill="#fff" stroke="#94a3b8" stroke-width="2"/><path d="M33 12h34M33 20h28M33 28h20" stroke="#475569" stroke-width="3"/><path d="M12 34h76v10H12z" fill="#1e293b"/><circle cx="9" cy="39" r="6" fill="#64748b"/><circle cx="91" cy="39" r="6" fill="#64748b"/><path d="M18 44h64l12 46H6z" fill="#15803d"/><g fill="#fef9c3"><circle cx="28" cy="58" r="4"/><circle cx="39" cy="58" r="4"/><circle cx="50" cy="58" r="4"/><circle cx="61" cy="58" r="4"/><circle cx="72" cy="58" r="4"/><circle cx="24" cy="70" r="4"/><circle cx="37" cy="70" r="4"/><circle cx="50" cy="70" r="4"/><circle cx="63" cy="70" r="4"/><circle cx="76" cy="70" r="4"/><path d="M30 79h40v6H30z"/></g>',
     tortue: '<path d="M0 0h100v100H0z" fill="#7dd3fc"/><path d="M0 88c20-6 40 4 60 0s30-4 40 0v12H0z" fill="#fde68a"/><path d="M28 44C14 34 8 18 14 8c14 6 26 18 30 30zM34 66C24 68 16 78 14 88c12 0 22-6 28-16zM70 66c6 4 14 12 18 10 0-8-4-14-12-18z" fill="#4d9b6a"/><ellipse cx="52" cy="54" rx="28" ry="20" fill="#15803d"/><path d="M52 36l12 10-4 16H44l-4-16zM40 46l-14 4M64 46l14 4M44 62l-6 10M60 62l6 10M52 36v-2" stroke="#a7f3d0" stroke-width="3" fill="none"/><circle cx="88" cy="48" r="10" fill="#4d9b6a"/><circle cx="91" cy="45" r="2.500" fill="#0f172a"/><path d="M78 50h6" stroke="#4d9b6a" stroke-width="8"/>',
-    drivein: '<path d="M0 0h100v100H0z" fill="#1e1b4b"/><path d="M12 10h76v42H12z" fill="#fef9c3" stroke="#94a3b8" stroke-width="4"/><circle cx="40" cy="28" r="7" fill="#f2a5a5"/><circle cx="58" cy="28" r="7" fill="#c98a3c"/><path d="M28 50c0-10 6-14 12-14s10 4 10 14zM48 50c0-10 4-14 10-14s12 4 12 14z" fill="#475569"/><path d="M22 54v10M78 54v10" stroke="#94a3b8" stroke-width="4"/><path d="M0 88h100v12H0z" fill="#334155"/><path d="M4 74h40v14H4zM54 74h42v14H54z" fill="#ef4444"/><path d="M54 74h42v14H54z" fill="#22a7c9"/><path d="M12 74l4-9h16l5 9zM62 74l4-9h18l5 9z" fill="#dbeafe"/><circle cx="13" cy="88" r="6" fill="#0f172a"/><circle cx="35" cy="88" r="6" fill="#0f172a"/><circle cx="64" cy="88" r="6" fill="#0f172a"/><circle cx="86" cy="88" r="6" fill="#0f172a"/>'
+    drivein: '<path d="M0 0h100v100H0z" fill="#1e1b4b"/><path d="M12 10h76v42H12z" fill="#fef9c3" stroke="#94a3b8" stroke-width="4"/><circle cx="40" cy="28" r="7" fill="#f2a5a5"/><circle cx="58" cy="28" r="7" fill="#c98a3c"/><path d="M28 50c0-10 6-14 12-14s10 4 10 14zM48 50c0-10 4-14 10-14s12 4 12 14z" fill="#475569"/><path d="M22 54v10M78 54v10" stroke="#94a3b8" stroke-width="4"/><path d="M0 88h100v12H0z" fill="#334155"/><path d="M4 74h40v14H4zM54 74h42v14H54z" fill="#ef4444"/><path d="M54 74h42v14H54z" fill="#22a7c9"/><path d="M12 74l4-9h16l5 9zM62 74l4-9h18l5 9z" fill="#dbeafe"/><circle cx="13" cy="88" r="6" fill="#0f172a"/><circle cx="35" cy="88" r="6" fill="#0f172a"/><circle cx="64" cy="88" r="6" fill="#0f172a"/><circle cx="86" cy="88" r="6" fill="#0f172a"/>',
+    citeinca: '<path d="M0 100V62l22-16 16 14L58 14l22 40 20-10v56z" fill="#4d7c55"/><path d="M58 14l10 18-8 6-8-6-6 8z" fill="#86a98b"/><path d="M8 100V84h84v16z" fill="#8b8577"/><path d="M16 84V72h68v12z" fill="#a8a294"/><path d="M24 72V60h14v12zM46 72V56h14v16zM66 72V62h12v10z" fill="#c9c3b4"/><path d="M29 72v-6h4v6zM51 72v-7h4v7zM70 72v-5h4v5z" fill="#57534e"/><path d="M8 90h84M16 78h68M30 84v6M52 84v6M74 84v6" stroke="#78716c" stroke-width="1.5"/><path d="M4 34c6-6 12-2 14 0 8-4 12 2 12 6H4z" fill="#fff"/>',
+    menthe: '<path d="M50 96C50 70 50 40 50 16" stroke="#3f7d3a" stroke-width="4" stroke-linecap="round"/><path d="M50 78C30 82 14 72 8 58c18-4 36 4 42 20zM50 78c20 4 36-6 42-20-18-4-36 4-42 20z" fill="#4c9a4a"/><path d="M50 52C34 54 22 46 18 34c16-2 28 4 32 18zM50 52c16 2 28-6 32-18-16-2-28 4-32 18z" fill="#66b35f"/><path d="M50 30C40 28 34 20 36 10c10 2 14 10 14 20zM50 30c10-2 16-10 14-20-10 2-14 10-14 20z" fill="#86cb7a"/><path d="M48 76C36 72 24 64 14 60M52 76c12-4 24-12 34-16M48 50c-8-4-16-10-24-14M52 50c8-4 16-10 24-14" stroke="#2f6b2f" stroke-width="1.5" fill="none"/>',
+    kway: '<path d="M30 28L10 44l6 34 12-4V92h44V74l12 4 6-34-20-16z" fill="#1d4ed8"/><path d="M34 30c-4-16 6-24 16-24s20 8 16 24c-10 8-22 8-32 0z" fill="#1e40af"/><path d="M39 28c-2-10 4-15 11-15s13 5 11 15c-7 5-15 5-22 0z" fill="#eef2ff"/><path d="M50 34v58" stroke="#facc15" stroke-width="3.5"/><path d="M28 74h44" stroke="#1e3a8a" stroke-width="2"/><path d="M34 60h10v10H34zM56 60h10v10H56z" fill="#1e40af"/><path d="M18 8l-3 8M30 2l-3 8M84 8l-3 8M74 2l-3 8M92 22l-3 8" stroke="#60a5fa" stroke-width="3" stroke-linecap="round"/>',
+    melon: '<circle cx="38" cy="50" r="32" fill="#c9cf9a"/><path d="M38 18c-14 18-14 46 0 64M38 18c14 18 14 46 0 64M18 26c-10 16-10 32 0 48M58 26c10 16 10 32 0 48" stroke="#6b8e4e" stroke-width="3" fill="none"/><path d="M38 18c0-6 4-10 10-10" stroke="#5b7a3a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M36 74c8 22 48 24 60-8-18 8-42 10-60 8z" fill="#fb923c"/><path d="M36 74c8 22 48 24 60-8" stroke="#8aa35f" stroke-width="5" fill="none"/><path d="M36 74c18 2 42 0 60-8" stroke="#fdba74" stroke-width="3" fill="none"/>',
+    adn: '<path d="M34 6h32M31 20h36M40 34h22M36 62h26M31 76h38M36 92h28" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/><path d="M30 4c0 30 40 34 40 60 0 12-6 22-8 32" stroke="#0f766e" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M70 4c0 30-40 34-40 60 0 12 6 22 8 32" stroke="#f97316" stroke-width="7" fill="none" stroke-linecap="round"/>',
+    berceau: '<path d="M12 48h76l-10 30H22z" fill="#d6a86c"/><path d="M12 48h76l-2 7H14z" fill="#b8854a"/><path d="M8 84c24 12 60 12 84 0" stroke="#8a5a2b" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M28 78l-4 10M72 78l4 10" stroke="#8a5a2b" stroke-width="5"/><path d="M12 48C10 24 26 12 44 12v36z" fill="#fbcfe8"/><path d="M44 12c-10 8-14 22-14 36" stroke="#f9a8d4" stroke-width="3" fill="none"/><circle cx="54" cy="40" r="9" fill="#f7cfa8"/><path d="M48 48c10-8 30-6 36 0z" fill="#fff"/><path d="M50 40c1 2 3 2 4 0M57 40c1 2 3 2 4 0" stroke="#5b3a22" stroke-width="1.5" fill="none"/><path d="M80 18c-4-6-12 0 0 10 12-10 4-16 0-10z" fill="#ef4444"/>',
+    tomate: '<path d="M50 28c26-12 44 6 42 28-2 24-20 36-42 36S10 80 8 56C6 34 24 16 50 28z" fill="#dc2626"/><path d="M22 42c4-8 10-10 16-10" stroke="#fca5a5" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M50 28c-8-8-18-8-24-4 8 2 12 6 14 12 4-2 7-4 10-8 3 4 6 6 10 8 2-6 6-10 14-12-6-4-16-4-24 4z" fill="#3f8f3a"/><path d="M50 28c0-8 2-14 6-20" stroke="#3f8f3a" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    optimist: '<path d="M0 80h100v20H0z" fill="#38bdf8"/><path d="M36 10v60" stroke="#8a5a2b" stroke-width="4"/><path d="M38 24L80 8 84 62H38z" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M38 60L80 8" stroke="#94a3b8" stroke-width="2"/><path d="M14 68h72l-6 20H22z" fill="#f59e0b"/><path d="M14 68h72l-1 5H15z" fill="#b45309"/><circle cx="58" cy="56" r="6" fill="#f2c49b"/><path d="M50 70c0-10 16-10 16 0z" fill="#ef4444"/><path d="M52 54c0-8 12-8 12 0z" fill="#1d4ed8"/><path d="M0 88c10-6 16 6 26 0s16 6 26 0 16 6 26 0 14 4 22 0" stroke="#e0f2fe" stroke-width="3" fill="none"/>',
+    ilepins: '<circle cx="80" cy="18" r="10" fill="#fbbf24"/><path d="M0 70h100v30H0z" fill="#0ea5b7"/><path d="M8 72c10-18 30-22 46-20 20 2 32 10 38 20z" fill="#eed9a3"/><path d="M18 62c8-10 24-14 38-10 12 2 20 6 24 12z" fill="#6aa35c"/><path d="M34 58V34M56 56V26" stroke="#8a5a2b" stroke-width="4"/><path d="M18 36c0-14 32-14 32 0zM38 28c0-16 38-16 38 0z" fill="#2f7a44"/><path d="M6 84c8-5 14 5 22 0s14 5 22 0 14 5 22 0 14 5 22 0" stroke="#cffafe" stroke-width="3" fill="none"/>',
+    olivier: '<path d="M6 30C34 28 66 42 94 74" stroke="#7a5a35" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M22 30c2-12 12-18 24-20 0 12-10 20-24 20zM44 37c4-12 16-18 28-18-2 12-14 20-28 18zM66 50c6-10 18-12 28-10-4 10-16 14-28 10zM18 31c2 12 12 18 22 20 2-12-10-20-22-20z" fill="#7d9a6a"/><path d="M50 41v14M72 55v14" stroke="#7a5a35" stroke-width="2"/><ellipse cx="50" cy="68" rx="11" ry="15" fill="#7fa33a"/><ellipse cx="73" cy="82" rx="10" ry="13" fill="#2f2440"/><path d="M45 62c1-4 3-5 5-5" stroke="#c4dd86" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M69 77c1-3 2-4 4-4" stroke="#8b7aa8" stroke-width="3" fill="none" stroke-linecap="round"/>',
+    saxophone: '<path d="M28 10h14c4 0 6 4 6 8v46c0 8 12 8 14 0l6-22c2-6 20-4 20 0-2 0-4 4-6 12l-6 22c-6 22-44 22-44-6V22H28z" fill="#e0a526"/><path d="M66 42c4-6 22-4 24 0-6 4-18 4-24 0z" fill="#8a5a10"/><path d="M20 10h10v8H20z" fill="#292524"/><g fill="#fff4cc" stroke="#a87412" stroke-width="1.5"><circle cx="40" cy="32" r="4"/><circle cx="40" cy="44" r="4"/><circle cx="40" cy="56" r="4"/><circle cx="46" cy="74" r="4"/></g><path d="M8 40v16M8 40l10-3v14" stroke="#475569" stroke-width="3" fill="none"/><circle cx="5" cy="57" r="4" fill="#475569"/><circle cx="15" cy="53" r="4" fill="#475569"/>',
+    ail: '<path d="M50 6c-2 14-4 20-6 26C22 40 10 54 12 70c2 14 20 20 38 20s36-6 38-20c2-16-10-30-32-38-2-6-4-12-2-26z" fill="#f6e6ea"/><path d="M50 34C36 46 30 64 38 88M50 34c14 12 20 30 12 54M44 34C28 44 18 58 22 82M56 34c16 10 26 24 22 48" stroke="#cf7f9b" stroke-width="3" fill="none"/><path d="M38 88c-3 4-6 6-10 7M50 90v7M62 88c3 4 6 6 10 7" stroke="#a89a86" stroke-width="2.5" stroke-linecap="round" fill="none"/>',
+    carotte: '<path d="M58 40C78 52 60 66 14 94c-3 2-6-1-4-4C36 42 46 28 58 40z" fill="#f97316"/><path d="M40 50l8 6M32 62l8 6M24 76l6 4M52 58l-6 0" stroke="#c2540a" stroke-width="2.5" stroke-linecap="round"/><path d="M58 40C52 24 58 10 66 6c4 10 2 22-8 34zM60 42c4-16 16-24 28-24-2 12-12 22-28 24zM60 44c12-6 26-4 34 4-10 6-22 4-34-4z" fill="#4c9a3f"/>',
+    sauterelle: '<path d="M22 56c10-10 40-12 70 2-20 8-50 14-68 8z" fill="#6cb644"/><path d="M36 52c20-10 40-6 60 4-20 4-42 6-60-4z" fill="#8ed15e"/><circle cx="20" cy="58" r="9" fill="#5aa336"/><circle cx="17" cy="55" r="2.5" fill="#1c1917"/><path d="M18 50C20 26 44 10 78 12M16 50C10 30 12 14 26 4" stroke="#4d7c2a" stroke-width="2" fill="none"/><path d="M52 62L70 28l14 62" stroke="#4d8f2c" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M30 66l-8 22M42 68l2 22" stroke="#4d8f2c" stroke-width="3.5" stroke-linecap="round"/>',
+    scooter: '<circle cx="22" cy="80" r="12" fill="#292524"/><circle cx="78" cy="80" r="12" fill="#292524"/><circle cx="22" cy="80" r="5" fill="#d6d3d1"/><circle cx="78" cy="80" r="5" fill="#d6d3d1"/><path d="M26 28L16 66c-8 0-12 6-12 12h12l16-6h22c2-16 10-24 22-24 12 0 20 12 20 24H66L54 76H30l8-46z" fill="#7cc5b0"/><path d="M50 46h38c4 0 4 6 0 6H54z" fill="#7a4a24"/><path d="M18 24h18" stroke="#44403c" stroke-width="5" stroke-linecap="round"/><circle cx="22" cy="32" r="5" fill="#fde68a"/>',
+    lapin: '<path d="M34 40C20 20 24 4 32 4s12 18 12 34zM60 38C58 18 64 2 72 4s8 20-4 36z" fill="#b08a66"/><path d="M35 34c-6-12-5-22-3-24 4 2 7 14 7 24zM64 34c0-12 3-22 6-24 3 4 1 16-4 26z" fill="#f3c6bd"/><circle cx="50" cy="52" r="22" fill="#b08a66"/><ellipse cx="50" cy="62" rx="12" ry="9" fill="#f5eadb"/><circle cx="42" cy="48" r="3" fill="#1c1917"/><circle cx="58" cy="48" r="3" fill="#1c1917"/><path d="M47 57h6l-3 4z" fill="#c2726a"/><path d="M30 60l-12-3M30 64l-12 3M70 60l12-3M70 64l12 3" stroke="#78583c" stroke-width="1.5"/><path d="M26 100c0-18 10-28 24-28s24 10 24 28z" fill="#b08a66"/><path d="M38 100c0-12 24-12 24 0z" fill="#f5eadb"/>',
+    hommefusee: '<path d="M0 88c30-10 70-10 100 0v12H0z" fill="#d9774f"/><path d="M0 94c30-8 70-8 100 0" stroke="#fff" stroke-width="2" fill="none"/><path d="M32 60l-6 22M68 60l6 22" stroke="#fbbf24" stroke-width="7" stroke-linecap="round"/><path d="M32 60l-3 12M68 60l3 12" stroke="#fff7c2" stroke-width="3" stroke-linecap="round"/><path d="M28 26h12v34H28zM60 26h12v34H60z" fill="#94a3b8"/><circle cx="50" cy="16" r="10" fill="#f8fafc"/><path d="M42 16h16v4H42z" fill="#334155"/><path d="M40 28h20v28H40z" fill="#f8fafc"/><path d="M40 40h20" stroke="#ef4444" stroke-width="4"/><path d="M45 56l-3 22M55 56l3 22" stroke="#e2e8f0" stroke-width="8" stroke-linecap="round"/><path d="M40 32L24 44M60 32l16 12" stroke="#e2e8f0" stroke-width="6" stroke-linecap="round"/>',
+    bruyere: '<path d="M50 98C48 70 50 40 52 8M50 80C38 66 26 50 22 26M51 70c12-12 22-26 26-46" stroke="#6b7f45" stroke-width="3" fill="none"/><g fill="#b65fa8"><circle cx="52" cy="10" r="5"/><circle cx="46" cy="20" r="5"/><circle cx="57" cy="24" r="5"/><circle cx="46" cy="34" r="5"/><circle cx="56" cy="40" r="5"/><circle cx="22" cy="26" r="5"/><circle cx="18" cy="38" r="5"/><circle cx="30" cy="38" r="5"/><circle cx="26" cy="52" r="5"/><circle cx="78" cy="24" r="5"/><circle cx="82" cy="36" r="5"/><circle cx="70" cy="38" r="5"/><circle cx="74" cy="50" r="5"/></g><g fill="#d58fcb"><circle cx="52" cy="30" r="4"/><circle cx="45" cy="48" r="4"/><circle cx="56" cy="54" r="4"/><circle cx="24" cy="45" r="4"/><circle cx="36" cy="54" r="4"/><circle cx="76" cy="43" r="4"/><circle cx="64" cy="54" r="4"/></g>',
+    trampoline: '<path d="M0 86h100v14H0z" fill="#f0d79c"/><path d="M0 62h100v24H0z" fill="#7dd3fc"/><path d="M16 74v16M84 74v16M34 76v14M66 76v14" stroke="#64748b" stroke-width="4"/><ellipse cx="50" cy="74" rx="38" ry="8" fill="#ef4444"/><ellipse cx="50" cy="73" rx="30" ry="5" fill="#1e293b"/><circle cx="50" cy="18" r="8" fill="#f2c49b"/><path d="M42 16c0-10 16-10 16 0z" fill="#7a4a24"/><path d="M43 28h14v16H43z" fill="#facc15"/><path d="M44 30L30 18M56 30l14-12" stroke="#f2c49b" stroke-width="5" stroke-linecap="round"/><path d="M46 44L36 56M54 44l10 12" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>',
+    tropezienne: '<path d="M42 84h16v8H42zM30 92h40v5H30z" fill="#a8c5e6"/><ellipse cx="50" cy="80" rx="48" ry="7" fill="#dbeafe"/><path d="M8 66h84v6c0 8-84 8-84 0z" fill="#d08a3c"/><path d="M8 54h84v13c0 6-84 6-84 0z" fill="#fff3cf"/><path d="M8 54c0-16 20-24 42-24s42 8 42 24c-12 6-72 6-84 0z" fill="#d9933f"/><path d="M50 44l-22 13v18l30 1V57z" fill="#dbeafe"/><path d="M50 44l8 12v9l-8-9zM50 44L28 56v1l22-8z" fill="#f3c989"/><path d="M50 50l8 8v11l-8-7zM50 50L28 58v10l22-6z" fill="#fff8e1"/><path d="M50 62l8 7v7l-8-6zM50 62L28 68v6l22-4z" fill="#e2a45a"/><g fill="#fff"><path d="M24 42h4v4h-4zM36 36h4v4h-4zM50 33h4v4h-4zM62 36h4v4h-4zM74 41h4v4h-4zM66 47h4v4h-4zM80 49h4v4h-4zM16 49h4v4h-4zM56 41h4v4h-4zM40 44h4v4h-4z"/></g>',
+    grandelephant: '<path d="M0 88h100v12H0z" fill="#e3c878"/><circle cx="84" cy="16" r="10" fill="#fbbf24"/><path d="M34 34c22-8 50-2 54 22 1 8 0 20-1 36H73V72c-8 3-18 3-24 0v20H35V66c-6-8-8-24-1-32z" fill="#8493a3"/><path d="M88 54c6 6 6 14 4 22" stroke="#8493a3" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="28" cy="44" r="18" fill="#93a2b2"/><path d="M14 46C8 56 10 68 9 78c0 6-4 6-6 3" stroke="#93a2b2" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M36 30c14-4 22 8 18 22-3 10-12 14-18 6-6-8-6-22 0-28z" fill="#6f7e8f"/><path d="M18 58c-2 6 0 10 6 12" stroke="#fffbea" stroke-width="4.500" fill="none" stroke-linecap="round"/><circle cx="21" cy="40" r="2.500" fill="#1c1917"/>',
+    creach: '<path d="M0 82c20-8 80-8 100 0v18H0z" fill="#57705a"/><path d="M0 92c14-6 22 4 36 0s22 4 36 0 20 2 28 0v8H0z" fill="#1b86a6"/><path d="M58 18L100 6v24zM42 18L0 6v24z" fill="#fde68a"/><path d="M40 28h20l6 56H34z" fill="#f8fafc"/><path d="M39 38h22l1 11H38zM37 60h26l1 12H36z" fill="#1f2937"/><path d="M36 24h28v5H36z" fill="#1f2937"/><path d="M42 12h16v12H42z" fill="#fbbf24"/><path d="M40 12c2-10 18-10 20 0z" fill="#1f2937"/>',
+    arc: '<path d="M0 90h100v10H0z" fill="#a8a29e"/><path d="M12 14h76v76H66V56c0-20-32-20-32 0v34H12z" fill="#e7d9b8"/><path d="M8 24h84v5H8zM12 10h76v6H12z" fill="#cbb98f"/><path d="M34 56c0-20 32-20 32 0" stroke="#b8a478" stroke-width="3" fill="none"/><path d="M17 50h12v24H17zM71 50h12v24H71z" fill="#cbb98f"/><path d="M18 34h10v10H18zM72 34h10v10H72z" fill="#d8c9a1"/><path d="M42 90V60h4v30zM46 60h4v30h-4zM50 60h4v30h-4z" fill="none"/>',
+    bigorneau: '<path d="M0 78c20-8 80-8 100 0v22H0z" fill="#78716c"/><path d="M8 78c6-14 10-14 14 0M82 78c4-16 10-14 12 0" stroke="#4d8f4a" stroke-width="5" fill="none"/><path d="M50 10c22 12 38 34 34 52-4 16-22 20-38 18-18-2-32-12-28-28C22 34 36 24 50 10z" fill="#57534e"/><path d="M50 12c-4 12 10 16 20 18M36 26c4 16 26 22 46 24M22 42c8 18 34 26 60 26" stroke="#a8a29e" stroke-width="3" fill="none"/><ellipse cx="38" cy="66" rx="17" ry="12" fill="#292524"/><ellipse cx="38" cy="66" rx="12" ry="8" fill="#b45309"/><path d="M38 60c6 2 6 10 0 10s-6-6-1-7" stroke="#78350f" stroke-width="1.5" fill="none"/>',
+    trainbleu: '<circle cx="82" cy="16" r="9" fill="#fef3c7"/><path d="M0 28h84c10 0 16 10 16 24v22H0z" fill="#1e3a8a"/><path d="M0 34h88M0 66h100" stroke="#e0b040" stroke-width="3"/><path d="M6 40h16v18H6zM28 40h16v18H28zM50 40h16v18H50zM72 40h16l4 18H72z" fill="#fde68a"/><path d="M6 40h5v18H6zM28 40h5v18h-5zM50 40h5v18h-5z" fill="#b91c1c"/><circle cx="16" cy="80" r="8" fill="#292524"/><circle cx="38" cy="80" r="8" fill="#292524"/><circle cx="66" cy="80" r="8" fill="#292524"/><circle cx="86" cy="80" r="8" fill="#292524"/><path d="M0 90h100" stroke="#78716c" stroke-width="4"/>',
+    langouste: '<path d="M42 30C30 10 16 6 6 10M58 30C70 10 84 6 94 10" stroke="#c2410c" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M36 42L16 34M35 50H12M36 58L16 68M64 42l20-8M65 50h23M64 58l20 10" stroke="#c2410c" stroke-width="4" stroke-linecap="round"/><path d="M50 22c14 0 18 14 16 28-1 8-4 12-16 12s-15-4-16-12c-2-14 2-28 16-28z" fill="#dc4a26"/><path d="M36 62h28l-3 8H39zM39 71h22l-2 7H41zM41 79h18l-2 6H43z" fill="#e8663f"/><path d="M50 84L32 94c4 4 12 4 18 0 6 4 14 4 18 0z" fill="#c2410c"/><circle cx="43" cy="30" r="3" fill="#1c1917"/><circle cx="57" cy="30" r="3" fill="#1c1917"/><path d="M50 36v22" stroke="#f59e7a" stroke-width="2"/>',
+    manchot: '<path d="M50 6c18 0 22 14 24 34 2 24 0 44-24 50-24-6-26-26-24-50C28 20 32 6 50 6z" fill="#1f2937"/><path d="M50 30c14 0 16 14 16 28 0 16-4 26-16 28-12-2-16-12-16-28 0-14 2-28 16-28z" fill="#fff"/><circle cx="43" cy="20" r="3.5" fill="#fff"/><circle cx="57" cy="20" r="3.5" fill="#fff"/><circle cx="43" cy="20" r="1.8" fill="#000"/><circle cx="57" cy="20" r="1.8" fill="#000"/><path d="M45 25h10l-5 7z" fill="#f59e0b"/><path d="M36 92h12M52 92h12" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/><path d="M50 52L24 46v22l26 6 26-6V46z" fill="#22a06b"/><path d="M50 52v22" stroke="#0f5132" stroke-width="2.5"/><path d="M30 53l14 3M30 59l14 3M70 53l-14 3M70 59l-14 3" stroke="#d1fae5" stroke-width="2"/>',
+    dolder: '<path d="M0 90h100v10H0z" fill="#a8a29e"/><path d="M4 90V60l12-12 12 12v30zM72 90V60l12-12 12 12v30z" fill="#e9b872"/><path d="M2 62l14-16 14 16zM70 62l14-16 14 16z" fill="#9a3b26"/><path d="M30 26h40v64H30z" fill="#efe3c8"/><path d="M26 28L50 8l24 20z" fill="#9a3b26"/><path d="M50 8V0" stroke="#57534e" stroke-width="2.5"/><path d="M30 28h40M30 42h40M30 56h40M42 28v28M58 28v28M30 42l12-14M70 42L58 28M30 56l12-14M70 56L58 42" stroke="#7a3f22" stroke-width="3"/><path d="M47 45h7v8h-7zM47 31h7v8h-7z" fill="#475569"/><path d="M40 90V74c0-12 20-12 20 0v16z" fill="#57534e"/>',
+    piolet: '<path d="M0 100L34 40l16 22L70 22l30 78z" fill="#94a3b8"/><path d="M70 22l12 30-8-4-6 8-6-8-6 4zM34 40l8 11-6 4-6-3-6 5z" fill="#fff"/><path d="M70 22V2" stroke="#57534e" stroke-width="2.5"/><path d="M70 2h7v12h-7z" fill="#15803d"/><path d="M77 2h6v12h-6z" fill="#fff"/><path d="M83 2h7v12h-7z" fill="#dc2626"/><path d="M12 92L44 56" stroke="#8a5a2b" stroke-width="5" stroke-linecap="round"/><path d="M34 48c10 0 18 8 20 20" stroke="#334155" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    pinparasol: '<path d="M0 86h100v14H0z" fill="#e8cf96"/><path d="M50 88c-4-20-2-30 0-42M50 62L30 42M51 58l20-18" stroke="#8a5a35" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M4 40c-2-10 10-14 16-16C26 10 42 8 52 10c14-4 26 4 30 12 8 0 16 8 14 18-14 8-74 8-92 0z" fill="#2f7a44"/><path d="M18 30c6-6 14-8 22-8M54 20c8 0 14 2 20 8" stroke="#5aa86a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M78 88c-6 0-9-6-6-12 2-4 10-4 12 0 3 6 0 12-6 12z" fill="#7a4a24"/><path d="M72 80l6 5 6-5M73 75l5 5 5-5" stroke="#c08a55" stroke-width="1.5" fill="none"/>',
+    minigolf: '<path d="M6 60L70 44l26 24-66 26z" fill="#3f9a4f"/><path d="M6 60L70 44l26 24-66 26z" fill="none" stroke="#b91c1c" stroke-width="4"/><path d="M34 72l8-34h22l6 26z" fill="#f8fafc"/><path d="M38 40l15-18 15 18z" fill="#dc2626"/><path d="M53 34L32 14M53 34L74 14M53 34L32 52M53 34l22 16" stroke="#92400e" stroke-width="4" stroke-linecap="round"/><path d="M47 69c0-10 11-12 12-2z" fill="#1c1917"/><circle cx="22" cy="78" r="5" fill="#fff" stroke="#94a3b8"/><path d="M84 62V34" stroke="#57534e" stroke-width="2.5"/><path d="M84 34l12 5-12 5z" fill="#facc15"/>',
+    aiguilles: '<path d="M0 60h100v40H0z" fill="#1682a0"/><path d="M8 72l6-36 6-6 5 12 6 30zM36 76l8-58 6-8 6 14 4 20 6 32zM74 74l4-30 6-8 5 16 5 22z" fill="#5b5566"/><path d="M14 36l6-6 2 40h-8zM44 18l6-8 2 64h-10zM78 44l6-8 1 36h-9z" fill="#8a8296"/><path d="M2 74c10-6 16 4 28 0s20 6 34 2 20 4 34-2" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M0 88c10-5 16 5 26 0s16 5 26 0 16 5 26 0 14 4 22 0" stroke="#8fd3e2" stroke-width="3" fill="none"/><path d="M66 20q5-6 9 0 5-6 9 0" stroke="#334155" stroke-width="2.5" fill="none"/>'
   },
   jours: {
     '07-01': {
@@ -512,7 +544,7 @@
     },
     '07-17': {
       femme: { dessin: 'gratteciel', pages: [
-        ['La photographe de New York', 'Berenice Abbott est née un 17 juillet, en 1898, en Amérique. À Paris, elle devient l’assistante du photographe Man Ray. Bientôt, artistes et écrivains viennent dans son studio pour un portrait.'],
+        ['Berenice et New York', 'Berenice Abbott est née un 17 juillet, en 1898, en Amérique. À Paris, elle devient l’assistante du photographe Man Ray. Bientôt, artistes et écrivains viennent dans son studio pour un portrait.'],
         ['Une ville qui change', 'Elle sauve des milliers de photos du vieux Paris, prises par Eugène Atget. En rentrant, elle fait la même chose pour New York : ses rues, ses ponts, ses gratte-ciel tout neufs. Le livre de 1939 est célèbre.']
       ] },
       homme: { dessin: 'feutre', pages: [
@@ -690,6 +722,214 @@
       region: { dessin: 'vachette', pages: [
         ['Aubrac, le grand plateau', 'Entre Aveyron, Lozère et Cantal, l’Aubrac est un océan d’herbe. Fin mai, les vaches y montent pour l’été, décorées de fleurs. Elles ont de belles cornes, et les yeux cernés de noir, comme maquillés.'],
         ['Un ruban de fromage', 'Dans les burons, de petites maisons de pierre, on faisait le fromage. On sert ici l’aligot : une purée mêlée de tome fraîche, qui file en longs rubans. Et à Laguiole, on fabrique le célèbre couteau de poche.']
+      ] }
+    },
+    '07-24': {
+      femme: { dessin: 'etoile', pages: [
+        ['Lynda Carter, l’héroïne', 'L’actrice américaine Lynda Carter est née un 24 juillet, en 1951. Elle a été Wonder Woman à la télévision, de 1975 à 1979. On raconte qu’elle n’avait que 25 dollars en banque le jour où elle a obtenu le rôle !'],
+        ['Elle tournait, et hop !', 'Pour se changer en héroïne, elle tournait sur elle-même. L’idée vient d’elle : l’équipe ne savait pas comment montrer la métamorphose, et cette ancienne danseuse a proposé une pirouette. Vous en souvenez-vous ?']
+      ] },
+      homme: { dessin: 'epee', pages: [
+        ['Alexandre Dumas, conteur', 'L’écrivain Alexandre Dumas est né un 24 juillet, en 1802, à Villers-Cotterêts, dans l’Aisne. En 1844, il publie Les Trois Mousquetaires. On raconte que l’histoire, parue en feuilleton, a fait bondir les ventes du journal !'],
+        ['Son château de roman', 'Devenu célèbre, il se fait construire près de Paris le château de Monte-Cristo, du nom d’un de ses héros. Dans le parc, un petit château d’If lui sert de bureau. Il donne de grandes fêtes, et fait lui-même la cuisine.']
+      ] },
+      jour: { dessin: 'citeinca', pages: [
+        ['Une cité dans les nuages', 'Le 24 juillet 1911, au Pérou, l’explorateur américain Hiram Bingham grimpe une montagne des Andes avec un paysan du pays. Là-haut, un jeune garçon le guide. Et soudain, des murs de pierre : c’est Machu Picchu.'],
+        ['Des pierres bien taillées', 'Les Incas avaient bâti là des terrasses et des murs aux pierres parfaitement ajustées. Les gens du pays, eux, n’avaient pas oublié la cité : des paysans y cultivaient leurs champs. Aujourd’hui, on y vient du monde entier.']
+      ] },
+      nature: { dessin: 'menthe', pages: [
+        ['La menthe, froide ou pas ?', 'Croquez une feuille de menthe : votre bouche semble plus froide. Pourtant, sa température ne baisse pas ! Le menthol trompe les nerfs qui sentent le froid. Le piment fait l’inverse : il donne l’impression de brûler.'],
+        ['La nymphe devenue plante', 'On raconte que la menthe doit son nom à une nymphe de la Grèce antique, transformée en plante. Aujourd’hui, on la retrouve partout : dans le taboulé, les bonbons et le dentifrice. L’aimez-vous plutôt en sirop ou en tisane ?']
+      ] },
+      culture: { dessin: 'kway', pages: [
+        ['Le K-Way, né d’une averse', 'Paris, 1965. À la terrasse du Café de la Paix, Léon-Claude Duhamel regarde les passants surpris par la pluie. Il imagine alors un coupe-vent très léger, qui se plie dans une pochette et s’attache autour de la taille.'],
+        ['Un nom à l’américaine', 'Il l’appelle d’abord « En-cas », comme en cas de pluie. L’année suivante, il devient K-Way : cela sonne américain ! Il s’en vend 250 000 dès 1966, puis des millions. De quelle couleur était le vôtre ?']
+      ] },
+      region: { dessin: 'melon', pages: [
+        ['Le melon de Cavaillon', 'En Provence, Cavaillon est la ville du melon. Elle a eu un admirateur célèbre : Alexandre Dumas, l’auteur des Trois Mousquetaires. Dans les années 1860, la bibliothèque de la ville lui demande quelques-uns de ses romans.'],
+        ['Livres contre melons', 'Dumas offre bien plus : toute son œuvre, au moins 400 volumes ! En échange, il demande douze melons par an, toute sa vie. La ville accepte aussitôt. Et vous, le melon, vous le préférez nature ou avec du jambon ?']
+      ] }
+    },
+    '07-25': {
+      femme: { dessin: 'adn', pages: [
+        ['Rosalind Franklin', 'La chimiste anglaise Rosalind Franklin est née un 25 juillet, en 1920. Enfant, elle brillait déjà en maths et en sciences. Elle a travaillé plusieurs années à Paris, où elle a appris à étudier la matière avec des rayons X.'],
+        ['La photo de l’ADN', 'De retour à Londres, son équipe obtient une image de l’ADN, qui porte notre hérédité. On y devine sa forme, comme un escalier en spirale. Cette photo a aidé à résoudre l’une des plus belles énigmes de la science.']
+      ] },
+      homme: { dessin: 'sherif', pages: [
+        ['Walter Brennan', 'L’acteur américain Walter Brennan est né un 25 juillet, en 1894. C’est le vieux grognon au grand cœur des westerns. Dans Rio Bravo, il est Stumpy, l’adjoint bougon de John Wayne. Vous souvenez-vous de lui ?'],
+        ['Trois Oscars en cinq ans', 'Pour les films de 1936, de 1938 et de 1940, il reçoit l’Oscar du meilleur second rôle : trois fois le même prix ! Plus tard, il devient une vedette de la télévision. À plus de 60 ans, il y joue un grand-père de la campagne.']
+      ] },
+      jour: { dessin: 'berceau', pages: [
+        ['Bienvenue, Louise !', 'Le 25 juillet 1978, en Angleterre, naît Louise Brown, une petite fille de 2,6 kilos. C’est le premier bébé au monde dont la vie a commencé dans un laboratoire, avant de grandir dans le ventre de sa maman.'],
+        ['Son autre prénom : Joy', 'Joy veut dire « joie », et c’est bien choisi ! Grâce aux travaux de Robert Edwards et de Patrick Steptoe, des millions de bébés sont nés ainsi depuis. Louise, elle, a grandi et elle est devenue maman à son tour.']
+      ] },
+      nature: { dessin: 'tomate', pages: [
+        ['La tomate, une voyageuse', 'La tomate vient d’Amérique. Arrivée en Europe au XVIe siècle, elle a d’abord inquiété : on croyait qu’il ne fallait pas la manger ! Pendant longtemps, on l’a surtout cultivée pour décorer les jardins.'],
+        ['Fruit ou légume ?', 'Pour le botaniste, la tomate est un fruit, puisqu’elle porte des graines. Pour le cuisinier, c’est un légume. Tout le monde a raison ! En salade, farcie ou en sauce : comment la préférez-vous ?']
+      ] },
+      culture: { dessin: 'optimist', pages: [
+        ['L’Optimist, petit voilier', 'En 1947, en Floride, un club cherche un bateau à voile pour les enfants, simple et pas cher. Le constructeur Clark Mills en dessine un qui tient dans deux planches de contreplaqué. C’est l’Optimist, long d’à peine 2,40 mètres.'],
+        ['Le nom d’un club', 'Le club s’appelait Optimist, et le voilier a gardé ce nom plein d’espoir. Aujourd’hui, des enfants du monde entier apprennent la voile sur cette coquille de noix. En avez-vous vu passer, en file, au bord de la mer ?']
+      ] },
+      region: { dessin: 'ilepins', pages: [
+        ['Porquerolles en cadeau', 'En 1912, François Fournier, qui a fait fortune au Mexique, achète l’île de Porquerolles, dans le Var. On raconte qu’il l’a offerte à sa femme pendant leur voyage de noces, en lui demandant : « La veux-tu ? »'],
+        ['Des vignes et des plages', 'La famille y a développé les cultures, et la vigne pousse encore sur l’île. Un parc national la protège. On y trouve la plage d’Argent et la plage Notre-Dame. Et vous, si l’on vous offrait une île, laquelle serait-ce ?']
+      ] }
+    },
+    '07-26': {
+      femme: { dessin: 'couronne', pages: [
+        ['Helen Mirren, l’actrice', 'L’actrice anglaise Helen Mirren est née un 26 juillet, en 1945, à Londres. Son vrai nom est russe : Mironoff. Sa famille paternelle venait de Russie, et on y a conduit un taxi londonien pour gagner sa vie !'],
+        ['Reine au cinéma', 'En 2006, elle joue la reine Elizabeth II dans le film The Queen. Ce rôle lui vaut l’Oscar de la meilleure actrice. On raconte que l’envie de jouer lui est venue à 13 ans, devant une pièce de Shakespeare montée à l’école.']
+      ] },
+      homme: { dessin: 'disque', pages: [
+        ['Mick Jagger, le chanteur', 'Mick Jagger, le chanteur des Rolling Stones, est né un 26 juillet, en 1943, à Dartford, en Angleterre. Il était à l’école primaire avec un certain Keith Richards. Puis chacun est parti de son côté.'],
+        ['Des disques sous le bras', 'En 1961, ils se croisent sur un quai de gare. Mick porte des disques sous le bras, et Keith les remarque. Ils parlent musique, et bientôt naissent les Rolling Stones ! Une plaque rappelle la rencontre à la gare.']
+      ] },
+      jour: { dessin: 'globe', pages: [
+        ['Une langue pour tous', 'Le 26 juillet 1887, à Varsovie, paraît un petit livre signé « Docteur Esperanto », c’est-à-dire « celui qui espère ». L’auteur, Louis-Lazare Zamenhof, propose une langue facile, commune à tous les peuples.'],
+        ['Seize règles seulement', 'Toute la grammaire tient en seize règles, avec un dictionnaire d’environ 900 mots. Très vite, des curieux l’apprennent dans toute l’Europe. Et le surnom de l’auteur est devenu le nom de la langue : l’espéranto !']
+      ] },
+      nature: { dessin: 'olivier', pages: [
+        ['L’olivier, le doyen', 'À Roquebrune-Cap-Martin, près de Menton, un olivier aurait plus de 2 000 ans ! On dit que c’est l’un des plus vieux arbres de France. Il est classé « arbre remarquable », et chacun peut aller le saluer.'],
+        ['Verte ou noire ?', 'L’olive verte et l’olive noire viennent du même arbre ! La verte est cueillie plus tôt, avant d’être mûre. La noire a mûri tranquillement sur la branche. Et vous, à l’apéritif, laquelle choisissez-vous ?']
+      ] },
+      culture: { dessin: 'saxophone', pages: [
+        ['Petite Fleur, de Bechet', 'En 1952, Sidney Bechet enregistre un air très doux, Petite Fleur. Ce musicien de La Nouvelle-Orléans joue de la clarinette et du saxophone. Il s’est installé en France, où le public l’adore. L’air vous revient-il ?'],
+        ['La France pour scène', 'En 1949, Bechet triomphe à Paris. Peu après, il s’installe chez nous pour de bon. Il fait danser la jeunesse avec Les Oignons et Dans les rues d’Antibes. Y avez-vous dansé, vous aussi ?']
+      ] },
+      region: { dessin: 'ail', pages: [
+        ['L’ail rose de Lautrec', 'On raconte qu’un marchand s’arrêta un jour dans une auberge de Lautrec, dans le Tarn. Comme il n’avait pas d’argent, il paya son repas avec de jolies gousses roses. L’aubergiste les planta… et l’ail rose était né !'],
+        ['Une fête au mois d’août', 'Cet ail se vend en grappe, que l’on appelle une manouille. Chaque année, début août, le village lui fait une fête. Et la soupe à l’ail rose est la spécialité du coin. En mettez-vous dans le gigot ou dans la salade ?']
+      ] }
+    },
+    '07-27': {
+      femme: { dessin: 'danseuse', pages: [
+        ['Pina Bausch et la danse', 'La chorégraphe allemande Pina Bausch est née un 27 juillet, en 1940, à Solingen. Ses parents tenaient un restaurant. Petite fille, elle y observait les clients, et elle aimait déjà danser pour eux.'],
+        ['Des œillets sur la scène', 'Elle a inventé une danse proche du théâtre. Pour un spectacle, elle couvre la scène d’œillets. En l’an 2000, elle en reprend un autre avec des hommes et des femmes de plus de 65 ans. Danser n’a pas d’âge !']
+      ] },
+      homme: { dessin: 'fleur', pages: [
+        ['Alexandre Dumas fils', 'L’écrivain Alexandre Dumas fils est né un 27 juillet, en 1824, à Paris. Son père, qui porte le même nom, a écrit Les Trois Mousquetaires. En 1848, le fils trouve son propre succès : un roman, La Dame aux camélias.'],
+        ['Des camélias à l’opéra', 'Le roman devient une pièce de théâtre en 1852. L’année suivante, le compositeur italien Verdi en tire un opéra, La Traviata. On le chante encore dans le monde entier. Aimez-vous l’opéra ?']
+      ] },
+      jour: { dessin: 'carotte', pages: [
+        ['Quoi de neuf, docteur ?', 'Le 27 juillet 1940, un lapin malin fait ses débuts dans un dessin animé américain de Tex Avery. C’est Bugs Bunny ! Sa phrase préférée, « Quoi de neuf, docteur ? », va faire rire plusieurs générations.'],
+        ['La voix du lapin', 'Sa voix américaine était celle de l’acteur Mel Blanc. On raconte qu’il croquait de vraies carottes pendant les enregistrements ! Et vous, quel personnage de dessin animé vous faisait rire ?']
+      ] },
+      nature: { dessin: 'sauterelle', pages: [
+        ['Sauterelle ou criquet ?', 'Pour les reconnaître, regardez les antennes. Celles de la sauterelle sont longues et fines, parfois plus longues que son corps. Celles du criquet sont courtes et épaisses. Un secret à confier à vos petits-enfants !'],
+        ['Des oreilles aux genoux', 'La grande sauterelle verte entend avec ses pattes de devant : ses oreilles sont juste sous les genoux ! Le mâle chante en frottant ses ailes, surtout le soir. Au jardin, elle aide aussi en mangeant des larves.']
+      ] },
+      culture: { dessin: 'scooter', pages: [
+        ['Vacances romaines', 'En 1953, Audrey Hepburn joue une princesse qui s’échappe pour découvrir Rome en liberté. Elle rencontre un journaliste, Gregory Peck, et les voilà en scooter dans les rues. Avez-vous vu ce film au cinéma ?'],
+        ['La main dans la bouche', 'Devant la Bouche de la Vérité, une grande tête de pierre, Gregory Peck fait semblant d’avoir perdu sa main. On raconte qu’il n’avait pas prévenu Audrey : son cri est un vrai cri ! Elle a reçu l’Oscar pour ce rôle.']
+      ] },
+      region: { dessin: 'creach', pages: [
+        ['Ouessant, l’île aux phares', 'Au large du Finistère, Ouessant est tout à l’ouest de la France. Le phare du Créac’h, rayé noir et blanc, est l’un des plus puissants du monde. Autrefois, les hommes naviguaient et les femmes menaient l’île.'],
+        ['Des moutons de poche', 'Le mouton d’Ouessant est le plus petit de France : moins de 50 centimètres au garrot ! L’île abrite aussi une abeille noire devenue rare. Et dans les vieilles maisons, les meubles sont faits de bois rejeté par la mer.']
+      ] }
+    },
+    '07-28': {
+      femme: { dessin: 'lapin', pages: [
+        ['Beatrix Potter et le lapin', 'L’Anglaise Beatrix Potter, auteure et dessinatrice, est née un 28 juillet, en 1866. En 1893, pour égayer un petit garçon malade, elle lui envoie une lettre illustrée. C’est l’histoire de Pierre Lapin !'],
+        ['L’amie des moutons', 'Des éditeurs refusent son livre. Elle le fait imprimer elle-même, et c’est le succès ! Elle achète alors une ferme, où elle élève des moutons. Elle a légué ses terres pour que le paysage reste aussi beau.']
+      ] },
+      homme: { dessin: 'cinema', pages: [
+        ['Joe E. Brown, grand sourire', 'L’acteur comique américain Joe E. Brown est né un 28 juillet. Vers dix ans, il était déjà acrobate dans un cirque ! Vous l’avez peut-être vu dans Certains l’aiment chaud, avec Marilyn Monroe.'],
+        ['Nul n’est parfait !', 'Dans ce film de 1959, il joue un millionnaire amoureux d’un musicien déguisé en femme. Quand celui-ci avoue enfin qu’il est un homme, il répond, ravi, que personne n’est parfait. C’est la dernière réplique du film !']
+      ] },
+      jour: { dessin: 'hommefusee', pages: [
+        ['L’homme-fusée des Jeux', 'Le 28 juillet 1984, les Jeux olympiques s’ouvrent à Los Angeles. Soudain, un homme s’envole dans le stade avec une fusée sur le dos ! C’est le pilote Bill Suitor. Il traverse le stade, puis se pose sur la piste.'],
+        ['84 pianos d’un coup', 'Le stade n’est pas au bout de ses surprises : 84 pianos à queue se mettent à jouer ensemble ! Puis chaque spectateur lève un carton, et les gradins dessinent les drapeaux du monde. L’avez-vous vu à la télévision ?']
+      ] },
+      nature: { dessin: 'bruyere', pages: [
+        ['La bruyère se réveille', 'À la fin de l’été, les landes deviennent roses et violettes : c’est la bruyère. Son nom savant, Calluna, vient d’un mot grec qui veut dire « embellir ». Un joli nom pour une petite plante qui se contente de peu !'],
+        ['Un miel au goût de caramel', 'Quand les autres fleurs se font rares, les abeilles sont ravies de la trouver. Elles en font un miel épais, presque une gelée, au goût de caramel. Et vous, êtes-vous plutôt miel de bruyère ou miel d’acacia ?']
+      ] },
+      culture: { dessin: 'trampoline', pages: [
+        ['Les clubs de plage', 'En 1935, Le Journal de Mickey a moins d’un an. Il a une idée : ouvrir un club pour les enfants, au bord de la mer. Au programme : du sport, des jeux et des concours. Y avez-vous joué, ou inscrit vos enfants ?'],
+        ['Toujours en pleine forme', 'Ces clubs existent encore ! Il y en a près de 90 sur les plages de France, et des centaines de milliers d’enfants y passent chaque été. On y saute, on y nage… et les parents lisent tranquilles sous le parasol.']
+      ] },
+      region: { dessin: 'tropezienne', pages: [
+        ['La tarte tropézienne', 'Dans les années 1950, Alexandre Micka, pâtissier d’origine polonaise, s’installe à Saint-Tropez. Il y vend une brioche ronde, fourrée de crème. On raconte que la recette lui venait de sa grand-mère.'],
+        ['Baptisée par Bardot', 'En 1955, une équipe de cinéma tourne dans le village et se régale. Brigitte Bardot conseille au pâtissier de donner un nom à son gâteau. Ce sera la tarte tropézienne ! Y avez-vous déjà goûté ?']
+      ] }
+    },
+    '07-29': {
+      femme: { dessin: 'courrier', pages: [
+        ['Clara Bow, la moderne', 'L’actrice américaine Clara Bow est née un 29 juillet, en 1905, à Brooklyn. En 1921, elle gagne le concours d’un magazine, et le cinéma muet lui ouvre ses portes. Elle va devenir l’une de ses plus grandes vedettes.'],
+        ['Elle avait ce petit truc', 'En 1927, elle joue une vendeuse dans le film It, « ça » en français : ce charme qu’on ne sait pas expliquer. On l’appelle alors la « It girl ». On raconte qu’elle a reçu 45 000 lettres en un seul mois !']
+      ] },
+      homme: { dessin: 'guitare', pages: [
+        ['Mikis Theodorakis', 'Le compositeur grec Mikis Theodorakis est né un 29 juillet, en 1925, sur l’île de Chios. En 1964, il écrit la musique du film Zorba le Grec. Son air le plus célèbre fait aussitôt penser à la Grèce et au soleil.'],
+        ['Une danse de cinéma', 'La danse de Zorba, le sirtaki, semble très ancienne. Elle est pourtant née avec le film ! On raconte que l’acteur Anthony Quinn, blessé au pied, glissait ses pas au lieu de sauter. L’avez-vous déjà dansée ?']
+      ] },
+      jour: { dessin: 'arc', pages: [
+        ['L’Arc de Triomphe est fini', 'Le 29 juillet 1836, à Paris, on inaugure l’Arc de Triomphe. Napoléon l’avait voulu trente ans plus tôt ! Haut de 50 mètres, il domine les Champs-Élysées. Êtes-vous déjà monté là-haut pour admirer Paris ?'],
+        ['Un arc en toile peinte', 'On raconte qu’en 1810, pour l’entrée de Napoléon et de sa jeune épouse Marie-Louise, l’arc était loin d’être prêt. On en fabriqua un faux, grandeur nature, en bois et en toile peinte. Les mariés passèrent dessous !']
+      ] },
+      nature: { dessin: 'bigorneau', pages: [
+        ['Le bigorneau et sa porte', 'Ce petit escargot de mer broute les algues sur les rochers. Quand la mer se retire, il rentre dans sa coquille et ferme la porte avec un petit couvercle, l’opercule. Il attend ainsi le retour de l’eau.'],
+        ['À table, avec une épingle', 'Le bigorneau mesure environ 3 centimètres. On le ramasse à marée basse, puis on le déguste en le tirant de sa coquille avec une épingle. Un peu de pain, du beurre salé… En avez-vous déjà ramassé ?']
+      ] },
+      culture: { dessin: 'trainbleu', pages: [
+        ['Le Train Bleu', 'Dans les années 1920, un train de nuit très élégant file vers la Côte d’Azur. Ses wagons-lits bleu foncé, bordés d’or, lui donnent son surnom. On s’endort dans le nord, on se réveille au soleil !'],
+        ['Des voyageurs célèbres', 'Coco Chanel et Winston Churchill l’ont pris. Agatha Christie y a imaginé une enquête, et l’on a même créé un ballet à son nom ! À Paris, un beau restaurant de la gare de Lyon s’appelle encore Le Train Bleu.']
+      ] },
+      region: { dessin: 'langouste', pages: [
+        ['Camaret et sa tour', 'Au bout de la Bretagne, à Camaret-sur-Mer, une tour couleur ocre veille sur le port : c’est la Tour dorée. Elle a été construite par Vauban, au temps de Louis XIV. Elle est inscrite au patrimoine mondial de l’Unesco.'],
+        ['Le port de la langouste', 'Camaret a d’abord vécu de la sardine, puis de la langouste. Près de la tour, une petite chapelle est décorée de maquettes de bateaux, offertes par des marins reconnaissants. Et vous, aimez-vous les fruits de mer ?']
+      ] }
+    },
+    '07-30': {
+      femme: { dessin: 'plume', pages: [
+        ['Emily Brontë, romancière', 'L’Anglaise Emily Brontë est née un 30 juillet, en 1818, dans le Yorkshire. Enfant, elle invente des mondes imaginaires avec ses sœurs. En 1847, elle publie son seul roman, Les Hauts de Hurlevent.'],
+        ['Un faux nom et du pain', 'Elle signe d’un autre nom, Ellis Bell, et son livre est devenu un classique. Elle aimait la lande et son gros chien, Keeper. On raconte qu’elle apprenait l’allemand tout en pétrissant le pain de la famille !']
+      ] },
+      homme: { dessin: 'montre', pages: [
+        ['Henry Ford, bricoleur', 'L’Américain Henry Ford, le constructeur de voitures, est né un 30 juillet, en 1863, à la campagne. On raconte qu’enfant, il démonta sa montre et sut la remonter. Les voisins lui apportèrent bientôt les leurs !'],
+        ['Quatre roues de vélo', 'En 1896, sa première voiture roule sur quatre roues de vélo. Douze ans plus tard, il lance la Ford T, simple et solide, bientôt fabriquée à la chaîne. Et vous, quelle a été votre première voiture ?']
+      ] },
+      jour: { dessin: 'manchot', pages: [
+        ['Des livres à six pence', 'Le 30 juillet 1935, en Angleterre, paraissent les premiers livres Penguin, à six pence seulement. On raconte que l’éditeur Allen Lane en eut l’idée dans une gare : il ne trouvait rien de bon à lire pour son voyage !'],
+        ['Le manchot du zoo', 'Penguin veut dire « manchot » en anglais. On raconte qu’un employé fut envoyé au zoo de Londres, carnet en main, pour en dessiner un ! Et vous, aimez-vous lire en voyage ? Plutôt un roman ou un policier ?']
+      ] },
+      nature: { dessin: 'grandelephant', pages: [
+        ['L’éléphant et sa trompe', 'Avec sa trompe, l’éléphant sent, touche et attrape. Il y aspire aussi plusieurs litres d’eau, puis les verse dans sa bouche. Il ne boit donc pas par le nez, contrairement à ce que l’on croit souvent !'],
+        ['Grand-mère ouvre la route', 'Chez les éléphants, c’est une femelle d’expérience qui guide la famille. On dit que sa mémoire l’aide à retrouver les points d’eau. Et la maman est patiente : elle attend son petit pendant environ 22 mois !']
+      ] },
+      culture: { dessin: 'livre', pages: [
+        ['Le livre dans la poche', 'En 1953 naît Le Livre de Poche. Le premier titre est un roman de Pierre Benoit, Koenigsmark, vendu deux francs. On raconte que l’éditeur eut l’idée en voyant un soldat glisser un livre dans sa poche.'],
+        ['Il en a vu, des couleurs', 'Avec sa couverture illustrée et ses tranches colorées, il ne ressemble pas aux livres sérieux. Mais il plaît à tous : il s’en est vendu plus d’un milliard ! En avez-vous encore, un peu jaunis, dans votre bibliothèque ?']
+      ] },
+      region: { dessin: 'dolder', pages: [
+        ['Riquewihr et le Dolder', 'En Alsace, près de Colmar, le village de Riquewihr a gardé ses maisons à colombages. Il est protégé par le Dolder, une tour de guet de 25 mètres. Elle date du XIIIe siècle, comme les premiers remparts.'],
+        ['Le village du riesling', 'Riquewihr doit sa fortune au vin, et son riesling est renommé. Le village compte parmi les plus beaux de France. Un petit musée y est consacré à Hansi, le célèbre dessinateur alsacien. L’avez-vous visité ?']
+      ] }
+    },
+    '07-31': {
+      femme: { dessin: 'chouette', pages: [
+        ['J. K. Rowling, conteuse', 'L’Anglaise J. K. Rowling, qui a écrit Harry Potter, est née un 31 juillet, en 1965. Enfant, elle inventait déjà des histoires. Son idée la plus célèbre lui est venue dans un train en retard, entre Manchester et Londres !'],
+        ['Douze fois non', 'Il lui a fallu des années pour écrire l’histoire de son petit sorcier. On raconte que douze éditeurs l’ont refusée, avant le bon ! Depuis, on la lit dans le monde entier. Vos petits-enfants la connaissent-ils ?']
+      ] },
+      homme: { dessin: 'piano', pages: [
+        ['Louis de Funès au piano', 'Louis de Funès est né un 31 juillet, en 1914, à Courbevoie. Avant d’être l’acteur comique que tout le monde aime, il a fait bien des métiers. Il a surtout été pianiste de bar, à Paris, des nuits entières.'],
+        ['Des roses pour se reposer', 'En 1966, La Grande Vadrouille, avec Bourvil, attire plus de 17 millions de spectateurs. Mais loin des caméras, il aimait le calme de son jardin et soignait ses roses. Quel est votre film préféré avec lui ?']
+      ] },
+      jour: { dessin: 'piolet', pages: [
+        ['Au sommet du K2', 'Le 31 juillet 1954, deux Italiens, Achille Compagnoni et Lino Lacedelli, arrivent en haut du K2, à 8 611 mètres. C’est le deuxième plus haut sommet du monde. Personne n’y était encore monté !'],
+        ['Au soleil couchant', 'Il est environ six heures du soir quand ils touchent au but, au soleil couchant. Toute une équipe les a aidés, avec des centaines de porteurs. On raconte que leurs noms restèrent secrets pendant des semaines !']
+      ] },
+      nature: { dessin: 'pinparasol', pages: [
+        ['Le pin parasol', 'Au bord de la Méditerranée, on dirait une grande ombrelle verte, ouverte pour l’été. Jeune, ce pin est pourtant rond comme une boule ! C’est avec les années qu’il s’étale en parasol et offre son ombre.'],
+        ['Des pignons à croquer', 'Ses grosses pommes de pin cachent des graines délicieuses, les pignons. Il faut être patient : elles mettent environ trois ans à mûrir ! On les croque en salade ou en gâteau. En avez-vous ramassé, enfant ?']
+      ] },
+      culture: { dessin: 'minigolf', pages: [
+        ['Le minigolf est suisse', 'En 1954, à Ascona, en Suisse, ouvre un drôle de parcours : des pistes en béton, toutes aux mêmes mesures. Un paysagiste de Genève, Paul Bongni, les a mises au point. Le minigolf moderne est né !'],
+        ['Les dames d’abord', 'Bien avant lui, en Écosse, des dames de Saint Andrews voulaient jouer au golf, elles aussi. En 1867, elles eurent leur club et leur petit parcours rien qu’à elles. Et vous, au minigolf, visiez-vous bien ?']
+      ] },
+      region: { dessin: 'aiguilles', pages: [
+        ['Belle-Île et Sarah', 'En 1894, la grande comédienne Sarah Bernhardt découvre Belle-Île-en-Mer, en Bretagne. Elle y achète un fortin abandonné, face au large. Elle y passera de nombreux étés, loin du bruit de Paris.'],
+        ['Les rochers de Monet', 'Avant elle, en 1886, le peintre Claude Monet avait posé là son chevalet. Il a peint plusieurs fois les aiguilles de Port-Coton, de hauts rochers battus par les vagues. Aimeriez-vous les voir, un jour de grand vent ?']
       ] }
     }
   }

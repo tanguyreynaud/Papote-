@@ -185,3 +185,67 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Tortue marine : larousse.fr ; figaronautisme.meteoconsult.fr
 - Drive-in : history.com ; smithsonianmag.com
 - Aubrac : tourisme-occitanie.com ; routard.com
+
+## 24 juillet
+- Lynda Carter : https://en.wikipedia.org/wiki/Lynda_Carter ; https://www.mentalfloss.com/entertainment/tv/13-kick-ass-facts-about-wonder-woman ; https://metv.com/lists/8-things-you-didnt-know-about-lynda-carter-on-wonder-woman
+- Alexandre Dumas : https://www.larousse.fr/encyclopedie/personnage/wd/117320 ; https://fr.wikipedia.org/wiki/Alexandre_Dumas ; https://www.transilien.com/fr/page-tourisme/chateau-de-monte-cristo
+- Machu Picchu : https://www.history.com/this-day-in-history/July-24/machu-picchu-discovered ; https://www.historytoday.com/archive/months-past/discovery-machu-picchu
+- Menthe : https://www.futura-sciences.com/planete/questions-reponses/botanique-menthe-rafraichissante-7992/ ; https://www.alimentarium.org/fr/node/1282
+- K-Way : https://en.wikipedia.org/wiki/K-Way ; https://www.letribunaldunet.fr/insolite/k-way-histoire-nom-en-k-havas.html
+- Melon de Cavaillon : https://www.grandsudinsolite.fr/1356---twelve-melons--alexandre-dumas--life-annuity.html ; https://www.echodumardi.com/?p=57525
+
+## 25 juillet
+- Rosalind Franklin : https://profiles.nlm.nih.gov/spotlight/kr/feature/biographical ; https://www.livescience.com/39804-rosalind-franklin.html
+- Walter Brennan : https://en.wikipedia.org/wiki/Walter_Brennan ; https://www.encyclopedia.com/movies/dictionaries-thesauruses-pictures-and-press-releases/brennan-walter
+- Louise Brown : https://www.history.com/this-day-in-history/July-25/worlds-first-test-tube-baby-born ; https://www.guinnessworldrecords.com/news/2024/7/worlds-first-test-tube-baby-louise-brown-celebrates-46th-birthday
+- Tomate : https://fr.vikidia.org/wiki/Tomate ; https://www.alimentarium.org/fr/node/1223
+- Optimist : https://en.wikipedia.org/wiki/Optimist_(dinghy) ; https://www.sailingscuttlebutt.com/2015/06/10/optimist-how-it-all-began/
+- Porquerolles : https://fr.wikipedia.org/wiki/Porquerolles ; https://www.portcros-parcnational.fr/sites/portcros-parcnational.fr/files/available_docs/hommage_a_lelia_le_ber.pdf
+
+## 26 juillet
+- Helen Mirren : https://en.wikipedia.org/wiki/Helen_Mirren ; https://www.biography.com/actors/helen-mirren
+- Mick Jagger : https://www.history.com/this-day-in-history/July-26/entertainer-mick-jagger-born ; https://www.hellorayo.co.uk/planet-rock/news/rock-news/the-rolling-stones-mick-jagger-keith-richards-meeting ; https://en.wikipedia.org/wiki/Mick_Jagger
+- Espéranto : https://en.wikipedia.org/wiki/Unua_Libro ; https://www.europeana.eu/en/blog/how-esperanto-started-and-developed
+- Olivier : https://provence-alpes-cotedazur.com/decouvrir/espaces-naturels/patrimoine-naturel/olivier-millenaire-roquebrune-cap-martin-fr-3261018/ ; https://en.wikipedia.org/wiki/Millennial_olive_tree_of_Roquebrune_Cap-Martin ; https://www.futura-sciences.com/planete/questions-reponses/botanique-difference-olive-verte-olive-noire-6953/ ; https://www.laculturegenerale.com/difference-olive-verte-noire-arbre/
+- Petite Fleur, Sidney Bechet : https://en.wikipedia.org/wiki/Petite_Fleur ; https://www.larousse.fr/encyclopedie/personnage/Sidney_Bechet/108107 ; https://en.wikipedia.org/wiki/Sidney_Bechet
+- Ail rose de Lautrec : https://www.gillespudlowski.com/175039/produits/lautrec-ail-rose-tresor-parfume ; https://thefrenchlife.substack.com/p/food-history-ail-rose-de-lautrec
+
+## 27 juillet
+- Pina Bausch : https://www.pinabausch.org/post/biography ; https://en.wikipedia.org/wiki/Pina_Bausch ; https://pinabausch.org/fr/person/pina_bausch
+- Alexandre Dumas fils : https://en.wikipedia.org/wiki/Alexandre_Dumas_fils ; https://www.universalis.fr/encyclopedie/dumas-alexandre-dit-dumas-fils/
+- Bugs Bunny : https://www.npr.org/2015/07/28/427018708/happy-birthday-bugs-bunny-turns-75 ; https://historynet.com/bugs-bunny-first-appearance/
+- Sauterelle : https://www.futura-sciences.com/planete/questions-reponses/insecte-criquet-sauterelle-grillon-differences-7597/ ; https://www.grandlyon.com/fileadmin/user_upload/media/pdf/environnement/guide-biodiversite/20200623_guidebiodiversite_criquets_sauterelles_grillons.pdf ; https://www.techno-science.net/fr/definitions/tettigonia-viridissima
+- Vacances romaines : https://en.wikipedia.org/wiki/Roman_Holiday ; https://www.mentalfloss.com/entertainment/movies/12-royal-facts-about-roman-holiday
+- Ouessant : https://www.tourismebretagne.com/destinations/les-10-destinations/brest-terres-oceanes/les-iles-diroise-ouessant-et-molene/ ; https://fr.wikipedia.org/wiki/Ouessant ; https://www.techno-science.net/fr/definitions/ouessant-race-ovine
+
+## 28 juillet
+- Beatrix Potter : https://www.historic-uk.com/CultureUK/Beatrix-Potter/ ; https://www.itv.com/news/border/2026-07-28/happy-birthday-beatrix-potter-10-facts-on-the-authors-160th-birthday
+- Joe E. Brown : https://en.wikipedia.org/wiki/Joe_E._Brown ; https://www.tcm.com/articles/31064/joe-e-brown-birthday-tribute
+- Ouverture des Jeux de Los Angeles : https://en.wikipedia.org/wiki/1984_Summer_Olympics_opening_ceremony ; https://csmonitor.com/1984/0730/073004.html ; https://www.mentalfloss.com/sports/olympics/25-coolest-moments-olympic-opening-ceremony-history
+- Bruyère : https://www.techno-science.net/fr/definitions/bruyere-callune ; https://www.jardiner-malin.fr/fiche/bruyere-commune.html ; https://www.reussir.fr/apiculture/la-miellee-de-callune-une-fin-de-saison-en-beaute
+- Clubs de plage : https://www.uniqueheritage.fr/wp-content/uploads/2024/06/Clubs-de-plage-JDM-2024.pdf ; https://www.breizh-info.com/2018/06/24/98267/la-saison-des-clubs-mickey-demarre-le-8-juillet/
+- Tarte tropézienne : https://fr.gaultmillau.com/fr/news/la-tarte-tropezienne-son-histoire-et-nos-bonnes-adresses ; https://latartetropezienne.fr/en/content/10-notre-histoire
+
+## 29 juillet
+- Clara Bow : https://npg.si.edu/node/5219 ; https://www.mentalfloss.com/entertainment/movies/clara-bow-actor-facts
+- Mikis Theodorakis : https://greekreporter.com/2025/07/29/mikis-theodorakis-100-years-since-birth/ ; https://en.wikipedia.org/wiki/Mikis_Theodorakis ; https://en.wikipedia.org/wiki/Sirtaki
+- Arc de Triomphe : https://www.napoleon.org/magazine/lieux/arc-de-triomphe-de-letoile-paris/ ; https://www.paris.fr/pages/a-la-place-de-l-arc-de-triomphe-devait-troner-un-elephant-18396
+- Bigorneau : https://fr.vikidia.org/wiki/Bigorneau ; https://www.consoglobe.com/bigorneaux-cg
+- Le Train Bleu : https://en.wikipedia.org/wiki/Le_Train_Bleu ; https://www.thedailybeast.com/le-train-bleu-the-luxury-train-that-ended-up-a-secret-in-bloomingdales
+- Camaret-sur-Mer : https://www.routes-touristiques.com/tourisme/visiter-nos-regions/bretagne/finistere/visites-et-voir/villes-cites-et-villages/camaret-sur-mer-29.html ; https://en.wikipedia.org/wiki/Camaret-sur-Mer
+
+## 30 juillet
+- Emily Brontë : https://www.biography.com/authors-writers/emily-bronte ; https://www.literaryladiesguide.com/?p=50
+- Henry Ford : https://www.biography.com/business-leaders/henry-ford ; https://corporate.ford.com//articles/history/henry-ford-biography/
+- Livres Penguin : https://moneyweek.com/331639/30-july-1935-penguin-sparks-the-paperback-revolution ; https://www.nls.uk/collections/stories/printing-and-publishing/penguin-books/
+- Éléphant : https://fr.vikidia.org/wiki/%C3%89l%C3%A9phant ; https://bornfree.org.uk/news/27-fantastic-facts-about-elephants
+- Le Livre de Poche : https://leclaireur.fnac.com/article/241314-le-livre-de-poche-a-70-ans-et-il-est-toujours-en-grande-forme/ ; https://www.rtbf.be/article/le-livre-de-poche-ne-en-fevrier-1953-fete-ses-60-ans-7925724
+- Riquewihr : https://www.france.fr/fr/article/riquewihr-alsace/ ; https://frenchmoments.eu/riquewihr/
+
+## 31 juillet
+- J. K. Rowling : https://www.mylifetime.com/she-did-that/july-31-1965-harry-potter-author-j-k-rowling-was-born ; https://www.jkrowling.com/about/
+- Louis de Funès : https://www.defense-92.fr/cinema/il-y-a-105-ans-naissait-louis-de-funes-a-deux-pas-de-ce-qui-allait-devenir-la-defense-61397 ; https://fr.wikipedia.org/wiki/Louis_de_Fun%C3%A8s ; https://francetoday.com/culture/cinema-film/in-the-footsteps-of-louis-de-funes-the-man-with-40-faces-a-minute/
+- K2 : https://en.wikipedia.org/wiki/1954_Italian_expedition_to_K2 ; https://www.guinnessworldrecords.com/world-records/first-ascent-of-k2
+- Pin parasol : https://www.jardiner-malin.fr/fiche/pin-parasol.html ; https://www.techno-science.net/fr/definitions/pin-parasol
+- Minigolf : https://blog.nationalmuseum.ch/en/2023/03/the-birth-of-modern-minigolf/ ; https://www.swissinfo.ch/fre/la-suisse-insolite/la-suisse-berceau-du-minigolf/89943354
+- Belle-Île-en-Mer : https://morbihan.com/offres/espace-museographique-sarah-bernhardt-sauzon-fr-4411910/ ; https://www.evous.fr/bretagne/Belle-Ile-en-Mer/Visiter-Belle-Ile/ ; https://belleileenmer.co.uk/discover/a-remarkable-island/the-famous-needles-aiguilles-of-port-coton/claude-monet-in-belle-ile
