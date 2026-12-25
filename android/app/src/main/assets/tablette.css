@@ -1001,8 +1001,7 @@ html .perdue-screen .perdue-sos[hidden] { display: none; }
 }
 .wifi-help[hidden] { display: none; }
 
-/* ================================================================
-   Couleurs et polices du site Papote (vitrine) — mêmes que l'appli famille.
+/* =========================================================   Couleurs et polices du site Papote (vitrine) — mêmes que l'appli famille.
    Polices embarquées : la tablette n'est pas toujours en ligne.
    ================================================================ */
 
@@ -1225,8 +1224,7 @@ body.night .wifi-card-text { color: #aaa4c2; }
 .power-plug { flex: 0 0 auto; width: 7vmin; height: 7vmin; }
 
 
-/* ================================================================
-   Écrans d'un envoi et des rappels, version 2.56 : plus clairs et plus vivants.
+/* =========================================================   Écrans d'un envoi et des rappels, version 2.56 : plus clairs et plus vivants.
    Une carte bien droite avec, en haut, le visage et le prénom de l'expéditeur et ce qu'il envoie ;
    un fond pastel propre à chaque sorte d'envoi, où montent doucement des petits cœurs.
    ================================================================ */
@@ -2571,3 +2569,8 @@ html .overlay.papier.seul:not(.wide) #overlay-actions { width: calc(100vw - 6vmi
 html .overlay.papier.wide .ln-playzone { right: 3vmin; }
 /* Rappel au texte long : la carte ne touche plus le haut de l'écran. */
 html .overlay.reminder .ln-text.size-m { font-size: calc(7.4vmin * var(--ts, 1)); }
+/* AU CHOIX DE TANGUY (25/12) : photos, vidéos et visages aux coins arrondis, comme les cartes à côté (coins carrés et
+   cadre indigo choisis le 02/11). L'appel en cours garde son contour vert. */
+html .call-out:not(.picker) .call-face, html .call-ring .caller-face { border: 0; border-radius: 3vmin; overflow: hidden; }
+html .call-out.state-connected .call-face { box-shadow: 0 0 0 .9vmin #16a34a; }
+html .overlay.papier .ln-media img { border-radius: 3vmin; }
