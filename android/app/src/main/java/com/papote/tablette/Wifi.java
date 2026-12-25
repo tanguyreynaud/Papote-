@@ -346,7 +346,7 @@ final class Wifi {
                 else if (active.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) via = "wifi";
                 else via = "autre";
             }
-            j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("via", via)
+            j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("simAbsente", simAbsente()).put("via", via)
                     .put("simBloquee", simBloquee(context))
                     // Niveau du réseau mobile (0 à 4, -1 inconnu), pour « Je cherche le réseau… » (09/12).
                     .put("signal", SimInfo.niveau(context));
@@ -401,6 +401,15 @@ final class Wifi {
     boolean hasSim() {
         TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
         return tm != null && tm.getSimState() == TelephonyManager.SIM_STATE_READY;
+    }
+
+    /**
+     * Android dit qu'il n'y a pas de carte : tablette sur box (bienvenue.js, 25/12). Pas l'inverse de hasSim : au
+     * démarrage, une carte présente reste « pas prête » plusieurs secondes.
+     */
+    private boolean simAbsente() {
+        TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+        return tm != null && tm.getSimState() == TelephonyManager.SIM_STATE_ABSENT;
     }
 
     /**

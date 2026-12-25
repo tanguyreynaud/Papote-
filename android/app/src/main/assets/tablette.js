@@ -1804,7 +1804,9 @@
     // il la couvrait 6 s. Il vient dès que l'écran est libre (au réveil du matin, ou au toucher qui rallume l'écran).
     // Page relancée la nuit (mise à jour) : les heures de veille de la famille ne sont pas encore arrivées (premiers
     // envois) ; dans les heures de veille par défaut (23 h - 5 h), il les attend. Le jour, rien ne change.
-    if ((!veilleRecue && inHours(new Date().getHours() * 60 + new Date().getMinutes(), VEILLE_DEFAUT.de, VEILLE_DEFAUT.a)) || asleep || window.papotePaused || overlayPost || isShown('reminder-alert') || fenetreDessus()) {
+    // Tablette sur box : c'est quelqu'un qui vient de l'allumer, et « Bonjour » passe avant le Wi-Fi, même tard le soir.
+    var surBox = !!chezPapote && window.PapoteBienvenue.attendSuivant(chezPapote);
+    if ((!surBox && !veilleRecue && inHours(new Date().getHours() * 60 + new Date().getMinutes(), VEILLE_DEFAUT.de, VEILLE_DEFAUT.a)) || asleep || window.papotePaused || overlayPost || isShown('reminder-alert') || fenetreDessus()) {
       bonjourRetenuA = 0;
       bonjourRetard = setTimeout(bonjourSiDemande, 3000);
       return;
@@ -1832,7 +1834,7 @@
     // Filet (12/12) : « Bonjour » dure 6 s (bienvenue.js). Effacé par autre chose que sa propre fin, il ne finissait
     // jamais : il restait « ouvert » et retenait tous les envois, rappels et anniversaires jusqu'au redémarrage.
     clearTimeout(bonjourGarde);
-    bonjourGarde = setTimeout(bonjourPerdu, 12000);
+    bonjourGarde = setTimeout(bonjourSurveille, 12000);
     hideBoot();
     var proches = [];
     for (var i = 0; i < people.length; i++) {
@@ -1842,7 +1844,7 @@
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
     var nom = familyName || (chezPapote && chezPapote.nom) || '';
     if (nom === 'Votre proche') nom = '';
-    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches }, function () {
+    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, attend: function () { return !!chezPapote && window.PapoteBienvenue.attendSuivant(chezPapote); } }, function () {
       // Seulement le « Bonjour » encore à l'écran : pas celui qu'un appel a interrompu, ni celui que le filet a repris.
       if (bonjourEtat !== 2) return;
       clearTimeout(bonjourGarde);
@@ -1864,6 +1866,11 @@
   // (jamais « Bonjour » en boucle).
   var bonjourGarde = null;
   var bonjourReprises = 0;
+  // Tablette sur box : « Bonjour » attend « Suivant », aussi longtemps qu'il est à l'écran.
+  function bonjourSurveille() {
+    if (bonjourEtat === 2 && document.querySelector('.welcome:not([hidden]) .bonjour.sur-box')) bonjourGarde = setTimeout(bonjourSurveille, 12000);
+    else bonjourPerdu();
+  }
   function bonjourPerdu() {
     if (bonjourEtat !== 2) return;
     try { android().logError('Bonjour effacé avant sa fin : les envois ne l\'attendent plus'); } catch (e) { }

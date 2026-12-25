@@ -314,6 +314,16 @@
   background: #4f46e5; color: #fff;
   font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', Roboto, sans-serif; font-weight: 800; font-size: 5.5vmin;
 }
+/* Tablette sur box : « Suivant » (23/12). */
+.bonjour-suivant { margin: 6vmin auto 0; min-width: 46vmin; }
+.bonjour-suivant[hidden] { display: none; }
+.sur-box .bonjour-titre { font-size: 14vmin; }
+.sur-box .bonjour-sub { max-width: 105vmin; line-height: 1.35; }
+.sur-box .bonjour-famille { margin-top: 4.5vmin; }
+.sur-box .bonjour-noms { display: none; }
+.welcome-chez .welcome-sub { max-width: 112vmin; margin-right: auto; margin-left: auto; }
+.welcome-chez .welcome-btn { -webkit-align-self: center; align-self: center; min-width: 60vmin; }
+.welcome-rond { display: block; width: 21vmin; height: 21vmin; margin-right: auto; margin-bottom: 3vmin; margin-left: auto; padding: 5vmin; box-sizing: border-box; border-radius: 50%; background: #ecebff; }
 .bonjour-visage:first-child { margin-left: 0; }
 .bonjour-visage img { width: 100%; height: 100%; object-fit: cover; }
 .bonjour-noms { margin: 2.2vmin 0 0; font-size: 3.8vmin; color: #4a4658; }
