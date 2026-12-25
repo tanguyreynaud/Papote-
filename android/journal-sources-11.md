@@ -110,7 +110,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Astrid Lindgren : ebsco.com ; thefamouspeople.com
 - Claude Monet : biography.com ; worldhistory.org
 - Eurostar : inkl.com ; rtbf.be
-- Peuplier : fr.vikidia.org
+- Peuplier : fr.vikidia.org ; futura-sciences.com
 - Les Rois maudits : europe1.fr ; thebedlamfiles.com
 - Arras : pariszigzag.fr ; france.fr
 
@@ -201,3 +201,43 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Poireau : fr.vikidia.org ; lanutrition.fr
 - Catherinettes : en.wikipedia.org ; sudradio.fr
 - Vannes : pariszigzag.fr ; bouger-voyager.com
+
+## 26 novembre
+- Tina Turner : americansongwriter.com ; biography.com
+- Charles Schulz : biography.com ; history.com
+- Casablanca : history.com ; mentalfloss.com ; en.wikipedia.org
+- Belette : espace-sciences.org ; fr.vikidia.org ; universalis.fr
+- 30 millions d’amis : ozap.com ; zoomalia.com
+- Volvic : fr.vikidia.org ; routard.com
+
+## 27 novembre
+- Kathryn Bigelow : biography.com ; en.wikipedia.org
+- Anders Celsius : lindahall.org ; uu.se
+- Testament de Nobel : history.com ; nobelprize.org
+- Givre : futura-sciences.com ; meteo.be
+- Bouillotte : lowtechmagazine.com ; en.wikipedia.org
+- Mouthe : letribunaldunet.fr ; macommune.info
+
+## 28 novembre
+- Nancy Mitford : ebsco.com ; en.wikipedia.org
+- Berry Gordy : biography.com ; en.wikipedia.org
+- Vote des Néo-Zélandaises : nzhistory.govt.nz ; ebsco.com
+- Baleine à bosse : fr.vikidia.org ; thecanadianencyclopedia.ca ; en.wikipedia.org
+- Olympia : sortiraparis.com ; leclaireur.fnac.com
+- Grenat de Perpignan : actu-juridique.fr ; mairie-perpignan.fr ; tourisme-occitanie.com
+
+## 29 novembre
+- Louisa May Alcott : womenshistory.org ; mentalfloss.com
+- Christian Doppler : mathshistory.st-andrews.ac.uk ; astronomy.com ; en.wikipedia.org
+- Byrd au pôle Sud : history.com ; ebsco.com
+- Panais : fr.vikidia.org ; jardiner-malin.fr
+- Gratinée des Halles : en.wikipedia.org ; bonjourparis.com
+- Cloches Obertino : montagnes-du-jura.fr ; macommune.info
+
+## 30 novembre
+- Lucy Maud Montgomery : thecanadianencyclopedia.ca ; csmonitor.com
+- Mark Twain : biography.com ; history.com
+- Écosse-Angleterre 1872 : thefa.com ; en.wikipedia.org
+- Chardon : visitscotland.com ; lepetitjournal.com
+- Jacquard : fr.vikidia.org ; napoleon.org
+- Ploumanac’h : pariszigzag.fr ; routard.com ; gites-de-france.com ; figaronautisme.meteoconsult.fr
