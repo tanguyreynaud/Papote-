@@ -99,6 +99,10 @@
         { duration: 380, delay: (depart || 0) + i * (pas || 60), easing: REBOND, fill: 'backwards' });
     }
   }
+  // Une vague traverse la grille depuis le coin en haut à gauche : chaque case saute à son tour (paires, mots mêlés finis).
+  function vague(liste, cols, depart) {
+    for (var i = 0; i < liste.length; i++) sauter(liste[i], (depart || 0) + (Math.floor(i / cols) + i % cols) * 45);
+  }
   // Une étoile vole d'un endroit à un autre (bonne réponse → rangée d'étoiles).
   function voler(html, de, vers, racine) {
     if (!possible() || !de || !vers) return;
@@ -163,7 +167,7 @@
   }
 
   window.PapoteAnime = {
-    photo: photo, voyager: voyager, ramasser: ramasser, sauter: sauter, arriver: arriver, voler: voler,
+    photo: photo, voyager: voyager, ramasser: ramasser, sauter: sauter, vague: vague, arriver: arriver, voler: voler,
     confettis: confettis, feter: feter, jouer: jouer, REBOND: REBOND
   };
 })();

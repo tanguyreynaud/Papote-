@@ -319,7 +319,7 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       await b.toucher('[data-niveau=classique]');
       const cles = await b.page.evaluate(() => [...document.querySelectorAll('.jx-face')].map((f) => f.innerHTML + f.style.backgroundImage));
       for (const c of new Set(cles)) for (const [i, x] of cles.entries()) if (x === c) await b.page.evaluate((k) => document.querySelectorAll('.jx-carte')[k].click(), i);
-      await b.avancer(700);
+      await b.avancer(1700);
       assert.strictEqual(await b.visible('.an-fete'), !sans, 'la fête');
       await b.avancer(4000);
       assert.ok(!(await b.visible('.an-fete')), 'la fête est finie');
@@ -344,6 +344,17 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.an-copie, .an-fete, .an-vol').length), 0);
       assert.deepStrictEqual(await erreurs(b), []);
     } finally { await b.fermer(); }
+  }
+});
+
+test('mots mêlés : thèmes de 20 mots sans doublon, de 3 à 10 lettres', () => {
+  const src = fs.readFileSync(path.join(ASSETS, 'jeux.js'), 'utf8');
+  const themes = vm.runInNewContext(/var THEMES = (\[[\s\S]*?\n {2}\]);/.exec(src)[1]);
+  assert.ok(themes.length >= 22);
+  for (const [nom, l] of themes) {
+    const m = l.split(' ');
+    assert.strictEqual(new Set(m).size, 20, nom);
+    assert.ok(m.every((x) => /^[A-Z]{3,10}$/.test(x)), nom);
   }
 });
 

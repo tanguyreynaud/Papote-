@@ -112,7 +112,7 @@ body.night .jx-apercu rect.p { fill: #6d66c9; }
 .jx-case.trouve.c4 { background: #e8e6fd; color: #3730a3; }
 .jx-liste { width: 40vmin; -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 4vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; }
 .jx-mots.n-classique .jx-case { font-size: 5.6vmin; }
-.jx-mots.n-classique .jx-mot-a-trouver { font-size: 5vmin; }
+.jx-mots.n-classique .jx-mot-a-trouver { font-size: 4.8vmin; letter-spacing: .02em; }
 .jx-mots.n-releve .jx-case { margin: .25vmin; font-size: 5.1vmin; }
 .jx-mots.n-expert .jx-case { margin: .2vmin; border-radius: 1.6vmin; font-size: 4.7vmin; }
 .jx-mots.n-expert .jx-grille { padding: 1vmin; }
@@ -419,3 +419,17 @@ body.night .lz-parties .lz-carte:not(.lz-suite) { background: #252238; border-co
 .jx-carte .jx-dos:after { width: 13vmin; height: 13vmin; margin: -6.5vmin 0 0 -6.5vmin; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='30' r='28' fill='%233730a3'/%3E%3Ccircle cx='30' cy='30' r='26' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='1.5'/%3E%3Cpath d='M30 44C17 35 15 29 15 25a7.7 7.7 0 0 1 15-3 7.7 7.7 0 0 1 15 3c0 4-2 10-15 19z' fill='%23fff' fill-opacity='.92'/%3E%3C/svg%3E") center / contain no-repeat; }
 .jx-plateau.n-expert .jx-dos:after { width: 10vmin; height: 10vmin; margin: -5vmin 0 0 -5vmin; }
 body.night .jx-carte .jx-dos { background-color: #3730a3; }
+
+/* ---------- « Aide-moi » aux paires et aux mots mêlés, mot caché (25/12) ---------- */
+.jeux.jx-paires .jx-bas .jx-aide-moi, .jeux.jx-mots .jx-bas .jx-aide-moi { margin-left: auto; }
+.jeux.jx-paires .jx-bas .jx-aide-moi + .jx-autre, .jeux.jx-mots .jx-bas .jx-aide-moi + .jx-autre { margin-left: 3vmin; }
+.jeux.jx-paires .jx-bas .jx-aide-moi[hidden] + .jx-autre, .jeux.jx-mots .jx-bas .jx-aide-moi[hidden] + .jx-autre { margin-left: auto; }
+.jx-carte.indice { box-shadow: 0 0 0 1.1vmin #fbbf24; }
+.jx-case.indice { box-shadow: 0 0 0 .7vmin #3730a3; }
+.jx-case.trouve.or { background: #fbbf24; color: #451a03; }
+.jx-mot-a-trouver.cherche { color: #4f46e5; }
+.jx-theme { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; color: #0a4f86; }
+.jx-mots.n-expert .jx-theme { font-size: 5vmin; }
+body.night .jx-theme { color: #7cc0f0; }
+body.night .jx-mot-a-trouver.cherche { color: #a5b4fc; }
+body.night .jx-case.indice { box-shadow: 0 0 0 .7vmin #a5b4fc; }
