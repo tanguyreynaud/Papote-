@@ -972,6 +972,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   border-bottom: 1px solid var(--line);
 }
 .notif:last-child { border-bottom: none; }
+.notifs-suite { padding: 0 16px 24px; }
+.notifs-suite .secondary { justify-content: center; min-height: 50px; }
+.notifs-suite p { margin: 8px 0 0; text-align: center; }
 .notif-icon {
   width: 40px; height: 40px;
   flex: none;

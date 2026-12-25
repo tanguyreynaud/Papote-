@@ -46,7 +46,7 @@ import {
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
 import {
-  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue,
+  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue, rangEnvoi, envoiRetire, voirAnciennes,
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -503,6 +503,7 @@ let stopPage = null;
 // Photos et vidéos : 10 envois au départ, 10 de plus quand on arrive en bas du fil.
 const FEED_STEP = 10;
 let feedLimit = FEED_STEP;
+let envoiVise = 0; // rang de l'envoi d'une notification touchée (notifs.js) : la page ouverte en charge au moins autant
 let feedCount = 0;
 
 // Une image n'arrive jamais d'un coup (Tanguy, 1/12) : son cadre gris respire tant qu'elle charge, puis elle vient en
@@ -550,7 +551,7 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
 // La visionneuse arrive au bout des envois chargés : elle demande les 10 suivants, comme le défilement de la page.
 const chargerPlusDEnvois = {}; // par type : photo, video
 function watchFeed(type, render) {
-  feedLimit = FEED_STEP;
+  feedLimit = Math.max(FEED_STEP, envoiVise);
   let stop = null;
   const subscribe = () => {
     stop?.();
@@ -576,7 +577,7 @@ function watchFeed(type, render) {
 const PAGES = {
   photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
-  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, (r) => watchType(['message', 'reply'], 60, r)); },
+  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, (r) => watchType(['message', 'reply'], Math.max(60, envoiVise), r)); },
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
@@ -853,11 +854,18 @@ $('notifs').addEventListener('click', (e) => {
     allerA(() => membreVisible(membre));
     return;
   }
-  openPage(li.dataset.page);
+  // Ancienne notification (25/12) : l'envoi est plus loin que les premiers chargés par sa page.
+  envoiVise = post ? rangEnvoi(post) : 0;
+  try { openPage(li.dataset.page); } finally { envoiVise = 0; }
   if (post) allerA(() => $(li.dataset.page).querySelector(`li[data-post="${CSS.escape(post)}"]`), li.dataset.page);
   else if (rappel) allerA(() => $('reminders').querySelector(`li[data-rappel="${CSS.escape(rappel)}"]`), li.dataset.page);
   else if (anniv) allerA(() => $('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`), li.dataset.page);
 });
+
+$('notifs-plus').addEventListener('click', () => voirAnciennes().catch((err) => {
+  console.warn('Notifications plus anciennes illisibles', err);
+  toast('Pas de connexion. Réessayez dans un instant.');
+}));
 
 // Amène à l'écran l'élément que trouve `chercher` (il peut arriver un peu après l'ouverture de la page : fil des photos
 // qui se charge), puis l'éclaire doucement deux fois. Rien s'il n'arrive pas en 4 s (envoi supprimé, trop ancien pour
@@ -4731,6 +4739,7 @@ async function removePost(post) {
   }
   try {
     await deletePost(session.fid, post);
+    envoiRetire(post.id);
   } catch (err) {
     // Déjà supprimé par un autre proche au même instant : les règles refusent d'effacer ce qui n'existe plus,
     // mais le résultat voulu est là (inspection 5, 3/11).
