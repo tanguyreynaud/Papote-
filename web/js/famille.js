@@ -7176,7 +7176,7 @@ function renderMembers(all) {
         more.addEventListener('click', async () => {
           const options = [];
           options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
-          options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'sortie' });
+          options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'user-moins' });
           const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: m.email || '' });
           if (choix === 'admin') {
             const msg = isAdmin
@@ -10895,7 +10895,7 @@ function cheminInstaller(ua, iphone) {
   const e = (icone, titre, texte) => ({ icone, titre, texte });
   const autre = /FxiOS|EdgiOS|OPiOS|OPT\/|OPR\/|EdgA|Firefox|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|GSA\//.test(ua);
   const repli = (nav, intro, detail) => [intro, [
-    e('i-expand', `Copiez le lien, puis ouvrez ${nav}`, detail),
+    e('i-copie', `Copiez le lien, puis ouvrez ${nav}`, detail),
     e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer Papote » : Papote vous guide.'),
   ], nav];
   if (iphone) {
@@ -10913,16 +10913,16 @@ function cheminInstaller(ua, iphone) {
     return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez le bouton Partager de Safari', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
   }
   if (/SamsungBrowser/.test(ua)) {
-    return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰ de Samsung Internet', 'Les trois traits, en bas à droite.'),
+    return ['Dans Samsung Internet :', [e('i-menu', 'Touchez le menu ☰ de Samsung Internet', 'Les trois traits, en bas à droite.'),
       e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'),
       e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.')]];
   }
   const ajouter = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
-  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮ de Firefox', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter]];
-  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu d\'Edge', 'En bas à droite : trois traits ou trois points, selon la version.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Le mot peut être « Ajouter à l\'écran d\'accueil ».'), ajouter]];
-  if (/OPR\//.test(ua)) return ['Dans Opera :', [e('i-settings', 'Touchez le menu ⋮ d\'Opera', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter]];
+  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-points', 'Touchez le menu ⋮ de Firefox', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter]];
+  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-points', 'Touchez le menu d\'Edge', 'En bas à droite : trois traits ou trois points, selon la version.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Le mot peut être « Ajouter à l\'écran d\'accueil ».'), ajouter]];
+  if (/OPR\//.test(ua)) return ['Dans Opera :', [e('i-points', 'Touchez le menu ⋮ d\'Opera', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter]];
   if (autre || !/Chrome\//.test(ua)) return repli('Chrome', 'Le plus simple : passez par Chrome.', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.');
-  return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮ de Chrome', 'Les trois points, en haut à droite.'),
+  return ['Dans Chrome :', [e('i-points', 'Touchez le menu ⋮ de Chrome', 'Les trois points, en haut à droite.'),
     e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'),
     e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.')]];
 }
@@ -11118,9 +11118,9 @@ const enGoOuMo = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { 
 const ligneForfait = (f) => `Forfait internet utilisé à ${Math.min(f.pourCent, 100)} %`;
 function etatForfait(f) {
   const lignes = [
-    { icone: 'video', nom: 'Appels vidéo', valeur: f.niveau >= 3 ? 'Sans image' : f.niveau >= 2 ? 'Image très réduite' : 'Image réduite' },
+    { icone: 'call', nom: 'Appels vidéo', valeur: f.niveau >= 3 ? 'Sans image' : f.niveau >= 2 ? 'Image très réduite' : 'Image réduite' },
   ];
-  if (f.niveau >= 4) lignes.push({ icone: 'play', nom: 'Vidéos', valeur: f.fin ? `Vues le ${f.fin}` : 'Vues plus tard' });
+  if (f.niveau >= 4) lignes.push({ icone: 'video', nom: 'Vidéos', valeur: f.fin ? `Vues le ${f.fin}` : 'Vues plus tard' });
   lignes.push({ icone: 'photo', nom: 'Photos et messages', valeur: 'Normal' });
   lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
   if (f.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
@@ -12551,7 +12551,7 @@ $('btn-google').addEventListener('click', async () => {
     const nav = isIos() ? 'Safari' : 'Chrome';
     const choix = await etapesInstaller('Cette page est ouverte dans une autre appli : Google ne s\'y connecte pas.', [
       { icone: 'i-mail', titre: 'Le plus simple : le lien par e\u2011mail', texte: 'Fermez cette fenêtre, tapez votre adresse e\u2011mail dans la case sous « Continuer avec Google », puis touchez « Recevoir le lien ».' },
-      { icone: 'i-expand', titre: `Ou copiez le lien, puis ouvrez ${nav}`, texte: 'Collez-le dans la barre d\'adresse : Google s\'y connecte.' },
+      { icone: 'i-copie', titre: `Ou copiez le lien, puis ouvrez ${nav}`, texte: 'Collez-le dans la barre d\'adresse : Google s\'y connecte.' },
     ], true, 'Connexion avec Google');
     if (choix !== 'copier') return;
     try {

@@ -323,7 +323,7 @@ function render() {
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
-    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${{
+    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg>`;
     const q = personne(e);

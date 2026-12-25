@@ -193,7 +193,7 @@ function etapes(noms, a = appareil(), recharge = true) {
   }
   if (a.android && a.installee) {
     return [
-      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
+      { icone: 'i-home', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
       { icone: icone(noms), titre: 'Autorisations', texte: `Autorisez ${quoi}.` },
       fin,
     ];
@@ -240,7 +240,7 @@ export function messageNotifications(nom, a = appareil()) {
     ];
   } else if (a.android && a.installee) {
     pas = [
-      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
+      { icone: 'i-home', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
       { icone: cloche, titre: 'Notifications', texte: 'Activez l\'interrupteur.' },
       fin,
     ];

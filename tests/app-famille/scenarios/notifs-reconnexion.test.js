@@ -324,7 +324,7 @@ test('Cloche : un SOS = une ligne avec sa fin et son icône ; mon appel sans ré
   await s.db.collection(`families/${fid}/calls`).add({
     callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeUid: null, calleeName: 'SOS 2', state: 'ended', answer: { uid: uJulie, name: 'Julie' }, createdAt: il(178), endedAt: il(170),
   });
-  // Appel ordinaire de la tablette, manqué : icône du téléphone (appel audio).
+  // Appel ordinaire de la tablette, manqué : le téléphone avec une croix, comme « n'a pas répondu ».
   await s.db.collection(`families/${fid}/calls`).add({
     callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeUid: uJulie, calleeName: 'Julie', state: 'missed', answer: null,
     createdAt: s.FieldValue.serverTimestamp(), endedAt: s.FieldValue.serverTimestamp(),
@@ -332,7 +332,7 @@ test('Cloche : un SOS = une ligne avec sa fin et son icône ; mon appel sans ré
   await notifsArrivees(julie, ['Mamie Emma a appuyé sur SOS : vous avez répondu', 'Appel manqué de Mamie Emma']);
   assert.strictEqual(await ligne('a appuyé sur SOS').count(), 2, 'une ligne par SOS');
   assert.strictEqual(await ligne('personne n\'a pu répondre').count(), 0, 'pas de « personne n\'a pu répondre » pour un SOS réglé');
-  assert.strictEqual(await icone('Appel manqué de Mamie Emma'), '#i-phone', 'icône du téléphone');
+  assert.strictEqual(await icone('Appel manqué de Mamie Emma'), '#i-manque', 'téléphone et croix : pas de réponse');
   assert.strictEqual(await badge(julie), '1', 'l\'appel manqué');
 
   // « Je m'en occupe » d'un proche sur un SOS qui court.

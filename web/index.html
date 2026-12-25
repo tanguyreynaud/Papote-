@@ -110,6 +110,12 @@
     <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 7l9 6 9-6"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-google" viewBox="0 0 24 24"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7z" fill="#4285F4" stroke="none"/><path d="M12 21.5c2.6 0 4.7-.9 6.3-2.3l-3.1-2.4c-.9.6-1.9.9-3.2.9-2.5 0-4.6-1.7-5.3-3.9H3.5v2.5A9.5 9.5 0 0 0 12 21.5z" fill="#34A853" stroke="none"/><path d="M6.7 13.8a5.7 5.7 0 0 1 0-3.6V7.7H3.5a9.5 9.5 0 0 0 0 8.6z" fill="#FBBC05" stroke="none"/><path d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9.5 9.5 0 0 0 3.5 7.7l3.2 2.5C7.4 8 9.5 6.3 12 6.3z" fill="#EA4335" stroke="none"/></symbol>
+    <symbol id="i-user-moins" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 11h6"/></symbol>
+    <symbol id="i-sans-reseau" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/><path d="M4 3l16 18"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.500h.01"/></symbol>
+    <symbol id="i-facture" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.500 8h5M9.500 12h5"/></symbol>
+    <symbol id="i-points" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></symbol>
     <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
@@ -775,7 +781,7 @@
                est bien vu ; ce téléphone le dit aussi. -->
           <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra</strong><span class="rg-valeur" id="verif-camera-sous">Pour bien cadrer <span class="grand-name">votre proche</span></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div id="qualite-visio-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-video"/></svg></span><h2>Qualité des appels vidéo</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-call"/></svg></span><h2>Qualité des appels vidéo</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="qualite-visio-value" class="setting-value"></p>
             <form id="form-qualite-visio" class="setting-edit" hidden>
               <p class="choice-titre">Quand la tablette est sur sa carte SIM :</p>
@@ -1093,7 +1099,7 @@
         <h3 class="settings-group" id="abo-titre" hidden>Abonnement</h3>
         <div id="abo-card" class="rg-liste rg-vert rg-abo" hidden>
           <div class="rg-ligne rg-abo-tete"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-carte"/></svg></span><span class="rg-texte"><strong id="abo-status" class="abo-status"></strong><span id="abo-details" class="rg-valeur"></span></span></div>
-          <button type="button" id="btn-abo-page" class="rg-ligne rg-bouton" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-download"/></svg></span><span class="rg-titre">Factures et résiliation</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button type="button" id="btn-abo-page" class="rg-ligne rg-bouton" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-facture"/></svg></span><span class="rg-titre">Factures et résiliation</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="rg-corps rg-abo-corps">
           <p id="abo-readonly" class="muted small" hidden>Géré par les responsables de la famille.</p>
           <button type="button" id="btn-portail" class="primary wide" hidden>Régler le paiement</button>
@@ -1140,7 +1146,7 @@
           <div class="phone-essai" id="phone-essai" hidden><p id="phone-essai-aide" role="status" hidden></p><button type="button" class="secondary small-btn" id="phone-essai-btn">Tester la sonnerie</button></div>
           <button type="button" class="rg-ligne rg-bouton" id="phone-install" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-download"/></svg></span><span class="rg-texte"><strong class="rg-titre">Installer Papote</strong><span class="rg-valeur">Pour l'ouvrir d'un toucher</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <label class="toggle-row rg-ligne" id="rappels-photos-row" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><span class="toggle-text"><strong>Me rappeler d'envoyer</strong><span id="rappels-photos-text"></span></span><input type="checkbox" class="toggle" id="rappels-photos" checked></label>
-          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><span class="toggle-text"><strong>Ne manquer aucun appel</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
+          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><span class="toggle-text"><strong>Ne manquer aucun appel</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
           <details class="card rg" id="apparence-card">
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-contraste"/></svg></span><span class="rg-texte"><strong class="rg-titre">Apparence</strong><span class="rg-valeur" id="apparence-value"></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
@@ -1160,7 +1166,7 @@
           <button type="button" id="btn-donnees" class="rg-ligne rg-bouton"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bouclier"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vos données</strong><span class="rg-valeur">Ce qui est gardé, supprimer mon compte</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <!-- En rouge : « Supprimer mon compte » est sur la page « Vos données » (Tanguy, 23/12). -->
           <button type="button" class="rg-ligne rg-bouton rg-danger" data-action="logout"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-sortie"/></svg></span><span class="rg-titre">Se déconnecter</span></button>
-          <button type="button" id="btn-leave" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-close"/></svg></span><span class="rg-titre">Quitter cette famille</span></button>
+          <button type="button" id="btn-leave" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-user-moins"/></svg></span><span class="rg-titre">Quitter cette famille</span></button>
         </div>
       </div>
     </section>
