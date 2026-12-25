@@ -3791,11 +3791,13 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 
 /* 3. Accueil : le même espace entre la carte « À faire », « Envoyer une photo » et les cases ; l'ombre du grand bouton ne
    déborde plus sur les cases. */
-#view-home > :is(.badges, .photo-cta, .card) { margin-bottom: 12px; }
+#view-home > :is(.photo-cta, .card) { margin-bottom: 12px; }
 #view-home > .photo-cta { margin-bottom: 12px !important; }
 .photo-cta { box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 24%, transparent); }
-#badges-liste > .af { margin-bottom: 0; }
-#badges .badges-pied:has(.badges-points:not([hidden])) { margin: 8px 0 0; }
+/* L'espace est porté par la carte : plus de carte, plus d'espace. */
+#badges-liste > [data-badge] { margin-bottom: 12px; }
+#badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 0; }
+#badges .badges-pied:has(.badges-points:not([hidden])) { margin: 8px 0 12px; }
 .badges-liste > .af { border-width: 1.5px; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 12%, transparent); }
 .af-icone { border-radius: 30%; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); color: #fff; }
 .join-card .af-icone { border-radius: 50%; }
