@@ -3672,6 +3672,7 @@ async function restitutions() {
     })) {
       try {
         await envoyerMail(snap.get('email'), mail.rappelRestitution({
+          compte: carteAttendue.compteDe(snap.data()),
           nom: snap.get('nom'), formule: snap.get('formule'), avant: r.avant.toMillis(), lien: r.qr || r.etiquette || null, qr: !!r.qr,
           montant: regles.penaliteRestitution(snap.data()), deces: snap.get('motif') === 'deces',
         }));
@@ -3775,7 +3776,7 @@ async function restitutions() {
       logger.info(`Commande ${snap.id} : tablette non rendue, ${mail.euros(regles.penaliteRestitution(snap.data()))} prélevés.`);
       // Le client sait ce qui a été prélevé et pourquoi (2026-10-30).
       if (snap.get('email')) {
-        await envoyerMail(snap.get('email'), mail.materielNonRendu({ nom: snap.get('nom'), montant: regles.penaliteRestitution(snap.data()), detail: regles.detailNonRendu(snap.data()), avant: r.avant.toMillis() }))
+        await envoyerMail(snap.get('email'), mail.materielNonRendu({ compte: carteAttendue.compteDe(snap.data()), nom: snap.get('nom'), montant: regles.penaliteRestitution(snap.data()), detail: regles.detailNonRendu(snap.data()), avant: r.avant.toMillis() }))
           .catch((e2) => logger.error(`Commande ${snap.id} : e-mail « matériel prélevé » non parti`, e2.message));
       }
     } catch (e) {
@@ -4400,7 +4401,7 @@ async function suiviRetour(event, rAvant, r, c) {
     await ref.update({ 'restitution.mailLe': FieldValue.serverTimestamp(), 'restitution.avant': versTimestamp(avant) });
     if (c.email && !r.etiquette) {
       try {
-        await envoyerMail(c.email, mail.retourTablette({ nom: c.nom, formule: c.formule, avant, retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
+        await envoyerMail(c.email, mail.retourTablette({ compte: carteAttendue.compteDe(c), nom: c.nom, formule: c.formule, avant, retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
       } catch (e) {
         logger.error(`Commande ${id} : e-mail de retour non parti`, e.message);
       }
@@ -4410,7 +4411,7 @@ async function suiviRetour(event, rAvant, r, c) {
     await avisResiliation(id, c, retractation);
     if (c.email && !r.etiquette) {
       try {
-        await envoyerMail(c.email, mail.retourTablette({ nom: c.nom, formule: c.formule, avant: r.avant.toMillis(), retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
+        await envoyerMail(c.email, mail.retourTablette({ compte: carteAttendue.compteDe(c), nom: c.nom, formule: c.formule, avant: r.avant.toMillis(), retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
       } catch (e) {
         logger.error(`Commande ${id} : e-mail de retour non parti`, e.message);
       }
@@ -4426,7 +4427,7 @@ async function suiviRetour(event, rAvant, r, c) {
   if (r.etiquette && r.etiquette !== rAvant.etiquette && c.email) {
     try {
       await envoyerMail(c.email, mail.etiquetteRetour({
-        nom: c.nom, formule: c.formule, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
+        compte: carteAttendue.compteDe(c), nom: c.nom, formule: c.formule, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
         fin: finDeContrat, retractation, montant: regles.penaliteRestitution(c),
         preleve: r.statut === 'facturee' ? regles.penaliteRestitution(c) : null, deces: finDeContrat && c.motif === 'deces',
       }));
@@ -4443,7 +4444,7 @@ async function suiviRetour(event, rAvant, r, c) {
       ['Une fois le moyen de paiement changé par le client, retoucher « Matériel reçu » sur la commande : seul ce qui reste dû est prélevé.', `La tablette est revenue sans ${manquants.join(', ')}, et le prélèvement de ${mail.euros((r.montant || 0) - (r.retenue || 0))} a été refusé (${r.erreur || 'raison inconnue'}).`])
       .catch((e) => logger.error(`Commande ${id} : Papote non prévenu`, e.message));
     try {
-      await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, retenue: r.retenue || 0, echec: true, deces: c.motif === 'deces', dette: await require('./dette').pourMail(ref, c) }));
+      await envoyerMail(c.email, mail.tabletteRecue({ compte: carteAttendue.compteDe(c), nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, retenue: r.retenue || 0, echec: true, deces: c.motif === 'deces', dette: await require('./dette').pourMail(ref, c) }));
     } catch (e) {
       logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
     }
@@ -4476,7 +4477,7 @@ async function finirRetour(snap) {
   if (!c.email || c.offerte) return;
   try {
     await envoyerMail(c.email, mail.tabletteRecue({
-      nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
+      compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
       deces: c.motif === 'deces', dette: await require('./dette').pourMail(ref, c),
     }));
   } catch (e) {
