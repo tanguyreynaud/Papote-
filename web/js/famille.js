@@ -4250,12 +4250,13 @@ function texteEnvoiParti({ kind, photos }) {
 }
 
 const QUOI_ENVOI = { message: 'Votre message', photo: 'Votre photo', video: 'Votre vidéo' };
-// Seulement sur une réponse claire du serveur : illisible (réseau), l'envoi reste gardé.
+// Seulement sur une réponse claire du serveur : « cette fiche n'existe pas ». Chacun peut toujours lire sa propre fiche,
+// même retiré (firestore.rules) : un refus, comme une coupure, est une panne passagère, jamais la preuve d'un retrait.
 async function plusDansLaFamille(fid) {
   try {
     return !(await getDocFromServer(doc(db, 'families', fid, 'members', session.uid))).exists();
   } catch (err) {
-    return err?.code === 'permission-denied';
+    return false;
   }
 }
 /** Mes envois pas encore partis, toutes familles confondues (déconnexion). */
@@ -10866,22 +10867,31 @@ function abonnerMembres() {
   stopMembers = watchMembers(fid, (all, fromCache) => {
     membresDuCache = fromCache;
     if (!fromCache) pret();
-    // Retiré de la famille par un responsable : on quitte tout de suite, sans attendre un rechargement.
-    if (!fromCache && !all.some((m) => m.id === session.uid)) { quitterFamilleRetire(fid); return; }
+    // Ma fiche n'y est plus : retiré par un responsable ? Vérifié auprès du serveur avant de le dire.
+    if (!fromCache && !all.some((m) => m.id === session.uid)) { verifierRetrait(fid); return; }
     renderMembers(all);
     renderActivity();
-  }, async (err) => {
+  }, (err) => {
     pret();
     // Plus le droit de lire : on vérifie si l'on fait encore partie de la famille.
-    if (err?.code === 'permission-denied') {
-      try {
-        const moi = await getDoc(doc(db, 'families', fid, 'members', session.uid));
-        if (!moi.exists()) { quitterFamilleRetire(fid); return; }
-      } catch (e) { quitterFamilleRetire(fid); return; }
-    }
+    if (err?.code === 'permission-denied') { verifierRetrait(fid); return; }
     console.warn('Membres illisibles, nouvelle écoute dans 5 s', err);
-    relanceMembres = setTimeout(() => { if (session?.fid === fid) abonnerMembres(); }, 5000);
+    relancerMembres(fid);
   });
+}
+function relancerMembres(fid) {
+  clearTimeout(relanceMembres);
+  relanceMembres = setTimeout(() => { if (session?.fid === fid) abonnerMembres(); }, 5000);
+}
+// « Vous ne faites plus partie de la famille » seulement si le serveur répond que ma fiche n'existe plus. Un refus ou
+// une coupure n'est pas une réponse (Tanguy, 25/12 : annoncé à tort en 4G, sa fiche était là) : on réessaie sans rien dire.
+async function verifierRetrait(fid) {
+  if (!await plusDansLaFamille(fid)) {
+    console.warn('Retrait non confirmé par le serveur, nouvelle écoute dans 5 s');
+    if (session?.fid === fid) relancerMembres(fid);
+    return;
+  }
+  quitterFamilleRetire(fid);
 }
 
 // Famille que la personne a demandé à quitter : sa fiche qui disparaît n'est pas un retrait par un responsable, même si
