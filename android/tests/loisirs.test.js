@@ -102,10 +102,10 @@ test('jamais de défilement au doigt dans Loisirs et les jeux', () => {
   }
 });
 
-test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » en haut à droite, « Retour » en bas à gauche, partout au même endroit ; météo coupée par la famille : pas de tuile', async () => {
+test('menu Loisirs : défi, Jeux, Journal du jour, Météo, Quiz ; « Accueil » en haut à droite, « Retour » en bas à gauche, partout au même endroit ; météo coupée par la famille : pas de tuile', async () => {
   const b = await demarrer(null, METEO);
   try {
-    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Météo', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Journal du jour', 'Météo', 'Quiz']);
     await capture(b, 'vrai-1-menu');
     const place = (s) => b.page.evaluate((x) => { const r = document.querySelector(x).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }, s);
     const accueil = await place('.jx-accueil');
@@ -120,7 +120,7 @@ test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » en haut à droit
     assert.deepStrictEqual(await place('.jx-accueil'), accueil, 'choix du niveau');
     await b.toucher('.jx-bas .jx-btn'); // Retour : les jeux
     await b.toucher('.jx-bas .jx-btn'); // Loisirs
-    for (const quoi of ['defi', 'jeux', 'meteo', 'quiz']) {
+    for (const quoi of ['defi', 'jeux', 'journal', 'meteo', 'quiz']) {
       await b.toucher(`[data-loisir=${quoi}]`);
       await b.avancer(500);
       assert.deepStrictEqual(await place('.jx-accueil'), accueil, quoi);
@@ -129,13 +129,13 @@ test('menu Loisirs : défi, Jeux, Météo, Quiz ; « Accueil » en haut à droit
       assert.deepStrictEqual(await debords(b), [], quoi);
       await b.toucher('.jx-bas .jx-btn');
       await b.avancer(500);
-      assert.strictEqual((await textes(b, '.lz-tuile')).length, 4, 'retour au menu Loisirs');
+      assert.strictEqual((await textes(b, '.lz-tuile')).length, 5, 'retour au menu Loisirs');
     }
     await b.toucher('.jx-accueil');
     assert.ok(await b.visible('#view-home'));
     await b.android('onPosts', lot([], { options: { ...JEUX.options, meteo: false } }));
     await b.toucher('.jeux-btn');
-    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Quiz']);
+    assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Journal du jour', 'Quiz']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -411,14 +411,23 @@ test('quiz : « Retour » au milieu d\'une partie ne perd rien, même si on en c
   } finally { await b.fermer(); }
 });
 
-// ---------- Journal du jour (loisirs-journal.js, loisirs-journal-textes.js) ----------
+// ---------- Journal du jour (loisirs-journal.js, un fichier par mois : loisirs-journal-01.js…) ----------
+// MOIS=02 : les écrans d'un seul mois (la lecture des textes les prend toujours tous).
 const jrn = { window: {} };
-for (const f of ['loisirs-journal-textes.js', 'loisirs-journal.js']) vm.runInNewContext(fs.readFileSync(path.join(ASSETS, f), 'utf8'), jrn);
-const { PapoteJournalTextes: TEXTES, PapoteJournal: JOURNAL } = jrn.window;
+const FICHIERS_MOIS = fs.readdirSync(ASSETS).filter((f) => /^loisirs-journal-\d\d\.js$/.test(f)).sort();
+for (const f of ['loisirs-journal.js', ...FICHIERS_MOIS]) vm.runInNewContext(fs.readFileSync(path.join(ASSETS, f), 'utf8'), jrn);
+const { PapoteJournalMois: MOIS, PapoteJournal: JOURNAL } = jrn.window;
+const TEXTES = Object.assign({}, ...Object.values(MOIS).map((m) => m.jours));
 const DATES = Object.keys(TEXTES);
 
 test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apostrophes françaises', () => {
   const titres = new Set();
+  for (const f of FICHIERS_MOIS) {
+    const m = f.slice(-5, -3);
+    assert.ok(MOIS[m], f);
+    assert.ok(Object.keys(MOIS[m].jours).every((d) => d.startsWith(m + '-')), f + ' : une date d\'un autre mois');
+    for (const n of Object.keys(MOIS[m].dessins)) assert.ok(!JOURNAL.dessins[n], f + ' : dessin déjà commun, ' + n);
+  }
   for (const d of DATES) {
     assert.match(d, /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
     assert.deepStrictEqual(Object.keys(TEXTES[d]).sort(), [...JOURNAL.rubriques].map((r) => r[0]).sort(), d);
@@ -427,7 +436,7 @@ test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apo
     const enClair = `${j === 1 ? '1er' : j} ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][m - 1]}`;
     for (const id of ['femme', 'homme', 'jour']) assert.ok(TEXTES[d][id].pages[0][1].includes(enClair), `${d} ${id} : « ${enClair} » attendu`);
     for (const [id, h] of Object.entries(TEXTES[d])) {
-      assert.ok(JOURNAL.dessins[h.dessin], d + ' ' + id + ' : dessin ' + h.dessin);
+      assert.ok(JOURNAL.dessins[h.dessin] || MOIS[d.slice(0, 2)].dessins[h.dessin], d + ' ' + id + ' : dessin ' + h.dessin);
       assert.strictEqual(h.pages.length, 2, d + ' ' + id);
       for (const [titre, texte] of h.pages) {
         assert.ok(titre.length <= 38 && texte.length <= 235, `${d} ${id} « ${titre} » : ${titre.length}, ${texte.length}`);
@@ -442,7 +451,7 @@ test('journal : dates justes, six rubriques, deux pages, longueurs, dessins, apo
 
 test('journal : on lit tout de suite en suite, page par page, rien de coupé ; un jour sans histoires : pas de tuile', async () => {
   const serres = [];
-  for (const d of DATES) {
+  for (const d of DATES.filter((x) => !process.env.MOIS || x.startsWith(process.env.MOIS + '-'))) {
     const b = await demarrer(`2027-${d}T10:00:00`, METEO);
     try {
       assert.deepStrictEqual(await textes(b, '.lz-tuile .jx-nom'), ['Le défi du jour', 'Jeux', 'Journal du jour', 'Météo', 'Quiz']);
@@ -476,4 +485,13 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
     } finally { await b.fermer(); }
   }
   assert.deepStrictEqual(serres, []);
+});
+
+test('journal : le mois suivant est lu dès la veille, sans redémarrer la tablette', async () => {
+  const b = await demarrer('2027-12-31T10:00:00', METEO);
+  try {
+    await b.page.waitForFunction(() => window.PapoteJournalMois && window.PapoteJournalMois['01']);
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('script[src*="loisirs-journal-"]')].map((s) => s.getAttribute('src'))),
+      ['loisirs-journal-12.js', 'loisirs-journal-01.js']);
+  } finally { await b.fermer(); }
 });
