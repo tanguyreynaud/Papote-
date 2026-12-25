@@ -1445,6 +1445,10 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
 // ces dates donnent, sans rien noter ni rendre.
 const PAUSE_MAX_JOURS = 186;
 const ENTREE_MAX_JOURS = 366; // certificat envoyé longtemps après
+// Séjour passé en train d'être noté : un second appui au même instant, ou la tâche du matin, laisse le premier finir. Sans
+// cela, si l'autre rendait le mois en premier, le client recevait aussi « Hospitalisation terminée : la suite ».
+const SEJOUR_EN_COURS_MS = 5 * 60e3;
+const sejourEnCours = (c) => Boolean(c && c.hospitalisationVerrou && Date.now() - c.hospitalisationVerrou < SEJOUR_EN_COURS_MS);
 exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('pauseHospitalisation', async (request) => {
   verifierAdmin(request, 'pauseHospitalisation');
   const { commande, jusqua, depuis, apercu } = request.data || {};
@@ -1525,16 +1529,24 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     const nouveau = await db.runTransaction(async (tx) => {
       const c = (await tx.get(ref)).data() || {};
       const deja = (c.hospitalisations || []).some((h) => h.debut === entree && h.fin === fin);
-      if (!deja) tx.update(ref, { hospitalisations: FieldValue.arrayUnion({ debut: entree, fin }), hospitalisationJusqua: Math.max(regles.enMillis(c.hospitalisationJusqua) || 0, fin), hospitalisationNoteeLe: maintenant });
+      if (deja && sejourEnCours(c)) return null;
+      tx.update(ref, { hospitalisationVerrou: maintenant,
+        ...(deja ? {} : { hospitalisations: FieldValue.arrayUnion({ debut: entree, fin }), hospitalisationJusqua: Math.max(regles.enMillis(c.hospitalisationJusqua) || 0, fin), hospitalisationNoteeLe: maintenant }) });
       return !deja;
     });
-    const suite = await ajusterPauseStripe(commande);
-    const rendu = await rendreMoisHopital(ref, suite.finLe, qui);
-    // Un seul e-mail : celui du mois rendu dit déjà tout.
-    if (nouveau && !rendu.rembourses.length && !rendu.annules.length && suite.date && !regles.materielOffert(snap.data())) {
-      await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
+    if (nouveau === null) return { ok: true, jusqua: fin, passee: true, deja: true, prochainOffert: calculPause(abo, (await ref.get()).data()).offert, rembourses: [], annules: [], echecs: [] };
+    try {
+      const suite = await ajusterPauseStripe(commande);
+      const rendu = await rendreMoisHopital(ref, suite.finLe, qui);
+      // Un seul e-mail : celui du mois rendu dit déjà tout.
+      if (nouveau && !rendu.rembourses.length && !rendu.annules.length && suite.date && !regles.materielOffert(snap.data())) {
+        await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
+      }
+      return { ok: true, jusqua: fin, passee: true, prochainOffert: suite.offert, ...rendu };
+    } finally {
+      await ref.update({ hospitalisationVerrou: FieldValue.delete() })
+        .catch((e) => logger.warn(`Commande ${commande} : séjour noté, verrou pas retiré (il expire seul)`, e.message));
     }
-    return { ok: true, jusqua: fin, passee: true, prochainOffert: suite.offert, ...rendu };
   }
   // Pause déjà en cours : seule la date de fin change (prolongée ou raccourcie), le début reste. Pause finie : gardée
   // dans hospitalisations[], une nouvelle commence aujourd'hui.
@@ -1613,6 +1625,7 @@ async function pausesHospitalisation() {
   ]);
   const vues = new Map([...recentes.docs, ...notees.docs, ...enCours.docs].map((d) => [d.id, d]));
   for (const d of vues.values()) {
+    if (sejourEnCours((await d.ref.get()).data())) continue;
     try {
       const { finLe } = await ajusterPauseStripe(d.id);
       await rendreMoisHopital(d.ref, finLe);
