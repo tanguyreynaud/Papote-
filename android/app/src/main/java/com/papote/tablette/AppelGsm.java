@@ -19,7 +19,10 @@ import org.json.JSONObject;
  * laisse Mamie décrocher ou raccrocher avec un gros bouton. Jamais de décroché automatique.
  * Pendant l'appel, le son sort toujours par le haut-parleur.
  *
- * Un seul appel à la fois : un deuxième appel entrant pendant une conversation est refusé.
+ * Un seul appel à la fois : un deuxième appel entrant pendant une conversation est refusé. Une exception
+ * (Tanguy, 25/12) : dans l'heure qui suit un appel du 15, un numéro qui n'est pas celui d'un proche est
+ * sans doute le SAMU qui rappelle. Il sonne par-dessus la conversation ({@link #attente}) ; « Décrocher »
+ * prend cet appel puis raccroche l'autre ; pas décroché, la conversation continue.
  */
 public class AppelGsm extends InCallService {
     private static final String TAG = "Papote";
@@ -32,6 +35,22 @@ public class AppelGsm extends InCallService {
     private static JSONObject dernierEtat;
     private static boolean sortant;
     private static boolean finPubliee; // « fin » une seule fois par appel (DISCONNECTED, puis onCallRemoved)
+    private static boolean rappel;     // l'appel suivi est sans doute le SAMU qui rappelle
+    private static Call attente;       // le SAMU rappelle pendant la conversation « courant »
+    private static boolean attenteDemandee; // « Décrocher » touché pour l'appel en attente
+
+    // ---------- Un appel arrive alors qu'un autre existe déjà (sans Android, testé dans AppelGsmTest) ----------
+    static final int REFUSER = 0, ATTENDRE = 1, REMPLACER = 2;
+
+    /**
+     * etatCourant : l'appel déjà là ; courantSecours : c'est le 15, ou le SAMU qui a rappelé (jamais dérangé) ;
+     * nouveauRappel : le nouvel appel est sans doute le SAMU. Conversation : il sonne par-dessus. Appel qui sonne
+     * encore, dans un sens ou dans l'autre : le SAMU prend sa place.
+     */
+    static int arbitrer(int etatCourant, boolean courantSecours, boolean nouveauRappel) {
+        if (!nouveauRappel || courantSecours) return REFUSER;
+        return etatCourant == Call.STATE_ACTIVE || etatCourant == Call.STATE_HOLDING ? ATTENDRE : REMPLACER;
+    }
 
     /**
      * La page de cette activité reçoit les états GSM. Après une mise à jour ou une relance du
@@ -68,6 +87,16 @@ public class AppelGsm extends InCallService {
     }
 
     static boolean decrocher() {
+        Call a = attente;
+        if (a != null) {
+            if (a.getState() != Call.STATE_RINGING) return false;
+            attenteDemandee = true;
+            // Android met la conversation en attente et prend l'appel ; elle est raccrochée une fois le SAMU en
+            // ligne (prendreAttente), jamais avant : si l'appel ne se prend pas, Mamie n'a rien perdu.
+            a.answer(VideoProfile.STATE_AUDIO_ONLY);
+            verifierPrise(a);
+            return true;
+        }
         Call c = courant;
         if (c == null || c.getState() != Call.STATE_RINGING) return false;
         c.answer(VideoProfile.STATE_AUDIO_ONLY);
@@ -106,6 +135,21 @@ public class AppelGsm extends InCallService {
         }, VERIF_RACCROCHE_MS);
     }
 
+    /** Le réseau n'a pas pu mettre la conversation en attente : on la raccroche, l'appel du SAMU se prend à sa fin. */
+    static final long VERIF_PRISE_MS = 3_000;
+    private static void verifierPrise(Call a) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                Call c = courant;
+                if (attente != a || a.getState() != Call.STATE_RINGING || c == null) return;
+                if (instance != null) Journal.log(instance, "Rappel possible du 15 : conversation raccrochée pour pouvoir le prendre");
+                c.disconnect();
+            } catch (Exception e) {
+                Log.w(TAG, "Prise du rappel du 15", e);
+            }
+        }, VERIF_PRISE_MS);
+    }
+
     private static AppelGsm instance;
 
     @Override
@@ -126,8 +170,18 @@ public class AppelGsm extends InCallService {
             // Un appel déjà remplacé (raccroché puis rappel aussitôt, Tanguy 13/11) ne parle plus à l'écran :
             // son « fin » tardif fermait l'écran du nouvel appel, qui continuait en fond.
             noterDiag(call, "état " + state);
+            if (estLAppelSuivi(call, attente)) {
+                if (state == Call.STATE_ACTIVE) prendreAttente();
+                else if (!encoreOuvert(state)) finAttente();
+                return;
+            }
             if (!estLAppelSuivi(call, courant)) return;
             if (state == Call.STATE_ACTIVE) hautParleur();
+            if (attente != null) {
+                // Le SAMU sonne par-dessus : l'écran ne parle que de lui, sauf si la conversation se termine.
+                if (!encoreOuvert(state)) finSousAttente(call);
+                return;
+            }
             publier(call);
         }
 
@@ -181,6 +235,26 @@ public class AppelGsm extends InCallService {
             try { courant.unregisterCallback(callback); } catch (Exception ignored) { }
             courant = null;
         }
+        boolean nouveauRappel = call.getState() == Call.STATE_RINGING && rappelDuSamu(numero(call));
+        if (courant != null && courant != call) {
+            boolean secours = rappel || attente != null || (sortant && Telephone.estUrgence(getApplicationContext(), numero(courant)));
+            int choix = arbitrer(courant.getState(), secours, nouveauRappel);
+            if (choix == ATTENDRE) {
+                Journal.log(this, "Rappel possible du 15 pendant un appel : il sonne par-dessus");
+                attente = call;
+                attenteDemandee = false;
+                call.registerCallback(callback);
+                publier(call);
+                return;
+            }
+            if (choix == REMPLACER) {
+                Journal.log(this, "Rappel possible du 15 : il prend la place de l'appel qui sonnait");
+                Call avant = courant;
+                courant = null;
+                try { avant.unregisterCallback(callback); } catch (Exception ignored) { }
+                try { if (avant.getState() == Call.STATE_RINGING) avant.reject(false, null); else avant.disconnect(); } catch (Exception ignored) { }
+            }
+        }
         if (courant != null && courant != call) {
             // Déjà en ligne : le deuxième appel est refusé (l'appelant entend « occupé »).
             Journal.log(this, "Appel téléphone pendant un appel : refusé");
@@ -190,6 +264,7 @@ public class AppelGsm extends InCallService {
         courant = call;
         finPubliee = false;
         sortant = call.getState() != Call.STATE_RINGING;
+        rappel = nouveauRappel;
         call.registerCallback(callback);
         hautParleur();
         // L'écran Papote revient devant (il y est déjà en kiosque, mais pas après « unlock »).
@@ -200,6 +275,68 @@ public class AppelGsm extends InCallService {
             Log.w(TAG, "Écran d'appel", e);
         }
         publier(call);
+    }
+
+    /** Dans l'heure après un appel du 15, un numéro inconnu ou masqué : sans doute le SAMU. */
+    private boolean rappelDuSamu(String numero) {
+        return Telephone.rappelUrgencePermis(this) && Telephone.proche(getApplicationContext(), numero) == null;
+    }
+
+    /** L'appel en attente devient l'appel suivi. */
+    private Call suivreAttente() {
+        Call avant = courant;
+        courant = attente;
+        attente = null;
+        attenteDemandee = false;
+        sortant = false;
+        rappel = true;
+        finPubliee = false;
+        return avant;
+    }
+
+    /** Mamie est en ligne avec le SAMU : la conversation d'avant est raccrochée. */
+    private void prendreAttente() {
+        Call avant = suivreAttente();
+        if (avant != null) {
+            try { avant.unregisterCallback(callback); } catch (Exception ignored) { }
+            try { if (encoreOuvert(avant.getState())) avant.disconnect(); } catch (Exception ignored) { }
+            verifierRaccroche(avant, 1);
+        }
+        Journal.log(this, "Rappel possible du 15 décroché, l'appel d'avant est raccroché");
+        hautParleur();
+        publier(courant);
+    }
+
+    /** Le SAMU a raccroché avant que Mamie décroche : sa conversation continue. */
+    private void finAttente() {
+        Call a = attente;
+        if (a == null) return;
+        boolean avantFin = finPubliee;
+        finPubliee = false;
+        publier(a);
+        finPubliee = avantFin;
+        attente = null;
+        attenteDemandee = false;
+        Call c = courant;
+        if (c == null) return;
+        // Conversation restée « en attente » (Android l'y avait mise pour prendre l'autre) : on la reprend.
+        try { if (c.getState() == Call.STATE_HOLDING) c.unhold(); } catch (Exception ignored) { }
+        hautParleur();
+        publier(c);
+    }
+
+    /** La conversation se termine pendant que le SAMU sonne : il devient l'appel suivi, et sonne toujours. */
+    private void finSousAttente(Call fini) {
+        boolean demande = attenteDemandee;
+        publier(fini); // « fin » (dessous) : la page le note, sans changer d'écran
+        try { fini.unregisterCallback(callback); } catch (Exception ignored) { }
+        suivreAttente();
+        publier(courant);
+        // « Décrocher » déjà touché : l'appel se prend dès que la ligne est libre.
+        Call c = courant;
+        if (demande) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (courant == c) decrocher();
+        }, 700);
     }
 
     private static String numero(Call call) {
@@ -242,9 +379,11 @@ public class AppelGsm extends InCallService {
     public void onCallRemoved(Call call) {
         super.onCallRemoved(call);
         try { call.unregisterCallback(callback); } catch (Exception ignored) { }
+        if (call == attente) { finAttente(); return; }
         if (call != courant) return;
-        call.unregisterCallback(callback);
+        if (attente != null) { finSousAttente(call); return; }
         courant = null;
+        rappel = false;
         publier(call);
         dernierEtat = null;
     }
@@ -271,6 +410,9 @@ public class AppelGsm extends InCallService {
             Uri handle = d == null ? null : d.getHandle();
             String numero = handle == null ? "" : handle.getSchemeSpecificPart();
             int state = call.getState();
+            boolean enPlus = call == attente;                 // le SAMU sonne par-dessus la conversation
+            boolean dessous = attente != null && !enPlus;     // la conversation, sous cette sonnerie
+            boolean versDehors = !enPlus && sortant;
             String nom;
             switch (state) {
                 case Call.STATE_RINGING: nom = "sonne"; break;         // un proche appelle
@@ -288,9 +430,12 @@ public class AppelGsm extends InCallService {
                 if (finPubliee) return;
                 finPubliee = true;
             }
-            etat.put("etat", nom).put("sortant", sortant).put("numero", numero);
+            etat.put("etat", nom).put("sortant", versDehors).put("numero", numero);
+            if (enPlus) etat.put("enPlus", true);
+            if (dessous) etat.put("dessous", true);
+            if (enPlus || (rappel && !dessous)) etat.put("rappel", true);
             // Appel du 15 : la page le reconnaît même après une relance (jamais raccroché tout seul).
-            if (sortant && Telephone.estUrgence(getApplicationContext(), numero)) etat.put("urgence", true);
+            if (versDehors && Telephone.estUrgence(getApplicationContext(), numero)) etat.put("urgence", true);
             JSONObject proche = Telephone.proche(getApplicationContext(), numero);
             if (proche != null) etat.put("uid", proche.optString("uid")).put("name", proche.optString("name"));
             if (nom.equals("fin")) {
@@ -309,7 +454,7 @@ public class AppelGsm extends InCallService {
                     default: cause = "fin";
                 }
                 etat.put("cause", cause);
-                Journal.log(this, "Appel téléphone " + (sortant ? "vers " : "de ") + Telephone.masquer(numero) + " : " + cause
+                Journal.log(this, "Appel téléphone " + (versDehors ? "vers " : "de ") + Telephone.masquer(numero) + " : " + cause
                         + (dc != null && dc.getReason() != null ? " (" + dc.getReason() + ")" : ""));
             } else if (state == Call.STATE_RINGING) {
                 Journal.log(this, "Appel téléphone de " + (proche != null ? proche.optString("name") : Telephone.masquer(numero)));

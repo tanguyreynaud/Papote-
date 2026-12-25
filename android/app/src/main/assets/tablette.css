@@ -2454,6 +2454,8 @@ html .call-out .urgence-fermer {
 html .call-out .urgence-15:only-child, html .call-out .urgence-fermer:only-child { margin-top: 0; }
 /* Appel du 15 : pas de photo, le texte reste dans la carte. */
 html .call-out.urgence .call-title { grid-row: 3; }
+/* Le SAMU rappelle : au-dessus d'un appel vidéo en cours (.call-view, 900), sous les pauses et le verrou. */
+html .call-out.rappel-15 { z-index: 910; }
 
 /* Bulle « Pas de connexion » : une flèche dit qu'elle se touche (Tanguy 19/12). */
 html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin; -webkit-flex: none; flex: none; }
