@@ -2196,7 +2196,7 @@ async function paiementTermine(session) {
     await paiementApresAnnulation(ref, existante);
     return;
   }
-  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer' });
+  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer', paiementConfirmeLe: FieldValue.serverTimestamp() });
   // Commande du site : sa famille est préparée tout de suite (plus de recherche par l'e-mail du client, A14-1).
   const fid = meta.fid || (existante.exists && existante.get('fid')) || await famillePreparee.creer(ref, meta);
   if (fid) await appliquer(fid, session.subscription);
@@ -4027,6 +4027,32 @@ async function premieresPhotos(maintenant = Date.now()) {
   }
 }
 
+// Tablette pas partie après le délai annoncé (« sous 3 à 5 jours ouvrés » ; répétition du lancement, 25/12) : trop de
+// commandes d'un coup, réassort en route… Un seul e-mail à celui qui a payé (retardMail), avant qu'il ne s'inquiète.
+// Pas après « Colis perdu » ou « Reprendre le colis » : il a déjà eu ses nouvelles.
+const RETARD_JOURS = regles.ATTENTE_ENVOI; // 5 jours ouvrés et un week-end
+const RETARD_MAX_JOURS = 30; // les commandes d'avant ne reçoivent rien d'un coup
+function retardDu(c, maintenant) {
+  if (c.expedition !== 'a-preparer' || c.retardMail || !c.email || c.offerte || c.colisPerdu || c.colisRepris) return false;
+  // Prélèvement : le délai court du jour où la banque a confirmé.
+  const depuis = maintenant - ((c.paiementConfirmeLe || c.creeLe || {}).toMillis ? (c.paiementConfirmeLe || c.creeLe).toMillis() : maintenant);
+  return depuis > RETARD_JOURS * JOUR_MS && depuis < RETARD_MAX_JOURS * JOUR_MS;
+}
+
+async function envoisEnRetard(maintenant = Date.now()) {
+  const aPreparer = await db.collection('commandes').where('expedition', '==', 'a-preparer').get();
+  for (const snap of aPreparer.docs) {
+    const c = snap.data();
+    if (!retardDu(c, maintenant) || regles.finDemandee(c)) continue;
+    try {
+      await envoyerMail(c.email, mail.envoiEnRetard({ nom: c.nom }));
+      await snap.ref.update({ retardMail: FieldValue.serverTimestamp() });
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : e-mail « part un peu plus tard » non parti`, e.message);
+    }
+  }
+}
+
 async function rappelsJumelage() {
   const maintenant = Date.now();
   const envoyees = await db.collection('commandes').where('expedition', '==', 'envoyee').get();
@@ -4371,7 +4397,8 @@ exports.tachesHoraires = require('./taches').planifier({
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
     // + l'avis « vos photos seront effacées le … » (purge.js) : en journée, plus à 4 h du matin avec la purge.
-    const [rappels, menage, photos, avis, effacements] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement()]);
+    const [rappels, menage, photos, avis, effacements, retards] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement(), envoisEnRetard()]);
+    if (retards.status === 'rejected') logger.error('E-mails « part un peu plus tard » en erreur', retards.reason);
     if (effacements.status === 'rejected') logger.error('E-mails « vos photos seront effacées » en erreur', effacements.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);

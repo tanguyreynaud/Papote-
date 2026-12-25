@@ -743,6 +743,18 @@ function premierePhoto({ nom, proche, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
+// Tablette pas encore partie après le délai annoncé (index.js, envoisEnRetard) : à celui qui a payé, une seule fois. La
+// vérité, ce que ça change pour lui (rien) et la porte de sortie, sans attendre qu'il s'inquiète.
+function envoiEnRetard({ nom }) {
+  return message('Votre tablette Papote part un peu plus tard', [
+    bonjour(nom),
+    '<b>Votre tablette n\'est pas encore partie. Je la prépare à la main, et cela prend un peu plus de temps que prévu.</b> Vous recevrez un e-mail dès son départ, avec le suivi du colis.',
+    'Rien n\'est prélevé d\'ici là : votre premier mois commence seulement quand la tablette est chez votre proche.',
+    'Vous préférez ne pas attendre ? Répondez à cet e-mail : j\'annule votre commande et je vous rembourse.',
+    'Merci de votre patience,<br>Tanguy, de Papote',
+  ]);
+}
+
 // Un mois après la mise en service (avis-un-mois.js, Tanguy 15-16/12) : un seul e-mail aux responsables, qui demande
 // leur avis. « Donner mon avis » ouvre l'appli directement sur la carte « Votre remarque ou idée » du chat d'aide
 // (?avis=1) ; répondre à l'e-mail marche aussi (la réponse arrive à contact@). Signé de Tanguy, sans jargon.
@@ -1809,7 +1821,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 module.exports = {
   deOuD, reglagesEnvoi,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto,
+  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
