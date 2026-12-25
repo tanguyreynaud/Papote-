@@ -159,9 +159,9 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 - Jessica Lange : fr.wikipedia ; en.wikipedia
 - Joan Miró : fr.wikipedia ; en.wikipedia
 - Jacques Cartier : fr.wikipedia ; vikidia ; en.wikipedia
-- Bernard-l’ermite : fr.wikipedia ; en.wikipedia (Hermit crab)
 - Mille Bornes : fr.wikipedia ; en.wikipedia
 - Faïence de Quimper : fr.wikipedia ; en.wikipedia
+- Loriot d’Europe : techno-science.net ; waldwissen.net
 
 ## 21 avril
 - Élisabeth II : fr.wikipedia ; biography.com
