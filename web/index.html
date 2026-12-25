@@ -953,7 +953,7 @@
           <h2>Inviter par e-mail</h2>
           <p class="muted small">La personne entre directement dans la famille.</p>
           <form id="form-invite" class="inline-field">
-            <input id="invite-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="prenom@exemple.fr" required>
+            <input id="invite-email" type="email" aria-label="Adresse e-mail" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="prenom@exemple.fr" required>
             <button type="submit" class="primary">Inviter</button>
           </form>
           <p id="invitations-titre" class="invitations-titre" hidden>En attente de leur première connexion</p>
@@ -1450,7 +1450,7 @@
     </form>
   </div>
 
-  <p id="toast" class="toast" hidden></p>
+  <p id="toast" class="toast" role="status" hidden></p>
 
   <!-- Photo ou vidéo en grand -->
   <div id="viewer" class="viewer" hidden>
