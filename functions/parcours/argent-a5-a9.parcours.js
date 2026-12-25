@@ -370,6 +370,83 @@ test('A9 : tablette en panne : retour demandé d\'abord (double appui sans effet
   assert.strictEqual([...s.stripe.etat.paiements.values()].filter((p) => /remplacée/.test(p.description || '')).length, 0, 'panne : rien de prélevé');
 });
 
+// Panne confirmée : l'admin propose de rembourser un mois, Tanguy décide (25/12, mois-panne.js).
+const proposition = async (id) => ((await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((c) => c.id === id) || {}).moisPanne || null;
+test('panne : le rappel attend la tablette reçue ; « Rembourser un mois » le règle, une seule fois, réparation ratée comprise', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await familleAbonnee(paul);
+  const neuve = await a.tablettePreparee();
+  await a.simSurTablette(neuve);
+  await remplacer(id, neuve);
+  assert.strictEqual(await proposition(id), null, 'déclarée seulement : elle peut remarcher');
+  s.avancer(3);
+  await s.appeler('gestionStock', { action: 'reparee', commande: id }, a.TANGUY);
+  assert.match((await proposition(id)).texte, /Panne de tablette chez .* : rembourser un mois \?/);
+  assert.deepStrictEqual(remboursements(), [], 'rien sans le oui de Tanguy');
+  await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
+  assert.deepStrictEqual(remboursements(), [2990]);
+  assert.strictEqual(await proposition(id), null);
+  // La réparation rate, une autre part : la même panne ne redemande rien.
+  await remplacer(id, neuve, { ancienneRecue: true });
+  assert.strictEqual(await proposition(id), null);
+  assert.strictEqual((await commande(id)).moisPanne.statut, 'rembourse');
+});
+
+test('panne : « Ne pas rembourser » efface le rappel ; pendant le premier mois il attend le premier prélèvement', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  await a.preparerEtEnvoyer(id, t);
+  s.avancer(2);
+  await a.afficherCode(t);
+  await a.installer(paul, t);
+  const neuve = await a.tablettePreparee();
+  await a.simSurTablette(neuve);
+  await remplacer(id, neuve, { ancienneRecue: true });
+  assert.strictEqual(await proposition(id), null, 'rien de prélevé, rien à rembourser');
+  s.avancer(31);
+  s.stripe.finirEssai(id);
+  await s.calme();
+  assert.ok(await proposition(id));
+  await s.appeler('gestionCommande', { commande: id, action: 'moisPanneNon' }, a.TANGUY);
+  assert.strictEqual(await proposition(id), null);
+  assert.deepStrictEqual(remboursements(), []);
+});
+
+test('panne : mois déjà rendu depuis Stripe : le rappel s\'efface, rien n\'est rendu deux fois', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await familleAbonnee(paul);
+  await remplacer(id, null);
+  await s.appeler('gestionStock', { action: 'reparee', commande: id }, a.TANGUY);
+  await s.stripe.api.refunds.create({ payment_intent: facturesMois(id).at(-1).payment_intent });
+  await assert.rejects(s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY), /déjà remboursé/);
+  assert.strictEqual(await proposition(id), null);
+  assert.deepStrictEqual(remboursements(), [2990]);
+});
+
+test('panne : remplacement direct après un mois rendu la veille, rien à redemander ; deux pannes sans réponse, la ligne en compte deux', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await familleAbonnee(paul);
+  const [n1, n2, n3] = [await a.tablettePreparee(), await a.tablettePreparee(), await a.tablettePreparee()];
+  for (const n of [n1, n2, n3]) await a.simSurTablette(n);
+  await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
+  s.avancer(1);
+  await remplacer(id, n1, { ancienneRecue: true });
+  assert.strictEqual(await proposition(id), null, 'le mois rendu la veille était pour cette panne');
+  s.avancer(29);
+  s.stripe.prelevementMensuel(id);
+  await s.calme();
+  await remplacer(id, n2, { ancienneRecue: true });
+  assert.match((await proposition(id)).texte, /^Panne de tablette/);
+  s.avancer(5);
+  await remplacer(id, n3, { ancienneRecue: true });
+  assert.match((await proposition(id)).texte, /^2 pannes de tablette/);
+  assert.strictEqual((await proposition(id)).avant.length, 1);
+  await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
+  assert.strictEqual(await proposition(id), null);
+  assert.deepStrictEqual(remboursements(), [2990, 2990]);
+});
+
 test('A9 : tablette en panne jamais renvoyée, puis arrêt : 150 € à J+30 comme d\'habitude, aucune nouvelle tablette partie', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid, t } = await familleAbonnee(paul);
