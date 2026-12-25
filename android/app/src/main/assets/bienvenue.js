@@ -356,10 +356,12 @@
         // Reliée à la box mais sans internet : le mot de passe est bon, c'est la box (25/12). L'écran attend et passe
         // à la suite tout seul dès qu'internet revient.
         var boxSansInternet = st.wifi === chosen.ssid && st.refus !== chosen.ssid;
+        box = screen('«\u00a0' + chosen.ssid + '\u00a0»', ''); // plus « Connexion… » au-dessus du refus
         box.appendChild(el('p', 'welcome-error', boxSansInternet ? 'La box n\'a pas internet.'
           : st.refus === chosen.ssid ? 'Ce n\'est pas le bon mot de passe.' : 'La connexion n\'a pas marché.'));
         box.appendChild(el('p', 'welcome-sub welcome-suite', boxSansInternet
-          ? 'Le mot de passe est bon. Éteignez la box, rallumez-la, puis attendez quelques minutes.' : 'Vérifiez le mot de passe.'));
+          ? 'Le mot de passe est bon. Éteignez la box, rallumez-la, puis attendez quelques minutes.'
+          : st.refus === chosen.ssid ? 'Majuscules et minuscules comptent.' : 'Vérifiez le mot de passe.'));
         if (!boxSansInternet) box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen, password); }));
         box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
       }

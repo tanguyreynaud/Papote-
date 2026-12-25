@@ -29,6 +29,7 @@ test('mot de passe refusé par la box : dit en quelques secondes, et gardé pour
     await reseau(b, { refus: BOX });
     await b.avancer(2000);
     assert.strictEqual(await b.texte('.welcome-error'), 'Ce n\'est pas le bon mot de passe.');
+    assert.ok(!/Connexion…|se connecte/.test(await b.texte('.welcome')), 'le refus ne reste pas sous « Connexion… »');
     await b.toucher('.welcome-btn.primary'); await b.avancer(500);
     assert.strictEqual(await b.page.inputValue('.welcome-input'), 'k7Xq-29fa-TTmz-0b41-zx');
     // Corrigé : ça marche, l'ancien refus est oublié.
