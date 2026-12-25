@@ -25,7 +25,7 @@ test('Accueil : « Envoyer une photo » en haut ; tuile Photos remplacée par «
   // La carte du haut ouvre l'envoi de photo, sans passer par la page Photos.
   await julie.page.click('#photo-nudge');
   await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
-  assert.strictEqual(await julie.page.locator('#post-title').textContent(), 'Envoyer une photo ou une vidéo');
+  assert.strictEqual(await julie.page.locator('#post-title').textContent(), 'Envoyer une photo');
   await julie.page.click('#post-close');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   await g.attendreVue(julie, 'view-home');
