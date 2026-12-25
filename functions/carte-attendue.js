@@ -13,6 +13,7 @@
 // families/{fid}.carteAttendue = { commande, uid, ancien (prénom), ancienUid } : ce que l'appli montre, sans adresse.
 
 const { FieldValue } = require('firebase-admin/firestore');
+const { etatFin } = require('./colis-famille');
 
 const JOUR = 86400e3;
 const RELANCES_JOURS = [3, 10];
@@ -92,9 +93,19 @@ async function relancer({ db, mail, envoyerMail, logger, maintenant = Date.now()
     if (!c.fid || !relanceDue(c.carteAttendue, maintenant)) continue;
     const fam = await db.doc(`families/${c.fid}`).get();
     if (!fam.exists || !deLaFamille(fam.data())) continue;
+    // Décès déclaré (25/12) : l'e-mail de condoléances promet qu'on n'écrit plus que pour le retour de la tablette.
+    if ((etatFin(c) || {}).etat === 'deces') continue;
     await d.ref.update({ 'carteAttendue.relances': FieldValue.increment(1) }); // avant l'envoi : jamais deux fois
     await demander({ db, mail, envoyerMail, logger, commandeId: d.id, relance: true });
   }
+}
+
+// Pour les e-mails du retour de la tablette (mail.js, « Où va l'argent ») : { change, chez }. change : le payeur a changé
+// d'adresse au moins une fois ; chez : prénom de l'ancien tant que sa carte sert encore. Pure, testée.
+function compteDe(c) {
+  const change = ((c && c.payeurs) || []).some((p) => minuscules((p.avant || {}).email) !== minuscules((p.apres || {}).email));
+  const n = c && c.carteAttendue;
+  return { change, chez: n ? n.ancien.prenom || n.ancien.nom || 'l\'ancien payeur' : null };
 }
 
 // Un prélèvement vient de passer chez l'ancien payeur : noté pour l'admin, et Papote prévenu. Ne lève jamais (le
@@ -115,4 +126,4 @@ async function preleve({ db, commandeId, montant, quoi, prevenirPapote, logger }
   }
 }
 
-module.exports = { deLaFamille, apresChangement, ouverte, ligne, relanceDue, effacer, demander, relancer, preleve };
+module.exports = { deLaFamille, apresChangement, ouverte, ligne, relanceDue, effacer, demander, relancer, preleve, compteDe };
