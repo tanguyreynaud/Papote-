@@ -268,8 +268,8 @@ export function annoncer(texte = 'Enregistré', { annuler = null, enBas = false 
     document.body.append(bulle);
   }
   // Fenêtre ouverte (un parcours qui s'enchaîne) : la bulle passe dedans, sinon elle resterait sous son voile.
-  // Sauf la fenêtre d'attente (« Noté… ») qui se ferme : la bulle y disparaîtrait avec son « Annuler ».
-  const ouverte = document.querySelector('dialog[open]:not(.attente-papote)');
+  // Sauf la fenêtre d'attente (« Noté… ») et la fenêtre « Modifier » du téléphone, qui se ferment : la bulle y disparaîtrait avec son « Annuler ».
+  const ouverte = document.querySelector('dialog[open]:not(.attente-papote):not(.feuille-saisie)');
   const parent = ouverte || document.body;
   if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');
@@ -551,8 +551,10 @@ export function ligneModifiable(libelle, affiche, opts) {
   dd.addEventListener('click', (e) => { if (!dd.classList.contains('en-saisie') && !e.target.closest('a, button')) saisie(); });
   const saisie = async () => {
     // opts.liste : le choix se fait dans une fenêtre lisible (choisirDansListe), enregistré dès qu'on touche une ligne.
-    if (opts.liste) {
-      const v = await choisirDansListe(opts.titreListe || libelle, opts.liste, { actuel: opts.valeur || '' });
+    // Au téléphone, un menu déroulant (opts.options) devient la même vraie liste (Tanguy 25/12 : « trop petit »).
+    const liste = opts.liste || (opts.options && auTelephone() ? opts.options.map(([valeur, titre]) => ({ valeur, titre })) : null);
+    if (liste) {
+      const v = await choisirDansListe(opts.titreListe || libelle, liste, { actuel: opts.valeur || '' });
       if (v === undefined) return;
       let valeur;
       try { valeur = opts.convertir ? opts.convertir(v) : v; } catch (e) { prevenir(e.message); return; }
@@ -561,6 +563,9 @@ export function ligneModifiable(libelle, affiche, opts) {
       if (await opts.enregistrer(valeur)) offrirAnnuler(valeur);
       return;
     }
+    // Au téléphone : une fenêtre en bas de l'écran, un grand champ sur toute la largeur (Tanguy 25/12 : « chaque modif
+    // est compliquée et trop petite, il faut que ça ouvre un truc »). Sur ordinateur, le champ reste dans la ligne.
+    if (auTelephone()) { await feuilleSaisie(); return; }
     const champ = opts.options
       ? h('select', {}, ...opts.options.map(([v, t]) => h('option', { value: v, selected: v === (opts.valeur || '') }, t)))
       : opts.long ? h('textarea', { rows: 3 }) : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, placeholder: opts.aide || null,
@@ -598,9 +603,62 @@ export function ligneModifiable(libelle, affiche, opts) {
     champ.focus();
     if (champ.select && !opts.options) champ.select();
   };
+  // La fenêtre du téléphone : titre = nom de la ligne, champ en grand (plusieurs lignes si le texte est long), le bon
+  // clavier (opts.mode / opts.type), « Enregistrer » et « Annuler » en grand. Elle reste ouverte pendant l'envoi et
+  // si l'enregistrement échoue ; la ligne garde une marque de saisie pour que la page ne se redessine pas dessous.
+  const feuilleSaisie = () => new Promise((fini) => {
+    const brut = opts.valeur == null ? '' : String(opts.valeur);
+    const texte = !opts.type && !opts.mode && !opts.court;
+    const champ = texte && (opts.long || brut.length > 24)
+      ? h('textarea', { rows: opts.long ? 5 : 3, class: 'feuille-champ' })
+      : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
+    champ.value = brut;
+    champ.setAttribute('aria-label', libelle);
+    if (opts.aide) champ.placeholder = opts.aide;
+    const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
+    const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
+    const titre = h('h2', { class: 'feuille-titre' }, libelle);
+    const ligneChamp = h('div', { class: 'feuille-ligne' }, champ, opts.suffixe ? h('span', { class: 'feuille-suffixe' }, opts.suffixe) : null);
+    const feuille = h('dialog', { class: 'feuille-saisie', 'aria-label': `Modifier : ${libelle}` }, titre, ligneChamp,
+      h('div', { class: 'feuille-boutons' }, non, ok));
+    const marque = h('div', { class: 'saisie-champ', hidden: true });
+    dd.append(marque);
+    const fermer = () => {
+      if (!feuille.open) return;
+      feuille.close();
+      feuille.remove();
+      marque.remove();
+      fini();
+    };
+    const valider = async () => {
+      if (ok.disabled) return;
+      let v;
+      try { v = opts.convertir ? opts.convertir(champ.value) : champ.value; } catch (e) { prevenir(e.message); return; }
+      if (memeValeur(v, ancienne())) { fermer(); return; }
+      if (!await confirmerChangement(v)) return;
+      retirerAnnuler();
+      champ.blur();
+      ok.disabled = true;
+      boutonCharge(ok, true);
+      marque.dataset.envoi = '1';
+      if (!await opts.enregistrer(v)) { ok.disabled = false; boutonCharge(ok, false); delete marque.dataset.envoi; return; }
+      fermer();
+      offrirAnnuler(v);
+    };
+    ok.addEventListener('click', valider);
+    non.addEventListener('click', fermer);
+    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
+    // Toucher le fond sombre ferme, comme les autres fenêtres.
+    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter' && champ.tagName === 'INPUT') { e.preventDefault(); valider(); } });
+    document.body.append(feuille);
+    feuille.showModal();
+  });
   lecture();
   return [dt, dd];
 }
+
+const auTelephone = () => matchMedia('(max-width: 860px)').matches;
 
 // Même menu, écrit dans la page : <div class="menu-actions" data-texte="+ Ajouter" data-titre="…"> avec ses boutons
 // dedans (leurs id et leurs écouteurs ne changent pas) ; <p data-section>Titre</p> ouvre un groupe ; data-detail sur
