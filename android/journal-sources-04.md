@@ -114,3 +114,59 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 - Bourdon : fr.wikipedia (Bombus) ; vikidia
 - Milord : fr.wikipedia (Édith Piaf) ; en.wikipedia
 - Place Stanislas : fr.wikipedia ; vinci-autoroutes.com
+
+## 15 avril
+- Claudia Cardinale : fr.wikipedia ; cnc.fr
+- Léonard de Vinci : fr.wikipedia ; vikidia
+- Première exposition impressionniste : fr.wikipedia ; culture.gouv.fr ; pariszigzag.fr
+- Salamandre : fr.wikipedia ; vikidia
+- Mobylette : fr.wikipedia ; pariszigzag.fr
+- Giverny : fr.wikipedia ; en.wikipedia (Claude Monet)
+
+## 16 avril
+- Harriet Quimby : fr.wikipedia ; pbs.org
+- Charlie Chaplin : fr.wikipedia ; biography.com
+- Le mot ordinateur : fr.wikipedia ; europe1.fr
+- Alouette : fr.wikipedia ; vikidia
+- Sissi : fr.wikipedia ; en.wikipedia
+- Guédelon : fr.wikipedia ; vikidia
+
+## 17 avril
+- Karen Blixen : fr.wikipedia ; en.wikipedia
+- William Holden : fr.wikipedia ; en.wikipedia
+- Mustang : fr.wikipedia ; history.com
+- Marronnier : fr.wikipedia ; vikidia
+- Les Cinq Dernières Minutes : fr.wikipedia ; en.wikipedia
+- Madeleine de Commercy : fr.wikipedia ; vikidia
+
+## 18 avril
+- Hayley Mills : fr.wikipedia ; en.wikipedia
+- Franz von Suppé : fr.wikipedia ; en.wikipedia
+- Pas de nouvelles à la BBC : amusingplanet.com ; origins.osu.edu
+- Chauve-souris : fr.wikipedia ; vikidia
+- Jean : fr.wikipedia (Jeans, Marlon Brando) ; en.wikipedia
+- Hospices de Beaune : fr.wikipedia (et La Grande Vadrouille) ; en.wikipedia ; beaune-tourism.com
+
+## 19 avril
+- Françoise Rosay : fr.wikipedia ; en.wikipedia
+- Fernando Botero : fr.wikipedia ; en.wikipedia
+- Mariage de Grace Kelly : fr.wikipedia ; en.wikipedia (Wedding dress of Grace Kelly)
+- Glycine : fr.wikipedia ; vikidia ; en.wikipedia (Wisteria)
+- Twist : fr.wikipedia ; en.wikipedia
+- Gavarnie : fr.wikipedia ; en.wikipedia
+
+## 20 avril
+- Jessica Lange : fr.wikipedia ; en.wikipedia
+- Joan Miró : fr.wikipedia ; en.wikipedia
+- Jacques Cartier : fr.wikipedia ; vikidia ; en.wikipedia
+- Bernard-l’ermite : fr.wikipedia ; en.wikipedia (Hermit crab)
+- Mille Bornes : fr.wikipedia ; en.wikipedia
+- Faïence de Quimper : fr.wikipedia ; en.wikipedia
+
+## 21 avril
+- Élisabeth II : fr.wikipedia ; biography.com
+- Anthony Quinn : fr.wikipedia (et Sirtaki) ; en.wikipedia
+- Naissance de Rome : fr.wikipedia ; vikidia ; en.wikipedia (Founding of Rome)
+- Pâquerette : fr.wikipedia ; vikidia
+- Le Temps des cerises : fr.wikipedia ; en.wikipedia
+- Grasse : fr.wikipedia ; en.wikipedia
