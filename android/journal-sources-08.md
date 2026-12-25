@@ -78,7 +78,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Anna Julia Cooper : womenshistory.org ; fr.wikipedia.org/wiki/Anna_Julia_Cooper
 - Leo Fender : fender.com ; fr.wikipedia.org/wiki/Leo_Fender
 - Louvre : history.com ; fr.wikipedia.org/wiki/Musée_du_Louvre
-- Seiche : futura-sciences.com ; fr.wikipedia.org/wiki/Seiche
+- Seiche : futura-sciences.com ; en.wikipedia.org/wiki/Cuttlefish
 - Les Grandes Vacances : unifrance.org ; wikimonde.com ; en.wikipedia.org/wiki/Les_Grandes_Vacances_(film)
 - Saint-Guilhem-le-Désert : herault-tourisme.com ; fr.vikidia.org ; fr.wikipedia.org/wiki/Saint-Guilhem-le-Désert
 
@@ -87,7 +87,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Alex Haley : biography.com ; history.com ; fr.wikipedia.org/wiki/Alex_Haley
 - Éclipse de 1999 : futura-sciences.com ; fr.wikipedia.org/wiki/Éclipse_solaire_du_11_août_1999
 - Hortensia : breizh-info.com ; espacepourlavie.ca ; fr.wikipedia.org/wiki/Hortensia
-- View-Master : history.com ; fr.wikipedia.org/wiki/View-Master
+- View-Master : history.com ; en.wikipedia.org/wiki/View-Master ; fr.wikipedia.org/wiki/View-Master
 - Pomme de terre de Noirmoutier : pariszigzag.fr ; fr.wikipedia.org/wiki/Île_de_Noirmoutier
 
 ## 12 août
@@ -100,10 +100,10 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 
 ## 13 août
 - Annie Oakley : history.com ; fr.wikipedia.org/wiki/Annie_Oakley
-- Alfred Hitchcock : history.com ; fr.wikipedia.org/wiki/Alfred_Hitchcock
+- Alfred Hitchcock : history.com ; en.wikipedia.org/wiki/List_of_cameo_appearances_by_Alfred_Hitchcock ; fr.wikipedia.org/wiki/Alfred_Hitchcock
 - Acier inoxydable : countrylife.co.uk ; en.wikipedia.org/wiki/Harry_Brearley ; fr.wikipedia.org/wiki/Acier_inoxydable
-- Gecko : fr.vikidia.org/wiki/Gecko ; fr.wikipedia.org/wiki/Gekkota
-- Tong : lalibre.be (13 juillet 2018) ; nippon.com
+- Gecko : fr.vikidia.org/wiki/Gecko ; en.wikipedia.org/wiki/Gecko ; fr.wikipedia.org/wiki/Gekkota
+- Tong : lalibre.be (13 juillet 2018) ; en.wikipedia.org/wiki/Flip-flops
 - Château d'If : marseille-tourisme.com ; fr.wikipedia.org/wiki/Château_d'If
 
 ## 14 août
@@ -113,3 +113,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Mouette rieuse : larousse.fr ; fr.wikipedia.org/wiki/Mouette_rieuse
 - La Montagne : francetvpro.fr ; fr.wikipedia.org/wiki/La_Montagne_(chanson)
 - Navacelles : herault-tourisme.com ; fr.wikipedia.org/wiki/Cirque_de_Navacelles
+
+## 15 août
+- Julia Child : en.wikipedia.org/wiki/Julia_Child ; fr.wikipedia.org/wiki/Julia_Child
+- Oscar Peterson : thecanadianencyclopedia.ca ; en.wikipedia.org/wiki/Oscar_Peterson ; fr.wikipedia.org/wiki/Oscar_Peterson
+- Woodstock : en.wikipedia.org/wiki/Woodstock ; fr.wikipedia.org/wiki/Festival_de_Woodstock
+- Basilic : en.wikipedia.org/wiki/Basil ; fr.wikipedia.org/wiki/Basilic_(plante)
+- Mary Poppins : en.wikipedia.org/wiki/Mary_Poppins_(film) ; fr.wikipedia.org/wiki/Mary_Poppins_(film)
+- Fête des cuisinières : routard.com ; outremers360.com (10 août 2024)
+
+## 16 août
+- Madonna : fr.wikipedia.org/wiki/Madonna ; en.wikipedia.org/wiki/Madonna
+- Usain Bolt : espn.com ; en.wikipedia.org/wiki/Usain_Bolt ; fr.wikipedia.org/wiki/Usain_Bolt
+- Klondike : en.wikipedia.org/wiki/Klondike_Gold_Rush ; fr.wikipedia.org/wiki/Ruée_vers_l'or_du_Klondike
+- Vache : reussir.fr ; fr.wikipedia.org/wiki/Vache
+- Super 8 : en.wikipedia.org/wiki/Super_8_film ; fr.wikipedia.org/wiki/Super_8
+- Aubeterre-sur-Dronne : fr.wikipedia.org/wiki/Aubeterre-sur-Dronne ; fr.wikipedia.org/wiki/Église_Saint-Jean_d'Aubeterre-sur-Dronne
+
+## 17 août
+- Maureen O'Hara : en.wikipedia.org/wiki/Maureen_O'Hara ; fr.wikipedia.org/wiki/Maureen_O'Hara
+- Robert De Niro : en.wikipedia.org/wiki/Robert_De_Niro ; fr.wikipedia.org/wiki/Robert_De_Niro
+- Bateau de Fulton : en.wikipedia.org/wiki/North_River_Steamboat ; fr.wikipedia.org/wiki/Robert_Fulton
+- Couleuvre à collier : fr.vikidia.org ; en.wikipedia.org/wiki/Grass_snake
+- La Madrague : frenchmoments.eu ; fr.wikipedia.org/wiki/La_Madrague_(chanson)
+- Vaux-le-Vicomte : en.wikipedia.org/wiki/Vaux-le-Vicomte ; fr.wikipedia.org/wiki/Château_de_Vaux-le-Vicomte
+
+## 18 août
+- Shelley Winters : en.wikipedia.org/wiki/Shelley_Winters ; fr.wikipedia.org/wiki/Shelley_Winters
+- Robert Redford : en.wikipedia.org/wiki/Robert_Redford ; fr.wikipedia.org/wiki/Robert_Redford
+- Hélium : en.wikipedia.org/wiki/Helium ; fr.wikipedia.org/wiki/Hélium
+- Maïs : en.wikipedia.org/wiki/Maize ; fr.wikipedia.org/wiki/Maïs
+- Pif le chien : en.wikipedia.org/wiki/Pif_Gadget ; fr.wikipedia.org/wiki/Pif_Gadget ; fr.wikipedia.org/wiki/Pif_le_chien
+- Veules-les-Roses : pariszigzag.fr ; fr.wikipedia.org/wiki/Veules-les-Roses
+
+## 19 août
+- Coco Chanel : smithsonianmag.com ; history.com ; fr.wikipedia.org/wiki/Coco_Chanel
+- Gene Roddenberry : en.wikipedia.org/wiki/Gene_Roddenberry ; fr.wikipedia.org/wiki/Gene_Roddenberry
+- Belka et Strelka : en.wikipedia.org/wiki/Belka_and_Strelka ; fr.wikipedia.org/wiki/Belka_et_Strelka
+- Otarie : ifaw.org ; fr.wikipedia.org/wiki/Otarie
+- Le Petit Baigneur : en.wikipedia.org/wiki/The_Little_Bather ; fr.wikipedia.org/wiki/Le_Petit_Baigneur
+- Cathédrale de Metz : fr.wikipedia.org/wiki/Cathédrale_Saint-Étienne_de_Metz ; en.wikipedia.org/wiki/Metz_Cathedral
+
+## 20 août
+- Cindy Nicholas : en.wikipedia.org/wiki/Cindy_Nicholas ; thecanadianencyclopedia.ca
+- Eero Saarinen : dwell.com ; en.wikipedia.org/wiki/Eero_Saarinen ; fr.wikipedia.org/wiki/Eero_Saarinen
+- Ouverture 1812 : fr.wikipedia.org/wiki/Ouverture_1812 ; en.wikipedia.org/wiki/1812_Overture
+- Cétoine dorée : jardiner-malin.fr ; fr.wikipedia.org/wiki/Cétoine_dorée
+- Lampe Pigeon : fr.wikipedia.org/wiki/Lampe_Pigeon ; fr.wikipedia.org/wiki/Charles_Pigeon
+- Abbaye de Fontenay : fr.wikipedia.org/wiki/Abbaye_de_Fontenay ; en.wikipedia.org/wiki/Abbey_of_Fontenay
+
+## 21 août
+- Princesse Margaret : historyhit.com ; en.wikipedia.org/wiki/Princess_Margaret,_Countess_of_Snowdon
+- Count Basie : en.wikipedia.org/wiki/Count_Basie ; fr.wikipedia.org/wiki/Count_Basie
+- Lunette de Galilée : fr.wikipedia.org/wiki/Lunette_astronomique ; en.wikipedia.org/wiki/Galileo_Galilei
+- Cachalot : fr.wikipedia.org/wiki/Grand_cachalot ; en.wikipedia.org/wiki/Sperm_whale
+- L'Été indien : en.wikipedia.org/wiki/L'Été_indien ; fr.wikipedia.org/wiki/L'Été_indien
+- Gorges du Tarn : routard.com ; fr.wikipedia.org/wiki/Gorges_du_Tarn
