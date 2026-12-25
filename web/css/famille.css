@@ -2215,6 +2215,14 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
 .dialog-camera .dialog-buttons:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
+/* « C'est fait » dans la fenêtre (ui.js, faite) : coche verte, titre vert, une phrase, « OK ». */
+.dialog-fait { text-align: center; }
+.dialog-fait .dialog-icone { background: #16a34a; color: #fff; animation: fait-coche .3s ease-out; }
+.dialog-fait .dialog-title { color: #15803d; animation: fait-texte .25s ease-out; }
+.dialog-fait > p { white-space: pre-line; overflow-wrap: anywhere; animation: fait-texte .25s ease-out; }
+@keyframes fait-coche { from { opacity: 0; transform: scale(.6); } }
+@keyframes fait-texte { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dialog-fait .dialog-icone, .dialog-fait .dialog-title, .dialog-fait > p { animation: none; } }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule
    phrase) ; chacune occupe sa ligne sans retour à la ligne écrit. */
 .dialog p.dialog-msg { margin: 0 0 20px; line-height: 0; }
@@ -2883,7 +2891,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tiles.serre .tile { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; overflow-wrap: anywhere; }
 .tiles.serre .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
 /* Barre du bas et choix en haut des Réglages : parts égales, le mot ne pousse plus rien hors de l'écran. */
-@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; } }
+@media (max-width: 300px) { :root .nav-item { min-width: 0; padding-inline: 0; } }
+/* Le mot suit la largeur et reste sur une ligne (24/12 : « Réglage / s » à 130 % sur un téléphone de 360 px). */
+@media (max-width: 300px) { :root .nav-item span { white-space: nowrap; font-size: min(13.5px, 4.6vw); } }
 /* « La tablette / La famille / Mon profil » : côte à côte tant qu'ils tiennent, sinon l'un sous l'autre (ils se chevauchaient). */
 @media (max-width: 300px) { :root .segmented { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .seg { flex: 1 1 auto; } }

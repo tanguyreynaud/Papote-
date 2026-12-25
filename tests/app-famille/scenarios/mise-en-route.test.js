@@ -431,7 +431,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   const guide = paul.page.locator('.guide-back');
   await guide.waitFor();

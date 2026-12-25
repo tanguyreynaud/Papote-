@@ -128,7 +128,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', `invitee.${EMAIL_LONG}`);
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
   await julie.page.locator('#invitations-sent li', { hasText: 'invitee.' }).waitFor();
   await debordements(julie, 'Inviter');
   await julie.page.click('#view-invite .back');
@@ -235,6 +235,62 @@ test('V9 : « Installer l\'app » ne cache jamais rien, et le message du bas ne 
         const res = await installerCache(julie);
         if (res.length) echecs.push(`${l} × ${h}, ${reglage}, ${cartes ? 'avec' : 'sans'} cartes en haut : ${res.join(' ; ')}`);
       }
+    }
+  }
+  assert.deepStrictEqual(echecs, []);
+});
+
+test('Affichage agrandi : les mots de la barre du bas (« Réglages ») sur une ligne, ceux des cases de l\'accueil dans leur case, de 246 à 412 px', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const echecs = [];
+  // 277 : 360 px à 130 % ; 246 : 320 px à 130 %.
+  for (const width of [246, 277, 300, 320, 360, 412]) {
+    await julie.page.setViewportSize({ width, height: 640 });
+    await julie.page.waitForTimeout(400);
+    if (process.env.PAPOTE_IMAGES_BARRE) await julie.page.screenshot({ path: `${process.env.PAPOTE_IMAGES_BARRE}-${width}.png` }); // images pour Tanguy
+    echecs.push(...await julie.page.evaluate((l) => {
+      const mots = [...document.querySelectorAll('#nav .nav-item span')].map((el) => {
+        const r = document.createRange(); r.selectNodeContents(el);
+        return { mot: el.textContent, lignes: new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size, g: r.getBoundingClientRect().left, d: r.getBoundingClientRect().right };
+      });
+      const cases = [...document.querySelectorAll('#view-home .tiles .tile')].filter((c) => c.scrollHeight > c.clientHeight + 1)
+        .map((c) => `${l} px : « ${c.innerText.trim()} » sort de sa case`);
+      return cases.concat(mots.flatMap((m, i) => [
+        m.lignes > 1 && `${l} px : « ${m.mot} » sur ${m.lignes} lignes`,
+        (m.g < 0 || m.d > innerWidth) && `${l} px : « ${m.mot} » hors de l'écran`,
+        i > 0 && m.g < mots[i - 1].d + 3 && `${l} px : « ${m.mot} » touche « ${mots[i - 1].mot} »`,
+      ].filter(Boolean)));
+    }, width));
+  }
+  assert.deepStrictEqual(echecs, []);
+});
+
+// 25/12 : à 290 et 300 px, le dessin des cases changeait d'avis à chaque image, sans fin (vu sur l'iPhone 15 de la CI).
+test('Affichage agrandi : le dessin des cases de l\'accueil se pose et ne bouge plus, de 246 à 412 px', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.evaluate(() => {
+    window.__changements = 0;
+    new MutationObserver((l) => { window.__changements += l.length; }).observe(document.querySelector('#view-home .tiles'), { attributes: true, attributeFilter: ['class'] });
+  });
+  const echecs = [];
+  for (const width of [246, 260, 277, 290, 300, 320, 360, 412]) {
+    for (const height of [520, 640, 760]) {
+      await julie.page.setViewportSize({ width, height });
+      const r = await julie.page.evaluate(async () => {
+        // Posé : 300 ms sans changement, 4 s au plus (WebKit chargé finit la mise en page après coup). Une boucle ne se pose jamais.
+        const debut = Date.now();
+        let avant = -1;
+        while (avant !== window.__changements && Date.now() - debut < 4000) {
+          avant = window.__changements;
+          await new Promise((ok) => setTimeout(ok, 300));
+        }
+        const cases = document.querySelector('#view-home .tiles');
+        const sortent = window.innerWidth <= 300 ? [...cases.children].filter((c) => c.scrollHeight > c.clientHeight + 1).map((c) => c.innerText.trim()) : [];
+        return { changements: window.__changements - avant, sortent };
+      });
+      if (r.changements || r.sortent.length) echecs.push(`${width} × ${height} : ${JSON.stringify(r)}`);
     }
   }
   assert.deepStrictEqual(echecs, []);

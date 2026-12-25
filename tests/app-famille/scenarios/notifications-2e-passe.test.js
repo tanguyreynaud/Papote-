@@ -165,3 +165,57 @@ test('Notifications autorisées mais pas vérifiées : rien sur l\'accueil, aucu
   await g.ouvrirProfil(julie);
   await julie.page.locator('#phone-essai').waitFor({ state: 'hidden' });
 });
+
+// 24/12 (relecture « vies entières ») : appli déjà ouverte sur une autre page que l'accueil, le toucher d'une
+// notification qui vise un écran ne menait nulle part. Ce que fait web/sw.js (notificationclick) : un message
+// « appel-ouvert » avec l'adresse.
+const toucherNotification = (t, suite) => t.page.evaluate((url) => navigator.serviceWorker.dispatchEvent(
+  new MessageEvent('message', { data: { type: 'appel-ouvert', url } })), `${banc.origine}/${suite}`);
+
+test('Appli ouverte sur Messages ou Photos, notification touchée : son écran s\'ouvre ; un envoi commencé reste là, un réglage modifié demande d\'abord', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const membres = `?famille=${fid}&voir=membres`;
+  // Depuis Messages, un message commencé : La famille s'ouvre, puis Retour ramène à l'accueil et le texte est gardé.
+  await g.ouvrirTuile(julie, 'messages');
+  await p.fill('#message-text', 'Je passe te voir');
+  await toucherNotification(julie, membres);
+  await g.attendreVue(julie, 'view-settings');
+  await p.waitForTimeout(1000);
+  await p.goBack();
+  await g.attendreVue(julie, 'view-home');
+  await g.ouvrirTuile(julie, 'messages');
+  assert.strictEqual(await p.inputValue('#message-text'), 'Je passe te voir', 'le message commencé est gardé');
+  await g.retourAccueil(julie);
+
+  // Une photo choisie, pas encore envoyée : la fenêtre reste, la photo aussi.
+  await g.ouvrirTuile(julie, 'photos');
+  await p.click('.fab[data-add="photo"]');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Commencée' }));
+  await p.locator('#previews img').first().waitFor();
+  await toucherNotification(julie, membres);
+  await p.waitForTimeout(1500);
+  assert.ok(await p.locator('#sheet-post').isVisible(), 'l\'envoi commencé reste à l\'écran');
+  assert.strictEqual(await p.locator('#view-settings').isVisible(), false, 'on ne quitte pas l\'envoi');
+  await p.goBack();
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  // La fenêtre fermée : depuis Photos, la notification mène à son écran.
+  await toucherNotification(julie, membres);
+  await g.attendreVue(julie, 'view-settings');
+  await p.waitForTimeout(1000);
+
+  // Un réglage modifié : la question habituelle d'abord.
+  await p.goBack();
+  await g.attendreVue(julie, 'view-home');
+  await p.click('#nav-reglages');
+  await p.locator('#family-name-card h2').click();
+  await p.locator('#form-family-name').waitFor();
+  await p.fill('#family-name', 'Mamie Rose');
+  await toucherNotification(julie, `?famille=${fid}&voir=messages`);
+  await p.locator('.dialog-enregistrer').waitFor();
+  assert.strictEqual(await p.inputValue('#family-name'), 'Mamie Rose', 'rien n\'est perdu');
+  await p.locator('.dialog-enregistrer').getByText('Ne pas enregistrer').click();
+  await g.attendreVue(julie, 'view-messages');
+});

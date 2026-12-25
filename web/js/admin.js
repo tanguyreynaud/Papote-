@@ -7,7 +7,7 @@ import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
-import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
+import { demander, saisir, prevenir, menuPoints, patienter, annoncer, faireVoir, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
@@ -118,7 +118,13 @@ function retourSurLaPage(delai) {
   });
 }
 
-$('btn-signout').addEventListener('click', () => signOut(auth));
+// Qui se déconnecte ne reçoit plus les notifications de l'admin sur ce téléphone (relecture admin-8, point 5).
+$('btn-signout').addEventListener('click', async () => {
+  if (!$('btn-notif-couper').hidden) {
+    await Promise.race([import('./notif-admin.js').then((n) => n.couperNotif(appeler)), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {});
+  }
+  signOut(auth);
+});
 // Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
 // après plus d'une minute ailleurs (commande arrivée entre-temps).
 let quitteLe = 0;
@@ -236,6 +242,7 @@ async function loadOrders() {
       const bouton = li.querySelector('button');
       bouton.textContent = commencee ? 'Reprendre la préparation' : 'Préparer l\'envoi';
       bouton.addEventListener('click', () => preparerEnvoi(c, bouton));
+      li.dataset.commande = c.id;
       return li;
     }));
   } catch (err) {
@@ -283,11 +290,19 @@ function etapeGroupee(cle, titre, texte, parties, options = {}) {
         const t = valeur(p.texte, e);
         if (t) bloc.append(creer('p', { className: p.sousTitre ? 'pc-texte' : 'pc-texte small' }, t));
         const dedans = creer('div', { className: 'pc-contenu' });
+        // Passe « moins de touchers » (24/12) : la case à cocher seule devient une ligne à faire, et le bouton du bas
+        // (« C'est fait », « Colis déposé ») vaut la coche. Même contrôle, un toucher de moins par case.
         const cases = (valeur(p.cases, e) || []).map((texteCase) => {
-          const l = creer('label', { className: 'pc-case' });
-          const coche = creer('input', { type: 'checkbox', checked: !!(e.faits && e.faits[p.cle]) });
-          coche.addEventListener('change', maj);
-          l.append(coche, creer('span', {}, texteCase));
+          // Case qui engage de l'argent (hors-forfait, une fois par carte) : gardée à cocher.
+          if (p.garderCase) {
+            const l = creer('label', { className: 'pc-case' });
+            const coche = creer('input', { type: 'checkbox', checked: !!(e.faits && e.faits[p.cle]) });
+            coche.addEventListener('change', maj);
+            l.append(coche, creer('span', {}, texteCase));
+            return l;
+          }
+          const l = creer('p', { className: 'pc-rappel' });
+          l.append(creer('span', { className: 'pc-rappel-puce', ariaHidden: 'true' }, '›'), creer('span', {}, texteCase));
           return l;
         });
         const caseZone = cases.length ? creer('div', { className: 'pc-cases' }) : null;
@@ -342,8 +357,9 @@ function etapeDeReprise(etapes, etat) {
 
 // Étapes de l'envoi d'une commande. ctx : { stock, sims, accessoires } (vide pour seulement compter les étapes).
 function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
-  // Offre unique (29/10/2026) : la carte SIM part dans chaque tablette, même pour une ancienne commande Wi-Fi de test.
-  const internet = true;
+  // Carte SIM dans chaque tablette, sauf la tablette sur la box du client (formule « wifi », 25/12) : sans carte,
+  // l'étape « La carte SIM » disparaît d'elle-même.
+  const internet = c.formule !== 'wifi';
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
@@ -405,6 +421,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         // Seulement les tablettes préparées, avec leur numéro T-… (Tanguy, 13/11) : une tablette pas encore installée
         // n'apparaît plus.
         const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !pasInstallee(t) && !t.commande && (!t.fid || t.fid === c.fid))));
+        // Passe « moins de touchers » (24/12) : la plus petite tablette T-… libre est déjà choisie (on prend la pile
+        // dans l'ordre), et une carte SIM libre du bon réseau aussi. On change seulement si on en prend une autre.
+        const numT = (t) => Number(String(t.ref).replace(/\D/g, '')) || 9999;
+        if (!e.tablette && dispo.length) e.tablette = [...dispo].sort((a, b) => numT(a) - numT(b))[0].id;
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
@@ -416,12 +436,18 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues ou RED là où Orange capte moins bien chez le proche
         // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
         const conseil = internet && c.proche && c.proche.sim ? c.proche.sim.carte : null;
+        if (!e.sim && libres.length) {
+          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil)) || libres.find((l) => l.statut === 'stock');
+          if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
+        }
         const conseilP = creer('p', { className: 'small' });
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
           alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
+          // Sur la box : une tablette qui a une carte SIM suivrait le parcours SIM, et la ligne serait payée pour rien.
+          if (!internet && t && t.simId) alerte.textContent = `${t.ref || 'Cette tablette'} a une carte SIM : retirez-la ou prenez une autre tablette.`;
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
           const ligneSim = sims.find((l) => l.id === ((t && t.simId) || e.sim));
@@ -433,6 +459,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           } else if (conseil) {
             conseilP.textContent = `Chez ce proche, ${conseil} capte le mieux.`;
           }
+          if (!internet) conseilP.textContent = 'Sur la box du client : pas de carte SIM.';
           maj();
         };
         choix.addEventListener('change', majChoix);
@@ -440,7 +467,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         zone.append(choix, choixSim, conseilP, alerte);
         majChoix();
       },
-      pret: (e) => !!tablette(e) && !!tablette(e).ref && (!internet || !!tablette(e).simId || !!e.sim),
+      pret: (e) => !!tablette(e) && !!tablette(e).ref && (internet ? (!!tablette(e).simId || !!e.sim) : !tablette(e).simId),
       async valider(e) {
         // La tablette est réservée pour cette commande (et libère celle choisie avant, s'il y en avait une).
         const avant = stock.find((t) => t.commande === c.id && t.id !== e.tablette);
@@ -468,7 +495,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         };
         e.simNumero = e.simNumero ?? (l.numero || '');
         e.simActivation = e.simActivation || (l.activation ? new Date(l.activation) : new Date()).toISOString().slice(0, 10);
-        e.simPrix = e.simPrix ?? (l.prix != null ? String(l.prix / 100).replace('.', ',') : '');
+        // Carte sans prix : celui de la dernière carte du même opérateur, déjà rempli (on le corrige s'il change).
+        const prixVu = l.prix != null ? l.prix : (sims.filter((x) => x.prix != null && x.id !== l.id && (!l.operateur || x.operateur === l.operateur))
+          .sort((a, b) => (b.activation || 0) - (a.activation || 0))[0] || {}).prix;
+        e.simPrix = e.simPrix ?? (prixVu != null ? String(prixVu / 100).replace('.', ',') : '');
         const champ = (libelle, cle, attrs = {}) => {
           const input = creer('input', { value: e[cle], ...attrs });
           input.addEventListener('input', () => { e[cle] = input.value.trim(); maj(); });
@@ -712,6 +742,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       // Notée pendant CE parcours : la partie reste affichée (cochée).
       saute: (e) => !internet || (horsForfaitBloque(simDe(e)) && blocagesFaits(simDe(e)) && !(e.faits && e.faits.operateur)),
       cases: ['Hors-forfait et blocages faits'],
+      garderCase: true,
       async valider(e) {
         const l = simDe(e);
         if (!l) return;
@@ -784,7 +815,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       // 07/12), remise le 10/12 : la tablette qui porte le bouton (2.99.134 et plus) est celle des tablettes du stock.
       // C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une seule fois.
       cle: 'eteindre',
-      saute: enMain,
+      // Sur la box, même remise en main propre : éteinte pour le colis, elle oublie le Wi-Fi de Papote et montre chez le
+      // client « Bonjour » puis le choix du Wi-Fi.
+      saute: (e) => enMain(e) && internet,
       titre: 'Éteindre la tablette',
       sousTitre: 'Éteindre pour le colis',
       texte: () => `${c.famillePreparee ? 'Sur la tablette, touchez' : 'Logo Papote appuyé 5 secondes, puis'} « Éteindre pour le colis ». Sous 50 % de batterie, branchez-la d'abord.`,
@@ -836,7 +869,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           return l;
         };
         const liste = creer('div', { className: 'quantites' });
-        liste.append(ligneFixe('tablette', `Tablette ${nom(e)}${internet ? ', carte SIM dedans' : ''}`),
+        // Le numéro de la tablette n'est pas écrit ici : il est à relire sur la tablette elle-même, plus bas.
+        liste.append(ligneFixe('tablette', `La tablette${internet ? ', carte SIM dedans' : ''}`),
           ...fixes().map(([cle, texte]) => ligneFixe(cle, texte)));
         const manque = creer('p', { className: 'small texte-ko', role: 'status' });
         const verifier = () => {
@@ -853,7 +887,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         champ.append(lu);
         zone.append(creer('p', { className: 'pc-texte' }, 'Cochez chaque chose en la mettant dans le carton.'), liste, manque, champ);
       },
-      cases: (e) => [`Carton fermé, « ${[avecTiret(c.code), nom(e)].filter(Boolean).join(' · ')} » écrit dessus`],
+      cases: () => [`Carton fermé, « ${avecTiret(c.code) || 'le code de la commande'} » et le numéro de la tablette écrits dessus`],
       pret: (e) => {
         const k = e.coches || {};
         const q = choisis(e);
@@ -911,6 +945,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           try {
             await patienter('Annulation de l\'étiquette…', () => appeler('gestionAnnulerEtiquette', { commande: c.id, sens: 'aller' }));
             delete c.etiquettes.aller;
+            annoncer('Étiquette annulée');
           } catch (err) {
             prevenir(`L'étiquette n'a pas pu être annulée.\n\n${messageErreur(err)}`);
           }
@@ -1017,15 +1052,39 @@ async function preparerEnvoi(c, bouton, tablette = null) {
   const etapes = etapesEnvoi(c, ctx);
   if (Object.keys(etat.faits || {}).length) etat.etape = etapeDeReprise(etapes, etat);
   const fini = await ouvrirParcours({
-    titre: `Envoi à ${c.livraison?.destinataire || c.nom || c.email}`,
+    titre: `Envoi à ${c.nom || c.email || c.livraison?.destinataire}`,
     etapes,
     etat,
     sauver: (e) => appeler('gestionParcours', { type: 'envoi', commande: c.id, preparation: e }),
   });
   c.preparation = etat;
   signalerChangement();
-  loadOrders();
+  await loadOrders();
   if (fini) loadShipped();
+  if (fini && !(etat.faits && etat.faits.depot)) annoncer('Envoi terminé');
+  // Passe « moins de touchers » (24/12) : colis déposé, la commande suivante s'ouvre tout de suite (un lundi à 15 colis,
+  // plus de retour à la liste). « Fermer » arrête l'enchaînement.
+  // « Colis déposé » en un toucher : « Annuler » quelques secondes (le colis est repris, rien ne part). L'e-mail
+  // « en route » attend côté serveur la fin de ce délai (functions/index.js, toujoursDepose).
+  const depose = fini && etat.faits && etat.faits.depot;
+  const annulerDepot = async () => {
+    await patienter('Annulation…', () => appeler('gestionReprendreColis', { commande: c.id }));
+    signalerChangement();
+    await loadOrders();
+    loadShipped();
+  };
+  if (fini && !tablette) {
+    const suivante = [...document.querySelectorAll('#orders li[data-commande]')].find((li) => li.dataset.commande !== c.id);
+    const b = suivante && suivante.querySelector('.envoi-suite button');
+    if (b) b.click();
+  }
+  if (depose) {
+    // Après l'ouverture de l'envoi suivant (s'il y en a un), pour que la bulle soit dans sa fenêtre.
+    for (let i = 0; i < 25 && document.querySelector('#orders li[data-commande]') && !document.querySelector('dialog.parcours[open]'); i++) {
+      await new Promise((r) => { setTimeout(r, 100); });
+    }
+    proposerAnnuler(annulerDepot, `Colis de ${c.nom || c.email || 'ce client'} déposé`);
+  }
 }
 
 // La tablette de cette commande est-elle chez sa famille ? Même règle que le serveur (functions/famille-preparee.js,
@@ -1231,6 +1290,7 @@ async function showPending(f, li) {
         noterGeste(f.id, 'accepte', { nom: m.name });
         if (asOwner) { await updateDoc(doc(db, 'families', f.id), { createdBy: d.id }); noterGeste(f.id, 'proprietaire', { nom: m.name }); }
         row.replaceChildren(el('span', 'membre-nom', asOwner ? `${m.name} est maintenant propriétaire.` : `${m.name} a été accepté.`));
+        annoncer(asOwner ? `${m.name} est maintenant propriétaire` : `${m.name} est dans la famille`);
       } catch (err) {
         console.error(err);
         prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez.");
@@ -1268,8 +1328,8 @@ async function toggleMembers(f, li) {
   const data = fam.data() || {};
   const admins = new Set(data.admins || []);
   const rerender = () => { out.hidden = true; toggleMembers(f, li); };
-  const act = async (fn) => {
-    try { await patienter('Enregistrement…', fn); annoncer('Enregistré'); rerender(); } catch (err) { console.error(err); prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez."); }
+  const act = async (fn, fait = 'Enregistré') => {
+    try { await patienter('Enregistrement…', fn); annoncer(fait); rerender(); } catch (err) { console.error(err); prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez."); }
   };
   const famRef = doc(db, 'families', f.id);
   const rows = snap.docs.filter((d) => d.data().status !== 'pending').map((d) => {
@@ -1290,7 +1350,7 @@ async function toggleMembers(f, li) {
           if (isResp) next.delete(d.id); else next.add(d.id);
           await updateDoc(famRef, { admins: [...next] });
           noterGeste(f.id, isResp ? 'plusResponsable' : 'responsable', { nom: m.name });
-        });
+        }, isResp ? `${m.name} n'est plus responsable` : `${m.name} est responsable`);
       } },
       // « Changer le payeur » (Tanguy, 09/12) remplace « Faire propriétaire » : celui qui paie est le responsable
       // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
@@ -1299,7 +1359,7 @@ async function toggleMembers(f, li) {
         const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nPapote lui demande sa carte par e-mail (**${m.email || 'son adresse'}**) et dans l'appli. En attendant, la carte de l'ancien payeur est encore prélevée.\nL'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
         if (nomFactures === null) return;
         let r = null;
-        await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });
+        await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); }, 'Payeur changé');
         // La commande a changé de nom et d'adresse : le cadre « Commande, client et tablette » se relit.
         if (r) signalerChangement();
         if (r && r.stripe === 'echec') prevenir(`${m.name} est bien le nouveau payeur.\n\nMais Stripe n'a pas pris sa nouvelle adresse : corrigez-la sur la fiche du client dans Stripe.`);
@@ -1310,7 +1370,7 @@ async function toggleMembers(f, li) {
           if (admins.has(d.id)) { const next = new Set(admins); next.delete(d.id); await updateDoc(famRef, { admins: [...next] }); }
           await deleteDoc(d.ref);
           noterGeste(f.id, 'retire', { nom: m.name });
-        });
+        }, `${m.name} ne fait plus partie de la famille`);
       } },
     ], `Actions pour ${m.name}`));
     return row;
@@ -1407,6 +1467,7 @@ async function removeOldTablets(f, btn) {
   try {
     for (const t of old) await deleteDoc(t.ref);
     btn.textContent = 'Ancienne tablette retirée';
+    annoncer('Ancienne tablette retirée');
   } catch (err) {
     console.error(err);
     prevenir('L\'ancienne tablette n\'a pas pu être retirée.\n\nVérifiez la connexion, puis réessayez.');
@@ -1444,7 +1505,7 @@ async function supprimerFamille(f, li, btn, commandes = []) {
     li.remove();
     location.hash = '#clients/familles';
     render();
-    prevenir(`La famille « ${f.name} » est supprimée.\n\nToutes ses données sont effacées.`);
+    faireVoir(`Famille supprimée. Toutes les données de « ${f.name} » sont effacées.`);
   } catch (err) {
     prevenir(`La famille n'a pas pu être supprimée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
     btn.disabled = false;
@@ -1631,25 +1692,29 @@ function carteFamille(f) {
 function menuFamille(f, tete, commandes) {
   const statut = f.abonnement?.statut || 'aucun';
   const offerte = statut === 'offert';
+  const paie = ['actif', 'impaye', 'suspendu'].includes(statut);
   const enService = ['actif', 'impaye', 'suspendu', 'offert'].includes(statut);
   const aRendre = commandes.find((c) => c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.expedition !== 'annulee');
   const enCours = commandes.find((c) => !['annulee'].includes(c.expedition) && !c.restitution && ['actif', 'impaye', 'suspendu', 'active', 'trialing', 'past_due'].includes(c.abonnement));
   const items = [
     aRendre ? { libelle: 'Voir le retour de la tablette', faire: () => { location.hash = `#commande/${encodeURIComponent(aRendre.id)}`; } } : null,
     enService && f.hasTablet ? { libelle: 'Préparer une tablette de remplacement', faire: () => prepareReplacement(f, $('famille-actions')) } : null,
-    // Offrir : seulement une famille sans abonnement (jamais pour une famille qui paie ou qui a résilié).
-    offerte || statut === 'aucun' ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
+    // Offrir : aussi une famille qui paie (son abonnement s'arrête, sans dernier mois ni retour : functions/passer-offerte.js),
+    // ou arrêtée dont la tablette est encore chez le proche.
+    offerte || statut === 'aucun' || paie || (statut === 'resilie' && aRendre && !aRendre.restitution.recueLe) ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
       if (!await demander(offerte
         ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se met en pause. La tablette et ses accessoires sont à récupérer. Les photos et messages restent.`
-        : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
+        : paie ? `Offrir le service à « ${f.name} » ?\n\nSon abonnement **s'arrête tout de suite** : plus rien n'est prélevé. ${statut === 'actif' ? '' : 'Les mois en retard **sont effacés** : ils ne seront jamais réclamés. '}La tablette reste chez le proche. Les mois déjà payés ne sont pas remboursés.\nAucun e-mail ne part : prévenez la famille.`
+          : aRendre ? `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera plus rien** et garde la tablette : son retour n'est plus demandé.`
+            : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
       { oui: offerte ? 'Ne plus offrir' : 'Offrir le service' })) return;
       const { partie, recupere, annule } = offerte ? await questionMateriel(commandes) : {};
       if (annule) return;
       b.disabled = true;
       try {
         await patienter(offerte ? 'Arrêt du service offert…' : 'Mise en place du service offert…',
-          () => appeler('gestionFamilleOfferte', { fid: f.id, offerte: !offerte, ...(partie ? { recupere } : {}) }));
-        f.abonnement = { ...(f.abonnement || {}), statut: offerte ? 'aucun' : 'offert' };
+          () => appeler('gestionFamilleOfferte', { fid: f.id, offerte: !offerte, ...(paie ? { arreter: true } : {}), ...(partie ? { recupere } : {}) }));
+        f.abonnement = { ...(f.abonnement || {}), statut: offerte ? 'aucun' : 'offert', ...(paie ? { finPeriode: null, resiliationLe: null, graceJusqua: null, essaiJusqua: null } : {}) };
         signalerChangement();
         render();
         annoncer(offerte ? 'Service plus offert' : 'Service offert');

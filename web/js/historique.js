@@ -32,7 +32,7 @@ const GESTES = {
   'gestionStock/modifier': 'Tablette modifiée', 'gestionStock/ajouter': 'Tablette ajoutée', 'gestionStock/recue': 'Tablette reçue', 'gestionStock/supprimer': 'Tablette supprimée',
   'gestionStock/remplacer': 'Élément du kit remplacé', 'gestionStock/detacherAchat': 'Achat détaché', 'gestionStock/simOrdre': 'Ordre envoyé à la tablette',
   'gestionStock/simNumero': 'Numéro d\'essai noté',
-  'gestionCommande/rembourserMois': 'Un mois remboursé', 'gestionCommande/plusDeTemps': 'Plus de temps pour rendre le matériel',
+  'gestionCommande/rembourserMois': 'Un mois remboursé', 'gestionCommande/moisPanneNon': 'Mois de panne pas remboursé', 'gestionCommande/plusDeTemps': 'Plus de temps pour rendre le matériel',
   'gestionCommande/retourEnMain': 'Façon de rendre le matériel changée', 'gestionCommande/couvertureVue': 'Couverture 4G notée',
   gestionAnnulerCommande: 'Commande annulée', gestionEtiquette: 'Étiquette créée', gestionAnnulerEtiquette: 'Étiquette annulée',
   gestionRenvoyerCode: 'Code renvoyé au client', gestionCommandeOfferte: 'Commande offerte créée',
