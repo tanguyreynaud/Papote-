@@ -2807,6 +2807,7 @@ async function banqueResume(lecture, depenses) {
   return {
     dernierImport: etat.exists ? etat.get('dernierImport') || null : null,
     jusquAu: etat.exists ? etat.get('jusquAu') || null : null,
+    illisibles: etat.exists ? Number(etat.get('illisibles')) || 0 : 0,
     sansFacture: require('./banque').sansFacture(operations, depenses).map(({ id, date, libelle, montant }) => ({ id, date, libelle, montant })),
   };
 }
@@ -2821,8 +2822,11 @@ exports.gestionBanque = onCall({ maxInstances: 2 }, async (request) => {
   if (d.action === 'importer') {
     if (typeof d.texte !== 'string' || d.texte.length > 3e6) throw new HttpsError('invalid-argument', 'Fichier illisible ou trop gros.');
     let lignes;
+    let illisibles = 0;
     try {
-      lignes = banque.identifiants(banque.lireReleve(d.texte));
+      const lu = banque.lireReleveDetail(d.texte);
+      lignes = banque.identifiants(lu.operations);
+      illisibles = lu.illisibles;
     } catch (e) {
       throw new HttpsError('invalid-argument', e.message);
     }
@@ -2837,9 +2841,11 @@ exports.gestionBanque = onCall({ maxInstances: 2 }, async (request) => {
       nouvelles.slice(i, i + 400).forEach(({ id, date, libelle, montant }) => lot.set(db().doc(`banque/${id}`), { date, libelle, montant, importeLe: Date.now() }));
       await lot.commit();
     }
-    const jusquAu = Math.max(...lignes.map((l) => l.date));
-    await db().doc('gestion/banque').set({ dernierImport: Date.now(), jusquAu }, { merge: true });
-    return { ok: true, lues: lignes.length, nouvelles: nouvelles.length };
+    // Un relevé plus ancien ajouté après coup ne recule pas la date lue (relecture admin-8, point 14).
+    const avant = await db().doc('gestion/banque').get();
+    const jusquAu = Math.max(Number(avant.exists && avant.get('jusquAu')) || 0, ...lignes.map((l) => l.date));
+    await db().doc('gestion/banque').set({ dernierImport: Date.now(), jusquAu, illisibles }, { merge: true });
+    return { ok: true, lues: lignes.length, nouvelles: nouvelles.length, illisibles };
   }
   if (d.action === 'ignorer') {
     if (typeof d.id !== 'string' || !/^[0-9a-f]{24}$/.test(d.id)) throw new HttpsError('invalid-argument', 'Opération inconnue.');
@@ -2859,7 +2865,9 @@ async function boiteContact(faire) {
   const { ImapFlow } = require('imapflow');
   const [hote, port, utilisateur] = FACTURES_IMAP.value().split(':');
   const client = new ImapFlow({ host: hote, port: Number(port) || 993, secure: true, logger: false,
-    auth: { user: utilisateur, pass: FACTURES_MOT_DE_PASSE.value() } });
+    auth: { user: utilisateur, pass: FACTURES_MOT_DE_PASSE.value() },
+    // Une boîte muette ne doit pas tenir la fonction (60 s) : 15 s pour répondre (relecture admin-8, point 2).
+    connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 20000 });
   await client.connect();
   try {
     return await faire(client);
@@ -2894,22 +2902,36 @@ exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT
     const references = Array.isArray(d.references) ? d.references.filter((r) => typeof r === 'string' && r.length < 300).slice(-10) : [];
     const sujet = typeof d.sujet === 'string' ? d.sujet.slice(0, 200) : `Votre commande Papote ${snap.get('code') || ''}`.trim();
     const contenu = echangesMail.reponse({ texte, sujet, reponseA, references });
-    // Un seul envoi pour un double appui : la même réponse dans la même minute n'est pas renvoyée.
+    // Un seul envoi pour un double appui ou un nouvel essai après une page restée sans réponse : la même réponse à la
+    // même adresse n'est pas renvoyée pendant 24 h une fois partie, ni pendant qu'un envoi est en cours (2 min). Un
+    // envoi refusé libère tout de suite : Tanguy voit l'erreur et renvoie (relecture admin-8, point 2).
     const empreinte = require('crypto').createHash('sha256').update(`${email}|${texte}`).digest('hex').slice(0, 24);
     const verrou = db().doc(`gestion/reponsesMail/envois/${empreinte}`);
     const deja = await db().runTransaction(async (tx) => {
       const v = await tx.get(verrou);
-      if (v.exists && Date.now() - (Number(v.get('le')) || 0) < 60000) return true;
-      tx.set(verrou, { le: Date.now(), commande: d.commande });
-      return false;
+      const age = Date.now() - (Number(v.exists && v.get('le')) || 0);
+      if (v.exists && v.get('etat') === 'parti' && age < 864e5) return 'parti';
+      if (v.exists && v.get('etat') !== 'parti' && age < 120000) return 'en-cours';
+      tx.set(verrou, { le: Date.now(), commande: d.commande, etat: 'en-cours' });
+      return null;
     });
-    if (deja) return { ok: true, deja: true };
-    await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, contenu });
+    if (deja) return { ok: true, deja };
+    try {
+      await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, contenu, sansReprise: true });
+    } catch (e) {
+      await verrou.delete().catch(() => null);
+      logger.warn('Réponse à une famille', { commande: d.commande, erreur: e.message });
+      throw new HttpsError('unavailable', 'La réponse n\'est pas partie. Réessayez dans un instant.');
+    }
+    await verrou.update({ etat: 'parti', le: Date.now() });
     const qui = request.auth.token.email || request.auth.uid;
     const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen: 'e-mail', par: qui, sujet: contenu.subject.slice(0, 200), texte: texte.slice(0, 500) }].slice(-20);
     await snap.ref.update({ relances });
-    const rangee = await boiteContact((client) => echangesMail.rangerDansEnvoyes({ client, de: MAIL_EXPEDITEUR.value(), a: email, contenu }))
-      .catch((e) => { logger.warn('Copie de la réponse dans Envoyés', { erreur: e.message }); return false; });
+    // La réponse est partie : la copie dans « Envoyés » est au mieux, 20 s au plus.
+    const rangee = await Promise.race([
+      boiteContact((client) => echangesMail.rangerDansEnvoyes({ client, de: MAIL_EXPEDITEUR.value(), a: email, contenu })),
+      new Promise((ok) => setTimeout(() => ok(false), 20000)),
+    ]).catch((e) => { logger.warn('Copie de la réponse dans Envoyés', { erreur: e.message }); return false; });
     return { ok: true, rangee };
   }
   throw new HttpsError('invalid-argument', 'Action inconnue.');

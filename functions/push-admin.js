@@ -19,8 +19,10 @@ function lienDuMail(contenu) {
   return m ? m[1] : '#accueil';
 }
 
+// Visible téléphone verrouillé : ni adresse e-mail ni numéro de téléphone (relecture admin-8, point 5).
 const texteCourt = (contenu) => String((contenu && contenu.text) || '')
-  .split(/\n+/).map((l) => l.trim()).filter((l) => l && !/^https?:\/\//.test(l)).slice(1, 3).join(' ').slice(0, 180);
+  .split(/\n+/).map((l) => l.trim()).filter((l) => l && !/^https?:\/\//.test(l)).slice(1, 3).join(' ')
+  .replace(/[^\s<>()]+@[^\s<>()]+\.[a-z]{2,}/gi, '…').replace(/(\+33|0)[\s.]?[1-9]([\s.]?\d{2}){4}/g, '…').slice(0, 180);
 
 // Faut-il notifier cet envoi ? options : celles de mail.envoyer ({ a, contenu }).
 function aNotifier(options, emailPapote) {
@@ -32,15 +34,25 @@ function aNotifier(options, emailPapote) {
 async function envoyer(db, { titre, texte = '', lien = '#accueil' }, { messagerie, maintenant = Date.now(), logger = console } = {}) {
   const jour = new Date(maintenant).toISOString().slice(0, 10);
   const compteur = db.doc('gestion/notifAdmin');
+  // Même alerte (titre ET texte) dans les 10 minutes : une seule notification. Le titre seul ne suffit pas (« Prélèvement
+  // SEPA refusé » pour deux familles différentes, relecture admin-8, point 8).
+  const empreinte = `${titre}|${texte}`.slice(0, 400);
   const permis = await db.runTransaction(async (tx) => {
     const d = (await tx.get(compteur)).data() || {};
     const n = d.jour === jour ? Number(d.n) || 0 : 0;
-    if (n >= PAR_JOUR) return false;
-    if (d.dernierTitre === titre && maintenant - (Number(d.dernierLe) || 0) < MEME_TITRE_MS) return false;
-    tx.set(compteur, { jour, n: n + 1, dernierTitre: titre, dernierLe: maintenant });
-    return true;
+    const recents = (d.jour === jour && Array.isArray(d.recents) ? d.recents : []).filter((r) => maintenant - r.le < MEME_TITRE_MS);
+    if (recents.some((r) => r.cle === empreinte)) return false;
+    // Au plafond : une dernière notification le dit, puis plus rien jusqu'au lendemain (les e-mails, eux, partent).
+    if (n > PAR_JOUR) return false;
+    tx.set(compteur, { jour, n: n + 1, recents: [...recents, { cle: empreinte, le: maintenant }].slice(-20) });
+    return n === PAR_JOUR ? 'plafond' : true;
   });
   if (!permis) return 0;
+  if (permis === 'plafond') {
+    titre = 'Beaucoup d\'alertes aujourd\'hui';
+    texte = `Plus de ${PAR_JOUR} alertes : les suivantes arrivent seulement par e-mail jusqu'à demain.`;
+    lien = '#accueil';
+  }
   const docs = (await db.collection('adminPush').get()).docs;
   const jetons = [...new Set(docs.flatMap((d) => d.get('tokens') || []).filter((t) => typeof t === 'string' && t && t.length <= JETON_MAX))];
   if (!jetons.length) return 0;

@@ -9,6 +9,8 @@
 const MAX_MESSAGES = 30;
 const JOURS = 365;
 const EXTRAIT = 1500;
+const TELECHARGES_MAX = 40;
+const OCTETS_MAX = 256 * 1024;
 
 // Le texte écrit par la personne, sans la citation de l'e-mail d'avant (« > … », « Le … a écrit : »), ni la signature
 // mobile. Assez court pour une fiche ; le détail reste dans la messagerie.
@@ -38,18 +40,25 @@ async function lire({ client, simpleParser, email, maintenant = Date.now(), max 
   const depuis = new Date(maintenant - JOURS * 86400000);
   const vus = new Set();
   const messages = [];
+  // Au plus 40 messages téléchargés par ouverture de fiche, chacun coupé à 256 Ko (pièces jointes) : la lecture tient
+  // dans le temps de la fonction (relecture admin-8, point 7).
+  let telecharges = 0;
   for (const dossier of dossiers) {
     const verrou = await client.getMailboxLock(dossier);
     try {
       const uids = (await client.search({ since: depuis, or: [{ from: adresse }, { to: adresse }, { cc: adresse }] }, { uid: true })) || [];
       // Les plus récents d'abord (les UID croissent avec l'arrivée).
       for (const uid of [...uids].sort((a, b) => b - a).slice(0, max)) {
-        const { content } = await client.download(String(uid), undefined, { uid: true });
+        if (telecharges >= TELECHARGES_MAX) break;
+        telecharges += 1;
+        const { content } = await client.download(String(uid), undefined, { uid: true, maxBytes: OCTETS_MAX });
         const m = await simpleParser(content);
         const id = String(m.messageId || `${dossier}-${uid}`).slice(0, 300);
         if (vus.has(id)) continue;
         vus.add(id);
         const de = adresses(m.from);
+        // La recherche IMAP compare des morceaux d'adresse (« marie@ » trouve « anne-marie@ ») : l'adresse exacte seulement.
+        if (![...de, ...adresses(m.to), ...adresses(m.cc)].includes(adresse)) continue;
         messages.push({
           id,
           le: m.date ? m.date.getTime() : null,
@@ -73,6 +82,10 @@ function reponse({ texte, sujet, reponseA = null, references = [] }) {
   const corps = String(texte || '').trim();
   const objet = String(sujet || '').trim() || 'Papote';
   const headers = {};
+  // Identifiants de message seulement (« <…@…> ») : rien d'autre ne passe dans les en-têtes (relecture admin-8, point 13).
+  const ident = (x) => typeof x === 'string' && /^<[^<>\s]{3,250}>$/.test(x);
+  reponseA = ident(reponseA) ? reponseA : null;
+  references = (references || []).filter(ident);
   if (reponseA) {
     headers['In-Reply-To'] = reponseA;
     headers.References = [...references.filter((r) => r !== reponseA), reponseA].slice(-10).join(' ');
@@ -94,9 +107,10 @@ async function rangerDansEnvoyes({ client, de, a, contenu, maintenant = Date.now
   const envoyes = liste.find((b) => b.specialUse === '\\Sent');
   if (!envoyes) return false;
   const entetes = [
-    `From: Papote <${de}>`, `To: ${a}`, `Subject: ${motEncode(contenu.subject)}`, `Date: ${new Date(maintenant).toUTCString()}`,
+    `From: Papote <${de}>`, `To: ${a}`, `Subject: ${motEncode(String(contenu.subject).replace(/[\r\n]+/g, ' '))}`, `Date: ${new Date(maintenant).toUTCString()}`,
+    `Message-ID: <${maintenant}.${Math.random().toString(36).slice(2)}@mapapote.fr>`,
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit',
-    ...Object.entries(contenu.headers || {}).map(([k, v]) => `${k}: ${v}`),
+    ...Object.entries(contenu.headers || {}).map(([k, v]) => `${k}: ${String(v).replace(/[\r\n]+/g, ' ')}`),
   ];
   await client.append(envoyes.path, `${entetes.join('\r\n')}\r\n\r\n${contenu.text.replace(/\r?\n/g, '\r\n')}`, ['\\Seen'], new Date(maintenant));
   return true;

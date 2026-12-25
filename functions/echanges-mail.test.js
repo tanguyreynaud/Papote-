@@ -74,3 +74,18 @@ test('rangerDansEnvoyes : une copie lue dans « Envoyés »', async () => {
   assert.match(boite.ajoutes[0].brut, /\r\n\r\nBonjour\r\nà vous$/);
   assert.deepStrictEqual(boite.ajoutes[0].drapeaux, ['\\Seen']);
 });
+
+test('lire : l\'adresse exacte seulement (« marie@ » ne prend pas « anne-marie@ »), en-têtes de réponse filtrés', async () => {
+  const boite = fausseBoite({
+    INBOX: [
+      { id: '<m@x>', de: 'marie@exemple.fr', sujet: 'Elle', texte: 'oui', date: new Date(MAINTENANT - J) },
+      { id: '<am@x>', de: 'anne-marie@exemple.fr', sujet: 'Pas elle', texte: 'non', date: new Date(MAINTENANT - J) },
+    ],
+  });
+  // La vraie recherche IMAP compare des morceaux : la fausse rend tout ce qui contient l'adresse.
+  boite.search = async function () { return this.dossier === 'INBOX' ? [1, 2] : []; };
+  const l = await e.lire({ client: boite, simpleParser: parseur, email: 'marie@exemple.fr', maintenant: MAINTENANT });
+  assert.deepStrictEqual(l.map((m) => m.id), ['<m@x>']);
+  const r = e.reponse({ texte: 'Bonjour', sujet: 'x', reponseA: '<a@x>\r\nBcc: pirate@x', references: ['<ok@x>', 'pas un id'] });
+  assert.deepStrictEqual(r.headers, {});
+});

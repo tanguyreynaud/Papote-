@@ -9,6 +9,7 @@ const crypto = require('crypto');
 
 // Une facture peut être datée quelques jours avant ou après le prélèvement (commande, puis débit à l'expédition).
 const JOURS_ECART = 10;
+const JOURS_PROCHES = 3;
 // Un débit récent peut encore attendre sa facture (même délai que les factures à télécharger).
 const JOURS_ATTENTE = 7;
 
@@ -31,10 +32,12 @@ function champs(ligne, sep) {
 }
 
 // « 1 234,56 », « -45.20 », « 45,20 € » → centimes ; null si ce n'est pas un montant.
+// « -14,39 EUR », « 1.234 » (mille) et « 1,234.56 » (anglais) compris (relecture admin-8, point 3).
 function centimes(v) {
-  let s = String(v == null ? '' : v).replace(/[\s\u00a0\u202f€]/g, '').replace(/^\+/, '');
+  let s = String(v == null ? '' : v).replace(/[\s\u00a0\u202f€$£]/g, '').replace(/(EUR|USD|GBP)$/i, '').replace(/^\+/, '');
   if (!s) return null;
   if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   else s = s.replace(/,/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
   return Math.round(Number(s) * 100);
@@ -44,7 +47,10 @@ function centimes(v) {
 function dateDe(v) {
   const s = String(v || '').trim();
   let m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
-  if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1], 12);
+  // Jour/mois ; mois/jour seulement quand le 2e nombre ne peut pas être un mois (« 12/25/2026 »).
+  if (m && +m[2] > 12 && +m[1] <= 12) return Date.UTC(+m[3], +m[1] - 1, +m[2], 12);
+  if (m && +m[2] >= 1 && +m[2] <= 12) return Date.UTC(+m[3], +m[2] - 1, +m[1], 12);
+  if (m) return null;
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], 12);
   return null;
@@ -57,11 +63,13 @@ const COLONNES = {
   montant: /^(montant|amount|montant \(eur\)|montant eur|valeur)$/,
   debit: /^(debit|debit \(eur\)|debit eur|sortie)$/,
   credit: /^(credit|credit \(eur\)|credit eur|entree)$/,
+  sens: /^(type|sens|nature|debit\/credit|type d'operation)$/,
 };
 
-// Texte d'un export CSV → [{ date, libelle, montant }] (montant en centimes, négatif = débit). Lève une erreur claire
-// si le fichier n'a pas l'air d'un relevé.
-function lireReleve(texte) {
+// Texte d'un export CSV → { operations: [{ date, libelle, montant }], illisibles } (montant en centimes, négatif =
+// débit ; illisibles : lignes avec quelque chose dedans mais sans date ou montant lisibles, jamais sautées en silence).
+// Lève une erreur claire si le fichier n'a pas l'air d'un relevé.
+function lireReleveDetail(texte) {
   const lignes = String(texte || '').replace(/^\ufeff/, '').split(/\r?\n/).filter((l) => l.trim());
   if (!lignes.length) throw new Error('Le fichier est vide.');
   const sep = [';', ',', '\t'].map((s) => [s, champs(lignes[0], s).length]).sort((a, b) => b[1] - a[1])[0][0];
@@ -71,27 +79,38 @@ function lireReleve(texte) {
   for (let i = 0; i < Math.min(10, lignes.length) && tete < 0; i++) {
     const noms = champs(lignes[i], sep).map(sansAccents);
     const trouve = (re) => noms.findIndex((n) => re.test(n));
-    const c = { date: trouve(COLONNES.date), libelle: trouve(COLONNES.libelle), montant: trouve(COLONNES.montant), debit: trouve(COLONNES.debit), credit: trouve(COLONNES.credit) };
+    const c = { date: trouve(COLONNES.date), libelle: trouve(COLONNES.libelle), montant: trouve(COLONNES.montant), debit: trouve(COLONNES.debit), credit: trouve(COLONNES.credit), sens: trouve(COLONNES.sens) };
     if (c.date >= 0 && (c.montant >= 0 || c.debit >= 0)) { tete = i; idx = c; }
   }
   if (tete < 0) throw new Error('Ce fichier ne ressemble pas à un relevé : il faut les colonnes Date et Montant (export CSV de Shine).');
   const out = [];
+  let illisibles = 0;
   for (const l of lignes.slice(tete + 1)) {
     const v = champs(l, sep);
+    if (!v.some((x) => x)) continue;
     const date = dateDe(v[idx.date]);
     let montant = idx.montant >= 0 ? centimes(v[idx.montant]) : null;
     if (montant == null && idx.debit >= 0) {
       const d = centimes(v[idx.debit]);
       const c = idx.credit >= 0 ? centimes(v[idx.credit]) : null;
       if (d) montant = -Math.abs(d); else if (c) montant = Math.abs(c);
+      else if (d === 0 || c === 0) montant = 0;
     }
-    if (date == null || montant == null || !montant) continue;
+    // Montant sans signe et colonne « Type » : « Débit » / « Crédit » donne le sens.
+    if (montant && idx.sens >= 0) {
+      const sens = sansAccents(v[idx.sens]);
+      if (/debit|prelevement|sortie|paiement|carte/.test(sens)) montant = -Math.abs(montant);
+      else if (/credit|entree|virement recu/.test(sens)) montant = Math.abs(montant);
+    }
+    if (montant === 0 && date != null) continue;
+    if (date == null || montant == null) { illisibles += 1; continue; }
     const libelle = (idx.libelle >= 0 ? v[idx.libelle] : '') || 'Opération';
     out.push({ date, libelle: libelle.slice(0, 200), montant });
   }
   if (!out.length) throw new Error('Aucune opération lue dans ce fichier.');
-  return out;
+  return { operations: out, illisibles };
 }
+const lireReleve = (texte) => lireReleveDetail(texte).operations;
 
 // Identifiant stable : la même opération importée deux fois (relevés qui se chevauchent) n'est gardée qu'une fois ;
 // deux opérations identiques le même jour restent deux (n° d'ordre).
@@ -105,13 +124,15 @@ function identifiants(lignes) {
   });
 }
 
-// Le nom du vendeur se retrouve-t-il dans le libellé bancaire (« PRLV SEPA OVH SAS », « CB AMAZON PAYMENTS ») ?
+// Mots des libellés bancaires qui ne disent rien du vendeur.
+const MOTS_VIDES = new Set(['prlv', 'sepa', 'carte', 'paiement', 'achat', 'facture', 'vir', 'virement', 'sas', 'sasu', 'sarl', 'eurl',
+  'ltd', 'inc', 'gmbh', 'europe', 'france', 'payments', 'abonnement', 'commande', 'les', 'des', 'and', 'the', 'com', 'www']);
+// Le nom du vendeur se retrouve-t-il, en mot entier, dans le libellé bancaire (« PRLV SEPA OVH SAS ») ?
+// « Free » ne prend pas « FREENOW » (relecture admin-8, point 4).
 function memeVendeur(libelle, d) {
-  const lib = sansAccents(libelle).replace(/[^a-z0-9]+/g, ' ');
-  return [d.fournisseur, d.libelle].filter(Boolean).some((n) => {
-    const mot = sansAccents(n).replace(/[^a-z0-9]+/g, ' ').split(' ').find((x) => x.length >= 3);
-    return mot && ` ${lib} `.includes(` ${mot}`);
-  });
+  const lib = ` ${sansAccents(libelle).replace(/[^a-z0-9]+/g, ' ')} `;
+  const n = sansAccents(d.fournisseur || '').replace(/[^a-z0-9]+/g, ' ').split(' ').filter((x) => x.length >= 3 && !MOTS_VIDES.has(x));
+  return n.some((mot) => lib.includes(` ${mot} `));
 }
 
 // Débits sans dépense. Une dépense ne justifie qu'un débit : même montant (au centime) à JOURS_ECART jours près, ou
@@ -128,10 +149,14 @@ function sansFacture(operations, depenses, maintenant = Date.now()) {
       const d = parId.get(id);
       const ecart = Math.abs(d.date - o.date);
       if (ecart > JOURS_ECART * 864e5) continue;
-      const exact = Math.abs(d.montant - m) <= 1;
-      const proche = Math.abs(d.montant - m) <= Math.max(1, Math.round(m * 0.03)) && memeVendeur(o.libelle, d);
+      // Même montant : même vendeur à 10 jours près, ou n'importe quel vendeur à 3 jours près (libellé de carte
+      // illisible, « CB AMZN MKTP ») ; montant à 3 % (dollars) : même vendeur seulement. Un débit Netflix de 19,99 € n'est
+      // plus caché par une dépense Sosh de 19,99 € deux semaines avant (relecture admin-8, point 4).
+      const vendeur = memeVendeur(o.libelle, d);
+      const exact = Math.abs(d.montant - m) <= 1 && (vendeur || ecart <= JOURS_PROCHES * 864e5);
+      const proche = Math.abs(d.montant - m) <= Math.max(1, Math.round(m * 0.03)) && vendeur;
       if (!exact && !proche) continue;
-      const score = (exact ? 0 : 1e12) + ecart;
+      const score = (exact && vendeur ? 0 : exact ? 1e12 : 2e12) + ecart;
       if (!meilleur || score < meilleur.score) meilleur = { id, score };
     }
     if (meilleur) libres.delete(meilleur.id);
@@ -140,4 +165,4 @@ function sansFacture(operations, depenses, maintenant = Date.now()) {
   return reste;
 }
 
-module.exports = { lireReleve, identifiants, sansFacture, memeVendeur, JOURS_ECART, JOURS_ATTENTE };
+module.exports = { lireReleve, lireReleveDetail, identifiants, sansFacture, memeVendeur, JOURS_ECART, JOURS_ATTENTE };
