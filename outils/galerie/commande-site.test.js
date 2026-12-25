@@ -1069,7 +1069,7 @@ test('Box, avec NOVA : 19,90 € dans la barre, aucune 4G vérifiée, le lien de
   assert.deepStrictEqual(couverture, [], 'la 4G a été vérifiée pour une tablette sans carte SIM');
   const t = await texte(page);
   // Le prix payé dans la barre ; le crédit d'impôt à part, en petit, jamais à la place du prix.
-  assert.match(t, /Soit 9,95\s€ par mois après crédit d'impôt/);
+  assert.match(t, /soit 9,95\s€ par mois après crédit d'impôt/);
   assert.ok(!/14,95/.test(t), 'le prix de l\'offre avec carte SIM traîne sur la page');
   assert.match(t, /Pas besoin du RIB de votre proche aujourd'hui/);
   await capture(page, 'box-proche');
@@ -1101,7 +1101,7 @@ test('Avec NOVA, offre avec carte SIM : 29,90 € dans la barre, 14,95 € seule
   await remplir(page);
   assert.match(await barre(page), /29,90/);
   assert.ok(!/14,95|9,95/.test(await barre(page)), 'le prix après crédit d\'impôt est dans la barre');
-  assert.match(await texte(page), /Soit 14,95\s€ par mois après crédit d'impôt/);
+  assert.match(await texte(page), /soit 14,95\s€ par mois après crédit d'impôt/);
   assert.match(await page.locator('#verdict').innerText(), /La 4G passe bien/);
   await page.locator('#payer').tap();
   await page.waitForTimeout(300);
@@ -1141,8 +1141,19 @@ test('Avec NOVA, le proche paie : pas de « 30 € qui reviennent » sur les 60 
   await avecNova(page);
   await page.reload();
   const t = await texte(page);
-  assert.match(t, /Soit 9,95\s€ par mois après crédit d'impôt/);
+  assert.match(t, /soit 9,95\s€ par mois après crédit d'impôt/);
   assert.ok(!/30\s€ qui reviennent/.test(t));
   assert.ok(!/Suis-je éligible/.test(t), 'la question a déjà sa réponse, et sa fenêtre donne les prix de l\'autre offre');
+  await ctx.close();
+});
+
+test('Avec NOVA, commande ouverte sans « Voir mon prix » : le crédit d\'impôt n\'est pas promis, « Suis-je éligible ? » reste', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await avecNova(page);
+  await page.reload();
+  const t = await texte(page);
+  assert.match(t, /Crédit d'impôt de 50\s%, selon qui paie\./);
+  assert.match(t, /Si vous y avez droit\s: soit 14,95\s€ par mois après crédit d'impôt/);
+  assert.ok(await visible(page, '.elig-btn'));
   await ctx.close();
 });

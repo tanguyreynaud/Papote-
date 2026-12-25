@@ -287,10 +287,11 @@ html.nova main > #fonctionnement { order: -1; }
   .temps3 + .temps3 { border-top: 1px solid var(--line); }
   .histoire-carte { display: block; padding: 1.35rem 1.25rem; }
   .histoire-carte img { float: left; width: 3.6rem; height: 3.6rem; margin-right: .9rem; }
-  .histoire-carte .eyebrow { line-height: 3.6rem; margin: 0; }
+  .histoire-carte .eyebrow { display: flex; align-items: center; min-height: 3.6rem; margin: 0; }
   .histoire-carte blockquote { clear: both; padding-top: .75rem; font-size: 1.08rem; }
 }
 @media (max-width: 420px) { .combien3 { font-size: 1.7rem; white-space: normal; } }
+@media (max-width: 899px) and (max-height: 620px) { html.nova .hero-photo { height: clamp(5.5rem, 15vh, 16rem); } html.nova .hero { padding-top: .6rem; } html.nova .hero .lead { margin-bottom: .9rem; } }
 @media (max-width: 350px) { html.nova .bandeau { font-size: .82rem; gap: .1rem .8rem; flex-wrap: nowrap; white-space: nowrap; } }
 /* NOVA (caché tant que NOVA est vide, voir la tête de la page) : prix après crédit d'impôt, « Suis-je éligible ? ». */
 .apd { flex-basis: 100%; font-family: var(--body); font-weight: 700; color: var(--text) !important; font-size: 1.1rem !important; }

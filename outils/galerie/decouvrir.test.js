@@ -31,6 +31,8 @@ async function ouvrir({ gros, couverture = { status: 200, json: { eligible: true
   return page;
 }
 const actif = (page) => page.evaluate(() => document.activeElement.innerText || document.activeElement.id || '');
+// Loisirs reste caché tant que LOISIRS est à false : 4 étapes aujourd'hui, 5 demain.
+const etapes = (page) => page.locator('#barres > *').count();
 const dit = (page) => page.locator('#dit').textContent();
 async function tabJusqua(page, re) {
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); if (re.test(await actif(page))) return; }
@@ -41,9 +43,11 @@ async function valider(page, ecran) { await page.keyboard.press('Enter'); await 
 test('Au clavier seul, du défilé jusqu\'à « Commander » : chaque écran prend la main sur sa question, les étapes sont dites', async () => {
   const page = await ouvrir();
   await tabJusqua(page, /^Suivant$/);
-  for (let n = 2; n <= 5; n++) {
+  const total = await etapes(page);
+  assert.ok(total >= 4, 'étapes trouvées : ' + total);
+  for (let n = 2; n <= total; n++) {
     await page.keyboard.press('Enter');
-    await page.waitForFunction((n) => document.getElementById('dit').textContent.startsWith('Étape ' + n + ' sur 5.'), n);
+    await page.waitForFunction(({ n, total }) => document.getElementById('dit').textContent.startsWith('Étape ' + n + ' sur ' + total + '.'), { n, total });
     assert.equal(await page.locator('.dia:not([aria-hidden])').count(), 1, 'une seule étape doit être lue à la fois');
   }
   assert.match(await actif(page), /Voir mon prix/, 'à la dernière étape, « Suivant » disparaît : le clavier passe à « Voir mon prix »');
@@ -82,7 +86,9 @@ test('Ville choisie : un mot d\'attente pendant la vérification, et la phrase d
 test('Texte deux fois plus gros : rien ne dépasse à droite, et chaque étape commence par le haut', async () => {
   const page = await ouvrir({ gros: 200 });
   const large = async (ou) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'la page dépasse à droite : ' + ou);
-  for (let n = 2; n <= 5; n++) {
+  const total = await etapes(page);
+  assert.ok(total >= 4, 'étapes trouvées : ' + total);
+  for (let n = 2; n <= total; n++) {
     await page.click('#suivant');
     await page.waitForFunction((n) => document.getElementById('dit').textContent.startsWith('Étape ' + n), n);
     assert.equal(await page.evaluate(() => scrollY), 0, 'étape ' + n + ' : la page reste en bas');
