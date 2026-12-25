@@ -341,3 +341,35 @@ test('Appel oublié : « Toujours là ? » ; « Continuer » garde l\'appel et l
   await mamie.arreterRelais?.();
   banc.tolerer(julie, RESEAU);
 });
+
+test('« Vidéo » dans la fenêtre du gros bouton : elle devient « Envoyer une vidéo », un seul Retour ramène à l\'accueil ; photo choisie : plus de « Vidéo »', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const titre = () => p.locator('#post-title').textContent();
+  await p.click('.photo-cta');
+  await p.locator('#pick-video').waitFor({ state: 'visible' });
+  assert.strictEqual(await titre(), 'Envoyer une photo ou une vidéo');
+  if (process.env.PAPOTE_IMAGES) { await pause(700); await p.screenshot({ path: `${process.env.PAPOTE_IMAGES}/4.png` }); }
+  await p.click('#pick-video');
+  await p.locator('#pick-video').waitFor({ state: 'hidden' });
+  assert.strictEqual(await titre(), 'Envoyer une vidéo');
+  assert.strictEqual(await p.locator('#pick-camera-label').textContent(), 'Filmer');
+  const [choix] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-gallery')]);
+  assert.match(await choix.element().getAttribute('accept'), /video/);
+  await p.goBack();
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.attendreVue(julie, 'view-home');
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing)').count(), 0, 'un seul Retour, pas de « Quitter Papote ? »');
+  await p.click('.photo-cta');
+  await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'A' }));
+  await p.locator('#previews img').first().waitFor();
+  assert.strictEqual(await titre(), 'Envoyer une photo');
+  assert.strictEqual(await p.locator('#pick-video').isVisible(), false);
+  // Refermée puis rouverte : la photo gardée est là, avec son titre.
+  await p.goBack();
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.click('.photo-cta');
+  await p.locator('#previews img').first().waitFor();
+  assert.strictEqual(await titre(), 'Envoyer une photo');
+});

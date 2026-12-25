@@ -567,6 +567,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   font-size: 16px;
 }
 .picker svg { width: 32px; height: 32px; color: var(--accent); }
+.picker[hidden] { display: none; }
+.pickers.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pickers.trois .picker { padding-inline: 4px; justify-content: flex-start; }
 
 /* Photos avant envoi (Tanguy, 09/12 : « ça la met en miniature, ça donne aucun rendu ») : une photo seule se voit
    en grand, à sa forme, comme la vidéo ; plusieurs se partagent la largeur (deux côte à côte, puis trois par

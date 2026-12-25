@@ -3343,7 +3343,8 @@ $('camera-noire').addEventListener('click', expliquerCameraNoire);
 // L'envoi commencé de cette sorte (photos, vidéo prête ou en préparation, légende) revient tel qu'il a été laissé,
 // fenêtre refermée ou appli fermée (24 h, voir « Envois commencés »). repris : rouverte toute seule à l'ouverture
 // de l'appli, parce qu'elle était ouverte quand l'appli a été fermée ou rechargée.
-function openAdd(kind, titre, repris = false) {
+// enPlace : la fenêtre était déjà ouverte (« Vidéo » dans « Envoyer une photo ou une vidéo »), son entrée d'historique sert.
+function openAdd(kind, titre, repris = false, enPlace = false) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
   if (!$('sheet-post').hidden) { notePhoto('déjà ouverte'); return; } // double toucher : une seule entrée d'historique
   feuillePhoto = true;
@@ -3391,7 +3392,7 @@ function openAdd(kind, titre, repris = false) {
   brouillonReprise = true; // remis en place, pas retouché : l'envoi commencé garde son heure
   syncAddSheet();
   brouillonReprise = false;
-  empiler({ page, sheet: true });
+  if (!enPlace) empiler({ page, sheet: true });
 }
 
 // Légende : 60 caractères au plus (5 lignes à côté de la photo sur la tablette).
@@ -3408,6 +3409,13 @@ function syncAddSheet() {
   // Vidéo en préparation (son anneau est affiché) : les deux choix restent cachés.
   const enPreparation = addMode === 'video' && !chosen && !!(commence?.prep || commence?.toucher);
   $('pickers').hidden = chosen || enPreparation;
+  // « Vidéo » à côté de « Appareil photo » et « Galerie » tant qu'aucune photo n'est choisie (idée 4, 25/12).
+  if ($('pick-video')) {
+    const lesDeux = addMode === 'photo' && !chosen;
+    $('pick-video').hidden = !lesDeux;
+    $('pickers').classList.toggle('trois', lesDeux);
+    if (addMode === 'photo') $('post-title').textContent = lesDeux ? 'Envoyer une photo ou une vidéo' : 'Envoyer une photo';
+  }
   if (chosen) $('camera-noire').hidden = true;
   $('video-hint').hidden = addMode !== 'video' || chosen || enPreparation;
   // « Filmer » ouvre l'appareil photo du téléphone, qui ne s'arrête pas seul à 1 minute : on le dit avant (Tanguy, 07/12).
@@ -3674,6 +3682,12 @@ async function ouvrirAppareilVerifie(cible, su = null) {
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return undefined; }
   return ouvrirAppareilVerifie(CIBLE_PHOTO, cameraSue);
+});
+// « Vidéo » : la même fenêtre devient « Envoyer une vidéo » (Filmer, Galerie) ; rien n'était choisi, rien n'est perdu.
+$('pick-video')?.addEventListener('click', () => {
+  if ($('sheet-post').hidden || addMode !== 'photo' || aDuContenu(commence)) return;
+  closeSheets();
+  openAdd('video', undefined, false, true);
 });
 $('pick-gallery').addEventListener('click', () => {
   dernierChoix = 'galerie';
