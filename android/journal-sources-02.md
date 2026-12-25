@@ -57,3 +57,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Jonquille : futura-sciences.com ; festivalenfrance.com
 - Thierry la Fronde : vikidia.org ; en.wikipedia.org
 - Étretat : ulysse.com ; routard.com
+
+## 8 février
+- Lana Turner : mentalfloss.com ; universalis.fr
+- Jules Verne : futura-sciences.com ; en.wikipedia.org ; mentalfloss.com
+- Trottoir d’Hollywood : history.com ; mentalfloss.com
+- Loutre : larousse.fr ; sfepm.org
+- Bécassine : lalibre.be ; en.wikipedia.org
+- Nougat : france.fr ; atlasobscura.com
+
+## 9 février
+- Carmen Miranda : cbsnews.com ; ebsco.com
+- Joe Pesci : biography.com ; wikiwand.com
+- Volley : todayifoundout.com ; newenglandhistoricalsociety.com
+- Violette : futura-sciences.com ; thegoodlifefrance.com
+- Comme d’habitude : lalibre.be ; en.wikipedia.org
+- Gants de Millau : francetoday.com ; france.fr
+
+## 10 février
+- Leontyne Price : kennedy-center.org ; en.wikipedia.org
+- Robert Wagner : biography.com ; thefamouspeople.com ; wikiwand.com
+- Premier disque d’or : npr.org ; en.wikipedia.org
+- Faucon pèlerin : rtbf.be ; espace-sciences.org
+- Moulinex : fundinguniverse.com ; en.ara.cat ; leclaireur.fnac.com
+- Quiche lorraine : generationvoyage.fr ; nationalgeographic.com
+
+## 11 février
+- Mary Quant : en.wikipedia.org ; historyhit.com
+- Sérgio Mendes : encyclopedia.com ; wikiwand.com
+- Lourdes : aleteia.org ; universalis.fr
+- Grue cendrée : buzzwebzine.fr ; champagne-ardenne.lpo.fr
+- Fanfan la Tulipe : en.wikipedia.org ; allocine.fr
+- Béret : artsandculture.google.com ; pariszigzag.fr
+
+## 12 février
+- Anna Pavlova : londonmuseum.org.uk ; historyhit.com
+- Charles Darwin : vikidia.org ; livescience.com
+- Rhapsody in Blue : en.wikipedia.org ; history.com
+- Étoile polaire : stelvision.com ; futura-sciences.com
+- Le Club des cinq : leclaireur.fnac.com ; vikidia.org
+- Cassoulet : futura-sciences.com ; generationvoyage.fr
+
+## 13 février
+- Kim Novak : oregonencyclopedia.org ; tcm.com
+- Georges Simenon : en.wikipedia.org ; connaitrelawallonie.wallonie.be
+- Cinématographe : dpma.de ; artsandculture.google.com
+- Crapaud : consoglobe.com ; rtbf.be
+- Belle et Sébastien : en.wikipedia.org ; gaumont.fr
+- Horloge comtoise : bourgognefranchecomte.fr ; en.wikipedia.org
+
+## 14 février
+- Margaret Knight : smithsonianmag.com ; lemelson.mit.edu
+- Christopher Sholes : lemelson.mit.edu ; futura-sciences.com ; en.wikipedia.org
+- Saint-Valentin : nos-langues.canada.ca ; futura-sciences.com
+- Pie : futura-sciences.com ; consoglobe.com
+- Peynet : drome-cestmanature.com ; universalis.fr
+- Chambord : france.fr ; vikidia.org

@@ -35,7 +35,7 @@
 - 11 : Mary Quant ; Burt Reynolds ou Sérgio Mendes ; Lourdes (1858) ; grue cendrée ; Fanfan la Tulipe ; béret basque
 - 12 : Anna Pavlova ; Darwin ; Rhapsody in Blue (1924) ; étoile polaire ; Le Club des cinq ; cassoulet
 - 13 : Kim Novak ; Simenon ; Cinématographe (1895) ; crapaud ; Belle et Sébastien ; horloge comtoise
-- 14 : Margaret Knight ; Sholes ; Saint-Valentin ; pie ; Les Feuilles mortes ; Chambord
+- 14 : Margaret Knight ; Sholes ; Saint-Valentin ; pie ; Les amoureux de Peynet ; Chambord
 - 15 : Jane Seymour ; Galilée ; Beau Danube bleu (1867) ; blaireau ; Vespa ; dragées de Verdun
 - 16 : Patty Andrews ; Georges Ulmer ; Toutânkhamon (1923) ; primevère ; Tupperware ; Marais poitevin
 - 17 : Isabelle Eberhardt ; Laennec ; Madame Butterfly (1904) ; phoque ; La Caméra invisible ; tapis d'Aubusson
