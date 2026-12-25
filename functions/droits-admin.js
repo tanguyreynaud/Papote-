@@ -29,6 +29,7 @@ const FONCTIONS = {
   gestionStripe: 'tous',
   gestionHistorique: 'tous',
   gestionMailErreurRegle: 'tous',
+  gestionNotifAdmin: 'tous',
   iaAdmin: 'tous',
   // Exploitation : clients, familles, abonnements (résiliation, remboursement, pause), site internet.
   gestionClients: [E],
