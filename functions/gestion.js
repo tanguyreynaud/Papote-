@@ -1016,7 +1016,7 @@ exports.gestionDonnees = onCall(async (request) => {
         motif: c.motif === 'deces' ? 'deces' : null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée sur la commande.
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
-        relances: (c.relances || []).map((x) => ({ le: x.le || null, moyen: x.moyen || null })),
+        relances: (c.relances || []).map((x) => ({ le: x.le || null, moyen: x.moyen || null, resultat: x.resultat || null })),
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           retenue: c.restitution.retenue || 0,
           // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
@@ -2812,8 +2812,10 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   // { action: 'relance', moyen } : appel ou e-mail au client pour un impayé, noté pour s'en souvenir (24/12). 20 au plus.
   if (request.data.action === 'relance') {
     const moyen = ['appel', 'e-mail'].includes(request.data.moyen) ? request.data.moyen : null;
+    // Après un appel (fiche du client, 25/12) : « Joint » ou « Pas de réponse », gardé dans ses échanges.
+    const resultat = ['joint', 'sans-reponse'].includes(request.data.resultat) ? request.data.resultat : null;
     const qui = request.auth.token.email || request.auth.uid;
-    const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen, par: qui }].slice(-20);
+    const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen, par: qui, ...(resultat ? { resultat } : {}) }].slice(-20);
     await snap.ref.update({ relances });
     return { ok: true, relances: relances.length };
   }
@@ -4668,7 +4670,7 @@ const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
 // Texte de l'alerte de stock bas, le même dans l'admin (gestion.js de l'appli) et le récap.
 function stockBasTexte(quoi, n) {
-  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : 'Stock bas : plus aucune tablette libre, à commander';
+  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : "Stock bas : plus aucune tablette d'avance (celles en stock sont déjà promises aux commandes), à commander";
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
@@ -5877,14 +5879,14 @@ exports.gestionCodeRemplacement = onCall(avecHistorique('gestionCodeRemplacement
 
 // Commande offerte (les mamies de Tanguy) : une vraie commande, sans Stripe, avec son code de commande.
 // La famille choisie passe « offerte » (jamais en pause) ; la tablette choisie est rattachée à la commande.
-// { nom, email?, telephone?, fid?, tablette?, dejaInstallee? } (formule ignorée : toujours 'sim')
+// { nom, email?, telephone?, fid?, tablette?, dejaInstallee?, formule? } (formule : 'sim' par défaut, 'wifi' = tablette sur la box, 25/12)
 exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte', async (request) => {
   verifierAdmin(request, 'gestionCommandeOfferte');
   const d = request.data || {};
   const nom = texte(d.nom, 100);
   if (!nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
-  // Offre unique (29/10/2026) : carte SIM toujours fournie, même pour une commande offerte.
-  const formule = 'sim';
+  // Carte SIM fournie, sauf tablette sur la box (essais de l'offre box avant NOVA, 25/12).
+  const formule = d.formule === 'wifi' ? 'wifi' : 'sim';
   const fid = typeof d.fid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(d.fid) ? d.fid : null;
   const famille = fid ? await db().doc(`families/${fid}`).get() : null;
   if (fid && !famille.exists) throw new HttpsError('not-found', 'Famille introuvable.');
