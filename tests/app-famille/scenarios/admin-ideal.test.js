@@ -331,7 +331,7 @@ async function etape(t, pool, etat) {
 
 
 
-test('admin au téléphone (25/12) : accueil « Maintenant », étiquettes en un bouton, une fiche par famille, compta en trois chiffres', async () => {
+test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ordre, une fiche par famille, compta en trois chiffres', async () => {
   await semer();
   const t = await ouvrirAdmin('ideal-tel', TEL);
   const p = t.page; banc.tolerer(t, /./);
@@ -346,11 +346,12 @@ test('admin au téléphone (25/12) : accueil « Maintenant », étiquettes en un
   assert.ok(n >= 1 && n <= 5, `${n} cartes`);
   const textes = await cartes.allInnerTexts();
   assert.ok(!/^\d\s*URGENT[\s\S]*Remarque/i.test(textes[0]), 'une remarque n\'est pas urgente');
-  assert.match(await p.locator('#maintenant').innerText(), /Voir les \d+ autres choses/);
+  assert.match(await p.locator('#maintenant').innerText(), /Voir les \d+ autres/);
+  assert.doesNotMatch(await p.locator('#maintenant').innerText(), /null|undefined/);
   await capture('accueil');
 
-  // Étiquettes du jour : seulement pour les tablettes prêtes (reliées, carte SIM notée, règle du 8/11). Ici aucune
-  // ne l'est : pas de bouton qui paierait des étiquettes refusées, la carte propose la première préparation.
+  // Colis : la première préparation, la suivante s'ouvre seule. Pas d'étiquettes en lot (une étiquette demande la
+  // tablette reliée et sa carte SIM notée, règle du 8/11 : la préparation reste le seul chemin).
   const colis = cartes.filter({ hasText: '15 tablettes à préparer' });
   assert.strictEqual(await colis.getByRole('button', { name: /^Créer les/ }).count(), 0);
   await colis.getByRole('button', { name: /^Préparer .+ \(1 sur 15\)$/ }).waitFor();
@@ -364,7 +365,9 @@ test('admin au téléphone (25/12) : accueil « Maintenant », étiquettes en un
   assert.match(await p.locator('.carte-tablette-client').innerText(), /Redémarrer[\s\S]*Dépanner/);
   const echanges = p.locator('.carte-echanges');
   assert.match(await echanges.innerText(), /Commande passée/);
-  assert.match(await echanges.innerText(), /Appeler/);
+  // Impayé : « Appeler » et « E-mail » sont dans la carte « À faire », pas répétés dans Échanges.
+  assert.doesNotMatch(await echanges.innerText(), /Appeler/);
+  assert.match(await echanges.innerText(), /Joint/);
   // Au téléphone, « Client » est replié sur une ligne ; un toucher l'ouvre.
   const client = p.locator('.repliable').filter({ hasText: 'Client' }).first();
   assert.strictEqual(await client.locator('dl').isVisible(), false);
