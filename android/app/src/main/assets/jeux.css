@@ -452,3 +452,21 @@ body.night .jx-bel-plis span:not(.nous) { background: #3a3556; color: #e6e3f0; }
 .jeux.jx-rami .jx-bas .jx-btn + .jx-btn.jx-autre, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn.jx-autre { margin-left: auto; }
 body.night .jx-rami .jx-table, body.night .jx-tapis { background: #1f4a39; }
 body.night .jeux.jx-jetons .jx-table { background: #5d4029; }
+
+/* ---------- Menu des jeux (25/12) : les couleurs des niveaux, et « Reprendre » sur un jeu commencé ---------- */
+.jx-tuiles .jx-tuile[data-jeu] { position: relative; border: 0; color: #fff; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); }
+.jx-tuile[data-jeu] .jx-nom { color: #fff; }
+.jx-t-rami { background: #1d8152; background: -webkit-linear-gradient(-45deg, #0f5c3c, #24925c); background: linear-gradient(135deg, #0f5c3c, #24925c); }
+.jx-t-belote { background: #b52a2a; background: -webkit-linear-gradient(-45deg, #8f1d2c, #cf3f33); background: linear-gradient(135deg, #8f1d2c, #cf3f33); }
+.jx-t-jetons { background: #b86f17; background: -webkit-linear-gradient(-45deg, #96500b, #b86f17); background: linear-gradient(135deg, #96500b, #b86f17); }
+.jx-t-puzzle { background: #be3478; background: -webkit-linear-gradient(-45deg, #98205a, #d0488c); background: linear-gradient(135deg, #98205a, #d0488c); }
+.jx-t-paires { background: #4f46e5; background: -webkit-linear-gradient(-45deg, #3730a3, #6366f1); background: linear-gradient(135deg, #3730a3, #6366f1); }
+.jx-t-mots { background: #1878b4; background: -webkit-linear-gradient(-45deg, #0b6aa8, #1f86c4); background: linear-gradient(135deg, #0b6aa8, #1f86c4); }
+.jx-t-mots .jx-mini-grille { box-sizing: content-box; padding: 1vmin 1.6vmin; border-radius: 2vmin; background: #fff; }
+.jx-reprendre { position: absolute; top: 0; right: 0; padding: .9vmin 2.2vmin 1vmin; border-radius: 0 5vmin 0 3vmin; background: #fbbf24; color: #22201d; font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; font-size: 3.6vmin; line-height: 1.2; }
+body.night .jx-tuiles .jx-tuile[data-jeu] { background: #252238; color: #c7c2f0; }
+body.night .jx-tuile[data-jeu] .jx-nom { color: #c7c2f0; }
+body.night .jx-t-mots .jx-mini-grille { background: none; }
+body.night .jx-reprendre { background: #b98a1a; }
+.jx-tuile.commencee .jx-dessin { -webkit-transform: translate(-6vmin, 1.6vmin) scale(.8); transform: translate(-6vmin, 1.6vmin) scale(.8); }
+.jx-t-mots .jx-mini-grille i.t { background: #fde68a; }

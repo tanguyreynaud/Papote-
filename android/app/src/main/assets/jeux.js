@@ -479,17 +479,27 @@
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
       (function (j) {
-        var t = el('button', 'jx-tuile jx-t-' + j.id);
+        var t = el('button', 'jx-tuile jx-t-' + j.id + (commencee(j.id) ? ' commencee' : ''));
         t.setAttribute('data-jeu', j.id);
         t.appendChild(el('span', 'jx-dessin', dessinDuMenu(j.id, photos)));
         var texte = el('span', 'jx-texte');
         texte.appendChild(el('span', 'jx-nom', j.nom));
         t.appendChild(texte);
+        if (commencee(j.id)) t.appendChild(el('span', 'jx-reprendre', 'Reprendre'));
         on(t, 'click', function () { if (NIVEAUX[j.id] && parties[j.id] && parties[j.id].fini) delete parties[j.id]; montrer(j.id); });
         rang.appendChild(t);
       })(liste[i]);
     }
     corps.appendChild(rang);
+  }
+
+  // Une partie attend dans ce jeu (à n'importe quel niveau) : sa tuile le dit.
+  function commencee(id) {
+    var p = parties[id];
+    if (id === 'puzzle') return !!p && p.gardes.length > 0;
+    if (p && p.commence && !p.fini) return true;
+    for (var n in attente[id] || {}) return true;
+    return false;
   }
 
   function dessinDuMenu(id, photos) {
