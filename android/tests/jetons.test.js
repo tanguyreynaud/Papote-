@@ -78,6 +78,15 @@ test('compléter la table après sa première pose ; dernier jeton posé = fini'
   assert.strictEqual(s.gagnant, 0);
 });
 
+test('pioche vide, deux passes : le moins de points gagne, et autant de points = égalité', () => {
+  for (const [moi, lui, gagnant] of [[4, 9, 0], [9, 4, 1], [7, 7, 2]]) {
+    const s = partie([T(moi, 'B')], [T(lui, 'R')]);
+    s.pioche = [];
+    J.finirTour(s, 0); J.finirTour(s, 1);
+    assert.strictEqual(s.gagnant, gagnant);
+  }
+});
+
 test('« Aide-moi » : poser, compléter ou piocher', () => {
   const g = [T(10, 'B'), T(10, 'R'), T(10, 'V')];
   assert.strictEqual(J.conseil(partie([...g, T(2, 'N')]), 0).quoi, 'poser');
@@ -97,7 +106,7 @@ test('parties entières ordinateur contre ordinateur : elles finissent, aucun je
         s.mains.reverse(); s.aPose.reverse(); s.tour = 1;
         J.ordiJoue(s, h, g % 2 ? 'facile' : 'normal');
         s.mains.reverse(); s.aPose.reverse();
-        if (s.gagnant >= 0) s.gagnant = 1 - s.gagnant; else s.tour = 1;
+        if (s.gagnant >= 0) s.gagnant = s.gagnant === 2 ? 2 : 1 - s.gagnant; else s.tour = 1;
       } else J.ordiJoue(s, h);
       tours++;
       const total = s.mains[0].length + s.mains[1].length + s.pioche.length + s.table.reduce((t, c) => t + c.jetons.length, 0);

@@ -184,7 +184,7 @@
     // Plus de pioche et les deux joueurs n'ont plus rien posé : celui qui a le moins de points en main a fini.
     if (s.passes >= 2) {
       var pts = s.mains.map(pointsEnMain);
-      s.gagnant = pts[0] <= pts[1] ? 0 : 1;
+      s.gagnant = pts[0] === pts[1] ? 2 : pts[0] < pts[1] ? 0 : 1; // 2 : égalité
       s.bloquee = true;
     }
     return { ok: true, pioche: pioche };

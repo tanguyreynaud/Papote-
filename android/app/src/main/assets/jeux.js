@@ -317,8 +317,8 @@
   function finDePartie(s, mot, html, points) {
     var box = el('div', 'jx-main jx-fin'), gagne = s.gagnant === 0, reste = s.mains[gagne ? 1 : 0], n = reste.length;
     var combien = n + ' ' + (n > 1 ? mot : mot.slice(0, -1));
-    var titre = points ? (gagne ? 'Vous gagnez, bravo !' : 'Anatole gagne cette fois') : gagne ? 'Vous avez tout posé, bravo !' : 'Anatole a tout posé';
-    var suite = points ? 'La pioche est vide : il vous reste ' + points[0] + ' points, à Anatole ' + points[1]
+    var titre = points ? (s.gagnant === 2 ? 'Égalité !' : gagne ? 'Vous gagnez, bravo !' : 'Anatole gagne cette fois') : gagne ? 'Vous avez tout posé, bravo !' : 'Anatole a tout posé';
+    var suite = s.gagnant === 2 ? 'La pioche est vide : ' + points[0] + ' points chacun' : points ? 'La pioche est vide : il vous reste ' + points[0] + ' points, à Anatole ' + points[1]
       : gagne ? 'Il lui restait ' + combien : n > 3 ? 'Il vous restait ' + combien : 'Il vous restait ' + combien + ', c’était serré !';
     box.appendChild(el('span', 'jx-fin-qui', visage(3, true))); // beau joueur : il sourit aussi quand Mamie gagne
     box.appendChild(el('p', 'jx-fin-mot', '<b>' + titre + '</b><span>' + suite + '</span>'));
@@ -1466,6 +1466,10 @@
       if (j.c === 'J') return '<span' + dataId(j) + ' class="jx-j joker' + (cls ? ' ' + cls : '') + '"><b>★</b></span>';
       return '<span' + dataId(j) + ' class="jx-j ' + j.c + (cls ? ' ' + cls : '') + '"><b>' + j.v + '</b></span>';
     },
+    // Pioche vide et rien à poser : le tour de Mamie passe tout seul, comme après avoir pioché (25/12).
+    bloque: function (s) {
+      return s.tour === 0 && s.gagnant < 0 && !s.pioche.length && !s.posesDuTour && !s.aPioche && !window.PapoteJetons.peutPoser(s, 0);
+    },
     aide: function () {
       var p = parties.jetons;
       if (!p) return '';
@@ -1473,7 +1477,8 @@
       if (s.gagnant >= 0) return ''; // la fin s'écrit en grand (finDePartie)
       if (s.tour === 1) return 'Anatole joue…';
       var n = p.sel.length;
-      if (!n) return s.posesDuTour || s.aPioche ? 'Posez, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Posez, ou passez';
+      if (Jetons.bloque(s)) return 'Rien à poser : vous passez';
+      if (!n) return s.posesDuTour || s.aPioche ? 'Posez, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Pioche vide : posez, ou passez';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
       return aideDePose(window.PapoteJetons, Jetons.decouper, s.mains[0].filter(function (j) { return p.sel.indexOf(j.id) >= 0; }), s.aPose[0], 'jetons');
@@ -1491,6 +1496,8 @@
       var nb = s.mains[1].length;
       gauche.appendChild(el('p', 'jx-ordi-nb', visage(3) + '<span>Anatole<br>' + nb + (nb > 1 ? ' jetons' : ' jeton') + '</span>'));
       gauche.appendChild(el('p', 'jx-pioche-nb', 'Pioche : ' + s.pioche.length + (s.pioche.length > 1 ? ' jetons' : ' jeton')));
+      // La fin approche : ce qui décidera de la partie se voit avant qu'elle ne s'arrête (25/12).
+      if (s.pioche.length <= 5) gauche.appendChild(el('p', 'jx-mes-points' + (s.pioche.length === 5 ? ' jx-entre' : ''), 'Vos points : <b>' + window.PapoteJetons.pointsEnMain(s.mains[0]) + '</b><span>Le moins de points gagne</span>'));
       haut.appendChild(gauche);
       var table = el('div', 'jx-zone jx-table');
       table.appendChild(el('p', 'jx-lab', 'Sur la table'));
@@ -1533,6 +1540,7 @@
       rangerTable(p, table, combis, s.table.map(function (t) { return t.jetons; }), Jetons.dessiner);
       Jetons.boutons(p);
       if (s.tour === 1 && s.gagnant < 0 && !p.timer) Jetons.tourOrdi(p);
+      if (!p.vrai && !p.timer && Jetons.bloque(s)) p.timer = setTimeout(function () { p.timer = null; Jetons.finir(p); }, 2600);
     },
     redessiner: function (p) {
       if (ecran !== 'jetons' || parties.jetons !== p) { garder(); return; }
@@ -1543,7 +1551,7 @@
       garder();
     },
     boutons: function (p) {
-      var s = p.s, n = p.sel.length, aMoi = s.tour === 0 && s.gagnant < 0;
+      var s = p.s, n = p.sel.length, aMoi = s.tour === 0 && s.gagnant < 0 && !Jetons.bloque(s);
       var poser = bas.querySelector('.jx-poser'), fin = bas.querySelector('.jx-finir'), aideMoi = bas.querySelector('.jx-aide-moi');
       if (!poser) {
         aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Jetons.aideMoi(parties.jetons); });
@@ -1614,7 +1622,7 @@
         p.timer = null;
         var vide = !p.s.pioche.length;
         montrerTour('jetons', p, function (s) { return window.PapoteJetons.ordiJoue(s, null, niveauDe('jetons', p.niveau).ordi); }, Jetons.refaire, Jetons.redessiner, function (coups) {
-          if (!p.fini) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'Anatole a posé des jetons' : vide ? 'Anatole passe' : 'Anatole a pioché', true);
+          if (!p.fini && !Jetons.bloque(p.s)) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'Anatole a posé des jetons' : vide ? 'Anatole passe' : 'Anatole a pioché', true);
         });
       }, ATTENTE_ORDI);
     },
