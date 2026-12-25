@@ -1592,3 +1592,8 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 @media (max-width: 860px) {
   .admin-body .onglets > button, .admin-body .onglets > a { min-height: 44px; }
 }
+
+/* Comptabilité au téléphone : « Ce mois-ci » n'a pas besoin du choix de la période (il revient avec le détail). */
+@media (max-width: 860px) {
+  .admin-body:has([data-panneau="compta"]:not([hidden]) #bilan-zone:not([hidden]):not(.detail-ouvert)) #periode { display: none !important; }
+}

@@ -954,6 +954,8 @@ function bandeTache(t, groupe) {
   if (t[5] === 'envoi') return 2;
   // Remarques et demandes des familles : à lire, pas une urgence d'argent (même rouges dans « À faire »).
   if (/pas jumelée|ne répond plus|sans carte SIM|^Remarque|^Demande|^Déclaration/i.test(texte)) return 3;
+  // Tablette à récupérer dont la date de retour n'est pas passée (retour par l'appli en cours) : pas une urgence.
+  if (/à récupérer/.test(texte)) { const c = commandeDeTache(lien); const avant = c && c.restitution && c.restitution.avant; if (avant && avant > Date.now()) return 4; }
   if (/à récupérer|revenue chez Papote|revenue, à vérifier|2e commande|Couverture 4G|Ne pas envoyer|en retour chez vous/i.test(texte)) return 2;
   const g = groupe(lien, t);
   if (g === 'Clients') return classe === 'ko' ? 1 : 3;
@@ -973,6 +975,14 @@ const titreDetail = (texte) => {
   return i > 0 ? [maj(texte.slice(0, i)), maj(texte.slice(i + 3))] : [maj(texte), null];
 };
 const commandeDuLien = (lien) => { const m = /^#commande\/(.+)$/.exec(lien || ''); return m ? donnees.commandes.find((c) => c.id === decodeURIComponent(m[1])) : null; };
+// Commande d'une ligne « À faire », qu'elle ouvre la commande ou la tablette (« T-001 à récupérer » ouvre la tablette).
+const commandeDeTache = (lien) => {
+  const c = commandeDuLien(lien);
+  if (c) return c;
+  const m = /^#tablette\/(.+)$/.exec(lien || '');
+  const t = m && donnees.stock.find((x) => x.id === decodeURIComponent(m[1]));
+  return t ? derniereCommande(t) : null;
+};
 
 // « Plus tard » : la ligne revient dans 3 jours (gestionReglages, masquer { cle, jours }).
 async function plusTard(cle) {
@@ -985,31 +995,6 @@ async function plusTard(cle) {
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
-}
-
-// Toutes les étiquettes d'aller des commandes à envoyer, d'un bouton. Chacune est payée à sa création : on le dit et on
-// demande avant. Une qui échoue n'arrête pas les autres ; elle reste à faire dans sa préparation.
-async function creerEtiquettes(commandes) {
-  const n = commandes.length;
-  if (!await demander(`Créer ${n > 1 ? `les ${n} étiquettes` : 'l\'étiquette'} Mondial Relay ?\n\nChaque étiquette est payée à sa création. Créez-les pour les colis que vous préparez aujourd'hui.`,
-    { oui: `Créer ${n > 1 ? `les ${n}` : 'l\'étiquette'}`, non: 'Pas maintenant' })) return;
-  const ratees = [];
-  let faites = 0;
-  await patienter(`Création de ${pluriel(n, 'étiquette')}…`, async () => {
-    for (const c of commandes) {
-      try {
-        const r = await appeler('gestionEtiquette', { commande: c.id, sens: 'aller' });
-        c.etiquettes = { ...(c.etiquettes || {}), aller: r };
-        faites++;
-      } catch (e) {
-        ratees.push(`${c.nom || c.email || 'une commande'} (${messageErreur(e)})`);
-      }
-    }
-  });
-  signalerChangement();
-  afficherAccueil();
-  if (ratees.length) prevenir(`${pluriel(faites, 'étiquette')} prête${faites > 1 ? 's' : ''}. Pas créée${ratees.length > 1 ? 's' : ''} : ${ratees.join(', ')}.\n\nElle${ratees.length > 1 ? 's sont' : ' est'} à refaire dans la préparation du colis.`);
-  else annoncer(n > 1 ? `${n} étiquettes prêtes` : 'Étiquette prête');
 }
 
 function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
@@ -1026,23 +1011,15 @@ function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
       .sort((a, b) => Number(!!Object.keys((b.preparation || {}).faits || {}).length) - Number(!!Object.keys((a.preparation || {}).faits || {}).length));
     const n = cmds.length || nEnvois || 1;
     titre = n > 1 ? `${n} tablettes à préparer` : `Préparer la tablette de ${(cmds[0] && (cmds[0].nom || cmds[0].email)) || 'la commande'}`;
-    // Une étiquette d'envoi demande la tablette reliée et sa carte SIM notée (règle du 8/11, functions/gestion.js
-    // creerEtiquette) : le bouton ne compte que les colis prêts pour elle ; le serveur revérifie chacun.
-    const prete = (c) => { const t = donnees.stock.find((x) => x.commande === c.id && ['en-stock', 'preparee'].includes(x.etat)); return !!t && (c.formule === 'wifi' || !!t.sim); };
-    const sansEtiquette = cmds.filter((c) => !(c.etiquettes && c.etiquettes.aller) && c.remise !== 'main-propre' && prete(c));
     const premiere = cmds[0];
     const preparer = (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: premiere, bouton: e.currentTarget } }));
     const nomP = premiere && (premiere.nom || premiere.email || '').split(' ')[0];
-    if (sansEtiquette.length > 1) {
-      detail = `${sansEtiquette.length} tablettes prêtes (reliées, carte SIM notée) : leurs étiquettes d'un coup, puis chaque colis dans l'ordre.`;
-      boutons.push(bouton(`Créer les ${sansEtiquette.length} étiquettes`, () => creerEtiquettes(sansEtiquette), true));
-      suite = premiere ? `Ensuite : « Préparer ${nomP}${n > 1 ? ` (1 sur ${n})` : ''} »` : null;
-    } else {
-      detail = n > 1 ? 'Dans l\'ordre : la suivante s\'ouvre toute seule.' : detail;
-      if (premiere) boutons.push(bouton(`Préparer ${nomP}${n > 1 ? ` (1 sur ${n})` : ''}`, preparer, true));
-      else boutons.push(bouton('Voir les envois', ouvrir(t), true));
-      suite = null;
-    }
+    // Étiquettes en lot : pas ici. Une étiquette demande la tablette reliée et sa carte SIM notée (règle du 8/11),
+    // et « Préparer l'envoi » enchaîne sur l'étiquette : la préparation reste le seul chemin (relecture Fable, 25/12).
+    detail = n > 1 ? 'Dans l\'ordre : la suivante s\'ouvre toute seule.' : detail;
+    if (premiere) boutons.push(bouton(`Préparer ${nomP}${n > 1 ? ` (1 sur ${n})` : ''}`, preparer, true));
+    else boutons.push(bouton('Voir les envois', ouvrir(t), true));
+    suite = null;
   } else if (sorte === 'facture') {
     titre = plusieurs ? `${lignes.length} factures lues à vérifier` : titre;
     if (plusieurs) detail = lignes.map((x) => (/^Facture (.*?) à vérifier/.exec(x[1]) || [])[1]).filter(Boolean).join(', ');
@@ -1065,7 +1042,7 @@ function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
     suite ? h('p', { class: 'cm-suite' }, suite) : null);
 }
 
-function dessinerMaintenant(zone, { taches, groupe, cleTache, ligneTache, nEnvois }) {
+function dessinerMaintenant(zone, { taches, groupe, cleTache, nEnvois }) {
   if (!zone) return;
   const avecBande = taches.map((t) => ({ t, b: bandeTache(t, groupe) })).sort((x, y) => x.b - y.b);
   // Cartes : les lignes de même sorte se suivent dans une carte.
@@ -1075,25 +1052,27 @@ function dessinerMaintenant(zone, { taches, groupe, cleTache, ligneTache, nEnvoi
     const deja = cartes.find((c) => c.sorte === sorte && c.b === b);
     if (deja && !sorte.startsWith('une|')) deja.lignes.push(t); else cartes.push({ sorte, b, lignes: [t] });
   }
-  const vues = cartes.slice(0, MAINTENANT_CARTES);
-  const autres = cartes.slice(MAINTENANT_CARTES).flatMap((c) => c.lignes);
+  const ouvert = zone.dataset.ouvert === 'oui';
+  const vues = ouvert ? cartes : cartes.slice(0, MAINTENANT_CARTES);
+  const reste = cartes.length - vues.length;
   const nouvelles = donnees.commandes.filter((c) => c.creeLe && Date.now() - c.creeLe < 864e5 && etatCommande(c) !== 'annulee').length;
   const impayes = donnees.commandes.filter(commandeImpayee).length;
-  const ouvert = zone.dataset.ouvert === 'oui';
-  const parBande = (b) => autres.filter((t) => bandeTache(t, groupe) === b);
-  zone.replaceChildren(
-    nouvelles || cartes.length ? h('p', { class: 'cm-resume' }, ...[nouvelles ? h('strong', {}, nouvelles > 1 ? `${nouvelles} nouvelles commandes` : '1 nouvelle commande') : null,
-      nouvelles ? ' depuis hier' : null, nouvelles && cartes.length ? ' · ' : null,
-      cartes.length ? `${pluriel(vues.length, 'chose')} d'abord${autres.length ? `, ${autres.length} ensuite` : ''}` : null].filter(Boolean)) : null,
+  // Le même total que les tuiles et l'ordinateur : une ligne par chose, chaque commande à envoyer pour une.
+  const lignesEnvoi = taches.filter((t) => t[5] === 'envoi').length;
+  const total = taches.length - lignesEnvoi + (lignesEnvoi ? nEnvois : 0);
+  const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
+  zone.replaceChildren(...[
+    h('p', { class: 'cm-resume' }, ...[`${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)}`,
+      total ? ` · ${pluriel(total, 'chose')} à faire` : null,
+      nouvelles ? ' · ' : null, nouvelles ? h('strong', {}, nouvelles > 1 ? `${nouvelles} nouvelles commandes` : '1 nouvelle commande') : null].filter(Boolean)),
     ...(cartes.length ? vues.map((c, i) => carteMaintenant(i + 1, c.b, c.lignes, { cleTache, nEnvois }))
       : [h('div', { class: 'carte-maintenant calme' }, h('p', { class: 'cm-titre' }, 'Rien à faire aujourd\'hui'),
         h('p', { class: 'cm-detail' }, 'Ce qui demande un geste apparaîtra ici.'))]),
+    reste ? h('button', { type: 'button', class: 'link cm-autres', onclick: () => { zone.dataset.ouvert = 'oui'; afficherAccueil(); } },
+      `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}`) : null,
     impayes ? h('p', { class: 'cm-seul' }, 'Papote s\'en occupe : ', h('strong', {}, impayes > 1 ? `${impayes} impayés` : '1 impayé'),
       ' relancé' + (impayes > 1 ? 's' : '') + ' par Stripe, sans rien à faire de votre part.') : null,
-    autres.length && !ouvert ? h('button', { type: 'button', class: 'link cm-autres', onclick: () => { zone.dataset.ouvert = 'oui'; afficherAccueil(); } },
-      `Voir ${autres.length > 1 ? `les ${autres.length} autres choses` : 'l\'autre chose'}`) : null,
-    ...(ouvert ? [1, 2, 3, 4, 5, 6].filter((b) => parBande(b).length).map((b) => h('div', { class: 'cm-bande' },
-      h('h3', {}, BANDES[b]), h('ul', { class: 'a-faire liste-courte' }, ...parBande(b).map(ligneTache)))) : []));
+  ].filter(Boolean));
 }
 
 function afficherAccueil() {
@@ -1392,7 +1371,7 @@ function afficherAccueil() {
     fonduNouveaux(bloc.lastChild, [...bloc.lastChild.querySelectorAll(':scope > li.ligne-tache')]);
   }
   // Téléphone (25/12, admin « la plus simple possible ») : ce qu'il y a à faire maintenant, une carte à la fois.
-  dessinerMaintenant($('maintenant'), { taches, groupe, cleTache, ligneTache, nEnvois });
+  dessinerMaintenant($('maintenant'), { taches, groupe, cleTache, nEnvois });
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
@@ -1719,7 +1698,7 @@ async function remplirCommande(id) {
       // À gauche ce qui avance (parcours, paiements) ; à droite ce qui ne bouge pas (client, livraison, matériel).
       h('div', {},
         // Échanges (25/12) : le parcours, les appels notés, les remarques et demandes de la famille, en une liste.
-        carteEchanges(c),
+        carteEchanges(c, { sansBoutons: !!impaye }),
         blocFicheReplie('Paiements', c.offerte ? 'commande offerte' : 'factures et prélèvements', factures)),
       h('div', {},
         blocFicheReplie('Client', [c.telephone, c.email].filter(Boolean).join(' · '),
@@ -2739,7 +2718,8 @@ function carteTabletteClient(t) {
 // Échanges avec la famille, du plus récent au plus ancien : ce qui s'est passé (parcours), les appels et relances
 // notés, les remarques et demandes du chat. « Joint » / « Pas de réponse » se notent ici après un appel.
 const ECHANGES_COURT = 6;
-function carteEchanges(c) {
+// sansBoutons : la carte « À faire » (impayé) a déjà « Appeler » et « E-mail », pas deux fois.
+function carteEchanges(c, { sansBoutons = false } = {}) {
   const prenom = (c.nom || '').split(' ')[0] || 'le client';
   const liste = h('ol', { class: 'echanges' });
   const pied = h('div', {});
@@ -2781,7 +2761,7 @@ function carteEchanges(c) {
   }
   const tel = c.telephone ? String(c.telephone).replace(/[^\d+]/g, '') : null;
   return h('div', { class: 'card carte-echanges' }, h('h2', {}, 'Échanges'), liste, pied,
-    h('div', { class: 'boutons-fiche' },
+    sansBoutons ? null : h('div', { class: 'boutons-fiche' },
       tel ? h('a', { class: 'primary', href: `tel:${tel}` }, `Appeler ${prenom}`) : null,
       c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null),
     h('p', { class: 'noter-appel' }, 'Après un appel : ',
