@@ -32,6 +32,15 @@ const $ = (id) => document.getElementById(id);
 // ---------- Mise en forme ----------
 
 // Un montant qui n'est pas encore calculé (base vide, donnée absente) : un tiret, jamais « NaN € » (relecture du 28/10).
+// Ponctuation française jamais seule en début de ligne (« ? », « ! », « : », « » ») ni guillemet ouvrant seul en fin.
+const sansCoupure = (t) => (typeof t === 'string' ? t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : t);
+// Numéro français écrit comme on le lit : +33611000185 → 06 11 00 01 85 (les autres restent tels quels).
+const telLisible = (v) => {
+  if (!v) return v;
+  const d = String(v).replace(/[^\d+]/g, '');
+  const n = /^\+33\d{9}$/.test(d) ? `0${d.slice(3)}` : /^0\d{9}$/.test(d) ? d : null;
+  return n ? n.replace(/(\d{2})(?=\d)/g, '$1 ') : v;
+};
 const euros = (c) => (c == null ? '' : !Number.isFinite(c) ? '—' : (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }));
 const jour = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR') : '');
 const moisCle = (ms) => {
@@ -1041,8 +1050,8 @@ function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
   if (sorte !== 'envoi' && sorte !== 'facture' && mesDroits().responsable) boutons.push(bouton('Plus tard', () => plusTard(cleTache(t)), false));
   return h('div', { class: `carte-maintenant${bande === 1 ? ' urgent' : ''}`, 'data-sorte': sorte.split('|')[0] },
     h('div', { class: 'cm-etiquette' }, h('span', { class: 'cm-num' }, String(numero)), BANDES[bande]),
-    h('p', { class: 'cm-titre' }, titre),
-    detail ? h('p', { class: 'cm-detail' }, detail) : null,
+    h('p', { class: 'cm-titre' }, sansCoupure(titre)),
+    detail ? h('p', { class: 'cm-detail' }, sansCoupure(detail)) : null,
     h('div', { class: 'cm-boutons' }, ...boutons),
     suite ? h('p', { class: 'cm-suite' }, suite) : null);
 }
@@ -1722,11 +1731,11 @@ async function remplirCommande(id) {
         carteEchanges(c, { sansBoutons: !!impaye }),
         blocFicheReplie('Paiements', c.offerte ? 'commande offerte' : 'factures et prélèvements', factures)),
       h('div', {},
-        blocFicheReplie('Client', [c.telephone, c.email].filter(Boolean).join(' · '),
+        blocFicheReplie('Client', [telLisible(c.telephone), c.email].filter(Boolean).join(' · '),
           // Le nom ouvre la fiche du client (ses autres commandes, sa famille, ses paiements).
           ligne('Nom', c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : c.nom),
           ligne('E-mail', c.nom ? c.email : null),
-          ligne('Téléphone', c.telephone),
+          ligne('Téléphone', telLisible(c.telephone)),
           // Souvent un proche (compte joint, gendre…) : à regarder avant l'envoi, sans rien bloquer.
           ligne('Titulaire de l\'IBAN', c.titulaire),
           // Famille : un lien vers sa page (proches, code, photos), pour tout avoir depuis le client.
@@ -1805,7 +1814,9 @@ async function remplirCommande(id) {
     const dues = r.factures.filter((f) => f.statut === 'open');
     if (impaye && dues.length) {
       const premiere = dues.reduce((a, f) => (f.le < a.le ? f : a));
-      impaye.montant(`${euros(dues.reduce((n, f) => n + f.total, 0))} à payer depuis le ${jour(premiere.le)}${dues.length === 1 && premiere.numero ? ` (facture ${premiere.numero})` : dues.length > 1 ? ` (${dues.length} factures)` : ''}.`);
+      // Reste dû (« du ») d'abord, sinon le total ; montant inconnu : la phrase sans montant plutôt qu'un « — ».
+      const reste = dues.reduce((n, f) => n + (Number.isFinite(f.du) ? f.du : f.total), 0);
+      impaye.montant(`${Number.isFinite(reste) ? `${euros(reste)} à payer` : 'À payer'} depuis le ${jour(premiere.le)}${dues.length === 1 && premiere.numero ? ` (facture ${premiere.numero})` : dues.length > 1 ? ` (${dues.length} factures)` : ''}.`);
     }
     // Une ligne en gras qui compte les prélèvements, puis chaque tableau sous son titre (tests du 30/11 : une facture
     // et son paiement, l'un sous l'autre sans titre, se lisaient comme deux prélèvements).
@@ -2667,7 +2678,7 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
     return carteAFaire({ urgent: true, titre: 'Matériel manquant pas payé',
       texte: `Retour reçu le ${jour(restit.recueLe)}${quoi ? ` sans : ${quoi}` : ''}. Le prélèvement de ${euros(resteDuAuRetour(c))} n'est pas passé\u00a0: contactez le client. Carte changée ou matériel retrouvé\u00a0: «\u00a0Matériel reçu\u00a0».`,
       actions: [
-        c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${c.telephone}`) : null,
+        c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null,
         h('div', { class: 'a-faire-deux' },
           c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null,
           c.stripeCustomerId ? h('a', { class: 'secondary', href: `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}`, target: '_blank', rel: 'noopener' }, 'Stripe') : null),
@@ -2687,7 +2698,7 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
     if (rest.statut === 'a-recuperer') return carteAFaire({ titre, texte: majuscule(etape && etape[0]), actions: recu });
     if (rest.statut === 'echec') {
       return carteAFaire({ urgent: true, titre: 'Tablette pas rendue', texte: 'Le prélèvement du matériel a échoué : contactez le client. Si elle arrive :', actions: [
-        c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${c.telephone}`) : null, recu], note: menuMain && `Étiquette, ${menuMain}` });
+        c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null, recu], note: menuMain && `Étiquette, ${menuMain}` });
     }
     if (rest.mainPropreLe && !(r && r.colis)) {
       return carteAFaire({ titre: 'Récupérer la tablette', texte: `${c.nom || 'Le client'} vous la rend en main propre${avant}. Quand vous l'avez :`, actions: recu,
@@ -2768,7 +2779,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
       ? `Appel${r.resultat === 'joint' ? ' : joint' : r.resultat === 'sans-reponse' ? ' : pas de réponse' : ''}`
       : r.moyen === 'e-mail' ? 'E-mail envoyé' : 'Relance', 'moi']);
     const parcours = parcoursCommande(c).map(([le, texte, date]) => [Number.isFinite(le) ? le : date, texte, 'auto']);
-    const mots = remarques.map((d) => [d.creeLe, `« ${String(d.message || d.libelle || '').slice(0, 160)} »`, 'elle', d.auteur && d.auteur.prenom
+    const mots = remarques.map((d) => [d.creeLe, sansCoupure(`« ${String(d.message || d.libelle || '').slice(0, 160)} »`), 'elle', d.auteur && d.auteur.prenom
       ? `${d.motif === 'remarque' ? 'remarque' : (d.libelle || 'demande').toLowerCase()} de ${d.auteur.prenom}` : null]);
     const tous = [...appels, ...parcours, ...mots].filter((x) => x[0]).sort((a, b) => b[0] - a[0]);
     const vus = tout ? tous : tous.slice(0, ECHANGES_COURT);
@@ -7216,7 +7227,7 @@ async function remplirClient(email) {
       h('dl', { class: 'fiche' },
         ligne('Situation', [TYPES_CLIENT[c.type] || '', c.statut && c.type !== 'panier' ? ` (${STATUTS_CLIENT[c.statut] || c.statut})` : ''].join('')),
         ligne('E-mail', h('a', { href: `mailto:${c.email}` }, c.email)),
-        ligne('Téléphone', c.telephone ? h('a', { href: `tel:${c.telephone.replace(/\s/g, '')}` }, c.telephone) : null),
+        ligne('Téléphone', c.telephone ? h('a', { href: `tel:${c.telephone.replace(/\s/g, '')}` }, telLisible(c.telephone)) : null),
         ligne('Formule', c.formule ? (c.formule === 'sim' ? 'Tout compris (carte SIM)' : 'Sur la box (sans carte SIM)') : null),
         ligne('Client depuis', jour(c.depuis)),
         // Fenêtres claires (29/11) : l'état en clair et un lien qui dit ce qu'il fait (il demande confirmation), à la
