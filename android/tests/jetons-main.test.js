@@ -20,7 +20,7 @@ function partie(n) {
   return s;
 }
 
-async function ouvrirJeu(jeu, s) {
+async function ouvrirJeu(jeu, s, attente = 3000) {
   const b = await ouvrir('2026-12-28T15:00:00', { telephone: true });
   const demarrer = async () => {
     await b.android('onStatus', { state: 'ok' });
@@ -32,7 +32,7 @@ async function ouvrirJeu(jeu, s) {
   await b.page.reload();
   await demarrer();
   await b.toucher('.jeux-btn');
-  await b.avancer(3000);
+  await b.avancer(attente);
   await new Promise((r) => setTimeout(r, 1500)); // l'arrivée animée des jetons
   return b;
 }
@@ -83,17 +83,35 @@ test('batterie presque vide pendant une partie : l’étiquette ne couvre pas la
   } finally { await b.fermer(); }
 });
 
-test('sac vide : le bouton dit « Passer », et « Aide-moi » ne dit plus de piocher', async () => {
+test('pioche vide : rien à poser, le tour passe tout seul ; les points et l\'égalité sont dits', async () => {
   const s = partie(14);
   s.pioche = [];
-  s.mains[0] = s.mains[0].slice(0, 2).concat(s.mains[0].slice(-1));
+  s.table = [];
+  s.mains = [[{ id: 901, v: 4, c: 'B' }, { id: 902, v: 9, c: 'R' }], [{ id: 903, v: 5, c: 'N' }, { id: 904, v: 8, c: 'V' }]];
   s.aPose = [false, false];
+  const b = await ouvrirJeu('jetons', s, 500);
+  try {
+    assert.match(await b.texte('.jx-mes-points'), /Vos points : 13.*Le moins de points gagne/);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Rien à poser : vous passez');
+    assert.ok(!(await b.visible('.jx-finir')) && !(await b.visible('.jx-aide-moi')), 'rien à toucher');
+    await b.avancer(15000);
+    assert.strictEqual(await b.texte('.jx-fin-mot b'), 'Égalité !');
+    assert.strictEqual(await b.texte('.jx-fin-mot span'), 'La pioche est vide : 13 points chacun');
+    assert.ok(!(await b.visible('.an-fete')));
+  } finally { await b.fermer(); }
+});
+
+test('pioche vide mais un jeton va encore : « Passer » reste, et la phrase dit pourquoi', async () => {
+  const s = partie(14);
+  s.pioche = [];
+  s.table = [{ jetons: [{ id: 910, v: 5, c: 'B' }, { id: 911, v: 6, c: 'B' }, { id: 912, v: 7, c: 'B' }], joueur: 0 }];
+  s.mains[0] = [{ id: 901, v: 4, c: 'B' }, { id: 902, v: 9, c: 'R' }];
+  s.aPose = [true, false];
   const b = await ouvrirJeu('jetons', s);
   try {
+    assert.strictEqual(await b.texte('.jx-aide'), 'Pioche vide : posez, ou passez');
     assert.strictEqual(await b.texte('.jx-finir'), 'Passer');
-    assert.strictEqual(await b.texte('.jx-aide'), 'Posez, ou passez');
-    await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux button')].find((e) => /Aide-moi/.test(e.textContent)).click());
-    await b.avancer(300);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Rien à poser : passez');
+    await b.avancer(6000);
+    assert.strictEqual(await b.texte('.jx-finir'), 'Passer', 'on attend Mamie');
   } finally { await b.fermer(); }
 });
