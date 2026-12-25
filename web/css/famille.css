@@ -2891,7 +2891,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tiles.serre .tile { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; overflow-wrap: anywhere; }
 .tiles.serre .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
 /* Barre du bas et choix en haut des Réglages : parts égales, le mot ne pousse plus rien hors de l'écran. */
-@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; } }
+@media (max-width: 300px) { :root .nav-item { min-width: 0; padding-inline: 0; } }
+/* Le mot suit la largeur et reste sur une ligne (24/12 : « Réglage / s » à 130 % sur un téléphone de 360 px). */
+@media (max-width: 300px) { :root .nav-item span { white-space: nowrap; font-size: min(13.5px, 4.6vw); } }
 /* « La tablette / La famille / Mon profil » : côte à côte tant qu'ils tiennent, sinon l'un sous l'autre (ils se chevauchaient). */
 @media (max-width: 300px) { :root .segmented { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .seg { flex: 1 1 auto; } }
