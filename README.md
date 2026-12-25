@@ -71,8 +71,8 @@ Les clés et mots de passe sont lus dans le presse-papiers puis effacés : jamai
    (`members/{uid}.meteoVille`).
 5. Sur le PC qui a la clé d'administration (`%USERPROFILE%\.papote\cle-admin-firebase.json`),
    l'installation note aussi la tablette dans le stock (`outils/gestion/preparer-tablette.js`,
-   d'après son n° de série) et affiche son numéro, par exemple « >>> Écrivez T-012 sur le carton. ».
-   Écrivez-le sur le carton. Au jumelage chez le client, la tablette envoie ce n° de série et sa
+   d'après son n° de série) et affiche son numéro (T-012). Il est donné à la réception (« J'ai reçu un colis » dans Papote Admin),
+   sur une étiquette collée à la boîte : l'installation demande lequel. Au jumelage chez le client, la tablette envoie ce n° de série et sa
    commande est reliée à la famille. Sans la clé, cette étape est simplement sautée.
 6. L'installation refuse une tablette hors critères : Android réel sous 13 (le niveau système compte, pas
    le numéro affiché, souvent maquillé) ou puce sans 4G récente (SC7731E, SC9863A…). `-Essai` l'installe

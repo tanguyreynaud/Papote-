@@ -293,7 +293,8 @@ public class MainActivity extends Activity implements Sync.Listener {
         new Thread(() -> AppCheck.current(getApplicationContext()), "papote-appcheck").start();
         // Appels de la carte SIM : la page sonne et décroche (AppelGsm).
         AppelGsm.ecouter(this, (etat) -> {
-            if ((enPause() || (sync != null && sync.perdue())) && "sonne".equals(etat.optString("etat"))) {
+            // Sauf le SAMU qui rappelle (rappel) : la page lève la pause ou le verrou le temps de cet appel.
+            if ((enPause() || (sync != null && sync.perdue())) && "sonne".equals(etat.optString("etat")) && !etat.optBoolean("rappel")) {
                 AppelGsm.raccrocher(); // Papote en pause (abonnement) ou tablette verrouillée : pas d'appel (« occupé »)
                 return;
             }
@@ -351,6 +352,11 @@ public class MainActivity extends Activity implements Sync.Listener {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+    }
+
+    /** Débogage USB allumé (l'activité est ouverte aux autres applis, un essai ne doit pas se lancer tout seul). */
+    private boolean adbBranche() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
     }
 
     private void handleIntent(Intent intent) {
@@ -414,6 +420,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
         String canal = intent.getStringExtra("canal");
         if (canal != null) prefs.edit().putString("canal", "test".equals(canal) ? "test" : "").apply();
+        // Essai sans composer le 15 (par câble, débogage USB allumé) : pendant une heure, comme après un
+        // appel du 15, un numéro inconnu sonne. adb shell am start -n com.papote.tablette/.MainActivity --ez essaiRappel15 true
+        if (intent.getBooleanExtra("essaiRappel15", false) && adbBranche()) Telephone.essaiRappelUrgence(this);
         String numbers = intent.getStringExtra("numeros");
         if (numbers != null) prefs.edit().putString("alertNumbers", numbers.replaceAll("[^0-9+,]", "")).apply();
         String ville = intent.getStringExtra("ville");

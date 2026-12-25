@@ -59,4 +59,17 @@ public class AppelGsmTest {
         org.junit.Assert.assertFalse("ancien appel remplacé : ignoré", AppelGsm.estLAppelSuivi(ancien, nouveau));
         org.junit.Assert.assertFalse("plus d'appel suivi : ignoré", AppelGsm.estLAppelSuivi(ancien, null));
     }
+
+    // Tanguy, 25/12 : après un appel du 15, le SAMU qui rappelle pendant une conversation entendait « occupé ».
+    @Test
+    public void leRappelDuSamuPasseSeulementQuandIlFaut() {
+        int enLigne = android.telecom.Call.STATE_ACTIVE, enAttente = android.telecom.Call.STATE_HOLDING;
+        assertEquals("un autre appel : refusé, comme avant", AppelGsm.REFUSER, AppelGsm.arbitrer(enLigne, false, false));
+        assertEquals("Mamie parle à un proche : il sonne par-dessus", AppelGsm.ATTENDRE, AppelGsm.arbitrer(enLigne, false, true));
+        assertEquals(AppelGsm.ATTENDRE, AppelGsm.arbitrer(enAttente, false, true));
+        assertEquals("un proche sonne encore : le SAMU prend sa place", AppelGsm.REMPLACER,
+                AppelGsm.arbitrer(android.telecom.Call.STATE_RINGING, false, true));
+        assertEquals(AppelGsm.REMPLACER, AppelGsm.arbitrer(android.telecom.Call.STATE_DIALING, false, true));
+        assertEquals("déjà avec le 15 ou le SAMU : jamais dérangé", AppelGsm.REFUSER, AppelGsm.arbitrer(enLigne, true, true));
+    }
 }

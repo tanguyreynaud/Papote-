@@ -1,0 +1,250 @@
+﻿# Fenêtre « Installer une tablette » (23/12) : la petite application de Tanguy, ouverte par l'icône du bureau
+# (creer-raccourci-bureau.bat la crée, une fois). Remplace PowerShell + git pull + installer-tablette.bat + diagnostic.bat.
+# Comment ça marche, sans rien installer sur le PC :
+#   - ce script met Papote à jour sur le PC (git pull, seulement si aucun fichier suivi n'est modifié) ;
+#   - il ouvre la page fenetre/index.html dans une fenêtre Edge sans barre d'adresse (mode « application ») ;
+#   - la page lui parle par http://localhost:<port>, adresse protégée par un jeton tiré au hasard à chaque ouverture ;
+#   - il lance installer-tablette.ps1 (ou diagnostic.ps1) avec PAPOTE_FENETRE=1 : le script d'installation, celui qui
+#     est testé, fait tout le travail ; ses messages, étapes et questions arrivent ici (fenetre-liaison.ps1) et
+#     les réponses (boutons de la page) repartent vers lui.
+# La fenêtre fermée, réduite longtemps ou en panne : l'installation en cours n'est JAMAIS coupée au milieu (25/12 : tablette
+# laissée à moitié faite, kiosque posé). Elle va jusqu'à sa prochaine question ou sa fin, puis tout s'arrête. Rien d'écrit en dehors du dépôt, hormis le
+# profil de la fenêtre Edge (%LOCALAPPDATA%\Papote\fenetre).
+# Essais : installation/tests/installer-fenetre.tests.ps1 (faux adb, sans navigateur).
+param(
+    # Port de l'adresse locale (0 = un port libre au hasard)
+    [int]$Port = 0,
+    # Essais : pas de fenêtre Edge ni de git pull, jeton imposé
+    [switch]$SansNavigateur,
+    [switch]$SansMaj,
+    [string]$Jeton,
+    # Essais : script intermédiaire qui lance installer-tablette.ps1 (faux internet, pas d'attente)
+    [string]$Lanceur,
+    # Options passées à installer-tablette.ps1 (essais : -SansControle)
+    [string[]]$Options = @()
+)
+
+$ErrorActionPreference = 'Stop'
+$Ici = $PSScriptRoot
+$Depot = Split-Path $Ici -Parent
+$PagePath = Join-Path (Join-Path $Ici 'fenetre') 'index.html'
+$Utf8 = New-Object Text.UTF8Encoding $false
+
+# Journal des événements envoyés à la page : chaque élément est un objet JSON déjà écrit.
+$script:Evts = New-Object 'System.Collections.Generic.List[string]'
+function Evt([hashtable]$m) { $script:Evts.Add(($m | ConvertTo-Json -Compress -Depth 4)) }
+
+if (-not $Port) {
+    $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+    $l.Start(); $Port = $l.LocalEndpoint.Port; $l.Stop()
+}
+if (-not $Jeton) { $Jeton = [guid]::NewGuid().ToString('N') }
+# « localhost » : seule adresse qu'un compte Windows sans droits d'administrateur peut ouvrir.
+$listener = New-Object Net.HttpListener
+$listener.Prefixes.Add("http://localhost:$Port/")
+$listener.Start()
+$Adresse = "http://localhost:$Port/?k=$Jeton"
+Write-Output "ADRESSE $Adresse"
+
+if (-not $SansNavigateur) {
+    $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if ($edge) {
+        Start-Process $edge -ArgumentList @("--app=$Adresse", '--window-size=1000,720', '--no-first-run',
+            "--user-data-dir=$env:LOCALAPPDATA\Papote\fenetre")
+    } else {
+        Start-Process $Adresse
+    }
+}
+
+# --- Le script d'installation (ou de vérification) qui tourne -----------------------------------------------------
+$script:Proc = $null
+$script:LectOut = $null
+$script:LectErr = $null
+
+function Lancer([string]$quoi) {
+    $fichier = Join-Path $Ici $(if ($quoi -eq 'diagnostic') { 'diagnostic.ps1' } else { 'installer-tablette.ps1' })
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
+    if ($Lanceur) { $arguments += @($Lanceur, $fichier) } else { $arguments += $fichier }
+    if ($quoi -ne 'diagnostic') { $arguments += $Options }
+    $psi = New-Object Diagnostics.ProcessStartInfo ((Get-Process -Id $PID).Path)
+    $psi.Arguments = ($arguments | ForEach-Object { if ("$_" -match '[\s"]') { '"' + ("$_" -replace '"', '\"') + '"' } else { "$_" } }) -join ' '
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $Utf8
+    $psi.StandardErrorEncoding = $Utf8
+    $psi.WorkingDirectory = $Ici
+    $psi.EnvironmentVariables['PAPOTE_FENETRE'] = '1'
+    Evt @{ t = 'debut'; mode = $quoi }
+    $script:EntreeFermee = $false
+    $script:Proc = [Diagnostics.Process]::Start($psi)
+    # Les réponses sont des lettres et des chiffres (O, N, 1, passer) : l'encodage de l'entrée n'a pas d'importance.
+    $script:Proc.StandardInput.AutoFlush = $true
+    $script:LectOut = $script:Proc.StandardOutput.ReadLineAsync()
+    $script:LectErr = $script:Proc.StandardError.ReadLineAsync()
+}
+
+function Ligne([string]$texte, [bool]$erreur) {
+    if (-not $erreur -and $texte.StartsWith('@@PAPOTE ')) {
+        $json = $texte.Substring(9)
+        try { $null = $json | ConvertFrom-Json; $script:Evts.Add($json); return } catch {}
+    }
+    if ($texte.Trim()) { Evt @{ t = 'brut'; x = $texte.TrimEnd() } }
+}
+
+# Lit ce que le script a écrit depuis le dernier passage, sans jamais attendre.
+function Pomper {
+    if (-not $script:Proc) { return }
+    while ($script:LectOut -and $script:LectOut.IsCompleted) {
+        $t = $script:LectOut.Result
+        if ($null -eq $t) { $script:LectOut = $null; break }
+        Ligne $t $false
+        $script:LectOut = $script:Proc.StandardOutput.ReadLineAsync()
+    }
+    while ($script:LectErr -and $script:LectErr.IsCompleted) {
+        $t = $script:LectErr.Result
+        if ($null -eq $t) { $script:LectErr = $null; break }
+        Ligne $t $true
+        $script:LectErr = $script:Proc.StandardError.ReadLineAsync()
+    }
+    if (-not $script:LectOut -and -not $script:LectErr -and $script:Proc.HasExited) {
+        $script:Proc.WaitForExit()
+        Evt @{ t = 'processus-fini'; code = $script:Proc.ExitCode }
+        $script:Proc = $null
+    }
+}
+
+function Arreter-Script {
+    if ($script:Proc -and -not $script:Proc.HasExited) { try { $script:Proc.Kill() } catch {} }
+}
+
+# --- Le PC : à jour, relié au stock, adb présent -------------------------------------------------------------------
+function Verifier-PC {
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($SansMaj) {
+    } elseif (-not $git -or -not (Test-Path (Join-Path $Depot '.git'))) {
+        Evt @{ t = 'pc'; ok = $false; x = 'Mise à jour de Papote sur le PC impossible (git absent)' }
+    } else {
+        $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        # Fichiers suivis modifiés à la main : ne rien forcer (guide 1). Les fichiers non suivis (platform-tools, copies
+        # du moteur des pages) ne gênent pas.
+        $modifies = & $git.Path -C $Depot status --porcelain --untracked-files=no 2>&1
+        if ($modifies) {
+            Evt @{ t = 'pc'; ok = $false; x = 'Fichiers modifiés sur ce PC : Papote pas mise à jour (demandez à Claude)' }
+        } else {
+            $res = (& $git.Path -C $Depot pull --ff-only 2>&1 | ForEach-Object { "$_" }) -join ' '
+            if ($LASTEXITCODE -eq 0) { Evt @{ t = 'pc'; ok = $true; x = 'Papote à jour sur ce PC' } }
+            else { Evt @{ t = 'pc'; ok = $false; x = 'Papote pas mise à jour (internet ?)'; detail = $res } }
+        }
+        $ErrorActionPreference = $old
+    }
+    if (Test-Path (Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json')) {
+        Evt @{ t = 'pc'; ok = $true; x = 'Stock de l''admin relié' }
+    } else {
+        Evt @{ t = 'pc'; ok = $false; x = 'Stock pas relié : pas de numéro T-… à la fin' }
+    }
+    $adb = (Get-Command adb -CommandType Application -ErrorAction SilentlyContinue) -or
+        (@((Join-Path $Ici 'platform-tools\adb.exe'), "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe",
+           'C:\Android\Sdk\platform-tools\adb.exe', "$env:LOCALAPPDATA\Flutter\platform-tools\adb.exe") | Where-Object { Test-Path $_ })
+    if (-not $adb) { Evt @{ t = 'pc'; ok = $false; x = 'ADB introuvable : voir le guide 0' } }
+    Evt @{ t = 'pc-pret' }
+}
+
+# --- Les demandes de la page ---------------------------------------------------------------------------------------
+function Envoyer($ctx, [int]$statut, [string]$type, [string]$corps) {
+    $octets = $Utf8.GetBytes($corps)
+    $ctx.Response.StatusCode = $statut
+    $ctx.Response.ContentType = $type
+    $ctx.Response.Headers['Cache-Control'] = 'no-store'
+    $ctx.Response.ContentLength64 = $octets.Length
+    $ctx.Response.OutputStream.Write($octets, 0, $octets.Length)
+    $ctx.Response.Close()
+}
+
+$script:EnMarche = $true
+$script:DernierAppel = $null
+$script:Ouvert = Get-Date
+$script:PageFermee = $null
+# Sans nouvelles de la page : réduite, Edge ne la laisse parler qu'une fois par minute, d'où 3 minutes ; fermée pour de
+# bon (elle l'a dit en partant), 10 secondes, le temps d'un rechargement.
+$SilenceMax = if ($env:PAPOTE_SILENCE) { [int]$env:PAPOTE_SILENCE } else { 180 }
+function Page-Partie {
+    if (-not $script:DernierAppel) { return ((Get-Date) - $script:Ouvert).TotalMinutes -gt 2 }
+    if ($script:PageFermee -and ((Get-Date) - $script:PageFermee).TotalSeconds -gt 10) { return $true }
+    return ((Get-Date) - $script:DernierAppel).TotalSeconds -gt $SilenceMax
+}
+
+function Traiter($ctx) {
+    $req = $ctx.Request
+    $chemin = $req.Url.AbsolutePath
+    if ($req.HttpMethod -eq 'GET' -and $chemin -eq '/') {
+        if ($req.QueryString['k'] -ne $Jeton) { Envoyer $ctx 403 'text/plain; charset=utf-8' 'Adresse périmée : relancez « Installer une tablette ».'; return }
+        Envoyer $ctx 200 'text/html; charset=utf-8' ([IO.File]::ReadAllText($PagePath, $Utf8)); return
+    }
+    # Page fermée (navigator.sendBeacon ne peut pas mettre d'en-tête : jeton dans l'adresse, l'effet est limité à ceci).
+    if ($req.HttpMethod -eq 'POST' -and $chemin -eq '/api/partie' -and $req.QueryString['k'] -eq $Jeton) {
+        $script:PageFermee = Get-Date
+        Envoyer $ctx 200 'application/json' '{"ok":true}'; return
+    }
+    # Tout le reste exige le jeton : une page web ouverte ailleurs sur le PC ne peut rien lancer.
+    if ($req.Headers['X-Papote'] -ne $Jeton) { Envoyer $ctx 403 'text/plain' 'non'; return }
+    $script:DernierAppel = Get-Date; $script:PageFermee = $null
+    if ($req.HttpMethod -eq 'GET' -and $chemin -eq '/api/evenements') {
+        $depuis = 0
+        [void][int]::TryParse("$($req.QueryString['depuis'])", [ref]$depuis)
+        $n = $script:Evts.Count
+        $partie = if ($depuis -lt $n) { $script:Evts.GetRange([Math]::Max(0, $depuis), $n - [Math]::Max(0, $depuis)) -join ',' } else { '' }
+        Envoyer $ctx 200 'application/json; charset=utf-8' ('{"n":' + $n + ',"enCours":' + $(if ($script:Proc) { 'true' } else { 'false' }) + ',"e":[' + $partie + ']}')
+        return
+    }
+    if ($req.HttpMethod -eq 'POST' -and $chemin -eq '/api/action') {
+        $lecteur = New-Object IO.StreamReader ($req.InputStream, $Utf8)
+        $demande = $lecteur.ReadToEnd() | ConvertFrom-Json
+        switch ("$($demande.a)") {
+            { $_ -in 'installer', 'diagnostic' } {
+                if ($script:Proc) { Envoyer $ctx 409 'application/json' '{"ok":false}'; return }
+                Lancer $_
+            }
+            'repondre' {
+                if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }
+            }
+            'arreter' { Arreter-Script }
+            'fermer' { Arreter-Script; $script:EnMarche = $false }
+            default { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }
+        }
+        Envoyer $ctx 200 'application/json' '{"ok":true}'
+        return
+    }
+    Envoyer $ctx 404 'text/plain' 'introuvable'
+}
+
+$pcVerifie = $false
+$tour = Get-Date
+$attente = $listener.GetContextAsync()
+try {
+    while ($script:EnMarche) {
+        if ($attente.Wait(150)) {
+            $ctx = $attente.Result
+            $attente = $listener.GetContextAsync()
+            try { Traiter $ctx } catch { try { Envoyer $ctx 500 'text/plain' "$($_.Exception.Message)" } catch {} }
+        }
+        Pomper
+        # La page est ouverte : vérification du PC (git pull peut prendre quelques secondes).
+        if (-not $pcVerifie -and $script:DernierAppel) { $pcVerifie = $true; Verifier-PC }
+        # Le PC sort de veille (ou git a pris du temps) : la page n'a pas pu parler non plus, on lui laisse sa chance.
+        if (((Get-Date) - $tour).TotalSeconds -gt 20 -and $script:DernierAppel) { $script:DernierAppel = Get-Date }
+        $tour = Get-Date
+        # Page partie : le script finit ce qu'il fait ; à sa prochaine question, plus personne pour répondre, il s'arrête
+        # de lui-même (entrée fermée, « la fenêtre a été fermée »).
+        if (Page-Partie) {
+            if (-not $script:Proc) { $script:EnMarche = $false }
+            elseif (-not $script:EntreeFermee) { $script:EntreeFermee = $true; try { $script:Proc.StandardInput.Close() } catch {} }
+        }
+    }
+} finally {
+    Arreter-Script
+    $listener.Stop()
+}
