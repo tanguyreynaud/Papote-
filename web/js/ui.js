@@ -3,6 +3,91 @@
 // Fenêtres ouvertes, la plus récente en dernier : le bouton retour d'Android ferme la dernière.
 const ouvertes = [];
 
+// ---------- Lecteur d'écran et clavier (relecture du 25/12) ----------
+// Une fenêtre ou une feuille du bas ouverte prend la main : elle est annoncée par son titre, la page derrière ne se lit
+// et ne se touche plus, Tab reste dedans, Échap la ferme. Fermée, la main revient au bouton qui l'a ouverte.
+let numeroFenetre = 0;
+let suivreFenetres = () => {}; // posé par tenirLaMain : l'admin a ses propres règles (dialogue.js)
+const fenetreDuDessus = () => [...document.querySelectorAll('.dialog-back:not(.closing)')].pop() || null;
+const feuilleOuverte = () => document.querySelector('.sheet:not([hidden])');
+
+// Le bouton qui vient d'être touché. Un iPhone ne donne pas la main au bouton touché : on prend alors le dernier toucher.
+function boutonDOrigine() {
+  const a = document.activeElement;
+  if (a && a !== document.body) return a;
+  if (!dernierToucher || performance.now() - dernierToucher.t > 1000) return null;
+  return dernierToucher.ev.target?.closest?.('button, a, [tabindex]') || null;
+}
+
+// Jamais un champ de texte : le clavier du téléphone s'ouvrirait tout seul.
+function rendreLaMain(origine, fenetre) {
+  const a = document.activeElement;
+  if (a && a !== document.body && !fenetre.contains(a)) return; // la main est déjà ailleurs, voulue par l'écran
+  if (!origine?.isConnected || origine.matches('input, textarea, select') || !origine.getClientRects().length) return;
+  origine.focus({ preventScroll: true });
+}
+
+/**
+ * Appli des proches : tient la main dans la fenêtre ou la feuille ouverte. auDessus() : appel ou petit guide à l'écran
+ * (Échap n'y fait rien) ; ouverture() : quelque chose vient de s'ouvrir ; retour() : ferme la feuille, comme sa croix.
+ */
+export function tenirLaMain({ auDessus, ouverture, retour }) {
+  const page = document.querySelectorAll('body > main, body > nav');
+  const inerte = () => { const oui = !!(fenetreDuDessus() || feuilleOuverte()); page.forEach((e) => { e.inert = oui; }); };
+  suivreFenetres = (ouvre) => { inerte(); if (ouvre) ouverture(); };
+  const origines = new Map();
+  for (const feuille of document.querySelectorAll('.sheet')) {
+    const titre = feuille.querySelector('.sheet-head h2');
+    titre.id ||= `${feuille.id}-titre`;
+    titre.tabIndex = -1;
+    feuille.setAttribute('role', 'dialog');
+    feuille.setAttribute('aria-modal', 'true');
+    feuille.setAttribute('aria-labelledby', titre.id);
+    let ouverte = !feuille.hidden;
+    new MutationObserver(() => {
+      if (ouverte === !feuille.hidden) return;
+      ouverte = !feuille.hidden;
+      if (ouverte) {
+        const origine = boutonDOrigine();
+        origines.set(feuille, feuille.contains(origine) ? null : origine);
+        suivreFenetres(true);
+        // « Nouveau rappel » donne déjà la main à son premier champ ; une question posée par-dessus la garde aussi.
+        if (!feuille.contains(document.activeElement) && !fenetreDuDessus()) titre.focus({ preventScroll: true });
+      } else {
+        suivreFenetres(false);
+        if (!fenetreDuDessus() && !feuilleOuverte()) rendreLaMain(origines.get(feuille), feuille);
+        origines.delete(feuille);
+      }
+    }).observe(feuille, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  let fermeeLe = -Infinity;
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+    const dessus = fenetreDuDessus() || (auDessus() ? null : feuilleOuverte());
+    if (!dessus) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (!dessus.matches('.sheet')) { fermerFenetre(); return; }
+      // La feuille se ferme par un Retour, un peu plus tard : un 2e Échap pressé entre-temps quitterait la page.
+      if (performance.now() - fermeeLe < 400) return;
+      fermeeLe = performance.now();
+      retour();
+      return;
+    }
+    const arrets = [...dessus.querySelectorAll('button, a[href], input, select, textarea, summary, video[controls], [tabindex]')]
+      .filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+    if (!arrets.length) { e.preventDefault(); return; }
+    const [premier, dernier] = [arrets[0], arrets[arrets.length - 1]];
+    const a = document.activeElement;
+    const dehors = !dessus.contains(a);
+    if (e.shiftKey ? (dehors || a === premier || !arrets.includes(a)) : (dehors || a === dernier)) {
+      e.preventDefault();
+      (e.shiftKey ? dernier : premier).focus();
+    }
+  });
+}
+
 // Double appui sur un bouton qui ouvre une fenêtre : le 2e toucher tombe sur la fenêtre à peine ouverte, au même
 // endroit. Sur un petit écran (iPhone 15 dans Safari, 659 px de haut), il tombait sur « Garder Papote » de la fenêtre
 // « Avant de partir » à peine ouverte : elle se refermait aussitôt (« Résilier » doublé = rien ne s'ouvre, « Merci de
@@ -59,7 +144,22 @@ export function dialog(message, buttons, extra = null) {
     const box = document.createElement('div');
     box.className = extra?.cls ? `dialog ${extra.cls}` : 'dialog';
     box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    const origine = boutonDOrigine();
+    const numero = ++numeroFenetre;
     const text = document.createElement('p');
+    // Le nom lu : le titre, sinon la question ; l'explication est lue à la suite.
+    const nommer = () => {
+      const question = text.querySelector('.dialog-q');
+      const nom = h.textContent ? h : question || text;
+      const suite = nom === text || text.hidden ? null : nom === h ? text : text.querySelector('.dialog-d');
+      nom.id = `fenetre-${numero}-nom`;
+      box.setAttribute('aria-labelledby', nom.id);
+      if (suite) { suite.id = `fenetre-${numero}-suite`; box.setAttribute('aria-describedby', suite.id); } else box.removeAttribute('aria-describedby');
+    };
+    const h = document.createElement('h2');
+    h.className = 'dialog-title';
+    h.textContent = extra?.title || '';
     // Sans titre : la première phrase, si elle est courte, est la question (en gras), la suite l'explique (plus
     // discrète). Le texte complet reste dans le même paragraphe, mot pour mot.
     let numeros = null;
@@ -112,6 +212,7 @@ export function dialog(message, buttons, extra = null) {
       }
       adresseTouchable(text);
       text.hidden = !t;
+      nommer();
     };
     poserTexte(message);
     const row = document.createElement('div');
@@ -133,6 +234,8 @@ export function dialog(message, buttons, extra = null) {
       ouvertes.splice(ouvertes.indexOf(close), 1);
       back.classList.add('closing');
       setTimeout(() => back.remove(), 150);
+      suivreFenetres(false);
+      if (!fenetreDuDessus()) rendreLaMain(origine, back);
       resolve(value);
     };
     // Boutons changés juste après un toucher sur un bouton de cette fenêtre (api.boutons) : le 2e toucher d'un double
@@ -168,9 +271,6 @@ export function dialog(message, buttons, extra = null) {
     };
     poserBoutons(buttons);
     back.addEventListener('click', (e) => { if (e.target === back && !doublon(e)) close(false); });
-    const h = document.createElement('h2');
-    h.className = 'dialog-title';
-    h.textContent = extra?.title || '';
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -203,7 +303,7 @@ export function dialog(message, buttons, extra = null) {
     }
     // Fenêtre qui change en restant ouverte (SOS : en cours, puis comment il s'est terminé) : titre, texte, boutons.
     extra?.api?.({
-      titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); },
+      titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); nommer(); },
       texte: (t) => poserTexte(t),
       boutons: (liste) => {
         poserBoutons(liste);
@@ -286,6 +386,7 @@ export function dialog(message, buttons, extra = null) {
     const modale = /\bdialog-admin\b/.test(extra?.cls || '') && [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal') && !d.classList.contains('attente-papote')).pop();
     (modale || document.body).append(back);
     ouvertes.push(close);
+    suivreFenetres(true);
     // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
     // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
     // principal en haut.
