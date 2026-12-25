@@ -374,10 +374,22 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   await client.locator('.repliable-tete').click();
   assert.strictEqual(await client.locator('dl').isVisible(), true);
   await capture('fiche');
-  await echanges.getByRole('button', { name: 'Joint' }).click();
-  await echanges.locator('li', { hasText: 'Appel : joint' }).waitFor();
+  // « Pas de réponse » touché par erreur : « Annuler » dans la bulle, rien n'est écrit.
+  const avant = ((await cmd.ref.get()).get('relances') || []).length;
+  await p.locator('.carte-echanges').getByRole('button', { name: 'Pas de réponse' }).click();
+  await p.locator('.carte-echanges li', { hasText: 'Appel : pas de réponse' }).waitFor();
+  await p.locator('.annuler-bulle').click();
+  await p.locator('.carte-echanges li', { hasText: 'Appel : pas de réponse' }).waitFor({ state: 'detached' });
+  await p.clock.runFor(10_000);
+  await s.calme();
+  assert.strictEqual(((await cmd.ref.get()).get('relances') || []).length, avant, 'appel annulé : aucune relance écrite');
+  // « Joint » : visible tout de suite, écrit au serveur après le délai d'« Annuler ».
+  await p.locator('.carte-echanges').getByRole('button', { name: 'Joint' }).click();
+  await p.locator('.carte-echanges li', { hasText: 'Appel : joint' }).waitFor();
+  await p.clock.runFor(10_000);
   await s.calme();
   const relances = (await cmd.ref.get()).get('relances') || [];
+  assert.strictEqual(relances.length, avant + 1);
   assert.strictEqual(relances[relances.length - 1].resultat, 'joint');
 
   // Compta : le mois en trois chiffres, le détail au toucher.

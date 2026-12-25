@@ -571,3 +571,36 @@ test('admin : « Colis déposé » puis « Annuler » : la commande revient à p
     if (avantDelai == null) delete process.env.PAPOTE_DELAI_MAIL_ENVOI; else process.env.PAPOTE_DELAI_MAIL_ENVOI = avantDelai;
   }
 });
+
+// Tablette sur la box du client (25/12) : pas de carte SIM, ni étape « La carte SIM » ni test de carte ; l'étiquette
+// et le dépôt passent sans SIM (formule « wifi », règle serveur de l'étiquette).
+test('admin : commande offerte « sur la box », « Préparer l\'envoi » sans carte SIM jusqu\'au colis déposé', async () => {
+  await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
+  const tablette = await a.tablettePreparee();
+  const { id } = await s.appeler('gestionCommandeOfferte', { nom: 'Mamie Box', formule: 'wifi', email: 'box@exemple.fr', telephone: '0612345678' }, a.TANGUY);
+  // Point relais noté sur la commande (une commande offerte n'en a pas à sa création).
+  await s.db.doc(`commandes/${id}`).update({ livraison: { transporteur: 'mondial-relay', id: '012345', nom: 'Relais test', adresse: '2 rue des Lilas', cp: '07000', ville: 'Privas' } });
+  assert.strictEqual((await s.lire(`commandes/${id}`)).formule, 'wifi');
+  const t = await ouvrirAdmin('ordinateur', { hash: `#commande/${id}` });
+  const p = t.page;
+  await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+  await parcours(t).waitFor();
+  const liste = await p.locator('dialog.parcours .pc-etapes').innerText();
+  assert.doesNotMatch(liste, /carte SIM/i, liste);
+  assert.match(await p.locator('.pc-corps').innerText(), /Sur la box du client : pas de carte SIM/);
+  for (let i = 0; i < 6 && await titreEtape(t) !== 'Étiquette et dépôt'; i++) {
+    await remplirEtape(t, { tablette });
+    assert.strictEqual(await suivant(t), '', `étape « ${await titreEtape(t).catch(() => '?')} »`);
+  }
+  assert.strictEqual(await titreEtape(t), 'Étiquette et dépôt');
+  await remplirEtape(t, { tablette });
+  assert.strictEqual(await suivant(t), '');
+  await parcours(t).waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
+  await s.calme();
+  const c = await s.lire(`commandes/${id}`);
+  assert.strictEqual(c.expedition, 'envoyee');
+  const fiche = await s.lire(`stock/${tablette.fiche}`);
+  assert.strictEqual(fiche.etat, 'envoyee');
+  assert.ok(!fiche.simId, 'aucune carte SIM reliée');
+  assert.strictEqual(nbAppels('gestionSim'), 0, 'aucune carte touchée pendant la préparation');
+});
