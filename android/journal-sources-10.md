@@ -47,7 +47,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Thor Heyerdahl : en.wikipedia.org ; techno-science.net (Kon-Tiki)
 - Moulin Rouge : en.wikipedia.org ; letribunaldunet.fr
 - Poisson volant : en.wikipedia.org/wiki/Flying_fish ; figaronautisme.meteoconsult.fr ; techno-science.net (Kon-Tiki)
-- Marinière : figaronautisme.meteoconsult.fr ; letribunaldunet.fr
+- Kaléidoscope : en.wikipedia.org ; qz.com/1007704
 - Ronchamp : en.wikipedia.org/wiki/Notre-Dame_du_Haut ; culture.gouv.fr (70 ans)
 
 ## 7 octobre
@@ -55,5 +55,63 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Desmond Tutu : en.wikipedia.org ; universalis.fr
 - Luna 3 : en.wikipedia.org ; astronomy.com
 - Noix : vikidia.org ; alpes-isere.com
-- Le Manège enchanté : en.wikipedia.org ; second site à lire
+- Le jeu des mille francs : en.wikipedia.org/wiki/Le_Jeu_des_1000_euros ; ozap.com ; wikimonde.com (Lucien Jeunesse)
 - Chartreuse : alpes-isere.com ; lyoncapitale.fr
+
+Secondes lectures faites le 25/12 : Diderot et Catherine II (en.wikipedia.org), Tutu et la nation arc-en-ciel (vikidia.org), Spoutnik (earthsky.org).
+
+## 8 octobre
+- Sigourney Weaver : en.wikipedia.org ; biography.com
+- Paul Hogan : en.wikipedia.org ; australianoftheyear.org.au
+- Permanente : en.wikipedia.org/wiki/Karl_Nessler ; muyinteresante.okdiario.com ; en.wikipedia.org/wiki/Perm_(hairstyle) (cette dernière dit 1905, les autres 1906)
+- Araignées volantes : irishtimes.com ; nationalgeographic.com
+- Duralex : buzzwebzine.fr ; gralon.net
+- Gérardmer : lejournaldesentreprises.com ; marques-de-france.fr ; parc-ballons-vosges.fr
+
+## 9 octobre
+- Mary Ann Shadd : en.wikipedia.org ; thecanadianencyclopedia.ca
+- Saint-Saëns : en.wikipedia.org ; operadeparis.fr
+- Clément Ader : en.wikipedia.org ; letribunaldunet.fr
+- Coq : futura-sciences.com ; tendanceouest.com (AFP)
+- Charentaises : dhnet.be ; marques-de-france.fr
+- Arles : routard.com ; evous.fr
+
+## 10 octobre
+- Helen Hayes : en.wikipedia.org ; kennedy-center.org
+- Verdi : en.wikipedia.org (9 ou 10 octobre) ; larousse.fr ; universalis.fr
+- Tokyo 1964 : en.wikipedia.org ; nippon.com
+- Colchique : rtbf.be ; 24matins.fr ; eduscol.education.gouv.fr (chanson)
+- Nain jaune : en.wikipedia.org ; synonyme-du-mot.com
+- Vigne de Montmartre : pariszigzag.fr ; paris.fr
+
+## 11 octobre
+- Eleanor Roosevelt : en.wikipedia.org ; mentalfloss.com
+- Henry Heinz : en.wikipedia.org ; thehenryford.org
+- Vatican II : en.wikipedia.org ; aleteia.org
+- Pomme : futura-sciences.com ; euronews.com
+- Ma pomme : universalis.fr ; en.wikipedia.org/wiki/Maurice_Chevalier
+- Cidre : france.fr ; normandie-tourisme.fr
+
+## 12 octobre
+- Thérèse, fête de la bière : muenchen.de ; universalis.fr
+- Pavarotti : en.wikipedia.org ; kennedy-center.org
+- Christophe Colomb : en.wikipedia.org ; vikidia.org
+- Chasselas : culture.gouv.fr ; en.wikipedia.org/wiki/Chasselas_de_Thomery
+- O sole mio : en.wikipedia.org ; classicfm.com
+- Cordes-sur-Ciel : en.wikipedia.org ; connexionfrance.com
+
+## 13 octobre
+- Nana Mouskouri : en.wikipedia.org ; snl.no
+- Yves Montand : larousse.fr ; en.wikipedia.org
+- Greenwich : en.wikipedia.org ; history.co.uk
+- Sorbier : vikidia.org ; provence7.com
+- Mikado : en.wikipedia.org ; eragny.fr
+- Réglisse d’Uzès : anecdotrip.com ; tourismegard.com
+
+## 14 octobre
+- Lillian Gish : en.wikipedia.org ; legacy.com
+- Roger Moore : en.wikipedia.org ; theweek.com
+- Mur du son : space.com ; history.com
+- Phasme : vikidia.org ; laculturegenerale.com
+- Fantômas : en.wikipedia.org ; frenchfilms.org
+- Pelote basque : en.wikipedia.org ; cparici.com
