@@ -75,3 +75,12 @@ test('rapprochement : même montant chez un autre vendeur 2 semaines avant ne ca
   ];
   assert.deepStrictEqual(b.sansFacture(ops, deps, maintenant).map((o) => o.id), ['n', 'f']);
 });
+
+test('sens des montants : signé = garde son signe ; sans signe dans tout le fichier = colonne Type, sinon illisible', () => {
+  const signe = b.lireReleveDetail('Date;Libellé;Montant;Type\n05/02/2027;Banque;-300,00;Remboursement de crédit\n06/02/2027;Remboursement CB;12,00;Paiement carte\n');
+  assert.deepStrictEqual(signe.operations.map((o) => o.montant), [-30000, 1200]);
+  const sansSigne = b.lireReleveDetail('Date;Libellé;Montant;Type\n05/02/2027;OVH;14,39;Débit\n06/02/2027;Stripe;50,00;Crédit\n07/02/2027;Mystère;9,99;Autre\n');
+  assert.deepStrictEqual(sansSigne.operations.map((o) => o.montant), [-1439, 5000]);
+  assert.strictEqual(sansSigne.illisibles, 1);
+  assert.throws(() => b.lireReleveDetail('Date;Libellé;Montant\n05/02/2027;OVH;14,39\n'), /quels montants sont des sorties/);
+});

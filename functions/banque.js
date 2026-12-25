@@ -34,7 +34,7 @@ function champs(ligne, sep) {
 // « 1 234,56 », « -45.20 », « 45,20 € » → centimes ; null si ce n'est pas un montant.
 // « -14,39 EUR », « 1.234 » (mille) et « 1,234.56 » (anglais) compris (relecture admin-8, point 3).
 function centimes(v) {
-  let s = String(v == null ? '' : v).replace(/[\s\u00a0\u202f€$£]/g, '').replace(/(EUR|USD|GBP)$/i, '').replace(/^\+/, '');
+  let s = String(v == null ? '' : v).replace(/−/g, '-').replace(/[\s\u00a0\u202f€$£]/g, '').replace(/(EUR|USD|GBP)$/i, '').replace(/^\+/, '');
   if (!s) return null;
   if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
@@ -83,6 +83,8 @@ function lireReleveDetail(texte) {
     if (c.date >= 0 && (c.montant >= 0 || c.debit >= 0)) { tete = i; idx = c; }
   }
   if (tete < 0) throw new Error('Ce fichier ne ressemble pas à un relevé : il faut les colonnes Date et Montant (export CSV de Shine).');
+  // Aucun montant signé dans tout le fichier : les sorties ne se distinguent que par la colonne Type.
+  const sansSigne = idx.montant >= 0 && !lignes.slice(tete + 1).some((l) => /^\s*[-−]/.test(String(champs(l, sep)[idx.montant] || '')));
   const out = [];
   let illisibles = 0;
   for (const l of lignes.slice(tete + 1)) {
@@ -96,17 +98,22 @@ function lireReleveDetail(texte) {
       if (d) montant = -Math.abs(d); else if (c) montant = Math.abs(c);
       else if (d === 0 || c === 0) montant = 0;
     }
-    // Montant sans signe et colonne « Type » : « Débit » / « Crédit » donne le sens.
-    if (montant && idx.sens >= 0) {
-      const sens = sansAccents(v[idx.sens]);
-      if (/debit|prelevement|sortie|paiement|carte/.test(sens)) montant = -Math.abs(montant);
-      else if (/credit|entree|virement recu/.test(sens)) montant = Math.abs(montant);
+    // Montant écrit SANS signe : la colonne « Type » donne le sens (« Débit » / « Crédit »), sinon la ligne est illisible
+    // (jamais un crédit par défaut, qui cacherait un prélèvement). Un montant signé garde son signe, quel que soit le
+    // type (« -300 ; Remboursement de crédit » reste une sortie) (revérification admin-8, R1).
+    const brut = idx.montant >= 0 ? String(v[idx.montant] || '').trim() : '';
+    if (montant && idx.montant >= 0 && !/^[-+−]/.test(brut)) {
+      const sens = idx.sens >= 0 ? sansAccents(v[idx.sens]) : '';
+      if (/^(debit|d|sortie|prelevement)$/.test(sens)) montant = -Math.abs(montant);
+      else if (/^(credit|c|entree)$/.test(sens)) montant = Math.abs(montant);
+      else if (sansSigne) montant = null;
     }
     if (montant === 0 && date != null) continue;
     if (date == null || montant == null) { illisibles += 1; continue; }
     const libelle = (idx.libelle >= 0 ? v[idx.libelle] : '') || 'Opération';
     out.push({ date, libelle: libelle.slice(0, 200), montant });
   }
+  if (!out.length && sansSigne && illisibles) throw new Error('Ce relevé ne dit pas quels montants sont des sorties : exportez-le avec les montants signés (« - » pour une sortie) ou avec les colonnes Débit et Crédit.');
   if (!out.length) throw new Error('Aucune opération lue dans ce fichier.');
   return { operations: out, illisibles };
 }

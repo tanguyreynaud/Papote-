@@ -2881,6 +2881,9 @@ async function boiteContact(faire) {
     auth: { user: utilisateur, pass: FACTURES_MOT_DE_PASSE.value() },
     // Une boîte muette ne doit pas tenir la fonction (60 s) : 15 s pour répondre (relecture admin-8, point 2).
     connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 20000 });
+  // Sans écouteur, une erreur de la connexion (boîte muette, délai dépassé) ferait tomber tout le processus
+  // (revérification admin-8, R2) : notée, l'appel en cours échoue proprement.
+  client.on('error', (e) => logger.warn('Boîte contact@', { erreur: e && e.message }));
   await client.connect();
   try {
     return await faire(client);
@@ -2918,7 +2921,7 @@ exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT
     // Un seul envoi pour un double appui ou un nouvel essai après une page restée sans réponse : la même réponse à la
     // même adresse n'est pas renvoyée pendant 24 h une fois partie, ni pendant qu'un envoi est en cours (2 min). Un
     // envoi refusé libère tout de suite : Tanguy voit l'erreur et renvoie (relecture admin-8, point 2).
-    const empreinte = require('crypto').createHash('sha256').update(`${email}|${texte}`).digest('hex').slice(0, 24);
+    const empreinte = require('crypto').createHash('sha256').update(`${email}|${reponseA || ''}|${texte}`).digest('hex').slice(0, 24);
     const verrou = db().doc(`gestion/reponsesMail/envois/${empreinte}`);
     const deja = await db().runTransaction(async (tx) => {
       const v = await tx.get(verrou);
@@ -2941,10 +2944,15 @@ exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT
     const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen: 'e-mail', par: qui, sujet: contenu.subject.slice(0, 200), texte: texte.slice(0, 500) }].slice(-20);
     await snap.ref.update({ relances });
     // La réponse est partie : la copie dans « Envoyés » est au mieux, 20 s au plus.
+    let boite = null;
+    let minuterie = null;
     const rangee = await Promise.race([
-      boiteContact((client) => echangesMail.rangerDansEnvoyes({ client, de: MAIL_EXPEDITEUR.value(), a: email, contenu })),
-      new Promise((ok) => setTimeout(() => ok(false), 20000)),
+      boiteContact((client) => { boite = client; return echangesMail.rangerDansEnvoyes({ client, de: MAIL_EXPEDITEUR.value(), a: email, contenu }); }),
+      new Promise((ok) => { minuterie = setTimeout(() => ok(false), 20000); }),
     ]).catch((e) => { logger.warn('Copie de la réponse dans Envoyés', { erreur: e.message }); return false; });
+    clearTimeout(minuterie);
+    // Course perdue : la connexion est fermée, rien ne reste ouvert après la réponse.
+    if (rangee === false && boite) { try { boite.close(); } catch (e) { /* déjà fermée */ } }
     return { ok: true, rangee };
   }
   throw new HttpsError('invalid-argument', 'Action inconnue.');
