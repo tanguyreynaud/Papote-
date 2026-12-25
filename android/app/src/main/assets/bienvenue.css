@@ -316,7 +316,6 @@
 }
 /* Tablette sur box : « Suivant » (23/12). */
 .bonjour-suivant { margin: 6vmin auto 0; min-width: 46vmin; }
-.bonjour-suivant[hidden] { display: none; }
 .sur-box .bonjour-titre { font-size: 14vmin; }
 .sur-box .bonjour-sub { max-width: 105vmin; line-height: 1.35; }
 .sur-box .bonjour-famille { margin-top: 4.5vmin; }

@@ -535,7 +535,7 @@
           : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1] + ' sont là.';
       page.appendChild(el('p', 'bonjour-noms', phrase));
     }
-    var suivant = page.appendChild(button('Suivant', 'primary bonjour-suivant', function () { terminer(); }));
+    var suivant = button('Suivant', 'primary bonjour-suivant', function () { terminer(); });
     root.appendChild(page);
     var fini = false;
     var debut = Date.now();
@@ -546,7 +546,8 @@
       var a = !!(info.attend && info.attend());
       if (a !== attend) {
         attend = a;
-        suivant.hidden = !a;
+        if (a) page.appendChild(suivant);
+        else if (suivant.parentNode) page.removeChild(suivant);
         page.className = page.className.replace(' sur-box', '') + (a ? ' sur-box' : '');
         sous.textContent = a ? 'Votre famille vous attend. Il reste une seule chose\u00a0: relier la tablette à votre box.'
           : 'Votre famille vous souhaite la bienvenue.';
