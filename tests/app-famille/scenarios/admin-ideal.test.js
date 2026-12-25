@@ -357,7 +357,7 @@ function imiterBoite(dossiers) {
   require.cache[resoudre('mailparser')] = { id: 'mailparser', loaded: true, exports: { simpleParser: async (m) => m } };
 }
 
-test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ordre, une fiche par famille, compta en trois chiffres', async () => {
+test('admin au téléphone (25/12) : être prévenu, une fiche par famille, compta en trois chiffres sur la période choisie', async () => {
   await semer();
   const t = await ouvrirAdmin('ideal-tel', TEL);
   const p = t.page; banc.tolerer(t, /./);
@@ -365,22 +365,33 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   const capture = async (nom) => { if (D) { require('fs').mkdirSync(D, { recursive: true }); await p.screenshot({ path: `${D}/${nom}.png`, fullPage: true }); } };
   const fenetre = () => p.locator('.dialog-back:not(.closing) .dialog');
 
-  // Accueil : 5 cartes au plus, dans l'ordre des bandes ; la remarque n'est pas « Urgent ».
-  const cartes = p.locator('#maintenant .carte-maintenant');
-  await cartes.first().waitFor();
-  const n = await cartes.count();
-  assert.ok(n >= 1 && n <= 5, `${n} cartes`);
-  const textes = await cartes.allInnerTexts();
-  assert.ok(!/^\d\s*URGENT[\s\S]*Remarque/i.test(textes[0]), 'une remarque n\'est pas urgente');
-  assert.match(await p.locator('#maintenant').innerText(), /Voir les \d+ autres/);
-  assert.doesNotMatch(await p.locator('#maintenant').innerText(), /null|undefined/);
+  // Accueil : l'accueil à tuiles est gardé (Tanguy, 25/12 : l'accueil « Maintenant » n'est pas retenu) ; sous les
+  // tuiles, « Être prévenu sur ce téléphone ». Le navigateur de test n'a pas de service de notifications (banc.js) ;
+  // on lui en prête un qui rend un jeton, puis la carte inscrit ce téléphone (adminPush/{uid}).
+  await p.locator('.tuiles-espaces').waitFor();
+  assert.strictEqual(await p.locator('#maintenant').count(), 0);
+  // Chromium sans écran refuse toujours les notifications : on imite la permission (accordée au premier toucher).
+  await t.context.addInitScript(() => {
+    let etat = 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => etat });
+    Notification.requestPermission = async () => { etat = 'granted'; return etat; };
+    // Les service workers sont coupés par le banc : une inscription prête suffit (le jeton est imité aussi).
+    navigator.serviceWorker.register = async () => ({ active: {} });
+  });
+  await t.context.route(/firebasejs\/[\d.]+\/firebase-messaging\.js$/, (r) => r.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: `
+    export * from './vrai/firebase-messaging.js';
+    export async function isSupported() { return true; }
+    export async function getToken() { return 'jeton-essai-admin'; }` }));
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  const notif = p.locator('#notif-accueil .cm-notif');
+  await notif.waitFor();
+  await p.waitForTimeout(1500);
   await capture('accueil');
-
-  // Colis : la première préparation, la suivante s'ouvre seule. Pas d'étiquettes en lot (une étiquette demande la
-  // tablette reliée et sa carte SIM notée, règle du 8/11 : la préparation reste le seul chemin).
-  const colis = cartes.filter({ hasText: '15 tablettes à préparer' });
-  assert.strictEqual(await colis.getByRole('button', { name: /^Créer les/ }).count(), 0);
-  await colis.getByRole('button', { name: /^Préparer .+ \(1 sur 15\)$/ }).waitFor();
+  await notif.getByRole('button', { name: 'Me prévenir ici' }).click();
+  await notif.waitFor({ state: 'detached' });
+  await s.calme();
+  const inscrits = (await s.db.collection('adminPush').get()).docs.flatMap((d) => d.get('tokens') || []);
+  assert.deepStrictEqual(inscrits, ['jeton-essai-admin']);
 
   // Une fiche par famille : la tablette, les échanges, « Joint » noté.
   const refus = L.refus[0];
@@ -444,11 +455,26 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   assert.strictEqual(relances.length, avant + 1);
   assert.strictEqual(relances[relances.length - 1].resultat, 'joint');
 
-  // Compta : le mois en trois chiffres, le détail au toucher.
+  // Compta : la période choisie en haut (mois, année, dates) en trois chiffres, le détail au toucher.
   await p.goto(`${banc.origine}/admin.html#compta`);
   await p.locator('#dashboard').waitFor({ state: 'visible' });
   await p.locator('#compta-mois .cm-chiffre').first().waitFor();
   assert.strictEqual(await p.locator('#compta-mois .cm-chiffre').count(), 3);
+  assert.ok(await p.locator('#p-choix').isVisible(), 'le choix de la période est là au téléphone');
+  assert.strictEqual(await p.locator('#compta-mois h2').innerText(), 'Cette année');
+  const annee = await p.locator('#compta-mois .cm-chiffres').innerText();
+  await p.locator('#p-choix').selectOption('mois-1');
+  await p.waitForFunction(() => document.querySelector('#compta-mois h2')?.textContent === 'Mois dernier');
+  assert.notStrictEqual(await p.locator('#compta-mois .cm-chiffres').innerText(), annee, 'les chiffres suivent la période');
+  await p.locator('#p-choix').selectOption('perso');
+  await p.locator('#p-du').fill('2027-01-15');
+  await p.locator('#p-au').fill('2027-02-28');
+  await p.locator('#p-au').dispatchEvent('change');
+  await p.waitForFunction(() => /^Du /.test(document.querySelector('#compta-mois h2')?.textContent || ''));
+  await p.waitForTimeout(1500);
+  await capture('compta-dates');
+  await p.locator('#p-choix').selectOption('annee');
+  await p.waitForFunction(() => document.querySelector('#compta-mois h2')?.textContent === 'Cette année');
   assert.strictEqual(await p.locator('#t-bilan').isVisible(), false);
   await p.waitForTimeout(2500); // fondu de la page et bulle de l'appel noté, avant la capture
   await capture('compta');
