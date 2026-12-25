@@ -945,7 +945,6 @@ function afficherAccueil() {
   if (!donnees) return;
   const cmd = donnees.commandes;
   const aEnvoyer = cmd.filter((c) => etatCommande(c) === 'a-envoyer').length;
-  const aRecuperer = cmd.filter((c) => etatCommande(c) === 'retour').length;
   const sansJumelage = cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5).length;
   const aRembourser = cmd.filter((c) => c.remboursement && c.remboursement.statut === 'echec').length;
   const dispo = tablettesPretes().length;
@@ -1242,7 +1241,7 @@ function afficherAccueil() {
   const total = taches.length - envois.length + nEnvois;
   const autresUrgentes = nUrgent - nEnvois;
   const resume = total ? [`${pluriel(total, 'chose')} à faire`, nEnvois ? `dont ${envoisTexte}` : null,
-    autresUrgentes ? `${autresUrgentes} urgente${autresUrgentes > 1 ? 's' : ''}` : null].filter(Boolean).join(', ') : '';
+    autresUrgentes ? `${nEnvois ? 'et ' : ''}${autresUrgentes} ${nEnvois ? 'autre' : ''}${nEnvois && autresUrgentes > 1 ? 's' : ''}${nEnvois ? ' ' : ''}urgente${autresUrgentes > 1 ? 's' : ''}` : null].filter(Boolean).join(', ').replace(', et ', ' et ') : '';
   $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)}${resume ? ` · ${resume}` : ''}`;
 
   const pastille = (id, n) => {
@@ -1257,7 +1256,7 @@ function afficherAccueil() {
   // Pannes de Papote : comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
   const pannes = ((donnees.etat && donnees.etat.lignes) || []).filter((l) => l.etat === 'panne' && !(l.sujet === 'sauvegarde' && donnees.sauvegardeAFaire));
   pastille('te-services', parGroupe('Fonctionnement').length + pannes.length);
-  pastille('n-envois', aEnvoyer + aRecuperer);
+  pastille('n-envois', compteGroupe('Envois')); // le même nombre que la pastille « Envois » de « À faire » (25/12)
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
   pastille('n-services', services.length);
   blocEtat($('etat-papote'), donnees.etat);
