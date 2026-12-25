@@ -139,7 +139,7 @@
     if (auj && m.data.current) {
       var temps = ciel(m.data.current.weather_code, m.data.current.is_day);
       jour.className += ' lz-ciel-' + temps;
-      if (air(temps)) jour.appendChild(C.el('span', 'lz-air', air(temps)));
+      jour.insertBefore(C.el('span', 'lz-air', air(temps)), jour.firstChild);
       var ligne = C.el('span', 'lz-temps');
       ligne.appendChild(C.el('span', 'lz-ciel', m.dessin(m.data.current.weather_code, m.data.current.is_day)));
       ligne.appendChild(C.el('span', 'lz-degres', Math.round(m.data.current.temperature_2m) + '°'));
@@ -179,10 +179,20 @@
     if (code >= 51) return 'pluie';
     return 'gris';
   }
-  // Gouttes ou flocons derrière le temps d'aujourd'hui : quelques passages, puis plus rien ne bouge.
+  // Le ciel derrière le temps d'aujourd'hui (soleil, nuages, étoiles, gouttes, flocons) : il s'anime une fois, puis plus rien ne bouge.
   function air(temps) {
-    if (temps !== 'pluie' && temps !== 'neige' && temps !== 'orage') return '';
     var h = '';
+    // Un grand soleil au coin, des nuages qui arrivent de loin et se posent, des étoiles qui s'allument.
+    if (temps === 'soleil') return '<i class="lz-astre"></i>';
+    if (temps === 'eclaircie') h = '<i class="lz-astre"></i>';
+    if (temps === 'eclaircie' || temps === 'gris') {
+      var nuage = '<svg viewBox="10 20 82 64" aria-hidden="true"><path d="' + NUAGE + '"/></svg>';
+      return h + '<i class="lz-nuee un">' + nuage + '</i><i class="lz-nuee deux">' + nuage + '</i>';
+    }
+    if (temps === 'nuit') {
+      for (var n = 0; n < 16; n++) h += '<i class="lz-astrion" style="left:' + ((n * 37) % 94 + 2) + '%;top:' + ((n * 53) % 90 + 3) + '%;-webkit-animation-delay:' + (n * 23) % 17 / 8 + 's;animation-delay:' + (n * 23) % 17 / 8 + 's"></i>';
+      return h;
+    }
     for (var i = 0; i < 14; i++) {
       h += '<i class="' + (temps === 'neige' ? 'flocon' : 'goutte') + '" style="left:' + (i * 37) % 97 + '%;-webkit-animation-delay:' + (i * 23) % 17 / 10 + 's;animation-delay:' + (i * 23) % 17 / 10 + 's"></i>';
     }
