@@ -419,3 +419,36 @@ body.night .lz-parties .lz-carte:not(.lz-suite) { background: #252238; border-co
 .jx-carte .jx-dos:after { width: 13vmin; height: 13vmin; margin: -6.5vmin 0 0 -6.5vmin; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='30' r='28' fill='%233730a3'/%3E%3Ccircle cx='30' cy='30' r='26' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='1.5'/%3E%3Cpath d='M30 44C17 35 15 29 15 25a7.7 7.7 0 0 1 15-3 7.7 7.7 0 0 1 15 3c0 4-2 10-15 19z' fill='%23fff' fill-opacity='.92'/%3E%3C/svg%3E") center / contain no-repeat; }
 .jx-plateau.n-expert .jx-dos:after { width: 10vmin; height: 10vmin; margin: -5vmin 0 0 -5vmin; }
 body.night .jx-carte .jx-dos { background-color: #3730a3; }
+
+/* ---------- Belote, rami et jetons : plus clair et plus vivant (25/12) ---------- */
+.jx-coiffe { position: absolute; top: 1.1vmin; right: 2.1vmin; width: 4.6vmin; height: 4.6vmin; }
+.jx-c.p .jx-coiffe { width: 3.4vmin; height: 3.4vmin; top: .8vmin; right: .5vmin; }
+/* Dessous d'une autre carte, elle serait coupée. */
+.jx-combi .jx-c:not(:last-child) .jx-coiffe, .jx-mini-rami .jx-c:not(:last-child) .jx-coiffe { display: none; }
+.jx-pli .jx-coiffe { width: 3.6vmin; height: 3.6vmin; right: .5vmin; }
+.jx-table.serre .jx-coiffe, .jx-table.tres-serre .jx-coiffe { display: none; }
+/* Ce que l'ordinateur vient de poser. */
+.jeux .jx-combi.neuve { border-color: #fbbf24; box-shadow: 0 0 0 .5vmin #fbbf24; }
+/* Belote : l'atout dans une pastille, les plis de chaque équipe, la carte qui gagne, les points à la fin. */
+.jx-bel-info { position: relative; }
+.jx-atout { float: left; width: 8.4vmin; height: 8.4vmin; margin-right: 1.8vmin; border: .5vmin solid #e8e6fd; border-radius: 2.4vmin; background: #fff; font-size: 6.4vmin; line-height: 7.2vmin; text-align: center; }
+.jx-bel-plis span { display: inline-block; margin-left: 1.2vmin; padding: .7vmin 2vmin; border-radius: 99vmin; background: #ebe7e0; color: #44403c; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; font-size: 3.8vmin; }
+.jx-bel-plis .nous { background: #3730a3; color: #fff; }
+.jx-pli.gagne .jx-c { border-color: #fbbf24; box-shadow: 0 0 0 .8vmin #fbbf24, 0 1vmin 2.4vmin rgba(0, 0, 0, .3); }
+.jx-pli.gagne { z-index: 2; }
+.jx-bilan { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; padding: 0 4vmin; color: #fff; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; }
+.jx-bilan-l { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 13vmin; font-size: 6.4vmin; }
+.jx-bilan-l span { width: 19vmin; }
+.jx-bilan-l i { -webkit-flex: 1; flex: 1; height: 5vmin; border-radius: 99vmin; background: rgba(0, 0, 0, .18); overflow: hidden; }
+.jx-bilan-l u { display: block; height: 100%; border-radius: 99vmin; background: rgba(255, 255, 255, .55); -webkit-transform-origin: 0 50%; transform-origin: 0 50%; }
+.jx-bilan-l b { width: 20vmin; text-align: right; font-size: 9vmin; }
+.jx-bilan-l.mieux u { background: #fbbf24; }
+.jx-bilan-l.mieux b { color: #fde68a; }
+body.night .jx-atout { background: #e6e3f0; border-color: #3a3556; }
+body.night .jx-bel-plis span:not(.nous) { background: #3a3556; color: #e6e3f0; }
+/* Le tapis : la lumière au milieu, un filet et les quatre enseignes tissées ; la table en bois : ses veines. */
+.jx-rami .jx-table, .jx-tapis { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 50'%3E%3Cg fill='%23fff' fill-opacity='.1' transform='translate(0 25) scale(1.9)'%3E%3Cpath transform='translate(13 0)' d='M0-9.5C7-3 9.5 0 9.5 3A4.7 4.7 0 0 1 1.5 6.2L3.5 10h-7l2-3.800A4.7 4.7 0 0 1-9.5 3C-9.5 0-7-3 0-9.5z'/%3E%3Cpath transform='translate(39 0)' d='M0 8.500C-9 2-9.500-2-9.500-3.700A4.900 4.900 0 0 1 0-5.900 4.900 4.900 0 0 1 9.500-3.700C9.500-2 9 2 0 8.500z'/%3E%3Cpath transform='translate(65 0)' d='M0-10.500L8 0 0 10.500-8 0z'/%3E%3Cpath transform='translate(91 0)' d='M0-9.500a4.700 4.700 0 0 1 3.900 7.300A4.700 4.700 0 1 1 1.500 5L3.500 10h-7l2-5a4.700 4.700 0 1 1-2.400-7.200A4.700 4.700 0 0 1 0-9.500z'/%3E%3C/g%3E%3C/svg%3E") center / 62vmin auto no-repeat, #2f7a5a; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 50'%3E%3Cg fill='%23fff' fill-opacity='.1' transform='translate(0 25) scale(1.9)'%3E%3Cpath transform='translate(13 0)' d='M0-9.5C7-3 9.5 0 9.5 3A4.7 4.7 0 0 1 1.5 6.2L3.5 10h-7l2-3.800A4.7 4.7 0 0 1-9.5 3C-9.5 0-7-3 0-9.5z'/%3E%3Cpath transform='translate(39 0)' d='M0 8.500C-9 2-9.500-2-9.500-3.700A4.900 4.900 0 0 1 0-5.900 4.900 4.900 0 0 1 9.500-3.700C9.500-2 9 2 0 8.500z'/%3E%3Cpath transform='translate(65 0)' d='M0-10.500L8 0 0 10.500-8 0z'/%3E%3Cpath transform='translate(91 0)' d='M0-9.500a4.700 4.700 0 0 1 3.900 7.300A4.700 4.700 0 1 1 1.500 5L3.500 10h-7l2-5a4.700 4.700 0 1 1-2.400-7.200A4.700 4.700 0 0 1 0-9.500z'/%3E%3C/g%3E%3C/svg%3E") center / 62vmin auto no-repeat, radial-gradient(ellipse at center, #37906a, #276a4d); box-shadow: inset 0 0 0 1.1vmin rgba(0, 0, 0, .07), inset 0 0 0 1.4vmin rgba(255, 255, 255, .13); }
+.jeux.jx-jetons .jx-table { background: #b98556 repeating-linear-gradient(1.5deg, rgba(90, 50, 15, .13) 0, rgba(90, 50, 15, 0) .8vmin, rgba(90, 50, 15, 0) 2.1vmin, rgba(90, 50, 15, .09) 2.7vmin, rgba(255, 225, 180, .07) 4.1vmin); }
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn.jx-autre, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn.jx-autre { margin-left: auto; }
+body.night .jx-rami .jx-table, body.night .jx-tapis { background: #1f4a39; }
+body.night .jeux.jx-jetons .jx-table { background: #5d4029; }
