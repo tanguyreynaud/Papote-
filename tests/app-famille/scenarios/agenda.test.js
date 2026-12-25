@@ -63,11 +63,6 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await julie.page.locator('#rem-error', { hasText: 'Choisissez au moins un jour' }).waitFor();
   await julie.page.locator('#rem-days label', { hasText: 'Mar' }).locator('input').check();
   await julie.page.locator('#rem-days label', { hasText: 'Ven' }).locator('input').check();
-  // « Prévenir » et « Jusqu'au » rangés derrière une ligne qui les résume (idée 3, 25/12).
-  assert.strictEqual(await julie.page.locator('#rem-avance-wrap').isVisible(), false);
-  assert.match(await julie.page.locator('#rem-plus').innerText(), /La tablette prévient 15 min avant · Modifier/);
-  if (process.env.PAPOTE_IMAGES) { await julie.page.selectOption('#rem-repeat', 'daily'); await julie.page.fill('#rem-title', ''); await julie.page.waitForTimeout(600); await julie.page.screenshot({ path: `${process.env.PAPOTE_IMAGES}/3.png` }); await julie.page.fill('#rem-title', 'Kiné'); await julie.page.selectOption('#rem-repeat', 'weekly'); }
-  await julie.page.click('#rem-plus');
   await julie.page.selectOption('#rem-avance', '60');
   await julie.page.fill('#rem-fin', jour(-1));
   await julie.page.click('#btn-reminder');
@@ -278,7 +273,6 @@ test('Rappel : date choisie dans le calendrier Papote, heure dans les listes, jo
   }
   await julie.page.setViewportSize(grand);
   // « Jusqu'au (facultatif) » : une date choisie peut être effacée.
-  await julie.page.click('#rem-plus');
   await julie.page.locator('#rem-fin-wrap .date-papote').click();
   await cal.waitFor();
   await cal.locator('.cal-jour:not([disabled])').last().click();

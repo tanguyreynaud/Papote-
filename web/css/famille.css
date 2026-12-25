@@ -2322,10 +2322,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 #rem-fields > label:has(#rem-avance) { grid-column: 2; }
 #rem-fields { row-gap: 12px; margin: 12px 0 14px; }
 #rem-fields > label, #rem-fields > .choice, #rem-fields > .days { margin: 0; }
-/* « La tablette prévient 15 min avant · Modifier » : les deux réglages rares restent rangés derrière. */
-#rem-fields.court > #rem-avance-wrap, #rem-fields.court > #rem-fin-wrap, .rem-plus[hidden] { display: none; }
-.rem-plus { display: block; min-height: 44px; margin: 0; padding: 8px 0; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font-size: 16px; font-weight: 500; line-height: 1.35; text-align: left; }
-.rem-plus strong { color: var(--accent); font-weight: 700; white-space: nowrap; }
 
 /* ---------- Photos et vidéos ---------- */
 /* « Envoyé ✓ » et « Lu » : la même pastille, grise puis teintée d'indigo. */

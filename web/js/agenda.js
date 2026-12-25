@@ -470,23 +470,7 @@ function syncRepeatFields() {
   $('rem-date-wrap').hidden = repeat !== 'once';
   $('rem-days').hidden = repeat !== 'weekly';
   $('rem-fin-wrap').hidden = repeat === 'once';
-  resumerPlus();
 }
-// « Prévenir » et « Jusqu'au » (idée 3, 25/12) : résumés sur une ligne, ouverts par « Modifier ».
-function resumerPlus() {
-  if (!$('rem-plus')) return; // ancienne page servie avec le nouveau script : les deux champs restent affichés
-  $('rem-plus-texte').textContent = `${details({ avanceMin: Number($('rem-avance').value), repeat: $('rem-repeat').value, finLe: $('rem-fin').value })} ·`;
-}
-function rangerPlus(ranger) {
-  if (!$('rem-plus')) return;
-  $('rem-fields').classList.toggle('court', ranger);
-  $('rem-plus').hidden = !ranger;
-  resumerPlus();
-}
-$('rem-plus')?.addEventListener('click', () => {
-  rangerPlus(false);
-  $('rem-avance-wrap').scrollIntoView({ block: 'nearest' });
-});
 
 const champsDe = (s) => $(s === 'reminder' ? 'rem-fields' : 'bday-fields');
 function setSeg(next) {
@@ -526,7 +510,6 @@ let feuilleOuverteLe = 0;
 function openSheet() {
   cacherDoublon();
   if (!$('sheet-reminder').hidden) return;
-  rangerPlus(true);
   feuilleOuverteLe = Date.now();
   $('sheet-reminder').hidden = false;
   history.pushState({ page: pageDe(seg), sheet: true, niveau: (history.state?.niveau || 0) + 1 }, '');
@@ -758,7 +741,6 @@ function reminderData() {
   if (repeat === 'once' && !$('rem-date').value) return fail('Choisissez une date.', $('rem-date'));
   if (!$('rem-time').value) return fail('Choisissez une heure.', $('rem-time'));
   const finLe = repeat === 'once' ? null : $('rem-fin').value || null;
-  if (finLe && finLe < todayKey()) rangerPlus(false);
   if (finLe && finLe < todayKey()) return fail('La date de fin est déjà passée.', $('rem-fin'));
   return {
     title: $('rem-title').value.trim(),
