@@ -47,7 +47,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   const l = mail.listeAttenteConfirmee({ prenom: 'Julie', telephone: '06 12 34 56 78', desinscription: 'https://x/d' });
   assert.match(l.text, /06 12 34 56 78/);
   assert.match(l.text, /Se désinscrire des e-mails d'information : https:\/\/x\/d/);
-  assert.match(l.html, /demandé un e-mail dès qu'une tablette/);
+  assert.match(l.html.replace(/<\/?span[^>]*>/g, ''), /demandé un e-mail dès qu'une tablette/);
   const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20), montant: 2990,
     prelevements: [{ le: Date.UTC(2026, 11, 12), offert: true }, { le: Date.UTC(2027, 0, 12), offert: false }] });
   assert.match(p.text, /hospitalisation de Mamie Jeanne jusqu'au 20 décembre 2026/);
@@ -56,6 +56,10 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   assert.doesNotMatch(p.text, /Rien ne sera prélevé/);
   assert.match(mail.moisRembourse({ nom: 'Julie', famille: 'Mamie Jeanne', montant: 2990 }).text, /remboursons 29,90 €/);
   assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /Hospitalisation terminée/);
+  const auto = mail.reprisePrelevements({ nom: 'Julie', auto: true, prochain: { le: Date.UTC(2027, 0, 12), offert: false }, montant: 2990 });
+  assert.match(auto.text, /Toujours à l'hôpital \? Répondez à cet e-mail/);
+  assert.match(auto.text, /12 janvier 2027/);
+  assert.doesNotMatch(auto.text, /tout va bien/);
   const n = mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) });
   assert.match(n.text, /150 € ont été prélevés/);
   assert.match(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Mamie Jeanne' }).subject, /Bienvenue dans la famille de Mamie Jeanne/);
@@ -644,4 +648,99 @@ test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « 
   assert.match(client, /l'abonnement est arrêté et rien ne vous a été prélevé/);
   assert.match(client, /reprenez l'abonnement dans l'appli/);
   assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
+});
+
+test('commande sur la box : Tanguy lit qu\'il ne faut ni carte SIM ni ligne, le client relancé voit 19,90 €', () => {
+  const texteDe = (m) => JSON.stringify(m);
+  const box = texteDe(mail.nouvelleCommande({ nom: 'Marie Dupont', email: 'marie@exemple.fr', code: 'PAP-1', formule: 'wifi' }));
+  assert.match(box, /PAS de carte SIM, aucune ligne à ouvrir/);
+  assert.ok(!/Ligne SIM à ouvrir/.test(box));
+  const sim = texteDe(mail.nouvelleCommande({ nom: 'Marie Dupont', email: 'marie@exemple.fr', code: 'PAP-1', formule: 'sim' }));
+  assert.match(sim, /Ligne SIM à ouvrir pour cette commande/);
+  const relance = texteDe(mail.relancePanier({ etape: 1, nom: 'Marie', formule: 'wifi', lien: 'https://mapapote.fr/x' }));
+  assert.match(relance, /19,90 € par mois/);
+  assert.ok(!/29,90/.test(relance));
+  assert.match(texteDe(mail.relancePanier({ etape: 1, nom: 'Marie', formule: 'sim', lien: 'https://mapapote.fr/x' })), /29,90 € par mois/);
+});
+
+test('formule box : la confirmation de commande, avec ou sans code promo, et la reprise des prélèvements disent 19,90 €, jamais 29,90 €', () => {
+  const t = (m) => `${m.subject || ''} ${m.html} ${m.text}`;
+  const base = { nom: 'Marie', code: 'PAP-1', relais: null };
+  const cas = [
+    mail.commandeConfirmee({ ...base, formule: 'wifi' }),
+    mail.commandeConfirmee({ ...base, formule: 'wifi', dejaInstallee: true }),
+    mail.commandeConfirmee({ ...base, formule: 'wifi', codePromo: { duree: 'repeating', mois: 3, pourcent: 100 }, payeAujourdhui: 6000 }),
+    mail.commandeConfirmee({ ...base, formule: 'wifi', codePromo: { duree: 'forever', pourcent: 20 }, payeAujourdhui: 6000 }),
+    mail.reprisePrelevements({ nom: 'Marie', famille: 'Mamie Emma', formule: 'wifi' }),
+    mail.relancePanier({ etape: 3, nom: 'Marie', formule: 'wifi', lien: 'https://mapapote.fr/x' }),
+  ];
+  for (const m of cas) {
+    assert.match(t(m), /19,90(&nbsp;|\s)€/, `19,90 € absent : ${m.subject}`);
+    assert.ok(!/29,90/.test(t(m)), `29,90 € annoncé à une commande sur la box : ${m.subject}`);
+    assert.ok(!/carte SIM incluse/.test(t(m)), `carte SIM annoncée à une commande sur la box : ${m.subject}`);
+  }
+  // Offre avec carte SIM, ou formule absente (commandes d'avant) : rien ne change.
+  for (const formule of ['sim', undefined]) {
+    assert.match(t(mail.commandeConfirmee({ ...base, formule })), /29,90(&nbsp;|\s)€ par mois/);
+    assert.match(t(mail.reprisePrelevements({ nom: 'Marie', famille: 'Mamie Emma', formule })), /29,90(&nbsp;|\s)€ par mois, tout compris \(carte SIM incluse\)/);
+  }
+});
+
+// Passe « vrai client » du 24/12 : sur la box, la tablette demande le Wi-Fi au premier allumage.
+test('offre sur la box : chaque e-mail d\'arrivée annonce le code Wi-Fi, jamais « aucun code »', () => {
+  const relais = { transporteur: 'mondial-relay', nom: 'Tabac', adresse: '1 rue A', cp: '69001', ville: 'Lyon' };
+  const tous = (formule) => [
+    mail.commandeConfirmee({ nom: 'Marc', code: 'AAAA-BBBB', relais, formule, famille: 'https://x' }),
+    mail.commandeConfirmee({ nom: 'Marc', code: 'AAAA-BBBB', relais, formule }),
+    mail.colisParti({ nom: 'Marc', suivi: '1', lien: 'https://x', relais, formule }),
+    mail.tabletteRemise({ nom: 'Marc', formule }),
+    mail.tabletteRepartie({ nom: 'Marc', reparee: true, formule }),
+    mail.rappelJumelage({ nom: 'Marc', numero: 1, formule }),
+  ].map((m) => m.text);
+  for (const t of tous('wifi')) {
+    assert.match(t, /Wi-Fi/);
+    assert.match(t, /box/);
+    assert.doesNotMatch(t, /aucun code|rien à régler/);
+  }
+  for (const t of tous('sim')) assert.doesNotMatch(t, /Wi-Fi|box/);
+});
+
+// Relecture du 24/12 : ce qui se coupait en bout de ligne sur un téléphone.
+test('« e-mail », « 1 000 € » et « 10 h 30 » ne se coupent jamais en fin de ligne', () => {
+  const retour = mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.fr/a.pdf', qr: false, fin: true, avant: Date.UTC(2027, 0, 20), montant: 15000 });
+  assert.match(retour.html, /cet <span style="white-space:nowrap">e-mail<\/span>/);
+  assert.match(retour.text, /si vous montrez cet e-mail/, 'le texte brut ne change pas');
+  // « Le retour est offert. Imprimez-le » : on n'imprime pas un retour.
+  assert.match(retour.text, /Imprimez le bon de retour avec le bouton/);
+  const m = mail.message('Titre', ['Capital de 1 000 €, à 10 h 30, écrire à jean@e-mail.fr']);
+  assert.match(m.html, /1&nbsp;000&nbsp;€, à 10&nbsp;h&nbsp;30/);
+  assert.doesNotMatch(m.html, /@<span/, 'une adresse e-mail reste entière');
+});
+
+test('la photo des dégâts : le « : » reste collé à sa phrase', () => {
+  const c = mail.casseAnnoncee({ nom: 'Julie', montant: 13000, cas: ['écran fissuré'], date: Date.UTC(2027, 0, 20), lien: 'https://x.fr', photos: 2 });
+  assert.match(c.html, /arrivée du colis&nbsp;:/);
+});
+
+test('e-mails internes : « la banque » (pas « votre banque »), « tablette d\'Odette »', () => {
+  assert.strictEqual(mail.sepaRefuse({ nom: 'Julie', papote: true }).subject, 'Commande annulée : prélèvement refusé par la banque');
+  assert.match(mail.alerteSimHorsService({ nom: 'Odette', ref: 'T-003', motif: 'service', depuis: 0, duree: '2 h' }).subject, /T-003 d'Odette/);
+  assert.match(mail.alerteSimBloquee({ nom: 'Odette', code: 'pin', depuis: 0 }).subject, /tablette d'Odette/);
+});
+
+test('retour de la tablette après un changement de payeur : jamais « votre compte » quand c\'est celui d\'un autre', () => {
+  const avant = Date.UTC(2027, 0, 20);
+  const compte = { change: true, chez: 'Paul <b>' };
+  const annulee = mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000, compte });
+  assert.match(annulee.text, /nous remboursons 60 € sur le moyen de paiement qui a servi\./);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: null, montant: 15000, compte }).text, /150 € seront prélevés sur le moyen de paiement enregistré\./);
+  assert.match(mail.tabletteRecue({ nom: 'Léa', rembourse: 6000, manquants: [], montant: 0, compte }).text, /Nous venons de rembourser 60 € : la somme revient sur le moyen de paiement qui a servi sous 5 à 10 jours/);
+  const preleve = mail.materielNonRendu({ nom: 'Léa', avant, montant: 15000, compte });
+  assert.match(preleve.text, /150 € ont été prélevés chez Paul/);
+  assert.match(preleve.html, /chez Paul &lt;b&gt;/);
+  // Carte ajoutée depuis : ce qui est dû est bien pris chez elle, ce qui est rendu revient à celui qui avait payé.
+  const apres = { change: true, chez: null };
+  assert.match(mail.materielNonRendu({ nom: 'Léa', avant, montant: 15000, compte: apres }).text, /sur votre compte/);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000, compte: apres }).text, /moyen de paiement qui a servi/);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000 }).text, /nous vous remboursons 60 € sur votre compte\./);
 });

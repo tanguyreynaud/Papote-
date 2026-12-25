@@ -934,6 +934,9 @@ exports.gestionDonnees = onCall(async (request) => {
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
+  // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
+  const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
+    .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
   const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
@@ -1016,6 +1019,7 @@ exports.gestionDonnees = onCall(async (request) => {
         motif: c.motif === 'deces' ? 'deces' : null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée sur la commande.
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
+        relances: (c.relances || []).map((x) => ({ le: x.le || null, moyen: x.moyen || null, resultat: x.resultat || null })),
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           retenue: c.restitution.retenue || 0,
           // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
@@ -1030,6 +1034,11 @@ exports.gestionDonnees = onCall(async (request) => {
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
           nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
         moisRembourses: c.moisRembourses || null,
+        // Panne confirmée : la ligne « À faire » qui propose de rembourser un mois (mois-panne.js).
+        moisPanne: (() => {
+          const texteLigne = moisPanne.ligne(c, estCourante(famille, d.id) ? famille.abonnement : null, Date.now());
+          return texteLigne ? { le: c.moisPanne.panneLe, avant: c.moisPanne.avant || [], texte: texteLigne } : null;
+        })(),
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,
         restitutionErreur: c.restitution && c.restitution.erreur ? c.restitution.erreur : null,
@@ -1073,6 +1082,7 @@ exports.gestionDonnees = onCall(async (request) => {
     }),
     // serviceLie : le service payé par cette dépense, trouvé ou choisi (`service` = seulement le choix à la main).
     depenses: depenses.docs.map((d) => aplatir({ id: d.id, ...d.data(), serviceLie: relies.liens.get(d.id) || null })),
+    banque: await banqueResume(lectureBanque, depenses.docs.map((d) => aplatir({ id: d.id, ...d.data() }))),
     familles: familles.docs.map((f) => aplatir(familleResume(f))),
     etats: ETATS,
     categories: CATEGORIES,
@@ -1460,8 +1470,10 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
     // L'étiquette de retour de la tablette en panne a servi : rangée à part (2e passe, 10/12). Restée en place, la fin
     // de contrat d'après la prenait pour son colis de retour (« en route », jamais de 150 €, pas de nouveau QR code).
     const etiquette = c.get('etiquettes.retour');
-    tx.update(ref, { remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
-      motif: motif || r.motif || null, demandeLe: r.statut === 'attente-retour' ? r.le || null : null },
+    const enCours = ['attente-retour', 'reparation'].includes(r.statut) ? r : null;
+    const mois = moisPanne.aNoter({ ...c.data(), remplacement: enCours }, commande, Date.now());
+    tx.update(ref, { ...(mois ? { moisPanne: mois } : {}), remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
+      motif: motif || r.motif || null, demandeLe: enCours ? r.le || null : null },
     ...(etiquette && etiquette.colis && !c.get('restitution') ? {
       'etiquettes.retour': FieldValue.delete(),
       'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue' }),
@@ -1520,8 +1532,9 @@ async function garderPourReparation(commande, qui) {
     if (r.statut !== 'attente-retour' || !fam.exists) throw new HttpsError('failed-precondition', 'Aucune panne en attente sur cette commande : rechargez la page.');
     // L'étiquette de retour a servi : rangée à part, comme pour une remplaçante (remplacerPanne).
     const etiquette = c.get('etiquettes.retour');
+    const mois = moisPanne.aNoter(c.data(), commande, Date.now());
     // nouvelle : son étiquette d'envoi se fait comme celle d'une remplaçante (etiquetteRemplacement).
-    tx.update(ref, { remplacement: { ...r, statut: 'reparation', nouvelle: kit.id, recueLe: Date.now(), par: qui },
+    tx.update(ref, { remplacement: { ...r, statut: 'reparation', nouvelle: kit.id, recueLe: Date.now(), par: qui }, ...(mois ? { moisPanne: mois } : {}),
       ...(etiquette && etiquette.colis && !c.get('restitution') ? {
         'etiquettes.retour': FieldValue.delete(),
         'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue, réparée' }),
@@ -2740,7 +2753,10 @@ async function rembourserMois(snap, qui) {
     throw new HttpsError('unavailable', `Stripe ne répond pas (${e.message}) : réessayez.`);
   }
   if (!facture) throw new HttpsError('failed-precondition', 'Aucun mois payé à rembourser pour cette commande.');
+  // Le rappel « panne : rembourser un mois ? » est réglé avec.
+  const panneReglee = async () => { if ((snap.get('moisPanne') || {}).statut === 'a-voir') await snap.ref.update({ 'moisPanne.statut': 'rembourse', 'moisPanne.le': Date.now(), 'moisPanne.par': qui }); };
   const deja = (snap.get('moisRembourses') || []).find((m) => m.facture === facture.id);
+  if (deja) await panneReglee();
   if (deja) return { ok: true, deja: true, montant: deja.montant, facture: facture.id, le: deja.le };
   const pi = typeof facture.payment_intent === 'string' ? facture.payment_intent : facture.payment_intent.id;
   let remb;
@@ -2754,6 +2770,7 @@ async function rembourserMois(snap, qui) {
   } catch (e) {
     if (e instanceof HttpsError) throw e;
     if (/already been refunded|exceeds/i.test(e.message || '')) {
+      await panneReglee(); // rendu depuis Stripe : le rappel n'a plus de raison d'être
       throw new HttpsError('failed-precondition', 'Le dernier mois payé est déjà remboursé (depuis Stripe).');
     }
     throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : rien n'a été remboursé deux fois, réessayez.`);
@@ -2765,6 +2782,7 @@ async function rembourserMois(snap, qui) {
     tx.update(snap.ref, { moisRembourses: [...liste, note] });
     return true;
   });
+  await panneReglee();
   // Le remboursement est fait : un e-mail raté n'y change rien. Un seul e-mail, même en double appui.
   if (premier && snap.get('email')) {
     try {
@@ -2779,6 +2797,167 @@ async function rembourserMois(snap, qui) {
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
+// Notifications de l'admin sur ce téléphone (push-admin.js, 25/12) : { action: 'ajouter' | 'retirer', jeton }.
+exports.gestionNotifAdmin = onCall({ maxInstances: 2 }, async (request) => {
+  verifierAdmin(request, 'gestionNotifAdmin');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  if (!['ajouter', 'retirer'].includes(d.action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
+  try {
+    const n = await require('./push-admin').ranger(db(), request.auth.uid, request.auth.token.email, d);
+    return { ok: true, telephones: n };
+  } catch (e) {
+    throw new HttpsError('invalid-argument', e.message);
+  }
+});
+
+// Relevé du compte Shine (25/12, functions/banque.js). Les débits sans dépense vont dans l'À faire de la compta.
+async function banqueResume(lecture, depenses) {
+  const r = await lecture;
+  if (!r) return null;
+  const [ops, etat] = r;
+  const operations = ops.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return {
+    dernierImport: etat.exists ? etat.get('dernierImport') || null : null,
+    jusquAu: etat.exists ? etat.get('jusquAu') || null : null,
+    illisibles: etat.exists ? Number(etat.get('illisibles')) || 0 : 0,
+    sansFacture: require('./banque').sansFacture(operations, depenses).map(({ id, date, libelle, montant }) => ({ id, date, libelle, montant })),
+  };
+}
+// { action: 'importer', texte } : le CSV exporté de Shine ; les opérations déjà connues sont gardées telles quelles
+// (« Pas une dépense » compris). { action: 'ignorer', id, ignoree } : ce débit n'attend pas de facture (ou de nouveau).
+// Qui a écarté un débit reste noté sur l'opération (ignoreePar) : pas de fiche d'historique pour un relevé.
+exports.gestionBanque = onCall({ maxInstances: 2 }, async (request) => {
+  verifierAdmin(request, 'gestionBanque');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  const banque = require('./banque');
+  if (d.action === 'importer') {
+    if (typeof d.texte !== 'string' || d.texte.length > 3e6) throw new HttpsError('invalid-argument', 'Fichier illisible ou trop gros.');
+    let lignes;
+    let illisibles = 0;
+    try {
+      const lu = banque.lireReleveDetail(d.texte);
+      lignes = banque.identifiants(lu.operations);
+      illisibles = lu.illisibles;
+    } catch (e) {
+      throw new HttpsError('invalid-argument', e.message);
+    }
+    const refs = lignes.map((l) => db().doc(`banque/${l.id}`));
+    const connues = new Set();
+    for (let i = 0; i < refs.length; i += 300) {
+      (await db().getAll(...refs.slice(i, i + 300))).forEach((x) => { if (x.exists) connues.add(x.id); });
+    }
+    const nouvelles = lignes.filter((l) => !connues.has(l.id));
+    for (let i = 0; i < nouvelles.length; i += 400) {
+      const lot = db().batch();
+      nouvelles.slice(i, i + 400).forEach(({ id, date, libelle, montant }) => lot.set(db().doc(`banque/${id}`), { date, libelle, montant, importeLe: Date.now() }));
+      await lot.commit();
+    }
+    // Un relevé plus ancien ajouté après coup ne recule pas la date lue (relecture admin-8, point 14).
+    const avant = await db().doc('gestion/banque').get();
+    const jusquAu = Math.max(Number(avant.exists && avant.get('jusquAu')) || 0, ...lignes.map((l) => l.date));
+    await db().doc('gestion/banque').set({ dernierImport: Date.now(), jusquAu, illisibles }, { merge: true });
+    return { ok: true, lues: lignes.length, nouvelles: nouvelles.length, illisibles };
+  }
+  if (d.action === 'ignorer') {
+    if (typeof d.id !== 'string' || !/^[0-9a-f]{24}$/.test(d.id)) throw new HttpsError('invalid-argument', 'Opération inconnue.');
+    const ref = db().doc(`banque/${d.id}`);
+    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Opération introuvable.');
+    await ref.update({ ignoree: d.ignoree !== false, ignoreeLe: Date.now(), ignoreePar: request.auth.token.email || request.auth.uid });
+    return { ok: true };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+});
+
+// E-mails avec une famille dans sa fiche (Tanguy, 25/12) : { commande, action: 'lire' } rend les e-mails de contact@
+// reçus de son adresse ou envoyés à elle ; { commande, action: 'repondre', texte, reponseA?, sujet? } lui répond de
+// contact@, dans la même conversation, note l'e-mail dans ses échanges et en range une copie dans « Envoyés ».
+const echangesMail = require('./echanges-mail');
+async function boiteContact(faire) {
+  const { ImapFlow } = require('imapflow');
+  const [hote, port, utilisateur] = FACTURES_IMAP.value().split(':');
+  const client = new ImapFlow({ host: hote, port: Number(port) || 993, secure: true, logger: false,
+    auth: { user: utilisateur, pass: FACTURES_MOT_DE_PASSE.value() },
+    // Une boîte muette ne doit pas tenir la fonction (60 s) : 15 s pour répondre (relecture admin-8, point 2).
+    connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 20000 });
+  // Sans écouteur, une erreur de la connexion (boîte muette, délai dépassé) ferait tomber tout le processus
+  // (revérification admin-8, R2) : notée, l'appel en cours échoue proprement.
+  client.on('error', (e) => logger.warn('Boîte contact@', { erreur: e && e.message }));
+  await client.connect();
+  try {
+    return await faire(client);
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+}
+exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT_DE_PASSE], maxInstances: 2, timeoutSeconds: 60 }, async (request) => {
+  verifierAdmin(request, 'gestionEchangesMail');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  if (typeof d.commande !== 'string' || !d.commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  const snap = await db().doc(`commandes/${d.commande}`).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
+  const email = String(snap.get('email') || '').trim().toLowerCase();
+  if (!email) throw new HttpsError('failed-precondition', 'Pas d\'adresse e-mail pour cette famille.');
+  const { simpleParser } = require('mailparser');
+  if (d.action === 'lire') {
+    try {
+      return { ok: true, messages: await boiteContact((client) => echangesMail.lire({ client, simpleParser, email })) };
+    } catch (e) {
+      // Boîte injoignable : la fiche le dit sans erreur (la lecture se refait à la prochaine ouverture).
+      logger.warn('Lecture de contact@ pour la fiche', { commande: d.commande, erreur: e.message });
+      return { ok: true, messages: [], injoignable: true };
+    }
+  }
+  if (d.action === 'repondre') {
+    const texte = typeof d.texte === 'string' ? d.texte.trim() : '';
+    if (texte.length < 2) throw new HttpsError('invalid-argument', 'Écrivez la réponse.');
+    if (texte.length > 8000) throw new HttpsError('invalid-argument', 'Réponse trop longue (8 000 caractères au plus).');
+    const reponseA = typeof d.reponseA === 'string' && d.reponseA.length < 300 ? d.reponseA : null;
+    const references = Array.isArray(d.references) ? d.references.filter((r) => typeof r === 'string' && r.length < 300).slice(-10) : [];
+    const sujet = typeof d.sujet === 'string' ? d.sujet.slice(0, 200) : `Votre commande Papote ${snap.get('code') || ''}`.trim();
+    const contenu = echangesMail.reponse({ texte, sujet, reponseA, references });
+    // Un seul envoi pour un double appui ou un nouvel essai après une page restée sans réponse : la même réponse à la
+    // même adresse n'est pas renvoyée pendant 24 h une fois partie, ni pendant qu'un envoi est en cours (2 min). Un
+    // envoi refusé libère tout de suite : Tanguy voit l'erreur et renvoie (relecture admin-8, point 2).
+    const empreinte = require('crypto').createHash('sha256').update(`${email}|${reponseA || ''}|${texte}`).digest('hex').slice(0, 24);
+    const verrou = db().doc(`gestion/reponsesMail/envois/${empreinte}`);
+    const deja = await db().runTransaction(async (tx) => {
+      const v = await tx.get(verrou);
+      const age = Date.now() - (Number(v.exists && v.get('le')) || 0);
+      if (v.exists && v.get('etat') === 'parti' && age < 864e5) return 'parti';
+      if (v.exists && v.get('etat') !== 'parti' && age < 120000) return 'en-cours';
+      tx.set(verrou, { le: Date.now(), commande: d.commande, etat: 'en-cours' });
+      return null;
+    });
+    if (deja) return { ok: true, deja };
+    try {
+      await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, contenu, sansReprise: true });
+    } catch (e) {
+      await verrou.delete().catch(() => null);
+      logger.warn('Réponse à une famille', { commande: d.commande, erreur: e.message });
+      throw new HttpsError('unavailable', 'La réponse n\'est pas partie. Réessayez dans un instant.');
+    }
+    await verrou.update({ etat: 'parti', le: Date.now() });
+    const qui = request.auth.token.email || request.auth.uid;
+    const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen: 'e-mail', par: qui, sujet: contenu.subject.slice(0, 200), texte: texte.slice(0, 500) }].slice(-20);
+    await snap.ref.update({ relances });
+    // La réponse est partie : la copie dans « Envoyés » est au mieux, 20 s au plus.
+    let boite = null;
+    let minuterie = null;
+    const rangee = await Promise.race([
+      boiteContact((client) => { boite = client; return echangesMail.rangerDansEnvoyes({ client, de: MAIL_EXPEDITEUR.value(), a: email, contenu }); }),
+      new Promise((ok) => { minuterie = setTimeout(() => ok(false), 20000); }),
+    ]).catch((e) => { logger.warn('Copie de la réponse dans Envoyés', { erreur: e.message }); return false; });
+    clearTimeout(minuterie);
+    // Course perdue : la connexion est fermée, rien ne reste ouvert après la réponse.
+    if (rangee === false && boite) { try { boite.close(); } catch (e) { /* déjà fermée */ } }
+    return { ok: true, rangee };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+});
+
 exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionCommande', async (request) => {
   verifierAdmin(request, 'gestionCommande');
   if (reveil(request)) return { ok: true };
@@ -2794,6 +2973,16 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     const main = request.data.main === true;
     await snap.ref.update({ 'restitution.mainPropreLe': main ? FieldValue.serverTimestamp() : FieldValue.delete() });
     return { ok: true, main };
+  }
+  // { action: 'relance', moyen } : appel ou e-mail au client pour un impayé, noté pour s'en souvenir (24/12). 20 au plus.
+  if (request.data.action === 'relance') {
+    const moyen = ['appel', 'e-mail'].includes(request.data.moyen) ? request.data.moyen : null;
+    // Après un appel (fiche du client, 25/12) : « Joint » ou « Pas de réponse », gardé dans ses échanges.
+    const resultat = ['joint', 'sans-reponse'].includes(request.data.resultat) ? request.data.resultat : null;
+    const qui = request.auth.token.email || request.auth.uid;
+    const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen, par: qui, ...(resultat ? { resultat } : {}) }].slice(-20);
+    await snap.ref.update({ relances });
+    return { ok: true, relances: relances.length };
   }
   // { action: 'plusDeTemps', avant } : « Laisser plus de temps » (Tanguy, 12/11, A7) : la date limite du retour (et du
   // prélèvement du matériel non rendu) recule de 15 jours. avant : la date limite que l'admin a vue ; si elle a déjà
@@ -2825,6 +3014,12 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   // facture : clé d'idempotence Stripe et note sur la commande, le double clic ne rembourse pas deux fois.
   if (request.data.action === 'rembourserMois') {
     return rembourserMois(snap, request.auth.token.email || request.auth.uid);
+  }
+  // { action: 'moisPanneNon' } : panne confirmée, Tanguy choisit de ne pas rembourser ce mois (mois-panne.js).
+  if (request.data.action === 'moisPanneNon') {
+    if ((snap.get('moisPanne') || {}).statut !== 'a-voir') return { ok: true, deja: true };
+    await snap.ref.update({ 'moisPanne.statut': 'non', 'moisPanne.le': Date.now(), 'moisPanne.par': request.auth.token.email || request.auth.uid });
+    return { ok: true };
   }
   // { action: 'couvertureVue', vu } : Tanguy a regardé la carte de l'ARCEP à l'adresse du proche (badge
   // « Couverture à vérifier », 12/11). vu: false retire la coche.
@@ -3679,12 +3874,13 @@ async function rapprocherStripe(bilan, maintenant) {
     db().collection('families').select('name', 'abonnement').get(),
   ]);
   const vivants = new Set(abonnements.filter((a) => regles.STRIPE_VIVANTS.includes(a.status)).map((a) => a.id));
+  const connus = new Set(abonnements.map((a) => a.id));
   bilan.rapprochement = regles.ecartsStripe({
     commandes: commandes.docs.map((d) => ({ id: d.id, ...d.data() })),
     familles: familles.docs.map((f) => ({ id: f.id, nom: f.get('name') || null, abonnement: f.get('abonnement') || null })),
-    vivants, maintenant,
+    vivants, connus, maintenant,
   });
-  if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement);
+  if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.texte));
 }
 
 exports.retoursNonDeposes = retoursNonDeposes; // pour le parcours simulé (automatiser touche aussi Stripe)
@@ -4068,6 +4264,8 @@ const envoyerMailCasse = (a, contenu) => mail.envoyer({
   smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
 });
 const carteAttendue = require('./carte-attendue');
+const passerOfferte = require('./passer-offerte');
+const moisPanne = require('./mois-panne');
 const casses = require('./casse').brancher({
   db, stripe, stockage, mail, logger, FieldValue, HttpsError,
   envoyer: envoyerMailCasse,
@@ -4122,7 +4320,7 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHisto
   const code = `${c.code.slice(0, 4)}-${c.code.slice(4)}`;
   await mail.envoyer({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-    a, contenu: mail.rappelJumelage({ nom: c.nom, numero: c.expedition === 'envoyee' ? 1 : 2, code, ou: require('./livraison').ouLivree(c) }),
+    a, contenu: mail.rappelJumelage({ nom: c.nom, numero: c.expedition === 'envoyee' ? 1 : 2, code, ou: require('./livraison').ouLivree(c), formule: c.formule }),
   });
   await snap.ref.update({ codeRenvoye: FieldValue.arrayUnion({ a, le: Date.now() }) });
   return { ok: true, a };
@@ -4263,6 +4461,12 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   const qui = request.auth.token.email || request.auth.uid;
   const ref = db().doc(`commandes/${id}`);
   const maintenant = Date.now();
+  // Réponse perdue au 1er appui : le colis vient d'être noté perdu (moins de 15 min), on le redit au lieu d'un refus.
+  const avantPerte = (await ref.get()).data() || {};
+  const dernier = (avantPerte.colisPerdu || []).slice(-1)[0];
+  if (perdu && avantPerte.expedition === 'a-preparer' && dernier && maintenant - dernier.le < 15 * 60e3) {
+    return { ok: true, deja: true, perdu: true };
+  }
   const c = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
@@ -4631,7 +4835,7 @@ const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
 // Texte de l'alerte de stock bas, le même dans l'admin (gestion.js de l'appli) et le récap.
 function stockBasTexte(quoi, n) {
-  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : 'Stock bas : plus aucune tablette libre, à commander';
+  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : "Stock bas : plus aucune tablette d'avance (celles en stock sont déjà promises aux commandes), à commander";
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
@@ -4661,6 +4865,11 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Payeur changé, sa carte pas encore ajoutée : l'ancienne est toujours prélevée (carte-attendue.js).
   for (const c of commandes) {
     const l = carteAttendue.ligne(c, c.abonnement);
+    if (l) liste.push(l);
+  }
+  // Panne confirmée : un mois à rembourser, oui ou non (mois-panne.js).
+  for (const c of commandes) {
+    const l = moisPanne.ligne(c, c.essaiJusqua ? { essaiJusqua: c.essaiJusqua } : null, maintenant);
     if (l) liste.push(l);
   }
   // Matériel rendu cassé : contesté, refusé par la banque, ou e-mail pas confirmé (casse.js).
@@ -4721,7 +4930,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // E-mails perdus (audit des e-mails 11/11, point 2) : rejet signalé par Brevo, ou envoi raté deux fois.
   liste.push(...require('./courriels-perdus').lignesAFaire(courriels));
   // Contrôle de nuit Stripe ↔ base (rapprocherStripe).
-  liste.push(...((automatique && automatique.rapprochement) || []));
+  liste.push(...((automatique && automatique.rapprochement) || []).map((l) => l.texte || l));
   const parId = new Map(commandes.map((c) => [c.id, c]));
   const lignes = new Map(sims.map((l) => [l.id, l]));
   ajouter(stock.filter((t) => simAResilier(t, parId.get(t.commande), lignes.get(t.simId), maintenant)).length,
@@ -4794,9 +5003,10 @@ async function recapitulatif() {
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
   const statut = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.statut') || null]));
+  const essai = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.essaiJusqua') || null]));
   const commandes = commandesSnap.docs.map((d) => {
     const c = d.data();
-    return { id: d.id, ...c, abonnement: c.fid ? statut.get(c.fid) : c.statutStripe || null };
+    return { id: d.id, ...c, abonnement: c.fid ? statut.get(c.fid) : c.statutStripe || null, essaiJusqua: c.fid ? essai.get(c.fid) || null : null };
   });
   const reglages = lireReglages(reglagesSnap.data());
   const liste = aFaire({
@@ -5713,8 +5923,9 @@ exports.desinscription = onRequest(async (req, res) => {
   repondre(200, { ok: true }, 'Désinscription faite : plus d\'e-mails d\'information de Papote.');
 });
 
-// { fid, offerte } : famille offerte (celle de Tanguy) : jamais en pause, jamais supprimable ; ou retour à « aucun ».
-exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', async (request) => {
+// { fid, offerte, arreter? } : famille offerte (celle de Tanguy) : jamais en pause, jamais supprimable ; ou retour à
+// « aucun ». Une famille qui paie : arreter: true, l'abonnement s'arrête sans dernier mois ni retour (passer-offerte.js).
+exports.gestionFamilleOfferte = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionFamilleOfferte', async (request) => {
   verifierAdmin(request, 'gestionFamilleOfferte');
   const { fid, offerte } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid) || typeof offerte !== 'boolean') {
@@ -5724,11 +5935,25 @@ exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', a
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError('not-found', 'Famille introuvable.');
   const statut = snap.get('abonnement.statut');
-  if (offerte && ['actif', 'impaye', 'suspendu'].includes(statut)) {
-    throw new HttpsError('failed-precondition', "Cette famille a un abonnement payant en cours : résiliez-le d'abord dans Stripe.");
+  if (offerte && passerOfferte.PAYANTS.includes(statut) && (request.data || {}).arreter !== true) {
+    throw new HttpsError('failed-precondition', 'Cette famille a un abonnement payant en cours : rechargez la page, puis « Offrir le service » l\'arrête.');
   }
   if (!offerte && statut !== 'offert') return { ok: true };
   const qui = request.auth.token.email || request.auth.uid;
+  if (offerte) {
+    const commandes = (await db().collection('commandes').where('fid', '==', fid).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+    const aOffrir = passerOfferte.aOffrir(commandes, snap.get('abonnement.stripeSubscriptionId'));
+    if (aOffrir.some((c) => c.expedition === 'paiement-en-attente')) {
+      throw new HttpsError('failed-precondition', 'Le paiement de sa commande est encore en attente à la banque : attendez sa réponse, ou annulez la commande.');
+    }
+    try {
+      for (const c of aOffrir) await passerOfferte.arreter(stripe(), c.id, logger);
+      for (const c of aOffrir) await passerOfferte.ecrire({ db: db(), fid, commandeId: c.id, qui });
+    } catch (e) {
+      logger.warn(`Famille ${fid} : service offert impossible`, e.message);
+      throw new HttpsError('aborted', `Stripe a refusé l'arrêt de l'abonnement : ${e.message}`);
+    }
+  }
   // Fin du service offert : la commande offerte se clôt, le matériel est noté récupéré ou à récupérer.
   const { offertes, parties } = offertesOuvertes(offerte ? [] : (await db().collection('commandes').where('fid', '==', fid).get()).docs);
   const { recupere } = request.data || {};
@@ -5819,19 +6044,19 @@ exports.gestionCodeRemplacement = onCall(avecHistorique('gestionCodeRemplacement
 
 // Commande offerte (les mamies de Tanguy) : une vraie commande, sans Stripe, avec son code de commande.
 // La famille choisie passe « offerte » (jamais en pause) ; la tablette choisie est rattachée à la commande.
-// { nom, email?, telephone?, fid?, tablette?, dejaInstallee? } (formule ignorée : toujours 'sim')
+// { nom, email?, telephone?, fid?, tablette?, dejaInstallee?, formule? } (formule : 'sim' par défaut, 'wifi' = tablette sur la box, 25/12)
 exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte', async (request) => {
   verifierAdmin(request, 'gestionCommandeOfferte');
   const d = request.data || {};
   const nom = texte(d.nom, 100);
   if (!nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
-  // Offre unique (29/10/2026) : carte SIM toujours fournie, même pour une commande offerte.
-  const formule = 'sim';
+  // Carte SIM fournie, sauf tablette sur la box (essais de l'offre box avant NOVA, 25/12).
+  const formule = d.formule === 'wifi' ? 'wifi' : 'sim';
   const fid = typeof d.fid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(d.fid) ? d.fid : null;
   const famille = fid ? await db().doc(`families/${fid}`).get() : null;
   if (fid && !famille.exists) throw new HttpsError('not-found', 'Famille introuvable.');
   if (famille && ['actif', 'impaye', 'suspendu'].includes(famille.get('abonnement.statut'))) {
-    throw new HttpsError('failed-precondition', "Cette famille a un abonnement payant en cours : résiliez-le d'abord dans Stripe.");
+    throw new HttpsError('failed-precondition', 'Cette famille a un abonnement payant en cours : ouvrez sa fiche, ⋮, « Offrir le service ».');
   }
   const tablette = typeof d.tablette === 'string' && d.tablette ? await db().doc(`stock/${d.tablette}`).get() : null;
   if (tablette && (!tablette.exists || tablette.get('commande'))) {
@@ -5840,7 +6065,13 @@ exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte',
   const installee = d.dejaInstallee === true;
   const qui = request.auth.token.email || request.auth.uid;
   const ref = db().collection('commandes').doc(`offerte-${db().collection('commandes').doc().id}`);
+  // Tablette déjà chez le proche, attendue en retour après un arrêt : elle reste, plus rien à rendre ni à réclamer.
+  const rendues = fid && installee ? (await db().collection('commandes').where('fid', '==', fid).get()).docs
+    .filter((x) => passerOfferte.retourOuvert(x.data())).map((x) => x.ref) : [];
   await db().runTransaction(async (tx) => {
+    const ouvertes = (await Promise.all(rendues.map((r) => tx.get(r)))).filter((x) => passerOfferte.retourOuvert(x.data()));
+    const gardees = tablette || !ouvertes.length ? []
+      : (await tx.get(db().collection('stock').where('fid', '==', fid))).docs.filter((x) => rendues.some((r) => r.id === x.get('commande')));
     let code;
     do {
       code = require('./abonnement').nouveauCode();
@@ -5857,6 +6088,11 @@ exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte',
         'abonnement.majLe': FieldValue.serverTimestamp(), 'abonnement.par': qui,
       });
     }
+    ouvertes.forEach((x) => tx.update(x.ref, passerOfferte.retourAnnule('service offert', ref.id)));
+    gardees.forEach((x) => tx.update(x.ref, {
+      commande: ref.id, etat: 'chez-client', majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'chez-client', par: qui, commande: ref.id }),
+    }));
     if (tablette) {
       const etat = installee ? 'chez-client' : tablette.get('etat');
       tx.update(tablette.ref, {

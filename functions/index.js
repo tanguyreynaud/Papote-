@@ -72,6 +72,7 @@ const couverture = require('./couverture');
 const simHorsService = require('./sim-hors-service');
 const push = require('./push');
 const carteAttendue = require('./carte-attendue');
+const passerOfferte = require('./passer-offerte');
 const hospitalisation = require('./hospitalisation');
 const { responsablesActifs } = require('./responsables');
 
@@ -94,7 +95,12 @@ mail.surEnvoiDeConfort((a, contenu) => quotaCourriels.confortAutorise(db, { a, s
 // puis ligne « À faire » ; rejets signalés après coup par Brevo : brevoWebhook (audit des e-mails 11/11, point 2).
 const courrielsPerdus = require('./courriels-perdus');
 mail.surEchec((options, e) => courrielsPerdus.noterEchecEnvoi(db, options, e, logger));
-mail.surReussite((options) => courrielsPerdus.envoiReussi(db, options.a, logger));
+// Un e-mail qui prévient Papote part aussi en notification sur le téléphone de l'admin (push-admin.js, 25/12).
+mail.surReussite((options) => Promise.all([
+  courrielsPerdus.envoiReussi(db, options.a, logger),
+  require('./push-admin').apresMail(db, options, { emailPapote: EMAIL_PAPOTE, messagerie: () => admin.messaging(), logger })
+    .catch((e) => logger.warn('Notification admin', e.message)),
+]));
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
@@ -158,7 +164,7 @@ async function tarifs(formule, tablette, { reprise = false } = {}) {
 // (« trial » Stripe), ni pendant les 30 jours pour changer d'avis qui suivent la réception (debutApresReception),
 // puis un prélèvement par mois ; le mois en cours est prélevé à l'arrêt (prelevementDernierMois).
 // Chaque mois utilisé est donc payé une fois, à terme échu.
-async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise }) {
+async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise, paie }) {
   const metadata = { formule, tablette, ...(relais ? livraison.relaisVersMeta(relais) : {}), ...(proche ? couverture.procheVersMeta(proche) : {}) };
   if (dejaInstallee) metadata.dejaInstallee = '1';
   // Reprise après une résiliation, tablette encore chez le proche : pas de 60 €, rien à annuler (C3).
@@ -169,6 +175,8 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
   if (reservation && reservation.delai) metadata.delai = reservation.delai;
   // Case « nouvelles de Papote par e-mail » cochée sur commande.html : reportée sur la commande.
   if (accord) metadata.accord = '1';
+  // Qui paiera l'abonnement, dit sur le site (abonnement.js payeurAnnonce) : gardé sur la commande.
+  if (paie) metadata.paie = paie;
   if (fid) metadata.fid = fid;
   // Plus d'essai gratuit affiché (Tanguy, 2026-10-27) : une date de premier prélèvement, estimée d'après le délai
   // annoncé puis recalée à l'envoi (debutApresReception), et une phrase sous le bouton qui dit la règle.
@@ -599,8 +607,13 @@ function compteVerifie(request) {
 // pour ne jamais appliquer un événement ancien arrivé en retard.
 async function appliquer(fid, abonnementId) {
   const commande = await db.doc(`commandes/${abonnementId}`).get();
+  // Commande payée devenue offerte (passer-offerte.js) : la famille l'est déjà, l'abonnement arrêté ne change plus rien.
+  if (commande.exists && commande.get('offerte') && abonnementId.startsWith('sub_')) return undefined;
   if (commande.exists && commande.get('offerte')) return appliquerOfferte(fid, commande);
   const abo = await stripe().subscriptions.retrieve(abonnementId);
+  if (commande.exists && passerOfferte.marque(abo)) {
+    return passerOfferte.ecrire({ db, fid, commandeId: abonnementId, qui: 'service offert' });
+  }
   const ref = db.doc(`families/${fid}`);
   // Abonnement déjà en place pour cette famille : son état chez Stripe dit s'il peut céder la place.
   const avant = (await ref.get()).get('abonnement');
@@ -841,7 +854,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     return;
   }
   const tablette = 'incluse';
-  const formule = regles.formuleVendue(req.query.formule, req.query.tablette || tablette);
+  // L'offre sur la box ne s'ouvre qu'avec le numéro de services à la personne (nova.js), comme le site qui la montre.
+  const formule = regles.formuleVendue(req.query.formule, req.query.tablette || tablette, { box: Boolean(require('./nova').NUMERO) });
   if (!formule) {
     res.redirect(303, `${SITE_VITRINE.value()}/#tarifs`);
     return;
@@ -850,7 +864,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
   // laisse payer que si elle passe, mais un lien ancien ou modifié ne doit pas ouvrir le paiement.
   const proche = await couverture.procheDepuisRequete(req.query);
   // Chaque refus dit son motif à la page de commande (audit du 11/11) : avant, elle revenait remplie sans un mot.
-  if (!proche || !proche.eligible) {
+  // Sur la box du proche, pas de carte SIM : la 4G n'entre pas en compte, seule sa ville est demandée.
+  if (!proche || (formule !== regles.FORMULE_BOX && !proche.eligible)) {
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?refus=4g`);
     return;
   }
@@ -891,7 +906,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1`);
       return;
     }
-    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation });
+    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation, paie: regles.payeurAnnonce(req.query.paie) });
     await stock.noterSession(db, reservation.doc, { session: session.id, url: session.url, cle })
       .catch((e) => logger.error('Page de paiement non notée sur la réservation', e.message));
     // Lien d'une relance : le panier d'origine est déjà noté.
@@ -956,13 +971,13 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
     if (await colisRetourParti(fid)) {
       throw new HttpsError('failed-precondition', 'Votre tablette est déjà en route vers Papote : attendez qu\'elle arrive, puis vous pourrez recommander.');
     }
-    const session = await sessionPaiement({ formule, tablette, fid, email, client, dejaInstallee: true, reprise: true });
+    const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true, reprise: true });
     return { url: session.url };
   }
   // Tablette déjà installée chez le proche (la famille naît au jumelage) : rien à envoyer, le premier
   // mois court dès aujourd'hui et le premier prélèvement tombe 30 jours plus tard.
   if (await tabletteInstallee(fid)) {
-    const session = await sessionPaiement({ formule, tablette, fid, email, client, dejaInstallee: true });
+    const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
     return { url: session.url };
   }
   const reservation = await reserverTablette();
@@ -1440,7 +1455,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
       logger.error(`Commande ${commande} : e-mail de pause non parti`, e.message);
     }
   };
-  const famille = snap.get('fid') ? (await db.doc(`families/${snap.get('fid')}`).get()).get('name') : null;
+  const famille = snap.get('fid') ? require('./nom-famille').nomDonne(await db.doc(`families/${snap.get('fid')}`).get()) : null;
   const maintenant = Date.now();
   const enCours = (p) => p && regles.enMillis(p.jusqua) > maintenant;
   const qui = request.auth.token.email || request.auth.uid;
@@ -1460,7 +1475,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     });
     const suite = await ajusterPauseStripe(commande);
     await rendreMoisHopital(ref, suite.finLe, qui);
-    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: suite.date && !regles.materielOffert(snap.data()) ? { le: suite.date, offert: suite.offert } : null, montant: suite.montant }));
+    if (fini) await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, formule: snap.get('formule'), prochain: suite.date && !regles.materielOffert(snap.data()) ? { le: suite.date, offert: suite.offert } : null, montant: suite.montant }));
     return { ok: true, reprise: true };
   }
   const fin = Number(jusqua);
@@ -1505,7 +1520,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     const rendu = await rendreMoisHopital(ref, suite.finLe, qui);
     // Un seul e-mail : celui du mois rendu dit déjà tout.
     if (nouveau && !rendu.rembourses.length && !rendu.annules.length && suite.date && !regles.materielOffert(snap.data())) {
-      await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
+      await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, formule: snap.get('formule'), prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
     }
     return { ok: true, jusqua: fin, passee: true, prochainOffert: suite.offert, ...rendu };
   }
@@ -1574,6 +1589,27 @@ async function ajusterPauseStripe(commande) {
   return calcul;
 }
 
+// La date de sortie prévue est passée sans que personne touche « Reprendre » : les prélèvements reprenaient sans un mot
+// (24/12). Un seul e-mail par pause, dans la semaine ; rien après un arrêt ou un décès, ni pour un abonnement offert.
+async function direRepriseAutomatique(d, { date, offert, montant }) {
+  const maintenant = Date.now();
+  const due = (c) => {
+    const fin = c && c.pause && regles.enMillis(c.pause.jusqua);
+    return Boolean(fin) && fin <= maintenant && fin > maintenant - 7 * JOUR_MS && !c.pause.repriseDiteLe
+      && c.motif !== 'deces' && !c.resiliationLe && !c.retractation && !c.restitution && !c.dernierMois && !regles.materielOffert(c);
+  };
+  if (!date || !d.get('email') || !due(d.data())) return;
+  const famille = d.get('fid') ? await db.doc(`families/${d.get('fid')}`).get() : null;
+  const abo = famille && famille.get('abonnement');
+  if (!abo || abo.statut !== 'actif' || abo.resiliationLe) return;
+  const aDire = await db.runTransaction(async (tx) => {
+    if (!due((await tx.get(d.ref)).data())) return false;
+    tx.update(d.ref, { 'pause.repriseDiteLe': maintenant });
+    return true;
+  });
+  if (aDire) await envoyerMail(d.get('email'), mail.reprisePrelevements({ nom: d.get('nom'), famille: famille.get('name'), prochain: { le: date, offert }, montant, auto: true }));
+}
+
 // Chaque matin : les commandes hospitalisées (ou sorties depuis moins de 40 jours, leur mois peut encore compter)
 // voient leur prochain prélèvement recalculé, le mois avançant, et un mois prélevé à tort rendu.
 async function pausesHospitalisation() {
@@ -1587,8 +1623,9 @@ async function pausesHospitalisation() {
   const vues = new Map([...recentes.docs, ...notees.docs, ...enCours.docs].map((d) => [d.id, d]));
   for (const d of vues.values()) {
     try {
-      const { finLe } = await ajusterPauseStripe(d.id);
-      await rendreMoisHopital(d.ref, finLe);
+      const suite = await ajusterPauseStripe(d.id);
+      await rendreMoisHopital(d.ref, suite.finLe);
+      await direRepriseAutomatique(d, suite);
     } catch (e) {
       logger.warn(`Commande ${d.id} : pause hospitalisation non recalculée (${e.message}), nouvel essai demain.`);
     }
@@ -2112,6 +2149,7 @@ async function paiementTermine(session) {
       nom: details.name || null,
       telephone: details.phone || null,
       formule: meta.formule || null,
+      ...(regles.payeurAnnonce(meta.paie) ? { paie: meta.paie } : {}),
       tablette: meta.tablette || null,
       livraison: livraison.relaisDepuisMeta(meta)
         || (adresse ? { nom: adresse.name || null, adresse: adresse.address || null } : null),
@@ -2771,8 +2809,12 @@ async function relancesPaniers() {
         await p.ref.update({ relances: relances.RELANCES_MAX, relanceArretee: true });
         continue;
       }
-      const desinscription = contact.exists && contact.get('jeton')
-        ? mail.lienDesinscription(contact.id, contact.get('jeton')) : null;
+      // Pas de lien « Ne plus recevoir » possible (fiche effacée depuis) : pas de relance du tout.
+      if (!contact.exists || !contact.get('jeton')) {
+        await p.ref.update({ relances: relances.RELANCES_MAX, relanceArretee: true });
+        continue;
+      }
+      const desinscription = mail.lienDesinscription(contact.id, contact.get('jeton'));
       const lien = `${URL_COMMANDER}?${d.requete}&email=${encodeURIComponent(d.email)}&relance=${p.id}`;
       // Le seul rappel garde le texte court de l'ancien rappel du lendemain (etape 2, « Une question avant de vous
       // décider ? ») : Tanguy, 14/12 : « l'email est beaucoup trop long, garde l'ancien ».
@@ -3043,7 +3085,9 @@ async function avisPaiementDuMatin() {
 async function finDeGrace() {
   const maintenant = Date.now();
   await avisPaiementDuMatin();
-  const impayes = await db.collection('families').where('abonnement.statut', '==', 'impaye').get();
+  // La mise en pause (et son e-mail) attend le jour, 8 h-20 h : jamais « Papote est en pause » à 3 h du matin.
+  const impayes = require('./heures').deJour(maintenant)
+    ? await db.collection('families').where('abonnement.statut', '==', 'impaye').get() : { docs: [] };
   for (const snap of impayes.docs) {
     if (!regles.graceDepassee(snap.get('abonnement'), maintenant)) continue;
     await snap.ref.update({
@@ -3145,6 +3189,7 @@ async function restitutions() {
     if (regles.rappelRestitutionDu(r, maintenant) && snap.get('email')) {
       try {
         await envoyerMail(snap.get('email'), mail.rappelRestitution({
+          compte: carteAttendue.compteDe(snap.data()),
           nom: snap.get('nom'), avant: r.avant.toMillis(), lien: r.qr || r.etiquette || null, qr: !!r.qr,
           montant: regles.penaliteRestitution(snap.data()), deces: snap.get('motif') === 'deces',
         }));
@@ -3248,7 +3293,7 @@ async function restitutions() {
       logger.info(`Commande ${snap.id} : tablette non rendue, ${mail.euros(regles.penaliteRestitution(snap.data()))} prélevés.`);
       // Le client sait ce qui a été prélevé et pourquoi (2026-10-30).
       if (snap.get('email')) {
-        await envoyerMail(snap.get('email'), mail.materielNonRendu({ nom: snap.get('nom'), montant: regles.penaliteRestitution(snap.data()), avant: r.avant.toMillis() }))
+        await envoyerMail(snap.get('email'), mail.materielNonRendu({ compte: carteAttendue.compteDe(snap.data()), nom: snap.get('nom'), montant: regles.penaliteRestitution(snap.data()), avant: r.avant.toMillis() }))
           .catch((e2) => logger.error(`Commande ${snap.id} : e-mail « matériel prélevé » non parti`, e2.message));
       }
     } catch (e) {
@@ -3766,7 +3811,7 @@ async function mailEnvoi(event, avant, apres) {
   if (apres.remise === 'main-propre') {
     if (avant.remise === 'main-propre' || apres.mailEnvoiLe) return;
     try {
-      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, preparee: apres.famillePreparee === true, lien: await lienDirectPayeur(apres).catch(() => null) }));
+      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, formule: apres.formule, lien: await lienDirectPayeur(apres).catch(() => null) }));
       await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
     } catch (e) {
       logger.error(`Commande ${event.params.id} : e-mail de remise non parti`, e.message);
@@ -3776,11 +3821,13 @@ async function mailEnvoi(event, avant, apres) {
   }
   if (!apres.suivi) return;
   if (avant.expedition === 'envoyee' && avant.suivi === apres.suivi) return;
+  // « Colis déposé » en un toucher (24/12) : l'admin montre « Annuler » quelques secondes. L'e-mail « en route » attend
+  // la fin de ce délai, ici côté serveur (même si l'admin est fermé), puis ne part que si le colis est toujours déposé.
+  if (!(await toujoursDepose(event.data.after.ref, apres))) return;
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
-  const code = apres.code ? regles.afficherCode(apres.code) : null;
   try {
     await envoyerMail(apres.email, mail.colisParti({
-      nom: apres.nom, suivi: apres.suivi, relais, code, preparee: apres.famillePreparee === true,
+      nom: apres.nom, suivi: apres.suivi, relais, formule: apres.formule,
       lien: livraison.lienSuivi(apres.suivi, relais && relais.cp),
     }));
     await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
@@ -3788,6 +3835,18 @@ async function mailEnvoi(event, avant, apres) {
     logger.error(`Commande ${event.params.id} : e-mail d'envoi non parti`, e.message);
     await event.data.after.ref.update({ mailErreur: e.message });
   }
+}
+
+// Délai d'« Annuler » après « Colis déposé » (admin : 8 s visibles, 2,5 s au plus pour l’afficher) ; PAPOTE_DELAI_MAIL_ENVOI le règle pour les essais.
+const DELAI_MAIL_ENVOI_MS = 20_000;
+async function toujoursDepose(ref, apres) {
+  const delai = process.env.PAPOTE_DELAI_MAIL_ENVOI != null ? Number(process.env.PAPOTE_DELAI_MAIL_ENVOI) : DELAI_MAIL_ENVOI_MS;
+  if (delai > 0) await new Promise((r) => { setTimeout(r, delai); });
+  const c = (await ref.get()).data() || {};
+  // Même dépôt : un « Annuler » puis un nouveau dépôt pendant l'attente change envoyeeLe, et c'est ce nouveau dépôt
+  // qui envoie (un seul e-mail).
+  const le = (x) => (x && x.toMillis ? x.toMillis() : x || null);
+  return c.expedition === 'envoyee' && c.suivi === apres.suivi && le(c.envoyeeLe) === le(apres.envoyeeLe);
 }
 
 // Tablette réparée ou de remplacement, « Colis déposé » : e-mail au client, une fois par colis (« Elle est encore chez
@@ -3801,7 +3860,7 @@ async function tabletteRepartie(event, avant, apres) {
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
   try {
     await envoyerMail(apres.email, mail.tabletteRepartie({
-      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
+      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, formule: apres.formule, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
     }));
     await event.data.after.ref.update({ 'remplacement.mailDepart': suivi || 'sans-suivi' });
   } catch (e) {
@@ -3848,7 +3907,7 @@ async function suiviRetour(event, rAvant, r, c) {
     await ref.update({ 'restitution.mailLe': FieldValue.serverTimestamp(), 'restitution.avant': versTimestamp(avant) });
     if (c.email && !r.etiquette) {
       try {
-        await envoyerMail(c.email, mail.retourTablette({ nom: c.nom, avant, retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
+        await envoyerMail(c.email, mail.retourTablette({ compte: carteAttendue.compteDe(c), nom: c.nom, avant, retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
       } catch (e) {
         logger.error(`Commande ${id} : e-mail de retour non parti`, e.message);
       }
@@ -3858,7 +3917,7 @@ async function suiviRetour(event, rAvant, r, c) {
     await avisResiliation(id, c, retractation);
     if (c.email && !r.etiquette) {
       try {
-        await envoyerMail(c.email, mail.retourTablette({ nom: c.nom, avant: r.avant.toMillis(), retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
+        await envoyerMail(c.email, mail.retourTablette({ compte: carteAttendue.compteDe(c), nom: c.nom, avant: r.avant.toMillis(), retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
       } catch (e) {
         logger.error(`Commande ${id} : e-mail de retour non parti`, e.message);
       }
@@ -3874,7 +3933,7 @@ async function suiviRetour(event, rAvant, r, c) {
   if (r.etiquette && r.etiquette !== rAvant.etiquette && c.email) {
     try {
       await envoyerMail(c.email, mail.etiquetteRetour({
-        nom: c.nom, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
+        compte: carteAttendue.compteDe(c), nom: c.nom, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
         fin: finDeContrat, retractation, montant: regles.penaliteRestitution(c),
         preleve: r.statut === 'facturee' ? regles.penaliteRestitution(c) : null, deces: finDeContrat && c.motif === 'deces',
       }));
@@ -3891,7 +3950,7 @@ async function suiviRetour(event, rAvant, r, c) {
       ['Une fois le moyen de paiement changé par le client, retoucher « Matériel reçu » sur la commande : seul ce qui reste dû est prélevé.', `La tablette est revenue sans ${manquants.join(', ')}, et le prélèvement de ${mail.euros((r.montant || 0) - (r.retenue || 0))} a été refusé (${r.erreur || 'raison inconnue'}).`])
       .catch((e) => logger.error(`Commande ${id} : Papote non prévenu`, e.message));
     try {
-      await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, retenue: r.retenue || 0, echec: true, deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null }));
+      await envoyerMail(c.email, mail.tabletteRecue({ compte: carteAttendue.compteDe(c), nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, retenue: r.retenue || 0, echec: true, deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null }));
     } catch (e) {
       logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
     }
@@ -3924,7 +3983,7 @@ async function finirRetour(snap) {
   if (!c.email || c.offerte) return;
   try {
     await envoyerMail(c.email, mail.tabletteRecue({
-      nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
+      compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
       deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null,
     }));
   } catch (e) {
@@ -4017,7 +4076,7 @@ async function rappelsJumelage() {
     if (!numero || !c.email) continue;
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
-        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
+        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, formule: c.formule,
         lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
@@ -4095,6 +4154,9 @@ exports.gestionStock = gestion.gestionStock;
 exports.gestionDepense = gestion.gestionDepense;
 exports.gestionStripe = gestion.gestionStripe;
 exports.gestionCommande = gestion.gestionCommande;
+exports.gestionEchangesMail = gestion.gestionEchangesMail;
+exports.gestionNotifAdmin = gestion.gestionNotifAdmin;
+exports.gestionBanque = gestion.gestionBanque;
 exports.gestionPiece = gestion.gestionPiece;
 exports.gestionLireFacture = gestion.gestionLireFacture;
 exports.gestionAutomatiser = gestion.gestionAutomatiser;
@@ -4324,7 +4386,9 @@ exports.tachesHoraires = require('./taches').planifier({
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
-    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
+    // + l'avis « vos photos seront effacées le … » (purge.js) : en journée, plus à 4 h du matin avec la purge.
+    const [rappels, menage, photos, avis, effacements] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement()]);
+    if (effacements.status === 'rejected') logger.error('E-mails « vos photos seront effacées » en erreur', effacements.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);

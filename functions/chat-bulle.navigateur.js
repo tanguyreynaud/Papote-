@@ -478,6 +478,104 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // Passe du 24/12 : une panne de l'IA est dite par le serveur ({ panne: true }), pas par une erreur HTTP.
+    test('IA en panne, dite par le serveur : « Réessayer » et « Contacter l\'équipe » ; la question repart seule', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => json(route, recues.length === 1 ? { reponse: 'Je suis indisponible pour le moment.', contact: true, panne: true } : { reponse: 'Voici la réponse.' }),
+      });
+      await envoyerQuestion(p, 'Faut-il une box internet ?');
+      await p.locator('.ps-contacter').waitFor();
+      await p.locator('.ps-reessayer').click();
+      await p.getByText('Voici la réponse.').waitFor();
+      assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Faut-il une box internet ?' }]);
+      assert.strictEqual(await p.locator('.ps-moi').count(), 1);
+      assert.strictEqual(await p.getByText('Je suis indisponible pour le moment.').count(), 0);
+      await contexte.close();
+    });
+
+    const IMAGE = { name: 'capture.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+    const joindre = async (p) => {
+      const choix = p.waitForEvent('filechooser');
+      await p.locator('.ps-joindre').click();
+      await (await choix).setFiles(IMAGE);
+      await p.getByText('Image prête').waitFor();
+    };
+
+    test('image : un mot ajouté avant la réponse ne la perd pas ; ensuite elle ne repart plus', async () => {
+      const lachers = [];
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: async (req, route) => { const n = recues.length; if (n === 1) await new Promise((r) => { lachers.push(r); }); return json(route, { reponse: `Réponse ${n}` }); },
+      });
+      await joindre(p);
+      await envoyerQuestion(p, 'Que veut dire ce message ?');
+      await p.locator('.ps-attente').waitFor();
+      await envoyerQuestion(p, 'celui en rouge');
+      await p.getByText('Réponse 2').waitFor();
+      lachers.forEach((l) => l());
+      assert.strictEqual(recues[0].corps.image.type, 'image/jpeg');
+      assert.deepStrictEqual(recues[1].corps.image, recues[0].corps.image, 'l\'image repart avec la question complétée');
+      assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: '(image jointe) Que veut dire ce message ?\ncelui en rouge' }]);
+      await envoyerQuestion(p, 'Merci');
+      await p.getByText('Réponse 3').waitFor();
+      assert.strictEqual(recues[2].corps.image, undefined);
+      assert.strictEqual(await p.evaluate(() => sessionStorage.getItem('papote-support-image')), null);
+      await contexte.close();
+    });
+
+    test('image : page rechargée pendant l\'attente, la question repart avec son image', async () => {
+      let enSuspens = null;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => { if (recues.length === 1) { enSuspens = route; return undefined; } return json(route, { reponse: `Réponse ${recues.length}` }); },
+      });
+      await joindre(p);
+      await envoyerQuestion(p, 'C’est normal ?');
+      await p.locator('.ps-attente').waitFor();
+      await p.waitForFunction(() => /normal/.test(localStorage.getItem('papote-support') || ''));
+      await p.reload();
+      if (enSuspens) await enSuspens.abort().catch(() => {});
+      await bulle(p);
+      await p.getByText('Réponse 2').waitFor();
+      assert.deepStrictEqual(recues[1].corps.image, recues[0].corps.image);
+      await contexte.close();
+    });
+
+    test('long récit collé : 2 000 caractères partent en entier', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      const recit = `Début du récit. ${'La tablette de maman a un souci. '.repeat(55)}Fin du récit.`;
+      assert.ok(recit.length > 1500 && recit.length <= 2000);
+      await envoyerQuestion(p, recit);
+      await p.getByText('Réponse 1').waitFor();
+      assert.strictEqual(recues[0].corps.messages[0].content, recit);
+      await contexte.close();
+    });
+
+    test('demande de rappel : « Réessayer » après une réponse perdue porte la même clé', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => {
+          if (req.corps.inscription) return json(route, { ok: true });
+          if (!req.corps.contact) return json(route, { reponse: 'L’équipe peut vous aider.', contact: true });
+          return recues.filter((x) => x.corps.contact).length === 1 ? route.abort('connectionreset') : json(route, { ok: true });
+        },
+      });
+      await envoyerQuestion(p, 'Je veux être rappelé');
+      await p.locator('.ps-contacter').click();
+      const champs = p.locator('.ps-rappel input:not([type=checkbox])');
+      for (const [i, v] of ['Léa', 'Martin', '06 12 34 56 78', 'lea@exemple.fr'].entries()) await champs.nth(i).fill(v);
+      await p.locator('.ps-rappel button[type=submit]').click();
+      await p.getByText('Réessayer').waitFor();
+      await p.locator('.ps-rappel button[type=submit]').click();
+      await p.getByText(/Votre demande est bien arrivée/).waitFor();
+      const cles = recues.filter((x) => x.corps.contact).map((x) => x.corps.contact.cle);
+      assert.strictEqual(cles.length, 2);
+      assert.match(cles[0], /^[0-9a-f]{24}$/);
+      assert.strictEqual(cles[0], cles[1]);
+      await contexte.close();
+    });
+
     test('deux onglets du site : la conversation est la même dans les deux', async () => {
       const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
       const p2 = await contexte.newPage();

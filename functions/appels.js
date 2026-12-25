@@ -91,7 +91,7 @@ async function sosSansProche(db, fid, appel) {
   const payeur = fam.get('proprietaireEmail');
   if (payeur) envois.push(mail.envoyer({ ...reglages, a: String(payeur).toLowerCase(), contenu: mail.sosSansProche({ nom, lien: APPLI }) }));
   envois.push(mail.envoyer({ ...reglages, a: EMAIL_PAPOTE, contenu: mail.alerteAdmin({
-    titre: `SOS sans aucun proche dans la famille${nom ? ` de ${nom}` : ''}`,
+    titre: `SOS sans aucun proche dans la famille${nom ? ` ${mail.deOuD(nom)}${nom}` : ''}`,
     detail: `La tablette a envoyé un SOS, mais personne n'est encore entré dans l'appli : personne n'a été appelé.${payeur ? ` Celui qui a payé (${payeur}) a reçu un e-mail.` : ''} Appelez le client.`,
     commande: (fam.get('installation') || {}).commande || null,
   }) }));

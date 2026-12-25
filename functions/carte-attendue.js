@@ -100,6 +100,14 @@ async function relancer({ db, mail, envoyerMail, logger, maintenant = Date.now()
   }
 }
 
+// Pour les e-mails du retour de la tablette (mail.js, « Où va l'argent ») : { change, chez }. change : le payeur a changé
+// d'adresse au moins une fois ; chez : prénom de l'ancien tant que sa carte sert encore. Pure, testée.
+function compteDe(c) {
+  const change = ((c && c.payeurs) || []).some((p) => minuscules((p.avant || {}).email) !== minuscules((p.apres || {}).email));
+  const n = c && c.carteAttendue;
+  return { change, chez: n ? n.ancien.prenom || n.ancien.nom || 'l\'ancien payeur' : null };
+}
+
 // Un prélèvement vient de passer chez l'ancien payeur : noté pour l'admin, et Papote prévenu. Ne lève jamais (le
 // paiement est fait). quoi : « mois d'abonnement », « matériel ».
 async function preleve({ db, commandeId, montant, quoi, prevenirPapote, logger }) {
@@ -118,4 +126,4 @@ async function preleve({ db, commandeId, montant, quoi, prevenirPapote, logger }
   }
 }
 
-module.exports = { deLaFamille, apresChangement, ouverte, ligne, relanceDue, effacer, demander, relancer, preleve };
+module.exports = { deLaFamille, apresChangement, ouverte, ligne, relanceDue, effacer, demander, relancer, preleve, compteDe };

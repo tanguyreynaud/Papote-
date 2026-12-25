@@ -21,8 +21,8 @@ test('deux messages à la suite du même côté (correction avant la réponse) :
   assert.deepStrictEqual(r.map((m) => m.role), ['user', 'assistant', 'user']);
   assert.strictEqual(r[2].content, 'c\nd\ne');
   // Très longs : la fin (la correction) est gardée.
-  const longs = nettoyer([{ role: 'user', content: 'x'.repeat(1000) }, { role: 'user', content: 'y'.repeat(1000) }, { role: 'user', content: 'FIN' }]);
-  assert.ok(longs[0].content.endsWith('\nFIN') && longs[0].content.length <= 2000);
+  const longs = nettoyer([{ role: 'user', content: 'x'.repeat(2000) }, { role: 'user', content: 'y'.repeat(2000) }, { role: 'user', content: 'FIN' }]);
+  assert.ok(longs[0].content.endsWith('\nFIN') && longs[0].content.length <= 4000);
 });
 
 test('les consignes disent quoi faire quand la personne se corrige', () => {
@@ -39,7 +39,7 @@ test('ignore les rôles inconnus', () => {
 
 test('coupe les messages trop longs et trop nombreux', () => {
   const long = [{ role: 'user', content: 'x'.repeat(5000) }];
-  assert.strictEqual(nettoyer(long)[0].content.length, 1000);
+  assert.strictEqual(nettoyer(long)[0].content.length, 2000);
   const beaucoup = [];
   for (let i = 0; i < 30; i++) beaucoup.push({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i });
   beaucoup.push({ role: 'user', content: 'fin' });
@@ -452,7 +452,7 @@ test('17/12 : sujet deviné quand l\'assistant ne le donne pas', () => {
 
 // ---------- Image jointe (20/12) ----------
 test('image : jointe à la dernière question seulement, avec sa consigne ; rien ne change sans image', () => {
-  const { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE } = require('./support')._test;
+  const { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE } = require('./support')._test;
   const messages = [{ role: 'user', content: 'Bonjour' }, { role: 'assistant', content: 'Bonjour !' }, { role: 'user', content: `${MENTION_IMAGE} Que veut dire ce message ?` }];
   const image = imageValide({ type: 'image/jpeg', data: 'QUJD' }, messages);
   assert.deepStrictEqual(image, { type: 'image/jpeg', data: 'QUJD' });
@@ -462,10 +462,13 @@ test('image : jointe à la dernière question seulement, avec sa consigne ; rien
   assert.strictEqual(derniere.content[1].text, messages[2].content);
   assert.deepStrictEqual(r.messages.slice(0, 2), messages.slice(0, 2));
   assert.strictEqual(r.system[r.system.length - 1].text, CONSIGNE_IMAGE);
-  // Question suivante : l'image ne repart pas, la consigne reste (la mention est dans la conversation).
+  // Question suivante : l'image ne repart pas ; l'IA sait qu'elle l'a déjà vue (24/12 : elle pouvait la dire « pas arrivée »).
   const ensuite = req({ messages: [...messages, { role: 'assistant', content: 'C’est…' }, { role: 'user', content: 'Merci' }] });
   assert.ok(ensuite.messages.every((m) => typeof m.content === 'string'));
-  assert.strictEqual(ensuite.system[ensuite.system.length - 1].text, CONSIGNE_IMAGE);
+  assert.strictEqual(ensuite.system[ensuite.system.length - 1].text, CONSIGNE_IMAGE_VUE);
+  // Mention sans image (perdue en route, ou plus de quota) : là, elle n'est vraiment pas arrivée.
+  const perdue = req({ messages });
+  assert.strictEqual(perdue.system[perdue.system.length - 1].text, CONSIGNE_IMAGE);
   assert.ok(!req({}).system.some((b) => b.text === CONSIGNE_IMAGE));
 });
 

@@ -41,3 +41,12 @@ test('relanceDue : J+3, J+10, puis plus rien', () => {
   assert.deepStrictEqual([9, 10].map((j) => relanceDue({ ...n, relances: 1 }, j * JOUR)), [false, true]);
   assert.strictEqual(relanceDue({ ...n, relances: 2 }, 99 * JOUR), false);
 });
+
+test('compteDe : la carte de l\'ancien payeur, puis une somme rendue à celui qui l\'avait payée', () => {
+  const { compteDe } = require('./carte-attendue');
+  const payeurs = [{ avant: { email: 'paul@x.fr' }, apres: { email: 'lea@x.fr' } }];
+  assert.deepStrictEqual(compteDe({}), { change: false, chez: null });
+  assert.deepStrictEqual(compteDe({ payeurs: [{ avant: { email: 'Lea@x.fr' }, apres: { email: 'lea@x.fr' } }] }), { change: false, chez: null }, 'même adresse');
+  assert.deepStrictEqual(compteDe({ payeurs }), { change: true, chez: null }, 'carte ajoutée');
+  assert.deepStrictEqual(compteDe({ payeurs, carteAttendue: { ancien: { prenom: 'Paul' } } }), { change: true, chez: 'Paul' });
+});

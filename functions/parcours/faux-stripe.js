@@ -7,7 +7,7 @@
 //   evenements                événements que Stripe enverrait au webhook (vidés par la simulation)
 
 const TARIFS = {
-  papote_wifi_incluse: { montant: 2000, recurrent: true },
+  papote_wifi_incluse: { montant: 1990, recurrent: true },
   papote_sim_incluse: { montant: 2990, recurrent: true },
   papote_wifi_achetee: { montant: 2000, recurrent: true },
   papote_sim_achetee: { montant: 2500, recurrent: true },

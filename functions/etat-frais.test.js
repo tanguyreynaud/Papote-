@@ -76,3 +76,11 @@ test('état frais : écriture impossible → null (le chat répond avec la fiche
   assert.strictEqual(await ef.demander({ db, horodatage: () => 'H' }, 'F3', 'TAB'), null);
   assert.strictEqual(await ef.demander({ db, horodatage: () => 'H' }, 'F3', null), null);
 });
+
+test('quelqu\'un est peut-être en danger : la réponse n\'attend pas la tablette', () => {
+  for (const q of ['Papa est tombé et ne répond plus', 'Maman est tombée, elle ne répond plus', 'Mon père a fait un malaise il ne répond pas à mes appels', 'elle respire mal, je n’arrive pas à la joindre']) {
+    assert.ok(ef.SUJET_TABLETTE.test(q), q);
+    assert.ok(!ef.aInterroger(q), q);
+  }
+  for (const q of ['La tablette est tombée, elle ne répond plus', 'écran noir après une chute', 'La tablette ne répond plus', 'elle ne sonne pas']) assert.ok(ef.aInterroger(q), q);
+});

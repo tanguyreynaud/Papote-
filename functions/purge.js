@@ -9,6 +9,8 @@
 //     - familles résiliées depuis plus de 3 mois (Tanguy, 3/11, fil Inspecter) : photos, vidéos, messages, membres…
 //       (gestion.effacerFamille), jamais une famille dont une commande vit encore chez Stripe. Une famille jamais
 //       abonnée n'est pas touchée.
+//   avisAvantEffacement  chaque jour à 10 h : l'e-mail « vos photos seront effacées le … », un mois avant (24/12 : il
+//     partait à 4 h du matin avec la purge).
 //
 // Les décisions sont des fonctions pures (testées dans purge.test.js) ; la tâche ne fait que lire, décider, effacer
 // par lots de 400. Une erreur sur un lot est journalisée et n'empêche pas le reste : le mois suivant finit le travail.
@@ -60,9 +62,15 @@ function dateEffacement(fam, commandes) {
 const AVIS_AVANT_MS = 30 * JOUR;
 // Et jamais d'effacement moins de 3 semaines après l'avis (la tâche ne tourne qu'une fois par mois).
 const AVIS_DELAI_MS = 21 * JOUR;
+// L'avis d'un arrêt précédent (abonnement repris depuis, puis arrêté de nouveau) ne compte pas : la famille est
+// prévenue de nouveau. le : date d'effacement de l'arrêt en cours.
+function avisDeCetArret(fam, le) {
+  const avis = enMillis(fam.avisEffacementLe);
+  return avis != null && avis >= le - DUREE_FAMILLE_MS ? avis : null;
+}
 function avisEffacementDu(fam, commandes, maintenant) {
   const le = dateEffacement(fam, commandes);
-  return le != null && !fam.avisEffacementLe && le - AVIS_AVANT_MS <= maintenant;
+  return le != null && avisDeCetArret(fam, le) == null && le - AVIS_AVANT_MS <= maintenant;
 }
 
 // Famille résiliée depuis plus de 3 mois, prévenue depuis au moins 3 semaines, dont aucune commande ne vit encore
@@ -70,7 +78,7 @@ function avisEffacementDu(fam, commandes, maintenant) {
 function familleAPurger(fam, commandes, maintenant) {
   const le = dateEffacement(fam, commandes);
   if (le == null || le > maintenant) return false;
-  const avis = enMillis(fam.avisEffacementLe);
+  const avis = avisDeCetArret(fam, le);
   return avis != null && avis <= maintenant - AVIS_DELAI_MS;
 }
 
@@ -82,7 +90,7 @@ async function prevenirAvantEffacement(db, snap, commandes, maintenant) {
   if (derniere) {
     const mail = require('./mail');
     await require('./gestion').envoyerAuClient(derniere.get('email'), mail.avantEffacement({
-      nom: derniere.get('nom') || null, famille: snap.get('name') || null, le, deces: derniere.get('motif') === 'deces',
+      nom: derniere.get('nom') || null, famille: require('./nom-famille').nomDonne(snap), le, deces: derniere.get('motif') === 'deces',
       lien: `https://app.mapapote.fr/?famille=${encodeURIComponent(snap.id)}&voir=photos`,
     }));
   }
@@ -111,20 +119,30 @@ async function purgerContactsChat(db, maintenant) {
   return effacerParLots(db, snap.docs.filter((d) => contactChatAPurger(d.data(), maintenant)).map((d) => d.ref));
 }
 
+// Chaque jour à 10 h (index.js, avec les rappels) : l'avis part en journée, une seule fois par famille.
+async function prevenirFamilles(db, maintenant, prevenir = prevenirAvantEffacement) {
+  const resiliees = await db.collection('families').where('abonnement.statut', '==', 'resilie').get();
+  let n = 0;
+  for (const snap of resiliees.docs) {
+    try {
+      const commandes = await db.collection('commandes').where('fid', '==', snap.id).get();
+      if (!avisEffacementDu(snap.data(), commandes.docs.map((c) => c.data()), maintenant)) continue;
+      await prevenir(db, snap, commandes.docs, maintenant);
+      n++;
+    } catch (e) {
+      logger.error(`Purge : famille ${snap.id} non prévenue`, e);
+    }
+  }
+  return n;
+}
+
+// Seules les familles prévenues depuis au moins 3 semaines (familleAPurger) s'effacent.
 async function purgerFamilles(db, maintenant) {
   const { effacerFamille } = require('./gestion');
   const resiliees = await db.collection('families').where('abonnement.statut', '==', 'resilie').get();
   let n = 0;
   for (const snap of resiliees.docs) {
     const commandes = await db.collection('commandes').where('fid', '==', snap.id).get();
-    if (avisEffacementDu(snap.data(), commandes.docs.map((c) => c.data()), maintenant)) {
-      try {
-        await prevenirAvantEffacement(db, snap, commandes.docs, maintenant);
-      } catch (e) {
-        logger.error(`Purge : famille ${snap.id} non prévenue`, e);
-      }
-      continue;
-    }
     if (!familleAPurger(snap.data(), commandes.docs.map((c) => c.data()), maintenant)) continue;
     try {
       await effacerFamille({ fid: snap.id, snap, commandes: commandes.docs, par: 'purge automatique (3 mois après la résiliation)' });
@@ -166,5 +184,6 @@ exports.purgeMensuelle = async () => {
   if (ratees.length) throw new Error(`étapes en erreur : ${ratees.join(', ')}`);
   return bilan;
 };
+exports.avisAvantEffacement = () => prevenirFamilles(base(), Date.now());
 
-exports._test = { perime, contactChatAPurger, familleAPurger, avisEffacementDu, purger, DUREE_MS, DUREE_FAMILLE_MS, AVIS_DELAI_MS };
+exports._test = { perime, contactChatAPurger, familleAPurger, avisEffacementDu, purger, prevenirFamilles, DUREE_MS, DUREE_FAMILLE_MS, AVIS_DELAI_MS };

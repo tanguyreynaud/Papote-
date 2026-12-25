@@ -137,11 +137,25 @@ function formuleValide(formule, tablette) {
 // Offre unique depuis le 29/10/2026 (Tanguy), 29,90 € par mois tout compris depuis le 21/12/2026 (25 € avant), carte SIM toujours fournie.
 // Plus de formule Wi-Fi : un ancien lien (formule=wifi, ou sans formule) donne aussi l'offre unique.
 const FORMULE = 'sim';
-// → 'sim', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).
-function formuleVendue(formule, tablette = 'incluse') {
+// Deuxième offre (Tanguy, 24/12/2026) : « sur la box » du proche, 19,90 € par mois, tablette envoyée sans carte SIM.
+// Dans le code elle garde le nom de l'ancienne formule « wifi » (tarif papote_wifi_incluse, commandes sans carte).
+// Elle ne se vend que si l'appelant le dit ({ box: true }) : le site le dit seulement quand Papote a son numéro de
+// services à la personne (nova.js). Sinon un lien formule=wifi donne l'offre unique, comme avant.
+const FORMULE_BOX = 'wifi';
+// → 'sim' ou 'wifi', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).
+function formuleVendue(formule, tablette = 'incluse', { box = false } = {}) {
   if (formule != null && formule !== '' && !TARIFS[formule]) return null;
-  return formuleValide(FORMULE, tablette) ? FORMULE : null;
+  const voulue = box && formule === FORMULE_BOX ? FORMULE_BOX : FORMULE;
+  return formuleValide(voulue, tablette) ? voulue : null;
 }
+// Qui paiera l'abonnement, dit sur le site avant la commande (decouvrir.html) : « proche » (son compte, ajouté plus
+// tard dans l'appli si ce n'est pas lui qui commande), « aidant » (aidant d'un proche qui touche l'APA ou la PCH),
+// « moi » (quelqu'un d'autre, sans crédit d'impôt). Autre chose : rien de noté.
+// Abonnement repris dans l'appli (tablette restée chez le proche) : la formule de l'ancien abonnement est gardée.
+// Une famille sur la box qui reprend ne passe pas, sans le savoir, à 29,90 € avec une commande « sim » sans carte.
+const formuleDeReprise = (demandee, ancienne) => (ancienne === FORMULE_BOX && formuleValide(FORMULE_BOX, 'incluse') ? FORMULE_BOX : demandee);
+const PAYEURS = ['proche', 'aidant', 'moi'];
+const payeurAnnonce = (v) => (PAYEURS.includes(v) ? v : null);
 
 // La tablette fonctionne et la famille peut envoyer.
 function estActif(abonnement) {
@@ -275,41 +289,55 @@ const retractationOccupee = (commande, maintenant) => retractationARefaire(comma
 
 // Contrôle de nuit Stripe ↔ base (audit argent, 11/11, B3-B4) : ce qui ne devrait jamais rester en l'état.
 //   commandes : [{ id, ...commandes/{id} }] ; familles : [{ id, nom, abonnement }] ; vivants : Set des abonnements
-//   Stripe en cours (STRIPE_VIVANTS). Renvoie les lignes à montrer dans « À faire ».
+//   Stripe en cours (STRIPE_VIVANTS) ; connus : tous ceux que Stripe connaît, arrêtés compris (un abonnement d'un autre
+//   compte Stripe n'y est pas). Renvoie les lignes à montrer dans « À faire » : { texte, commande } ou { texte, famille }.
 const ETAT_BLOQUE_MS = JOUR;
-function ecartsStripe({ commandes = [], familles = [], vivants, maintenant }) {
+function ecartsStripe({ commandes = [], familles = [], vivants, connus = null, maintenant }) {
   const lignes = [];
+  const inconnus = new Set();
   const qui = (c) => c.nom || c.email || c.id;
   const vieux = (date) => { const d = enMillis(date); return d != null && maintenant - d > ETAT_BLOQUE_MS; };
+  const noter = (c, texte, plus) => lignes.push({ commande: c.id, texte, ...plus });
   for (const c of commandes) {
-    if (c.offerte) continue;
+    if (c.offerte) {
+      if (vivants.has(c.id)) noter(c, `Service offert à ${qui(c)}, mais son abonnement Stripe tourne encore : à arrêter depuis Stripe`);
+      continue;
+    }
+    // Commande du jour laissée de côté : elle a pu arriver pendant la lecture de Stripe.
+    if (connus && String(c.id).startsWith('sub_') && !connus.has(c.id) && c.expedition !== 'annulee'
+      && (c.creeLe == null || vieux(c.creeLe))
+      && (STRIPE_VIVANTS.includes(c.statutStripe) || (c.restitution && c.restitution.statut === 'attendue'))) {
+      inconnus.add(c.id);
+      noter(c, `L'abonnement de ${qui(c)} n'existe pas chez Stripe : rien n'est prélevé, commande d'essai ou d'un ancien compte Stripe à clore`, { inconnu: true });
+      continue;
+    }
     if (vivants.has(c.id)) {
       const raison = c.expedition === 'annulee' ? 'annulée' : c.retractation ? 'annulée par le client'
         : ['canceled', 'incomplete_expired'].includes(c.statutStripe) ? 'notée arrêtée' : null;
-      if (raison) lignes.push(`Commande de ${qui(c)} ${raison}, mais son abonnement Stripe tourne encore : à arrêter (et rembourser) depuis Stripe`);
+      if (raison) noter(c, `Commande de ${qui(c)} ${raison}, mais son abonnement Stripe tourne encore : à arrêter (et rembourser) depuis Stripe`);
     }
     if (c.retractation && c.retractation.enCours != null && vieux(c.retractation.enCours)) {
-      lignes.push(`Annulation de la commande de ${qui(c)} restée en plan : « Annuler la commande (30 jours) » la termine`);
+      noter(c, `Annulation de la commande de ${qui(c)} restée en plan : « Annuler la commande (30 jours) » la termine`);
     } else if (c.remboursement && c.remboursement.statut === 'en-cours' && c.retractation && vieux(c.retractation.le)) {
-      lignes.push(`Remboursement de ${qui(c)} resté « en cours » : à vérifier dans Stripe`);
+      noter(c, `Remboursement de ${qui(c)} resté « en cours » : à vérifier dans Stripe`);
     }
     if (c.dernierMois && c.dernierMois.statut === 'en-cours' && vieux(c.dernierMois.le)) {
-      lignes.push(`Dernier mois de ${qui(c)} resté « en cours » : à vérifier dans Stripe`);
+      noter(c, `Dernier mois de ${qui(c)} resté « en cours » : à vérifier dans Stripe`);
     }
     const r = c.restitution;
     if (r && r.statut === 'attendue' && r.prelevementTenteLe && vieux(r.prelevementTenteLe)) {
-      lignes.push(`Matériel non rendu de ${qui(c)} : prélèvement tenté sans résultat noté, à vérifier dans Stripe`);
+      noter(c, `Matériel non rendu de ${qui(c)} : prélèvement tenté sans résultat noté, à vérifier dans Stripe`);
     }
     const p = c.remplacement;
     if (p && ['en-cours', 'incertain'].includes(p.statut) && vieux(p.le)) {
-      lignes.push(`Remplacement payant de ${qui(c)} sans réponse claire de Stripe : à vérifier dans Stripe`);
+      noter(c, `Remplacement payant de ${qui(c)} sans réponse claire de Stripe : à vérifier dans Stripe`);
     }
   }
   for (const f of familles) {
     const abo = f.abonnement || {};
     if (!['actif', 'impaye'].includes(abo.statut) || !abo.stripeSubscriptionId) continue;
-    if (!vivants.has(abo.stripeSubscriptionId)) {
-      lignes.push(`Famille ${f.nom || f.id} notée « ${abo.statut === 'actif' ? 'active' : 'en retard de paiement'} », mais son abonnement Stripe est arrêté : à vérifier`);
+    if (!vivants.has(abo.stripeSubscriptionId) && !inconnus.has(abo.stripeSubscriptionId)) {
+      lignes.push({ famille: f.id, texte: `Famille ${f.nom || f.id} notée « ${abo.statut === 'actif' ? 'active' : 'en retard de paiement'} », mais son abonnement Stripe est arrêté : à vérifier` });
     }
   }
   return lignes;
@@ -685,6 +713,9 @@ module.exports = {
   TARIF_MISE_EN_SERVICE,
   formuleValide,
   formuleVendue,
+  FORMULE_BOX,
+  formuleDeReprise,
+  payeurAnnonce,
   FORMULE,
   estActif,
   statutDepuisStripe,

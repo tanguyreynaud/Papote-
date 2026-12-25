@@ -221,6 +221,11 @@ test('chat du site : rappels et inscriptions plafonnés par adresse et pour tout
   // Le lendemain, tout repart.
   s.avancer(1);
   assert.strictEqual((await rappel(5000)).statut, 200);
+  // Même formulaire renvoyé après une réponse perdue : une seule demande, sans compter deux fois.
+  const avant = (await s.db.collection('supportDemandes').get()).size;
+  const renvoi = () => s.requete('supportChat', { depuis: ip(5002), corps: { messages, contact: { nom: 'Test', telephone: '06 12 34 56 78', email: 'renvoi@exemple.fr', cle: 'a1b2c3d4e5f6a1b2c3d4e5f6' } } });
+  for (let i = 0; i < QUOTAS.rappels + 2; i++) assert.strictEqual((await renvoi()).statut, 200);
+  assert.strictEqual((await s.db.collection('supportDemandes').get()).size, avant + 1);
   assert.strictEqual((await inscription(5001)).statut, 200);
 });
 

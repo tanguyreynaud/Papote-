@@ -107,3 +107,11 @@ test('les pages du site renvoient vers la politique de confidentialité, plus ve
     assert.doesNotMatch(s, /mentions\.html#confidentialite/, f);
   }
 });
+
+test('perte ou vol : le même montant sur le site, dans les conditions de vente et dans le code', () => {
+  const { PENALITE_NON_RESTITUTION } = require('./abonnement');
+  const montant = `${PENALITE_NON_RESTITUTION / 100} €`;
+  const page = (f) => lire(f).replace(/&nbsp;|\u00a0/g, ' ');
+  assert.ok(page('vitrine/accueil.html').includes(`Une perte ou un vol est facturé ${montant}`));
+  assert.ok(page('vitrine/cgv.html').includes(`Perte ou vol : facturés comme un matériel non rendu, soit ${montant}`));
+});

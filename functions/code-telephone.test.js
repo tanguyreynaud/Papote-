@@ -371,3 +371,24 @@ test('causeSms : jamais rien des clés', () => {
   assert.strictEqual(ct.causeSms(erreurJson), 'les clés OVH_SMS sont illisibles (JSON mal formé)');
   assert.strictEqual(ct.causeSms(new Error('fetch failed SECRET')), 'OVH ne répond pas');
 });
+
+test('SMS du code : un nom avec des lettres absentes des SMS arrive lisible, en 160 caractères au plus', () => {
+  const nom = (n) => ct.texteSms('123456', n).replace('Papote : votre code est 123 456. Il confirme votre numéro', '');
+  assert.strictEqual(nom('Mamie Emma'), ' pour la tablette de Mamie Emma.');
+  assert.strictEqual(nom('Odette'), ' pour la tablette d\'Odette.');
+  assert.strictEqual(nom('Hélène'), ' pour la tablette d\'Hélène.');
+  assert.strictEqual(nom('Mémé Françoise'), ' pour la tablette de Mémé Francoise.');
+  assert.strictEqual(nom('Zoë ❤️ l’étoile'), ' pour la tablette de Zoe l\'étoile.');
+  assert.strictEqual(nom('❤️'), '.', 'que des dessins : pas de nom');
+  assert.strictEqual(nom(''), '.');
+  assert.strictEqual(nom('A'.repeat(61)), '.', 'trop long : le code part sans le nom');
+  for (const n of ['', 'Œ'.repeat(30), 'E'.repeat(60), 'Mémé Françoise']) assert.ok(ct.texteSms('123456', n).length <= 160, n);
+});
+
+test('SMS du code : jamais « la tablette de Votre proche » tant que le nom n\'est pas choisi', async () => {
+  const db = base();
+  db.docs.set('families/F1', { ...db.docs.get('families/F1'), name: 'Votre proche', nomAChoisir: true });
+  const envoyerSms = boite();
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 4829, envoyerSms });
+  assert.strictEqual(envoyerSms.sms[0].texte, 'Papote : votre code est 004 829. Il confirme votre numéro.');
+});

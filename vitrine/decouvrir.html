@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<script>
+  // « Comprendre Papote » et « Voir mon prix » (Tanguy, 24/12). Cette page n'existe pour les visiteurs qu'avec NOVA :
+  // le même numéro que dans accueil.html et commande.html, le même jour. Vide : on repart à l'accueil, rien n'est montré.
+  var NOVA = '';
+  if (!NOVA) location.replace('/');
+</script>
+<script>
+  // Statistiques sans cookie ni donnée personnelle (même fonction que l'accueil, functions/statistiques.js).
+  function compter(e, plus) {
+    try { if (sessionStorage.getItem('papote-compte-' + e)) return; sessionStorage.setItem('papote-compte-' + e, '1'); } catch (_) {}
+    var url = 'https://europe-west1-papote-famille.cloudfunctions.net/compter?e=' + e + (plus || '');
+    try { if (navigator.sendBeacon && navigator.sendBeacon(url)) return; } catch (_) {}
+    try { fetch(url, { method: 'POST', keepalive: true }).catch(function () {}); } catch (_) {}
+  }
+</script>
+<title>Papote · Comprendre Papote et voir mon prix</title>
+<meta name="theme-color" content="#fdfaf5">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
+<link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Bricolage Grotesque"; src: url(/polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(/polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(/polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+:root {
+  --bg: #fdfaf5; --surface: #ffffff; --text: #24212f; --muted: #5f5a6b; --line: #e9e1d4;
+  --accent: #4f46e5; --accent-strong: #3730a3; --accent-text: #ffffff; --accent-soft: #e8e6fd; --vert: #15803d;
+  --display: "Bricolage Grotesque", "Bricolage repli", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", "Atkinson repli", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { overflow-y: scroll; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.45 var(--body); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+.dit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bandeau { display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem 1.5rem; margin: 0; padding: .3rem 16px; background: var(--accent-soft); color: var(--accent-strong); font-size: .95rem; font-weight: 700; line-height: 1.35; }
+.coche::before { content: "✓ "; color: var(--accent); font-weight: 800; }
+/* Jamais de défilement (Tanguy, 24/12 : « toujours des boutons ») : chaque écran tient dans la hauteur du téléphone. */
+.app { max-width: 27.5rem; margin: 0 auto; min-height: calc(100vh - 2rem); min-height: calc(100dvh - 2rem); display: flex; flex-direction: column; }
+.ecran { display: none; flex: 1; flex-direction: column; padding: 0 20px 1.25rem; }
+.ecran.on { display: flex; }
+.ecran.on > :not(.tete) { animation: entre .18s ease-out; }
+@keyframes entre { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ecran.on > :not(.tete) { animation: none; } }
+.tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 3.5rem; }
+.brand { display: flex; align-items: center; gap: .5rem; font: 800 1.25rem/1 var(--display); color: var(--text); text-decoration: none; }
+.brand img { width: 1.7rem; height: 1.7rem; }
+.retour { white-space: nowrap; border: 2px solid var(--accent); background: transparent; color: var(--accent); font-weight: 700; font-size: .92rem; border-radius: 999px; padding: .4rem .85rem; min-height: 2.5rem; }
+.sur { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0; }
+h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25rem 0 .6rem; text-wrap: balance; }
+.q { font: 800 1.35rem/1.25 var(--display); margin: .35rem 0 .9rem; text-wrap: balance; }
+.aide { font-size: .9rem; color: var(--muted); margin: .35rem 0 .8rem; line-height: 1.4; }
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 3.6rem; padding: .8rem 1.2rem; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 1.15rem; text-decoration: none; }
+.btn:hover { background: var(--accent-strong); }
+.bas { margin-top: auto; padding-top: .9rem; }
+.rep { display: block; width: 100%; text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 1rem 1.1rem; font-size: 1.08rem; font-weight: 700; margin-bottom: .55rem; line-height: 1.3; }
+.rep:hover { border-color: var(--accent); }
+.rep small { display: block; font-weight: 700; color: var(--accent-strong); font-size: .9rem; margin-top: .2rem; }
+.champ { width: 100%; border: 2px solid var(--line); border-radius: 14px; padding: .85rem 1rem; font: inherit; background: var(--surface); color: var(--text); }
+.champ:focus { border-color: var(--accent); outline: none; }
+
+/* --- Le défilé « Comprendre Papote » : cinq étapes, une image, un titre, deux phrases. --- */
+.barres { display: flex; gap: 5px; padding: .6rem 0 0; }
+.barres i { flex: 1; height: 4px; border-radius: 9px; background: #e3ded3; }
+.barres i.on { background: var(--accent); }
+#tour { padding-inline: 0; }
+#tour .tete, #tour .barres, #tour .bas { margin-inline: 20px; }
+.defile { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; flex: 1; cursor: grab; }
+.defile::-webkit-scrollbar { display: none; }
+.dia { flex: none; width: 100%; scroll-snap-align: center; display: flex; flex-direction: column; padding: 0 20px; }
+.cadre { border-radius: 28px; height: 250px; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-top: .35rem; }
+.cadre.c1 { background: linear-gradient(140deg, #c7d2fe, #e9d5ff); } .cadre.c2 { background: linear-gradient(140deg, #fde68a, #fecaca); }
+.cadre.c3 { background: linear-gradient(140deg, #c7d2fe, #ddd6fe); } .cadre.c4 { background: linear-gradient(140deg, #a7f3d0, #bae6fd); }
+.cadre.c5 { background: linear-gradient(140deg, #fbcfe8, #ddd6fe); }
+.tab { height: 84%; max-width: 88%; aspect-ratio: 16 / 10; border: 7px solid #1c1917; border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 14px 28px rgba(28, 25, 23, .28); transform: rotate(-2deg); }
+.dia:nth-child(even) .tab { transform: rotate(2deg); }
+.tab img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; user-select: none; }
+.tx { padding-top: 1.1rem; }
+.tx h2 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .2rem 0 .55rem; text-wrap: balance; }
+.tx p { margin: 0; font-size: 1.06rem; line-height: 1.45; color: #3a352d; }
+.tx p.suite { margin-top: .7rem; font-weight: 700; color: var(--accent); }
+.coches { list-style: none; margin: 0; padding: 0; }
+.coches li { position: relative; padding-left: 1.9rem; margin: 0 0 .42rem; font-size: 1.04rem; line-height: 1.35; color: #3a352d; }
+.coches li::before { content: "✓"; position: absolute; left: 0; top: .05rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; font-size: .8rem; line-height: 1.3rem; text-align: center; }
+.lien-prix { display: block; min-height: 44px; margin: .3rem auto 0; background: none; border: 0; font-weight: 700; font-size: .98rem; color: var(--muted); text-decoration: underline; padding: .3rem .6rem; }
+.deux { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .6rem; }
+.deux button { flex: 1; min-height: 44px; border: 1.5px solid #d9d4f7; background: var(--surface); border-radius: 14px; padding: .65rem .3rem; font-size: .92rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+@media (max-width: 899px) and (max-height: 790px) { .cadre { height: 210px; } }
+@media (max-width: 899px) and (max-height: 700px) { .cadre { height: 150px; } .tx h2 { font-size: 1.45rem; } }
+@media (max-width: 899px) and (max-height: 660px) { .cadre { height: 118px; } }
+@media (max-width: 899px) and (max-height: 600px) { .cadre { height: 96px; } .tab { border-width: 4px; border-radius: 10px; } .tx h2 { font-size: 1.3rem; } .tx p, .coches li { font-size: .95rem; } }
+
+/* --- « Voir mon prix » : le prix vraiment payé est toujours le plus gros ; le crédit d'impôt est à part, plus petit
+   (arrêté du 17 mars 2015, art. 5 ; fiche DGCCRF des services à domicile). --- */
+.compteur { background: var(--surface); border: 2px solid var(--line); border-radius: 22px; padding: 1rem; text-align: center; margin: .4rem 0 1.3rem; }
+.compteur.box { border-color: var(--accent); }
+.compteur small { display: block; color: var(--muted); font-size: .95rem; }
+.compteur b { display: block; font: 800 3rem/1.15 var(--display); letter-spacing: -.02em; }
+.compteur b span { font: 400 1.05rem/1 var(--body); letter-spacing: 0; }
+.compteur i { display: block; font-style: normal; color: var(--accent); font-weight: 700; font-size: .95rem; }
+.choix { position: relative; display: block; width: 100%; text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: 20px; padding: .95rem 3.4rem .95rem 1.2rem; margin-bottom: .7rem; }
+.choix .qui { display: block; font-weight: 700; font-size: 1.1rem; line-height: 1.3; color: var(--text); margin-bottom: .15rem; }
+.choix small { display: block; font-size: .97rem; color: var(--muted); line-height: 1.3; }
+.choix small b { display: block; color: var(--accent-strong); }
+.choix .prix { display: block; font: 800 2.4rem/1.15 var(--display); letter-spacing: -.02em; color: #78716c; }
+.choix .prix span { font: 400 1.05rem/1 var(--body); letter-spacing: 0; margin-left: .3rem; }
+.choix em { display: block; font-style: normal; font-size: .92rem; font-weight: 700; color: var(--vert); }
+.choix::after { content: ""; position: absolute; right: 1.2rem; top: 50%; margin-top: -11px; width: 22px; height: 22px; border: 2px solid #c9c2b4; border-radius: 50%; background: #fff; }
+.choix[aria-checked="true"] { border-color: var(--accent); background: #f5f4ff; }
+.choix[aria-checked="true"] .prix { color: var(--text); }
+.choix[aria-checked="true"]::after { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, #fff 50%); }
+.temps { background: #f5f4ff; border: 2px solid #c7c2f5; border-radius: 18px; padding: .85rem 1rem; }
+.temps div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; font-size: .97rem; line-height: 1.35; }
+.temps div + div { margin-top: .7rem; padding-top: .7rem; border-top: 2px dashed #c7c2f5; }
+.temps span { flex: 1 1 8.5rem; }
+.temps i { flex: none; font-style: normal; background: var(--accent); color: #fff; font-weight: 700; font-size: .78rem; border-radius: 999px; padding: .3rem 0; width: 5.6rem; text-align: center; }
+.note { font-size: .82rem; color: var(--muted); line-height: 1.4; margin: .7rem 0 0; }
+.votre-prix { background: var(--surface); border: 2px solid var(--accent); border-radius: 24px; padding: 1.15rem 1rem 1rem; text-align: center; margin: .3rem 0 1rem; }
+.votre-prix small { display: block; color: var(--muted); font-size: .95rem; }
+.votre-prix .gros { font: 800 min(3.9rem, 19vw)/1.05 var(--display); letter-spacing: -.03em; }
+.votre-prix .gros span { font: 400 1.2rem/1 var(--body); letter-spacing: 0; }
+.votre-prix .credit { font-size: 1.1rem; font-weight: 700; color: var(--vert); margin-top: .2rem; }
+.plus60 { display: flex; justify-content: space-between; align-items: center; gap: .6rem; background: #f5f4ff; border-radius: 14px; padding: .7rem 1rem; margin-bottom: .9rem; }
+.plus60 b { font-size: 1.1rem; white-space: nowrap; }
+.compris { list-style: none; margin: 0; padding: 0; }
+.compris li { position: relative; padding-left: 1.9rem; margin: .6rem 0; font-size: 1.06rem; line-height: 1.3; }
+.compris li::before { content: ""; position: absolute; left: .2rem; top: .32rem; width: .8rem; height: .42rem; border-left: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); transform: rotate(-45deg); }
+
+/* Petits téléphones : les mêmes écrans, serrés, toujours sans défilement. */
+@media (max-height: 700px) {
+  .q { font-size: 1.2rem; margin-bottom: .6rem; }
+  .choix { padding-block: .65rem; margin-bottom: .5rem; } .choix .prix { font-size: 1.9rem; }
+  .temps { padding: .5rem .8rem; } .temps div { font-size: .88rem; } .temps div + div { margin-top: .35rem; padding-top: .35rem; }
+  .choix small { font-size: .9rem; } .note { font-size: .78rem; margin-top: .4rem; }
+  .votre-prix { padding: .8rem 1rem .7rem; margin-bottom: .7rem; } .votre-prix .gros { font-size: min(3.2rem, 18vw); }
+  .compris li { margin: .4rem 0; font-size: 1rem; } .plus60 { margin-bottom: .6rem; }
+  .compteur { padding: .7rem; margin-bottom: .9rem; } .compteur b { font-size: 2.5rem; }
+}
+@media (max-width: 350px) { .deux button { font-size: .82rem; padding-inline: .1rem; } .tete .retour { flex: none; } .bandeau { font-size: .82rem; gap: .1rem .8rem; flex-wrap: nowrap; white-space: nowrap; } }
+@media (max-height: 600px) {
+  .temps { display: none !important; }
+  .tete { min-height: 3rem; } .ecran { padding-bottom: .8rem; } .btn { min-height: 3.1rem; font-size: 1.05rem; }
+  .choix .prix { font-size: 1.6rem; } .votre-prix .gros { font-size: 2.7rem; } .votre-prix .credit { font-size: .98rem; }
+  .compris li { margin: .25rem 0; font-size: .95rem; } .rep { padding: .75rem 1rem; } .plus60 { padding: .5rem 1rem; margin-bottom: .4rem; }
+}
+/* --- « Ça marche chez votre proche ? » --- */
+.reponse { background: var(--surface); border: 2px solid var(--line); border-radius: 22px; padding: 1.3rem 1.2rem; margin: 1.2rem 0 1rem; }
+.reponse.oui { border-color: #16a34a; background: #f0fdf4; }
+.reponse b { display: block; font: 800 1.4rem/1.2 var(--display); margin-bottom: .45rem; }
+.reponse p { margin: 0; line-height: 1.45; color: #3a352d; }
+.villes { list-style: none; margin: .4rem 0 0; padding: 0; }
+.villes button { display: block; width: 100%; text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: .7rem .9rem; margin-bottom: .35rem; font-weight: 700; }
+.villes button:hover { border-color: var(--accent); }
+.erreur { color: #b91c1c; font-weight: 700; font-size: .95rem; margin: .5rem 0 0; }
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
+.lien { display: block; min-height: 44px; line-height: calc(44px - .6rem); margin: .4rem auto 0; background: none; border: 0; font-weight: 700; color: var(--accent); padding: .3rem .6rem; }
+
+/* --- Ordinateur : le texte à gauche, la tablette à droite ; les questions restent en colonne étroite. --- */
+@media (min-width: 900px) {
+  .app { max-width: 67.5rem; }
+  .ecran:not(#tour) { width: 27.5rem; margin: 0 auto; }
+  #tour .tete, #tour .barres { margin-inline: 40px; }
+  #tour .bas { margin: 0 40px 2.2rem; max-width: 25rem; padding-top: .5rem; }
+  .defile { flex: none; }
+  .dia { flex-direction: row-reverse; align-items: center; gap: 3.5rem; padding: 2.2rem 40px 1rem; }
+  .cadre { flex: 1; height: 420px; margin: 0; border-radius: 36px; }
+  .tab { height: auto; width: 84%; max-width: none; border-width: 10px; border-radius: 22px; }
+  .tx { flex: 1; padding: 0; max-width: 28.75rem; }
+  .tx h2 { font-size: 2.6rem; }
+  .tx p { font-size: 1.25rem; } .coches li { font-size: 1.15rem; }
+}
+</style>
+</head>
+<body>
+<p class="bandeau"><span class="coche">30&nbsp;jours d'essai</span><span class="coche">Sans engagement</span></p>
+<main class="app">
+<p class="dit" id="dit" role="status"></p>
+
+<!-- 1. Le défilé. « Suivant » avance, « Retour » (ou le retour du téléphone) recule d'une étape. Aucun prix ici. -->
+<section class="ecran" id="tour" aria-label="Comprendre Papote">
+  <h1 class="dit">Comprendre Papote</h1>
+  <div class="barres" id="barres" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="defile" id="defile">
+    <div class="dia"><div class="cadre c1"><div class="tab"><img src="defile-appel.webp?v=6fd1b807" alt="La tablette pendant un appel vidéo, avec le bouton Raccrocher" width="1000" height="625"></div></div>
+      <div class="tx"><p class="sur">Appels vidéo</p><h2>Se voir, comme si on y&nbsp;était</h2><p>Vous appelez depuis votre téléphone. Sur la tablette, l'appel démarre d'un simple regard vers l'écran.</p></div></div>
+    <div class="dia"><div class="cadre c2"><div class="tab"><img src="defile-photos.webp?v=9341a90e" alt="La tablette qui affiche une photo de la famille" width="1000" height="625" loading="lazy"></div></div>
+      <div class="tx"><p class="sur">Photos</p><h2>Un cadre photo qui se remplit tout seul</h2><p>Vous envoyez une photo depuis votre téléphone&nbsp;: elle s'affiche dans la minute. Toute la journée, la tablette fait défiler les photos de la famille.</p></div></div>
+    <div class="dia"><div class="cadre c3"><div class="tab"><img src="ecran-accueil-900.webp?v=b949ed3d" alt="L'écran d'accueil de la tablette : l'heure, la météo et une photo" width="900" height="563" loading="lazy"></div></div>
+      <div class="tx"><p class="sur">Simplicité</p><h2>Rien à&nbsp;toucher</h2><p>On la branche, et les photos, les messages et les appels vidéo arrivent tout seuls.</p><p class="suite si-loisirs">Envie d'en faire plus&nbsp;? La suite va plaire.</p></div></div>
+    <div class="dia si-loisirs"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625" loading="lazy"></div></div>
+      <div class="tx"><p class="sur">Loisirs</p><h2>Et de quoi s'amuser</h2><p>Belote, rami, quiz, mots mêlés, météo de la semaine. Chacun son niveau, du plus simple au plus corsé.</p></div></div>
+    <div class="dia"><div class="cadre c5"><div class="tab"><img src="defile-sos.webp?v=d46ccc9a" alt="L'écran d'accueil de la tablette, avec le bouton SOS en haut" width="1000" height="625" loading="lazy"></div></div>
+      <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, pour tout le monde</h2>
+        <ul class="coches"><li>Un bouton SOS prévient la famille.</li><li>Tout se règle depuis votre téléphone.</li><li>Le chat répond jour et nuit.</li><li>Avec ou sans box internet.</li></ul></div></div>
+  </div>
+  <div class="bas">
+    <button type="button" class="btn" id="suivant">Suivant</button>
+    <button type="button" class="btn" id="fin-prix" data-aller="e1" hidden>Voir mon prix</button>
+    <button type="button" class="lien-prix" id="lien-prix" data-aller="e1">Voir mon prix</button>
+    <div class="deux" id="fin-liens" hidden><button type="button" data-aller="cx1">Vérifier la connexion</button><button type="button" data-ouvrir-chat>J'ai une question</button></div>
+  </div>
+</section>
+
+<!-- 2. « Ça marche chez votre proche ? » : la box d'abord ; sans box, la ville, et la réponse tout de suite. -->
+<section class="ecran" id="cx1">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <p class="sur">Ça marche chez votre proche&nbsp;?</p>
+  <h1 class="q">Votre proche a-t-il sa propre box&nbsp;internet&nbsp;?</h1>
+  <button type="button" class="rep" data-cx="oui">Oui</button>
+  <button type="button" class="rep" data-cx="non">Non, ou je ne sais pas</button>
+</section>
+
+<section class="ecran" id="cxo">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="reponse oui"><b role="heading" aria-level="1">Oui, ça marche.</b><p>La tablette se branche sur sa box, en Wi-Fi. On entre le code de la box une seule fois.</p></div>
+  <div class="bas"><button type="button" class="btn" data-formule="box">Voir mon prix</button></div>
+</section>
+
+<section class="ecran" id="cxv">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <p class="sur">Sans box, la tablette a sa carte SIM</p>
+  <h1 class="q"><label for="ville">Dans quelle ville vit votre&nbsp;proche&nbsp;?</label></h1>
+  <input class="champ" id="ville" autocomplete="off" maxlength="80" placeholder="Nom de la ville, ou code postal" aria-describedby="ville-aide">
+  <ul class="villes" id="villes" hidden></ul>
+  <p class="erreur" id="ville-erreur" role="alert" hidden></p>
+  <p class="aide" id="ville-aide">Nous regardons seulement si le réseau mobile passe bien dans cette ville. Rien d'autre n'est enregistré.</p>
+</section>
+
+<section class="ecran" id="cxb">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="reponse oui"><b role="heading" aria-level="1">Bonne nouvelle, ça marche.</b><p>Le réseau mobile passe bien à <span class="nom-ville"></span>. La tablette marche avec sa carte SIM, sans box.</p></div>
+  <div class="bas"><button type="button" class="btn" data-formule="sim">Voir mon prix</button></div>
+</section>
+
+<!-- Réseau trop faible pour promettre la carte SIM dans toute la ville : jamais un refus sec, la box d'abord. -->
+<section class="ecran" id="cxf">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="reponse"><b role="heading" aria-level="1">Avec une box chez votre proche, ça marche.</b><p>Sans box, à <span class="nom-ville"></span>, cela dépend de sa rue&nbsp;: le réseau mobile ne passe pas bien partout.</p></div>
+  <div class="bas"><button type="button" class="btn" data-formule="box">Mon proche a une box&nbsp;: voir mon prix</button>
+    <a class="lien" href="commande.html?verifier=4g" style="text-align:center;text-decoration:none">Vérifier sa rue</a>
+    <button type="button" class="lien" data-ouvrir-chat>J'ai une question</button></div>
+</section>
+
+<!-- 3. « Voir mon prix » : trois questions au plus, le prix se précise à chaque réponse. -->
+<section class="ecran" id="e1">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="compteur"><small>Votre prix, pour l'instant</small><b>29,90&nbsp;€ <span>/ mois</span></b></div>
+  <h1 class="q">Votre proche a-t-il sa propre box&nbsp;internet&nbsp;?</h1>
+  <button type="button" class="rep" data-box="oui">Oui</button>
+  <button type="button" class="rep" data-box="non">Non, ou je ne sais pas</button>
+</section>
+
+<section class="ecran" id="e2">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="compteur"><small>Votre prix, pour l'instant</small><b><span class="js-prix" style="font:inherit;letter-spacing:inherit"></span> <span>/ mois</span></b><i class="js-pourquoi"></i></div>
+  <h1 class="q">Qui paiera l'abonnement&nbsp;?</h1>
+  <button type="button" class="rep" data-paie="proche">Mon proche, depuis son compte bancaire<small>Pas besoin de son RIB aujourd'hui</small></button>
+  <button type="button" class="rep" data-paie="autre">Quelqu'un d'autre</button>
+</section>
+
+<section class="ecran" id="e3">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="compteur"><small>Votre prix, pour l'instant</small><b><span class="js-prix" style="font:inherit;letter-spacing:inherit"></span> <span>/ mois</span></b></div>
+  <h1 class="q">Vous êtes son enfant ou petit-enfant, et il touche l'APA&nbsp;?</h1>
+  <p class="aide" style="margin-top:-.4rem">L'APA est l'aide du département pour les personnes âgées qui ont besoin d'aide au quotidien.</p>
+  <button type="button" class="rep" data-apa="oui">Oui</button>
+  <button type="button" class="rep" data-apa="non">Non, ou je ne sais pas</button>
+</section>
+
+<section class="ecran" id="e5">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <h1 class="q" id="e5-titre">Votre proche peut payer deux fois moins</h1>
+  <div role="radiogroup" aria-labelledby="e5-titre">
+    <button type="button" class="choix" role="radio" aria-checked="true" data-qui="moi"><span class="qui">Je paierai moi-même</span><small>Sans crédit d'impôt</small></button>
+    <button type="button" class="choix" role="radio" aria-checked="false" data-qui="proche"><span class="qui">Il paiera depuis son compte bancaire</span><em>La moitié lui revient, en crédit d'impôt*</em><small><b>Pas besoin de son RIB aujourd'hui</b></small></button>
+  </div>
+  <div class="temps" id="temps-rib" hidden><div><i>Aujourd'hui</i><span>Vous payez la mise en service par carte.</span></div><div><i>Ensuite</i><span>Vous mettez l'abonnement sur son RIB, dans l'appli.</span></div></div>
+  <p class="note">* Remboursée par les impôts l'année suivante, même s'il n'en paie pas.</p>
+  <div class="bas"><button type="button" class="btn" id="valider-qui">Continuer</button></div>
+</section>
+
+<section class="ecran" id="e4">
+  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
+  <div class="votre-prix"><small role="heading" aria-level="1">Votre prix</small><div class="gros"><span class="js-prix" style="font:inherit;letter-spacing:inherit"></span> <span>/ mois</span></div><div class="credit" id="credit" hidden>soit <span class="js-moitie"></span> après crédit d'impôt*</div></div>
+  <div class="plus60"><span>Mise en service, une seule fois</span><b>+ 60&nbsp;€</b></div>
+  <ul class="compris"><li>Tablette prêtée, prête à l'emploi</li><li id="compris-reseau"></li><li>30 jours pour essayer, sinon on vous rembourse</li></ul>
+  <p class="note" id="pied" hidden></p>
+  <div class="bas"><a class="btn" id="commander" href="commande.html">Commander</a></div>
+</section>
+
+</main>
+<script>
+(function () {
+  if (!NOVA) return;
+  var COUVERTURE = 'https://europe-west1-papote-famille.cloudfunctions.net/couverture';
+  var GEOCODAGE = 'https://data.geopf.fr/geocodage';
+  var PRIX = { box: 19.90, sim: 29.90 };
+  var CLE = 'papote-prix';
+  // Ce que le visiteur a répondu : gardé pour l'onglet, relu par la page de commande (jamais reposé).
+  // formule : 'box' | 'sim' ; paie : 'proche' | 'aidant' (enfant ou petit-enfant, APA) | 'moi' ; ville : { nom, insee, lieu }.
+  var st = { formule: null, paie: null, ville: null };
+  try { var g = JSON.parse(sessionStorage.getItem(CLE) || 'null'); if (g && typeof g === 'object') st = { formule: g.formule || null, paie: g.paie || null, ville: g.ville || null }; } catch (_) {}
+  function garder() { try { sessionStorage.setItem(CLE, JSON.stringify(st)); } catch (_) {} }
+  function eur(v) { return v.toFixed(2).replace('.', ',') + '\u00a0€'; }
+  function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
+  function $(id) { return document.getElementById(id); }
+  var defile = $('defile');
+  // Loisirs (jeux, quiz, météo de la semaine) : l'étape du défilé n'est montrée que lorsqu'ils sont sur les tablettes
+  // des clients. Passer LOISIRS à true ce jour-là ; d'ici là le défilé a quatre étapes et ne promet rien de plus.
+  var LOISIRS = false;
+  if (!LOISIRS) { document.querySelectorAll('.si-loisirs').forEach(function (e) { e.remove(); }); var bar = $('barres').lastElementChild; if (bar) bar.remove(); }
+  var NB = defile.children.length;
+
+  // ---------- Écrans et retour : chaque pas est une entrée de l'historique, le retour du téléphone recule d'un pas.
+  var ENTREES = { '#prix': 'e1', '#connexion': 'cx1' };
+  var premier = ENTREES[location.hash] || 'tour';
+  var courant = null;
+  // Lecteur d'écran et clavier : le bouton touché disparaît avec son écran, et plus rien n'était dit ni suivi (24/12).
+  // Le nouvel écran prend la main sur sa question ; le prix du moment est lu avec.
+  function lire(texte) { $('dit').textContent = texte; }
+  function prendreLaMain(ecran) {
+    var cible = ecran.querySelector('h1, .reponse, .votre-prix');
+    var prix = ecran.querySelector('.compteur');
+    lire(prix ? [].map.call(prix.children, function (e) { return e.textContent; }).filter(Boolean).join(' : ') : '');
+    if (cible) { cible.tabIndex = -1; cible.focus({ preventScroll: true }); }
+  }
+  function montrer(etat) {
+    var change = courant && courant.e !== etat.e;
+    courant = etat;
+    document.querySelectorAll('.ecran').forEach(function (e) { e.classList.toggle('on', e.id === etat.e); });
+    preparer(etat.e);
+    if (etat.e === 'tour') { defile.style.scrollBehavior = 'auto'; defile.scrollLeft = (etat.n || 0) * defile.clientWidth; defile.style.scrollBehavior = ''; vu = etat.n || 0; majTour(); }
+    else scrollTo(0, 0);
+    if (change && etat.e !== 'tour') prendreLaMain($(etat.e));
+  }
+  function aller(e, n) { var etat = { e: e, n: n || 0, p: (courant ? courant.p : 0) + 1 }; history.pushState(etat, ''); montrer(etat); }
+  function retour() {
+    // Premier écran : on repart d'où l'on vient (l'accueil), ou à l'accueil si la page a été ouverte directement.
+    if (courant && courant.p > 0) history.back();
+    else if (document.referrer && history.length > 1) history.back();
+    else location.href = '/';
+  }
+  addEventListener('popstate', function (ev) { montrer(ev.state && ev.state.e ? ev.state : { e: premier, n: 0, p: 0 }); });
+
+  function preparer(id) {
+    var prix = PRIX[st.formule] || PRIX.sim;
+    var ecran = $(id);
+    ecran.querySelectorAll('.js-prix').forEach(function (e) { e.textContent = eur(prix); });
+    ecran.querySelectorAll('.js-moitie').forEach(function (e) { e.textContent = eur(prix / 2); });
+    ecran.querySelectorAll('.js-pourquoi').forEach(function (e) { e.textContent = st.formule === 'box' ? 'La box de votre proche : −10\u00a0€' : ''; });
+    ecran.querySelectorAll('.compteur').forEach(function (c) { c.classList.toggle('box', id !== 'e1' && st.formule === 'box'); });
+    if (id === 'e4') {
+      var credit = st.paie === 'proche' || st.paie === 'aidant';
+      $('credit').hidden = !credit;
+      $('compris-reseau').textContent = st.formule === 'box' ? 'Appels et SOS par internet' : 'Carte SIM comprise : pas besoin de box';
+      $('pied').hidden = !credit;
+      $('pied').textContent = st.paie === 'aidant' ? '* La moitié vous est remboursée par les impôts l\'année suivante.'
+        : '* La moitié est remboursée à votre proche par les impôts l\'année suivante, même s\'il ne paie pas d\'impôts.';
+      $('commander').href = 'commande.html?formule=' + (st.formule === 'box' ? 'wifi' : 'sim') + '&paie=' + st.paie; // « wifi » : le nom de l'offre sur la box dans le code du serveur
+      compter('prix-vu');
+    }
+    if (id === 'cxb' || id === 'cxf') ecran.querySelectorAll('.nom-ville').forEach(function (e) { e.textContent = st.ville ? st.ville.nom : ''; });
+    if (id === 'cxv') { $('ville-erreur').hidden = true; }
+  }
+
+  // ---------- Le défilé.
+  var vu = 0; // l'étape pour laquelle l'historique est à jour
+  function etape() { return Math.round(defile.scrollLeft / defile.clientWidth); }
+  var lue = -1;
+  function majTour() {
+    var n = etape(), fin = n >= NB - 1, surSuivant = document.activeElement === $('suivant');
+    $('barres').querySelectorAll('i').forEach(function (b, i) { b.classList.toggle('on', i <= n); });
+    $('suivant').hidden = fin; $('lien-prix').hidden = fin; $('fin-prix').hidden = !fin; $('fin-liens').hidden = !fin;
+    if (n === lue) return;
+    // Gros caractères : la page a pu défiler jusqu'à « Suivant » ; l'étape d'après se lit depuis son titre.
+    if (lue !== -1 && scrollY > 0) scrollTo(0, 0);
+    if (fin && surSuivant) $('fin-prix').focus({ preventScroll: true });
+    [].forEach.call(defile.children, function (d, i) { if (i === n) d.removeAttribute('aria-hidden'); else d.setAttribute('aria-hidden', 'true'); });
+    if (lue !== -1) lire('Étape ' + (n + 1) + ' sur ' + NB + '. ' + [].map.call(defile.children[n].querySelectorAll('h2, .tx p:not(.sur), li'), function (e) { return e.textContent; }).join(' '));
+    lue = n;
+  }
+  function glisser(n) { defile.scrollTo({ left: n * defile.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  defile.addEventListener('scroll', function () {
+    if (!courant || courant.e !== 'tour') return;
+    var n = etape();
+    // Glissé au doigt vers la suite : une entrée d'historique par étape, pour que « Retour » recule d'une seule.
+    while (vu < n) { vu++; var etat = { e: 'tour', n: vu, p: courant.p + 1 }; history.pushState(etat, ''); courant = etat; }
+    if (n < vu) { var d = vu - n; vu = n; courant = { e: 'tour', n: n, p: courant.p - d }; history.go(-d); }
+    majTour();
+  }, { passive: true });
+  $('suivant').addEventListener('click', function () { glisser(etape() + 1); });
+  var x0 = null;
+  defile.addEventListener('mousedown', function (e) { x0 = e.clientX; });
+  addEventListener('mouseup', function (e) { if (x0 === null) return; var dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) glisser(etape() + (dx < 0 ? 1 : -1)); });
+  addEventListener('keydown', function (e) {
+    if (!courant || courant.e !== 'tour') return;
+    if (e.key === 'ArrowRight') glisser(Math.min(NB - 1, etape() + 1));
+    if (e.key === 'ArrowLeft') glisser(Math.max(0, etape() - 1));
+  });
+  // « Qui paie ? » : deux choix liés, les flèches du clavier passent de l'un à l'autre, comme partout ailleurs.
+  document.querySelector('[role="radiogroup"]').addEventListener('keydown', function (e) {
+    if (!/^Arrow/.test(e.key)) return;
+    e.preventDefault();
+    var c = [].slice.call(this.children), i = c.indexOf(document.activeElement);
+    if (i < 0) return;
+    var suivant = c[(i + 1) % c.length];
+    suivant.focus(); suivant.click();
+  });
+  addEventListener('resize', function () { if (courant && courant.e === 'tour') { defile.style.scrollBehavior = 'auto'; defile.scrollLeft = vu * defile.clientWidth; defile.style.scrollBehavior = ''; } });
+
+  // ---------- Les réponses.
+  function versPrix() { garder(); aller('e2'); }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-retour],[data-aller],[data-cx],[data-formule],[data-box],[data-paie],[data-apa],[data-qui],#valider-qui');
+    if (!t) return;
+    if (t.hasAttribute('data-retour')) { if (courant.e === 'tour' && etape() > 0) glisser(etape() - 1); else retour(); return; }
+    if (t.dataset.aller) {
+      // « Voir mon prix » : la question de la box n'est jamais reposée à qui y a déjà répondu (« Ça marche chez votre proche ? »).
+      // La question reste juste derrière, dans l'historique : « Retour » y ramène, pour corriger sa réponse.
+      if (t.dataset.aller === 'e1') { compter('prix-ouvert'); if (st.formule) { var q1 = { e: 'e1', n: 0, p: courant.p + 1 }; history.pushState(q1, ''); courant = q1; aller('e2'); return; } }
+      aller(t.dataset.aller); return;
+    }
+    if (t.dataset.cx) { aller(t.dataset.cx === 'oui' ? 'cxo' : 'cxv'); return; }
+    if (t.dataset.formule) { st.formule = t.dataset.formule; versPrix(); return; }
+    // Sans box : la ville tout de suite, pas après avoir vu son prix et rempli la commande.
+    if (t.dataset.box) { if (t.dataset.box === 'oui') { st.formule = 'box'; versPrix(); } else aller('cxv'); return; }
+    if (t.dataset.paie) { if (t.dataset.paie === 'proche') { st.paie = 'proche'; garder(); aller('e4'); } else aller('e3'); return; }
+    if (t.dataset.apa) {
+      if (t.dataset.apa === 'oui') { st.paie = 'aidant'; garder(); aller('e4'); }
+      else { document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c.dataset.qui === 'moi')); }); $('temps-rib').hidden = true; aller('e5'); }
+      return;
+    }
+    if (t.dataset.qui) { t.focus(); document.querySelectorAll('[data-qui]').forEach(function (c) { c.setAttribute('aria-checked', String(c === t)); }); $('temps-rib').hidden = t.dataset.qui !== 'proche'; return; }
+    if (t.id === 'valider-qui') { st.paie = document.querySelector('[data-qui][aria-checked="true"]').dataset.qui; garder(); aller('e4'); }
+  });
+
+  // ---------- La ville : les communes de la Base Adresse Nationale, puis la carte de l'ARCEP (functions/couverture.js).
+  var champ = $('ville'), liste = $('villes'), erreur = $('ville-erreur'), tour = 0, attente;
+  function dire(m) { erreur.textContent = m; erreur.hidden = !m; }
+  champ.addEventListener('input', function () {
+    clearTimeout(attente); dire('');
+    var q = champ.value.trim();
+    if (q.length < 3) { liste.hidden = true; return; }
+    var moi = ++tour;
+    attente = setTimeout(function () {
+      fetch(GEOCODAGE + '/search?index=address&type=municipality&autocomplete=1&limit=4&q=' + encodeURIComponent(q), { signal: limite(10000) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          if (moi !== tour) return;
+          liste.textContent = '';
+          (d.features || []).forEach(function (f) {
+            var p = f.properties || {}; if (!p.citycode) return;
+            var li = document.createElement('li'), b = document.createElement('button');
+            b.type = 'button'; b.textContent = p.city + ' (' + (p.postcode || '').slice(0, 2) + ')';
+            // lieu : la réponse entière, pour que la commande reprenne la ville sans la redemander.
+            b.addEventListener('click', function () { verifier({ nom: p.city, insee: p.citycode, lieu: { geometry: f.geometry, properties: p } }); });
+            li.appendChild(b); liste.appendChild(li);
+          });
+          liste.hidden = !liste.children.length;
+          if (liste.children.length) lire(liste.children.length + (liste.children.length > 1 ? ' villes proposées' : ' ville proposée') + ' sous le champ.');
+          if (!liste.children.length) dire('Nous ne trouvons pas cette ville. Essayez avec son code postal.');
+        })
+        .catch(function () { if (moi === tour) dire('La recherche n\'a pas abouti. Vérifiez votre connexion, puis réessayez.'); });
+    }, 250);
+  });
+  function verifier(ville) {
+    liste.hidden = true; champ.value = ville.nom; dire('');
+    // La carte du réseau met parfois plusieurs secondes : l'écran ne bougeait plus (24/12).
+    var aide = $('ville-aide'), avant = aide.textContent;
+    var fini = function () { aide.textContent = avant; };
+    aide.textContent = 'Un instant, nous regardons si le réseau passe bien à ' + ville.nom + '…'; lire(aide.textContent);
+    fetch(COUVERTURE + '?insee=' + encodeURIComponent(ville.insee), { signal: limite(20000) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        st.ville = ville; garder(); fini();
+        compter(d.eligible ? 'couverture-ok' : 'couverture-non');
+        aller(d.eligible ? 'cxb' : 'cxf');
+      })
+      .catch(function () { fini(); champ.focus(); dire('Nous n\'avons pas pu vérifier le réseau. Réessayez dans un instant.'); });
+  }
+
+  // Retour depuis la commande, ou page rechargée : l'écran quitté revient (« Votre prix »), pas le début du défilé.
+  var repris = history.state && history.state.e && $(history.state.e) ? history.state : null;
+  // Écran de prix repris sans les réponses (autre onglet, visite terminée) : on repart du début plutôt que d'afficher un prix au hasard.
+  if (repris && /^e[2-5]$/.test(repris.e) && (!st.formule || (repris.e === 'e4' && !st.paie))) repris = null;
+  history.replaceState(repris || { e: premier, n: 0, p: 0 }, '');
+  montrer(repris || { e: premier, n: 0, p: 0 });
+  compter(premier === 'tour' ? 'decouvrir' : premier === 'e1' ? 'prix-ouvert' : 'connexion');
+})();
+</script>
+<script src="chat-support.js" defer></script>
+</body>
+</html>

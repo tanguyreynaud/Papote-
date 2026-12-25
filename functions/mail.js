@@ -46,9 +46,12 @@ function echapper(t) {
 }
 
 // Espaces insécables avant : ; ! ? € % » et après « (le texte seul, pas les balises) :
-// « 20 € » ou « limite : 25 novembre » ne se coupent plus en fin de ligne.
+// « 20 € » ou « limite : 25 novembre » ne se coupent plus en fin de ligne. Pareil dans « 1 000 € », « 10 h 30 » et
+// « e-mail » (24/12 : « cet e- » en bout de ligne sur un téléphone ; un vrai trait d'union insécable manque à Outlook).
 const insecables = (h) => String(h).split(/(<[^>]*>)/).map((m) => (m.startsWith('<') ? m
-  : coupable(m).replace(/ ([:;!?€%»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;'))).join('');
+  : coupable(m).replace(/ ([:;!?€%»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;')
+    .replace(/(\d) (?=\d{3}(?!\d))/g, '$1&nbsp;').replace(/(\d) h (?=\d{2}(?!\d))/g, '$1&nbsp;h&nbsp;')
+    .replace(/(?<![\p{L}\d@./-])e-mails?(?![\p{L}\d@/-])/gu, '<span style="white-space:nowrap">$&</span>'))).join('');
 
 // Un « mot » trop long pour une ligne de téléphone (adresse e-mail, numéro de suivi, adresse web, nom sans espace)
 // reçoit des points de coupure <wbr> : après @ . / - _ etc., et au moins tous les 12 caractères. Certaines messageries
@@ -268,13 +271,23 @@ const GESTES = { etapes: [
   'Elle retrouve votre famille toute seule : rien à régler, aucun code. Personne n\'a besoin d\'être dans l\'appli Papote pour la brancher.',
   'Invitez vos proches depuis l\'appli : ils pourront envoyer des photos et appeler en vidéo.',
 ] };
-const gestes = () => GESTES;
+// Offre sur la box (formule « wifi ») : pas de carte SIM, la tablette demande le Wi-Fi au premier allumage. Écrire
+// « rien à régler, aucun code » laissait le client devant un écran qui en demande un (passe « vrai client », 24/12).
+const GESTES_BOX = { etapes: [
+  GESTES.etapes[0],
+  'Elle demande le Wi-Fi : choisissez la box, puis tapez son code (il est écrit dessous). Ensuite, elle retrouve votre famille toute seule.',
+  GESTES.etapes[2],
+] };
+const gestes = (formule) => (formule === 'wifi' ? GESTES_BOX : GESTES);
+const arriveeTablette = (formule) => (formule === 'wifi'
+  ? 'À son arrivée, branchez la tablette et entrez le code Wi-Fi de la box : elle retrouve votre famille toute seule.'
+  : 'À son arrivée, la tablette se branche et retrouve votre famille toute seule.');
 
 // ---------- Commande et livraison ----------
 
 // Sans point relais (relais null : livraison à l'adresse), jamais « au point relais » (relecture des e-mails, 10/12).
 // Le bouton suit le colis : l'appli, citée dans les gestes, a son lien juste en dessous (règle « lien direct », 05/12).
-function colisParti({ nom, suivi, lien, relais, code, preparee }) {
+function colisParti({ nom, suivi, lien, relais, formule }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
     relais
@@ -282,7 +295,7 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
       : '<b>Votre tablette vient de partir.</b> Elle est livrée à l\'adresse indiquée à la commande.',
     { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] },
     'À son arrivée, trois gestes :',
-    gestes(code, preparee),
+    gestes(formule),
   ], { texte: 'Suivre mon colis', lien }, {
     apres: [{
       html: `<p style="margin:0 0 16px">Vous pouvez déjà inviter vos proches&nbsp;: <a href="${APPLI}" style="color:${C.indigo}">ouvrir l'appli Papote</a>.</p>`,
@@ -292,28 +305,36 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
 }
 
 // Tablette réparée ou de remplacement (« Colis déposé », 24/12) : avant, elle repartait sans un mot ni numéro de suivi.
-function tabletteRepartie({ nom, reparee, suivi, lien, relais }) {
+function tabletteRepartie({ nom, reparee, suivi, lien, relais, formule }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
     `<b>${reparee ? 'Votre tablette est réparée et vient de repartir.' : 'La nouvelle tablette vient de partir.'}</b>${suivi && relais ? ' Mondial Relay vous prévient dès qu\'elle est au point relais.' : ''}`,
     suivi ? { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] } : null,
-    'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
+    formule === 'wifi'
+      ? 'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage. Si elle demande le Wi-Fi, tapez le code de la box : elle retrouve votre famille toute seule, avec ses photos.'
+      : 'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
   ], suivi && lien ? { texte: 'Suivre mon colis', lien } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
 
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
 // lien : bouton qui connecte directement celui qui a payé (index.js, lienDirectPayeur) ; sans lui, l'appli seule.
-function tabletteRemise({ nom, code, preparee, lien }) {
+function tabletteRemise({ nom, code, lien, formule }) {
   return message('Votre tablette Papote est chez vous', [
     bonjour(nom),
     '<b>Votre tablette vous a été remise en main propre : elle est prête.</b> Trois gestes :',
-    gestes(code, preparee),
+    gestes(formule),
     // Plus de « 30 jours pour changer d'avis » (Tanguy, 2026-10-29) : même règle que l'e-mail de commande, les CGV couvrent le droit.
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 
 // Offre unique depuis le 29/10/2026 (Tanguy) : un seul prix, carte SIM toujours fournie.
 const OFFRE = '29,90 € par mois, tout compris (carte SIM incluse)';
+// Deuxième offre (Tanguy, 24/12/2026), formule « wifi » dans le code : la tablette passe par la box du proche, sans carte SIM.
+const OFFRE_BOX = '19,90 € par mois, tout compris (sur la box internet de votre proche)';
+// Le prix du mois selon la formule : personne sur la box ne doit lire (ni payer) le prix de la carte SIM.
+const prixMois = (formule) => (formule === 'wifi' ? '19,90 €' : '29,90 €');
+const offre = (formule) => (formule === 'wifi' ? OFFRE_BOX : OFFRE);
+const ficheOffre = (formule) => (formule === 'wifi' ? FICHE_OFFRE.map((l) => (l[0] === 'Ensuite' ? ['Ensuite', `${OFFRE_BOX}, sans engagement`] : l)) : FICHE_OFFRE);
 const FICHE_OFFRE = [
   ['À la commande', '60 € de mise en service'],
   ['Ensuite', `${OFFRE}, sans engagement`],
@@ -329,7 +350,7 @@ const RIEN_A_INSTALLER = { petit: 'Votre proche n\'a rien à installer : la tabl
 
 const DELAI = 'Votre tablette est préparée à la main et part sous 3 à 5 jours ouvrés';
 // Le prix en une ligne, pour les e-mails qui n'ont pas besoin de la fiche complète (épuration, Tanguy 27/11).
-const RAPPEL_PRIX = 'Pour rappel : 60 € à la commande, puis 29,90 € par mois tout compris, sans engagement.';
+const rappelPrix = (formule) => `Pour rappel : 60 € à la commande, puis ${prixMois(formule)} par mois tout compris, sans engagement.`;
 
 // reprise : abonnement repris après une résiliation, tablette restée chez le proche (C3) : pas de mise en service,
 // pas de délai pour changer d'avis.
@@ -344,7 +365,7 @@ function commandeConfirmee(infos) {
 
 // Code promo de la commande (Tanguy, 23/12/2026) : ce qui a été réglé et ce qui vient ensuite, en mots.
 // → { regle, ensuite, offert } ; null sans code promo (les textes habituels restent).
-function textesCodePromo(codePromo, payeAujourdhui) {
+function textesCodePromo(codePromo, payeAujourdhui, formule) {
   if (!codePromo) return null;
   const regle = payeAujourdhui === 0 ? 'rien (code promo)'
     : typeof payeAujourdhui === 'number' ? `${euros(payeAujourdhui)} de mise en service (code promo déduit)` : null;
@@ -355,17 +376,17 @@ function textesCodePromo(codePromo, payeAujourdhui) {
   }
   if (codePromo.duree === 'repeating' && codePromo.mois) {
     const remise = codePromo.pourcent === 100 ? 'offert' : 'réduit par votre code promo';
-    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis 29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
+    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis ${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
   }
   if (codePromo.duree === 'forever') {
-    return { regle, ensuite: '29,90 € par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.', offert: false };
+    return { regle, ensuite: `${prixMois(formule)} par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
   }
   return { regle, ensuite: null, offert: false };
 }
 
 function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, reprise, famille, codePromo, payeAujourdhui }) {
-  const promo = textesCodePromo(codePromo, payeAujourdhui) || {};
-  // Offre unique (29/10/2026) : la formule n'est plus lue, les anciennes commandes Wi-Fi n'étaient que des essais.
+  const promo = textesCodePromo(codePromo, payeAujourdhui, formule) || {};
+  // La formule donne le prix du mois (24/12/2026) : « wifi » = l'offre sur la box, 19,90 €.
   // Abonnement pris dans l'appli, tablette déjà installée : ni envoi ni installation à annoncer.
   if (dejaInstallee) {
     return message(reprise ? 'Votre abonnement Papote reprend' : 'Merci pour votre abonnement Papote', [
@@ -375,7 +396,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
         ['Commande', code ? echapper(code) : null],
         ['Réglé', promo.regle || (reprise ? 'rien aujourd\'hui' : '60 € de mise en service')],
-        ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
+        ['Ensuite', promo.ensuite || `${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
         promo.offert ? null : ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
@@ -393,15 +414,15 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', promo.regle || '60 € de mise en service'],
-      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
+      ['Ensuite', promo.ensuite || `${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
     // Famille préparée (05/11) : l'espace famille existe dès le paiement, la tablette y entrera seule.
     famille
       // Le bouton connecte directement (Tanguy, 09/12) : plus de « ouvrez l'appli avec cette adresse » puis un 2e e-mail.
-      ? '<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
-      : '<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. À son arrivée, la tablette se branche et retrouve votre famille toute seule.',
+      ? `<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. ${arriveeTablette(formule)}`
+      : `<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. ${arriveeTablette(formule)}`,
     // Pour plus tard (autre téléphone, lien déjà utilisé) : avec quoi se connecter, en une ligne.
     famille ? { petit: 'Plus tard, pour revenir dans l\'appli Papote : connectez-vous avec cette adresse e-mail.' } : null,
     CGV_JOINTES,
@@ -413,7 +434,7 @@ function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
   const textes = {
     1: ['Votre commande Papote vous attend', [
       '<b>Votre commande est gardée de côté.</b> Vous la reprenez en un clic, avec le même point relais.',
-      { fiche: FICHE_OFFRE },
+      { fiche: ficheOffre(formule) },
       RIEN_A_INSTALLER,
     ]],
     2: ['Une question avant de vous décider ?', [
@@ -421,7 +442,7 @@ function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
     ]],
     3: ['Dernier rappel pour votre commande Papote', [
       '<b>Votre commande est toujours prête.</b> C\'est notre dernier rappel : nous ne vous écrirons plus à ce sujet.',
-      RAPPEL_PRIX,
+      rappelPrix(formule),
     ]],
   };
   const [titre, corps] = textes[etape] || textes[1];
@@ -437,7 +458,7 @@ function listeAttenteConfirmee({ prenom, telephone, desinscription }) {
     bonjour(prenom),
     '<b>Vous recevrez un e-mail avec le lien pour commander</b> dès qu\'une tablette est prête pour vous.',
     telephone ? `Nous avons aussi votre numéro, le <b>${echapper(telephone)}</b> : nous vous appelons si c\'est plus simple.` : null,
-    RAPPEL_PRIX,
+    rappelPrix(),
   ], { texte: 'Découvrir Papote', lien: SITE }, {
     desinscription: desinscription || '',
     pourquoi: 'Vous recevez cet e-mail car vous avez demandé un e-mail dès qu\'une tablette Papote est disponible.',
@@ -472,7 +493,7 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   const client = [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')], ['Téléphone', telephone ? echapper(telephone) : null]];
   if (dejaInstallee) {
     return message(`${reprise ? 'Abonnement repris' : 'Nouvel abonnement'} ${code || ''}`.trim(), [
-      { fiche: [...client, ['Offre', OFFRE], ligneCodePromo(codePromo)] },
+      { fiche: [...client, ['Offre', offre(formule)], ligneCodePromo(codePromo)] },
       reprise
         ? '<b>Rien à envoyer, pas de mise en service.</b> Abonnement repris après une résiliation, tablette restée chez le proche. Premier prélèvement dans 30 jours.'
         : '<b>Rien à envoyer.</b> Abonnement pris dans l\'appli, tablette déjà installée chez le proche. Premier prélèvement dans 30 jours.',
@@ -484,7 +505,8 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   return message(`Nouvelle commande ${code || ''}`.trim(), [
     { fiche: [
       ...client,
-      ['Offre', `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
+      // Sur la box : surtout pas de ligne ouverte ni de carte dans la tablette, on le dit à Tanguy en toutes lettres.
+      ['Offre', formule === 'wifi' ? '<b>Sur la box du proche : 19,90 € par mois. PAS de carte SIM, aucune ligne à ouvrir</b>' : `${OFFRE}. Ligne SIM à ouvrir pour cette commande`],
       ligneCodePromo(codePromo),
       relais && relais.transporteur
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
@@ -514,7 +536,7 @@ function reseauxEnTexte(proche, couverture) {
 // « elle devrait être arrivée au point relais » à quelqu'un qui l'a chez lui.
 // ou : « relais » (par défaut), « adresse » (colis livré chez soi) ou « main-propre » (remise par Papote) : on ne parle
 // du point relais qu'à celui qui y retire son colis (passe « qui reçoit quoi », 09/12).
-function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recue = false }) {
+function rappelJumelage({ nom, numero, code, lien, ou = 'relais', recue = false, formule }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
   const arrivee = recue || ou === 'main-propre' ? '' : ou === 'adresse' ? ' Elle devrait être arrivée.' : ' Elle devrait être arrivée au point relais.';
   return message(titre, [
@@ -522,7 +544,7 @@ function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recu
     numero === 1
       ? `<b>Votre tablette n'est pas encore branchée.</b>${arrivee} Trois gestes :`
       : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
-    gestes(code, preparee),
+    gestes(formule),
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 
@@ -882,14 +904,16 @@ function moisHospitalisation({ nom, famille, rembourses = [], annules = [] }) {
 }
 
 // prochain : { le, offert } du prochain prélèvement (les jours passés à l'hôpital comptent encore pour ce mois).
-function reprisePrelevements({ nom, famille, prochain = null, montant = null }) {
-  return message('Hospitalisation terminée : la suite', [
+// auto : la date de sortie prévue est passée sans nouvelle de la famille ; le proche est peut-être encore à l'hôpital.
+function reprisePrelevements({ nom, famille, prochain = null, montant = null, auto = false, formule }) {
+  return message(auto ? 'Hospitalisation : la date de sortie prévue est passée' : 'Hospitalisation terminée : la suite', [
     bonjour(nom),
-    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> Rien à faire de votre côté.`,
+    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> ${auto
+      ? 'Toujours à l\'hôpital ? Répondez à cet e-mail avec la nouvelle date : nous prolongeons.' : 'Rien à faire de votre côté.'}`,
     prochain ? (prochain.offert
       ? `Le mois qui finit le <b>${dateEnClair(prochain.le)}</b> compte plus de 2 semaines à l'hôpital : <b>il n'est pas prélevé</b>. L'abonnement reprend normalement ensuite.`
-      : `Prochain prélèvement : le <b>${dateEnClair(prochain.le)}</b>${montant ? `, ${euros(montant)}` : ''}.`) : 'L\'abonnement reprend normalement.',
-    'Nous espérons que tout va bien.',
+      : `Prochain prélèvement : le <b>${dateEnClair(prochain.le)}</b>${montant ? `, ${euros(montant)}` : ''}.`) : `L'abonnement reprend : ${offre(formule)}, sans engagement.`,
+    auto ? null : 'Nous espérons que tout va bien.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
@@ -915,7 +939,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
 // installee : abonnement pris dans l'appli, la tablette est déjà chez le proche (rien à envoyer ni à recommander).
 function sepaRefuse({ nom, email, papote, commande, installee = false }) {
   if (papote) {
-    return message('Commande annulée : prélèvement refusé par votre banque', [
+    return message('Commande annulée : prélèvement refusé par la banque', [
       { fiche: [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')]] },
       installee
         ? '<b>La tablette est déjà chez le client.</b> La banque a refusé le prélèvement de la mise en service : l\'abonnement est arrêté et la tablette est en pause. Sans nouveau paiement, voyez avec la famille pour la récupérer.'
@@ -952,8 +976,17 @@ const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, ch
 // retractation : montant remboursé au retour (centimes), sinon null.
 // deces : arrêt après le décès du proche (resilierAbonnement { motif: 'deces' }) : pas de « Merci de nous avoir fait
 // confiance ! », pas de somme en gras ; la règle des 150 € reste écrite, en petit, avec une porte ouverte.
+// Où va l'argent (25/12). Après un changement de payeur, une somme rendue revient à celui qui l'avait payée, et une
+// somme due est prise chez l'ancien tant que la carte du nouveau manque : « votre compte » serait faux
+// (carte-attendue.js, compteDe).
+// compte : { change, chez }, chez = le prénom de l'ancien payeur tant que sa carte sert encore.
+const remboursons = (compte) => (compte.change ? 'nous remboursons' : 'nous vous remboursons');
+const surRendu = (compte) => (compte.change ? 'sur le moyen de paiement qui a servi' : 'sur votre compte');
+const surAVenir = (compte) => (compte.chez ? 'sur le moyen de paiement enregistré' : 'sur votre compte');
+const surPris = (compte) => (compte.chez ? `chez ${echapper(compte.chez)}` : 'sur votre compte');
+
 const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, répondez simplement à cet e-mail : nous trouverons une solution ensemble.';
-function retourTablette({ nom, avant, retractation, montant, deces }) {
+function retourTablette({ nom, avant, retractation, montant, deces, compte = {} }) {
   if (deces) {
     // « à votre rythme » et plus « quand vous serez prêt » (3e relecture, 10/12) : on ne sait pas si l'on écrit à un homme
     // ou à une femme, et le titre ne doit rien supposer, surtout dans un deuil.
@@ -974,8 +1007,8 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
       : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée</b>, en trois gestes :',
     { etapes: ETAPES_RETOUR_QR },
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
-      ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
-      : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : ''}` },
+      ? ` Dès que la tablette nous parvient, ${remboursons(compte)} <b>${euros(retractation)}</b> ${surRendu(compte)}.`
+      : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés ${surAVenir(compte)}.` : ''}` },
     (retractation != null && retractation > 0) || !montant ? null : MANQUANTS,
   ], APPLI_RETOUR);
 }
@@ -1109,11 +1142,11 @@ const numeroDuPayeur = (code) => (code
 // votre confiance » ni de « Date limite » sèche.
 // cassee : tablette cassée déjà remplacée (remplacement.raison « casse ») : c'est l'ancienne tablette qui revient, pas
 // « l'élément à remplacer » avec « Gardez la tablette : elle continue de fonctionner » (4e relecture, 10/12).
-function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false }) {
+function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false, compte = {} }) {
   const rembourse = fin && preleve
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
-      ? `Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.` : '';
+      ? `Dès que la tablette nous parvient, ${remboursons(compte)} <b>${euros(retractation)}</b> ${surRendu(compte)}.` : '';
   if (qr) {
     return message('Votre QR code pour nous rendre la tablette', [
       bonjour(nom),
@@ -1132,7 +1165,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       ? '<b>Votre commande est annulée.</b> Il reste à nous renvoyer la tablette.'
       : deces ? 'L\'abonnement Papote est arrêté. Quand vous le pourrez, la tablette prêtée est à nous renvoyer.'
         : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
-    `${fin ? 'Le retour est offert : rien à payer.' : `<b>Voici le bon de retour pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-le avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
+    `${fin ? 'Le retour est offert : rien à payer.' : `<b>Voici le bon de retour pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} ${fin ? 'Imprimez le bon de retour' : 'Imprimez-le'} avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
     { etapes: fin ? [
       CARTON_ETAPE,
       'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
@@ -1148,12 +1181,12 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       'Déposez le colis dans un point relais Mondial Relay.',
       'Gardez la tablette : elle continue de fonctionner.',
     ] },
-    fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : '')}` } : (rembourse || null),
+    fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés ${surAVenir(compte)}.` : '')}` } : (rembourse || null),
     fin && !rembourse && montant ? (deces ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : MANQUANTS) : null,
   ], { texte: 'Imprimer le bon de retour', lien });
 }
 
-function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
+function rappelRestitution({ nom, avant, lien, qr, montant, deces, compte = {} }) {
   if (deces) {
     return message('La tablette Papote, un petit rappel', [
       bonjour(nom),
@@ -1166,7 +1199,7 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
   }
   return message('Pensez à nous rendre la tablette Papote', [
     bonjour(nom),
-    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte` : ''}.` },
+    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, ${euros(montant)} seront prélevés ${surAVenir(compte)}` : ''}.` },
     lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
     lien ? null : { etapes: ETAPES_RETOUR_QR },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },
@@ -1195,7 +1228,7 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 // retenue : part de ce montant retirée du remboursement (changement d'avis) au lieu d'être prélevée.
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
 // dette : { montant, liens } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
-function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null }) {
+function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null, compte = {} }) {
   const reste = dette && dette.montant > 0;
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   const preleve = montant - retenue;
@@ -1211,10 +1244,10 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
         ? ` Le prélèvement de ${euros(preleve)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
         // Deuil (3e relecture, 10/12) : pas de « Comme prévu » sec, la même tournure que le prélèvement refusé.
         : deces ? ` Le prélèvement de <b>${euros(preleve)}</b> prévu pour cela a été fait.`
-          : retenue ? ` Le reste (<b>${euros(preleve)}</b>) a été prélevé sur votre compte.`
-            : ` Comme prévu, <b>${euros(preleve)}</b> ont été prélevés sur votre compte.`}` }
+          : retenue ? ` Le reste (<b>${euros(preleve)}</b>) a été prélevé ${surPris(compte)}.`
+            : ` Comme prévu, <b>${euros(preleve)}</b> ont été prélevés ${surPris(compte)}.`}` }
       : null,
-    rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.` : null,
+    rembourse ? `Nous venons de ${compte.change ? '' : 'vous '}rembourser <b>${euros(rembourse)}</b> : la somme ${compte.change ? 'revient' : 'apparaît'} ${surRendu(compte)} sous 5 à 10 jours.` : null,
     reste ? `Il reste seulement <b>${euros(dette.montant)}</b> d'abonnement à régler, pour les mois passés : touchez le bouton ci-dessous pour régler par carte.`
       : rembourse ? null : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
     deces ? 'Nous pensons bien à vous et à votre famille.' : null,
@@ -1249,10 +1282,10 @@ function detteRappel({ nom, famille, montant, liens = [], dernier = false }) {
 }
 
 // Tablette jamais rendue dans les 30 jours (restitutions) : le matériel prêté est prélevé.
-function materielNonRendu({ nom, montant, avant }) {
+function materielNonRendu({ nom, montant, avant, compte = {} }) {
   return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
     bonjour(nom),
-    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, carte SIM, chargeur, câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
+    { encadre: `<b>${euros(montant)} ont été prélevés ${surPris(compte)}</b> pour le matériel prêté (tablette, carte SIM, chargeur, câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }
@@ -1316,7 +1349,7 @@ function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, 
     { section: { titre: 'Ce que nous avons constaté', items: cas.map((t) => echapper(t.charAt(0).toUpperCase() + t.slice(1))) } },
     // Précision écrite par Papote (où, quelle taille…), échappée : jamais de HTML venu de l'admin.
     precision ? `<i>${echapper(String(precision).slice(0, 300))}</i>` : null,
-    { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'} :</p>\n${images}`,
+    { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'}&nbsp;:</p>\n${images}`,
       texte: photos > 1 ? 'Les photos prises à l\'arrivée du colis sont jointes à cet e-mail.' : 'La photo prise à l\'arrivée du colis est jointe à cet e-mail.' },
     { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
     `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : <b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>`,
@@ -1454,7 +1487,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
 // depuis : début de la panne (ms) ; duree : texte (« 2 h 10 ») ; revenu : le mot de fin.
 function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, service, depuis, duree, revenu, commande }) {
   const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
-  const tablette = `tablette ${ref ? `${ref} ` : ''}de ${nom || 'Mamie'}`;
+  const tablette = `tablette ${ref ? `${ref} ` : ''}${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`;
   const qui = `La ${tablette}${famille ? ` (famille ${famille})` : ''}${operateur ? `, carte ${operateur}` : ''}`;
   const cas = motif === 'antennes' ? `sans antenne de son réseau${hote ? ` (${hote})` : ''}` : 'hors service';
   if (revenu) {
@@ -1486,7 +1519,7 @@ function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, servi
 // dès le premier rapport, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
 function alerteSimBloquee({ nom, famille, ref, code, depuis, duree, debloquee, commande }) {
   const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
-  const tablette = `tablette ${ref ? `${ref} ` : ''}de ${nom || 'Mamie'}`;
+  const tablette = `tablette ${ref ? `${ref} ` : ''}${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`;
   const qui = `La ${tablette}${famille ? ` (famille ${famille})` : ''}`;
   const quoi = { pin: 'code PIN demandé', puk: 'code PUK demandé', verrouillee: 'verrouillée par l\'opérateur' }[code] || 'bloquée';
   if (debloquee) {
@@ -1717,7 +1750,8 @@ async function envoyer(options) {
   try {
     await module.exports.expedier(options);
   } catch (e) {
-    if (apresEchec && !options.enNombre && !estConfort(options.contenu)) {
+    // sansReprise : l'appelant montre l'échec à la personne, qui renvoie elle-même (réponse écrite dans l'admin).
+    if (apresEchec && !options.enNombre && !options.sansReprise && !estConfort(options.contenu)) {
       await Promise.resolve().then(() => apresEchec(options, e)).catch(() => null);
     }
     throw e;
@@ -1789,6 +1823,14 @@ module.exports = {
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
 for (const nom of CONFORT) module.exports[nom] = marquerConfort(module.exports[nom]);
+// Récapitulatifs envoyés à Papote : un e-mail seulement, jamais une notification sur le téléphone de l'admin
+// (push-admin.js : tout autre e-mail à contact@ demande un geste et part aussi en notification, 25/12).
+// Les e-mails « budget » (facture Google qui approche du plafond, coupe-circuit) demandent un geste : notifiés.
+const SANS_NOTIFICATION = ['recapSemaine', 'livresComptables', 'bilanSupport'];
+for (const nom of SANS_NOTIFICATION) {
+  const f = module.exports[nom];
+  module.exports[nom] = (...args) => Object.defineProperty(f(...args), 'sansNotification', { value: true });
+}
 // Marque non énumérable « marketing » (comme « confort ») : la simulation des parcours refuse tout e-mail sans elle qui
 // porterait un lien ou un en-tête de désinscription.
 for (const nom of MARKETING) {
