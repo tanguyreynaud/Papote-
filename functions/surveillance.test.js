@@ -166,6 +166,19 @@ test('bilan : un e-mail par nouveauté, pas un par heure ; ce qui revient repart
   await bilanA(opts(), T0 + 4 * H);
   assert.strictEqual(envoyes.length, 3, 'réussie puis de nouveau en échec : nouvel e-mail');
 });
+test('bilan : le relevé des mises à jour qui vient d\'être fait sert tel quel, ni lui ni le nombre de tablettes ne sont relus', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const mails = [];
+  const relu = async () => { throw new Error('relu'); };
+  const r = await bilanA({
+    db, estActif, prevenir: async (titre) => mails.push(titre),
+    lectures: lectures(db, { majTablettes: relu, tablettesTotal: relu }),
+    releveMaj: { releveLe: T0, publications: {}, fluxEchecs: 3, fluxErreur: 'essai', compte: { total: 40 }, suivis: {} },
+  }, T0);
+  assert.deepStrictEqual(r.nouveaux.map((c) => c.split(':')[0]), ['maj-flux']);
+  assert.strictEqual(mails.length, 1);
+});
+
 test('bilan : e-mail à Papote raté = réessayé l\'heure suivante, et la page santé passe au rouge', async () => {
   const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
   let panne = true;
