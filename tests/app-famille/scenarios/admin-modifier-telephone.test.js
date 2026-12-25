@@ -28,6 +28,8 @@ async function ouvrirAdmin(nom, hash, taille) {
 }
 
 async function poserAchat() {
+  await s.db.doc('depenses/autre-vendeur').set({ libelle: 'Rallonge', fournisseur: 'Électro Dépôt', categorie: 'materiel', montant: 1232,
+    date: s.Timestamp.fromMillis(Date.UTC(2026, 11, 20, 10)), creeLe: s.FieldValue.serverTimestamp() });
   await s.db.doc('depenses/achat-cables').set({ libelle: '5 câbles USB Type-C, 1 m, charge rapide', fournisseur: 'Temu', categorie: 'materiel',
     montant: 430, tva: 72, numero: 'PO-069-01756015969910124', date: s.Timestamp.fromMillis(Date.UTC(2026, 10, 23, 10)),
     pieces: [{ nom: 'facture.pdf', url: 'https://example.invalid/f.pdf' }], creeLe: s.FieldValue.serverTimestamp() });
@@ -116,6 +118,14 @@ test('admin sur ordinateur : la même fenêtre, au centre ; Entrée enregistre, 
   await feuille.waitFor();
   await p.keyboard.type('Amazon');
   await capture(p, 'modifier-4-ordinateur');
+  // Vendeurs déjà utilisés proposés sous le champ (sans majuscules ni accents) ; toucher remplit le champ.
+  await p.keyboard.press('Control+A');
+  await p.keyboard.type('elec');
+  const props = feuille.locator('.proposition');
+  assert.deepStrictEqual(await props.allInnerTexts(), ['Électro Dépôt']);
+  await capture(p, 'modifier-5-vendeur');
+  await p.keyboard.press('Control+A');
+  await p.keyboard.type('Amazon');
   await p.keyboard.press('Enter');
   await feuille.waitFor({ state: 'detached', timeout: 15_000 });
   for (let i = 0; i < 30 && (await s.lire('depenses/achat-cables')).fournisseur !== 'Amazon'; i++) await new Promise((r) => setTimeout(r, 300));

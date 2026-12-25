@@ -1669,3 +1669,13 @@ dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none
 .feuille-saisie .feuille-actuel { flex: none; font-size: 12px; font-weight: 700; color: var(--muted); background: #f3eee6; border-radius: 999px; padding: 3px 9px; }
 .feuille-saisie .feuille-liste:focus:not(:focus-visible) { outline: none; }
 .feuille-saisie .feuille-liste:focus { outline: none; }
+/* Propositions sous un champ (vendeurs déjà utilisés) : petites pastilles à toucher. */
+.admin-body .propositions, .feuille-saisie .propositions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.admin-body .propositions[hidden], .feuille-saisie .propositions[hidden] { display: none; }
+.admin-body .proposition, .feuille-saisie .proposition {
+  margin: 0; min-height: 40px; padding: 8px 14px; border: 1.5px solid #e4dccf; border-radius: 999px; background: #fff;
+  color: inherit; font: 600 15px/1.2 var(--body); cursor: pointer; width: auto;
+}
+.admin-body .proposition:hover, .feuille-saisie .proposition:hover { border-color: var(--accent, #4f46e5); }
+.feuille-saisie .feuille-champs { display: flex; flex-direction: column; gap: 14px; }
+.feuille-saisie .feuille-etiquette { display: flex; flex-direction: column; gap: 6px; margin: 0; font-weight: 700; font-size: 15px; }

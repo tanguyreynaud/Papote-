@@ -450,6 +450,27 @@ function h(tag, attrs = {}, ...enfants) {
   return el;
 }
 
+// Propositions sous un champ (Tanguy 25/12 : « Vendeur, il faut une liste ? ») : un champ libre, et sous lui les noms
+// déjà utilisés qui contiennent les lettres tapées (sans tenir compte des majuscules ni des accents). Toucher une
+// proposition remplit le champ ; un nouveau nom reste possible. liste : noms, du plus utilisé au moins utilisé.
+const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export function propositionsSous(champ, liste, { max = 6 } = {}) {
+  const zone = h('div', { class: 'propositions', role: 'group', 'aria-label': 'Déjà utilisés' });
+  const noms = [...new Set((liste || []).filter(Boolean).map(String))];
+  const maj = () => {
+    const tape = sansAccents(champ.value);
+    const vus = noms.filter((n) => sansAccents(n) !== tape && (!tape || sansAccents(n).includes(tape))).slice(0, max);
+    zone.replaceChildren(...vus.map((n) => h('button', { type: 'button', class: 'proposition', onclick: () => {
+      champ.value = n;
+      champ.dispatchEvent(new Event('input', { bubbles: true }));
+    } }, n)));
+    zone.hidden = !vus.length;
+  };
+  champ.addEventListener('input', maj);
+  maj();
+  return zone;
+}
+
 // Crayon dessiné (Tanguy 08/12 : le caractère « ✎ » tombait plus bas que le texte sur Android, chaque téléphone le
 // dessinant avec sa propre police) : un petit dessin centré dans son bouton, au même endroit partout.
 export function iconeCrayon() {
@@ -468,7 +489,7 @@ const memeValeur = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? n
 
 // Une ligne de fiche : la toucher (ou son crayon) ouvre une fenêtre « Modifier » (téléphone : en bas, ordinateur : au centre).
 // opts : valeur (texte du champ), type, mode (clavier), options [[valeur, libellé]], long (zone de texte),
-// suffixe, aide, vide (texte si rien), court (petit champ de n caractères, ex. un jour du mois), convertir (saisie →
+// suffixe, aide, propositions (noms déjà utilisés, ou fonction qui les rend), vide (texte si rien), court (petit champ de n caractères, ex. un jour du mois), convertir (saisie →
 // valeur envoyée), enregistrer(valeur) → promesse (vraie si enregistré), confirmer (texte ou fonction : fenêtre
 // avant d'enregistrer), annulable (false : pas d'« Annuler » après l'enregistrement).
 export function ligneModifiable(libelle, affiche, opts) {
@@ -535,6 +556,10 @@ export function ligneModifiable(libelle, affiche, opts) {
       champ.setAttribute('aria-label', libelle);
       if (opts.aide) champ.placeholder = opts.aide;
       corps = h('div', { class: 'feuille-ligne' }, champ, opts.suffixe ? h('span', { class: 'feuille-suffixe' }, opts.suffixe) : null);
+      if (opts.propositions) {
+        const liste = typeof opts.propositions === 'function' ? opts.propositions() : opts.propositions;
+        corps = h('div', {}, corps, propositionsSous(champ, liste));
+      }
     }
     const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
     const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
@@ -582,6 +607,44 @@ export function ligneModifiable(libelle, affiche, opts) {
   });
   lecture();
   return [dt, dd];
+}
+
+// La même fenêtre « Modifier » pour plusieurs champs d'un coup (volumes d'une tablette…) : champs [{ nom, libelle,
+// valeur, mode, aide, suffixe }], enregistrer({ nom: texte }) → promesse (vraie si enregistré). Rend true si enregistré.
+export function modifierDansFenetre(titre, champs, enregistrer) {
+  return new Promise((fini) => {
+    const entrees = champs.map((c) => {
+      const input = h('input', { type: 'text', inputmode: c.mode || null, class: 'feuille-champ', placeholder: c.aide || null, 'aria-label': c.libelle });
+      input.value = c.valeur == null ? '' : String(c.valeur);
+      return [c.nom, input, h('label', { class: 'feuille-etiquette' }, h('span', {}, c.libelle),
+        h('span', { class: 'feuille-ligne' }, input, c.suffixe ? h('span', { class: 'feuille-suffixe' }, c.suffixe) : null))];
+    });
+    const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
+    const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
+    const feuille = h('dialog', { class: 'feuille-saisie', 'aria-label': titre }, h('h2', { class: 'feuille-titre' }, titre),
+      h('div', { class: 'feuille-champs' }, entrees.map(([, , l]) => l)), h('div', { class: 'feuille-boutons' }, non, ok));
+    let fait = false;
+    feuille.addEventListener('close', () => { feuille.remove(); fini(fait); });
+    const fermer = () => { if (feuille.open) feuille.close(); };
+    const valider = async () => {
+      if (ok.disabled) return;
+      ok.disabled = true;
+      boutonCharge(ok, true);
+      const valeurs = Object.fromEntries(entrees.map(([n, i]) => [n, i.value]));
+      fait = !!await enregistrer(valeurs);
+      ok.disabled = false;
+      boutonCharge(ok, false);
+      if (fait) fermer();
+    };
+    ok.addEventListener('click', valider);
+    non.addEventListener('click', fermer);
+    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
+    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
+    document.body.append(feuille);
+    feuille.showModal();
+    if (!auTelephone()) entrees[0]?.[1].focus();
+  });
 }
 
 const auTelephone = () => matchMedia('(max-width: 860px)').matches;
