@@ -7,7 +7,8 @@
 #   - il lance installer-tablette.ps1 (ou diagnostic.ps1) avec PAPOTE_FENETRE=1 : le script d'installation, celui qui
 #     est testé, fait tout le travail ; ses messages, étapes et questions arrivent ici (fenetre-liaison.ps1) et
 #     les réponses (boutons de la page) repartent vers lui.
-# La fenêtre fermée (plus de nouvelles de la page pendant 30 s), tout s'arrête. Rien d'écrit en dehors du dépôt, hormis le
+# La fenêtre fermée, réduite longtemps ou en panne : l'installation en cours n'est JAMAIS coupée au milieu (25/12 : tablette
+# laissée à moitié faite, kiosque posé). Elle va jusqu'à sa prochaine question ou sa fin, puis tout s'arrête. Rien d'écrit en dehors du dépôt, hormis le
 # profil de la fenêtre Edge (%LOCALAPPDATA%\Papote\fenetre).
 # Essais : installation/tests/installer-fenetre.tests.ps1 (faux adb, sans navigateur).
 param(
@@ -78,6 +79,7 @@ function Lancer([string]$quoi) {
     $psi.WorkingDirectory = $Ici
     $psi.EnvironmentVariables['PAPOTE_FENETRE'] = '1'
     Evt @{ t = 'debut'; mode = $quoi }
+    $script:EntreeFermee = $false
     $script:Proc = [Diagnostics.Process]::Start($psi)
     # Les réponses sont des lettres et des chiffres (O, N, 1, passer) : l'encodage de l'entrée n'a pas d'importance.
     $script:Proc.StandardInput.AutoFlush = $true
@@ -165,6 +167,15 @@ function Envoyer($ctx, [int]$statut, [string]$type, [string]$corps) {
 $script:EnMarche = $true
 $script:DernierAppel = $null
 $script:Ouvert = Get-Date
+$script:PageFermee = $null
+# Sans nouvelles de la page : réduite, Edge ne la laisse parler qu'une fois par minute, d'où 3 minutes ; fermée pour de
+# bon (elle l'a dit en partant), 10 secondes, le temps d'un rechargement.
+$SilenceMax = if ($env:PAPOTE_SILENCE) { [int]$env:PAPOTE_SILENCE } else { 180 }
+function Page-Partie {
+    if (-not $script:DernierAppel) { return ((Get-Date) - $script:Ouvert).TotalMinutes -gt 2 }
+    if ($script:PageFermee -and ((Get-Date) - $script:PageFermee).TotalSeconds -gt 10) { return $true }
+    return ((Get-Date) - $script:DernierAppel).TotalSeconds -gt $SilenceMax
+}
 
 function Traiter($ctx) {
     $req = $ctx.Request
@@ -173,9 +184,14 @@ function Traiter($ctx) {
         if ($req.QueryString['k'] -ne $Jeton) { Envoyer $ctx 403 'text/plain; charset=utf-8' 'Adresse périmée : relancez « Installer une tablette ».'; return }
         Envoyer $ctx 200 'text/html; charset=utf-8' ([IO.File]::ReadAllText($PagePath, $Utf8)); return
     }
+    # Page fermée (navigator.sendBeacon ne peut pas mettre d'en-tête : jeton dans l'adresse, l'effet est limité à ceci).
+    if ($req.HttpMethod -eq 'POST' -and $chemin -eq '/api/partie' -and $req.QueryString['k'] -eq $Jeton) {
+        $script:PageFermee = Get-Date
+        Envoyer $ctx 200 'application/json' '{"ok":true}'; return
+    }
     # Tout le reste exige le jeton : une page web ouverte ailleurs sur le PC ne peut rien lancer.
     if ($req.Headers['X-Papote'] -ne $Jeton) { Envoyer $ctx 403 'text/plain' 'non'; return }
-    $script:DernierAppel = Get-Date
+    $script:DernierAppel = Get-Date; $script:PageFermee = $null
     if ($req.HttpMethod -eq 'GET' -and $chemin -eq '/api/evenements') {
         $depuis = 0
         [void][int]::TryParse("$($req.QueryString['depuis'])", [ref]$depuis)
@@ -193,7 +209,7 @@ function Traiter($ctx) {
                 Lancer $_
             }
             'repondre' {
-                if ($script:Proc) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }
+                if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }
             }
             'arreter' { Arreter-Script }
             'fermer' { Arreter-Script; $script:EnMarche = $false }
@@ -206,6 +222,7 @@ function Traiter($ctx) {
 }
 
 $pcVerifie = $false
+$tour = Get-Date
 $attente = $listener.GetContextAsync()
 try {
     while ($script:EnMarche) {
@@ -217,9 +234,15 @@ try {
         Pomper
         # La page est ouverte : vérification du PC (git pull peut prendre quelques secondes).
         if (-not $pcVerifie -and $script:DernierAppel) { $pcVerifie = $true; Verifier-PC }
-        # Fenêtre fermée : plus de nouvelles depuis 30 s (ou jamais ouverte au bout de 2 min).
-        $silence = if ($script:DernierAppel) { ((Get-Date) - $script:DernierAppel).TotalSeconds -gt 30 } else { ((Get-Date) - $script:Ouvert).TotalMinutes -gt 2 }
-        if ($silence) { Arreter-Script; $script:EnMarche = $false }
+        # Le PC sort de veille (ou git a pris du temps) : la page n'a pas pu parler non plus, on lui laisse sa chance.
+        if (((Get-Date) - $tour).TotalSeconds -gt 20 -and $script:DernierAppel) { $script:DernierAppel = Get-Date }
+        $tour = Get-Date
+        # Page partie : le script finit ce qu'il fait ; à sa prochaine question, plus personne pour répondre, il s'arrête
+        # de lui-même (entrée fermée, « la fenêtre a été fermée »).
+        if (Page-Partie) {
+            if (-not $script:Proc) { $script:EnMarche = $false }
+            elseif (-not $script:EntreeFermee) { $script:EntreeFermee = $true; try { $script:Proc.StandardInput.Close() } catch {} }
+        }
     }
 } finally {
     Arreter-Script

@@ -171,6 +171,7 @@ function preparer() {
       <li><b class="n">4</b>Paramètres › À propos : 7 fois sur «&nbsp;Numéro de build&nbsp;»</li>
       <li><b class="n">5</b>Options pour les développeurs : Débogage USB</li>
       <li><b class="n">6</b>Brancher au PC, «&nbsp;Toujours autoriser&nbsp;»</li>
+      <li><b class="n">7</b>Garder un casque à fil à portée de main</li>
     </ol>
     <div class="att"><span class="spin"></span>${esc(att)}</div>`;
 }
@@ -260,6 +261,8 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'installer' || a === 'diagnostic') { b.disabled = true; await api(a); }
 });
+// Fenêtre fermée : le PC le sait tout de suite, et laisse l'installation finir ce qu'elle fait.
+addEventListener('pagehide', () => { if (!s.ferme) navigator.sendBeacon('/api/partie?k=' + encodeURIComponent(K)); });
 suivre();
 </script>
 </body>

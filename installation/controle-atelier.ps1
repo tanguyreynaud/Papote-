@@ -195,6 +195,8 @@ Adb shell am start -n $Activite --es etape bilan --es b64 $b64 | Out-Null
 $serie = (Adb shell getprop ro.serialno).Trim()
 $lignes | Set-Content -Encoding utf8 (Join-Path $env:TEMP "controle-$serie.txt")
 if ($bilan.Values -contains $false) {
+    # Dit à installer-tablette.ps1 ce qui a raté.
+    $global:PapoteControleRates = @($bilan.Keys | Where-Object { -not $bilan[$_] })
     Say "`n!!! NE PAS ENVOYER CETTE TABLETTE : contrôle atelier échoué." 'Red'
     exit 1
 }

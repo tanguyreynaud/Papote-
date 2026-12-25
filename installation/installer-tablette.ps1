@@ -172,12 +172,110 @@ if ($refus.Count) {
     if (-not $Essai) { Fail 'Tablette hors critères : installation refusée (ajoutez -Essai pour un simple test).' }
     Say 'Installation d''essai (-Essai) : cette tablette ne doit pas être envoyée à un client.' 'Yellow'
 }
+# Stock (espace admin) : la tablette n'y est notée « Préparée » qu'à la toute fin, quand tous les contrôles sont bons
+# (relecture du 25/12 : notée avant, elle restait « Préparée », donc proposée à l'envoi, avec « Ne pas envoyer » à l'écran).
+# Seulement sur le PC qui a la clé d'administration.
+$cleAdmin = Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'
+$outil = Join-Path $PSScriptRoot '..\outils\gestion\preparer-tablette.js'
+$stockRelie = -not $refus.Count -and (Test-Path $cleAdmin)
+$serie = (Adb shell getprop ro.serialno).Trim()
+$modele = (Adb shell getprop ro.product.model).Trim()
+# Ni mode kiosque ni Papote au départ : la tablette sort du carton ou d'une remise à zéro, rien d'une ancienne famille
+# n'est dessus. C'est la preuve demandée pour une tablette revenue d'un client.
+$preuve = @()
+if (-not (KiosqueActif) -and (Adb shell dumpsys package $Package) -notmatch 'versionCode=[1-9]') { $preuve = @('--neuve') }
+
+# Note la tablette « Préparée ». Renvoie '' si c'est fait (ou si le choix n'a pas été donné), sinon la raison.
+function Noter-Stock {
+    try {
+        $sortie = (& node $outil --serie $serie --modele $modele @preuve 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        if ($LASTEXITCODE -eq 4) {
+            # Boîtes déjà numérotées à la réception du colis (Papote Admin) : le numéro écrit au feutre fait le lien.
+            $boites = @($sortie -split "`n" | Where-Object { $_ -match "^NUMERO`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Numero = $p[1]; Libelle = $p[2] } })
+            if ($Oui) {
+                Say "`nStock : quel numéro est écrit sur la boîte ? Tablette non notée (relancez sans -Oui pour répondre)." 'Yellow'
+            } else {
+                Say "`nBoîtes reçues qui attendent leur installation :" 'Cyan'
+                foreach ($b in $boites) { Say "  $($b.Numero)  $($b.Libelle)" }
+                $boutons = @($boites | ForEach-Object { @{ v = $_.Numero; x = $_.Numero } }) + @(@{ v = 'inconnu'; x = 'Je ne sais pas (la plus ancienne sera prise)' })
+                $numero = $null
+                while (-not $numero) {
+                    $n = "$(Demander 'numero' 'Quel numéro est écrit sur la boîte ?' $boutons 'Quel numéro est écrit sur la boîte ? (T-005, ou Entrée si vous ne savez pas)')".Trim().ToUpper()
+                    if (-not $n -or $n -eq 'INCONNU') { $numero = 'inconnu' }
+                    elseif ($n -match '^T?-?0*(\d{1,5})$') { $lu = [int]$Matches[1]; $numero = @($boites | Where-Object { [int]($_.Numero -replace '\D') -eq $lu })[0].Numero }
+                    if (-not $numero) { Say '  Ce numéro n''attend pas d''installation : regardez la boîte.' 'Yellow' }
+                }
+                $sortie = (& node $outil --serie $serie --modele $modele @preuve --numero $numero 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            }
+        }
+        if ($LASTEXITCODE -eq 3) {
+            # Plusieurs achats possibles : laquelle est la boîte en main (pour savoir quoi renvoyer en cas de souci).
+            $choix = @($sortie -split "`n" | Where-Object { $_ -match "^CHOIX`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Id = $p[1]; Libelle = $p[2] } })
+            $achat = $null
+            if ($Oui -or -not $choix.Count) {
+                Say "`nStock : plusieurs achats possibles, tablette non notée (relancez sans -Oui pour choisir)." 'Yellow'
+            } else {
+                Say "`nPlusieurs commandes de ce modèle attendent leur installation :" 'Cyan'
+                for ($i = 0; $i -lt $choix.Count; $i++) { Say ("  {0}) {1}" -f ($i + 1), $choix[$i].Libelle) }
+                $boutons = @(for ($i = 0; $i -lt $choix.Count; $i++) { @{ v = "$($i + 1)"; x = $choix[$i].Libelle } })
+                while (-not $achat) {
+                    $n = Demander 'commande' 'Quelle commande correspond à la boîte que vous avez en main ?' $boutons 'Quelle commande correspond à la boîte que vous avez en main ? (numéro)'
+                    if ($n -match '^\d+$' -and [int]$n -ge 1 -and [int]$n -le $choix.Count) { $achat = $choix[[int]$n - 1].Id }
+                }
+                $sortie = (& node $outil --serie $serie --modele $modele @preuve --achat $achat 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            }
+        }
+        if ($LASTEXITCODE -in 3, 4) { return '' }  # pas de choix fait : déjà signalé
+        if ($LASTEXITCODE -eq 5) { return "INCHANGE $sortie" }
+        if ($LASTEXITCODE) { return $sortie }
+        & {
+            Say ''
+            foreach ($ligne in ($sortie -split "`n")) {
+                if ($ligne -match '>>>') { Write-Host " $ligne " -ForegroundColor Black -BackgroundColor Yellow } else { Say $ligne 'Green' }
+            }
+            # Le T-… est aussi gardé par la tablette : appui de 5 s sur l'heure pour le revoir (autocollant arraché).
+            # La fenêtre dit à quel achat la tablette est reliée, en une ligne (« Tablette T-004 : Tab 60 Pro · Cdiscount · … »).
+            $ligneAchat = @($sortie -split "`n" | Where-Object { $_ -match '^Tablette T-\d+ (: |ajoutée|réinstallée)|^Tablette déjà notée' }) | Select-Object -First 1
+            if ($ligneAchat -match '^Tablette T-\d+ : (.+?)\.?$') { $script:AchatCarton = $Matches[1] }
+            elseif ($ligneAchat -match 'ajoutée au stock') { $script:AchatCarton = 'aucun achat rattaché : ajoutez sa facture dans l''admin' }
+            elseif ($ligneAchat) { $script:AchatCarton = 'déjà notée dans le stock' }
+            if ($sortie -match '>>> .*?(T-\d{1,5})') {
+                $script:RefCarton = $Matches[1]
+                Adb shell am start -n "$Package/.MainActivity" --es ref $Matches[1] | Out-Null
+            }
+        }
+    } catch {
+        return $_.Exception.Message
+    }
+}
+
 # Garde-fou : ne jamais installer le mode kiosque sur un téléphone branché par erreur.
 if (-not $Oui) {
     $answer = Demander 'confirmer' "Installer Papote sur $model (Android $android) ?" @(
         @{ v = 'O'; x = 'Oui, installer' }, @{ v = 'N'; x = 'Non, annuler' }
     ) "Installer Papote sur cet appareil ? (O/N)"
     if ($answer -notmatch '^[oOyY]') { Fail 'Installation annulée.' }
+}
+# Une seule installation à la fois : fenêtre fermée puis rouverte, l'ancienne finit toute seule.
+if ($script:Fenetre) {
+    $script:Verrou = New-Object Threading.Mutex $false, 'PapoteInstallerTablette'
+    $libre = try { $script:Verrou.WaitOne(0) } catch [Threading.AbandonedMutexException] { $true }
+    if (-not $libre) { Fail 'Une installation est encore en cours sur ce PC. Attendez 5 minutes, puis réessayez.' }
+}
+# Déjà connue du stock et pas prête à être refaite (chez un client, revenue sans remise à zéro…) : dit AVANT de toucher
+# à la tablette. Stock injoignable ici : on continue, la fin le redira.
+if ($stockRelie) {
+    $etatStock = try { (& node $outil --serie $serie --etat @preuve 2>$null | Where-Object { $_ -match "^BLOQUE`t" } | Select-Object -First 1) } catch { $null }
+    if ($etatStock) {
+        $raisonStock = ("$etatStock" -split "`t")[1]
+        Say "`n$raisonStock" 'Yellow'
+        if (-not $Oui) {
+            $answer = Demander 'stock-etat' $raisonStock @(
+                @{ v = 'N'; x = 'Arrêter' }, @{ v = 'O'; x = 'Continuer sans changer le stock' }
+            ) 'Continuer quand même, sans changer le stock ? (O/N)'
+            if ($answer -notmatch '^[oOyY]') { Fail $raisonStock }
+        }
+    }
 }
 Signaler-Etape 3
 
@@ -438,88 +536,26 @@ if (Test-Path $outilCle) {
     }
 }
 
-# 9. Stock : la tablette est notée comme préparée (n° de série), avec son numéro à écrire sur le carton.
-#    Seulement sur le PC qui a la clé d'administration ; un échec n'empêche pas l'installation.
-$cleAdmin = Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'
-if ($refus.Count) {
-    Say "`nTablette d'essai : elle n'est pas notée dans le stock." 'DarkGray'
-} elseif (Test-Path $cleAdmin) {
-    $serie = (Adb shell getprop ro.serialno).Trim()
-    $modele = (Adb shell getprop ro.product.model).Trim()
-    $outil = Join-Path $PSScriptRoot '..\outils\gestion\preparer-tablette.js'
-    try {
-        $sortie = (& node $outil --serie $serie --modele $modele 2>&1 | ForEach-Object { "$_" }) -join "`n"
-        if ($LASTEXITCODE -eq 4) {
-            # Boîtes déjà numérotées à la réception du colis (Papote Admin) : le numéro écrit au feutre fait le lien.
-            $boites = @($sortie -split "`n" | Where-Object { $_ -match "^NUMERO`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Numero = $p[1]; Libelle = $p[2] } })
-            if ($Oui) {
-                Say "`nStock : quel numéro est écrit sur la boîte ? Tablette non notée (relancez sans -Oui pour répondre)." 'Yellow'
-            } else {
-                Say "`nBoîtes reçues qui attendent leur installation :" 'Cyan'
-                foreach ($b in $boites) { Say "  $($b.Numero)  $($b.Libelle)" }
-                $boutons = @($boites | ForEach-Object { @{ v = $_.Numero; x = $_.Numero } }) + @(@{ v = 'inconnu'; x = 'Je ne sais pas' })
-                $numero = $null
-                while (-not $numero) {
-                    $n = "$(Demander 'numero' 'Quel numéro est écrit sur la boîte ?' $boutons 'Quel numéro est écrit sur la boîte ? (T-005, ou Entrée si vous ne savez pas)')".Trim().ToUpper()
-                    if (-not $n -or $n -eq 'INCONNU') { $numero = 'inconnu' }
-                    elseif ($n -match '^T?-?0*(\d{1,5})$') { $lu = [int]$Matches[1]; $numero = @($boites | Where-Object { [int]($_.Numero -replace '\D') -eq $lu })[0].Numero }
-                    if (-not $numero) { Say '  Ce numéro n''attend pas d''installation : regardez la boîte.' 'Yellow' }
-                }
-                $sortie = (& node $outil --serie $serie --modele $modele --numero $numero 2>&1 | ForEach-Object { "$_" }) -join "`n"
-            }
-        }
-        if ($LASTEXITCODE -eq 3) {
-            # Plusieurs achats possibles : laquelle est la boîte en main (pour savoir quoi renvoyer en cas de souci).
-            $choix = @($sortie -split "`n" | Where-Object { $_ -match "^CHOIX`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Id = $p[1]; Libelle = $p[2] } })
-            $achat = $null
-            if ($Oui -or -not $choix.Count) {
-                Say "`nStock : plusieurs achats possibles, tablette non notée (relancez sans -Oui pour choisir)." 'Yellow'
-            } else {
-                Say "`nPlusieurs commandes de ce modèle attendent leur installation :" 'Cyan'
-                for ($i = 0; $i -lt $choix.Count; $i++) { Say ("  {0}) {1}" -f ($i + 1), $choix[$i].Libelle) }
-                $boutons = @(for ($i = 0; $i -lt $choix.Count; $i++) { @{ v = "$($i + 1)"; x = $choix[$i].Libelle } })
-                while (-not $achat) {
-                    $n = Demander 'commande' 'Quelle commande correspond à la boîte que vous avez en main ?' $boutons 'Quelle commande correspond à la boîte que vous avez en main ? (numéro)'
-                    if ($n -match '^\d+$' -and [int]$n -ge 1 -and [int]$n -le $choix.Count) { $achat = $choix[[int]$n - 1].Id }
-                }
-                $sortie = (& node $outil --serie $serie --modele $modele --achat $achat 2>&1 | ForEach-Object { "$_" }) -join "`n"
-            }
-        }
-        if ($LASTEXITCODE -in 3, 4) { }  # pas de choix fait : déjà signalé
-        elseif ($LASTEXITCODE) { Say "`nStock : la tablette n'a pas pu être notée ($sortie)" 'Yellow' }
-        else {
-            Say ''
-            foreach ($ligne in ($sortie -split "`n")) {
-                if ($ligne -match '>>>') { Write-Host " $ligne " -ForegroundColor Black -BackgroundColor Yellow } else { Say $ligne 'Green' }
-            }
-            # Le T-… est aussi gardé par la tablette : appui de 5 s sur l'heure pour le revoir (autocollant arraché).
-            # La fenêtre dit à quel achat la tablette est reliée, en une ligne (« Tablette T-004 : Tab 60 Pro · Cdiscount · … »).
-            $ligneAchat = @($sortie -split "`n" | Where-Object { $_ -match '^Tablette T-\d+ (: |ajoutée|réinstallée)|^Tablette déjà notée' }) | Select-Object -First 1
-            if ($ligneAchat -match '^Tablette T-\d+ : (.+?)\.?$') { $script:AchatCarton = $Matches[1] }
-            elseif ($ligneAchat -match 'ajoutée au stock') { $script:AchatCarton = 'aucun achat rattaché : ajoutez sa facture dans l''admin' }
-            elseif ($ligneAchat) { $script:AchatCarton = 'déjà notée dans le stock' }
-            if ($sortie -match '>>> .*?(T-\d{1,5})') {
-                $script:RefCarton = $Matches[1]
-                Adb shell am start -n "$Package/.MainActivity" --es ref $Matches[1] | Out-Null
-            }
-        }
-    } catch {
-        Say "`nStock : la tablette n'a pas pu être notée ($($_.Exception.Message))" 'Yellow'
-    }
-}
-
-# 9 bis. Contrôle atelier du matériel (controle-atelier.ps1) : questions O/N ; avec -Oui, la version
-#        rapide sans question (photo, voix, vidéo, son et micro, caméra, internet : ~40 s).
-$controleOk = $true
+# 9. Contrôle atelier du matériel (controle-atelier.ps1) : questions O/N ; avec -Oui, la version
+#    rapide sans question (photo, voix, vidéo, son et micro, caméra, internet : ~40 s).
+#    Raté : on peut le refaire tout de suite, sans recommencer l'installation.
+$controleRates = @()
 Signaler-Etape 4
 if ($SansControle) {
     Say "`nContrôle atelier non fait : à faire avant l'envoi (controle-atelier.ps1)." 'Yellow'
-} elseif ($Oui) {
-    & (Join-Path $PSScriptRoot 'controle-atelier.ps1') -Rapide
-    $controleOk = $LASTEXITCODE -eq 0
 } else {
-    & (Join-Path $PSScriptRoot 'controle-atelier.ps1')
-    $controleOk = $LASTEXITCODE -eq 0
+    while ($true) {
+        $global:PapoteControleRates = @()
+        if ($Oui) { & (Join-Path $PSScriptRoot 'controle-atelier.ps1') -Rapide } else { & (Join-Path $PSScriptRoot 'controle-atelier.ps1') }
+        if ($LASTEXITCODE -eq 0) { $controleRates = @(); break }
+        $controleRates = @($global:PapoteControleRates)
+        if (-not $controleRates.Count) { $controleRates = @('arrêté avant la fin') }
+        if ($Oui) { break }
+        $answer = Demander 'controle-refaire' "Contrôle raté : $($controleRates -join ', '). Le refaire ?" @(
+            @{ v = 'O'; x = 'Refaire le contrôle' }, @{ v = 'N'; x = 'Continuer' }
+        ) "Contrôle raté : $($controleRates -join ', '). Le refaire ? (O/N)"
+        if ($answer -notmatch '^[oOyY]') { break }
+    }
 }
 
 # 10. Contrôle final, comme chez le client : la tablette redémarre et doit revenir seule sur Papote,
@@ -580,16 +616,43 @@ $vcFinale = Installed-VersionCode
 if ($canalChoisi -ne 'test' -and $vcFinale -lt $VersionMinClient) {
     $problemes += "Papote en version $vcFinale, trop ancienne pour un client (il faut $VersionMinClient ou plus) : publiez d'abord la dernière version pour toutes les tablettes (publier-mise-a-jour.ps1 puis promouvoir-mise-a-jour.ps1), puis relancez avec internet"
 }
-if (-not $controleOk) { $problemes += 'contrôle atelier échoué' }
+if ($controleRates.Count) { $problemes += "contrôle atelier raté : $($controleRates -join ', ')" }
 if ($messageChargeReste -and "$(Adb shell dumpsys window)" -match 'mCurrentFocus=.*DeprecatedTargetSdkVersionDialog') { $problemes += 'message Android « ancienne version » encore affiché (touchez OK)' }
 if ($problemes.Count) {
     Say "`n!!! NE PAS ENVOYER CETTE TABLETTE : $($problemes -join ' ; ')." 'Red'
     Say 'Relancez installer-tablette.bat (ce qui est fait est gardé). Si ça revient : diagnostic.bat, et prévenez Claude.' 'Red'
+    # Déjà « Préparée » par une installation d'avant : elle ne doit plus être proposée à l'envoi.
+    if ($stockRelie) {
+        $sortie = try { (& node $outil --serie $serie --echec 2>&1 | ForEach-Object { "$_" }) -join ' ' } catch { $global:LASTEXITCODE = 1; $_.Exception.Message }
+        if ($LASTEXITCODE) { $problemes += "le stock n'a pas pu être corrigé : ne la choisissez pas dans « Préparer l'envoi » ($sortie)" }
+        elseif ($sortie) { Say $sortie 'Yellow' }
+    }
     Signaler-Fin $false $problemes
     Attendre-Fermeture
     exit 1
 }
 Say ("Redémarrage contrôlé : Papote revient seule, verrouillée, en {0:N0} s." -f ((Get-Date) - $debut).TotalSeconds) 'Green'
+
+# 11. Stock : tout est bon, la tablette est notée « Préparée » (n° de série), avec son numéro à écrire sur le carton.
+$avertissements = @()
+if ($refus.Count) {
+    Say "`nTablette d'essai : elle n'est pas notée dans le stock." 'DarkGray'
+} elseif ($stockRelie) {
+    while ($true) {
+        $souci = "$(Noter-Stock)".Trim()
+        if (-not $souci) { break }
+        if ($souci -match '^INCHANGE (.+)') { Say $Matches[1] 'Yellow'; $avertissements += $Matches[1]; break }
+        Say "`nStock : la tablette n'a pas pu être notée ($souci)" 'Yellow'
+        $answer = if ($Oui) { 'N' } else {
+            Demander 'stock' "La tablette est bonne, mais le stock n'a pas répondu. Internet marche sur ce PC ?" @(
+                @{ v = 'O'; x = 'Réessayer' }, @{ v = 'N'; x = 'Finir sans la noter' }
+            ) 'Réessayer de la noter dans le stock ? (O/N)'
+        }
+        if ($answer -match '^[oOyY]') { continue }
+        $avertissements += "La tablette est bonne, mais elle n'est pas notée dans le stock : refaites l'installation avec internet. ($souci)"
+        break
+    }
+}
 
 Say "`n=== Terminé ! La tablette affiche Papote. ===" 'Cyan'
 if ($canalChoisi -eq 'test') {
@@ -601,7 +664,6 @@ Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur
 # Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
 Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit. Elle oublie alors le Wi-Fi : il faudra le remettre pour préparer le colis (ou elle passe par sa carte SIM).'
 # Une tablette de test, ou d'essai hors critères, ne part jamais chez un client : la fenêtre le dit au lieu de « Prête ».
-$avertissements = @()
 if ($canalChoisi -eq 'test') { $avertissements += 'Tablette sur le canal TEST : ne pas l''envoyer à un client ainsi.' }
 if ($refus.Count) { $avertissements += 'Tablette d''essai hors critères : ne pas l''envoyer à un client.' }
 if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton }

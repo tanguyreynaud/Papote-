@@ -16,6 +16,12 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 $fauxNode = @'
 #!/bin/bash
 if [[ "$*" == *preparer-tablette* ]]; then
+  echo "$*" >> $FAKE_DIR/stock
+  if [[ "$*" == *--etat* ]]; then [ -n "$FAKE_BLOQUE" ] && printf 'BLOQUE\t%s\n' "$FAKE_BLOQUE"; exit 0; fi
+  if [[ "$*" == *--echec* ]]; then exit 0; fi
+  if [ -n "$FAKE_BLOQUE" ]; then echo "$FAKE_BLOQUE"; exit 5; fi
+  # Stock injoignable la première fois.
+  if [ -n "$FAKE_PANNE" ] && [ ! -f $FAKE_DIR/panne ]; then touch $FAKE_DIR/panne; echo "pas de réseau" >&2; exit 1; fi
   # Boîtes numérotées à la réception du colis (Papote Admin).
   if [ -n "$FAKE_NUMEROS" ]; then
     if [[ "$*" != *--numero* ]]; then
@@ -59,7 +65,7 @@ function Demarrer([hashtable]$faux = @{}) {
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$pathOrigine"
     $env:USERPROFILE = $dossier
@@ -75,7 +81,7 @@ function Demarrer([hashtable]$faux = @{}) {
     for ($i = 0; $i -lt 100; $i++) {
         try { $null = Invoke-WebRequest "$base/?k=$jeton" -TimeoutSec 2; break } catch { Start-Sleep -Milliseconds 200 }
     }
-    return [pscustomobject]@{ Base = $base; Proc = $p; Depuis = 0; Evts = New-Object Collections.ArrayList }
+    return [pscustomobject]@{ Base = $base; Proc = $p; Etat = $etat; Depuis = 0; Evts = New-Object Collections.ArrayList }
 }
 function Action($s, $a, $v) {
     Invoke-RestMethod -Method Post "$($s.Base)/api/action" -Headers @{ 'X-Papote' = $jeton } -ContentType 'application/json' -Body (@{ a = $a; v = $v } | ConvertTo-Json -Compress)
@@ -198,6 +204,95 @@ Test-Cas 'boîtes numérotées à la réception : « Quel numéro est écrit sur
             Assert-Vrai ($f.ok -and $f.ref -eq $cas[1] -and $f.achat -match $cas[2]) "$($cas[1]) ($($f | ConvertTo-Json -Compress))"
         } finally { Fermer $s }
     }
+}
+
+function Stock($s) { $f = Join-Path $s.Etat 'stock'; if (Test-Path $f) { @(Get-Content $f) } else { @() } }
+
+foreach ($cas in @(@{ nom = 'carte SIM à code PIN'; faux = @{ FAKE_SIM = 'PIN_REQUIRED' } }, @{ nom = 'version trop ancienne'; faux = @{ FAKE_INSTALL_VC = '254' } })) {
+    Test-Cas "$($cas.nom) : « Ne pas envoyer », et jamais notée « Préparée » dans le stock" {
+        $s = Demarrer ($cas.faux + @{ FAKE_STOCK = '1' })
+        try {
+            Action $s 'installer' | Out-Null
+            $null = Attendre $s { $_.t -eq 'question' }
+            Action $s 'repondre' 'O' | Out-Null
+            $f = Attendre $s { $_.t -eq 'fin' }
+            Assert-Vrai ($f.ok -eq $false) 'Ne pas envoyer'
+            $appels = Stock $s
+            Assert-Vrai (-not ($appels | Where-Object { $_ -notmatch '--etat|--echec' })) "pas notée (appels : $($appels -join ' | '))"
+            Assert-Vrai (@($appels | Where-Object { $_ -match '--echec' }).Count -eq 1) 'l''échec est dit au stock'
+        } finally { Fermer $s }
+    }
+}
+
+Test-Cas 'tablette d''un client : prévenu avant de toucher à la tablette ; « Arrêter » n''installe rien' {
+    $s = Demarrer @{ FAKE_STOCK = '1'; FAKE_BLOQUE = 'Tablette T-003 notée « Envoyée » dans le stock : elle est à un client.' }
+    try {
+        Action $s 'installer' | Out-Null
+        $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'confirmer' }
+        Action $s 'repondre' 'O' | Out-Null
+        $q = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'stock-etat' }
+        Assert-Vrai ($q.x -match 'T-003' -and $q.choix[0].x -eq 'Arrêter') "question ($($q | ConvertTo-Json -Compress -Depth 4))"
+        Action $s 'repondre' 'N' | Out-Null
+        $f = Attendre $s { $_.t -eq 'fin' }
+        Assert-Vrai ($f.ok -eq $false -and ($f.raisons -join ' ') -match 'elle est à un client') 'raison dite'
+        Assert-Vrai (-not ((Get-Content (Join-Path $s.Etat 'journal')) -match '^install')) 'rien installé'
+    } finally { Fermer $s }
+}
+
+Test-Cas 'tablette d''un client, « Continuer » : jamais « Prête », la raison à la fin' {
+    $s = Demarrer @{ FAKE_STOCK = '1'; FAKE_BLOQUE = 'Tablette T-003 notée « Envoyée » dans le stock : elle est à un client.' }
+    try {
+        Action $s 'installer' | Out-Null
+        $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'confirmer' }
+        Action $s 'repondre' 'O' | Out-Null
+        $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'stock-etat' }
+        Action $s 'repondre' 'O' | Out-Null
+        $f = Attendre $s { $_.t -eq 'fin' }
+        Assert-Vrai ($f.ok -eq $false -and ($f.raisons -join ' ') -match 'T-003') "pas « Prête » ($($f | ConvertTo-Json -Compress))"
+    } finally { Fermer $s }
+}
+
+Test-Cas 'stock injoignable : la vraie raison, « Réessayer » suffit, « Finir » ne dit pas « Prête »' {
+    foreach ($reponse in 'O', 'N') {
+        $s = Demarrer @{ FAKE_STOCK = '1'; FAKE_PANNE = '1' }
+        try {
+            Action $s 'installer' | Out-Null
+            $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'confirmer' }
+            Action $s 'repondre' 'O' | Out-Null
+            $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'stock' }
+            Action $s 'repondre' $reponse | Out-Null
+            $f = Attendre $s { $_.t -eq 'fin' }
+            if ($reponse -eq 'O') { Assert-Vrai ($f.ok -and $f.ref -eq 'T-004') "Prête, T-004 ($($f | ConvertTo-Json -Compress))" }
+            else { Assert-Vrai ($f.ok -eq $false -and ($f.raisons -join ' ') -match 'pas notée dans le stock.*pas de réseau') "raison ($($f | ConvertTo-Json -Compress))" }
+        } finally { Fermer $s }
+    }
+}
+
+Test-Cas 'fenêtre muette ou fermée en pleine installation : elle va au bout, puis tout s''arrête' {
+    foreach ($comment in 'muette', 'fermée') {
+        $s = Demarrer @{ FAKE_STOCK = '1'; PAPOTE_SILENCE = $(if ($comment -eq 'muette') { '1' } else { '180' }) }
+        try {
+            Action $s 'installer' | Out-Null
+            $null = Attendre $s { $_.t -eq 'question' }
+            Action $s 'repondre' 'O' | Out-Null
+            if ($comment -eq 'fermée') { $null = Invoke-WebRequest -Method Post "$($s.Base)/api/partie?k=$jeton" }
+            $s.Proc | Wait-Process -Timeout 60 -ErrorAction SilentlyContinue
+            Assert-Vrai $s.Proc.HasExited "$comment : le serveur finit par s'arrêter"
+            Assert-Vrai ((Get-Content (Join-Path $s.Etat 'journal')) -contains 'reboot') "$comment : installation allée jusqu'au redémarrage"
+            Assert-Vrai (@(Stock $s | Where-Object { $_ -notmatch '--etat|--echec' }).Count -eq 1) "$comment : notée dans le stock"
+        } finally { Fermer $s }
+    }
+}
+
+Test-Cas 'fenêtre fermée pendant une question : arrêt propre, rien installé' {
+    $s = Demarrer @{ PAPOTE_SILENCE = '1' }
+    try {
+        Action $s 'installer' | Out-Null
+        $null = Attendre $s { $_.t -eq 'question' }
+        $s.Proc | Wait-Process -Timeout 60 -ErrorAction SilentlyContinue
+        Assert-Vrai $s.Proc.HasExited 'serveur arrêté'
+        Assert-Vrai (-not ((Get-Content (Join-Path $s.Etat 'journal')) -match '^install')) 'rien installé'
+    } finally { Fermer $s }
 }
 
 $env:PATH = $pathOrigine

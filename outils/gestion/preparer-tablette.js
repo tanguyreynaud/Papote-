@@ -5,7 +5,12 @@
 // --numero T-005 (ou « inconnu » : la plus ancienne commande).
 // Code de sortie 3 : plusieurs achats possibles, une ligne « CHOIX<tab>id<tab>libellé » par achat ; l'installation
 // demande lequel (la boîte qu'on a en main) puis relance avec --achat <id>.
-// Appelé par installation\installer-tablette.ps1 à la fin de l'installation. Prend la tablette dont le numéro
+// Code de sortie 5 : la fiche ne peut pas passer « Préparée » (chez un client, revenue sans remise à zéro…), rien n'est changé.
+//   --neuve : ni Papote ni mode kiosque sur la tablette au départ de l'installation (sortie du carton ou remise à zéro).
+//   --etat  : au début de l'installation, une ligne « BLOQUE<tab>raison » si la fiche s'y oppose ; avec --neuve, la
+//             remise à zéro constatée est notée (une installation interrompue peut être relancée).
+//   --echec : un contrôle a raté ; une fiche déjà « Préparée » passe « À réparer », pour ne plus être proposée à l'envoi.
+// Appelé par installation\installer-tablette.ps1 à la fin de l'installation, une fois tous les contrôles bons. Prend la tablette dont le numéro
 // est écrit sur la boîte, sinon celle du même n° de série, sinon la plus ancienne
 // tablette « en stock » pas encore préparée, puis une « commandée » (notée reçue au passage), ou en crée une, puis affiche
 // son petit numéro (T-012) à écrire sur le carton. Au jumelage chez le client, la tablette est reconnue
@@ -22,6 +27,7 @@ function argument(nom) {
 
 const serie = argument('serie');
 const modele = argument('modele');
+const neuve = process.argv.includes('--neuve');
 const cle = process.env.PAPOTE_CLE_ADMIN || path.join(os.homedir(), '.papote', 'cle-admin-firebase.json');
 if (!serie) {
   console.error('Usage : node preparer-tablette.js --serie <n° de série Android> [--modele <modèle>]');
@@ -115,23 +121,75 @@ async function choisir(libres, serieTapee) {
   return undefined;
 }
 
+// Pourquoi cette fiche, déjà reliée à la tablette, ne peut pas passer « Préparée » ('' si elle le peut).
+const PARTIE = ['envoyee', 'chez-client', 'en-retour', 'revenue'];
+const NOMS = { envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue',
+  'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' };
+const quand = (v) => (v && v.toMillis ? v.toMillis() : Number(v) || 0);
+function blocage(t) {
+  const nom = `Tablette ${t.ref || 'sans numéro'} notée « ${NOMS[t.etat] || t.etat} » dans le stock`;
+  if (['envoyee', 'chez-client'].includes(t.etat)) return `${nom} : elle est à un client. Si elle est revenue, dites-le d'abord dans l'admin.`;
+  if (t.etat === 'en-retour') return `${nom} : dites d'abord dans l'admin qu'elle est revenue.`;
+  if (['perdue', 'hors-service'].includes(t.etat)) return `${nom} : changez d'abord son état dans l'admin.`;
+  // Mise « À réparer » par l'installation elle-même (contrôle raté) : la refaire suffit.
+  if (t.etat === 'a-reparer' && !t.controleRate) return `${nom} : terminez d'abord la réparation dans l'admin.`;
+  if (t.etat === 'preparee') return '';
+  // Déjà passée chez un client : jamais de nouveau « Préparée » avec les photos de l'ancienne famille dessus. La preuve
+  // est la tablette vide au départ d'une installation, après son dernier passage chez un client.
+  const sortie = Math.max(0, ...(t.historique || []).filter((h) => PARTIE.includes(h.etat)).map((h) => quand(h.le)));
+  if ((sortie || t.etat === 'revenue') && !neuve && !(quand(t.remiseAZeroVue) > sortie)) {
+    return `Tablette ${t.ref || 'sans numéro'} revenue d'un client, pas remise à zéro : lancez remettre-a-zero.bat, puis recommencez.`;
+  }
+  return '';
+}
+
 (async () => {
   const base = (await db.doc('config/base').get()).get('database');
   if (typeof base === 'string' && base && base !== '(default)') db = getFirestore(admin.app(), base);
   const deja = await db.collection('stock').where('serieAndroid', '==', serie).limit(1).get();
+  if (process.argv.includes('--etat')) {
+    if (deja.empty) return;
+    const t = deja.docs[0].data();
+    const raison = blocage(t);
+    if (raison) console.log(`BLOQUE\t${raison}`);
+    else if (neuve) await deja.docs[0].ref.update({ remiseAZeroVue: Date.now() });
+    return;
+  }
+  if (process.argv.includes('--echec')) {
+    if (deja.empty || deja.docs[0].get('etat') !== 'preparee') return;
+    const d = deja.docs[0];
+    if (d.get('commande') || d.get('fid')) {
+      console.log(`Tablette ${d.get('ref')} déjà réservée ou reliée à une famille : ne l'envoyez pas avant une installation réussie.`);
+      return;
+    }
+    await d.ref.update({
+      etat: 'a-reparer', controleRate: true,
+      historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'a-reparer', par: 'installation', motif: 'contrôle raté' }),
+      majLe: FieldValue.serverTimestamp(),
+    });
+    console.log(`Tablette ${d.get('ref')} notée « À réparer » dans le stock, jusqu'à une installation réussie.`);
+    return;
+  }
   if (!deja.empty) {
     const d = deja.docs[0];
     const t = d.data();
-    // Tablette revenue d'un client (ou remplacée) et réinstallée : de nouveau prête à partir.
-    if (['revenue', 'en-retour'].includes(t.etat)) {
+    const raison = blocage(t);
+    if (raison) {
+      console.log(raison);
+      process.exitCode = 5;
+      return;
+    }
+    if (t.etat === 'preparee') {
+      console.log(`Tablette déjà notée dans le stock : ${t.ref || d.id} (${t.etat}).`);
+    } else {
+      // Revenue et remise à zéro, remise en stock, ou contrôle enfin réussi : de nouveau prête à partir.
       await d.ref.update({
-        etat: 'preparee', preparee: Date.now(), commande: null, fid: null, remplaceePour: FieldValue.delete(),
+        etat: 'preparee', preparee: Date.now(), controleRate: FieldValue.delete(),
+        ...(t.etat === 'revenue' ? { commande: null, fid: null, tabletUid: null, callsUid: null, remplaceePour: FieldValue.delete() } : {}),
         historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'preparee', par: 'installation' }),
         majLe: FieldValue.serverTimestamp(),
       });
       console.log(`Tablette ${t.ref || d.id} réinstallée : de nouveau « Préparée », prête à partir.`);
-    } else {
-      console.log(`Tablette déjà notée dans le stock : ${t.ref || d.id} (${t.etat}).`);
     }
     console.log(`>>> Écrivez ${t.ref} sur le carton.`);
     return;

@@ -165,10 +165,31 @@ final class Wifi {
         return out.toString();
     }
 
+    /** Réseau qui vient de refuser le mot de passe tapé (""  : aucun), dit tout de suite à l'écran (25/12 : 32 s avant). */
+    private volatile String refus = "";
+    private volatile String demande = "";
+    private android.content.BroadcastReceiver ecouteRefus;
+
+    private void ecouterRefus() {
+        if (ecouteRefus != null) return;
+        ecouteRefus = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, android.content.Intent intent) {
+                if (intent.getIntExtra(WifiManager.EXTRA_SUPPLICANT_ERROR, -1) == WifiManager.ERROR_AUTHENTICATING) refus = demande;
+            }
+        };
+        android.content.IntentFilter filtre = new android.content.IntentFilter(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION);
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(ecouteRefus, filtre, Context.RECEIVER_NOT_EXPORTED);
+        else context.registerReceiver(ecouteRefus, filtre);
+    }
+
     /** Se connecte au réseau donné (mot de passe vide : réseau ouvert). */
     @SuppressWarnings("deprecation")
     boolean connect(String ssid, String password) {
+        refus = "";
+        demande = ssid;
         try {
+            ecouterRefus();
             WifiManager wm = wm();
             if (!wm.isWifiEnabled()) wm.setWifiEnabled(true);
             WifiConfiguration c = new WifiConfiguration();
@@ -307,7 +328,7 @@ final class Wifi {
             WifiInfo info = wm().getConnectionInfo();
             String ssid = info == null || info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
             if ("<unknown ssid>".equals(ssid)) ssid = "";
-            j.put("wifi", ssid);
+            j.put("wifi", ssid).put("refus", refus);
             boolean internet = false;
             boolean mobile = false;
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);

@@ -281,7 +281,7 @@
     pages.autres.onclick = function () { showNetworks(list, pages, nets, page + 1); };
   }
 
-  function askPassword(net) {
+  function askPassword(net, dejaTape) {
     clearInterval(wifiTimer); // mot de passe en cours : la carte SIM ne coupe pas la saisie
     chosen = net;
     if (!net.secure) { connect(''); return; }
@@ -292,6 +292,7 @@
     input.autocomplete = 'off';
     input.autocapitalize = 'off';
     input.spellcheck = false;
+    input.value = dejaTape || ''; // « Réessayer » : on corrige une lettre, on ne retape pas tout
     box.appendChild(input);
     box.appendChild(button('Se connecter', 'primary', function () { connect(input.value); }));
     box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
@@ -314,11 +315,16 @@
         if (rate) box = screen('Connexion…', 'La tablette se connecte à «\u00a0' + chosen.ssid + '\u00a0».');
         box.appendChild(el('p', 'welcome-ok', 'C\'est bon, la tablette a internet\u00a0!'));
         setTimeout(finishWifi, 1500);
-      } else if (tries > 20 && !rate) {
+      } else if ((tries > 20 || st.refus === chosen.ssid) && !rate) {
         rate = true;
-        box.appendChild(el('p', 'welcome-error', 'La connexion n\'a pas marché.'));
-        box.appendChild(el('p', 'welcome-sub welcome-suite', 'Vérifiez le mot de passe.'));
-        box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen); }));
+        // Reliée à la box mais sans internet : le mot de passe est bon, c'est la box (25/12). L'écran attend et passe
+        // à la suite tout seul dès qu'internet revient.
+        var boxSansInternet = st.wifi === chosen.ssid && st.refus !== chosen.ssid;
+        box.appendChild(el('p', 'welcome-error', boxSansInternet ? 'La box n\'a pas internet.'
+          : st.refus === chosen.ssid ? 'Ce n\'est pas le bon mot de passe.' : 'La connexion n\'a pas marché.'));
+        box.appendChild(el('p', 'welcome-sub welcome-suite', boxSansInternet
+          ? 'Le mot de passe est bon. Éteignez la box, rallumez-la, puis attendez quelques minutes.' : 'Vérifiez le mot de passe.'));
+        if (!boxSansInternet) box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen, password); }));
         box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
       }
     }, 1500);
