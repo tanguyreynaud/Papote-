@@ -170,3 +170,75 @@ Deux sites par histoire, lus en entier ou en partie. Les faits seulement ; le te
 - Pâquerette : fr.wikipedia ; vikidia
 - Le Temps des cerises : fr.wikipedia ; en.wikipedia
 - Grasse : fr.wikipedia ; en.wikipedia
+
+## 22 avril
+- Rita Levi-Montalcini : fr.wikipedia ; en.wikipedia
+- Yehudi Menuhin : fr.wikipedia ; en.wikipedia
+- Le Brésil, Cabral : fr.wikipedia ; en.wikipedia
+- Tortue d’Hermann : fr.wikipedia ; en.wikipedia
+- Flipper : fr.wikipedia ; en.wikipedia (Pinball)
+- Aigues-Mortes : fr.wikipedia ; en.wikipedia ; ryo.co (eau rose)
+
+## 23 avril
+- Shirley Temple : fr.wikipedia ; en.wikipedia
+- Prokofiev : fr.wikipedia (et Pierre et le Loup, Gérard Philipe) ; en.wikipedia (qui le fait naître le 27 avril et dit que lui-même croyait être né le 23 : on écrit qu’il fêtait son anniversaire le 23)
+- Première vidéo YouTube : fr.wikipedia ; en.wikipedia (Me at the zoo)
+- Colvert : fr.wikipedia ; en.wikipedia
+- Polaroid : fr.wikipedia ; en.wikipedia (Instant camera)
+- Chenonceau : fr.wikipedia ; en.wikipedia
+
+## 24 avril
+- Shirley MacLaine : fr.wikipedia ; en.wikipedia
+- Jean-Paul Gaultier : fr.wikipedia ; en.wikipedia
+- Hubble : fr.wikipedia ; en.wikipedia
+- Morille : fr.wikipedia (Morchella) ; en.wikipedia
+- Casque d’or : fr.wikipedia (Simone Signoret) ; en.wikipedia
+- Traboules : fr.wikipedia ; en.wikipedia
+
+## 25 avril
+- Ella Fitzgerald : fr.wikipedia ; en.wikipedia
+- Marconi : fr.wikipedia ; en.wikipedia
+- Canal de Suez : fr.wikipedia ; en.wikipedia
+- Lilas : fr.wikipedia ; en.wikipedia (Syringa vulgaris)
+- Rintintin : fr.wikipedia ; en.wikipedia
+- Huîtres d’Arcachon : fr.wikipedia (Bassin d’Arcachon, Huître) ; france.fr ; sncf-connect.com (route de l’huître) ; developpement-durable.gouv.fr (patrimoine maritime)
+
+## 26 avril
+- Carol Burnett : fr.wikipedia ; en.wikipedia
+- Pei : fr.wikipedia ; en.wikipedia (Louvre Pyramid)
+- La Marseillaise : fr.wikipedia (et Rouget de Lisle) ; en.wikipedia
+- Fauvette à tête noire : fr.wikipedia ; en.wikipedia (Eurasian blackcap)
+- Salade de fruits : fr.wikipedia ; eduscol.education.gouv.fr
+- Gorges du Verdon : fr.wikipedia (et Vautour fauve) ; en.wikipedia
+
+## 27 avril
+- Anouk Aimée : fr.wikipedia ; en.wikipedia
+- Robert Dhéry : fr.wikipedia (et La Belle Américaine) ; en.wikipedia
+- Airbus A380 : fr.wikipedia ; en.wikipedia
+- Paon-du-jour : fr.wikipedia ; en.wikipedia (Aglais io)
+- Petits chevaux : fr.wikipedia ; en.wikipedia (Pachisi, Jeu des petits chevaux)
+- Pain d’épices : fr.wikipedia ; en.wikipedia (Pain d’épices)
+
+## 28 avril
+- Harper Lee : fr.wikipedia ; en.wikipedia
+- Yves Klein : fr.wikipedia ; en.wikipedia
+- Les révoltés du Bounty : fr.wikipedia ; en.wikipedia
+- Rainette verte : fr.wikipedia ; en.wikipedia
+- Caravelle : fr.wikipedia ; en.wikipedia
+- Bonifacio : fr.wikipedia ; en.wikipedia
+
+## 29 avril
+- Celeste Holm : fr.wikipedia ; en.wikipedia
+- Duke Ellington : fr.wikipedia ; en.wikipedia
+- Premier vote des Françaises : fr.wikipedia ; eduscol.education.gouv.fr
+- Lapin de garenne : fr.wikipedia ; en.wikipedia
+- Colargol : fr.wikipedia ; en.wikipedia
+- Biscuit rose : fr.wikipedia ; en.wikipedia
+
+## 30 avril
+- Juliana : fr.wikipedia ; en.wikipedia ; royal-house.nl
+- Franz Lehár : fr.wikipedia (et La Veuve joyeuse, Le Pays du sourire) ; en.wikipedia
+- Le Web : fr.wikipedia ; home.cern
+- Magnolia : fr.wikipedia ; en.wikipedia
+- Les Enfants du paradis : fr.wikipedia ; en.wikipedia
+- Aligot : fr.wikipedia ; en.wikipedia
