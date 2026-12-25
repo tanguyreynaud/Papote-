@@ -57,7 +57,11 @@
     chameau: '<circle cx="16" cy="18" r="10" fill="#fbbf24"/><path d="M0 84c30-8 60-8 100 0v12H0z" fill="#fde68a"/><path d="M26 60v28M38 62v26M60 62v26M70 58v30" stroke="#a16b3c" stroke-width="7"/><path d="M18 52c4-10 14-10 18-8 6-20 20-20 26 0 8 4 12 0 14-12l2-12 16 2c2 8-2 10-8 10-2 20-10 34-24 36H26c-8-2-10-8-8-16z" fill="#c98a3c"/><path d="M36 44c6-14 20-14 26 0l2 10H34z" fill="#dc2626"/><circle cx="84" cy="25" r="2" fill="#1e293b"/>',
     lampions: '<path d="M0 14c30 14 70 14 100 0" stroke="#475569" stroke-width="3" fill="none"/><path d="M22 22v10M50 24v14M78 22v10" stroke="#475569" stroke-width="3"/><ellipse cx="22" cy="48" rx="16" ry="18" fill="#2563eb"/><ellipse cx="50" cy="56" rx="17" ry="20" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><ellipse cx="78" cy="48" rx="16" ry="18" fill="#dc2626"/><path d="M6 48h32M34 50h32M34 62h32M62 48h32M9 39h26M9 57h26M65 39h26M65 57h26" stroke="#fbbf24" stroke-width="2"/><path d="M22 66v14M50 76v16M78 66v14" stroke="#f59e0b" stroke-width="5"/>',
     lucane: '<path d="M34 50 16 40M32 62H12M34 74 18 88M66 50l18-10M68 62h20M66 74l16 14" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/><path d="M44 30C22 28 22 8 32 2c-2 10 2 12 8 14-2 4 0 8 6 12zM56 30C78 28 78 8 68 2c2 10-2 12-8 14 2 4 0 8-6 12z" fill="#b45309"/><path d="M36 28h28v12H36z" fill="#1e293b"/><path d="M34 40h32v10H34z" fill="#451a03"/><path d="M32 50h36c4 24-4 42-18 46-14-4-22-22-18-46z" fill="#7c2d12"/><path d="M50 50v44" stroke="#451a03" stroke-width="3"/>',
-    chantilly: '<path d="M22 58c-6-10 4-18 12-16-4-12 10-18 16-26 4 8 20 14 16 26 10-2 18 8 12 16z" fill="#fffbeb" stroke="#e2d6b5" stroke-width="3"/><path d="M34 44c10 6 22 6 32 0M28 54c14 5 30 5 44 0" stroke="#e2d6b5" stroke-width="3" fill="none"/><path d="M14 58h72c-2 18-14 28-28 28H42C28 86 16 76 14 58z" fill="#60a5fa"/><path d="M34 90h32" stroke="#1d4ed8" stroke-width="7" stroke-linecap="round"/><circle cx="58" cy="26" r="7" fill="#ef4444"/><path d="M58 20c2-6 6-8 10-8" stroke="#4d9b6a" stroke-width="3" fill="none"/>'
+    chantilly: '<path d="M22 58c-6-10 4-18 12-16-4-12 10-18 16-26 4 8 20 14 16 26 10-2 18 8 12 16z" fill="#fffbeb" stroke="#e2d6b5" stroke-width="3"/><path d="M34 44c10 6 22 6 32 0M28 54c14 5 30 5 44 0" stroke="#e2d6b5" stroke-width="3" fill="none"/><path d="M14 58h72c-2 18-14 28-28 28H42C28 86 16 76 14 58z" fill="#60a5fa"/><path d="M34 90h32" stroke="#1d4ed8" stroke-width="7" stroke-linecap="round"/><circle cx="58" cy="26" r="7" fill="#ef4444"/><path d="M58 20c2-6 6-8 10-8" stroke="#4d9b6a" stroke-width="3" fill="none"/>',
+    pierre: '<path d="M18 30 34 10l46 8 6 60-12 14H20l-8-22z" fill="#475569" stroke="#1e293b" stroke-width="3"/><path d="M24 34h50M22 42h54M28 26h34" stroke="#fbbf24" stroke-width="4" stroke-dasharray="4 3 8 3"/><path d="M20 53h58M20 60h58" stroke="#93c5fd" stroke-width="3" stroke-dasharray="6 3 2 3"/><path d="M20 70h58M22 77h54M24 84h46" stroke="#f1f5f9" stroke-width="3" stroke-dasharray="3 3"/>',
+    oursin: '<path d="M50 50 50 4M50 50 73 10M50 50 90 27M50 50 96 50M50 50 90 73M50 50 73 90M50 50 50 96M50 50 27 90M50 50 10 73M50 50 4 50M50 50 10 27M50 50 27 10M50 50 62 6M50 50 83 17M50 50 95 38M50 50 95 62M50 50 83 83M50 50 62 94M50 50 38 94M50 50 17 83M50 50 5 62M50 50 5 38M50 50 17 17M50 50 38 6" stroke="#6d28d9" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="50" r="25" fill="#7c3aed"/><path d="M50 28v44M31 39l38 22M69 39 31 61" stroke="#c4b5fd" stroke-width="3" stroke-dasharray="2 5"/><circle cx="50" cy="50" r="6" fill="#fbbf24"/>',
+    embouteillage: '<path d="M0 88h100v8H0z" fill="#64748b"/><path d="M4 70h42v14H4zM54 70h42v14H54z" fill="#dc2626"/><path d="M12 70l6-12h16l8 12z" fill="#93c5fd"/><path d="M62 70l6-12h16l8 12z" fill="#93c5fd"/><path d="M54 70h42v14H54z" fill="#2563eb"/><path d="M14 58V48h22v10M64 58V46h10v12h12V50h-8" fill="#c98a3c" stroke="#7c4a1e" stroke-width="2"/><circle cx="14" cy="86" r="6" fill="#1e293b"/><circle cx="37" cy="86" r="6" fill="#1e293b"/><circle cx="64" cy="86" r="6" fill="#1e293b"/><circle cx="87" cy="86" r="6" fill="#1e293b"/><path d="M22 6h46l14 12-14 12H22z" fill="#22a06b" stroke="#fff" stroke-width="3"/><path d="M30 18h32" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M46 30v14" stroke="#64748b" stroke-width="5"/>',
+    joutes: '<path d="M0 84c16-6 32 6 50 0s34-6 50 0v12H0z" fill="#60a5fa"/><path d="M4 72h52l-6 14H12z" fill="#dc2626"/><path d="M12 72 50 40h10L30 72z" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2"/><path d="M46 40h20" stroke="#7c4a1e" stroke-width="5"/><path d="M52 40l2-16h10l1 16z" fill="#fff" stroke="#94a3b8" stroke-width="2"/><circle cx="59" cy="15" r="7" fill="#f2c9a5"/><path d="M52 12c2-7 12-7 14 0z" fill="#dc2626"/><path d="M36 28 97 22" stroke="#a16b3c" stroke-width="4" stroke-linecap="round"/><path d="M66 22h13v18H66z" fill="#2563eb"/><path d="M69 31h7M72.500 26v10" stroke="#fff" stroke-width="3"/>'
   },
   jours: {
     '07-01': {
@@ -422,6 +426,32 @@
       region: { dessin: 'chantilly', pages: [
         ['Chantilly et sa crème', 'On dit que Vatel, le maître d’hôtel du château de Chantilly, a inventé la crème fouettée. C’est une légende : on battait déjà la crème avant lui. Mais c’est bien Chantilly qui lui a donné son nom.'],
         ['Le goûter des princes', 'Au 18e siècle, le prince de Condé fait bâtir un petit hameau dans son parc, avec des maisons de paysans. Une baronne y goûte la crème et la trouve merveilleuse. Le secret : une crème très froide, et bien grasse.']
+      ] }
+    },
+    '07-15': {
+      femme: { dessin: 'disque', pages: [
+        ['Linda Ronstadt', 'Linda Ronstadt est née un 15 juillet, en 1946, dans l’Arizona, en Amérique. Chez elle, on chantait en famille. Avec « Blue Bayou », elle devient l’une des grandes voix des années 1970.'],
+        ['Les chansons de mon père', 'Son père lui avait appris des airs du Mexique. En 1987, elle leur offre un disque entier : « Canciones de mi padre », les chansons de mon père. Ses musiciens ont eu du succès aussi : ils ont formé les Eagles !']
+      ] },
+      homme: { dessin: 'palette', pages: [
+        ['Rembrandt et la lumière', 'Rembrandt est né un 15 juillet, en 1606, à Leyde, en Hollande, dans une famille de dix enfants. On l’inscrit à l’université, mais lui veut peindre. À Amsterdam, tout le monde veut bientôt son portrait.'],
+        ['Une nuit… en plein jour', 'Son tableau géant, « La Ronde de nuit », date de 1642. Mais la scène n’est pas la nuit ! La toile était devenue sombre avec le temps. En 1947, on le nettoie, et les couleurs reviennent. Le nom, lui, est resté.']
+      ] },
+      jour: { dessin: 'pierre', pages: [
+        ['1799 : la pierre de Rosette', 'Le 15 juillet 1799, dit-on, en Égypte, des soldats français trouvent une pierre noire près de la ville de Rosette. Un officier, Bouchard, comprend sa valeur : le même texte y est gravé en trois écritures.'],
+        ['La clé des pharaons', 'L’une est du grec, que l’on sait lire. Une autre est en hiéroglyphes, un mystère depuis plus de mille ans. En 1822, le Français Champollion trouve la clé. Il a travaillé sur une simple copie, sans avoir la pierre !']
+      ] },
+      nature: { dessin: 'oursin', pages: [
+        ['L’oursin, hérisson de mer', 'On l’appelle aussi la châtaigne de mer. Ses piquants bougent : ils le protègent, et l’aident à marcher. Il a aussi cinq rangées de petits pieds à ventouses, bien cachés, pour s’accrocher aux rochers.'],
+        ['La lanterne d’Aristote', 'Sa bouche est dessous, avec cinq dents. Il s’en sert pour brouter les algues, comme une petite chèvre sous-marine. Les savants ont donné à cette mâchoire un bien joli nom : la lanterne d’Aristote.']
+      ] },
+      culture: { dessin: 'embouteillage', pages: [
+        ['Bison Futé est arrivé', 'Le 2 août 1975, c’est le grand départ : 600 kilomètres de bouchons en France ! L’année suivante, l’État invente un petit Indien malin, Bison Futé, qui dit aux vacanciers quand prendre la route.'],
+        ['Une girafe ou un dauphin ?', 'On avait aussi pensé à une girafe, à un dauphin et à un lapin. Sur sa carte en papier, les bouchons étaient en noir et les petites routes, les itinéraires bis, en vert. Les preniez-vous, pour pique-niquer à l’ombre ?']
+      ] },
+      region: { dessin: 'joutes', pages: [
+        ['Sète et ses jouteurs', 'À Sète, on se bat sur l’eau ! Deux grandes barques, une bleue et une rouge, foncent l’une vers l’autre. Tout en haut, à trois mètres, un homme en blanc, une lance et un bouclier de bois. Plouf, le perdant !'],
+        ['Depuis 1666', 'Des pêcheurs d’Aigues-Mortes ont fait découvrir ce jeu à Sète le 29 juillet 1666. Des hautbois et des tambours accompagnent les rameurs. Fin août, à la Saint-Louis, toute la ville se presse au bord du canal.']
       ] }
     }
   }

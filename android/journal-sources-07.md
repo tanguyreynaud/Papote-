@@ -113,3 +113,11 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Lucane : futura-sciences.com ; sarthe.fr
 - Bal des pompiers : letribunaldunet.fr ; connexionfrance.com
 - Chantilly : ville-chantilly.fr ; thegoodlifefrance.com
+
+## 15 juillet
+- Linda Ronstadt : biography.com ; songfacts.com
+- Rembrandt : rijksmuseum.nl ; fr.vikidia.org
+- Pierre de Rosette : history.com ; lindahall.org (le jour exact varie selon les sites)
+- Oursin : fr.vikidia.org ; futura-sciences.com
+- Bison Futé : bison-fute.gouv.fr ; letribunaldunet.fr
+- Joutes de Sète : fresques.ina.fr ; archipel-thau.com
