@@ -380,3 +380,62 @@ body.night .an-bravo { background: #252238; color: #e6e3f0; }
 body.night .jx-pz-photo { border-color: #3a3556; opacity: .85; }
 body.night .jx-pz-cadre { background: #252238; border-color: #5d4029; }
 body.night .jx-pz-piece canvas, body.night .jx-pz-entiere { opacity: .85; }
+
+/* ---------- Sept ou huit jeux : quatre colonnes ---------- */
+.jx-tuiles.huit { -webkit-justify-content: flex-start; justify-content: flex-start; }
+.jx-tuiles.huit .jx-tuile, .jx-tuiles.huit .jx-tuile:nth-child(3n+1) { width: 23.5%; margin-left: 2%; padding: 1.6vmin 1vmin; }
+.jx-tuiles.huit .jx-tuile:nth-child(4n+1) { margin-left: 0; }
+.jx-tuiles.huit .jx-nom { font-size: 5.2vmin; white-space: nowrap; }
+.jx-tuiles.huit .jx-mini-cartes i { width: 8.6vmin; height: 11.8vmin; }
+.jx-tuiles.huit .jx-mini-rami .jx-c { width: 10.6vmin; height: 15vmin; }
+.jx-tuiles.huit .jx-mini-jetons .jx-j { width: 9.4vmin; height: 13vmin; }
+.jx-tuiles.huit .jx-mini-jetons .jx-j b { font-size: 6.6vmin; }
+
+/* ---------- Dames (25/12) ---------- */
+/* Au choix du niveau, rien de tout cela : la partie seule porte .jx-dames-jeu. */
+.jx-dames-jeu { margin-bottom: -12vmin; }
+/* Le damier descend jusqu'en bas, entre « Retour » et « Aide-moi » : 100 cases d'un bon centimètre. */
+.jx-t-dames { background: #f6eadb; border-color: #e6d3bb; }
+.jeux.jx-dames .jx-bas { position: relative; z-index: 3; pointer-events: none; }
+.jeux.jx-dames .jx-bas .jx-btn { pointer-events: auto; }
+.jeux.jx-dames .jx-bas .jx-aide-moi { margin-left: auto; }
+.jeux.jx-dames .jx-bas .jx-autre { width: 33vmin; font-size: 4.4vmin; }
+.jeux.jx-dames .jx-bas .jx-autre:not([hidden]) ~ .jx-aide-moi { display: none; }
+.jeux.jx-dames .jx-bas .jx-annuler { position: absolute; right: 0; bottom: 12.5vmin; margin: 0; }
+.jx-dames-jeu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; min-width: 0; }
+.jx-damier {
+  position: relative; box-sizing: content-box; -webkit-flex-shrink: 0; flex-shrink: 0; width: 78vmin; height: 78vmin; border: 1.2vmin solid #7a4f2c; border-radius: 1.6vmin; touch-action: none;
+  background: #b17f52 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'%3E%3Cpath fill='%23f4e4c8' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23b17f52' d='M1 0h1v1h-1zM3 0h1v1h-1zM5 0h1v1h-1zM7 0h1v1h-1zM9 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM5 2h1v1h-1zM7 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM9 6h1v1h-1zM0 7h1v1h-1zM2 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM8 7h1v1h-1zM1 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM7 8h1v1h-1zM9 8h1v1h-1zM0 9h1v1h-1zM2 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1z'/%3E%3C/svg%3E") center / 100% 100%;
+  box-shadow: 0 .8vmin 2.4vmin rgba(60, 35, 10, .25);
+}
+.jx-da-pion, .jx-da-but, .jx-da-trace { position: absolute; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 10%; height: 10%; padding: 0; border: 0; background: none; }
+.jx-da-pion { z-index: 1; }
+.jx-da-pion.porte { z-index: 6; }
+.jx-da-envol { z-index: 4; pointer-events: none; }
+.jx-da-trace { background: rgba(251, 191, 36, .55); }
+.jx-da-but { z-index: 2; }
+.jx-da-but:before { content: ''; width: 4vmin; height: 4vmin; border-radius: 50%; background: #4f46e5; border: .5vmin solid #fff; }
+.jx-da-but.conseil { box-shadow: inset 0 0 0 .8vmin #fbbf24; }
+.jx-dp { position: relative; display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 6.5vmin; height: 6.5vmin; border-radius: 50%; }
+.jx-dp:before { content: ''; position: absolute; top: 14%; right: 14%; bottom: 14%; left: 14%; border-radius: 50%; border: .35vmin solid; }
+.jx-dp.b { background: #fffaf0; box-shadow: 0 .55vmin 0 #d3bf9c, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
+.jx-dp.b:before { border-color: #dcc9a6; }
+.jx-dp.n { background: #35302e; box-shadow: 0 .55vmin 0 #14110f, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
+.jx-dp.n:before { border-color: #5d5551; }
+.jx-dp svg { position: relative; width: 66%; height: 66%; }
+.jx-dp svg path { fill: #d99a16; stroke: #a56f06; stroke-width: 1; stroke-linejoin: round; }
+.jx-dp.n svg path { fill: #fbbf24; stroke: #fbbf24; }
+.jx-da-pion.doit .jx-dp { outline: none; box-shadow: 0 0 0 .7vmin #fbbf24, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
+.jx-da-pion.choisie .jx-dp, .jx-da-pion.porte .jx-dp { box-shadow: 0 0 0 .8vmin #4f46e5, 0 1vmin 1.6vmin rgba(40, 20, 0, .4); }
+.jx-da-pile { width: 31vmin; padding-top: 1vmin; }
+.jx-da-pris { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.jx-da-pris .jx-dp { width: 4.6vmin; height: 4.6vmin; margin: 0 1.4vmin 1.6vmin 0; }
+.jx-mini-dames { display: -webkit-flex; display: flex; }
+.jx-mini-dames .jx-dp { width: 15vmin; height: 15vmin; box-shadow: 0 1.2vmin 0 #d3bf9c, 0 1.8vmin 2.4vmin rgba(40, 20, 0, .25); }
+.jx-mini-dames .jx-dp.n { box-shadow: 0 1.2vmin 0 #14110f, 0 1.8vmin 2.4vmin rgba(40, 20, 0, .25); }
+.jx-mini-dames .jx-dp + .jx-dp { margin-left: -3vmin; }
+.jx-mini-damier { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; width: 17.6vmin; height: 17.6vmin; border-radius: 1.4vmin; overflow: hidden; }
+.jx-mini-damier i { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 25%; height: 25%; background: #f4e4c8; }
+.jx-mini-damier i.f { background: #b17f52; }
+.jx-mini-damier .jx-dp { width: 3.6vmin; height: 3.6vmin; }
+body.night .jx-damier { border-color: #473020; -webkit-filter: brightness(.72); filter: brightness(.72); }
