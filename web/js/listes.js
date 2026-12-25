@@ -69,7 +69,8 @@ function poser(bouton, panneau, { largeMin = 140, hautMax = HAUT_MAX, plein = fa
   placer();
   // Safari calcule parfois la hauteur des jours du calendrier (aspect-ratio dans une grille) après ce premier placement :
   // le calendrier grandissait ensuite de 41 px et devait défiler (24/12). Tout changement de taille du contenu le replace.
-  const suivi = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (fermerOuvert === fermer) placer(); }) : null;
+  // Seulement pour un calendrier : une liste garde sa première place (le clavier de l'iPhone, encore ouvert, la décide).
+  const suivi = plein && typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (fermerOuvert === fermer) placer(); }) : null;
   if (suivi) for (const enfant of [...panneau.children].slice(0, 3)) suivi.observe(enfant);
   const fermer = (rendreLaMain = true) => {
     if (fermerOuvert !== fermer) return;
