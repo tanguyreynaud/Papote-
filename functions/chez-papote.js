@@ -212,7 +212,7 @@ async function alertesOubliees(db, fid, cle, entree) {
     if (!m.exists) continue;
     const maj = {};
     for (const k of ['simHorsService', 'simBloquee']) if ((m.get(k) || {}).sansAlerte === 'chez-papote') maj[k] = FieldValue.delete();
-    if (m.get('alerteType')) Object.assign(maj, { alerteType: null, alerteLe: null });
+    if (m.get('alerteType')) Object.assign(maj, { alerteType: null, alerteLe: null, ...(m.get('alerteRetenue') ? { alerteRetenue: null } : {}) });
     if (Object.keys(maj).length) await ref.update(maj);
   }
 }

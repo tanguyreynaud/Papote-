@@ -136,6 +136,7 @@ function lecturesPar(db) {
       .where('alerteType', 'in', ['silence', 'debranchee']).get()).docs
       .map((d) => ({ fid: d.ref.parent.parent.id, uid: d.id, nom: d.get('name') || d.get('prenom') || null, type: d.get('alerteType'), le: ms(d.get('alerteLe')), lastOnline: ms(d.get('lastOnline')),
         // Sur sa carte SIM, sans Wi-Fi réglé : l'e-mail de secours ne parle pas de Wi-Fi, comme la notification (alertes.js).
+        retenue: !!d.get('alerteRetenue'),
         parSim: !!d.get('sim') && !d.get('wifi.ssid') })),
     familles: async (fids) => {
       if (!fids.length) return new Map();
@@ -254,7 +255,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     ].filter(Boolean);
     lignes.push({ sujet: 'tablettes', titre: 'Tablettes', etat: panne ? 'panne' : 'ok',
       texte: panne ? `${morceaux.join(', ')} : trop à la fois, sans doute une panne de Papote.`
-        : morceaux.length ? `${morceaux.join(', ')} (les familles sont prévenues, rien à faire de votre côté).` : 'Toutes donnent des nouvelles.' });
+        : morceaux.length ? `${morceaux.join(', ')} (${muettes.some((t) => t.retenue) ? 'plusieurs à la fois : les familles seront prévenues si ça dure plus d\'une heure' : 'les familles sont prévenues, rien à faire de votre côté'}).` : 'Toutes donnent des nouvelles.' });
   }
 
   // 3. Notifications. Une alerte qui n'a atteint aucun téléphone : la famille reçoit l'e-mail de secours, Tanguy
