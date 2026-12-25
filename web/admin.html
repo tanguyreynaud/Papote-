@@ -169,8 +169,6 @@
       <!-- ---------- Accueil ---------- -->
       <section data-panneau="accueil">
         <p id="sous-accueil" class="sous-titre"></p>
-        <!-- Téléphone (25/12) : ce qu'il y a à faire maintenant, une carte à la fois (gestion.js, dessinerMaintenant). -->
-        <div id="maintenant" class="maintenant no-print" aria-live="polite"></div>
         <!-- Téléphone : quatre grandes tuiles, les mêmes noms que le menu de l'ordinateur (Tanguy, 23/12). -->
         <nav class="tuiles-espaces no-print" aria-label="Espaces">
           <a href="#colis" data-espace="stock"><span class="te-dessin stock" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg></span>
@@ -182,6 +180,8 @@
           <a href="#services" data-espace="compta"><span class="te-dessin services" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"/></svg></span>
             <strong>Services</strong><span class="pastille" id="te-services" hidden></span></a>
         </nav>
+        <!-- « Être prévenu sur ce téléphone » (25/12, gestion.js carteNotif, js/notif-admin.js). -->
+        <div id="notif-accueil" class="notif-accueil no-print"></div>
         <div class="deux-colonnes">
           <div class="taches-accueil">
             <!-- Dans une carte, comme « Ce mois-ci » et « Alertes » (Tanguy 27/11 : sur téléphone, « À faire » sortait du cadre). -->
