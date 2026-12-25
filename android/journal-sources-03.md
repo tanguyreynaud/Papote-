@@ -111,3 +111,59 @@
 - Pervenche : en.wikipedia ; victorhugoinguernsey.gg
 - Paris-brest : en.wikipedia ; letribunaldunet.fr
 - Brocciu : visit-corsica.com ; belambra.fr
+
+## 15 mars
+- Marjorie Merriweather Post : en.wikipedia ; ebsco.com
+- Philippe de Broca : en.wikipedia ; dhnet.be
+- My Fair Lady : en.wikipedia (à doubler)
+- La poule et son œuf : vikidia ; futura-sciences 54101
+- Le Pont de la rivière Kwaï : en.wikipedia ; cineserie.com
+- Saint-Nazaire : en.wikipedia ; vikidia
+
+## 16 mars
+- Rosa Bonheur : en.wikipedia ; vikidia
+- Jerry Lewis : en.wikipedia ; universalis
+- Goddard : en.wikipedia ; history.com
+- Prunellier : en.wikipedia ; techno-science
+- Les Mystères de l’Ouest : en.wikipedia (à doubler)
+- Riz de Camargue : myprovence.fr ; connexionfrance.com
+
+## 17 mars
+- Kate Greenaway : en.wikipedia ; encyclopedia.com
+- Nat King Cole : en.wikipedia ; universalis (année de naissance discutée : non écrite)
+- Saint-Patrick : en.wikipedia ; history.com
+- Écrevisse : vikidia ; techno-science
+- Goldorak : en.wikipedia ; europe1.fr 266100
+- Fest-noz : en.wikipedia ; bcd.bzh
+
+## 18 mars
+- Irene Cara : en.wikipedia (année de naissance discutée : non écrite) (à doubler)
+- Rudolf Diesel : en.wikipedia ; ebsco.com
+- Carrosses à cinq sols : en.wikipedia ; bonjourparis.com
+- Radis : en.wikipedia ; jardiner-malin.fr
+- Schmilblick : wikipedia ; guichetdusavoir.org
+- Andouille de Vire : en.wikipedia ; gaultmillau.com
+
+## 19 mars
+- Ursula Andress : en.wikipedia ; encyclopedia.com
+- Wyatt Earp : en.wikipedia ; history.com
+- Faust : en.wikipedia ; interlude.hk
+- Milan royal : en.wikipedia ; anigaido.com
+- Dominos : en.wikipedia ; pagat.com
+- Le Puy : en.wikipedia ; vikidia
+
+## 20 mars
+- Vera Lynn : en.wikipedia ; historyhit.com
+- Ibsen : en.wikipedia ; universalis
+- Pile de Volta : en.wikipedia ; napoleon.org
+- Printemps : futura-sciences 133024 (à doubler)
+- Poupée de cire : en.wikipedia ; nostalgie.fr
+- Phare de Gatteville, Barfleur : en.wikipedia (52 fenêtres, 12 étages, moules, pilote de Guillaume : à doubler)
+
+## 21 mars
+- Françoise Dorléac : en.wikipedia (et Catherine_Deneuve) ; encyclopedia.com
+- Ayrton Senna : en.wikipedia ; encyclopedia.com
+- Tour du monde en ballon : en.wikipedia ; universalis
+- Bourgeon : vikidia ; futura-sciences 1187
+- Frère Jacques : en.wikipedia ; frenchmoments.eu
+- Tomme de Savoie : en.wikipedia ; leman-mountains-explore.com
