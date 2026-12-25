@@ -121,3 +121,67 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Oursin : fr.vikidia.org ; futura-sciences.com
 - Bison Futé : bison-fute.gouv.fr ; letribunaldunet.fr
 - Joutes de Sète : fresques.ina.fr ; archipel-thau.com
+
+## 16 juillet
+- Ginger Rogers : kennedy-center.org ; en.wikipedia.org
+- Roald Amundsen : mentalfloss.com ; rmg.co.uk ; en.wikipedia.org
+- Tunnel du Mont-Blanc : en.wikipedia.org ; aftes.fr
+- Edelweiss : fr.vikidia.org ; swissinfo.ch
+- Pédalo : boatnews.com ; en.wikipedia.org (Pedalo)
+- Aiguille du Midi : connexionfrance.com ; sncf-connect.com
+
+## 17 juillet
+- Berenice Abbott : moma.org ; en.wikipedia.org
+- James Cagney : kennedy-center.org ; en.wikipedia.org
+- Disneyland : history.com ; pbs.org
+- Nénuphar : claudemonetgiverny.fr ; fr.wikipedia.org ; musee-orsay.fr
+- Le Grand Bleu : cnc.fr ; en.wikipedia.org
+- Gruissan : belambra.fr ; yonder.fr
+
+## 18 juillet
+- Nadia Comaneci : olympics.com ; guinnessworldrecords.com
+- Gino Bartali : encyclopedia.ushmm.org ; olympics.com
+- Polonium : iupac.org ; explore.psl.eu
+- Goéland : futura-sciences.com ; consoglobe.com
+- Perrier : en.wikipedia.org ; letribunaldunet.fr
+- Locronan : tourismebretagne.com ; connexionfrance.com
+
+## 19 juillet
+- Rosalyn Yalow : nobelprize.org ; womenshistory.org
+- Degas : worldhistory.org ; en.wikipedia.org
+- Métro de Paris : ratp.fr ; paris.fr
+- Chardonneret : fr.vikidia.org ; jardiner-malin.fr
+- Aline : en.wikipedia.org ; chartsinfrance.net
+- Planches de Deauville : routard.com ; 24matins.fr
+
+## 20 juillet
+- Diana Rigg : museum.tv ; en.wikipedia.org (Diana Rigg, Emma Peel)
+- Edmund Hillary : nzhistory.govt.nz ; en.wikipedia.org
+- Viking 1 : science.nasa.gov ; earthsky.org
+- Voie lactée : fr.vikidia.org ; futura-sciences.com
+- Colonies de vacances : hls-dhs-dss.ch ; force-ouvriere.fr
+- Le Touquet : en.wikipedia.org ; musee.berck.fr ; figaronautisme.meteoconsult.fr
+
+## 21 juillet
+- Kay Starr : en.wikipedia.org ; okhistory.org
+- Hemingway : history.com ; en.wikipedia.org
+- Premiers pas sur la Lune : futura-sciences.com ; dlr.de
+- Figue : futura-sciences.com ; consoglobe.com
+- Frisbee : smithsonianmag.com ; en.wikipedia.org
+- Train jaune : tourisme-pyreneesorientales.com ; sncf-connect.com
+
+## 22 juillet
+- Emma Lazarus : nps.gov ; en.wikipedia.org
+- Edward Hopper : biography.com ; en.wikipedia.org
+- Paris-Rouen : history.com ; en.wikipedia.org
+- Myrtille : quechoisir.org ; consoglobe.com
+- Capri, c’est fini : en.wikipedia.org ; purepeople.com
+- Pont-Aven : tourismebretagne.com ; en.wikipedia.org (Pension Gloanec)
+
+## 23 juillet
+- Vera Rubin : womenshistory.org ; smithsonianmag.com
+- Raymond Chandler : chipublib.org ; en.wikipedia.org
+- Machine à écrire : gratefulamericanfoundation.org ; en.wikipedia.org
+- Tortue marine : larousse.fr ; figaronautisme.meteoconsult.fr
+- Drive-in : history.com ; smithsonianmag.com
+- Aubrac : tourisme-occitanie.com ; routard.com
