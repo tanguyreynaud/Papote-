@@ -4110,6 +4110,7 @@ exports.gestionStock = gestion.gestionStock;
 exports.gestionDepense = gestion.gestionDepense;
 exports.gestionStripe = gestion.gestionStripe;
 exports.gestionCommande = gestion.gestionCommande;
+exports.gestionEchangesMail = gestion.gestionEchangesMail;
 exports.gestionPiece = gestion.gestionPiece;
 exports.gestionLireFacture = gestion.gestionLireFacture;
 exports.gestionAutomatiser = gestion.gestionAutomatiser;

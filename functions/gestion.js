@@ -2780,6 +2780,69 @@ async function rembourserMois(snap, qui) {
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
+// E-mails avec une famille dans sa fiche (Tanguy, 25/12) : { commande, action: 'lire' } rend les e-mails de contact@
+// reçus de son adresse ou envoyés à elle ; { commande, action: 'repondre', texte, reponseA?, sujet? } lui répond de
+// contact@, dans la même conversation, note l'e-mail dans ses échanges et en range une copie dans « Envoyés ».
+const echangesMail = require('./echanges-mail');
+async function boiteContact(faire) {
+  const { ImapFlow } = require('imapflow');
+  const [hote, port, utilisateur] = FACTURES_IMAP.value().split(':');
+  const client = new ImapFlow({ host: hote, port: Number(port) || 993, secure: true, logger: false,
+    auth: { user: utilisateur, pass: FACTURES_MOT_DE_PASSE.value() } });
+  await client.connect();
+  try {
+    return await faire(client);
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+}
+exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT_DE_PASSE], maxInstances: 2, timeoutSeconds: 60 }, async (request) => {
+  verifierAdmin(request, 'gestionEchangesMail');
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  if (typeof d.commande !== 'string' || !d.commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  const snap = await db().doc(`commandes/${d.commande}`).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
+  const email = String(snap.get('email') || '').trim().toLowerCase();
+  if (!email) throw new HttpsError('failed-precondition', 'Pas d\'adresse e-mail pour cette famille.');
+  const { simpleParser } = require('mailparser');
+  if (d.action === 'lire') {
+    try {
+      return { ok: true, messages: await boiteContact((client) => echangesMail.lire({ client, simpleParser, email })) };
+    } catch (e) {
+      logger.warn('Lecture de contact@ pour la fiche', { commande: d.commande, erreur: e.message });
+      throw new HttpsError('unavailable', 'La boîte contact@ ne répond pas. Réessayez dans un instant.');
+    }
+  }
+  if (d.action === 'repondre') {
+    const texte = typeof d.texte === 'string' ? d.texte.trim() : '';
+    if (texte.length < 2) throw new HttpsError('invalid-argument', 'Écrivez la réponse.');
+    if (texte.length > 8000) throw new HttpsError('invalid-argument', 'Réponse trop longue (8 000 caractères au plus).');
+    const reponseA = typeof d.reponseA === 'string' && d.reponseA.length < 300 ? d.reponseA : null;
+    const references = Array.isArray(d.references) ? d.references.filter((r) => typeof r === 'string' && r.length < 300).slice(-10) : [];
+    const sujet = typeof d.sujet === 'string' ? d.sujet.slice(0, 200) : `Votre commande Papote ${snap.get('code') || ''}`.trim();
+    const contenu = echangesMail.reponse({ texte, sujet, reponseA, references });
+    // Un seul envoi pour un double appui : la même réponse dans la même minute n'est pas renvoyée.
+    const empreinte = require('crypto').createHash('sha256').update(`${email}|${texte}`).digest('hex').slice(0, 24);
+    const verrou = db().doc(`gestion/reponsesMail/envois/${empreinte}`);
+    const deja = await db().runTransaction(async (tx) => {
+      const v = await tx.get(verrou);
+      if (v.exists && Date.now() - (Number(v.get('le')) || 0) < 60000) return true;
+      tx.set(verrou, { le: Date.now(), commande: d.commande });
+      return false;
+    });
+    if (deja) return { ok: true, deja: true };
+    await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, contenu });
+    const qui = request.auth.token.email || request.auth.uid;
+    const relances = [...(snap.get('relances') || []), { le: Date.now(), moyen: 'e-mail', par: qui, sujet: contenu.subject.slice(0, 200), texte: texte.slice(0, 500) }].slice(-20);
+    await snap.ref.update({ relances });
+    const rangee = await boiteContact((client) => echangesMail.rangerDansEnvoyes({ client, de: MAIL_EXPEDITEUR.value(), a: email, contenu }))
+      .catch((e) => { logger.warn('Copie de la réponse dans Envoyés', { erreur: e.message }); return false; });
+    return { ok: true, rangee };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+});
+
 exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionCommande', async (request) => {
   verifierAdmin(request, 'gestionCommande');
   if (reveil(request)) return { ok: true };
