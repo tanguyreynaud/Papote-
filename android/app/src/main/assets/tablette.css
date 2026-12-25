@@ -2567,3 +2567,7 @@ html .home-left .home-actions.avec-radio .big-btn .icon, html .home-left .home-a
 /* Message : le haut-parleur et « OK » au milieu de la carte. Une règle des photos très hautes (09/12) les avait
    repoussés à gauche, sous le visage. */
 html .overlay.papier.seul:not(.wide) #overlay-actions { width: calc(100vw - 6vmin); }
+/* « Regarder », « Écouter » : au milieu de la carte (décalé vers le bord droit avant). */
+html .overlay.papier.wide .ln-playzone { right: 3vmin; }
+/* Rappel au texte long : la carte ne touche plus le haut de l'écran. */
+html .overlay.reminder .ln-text.size-m { font-size: calc(7.4vmin * var(--ts, 1)); }
