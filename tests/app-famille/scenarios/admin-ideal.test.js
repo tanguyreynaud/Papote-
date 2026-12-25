@@ -383,8 +383,11 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   await p.clock.runFor(10_000);
   await s.calme();
   assert.strictEqual(((await cmd.ref.get()).get('relances') || []).length, avant, 'appel annulé : aucune relance écrite');
-  // « Joint » : visible tout de suite, écrit au serveur après le délai d'« Annuler ».
+  // « Pas de réponse » puis « Joint » aussitôt (correction) : une seule relance, « joint », écrite après le délai d'« Annuler ».
+  await p.locator('.carte-echanges').getByRole('button', { name: 'Pas de réponse' }).click();
+  await p.locator('.carte-echanges li', { hasText: 'Appel : pas de réponse' }).waitFor();
   await p.locator('.carte-echanges').getByRole('button', { name: 'Joint' }).click();
+  await p.locator('.carte-echanges li', { hasText: 'Appel : pas de réponse' }).waitFor({ state: 'detached' });
   await p.locator('.carte-echanges li', { hasText: 'Appel : joint' }).waitFor();
   await p.clock.runFor(10_000);
   await s.calme();
