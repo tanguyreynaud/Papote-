@@ -1,5 +1,5 @@
 // Lecteur d'écran, clavier d'ordinateur et petits écrans (relecture du 25/12) : une fenêtre ouverte prend la main et la
-// rend, le message du bas est annoncé et ne couvre jamais « Appeler », l'adresse reste lisible en petit.
+// rend, le message du bas est annoncé et ne couvre jamais « Appeler », l'adresse et le nom restent lisibles en petit.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -62,11 +62,24 @@ test('Clavier et lecteur d\'écran : la feuille et la question prennent la main,
   assert.deepStrictEqual(await pageInerte(p), [false, false]);
 });
 
-test('Petit téléphone : message du bas annoncé puis effacé par la question, adresse lisible en entier', async () => {
+test('Petit téléphone : message du bas annoncé puis effacé par la question, adresse et nom lisibles en entier', async () => {
   const julie = await banc.telephone('Julie', { largeur: 320, hauteur: 568 });
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
 
+  await g.ouvrirTuile(julie, 'messages');
+  await p.fill('#message-text', 'Coucou Mamie');
+  await p.click('#btn-message');
+  const carte = p.locator('#messages .msg:not(.en-route)');
+  await carte.waitFor();
+  await p.setViewportSize({ width: 277, height: 490 });
+  const nom = await carte.locator('.msg-qui strong').evaluate((e) => ({ vu: e.clientWidth, entier: e.scrollWidth }));
+  assert.ok(nom.vu >= nom.entier && nom.vu > 20, `« Vous » lisible en entier (${JSON.stringify(nom)})`);
+  const bord = (sel) => carte.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), haut: Math.round(r.top), bas: Math.round(r.bottom) }; });
+  const [texte, etat] = [await bord('.msg-texte'), await bord('.msg-vu')];
+  assert.ok(Math.abs(etat.x - texte.x) <= 1 && etat.haut >= texte.bas, `« Envoyé, pas vu » sous le message, au même bord (${JSON.stringify({ texte, etat })})`);
+  await p.setViewportSize({ width: 320, height: 568 });
+  await g.retourAccueil(julie);
 
   // Un petit mot à l'écran, puis la question de l'appel : le mot s'efface.
   await p.click('#photo-nudge');

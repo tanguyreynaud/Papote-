@@ -3771,3 +3771,13 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
   #form-invite.inline-field { flex-wrap: wrap; }
   #form-invite.inline-field input, #form-invite.inline-field button { flex: 1 1 100%; }
 }
+/* Petit téléphone ou affichage agrandi (25/12) : « Envoyé, pas vu » prenait la place du nom. Il se range sous le message,
+   au même bord que lui (Tanguy : « envoyé aurait dû être à gauche »). */
+@media (max-width: 340px) {
+  .msg:not(.en-route) { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .msg:not(.en-route) > * { grid-column: 1 / -1; }
+  .msg:not(.en-route) > .msg-tete { display: contents; }
+  .msg > .msg-texte { order: 1; }
+  .msg .msg-vu { grid-column: 2; order: 2; justify-self: start; margin-top: 8px; }
+  .msg > .shot-reac { order: 3; }
+}
