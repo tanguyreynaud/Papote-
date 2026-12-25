@@ -35,7 +35,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Loups du Gévaudan : futura-sciences.com ; tourisme-occitanie.com
 
 ## 5 octobre
-- Glynis Johns : en.wikipedia.org ; playbill.com
+- Glynis Johns : en.wikipedia.org ; bfi.org.uk ; playbill.com
 - Diderot : vikidia.org ; universalis.fr
 - Love Me Do : en.wikipedia.org ; rtbf.be
 - Feuilles d'automne : futura-sciences.com ; waldwissen.net
@@ -117,7 +117,7 @@ Secondes lectures faites le 25/12 : Diderot et Catherine II (en.wikipedia.org), 
 - Pelote basque : en.wikipedia.org ; cparici.com
 
 ## 15 octobre
-- Jane Darwell : en.wikipedia.org ; tvguide.com
+- Jane Darwell : en.wikipedia.org ; tvguide.com ; encyclopedia.com
 - Torricelli : en.wikipedia.org ; universalis.fr ; lindahall.org
 - Premier homme en ballon : guinnessworldrecords.com ; space.com
 - Pigeon : letribunaldunet.fr ; futura-sciences.com
