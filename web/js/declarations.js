@@ -308,7 +308,7 @@ function dessiner() {
   const z = zone();
   const declarations = liste.filter((d) => !estRemarque(d));
   if (z && !declarations.length) {
-    z.replaceChildren(h('p', { class: 'muted' }, 'Aucune déclaration pour le moment. Elles arrivent ici quand un client fait une demande depuis la bulle d\'aide de l\'appli (casse, chargeur, vol, colis, panne).'));
+    z.replaceChildren(h('p', { class: 'muted' }, 'Aucune demande pour le moment. Elles arrivent ici quand un client fait une demande depuis la bulle d\'aide de l\'appli (casse, chargeur, vol, colis, panne).'));
   } else if (z) {
     const aTraiter = declarations.filter((d) => d.statut !== 'traitee');
     const traitees = declarations.filter((d) => d.statut === 'traitee');
