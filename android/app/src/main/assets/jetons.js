@@ -15,6 +15,8 @@
   var COULEURS = ['B', 'R', 'V', 'N']; // bleu, rouge, vert, noir
   var PREMIERE_POSE = 30;
   var EN_MAIN = 14;
+  // Une partie courte (Tanguy, 25/12) : 30 jetons dans la pioche au lieu de 78, et on peut poser après avoir pioché.
+  var EN_PIOCHE = 30;
 
   function sac() {
     var out = [], id = 0;
@@ -88,7 +90,7 @@
   function nouvellePartie(hasard) {
     var s = melanger(sac(), hasard), mains = [[], []];
     for (var i = 0; i < EN_MAIN; i++) { mains[0].push(s.pop()); mains[1].push(s.pop()); }
-    return { mains: mains, pioche: s, table: [], aPose: [false, false], tour: 0, posesDuTour: 0, gagnant: -1 };
+    return { mains: mains, pioche: s.slice(0, EN_PIOCHE), table: [], aPose: [false, false], tour: 0, posesDuTour: 0, aPioche: false, gagnant: -1 };
   }
   function verifier(s, joueur) {
     if (s.gagnant >= 0) return erreur('La partie est finie');
@@ -141,15 +143,43 @@
 
   function pointsEnMain(m) { return m.reduce(function (t, j) { return t + (estJoker(j) ? 30 : j.v); }, 0); }
 
-  // finirTour : si rien n'a été posé ce tour-ci, on pioche un jeton ; puis c'est à l'autre.
+  // piocher : un jeton, une fois par tour et seulement si rien n'a été posé ; ensuite on peut encore poser.
+  function piocher(s, joueur) {
+    var e = verifier(s, joueur);
+    if (e) return e;
+    if (s.posesDuTour) return erreur('Vous avez déjà posé');
+    if (s.aPioche) return erreur('Vous avez déjà pioché');
+    if (!s.pioche.length) return erreur('La pioche est vide');
+    var jeton = s.pioche.pop();
+    s.mains[joueur].push(jeton);
+    s.aPioche = true;
+    return { ok: true, pioche: jeton };
+  }
+
+  // Peut-il encore poser quelque chose ? Sinon son tour finit tout seul après la pioche. Dans le doute, oui.
+  function peutPoser(s, joueur) {
+    var main = s.mains[joueur], utiles = {}, trouve = false, total = 0;
+    if (s.aPose[joueur]) for (var i = 0; i < main.length; i++) if (vaSurLaTable(s, main[i]) >= 0) return true;
+    for (var a = 0; a < main.length; a++) for (var b = a + 1; b < main.length; b++) for (var c = b + 1; c < main.length; c++) {
+      if (!combinaison([main[a], main[b], main[c]]).ok) continue;
+      if (s.aPose[joueur]) return true;
+      utiles[a] = utiles[b] = utiles[c] = trouve = true;
+    }
+    if (!trouve) return false;
+    for (var k in utiles) if (utiles.hasOwnProperty(k)) total += estJoker(main[k]) ? 13 : main[k].v;
+    return total >= PREMIERE_POSE;
+  }
+
+  // finirTour : ni posé ni pioché ce tour-ci, on pioche un jeton ; puis c'est à l'autre.
   function finirTour(s, joueur) {
     var e = verifier(s, joueur);
     if (e) return e;
     var pioche = null;
-    if (s.posesDuTour) s.passes = 0;
+    if (s.posesDuTour || s.aPioche) s.passes = 0;
     else if (s.pioche.length) { pioche = s.pioche.pop(); s.mains[joueur].push(pioche); s.passes = 0; }
     else s.passes = (s.passes || 0) + 1;
     s.posesDuTour = 0;
+    s.aPioche = false;
     s.tour = 1 - joueur;
     // Plus de pioche et les deux joueurs n'ont plus rien posé : celui qui a le moins de points en main a fini.
     if (s.passes >= 2) {
@@ -224,13 +254,13 @@
     hasard = hasard || Math.random;
     var facile = niveau !== 'normal', moi = 1, coups = [];
     if (s.tour !== moi || s.gagnant >= 0) return coups;
-    var gs = chercherCombinaisons(s.mains[moi].slice());
-    var attend = facile && hasard() < 0.35 && s.mains[moi].length > 4;
-    if (gs.length && !attend && (s.aPose[moi] || totalPoints(gs) >= PREMIERE_POSE)) {
-      if (poser(s, moi, gs.map(ids)).ok) coups.push({ coup: 'poser', groupes: gs });
-    }
-    if (s.gagnant < 0 && s.aPose[moi] && (!facile || hasard() < 0.6)) {
-      var encore = true;
+    var attend = facile && hasard() < 0.35 && s.mains[moi].length > 4, complete = !facile || hasard() < 0.6;
+    function essayer() {
+      var gs = chercherCombinaisons(s.mains[moi].slice());
+      if (gs.length && !attend && (s.aPose[moi] || totalPoints(gs) >= PREMIERE_POSE)) {
+        if (poser(s, moi, gs.map(ids)).ok) coups.push({ coup: 'poser', groupes: gs });
+      }
+      var encore = s.aPose[moi] && complete;
       while (encore && s.gagnant < 0) {
         encore = false;
         for (var i = 0; i < s.mains[moi].length; i++) {
@@ -239,9 +269,13 @@
         }
       }
     }
+    essayer();
+    if (!coups.length && s.pioche.length) {
+      coups.push({ coup: 'piocher', jeton: piocher(s, moi).pioche });
+      essayer();
+    }
     if (s.gagnant >= 0) return coups;
-    var f = finirTour(s, moi);
-    if (f.pioche) coups.push({ coup: 'piocher' });
+    finirTour(s, moi);
     return coups;
   }
 
@@ -252,7 +286,7 @@
 
   var api = {
     PREMIERE_POSE: PREMIERE_POSE, sac: sac, combinaison: combinaison, nouvellePartie: nouvellePartie, poser: poser,
-    completer: completer, finirTour: finirTour, conseil: conseil, ordiJoue: ordiJoue, trierMain: trierMain,
+    completer: completer, piocher: piocher, peutPoser: peutPoser, finirTour: finirTour, conseil: conseil, ordiJoue: ordiJoue, trierMain: trierMain,
     chercherCombinaisons: chercherCombinaisons, pointsEnMain: pointsEnMain
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -119,7 +119,8 @@ body.night .jx-apercu rect.p { fill: #6d66c9; }
 .jx-mots.n-releve .jx-mot-a-trouver { font-size: 4.5vmin; line-height: 1.1; }
 .jx-mots.n-expert .jx-liste { width: 58vmin; margin-left: 2.4vmin; }
 .jx-mots.n-expert .jx-mots-liste { -webkit-flex-direction: row; flex-direction: row; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: space-around; align-content: space-around; }
-.jx-mots.n-expert .jx-mot-a-trouver { width: 50%; font-size: 4vmin; letter-spacing: 0; }
+.jx-mots.n-expert .jx-mot-a-trouver { width: 50%; font-size: 3.7vmin; letter-spacing: -.02em; }
+.jx-mots.n-expert .jx-mot-a-trouver.trouve:after { content: "✓"; margin-left: .5vmin; }
 .jx-mots-liste { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-around; justify-content: space-around; }
 .jx-theme { margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 700; color: #57534e; }
 .jx-mot-a-trouver { margin: 0; white-space: nowrap; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 800; letter-spacing: .06em; color: #22201d; -webkit-transition: color .3s; transition: color .3s; }
@@ -636,3 +637,14 @@ body.night .jx-face-a { color: #e6e3f0; }
 .jx-aide.bravo { color: #3730a3; font-size: 4.6vmin; }
 body.night .jx-pz-legende.cote span { color: #e6e3f0; }
 body.night .jx-aide.bravo { color: #c7c2f0; }
+
+/* Belote en 501 points (25/12) : l'ardoise en haut à droite, le chemin jusqu'à 501 à la fin de chaque donne. */
+.jx-ardoise { display: block; margin-top: .6vmin; }
+.jx-bel-plis span { box-sizing: border-box; min-width: 14.4vmin; padding: .3vmin .6vmin; text-align: center; }
+.jx-bel-plis { width: 42vmin; white-space: nowrap; }
+.jx-ardoise i { display: inline-block; box-sizing: border-box; min-width: 14.4vmin; margin-left: 1.2vmin; padding: 0 .6vmin; border-radius: 1.4vmin; background: #33413c; color: #fff; text-align: center; font-style: normal; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; font-size: 3.8vmin; }
+.jx-bilan-l { height: 11vmin; }
+.jx-bilan-l span { width: 17vmin; }
+.jx-bilan-l em { width: 18vmin; text-align: right; font-style: normal; font-size: 5vmin; }
+.jx-bilan-l b { width: 19vmin; }
+.jx-bilan-but { margin: 0; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4vmin; font-weight: 700; }
