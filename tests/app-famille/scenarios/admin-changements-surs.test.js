@@ -111,6 +111,9 @@ test('admin, carte SIM chez un client : « Changer » demandé, Annuler ne chang
 
   // 6. Écran de téléphone : la bulle avec « Annuler » tient dans la largeur.
   await p.setViewportSize({ width: 360, height: 780 });
+  // Au téléphone, « La ligne » est repliée (25/12) : on l'ouvre d'abord.
+  const laLigne = p.locator('#dsi-corps .repliable', { hasText: 'La ligne' }).first();
+  if (!await laLigne.evaluate((c) => c.classList.contains('ouvert'))) await laLigne.locator('.repliable-tete').click();
   await modifier(p, 'Prix par mois', '4,99');
   const b = await bulle(p).boundingBox();
   assert.ok(b && b.x >= 0 && b.x + b.width <= 360, `bulle dans l'écran (${JSON.stringify(b)})`);
