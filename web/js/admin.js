@@ -1643,7 +1643,7 @@ function menuFamille(f, tete, commandes) {
     offerte || statut === 'aucun' || paie || (statut === 'resilie' && aRendre && !aRendre.restitution.recueLe) ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
       if (!await demander(offerte
         ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se met en pause. La tablette et ses accessoires sont à récupérer. Les photos et messages restent.`
-        : paie ? `Offrir le service à « ${f.name} » ?\n\nSon abonnement **s'arrête tout de suite** : plus rien n'est prélevé, même un mois en retard. La tablette reste chez le proche. Les mois déjà payés ne sont pas remboursés.\nAucun e-mail ne part : prévenez la famille.`
+        : paie ? `Offrir le service à « ${f.name} » ?\n\nSon abonnement **s'arrête tout de suite** : plus rien n'est prélevé. ${statut === 'actif' ? '' : 'Les mois en retard **sont effacés** : ils ne seront jamais réclamés. '}La tablette reste chez le proche. Les mois déjà payés ne sont pas remboursés.\nAucun e-mail ne part : prévenez la famille.`
           : aRendre ? `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera plus rien** et garde la tablette : son retour n'est plus demandé.`
             : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
       { oui: offerte ? 'Ne plus offrir' : 'Offrir le service' })) return;
