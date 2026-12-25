@@ -383,6 +383,7 @@ test('admin au téléphone (25/12) : accueil « Maintenant », étiquettes en un
   await p.locator('#compta-mois .cm-chiffre').first().waitFor();
   assert.strictEqual(await p.locator('#compta-mois .cm-chiffre').count(), 3);
   assert.strictEqual(await p.locator('#t-bilan').isVisible(), false);
+  await p.waitForTimeout(2500); // fondu de la page et bulle de l'appel noté, avant la capture
   await capture('compta');
   await p.getByRole('button', { name: 'Voir le détail' }).click();
   assert.strictEqual(await p.locator('#t-bilan').isVisible(), true);
