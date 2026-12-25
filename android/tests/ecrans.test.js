@@ -1568,6 +1568,9 @@ test('date sur 2 lignes + appel manqué + 2 anniversaires + étiquettes : tout t
       { uid: 'mc', name: 'Marie-Christine', tel: '0612345678', responsable: true },
       { uid: 'jb', name: 'Jean-Baptiste', tel: '0700000000', responsable: false }],
     birthdays: [{ id: 'b1', name: 'Marie-Christine', day: 1, month: 9, year: 1950 }, { id: 'b2', name: 'Jean-Baptiste', day: 1, month: 9, year: 1950 }] });
+    // Avec les chiffres de l'heure (25/12), la date la plus longue tient tout juste sur une ligne : on la serre ici, pour
+    // garder l'essai du cas le plus haut (police de secours, texte agrandi).
+    await b.page.addStyleTag({ content: '#date { max-width: 7em; }' });
     await b.avancer(90000);
     for (let k = 0; k < 4 && await b.visible('#bday-ok'); k++) { await b.toucher('#bday-ok'); await b.avancer(3000); }
     assert.ok(await b.visible('#essai-appel'));
