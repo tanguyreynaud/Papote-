@@ -4,6 +4,7 @@ import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.
 import { getMessaging, getToken, deleteToken, isSupported } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const CLE = 'papote.admin.notif';
+const ORIGINES_FAMILLE = ['app.mapapote.fr'];
 const PLUS_TARD = 'papote.admin.notifPlusTard';
 
 const lu = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -11,6 +12,10 @@ const ecrit = (k, v) => { try { if (v == null) localStorage.removeItem(k); else 
 
 // 'indispo' (navigateur sans notifications), 'refuse' (bloquées dans le téléphone), 'actif', 'inactif'.
 export async function etatNotif() {
+  // Pas sur app.mapapote.fr : l'appli des familles y a son propre service worker et le SDK range un seul jeton par
+  // appli Firebase et par site ; les deux se l'effaceraient (relecture admin-8, point 1). L'admin s'installe depuis
+  // papote-famille.web.app (memoire papote-admin-telephone-23-12), un autre site, avec ses propres jetons.
+  if (ORIGINES_FAMILLE.includes(location.hostname)) return 'indispo';
   if (!('serviceWorker' in navigator) || !('Notification' in window) || !await isSupported().catch(() => false)) return 'indispo';
   if (Notification.permission === 'denied') return 'refuse';
   return Notification.permission === 'granted' && lu(CLE) ? 'actif' : 'inactif';
@@ -47,6 +52,17 @@ export async function activerNotif(appeler) {
   await appeler('gestionNotifAdmin', { action: 'ajouter', jeton });
   ecrit(CLE, jeton);
   return true;
+}
+
+// À chaque ouverture de l'admin : le jeton peut changer ou expirer (relecture admin-8, point 9). Relu en silence ;
+// s'il a changé, le nouveau remplace l'ancien côté serveur.
+export async function rafraichirNotif(appeler) {
+  if ((await etatNotif()) !== 'actif') return;
+  const jeton = await getToken(getMessaging(getApp('admin')), { serviceWorkerRegistration: await inscription() });
+  if (!jeton || jeton === lu(CLE)) return;
+  await appeler('gestionNotifAdmin', { action: 'ajouter', jeton });
+  await appeler('gestionNotifAdmin', { action: 'retirer', jeton: lu(CLE) }).catch(() => {});
+  ecrit(CLE, jeton);
 }
 
 export async function couperNotif(appeler) {

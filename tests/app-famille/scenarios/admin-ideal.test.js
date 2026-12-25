@@ -511,8 +511,15 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await ligneBanque.getByRole('button', { name: /Actions/ }).click();
   await p.getByRole('menuitem', { name: 'Pas une dépense' }).click();
   await ligneBanque.waitFor({ state: 'detached' });
-  await s.calme();
   assert.strictEqual((await s.db.collection('banque').where('ignoree', '==', true).get()).size, 1);
+  // « Annuler » : le prélèvement attend de nouveau sa facture.
+  await p.locator('.annuler-bulle').click();
+  await s.calme();
+  await p.locator('li.ligne-tache', { hasText: 'PRLV SEPA FREE MOBILE' }).first().waitFor({ timeout: 15000 }).catch(async () => {
+    await p.getByRole('button', { name: /^Voir les \d+ autres$/ }).last().click();
+    await p.locator('li.ligne-tache', { hasText: 'PRLV SEPA FREE MOBILE' }).first().waitFor();
+  });
+  assert.strictEqual((await s.db.collection('banque').where('ignoree', '==', true).get()).size, 0);
 
   // Nouvelle carte SIM : quatre champs, opérateur repris de la dernière carte, le reste replié.
   await p.goto(`${banc.origine}/admin.html#sim/nouvelle`);

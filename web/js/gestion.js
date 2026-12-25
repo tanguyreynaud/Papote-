@@ -764,7 +764,7 @@ async function changerPeriode() {
   $('p-au-l').hidden = !perso;
   const p = calculerPeriode();
   if (!p || p.fin <= p.debut) {
-    $('p-etat').textContent = 'Choisissez les deux dates.';
+    $('p-etat').textContent = p ? 'La date de fin est avant la date de début.' : 'Choisissez les deux dates.';
     return;
   }
   periode = { debut: p.debut.getTime(), fin: p.fin.getTime() };
@@ -956,7 +956,21 @@ const pannesPapote = () => ((donnees.etat && donnees.etat.lignes) || []).filter(
 // « Prévenez-moi sur ce téléphone » (25/12) : proposé à l'accueil tant que ce téléphone ne reçoit pas les
 // notifications de l'admin ; « Plus tard » la range 14 jours. L'état est lu une fois, puis gardé.
 let notifProposee = null;
-import('./notif-admin.js').then((n) => n.aProposer()).then((oui) => { notifProposee = oui; if (oui && donnees) afficherAccueil(); }).catch(() => { notifProposee = false; });
+import('./notif-admin.js').then(async (n) => {
+  const etat = await n.etatNotif();
+  $('btn-notif-couper').hidden = etat !== 'actif';
+  if (etat === 'actif') n.rafraichirNotif(appeler).catch((e) => console.warn('Notification de l\'admin', e));
+  return n.aProposer();
+}).then((oui) => { notifProposee = oui; if (oui && donnees) afficherAccueil(); }).catch(() => { notifProposee = false; });
+$('btn-notif-couper').addEventListener('click', async () => {
+  try {
+    await patienter('Arrêt des notifications…', async () => (await import('./notif-admin.js')).couperNotif(appeler));
+    $('btn-notif-couper').hidden = true;
+    annoncer('Ce téléphone ne sera plus prévenu');
+  } catch (e) {
+    prevenir(messageErreur(e));
+  }
+});
 function carteNotif() {
   if (!notifProposee) return null;
   const activer = h('button', { type: 'button', class: 'primary' }, 'Me prévenir ici');
@@ -966,6 +980,7 @@ function carteNotif() {
       const n = await import('./notif-admin.js');
       const ok = await n.activerNotif(appeler);
       notifProposee = false;
+      $('btn-notif-couper').hidden = !ok;
       afficherAccueil();
       if (ok) annoncer('Ce téléphone sera prévenu'); else prevenir('Les notifications sont refusées sur ce téléphone. Autorisez-les dans les réglages du navigateur, puis réessayez.');
     } catch (e) {
@@ -1023,6 +1038,8 @@ function afficherAccueil() {
   const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee' && !attendAchat(l)).length;
   const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !x.gratuit && !attendAchat(x)).length;
   const sansDepense = (donnees.services || []).filter((x) => x.etatDepense === 'manque');
+  // Seulement pour qui a la compta : le serveur refuse « Pas une dépense » aux autres (relecture admin-8, point 10).
+  const sansFactureBanque = mesDroits().espaces.includes('compta') ? ((donnees.banque && donnees.banque.sansFacture) || []) : [];
   const erreursMail = donnees.courrier ? (donnees.courrier.erreurs || []).length : 0;
   const tva = franchiseTva();
 
@@ -1134,8 +1151,10 @@ function afficherAccueil() {
       d.reste ? `encore ${pluriel(d.reste, 'facture')} à ranger` : d.raison].filter(Boolean).join('. ').replace(/(^|\. )([a-z])/g, (x, p, c) => p + c.toUpperCase())}. Reçu le ${jour(d.le)}`,
       '#compta/depenses', '', { document: d }]),
     // Prélèvement de la banque sans sa dépense (Tanguy, 15/12 et 25/12) : une ligne par débit, « Pas une dépense » dans le ⋮.
-    ...((donnees.banque && donnees.banque.sansFacture) || []).map((o) => [1, `Prélèvement sans facture : ${o.libelle}, ${euros(-o.montant)} le ${jour(o.date)}. Glisser la facture ici ou l'envoyer à factures@`,
-      '#compta/depenses', '', { libelle: 'Pas une dépense', faire: () => ignorerOperation(o.id) }]),
+    // Plus de 5 (premier relevé) : une seule ligne, la liste est sur la carte du relevé.
+    ...(sansFactureBanque.length > 5 ? [[1, `${sansFactureBanque.length} prélèvements sans facture : glisser les factures ici ou les envoyer à factures@, ou marquer « Pas une dépense »`, '#compta/depenses/banque', '']]
+      : sansFactureBanque.map((o) => [1, `Prélèvement sans facture : ${o.libelle}, ${euros(-o.montant)} le ${jour(o.date)}. Glisser la facture ici ou l'envoyer à factures@`,
+        '#compta/depenses', '', { libelle: 'Pas une dépense', faire: () => ignorerOperation(o.id) }])),
     // Services payants sans dépense : une seule ligne (Tanguy, 24/12), même texte que ligneSansDepense (functions/services.js).
     [sansDepense.length, `${pluriel(sansDepense.length, 'service')} payant${sansDepense.length > 1 ? 's' : ''} sans dépense depuis plus de 7 jours : ${[...new Set(sansDepense
       .map((x) => String(x.fournisseur || x.nom).replace(/\s*\(.*?\)/g, '')))].join(', ')}. Glisser la facture ici ou l'envoyer à factures@`,
@@ -2658,6 +2677,8 @@ const appelsEnAttente = new Map();
 // E-mails de contact@ avec la famille (25/12), gardés 5 minutes : la fiche est redessinée souvent, la boîte lue une fois.
 const mailsLus = new Map();
 const echangesTousVus = new Set();
+const mailsOuverts = new Set();
+const coupe = (t) => (t.length > 300 ? `${t.slice(0, 300).trimEnd()}…` : t);
 const MAILS_GARDES_MS = 5 * 60e3;
 function lireMails(c) {
   const deja = mailsLus.get(c.id);
@@ -2690,8 +2711,15 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
       envoyer.disabled = true;
       boutonCharge(envoyer, true);
       try {
-        await appeler('gestionEchangesMail', { commande: c.id, action: 'repondre', texte,
+        const r = await appeler('gestionEchangesMail', { commande: c.id, action: 'repondre', texte,
           ...(m ? { reponseA: m.id, references: m.references || [], sujet: m.sujet } : {}) });
+        // Même réponse encore en route (page restée sans réponse, puis renvoyée) : rien n'est dit parti.
+        if (r && r.deja === 'en-cours') {
+          envoyer.disabled = false;
+          boutonCharge(envoyer, false);
+          prevenir('Cette réponse est déjà en train de partir. Attendez une minute, puis rouvrez la fiche pour la voir.');
+          return;
+        }
         const sujet = m ? (/^re\s*:/i.test(m.sujet) ? m.sujet : `Re: ${m.sujet}`) : 'Votre commande Papote';
         mails = [{ id: `local-${Date.now()}`, le: Date.now(), sens: 'envoye', sujet, texte }, ...(mails || [])];
         c.relances = [...(c.relances || []), { le: Date.now(), moyen: 'e-mail', sujet, texte }];
@@ -2699,7 +2727,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
         ecrire.hidden = true;
         ecrire.replaceChildren();
         dessiner();
-        annoncer(`E-mail envoyé à ${prenom}`);
+        annoncer(r && r.deja === 'parti' ? `Cette réponse était déjà partie à ${prenom}` : `E-mail envoyé à ${prenom}`);
         signalerChangement();
       } catch (e) {
         envoyer.disabled = false;
@@ -2722,7 +2750,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
       ? `Appel${r.resultat === 'joint' ? ' : joint' : r.resultat === 'sans-reponse' ? ' : pas de réponse' : ''}`
       : r.moyen === 'e-mail' ? `E-mail envoyé${r.sujet ? ` : ${r.sujet}` : ''}` : 'Relance', 'moi']);
     const courriels = (mails || []).map((m) => (m.sens === 'recu'
-      ? [m.le, sansCoupure(`« ${String(m.texte || m.sujet).slice(0, 300)} »`), 'elle', `e-mail de ${prenom}`, m]
+      ? [m.le, sansCoupure(`« ${mailsOuverts.has(m.id) ? String(m.texte || m.sujet) : coupe(String(m.texte || m.sujet))} »`), 'elle', `e-mail de ${prenom}`, m]
       : [m.le, `E-mail envoyé : ${m.sujet}`, 'moi', null, m]));
     const parcours = parcoursCommande(c).map(([le, texte, date]) => [Number.isFinite(le) ? le : date, texte, 'auto']);
     const mots = remarques.map((d) => [d.creeLe, sansCoupure(`« ${String(d.message || d.libelle || '').slice(0, 160)} »`), 'elle', d.auteur && d.auteur.prenom
@@ -2731,6 +2759,9 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
     const vus = tout ? tous : tous.slice(0, ECHANGES_COURT);
     liste.replaceChildren(...vus.map(([le, texte, qui, sous, m]) => h('li', { class: qui }, texte,
       h('small', {}, [jour(le), sous].filter(Boolean).join(' · '),
+        // Un e-mail long se lit en entier avant d'y répondre (relecture admin-8, point 12).
+        m && m.sens === 'recu' && !mailsOuverts.has(m.id) && coupe(String(m.texte || '')) !== String(m.texte || '')
+          ? [' · ', h('button', { type: 'button', class: 'link', onclick: () => { mailsOuverts.add(m.id); dessiner(); } }, 'Lire la suite')] : null,
         m && m.sens === 'recu' ? [' · ', h('button', { type: 'button', class: 'link', onclick: () => ouvrirEcrire(m) }, 'Répondre')] : null))));
     if (mailsEnPanne) liste.append(h('li', { class: 'auto muted small' }, 'E-mails de contact@ pas lus pour l\'instant (boîte injoignable).'));
     pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { tout = true; echangesTousVus.add(c.id); dessiner(); } },
@@ -4344,12 +4375,24 @@ function courrielsAFaire() {
 }
 
 // Relevé de la banque (25/12) : un débit qui n'attend pas de facture (virement à soi, remboursement de frais…).
-async function ignorerOperation(id) {
+// « Annuler » quelques secondes après (relecture admin-8, point 10).
+async function ignorerOperation(id, ignoree = true) {
   try {
-    await patienter('Noté…', () => appeler('gestionBanque', { action: 'ignorer', id }));
-    if (donnees.banque) donnees.banque.sansFacture = donnees.banque.sansFacture.filter((o) => o.id !== id);
-    afficherAccueil();
-    annoncer('Noté : pas une dépense');
+    await patienter(ignoree ? 'Noté…' : 'Remis…', () => appeler('gestionBanque', { action: 'ignorer', id, ignoree }));
+    const b = donnees.banque || { sansFacture: [] };
+    if (ignoree) {
+      const o = b.sansFacture.find((x) => x.id === id);
+      b.sansFacture = b.sansFacture.filter((x) => x.id !== id);
+      afficherAccueil();
+      afficherBanque();
+      proposerAnnuler(async () => {
+        await ignorerOperation(id, false);
+        if (o && !b.sansFacture.some((x) => x.id === id)) b.sansFacture.push(o);
+        afficherAccueil();
+        afficherBanque();
+      }, 'Noté : pas une dépense');
+    }
+    // Relu sans bruit : la liste suit aussi ce qui a changé ailleurs.
     lireDonnees(true).then((d) => { donnees = d; afficherTout(); }).catch(() => null);
   } catch (e) {
     prevenir(`Ce n'est pas noté.\n\n${messageErreur(e)}`);
@@ -4357,20 +4400,40 @@ async function ignorerOperation(id) {
 }
 function afficherBanque() {
   const b = donnees && donnees.banque;
-  const n = b && b.sansFacture ? b.sansFacture.length : 0;
-  $('banque-etat').replaceChildren(!b || !b.dernierImport
+  const sans = (b && b.sansFacture) || [];
+  const n = sans.length;
+  const lignes = [!b || !b.dernierImport
     ? 'Pas encore de relevé. Dans l\'application Shine, exportez vos opérations en CSV puis ajoutez le fichier ici : chaque prélèvement sans facture apparaîtra dans « À faire ».'
-    : `Opérations lues jusqu'au ${jour(b.jusquAu)}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire ».` : 'Chaque prélèvement a sa facture.'}`);
+    : `Opérations lues jusqu'au ${jour(b.jusquAu)}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire ».` : 'Chaque prélèvement a sa facture.'}`];
+  // Rien n'est sauté en silence : des lignes illisibles au dernier relevé sont dites (relecture admin-8, point 3).
+  if (b && b.illisibles) lignes.push(h('strong', { class: 'neg' }, ` ${b.illisibles > 1 ? `${b.illisibles} lignes du dernier relevé n'ont pas pu être lues` : '1 ligne du dernier relevé n\'a pas pu être lue'} : vérifiez-les dans Shine.`));
+  $('banque-etat').replaceChildren(...lignes);
+  const liste = $('banque-liste');
+  liste.hidden = !n;
+  liste.replaceChildren(...sans.map((o) => h('li', {},
+    h('span', {}, h('strong', {}, euros(-o.montant)), ` ${o.libelle}, le ${jour(o.date)}`),
+    h('button', { type: 'button', class: 'link small', onclick: () => ignorerOperation(o.id) }, 'Pas une dépense'))));
+}
+// Shine exporte en UTF-8 ; un fichier repassé par Excel peut être en Windows-1252 : lu des deux façons.
+async function texteDuFichier(fichier) {
+  const octets = await fichier.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(octets);
+  } catch (e) {
+    return new TextDecoder('windows-1252').decode(octets);
+  }
 }
 async function importerReleve(fichier) {
   if (!fichier) return;
   try {
-    const texte = await fichier.text();
+    const texte = await texteDuFichier(fichier);
     const r = await patienter('Lecture du relevé…', () => appeler('gestionBanque', { action: 'importer', texte }));
     donnees = await lireDonnees(true);
     afficherTout();
     const n = (donnees.banque && donnees.banque.sansFacture || []).length;
-    annoncer(`${r.nouvelles ? `${pluriel(r.nouvelles, 'opération')} ajoutée${r.nouvelles > 1 ? 's' : ''}` : 'Relevé déjà ajouté, rien de nouveau'}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire »` : 'Chaque prélèvement a sa facture'}`);
+    const message = `${r.nouvelles ? `${pluriel(r.nouvelles, 'opération')} ajoutée${r.nouvelles > 1 ? 's' : ''}` : 'Relevé déjà ajouté, rien de nouveau'}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire »` : 'Chaque prélèvement a sa facture'}`;
+    if (r.illisibles) prevenir(`${message}.\n\n${r.illisibles > 1 ? `${r.illisibles} lignes n'ont pas pu être lues` : '1 ligne n\'a pas pu être lue'} : vérifiez-les dans Shine.`);
+    else annoncer(message);
   } catch (e) {
     prevenir(`Le relevé n'est pas lu.\n\n${messageErreur(e)}`);
   }
@@ -5423,8 +5486,9 @@ function afficherMoisCompta() {
   const l = bilanMensuel().reduce((t, x) => ({ encaisse: t.encaisse + x.encaisse, depenses: t.depenses + x.depenses, resultat: t.resultat + x.resultat }),
     { encaisse: 0, depenses: 0, resultat: 0 });
   const choix = $('p-choix');
-  const titre = choix && choix.value === 'perso' && $('p-du').value && $('p-au').value
-    ? `Du ${jour(dateSaisie($('p-du').value))} au ${jour(dateSaisie($('p-au').value))}`
+  // Le titre dit la période réellement montrée, pas les champs (dates inversées pas encore appliquées : admin-8, point 11).
+  const titre = choix && choix.value === 'perso'
+    ? `Du ${jour(periode.debut)} au ${jour(periode.fin - 1)}`
     : (choix && choix.selectedOptions[0] ? choix.selectedOptions[0].textContent : 'Sur la période');
   const abos = stripe.abonnements || [];
   const enCours = abos.filter((a) => ['active', 'trialing', 'past_due'].includes(a.statut)).length;

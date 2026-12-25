@@ -220,7 +220,8 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
     document.body.append(bulle);
   }
   // Fenêtre ouverte (un parcours qui s'enchaîne) : la bulle passe dedans, sinon elle resterait sous son voile.
-  const ouverte = document.querySelector('dialog[open]');
+  // Sauf la fenêtre d'attente (« Noté… ») qui se ferme : la bulle y disparaîtrait avec son « Annuler ».
+  const ouverte = document.querySelector('dialog[open]:not(.attente-papote)');
   const parent = ouverte || document.body;
   if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');

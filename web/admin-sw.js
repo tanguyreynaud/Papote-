@@ -11,7 +11,8 @@ self.addEventListener('push', (event) => {
   const lien = /^#[A-Za-z0-9/_%.-]{1,200}$/.test(String(data.lien || '')) ? data.lien : '#accueil';
   event.waitUntil(self.registration.showNotification(data.titre || 'Papote Admin', {
     body: data.texte || '',
-    tag: `admin-${lien}`,
+    // Une alerte par lien et par titre : deux alertes « #accueil » différentes ne se remplacent pas (admin-8, point 8).
+    tag: `admin-${lien}-${String(data.titre || '').slice(0, 60)}`,
     renotify: true,
     icon: 'icons/admin-192.png',
     badge: 'icons/badge-96.png',
