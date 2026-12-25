@@ -497,6 +497,7 @@
               <button type="button" id="btn-factures" data-detail="Une ou plusieurs : chacune se range sur son achat">Des factures</button>
               <button type="button" id="btn-depense" data-detail="Saisie à la main : abonnement, frais…">Une dépense</button>
               <button type="button" id="btn-achat-2" data-detail="Tablettes ou matériel commandés chez un vendeur : crée aussi les fiches du stock">Un achat de matériel</button>
+              <button type="button" id="btn-banque" data-detail="Fichier CSV exporté de Shine : chaque prélèvement doit avoir sa facture">Le relevé de la banque</button>
             </div>
           </div>
           <div class="depot-factures no-print" id="depot-factures" hidden>
@@ -534,6 +535,13 @@
             <p id="courrier" class="small"></p>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-courrier">Relever maintenant</button>
               <span id="courrier-etat" class="small" role="status"></span></p>
+          </div>
+          <!-- Relevé de Shine rapproché des dépenses (25/12, gestion.js afficherBanque, functions/banque.js). -->
+          <div class="card" id="carte-banque">
+            <h2>Relevé de la banque</h2>
+            <p id="banque-etat" class="small"></p>
+            <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-banque-2">Ajouter le relevé</button>
+              <input type="file" id="banque-fichier" accept=".csv,text/csv,text/plain" hidden aria-label="Relevé de la banque (CSV)"></p>
           </div>
         </div>
         <div data-onglet="impots">
