@@ -113,7 +113,7 @@ test('écran : toucher un pion puis sa case, un peu à côté aussi ; pion bloqu
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-da-but').length), 2);
     await toucherEn(b, 27, 0.45);
     assert.strictEqual((await etat(b)).s.t[27], 1, 'le pion a avancé');
-    assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur réfléchit…');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Basile réfléchit…');
     await b.avancer(6000);
     assert.strictEqual((await etat(b)).s.tour, 0, 'l\'ordinateur a joué');
     await b.toucher('.jx-annuler');

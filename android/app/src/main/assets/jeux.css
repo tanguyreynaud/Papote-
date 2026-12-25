@@ -424,7 +424,7 @@ body.night .jx-carte .jx-dos { background-color: #3730a3; }
 .jx-tuiles.huit { -webkit-justify-content: flex-start; justify-content: flex-start; }
 .jx-tuiles.huit .jx-tuile, .jx-tuiles.huit .jx-tuile:nth-child(3n+1) { width: 23.5%; margin-left: 2%; padding: 1.6vmin 1vmin; }
 .jx-tuiles.huit .jx-tuile:nth-child(4n+1) { margin-left: 0; }
-.jx-tuiles.huit .jx-nom { font-size: 4.8vmin; white-space: nowrap; }
+.jx-tuiles.huit .jx-nom { font-size: 4.9vmin; white-space: nowrap; }
 .jx-tuiles.huit .jx-mini-cartes i { width: 8.6vmin; height: 11.8vmin; }
 .jx-tuiles.huit .jx-mini-rami .jx-c { width: 10.6vmin; height: 15vmin; }
 .jx-tuiles.huit .jx-mini-jetons .jx-j { width: 9.4vmin; height: 13vmin; }
@@ -496,6 +496,40 @@ body.night .jx-damier { border-color: #473020; -webkit-filter: brightness(.72); 
 .tout-de-suite .jx-pz-legende { -webkit-animation: none; animation: none; }
 .jx-pz-legende span { display: inline-block; padding: 1vmin 4vmin; border-radius: 99vmin; background: rgba(255, 255, 255, .92); color: #22201d; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.4vmin; font-weight: 700; white-space: nowrap; }
 
+/* ---------- Dominos (25/12) ---------- */
+.jx-dominos .lz-niveaux .lz-carte:nth-child(1) { background: #23858b; background: -webkit-linear-gradient(-45deg, #155e63, #23858b); background: linear-gradient(135deg, #155e63, #23858b); }
+.jx-dominos .lz-niveaux .lz-carte:nth-child(2) { background: #1c6d73; background: -webkit-linear-gradient(-45deg, #0f474b, #1c6d73); background: linear-gradient(135deg, #0f474b, #1c6d73); }
+.jx-dominos .lz-niveaux .lz-carte:nth-child(3) { background: #14555a; background: -webkit-linear-gradient(-45deg, #082c2f, #14555a); background: linear-gradient(135deg, #082c2f, #14555a); }
+.jx-do { display: block; width: 100%; height: 100%; }
+.jx-do rect { fill: #fffdf6; stroke: #cfc4ad; stroke-width: 3; }
+.jx-do circle { fill: #22201d; }
+.jx-do path { stroke: #b9ad94; stroke-width: 3.5; }
+.jx-mini-dominos { display: -webkit-flex; display: flex; }
+.jx-mini-dominos .jx-do { width: 7.6vmin; height: 15.2vmin; margin: 0 .7vmin; }
+.jx-mini-domino { display: block; width: 32vmin; height: 16vmin; }
+.jx-dominos-jeu .jx-gauche { width: 27vmin; }
+.jx-dominos-jeu .jx-gauche .jx-lab { font-size: 3.8vmin; }
+.jx-do-ordi { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-flex: 1; flex: 1; -webkit-align-content: flex-start; align-content: flex-start; min-height: 0; }
+.jx-do-ordi i, .jx-do-ordi .jx-do { display: block; width: 4.2vmin; height: 8.4vmin; margin: 0 .9vmin 1vmin 0; }
+.jx-do-ordi i { border-radius: .8vmin; border: .35vmin solid #fff; background: #1c6d73; box-shadow: 0 .3vmin .9vmin rgba(0, 0, 0, .2); }
+.jx-do-ordi.serre i, .jx-do-ordi.serre .jx-do { width: 3vmin; height: 6vmin; margin: 0 .7vmin .8vmin 0; }
+.jx-do-pioche { margin: 0; }
+.jx-dominos-jeu .jx-do-table { position: relative; padding: 0; background: #1d666b; border: 1vmin solid #134a4e; }
+.jx-do-pose { position: absolute; -webkit-filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .3)); filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .3)); }
+.jx-do-pose.dernier .jx-do rect { stroke: #fbbf24; stroke-width: 7; }
+.jx-do-but { position: absolute; padding: 0; border: .7vmin dashed #fff; border-radius: 1.2vmin; background: rgba(255, 255, 255, .22); z-index: 2; }
+.jx-do-but:after { content: ''; position: absolute; left: -2.5vmin; right: -2.5vmin; top: -2.5vmin; bottom: -2.5vmin; }
+.jx-do-but.conseil { border: .9vmin solid #fbbf24; background: rgba(251, 191, 36, .35); }
+.jx-main.jx-do-main { height: 21.6vmin; margin-top: 1vmin; padding-top: 2.8vmin; }
+.jx-do-main .jx-carte-main { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; height: 18.4vmin; }
+.jx-do-main .jx-carte-main > span { display: block; -webkit-filter: drop-shadow(0 .5vmin .7vmin rgba(0, 0, 0, .22)); filter: drop-shadow(0 .5vmin .7vmin rgba(0, 0, 0, .22)); }
+.jx-do-main .jx-carte-main.interdite > span { opacity: .4; }
+.jx-do-main .jx-carte-main.choisie .jx-do rect { stroke: #4f46e5; stroke-width: 7; }
+.jeux.jx-dominos .jx-bas .jx-aide-moi, .jeux.jx-dominos .jx-bas .jx-piocher { margin-left: auto; }
+.jeux.jx-dominos .jx-bas .jx-aide-moi:not([hidden]) ~ .jx-piocher { margin-left: 3vmin; }
+body.night .jx-do rect { fill: #cfc6b4; }
+body.night .jx-dominos-jeu .jx-do-table { background: #173f42; border-color: #0f2c2e; }
+
 /* ---------- « Aide-moi » aux paires et aux mots mêlés, mot caché (25/12) ---------- */
 .jeux.jx-paires .jx-bas .jx-aide-moi, .jeux.jx-mots .jx-bas .jx-aide-moi { margin-left: auto; }
 .jeux.jx-paires .jx-bas .jx-aide-moi + .jx-autre, .jeux.jx-mots .jx-bas .jx-aide-moi + .jx-autre { margin-left: 3vmin; }
@@ -559,7 +593,7 @@ body.night .jx-tuiles .jx-tuile[data-jeu] { background: #252238; color: #c7c2f0;
 body.night .jx-tuile[data-jeu] .jx-nom { color: #c7c2f0; }
 body.night .jx-t-mots .jx-mini-grille { background: none; }
 body.night .jx-reprendre { background: #b98a1a; }
-.jx-tuile.commencee .jx-dessin { -webkit-transform: translate(-6vmin, 1.6vmin) scale(.8); transform: translate(-6vmin, 1.6vmin) scale(.8); }
+.jx-tuile.commencee .jx-dessin { -webkit-transform: translateY(2.6vmin) scale(.76); transform: translateY(2.6vmin) scale(.76); }
 .jx-t-mots .jx-mini-grille i.t { background: #fde68a; }
 
 /* ---------- Fin d'une partie de rami ou de jetons (25/12) ---------- */
@@ -586,38 +620,12 @@ body.night .jx-fin-mot, body.night .jx-fin-mot b { color: #c7c2f0; }
 .jx-fin-mot { -webkit-flex: 1; flex: 1; }
 body.night .jx-visage { opacity: .8; }
 .jx-t-dames { background: #7d4a22; background: -webkit-linear-gradient(-45deg, #5a3216, #96602f); background: linear-gradient(135deg, #5a3216, #96602f); }
+.jx-t-dominos { background: #0f7078; background: -webkit-linear-gradient(-45deg, #0a4f56, #148089); background: linear-gradient(135deg, #0a4f56, #148089); }
 
-/* ---------- Dominos (25/12) ---------- */
-.jx-t-dominos { background: #1c6d73; background: -webkit-linear-gradient(-45deg, #0f474b, #23858b); background: linear-gradient(135deg, #0f474b, #23858b); }
-.jx-dominos .lz-niveaux .lz-carte:nth-child(1) { background: #23858b; background: -webkit-linear-gradient(-45deg, #155e63, #23858b); background: linear-gradient(135deg, #155e63, #23858b); }
-.jx-dominos .lz-niveaux .lz-carte:nth-child(2) { background: #1c6d73; background: -webkit-linear-gradient(-45deg, #0f474b, #1c6d73); background: linear-gradient(135deg, #0f474b, #1c6d73); }
-.jx-dominos .lz-niveaux .lz-carte:nth-child(3) { background: #14555a; background: -webkit-linear-gradient(-45deg, #082c2f, #14555a); background: linear-gradient(135deg, #082c2f, #14555a); }
-.jx-do { display: block; width: 100%; height: 100%; }
-.jx-do rect { fill: #fffdf6; stroke: #cfc4ad; stroke-width: 3; }
-.jx-do circle { fill: #22201d; }
-.jx-do path { stroke: #b9ad94; stroke-width: 3.5; }
-.jx-mini-dominos { display: -webkit-flex; display: flex; }
-.jx-mini-dominos .jx-do { width: 7.6vmin; height: 15.2vmin; margin: 0 .7vmin; }
-.jx-mini-domino { display: block; width: 32vmin; height: 16vmin; }
-.jx-dominos-jeu .jx-gauche { width: 27vmin; }
-.jx-dominos-jeu .jx-gauche .jx-lab { font-size: 3.8vmin; }
-.jx-do-ordi { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-flex: 1; flex: 1; -webkit-align-content: flex-start; align-content: flex-start; min-height: 0; }
-.jx-do-ordi i, .jx-do-ordi .jx-do { display: block; width: 4.2vmin; height: 8.4vmin; margin: 0 .9vmin 1vmin 0; }
-.jx-do-ordi i { border-radius: .8vmin; border: .35vmin solid #fff; background: #1c6d73; box-shadow: 0 .3vmin .9vmin rgba(0, 0, 0, .2); }
-.jx-do-ordi.serre i, .jx-do-ordi.serre .jx-do { width: 3vmin; height: 6vmin; margin: 0 .7vmin .8vmin 0; }
-.jx-do-pioche { margin: 0; }
-.jx-dominos-jeu .jx-do-table { position: relative; padding: 0; background: #1d666b; border: 1vmin solid #134a4e; }
-.jx-do-pose { position: absolute; -webkit-filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .3)); filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .3)); }
-.jx-do-pose.dernier .jx-do rect { stroke: #fbbf24; stroke-width: 7; }
-.jx-do-but { position: absolute; padding: 0; border: .7vmin dashed #fff; border-radius: 1.2vmin; background: rgba(255, 255, 255, .22); z-index: 2; }
-.jx-do-but:after { content: ''; position: absolute; left: -2.5vmin; right: -2.5vmin; top: -2.5vmin; bottom: -2.5vmin; }
-.jx-do-but.conseil { border: .9vmin solid #fbbf24; background: rgba(251, 191, 36, .35); }
-.jx-main.jx-do-main { height: 21.6vmin; margin-top: 1vmin; padding-top: 2.8vmin; }
-.jx-do-main .jx-carte-main { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; height: 18.4vmin; }
-.jx-do-main .jx-carte-main > span { display: block; -webkit-filter: drop-shadow(0 .5vmin .7vmin rgba(0, 0, 0, .22)); filter: drop-shadow(0 .5vmin .7vmin rgba(0, 0, 0, .22)); }
-.jx-do-main .jx-carte-main.interdite > span { opacity: .4; }
-.jx-do-main .jx-carte-main.choisie .jx-do rect { stroke: #4f46e5; stroke-width: 7; }
-.jeux.jx-dominos .jx-bas .jx-aide-moi, .jeux.jx-dominos .jx-bas .jx-piocher { margin-left: auto; }
-.jeux.jx-dominos .jx-bas .jx-aide-moi:not([hidden]) ~ .jx-piocher { margin-left: 3vmin; }
-body.night .jx-do rect { fill: #cfc6b4; }
-body.night .jx-dominos-jeu .jx-do-table { background: #173f42; border-color: #0f2c2e; }
+/* ---------- Basile aux dames, Philomène aux dominos (25/12) ---------- */
+.jx-face-a { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 0 0 1.6vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; font-weight: 800; color: #22201d; white-space: nowrap; }
+.jx-face-a span { margin-left: 1.6vmin; }
+.jx-dominos-jeu .jx-face-a { font-size: 3.5vmin; }
+.jx-dominos-jeu .jx-face-a span { margin-left: 1vmin; }
+.jx-dominos-jeu .jx-face-a .jx-visage { width: 9.5vmin; height: 9.5vmin; }
+body.night .jx-face-a { color: #e6e3f0; }

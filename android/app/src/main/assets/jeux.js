@@ -294,7 +294,7 @@
   /*
    * Les joueurs que tient la tablette (25/12) : trois personnages inventés, avec un visage dessiné. Jamais un proche ni
    * sa photo : on croirait qu'il joue vraiment. Prénoms rares, pour ne pas tomber sur quelqu'un de la famille.
-   * Rangés comme à la belote : 1 à droite, 2 en face (avec Mamie), 3 à gauche ; au rami et aux jetons, Anatole.
+   * Rangés comme à la belote : 1 à droite, 2 en face (avec Mamie), 3 à gauche ; au rami et aux jetons, Anatole ; aux dames, Basile ; aux dominos, Philomène.
    */
   var JOUEURS = [null,
     { nom: 'Basile', fond: '#fde2c4', dessin: '<path d="M10 100q4-24 40-24t40 24z" fill="#2f7a5a"/><circle cx="50" cy="48" r="27" fill="#f0c4a0"/><path d="M22 47q-3-31 28-32 31 1 28 32-5-15-14-18-14 4-28 0-9 3-14 18z" fill="#8d8a88"/><path d="M36 58q7-6 14 0 7-6 14 0 0 6-14 5-14 1-14-5z" fill="#8d8a88"/>' },
@@ -2061,9 +2061,9 @@
       if (!p) return '';
       var s = p.s;
       if (s.gagnant === 0) return 'Vous avez gagné !';
-      if (s.gagnant === 1) return 'L’ordinateur gagne cette partie';
+      if (s.gagnant === 1) return 'Basile gagne cette partie';
       if (s.gagnant === 2) return 'Partie nulle : personne ne l’emporte';
-      if (s.tour === 1) return 'L’ordinateur réfléchit…';
+      if (s.tour === 1) return 'Basile réfléchit…';
       if (p.sel >= 0) return 'Touchez une case allumée';
       return Dames.prise(p) ? 'Il faut prendre : touchez un pion entouré' : 'À vous : touchez un pion';
     },
@@ -2107,7 +2107,7 @@
       on(damier, 'click', function (e) { Dames.toucher(p, e); });
       zone.appendChild(Dames.pile(s, -1, 'Vous avez pris'));
       zone.appendChild(damier);
-      zone.appendChild(Dames.pile(s, 1, 'L’ordinateur a pris'));
+      zone.appendChild(Dames.pile(s, 1, 'Basile a pris'));
       corps.appendChild(zone);
       p.damier = damier; p.zone = zone;
       Dames.gestes(p);
@@ -2120,6 +2120,7 @@
       for (var i = 0; i < 50; i++) if (s.t[i] * camp > 0) n--;
       for (var k = 0; k < n; k++) h += Dames.pieceHtml(camp);
       var e = el('div', 'jx-da-pile ' + (camp < 0 ? 'moi' : 'lui'));
+      if (camp > 0) e.appendChild(el('p', 'jx-face-a', visage(1, s.gagnant >= 0) + '<span>Basile</span>')); // beau joueur : il sourit à la fin
       if (n) { e.appendChild(el('p', 'jx-lab', texte)); e.appendChild(el('div', 'jx-da-pris', h)); }
       return e;
     },
@@ -2228,7 +2229,7 @@
           p.timer = null;
           Dames.jouer(p, r.coup);
           var n = r.coup.pris.length;
-          if (n && !p.fini && ecran === 'dames' && parties.dames === p && !Dames.prise(p)) aide(n > 1 ? 'L’ordinateur a pris ' + n + ' pièces. À vous' : 'L’ordinateur a pris un pion. À vous', true);
+          if (n && !p.fini && ecran === 'dames' && parties.dames === p && !Dames.prise(p)) aide(n > 1 ? 'Basile a pris ' + n + ' pièces. À vous' : 'Basile a pris un pion. À vous', true);
         }, Math.max(0, delai - (Date.now() - debut)));
       };
       p.timer = setTimeout(tranche, attente + 60);
@@ -2306,11 +2307,11 @@
       var s = p.s;
       if (s.bloque) {
         var moi = D.points(s.mains[0]), lui = D.points(s.mains[1]);
-        return s.gagnant === 2 ? 'Jeu bloqué : égalité, ' + moi + ' points partout' : 'Jeu bloqué : ' + (s.gagnant === 0 ? 'vous gagnez, ' + moi + ' points contre ' + lui : 'l’ordinateur gagne, ' + lui + ' points contre ' + moi);
+        return s.gagnant === 2 ? 'Jeu bloqué : égalité, ' + moi + ' points partout' : 'Jeu bloqué : ' + (s.gagnant === 0 ? 'vous gagnez, ' + moi + ' points contre ' + lui : 'Philomène gagne, ' + lui + ' points contre ' + moi);
       }
       if (s.gagnant === 0) return 'Domino ! Vous avez gagné';
-      if (s.gagnant === 1) return 'L’ordinateur a posé son dernier domino';
-      if (s.tour === 1) return 'L’ordinateur joue…';
+      if (s.gagnant === 1) return 'Philomène a posé son dernier domino';
+      if (s.tour === 1) return 'Philomène joue…';
       if (p.sel >= 0) return 'De quel côté ? Touchez la place';
       if (!s.chaine.length) return 'Vous commencez : touchez le domino levé';
       if (!D.coups(s, 0).length) return s.pioche.length ? 'Rien à poser : piochez' : 'Rien à poser : passez';
@@ -2325,7 +2326,7 @@
       var s = p.s, D = window.PapoteDominos, zone = el('div', 'jx-rami-jeu jx-dominos-jeu'), haut = el('div', 'jx-rami-haut'), gauche = el('div', 'jx-gauche'), i;
       var nb = s.mains[1].length, dos = '';
       for (i = 0; i < nb; i++) dos += '<i></i>';
-      gauche.appendChild(el('p', 'jx-lab', 'L’ordinateur'));
+      gauche.appendChild(el('p', 'jx-face-a', visage(2, s.gagnant >= 0) + '<span>Philomène</span>'));
       // Partie finie : on voit ce qu'il lui restait.
       if (s.gagnant >= 0 && nb) {
         dos = '';
@@ -2442,7 +2443,7 @@
         Dominos.redessiner(p);
         if (p.fini || ecran !== 'dominos' || parties.dominos !== p) return;
         var n = r.pris.length, suite = window.PapoteDominos.coups(s, 0).length ? '. À vous' : '. Rien à poser';
-        if (n || !r.coup) aide((n ? 'L’ordinateur a pioché ' + n + (n > 1 ? ' dominos' : ' domino') : 'L’ordinateur passe') + suite, true);
+        if (n || !r.coup) aide((n ? 'Philomène a pioché ' + n + (n > 1 ? ' dominos' : ' domino') : 'Philomène passe') + suite, true);
       }, ATTENTE_ORDI);
     },
     aideMoi: function (p) {
