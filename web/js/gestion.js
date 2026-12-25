@@ -141,20 +141,21 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
 }
 
 // Au téléphone, une longue liste montre 10 lignes, puis « Voir les N suivants » (Tanguy 25/12 : pages trop longues).
-// Seulement les listes (« table courte ») ; la liste reste ouverte en entier une fois dépliée, jusqu'au changement de page.
+// La liste reste ouverte en entier une fois dépliée, jusqu'au changement de page.
 const LIGNES_TELEPHONE = 10;
 const listesOuvertes = new Set();
 addEventListener('hashchange', () => listesOuvertes.clear());
 function couperAuTelephone(table) {
-  if (!table.id || !table.closest('.table.courte') || !matchMedia('(max-width: 860px)').matches) return;
+  // Toutes les listes, celles d'une fiche comprises (les factures d'une famille après 4 ans : 50 lignes, Tanguy 25/12).
+  if (!matchMedia('(max-width: 860px)').matches) return;
   const corps = table.tBodies[0];
   if (!corps) return;
   const lignes = [...corps.rows].filter((tr) => !tr.classList.contains('total') && !tr.classList.contains('voir-suite') && !tr.querySelector('td.vide'));
-  const montrees = listesOuvertes.has(table.id) ? lignes.length : LIGNES_TELEPHONE;
+  const montrees = (table.id ? listesOuvertes.has(table.id) : table.ouverteEnEntier) ? lignes.length : LIGNES_TELEPHONE;
   lignes.forEach((tr, i) => { tr.hidden = i >= montrees; });
   const reste = lignes.length - montrees;
   if (reste <= 0) return;
-  const bouton = h('button', { type: 'button', class: 'link', onclick: () => { listesOuvertes.add(table.id); couperAuTelephone(table); suite.remove(); } },
+  const bouton = h('button', { type: 'button', class: 'link', onclick: () => { if (table.id) listesOuvertes.add(table.id); else table.ouverteEnEntier = true; suite.remove(); couperAuTelephone(table); } },
     reste > 1 ? `Voir les ${reste} suivants` : 'Voir le suivant');
   const suite = h('tr', { class: 'voir-suite' }, h('td', { colSpan: table.tHead ? table.tHead.rows[0].cells.length : 1 }, bouton));
   const total = corps.querySelector('tr.total');
@@ -6731,7 +6732,43 @@ function afficherMoisTelephone() {
     h('span', { class: 'mt-nom' }, texte),
     h('span', { class: 'mt-piste' }, h('i', { class: classe, style: `width:${Math.max(v > 0 ? 2 : 0, Math.round((v / max) * 100))}%` })),
     h('strong', { class: 'mt-val' }, eurosRonds(v)));
-  zone.replaceChildren(h('h2', {}, 'Mois par mois'), lignes.length ? h('ul', { class: 'mois-liste' }, ...lignes.map((l) => {
+  // Plus de 12 mois (« Autre période » sur des années) : une ligne par année, le plus récent en haut ; toucher une année
+  // la choisit comme période, avec ses mois (Tanguy 25/12 : « en mai 2031 ça grossit »).
+  if (lignes.length > 12) {
+    const annees = new Map();
+    for (const l of lignes) {
+      const a = l.cle.slice(0, 4);
+      const t = annees.get(a) || { cle: a, encaisse: 0, depenses: 0, resultat: 0 };
+      t.encaisse += l.encaisse; t.depenses += l.depenses; t.resultat += l.resultat;
+      annees.set(a, t);
+    }
+    const parAn = [...annees.values()];
+    const maxAn = Math.max(1, ...parAn.flatMap((l) => [l.encaisse, l.depenses]));
+    const barreAn = (v, classe, texte) => h('div', { class: 'mt-barre' }, h('span', { class: 'mt-nom' }, texte),
+      h('span', { class: 'mt-piste' }, h('i', { class: classe, style: `width:${Math.max(v > 0 ? 2 : 0, Math.round((v / maxAn) * 100))}%` })),
+      h('strong', { class: 'mt-val' }, eurosRonds(v)));
+    const choisirAnnee = (a) => {
+      $('p-choix').value = 'perso';
+      $('p-du').value = `${a}-01-01`;
+      $('p-au').value = `${a}-12-31`;
+      $('p-au').dispatchEvent(new Event('change'));
+      scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    zone.replaceChildren(h('h2', {}, 'Année par année'), h('ul', { class: 'mois-liste' }, ...parAn.map((l) => h('li', { class: 'mt-annee', tabIndex: 0, role: 'button',
+      onclick: () => choisirAnnee(l.cle), onkeydown: (e) => { if (e.key === 'Enter') choisirAnnee(l.cle); } },
+    h('p', { class: 'mt-tete' }, h('strong', {}, l.cle), h('span', { class: l.resultat < 0 ? 'neg' : 'pos' }, `${l.resultat > 0 ? '+' : ''}${eurosRonds(l.resultat)} ›`)),
+    barreAn(l.encaisse, 'g-encaisse', 'Encaissé'), barreAn(l.depenses, 'g-depense', 'Dépensé')))),
+    h('p', { class: 'small muted' }, 'Touchez une année pour voir ses mois.'));
+    return;
+  }
+  // Les 3 derniers mois, puis « Voir les N autres mois » : une année entière fait 3 écrans (Tanguy 25/12, mai 2031).
+  const cleTel = `${periode.debut}-${periode.fin}`;
+  if (moisTelOuverts !== cleTel) moisTelTout = false;
+  moisTelOuverts = cleTel;
+  const montres = moisTelTout ? lignes : lignes.slice(0, MOIS_TELEPHONE);
+  const voirAutres = lignes.length > montres.length ? h('button', { type: 'button', class: 'link', onclick: () => { moisTelTout = true; afficherMoisTelephone(); } },
+    `Voir les ${lignes.length - montres.length} autres mois`) : null;
+  zone.replaceChildren(h('h2', {}, 'Mois par mois'), lignes.length ? h('ul', { class: 'mois-liste' }, ...montres.map((l) => {
     const enCours = abos.filter((a) => a.debut < finDuMois(l.cle) && (!a.finLe || a.finLe >= finDuMois(l.cle))).length;
     const arrivees = abos.filter((a) => moisCle(a.debut) === l.cle).length;
     const departs = abos.filter((a) => a.finLe && moisCle(a.finLe) === l.cle).length;
@@ -6741,8 +6778,11 @@ function afficherMoisTelephone() {
       barre(l.encaisse, 'g-encaisse', 'Encaissé'),
       barre(l.depenses, 'g-depense', 'Dépensé'),
       h('p', { class: 'mt-abonnes small muted' }, `${pluriel(enCours, 'abonné')}`, arrivees || departs ? ` (${[arrivees ? `+${arrivees}` : null, departs ? `−${departs}` : null].filter(Boolean).join(', ')})` : ''));
-  })) : h('p', { class: 'muted small' }, 'Rien sur cette période.'));
+  })) : h('p', { class: 'muted small' }, 'Rien sur cette période.'), voirAutres);
 }
+const MOIS_TELEPHONE = 3;
+let moisTelTout = false;
+let moisTelOuverts = null;
 
 // ---------- Impôt sur les sociétés ----------
 
