@@ -47,7 +47,7 @@ import {
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
 import {
-  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue, derniereVue, surEnvois,
+  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue,
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10723,7 +10723,6 @@ function applyFamily() {
     actuelle.name = name;
     renderFamilySwitch(session.fid);
   }
-  renderDerniereVue();
   document.querySelectorAll('.grand-name').forEach((el) => { el.textContent = name; });
   // En tête de phrase : « Mamie Emma vous appelle à ce numéro. » (« Votre proche » sans nom).
   document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
@@ -13446,28 +13445,6 @@ function annoncerDemande() {
   else fenetreFaite('Demande envoyée', `Un responsable de ${famille} va accepter votre arrivée. Elle apparaîtra ici, avec vos autres familles.`);
 }
 
-// « Mamie Emma a vu votre photo il y a 2 h » (idée 1, 25/12) : à la place de « Pour Mamie Emma » ; dessous quand on a
-// plusieurs familles (« Pour … · Changer » reste). Rien de vu depuis 48 h : « Pour Mamie Emma », comme avant.
-let nouvelleVue = null;
-function renderDerniereVue() {
-  const ligne = $('derniere-vue');
-  if (!ligne) return; // ancienne page servie avec le nouveau script
-  const v = session?.family && !session.family.nomAChoisir && !enDeuil() ? derniereVue(heureServeur()) : null;
-  nouvelleVue = v;
-  if (v) {
-    const jours = Math.round((new Date(heureServeur()).setHours(0, 0, 0, 0) - new Date(v.le).setHours(0, 0, 0, 0)) / 86400000);
-    const quand = heureServeur() - v.le < 24 * 3600_000 ? ilYACourt(v.le) : jours > 1 ? 'avant-hier' : 'hier';
-    const texte = `${session.family.name} a vu ${v.quoi} ${quand.replace(/ /g, '\u00a0')}`;
-    const el = ligne.querySelector('span');
-    if (el.textContent !== texte) el.textContent = texte;
-  }
-  ligne.hidden = !v;
-  $('family-title').hidden = !!v || myFamilies.length >= 2;
-}
-surEnvois(renderDerniereVue);
-setInterval(() => { if (session && !$('view-home').hidden) renderDerniereVue(); }, 60_000);
-$('derniere-vue')?.addEventListener('click', () => { if (nouvelleVue) voirDesQuePossible(nouvelleVue.page, 12, nouvelleVue.post); });
-
 function renderFamilySwitch(current) {
   const btn = $('family-switch');
   const actuelle = myFamilies.find((f) => f.fid === current);
@@ -13475,7 +13452,7 @@ function renderFamilySwitch(current) {
   // L'intitulé lu reprend le texte affiché (règle WCAG « label in name »).
   btn.setAttribute('aria-label', `${btn.textContent}, changer de famille`);
   btn.hidden = myFamilies.length < 2;
-  renderDerniereVue();
+  $('family-title').hidden = myFamilies.length >= 2;
 }
 
 function renderAccount() {

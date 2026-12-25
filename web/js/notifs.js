@@ -272,7 +272,6 @@ function when(date) {
 
 function render() {
   if (!session) return;
-  quandEnvoisChangent?.();
   const list = events();
   const read = lastRead();
   // Arrivé pendant qu'on regarde la page où il s'affiche (réponse de Mamie, Messages ouvert) : vu aussi.
@@ -365,23 +364,6 @@ export function setNotifMembers(list) { members = list; render(); }
 export function setNotifReminders(list) { reminders = list; render(); }
 export function setNotifAnniversaires(list) { anniversaires = list; render(); }
 
-// Accueil : la dernière chose que la personne a vue (25/12). Mon envoi vu depuis moins de 24 h d'abord, sinon le dernier
-// envoi vu de la famille, 48 h au plus. Rien de récent : null, l'accueil n'en dit rien (jamais une phrase qui inquiète).
-let quandEnvoisChangent = null;
-export function surEnvois(fn) { quandEnvoisChangent = fn; }
-export function derniereVue(maintenant = Date.now()) {
-  if (!session) return null;
-  const vus = posts.filter((p) => WHAT[p.type] && p.seenAt && !p.vuAvantArrivee)
-    .map((p) => ({ p, le: heure(p.seenAt) })).filter((v) => v.le && maintenant - v.le < 48 * 3600_000).sort((a, b) => b.le - a.le);
-  const v = vus.find((x) => x.p.authorUid === session.uid && maintenant - x.le < 24 * 3600_000) || vus[0];
-  if (!v) return null;
-  const n = v.p.type === 'photo' ? v.p.photos?.length || 1 : 1;
-  const quoi = v.p.authorUid === session.uid
-    ? (n > 1 ? `vos ${n} photos` : { photo: 'votre photo', video: 'votre vidéo', message: 'votre message' }[v.p.type])
-    : `${n > 1 ? `les ${n} photos` : WHAT_OF[v.p.type]} ${deOuD(v.p.authorName)}${v.p.authorName}`;
-  return { quoi, le: v.le, page: PAGE[v.p.type], post: v.p.id };
-}
-
 export function startNotifs(current) {
   stopNotifs();
   session = current;
@@ -408,5 +390,4 @@ export function stopNotifs() {
   dessinee = null;
   vuPages = {};
   vuLocal = 0;
-  quandEnvoisChangent?.();
 }
