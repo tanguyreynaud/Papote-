@@ -118,7 +118,13 @@ function retourSurLaPage(delai) {
   });
 }
 
-$('btn-signout').addEventListener('click', () => signOut(auth));
+// Qui se déconnecte ne reçoit plus les notifications de l'admin sur ce téléphone (relecture admin-8, point 5).
+$('btn-signout').addEventListener('click', async () => {
+  if (!$('btn-notif-couper').hidden) {
+    await Promise.race([import('./notif-admin.js').then((n) => n.couperNotif(appeler)), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {});
+  }
+  signOut(auth);
+});
 // Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
 // après plus d'une minute ailleurs (commande arrivée entre-temps).
 let quitteLe = 0;

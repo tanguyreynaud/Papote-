@@ -1581,3 +1581,9 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .ecrire-mail { margin-top: 12px; }
 .admin-body .ecrire-mail textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0 10px; }
 @media (min-width: 861px) { .admin-body .notif-accueil { display: none; } }
+
+/* Relevé de la banque : prélèvements sans facture (25/12, gestion.js afficherBanque). */
+.liste-banque { list-style: none; margin: 8px 0 0; padding: 0; }
+.liste-banque li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, #eee); font-size: 14px; }
+.liste-banque li span { min-width: 0; overflow-wrap: anywhere; }
+.liste-banque li button { flex: none; }

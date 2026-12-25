@@ -137,6 +137,7 @@
             <p id="who" class="muted small"></p>
           </div>
         </div>
+        <button type="button" id="btn-notif-couper" class="link small" hidden>Ne plus prévenir ce téléphone</button>
         <button type="button" id="btn-signout" class="link small">Se déconnecter</button>
         <!-- Version en ligne : web/version.json, écrit à chaque publication (outils/web/version.mjs). -->
         <p class="muted small version-admin" id="version-admin" hidden></p>
@@ -540,6 +541,7 @@
           <div class="card" id="carte-banque">
             <h2>Relevé de la banque</h2>
             <p id="banque-etat" class="small"></p>
+            <ul id="banque-liste" class="liste-banque" hidden></ul>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-banque-2">Ajouter le relevé</button>
               <input type="file" id="banque-fichier" accept=".csv,text/csv,text/plain" hidden aria-label="Relevé de la banque (CSV)"></p>
           </div>
