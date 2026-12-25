@@ -278,10 +278,14 @@ test('Affichage agrandi : le dessin des cases de l\'accueil se pose et ne bouge 
   for (const width of [246, 260, 277, 290, 300, 320, 360, 412]) {
     for (const height of [520, 640, 760]) {
       await julie.page.setViewportSize({ width, height });
-      await julie.page.waitForTimeout(300);
       const r = await julie.page.evaluate(async () => {
-        const avant = window.__changements;
-        await new Promise((ok) => setTimeout(ok, 300));
+        // Posé : 300 ms sans changement, 4 s au plus (WebKit chargé finit la mise en page après coup). Une boucle ne se pose jamais.
+        const debut = Date.now();
+        let avant = -1;
+        while (avant !== window.__changements && Date.now() - debut < 4000) {
+          avant = window.__changements;
+          await new Promise((ok) => setTimeout(ok, 300));
+        }
         const cases = document.querySelector('#view-home .tiles');
         const sortent = window.innerWidth <= 300 ? [...cases.children].filter((c) => c.scrollHeight > c.clientHeight + 1).map((c) => c.innerText.trim()) : [];
         return { changements: window.__changements - avant, sortent };
