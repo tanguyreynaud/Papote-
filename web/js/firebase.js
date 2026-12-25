@@ -268,24 +268,21 @@ export async function loadMembership() {
   const fid = savedFamilyId();
   const user = await currentUser();
   if (!fid || !user) return null;
-  try {
-    // Les deux fiches lues en même temps. Sans fiche membre, la lecture de la famille est refusée : même
-    // résultat qu'avant (pas de session).
-    const [memberSnap, familySnap] = await Promise.all([
-      getDoc(doc(db, 'families', fid, 'members', user.uid)),
-      getDoc(doc(db, 'families', fid)).catch(() => null),
-    ]);
-    if (!memberSnap.exists() || memberSnap.data().status === 'pending' || !familySnap) return null;
-    return {
-      fid,
-      family: familySnap.data(),
-      member: memberSnap.data(),
-      uid: user.uid,
-    };
-  } catch (e) {
-    console.warn('Adhésion illisible', e);
-    return null;
-  }
+  // Les deux fiches lues en même temps. Sans fiche membre, la lecture de la famille est refusée : c'est la fiche membre
+  // qui décide. Illisible (refus passager, réseau) n'est pas « sans famille » : l'erreur remonte, l'entrée est réessayée
+  // (25/12 : « Rejoindre une famille » montré à quelqu'un qui en faisait déjà partie).
+  const [memberSnap, famille] = await Promise.all([
+    getDoc(doc(db, 'families', fid, 'members', user.uid)),
+    getDoc(doc(db, 'families', fid)).then((snap) => ({ snap }), (erreur) => ({ erreur })),
+  ]);
+  if (!memberSnap.exists() || memberSnap.data().status === 'pending') return null;
+  if (famille.erreur) throw famille.erreur;
+  return {
+    fid,
+    family: famille.snap.data(),
+    member: memberSnap.data(),
+    uid: user.uid,
+  };
 }
 
 export class CodeInconnuError extends Error {}
