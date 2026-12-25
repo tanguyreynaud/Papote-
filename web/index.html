@@ -951,8 +951,15 @@
       </header>
       <div class="page-pad">
         <p id="invite-full" class="card error" hidden>La famille est complète : 30 proches au maximum. Retirez un membre pour en inviter un autre.</p>
+        <!-- Idée 2 (25/12) : le lien d'abord, comme dans les autres applis ; l'e-mail ensuite, le QR code en dernier. -->
+        <div class="card" id="invite-lien-card">
+          <h2>Par WhatsApp, SMS…</h2>
+          <p class="muted small" id="invite-lien-aide">Un responsable acceptera son arrivée.</p>
+          <button id="btn-share" class="primary wide">Envoyer une invitation</button>
+        </div>
+        <p class="invite-ou" aria-hidden="true">ou</p>
         <div id="invite-email-card" class="card" hidden>
-          <h2>Inviter par e-mail</h2>
+          <h2>Par e-mail</h2>
           <p class="muted small">La personne entre directement dans la famille.</p>
           <form id="form-invite" class="inline-field">
             <input id="invite-email" type="email" aria-label="Adresse e-mail" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="prenom@exemple.fr" required>
@@ -963,13 +970,12 @@
         </div>
         <p class="invite-ou" aria-hidden="true">ou</p>
         <div class="card">
-          <h2>Inviter avec le code famille</h2>
-          <p class="muted">Faites scanner ce QR code, ou envoyez le lien. Un responsable devra accepter son arrivée.</p>
+          <h2>La personne est à côté de vous ?</h2>
+          <p class="muted small">Faites-lui scanner ce code avec son téléphone.</p>
           <div class="invite-code">
             <div id="invite-qr" class="qr" role="img" aria-label="QR code pour rejoindre la famille"></div>
             <div class="invite-code-cote">
               <p class="code" id="settings-code"></p>
-              <button id="btn-share" class="primary">Partager le lien</button>
             </div>
           </div>
           <button id="btn-new-code" class="link wide" hidden>Changer le code famille</button>
@@ -1212,7 +1218,7 @@
           </details>
           <details>
             <summary>Inviter quelqu'un de la famille</summary>
-            <p>Sur l'accueil, touchez « Inviter » en haut. Un responsable peut inviter avec l'adresse e-mail de la personne ; sinon, touchez « Partager le lien » et envoyez-le par SMS ou par e-mail. La personne n'a qu'à l'ouvrir et donner son prénom.</p>
+            <p>Sur l'accueil, touchez « Inviter », puis « Envoyer une invitation » : choisissez WhatsApp, SMS… La personne n'a qu'à ouvrir le lien et donner son prénom. Un responsable peut aussi inviter avec l'adresse e-mail de la personne.</p>
           </details>
           <details>
             <summary>La tablette ne répond plus</summary>

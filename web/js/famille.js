@@ -10708,6 +10708,7 @@ function applyFamily() {
   renderMeteo();
   $('delete-family-info').hidden = !amOwner();
   $('invite-email-card').hidden = !admin;
+  if ($('invite-lien-aide')) $('invite-lien-aide').textContent = admin ? 'Vous accepterez son arrivée.' : 'Un responsable acceptera son arrivée.';
   $('btn-new-code').hidden = !admin || !CHANGE_CODE_READY;
   if (admin && !stopInvitations) watchInvitations();
   if (!$('view-settings').hidden) renderSettings();

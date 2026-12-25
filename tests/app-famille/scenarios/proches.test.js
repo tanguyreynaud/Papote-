@@ -407,3 +407,25 @@ test('Déconnecté pendant l\'attente : à la reconnexion, « Demande envoyée �
   await g.attendreBase(async () => (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'marc@exemple.fr')?.telephone, 'numéro de Marc');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/birthdays`)).some((b) => b.name === 'Marc'), 'anniversaire de Marc');
 });
+
+test('Inviter : « Envoyer une invitation » d\'abord (le lien), l\'e-mail pour un responsable seulement, le QR code en dernier', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const paul = await banc.telephone('Paul');
+  await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
+  const lire = async (t) => {
+    await g.retourAccueil(t).catch(() => {});
+    await t.page.click('#tile-invite');
+    await g.attendreVue(t, 'view-invite');
+    await t.page.locator('#invite-qr svg').waitFor();
+    return t.page.locator('#view-invite h2, #view-invite .invite-ou').evaluateAll((l) => l.filter((e) => e.checkVisibility()).map((e) => e.textContent.trim()));
+  };
+  assert.deepStrictEqual(await lire(julie), ['Par WhatsApp, SMS…', 'ou', 'Par e-mail', 'ou', 'La personne est à côté de vous ?']);
+  assert.match(await julie.page.locator('#invite-lien-card').innerText(), /Vous accepterez son arrivée/);
+  if (process.env.PAPOTE_IMAGES) { await julie.page.waitForTimeout(700); await julie.page.screenshot({ path: `${process.env.PAPOTE_IMAGES}/2.png` }); }
+  await julie.page.evaluate(() => { navigator.share = async (d) => { window.__partage = d; }; });
+  await julie.page.click('#btn-share');
+  assert.match(await julie.page.evaluate(() => window.__partage.url), /^https?:/, 'le lien part par le partage du téléphone');
+  assert.deepStrictEqual(await lire(paul), ['Par WhatsApp, SMS…', 'ou', 'La personne est à côté de vous ?'], 'proche simple : pas d\'e-mail, pas de « ou » en trop');
+  assert.match(await paul.page.locator('#invite-lien-card').innerText(), /Un responsable acceptera son arrivée/);
+});
