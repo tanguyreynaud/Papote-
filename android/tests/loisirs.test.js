@@ -325,7 +325,7 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       assert.ok(!(await b.visible('.an-fete')), 'la fête est finie');
       // Partie finie, puis une neuve : pas de deuxième fête.
       await b.toucher('.jx-bas .jx-btn');
-      assert.strictEqual(await b.texte('[data-niveau=classique] .lz-compte'), 'Record : 9 coups');
+      assert.strictEqual(await b.texte('[data-niveau=classique] .lz-compte'), '9 coups');
       await b.toucher('[data-niveau=classique]');
       await b.avancer(700);
       assert.ok(!(await b.visible('.an-fete')));

@@ -67,7 +67,7 @@
       }
     } else if (id === 'puzzle') {
       o.etape = p.etape; o.nb = p.nb; o.liste = p.liste; o.jeu = p.jeu; o.gardes = p.gardes;
-    } else o.s = p.s;
+    } else if (p.vrai) { o.s = p.vrai; o.fini = p.vrai.gagnant >= 0; } else o.s = p.s;
     return o;
   }
   // Une partie relue, ou null si elle n'est plus lisible (grille ou nombre de cartes d'une ancienne version).
@@ -151,6 +151,7 @@
     if (!p) return;
     if (id === 'paires' && p.els) Paires.refermer(p);
     clearTimeout(p.timer); p.timer = null;
+    finirDeMontrer(p);
     if (p.commence && !p.fini) (attente[id] = attente[id] || {})[p.niveau] = p;
   }
   function choisirNiveau(id, niv) {
@@ -171,7 +172,7 @@
     if (attente[id] && attente[id][niv]) return 'Reprendre';
     var n = scores[id] && scores[id][niv];
     if (!n) return '';
-    if (id === 'paires') return 'Record : ' + n + ' coups';
+    if (id === 'paires') return n + ' coups';
     return n + (id === 'mots' ? ' grille' : ' victoire') + (n > 1 ? 's' : '');
   }
   function dessinDuNiveau(id, n) {
@@ -225,12 +226,46 @@
   function distribuer(origine) {
     if (Anime) Anime.voyager(corps, { places: {}, copies: {} }, function (e) { return dansMaMain(e) ? origine : null; }, 55);
   }
-  // Les combinaisons que l'ordinateur vient de poser ou de compléter : entourées jusqu'au prochain geste de Mamie.
-  function noterNeuves(p, quoi, jouer) {
-    var avant = p.s.table.map(function (t) { return t[quoi].length; }), coups = jouer();
-    p.neuves = [];
-    p.s.table.forEach(function (t, i) { if (t[quoi].length !== avant[i]) p.neuves.push(i); });
-    return coups;
+  /*
+   * Rami et jetons : l'ordinateur montre son tour geste par geste (25/12). Le tour est joué d'un coup par les règles et
+   * gardé tout de suite (p.vrai) ; l'écran, lui, avance sur une copie, une combinaison après l'autre. Papote relancée ou
+   * écran quitté au milieu : on retrouve la fin du tour, rien n'est rejoué.
+   * refaire(copie, coup) rejoue un geste sur la copie ; les combinaisons touchées restent entourées (p.neuves).
+   */
+  var ATTENTE_GESTE = 650;
+  function finirDeMontrer(p) {
+    if (!p.vrai) return;
+    p.s = p.vrai; p.vrai = null;
+    if (p.s.gagnant >= 0) p.fini = true;
+  }
+  function montrerTour(id, p, jouer, refaire, redessiner, apres) {
+    var copie = JSON.parse(JSON.stringify(p.s)), coups = jouer(p.s), gestes = [];
+    coups.forEach(function (c) {
+      if (c.coup !== 'poser') gestes.push(c);
+      else c.groupes.forEach(function (g) { gestes.push({ coup: 'poser', groupes: [g] }); });
+    });
+    p.vrai = p.s; p.s = copie; p.neuves = [];
+    garder();
+    (function suivant() {
+      p.timer = null;
+      var c = gestes.shift();
+      if (gestes.length && ecran === id && parties[id] === p) {
+        refaire(copie, c);
+        var n = c.coup === 'poser' ? copie.table.length - 1 : c.coup === 'completer' ? c.combinaison : -1;
+        if (n >= 0 && p.neuves.indexOf(n) < 0) p.neuves.push(n);
+        p.timer = setTimeout(suivant, ATTENTE_GESTE); // avant de redessiner : un tour est déjà en route
+        redessiner(p);
+        return;
+      }
+      // Le dernier geste : l'état gardé, le vrai.
+      if (c && c.coup === 'poser') p.neuves.push(p.vrai.table.length - 1);
+      if (c && c.coup === 'completer' && p.neuves.indexOf(c.combinaison) < 0) p.neuves.push(c.combinaison);
+      finirDeMontrer(p);
+      garder();
+      if (ecran !== id || parties[id] !== p) return; // il a joué ; l'écran se refera à la prochaine ouverture
+      redessiner(p);
+      apres(coups);
+    })();
   }
   // Trois cartes ou plus levées : vont-elles ensemble, et la première pose a-t-elle assez de points ?
   function aideDePose(R, decouper, l, dejaPose, mot) {
@@ -788,7 +823,7 @@
     12: '<path d="M4 28L3 12l7 7 6-11 6 11 7-7-1 16z" fill="#e0a920"/><path d="M4 28h24v3H4z" fill="#b97f10"/><circle cx="3" cy="11" r="2.4" fill="#d6453d"/><circle cx="16" cy="7" r="2.8" fill="#d6453d"/><circle cx="29" cy="11" r="2.4" fill="#d6453d"/>',
     13: '<path d="M5 27C1 18 4 11 9 12c4 0 7 4 7 4s3-4 7-4c5-1 8 6 4 15z" fill="#c23a34"/><path d="M5 27C1 18 4 11 9 12c4 0 7 4 7 4s3-4 7-4c5-1 8 6 4 15M16 16v11" fill="none" stroke="#e0a920" stroke-width="2.6"/><path d="M4 26h24v5H4z" fill="#e0a920"/><path d="M14.7 2h2.6v3h3v2.600h-3v4h-2.600v-4h-3V5h3z" fill="#e0a920"/>'
   };
-  var ATTENTE_ORDI = 1400; // le temps de voir que c'est à l'ordinateur, puis ce qu'il a fait
+  var ATTENTE_ORDI = 1100; // le temps de voir que c'est à l'ordinateur
 
   var Rami = {
     carteHtml: function (c, cls) {
@@ -995,17 +1030,19 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var coups = noterNeuves(p, 'cartes', function () { return window.PapoteRami.ordiJoue(p.s, null, niveauDe('rami', p.niveau).ordi); });
-        if (p.s.gagnant === 1) p.fini = true;
-        garder();
-        if (ecran !== 'rami' || parties.rami !== p) return; // il a joué ; l'écran se refera à la prochaine ouverture
-        Rami.redessiner(p);
-        var dernier = coups[coups.length - 1];
-        if (!p.fini && dernier && dernier.coup === 'jeter') {
+        montrerTour('rami', p, function (s) { return window.PapoteRami.ordiJoue(s, null, niveauDe('rami', p.niveau).ordi); }, Rami.refaire, Rami.redessiner, function (coups) {
+          var dernier = coups[coups.length - 1];
+          if (p.fini || !dernier || dernier.coup !== 'jeter') return;
           var posees = coups.some(function (c) { return c.coup === 'poser' || c.coup === 'completer'; });
           aide((posees ? 'L’ordinateur a posé, puis jeté ' : 'L’ordinateur a jeté ') + nomCarte(dernier.carte), true);
-        }
+        });
       }, ATTENTE_ORDI);
+    },
+    refaire: function (s, c) {
+      var R = window.PapoteRami;
+      if (c.coup === 'piocher') { R.piocher(s, 1, c.source); s.mains[1][s.mains[1].length - 1] = c.carte; }
+      if (c.coup === 'poser') { s.aPose[1] = true; R.poser(s, 1, [c.groupes[0].map(function (k) { return k.id; })]); }
+      if (c.coup === 'completer') R.completer(s, 1, c.carte.id, c.combinaison);
     },
     // Les cartes choisies, découpées en combinaisons justes (toutes les cartes servent), sinon null.
     decouper: function (cartes) {
@@ -1379,13 +1416,16 @@
       clearTimeout(p.timer);
       p.timer = setTimeout(function () {
         p.timer = null;
-        var vide = !p.s.pioche.length, coups = noterNeuves(p, 'jetons', function () { return window.PapoteJetons.ordiJoue(p.s, null, niveauDe('jetons', p.niveau).ordi); });
-        if (p.s.gagnant >= 0) p.fini = true;
-        garder();
-        if (ecran !== 'jetons' || parties.jetons !== p) return;
-        Jetons.redessiner(p);
-        if (!p.fini) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'L’ordinateur a posé des jetons' : vide ? 'L’ordinateur passe' : 'L’ordinateur a pioché', true);
+        var vide = !p.s.pioche.length;
+        montrerTour('jetons', p, function (s) { return window.PapoteJetons.ordiJoue(s, null, niveauDe('jetons', p.niveau).ordi); }, Jetons.refaire, Jetons.redessiner, function (coups) {
+          if (!p.fini) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'L’ordinateur a posé des jetons' : vide ? 'L’ordinateur passe' : 'L’ordinateur a pioché', true);
+        });
       }, ATTENTE_ORDI);
+    },
+    refaire: function (s, c) {
+      var J = window.PapoteJetons;
+      if (c.coup === 'poser') { s.aPose[1] = true; J.poser(s, 1, [c.groupes[0].map(function (k) { return k.id; })]); }
+      if (c.coup === 'completer') J.completer(s, 1, c.jeton.id, c.combinaison);
     },
     aideMoi: function (p) {
       var c = window.PapoteJetons.conseil(p.s, 0);

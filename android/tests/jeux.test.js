@@ -466,6 +466,11 @@ test('la nuit : la veille ferme le jeu et revient à l\'accueil', async () => {
 
 // ---------- Rami contre l'ordinateur (23/12) ----------
 const cartesMain = (b) => b.page.evaluate(() => [...document.querySelectorAll('.jx-carte-main')].map((e) => e.getAttribute('data-carte')));
+// L'ordinateur montre son tour geste par geste : « Aide-moi » revient quand il a fini.
+async function finDuTour(b) {
+  for (let i = 0; i < 40 && !(await b.visible('.jx-aide-moi')); i++) await b.avancer(300);
+  assert.ok(await b.visible('.jx-aide-moi'), 'l’ordinateur rend la main');
+}
 const etatRami = (b) => b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.jeux')).parties.rami.s);
 
 test('Rami : prendre, jeter, puis l\'ordinateur joue ; chaque toucher a un effet, consignes d\'une ligne', async () => {
@@ -502,6 +507,8 @@ test('Rami : prendre, jeter, puis l\'ordinateur joue ; chaque toucher a un effet
     assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
     assert.strictEqual((await etatRami(b)).tour, 1);
     await b.avancer(1500);
+    assert.strictEqual((await etatRami(b)).tour, 0, 'le tour entier est gardé avant d’être montré geste par geste');
+    await finDuTour(b);
     assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (jeté|posé, puis jeté) /);
     assert.strictEqual((await etatRami(b)).tour, 0, 'à Mamie de nouveau');
     await b.avancer(4000);
@@ -584,8 +591,7 @@ test('Rami : « Aide-moi » montre un coup sans le jouer, et l\'ordinateur joue 
     await b.toucher(`[data-carte="${reste[0]}"]`);
     await b.toucher('.jx-jeter');
     assert.ok(!(await b.visible('.jx-aide-moi')));
-    await b.avancer(1500);
-    assert.ok(await b.visible('.jx-aide-moi'));
+    await finDuTour(b);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -641,8 +647,7 @@ test('Rami à jetons : moins de 30 points refusé sans rien perdre ; « Aide-moi
     assert.strictEqual((await mainJetons(b)).length, avant, 'pas de jeton pioché');
     assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
     assert.ok(!(await b.visible('.jx-aide-moi')), 'pas d\'« Aide-moi » pendant le tour de l\'ordinateur');
-    await b.avancer(1600);
-    assert.ok(await b.visible('.jx-aide-moi'));
+    await finDuTour(b);
     assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (pioché|posé des jetons)$/);
     assert.strictEqual((await etatJetons(b)).tour, 0);
     assert.deepStrictEqual(await erreurs(b), []);
