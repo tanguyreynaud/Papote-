@@ -1509,7 +1509,8 @@
     fillHead(media ? null : p);
     // Photo : pas de petit mot seul en bout de ligne (« Je » / « t’embrasse »), il reste avec le suivant.
     // Ponctuation française (« ! », « ? », « : ») jamais seule en début de ligne.
-    $('overlay-text').textContent = papier ? text.replace(/(^|\s)(\S{1,2})\s/g, '$1$2 ').replace(/\s+([!?:;»])/g, ' $1') : text;
+    // « week-end » d'un bloc, jamais « week- » puis « end » (un signe invisible, U+2060, après le trait d'union).
+    $('overlay-text').textContent = papier ? text.replace(/(\S{2,8}-)(?=[^\s-]{2,8}(?:[\s.,!?]|$))/g, '$1\u2060').replace(/(^|\s)(\S{1,2})\s/g, '$1$2 ').replace(/\s+([!?:;»])/g, ' $1') : text;
     $('overlay-text').className = 'ln-text ' + (mode === 'photo' ? 'size-m' + (text.length > 40 ? ' long' : '') + (text.length > 65 ? ' tres-long' : '')
       : mode === 'message' ? 'msg-' + (text.length <= 60 ? 'court' : text.length <= 110 ? 'moyen' : 'long') : sizeClass(text));
     show($('overlay-text'), !!text);

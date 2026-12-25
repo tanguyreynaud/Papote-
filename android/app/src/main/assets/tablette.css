@@ -2551,3 +2551,16 @@ html .overlay.papier.wide #overlay-actions .ln-btn.coeur, html .overlay.papier.w
 }
 html .overlay.papier .ln-sign.coeur { color: #be123c; }
 .ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }
+/* ---------- Passe beauté (Tanguy, 25/12 : « T'as pas fait de passe sur l'UI ? ») ----------
+   Accueil, envois, photos, appels : mêmes boutons et mêmes marges partout. Aucun texte ni comportement ne change. */
+/* « Accueil » : la même pastille ronde dans les photos, « Qui voulez-vous appeler ? » et Loisirs. */
+html .photos .ln-btn.photo-home, html .call-out.picker .call-back { border-radius: 99vmin; }
+html .sans-connexion .sc-fermer { border-radius: 99vmin; }
+/* « Raccrocher », « Décrocher » : de l'air entre le bouton et le bord de la carte (il la touchait presque). */
+html .call-out .call-hangup, html .call-ring .call-btn.answer, html .call-out .call-btn.answer { padding: 0 7.5vmin; }
+/* « Appeler » et « Loisirs » ensemble : ils ne touchent plus le bord de l'écran ni la photo. */
+html .home-left .home-actions.avec-radio .big-btn, html .home-left .home-actions.avec-radio .radio-btn { padding: 0 3vmin !important; font-size: 5vmin; }
+html .home-left .home-actions.avec-radio .big-btn .icon, html .home-left .home-actions.avec-radio .radio-btn .icon { width: 4.8vmin; height: 4.8vmin; margin-right: 1.3vmin !important; }
+/* Message : le haut-parleur et « OK » au milieu de la carte. Une règle des photos très hautes (09/12) les avait
+   repoussés à gauche, sous le visage. */
+html .overlay.papier.seul:not(.wide) #overlay-actions { width: calc(100vw - 6vmin); }
