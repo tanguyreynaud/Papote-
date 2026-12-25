@@ -108,7 +108,7 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 
 ## 14 décembre
 - Jane Birkin : euronews.com ; en.wikipedia.org
-- Paul Éluard : larousse.fr ; fr.wikipedia.org
+- Paul Éluard : poets.org ; larousse.fr ; fr.wikipedia.org
 - Pôle Sud : futura-sciences.com ; en.wikipedia.org
 - Chien de traîneau : futura-sciences.com ; en.wikipedia.org
 - Chocolat chaud : chateauversailles.fr ; rtbf.be
@@ -137,3 +137,35 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Albatros : fr.vikidia.org ; en.wikipedia.org
 - Aéropostale : fr.vikidia.org ; en.wikipedia.org
 - Albi : pariszigzag.fr ; fr.wikipedia.org
+
+## 18 décembre
+- Betty Grable : legacy.com ; en.wikipedia.org
+- Raimu : fr.wikipedia.org ; en.wikipedia.org
+- Grotte Chauvet : fr.vikidia.org ; en.wikipedia.org
+- Ours brun : fr.vikidia.org ; en.wikipedia.org
+- Casse-Noisette : fr.wikipedia.org ; en.wikipedia.org
+- Pont d’Arc : ardeche-guide.com ; fr.wikipedia.org
+
+## 19 décembre
+- Édith Piaf : biography.com ; fr.vikidia.org
+- Albert Michelson : lindahall.org ; en.wikipedia.org
+- Un chant de Noël : mentalfloss.com ; history.com ; en.wikipedia.org
+- Grive musicienne : fr.vikidia.org ; en.wikipedia.org
+- La Foule : culturacolectiva.com ; en.wikipedia.org
+- Bonbons des Vosges : gillespudlowski.com ; info-lux.com
+
+## 20 décembre
+- Irene Dunne : tcm.com ; en.wikipedia.org
+- Van de Graaff : lindahall.org ; en.wikipedia.org
+- La vie est belle : guinnessworldrecords.com ; en.wikipedia.org
+- Orange de Noël : smithsonianmag.com ; consoglobe.com ; fr.vikidia.org
+- Petit Papa Noël : frenchmoments.eu ; parismatch.be
+- Chocolat de Bayonne : nationalgeographic.com ; belambra.fr
+
+## 21 décembre
+- Jane Fonda : biography.com ; fr.wikipedia.org
+- Jean-Henri Fabre : fr.vikidia.org ; fr.wikipedia.org
+- Mots croisés : guinnessworldrecords.com ; en.wikipedia.org ; fr.wikipedia.org
+- Solstice d’hiver : starwalk.space ; fr.vikidia.org
+- Tricot : gralon.net ; fr.wikipedia.org
+- Mont Ventoux : fr.vikidia.org ; fr.wikipedia.org
