@@ -5,7 +5,7 @@ import {
 import {
   db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
-import { heureFr, deOuD } from './ui.js';
+import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 import { signeSuite } from './suite.js';
 import { heureServeur } from './appel.js';
 
@@ -441,7 +441,7 @@ function render() {
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
-    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${{
+    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg>`;
     const q = personne(e);
@@ -468,7 +468,7 @@ function render() {
     const body = document.createElement('div');
     body.className = 'notif-body';
     const text = document.createElement('p');
-    text.textContent = e.text;
+    poserSansCoupure(text, e.text); // « jamais seul en fin ou en début de ligne
     const time = document.createElement('p');
     time.className = 'muted small notif-heure';
     time.textContent = when(e.date);

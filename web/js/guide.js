@@ -1,5 +1,5 @@
 // Premier lancement : trois écrans courts pour un nouveau membre (une seule fois par téléphone).
-import { deOuD } from './ui.js';
+import { deOuD, dessin, poserSansCoupure } from './ui.js';
 const KEY = 'papote.guideVu';
 
 // enRoute : famille préparée à la commande, tablette pas encore arrivée (A43) : rien n'est promis « tout de suite ».
@@ -39,9 +39,11 @@ export function showGuideOnce(name, { enRoute = false } = {}) {
     </div>`;
   const render = () => {
     const step = STEPS[i];
-    back.querySelector('use').setAttribute('href', `#i-${step.icon}`);
+    const { href, fond } = dessin(step.icon);
+    back.querySelector('use').setAttribute('href', href);
+    back.querySelector('.guide-icon').className = `guide-icon ${fond}`;
     back.querySelector('h2').textContent = step.title;
-    back.querySelector('p').textContent = step.text(name, enRoute);
+    poserSansCoupure(back.querySelector('p'), step.text(name, enRoute));
     back.querySelectorAll('.guide-dots span').forEach((d, k) => d.classList.toggle('on', k === i));
     back.querySelector('.guide-next').textContent = i === STEPS.length - 1 ? "C'est parti" : 'Suivant';
     // Dernière étape : « Passer » s'efface et « C'est parti » prend toute la largeur (Tanguy, 27/11 : seul à droite).

@@ -3299,7 +3299,9 @@ body.abo-arrete #message-text { pointer-events: none; }
 .fond-ill, .tile .tile-icon, .rg-liste[class*=" rg-"] .rg-ligne:not(.rg-danger) .rg-ico, .rg-liste[class*=" rg-"] .setting-head .rg-ico, .ordre-appel-btn .rg-ico { background: var(--f1, #4338ca) linear-gradient(135deg, var(--f1, #4338ca), var(--f2, #6366f1)); }
 .tile .tile-icon { box-shadow: 0 4px 10px rgba(34, 32, 29, .18); }
 .t-call, .rg-vert, .fond-autre { --f1: #0c4f33; --f2: #1f8a55; }
-.t-phone { --f1: #0b5155; --f2: #0f8a8a; }
+/* « Appeler » en bleu ciel, bien loin du vert d'« Appel vidéo » (Tanguy, 25/12). La tuile Photos, bleue aussi, n'est
+   jamais là en même temps : « Appeler » prend sa place. */
+.t-phone { --f1: #075985; --f2: #22a7e0; }
 .t-photo, .rg-bleu { --f1: #0b5fa5; --f2: #1f7dba; }
 .t-video, .rg-rose, .fond-medicament { --f1: #9d174d; --f2: #db2777; }
 .t-message { --f1: #312e81; --f2: #4f46e5; }
@@ -3771,3 +3773,85 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 @supports not (color: color-mix(in srgb, red, blue)) { @keyframes eclaire { 0%, 60% { background-color: #e0e7ff; } } }
 @media (prefers-reduced-motion: reduce) { .eclaire { animation: none; background-color: #e0e7ff; } }
 .rg-liste .toggle-text .rg-lien { color: var(--accent); font-weight: 700; white-space: nowrap; }
+
+/* ---------- Passe beauté (Tanguy, 25/12 : « T'as pas fait de passe sur l'UI ? ») ----------
+   Une seule famille de dessins, de boutons et d'espaces, d'un écran à l'autre. Seulement l'apparence : aucun ordre,
+   aucun texte ni aucun comportement ne change. */
+
+/* 1. Dessins des fenêtres, du petit guide et des pages vides : les mêmes carrés de couleur que les tuiles de l'accueil et
+   les lignes de Réglages, au lieu d'un trait fin sur fond lavande. */
+body:not(.admin-body) :is(.dialog-icone, .guide-icon, .vide-icone, .menu-icone) { border-radius: 30%; color: #fff; background: var(--f1, #4338ca) linear-gradient(135deg, var(--f1, #4338ca), var(--f2, #6366f1)); }
+body:not(.admin-body) :is(.dialog-icone, .guide-icon, .vide-icone) { box-shadow: 0 6px 16px rgba(34, 32, 29, .16); }
+body:not(.admin-body) .dialog-icone { width: 56px; height: 56px; }
+body:not(.admin-body) .dialog-icone svg { width: 28px; height: 28px; }
+body:not(.admin-body) .dialog-icone.illustre svg { width: 40px; height: 40px; }
+.guide-icon.illustre svg, .vide-icone.illustre svg { width: 52px; height: 52px; }
+body:not(.admin-body) .menu-icone.illustre svg { width: 72%; height: 72%; }
+body:not(.admin-body) .dialog-photo .photo-case .menu-icone { width: 56px; height: 56px; border-radius: 30%; }
+.illustre svg { stroke: none; }
+/* Rouge pour ce qui supprime et pour l'appel sans réponse (Tanguy, 25/12) ; vert pour ce qui est fait. */
+body:not(.admin-body) :is(.dialog-icone.danger, .dialog-icone.manque, .action-danger .menu-icone) { --f1: #b91c1c; --f2: #ef4444; }
+body:not(.admin-body) :is(.dialog-icone.fait, .dialog-camera.bien .dialog-icone) { --f1: #0c4f33; --f2: #1f8a55; }
+.dialog-camera.attente .dialog-icone::after { border-radius: 34%; animation-name: attente-respire; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+@keyframes attente-respire { 0%, 100% { opacity: .2; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+/* « Appareil photo », « Galerie », « Filmer » : le même carré de couleur. */
+.picker svg { box-sizing: border-box; width: 56px; height: 56px; padding: 8px; stroke: none; border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+#pick-gallery svg { background: #0b5fa5 linear-gradient(135deg, #0b5fa5, #1f7dba); }
+
+/* 2. Boutons : « le bouton blanc » est le même partout (fond blanc, fin contour, texte foncé), sur une page comme dans une
+   fenêtre. Avant : crème ici, transparent là. */
+body:not(.admin-body) .secondary { background: var(--surface); }
+.anniv-soi-vide { gap: 10px; }
+.anniv-soi-vide .link { min-height: 40px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+/* Onglets de Rappels : comme ceux de Réglages. */
+#agenda-onglets { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+#agenda-onglets .seg { color: var(--text); }
+#agenda-onglets .seg.active { color: var(--accent-text); }
+/* Code famille : l'écriture des titres de Papote, plus celle des ordinateurs. Chiffres et lettres de même largeur. */
+.code { font: 700 25px/1.2 var(--display); font-variant-numeric: tabular-nums; letter-spacing: .06em; white-space: nowrap; }
+
+/* 3. Accueil : le même espace entre la carte « À faire », « Envoyer une photo » et les cases ; l'ombre du grand bouton ne
+   déborde plus sur les cases. */
+#view-home > :is(.photo-cta, .card) { margin-bottom: 12px; }
+#view-home > .photo-cta { margin-bottom: 12px !important; }
+.photo-cta { box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 24%, transparent); }
+/* L'espace est porté par la carte : plus de carte, plus d'espace. */
+#badges-liste > [data-badge] { margin-bottom: 12px; }
+#badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 0; }
+#badges .badges-pied:has(.badges-points:not([hidden])) { margin: 8px 0 12px; }
+.badges-liste > .af { border-width: 1.5px; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 12%, transparent); }
+.af-icone { border-radius: 30%; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); color: #fff; }
+.join-card .af-icone { border-radius: 50%; }
+
+/* 4. Demande pour rejoindre, dans Réglages : la même carte que sur l'accueil (« À faire » au-dessus, puis la personne à
+   gauche). Avant, « À / faire » s'écrasait sur deux lignes à côté d'un point rouge vide. */
+.join-list > .af { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; margin: 0; padding: 12px 14px 14px; text-align: left; font: inherit; font-weight: 400; color: var(--text); white-space: normal; border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); transition: transform .12s; }
+.join-list > .af:active { transform: scale(.98); }
+.join-list > .af .af-titre { display: none; }
+
+/* 5. Pendant l'appel : une phrase sur l'image a la même carte claire que « Déjà 10 minutes », lisible d'un coup d'œil. */
+.call:not(.sonne):not(.audio) .call-status { padding: 14px 22px; border-radius: 18px; background: #fdfaf5; color: #24212f; font-size: 17px; font-weight: 400; line-height: 1.4; text-wrap: balance; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
+.call-forfait-ico { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+.incoming .call-face, .call.sonne .call-face, .call.audio .call-face { border-radius: 28px; font-family: var(--display); }
+/* Écran étroit : « Appel vidéo » et « À son arrivée » restent dans la case. */
+@media (max-height: 960px) and (max-width: 340px) {
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) { gap: 2px; padding-block: 8px; }
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
+  #view-home > .tiles.souple:not(.serre) .tile-note { margin-top: 0; font-size: 13px; line-height: 1.15; }
+}
+
+/* 6. Membres : le prénom en gras, l'adresse en normal, comme toutes les autres lignes de Réglages. */
+.member-name { font-weight: 700; }
+.member-name :is(.member-email, .member-tel, .member-vcard) { font-weight: 400; }
+
+/* 7. Aide et « Regardez vos e-mails » : les mêmes carrés de couleur que dans Réglages. */
+.gros-pb .rg-ligne:nth-child(1) .rg-ico { --f1: #0b5fa5; --f2: #1f7dba; }
+.gros-pb .rg-ligne:nth-child(2) .rg-ico { --f1: #9a4a08; --f2: #c26a14; }
+.gros-pb .rg-ligne:nth-child(3) .rg-ico { --f1: #4338ca; --f2: #6366f1; }
+.mail-parti-icone { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+/* Aide ouverte depuis une page : la flèche et le titre à la même place que sur les autres pages. */
+#view-support:not(.depuis-barre) .page-head { padding-left: 8px; }
+/* Titre vert de « C'est fait » : le vert clair du mode sombre, lisible sur fond noir. */
+body:not(.admin-body) :is(.dialog-fait, .dialog-camera.bien) .dialog-title { color: var(--ok); }
+body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }

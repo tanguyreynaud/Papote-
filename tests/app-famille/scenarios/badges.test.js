@@ -271,7 +271,8 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
   const fin = await releve(julie);
   assert.strictEqual(fin.max, 1);
   glissement(fin, 'prélèvement → rien');
-  assert.ok(fin.tMax - fin.tMin > 50, 'les tuiles sont remontées');
+  // 47 px depuis le 25/12 (53 avant) : l'espace sous la carte est passé de 16 à 12 px.
+  assert.ok(fin.tMax - fin.tMin > 40, 'les tuiles sont remontées');
   await capture(julie, '6-plus-rien');
 });
 
