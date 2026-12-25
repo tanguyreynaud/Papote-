@@ -433,7 +433,7 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
         assert.strictEqual((await b.texte('.lz-texte h2')).replace(/\u00a0/g, ' '), TEXTES[d][id].pages[p][0]);
         assert.strictEqual(await b.texte('.lz-page-num'), `Page ${p + 1} sur 2`);
         // Titre, texte et numéro de page ne se touchent pas.
-        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom]; }));
+        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => [e.offsetTop, e.offsetTop + e.offsetHeight]));
         if (!(r[0][1] + 4 < r[1][0] && r[1][1] + 30 < r[2][0])) serres.push(d + ' ' + TEXTES[d][id].pages[p][0]);
         await capture(b, `journal-${d}-${10 + n++}`);
         if (n < 12) { assert.strictEqual(await b.texte('.lz-fort'), p ? 'Histoire suivante' : 'Lire la suite'); await b.toucher('.lz-fort'); }
@@ -449,6 +449,25 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
     } finally { await b.fermer(); }
   }
   assert.deepStrictEqual(serres, []);
+});
+
+test('journal : même avec des lettres un peu plus larges (autre tablette), titre, texte et numéro de page ne se touchent pas', async () => {
+  // Le 4 février, page 2 : sur une autre machine le titre passait sur deux lignes et le texte touchait « Page 2 sur 2 » (25/12).
+  for (const [d, id] of [['02-04', 'nature'], ['04-17', 'region'], ['12-07', 'nature'], ['12-09', 'femme']]) for (const large of ['.004em', '.02em']) {
+    const b = await demarrer(`2027-${d}T10:00:00`, METEO);
+    try {
+      await b.page.addStyleTag({ content: `.lz-texte > * { letter-spacing: ${large}; }` });
+      await b.toucher('[data-loisir=journal]');
+      await b.avancer(500);
+      await b.toucher(`[data-rubrique=${id}]`);
+      for (let p = 0; p < 2; p++) {
+        await b.avancer(500);
+        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => [e.offsetTop, e.offsetTop + e.offsetHeight]));
+        assert.ok(r[0][1] + 4 < r[1][0] && r[1][1] + 30 < r[2][0], `${d} ${id} page ${p + 1}, lettres ${large} : ${JSON.stringify(r)}`);
+        if (!p) await b.toucher('.lz-fort');
+      }
+    } finally { await b.fermer(); }
+  }
 });
 
 test('journal : le mois suivant est lu dès la veille, sans redémarrer la tablette', async () => {
