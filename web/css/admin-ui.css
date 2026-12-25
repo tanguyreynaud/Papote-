@@ -1510,3 +1510,39 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 /* Services sans rien à faire, repliés sous « Voir les N services… » (25/12). */
 #t-services:not(.tout) tr.service-calme { display: none; }
 .voir-calmes { margin: 10px 0 0; }
+
+/* ---------- Accueil du téléphone « Maintenant » (25/12) : une carte par chose à faire, dans l'ordre ---------- */
+.admin-body .maintenant { display: none; }
+@media (max-width: 860px) {
+  .admin-body .maintenant { display: grid; gap: 10px; margin: 0 0 16px; }
+  .admin-body:has(.maintenant > *) #sous-accueil { display: none; }
+  .admin-body .cm-resume { margin: 0 0 2px; color: var(--muted); font-size: 15px; }
+  .admin-body .cm-resume strong { color: var(--text); }
+  .admin-body .carte-maintenant { padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+  .admin-body .carte-maintenant.urgent { border: 2px solid var(--danger, #c62828); }
+  .admin-body .carte-maintenant.calme { padding: 26px 14px; text-align: center; }
+  .admin-body .cm-etiquette { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .admin-body .carte-maintenant.urgent .cm-etiquette { color: var(--danger, #c62828); }
+  .admin-body .cm-num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: #fff; font-size: 11px; letter-spacing: 0; }
+  .admin-body .carte-maintenant.urgent .cm-num { background: var(--danger, #c62828); }
+  .admin-body .cm-titre { margin: 0 0 3px; font-size: 17px; font-weight: 700; }
+  .admin-body .cm-detail { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+  .admin-body .calme .cm-detail { margin: 0; }
+  .admin-body .cm-boutons { display: flex; gap: 8px; }
+  .admin-body .cm-boutons > * { flex: 1; min-height: 46px; display: grid; place-items: center; text-align: center; text-decoration: none; border-radius: 12px; }
+  .admin-body .cm-boutons > a.primary { color: #fff; background: var(--accent); font-weight: 700; }
+  .admin-body .cm-suite { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+  .admin-body .cm-seul { margin: 4px 0 0; padding: 12px 14px; border: 1px solid #cfe7d6; border-radius: 14px; background: var(--vert-fond, #eef7f0); font-size: 15px; }
+  .admin-body .cm-seul strong { color: var(--ok); }
+  .admin-body .cm-autres { justify-self: center; padding: 10px; font-weight: 700; }
+  .admin-body .cm-bande h3 { margin: 10px 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .admin-body .cm-bande .a-faire { padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+  /* Les 4 espaces passent en petit, sous la liste : pour chercher quelque chose, pas pour savoir quoi faire. */
+  .admin-body:has(.maintenant > *) .contenu .tuiles-espaces { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .admin-body:has(.maintenant > *) .contenu .tuiles-espaces a { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 8px 4px; border-radius: 14px; position: relative; }
+  .admin-body:has(.maintenant > *) .contenu .tuiles-espaces strong { flex: none; font-size: 13px; text-align: center; }
+  .admin-body:has(.maintenant > *) .contenu .te-dessin { width: 30px; height: 30px; border-radius: 9px; }
+  .admin-body:has(.maintenant > *) .contenu .te-dessin svg { width: 18px; height: 18px; }
+  .admin-body:has(.maintenant > *) .contenu .tuiles-espaces .pastille { position: absolute; top: 4px; right: 4px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; }
+}
+

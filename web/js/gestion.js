@@ -941,6 +941,158 @@ let filtreTaches = null; // pastille choisie au-dessus de « À faire » (null :
 let tachesToutes = false; // « Voir les autres » touché
 
 let suiviMasqueesEnCours = false; // un seul appel de suivi des lignes vues à la fois
+// ---------- Accueil du téléphone « Maintenant » (Tanguy, 25/12 : « que l'outil fasse tout ce qui est nécessaire de la
+// façon la plus simple possible ») ----------
+// Les lignes « À faire » rangées en 6 bandes, dans cet ordre : ce qui bloque une famille ou perd de l'argent, les colis
+// du jour, les familles, le matériel, les papiers, Papote elle-même. Les 5 premières sont des cartes avec leur bouton ;
+// plusieurs lignes de même sorte font une seule carte (« 1 sur N ») ; le reste est sous « Voir les N autres ».
+// L'impayé d'un mois n'y est pas (Tanguy, 08/12 : Stripe relance seul) : seules les lignes déjà « À faire » y vont.
+const BANDES = ['', 'Urgent', 'Colis', 'Familles', 'Matériel', 'Papiers', 'Papote'];
+const MAINTENANT_CARTES = 5;
+function bandeTache(t, groupe) {
+  const [, texte, lien, classe] = t;
+  if (t[5] === 'envoi') return 2;
+  // Remarques et demandes des familles : à lire, pas une urgence d'argent (même rouges dans « À faire »).
+  if (/pas jumelée|ne répond plus|sans carte SIM|^Remarque|^Demande|^Déclaration/i.test(texte)) return 3;
+  if (/à récupérer|revenue chez Papote|revenue, à vérifier|2e commande|Couverture 4G|Ne pas envoyer|en retour chez vous/i.test(texte)) return 2;
+  const g = groupe(lien, t);
+  if (g === 'Clients') return classe === 'ko' ? 1 : 3;
+  if (/Il manque .* en stock/.test(texte)) return 1;
+  return { Matériel: 4, Comptabilité: 5, Fonctionnement: 6 }[g] || 6;
+}
+function sorteTache(t) {
+  const texte = t[1];
+  if (t[5] === 'envoi') return 'envoi';
+  for (const [re, sorte] of [[/^Facture .* à vérifier/, 'facture'], [/^Remarque/, 'remarque'], [/pas jumelée/, 'jumelage'],
+    [/à récupérer/, 'recuperer'], [/^Document reçu à trier/, 'trier'], [/^Facture .* à télécharger/, 'telecharger']]) if (re.test(texte)) return sorte;
+  return `une|${t[2]}|${texte}`;
+}
+const titreDetail = (texte) => {
+  const i = texte.indexOf(' : ');
+  const maj = (x) => x && x.charAt(0).toUpperCase() + x.slice(1);
+  return i > 0 ? [maj(texte.slice(0, i)), maj(texte.slice(i + 3))] : [maj(texte), null];
+};
+const commandeDuLien = (lien) => { const m = /^#commande\/(.+)$/.exec(lien || ''); return m ? donnees.commandes.find((c) => c.id === decodeURIComponent(m[1])) : null; };
+
+// « Plus tard » : la ligne revient dans 3 jours (gestionReglages, masquer { cle, jours }).
+async function plusTard(cle) {
+  try {
+    const r = await patienter('Noté…', () => appeler('gestionReglages', { masquer: { cle, jours: 3 } }));
+    donnees.reglages.masquees = r.masquees || [];
+    const quand = new Date(Date.now() + 3 * 864e5).toLocaleDateString('fr-FR', { weekday: 'long' });
+    afficherAccueil();
+    annoncer(`Je vous le redis ${quand}`);
+  } catch (e) {
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
+  }
+}
+
+// Toutes les étiquettes d'aller des commandes à envoyer, d'un bouton. Chacune est payée à sa création : on le dit et on
+// demande avant. Une qui échoue n'arrête pas les autres ; elle reste à faire dans sa préparation.
+async function creerEtiquettes(commandes) {
+  const n = commandes.length;
+  if (!await demander(`Créer ${n > 1 ? `les ${n} étiquettes` : 'l\'étiquette'} Mondial Relay ?\n\nChaque étiquette est payée à sa création. Créez-les pour les colis que vous préparez aujourd'hui.`,
+    { oui: `Créer ${n > 1 ? `les ${n}` : 'l\'étiquette'}`, non: 'Pas maintenant' })) return;
+  const ratees = [];
+  let faites = 0;
+  await patienter(`Création de ${pluriel(n, 'étiquette')}…`, async () => {
+    for (const c of commandes) {
+      try {
+        const r = await appeler('gestionEtiquette', { commande: c.id, sens: 'aller' });
+        c.etiquettes = { ...(c.etiquettes || {}), aller: r };
+        faites++;
+      } catch (e) {
+        ratees.push(`${c.nom || c.email || 'une commande'} (${messageErreur(e)})`);
+      }
+    }
+  });
+  signalerChangement();
+  afficherAccueil();
+  if (ratees.length) prevenir(`${pluriel(faites, 'étiquette')} prête${faites > 1 ? 's' : ''}. Pas créée${ratees.length > 1 ? 's' : ''} : ${ratees.join(', ')}.\n\nElle${ratees.length > 1 ? 's sont' : ' est'} à refaire dans la préparation du colis.`);
+  else annoncer(n > 1 ? `${n} étiquettes prêtes` : 'Étiquette prête');
+}
+
+function carteMaintenant(numero, bande, lignes, { cleTache, nEnvois }) {
+  const t = lignes[0];
+  const sorte = sorteTache(t);
+  const plusieurs = lignes.length > 1;
+  let [titre, detail] = titreDetail(t[1]);
+  const boutons = [];
+  const bouton = (texte, faire, principal) => h('button', { type: 'button', class: principal ? 'primary' : 'secondary', onclick: faire }, texte);
+  const ouvrir = (x) => () => { location.hash = x[2]; };
+  let suite = plusieurs ? `+ ${pluriel(lignes.length - 1, 'autre')} à la suite` : null;
+  if (sorte === 'envoi') {
+    const cmds = donnees.commandes.filter((c) => etatCommande(c) === 'a-envoyer')
+      .sort((a, b) => Number(!!Object.keys((b.preparation || {}).faits || {}).length) - Number(!!Object.keys((a.preparation || {}).faits || {}).length));
+    const n = cmds.length || nEnvois || 1;
+    titre = n > 1 ? `${n} tablettes à préparer` : `Préparer la tablette de ${(cmds[0] && (cmds[0].nom || cmds[0].email)) || 'la commande'}`;
+    const sansEtiquette = cmds.filter((c) => !(c.etiquettes && c.etiquettes.aller) && c.remise !== 'main-propre');
+    const premiere = cmds[0];
+    const preparer = (e) => document.dispatchEvent(new CustomEvent('papote:preparer-envoi', { detail: { commande: premiere, bouton: e.currentTarget } }));
+    const nomP = premiere && (premiere.nom || premiere.email || '').split(' ')[0];
+    if (sansEtiquette.length > 1) {
+      detail = 'D\'abord les étiquettes, d\'un coup. Puis dans l\'ordre : la suivante s\'ouvre toute seule.';
+      boutons.push(bouton(`Créer les ${sansEtiquette.length} étiquettes`, () => creerEtiquettes(sansEtiquette), true));
+      suite = premiere ? `Ensuite : « Préparer ${nomP}${n > 1 ? ` (1 sur ${n})` : ''} »` : null;
+    } else {
+      detail = n > 1 ? 'Dans l\'ordre : la suivante s\'ouvre toute seule.' : detail;
+      if (premiere) boutons.push(bouton(`Préparer ${nomP}${n > 1 ? ` (1 sur ${n})` : ''}`, preparer, true));
+      else boutons.push(bouton('Voir les envois', ouvrir(t), true));
+      suite = null;
+    }
+  } else if (sorte === 'facture') {
+    titre = plusieurs ? `${lignes.length} factures lues à vérifier` : titre;
+    if (plusieurs) detail = lignes.map((x) => (/^Facture (.*?) à vérifier/.exec(x[1]) || [])[1]).filter(Boolean).join(', ');
+    boutons.push(bouton(plusieurs ? `Vérifier (1 sur ${lignes.length})` : 'Vérifier', ouvrir(t), true));
+    suite = null;
+  } else if (sorte === 'jumelage') {
+    const c = commandeDuLien(t[2]);
+    const nom = c && (c.nom || c.email || '').split(' ')[0];
+    if (c && c.telephone) boutons.push(h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler ${nom}`));
+    else boutons.push(bouton('Ouvrir', ouvrir(t), true));
+  } else {
+    boutons.push(bouton(sorte === 'remarque' ? (plusieurs ? `Lire (1 sur ${lignes.length})` : 'Lire') : 'Ouvrir', ouvrir(t), true));
+  }
+  if (sorte !== 'envoi' && sorte !== 'facture' && mesDroits().responsable) boutons.push(bouton('Plus tard', () => plusTard(cleTache(t)), false));
+  return h('div', { class: `carte-maintenant${bande === 1 ? ' urgent' : ''}`, 'data-sorte': sorte.split('|')[0] },
+    h('div', { class: 'cm-etiquette' }, h('span', { class: 'cm-num' }, String(numero)), BANDES[bande]),
+    h('p', { class: 'cm-titre' }, titre),
+    detail ? h('p', { class: 'cm-detail' }, detail) : null,
+    h('div', { class: 'cm-boutons' }, ...boutons),
+    suite ? h('p', { class: 'cm-suite' }, suite) : null);
+}
+
+function dessinerMaintenant(zone, { taches, groupe, cleTache, ligneTache, nEnvois }) {
+  if (!zone) return;
+  const avecBande = taches.map((t) => ({ t, b: bandeTache(t, groupe) })).sort((x, y) => x.b - y.b);
+  // Cartes : les lignes de même sorte se suivent dans une carte.
+  const cartes = [];
+  for (const { t, b } of avecBande) {
+    const sorte = sorteTache(t);
+    const deja = cartes.find((c) => c.sorte === sorte && c.b === b);
+    if (deja && !sorte.startsWith('une|')) deja.lignes.push(t); else cartes.push({ sorte, b, lignes: [t] });
+  }
+  const vues = cartes.slice(0, MAINTENANT_CARTES);
+  const autres = cartes.slice(MAINTENANT_CARTES).flatMap((c) => c.lignes);
+  const nouvelles = donnees.commandes.filter((c) => c.creeLe && Date.now() - c.creeLe < 864e5 && etatCommande(c) !== 'annulee').length;
+  const impayes = donnees.commandes.filter(commandeImpayee).length;
+  const ouvert = zone.dataset.ouvert === 'oui';
+  const parBande = (b) => autres.filter((t) => bandeTache(t, groupe) === b);
+  zone.replaceChildren(
+    nouvelles || cartes.length ? h('p', { class: 'cm-resume' }, ...[nouvelles ? h('strong', {}, nouvelles > 1 ? `${nouvelles} nouvelles commandes` : '1 nouvelle commande') : null,
+      nouvelles ? ' depuis hier' : null, nouvelles && cartes.length ? ' · ' : null,
+      cartes.length ? `${pluriel(vues.length, 'chose')} d'abord${autres.length ? `, ${autres.length} ensuite` : ''}` : null].filter(Boolean)) : null,
+    ...(cartes.length ? vues.map((c, i) => carteMaintenant(i + 1, c.b, c.lignes, { cleTache, nEnvois }))
+      : [h('div', { class: 'carte-maintenant calme' }, h('p', { class: 'cm-titre' }, 'Rien à faire aujourd\'hui'),
+        h('p', { class: 'cm-detail' }, 'Ce qui demande un geste apparaîtra ici.'))]),
+    impayes ? h('p', { class: 'cm-seul' }, 'Papote s\'en occupe : ', h('strong', {}, impayes > 1 ? `${impayes} impayés` : '1 impayé'),
+      ' relancé' + (impayes > 1 ? 's' : '') + ' par Stripe, sans rien à faire de votre part.') : null,
+    autres.length && !ouvert ? h('button', { type: 'button', class: 'link cm-autres', onclick: () => { zone.dataset.ouvert = 'oui'; afficherAccueil(); } },
+      `Voir ${autres.length > 1 ? `les ${autres.length} autres choses` : 'l\'autre chose'}`) : null,
+    ...(ouvert ? [1, 2, 3, 4, 5, 6].filter((b) => parBande(b).length).map((b) => h('div', { class: 'cm-bande' },
+      h('h3', {}, BANDES[b]), h('ul', { class: 'a-faire liste-courte' }, ...parBande(b).map(ligneTache)))) : []));
+}
+
 function afficherAccueil() {
   if (!donnees) return;
   const cmd = donnees.commandes;
@@ -1234,6 +1386,8 @@ function afficherAccueil() {
       ouvert ? null : h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { bloc.dataset.ouvert = 'oui'; afficherAccueil(); } }, `Voir les ${siennes.length - COURTE} autres`))].filter(Boolean));
     fonduNouveaux(bloc.lastChild, [...bloc.lastChild.querySelectorAll(':scope > li.ligne-tache')]);
   }
+  // Téléphone (25/12, admin « la plus simple possible ») : ce qu'il y a à faire maintenant, une carte à la fois.
+  dessinerMaintenant($('maintenant'), { taches, groupe, cleTache, ligneTache, nEnvois });
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
