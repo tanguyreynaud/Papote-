@@ -209,3 +209,43 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Ours polaire : fr.vikidia.org ; en.wikipedia.org
 - Lettre au Père Noël : laposte.fr ; fr.wikipedia.org
 - Brie de Meaux : tastefrance.com ; en.wikipedia.org
+
+## 27 décembre
+- Marlene Dietrich : biography.com ; en.wikipedia.org
+- Johannes Kepler : worldhistory.org ; en.wikipedia.org
+- Peter Pan : history.com ; londontheatredirect.com
+- Crocodile : futura-sciences.com ; fr.vikidia.org ; en.wikipedia.org
+- L’Ange bleu : larousse.fr ; en.wikipedia.org
+- Arbois et le vin jaune : jura-tourism.com ; en.wikipedia.org
+
+## 28 décembre
+- Maggie Smith : biography.com ; en.wikipedia.org
+- Stan Lee : biography.com ; en.wikipedia.org
+- Première séance de cinéma : history.com ; nationalgeographic.com ; en.wikipedia.org
+- Coquille Saint-Jacques : techno-science.net ; france.fr ; en.wikipedia.org
+- Ouvreuses et esquimaux : letribunaldunet.fr ; francewithvero.com
+- Eden de La Ciotat : cnc.fr ; madeinmarseille.net
+
+## 29 décembre
+- Madame de Pompadour : chateauversailles.fr ; fr.vikidia.org
+- Pablo Casals : classical-music.com ; en.wikipedia.org
+- Texas : history.com ; tsl.texas.gov ; en.wikipedia.org
+- Ver à soie : futura-sciences.com ; geneawiki.com ; en.wikipedia.org
+- Porcelaine de Sèvres : 1stdibs.com ; en.wikipedia.org
+- Villefranche-de-Conflent : pariszigzag.fr ; fr.wikipedia.org
+
+## 30 décembre
+- Patti Smith : biography.com ; en.wikipedia.org
+- Rudyard Kipling : biography.com ; fr.vikidia.org
+- Métro de Tokyo : oldtokyo.com ; en.wikipedia.org
+- Panthère : futura-sciences.com ; en.wikipedia.org
+- Le Livre de la jungle : fr.vikidia.org ; en.wikipedia.org
+- Fondue savoyarde : mon-sejour-en-montagne.com ; fr.wikipedia.org
+
+## 31 décembre
+- Elizabeth Arden : thecanadianencyclopedia.ca ; en.wikipedia.org
+- Henri Matisse : artsper.com ; fr.vikidia.org
+- Times Square : npr.org ; en.wikipedia.org
+- Chêne-liège : techno-science.net ; provence7.com
+- Nouvel an dans le monde : spain.info ; parismatch.be
+- Champagne : worldhistory.org ; nationalgeographic.com
