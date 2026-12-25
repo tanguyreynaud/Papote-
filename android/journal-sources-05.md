@@ -57,3 +57,59 @@ Deux sites par histoire. Les faits seulement ; le texte est de nous.
 - Koala : fr.vikidia.org ; fr.wikipedia.org
 - Yo-yo : fr.wikipedia.org ; en.wikipedia.org
 - Huelgoat : tourismebretagne.com ; camping-car.com
+
+## 8 mai
+- Marie Myriam : fr.wikipedia.org/wiki/Marie_Myriam ; en.wikipedia.org/wiki/Marie_Myriam
+- Fernandel : fr.wikipedia.org/wiki/Fernandel ; en.wikipedia.org/wiki/Fernandel (surnom : « on raconte »)
+- 8 mai 1945 : cheminsdememoire.gouv.fr ; saint-evarzec.bzh (Historique sur le 8 mai 45)
+- Bouton d’or : fr.wikipedia.org/wiki/Renoncule_âcre ; cam.ac.uk (why buttercups reflect yellow on chins)
+- Kiri le clown : fr.wikipedia.org/wiki/Kiri_le_clown ; thetvdb.com (Kiri le clown)
+- Fêtes d’Orléans : fr.wikipedia.org (Fêtes johanniques d’Orléans) ; publicsenat.fr (fêtes de Jeanne d’Arc à Orléans)
+
+## 9 mai
+- Candice Bergen : fr.wikipedia.org/wiki/Candice_Bergen ; en.wikipedia.org/wiki/Candice_Bergen
+- Adam Opel : stellantis.com ; fr.wikipedia.org (Adam Opel)
+- Fête des mères aux États-Unis : history.com ; fr.wikipedia.org/wiki/Fête_des_mères
+- Rougequeue noir : fr.wikipedia.org/wiki/Rougequeue_noir ; en.wikipedia.org/wiki/Black_redstart
+- Un homme et une femme : fr.wikipedia.org ; en.wikipedia.org/wiki/A_Man_and_a_Woman
+- Pont-canal de Briare : fr.wikipedia.org ; pariszigzag.fr
+
+## 10 mai
+- Marie-France Pisier : fr.wikipedia.org ; en.wikipedia.org
+- Fred Astaire : en.wikipedia.org ; fr.wikipedia.org/wiki/Mariage_royal
+- Train transcontinental : history.com (May 10) ; en.wikipedia.org (First transcontinental railroad)
+- Pivoine : fr.wikipedia.org/wiki/Pivoine ; en.wikipedia.org/wiki/Peony
+- La Bicyclette : fr.wikipedia.org (Yves Montand, Pierre Barouh) ; en.wikipedia.org/wiki/La_Bicyclette
+- Tarasque : fr.wikipedia.org/wiki/Tarasque ; en.wikipedia.org/wiki/Tarasque
+
+## 11 mai
+- Martha Graham : fr.wikipedia.org ; en.wikipedia.org (phrase du père : « on raconte »)
+- Salvador Dalí : fr.wikipedia.org (Dalí, Chupa Chups) ; en.wikipedia.org (tamanoir : « on raconte »)
+- Deep Blue : fr.wikipedia.org ; en.wikipedia.org (Deep Blue versus Garry Kasparov)
+- Saints de glace : fr.wikipedia.org ; en.wikipedia.org/wiki/Ice_Saints
+- Jokari : fr.wikipedia.org/wiki/Jokari ; en.wikipedia.org/wiki/Jokari
+- Hermione : fr.wikipedia.org/wiki/Hermione_(2014) ; en.wikipedia.org (French frigate Hermione, 2014)
+
+## 12 mai
+- Katharine Hepburn : en.wikipedia.org ; fr.wikipedia.org (vélo : « on raconte »)
+- Gabriel Fauré : fr.wikipedia.org ; en.wikipedia.org
+- George VI : fr.wikipedia.org ; en.wikipedia.org (Coronation of George VI and Elizabeth)
+- Faon du chevreuil : fr.wikipedia.org/wiki/Chevreuil_européen ; en.wikipedia.org/wiki/Roe_deer
+- Le Salaire de la peur : fr.wikipedia.org ; en.wikipedia.org/wiki/The_Wages_of_Fear
+- Arc-et-Senans : fr.wikipedia.org ; en.wikipedia.org (Royal Saltworks at Arc-et-Senans)
+
+## 13 mai
+- Daphné du Maurier : fr.wikipedia.org ; en.wikipedia.org
+- Stevie Wonder : fr.wikipedia.org ; en.wikipedia.org
+- Grand Prix de 1950 : fr.wikipedia.org ; en.wikipedia.org (1950 British Grand Prix)
+- Iris : fr.wikipedia.org (Iris, genre végétal) ; en.wikipedia.org/wiki/Iris_(plant)
+- Roland-Garros : fr.wikipedia.org (stade, terre battue) ; en.wikipedia.org
+- Cerises de Céret : fr.wikipedia.org/wiki/Céret ; en.wikipedia.org/wiki/Céret
+
+## 14 mai
+- Cate Blanchett : fr.wikipedia.org ; en.wikipedia.org
+- George Lucas : en.wikipedia.org ; fr.wikipedia.org (Lucas, Chewbacca) (nom du chien : « on raconte »)
+- Louis XIV : fr.wikipedia.org ; en.wikipedia.org (Louis XIV, Ballet Royal de la Nuit)
+- Zèbre : fr.wikipedia.org/wiki/Zèbre ; en.wikipedia.org/wiki/Zebra
+- La caméra explore le temps : fr.wikipedia.org ; thetvdb.com
+- D’Artagnan : fr.wikipedia.org (D’Artagnan, Lupiac) ; en.wikipedia.org
