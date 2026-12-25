@@ -171,3 +171,83 @@ Secondes lectures faites le 25/12 : Diderot et Catherine II (en.wikipedia.org), 
 - Coing : provence7.com ; worldwidewords.org
 - Quitte ou double : slate.fr ; purepeople.com ; history.uni.lu
 - La Bonne Mère : aleteia.org ; marseille-tourisme.com ; atlasobscura.com
+
+## 22 octobre
+- Catherine Deneuve : en.wikipedia.org ; rtbf.be
+- Liszt : austria.info ; classical-music.com
+- Premier parachute : en.wikipedia.org ; history.com
+- Vulcain : anigaido.com ; binic-etables-sur-mer.fr (fiche papillon)
+- Peau d’âne : en.wikipedia.org ; cnc.fr
+- Les Baux : lesbauxdeprovence.com ; journee-mondiale.com
+
+## 23 octobre
+- Gertrude Ederle : en.wikipedia.org ; history.com
+- Pelé : universalis.fr ; biography.com
+- iPod : npr.org ; en.wikipedia.org
+- Ginkgo : vikidia.org ; futura-sciences.com
+- Cassette : en.wikipedia.org (Lou Ottens) ; rtbf.be
+- Les deux caps : en.wikipedia.org ; nausicaa.fr
+
+## 24 octobre
+- Annie Taylor : history.com ; en.wikipedia.org
+- Gilbert Bécaud : en.wikipedia.org ; europe1.fr
+- ONU : timeanddate.com ; developmentaid.org
+- Sanglier : vikidia.org ; larousse.fr
+- Le Quai des brumes : en.wikipedia.org ; allocine.fr
+- Cascades du Hérisson : jura-tourism.com ; routard.com
+
+## 25 octobre
+- Helen Reddy : en.wikipedia.org ; rollingstone.com
+- Picasso : biography.com ; history.com
+- Micro-ondes : spectrum.ieee.org ; rallypoint.com
+- Hêtre : vikidia.org ; futura-sciences.com
+- Corde à sauter : académie d’Orléans-Tours (jeux de cour il y a 100 ans) ; en.wikipedia.org
+- Vallauris : cotedazurfrance.fr ; vallaurisgolfejuan-tourisme.fr
+
+## 26 octobre
+- Mahalia Jackson : en.wikipedia.org ; kennedy-center.org
+- Bob Hoskins : en.wikipedia.org ; kqed.org
+- Règles du football : thefa.com ; moneyweek.com
+- Rat des moissons : vikidia.org ; anigaido.com
+- Billes : académie d’Orléans-Tours ; wikimonde.com
+- Rubans : musée d’Art et d’Industrie de Saint-Étienne ; fashionnetwork.com
+
+## 27 octobre
+- Ruby Dee : en.wikipedia.org ; biography.com
+- Paganini : universalis.fr ; classical-music.com
+- Métro de New York : history.com ; untappedcities.com
+- Épicéa de résonance : vd.ch ; waldwissen.net
+- Zazie : en.wikipedia.org ; larousse.fr
+- Mirecourt : corilon.com ; en.wikipedia.org
+
+## 28 octobre
+- Edith Head : en.wikipedia.org ; oscars.org
+- Jonas Salk : salk.edu ; lemelson.mit.edu
+- Gulliver : pbs.org ; fee.org
+- Girolle : vikidia.org ; futura-sciences.com
+- Fermeture Éclair : en.wikipedia.org ; lemelson.mit.edu
+- Eguisheim : pariszigzag.fr ; les-plus-beaux-villages-de-france.org
+
+## 29 octobre
+- Fanny Brice : en.wikipedia.org ; jwa.org
+- John Glenn : nasa.gov ; history.com
+- Internet : lk.cs.ucla.edu ; npr.org
+- Kaki : futura-sciences.com ; jardiner-malin.fr
+- Boule à neige : austria.info (1905) ; en.wikipedia.org (fin du 19e siècle), d’où « vers 1900 »
+- Pic du Midi : en.wikipedia.org ; techno-science.net
+
+## 30 octobre
+- Ruth Gordon : en.wikipedia.org ; goldenglobes.com
+- Claude Lelouch : festival-cannes.com ; en.wikipedia.org
+- Orson Welles : pbs.org ; npr.org
+- Arc-en-ciel : vikidia.org ; espace-sciences.org
+- Signé Furax : coolfrenchcomics.com ; europe1.fr ; chalons-tourisme.com
+- Villedieu-les-Poêles : vikidia.org ; journee-mondiale.com
+
+## 31 octobre
+- Marie Laurencin : universalis.fr ; artuk.org
+- Michael Collins : space.com ; en.wikipedia.org
+- Mont Rushmore : nps.gov ; history.com
+- Citrouille : jardiner-malin.fr ; allodocteurs.fr
+- Halloween : rtbf.be ; ireland.com
+- Crêpe dentelle : cuisinedaubery.com ; unidivers.fr
