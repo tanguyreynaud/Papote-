@@ -1546,3 +1546,19 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body:has(.maintenant > *) .contenu .tuiles-espaces .pastille { position: absolute; top: 4px; right: 4px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; }
 }
 
+/* Comptabilité au téléphone (25/12) : le mois en 3 chiffres, le détail replié. */
+.admin-body .compta-mois { display: none; }
+@media (max-width: 860px) {
+  .admin-body .compta-mois { display: block; }
+  .admin-body #bilan-zone:not(.detail-ouvert) .bilan-detail { display: none; }
+  .admin-body .compta-mois h2 { margin: 0 0 10px; }
+  .admin-body .cm-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .admin-body .cm-chiffre { min-width: 0; padding: 10px 8px; border-radius: 12px; background: var(--neutre-fond, #f6f1e8); }
+  .admin-body .cm-chiffre strong { display: block; font: 700 16px var(--display); white-space: nowrap; letter-spacing: -.02em; }
+  .admin-body .cm-chiffre strong.neg { color: var(--danger, #c62828); }
+  .admin-body .cm-chiffre span { font-size: 13px; color: var(--muted); }
+  .admin-body .cm-abonnes { margin: 10px 0; color: var(--muted); }
+  .admin-body .cm-abonnes a { font-weight: 700; color: var(--accent); text-decoration: none; }
+  .admin-body .compta-mois .cm-boutons { display: flex; gap: 8px; }
+  .admin-body .compta-mois .cm-boutons > * { flex: 1; min-height: 44px; }
+}
