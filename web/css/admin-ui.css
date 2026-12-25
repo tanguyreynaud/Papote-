@@ -1606,3 +1606,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body details.repli.historique-fiche { padding: 14px; }
   .admin-body details.repli.historique-fiche > summary h2 { font: 700 17px var(--display); }
 }
+
+/* Écrire à la famille depuis sa fiche (25/12) : la zone de texte prend la largeur de la carte. */
+.admin-body .ecrire-mail { margin-top: 12px; }
+.admin-body .ecrire-mail textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0 10px; }

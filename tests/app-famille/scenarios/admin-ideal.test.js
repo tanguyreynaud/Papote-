@@ -331,6 +331,32 @@ async function etape(t, pool, etat) {
 
 
 
+// Boîte contact@ imitée (imapflow et mailparser des fonctions, chargés à l'appel) : dossiers → e-mails déjà « lus ».
+function imiterBoite(dossiers) {
+  const resoudre = (m) => require.resolve(m, { paths: [process.env.PAPOTE_FONCTIONS || require('node:path').join(__dirname, '..', '.fonctions', 'functions')] });
+  class FausseBoite {
+    async connect() {}
+    async list() { return [{ path: 'INBOX' }, { path: 'Envoyés', specialUse: '\\Sent' }]; }
+    async getMailboxLock(d) { this.d = d; return { release() {} }; }
+    async search(q) {
+      const adresse = q.or[0].from;
+      const de = (m) => [...m.from.value, ...((m.to && m.to.value) || [])].map((x) => x.address);
+      return (dossiers[this.d] || []).map((m, i) => [m, i + 1]).filter(([m]) => de(m).includes(adresse)).map(([, i]) => i);
+    }
+    async download(uid) { return { content: dossiers[this.d][Number(uid) - 1] }; }
+    async append(chemin, brut) {
+      const tete = brut.split('\r\n\r\n')[0];
+      dossiers[chemin].push({ brut, messageId: `<copie-${dossiers[chemin].length}@papote>`, date: new Date(Date.now()), subject: 'Re: Le son de la tablette',
+        text: brut.split('\r\n\r\n').slice(1).join('\n'), from: { value: [{ address: 'contact@mapapote.fr' }] },
+        to: { value: [{ address: /^To: (.+)$/m.exec(tete)[1] }] } });
+    }
+    async logout() {}
+    close() {}
+  }
+  require.cache[resoudre('imapflow')] = { id: 'imapflow', loaded: true, exports: { ImapFlow: FausseBoite } };
+  require.cache[resoudre('mailparser')] = { id: 'mailparser', loaded: true, exports: { simpleParser: async (m) => m } };
+}
+
 test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ordre, une fiche par famille, compta en trois chiffres', async () => {
   await semer();
   const t = await ouvrirAdmin('ideal-tel', TEL);
@@ -359,12 +385,33 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   // Une fiche par famille : la tablette, les échanges, « Joint » noté.
   const refus = L.refus[0];
   const cmd = (await s.db.collection('commandes').get()).docs.find((d) => d.get('email') === refus.q.email);
+  // La boîte contact@ imitée : un e-mail de la famille, la copie de la réponse rangée dans « Envoyés ».
+  const boite = { INBOX: [{ messageId: '<son@exemple.fr>', date: new Date(Date.now() - 3600e3), subject: 'Le son de la tablette',
+    text: 'Bonjour,\nle son est trop faible, est-ce normal ?\n\nLe 27 févr., Papote a écrit :\n> ancien', from: { value: [{ address: refus.q.email }] } }], Envoyés: [] };
+  imiterBoite(boite);
   await p.goto(`${banc.origine}/admin.html#commande/${cmd.id}`);
   await p.locator('#dashboard').waitFor({ state: 'visible' });
   await p.locator('.carte-tablette-client').waitFor();
+  // L'e-mail de la famille est dans Échanges, sans la citation ; « Répondre » écrit de contact@ dans la même conversation.
+  const recu = p.locator('.carte-echanges li.elle', { hasText: 'le son est trop faible' });
+  await recu.waitFor();
+  assert.doesNotMatch(await recu.innerText(), /ancien/);
+  await recu.getByRole('button', { name: 'Répondre' }).click();
+  const zoneMail = p.locator('.ecrire-mail textarea');
+  await zoneMail.waitFor();
+  await zoneMail.fill('Bonjour,\n\nMontez le son avec le bouton du côté.\n\nTanguy');
+  const avantMails = s.boite.length;
+  await p.locator('.ecrire-mail').getByRole('button', { name: 'Envoyer' }).dblclick();
+  await p.locator('.carte-echanges li.moi', { hasText: 'E-mail envoyé : Re: Le son de la tablette' }).waitFor();
+  await s.calme();
+  const partis = s.boite.slice(avantMails).filter((m) => m.a === refus.q.email);
+  assert.strictEqual(partis.length, 1, 'double appui : un seul e-mail');
+  assert.strictEqual(partis[0].entetes['In-Reply-To'], '<son@exemple.fr>');
+  assert.strictEqual(boite.Envoyés.length, 1, 'copie rangée dans Envoyés');
+  await p.waitForTimeout(2500);
   assert.match(await p.locator('.carte-tablette-client').innerText(), /Redémarrer[\s\S]*Dépanner/);
   const echanges = p.locator('.carte-echanges');
-  assert.match(await echanges.innerText(), /Commande passée/);
+  assert.match(await echanges.innerText(), /Tablette envoyée/);
   // Impayé : « Appeler » et « E-mail » sont dans la carte « À faire », pas répétés dans Échanges.
   assert.doesNotMatch(await echanges.innerText(), /Appeler/);
   assert.match(await echanges.innerText(), /Joint/);
@@ -376,6 +423,8 @@ test('admin au téléphone (25/12) : accueil « Maintenant », colis dans l\'ord
   await capture('fiche');
   // « Pas de réponse » touché par erreur : « Annuler » dans la bulle, rien n'est écrit.
   const avant = ((await cmd.ref.get()).get('relances') || []).length;
+  const plusAnciens = p.locator('.carte-echanges').getByRole('button', { name: /^Voir (les \d+|le) plus ancien/ });
+  if (await plusAnciens.count()) await plusAnciens.click();
   await p.locator('.carte-echanges').getByRole('button', { name: 'Pas de réponse' }).click();
   await p.locator('.carte-echanges li', { hasText: 'Appel : pas de réponse' }).waitFor();
   await p.locator('.annuler-bulle').click();
