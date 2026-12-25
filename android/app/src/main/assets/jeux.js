@@ -2107,7 +2107,7 @@
       on(damier, 'click', function (e) { Dames.toucher(p, e); });
       zone.appendChild(Dames.pile(s, -1, 'Vous avez pris'));
       zone.appendChild(damier);
-      zone.appendChild(Dames.pile(s, 1, 'Basile a pris'));
+      zone.appendChild(Dames.pile(s, 1, 'Vous a pris'));
       corps.appendChild(zone);
       p.damier = damier; p.zone = zone;
       Dames.gestes(p);
