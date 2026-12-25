@@ -365,6 +365,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    Notifications. Leur place reste prise ensuite : rien ne saute quand ils s'effacent. */
 .suite { position: relative; }
 .suite.place { height: 64px; }
+/* Photos, Vidéos : dans le vide laissé sous la dernière carte (.gallery) ; la page ne s'allonge pas. */
+.gallery + .suite.place { margin: -88px 0 24px; }
 .suite-points { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; opacity: 0; transition: opacity .2s ease-out; pointer-events: none; }
 .suite.attend:not(.coupe) .suite-points { opacity: 1; }
 .suite-points span { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: .3; }
