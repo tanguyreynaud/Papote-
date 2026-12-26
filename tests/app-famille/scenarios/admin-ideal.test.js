@@ -502,10 +502,12 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await p.setInputFiles('#banque-fichier', fichier);
   await p.locator('#banque-etat', { hasText: '1 prélèvement sans facture' }).waitFor();
   await p.getByText(/^3 opérations ajoutées/).waitFor();
-  await p.getByRole('button', { name: 'OK' }).click();
+  // Le message est une bulle (ou une fenêtre « OK » selon la version de l'appli) : on la ferme si elle est là.
+  const fermerMessage = () => p.getByRole('button', { name: 'OK' }).click({ timeout: 3000 }).catch(() => {});
+  await fermerMessage();
   await p.setInputFiles('#banque-fichier', fichier);
   await p.getByText(/^Relevé déjà ajouté, rien de nouveau/).waitFor();
-  await p.getByRole('button', { name: 'OK' }).click();
+  await fermerMessage();
   assert.strictEqual((await s.db.collection('banque').get()).size, 3, 'le même relevé deux fois : rien en double');
   await p.goto(`${banc.origine}/admin.html#compta/bilan`);
   await p.locator('#compta-mois .cm-chiffre').first().waitFor();
