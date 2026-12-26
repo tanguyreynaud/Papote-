@@ -3119,7 +3119,7 @@
   // la visio ne part plus que depuis l'app du proche. Un proche sans numéro est encore appelé par internet.
   // Android (AppelGsm.java) nous dit l'état de l'appel : Papote.onGsm({etat, sortant, numero, uid, name, cause}).
   // Un proche appelle : ça sonne (photo, « vous appelle »), Mamie décroche avec le gros bouton, jamais
-  // tout seul. Mamie appelle sans réponse : on raccroche au bout de 18 s (armerSansReponse).
+  // tout seul. Mamie appelle sans réponse : on raccroche au bout de 25 s, SOS 18 s (armerSansReponse).
   var gsm = null;          // { uid, name, tel, sortant, enLigne, timer, onEnd }
   var reveilAppel = false;
 
@@ -3232,14 +3232,19 @@
   //    l'appel au plus tôt à 20,2 s (mesuré 20,2 à 23,5 s) ; s'il allait répondre, il rappelle.
   //  - « En ligne » en moins de 4,5 s : c'est la messagerie d'un téléphone éteint ou sans réseau (mesuré
   //    2,0 à 3,7 s ; le décroché le plus rapide possible, 4,66 s) : on raccroche (SOS : proche suivant).
+  // Appel ordinaire : 25 s (26/12). Chez Mamie l'appel passe en 3G et met plusieurs secondes à sonner : à 18 s, les
+  // proches n'avaient pas le temps de décrocher (deux appels manqués, 25 et 26/12). Une messagerie de temps en temps
+  // vaut mieux qu'un proche raté. Le SOS garde 18 s : une messagerie y bloquerait la chaîne jusqu'à 2 min 07.
   // Réglables à distance (families/{fid}.reglagesAppel, en secondes, lu par Sync.java), bornés ici aussi.
   // NON couvert : un appel refusé part en messagerie en 4 à 8 s, comme un vrai décroché.
-  var APPEL_SANS_REPONSE_DEFAUT_MS = 18000, APPEL_MESSAGERIE_DEFAUT_MS = 4500;
-  var appelSansReponseMs = APPEL_SANS_REPONSE_DEFAUT_MS, appelMessagerieMs = APPEL_MESSAGERIE_DEFAUT_MS;
+  var APPEL_SANS_REPONSE_DEFAUT_MS = 25000, SOS_SANS_REPONSE_DEFAUT_MS = 18000, APPEL_MESSAGERIE_DEFAUT_MS = 4500;
+  var appelSansReponseMs = APPEL_SANS_REPONSE_DEFAUT_MS, sosSansReponseMs = SOS_SANS_REPONSE_DEFAUT_MS, appelMessagerieMs = APPEL_MESSAGERIE_DEFAUT_MS;
   function setReglagesAppel(r) {
-    var sr = r && typeof r.sansReponseMs === 'number' && isFinite(r.sansReponseMs) ? r.sansReponseMs : APPEL_SANS_REPONSE_DEFAUT_MS;
+    // Réglé à distance : la même valeur pour l'appel ordinaire et le SOS.
+    var sr = r && typeof r.sansReponseMs === 'number' && isFinite(r.sansReponseMs) ? Math.max(10000, Math.min(45000, r.sansReponseMs)) : 0;
     var me = r && typeof r.messagerieMs === 'number' && isFinite(r.messagerieMs) ? r.messagerieMs : APPEL_MESSAGERIE_DEFAUT_MS;
-    appelSansReponseMs = Math.max(10000, Math.min(45000, sr));
+    appelSansReponseMs = sr || APPEL_SANS_REPONSE_DEFAUT_MS;
+    sosSansReponseMs = sr || SOS_SANS_REPONSE_DEFAUT_MS;
     appelMessagerieMs = Math.max(0, Math.min(8000, me)); // 0 : règle de la messagerie directe coupée
   }
   function noterAppel(texte) {
@@ -3249,11 +3254,12 @@
   function armerSansReponse() {
     clearTimeout(gsm.timer);
     var appel = gsm;
-    var reste = appelSansReponseMs - (Date.now() - gsm.depart);
+    var delai = appel.sos ? sosSansReponseMs : appelSansReponseMs;
+    var reste = delai - (Date.now() - gsm.depart);
     gsm.timer = setTimeout(function () {
       if (gsm === appel && gsm.sortant && !gsm.enLigne) {
         gsm.sansReponse = true;
-        noterAppel((gsm.sos ? 'SOS : ' : 'Appel : ') + gsm.who + ' sans réponse après ' + Math.round(appelSansReponseMs / 1000) + ' s, raccroché' + (gsm.sos ? ', proche suivant' : ''));
+        noterAppel((gsm.sos ? 'SOS : ' : 'Appel : ') + gsm.who + ' sans réponse après ' + Math.round(delai / 1000) + ' s, raccroché' + (gsm.sos ? ', proche suivant' : ''));
         raccrochage = 0;
         gsmHangup();
       }

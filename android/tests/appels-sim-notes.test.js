@@ -68,13 +68,13 @@ test('Mamie appelle Julie par la carte SIM, Julie décroche : un seul appel not�
   } finally { await b.fermer(); }
 });
 
-test('Julie ne répond pas (18 s), ou sa messagerie décroche tout de suite : noté « pas répondu »', async () => {
+test('Julie ne répond pas (25 s), ou sa messagerie décroche tout de suite : noté « pas répondu »', async () => {
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
     await choisir(b, 'Julie');
     await b.android('onGsm', { etat: 'appel', sortant: true, uid: 'julie', name: 'Julie' });
-    await b.avancer(19000);
+    await b.avancer(26000);
     await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'raccroche', uid: 'julie', name: 'Julie' });
     await b.avancer(5000);
     let notes = await appelsNotes(b);
