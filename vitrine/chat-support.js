@@ -37,7 +37,7 @@
   // Tanguy, 23/12 : le bouton dit ce qu'il fait (« Redémarrer la tablette », « Régler la météo »), pas « Ouvrir … ».
   var ECRANS = {
     redemarrer: 'Redémarrer la tablette', depanner: 'Ouvrir « Dépanner la tablette »', abonnement: 'Ouvrir mon abonnement',
-    wifi: 'Régler le Wi-Fi', inviter: 'Inviter un proche', membres: 'Voir les membres', volumes: 'Régler les volumes',
+    wifi: 'Régler le Wi-Fi', inviter: 'Inviter un proche', membres: 'Voir les membres', numero: 'Enregistrer son numéro', volumes: 'Régler les volumes',
     sonnerie: 'Choisir la sonnerie', lecture: 'Régler la lecture à voix haute', camera: 'Vérifier la caméra',
     qualite: 'Régler la qualité des appels', nuit: 'Régler la nuit', accueil: 'Choisir l’écran d’accueil',
     defilement: 'Régler le défilement des photos', meteo: 'Régler la météo', jeux: 'Régler les jeux',
@@ -46,7 +46,7 @@
     messages: 'Ouvrir les messages', agenda: 'Ouvrir l’agenda', anniversaires: 'Ouvrir les anniversaires', profil: 'Ouvrir mon profil',
   };
   // Appli d'avant ces boutons précis (papoteAller ne les connaît pas) : l'écran qui les contient.
-  var REPLI = { redemarrer: 'depanner', sonnerie: 'options', lecture: 'options', camera: 'options', qualite: 'options',
+  var REPLI = { numero: 'membres', redemarrer: 'depanner', sonnerie: 'options', lecture: 'options', camera: 'options', qualite: 'options',
     accueil: 'options', defilement: 'options', meteo: 'options', jeux: 'options', sos: 'options', alerte: 'options' };
   var LIENS = {
     // « Être prévenu » quand toutes les tablettes sont parties (le serveur choisit entre les deux d'après le stock, 10/12).

@@ -501,6 +501,8 @@ const SCENES = [
   // SMS et appels aux 5 premiers seulement (Tanguy, 22/12) : famille nombreuse.
   { groupe: 'Réglages', titre: 'Modifier : SOS famille, famille nombreuse (SMS et appels aux 5 premiers)', plein: true, donnees: () => connecte({ nombreux: true }), faire: toucher(page('settings'), modifier('sos-ordre-card')) },
   { groupe: 'Réglages', titre: 'Réglages : La famille (responsable)', plein: true, donnees: () => connecte(), faire: toucher(page('settings'), FAMILLE) },
+  // Mamie en premier avec son numéro et « Ajouter » (Tanguy, 26/12) : seulement quand la tablette a un numéro.
+  { groupe: 'Réglages', titre: 'Réglages : La famille, le numéro de Mamie à ajouter aux contacts', plein: true, donnees: () => connecte({ sim: true }), faire: toucher(page('settings'), FAMILLE) },
   { groupe: 'Réglages', titre: 'Inviter un proche', plein: true, donnees: () => connecte(), faire: toucher('#btn-invite') },
   { groupe: 'Réglages', titre: 'Inviter : invitations en attente', plein: true, donnees: () => connecte({ docs: {
     [`families/${FID}/invitations/paul@exemple.fr`]: { email: 'paul@exemple.fr', fid: FID, familyName: 'Mamie Jeanne', invitedBy: 'Julie', createdAt: ilYa(1) },

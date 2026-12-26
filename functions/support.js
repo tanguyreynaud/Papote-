@@ -375,6 +375,8 @@ const ACTIONS = {
     wifi: 'Réglages, « La tablette », « Wi-Fi »',
     inviter: 'page « Inviter »',
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
+    // Tanguy, 26/12 : le numéro de Mamie, à retrouver après « C'est déjà fait » (nouveau téléphone, contact effacé).
+    numero: 'le numéro de téléphone de la tablette, à voir ou à ajouter à ses contacts : Réglages, « La famille », première ligne, bouton « Ajouter »',
     volumes: 'Réglages, « La tablette », « Volumes de la tablette »',
     sonnerie: 'Réglages, « La tablette », « Sonnerie »',
     lecture: 'Réglages, « La tablette », « Lecture à voix haute »',
@@ -548,12 +550,13 @@ const LIBELLES_ECRANS = [
   [/«\s*Ordre d[’']appel et SOS\s*»/i, 'sos'], [/«\s*Alerte d[’']inactivité\s*»/i, 'alerte'],
   [/Options de la tablette|Sur l[’']accueil de la tablette/i, 'options'],
   [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
+  [/«\s*Ajouter\s*»[^.]{0,60}contacts|contacts[^.]{0,80}«\s*Ajouter\s*»|«\s*La famille\s*»[^.]{0,80}«\s*Ajouter\s*»/i, 'numero'],
   [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'], [/onglet\s*«?\s*Anniversaires/i, 'anniversaires'],
 ];
 // Boutons « larges » et les boutons plus précis qu'ils contiennent : quand la réponse cite l'un de ceux-ci, il
 // remplace le large (« Dépanner » puis « Redémarrer la tablette » → bouton « Redémarrer la tablette »).
 const REGLAGES_TABLETTE = ['wifi', 'volumes', 'sonnerie', 'lecture', 'camera', 'qualite', 'nuit', 'accueil', 'defilement', 'meteo', 'jeux', 'sos', 'alerte', 'depanner', 'redemarrer'];
-const PLUS_PRECIS = { depanner: ['redemarrer'], options: REGLAGES_TABLETTE };
+const PLUS_PRECIS = { membres: ['numero'], depanner: ['redemarrer'], options: REGLAGES_TABLETTE };
 function boutonsDeduits(reponse, page) {
   if (page !== 'appli') return [];
   const trouves = LIBELLES_ECRANS.map(([motif, nom]) => ({ nom, ou: reponse.search(motif) })).filter((x) => x.ou >= 0);
@@ -592,7 +595,7 @@ function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
   if (page === 'site') liste += `. Si la personne est clairement déjà cliente et doit faire quelque chose dans l'appli, tu peux aussi mettre un écran de l'appli (le bouton ouvrira l'appli au bon endroit, avec la conversation) : ${enListe(ACTIONS.appli)}`;
-  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. Prends toujours le bouton le plus précis, celui qui mène droit à ce que la personne veut faire : pour redémarrer la tablette, [ALLER:redemarrer] (pas « depanner ») ; pour la météo, [ALLER:meteo] (pas « options ») ; « options » seulement si aucun autre ne convient. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
+  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. Prends toujours le bouton le plus précis, celui qui mène droit à ce que la personne veut faire : pour redémarrer la tablette, [ALLER:redemarrer] (pas « depanner ») ; pour la météo, [ALLER:meteo] (pas « options ») ; dès que la personne cherche le numéro de téléphone de son proche ou de la tablette, veut l’enregistrer dans ses contacts, a changé de téléphone ou ne reconnaît pas ses appels, [ALLER:numero] en premier (pas « membres ») ; « options » seulement si aucun autre ne convient. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
