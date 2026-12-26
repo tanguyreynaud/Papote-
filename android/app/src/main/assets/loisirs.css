@@ -11,10 +11,10 @@
 /* Grandes tuiles en couleur, le dessin en haut à droite et le nom en bas à gauche (oui de Tanguy, 24/12). */
 .lz-menu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; }
 .lz-tuile { position: relative; display: block; overflow: hidden; max-width: 58vmin; padding: 0; border: 0; border-radius: 6vmin; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); text-align: left; }
-.lz-menu .lz-tuile[data-loisir=defi] { background: #d9481f; background: -webkit-linear-gradient(-45deg, #9f1239, #d9481f); background: linear-gradient(135deg, #9f1239, #d9481f); }
+.lz-menu .lz-tuile[data-loisir=defi] { background: #c13d18; background: -webkit-linear-gradient(-45deg, #9f1239, #c13d18); background: linear-gradient(135deg, #9f1239, #c13d18); }
 .lz-menu .lz-tuile[data-loisir=jeux] { background: #1b7f4d; background: -webkit-linear-gradient(-45deg, #0c4f33, #1b7f4d); background: linear-gradient(135deg, #0c4f33, #1b7f4d); }
-.lz-menu .lz-tuile[data-loisir=meteo] { background: #1f7fc0; background: -webkit-linear-gradient(-45deg, #0b5fa5, #1f7fc0); background: linear-gradient(135deg, #0b5fa5, #1f7fc0); }
-.lz-menu .lz-tuile[data-loisir=journal] { background: #c2660c; background: -webkit-linear-gradient(-45deg, #8a3a0a, #c2660c); background: linear-gradient(135deg, #8a3a0a, #c2660c); }
+.lz-menu .lz-tuile[data-loisir=meteo] { background: #1a6fab; background: -webkit-linear-gradient(-45deg, #0b5fa5, #1a6fab); background: linear-gradient(135deg, #0b5fa5, #1a6fab); }
+.lz-menu .lz-tuile[data-loisir=journal] { background: #ab580a; background: -webkit-linear-gradient(-45deg, #8a3a0a, #ab580a); background: linear-gradient(135deg, #8a3a0a, #ab580a); }
 .lz-menu .lz-tuile[data-loisir=quiz] { background: #7c3aed; background: -webkit-linear-gradient(-45deg, #3b1d8f, #7c3aed); background: linear-gradient(135deg, #3b1d8f, #7c3aed); }
 .lz-tuile .jx-nom { position: absolute; left: 4.5vmin; bottom: 4vmin; margin: 0; color: #fff; font-size: 8.6vmin; line-height: 1.04; }
 .lz-temp { position: absolute; left: 4.5vmin; top: 4vmin; color: #fff; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 10vmin; font-weight: 800; line-height: 1; }

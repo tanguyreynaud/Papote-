@@ -654,3 +654,15 @@ body.night .jx-aide.bravo { color: #c7c2f0; }
 body.night .jx-mes-points { background: #3a3556; color: #e6e3f0; }
 .jx-mes-points b { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; }
 .jx-mes-points span { display: block; }
+
+/* ---------- Textes à lire de loin (26/12, contrastes mesurés sur tous les écrans) ---------- */
+/* Le soir, les petits textes autour des cartes gardaient leur couleur du jour : presque invisibles sur le fond bleu nuit.
+   Les cases claires (à vous de jouer) restent claires, avec leur texte foncé. */
+body.night .jx-bel-info { color: #e6e3f0; }
+body.night .jx-lab, body.night .jx-bel-info small, body.night .jx-bel-plis, body.night .jx-ardoise, body.night .jx-pioche-nb { color: #c7c2f0; }
+body.night .jx-ordi-nb { color: #c7c2f0; }
+body.night .a-toucher .jx-lab, body.night .jx-bel-joueur.joue .jx-lab { color: #3f3b52; }
+body.night .jx-bel-info .jx-rouge, body.night .jx-prendre .jx-rouge { color: #ff8f8f; }
+body.night .jx-bel-info .jx-noir, body.night .jx-prendre .jx-noir { color: #fff; }
+/* « Sur la table », posé sur le tapis ou sur le bois : blanc sur un fond assombri. */
+.jx-rami .jx-table .jx-lab, .jeux.jx-jetons .jx-table .jx-lab { -webkit-align-self: flex-start; align-self: flex-start; padding: 0 1.8vmin; border-radius: 99vmin; background: rgba(0, 0, 0, .42); color: #fff; }
