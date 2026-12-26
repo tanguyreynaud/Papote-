@@ -7,7 +7,6 @@
   "scope": "/",
   "display": "standalone",
   "background_color": "#fdfaf5",
-  "theme_color": "#fdfaf5",
   "related_applications": [
     {
       "platform": "webapp",

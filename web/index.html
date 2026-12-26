@@ -12,6 +12,8 @@
        (.app-android, famille.css). -->
   <script>try { if (/[?&](natif|pause)=/.test(location.search) || document.referrer.startsWith('android-app://fr.mapapote.famille')) sessionStorage.setItem('papote.app', '1'); if (sessionStorage.getItem('papote.app') === '1' || (/Android/.test(navigator.userAgent) && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('app-android'); } catch (e) { /* rien */ }</script>
   <title>Papote</title>
+  <!-- Pas de « theme_color » dans manifest.webmanifest : Chrome en peignait la barre des boutons Android, crème même en
+       mode sombre. Sans lui, elle suit le réglage clair ou sombre du téléphone ; la barre du haut suit ces deux lignes. -->
   <meta name="theme-color" content="#fdfaf5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">

@@ -102,10 +102,10 @@ document.addEventListener('click', (e) => {
   if (!e.clientX && !e.clientY && dernierToucher && e.timeStamp - dernierToucher.t < 100) return;
   dernierToucher = { x: e.clientX, y: e.clientY, t: e.timeStamp, ev: e }; }, { capture: true, passive: true });
 
-// Ce qui ne se coupe jamais en deux lignes : « Wi-Fi », et un guillemet, un « ! » ou un « ? » avec son mot (le « » » restait seul sur la
+// Ce qui ne se coupe jamais en deux lignes : « Wi-Fi », et un guillemet, un « ! », un « ? » ou un « : » avec son mot (le « » » restait seul sur la
 // dernière ligne : « Livebox-6A2F / » »). Un mot très long garde le droit de passer à la ligne.
 // Le texte lu (textContent) ne change pas.
-const SANS_COUPURE = /(« \S{1,22}(?: [!?])? »|« \S{1,22}|\S{1,22}(?: [!?])? »|\S{1,22} [!?]|Wi-Fi)/;
+const SANS_COUPURE = /(« \S{1,22}(?: [!?])? »|« \S{1,22}|\S{1,22}(?: [!?])? »|\S{1,22} [!?:]|Wi-Fi)/;
 export function poserSansCoupure(el, texte) {
   const morceaux = String(texte ?? '').split(SANS_COUPURE);
   if (morceaux.length === 1) { el.textContent = texte; return; }
