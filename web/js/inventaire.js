@@ -44,7 +44,7 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
     page.replaceChildren(
       h('p', { class: 'colis-retour' }, h('a', { href: '#stock' }, '‹ Matériel')),
       h('a', { class: 'colis-bouton', href: '#inventaire/comptage' }, h('span', {}, h('strong', {}, commence ? 'Continuer le comptage' : 'Compter le stock'),
-        h('small', {}, 'Une fois par an, le 31 décembre, ou quand tu veux'))),
+        h('small', {}, 'Une fois par an, le 31 décembre, ou quand vous voulez'))),
       h('h2', { class: 'colis-titre' }, 'Inventaires faits'),
       ...(faits.length ? faits.map((i) => h('div', { class: 'colis-carte' }, h('strong', {}, `Inventaire du ${jour(i.le)}`),
         h('span', {}, `Valeur du stock : ${euros(i.valeur)}`),
@@ -95,7 +95,7 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
         } }));
     };
     const carte = (titre, texte, lignes) => (lignes.length ? [h('h2', { class: 'colis-titre' }, titre), h('p', { class: 'colis-detail' }, texte), h('div', { class: 'inventaire-carte' }, ...lignes)] : []);
-    const rayon = (r) => carte(RAYONS[r], r === 'emballage' ? 'Écris combien il t\'en reste.' : 'Écris combien tu en comptes.', d.accessoires.filter((a) => rayonDe(a) === r).sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(article));
+    const rayon = (r) => carte(RAYONS[r], r === 'emballage' ? 'Écrivez combien il en reste.' : 'Écrivez combien vous en comptez.', d.accessoires.filter((a) => rayonDe(a) === r).sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(article));
 
     const terminer = h('button', { type: 'button', class: 'primary', onclick: async () => {
       const manquants = [...tablettes.filter((t) => !b.tablettes.includes(t.id)).map((t) => t.ref || 'une tablette sans numéro'),
@@ -117,8 +117,8 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
     } }, 'Terminer');
     page.replaceChildren(...[
       h('p', { class: 'colis-retour' }, h('a', { href: '#inventaire' }, '‹ Inventaire')),
-      ...carte('Tablettes', 'Coche les tablettes que tu as devant toi.', cases(tablettes, 'tablettes', (t) => t.ref || 'Sans numéro', (t) => d.etats[t.etat])),
-      ...carte('Cartes SIM', 'Coche les cartes que tu as devant toi.', cases(sims, 'sims', (s) => s.numero || (s.iccid ? `ICCID ${s.iccid.slice(-4)}` : 'Sans numéro'), (s) => s.operateur || '')),
+      ...carte('Tablettes', 'Cochez les tablettes que vous avez devant vous.', cases(tablettes, 'tablettes', (t) => t.ref || 'Sans numéro', (t) => d.etats[t.etat])),
+      ...carte('Cartes SIM', 'Cochez les cartes que vous avez devant vous.', cases(sims, 'sims', (s) => s.numero || (s.iccid ? `ICCID ${s.iccid.slice(-4)}` : 'Sans numéro'), (s) => s.operateur || '')),
       ...rayon('tablette'), ...rayon('emballage'),
       h('div', { class: 'colis-pied' }, reste, terminer)]);
     maj();

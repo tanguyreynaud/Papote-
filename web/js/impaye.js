@@ -18,6 +18,12 @@ function el(tag, attrs = {}, ...enfants) {
   return e;
 }
 
+const relanceTexte = (r) => {
+  const d = r[r.length - 1];
+  const quand = new Date(d.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  return `Relancé ${r.length > 1 ? `${r.length} fois, la dernière ` : ''}le ${quand}${d.moyen === 'appel' ? ' par téléphone' : d.moyen === 'e-mail' ? ' par e-mail' : ''}.`;
+};
+
 /** Vrai si l'abonnement est en retard de paiement ou suspendu pour impayé. */
 export const estImpaye = (statut) => ['impaye', 'suspendu', 'past_due'].includes(statut);
 
@@ -47,6 +53,25 @@ export function blocImpaye(o) {
   ].filter(Boolean);
   // Seulement une fois suspendue : avant, le client a encore ses 7 jours (l'action reste dans le ⋮).
   const arreter = o.arreter && suspendu && !o.resiliationLe ? el('button', { type: 'button', class: 'secondary danger', onclick: o.arreter }, 'Arrêter l\'abonnement') : null;
+  // Trace des relances (passe « lundi chargé », 24/12) : appeler ou écrire se note tout seul, la carte dit la dernière.
+  const derniere = (o.relances || []).slice(-1)[0];
+  const trace = el('p', { class: 'a-faire-texte small muted', hidden: derniere ? null : '' },
+    derniere ? relanceTexte(o.relances) : '');
+  if (o.noter) {
+    for (const [lien, moyen] of [[appeler, 'appel'], [petits.find((x) => x.href && x.href.startsWith('mailto:')), 'e-mail']]) {
+      if (!lien) continue;
+      lien.addEventListener('click', () => {
+        // Deux touchers de suite (double appui, appel relancé tout de suite) : une seule relance notée par minute.
+        const avant = (o.relances || []).slice(-1)[0];
+        if (avant && avant.moyen === moyen && Date.now() - avant.le < 60_000) return;
+        const r = [...(o.relances || []), { le: Date.now(), moyen }];
+        o.relances = r;
+        trace.textContent = relanceTexte(r);
+        trace.hidden = false;
+        Promise.resolve(o.noter(moyen)).catch(() => {});
+      });
+    }
+  }
   const regle = o.resiliationLe ? '' : ` ${o.payeur || 'Le client'} règle dans l'appli : Réglages › Mon profil › Abonnement.`;
   const bloc = el('div', { class: 'card carte-a-faire urgent alerte-impaye', role: 'status' },
     el('p', { class: 'a-faire-quoi' }, 'À faire'),
@@ -54,6 +79,7 @@ export function blocImpaye(o) {
     montant,
     el('p', { class: 'a-faire-texte' }, suite),
     regle ? el('p', { class: 'a-faire-texte' }, regle.trim()) : null,
+    trace,
     appeler || petits.length || arreter ? el('div', { class: 'boutons-impaye a-faire-actions' },
       appeler, petits.length ? el('div', { class: 'a-faire-deux' }, ...petits) : null, arreter) : null);
   bloc.montant = (texte) => { montant.textContent = texte || ''; montant.hidden = !texte; };

@@ -219,6 +219,11 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
     bulle.setAttribute('role', 'status');
     document.body.append(bulle);
   }
+  // Fenêtre ouverte (un parcours qui s'enchaîne) : la bulle passe dedans, sinon elle resterait sous son voile.
+  // Sauf la fenêtre d'attente (« Noté… ») et la fenêtre « Modifier » du téléphone, qui se ferment : la bulle y disparaîtrait avec son « Annuler ».
+  const ouverte = document.querySelector('dialog[open]:not(.attente-papote):not(.feuille-saisie)');
+  const parent = ouverte || document.body;
+  if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');
   mot.className = 'bulle-texte';
   mot.textContent = `${texte} ✓`;
@@ -445,6 +450,27 @@ function h(tag, attrs = {}, ...enfants) {
   return el;
 }
 
+// Propositions sous un champ (Tanguy 25/12 : « Vendeur, il faut une liste ? ») : un champ libre, et sous lui les noms
+// déjà utilisés qui contiennent les lettres tapées (sans tenir compte des majuscules ni des accents). Toucher une
+// proposition remplit le champ ; un nouveau nom reste possible. liste : noms, du plus utilisé au moins utilisé.
+const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export function propositionsSous(champ, liste, { max = 6 } = {}) {
+  const zone = h('div', { class: 'propositions', role: 'group', 'aria-label': 'Déjà utilisés' });
+  const noms = [...new Set((liste || []).filter(Boolean).map(String))];
+  const maj = () => {
+    const tape = sansAccents(champ.value);
+    const vus = noms.filter((n) => sansAccents(n) !== tape && (!tape || sansAccents(n).includes(tape))).slice(0, max);
+    zone.replaceChildren(...vus.map((n) => h('button', { type: 'button', class: 'proposition', onclick: () => {
+      champ.value = n;
+      champ.dispatchEvent(new Event('input', { bubbles: true }));
+    } }, n)));
+    zone.hidden = !vus.length;
+  };
+  champ.addEventListener('input', maj);
+  maj();
+  return zone;
+}
+
 // Crayon dessiné (Tanguy 08/12 : le caractère « ✎ » tombait plus bas que le texte sur Android, chaque téléphone le
 // dessinant avec sa propre police) : un petit dessin centré dans son bouton, au même endroit partout.
 export function iconeCrayon() {
@@ -461,9 +487,9 @@ export function iconeCrayon() {
 
 const memeValeur = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
 
-// Une ligne de fiche avec un petit crayon : ce seul champ passe en saisie, Entrée enregistre, Échap annule.
+// Une ligne de fiche : la toucher (ou son crayon) ouvre une fenêtre « Modifier » (téléphone : en bas, ordinateur : au centre).
 // opts : valeur (texte du champ), type, mode (clavier), options [[valeur, libellé]], long (zone de texte),
-// suffixe, aide, vide (texte si rien), court (petit champ de n caractères, ex. un jour du mois), convertir (saisie →
+// suffixe, aide, propositions (noms déjà utilisés, ou fonction qui les rend), vide (texte si rien), court (petit champ de n caractères, ex. un jour du mois), convertir (saisie →
 // valeur envoyée), enregistrer(valeur) → promesse (vraie si enregistré), confirmer (texte ou fonction : fenêtre
 // avant d'enregistrer), annulable (false : pas d'« Annuler » après l'enregistrement).
 export function ligneModifiable(libelle, affiche, opts) {
@@ -494,59 +520,138 @@ export function ligneModifiable(libelle, affiche, opts) {
       h('button', { type: 'button', class: 'crayon no-print', title: `Modifier : ${libelle}`, 'aria-label': `Modifier : ${libelle}`, onclick: saisie }, iconeCrayon()));
   };
   // Toute la ligne s'ouvre au clic (sauf un lien dedans, qui garde son rôle).
-  dd.addEventListener('click', (e) => { if (!dd.classList.contains('en-saisie') && !e.target.closest('a, button')) saisie(); });
-  const saisie = async () => {
-    // opts.liste : le choix se fait dans une fenêtre lisible (choisirDansListe), enregistré dès qu'on touche une ligne.
-    if (opts.liste) {
-      const v = await choisirDansListe(opts.titreListe || libelle, opts.liste, { actuel: opts.valeur || '' });
-      if (v === undefined) return;
-      let valeur;
-      try { valeur = opts.convertir ? opts.convertir(v) : v; } catch (e) { prevenir(e.message); return; }
-      if (!await confirmerChangement(valeur)) return;
-      retirerAnnuler();
-      if (await opts.enregistrer(valeur)) offrirAnnuler(valeur);
-      return;
+  dd.addEventListener('click', (e) => { if (!dd.querySelector('.saisie-champ') && !e.target.closest('a, button')) saisie(); });
+  // Toucher la ligne (ou son crayon) ouvre une fenêtre, au téléphone posée en bas de l'écran, sur ordinateur au centre
+  // (Tanguy 25/12 : « chaque modif est compliquée et trop petite, il faut que ça ouvre un truc », puis « pareil sur
+  // ordi, ça serait plus simple ») : titre = nom de la ligne, grand champ (plusieurs lignes si le texte est long), le
+  // bon clavier (opts.mode / opts.type), « Enregistrer » et « Annuler » en grand. Une liste (opts.liste, opts.options) :
+  // toucher un choix le coche seulement, « Enregistrer » valide (pas d'erreur de doigt). Entrée enregistre (sauf dans
+  // un texte long), Échap annule. La fenêtre reste ouverte pendant l'envoi et si l'enregistrement échoue ; la ligne
+  // garde une marque de saisie (.saisie-champ) pour que la page ne se redessine pas dessous.
+  const saisie = () => new Promise((fini) => {
+    const brut = opts.valeur == null ? '' : String(opts.valeur);
+    const choix = opts.liste || (opts.options ? opts.options.map(([valeur, titre]) => ({ valeur, titre })) : null);
+    let choisi = opts.liste ? (opts.valeur || '') : brut;
+    let champ = null;
+    let corps;
+    if (choix) {
+      const boutons = choix.map((c) => {
+        const b = h('button', { type: 'button', class: 'feuille-choix', role: 'radio' },
+          h('span', { class: 'feuille-rond', 'aria-hidden': 'true' }),
+          h('span', { class: 'feuille-choix-texte' }, h('b', {}, c.titre), c.detail ? h('small', {}, c.detail) : null),
+          c.droite ? h('b', { class: 'feuille-choix-droite' }, c.droite) : null,
+          c.valeur === choisi ? h('span', { class: 'feuille-actuel' }, 'actuel') : null);
+        b.addEventListener('click', () => { choisi = c.valeur; marquer(); });
+        return [c.valeur, b];
+      });
+      const marquer = () => boutons.forEach(([v, b]) => { b.setAttribute('aria-checked', String(v === choisi)); b.classList.toggle('coche', v === choisi); });
+      marquer();
+      corps = h('div', { class: 'feuille-liste', role: 'radiogroup', 'aria-label': libelle }, boutons.map(([, b]) => b));
+    } else {
+      const texte = !opts.type && !opts.mode && !opts.court;
+      champ = texte && (opts.long || brut.length > 24)
+        ? h('textarea', { rows: opts.long ? 5 : 3, class: 'feuille-champ' })
+        : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
+      champ.value = brut;
+      champ.setAttribute('aria-label', libelle);
+      if (opts.aide) champ.placeholder = opts.aide;
+      corps = h('div', { class: 'feuille-ligne' }, champ, opts.suffixe ? h('span', { class: 'feuille-suffixe' }, opts.suffixe) : null);
+      if (opts.propositions) {
+        const liste = typeof opts.propositions === 'function' ? opts.propositions() : opts.propositions;
+        corps = h('div', {}, corps, propositionsSous(champ, liste));
+      }
     }
-    const champ = opts.options
-      ? h('select', {}, ...opts.options.map(([v, t]) => h('option', { value: v, selected: v === (opts.valeur || '') }, t)))
-      : opts.long ? h('textarea', { rows: 3 }) : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, placeholder: opts.aide || null,
-        class: opts.court ? 'court' : null, maxlength: opts.court ? String(opts.court) : null });
-    if (!opts.options) champ.value = opts.valeur == null ? '' : String(opts.valeur);
-    champ.setAttribute('aria-label', libelle);
-    const ok = h('button', { type: 'button', class: 'rond ok', title: 'Enregistrer (Entrée)', 'aria-label': 'Enregistrer' }, '✓');
-    const non = h('button', { type: 'button', class: 'rond non', title: 'Annuler (Échap)', 'aria-label': 'Annuler', onclick: lecture }, '✕');
+    const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
+    const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
+    const feuille = h('dialog', { class: 'feuille-saisie', 'aria-label': `Modifier : ${libelle}` }, h('h2', { class: 'feuille-titre' }, libelle), corps,
+      h('div', { class: 'feuille-boutons' }, non, ok));
+    const marque = h('div', { class: 'saisie-champ', hidden: true });
+    dd.append(marque);
+    // Fermée par nous ou par quiconque (close()) : la marque s'en va, la page peut se redessiner.
+    // Une autre adresse (bouton retour du téléphone, lien) : la fenêtre se ferme sans rien enregistrer.
+    const adresse = location.hash;
+    const surAdresse = () => { if (location.hash !== adresse && !ok.disabled) fermer(); };
+    addEventListener('hashchange', surAdresse);
+    feuille.addEventListener('close', () => { removeEventListener('hashchange', surAdresse); feuille.remove(); marque.remove(); fini(); });
+    const fermer = () => { if (feuille.open) feuille.close(); };
     const valider = async () => {
+      if (ok.disabled) return;
+      const brutSaisi = choix ? choisi : champ.value;
       let v;
-      try { v = opts.convertir ? opts.convertir(champ.value) : champ.value; } catch (e) { prevenir(e.message); return; }
-      if (memeValeur(v, ancienne())) { lecture(); return; }
-      if (!await confirmerChangement(v)) { champ.focus(); return; }
+      try { v = opts.convertir ? opts.convertir(brutSaisi) : brutSaisi; } catch (e) { prevenir(e.message); return; }
+      if (memeValeur(v, ancienne())) { fermer(); return; }
+      if (!await confirmerChangement(v)) return;
       retirerAnnuler();
-      // Le texte du champ, sélectionné à l'ouverture pour être retapé, ne reste pas surligné pendant l'envoi
-      // (balayage --appui : appui long sur ✓ → « texte sélectionné »).
-      try { champ.setSelectionRange(champ.value.length, champ.value.length); } catch { /* select, number : rien à faire */ }
-      window.getSelection?.()?.removeAllRanges();
+      champ?.blur();
       ok.disabled = true;
       boutonCharge(ok, true);
-      // Envoi en cours : la page peut se redessiner (saisieEnCours ne la bloque plus).
-      zoneSaisie.dataset.envoi = '1';
-      if (!await opts.enregistrer(v)) { ok.disabled = false; boutonCharge(ok, false); delete zoneSaisie.dataset.envoi; return; }
+      marque.dataset.envoi = '1';
+      if (!await opts.enregistrer(v)) { ok.disabled = false; boutonCharge(ok, false); delete marque.dataset.envoi; return; }
+      fermer();
       offrirAnnuler(v);
     };
     ok.addEventListener('click', valider);
-    champ.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); lecture(); }
-      if (e.key === 'Enter' && !opts.long) { e.preventDefault(); valider(); }
+    non.addEventListener('click', fermer);
+    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
+    // Toucher le fond sombre ferme, comme les autres fenêtres.
+    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    feuille.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'BUTTON' && !e.target.classList.contains('feuille-choix'))) return;
+      e.preventDefault();
+      valider();
     });
-    const zoneSaisie = h('div', { class: 'saisie-champ' }, champ, opts.suffixe ? h('span', { class: 'muted' }, opts.suffixe) : null, ok, non);
-    dd.classList.add('en-saisie');
-    dt.classList.add('en-saisie');
-    dd.replaceChildren(zoneSaisie);
-    champ.focus();
-    if (champ.select && !opts.options) champ.select();
-  };
+    document.body.append(feuille);
+    feuille.showModal();
+    // Le choix actuel se voit tout de suite, même au bas d'une longue liste.
+    corps.querySelector('.coche')?.scrollIntoView({ block: 'nearest' });
+    // Sur ordinateur, la main va au champ (Entrée, Échap tout de suite) ; au téléphone le clavier attend le doigt (clavier.js).
+    if (!auTelephone()) {
+      if (champ) { champ.focus(); champ.select?.(); } else corps.querySelector('.coche')?.focus();
+    }
+  });
   lecture();
   return [dt, dd];
 }
+
+// La même fenêtre « Modifier » pour plusieurs champs d'un coup (volumes d'une tablette…) : champs [{ nom, libelle,
+// valeur, mode, aide, suffixe }], enregistrer({ nom: texte }) → promesse (vraie si enregistré). Rend true si enregistré.
+export function modifierDansFenetre(titre, champs, enregistrer) {
+  return new Promise((fini) => {
+    const entrees = champs.map((c) => {
+      const input = h('input', { type: 'text', inputmode: c.mode || null, class: 'feuille-champ', placeholder: c.aide || null, 'aria-label': c.libelle });
+      input.value = c.valeur == null ? '' : String(c.valeur);
+      return [c.nom, input, h('label', { class: 'feuille-etiquette' }, h('span', {}, c.libelle),
+        h('span', { class: 'feuille-ligne' }, input, c.suffixe ? h('span', { class: 'feuille-suffixe' }, c.suffixe) : null))];
+    });
+    const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
+    const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
+    const feuille = h('dialog', { class: 'feuille-saisie', 'aria-label': titre }, h('h2', { class: 'feuille-titre' }, titre),
+      h('div', { class: 'feuille-champs' }, entrees.map(([, , l]) => l)), h('div', { class: 'feuille-boutons' }, non, ok));
+    let fait = false;
+    feuille.addEventListener('close', () => { feuille.remove(); fini(fait); });
+    const fermer = () => { if (feuille.open) feuille.close(); };
+    const valider = async () => {
+      if (ok.disabled) return;
+      ok.disabled = true;
+      boutonCharge(ok, true);
+      const valeurs = Object.fromEntries(entrees.map(([n, i]) => [n, i.value]));
+      fait = !!await enregistrer(valeurs);
+      ok.disabled = false;
+      boutonCharge(ok, false);
+      if (fait) fermer();
+    };
+    ok.addEventListener('click', valider);
+    non.addEventListener('click', fermer);
+    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
+    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
+    document.body.append(feuille);
+    feuille.showModal();
+    if (!auTelephone()) entrees[0]?.[1].focus();
+  });
+}
+
+const auTelephone = () => matchMedia('(max-width: 860px)').matches;
 
 // Même menu, écrit dans la page : <div class="menu-actions" data-texte="+ Ajouter" data-titre="…"> avec ses boutons
 // dedans (leurs id et leurs écouteurs ne changent pas) ; <p data-section>Titre</p> ouvre un groupe ; data-detail sur

@@ -191,7 +191,8 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
   const vues = [];
   for (let i = 0; i < 4; i++) {
     const titre = await titreEtape(t);
-    assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
+    // « La tablette » : la tablette et la carte SIM sont déjà choisies (passe « moins de touchers », 24/12).
+    if (titre !== 'La tablette') assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
     // Tanguy se trompe de tablette en lisant le numéro collé dessus.
     vues.push(await remplirEtape(t, { tablette, lue: 'T-999' }));
     assert.ok(await p.locator('.pc-suivant').isEnabled(), `étape « ${titre} » : bouton allumé après les gestes`);
@@ -278,9 +279,8 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   assert.doesNotMatch(await zone.innerText(), /enceinte/i, 'plus d\'enceinte (Tanguy, 27/11)');
   // Double appui sur « Enregistrer le retour » : une seule question, un seul retour.
   await p.getByRole('button', { name: 'Enregistrer le retour' }).dblclick();
-  assert.strictEqual(await fenetre(t).count(), 1);
-  assert.match(await fenetre(t).innerText(), /Tout le matériel est revenu/);
-  await fenetre(t).locator('button.primary').click();
+  // Tout est revenu, rien à prélever : plus de fenêtre de confirmation, le bouton suffit (24/12).
+  assert.strictEqual(await fenetre(t).count(), 0);
   await p.locator('#dc-corps .annonce').waitFor();
   assert.match(await p.locator('#dc-corps .annonce').innerText(), /Retour enregistré/);
   await s.calme();
@@ -407,7 +407,8 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
   let vus = 0;
   // 3e passe (10/12) : toutes les pages du menu, pas seulement les quatre premières (l'assistant de l'Aide compris).
   for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#envois', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
-    await p.evaluate((h) => { location.hash = h; }, page);
+    // Une fenêtre « Modifier » laissée ouverte par la page d'avant (une liste n'a pas de champ à essayer) : fermée.
+    await p.evaluate((h) => { document.querySelectorAll('dialog.feuille-saisie[open]').forEach((d) => d.close()); location.hash = h; }, page);
     await p.waitForTimeout(900);
     const champs = await p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && !e.disabled && !e.readOnly)
       .slice(0, 10).map((e, i) => { e.dataset.essaiClavier = `${location.hash}-${i}`; return e.dataset.essaiClavier; }), CHAMPS);
@@ -429,6 +430,7 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
         const b = [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length && !x.disabled
           && /^(modifier|changer)/i.test((x.getAttribute('aria-label') || x.textContent || '').trim()))[n];
         if (!b) return null;
+        document.querySelectorAll('[data-essai-crayon]').forEach((x) => { delete x.dataset.essaiCrayon; });
         b.dataset.essaiCrayon = '1';
         return (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 40);
       }, k);
@@ -538,4 +540,69 @@ test('admin : « Relever maintenant » sous le détail de factures@ : « Relevé
     if (avant === undefined) delete process.env.FACTURES_IMAP;
     else process.env.FACTURES_IMAP = avant;
   }
+});
+
+// « Colis déposé » en un toucher (24/12) : « Annuler » quelques secondes ; l'e-mail « en route » attend ce délai côté
+// serveur et ne part pas si le dépôt est annulé.
+test('admin : « Colis déposé » puis « Annuler » : la commande revient à préparer, aucun e-mail « en route »', async () => {
+  const avantDelai = process.env.PAPOTE_DELAI_MAIL_ENVOI;
+  process.env.PAPOTE_DELAI_MAIL_ENVOI = '5000';
+  try {
+    const { tablette, id } = await commandePrete();
+    const t = await ouvrirAdmin('annuler-depot', { largeur: 390, hauteur: 844 });
+    const p = t.page;
+    await p.goto(`${banc.origine}/admin.html#commande/${id}`);
+    await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+    await parcours(t).waitFor();
+    for (let i = 0; i < 4; i++) { await remplirEtape(t, { tablette }); assert.strictEqual(await suivant(t), ''); }
+    await remplirEtape(t, { tablette });
+    const mailsAvant = s.boite.filter((m) => /en route/i.test(m.sujet)).length;
+    await suivant(t);
+    const annuler = p.locator('.bulle-annonce.visible button.annuler-bulle');
+    await annuler.waitFor({ timeout: 5_000 });
+    assert.match(await p.locator('.bulle-annonce').innerText(), /déposé/);
+    if (process.env.PAPOTE_CAPTURES) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/annuler-depot.png` });
+    await annuler.click();
+    await p.waitForFunction(() => /annulé/i.test(document.querySelector('.bulle-annonce')?.textContent || ''), null, { timeout: 10_000 });
+    await s.calme();
+    const c = await s.lire(`commandes/${id}`);
+    assert.strictEqual(c.expedition, 'a-preparer', 'le colis est repris');
+    assert.strictEqual(s.boite.filter((m) => /en route/i.test(m.sujet)).length, mailsAvant, 'aucun e-mail « en route »');
+    assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'preparee');
+  } finally {
+    if (avantDelai == null) delete process.env.PAPOTE_DELAI_MAIL_ENVOI; else process.env.PAPOTE_DELAI_MAIL_ENVOI = avantDelai;
+  }
+});
+
+// Tablette sur la box du client (25/12) : pas de carte SIM, ni étape « La carte SIM » ni test de carte ; l'étiquette
+// et le dépôt passent sans SIM (formule « wifi », règle serveur de l'étiquette).
+test('admin : commande offerte « sur la box », « Préparer l\'envoi » sans carte SIM jusqu\'au colis déposé', async () => {
+  await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
+  const tablette = await a.tablettePreparee();
+  const { id } = await s.appeler('gestionCommandeOfferte', { nom: 'Mamie Box', formule: 'wifi', email: 'box@exemple.fr', telephone: '0612345678' }, a.TANGUY);
+  // Point relais noté sur la commande (une commande offerte n'en a pas à sa création).
+  await s.db.doc(`commandes/${id}`).update({ livraison: { transporteur: 'mondial-relay', id: '012345', nom: 'Relais test', adresse: '2 rue des Lilas', cp: '07000', ville: 'Privas' } });
+  assert.strictEqual((await s.lire(`commandes/${id}`)).formule, 'wifi');
+  const t = await ouvrirAdmin('ordinateur', { hash: `#commande/${id}` });
+  const p = t.page;
+  await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+  await parcours(t).waitFor();
+  const liste = await p.locator('dialog.parcours .pc-etapes').innerText();
+  assert.doesNotMatch(liste, /carte SIM/i, liste);
+  assert.match(await p.locator('.pc-corps').innerText(), /Sur la box du client : pas de carte SIM/);
+  for (let i = 0; i < 6 && await titreEtape(t) !== 'Étiquette et dépôt'; i++) {
+    await remplirEtape(t, { tablette });
+    assert.strictEqual(await suivant(t), '', `étape « ${await titreEtape(t).catch(() => '?')} »`);
+  }
+  assert.strictEqual(await titreEtape(t), 'Étiquette et dépôt');
+  await remplirEtape(t, { tablette });
+  assert.strictEqual(await suivant(t), '');
+  await parcours(t).waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
+  await s.calme();
+  const c = await s.lire(`commandes/${id}`);
+  assert.strictEqual(c.expedition, 'envoyee');
+  const fiche = await s.lire(`stock/${tablette.fiche}`);
+  assert.strictEqual(fiche.etat, 'envoyee');
+  assert.ok(!fiche.simId, 'aucune carte SIM reliée');
+  assert.strictEqual(nbAppels('gestionSim'), 0, 'aucune carte touchée pendant la préparation');
 });
