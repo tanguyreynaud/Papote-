@@ -67,6 +67,26 @@ public class AppelGsm extends InCallService {
         return dernierEtat == null || courant == null ? new JSONObject() : dernierEtat;
     }
 
+    /** L'appel en cours passe en 2G ou 3G (vu chez Mamie le 25/12 : CALL_NETWORK_TYPE = 15, HSPA+). */
+    static boolean reseauLent() {
+        Call c = courant;
+        try {
+            Call.Details d = c == null ? null : c.getDetails();
+            android.os.Bundle b = d == null ? null : d.getExtras();
+            return b != null && reseauLent(b.getInt(android.telecom.TelecomManager.EXTRA_CALL_NETWORK_TYPE, 0));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 0 : inconnu (délai court gardé) ; 4G, 5G et Wi-Fi : l'appel sonne vite ; le reste : 2G ou 3G. */
+    static boolean reseauLent(int type) {
+        return type != android.telephony.TelephonyManager.NETWORK_TYPE_UNKNOWN
+                && type != android.telephony.TelephonyManager.NETWORK_TYPE_LTE
+                && type != android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN
+                && type != android.telephony.TelephonyManager.NETWORK_TYPE_NR;
+    }
+
     static boolean decrocher() {
         Call c = courant;
         if (c == null || c.getState() != Call.STATE_RINGING) return false;

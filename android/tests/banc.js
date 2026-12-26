@@ -81,6 +81,7 @@ function imitation(etat) {
     // Appels par la carte SIM (etat.telephone : la tablette sait téléphoner) ; phoneCall renvoie false avec etat.telephoneKo,
     // phoneHangup avec etat.raccrocherKo (plus d'appel côté Android) ; phoneState lit etat.appelGsm.
     phoneReady: () => !!window.__etat.telephone,
+    phoneSlowNetwork: () => !!window.__etat.reseauLent, // appel passé en 2G ou 3G
     phoneCall: (...args) => { window.__appels.push({ nom: 'phoneCall', args }); return !window.__etat.telephoneKo; },
     // Le 15 (ap16) : même réglage que phoneCall.
     phoneEmergency: (...args) => { window.__appels.push({ nom: 'phoneEmergency', args }); return !window.__etat.telephoneKo; },

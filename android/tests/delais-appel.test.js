@@ -1,6 +1,7 @@
 // Appels de Mamie par la carte SIM (appel ordinaire et SOS), règles choisies par Tanguy le 19/11 après
 // les mesures sur T-003 (carte Sosh) :
-//  - sans réponse au bout de 25 s (SOS : 18 s) : la tablette raccroche (25 s depuis le 26/12, l'appel en 3G sonne tard) ;
+//  - sans réponse au bout de 18 s : la tablette raccroche (la messagerie arrive au plus tôt à 20,2 s) ;
+//    appel passé en 2G ou 3G : 33 s, il met une quinzaine de secondes à sonner chez le proche (26/12) ;
 //  - « en ligne » en moins de 4,5 s : messagerie d'un téléphone éteint, la tablette raccroche ;
 //  - les deux délais se règlent à distance (families/{fid}.reglagesAppel) ;
 //  - pendant un SOS, « Raccrocher » arrête tout : l'appel en cours et les proches suivants.
@@ -117,7 +118,7 @@ test('SOS : la messagerie de Paul (téléphone éteint) décroche à 2 s : raccr
   } finally { await b.fermer(); }
 });
 
-// ---------- Sans réponse (25 s, SOS 18 s) ----------
+// ---------- Sans réponse (18 s) ----------
 
 test('SOS : Paul ne répond pas : raccroché entre 17 et 19 s (plus 45 s), puis Julie, puis Marc', async () => {
   const b = await tablette();
@@ -149,11 +150,45 @@ test('sans réponse : le délai ne repart pas de zéro quand Android annonce « 
     await appelNormal(b, 'Julie');
     await b.avancer(10000);
     await b.android('onGsm', { etat: 'appel', ...JULIE }); // réseau lent : « ça sonne » dit tard
-    await b.avancer(14000);
-    assert.strictEqual(await raccroches(b), 0, '24 s depuis le départ');
+    await b.avancer(7000);
+    assert.strictEqual(await raccroches(b), 0, '17 s depuis le départ');
     await b.avancer(2000);
-    assert.strictEqual(await raccroches(b), 1, '25 s depuis le départ de l’appel, pas depuis « ça sonne »');
+    assert.strictEqual(await raccroches(b), 1, '18 s depuis le départ de l’appel, pas depuis « ça sonne »');
     await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('appel passé en 3G : 33 s au lieu de 18 s (ça sonne une quinzaine de secondes plus tard), appel ordinaire et SOS', async () => {
+  const b = await tablette({ reseauLent: true });
+  try {
+    await appelNormal(b, 'Julie');
+    await b.avancer(32000);
+    assert.strictEqual(await raccroches(b), 0, 'pas raccroché à 18 s');
+    await b.avancer(2000);
+    assert.strictEqual(await raccroches(b), 1, 'raccroché à 33 s');
+    assert.match((await journal(b))[0], /Appel : Julie sans réponse après 33 s, raccroché$/);
+    await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...JULIE });
+    await b.avancer(5000);
+    await b.vider();
+    await sos(b);
+    await b.android('onGsm', { etat: 'appel', ...PAUL });
+    await b.avancer(22000);
+    assert.strictEqual(await raccroches(b), 0, 'SOS : pas raccroché à 18 s');
+    await b.android('onGsm', { etat: 'enLigne', ...PAUL });
+    await b.avancer(20000);
+    assert.strictEqual(await raccroches(b), 0, 'décroché à 22 s : jamais coupé');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('appel en 3G avec un délai réglé à distance : le réglage l’emporte', async () => {
+  const b = await tablette({ reseauLent: true }, { reglagesAppel: { sansReponseMs: 20000 } });
+  try {
+    await appelNormal(b, 'Julie');
+    await b.avancer(19000);
+    assert.strictEqual(await raccroches(b), 0);
+    await b.avancer(2000);
+    assert.strictEqual(await raccroches(b), 1, 'raccroché à 20 s');
   } finally { await b.fermer(); }
 });
 
@@ -179,7 +214,7 @@ test('réglage à distance : 12 s sans réponse et règle de la messagerie coup�
   } finally { await b.fermer(); }
 });
 
-test('réglage à distance : valeurs folles bornées (10 à 45 s, 0 à 8 s) ; réglage retiré : retour à 25 s et 4,5 s', async () => {
+test('réglage à distance : valeurs folles bornées (10 à 45 s, 0 à 8 s) ; réglage retiré : retour à 18 s et 4,5 s', async () => {
   const b = await tablette({}, { reglagesAppel: { sansReponseMs: 500, messagerieMs: 60000 } });
   try {
     await appelNormal(b, 'Julie');
@@ -200,10 +235,10 @@ test('réglage à distance : valeurs folles bornées (10 à 45 s, 0 à 8 s) ; r�
     await b.android('onFamily', { ...PROCHES, reglagesAppel: null });
     await b.vider();
     await appelNormal(b, 'Julie');
-    await b.avancer(24000);
+    await b.avancer(17000);
     assert.strictEqual(await raccroches(b), 0);
     await b.avancer(2000);
-    assert.strictEqual(await raccroches(b), 1, 'retour à 25 s');
+    assert.strictEqual(await raccroches(b), 1, 'retour à 18 s');
     await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...JULIE });
     await b.avancer(5000);
     await b.android('onFamily', { ...PROCHES, reglagesAppel: { sansReponseMs: 'vite', messagerieMs: null } });

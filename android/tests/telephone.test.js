@@ -154,17 +154,17 @@ test('Mamie appelle Julie par téléphone : ça sonne, en ligne, puis « Appel t
   } finally { await b.fermer(); }
 });
 
-test('Julie ne répond pas : la tablette raccroche au bout de 25 s, puis la liste des personnes', async () => {
+test('Julie ne répond pas : la tablette raccroche au bout de 18 s (avant sa messagerie), puis la liste des personnes', async () => {
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
     await choisir(b, 'Julie');
     await b.android('onGsm', { etat: 'appel', sortant: true, uid: 'julie', name: 'Julie' });
-    await b.avancer(24000);
+    await b.avancer(17000);
     assert.strictEqual((await b.appels('phoneHangup')).length, 0);
     await b.avancer(2000);
-    assert.strictEqual((await b.appels('phoneHangup')).length, 1, 'raccroché à 25 s');
-    assert.match((await b.appels('logAppel'))[0].args[0], /Appel : Julie sans réponse après 25 s/);
+    assert.strictEqual((await b.appels('phoneHangup')).length, 1, 'raccroché à 18 s');
+    assert.match((await b.appels('logAppel'))[0].args[0], /Appel : Julie sans réponse après 18 s/);
     await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'raccroche', uid: 'julie', name: 'Julie' });
     assert.match(await b.texte('.call-out'), /Julie n’a pas pu répondre/);
     await b.avancer(4500);

@@ -59,4 +59,15 @@ public class AppelGsmTest {
         org.junit.Assert.assertFalse("ancien appel remplacé : ignoré", AppelGsm.estLAppelSuivi(ancien, nouveau));
         org.junit.Assert.assertFalse("plus d'appel suivi : ignoré", AppelGsm.estLAppelSuivi(ancien, null));
     }
+
+    // Mamie, 25 et 26/12 : en 3G l'appel met une quinzaine de secondes à sonner, le délai sans réponse est allongé.
+    @Test
+    public void lAppelEn2GOu3GEstLent() {
+        org.junit.Assert.assertTrue("HSPA+, vu chez Mamie", AppelGsm.reseauLent(15));
+        org.junit.Assert.assertTrue("UMTS", AppelGsm.reseauLent(3));
+        org.junit.Assert.assertFalse("inconnu : délai court gardé", AppelGsm.reseauLent(0));
+        org.junit.Assert.assertFalse("4G", AppelGsm.reseauLent(13));
+        org.junit.Assert.assertFalse("Wi-Fi", AppelGsm.reseauLent(18));
+        org.junit.Assert.assertFalse("5G", AppelGsm.reseauLent(20));
+    }
 }

@@ -964,6 +964,12 @@ public class MainActivity extends Activity implements Sync.Listener {
             return AppelGsm.raccrocher();
         }
 
+        /** L'appel en cours passe en 2G ou 3G : il met bien plus longtemps à sonner chez le proche. */
+        @JavascriptInterface
+        public boolean phoneSlowNetwork() {
+            return AppelGsm.reseauLent();
+        }
+
         /** État de l'appel téléphonique en cours ({} s'il n'y en a pas), pour une page qui vient de se recharger. */
         @JavascriptInterface
         public String phoneState() {
