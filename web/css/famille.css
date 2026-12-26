@@ -8,6 +8,7 @@
   --line: #e9e1d4;
   --accent: #4f46e5;
   --accent-text: #ffffff;
+  --accent-fond: #4f46e5; /* sous un texte blanc (boutons, choix pris) ; --accent : textes et icônes violets */
   --warm: #4338ca;
   --danger: #dc2626;
   --manque: #a61e1e;
@@ -38,7 +39,8 @@
     --muted: #a8a29e;
     --line: #2e2b28;
     --accent: #818cf8;
-    --accent-text: #1c1917;
+    --accent-text: #ffffff;
+    --accent-fond: #5b54ee;
     --danger: #f87171;
   --manque: #f09090;
     --manque: #f09090;
@@ -67,7 +69,8 @@
   --muted: #a8a29e;
   --line: #2e2b28;
   --accent: #818cf8;
-  --accent-text: #1c1917;
+  --accent-text: #ffffff;
+  --accent-fond: #5b54ee;
   --danger: #f87171;
   --ok: #4ade80;
   --shadow: none;
@@ -150,7 +153,7 @@ button:disabled { opacity: .45; cursor: default; }
 /* « Continuer » de « Vos informations » tant qu'il manque quelque chose : bouton creux (pas encore prêt) mais lisible
    (un bouton estompé tombait à un contraste de 2:1, illisible pour une vue faible) ; l'appui dit ce qui manque. */
 button.incomplet.primary { background: var(--surface); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
-.primary { background: var(--accent); color: var(--accent-text); min-height: 54px; }
+.primary { background: var(--accent-fond); color: var(--accent-text); min-height: 54px; }
 .link { color: var(--muted); padding: 10px 0; min-height: 44px; } /* cible tactile */
 .danger { color: var(--danger); }
 .wide { width: 100%; margin-top: 8px; }
@@ -346,7 +349,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   height: 64px;
   padding: 0;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fond);
   color: var(--accent-text);
   box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -422,7 +425,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   box-shadow: var(--shadow);
 }
 .bubble p { margin: 0; }
-.bubble.mine { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 6px; }
+.bubble.mine { align-self: flex-end; background: var(--accent-fond); color: var(--accent-text); border-bottom-right-radius: 6px; }
 .bubble.theirs { align-self: flex-start; border-bottom-left-radius: 6px; }
 /* Message en route : gris tant que la base ne l'a pas renvoyé, puis la vraie bulle indigo. */
 .bubble.mine.en-route { background: var(--line); color: var(--muted); cursor: default; }
@@ -462,7 +465,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   width: 50px; height: 50px;
   padding: 0;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fond);
   color: var(--accent-text);
 }
 
@@ -514,8 +517,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .choice-ligne { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .choice-ligne label { position: relative; justify-content: center; text-align: center; padding: 12px 6px; min-height: 48px; font-size: 16px; font-weight: 600; }
 .choice-ligne input { position: absolute; inset: 0; width: 100% !important; height: 100%; margin: 0; opacity: 0; cursor: pointer; } /* invisible mais couvre la case : un toucher n'importe où la choisit */
-.choice-ligne label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.choice-ligne label.coche { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.choice-ligne label:has(input:checked) { background: var(--accent-fond); border-color: var(--accent-fond); color: var(--accent-text); }
+.choice-ligne label.coche { background: var(--accent-fond); border-color: var(--accent-fond); color: var(--accent-text); }
 .choice-ligne label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 /* « Je suis » (une femme, un homme) : les deux mêmes cases, côte à côte. */
 .choice-ligne.choice-deux { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -630,7 +633,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .video-play {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: 72px; height: 72px; padding: 0; border-radius: 50%;
-  background: var(--accent); color: var(--accent-text); box-shadow: 0 4px 16px rgba(36, 33, 47, .25);
+  background: var(--accent-fond); color: var(--accent-text); box-shadow: 0 4px 16px rgba(36, 33, 47, .25);
 }
 .video-play svg { width: 34px; height: 34px; margin-left: 4px; }
 /* Plein écran : une icône dans le coin de la vidéo, sur un rond sombre pour se voir sur toute image. */
@@ -966,8 +969,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   height: 20px;
   padding: 0 5px;
   border-radius: 10px;
-  background: var(--danger);
-  color: var(--accent-text); /* blanc le jour, sombre la nuit (rouge clair) : lisible dans les deux cas */
+  background: #dc2626; /* blanc sur rouge soutenu, jour et nuit */
+  color: #fff;
   font-size: 12.5px;
   font-weight: 700;
   line-height: 20px;
@@ -1144,7 +1147,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .sans-appui body { pointer-events: none; }
 .nudge .avatar-empty { width: 48px; height: 48px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 /* « Envoyer une photo » : le geste principal de l'accueil, en indigo plein, plus grand que les autres cartes. */
-.photo-cta { padding: 20px 18px; gap: 16px; background: var(--accent); color: var(--accent-text); box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .12s; }
+.photo-cta { padding: 20px 18px; gap: 16px; background: var(--accent-fond); color: var(--accent-text); box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .12s; }
 .photo-cta:active { transform: scale(.98); }
 .photo-cta strong { font-size: 21px; }
 .photo-cta .small { opacity: 1; }
@@ -1162,7 +1165,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    Rail teinté et bordé, choix actif en indigo plein : avant, le rail avait la couleur du fond et ne se voyait pas. */
 .segmented { display: flex; gap: 6px; padding: 5px; margin: 4px 0 10px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 1.5px solid color-mix(in srgb, var(--accent) 26%, transparent); }
 .seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 10px; border-radius: 12px; color: var(--accent); font-weight: 700; transition: background-color .15s, color .15s; }
-.seg.active { background: var(--accent); color: var(--accent-text); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+.seg.active { background: var(--accent-fond); color: var(--accent-text); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
 .bday-date { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.4fr); gap: 10px; }
 .bday-date label { margin: 14px 0 0; }
 
@@ -1304,10 +1307,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Colonnes égales : les boutons gardent la même taille même si leurs marges intérieures diffèrent. */
 .dialog-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .dialog-buttons button { min-height: 48px; justify-content: center; }
-.danger-btn { background: var(--danger); color: #fff; }
-/* Nuit : le rouge est clair, le texte blanc n'y tient plus (contraste 2,8) : texte sombre, comme sur les boutons indigo. */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .danger-btn { color: var(--accent-text); } }
-:root[data-theme="dark"] .danger-btn { color: var(--accent-text); }
+/* Blanc sur un rouge soutenu, la nuit aussi : comme les boutons violets. */
+.danger-btn { background: #dc2626; color: #fff; }
 .data-card p { margin: 10px 0; } .data-card summary { font-size: 19px; }
 
 /* Envoi de plusieurs photos : défilement horizontal, une photo à la fois. Fond de la page (crème) autour d'une photo
@@ -1416,7 +1417,7 @@ body:has(#hors-ligne-bandeau:not([hidden])) .install-encart { display: none; }
 .install-encart { color: var(--text); white-space: normal; transition: transform .12s; }
 .install-encart[hidden] { display: none; }
 .install-encart:active { transform: scale(.98); }
-.install-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--accent-text); }
+.install-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent-fond); color: var(--accent-text); }
 .install-icone svg { width: 22px; height: 22px; }
 .install-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .install-texte strong { color: var(--accent); }
@@ -1491,7 +1492,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .dialog-que-faire > p { color: var(--muted); font-size: 15px; margin-bottom: 12px; }
 .dialog-etapes { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
 .dialog-etapes li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-.etape-num { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
+.etape-num { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-fond); color: var(--accent-text); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
 .etape-icone { width: 26px; height: 26px; color: var(--accent); }
 .etape-texte { display: grid; gap: 2px; font-size: 15px; line-height: 1.35; color: var(--muted); }
 .etape-texte strong { color: var(--text); font-size: 16.5px; }
@@ -1701,7 +1702,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .toggle-text span { font-size: 14px; font-weight: 400; color: var(--muted); }
 .toggle { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 52px !important; height: 32px; margin: 0 !important; padding: 0 !important; border: none !important; border-radius: 999px; background: var(--line); transition: background .2s; cursor: pointer; }
 .toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .2s; }
-.toggle:checked { background: var(--accent); }
+.toggle:checked { background: var(--accent-fond); }
 .toggle:checked::after { transform: translateX(20px); }
 .toggle:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
 .toggle-list .station { display: block; margin: 0 !important; padding: 12px 16px 14px; font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -1776,10 +1777,10 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
   color: var(--accent); border: 1.5px solid var(--accent); border-radius: 14px; font-size: 16px; font-weight: 700;
 }
 .setup-essai svg { width: 22px; height: 22px; stroke: none; fill: var(--accent); }
-.setup-essai:active { background: var(--accent); color: var(--accent-text); }
+.setup-essai:active { background: var(--accent-fond); color: var(--accent-text); }
 .setup-essai:active svg { fill: var(--accent-text); }
 /* « Écouter » touché : plein indigo le temps du son (un deuxième appui ne renvoie rien). */
-.setup-essai.en-cours { background: var(--accent); color: var(--accent-text); }
+.setup-essai.en-cours { background: var(--accent-fond); color: var(--accent-text); }
 .setup-essai.en-cours svg { fill: var(--accent-text); }
 /* Pas encore de tablette dans la famille (commande en route) : « Écouter » ne peut rien faire sonner, il est
    grisé et une ligne dit pourquoi (09/12). */
@@ -1809,7 +1810,7 @@ a { text-decoration: none; }
 .moi-rond > svg[hidden], .moi-rond img[hidden] { display: none; }
 .moi-rond > svg { width: 40px; height: 40px; color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .moi-rond:has(img:not([hidden])) { border-style: solid; border-color: var(--accent); }
-.moi-badge { position: absolute; right: -2px; bottom: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); border: 3px solid var(--surface); }
+.moi-badge { position: absolute; right: -2px; bottom: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fond); color: var(--accent-text); border: 3px solid var(--surface); }
 .moi-badge svg { width: 16px; height: 16px; }
 #moi-visage-titre { color: var(--accent); margin-top: 6px; }
 .moi-date { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.3fr); gap: 8px; }
@@ -2006,7 +2007,7 @@ a { text-decoration: none; }
 .facture-pdf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
 .facture-pdf svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ligne-touchable:active .facture-pdf { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.facture-regler { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 16px; }
+.facture-regler { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--accent-fond); color: var(--accent-text); font-size: 16px; }
 /* Factures qui chargent : la forme des lignes, en gris qui respire doucement. */
 .factures-squelette li { min-height: 68px; }
 .factures-squelette .sq { display: block; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 16%, transparent); }
@@ -2063,7 +2064,7 @@ a { text-decoration: none; }
 .sos-ordre-liste { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 68px; padding: 6px 6px 6px 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
 .sos-ordre-ligne.vient-de-bouger { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.sos-ordre-rang { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent-text); background: var(--accent); }
+.sos-ordre-rang { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent-text); background: var(--accent-fond); }
 .sos-ordre-tete { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font: 700 16px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .sos-ordre-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 17px; font-weight: 600; }
 .sos-ordre-prenom, .sos-ordre-role { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2073,7 +2074,7 @@ a { text-decoration: none; }
 .sos-ordre-fleches { flex: none; display: flex; gap: 6px; }
 .sos-ordre-btn { width: 50px; height: 54px; padding: 0; border-radius: 12px; border: 2px solid var(--accent); color: var(--accent); background: var(--surface); touch-action: manipulation; }
 .sos-ordre-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.sos-ordre-btn:active:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.sos-ordre-btn:active:not(:disabled) { background: var(--accent-fond); color: var(--accent-text); }
 .sos-ordre-btn:disabled { border-color: var(--line); color: var(--muted); opacity: .5; }
 .sos-ordre-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
 .sos-ordre-annonce { min-height: 2.8em; line-height: 1.4; margin: 10px 0 0; font-size: 15px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
@@ -2130,7 +2131,7 @@ a { text-decoration: none; }
 /* Un seul fond bleu qui glisse d'un choix à l'autre (Tanguy, 05/12 : il passait par « La tablette » et clignotait).
    Posé par placerIndicateur (famille.js) ; sans lui, le choix en cours garde son propre fond. */
 .reglages-choix.indicateur { position: relative; isolation: isolate; }
-.reglages-choix.indicateur::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--choix-w, 0); height: var(--choix-h, 0); transform: translate(var(--choix-x, 0), var(--choix-y, 0)); border-radius: 12px; background: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .28s cubic-bezier(.25, .8, .3, 1), width .28s cubic-bezier(.25, .8, .3, 1); }
+.reglages-choix.indicateur::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--choix-w, 0); height: var(--choix-h, 0); transform: translate(var(--choix-x, 0), var(--choix-y, 0)); border-radius: 12px; background: var(--accent-fond); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .28s cubic-bezier(.25, .8, .3, 1), width .28s cubic-bezier(.25, .8, .3, 1); }
 /* Pendant le glissement seulement : une fois arrivé (.pose), le choix reprend son propre fond et celui qui glisse
    s'efface dessous (même place, même couleur : rien ne bouge). */
 .reglages-choix.indicateur:not(.pose) .seg.active { background: transparent; box-shadow: none; }
@@ -2861,7 +2862,7 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
 .cal-jour { display: grid; place-items: center; width: 100%; min-width: 0; aspect-ratio: 1; min-height: 38px; margin: 0; padding: 0; font: inherit; font-size: 16px; font-weight: 400; color: var(--text); background: none; border: 0; border-radius: 50%; }
 .cal-jour:hover, .cal-jour:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
 .cal-jour.auj { font-weight: 700; color: var(--accent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
-.cal-jour[aria-pressed="true"] { font-weight: 700; color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.cal-jour[aria-pressed="true"] { font-weight: 700; color: var(--accent-text); background: var(--accent-fond); box-shadow: none; }
 .cal-jour:disabled { color: var(--muted); opacity: .35; background: none; }
 .cal-pied { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .cal-lien { min-height: 40px; margin: 0; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--accent); background: none; border: 0; border-radius: 10px; }
@@ -3352,18 +3353,18 @@ body.abo-arrete #message-text { pointer-events: none; }
 .viewer > .viewer-actions { grid-row: 6; }
 .viewer-auteur { color: var(--text); text-shadow: none; }
 .viewer-auteur span { color: var(--muted); }
-.viewer-auteur-tete { color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.viewer-auteur-tete { color: var(--accent-text); background: var(--accent-fond); box-shadow: none; }
 .viewer-vu.vu { color: var(--ok); }
 .viewer-tete .viewer-close, .viewer .viewer-btn, .viewer .viewer-rond { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .viewer-tete .viewer-close:active { background: var(--line); }
-.viewer #viewer-save { color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.viewer #viewer-save { color: var(--accent-text); background: var(--accent-fond); box-shadow: none; }
 .viewer #viewer-delete { color: var(--danger); }
 .viewer-duree { color: var(--muted); text-shadow: none; }
 .viewer-temps::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--accent) var(--part), var(--line) var(--part)); }
 .viewer-temps::-moz-range-track { background: linear-gradient(to right, var(--accent) var(--part), var(--line) var(--part)); }
 .viewer-temps::-webkit-slider-thumb { background: var(--accent); }
 .viewer-temps::-moz-range-thumb { background: var(--accent); }
-.viewer .video-play { position: absolute; background: var(--accent); color: var(--accent-text); }
+.viewer .video-play { position: absolute; background: var(--accent-fond); color: var(--accent-text); }
 @media (hover: hover) and (pointer: fine) { .viewer > .viewer-fleche:not([hidden]) { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); } }
 
 /* Tuile « Inviter » de l'accueil (Tanguy, 09/12), à la place de « Réglages » : un orange chaud, clair en thème sombre. */
@@ -3620,7 +3621,7 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .zip-note { font-size: 14px; font-weight: 600; color: var(--text); }
 .zip-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font: inherit; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .zip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.zip-btn.zip-pret { background: var(--accent); color: #fff; }
+.zip-btn.zip-pret { background: var(--accent-fond); color: #fff; }
 .zip-btn.zip-attente, .zip-btn.zip-encours, .zip-btn.zip-fait { background: transparent; color: var(--muted); padding-inline: 6px; }
 .zip-barre { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); }
 .zip-barre i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease-out; }
@@ -3726,7 +3727,7 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .badges-liste > .af:active { transform: scale(.98); }
 .af-titre { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; line-height: 1.2; color: var(--text); }
 .af-ligne { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.af-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 18px; font-weight: 800; }
+.af-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--accent-fond); color: var(--accent-text); font-size: 18px; font-weight: 800; }
 .af-icone svg { width: 20px; height: 20px; }
 .af-icone img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .af-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
