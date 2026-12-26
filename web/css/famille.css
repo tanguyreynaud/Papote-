@@ -2881,7 +2881,11 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
   #rem-fields .heure-papote { grid-template-columns: 1fr 1fr; }
 }
 /* Ordre d'appel SOS sur petit écran (iPhone SE 375 px, Android 360 px) : le numéro entier d'un homonyme doit tenir.
-   Flèches, pastilles et espaces un peu plus serrés ; sous 350 px, le numéro passe sur deux lignes plutôt que d'être coupé. */
+   Flèches, pastilles et espaces un peu plus serrés ; sous 360 px, le numéro passe sur deux lignes plutôt que d'être coupé. */
+@media (max-width: 399px) { /* iPhone 390 px : avec les chiffres sans zéro barré, un peu plus larges, le numéro était coupé */
+  .sos-ordre-ligne { gap: 6px; }
+  .sos-ordre-fleches { gap: 4px; }
+}
 @media (max-width: 389px) {
   .sos-ordre-ligne { gap: 6px; padding-left: 6px; padding-right: 4px; }
   .sos-ordre-rang { width: 28px; height: 28px; }
@@ -2890,7 +2894,7 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
   .sos-ordre-btn { width: 48px; } /* 48 px au moins pour le doigt */
   .sos-ordre-role { font-size: 14px; }
 }
-@media (max-width: 349px) {
+@media (max-width: 359px) {
   .sos-ordre-role { white-space: normal; }
 }
 /* Tanguy, 28/11 : très petits écrans (320 px), un bouton reste sur une ligne (marges intérieures et texte un peu réduits). */
