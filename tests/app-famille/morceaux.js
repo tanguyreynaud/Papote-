@@ -44,6 +44,7 @@ const MORCEAUX = [
     'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
   ],
   [
+    'messages-preuve-2.test.js', // 26/12 (preuve en retard ou perdue)
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
     'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',

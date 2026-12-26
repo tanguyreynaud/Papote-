@@ -5257,7 +5257,7 @@ function sonnerieConfirmee() {
   essai.etat = 'repos';
   if (!session) return;
   renderPhoneCard();
-  toast(`C'est bon : ce téléphone sonne quand ${session.family.name} appelle.`);
+  toast(`C'est bon : ce téléphone reçoit les appels de ${session.family.name}. Gardez le son allumé.`);
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -5864,12 +5864,14 @@ let tabletInCall = false;
 // La tablette est déjà en communication : appel vidéo Papote (qui sonne ou décroché, families/{fid}/calls, suivi par
 // watchTabletBusy) ou appel par la carte SIM. Mamie au téléphone par la carte SIM (Tanguy, 04/12) : la tablette
 // l'écrit sur sa fiche (callable.occupe, appels.js de la tablette). Oubli de la tablette (éteinte en plein appel) :
-// plus compté après 2 h. Mon propre appel ne compte pas.
+// plus compté après 2 h, ni après 50 min sans signe de vie de la tablette (25/12 : éteinte en plein appel, elle
+// restait « déjà en appel » deux heures ; allumée, elle se signale toutes les 45 min). Mon propre appel ne compte pas.
 function tabletteOccupee() {
   const auTelephone = tabletMembers.some((m) => {
     const c = m.callable;
     const depuis = c && c.occupe && c.depuis && c.depuis.toMillis ? c.depuis.toMillis() : 0;
-    return !!depuis && heureServeur() - depuis < 2 * 3600_000;
+    const signe = Math.max(depuis, m.lastOnline ? toDate(m.lastOnline).getTime() : 0);
+    return !!depuis && heureServeur() - depuis < 2 * 3600_000 && heureServeur() - signe < 50 * 60_000;
   });
   return (tabletInCall || auTelephone) && !currentCall && !callStarting;
 }
@@ -8130,7 +8132,7 @@ document.querySelectorAll('[data-order-form]').forEach((form) => form.addEventLi
   try {
     await rattacherCommande(session.fid, input.value);
     input.value = '';
-    toast('Commande reliée : la tablette va démarrer.');
+    toast('La commande est reliée à votre famille.');
   } catch (err) {
     console.error(err);
     const code = err.code || '';
@@ -8509,7 +8511,7 @@ async function useOrderCodeFromSite(statut, owner) {
   try {
     await rattacherCommande(session.fid, code);
     try { localStorage.removeItem('papote.codeCommande'); } catch (e) { /* rien */ }
-    toast('Commande reliée : la tablette va démarrer.');
+    toast('La commande est reliée à votre famille.');
   } catch (err) {
     console.warn('Commande du site non reliée', err);
   }
@@ -13497,7 +13499,7 @@ async function entrerDansLAppli() {
   etatNotifs = etatAutorisationNotifs();
   if (sonnerieOkPending) {
     sonnerieOkPending = false;
-    toast(`C'est bon : ce téléphone sonne quand ${session.family.name} appelle.`);
+    toast(`C'est bon : ce téléphone reçoit les appels de ${session.family.name}. Gardez le son allumé.`);
   }
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);
@@ -13532,7 +13534,7 @@ async function entrerDansLAppli() {
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
     ecrireSepa(SEPA_ENVOYE_KEY, session.fid, Date.now());
     renderSepa();
-    notice('C\'est noté : les prochains mois seront prélevés sur votre compte. Merci !');
+    annoncerSepa();
   }
   if (payeurOkPending) {
     payeurOkPending = false;
@@ -13551,6 +13553,20 @@ async function entrerDansLAppli() {
   else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
   if (!parLien) fenetreTelOuverture();
+}
+
+// Retour de la page « Passer au prélèvement » : « c'est noté » seulement quand le serveur l'a écrit sur la famille
+// (25/12 ; l'adresse de retour ne le prouve pas). Après 20 s, on dit que c'est en cours.
+async function annoncerSepa() {
+  const ouverte = session;
+  for (let i = 0; i < 40 && session === ouverte; i++) {
+    if (session.family?.paiement?.moyen === 'sepa') {
+      notice('C\'est noté : les prochains mois seront prélevés sur votre compte. Merci !');
+      return;
+    }
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  if (session === ouverte) notice('Votre demande de prélèvement est en cours. Elle s\'affichera dans « Abonnement » dans quelques minutes.');
 }
 
 // Retour de la page de paiement de « Payer à la place de… » : « vous payez maintenant » seulement quand le serveur l'a

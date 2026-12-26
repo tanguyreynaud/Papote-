@@ -131,6 +131,12 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
     const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
     return d.enPauseJusquau === prochain && d.pauseUneFois === true;
   }, 'jour sauté une seule fois');
+  // Jour sauté, heure passée : « en pause », jamais « n'a pas sonné » (la tablette, sans réseau, a pu sonner ; 26/12).
+  const auj = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+  const heure = k.time;
+  await s.db.doc(`families/${fid}/reminders/${kineId}`).update({ enPauseJusquau: auj, time: '00:00' });
+  await kine.locator('.pause-note', { hasText: /^Aujourd'hui : en pause$/ }).waitFor();
+  await s.db.doc(`families/${fid}/reminders/${kineId}`).update({ enPauseJusquau: prochain, time: heure });
   await kine.locator('button', { hasText: `Le laisser sonner ${jourDit.split(' ')[0]}` }).click();
   await g.toast(julie, `Le rappel sonnera bien ${jourDit}`);
   await kine.locator('.pause-note').waitFor({ state: 'detached' });

@@ -138,7 +138,8 @@ function prochaineFois(r) {
 }
 const jourLong = (j) => new Date(`${j}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
 const unJourSaute = (r) => enPause(r) && r.pauseUneFois === true;
-// Le jour sauté est aujourd'hui et l'heure est passée : il « n'a pas sonné », il ne « sonnera » plus.
+// Le jour sauté est aujourd'hui et l'heure est passée : il est dit « en pause ». Pas « n'a pas sonné » : une tablette
+// sans réseau a pu ne pas recevoir la pause à temps (25/12).
 const dejaPasse = (r) => { const auj = paris(0); return r.enPauseJusquau === auj.cle && String(r.time || '') <= auj.heure; };
 
 async function pause(r) {
@@ -304,7 +305,7 @@ function renderReminders() {
       li.classList.add(unJourSaute(r) ? 'saute-une-fois' : 'en-pause');
       const p = document.createElement('p');
       p.className = 'small pause-note';
-      p.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'Aujourd\'hui : n\'a pas sonné sur la tablette' : `${jourLong(r.enPauseJusquau).replace(/^./, (c) => c.toUpperCase())} : ne sonnera pas sur la tablette`)
+      p.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'Aujourd\'hui : en pause' : `${jourLong(r.enPauseJusquau).replace(/^./, (c) => c.toUpperCase())} : ne sonnera pas sur la tablette`)
         : r.enPauseJusquau === POUR_TOUJOURS ? 'En pause' : `En pause jusqu'au ${dateCourte(r.enPauseJusquau)} inclus`;
       body.append(p);
     }
