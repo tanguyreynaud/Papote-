@@ -26,7 +26,7 @@ const MORCEAUX = [
   [
     'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
-    'proches.test.js', 'retrait-certain.test.js', 'messages-surs.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
+    'proches.test.js', 'retrait-certain.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
     'sos.test.js', 'visionneuse-bout.test.js',
   ],
   [
@@ -103,6 +103,7 @@ const MORCEAUX = [
     'fenetre-numero.test.js', 'reactions.test.js',
     'gros-probleme.test.js', // 24/12 (« Un gros problème avec la tablette ? » de l'Aide, ~1 min)
     'hors-reseau.test.js', // 24/12 (appel, ordre et envois sans réseau, ~4 min)
+    'messages-surs.test.js', // 26/12 : venu du morceau 1 (Chromium coupé à 35 min sous « App famille avec ces fonctions »)
   ],
 ];
 
