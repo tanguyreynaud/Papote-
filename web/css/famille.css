@@ -294,7 +294,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .tile.tile-off { filter: grayscale(1); box-shadow: none; }
 /* Seule l'icône s'estompe : le texte reste lisible en gris (contraste 5:1, revue d'accessibilité du 09/12). */
 .tile.tile-off .tile-icon { opacity: .5; }
-.tile.tile-off :is(span, small) { color: #6b6670; }
+.tile.tile-off :is(span, small) { color: var(--grise); }
 .tile.tile-attente { opacity: .6; transition: opacity .2s ease; }
 .tile.tile-off:active { transform: none; }
 .tile-note { display: block; margin-top: 4px; font-family: var(--body, inherit); font-size: 14px; font-weight: 500; color: var(--muted, #6b6b6b); }
@@ -526,8 +526,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .days label { position: relative; justify-content: center; padding: 12px 0; min-height: 48px; font-size: 15px; font-weight: 600; }
 .days input { position: absolute; inset: 0; width: 100% !important; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 /* Choix fait : bleu clair, bord et texte bleus (Tanguy, 27/11) ; le bleu plein reste aux boutons d'action. */
-.days label:has(input:checked), .choice-deux label:has(input:checked), .setting-edit .choice-deux label:has(input:checked) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); color: var(--accent); }
-.days label.coche, .choice-deux label.coche, .setting-edit .choice-deux label.coche { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); color: var(--accent); }
+.days label:has(input:checked), .choice-deux label:has(input:checked), .setting-edit .choice-deux label:has(input:checked) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); color: var(--accent-doux); }
+.days label.coche, .choice-deux label.coche, .setting-edit .choice-deux label.coche { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); color: var(--accent-doux); }
 /* Petit écran (moins de 350 px) : sept cases seraient trop étroites pour le doigt, elles passent sur deux lignes. */
 @media (max-width: 349px) { .days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .days label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
@@ -1147,7 +1147,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .photo-cta { padding: 20px 18px; gap: 16px; background: var(--accent); color: var(--accent-text); box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .12s; }
 .photo-cta:active { transform: scale(.98); }
 .photo-cta strong { font-size: 21px; }
-.photo-cta .small { opacity: .85; }
+.photo-cta .small { opacity: 1; }
 .photo-cta-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 58px; height: 58px; border-radius: 50%; background: color-mix(in srgb, var(--accent-text) 18%, transparent); color: var(--accent-text); }
 
 .members li { display: flex; align-items: center; gap: 12px; }
@@ -1246,7 +1246,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
 /* Gris lisible (contraste 5:1) plutôt qu'estompé : le texte reste net pour une vue faible (revue d'accessibilité, 09/12). */
 .grise-explique { filter: grayscale(1); }
-.grise-explique, .grise-explique * { color: #6b6670 !important; }
+.grise-explique, .grise-explique * { color: var(--grise) !important; }
+.primary.grise-explique, .primary.grise-explique * { color: var(--accent-text) !important; }
 .grise-explique svg { opacity: .55; }
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }
 #email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
@@ -3140,7 +3141,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 }
 /* Code à 6 chiffres (appli installée sur iPhone) : gros chiffres centrés, espacés, lisibles d'un coup d'œil. */
 .code-saisie { text-align: center; font-size: 1.9rem; font-weight: 700; letter-spacing: .18em; font-family: var(--display); font-feature-settings: 'zero' 0; padding-block: 14px; margin-bottom: 14px; }
-.code-saisie::placeholder { font-weight: 400; opacity: .45; }
+.code-saisie::placeholder { font-weight: 400; opacity: .75; }
 /* Écran d'appel : « Vidéo » et « Raccrocher » gardent leur dessin d'avant (Tanguy, 03/12 au soir : la même largeur
    forcée allait trop loin pour Raccrocher). Les autres boutons côte à côte restent de même largeur. */
 
@@ -3601,7 +3602,9 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .qualite-visio label { border-radius: 14px; padding: 10px 16px; min-height: 44px; text-align: left; justify-content: stretch; }
 .qualite-visio-aide { font-size: 15px; line-height: 1.45; margin: 4px 0 14px; }
 .qualite-visio label span { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
-.qualite-visio label small { font-size: 14px; font-weight: 500; opacity: .85; white-space: nowrap; }
+.qualite-visio label small { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.qualite-visio label:has(input:checked) small { font-weight: 700; }
+.qualite-visio label.coche small { font-weight: 700; }
 /* Minutes d'appel pendant la visio (ap05) : reste jusqu'au toucher. */
 .call-forfait.touchable { cursor: pointer; pointer-events: auto; }
 
@@ -3897,3 +3900,12 @@ body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
 :root[data-theme="dark"] { --voile: rgba(0, 0, 0, .68); }
 :root[data-theme="dark"] :is(.dialog, .sheet-body, .guide) { --surface: #302d2a; --line: #4d4843; box-shadow: 0 0 0 1px #57514b, 0 20px 50px rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] :is(.dialog, .sheet-body, .guide) .secondary { border-color: #7d756d; }
+/* Textes trop faibles (Tanguy, 26/12 : « ≈ 3 h » trop sombre sur le violet, « vérifie de partout ») : contraste mesuré sur
+   tous les écrans, en clair et en sombre. Un texte posé sur une couleur n'est jamais transparent.
+   --grise : ce qui ne se touche pas encore ; --exemple : l'exemple dans un champ vide ; --accent-doux : le violet écrit
+   sur un fond violet pâle. */
+:root { --grise: #6b6670; --exemple: #6f6a78; --accent-doux: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grise: #a09a96; --exemple: #a09a96; --accent-doux: #a5adfb; } }
+:root[data-theme="dark"] { --grise: #a09a96; --exemple: #a09a96; --accent-doux: #a5adfb; }
+body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple); }
+.read-badge.read, .invitation-rond { color: var(--accent-doux); }
