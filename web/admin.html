@@ -137,6 +137,7 @@
             <p id="who" class="muted small"></p>
           </div>
         </div>
+        <button type="button" id="btn-notif-couper" class="link small" hidden>Ne plus prévenir ce téléphone</button>
         <button type="button" id="btn-signout" class="link small">Se déconnecter</button>
         <!-- Version en ligne : web/version.json, écrit à chaque publication (outils/web/version.mjs). -->
         <p class="muted small version-admin" id="version-admin" hidden></p>
@@ -180,6 +181,8 @@
           <a href="#services" data-espace="compta"><span class="te-dessin services" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"/></svg></span>
             <strong>Services</strong><span class="pastille" id="te-services" hidden></span></a>
         </nav>
+        <!-- « Être prévenu sur ce téléphone » (25/12, gestion.js carteNotif, js/notif-admin.js). -->
+        <div id="notif-accueil" class="notif-accueil no-print"></div>
         <div class="deux-colonnes">
           <div class="taches-accueil">
             <!-- Dans une carte, comme « Ce mois-ci » et « Alertes » (Tanguy 27/11 : sur téléphone, « À faire » sortait du cadre). -->
@@ -423,8 +426,12 @@
           <button type="button" data-onglet="depenses">Dépenses</button>
           <button type="button" data-onglet="impots">Déclarations</button>
         </div>
-        <div data-onglet="bilan">
-          <div class="card">
+        <div data-onglet="bilan" id="bilan-zone">
+          <!-- Téléphone (25/12) : le mois en 3 chiffres ; le reste du bilan sous « Voir le détail ». -->
+          <div class="card compta-mois" id="compta-mois"></div>
+          <!-- Téléphone : mois par mois en barres simples (Tanguy 25/12 : graphiques « horribles et illisibles »). -->
+          <div class="card bilan-detail mois-tel" id="mois-tel"></div>
+          <div class="card bilan-detail pc-seul">
             <div class="tete-fiche">
               <h2>Sur la période</h2>
               <div class="tete-actions no-print">
@@ -436,8 +443,8 @@
             </div>
             <div class="tuiles quatre" id="kpi-argent"></div>
           </div>
-          <div class="deux-colonnes">
-            <div>
+          <div class="deux-colonnes bilan-detail">
+            <div class="pc-seul">
               <div class="card">
                 <h2>Mois par mois</h2>
                 <div class="table"><table id="t-bilan"></table></div>
@@ -457,7 +464,7 @@
               </div>
             </div>
           </div>
-          <details class="card repli" id="rentabilite">
+          <details class="card repli bilan-detail" id="rentabilite">
             <summary><h2>Rentabilité d'un abonné</h2><span class="badge" id="rentabilite-resume"></span></summary>
             <details class="aide-repliee"><summary>Comment c'est calculé ?</summary>
               <p class="muted small">Par abonné : ce qui reste chaque mois après frais Stripe et forfait SIM, avant l'impôt sur les sociétés ; ce que coûte un nouveau client au départ (matériel, colis, envoi et retour, moins la mise en service) ; et en combien de mois il est remboursé.</p>
@@ -493,6 +500,7 @@
               <button type="button" id="btn-factures" data-detail="Une ou plusieurs : chacune se range sur son achat">Des factures</button>
               <button type="button" id="btn-depense" data-detail="Saisie à la main : abonnement, frais…">Une dépense</button>
               <button type="button" id="btn-achat-2" data-detail="Tablettes ou matériel commandés chez un vendeur : crée aussi les fiches du stock">Un achat de matériel</button>
+              <button type="button" id="btn-banque" data-detail="Fichier CSV exporté de Shine : chaque prélèvement doit avoir sa facture">Le relevé de la banque</button>
             </div>
           </div>
           <div class="depot-factures no-print" id="depot-factures" hidden>
@@ -530,6 +538,14 @@
             <p id="courrier" class="small"></p>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-courrier">Relever maintenant</button>
               <span id="courrier-etat" class="small" role="status"></span></p>
+          </div>
+          <!-- Relevé de Shine rapproché des dépenses (25/12, gestion.js afficherBanque, functions/banque.js). -->
+          <div class="card" id="carte-banque">
+            <h2>Relevé de la banque</h2>
+            <p id="banque-etat" class="small"></p>
+            <ul id="banque-liste" class="liste-banque" hidden></ul>
+            <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-banque-2">Ajouter le relevé</button>
+              <input type="file" id="banque-fichier" accept=".csv,text/csv,text/plain" hidden aria-label="Relevé de la banque (CSV)"></p>
           </div>
         </div>
         <div data-onglet="impots">
@@ -629,8 +645,8 @@
           <button type="button" data-onglet="personnes">Personnes</button>
           <button type="button" data-onglet="expedition">Expédition</button>
           <button type="button" data-onglet="calculs">Calculs</button>
-          <button type="button" data-onglet="maintenance">Maintenance</button>
-          <a href="#validation" class="onglet-lien" role="tab" aria-selected="false">Validation</a>
+          <!-- Maintenance et Validation (jamais au quotidien, 25/12) : ouvrables par leur adresse seulement. -->
+          <button type="button" data-onglet="maintenance" hidden>Maintenance</button>
         </div>
         <div class="card" data-onglet="automatique">
           <div class="tete-fiche">
@@ -907,7 +923,8 @@
     <form id="f-offerte" class="grille">
       <p class="large small muted">Pour la famille : une commande sans paiement, avec son code, et un abonnement offert (jamais en pause).</p>
       <label>Nom <input name="nom" required placeholder="Ex. : Mamie Emma"></label>
-      <input type="hidden" name="formule" value="sim">
+      <!-- Tablette sur la box (25/12) : sans carte SIM, pour les essais de l'offre box. -->
+      <label>Internet <select name="formule"><option value="sim" selected>Carte SIM dans la tablette</option><option value="wifi">Sur la box (sans carte SIM)</option></select></label>
       <label>E-mail (facultatif) <input type="email" name="email" autocomplete="off" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
       <label>Téléphone (facultatif) <input name="telephone" inputmode="tel" autocorrect="off" spellcheck="false"></label>
       <label>Famille <select name="fid"></select></label>
@@ -921,22 +938,29 @@
   <dialog id="d-sim" class="fenetre">
     <div class="fenetre-tete"><h2 id="ds-titre">Carte SIM</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-sim" class="grille">
-      <label>Statut <select name="statut"></select></label>
-      <label>Tablette <select name="tablette"></select></label>
+      <!-- Les quatre champs qui rangent une carte (relecture Fable 24/12 : 15 champs sur 1 750 px). Opérateur, forfait
+           et prix repris de la dernière carte ; le reste replié. -->
       <label>Opérateur <input name="operateur" placeholder="Ex. : YouPrice"></label>
-      <label>Numéro de ligne <input name="numero" inputmode="tel" placeholder="06 12 34 56 78"></label>
       <label class="large">ICCID (numéro gravé sur la carte) <span class="avec-bouton"><input name="iccid" inputmode="numeric" placeholder="8933…"><button type="button" class="secondary small-btn scanner" data-cible="iccid" hidden>Scanner</button></span></label>
-      <label>Identifiant client <input name="client"></label>
       <label>Forfait (Go par mois) <input name="go" inputmode="decimal" placeholder="1"></label>
-      <label>Renouvelé le (jour du mois) <input name="jourRenouvellement" inputmode="numeric" maxlength="2" placeholder="ex. 13"></label>
       <label>Prix par mois (€) <input name="prix" inputmode="decimal" placeholder="2,99"></label>
-      <label>Prix après la promo (€) <input name="prixApres" inputmode="decimal"></label>
-      <label>Fin de la promo <input type="date" name="finPromo"></label>
-      <label>Activée le <input type="date" name="activation"></label>
-      <label>À activer avant (carte en stock) <input type="date" name="activerAvant"></label>
-      <label>Carte bancaire (4 derniers chiffres) <input name="cb" inputmode="numeric" maxlength="4"></label>
-      <label>Expiration de la carte <input type="month" name="cbExp"></label>
-      <label class="large">Note <textarea name="note" rows="2"></textarea></label>
+      <details class="large plus-sim">
+        <summary>Plus de détails <span class="muted small">(tablette, numéro, promo, carte bancaire, dates)</span></summary>
+        <div class="grille">
+          <label>Statut <select name="statut"></select></label>
+          <label>Tablette <select name="tablette"></select></label>
+          <label>Numéro de ligne <input name="numero" inputmode="tel" placeholder="06 12 34 56 78"></label>
+          <label>Identifiant client <input name="client"></label>
+          <label>Renouvelé le (jour du mois) <input name="jourRenouvellement" inputmode="numeric" maxlength="2" placeholder="ex. 13"></label>
+          <label>Prix après la promo (€) <input name="prixApres" inputmode="decimal"></label>
+          <label>Fin de la promo <input type="date" name="finPromo"></label>
+          <label>Activée le <input type="date" name="activation"></label>
+          <label>À activer avant (carte en stock) <input type="date" name="activerAvant"></label>
+          <label>Carte bancaire (4 derniers chiffres) <input name="cb" inputmode="numeric" maxlength="4"></label>
+          <label>Expiration de la carte <input type="month" name="cbExp"></label>
+          <label class="large">Note <textarea name="note" rows="2"></textarea></label>
+        </div>
+      </details>
       <div class="large boutons">
         <button type="submit" class="primary small-btn">Enregistrer</button>
         <button type="button" class="secondary small-btn" id="ds-annuler">Annuler</button>
