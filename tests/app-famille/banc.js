@@ -363,6 +363,9 @@ const TOLERE_PAGE = WEBKIT ? [
   // Même abandon pour « finDeContrat », encore en route quand la page se ferme (iPhone SE, 04/12) : l'app le rattrape
   // déjà (famille.js, « Fin de contrat illisible »). Seulement cet appel, mot pour mot.
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/finDeContrat due to access control checks\./,
+  // Même abandon pour le petit fichier demandé pour savoir si internet est là (index.html, connecte, 26/12), encore en
+  // route quand la page se recharge ou que le banc coupe le réseau : l'échec est rattrapé, c'est même sa réponse.
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/manifest\.webmanifest\?verif=\d+ due to access control checks\./,
 ] : [];
 
 async function routerInternet(context) {

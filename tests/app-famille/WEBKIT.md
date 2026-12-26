@@ -133,6 +133,15 @@ n'engendre aucun clic, donc « au plus une page » est vérifié mais pas « la 
 
 Raison : service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js
 
+### lancement-sans-reseau (4 essais sur 4)
+
+- `4G et Wi-Fi coupés : l'accueil s'ouvre tout de suite sur ce que le téléphone a gardé, le bandeau le dit, tout repart seul`
+- `Le téléphone se croit en ligne mais rien ne répond (VPN) : l'accueil s'ouvre, le bandeau le dit, les photos ne parlent plus de lenteur, tout repart seul`
+- `Internet disparaît pendant que l'appli est ouverte, le téléphone se croyant en ligne : le bandeau arrive, puis repart`
+- `Réseau lent, nouvelle version publiée : la copie s'ouvre d'un bloc (jamais une vieille page avec des scripts neufs), puis se met à jour derrière`
+
+Raison : service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (voir premiere-visite.test.js)
+
 ### appels (2 essais sur 9)
 
 - `Appel vidéo, appli passée derrière puis revenue (iPhone) : caméra et micro rallumés, Mamie revoit et réentend`
