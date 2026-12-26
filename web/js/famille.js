@@ -992,27 +992,49 @@ addEventListener('online', () => { if (anciennesRatees) { anciennesRatees = fals
 // Amène à l'écran l'élément que trouve `chercher` (il peut arriver un peu après l'ouverture de la page : fil des photos
 // qui se charge), puis l'éclaire doucement deux fois. Rien s'il n'arrive pas en 4 s (envoi supprimé, trop ancien pour
 // le fil chargé) : on reste simplement sur la page. Une autre page ouverte entre-temps : on s'arrête.
+// À chaque notification touchée, pas seulement la première (Tanguy, 26/12) : sur une page déjà ouverte une fois, la
+// ligne de la dernière visite est encore là, elle s'éclairait, puis la liste redessinée aussitôt la remplaçait par une
+// ligne éteinte. L'élément est donc recherché tout au long de l'éclat, et sa remplaçante prend la suite.
+const ECLAT_MS = 2700;
+const eclatAllume = (ms) => ms < 750 || (ms >= 1250 && ms < 2000);
+let eclatEnCours = null; // une notification touchée pendant l'éclat d'une autre : seule la dernière s'éclaire
 function allerA(chercher, surPage = page) {
+  eclatEnCours?.();
   const ici = session;
   let essais = 16;
-  const essayer = () => {
-    if (session !== ici || page !== surPage) return;
-    const el = chercher();
-    if (!el) { if ((essais -= 1) > 0) setTimeout(essayer, 250); return; }
-    requestAnimationFrame(() => {
-      el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  let el = null;
+  let debut = 0;
+  let minuteur = 0;
+  const eteindre = () => el?.classList.remove('eclaire-pret', 'eclaire-notif');
+  const arreter = () => { clearTimeout(minuteur); eteindre(); eclatEnCours = null; };
+  const montrer = () => el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const suivre = () => {
+    if (session !== ici || page !== surPage) { arreter(); return; }
+    // Retour à l'accueil encore en route (papoteAller) : il remettrait la page en haut, on attend qu'il soit fini.
+    const trouve = allerEnAttente ? null : chercher();
+    if (!debut && !trouve) {
+      if ((essais -= 1) > 0) minuteur = setTimeout(suivre, 250); else arreter();
+      return;
+    }
+    if (!debut) debut = performance.now();
+    const ms = performance.now() - debut;
+    if (ms >= ECLAT_MS) { arreter(); return; }
+    if (trouve && trouve !== el) {
+      eteindre();
+      el = trouve;
       // Deux allumages doux (transitions de .eclaire-pret, famille.css), puis plus rien. Jamais l'animation de la ligne :
       // la remplacer rejouait son arrivée à la fin (photo qui disparaissait d'un coup, Tanguy 17/12).
-      (el._eclat || []).forEach(clearTimeout);
       el.classList.add('eclaire-pret');
-      el.classList.remove('eclaire-notif');
       el.offsetWidth;
-      const pas = [[0, true], [750, false], [1250, true], [2000, false]];
-      el._eclat = pas.map(([ms, on]) => setTimeout(() => el.classList.toggle('eclaire-notif', on), ms));
-      el._eclat.push(setTimeout(() => el.classList.remove('eclaire-pret'), 2700));
-    });
+      // La liste redessinée a pu déplacer la ligne ; plus tard, la personne fait peut-être défiler elle-même.
+      // Au dessin suivant : les messages redessinés descendent d'abord tout en bas (renderMessages).
+      if (ms < 1250) requestAnimationFrame(montrer);
+    }
+    el.classList.toggle('eclaire-notif', eclatAllume(ms));
+    minuteur = setTimeout(suivre, 50);
   };
-  essayer();
+  eclatEnCours = arreter;
+  requestAnimationFrame(() => { if (eclatEnCours === arreter) suivre(); });
 }
 
 // Sur un onglet de la barre du bas : Photos ou Messages ouverts par la barre, Notifications, Profil, Aide.
@@ -12569,8 +12591,12 @@ const PAGES_ENVOIS = ['photos', 'videos', 'messages'];
 // on réessaie quelques secondes puis on laisse l'accueil. Un appel, un autre écran ouvert entre-temps : on s'arrête.
 function voirDesQuePossible(nom, essais = 12, post = null) {
   const ici = session;
+  // Notification du téléphone touchée alors qu'une page est restée ouverte (Photos, après la notification d'avant) : on y
+  // va aussi (Tanguy, 26/12 ; avant, rien ne se passait). Jamais par-dessus un envoi, un rappel ou un réglage en cours.
+  const depart = page;
+  if (depart && document.querySelector('.sheet:not([hidden]), section[id^="view-"]:not([hidden]) .setting.editing')) return;
   const essayer = () => {
-    if (session !== ici || page || !$('call').hidden || !$('incoming').hidden) return;
+    if (session !== ici || page !== depart || !$('call').hidden || !$('incoming').hidden) return;
     if (papoteAller(nom) === true) {
       if (post && PAGES_ENVOIS.includes(nom)) allerA(() => $(nom).querySelector(`li[data-post="${CSS.escape(post)}"]`), nom);
       return;
