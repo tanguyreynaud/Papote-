@@ -151,6 +151,70 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
   assert.ok(await julie.page.locator('#contact-encart').isHidden());
 });
 
+// Tanguy, 26/12 : « Mamie Emma en premier avec son numéro » dans « La famille », pour le reprendre après « C'est déjà
+// fait » (nouveau téléphone, contact effacé). Rien sans numéro, ni une fois l'abonnement arrêté.
+test('La famille : Mamie Emma en premier, son numéro à ajouter aux contacts à tout moment', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
+  const p = julie.page;
+  const fiche = s.db.doc(`families/${fid}/members/${tab.tabletUid}`);
+  const ligne = p.locator('#numero-mamie');
+  // Sans numéro : le bouton du chat ouvre quand même « La famille », sans ligne vide.
+  assert.strictEqual(await p.evaluate(() => window.papoteAller('numero')), true);
+  await p.locator('#members li.member-row').first().waitFor();
+  assert.strictEqual(await ligne.count(), 0, 'pas de numéro : pas de ligne');
+  await fiche.update({ telephone: '06 98 76 54 32' });
+  await ligne.waitFor();
+  await p.evaluate(() => window.papoteAller('accueil-inconnu')); // nom inconnu : rien ne bouge
+  // « C'est déjà fait » sur l'accueil : la carte s'en va, la ligne reste.
+  await p.evaluate(() => history.back());
+  await g.attendreVue(julie, 'view-home');
+  await g.ouvrirCarte(julie, '#contact-encart');
+  await g.repondre(julie, 'C\'est déjà fait');
+  await p.locator('#contact-encart').waitFor({ state: 'hidden' });
+  await p.waitForFunction(() => window.papoteAller('numero') === true);
+  await ligne.waitFor();
+  assert.strictEqual(await p.evaluate(() => document.querySelector('#members').firstElementChild.id), 'numero-mamie', 'avant tous les proches');
+  assert.match((await ligne.innerText()).replace(/\u00a0/g, ' '), /Mamie Emma\s+06 98 76 54 32\s+Ajouter/);
+  // Petits écrans : le numéro d'un seul tenant, rien ne dépasse, bouton assez grand pour le doigt.
+  const taille = p.viewportSize();
+  for (const largeur of [320, 360, 390]) {
+    await p.setViewportSize({ width: largeur, height: taille.height });
+    const m = await ligne.evaluate((li) => {
+      const r = document.createRange();
+      r.selectNodeContents(li.querySelector('.numero-mamie-tel'));
+      const b = li.querySelector('button').getBoundingClientRect();
+      const n = r.getBoundingClientRect();
+      return { ecart: b.left - n.right, lignes: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size, droite: b.right, fin: li.getBoundingClientRect().right, haut: b.height, page: document.documentElement.scrollWidth };
+    });
+    assert.strictEqual(m.lignes, 1, `numéro sur une ligne à ${largeur} px`);
+    assert.ok(m.ecart >= 4, `le numéro ne touche pas le bouton à ${largeur} px (${m.ecart})`);
+    assert.ok(m.droite <= m.fin + 1 && m.page <= largeur, `rien ne dépasse à ${largeur} px`);
+    assert.ok(m.haut >= 44, 'bouton touchable');
+  }
+  await p.setViewportSize(taille);
+  const telechargement = p.waitForEvent('download');
+  await ligne.locator('button').click();
+  const fichier = await telechargement;
+  assert.match(require('node:fs').readFileSync(await fichier.path(), 'utf8'), /FN:Mamie Emma \(Papote\)[\s\S]*TEL;TYPE=CELL:\+33698765432/);
+  if (!banc.WEBKIT) {
+    const suite = ligne.locator('.contact-suite');
+    await suite.waitFor({ state: 'visible' });
+    assert.match((await suite.innerText()).replace(/\s+/g, ' '), /^Ensuite, ouvrez vos notifications.*puis Contacts/);
+    // Un proche change sa fiche pendant ce temps : la liste est redessinée, la marche à suivre reste.
+    await fiche.update({ battery: { level: 55, charging: true } });
+    await p.waitForTimeout(1000);
+    assert.ok(await suite.isVisible(), 'la marche à suivre reste');
+  }
+  await ligne.locator('button', { hasText: 'Ajouter' }).waitFor(); // « … » passé : on peut recommencer
+  // Nouvelle carte SIM : le nouveau numéro, tout de suite.
+  await fiche.update({ telephone: '07 11 22 33 44' });
+  await p.waitForFunction(() => document.querySelector('.numero-mamie-tel').textContent.replace(/\u00a0/g, ' ') === '07 11 22 33 44');
+  assert.ok(await ligne.locator('.contact-suite').isHidden(), 'l\'ancienne marche à suivre s\'en va');
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'resilie' });
+  await ligne.waitFor({ state: 'detached' });
+});
+
 // A29 (Tanguy 12/11) : « il ne doit y avoir aucune trace de l'ancien parcours », seul Papote relie une tablette.
 // Le lien ?tablette=CODE (QR de la tablette scanné) ne fait plus rien : pas d'écran d'installation, aucun appel au
 // serveur, aucune famille créée, et le code gardé par une version d'avant est oublié. Avant (M2), ce lien faisait entrer

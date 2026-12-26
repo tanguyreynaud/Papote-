@@ -7202,8 +7202,8 @@ function renderMembers(all) {
   const list = $('members');
   const glisser = glisserDebut(list);
   list.replaceChildren();
-  // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait, et son numéro sous la liste aussi) : seuls
-  // les proches sont listés. Son numéro reste sur l'accueil (tuile « Appeler », carte « Enregistrez le numéro »).
+  // La tablette n'est pas comptée parmi les proches ; la première ligne est la personne elle-même (« Mamie Emma »), avec
+  // son numéro à remettre dans ses contacts quand on veut (Tanguy, 26/12) : voir renderNumeroMamie.
   // Ordre (22/12) : vous, puis les responsables (celui qui a créé la famille d'abord), puis les autres, chaque groupe
   // par prénom. Une famille de 30 proches faisait une liste de 30 lignes : voir membresRepli plus bas.
   const fam = session.family || {};
@@ -7275,7 +7275,55 @@ function renderMembers(all) {
     list.append(li);
   }
   membresRepli();
+  renderNumeroMamie();
   glisser();
+}
+
+// « Mamie Emma », son numéro et « Ajouter », en premier dans « La famille » (Tanguy, 26/12) : la carte de l'accueil ne
+// revient pas après « C'est déjà fait », et un proche qui change de téléphone n'avait plus où reprendre le numéro.
+// Rien tant que la tablette n'a pas de numéro, ni une fois l'abonnement arrêté (la carte SIM ne répond plus).
+let numeroSuiteVue = null; // { fid, tel, le } : la marche à suivre d'Android, sous la ligne, jusqu'au retour des Contacts
+let ligneMamie = null; // gardée quand la liste est redessinée : ni le bouton touché ni la marche à suivre ne disparaissent
+function renderNumeroMamie() {
+  const list = $('members');
+  const tel = numeroTablette();
+  let li = ligneMamie;
+  if (!session?.family || !tel || session.family.abonnement?.statut === 'resilie') { li?.remove(); return; }
+  const nom = session.family.name || 'La tablette';
+  const face = tabletMembers.map((m) => m.face).find(Boolean) || '';
+  const cle = JSON.stringify([session.fid, nom, tel, face]);
+  if (!li) {
+    li = ligneMamie = document.createElement('li');
+    li.id = 'numero-mamie';
+    li.innerHTML = '<span class="member-name"><span class="numero-mamie-nom"></span><span class="numero-mamie-tel"></span></span>'
+      + '<button type="button" class="secondary numero-mamie-btn"><svg aria-hidden="true"><use href="#i-user-plus"/></svg><span>Ajouter</span></button>'
+      + '<p class="contact-suite" role="status" hidden></p>';
+  }
+  if (li.dataset.cle !== cle) { // renderActivity repasse chaque minute : rien n'est redessiné sous le doigt
+    li.dataset.cle = cle;
+    li.querySelector('.avatar')?.remove();
+    let rond;
+    if (face) rond = avatar(face);
+    else {
+      rond = document.createElement('span');
+      rond.className = 'avatar avatar-empty';
+      rond.innerHTML = '<svg><use href="#i-user"/></svg>';
+    }
+    li.prepend(rond);
+    li.querySelector('.numero-mamie-nom').textContent = nom;
+    li.querySelector('.numero-mamie-tel').textContent = tel.replace(/ /g, '\u00a0');
+    li.querySelector('.numero-mamie-btn').setAttribute('aria-label', `Ajouter le numéro de ${nom} à mes contacts`);
+  }
+  if (!numeroSuiteVue || numeroSuiteVue.fid !== session.fid || numeroSuiteVue.tel !== tel) li.querySelector('.contact-suite').hidden = true;
+  if (list.firstElementChild !== li) list.prepend(li);
+}
+function ajouterNumeroMamie() {
+  const tel = numeroTablette();
+  const bouton = $('numero-mamie')?.querySelector('.numero-mamie-btn');
+  if (!tel || !session?.fid || !bouton || bouton.disabled) return;
+  enregistrerContact(session.family.name, tel, bouton, $('numero-mamie').querySelector('.contact-suite'));
+  noterContact(session.fid, tel); // la carte de l'accueil n'a plus à le demander
+  renderContact();
 }
 
 // Liste des membres repliée (Tanguy, 22/12 : 30 proches = une liste sans fin ; version choisie le 23/12) : jusqu'à
@@ -7325,6 +7373,8 @@ function membreVisible(uid) {
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
 // s'il y en a ; soi-même : où changer ses informations ; sinon un mot.
 $('members').addEventListener('click', (e) => {
+  // Mamie : toute la ligne fait comme son bouton « Ajouter ».
+  if (e.target.closest('#numero-mamie')) { if (!e.target.closest('.contact-suite')) ajouterNumeroMamie(); return; }
   const li = e.target.closest('li.member-row');
   if (!li || e.target.closest('a, button')) return;
   const more = li.querySelector('.member-more');
@@ -8126,6 +8176,8 @@ const ECRANS_ALLER = {
   depanner: ALLER_PAGE('settings', carteReglages('remote-card')),
   wifi: ALLER_REGLAGE('wifi-card'),
   membres: ALLER_PAGE('settings', () => { reglagesPanneau = 'famille'; majReglagesChoix('view-settings'); (!$('requests-card').hidden ? $('requests-card') : $('members').closest('.card')).scrollIntoView({ block: 'start' }); }),
+  // Le numéro de Mamie, à remettre dans ses contacts (Tanguy, 26/12). Pas encore de numéro : le haut de « La famille ».
+  numero: { ...ALLER_PAGE('settings', () => { reglagesPanneau = 'famille'; majReglagesChoix('view-settings'); ($('numero-mamie') || $('members').closest('.card')).scrollIntoView({ block: 'center' }); }), ensuite: deplierOuEclairer('numero-mamie') },
   volumes: ALLER_REGLAGE('volume-card'),
   nuit: ALLER_REGLAGE('sleep-card'),
   // Tanguy, 23/12 : chaque bouton du chat mène droit au réglage cité (la météo, pas le haut des réglages).
@@ -11322,12 +11374,16 @@ export function vcardTablette(nom, tel) {
 // « Enregistrer ». iPhone : la fiche Apple « Créer un contact » s'ouvre tout de suite. Android : Chrome n'a pas d'autre
 // chemin que le fichier ; sa barre « Ouvrir » n'apparaît pas partout (Tanguy, 27/11), donc 3 étapes qui passent par
 // la notification de téléchargement ou l'app Fichiers, présentes sur tous les Android. Ordinateur : le fichier seul.
-function enregistrerContact(nom, tel, bouton) {
+// ligne : où écrire la marche à suivre d'Android (la ligne de Mamie dans « La famille ») ; sinon la carte de l'accueil.
+function enregistrerContact(nom, tel, bouton, ligne = null) {
   bouton.disabled = true;
-  const texte = bouton.textContent;
+  const mot = bouton.querySelector('span') || bouton; // bouton avec un dessin : seul son mot change
+  const texte = mot.textContent;
   // « Un instant… » tient sur une ligne : le bouton garde sa hauteur, rien ne bouge en dessous.
   bouton.style.minHeight = `${hauteurExacte(bouton)}px`;
-  bouton.textContent = 'Un instant…';
+  // Petit bouton de la ligne de Mamie : il garde sa largeur, sinon il pousserait le numéro sur un écran étroit.
+  if (ligne) bouton.style.minWidth = `${Math.ceil(bouton.getBoundingClientRect().width)}px`;
+  mot.textContent = ligne ? '…' : 'Un instant…';
   try {
     const url = URL.createObjectURL(new Blob([vcardTablette(nom, tel)], { type: 'text/vcard' }));
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -11345,29 +11401,30 @@ function enregistrerContact(nom, tel, bouton) {
       a.remove();
       // Android : le navigateur montre déjà sa propre fenêtre de téléchargement. Plus de fenêtre Papote en plus (deux
       // fenêtres pour un seul toucher, Tanguy le 05/12) : une ligne calme sous le bouton dit quoi toucher ensuite.
-      if (isAndroid()) suiteContact(fichier, navigateurAndroid());
+      if (isAndroid()) suiteContact(fichier, navigateurAndroid(), ligne);
     }
   } catch (e) {
     console.error(e);
     notice("La fiche contact n'a pas pu être créée. Notez le numéro : " + tel);
   } finally {
-    setTimeout(() => { bouton.disabled = false; bouton.textContent = texte; bouton.style.minHeight = ''; }, 1500);
+    setTimeout(() => { bouton.disabled = false; mot.textContent = texte; bouton.style.minHeight = ''; bouton.style.minWidth = ''; }, 1500);
   }
 }
 
 // Ce qu'il reste à faire sur Android, sous les boutons de la carte (mêmes mots que etapesFicheContact, en court) :
 // où trouver le fichier dépend du navigateur.
 let contactSuiteVue = null; // { fid, tel } : la carte reste à l'écran avec sa ligne, le temps de la lire
-function suiteContact(fichier, nav) {
-  const el = $('contact-suite');
+function suiteContact(fichier, nav, ligne = null) {
+  const el = ligne || $('contact-suite');
   const titre = document.createElement('strong');
   const g = (mot) => `«\u00a0${mot}\u00a0»`; // guillemets qui tiennent à leur mot
   const texte = nav === 'Firefox'
     ? `Puis choisissez Contacts. Disparu ? Menu ⋮ de Firefox, ${g('Téléchargements')}.`
     : `Glissez un doigt du haut de l'écran, touchez ${g(fichier)}, puis Contacts. Sinon : appli ${g(nav === 'Samsung Internet' ? 'Mes fichiers' : 'Fichiers')}, Téléchargements.`;
   titre.textContent = nav === 'Firefox' ? `Ensuite, touchez ${g('Ouvrir')} en bas de l'écran` : 'Ensuite, ouvrez vos notifications';
-  contactSuiteVue = { fid: session?.fid, tel: numeroTablette(), le: Date.now() };
-  hauteurDouce($('badges'), () => {
+  const vue = { fid: session?.fid, tel: numeroTablette(), le: Date.now() };
+  if (ligne) numeroSuiteVue = vue; else contactSuiteVue = vue;
+  hauteurDouce(ligne ? ligne.closest('li') : $('badges'), () => {
     el.replaceChildren(titre, document.createElement('br'), texte);
     el.hidden = false;
   });
@@ -11376,7 +11433,9 @@ function suiteContact(fichier, nav) {
 // Revenu dans Papote après être passé par Contacts (ou Fichiers) : c'est fait, la carte laisse la place. Pas dans les
 // 3 premières secondes : la fenêtre de téléchargement du navigateur peut faire passer la page derrière un instant.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !contactSuiteVue || Date.now() - contactSuiteVue.le < 3000) return;
+  if (document.visibilityState !== 'visible') return;
+  if (numeroSuiteVue && Date.now() - numeroSuiteVue.le >= 3000) { numeroSuiteVue = null; renderNumeroMamie(); }
+  if (!contactSuiteVue || Date.now() - contactSuiteVue.le < 3000) return;
   contactSuiteVue = null;
   renderContact();
 });
@@ -11850,6 +11909,7 @@ function renderActivity() {
   renderCallTile(); // « Tablette hors ligne » suit la pastille, minute par minute
   renderTuileTelephone();
   renderContact();
+  renderNumeroMamie(); // nom changé, abonnement arrêté
   renderWifi();
   const el = $('activity');
   const latest = (field) => Math.max(0, ...tabletMembers.map((m) => (m[field] ? toDate(m[field]).getTime() : 0)));

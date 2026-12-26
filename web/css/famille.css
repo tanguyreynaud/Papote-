@@ -3897,3 +3897,11 @@ body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
 :root[data-theme="dark"] { --voile: rgba(0, 0, 0, .68); }
 :root[data-theme="dark"] :is(.dialog, .sheet-body, .guide) { --surface: #302d2a; --line: #4d4843; box-shadow: 0 0 0 1px #57514b, 0 20px 50px rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] :is(.dialog, .sheet-body, .guide) .secondary { border-color: #7d756d; }
+
+/* La famille : Mamie en premier, son numéro et « Ajouter » (Tanguy, 26/12). La marche à suivre d'Android dessous. */
+#numero-mamie { cursor: pointer; }
+.member-name .numero-mamie-tel { flex-basis: 100%; font-size: .95em; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.numero-mamie-btn { flex: none; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 700; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.numero-mamie-btn svg { width: 20px; height: 20px; flex: none; }
+.members .contact-suite { flex-basis: 100%; margin: 0; }
+@media (max-width: 345px) { .numero-mamie-btn { padding: 0 12px; } .numero-mamie-btn svg { display: none; } }
