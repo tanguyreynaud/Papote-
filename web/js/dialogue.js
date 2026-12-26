@@ -568,7 +568,11 @@ export function ligneModifiable(libelle, affiche, opts) {
     const marque = h('div', { class: 'saisie-champ', hidden: true });
     dd.append(marque);
     // Fermée par nous ou par quiconque (close()) : la marque s'en va, la page peut se redessiner.
-    feuille.addEventListener('close', () => { feuille.remove(); marque.remove(); fini(); });
+    // Une autre adresse (bouton retour du téléphone, lien) : la fenêtre se ferme sans rien enregistrer.
+    const adresse = location.hash;
+    const surAdresse = () => { if (location.hash !== adresse && !ok.disabled) fermer(); };
+    addEventListener('hashchange', surAdresse);
+    feuille.addEventListener('close', () => { removeEventListener('hashchange', surAdresse); feuille.remove(); marque.remove(); fini(); });
     const fermer = () => { if (feuille.open) feuille.close(); };
     const valider = async () => {
       if (ok.disabled) return;

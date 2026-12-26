@@ -1682,7 +1682,8 @@ async function remplirCommande(id) {
         blocFicheReplie('Matériel', [t && t.ref, t && t.sim, t && (t.accessoires || []).length ? pluriel(t.accessoires.length, 'accessoire') : null].filter(Boolean).join(' · '),
           ligne('Tablette', t ? h('button', { type: 'button', class: 'link', onclick: () => ouvrirTablette(t.id) },
             (t.ref ? [t.ref, donnees.etats[etatTablette(t)]] : [t.numero || 'sans n° de série', t.modele, donnees.etats[etatTablette(t)]]).filter(Boolean).join(' · ')) : null),
-          ligne('Carte SIM', simDuKit(t)),
+          // La carte SIM se lit déjà dans « La tablette », en haut de la fiche (une seule fois, mesures 26/12).
+          carteTabletteClient(t) ? [] : ligne('Carte SIM', simDuKit(t)),
           ligne('Accessoires', t && (t.accessoires || []).length ? t.accessoires.join(', ') : null),
           ligne('Remplacement', c.remplacement && c.remplacement.statut === 'attente-retour'
             ? (c.motif === 'deces' || (c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee')
@@ -4426,7 +4427,7 @@ function afficherBanque() {
   const sans = (b && b.sansFacture) || [];
   const n = sans.length;
   const lignes = [!b || !b.dernierImport
-    ? 'Pas encore de relevé. Dans l\'application Shine, exportez vos opérations en CSV puis ajoutez le fichier ici : chaque prélèvement sans facture apparaîtra dans « À faire ».'
+    ? 'Pas encore de relevé. Exportez vos opérations de Shine en CSV et ajoutez le fichier ici.'
     : `Opérations lues jusqu'au ${jour(b.jusquAu)}. ${n ? `${n > 1 ? `${n} prélèvements` : '1 prélèvement'} sans facture dans « À faire ».` : 'Chaque prélèvement a sa facture.'}`];
   // Rien n'est sauté en silence : des lignes illisibles au dernier relevé sont dites (relecture admin-8, point 3).
   if (b && b.illisibles) lignes.push(h('strong', { class: 'neg' }, ` ${b.illisibles > 1 ? `${b.illisibles} lignes du dernier relevé n'ont pas pu être lues` : '1 ligne du dernier relevé n\'a pas pu être lue'} : vérifiez-les dans Shine.`));
@@ -5520,7 +5521,7 @@ function afficherMoisCompta() {
     h('p', { class: 'cm-abonnes' }, `${pluriel(enCours, 'abonné')} en cours`, impayes ? ' · ' : '',
       impayes ? h('a', { href: '#commandes', onclick: () => { vueCommandes = 'toutes'; $('filtre-commandes').value = 'impayes'; } }, `${impayes > 1 ? `${impayes} impayés` : '1 impayé'} ›`) : ''),
     h('div', { class: 'cm-boutons' },
-      h('button', { type: 'button', class: 'secondary', onclick: () => $('x-tout').click() }, 'Exporter pour le comptable'),
+      h('button', { type: 'button', class: 'secondary', onclick: () => $('x-tout').click() }, 'Export comptable'),
       h('button', { type: 'button', class: 'secondary', onclick: () => { $('bilan-zone').classList.toggle('detail-ouvert'); afficherMoisCompta(); } }, ouvert ? 'Cacher le détail' : 'Voir le détail')));
 }
 $('btn-bilan-vides').addEventListener('click', () => {

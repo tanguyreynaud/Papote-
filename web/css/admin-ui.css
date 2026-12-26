@@ -480,7 +480,8 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body dl.fiche.kv dt:first-of-type, .admin-body dl.fiche.kv dd:first-of-type { border-top: 0; }
 .admin-body dl.fiche.kv a, .admin-body dl.fiche.kv button.link { color: var(--accent); font-weight: 700; text-decoration: none; text-align: right; }
 .admin-body dl.fiche.kv a::after, .admin-body dl.fiche.kv button.link::after { content: ' ›'; }
-@media (max-width: 640px) { .admin-body dl.fiche.kv { grid-template-columns: auto minmax(0, 1fr); } }
+/* Téléphone : l'intitulé ne prend jamais plus de 55 % de la largeur (un intitulé long laissait la valeur à 0 px, 26/12). */
+@media (max-width: 640px) { .admin-body dl.fiche.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); } }
 
 /* Parcours d'une commande : un fil, l'étape puis sa date dessous ; faite = coche verte, à venir = rond indigo. */
 .admin-body .frise li { display: flex; flex-direction: column-reverse; gap: 0; padding: 0 0 14px 30px; font-size: 14px; }
@@ -1512,6 +1513,8 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 
 /* Services sans rien à faire, repliés sous « Voir les N services… » (25/12). */
 #t-services:not(.tout) tr.service-calme { display: none; }
+#t-services.tout tr.service-calme { animation: admin-fondu .25s ease-out; }
+@media (prefers-reduced-motion: reduce) { #t-services.tout tr.service-calme { animation: none; } }
 .voir-calmes { margin: 10px 0 0; }
 
 /* « Être prévenu sur ce téléphone » (25/12) : une carte sous les tuiles de l'accueil, tant que ce n'est pas fait. */

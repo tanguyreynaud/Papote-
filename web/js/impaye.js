@@ -61,6 +61,9 @@ export function blocImpaye(o) {
     for (const [lien, moyen] of [[appeler, 'appel'], [petits.find((x) => x.href && x.href.startsWith('mailto:')), 'e-mail']]) {
       if (!lien) continue;
       lien.addEventListener('click', () => {
+        // Deux touchers de suite (double appui, appel relancé tout de suite) : une seule relance notée par minute.
+        const avant = (o.relances || []).slice(-1)[0];
+        if (avant && avant.moyen === moyen && Date.now() - avant.le < 60_000) return;
         const r = [...(o.relances || []), { le: Date.now(), moyen }];
         o.relances = r;
         trace.textContent = relanceTexte(r);
