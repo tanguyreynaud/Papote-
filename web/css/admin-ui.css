@@ -142,7 +142,7 @@
 .admin-body .table td { padding: 10px 12px; vertical-align: middle; }
 .admin-body .table tr:last-child td { border-bottom: 0; }
 .admin-body .table td small, .admin-body .table td .detail { display: block; color: var(--muted); font-size: 12px; }
-.admin-body .table td.chev { width: 20px; color: #b9b2c3; text-align: right; font-size: 18px; padding-left: 0; }
+.admin-body .table td.chev { width: 20px; color: var(--chevron); text-align: right; font-size: 18px; padding-left: 0; }
 .admin-body .table td.court { white-space: nowrap; }
 
 /* Liste courte (téléphone et ordinateur) : une ligne = un nom, un détail, une pastille, une flèche. */
@@ -157,7 +157,7 @@
 .liste-courte .ligne-texte { flex: 1; min-width: 0; }
 .liste-courte .ligne-texte b { font-weight: 700; }
 .liste-courte .ligne-texte small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.liste-courte .ligne::after { content: '›'; color: #b9b2c3; font-size: 20px; line-height: 1; }
+.liste-courte .ligne::after { content: '›'; color: var(--chevron, #8a8298); font-size: 20px; line-height: 1; }
 .liste-courte .vide { padding: 18px; color: var(--muted); text-align: center; }
 
 /* ---------- Fiches : un résumé en haut, puis des blocs simples ---------- */
@@ -206,9 +206,9 @@
 .admin-body .table.courte td:first-child small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 .admin-body .table.courte td:first-child .tel { display: none; }
 /* Flèche des lignes cliquables : discrète. */
-.admin-body .table tbody tr[tabindex] td:last-child::after { color: #b9b2c3; font-weight: 400; }
+.admin-body .table tbody tr[tabindex] td:last-child::after { color: var(--chevron); font-weight: 400; }
 .texte-ko { color: var(--danger); font-weight: 600; }
-.admin-body .table.courte td.chev { color: #b9b2c3; font-size: 18px; text-align: right; width: 24px; }
+.admin-body .table.courte td.chev { color: var(--chevron); font-size: 18px; text-align: right; width: 24px; }
 .admin-body .table.courte th.chev { width: 24px; }
 @media (max-width: 640px) {
   .admin-body .table.courte { overflow: hidden; }
@@ -219,7 +219,7 @@
     border-radius: 0; background: none; position: static;
   }
   .admin-body [data-panneau] .table.courte tbody tr:first-child { border-top: 0; }
-  .admin-body [data-panneau] .table.courte tbody tr[tabindex]::after { content: '›'; position: static; color: #b9b2c3; font-size: 20px; font-weight: 400; }
+  .admin-body [data-panneau] .table.courte tbody tr[tabindex]::after { content: '›'; position: static; color: var(--chevron); font-size: 20px; font-weight: 400; }
   .admin-body [data-panneau] .table.courte tbody td {
     display: block; padding: 0; border: 0; margin: 0; text-align: left; font-size: 14px;
   }
@@ -340,7 +340,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
 
 .admin-body {
-  --line: #ece5d9; --muted: #6b6577; --rayon: 14px; --rayon-petit: 10px; --chevron: #b9b2c3;
+  --line: #ece5d9; --muted: #5d576a; --rayon: 14px; --rayon-petit: 10px; --chevron: #8a8298;
   font: 15px/1.4 var(--body);
 }
 .admin-body button, .admin-body input, .admin-body select, .admin-body .liste-papote, .admin-body textarea { font-family: var(--body); }
@@ -1682,3 +1682,11 @@ dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none
 .admin-body .proposition:hover, .feuille-saisie .proposition:hover { border-color: var(--accent, #4f46e5); }
 .feuille-saisie .feuille-champs { display: flex; flex-direction: column; gap: 14px; }
 .feuille-saisie .feuille-etiquette { display: flex; flex-direction: column; gap: 6px; margin: 0; font-weight: 700; font-size: 15px; }
+
+/* Lisibilité partout (Tanguy, 26/12, « C'est sombre, tu peux vérifier de partout ») : jamais de texte à moitié
+   transparent. Un bouton éteint reste écrit en gris lisible ; le rouge et les exemples des champs aussi. */
+.admin-body :is(input, textarea)::placeholder { color: #6b6577; opacity: 1; font-weight: 400; }
+.admin-body button.primary:disabled:not(.charge) { opacity: 1; background: #e2dfea; border-color: transparent; color: #5d576a; box-shadow: none; }
+.admin-body button.secondary:disabled:not(.charge) { opacity: 1; color: #6b6577; }
+.admin-body .cm-chiffre strong.neg, .admin-body .stat.warn.actif span { color: #b91c1c; }
+.admin-body .crayon { opacity: .85; }
