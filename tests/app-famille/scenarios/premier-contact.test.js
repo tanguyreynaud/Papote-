@@ -38,7 +38,8 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
+  await g.repondre(julie, 'Inviter');
+  await g.toast(julie, 'Invitation envoyée à');
   // Le bouton de l'e-mail d'invitation est un lien de connexion directe (Tanguy, 03/12) : plus de « Recevoir le lien »
   // ni de 2e e-mail à aller chercher.
   const codes = await g.codesEmail('paul@exemple.fr');

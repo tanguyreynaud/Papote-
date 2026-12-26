@@ -11,7 +11,7 @@ import {
   collectionGroup, query, where, getDocs,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  auth, db, doc, getDoc, updateDoc, serverTimestamp, writeBatch, redirectionGooglePossible, ecrireMaintenant,
+  auth, db, doc, getDoc, updateDoc, serverTimestamp, redirectionGooglePossible, ecrireMaintenant,
 } from './firebase.js';
 
 const EMAIL_KEY = 'papote.emailLien';
@@ -246,10 +246,16 @@ export function logOut() {
 
 // ---------- Mes familles et mes invitations ----------
 
+// Compte dont le serveur a répondu, depuis l'ouverture de la page, qu'il n'est dans aucune famille.
+let sansFamille = null;
 /** Les familles où je suis inscrit : [{ fid, status, member }]. */
 export async function myMemberships() {
   const uid = auth.currentUser.uid;
   const snap = await getDocs(query(collectionGroup(db, 'members'), where('uid', '==', uid)));
+  // Vide sans réponse du serveur (réseau faible, rien gardé sur ce téléphone) : on ne sait pas, ce n'est pas « aucune ».
+  // Sauf si le serveur l'a déjà dit à l'instant : première inscription, réseau coupé pendant « Vos informations ».
+  if (!snap.metadata.fromCache) sansFamille = snap.empty ? uid : null;
+  else if (snap.empty && sansFamille !== uid) throw new Error('Familles pas encore lues : le serveur n\'a pas répondu');
   return snap.docs.map((d) => {
     const member = d.data();
     return { fid: d.ref.parent.parent.id, status: member.status || 'active', member };
@@ -357,10 +363,12 @@ function randomCode() {
 /** Nouveau code famille : l'ancien ne permet plus de rejoindre. */
 export async function changeFamilyCode(fid, oldCode) {
   const code = randomCode();
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'invites', code), { fid, createdBy: auth.currentUser.uid });
-  batch.update(doc(db, 'families', fid), { code });
-  if (oldCode) batch.delete(doc(db, 'invites', oldCode));
-  await batch.commit();
+  // Maintenant ou jamais (25/12) : sans réseau, le code changeait plus tard, sans un mot, et l'ancien déjà donné ne marchait plus.
+  const nouveau = doc(db, 'invites', code);
+  await ecrireMaintenant((tx) => {
+    tx.set(nouveau, { fid, createdBy: auth.currentUser.uid });
+    tx.update(doc(db, 'families', fid), { code });
+    if (oldCode) tx.delete(doc(db, 'invites', oldCode));
+  }, { repere: nouveau });
   return code;
 }

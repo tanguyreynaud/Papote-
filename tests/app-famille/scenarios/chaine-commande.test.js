@@ -419,7 +419,8 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await p.locator('#invite-email-card').waitFor({ state: 'visible' });
   await p.fill('#invite-email', 'paul@exemple.fr');
   await p.click('#form-invite button[type=submit]');
-  await g.repondre(marie, 'Inviter', { fait: 'Invitation envoyée' });
+  await g.repondre(marie, 'Inviter');
+  await g.toast(marie, 'Invitation envoyée à');
   const invit = g.dernierMail('paul@exemple.fr');
   assert.ok(invit, 'e-mail d\'invitation parti');
   const codes = await g.codesEmail('paul@exemple.fr');
@@ -580,8 +581,7 @@ test('colis revenu au dépôt (jamais retiré) : commande annulée et remboursé
   await fen.waitFor();
   assert.match(await fen.innerText(), /annulée et tout est remboursé/);
   await fen.locator('button.primary').click();
-  const fait = tg.page.locator('.dialog-back:not(.closing) .dialog-fait');
-  await fait.waitFor({ timeout: 15_000 });
+  await tg.page.locator('#dc-corps .annonce').waitFor({ timeout: 15_000 });
   await capture(tg, 'revenu-apres');
   await s.calme();
   const c = await s.lire(`commandes/${id}`);
@@ -618,12 +618,9 @@ test('colis perdu par Mondial Relay : « Colis perdu » dans le ⋮, une autre t
   assert.match(await fen.innerText(), /Rien ne lui est facturé/);
   await capture(tg, 'perdu-question');
   await fen.getByRole('button', { name: 'Envoyer une autre tablette' }).click();
-  const fait = tg.page.locator('.dialog-back:not(.closing) .dialog-fait');
-  await fait.waitFor({ timeout: 15_000 });
+  await tg.page.locator('#dc-corps .annonce').waitFor({ timeout: 15_000 });
   await capture(tg, 'perdu-apres');
-  assert.match(await fait.innerText(), /notée perdue/);
-  await tg.page.waitForTimeout(600);
-  await fait.getByRole('button', { name: 'OK' }).click();
+  assert.match(await tg.page.locator('#dc-corps .annonce').innerText(), /notée perdue/);
   await s.calme();
   assert.strictEqual(nbAppels('gestionReprendreColis'), 1);
   assert.strictEqual((await s.lire(`stock/${perdue.fiche}`)).etat, 'perdue');

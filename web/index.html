@@ -27,6 +27,10 @@
     @font-face { font-family: "Bricolage Grotesque"; src: url(polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
     @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+    /* Les chiffres viennent de la police des titres (Tanguy, 25/12, passe beauté) : le zéro barré d'Atkinson (« 1Ø h 3Ø »,
+       « 29,9Ø € ») faisait écran d'ordinateur. Même fichier, déjà chargé. */
+    @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+30-39; }
+    @font-face { font-family: "Atkinson Hyperlegible"; src: url(polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
   </style>
   <!-- Écran de démarrage écrit ici même : fond crème et logo dès le premier dessin, avant la feuille de
        style et les scripts (un écran blanc attendait sinon jusqu'à 6 s en 4G faible). -->
@@ -60,6 +64,7 @@
   <link rel="modulepreload" href="js/compte.js">
   <link rel="modulepreload" href="js/notifs.js">
   <link rel="modulepreload" href="js/silence.js">
+  <link rel="modulepreload" href="js/suite.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js">
@@ -72,6 +77,7 @@
 <body>
   <!-- Icônes au trait, réutilisées partout avec <use href="#i-…"> -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-manque" viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/><path d="m15.5 3.5 5 5m0-5-5 5"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></symbol>
     <symbol id="i-call" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.5l6-3.5v10l-6-3.5z"/></symbol>
     <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></symbol>
@@ -105,6 +111,12 @@
     <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 7l9 6 9-6"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-google" viewBox="0 0 24 24"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7z" fill="#4285F4" stroke="none"/><path d="M12 21.5c2.6 0 4.7-.9 6.3-2.3l-3.1-2.4c-.9.6-1.9.9-3.2.9-2.5 0-4.6-1.7-5.3-3.9H3.5v2.5A9.5 9.5 0 0 0 12 21.5z" fill="#34A853" stroke="none"/><path d="M6.7 13.8a5.7 5.7 0 0 1 0-3.6V7.7H3.5a9.5 9.5 0 0 0 0 8.6z" fill="#FBBC05" stroke="none"/><path d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9.5 9.5 0 0 0 3.5 7.7l3.2 2.5C7.4 8 9.5 6.3 12 6.3z" fill="#EA4335" stroke="none"/></symbol>
+    <symbol id="i-user-moins" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 11h6"/></symbol>
+    <symbol id="i-sans-reseau" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/><path d="M4 3l16 18"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.500h.01"/></symbol>
+    <symbol id="i-facture" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.500 8h5M9.500 12h5"/></symbol>
+    <symbol id="i-points" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></symbol>
     <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
@@ -590,7 +602,7 @@
       <p class="outbox" hidden></p>
       <ul id="photos" class="gallery"></ul>
       <div id="photos-more" class="feed-more"></div>
-      <div id="photos-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><p class="vide-titre">Aucune photo pour l'instant.</p><p>Touchez + pour en envoyer une.</p></div>
+      <div id="photos-empty" class="empty vide" hidden><span class="vide-icone illustre t-photo" aria-hidden="true"><svg><use href="#il-photo"/></svg></span><p class="vide-titre">Aucune photo pour l'instant.</p><p>Touchez + pour en envoyer une.</p></div>
       <button type="button" class="fab fab-texte" data-add="photo"><svg><use href="#i-plus"/></svg><span>Envoyer une photo</span></button>
     </section>
 
@@ -603,7 +615,7 @@
       <p class="outbox" hidden></p>
       <ul id="videos" class="gallery"></ul>
       <div id="videos-more" class="feed-more"></div>
-      <div id="videos-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-video"/></svg></span><p class="vide-titre">Aucune vidéo pour l'instant.</p><p>Touchez + pour en envoyer une.</p></div>
+      <div id="videos-empty" class="empty vide" hidden><span class="vide-icone illustre t-video" aria-hidden="true"><svg><use href="#il-video"/></svg></span><p class="vide-titre">Aucune vidéo pour l'instant.</p><p>Touchez + pour en envoyer une.</p></div>
       <button type="button" class="fab fab-texte" data-add="video"><svg><use href="#i-plus"/></svg><span>Envoyer une vidéo</span></button>
     </section>
 
@@ -614,8 +626,9 @@
         <h1>Messages</h1>
       </header>
       <p class="outbox" hidden></p>
+      <div id="messages-more" class="feed-more"></div>
       <ul id="messages" class="chat"></ul>
-      <div id="messages-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-message"/></svg></span><p class="vide-titre">Aucun message pour l'instant.</p></div>
+      <div id="messages-empty" class="empty vide" hidden><span class="vide-icone illustre t-message" aria-hidden="true"><svg><use href="#il-message"/></svg></span><p class="vide-titre">Aucun message pour l'instant.</p></div>
       <form id="form-message" class="chat-bar">
         <p id="messages-limite" class="limite-note" role="status" hidden></p>
         <div id="quick-messages" class="quick-messages" role="group" aria-label="Messages rapides">
@@ -644,7 +657,7 @@
         <button type="button" class="seg" data-onglet="anniversaires" role="tab" aria-selected="false">Anniversaires</button>
       </div>
       <ul id="reminders" class="list"></ul>
-      <div id="reminders-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><p class="vide-titre">Aucun rappel pour l'instant.</p><p>Touchez + pour en ajouter un.</p></div>
+      <div id="reminders-empty" class="empty vide" hidden><span class="vide-icone illustre t-agenda" aria-hidden="true"><svg><use href="#il-agenda"/></svg></span><p class="vide-titre">Aucun rappel pour l'instant.</p><p>Touchez + pour en ajouter un.</p></div>
       <button type="button" class="fab fab-texte" id="add-reminder" aria-label="Ajouter un rappel"><svg><use href="#i-plus"/></svg><span>Ajouter</span></button>
       <!-- Son anniversaire à elle (Tanguy, 21/12) : pas dans la liste (la tablette lui dirait « c'est l'anniversaire
            de Mamie Emma »), gardé sur la fiche de la famille (naissance). Tant qu'il n'est pas donné : cette carte. -->
@@ -770,7 +783,7 @@
                est bien vu ; ce téléphone le dit aussi. -->
           <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra</strong><span class="rg-valeur" id="verif-camera-sous">Pour bien cadrer <span class="grand-name">votre proche</span></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div id="qualite-visio-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-video"/></svg></span><h2>Qualité des appels vidéo</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-call"/></svg></span><h2>Qualité des appels vidéo</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="qualite-visio-value" class="setting-value"></p>
             <form id="form-qualite-visio" class="setting-edit" hidden>
               <p class="choice-titre">Quand la tablette est sur sa carte SIM :</p>
@@ -858,7 +871,7 @@
               <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Bouton SOS sur la tablette</strong><span>Ce n'est pas un service d'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="opt-sos"></label></div>
               <div id="sos-ordre-zone">
               <p class="choice-titre">Ordre d'appel</p>
-              <p class="muted small" id="sos-ordre-aide">« Appeler » et le SOS suivent cet ordre. Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un. Si aucun ne répond, l'appli prévient toute la famille.</p>
+              <p class="muted small">« Appeler » et le SOS suivent cet ordre. Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un. Si aucun ne répond, l'appli prévient toute la famille.</p>
               <ol id="sos-ordre-liste" class="sos-ordre-liste"></ol>
               <p id="sos-ordre-annonce" class="sos-ordre-annonce" aria-live="polite"></p>
               <p id="sos-ordre-sans" class="muted small" hidden></p>
@@ -1070,7 +1083,7 @@
             </form>
           </div>
           <div id="my-genre-card" class="card setting rg">
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-voix"/></svg></span><h2>Je suis</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-user"/></svg></span><h2>Je suis</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="my-genre-value" class="setting-value"></p>
             <form id="form-my-genre" class="setting-edit" hidden>
               <div class="choice choice-ligne choice-deux" role="radiogroup" aria-label="Je suis">
@@ -1088,7 +1101,7 @@
         <h3 class="settings-group" id="abo-titre" hidden>Abonnement</h3>
         <div id="abo-card" class="rg-liste rg-vert rg-abo" hidden>
           <div class="rg-ligne rg-abo-tete"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-carte"/></svg></span><span class="rg-texte"><strong id="abo-status" class="abo-status"></strong><span id="abo-details" class="rg-valeur"></span></span></div>
-          <button type="button" id="btn-abo-page" class="rg-ligne rg-bouton" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-download"/></svg></span><span class="rg-titre">Factures et résiliation</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button type="button" id="btn-abo-page" class="rg-ligne rg-bouton" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-facture"/></svg></span><span class="rg-titre">Factures et résiliation</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="rg-corps rg-abo-corps">
           <p id="abo-readonly" class="muted small" hidden>Géré par les responsables de la famille.</p>
           <button type="button" id="btn-portail" class="primary wide" hidden>Régler le paiement</button>
@@ -1135,7 +1148,7 @@
           <div class="phone-essai" id="phone-essai" hidden><p id="phone-essai-aide" role="status" hidden></p><button type="button" class="secondary small-btn" id="phone-essai-btn">Tester la sonnerie</button></div>
           <button type="button" class="rg-ligne rg-bouton" id="phone-install" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-download"/></svg></span><span class="rg-texte"><strong class="rg-titre">Installer Papote</strong><span class="rg-valeur">Pour l'ouvrir d'un toucher</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <label class="toggle-row rg-ligne" id="rappels-photos-row" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><span class="toggle-text"><strong>Me rappeler d'envoyer</strong><span id="rappels-photos-text"></span></span><input type="checkbox" class="toggle" id="rappels-photos" checked></label>
-          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><span class="toggle-text"><strong>Ne manquer aucun appel</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
+          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><span class="toggle-text"><strong>Ne manquer aucun appel</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
           <details class="card rg" id="apparence-card">
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-contraste"/></svg></span><span class="rg-texte"><strong class="rg-titre">Apparence</strong><span class="rg-valeur" id="apparence-value"></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
@@ -1155,7 +1168,7 @@
           <button type="button" id="btn-donnees" class="rg-ligne rg-bouton"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bouclier"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vos données</strong><span class="rg-valeur">Ce qui est gardé, supprimer mon compte</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <!-- En rouge : « Supprimer mon compte » est sur la page « Vos données » (Tanguy, 23/12). -->
           <button type="button" class="rg-ligne rg-bouton rg-danger" data-action="logout"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-sortie"/></svg></span><span class="rg-titre">Se déconnecter</span></button>
-          <button type="button" id="btn-leave" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-close"/></svg></span><span class="rg-titre">Quitter cette famille</span></button>
+          <button type="button" id="btn-leave" class="rg-ligne rg-bouton rg-danger"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-user-moins"/></svg></span><span class="rg-titre">Quitter cette famille</span></button>
         </div>
       </div>
     </section>
@@ -1186,6 +1199,12 @@
       <header class="page-head"><button type="button" class="icon-btn back" aria-label="Retour"><svg><use href="#i-back"/></svg></button><h1>Notifications</h1></header>
       <ul id="notifs" class="notifs"></ul>
       <p id="notifs-empty" class="empty" hidden>Rien de nouveau pour l'instant.</p>
+      <!-- Historique (25/12) : la suite, une page à la fois (notifs.js). -->
+      <div id="notifs-suite" class="notifs-suite">
+        <div id="notifs-more"></div>
+        <button type="button" id="notifs-plus" class="secondary wide" hidden>Voir les plus anciennes</button>
+        <p id="notifs-fin" class="muted small" hidden>C'est tout. Les appels restent ici 3 mois.</p>
+      </div>
     </section>
 
     <!-- Support -->
@@ -1196,7 +1215,7 @@
         <button type="button" id="support-assistant" class="primary wide" data-aide>Poser une question à l'assistant</button>
         <!-- Gros problème (ap59, 21/12) : trois lignes qui mènent tout droit à la demande à l'équipe, sans chercher. -->
         <h3 class="settings-group gros-pb-titre">Un gros problème avec la tablette ?</h3>
-        <div class="rg-liste gros-pb">
+        <div class="rg-liste rg-aide gros-pb">
           <button type="button" class="rg-ligne rg-bouton" data-gros-pb="ecran"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-tablette"/></svg></span><span class="rg-texte"><strong class="rg-titre">Écran cassé ou tablette abîmée</strong></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <button type="button" class="rg-ligne rg-bouton" data-gros-pb="allume"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-plug"/></svg></span><span class="rg-texte"><strong class="rg-titre">Elle ne s'allume plus</strong></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <button type="button" class="rg-ligne rg-bouton" data-gros-pb="vol"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lock"/></svg></span><span class="rg-texte"><strong class="rg-titre">Perdue ou volée</strong></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
@@ -1215,15 +1234,10 @@
           <details>
             <summary>La tablette ne répond plus</summary>
             <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue et que la tablette est connectée, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
-            <p>Toujours rien ? Dites-le à l'assistant : une tablette en panne est réparée ou remplacée gratuitement, retour offert.</p>
-          </details>
-          <details>
-            <summary><span class="grand-name-maj">Votre proche</span> est à l'hôpital</summary>
-            <p>Envoyez un certificat d'hospitalisation à <a href="mailto:contact@mapapote.fr">contact@mapapote.fr</a>, avec la date de retour prévue. Un mois avec plus de 2 semaines d'hôpital n'est pas prélevé, et l'appli ne s'inquiète plus si la tablette reste éteinte.</p>
           </details>
           <details>
             <summary>Qui est appelé quand <span class="grand-name">votre proche</span> appuie sur SOS ?</summary>
-            <p id="aide-sos">La tablette envoie un SMS aux 5 premiers de l'ordre d'appel, puis les appelle un par un, jusqu'à ce que l'un d'eux réponde. Les autres proches ne reçoivent ni SMS ni appel. Si aucun des 5 ne répond, l'appli prévient toute la famille. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d'appel et SOS ». Ce n'est pas un service d'urgence : en cas d'urgence, appelez le 15 ou le 112.</p>
+            <p>La tablette envoie un SMS aux 5 premiers de l'ordre d'appel, puis les appelle un par un, jusqu'à ce que l'un d'eux réponde. Les autres proches ne reçoivent ni SMS ni appel. Si aucun des 5 ne répond, l'appli prévient toute la famille. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d'appel et SOS ». Ce n'est pas un service d'urgence : en cas d'urgence, appelez le 15 ou le 112.</p>
           </details>
           <details>
             <summary>La tablette ne sonne pas quand j'appelle</summary>
@@ -1308,8 +1322,8 @@
         <button type="button" class="icon-btn" id="post-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
       </div>
       <div id="pickers" class="pickers">
-        <button type="button" class="picker" id="pick-camera"><svg><use href="#i-camera"/></svg><span id="pick-camera-label"></span></button>
-        <button type="button" class="picker" id="pick-gallery"><svg><use href="#i-gallery"/></svg><span id="pick-gallery-label"></span></button>
+        <button type="button" class="picker" id="pick-camera"><svg><use href="#il-camera"/></svg><span id="pick-camera-label"></span></button>
+        <button type="button" class="picker" id="pick-gallery"><svg><use href="#il-photo"/></svg><span id="pick-gallery-label"></span></button>
       </div>
       <!-- iPhone, Chrome/Firefox/Edge : appareil photo revenu sans photo (écran noir quand il n'est pas autorisé). -->
       <button type="button" class="link wide" id="camera-noire" hidden>L'appareil photo est resté noir ?</button>
@@ -1588,11 +1602,11 @@
         bandeau.hidden = !oui;
         document.documentElement.style.setProperty('--bandeau', oui ? `${bandeau.offsetHeight}px` : '0px');
       }
-      // navigator.onLine se trompe parfois (Wi-Fi sans internet) : on demande un petit fichier.
-      async function connecte() {
+      // navigator.onLine se trompe parfois (Wi-Fi sans internet, VPN allumé) : on demande un petit fichier.
+      async function connecte(attente) {
         if (!navigator.onLine) return false;
         const stop = new AbortController();
-        const delai = setTimeout(() => stop.abort(), 6000);
+        const delai = setTimeout(() => stop.abort(), attente || 6000);
         try {
           const rep = await fetch(`manifest.webmanifest?verif=${Date.now()}`, { cache: 'no-store', signal: stop.signal });
           return rep.ok;
@@ -1607,8 +1621,86 @@
         try { sessionStorage.setItem('papote.reessais', auto === true ? essais() + 1 : 0); } catch (e) { /* rien */ }
         location.reload();
       }
+      // ---------- Vraie absence d'internet (26/12) ----------
+      // 4G et Wi-Fi coupés mais VPN allumé : le téléphone se dit « en ligne » et chaque demande reste sans réponse. Seule
+      // une réponse du serveur compte. Le bandeau est le seul endroit qui le dit ; le reste de l'appli le demande ici
+      // (js/firebase.js, horsReseau). Au retour d'internet, l'événement « online » que le téléphone n'enverra pas est
+      // envoyé ici : les envois en attente, les listes et les réglages repartent comme après une vraie coupure.
+      const RYTHME = 20000; // appli à l'écran et connectée : un fichier de 1 Ko demandé toutes les 20 s
+      let muette = false; // le téléphone se croit en ligne, mais rien ne répond
+      let signe = 0; // dernière fois que quelque chose est vraiment arrivé
+      let sondeEnCours = null;
+      let prochaine = 0;
+      const enLigne = () => navigator.onLine && !muette;
+      const appliOuverte = () => ['view-home', 'view-sans-abo'].some((id) => !document.getElementById(id).hidden)
+        || !document.getElementById('nav').hidden;
+      const prevenir = () => dispatchEvent(new Event('papote-connexion'));
+      function vivant() {
+        signe = Date.now();
+        if (!muette) return;
+        muette = false;
+        montrerBandeau(false);
+        if (!ecran.hidden) { verifier(true); return; }
+        chatAide();
+        prevenir();
+        dispatchEvent(new Event('online'));
+      }
+      function couper() {
+        if (muette) return;
+        muette = true;
+        if (ecran.hidden && appliOuverte()) montrerBandeau(true);
+        prevenir();
+      }
+      // Le chat d'aide n'a pas pu se charger sans internet : demandé de nouveau au retour.
+      function chatAide() {
+        if (window.papoteChat) return;
+        const ancien = document.querySelector('script[src*="chat-support.js"]');
+        if (!ancien) return;
+        const neuf = document.createElement('script');
+        neuf.src = ancien.src;
+        neuf.dataset.bas = ancien.dataset.bas;
+        ancien.replaceWith(neuf);
+      }
+      const enAppel = () => { const a = document.getElementById('call'); return !!a && !a.hidden; };
+      function sonder(attente) {
+        if (sondeEnCours) return sondeEnCours;
+        const debut = Date.now();
+        sondeEnCours = (async () => {
+          let oui = await connecte(attente || 5000);
+          // Une seule demande perdue n'est pas une coupure (tunnel, 4G qui change d'antenne) : on redemande avant de le dire.
+          if (!oui && !muette && !attente && navigator.onLine) oui = await connecte(4000);
+          if (oui) vivant();
+          // Un envoi avance, ou un appel vidéo prend toute la place : ce n'est pas une coupure.
+          else if (navigator.onLine && signe < debut && !enAppel()) couper();
+          return oui;
+        })();
+        sondeEnCours.then(() => { sondeEnCours = null; planifier(); });
+        return sondeEnCours;
+      }
+      function planifier() {
+        clearTimeout(prochaine);
+        prochaine = setTimeout(() => { if (document.visibilityState === 'visible' && !enAppel()) sonder(); else planifier(); }, muette ? 4000 : RYTHME);
+      }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sonder(); });
+      if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => sonder());
+      // À l'ouverture : répond « faux » dès 1,5 s sans signe du serveur, et l'appli s'ouvre sur ce que le téléphone a gardé
+      // (js/famille.js, enterApp). Un réseau lent n'est pas encore appelé une coupure : le bandeau attend 4 s.
+      // La page elle-même vient de la copie après 1,5 s sans réponse (sw.js) : 0,7 s de plus suffit.
+      let dejaAttendu = false;
+      try { const nav = performance.getEntriesByType('navigation')[0]; dejaAttendu = nav.responseStart - nav.fetchStart > 1400; } catch (e) { /* rien */ }
+      const premiere = Promise.race([sonder(4000), new Promise((ok) => setTimeout(() => ok(false), dejaAttendu ? 700 : 1500))]);
+      window.papoteConnexion = { enLigne, sonder: () => sonder(), vivant, premiere };
+      // L'appli s'est ouverte sur ce qu'elle a gardé : le bandeau suffit, l'écran « Pas de connexion » laisse la place.
+      const place = () => {
+        if (!appliOuverte() || enLigne()) return;
+        ecran.hidden = true;
+        clearInterval(minuterie);
+        montrerBandeau(true);
+      };
+      new MutationObserver(place).observe(document.getElementById('nav'), { attributes: true, attributeFilter: ['hidden'] });
+      for (const id of ['view-home', 'view-sans-abo']) new MutationObserver(place).observe(document.getElementById(id), { attributes: true, attributeFilter: ['hidden'] });
       function ouvrir() {
-        if (!ecran.hidden) return;
+        if (!ecran.hidden || appliOuverte()) return;
         montrerBandeau(false);
         ecran.hidden = false;
         clearInterval(minuterie);
@@ -1616,11 +1708,15 @@
       }
       window.papoteHorsLigne = ouvrir;
       document.getElementById('hors-ligne-reessayer').addEventListener('click', verifier);
-      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else montrerBandeau(false); });
+      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else if (enLigne()) montrerBandeau(false); sonder(); });
       addEventListener('offline', () => { if (ecran.hidden) montrerBandeau(true); });
       // Enregistré ici et pas dans famille.js : même si les scripts n'arrivent pas, la copie de l'app se fait.
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-      if (!navigator.onLine) ouvrir();
+      // Déjà entré dans sa famille sur ce téléphone : l'appli s'ouvre sur ce qu'elle a gardé (26/12), avec le bandeau.
+      // Sinon, ou si elle n'y arrive pas en 8 s : cet écran.
+      let famille = null;
+      try { famille = localStorage.getItem('papote.fid'); } catch (e) { /* rien */ }
+      if (!navigator.onLine && !famille) ouvrir();
       // Toujours sur l'écran de chargement après 8 s : souvent un réseau qui ne répond pas.
       setTimeout(async () => {
         if (document.getElementById('loading').hidden) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }

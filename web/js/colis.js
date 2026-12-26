@@ -351,7 +351,7 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
       h('div', { class: 'colis-deux' },
         // Arrivé (ou échangé) : le rappel s'arrête, et la réception s'ouvre pour le faire entrer en stock.
         h('button', { type: 'button', class: 'secondary', onclick: async () => {
-          if (await envoyer({ cle: x.probleme.cle, action: 'fini', fin: 'arrive' }, 'Commande arrivée : coche ce qui est dedans')) location.hash = '#colis/recu';
+          if (await envoyer({ cle: x.probleme.cle, action: 'fini', fin: 'arrive' }, 'Coche ce qui est arrivé')) location.hash = '#colis/recu';
         } }, 'C\'est arrivé'),
         h('button', { type: 'button', class: 'secondary', onclick: async () => {
           if (await demander(`Le vendeur t'a remboursé ?\n\nPapote n'attendra plus : ${x.probleme.produits.map((q) => `${q.n} × ${q.nom}`).join(', ')}.`, { oui: 'Oui, remboursé' })) {
@@ -391,7 +391,6 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
       try {
         await patienter('Boîte mise de côté…', () => appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'a-reparer' } }));
         signalerChangement();
-        annoncer('Boîte mise de côté');
       } catch (e) {
         prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(e)}`);
         dessiner(d);

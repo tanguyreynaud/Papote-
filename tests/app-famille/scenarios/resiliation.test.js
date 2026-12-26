@@ -98,7 +98,7 @@ test('Résilier : double appui, appui long et retour d\'Android n\'ouvrent qu\'u
 
   // « Résilier quand même » touché deux fois : un seul appel, une seule confirmation.
   await g.doubleAppui(julie, '.dialog-back:not(.closing) .dialog button:has-text("Résilier quand même")');
-  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\s+Papote s'arrêtera le/);
+  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\. Papote s'arrêtera le/);
   await julie.page.waitForTimeout(300);
   assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'une seule confirmation');
   await g.repondre(julie, 'OK');
@@ -114,7 +114,7 @@ test('Résilier : double appui, appui long et retour d\'Android n\'ouvrent qu\'u
 
   // « Garder mon abonnement » touché deux fois : un seul appel, la roue tourne puis la confirmation.
   await g.doubleAppui(julie, '#btn-garder');
-  assert.match(await g.texteFenetre(julie), /Résiliation annulée\s+Votre abonnement continue/);
+  assert.match(await g.texteFenetre(julie), /Résiliation annulée : votre abonnement continue/);
   await g.repondre(julie, 'OK');
   await s.calme();
   assert.strictEqual(g.nbAppels('annulerResiliation'), 1, 'reprise demandée une seule fois');

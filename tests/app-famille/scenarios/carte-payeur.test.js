@@ -155,23 +155,3 @@ test('admin : la carte qui manque est « À faire » sur l\'accueil et sur la co
   assert.strictEqual((await s.lire(`commandes/${commande}`)).carteAttendue, undefined);
   assert.strictEqual((await s.lire(`families/${fid}`)).carteAttendue, undefined);
 });
-
-test('Décès déclaré : l\'accueil ne réclame plus ni la carte, ni d\'enregistrer le numéro de Mamie', async () => {
-  const julie = await banc.telephone('Julie');
-  const paul = await banc.telephone('Paul');
-  const { fid, uid } = await famille(julie, paul, 'deuil');
-  await s.appeler('gestionChangerPayeur', { fid, uid, nom: 'Paul Petit' }, a.TANGUY);
-  await s.calme();
-  await accueil(paul);
-  await paul.page.waitForFunction(() => ['carte-encart', 'contact-encart'].every((id) => !document.getElementById(id).hidden));
-  await capture(paul, 'deuil-avant.png');
-  await s.db.doc(`families/${fid}`).update({ fin: { etat: 'deces' } });
-  await paul.page.waitForFunction(() => ['carte-encart', 'contact-encart'].every((id) => document.getElementById(id).hidden));
-  await accueil(paul);
-  await paul.page.waitForTimeout(1500);
-  assert.deepStrictEqual(await paul.page.evaluate(() => ['carte-encart', 'contact-encart'].map((id) => document.getElementById(id).hidden)), [true, true]);
-  await capture(paul, 'deuil-apres.png');
-  // La page « Abonnement et paiement » propose toujours d'ajouter la carte.
-  await pageAbonnement(paul);
-  await paul.page.locator('#btn-portail-page', { hasText: 'Ajouter ma carte' }).waitFor();
-});

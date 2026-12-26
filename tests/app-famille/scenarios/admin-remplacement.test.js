@@ -93,7 +93,7 @@ test('admin : code de remplacement valable 7 jours, une seule tablette, double c
   // arrive au serveur le rendrait « servi », d'où un autre code (ce qui est juste, mais pas ce qu'on essaie ici).
   await carte(t).locator('button', { hasText: 'Nouveau code' }).click();
   await oui(t, 'Nouveau code');
-  await t.page.locator('.dialog-fait', { hasText: 'Code déjà créé à l\'instant' }).waitFor({ state: 'attached' });
+  await t.page.locator('.bulle-annonce', { hasText: 'Code déjà créé à l\'instant' }).waitFor({ state: 'attached' });
   await carte(t).locator('.code-remplacement', { hasText: `${nouveau.slice(0, 4)}-${nouveau.slice(4)}` }).waitFor();
   assert.strictEqual((await codesDeLaFamille()).length, 1);
 

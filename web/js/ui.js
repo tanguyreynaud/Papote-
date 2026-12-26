@@ -102,18 +102,20 @@ document.addEventListener('click', (e) => {
   if (!e.clientX && !e.clientY && dernierToucher && e.timeStamp - dernierToucher.t < 100) return;
   dernierToucher = { x: e.clientX, y: e.clientY, t: e.timeStamp, ev: e }; }, { capture: true, passive: true });
 
-// « Wi-Fi » ne se coupe jamais en deux lignes (« Wi- » en bout de ligne, « Fi » dessous) : le mot reste entier.
+// Ce qui ne se coupe jamais en deux lignes : « Wi-Fi », et un guillemet, un « ! » ou un « ? » avec son mot (le « » » restait seul sur la
+// dernière ligne : « Livebox-6A2F / » »). Un mot très long garde le droit de passer à la ligne.
 // Le texte lu (textContent) ne change pas.
-function poserSansCoupure(el, texte) {
-  const morceaux = String(texte ?? '').split(/(Wi-Fi)/);
+const SANS_COUPURE = /(« \S{1,22}(?: [!?])? »|« \S{1,22}|\S{1,22}(?: [!?])? »|\S{1,22} [!?]|Wi-Fi)/;
+export function poserSansCoupure(el, texte) {
+  const morceaux = String(texte ?? '').split(SANS_COUPURE);
   if (morceaux.length === 1) { el.textContent = texte; return; }
-  el.replaceChildren(...morceaux.filter(Boolean).map((m) => {
-    if (m !== 'Wi-Fi') return m;
+  el.replaceChildren(...morceaux.map((m, i) => {
+    if (!(i % 2)) return m;
     const s = document.createElement('span');
     s.className = 'sans-coupure';
     s.textContent = m;
     return s;
-  }));
+  }).filter(Boolean));
 }
 
 // « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
@@ -253,9 +255,10 @@ export function dialog(message, buttons, extra = null) {
         b.textContent = label;
         if (icone) {
           const rond = document.createElement('span');
-          rond.className = 'menu-icone';
+          const { href, fond } = dessin(icone);
+          rond.className = `menu-icone${fond ? ` ${fond}` : ''}`;
           rond.setAttribute('aria-hidden', 'true');
-          rond.innerHTML = `<svg><use href="#i-${icone}"/></svg>`;
+          rond.innerHTML = `<svg><use href="${href}"/></svg>`;
           b.prepend(rond);
         }
         b.addEventListener('click', (e) => {
@@ -298,23 +301,6 @@ export function dialog(message, buttons, extra = null) {
       if (extra.tete.sous) { const s = document.createElement('p'); s.className = 'dialog-tete-sous'; s.textContent = extra.tete.sous; qui.append(s); }
       tete.append(rond, qui);
     }
-    // « C'est fait » dans la fenêtre elle-même (Tanguy, 24/12 : « le c'est fait ferait mieux d'apparaître dans la
-    // popup ») : la question ou le formulaire laisse la place à une coche verte, un titre court, une phrase au plus et
-    // « OK ». Fenêtre refermée pendant l'envoi : elle se rouvre sur la réponse.
-    const faite = (titre, phrase = '') => {
-      if (back.classList.contains('closing')) { fenetreFaite(titre, phrase); return; }
-      const croix = box.querySelector(':scope > .dialog-croix');
-      extra = { ...extra, title: titre };
-      h.textContent = titre;
-      poserTexte(phrase);
-      row.className = 'dialog-buttons stack';
-      box.replaceChildren(...[croix, rondDessin('check'), h, text, row].filter(Boolean));
-      box.className = `dialog avec-icone dialog-fait${/\bdialog-admin\b/.test(extra.cls || '') ? ' dialog-admin' : ''}`;
-      box.scrollTop = 0;
-      poserBoutons([{ label: 'OK', value: true, cls: 'primary' }]);
-      nouveauxDepuis = toucherIci; // le 2e toucher d'un double appui sur le bouton d'avant ne ferme pas la réponse
-      row.firstChild.focus({ preventScroll: true });
-    };
     // Fenêtre qui change en restant ouverte (SOS : en cours, puis comment il s'est terminé) : titre, texte, boutons.
     extra?.api?.({
       titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); nommer(); },
@@ -326,7 +312,6 @@ export function dialog(message, buttons, extra = null) {
       },
       fermer: (v) => close(v),
       ouverte: () => !back.classList.contains('closing'),
-      faite,
       // Une marque sur la fenêtre (« Vérifier la caméra » : en attente, visage bien vu) : le dessin du haut la suit.
       classe: (nom, oui) => box.classList.toggle(nom, !!oui),
     });
@@ -364,7 +349,7 @@ export function dialog(message, buttons, extra = null) {
         const li = document.createElement('li');
         li.innerHTML = `<svg class="etat-icone" aria-hidden="true"><use href="#i-${l.icone}"/></svg><span class="etat-nom"></span><span class="etat-valeur"></span>`;
         li.querySelector('.etat-nom').textContent = l.nom;
-        li.querySelector('.etat-valeur').textContent = l.valeur;
+        poserSansCoupure(li.querySelector('.etat-valeur'), l.valeur);
         ul.append(li);
       }
       box.append(ul);
@@ -418,45 +403,30 @@ export function dialog(message, buttons, extra = null) {
   });
 }
 
-// Le petit dessin rond en haut d'une fenêtre.
+// Les mêmes dessins en couleurs que les tuiles de l'accueil (index.html, il-…), quand la page les a : ailleurs (admin),
+// le dessin au trait.
+const ILLUSTRES = { photo: 'photo', video: 'video', call: 'call', message: 'message', agenda: 'agenda', camera: 'camera', gallery: 'photo', phone: 'phone', 'user-plus': 'invite' };
+const DESSIN_FONDS = { video: 'video', call: 'call', photo: 'photo', gallery: 'photo', message: 'message', agenda: 'agenda', phone: 'phone', 'user-plus': 'invite' };
+
+/** Dessin d'une fenêtre : { href, fond }, illustré s'il existe. fond : la classe de couleur de la tuile du même nom. */
+export function dessin(icone) {
+  const ill = ILLUSTRES[icone];
+  if (!ill || !document.getElementById(`il-${ill}`)) return { href: `#i-${document.getElementById(`i-${icone}`) ? icone : 'help'}`, fond: '' };
+  return { href: `#il-${ill}`, fond: `illustre${DESSIN_FONDS[icone] ? ` t-${DESSIN_FONDS[icone]}` : ''}` };
+}
+
+// Le petit dessin en haut d'une fenêtre.
 function rondDessin(icone, danger = false) {
+  const { href, fond } = dessin(icone);
   const rond = document.createElement('span');
-  rond.className = danger ? 'dialog-icone danger' : 'dialog-icone';
+  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${icone === 'manque' ? ' manque' : ''}${fond ? ` ${fond}` : ''}`;
   rond.setAttribute('aria-hidden', 'true');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#i-${icone}`);
+  use.setAttribute('href', href);
   svg.append(use);
   rond.append(svg);
   return rond;
-}
-
-/**
- * Fenêtre « C'est fait » : coche verte, titre court, une phrase au plus (« \n » : une idée par ligne), « OK ». La même
- * partout (Tanguy, 24/12). La fenêtre déjà ouverte se change sur place avec api.faite(titre, phrase) ou questionFaire.
- */
-export function fenetreFaite(titre, phrase = '', { admin = false, api = null } = {}) {
-  return dialog(phrase, [{ label: 'OK', value: true, cls: 'primary' }],
-    { title: titre, icone: 'check', stack: true, cls: `dialog-fait${admin ? ' dialog-admin' : ''}`, api });
-}
-
-/**
- * Question suivie jusqu'à sa réponse, dans la même fenêtre : le bouton touché attend, puis la fenêtre dit que c'est
- * fait. faire() rend [titre, phrase] ; rien : la fenêtre se ferme (échec ou renoncement déjà dit par l'appelant).
- */
-export function questionFaire(message, faire, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
-  const danger = DANGER.test(message);
-  let api = null;
-  return dialog(message, [
-    { label: nonLabel, value: false, cls: 'secondary' },
-    { label: okLabel, cls: danger ? 'primary danger-btn' : 'primary', action: async (b) => {
-      const boutons = [...b.parentNode.children];
-      boutons.forEach((x) => { x.disabled = true; });
-      b.textContent = 'Un instant…';
-      let fait = null;
-      try { fait = await faire(); } finally { if (fait) api.faite(...fait); else api.fermer(false); }
-    } },
-  ], { icone: iconeDe(message), danger, adresse, api: (a) => { api = a; } });
 }
 
 // Le bouton reprend l'action demandée : « Supprimer… ? » → Supprimer.
@@ -468,15 +438,45 @@ function actionLabel(message) {
 
 const DANGER = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/;
 
-// Le dessin de la fenêtre, d'après le premier mot de la question.
-function iconeDe(message) {
-  const m = [
-    [/^Supprimer|^Effacer/, 'trash'], [/^Appeler/, 'video'], [/^Redémarrer/, 'tablette'],
-    [/^Quitter|^Se déconnecter/, 'sortie'], [/^Retirer|^Refuser|^Rendre|^Mettre|^Accepter/, 'user'],
-    [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
-    [/^Inviter|^Annuler l'invitation/, 'mail'],
-  ].find(([r]) => r.test(message));
-  return m ? m[1] : 'help';
+// Le dessin de la fenêtre dit de quoi parle la phrase, le même que la ligne ou la tuile du même sujet (passe de tous les
+// logos, Tanguy, 25/12 : « T'as bien fait une passe, que tous les logos sont les bons ? »). La première règle qui va
+// l'emporte : ce qu'on demande de faire, puis la panne de réseau, puis le sujet. « » : pas de dessin du tout.
+const DESSINS = [
+  [/^Nous sommes sincèrement désolés|Toutes nos pensées/, ''],
+  // Une bonne nouvelle : la coche verte.
+  [/^(Résiliation (annulée|enregistrée)|Commande annulée|Votre commande est annulée : aucun mois|Abonnement activé|Lien copié\. Collez|C'est noté :)/, 'check'],
+  // Ce qu'on demande de faire.
+  [/^Supprimer|^Effacer/, 'trash'],
+  [/^Retirer le rôle|^Rendre .* responsable|^Seuls? .*responsables?/, 'bouclier'],
+  [/^Retirer .* de la famille|^Quitter la famille|^Ce membre n'a pas pu être retiré|Un responsable vous a retiré|vous ne faites plus partie/, 'user-moins'],
+  [/^Quitter|^Se déconnecter/, 'sortie'],
+  [/n'a pas répondu|ne peut pas répondre/, 'manque'],
+  [/^(Appeler|Rappeler) .* par téléphone/, 'phone'], [/^Appeler|^Rappeler/, 'call'],
+  [/^Redémarrer/, 'tablette'], [/^La tablette ne s'allume plus/, 'plug'], [/^La tablette .* va (sonner|parler)/, 'son'],
+  [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
+  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les jeux/, 'jeux'],
+  [/^Continuer sans photo/, 'camera'], [/^Continuer sans/, 'phone'],
+  [/^(Une|La|Votre) (photo|vidéo).* déjà téléchargé|est déjà téléchargé/, 'download'],
+  // La connexion d'abord : c'est elle qu'il faut regarder, quoi qu'on ait voulu faire.
+  [/réseau sur ce téléphone|connexion (de ce téléphone|internet)|Vérifiez la connexion|La connexion est lente/, 'sans-reseau'],
+  // Le sujet.
+  [/^La suppression/, 'trash'],
+  [/^Inviter|^Trop d'invitations|^Cette adresse e-mail|^Tapez votre adresse|invitation|e-mail (vient|de confirmation part)|^L'assistant ne répond pas/i, 'mail'],
+  [/^Papote est en pause|abonnement|commande|^Payer/i, 'carte'],
+  [/^L'appareil photo|caméra/, 'camera'],
+  [/appel est en cours|est déjà en appel|recevoir d'appel|^L'appel /, 'call'],
+  [/[Ll]e lien|^Lien copié|^Envoyez ce lien|^Tapez cette adresse/, 'copie'],
+  [/^Le SMS/, 'phone'], [/^La fiche contact/, 'user-plus'], [/anniversaire/, 'gateau'],
+  [/^Votre message|messages aujourd'hui/, 'message'],
+  [/vidéo/, 'video'], [/[Pp]hoto/, 'photo'],
+  [/notification/, 'bell'],
+  [/famille|proches|rejoindre|^L'acceptation|^Le refus|^Le code|^Votre demande n'a pas été acceptée|^Changer le code/, 'famille'],
+  [/tablette/, 'tablette'],
+];
+function iconeDe(message, sinon = 'help') {
+  const texte = String(message || '').replace(/\u2019/g, '\'').replace(/\u2011/g, '-');
+  const m = DESSINS.find(([r]) => r.test(texte));
+  return m ? m[1] : sinon;
 }
 
 /** nonLabel : le mot du bouton qui renonce ; adresse : une adresse e-mail montrée seule sur sa ligne sous la question. */
@@ -492,7 +492,7 @@ export function fenetreContinuerSans(message) {
 }
 
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
-  const danger = DANGER.test(message);
+  const danger = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
   return dialog(message, [
     { label: nonLabel, value: false, cls: 'secondary' },
     { label: okLabel, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
@@ -520,7 +520,7 @@ export function lireEtatTablette(texte) {
   if (wifi) lignes.push({ icone: 'wifi', nom: 'Wi-Fi', valeur: `« ${wifi} »` });
   if (sim) lignes.push({ icone: 'signal', nom: 'Carte SIM', valeur: !dbm ? 'En place' : dbm >= -100 ? 'Bon réseau' : dbm >= -110 ? 'Réseau moyen' : 'Réseau faible' });
   if (!wifi && !sim) lignes.push({ icone: 'wifi', nom: 'Connexion', valeur: internet ? 'Connectée' : 'Pas de connexion' });
-  lignes.push({ icone: 'plug', nom: 'Batterie', valeur: `${batterie} %${enCharge ? ', en charge' : ''}` });
+  lignes.push({ icone: 'batterie', nom: 'Batterie', valeur: `${batterie} %${enCharge ? ', en charge' : ''}` });
   if (version) lignes.push({ icone: 'tablette', nom: 'Papote', valeur: `Version ${version}` });
   if (!internet) return { ok: false, titre: 'La tablette n\'a pas internet', texte: 'Vérifiez sur place sa connexion.', lignes };
   if (batterie < 25 && !enCharge) return { ok: false, titre: 'La batterie est faible', texte: 'Vérifiez sur place que son chargeur est bien branché.', lignes };
@@ -603,7 +603,7 @@ export function fenetreDepanner(titre, texte, { reessayer = false, ok = false } 
   return dialog(texte, reessayer
     ? [{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', value: true, cls: 'primary' }]
     : [{ label: 'OK', value: false, cls: 'primary' }],
-  { title: titre, icone: ok ? 'check' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
+  { title: titre, icone: ok ? 'check' : /[Vv]érifiez la connexion/.test(texte) ? 'sans-reseau' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
@@ -685,20 +685,8 @@ export function choisirPhoto(titre) {
   ], { title: titre, stack: true, cls: 'dialog-menu dialog-photo', croix: true });
 }
 
-/**
- * « Annuler ma commande » (30 premiers jours). Rend true, false (garder Papote) ou 'deces' : pendant ces 30 jours,
- * rien ne permettait de dire que le proche était mort, et la famille recevait les relances ordinaires (24/12).
- */
-export function confirmerAnnulation(message, qui) {
-  return dialog(message, [
-    { label: 'Annuler ma commande', value: true, cls: 'primary' },
-    { label: 'Garder Papote', value: false, cls: 'secondary' },
-    { label: `${qui} nous a quittés`, value: 'deces', cls: 'link' },
-  ], { icone: 'help', stack: true });
-}
-
 export function notice(message) {
-  return dialog(message, [{ label: 'OK', value: true, cls: 'primary' }], { icone: /échoué|n'a pas pu|n'ont pas pu|ne répond pas|n'est pas parti|refusé/.test(message) ? 'outil' : 'help' });
+  return dialog(message, [{ label: 'OK', value: true, cls: 'primary' }], { icone: iconeDe(message, 'info') });
 }
 
 /**
@@ -811,7 +799,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
   const debut = nav === 'Firefox'
     ? [
       { icone: 'i-download', titre: 'Touchez « Ouvrir », en bas de l\'écran', texte: 'Firefox l\'affiche quand le téléchargement est fini.' },
-      { icone: 'i-settings', titre: 'Disparu ? Menu ⋮ de Firefox', texte: `Puis « Téléchargements », et touchez « ${fichier} ».` },
+      { icone: 'i-points', titre: 'Disparu ? Menu ⋮ de Firefox', texte: `Puis « Téléchargements », et touchez « ${fichier} ».` },
     ]
     : [
       { icone: 'i-bell', titre: 'Ouvrez vos notifications', texte: 'Faites glisser un doigt du haut de l\'écran vers le bas.' },
@@ -847,7 +835,7 @@ export function noticeAide(message) {
   return dialog(message, [
     { label: 'Besoin d\'aide ?', value: 'aide', cls: 'secondary' },
     { label: 'OK', value: true, cls: 'primary' },
-  ]);
+  ], { icone: iconeDe(message, 'info') });
 }
 
 /** Bouton retour d'Android : ferme la dernière fenêtre ouverte comme « Annuler ». false s'il n'y en a pas. */

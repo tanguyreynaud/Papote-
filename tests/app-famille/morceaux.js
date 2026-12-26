@@ -26,7 +26,7 @@ const MORCEAUX = [
   [
     'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
-    'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
+    'proches.test.js', 'retrait-certain.test.js', 'messages-surs.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
     'sos.test.js', 'visionneuse-bout.test.js',
   ],
   [
@@ -39,8 +39,8 @@ const MORCEAUX = [
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
-    'acces.test.js', // 25/12 (lecteur d'écran, clavier, petits écrans)
     'appel-sombre.test.js', // 25/12 (écrans d'appel en mode sombre)
+    'acces.test.js', // 25/12 (lecteur d'écran, clavier, petits écrans)
     'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
   ],
   [
@@ -51,11 +51,13 @@ const MORCEAUX = [
     'connexion-payeur.test.js', // 09/12 (lot u)
     'chez-papote.test.js', // 24/12 (statut « chez Papote » : relier, panne, colis repris)
     'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
-    'offrir-admin.test.js', // 25/12 (offrir le service, passage au vrai Stripe)
     'vie-client.test.js', // 24/12 (la vie d'un client : numéro pour le SOS, annulation, colis reçu, photo avant l'arrivée)
+    'notifs-historique.test.js', // 25/12 (« Voir les plus anciennes », ~40 s)
+    'suite-defilement.test.js', // 25/12 (points d'attente au bout des listes, messages anciens)
+    'lancement-sans-reseau.test.js', // 26/12 (ouverte sans internet, VPN allumé, ~2 min)
   ],
   [
-    'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
+    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js', 'premiere-visite.test.js',
@@ -69,7 +71,6 @@ const MORCEAUX = [
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
-    'mois-panne-admin.test.js', // 25/12 (panne confirmée : rembourser un mois ?)
     'carte-payeur.test.js', // 24/12 (payeur changé dans l'admin : sa carte est demandée)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min

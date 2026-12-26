@@ -1,11 +1,13 @@
 // Page « Notifications » : les derniers événements de la famille, racontés en phrases.
 import {
-  query, orderBy, limit,
+  query, orderBy, limit, startAfter, getDocsFromServer,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
   db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
-import { heureFr, deOuD } from './ui.js';
+import { heureFr, deOuD, poserSansCoupure } from './ui.js';
+import { signeSuite } from './suite.js';
+import { heureServeur } from './appel.js';
 
 const $ = (id) => document.getElementById(id);
 const WHAT = { photo: 'une photo', video: 'une vidéo', message: 'un message' };
@@ -19,6 +21,19 @@ let posts = [];
 let calls = [];
 let members = [];
 let reminders = [];
+// Historique (Tanguy, 25/12 : « pourquoi les notifs disparaissent au bout d'un moment ? »). La page s'ouvre sur les
+// lignes récentes, comme avant ; en bas de la liste (ou « Voir les plus anciennes »), la suite est lue dans la base, une page à la fois : rien de
+// plus à l'ouverture. Un envoi supprimé, ou un appel de plus de 3 mois (functions/menage.js), ne revient pas.
+const VIVANTS = 30; // derniers envois et derniers appels suivis en direct
+const LIGNES = 50; // lignes montrées au départ
+const PAGE_ANCIENS = 30; // envois ou appels lus à la fois
+const LIGNES_DE_PLUS = 30; // lignes ajoutées à chaque fois
+const LECTURES_MAX = 8; // par fois : des envois sans aucune ligne (les miens, pas encore vus) ne font pas tout lire
+const sourceVide = () => ({ plus: false, dernier: null, anciens: new Map() });
+// Par collection : reste-t-il plus ancien dans la base, où reprendre, et ce qui a déjà été relu (id -> fiche).
+let sources = { posts: sourceVide(), calls: sourceVide() };
+let montreJusqua = null; // date de la plus ancienne ligne montrée, une fois l'historique ouvert
+let chargeAnciennes = false;
 let anniversaires = []; // agenda.js (16/12 : « X a ajouté l'anniversaire de … »)
 // Notifications vues : l'heure du dernier passage est gardée sur ma fiche (notifsVues, horodatage serveur), et non
 // plus sur le téléphone. Avant, la déconnexion l'effaçait avec le reste du compte et tout revenait en non lu à la
@@ -51,6 +66,7 @@ export function pageVue(page) {
   render();
 }
 
+const dernierDe = (l) => l[l.length - 1]; // pas de .at() : vieux navigateurs
 const heure = (ts) => toDate(ts)?.getTime() || 0;
 // Copie sur ce téléphone de l'heure du dernier passage (Tanguy, 27/11 : sur son Pixel, le « 9+ » revenait à chaque
 // actualisation). Quand l'écriture sur la fiche est refusée ou n'est pas encore partie (hors ligne, fiche ancienne),
@@ -97,7 +113,17 @@ function who(uid, name) {
   return uid === session.uid ? 'Vous' : name;
 }
 
-function events() {
+// Les envois ou les appels connus, du plus récent au plus ancien : ceux suivis en direct, puis l'historique relu.
+function tous(nom) {
+  const directs = nom === 'posts' ? posts : calls;
+  const vus = new Set(directs.map((d) => d.id));
+  return [...directs, ...[...sources[nom].anciens.values()].filter((d) => !vus.has(d.id)).sort((a, b) => heure(b.createdAt) - heure(a.createdAt))];
+}
+
+// historique : toutes les lignes connues. Sinon les dernières seulement : c'est sur elles que compte la cloche.
+function events(historique = false) {
+  const envois = historique ? tous('posts') : posts;
+  const appels = historique ? tous('calls') : calls;
   const grand = session.family.name;
   const list = [];
   // mine : ce que vous avez fait vous-même ne compte pas comme nouveau.
@@ -113,7 +139,7 @@ function events() {
     if (date) list.push({ date, icon, text, mine, missed, page, info, cible, qui });
   };
   const addInfo = (date, icon, text, page = PAGE[icon], cible = null, qui = null) => add(date, icon, text, false, false, page, true, cible, qui);
-  for (const p of posts) {
+  for (const p of envois) {
     if (p.type === 'reply') {
       add(toDate(p.createdAt), 'message', `${grand} a répondu : « ${p.text} »`, false, false, PAGE.message, false, { post: p.id }, MAMIE);
       continue;
@@ -165,7 +191,7 @@ function events() {
     if (!s.fin && pris && pris.debut === s.debut) Object.assign(s, { fin: 'pris', uid: pris.uid || '', nom: pris.nom || '' });
     soses.push(s);
   }
-  const appelsSos = calls.filter((c) => !c.calleeUid && tablettes.has(c.callerUid) && /^SOS/.test(c.calleeName || '') && toDate(c.createdAt))
+  const appelsSos = appels.filter((c) => !c.calleeUid && tablettes.has(c.callerUid) && /^SOS/.test(c.calleeName || '') && toDate(c.createdAt))
     .sort((a, b) => toDate(a.createdAt) - toDate(b.createdAt));
   for (const c of appelsSos) {
     const t = toDate(c.createdAt).getTime();
@@ -182,8 +208,9 @@ function events() {
     const suite = s.fin === 'repondu' ? (moi ? 'vous avez répondu' : `${qui} a répondu`)
       : s.fin === 'pris' ? (moi ? 'vous vous en occupez' : `${qui} s'en occupe`)
         : s.fin === 'arrete' ? 'SOS arrêté sur la tablette'
-          // Sans fin connue : rien de plus tant que ça sonne, ou tant qu'aucun essai n'est fini sur un SOS récent.
-          : s.sonne || (!s.essais && Date.now() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
+          // Sans fin connue : rien de plus tant que ça sonne, ni avant la fin du 2e essai sur un SOS récent : après le
+          // 1er, la tablette rappelle ou téléphone aux proches un par un (25/12 : « personne n'a pu répondre » trop tôt).
+          : s.sonne || (!(s.essais > 1) && heureServeur() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
     add(new Date(s.debut), 'sos', `${grand} a appuyé sur SOS${suite ? ` : ${suite}` : ''}`, moi, !s.fin, PAGE.sos, false, { sos: s.debut });
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille (sans calleeUid, comme les appels des proches vers
@@ -196,7 +223,7 @@ function events() {
   const voixSeule = (c) => c.answer?.regime === 'audio' || c.offer?.regime === 'audio';
   // Appel par la carte SIM, noté par la tablette (sim: true, Tanguy 17-18/12) : texte simple, jamais « en vidéo » ;
   // « par téléphone » refusé (Tanguy 18/12 : « ça fait cheap »), la pastille du téléphone suffit.
-  for (const c of calls) {
+  for (const c of appels) {
     const fromTablet = !!c.calleeUid || tablettes.has(c.callerUid);
     const date = toDate(c.endedAt) || toDate(c.createdAt);
     // Un appel sans réponse (personne n'a décroché, ou refusé) est un appel manqué.
@@ -257,7 +284,95 @@ function events() {
     const date = new Date(`${r.lastAck.slice(0, 10)}T${r.lastAck.slice(11, 16) || '00:00'}`);
     if (!Number.isNaN(date.getTime())) addInfo(date, 'agenda', `${grand} a confirmé le rappel « ${r.title} »`, PAGE.agenda, { rappel: r.id }, MAMIE);
   }
-  return list.sort((a, b) => b.date - a.date).slice(0, 50);
+  list.sort((a, b) => b.date - a.date);
+  return historique ? list : list.slice(0, LIGNES);
+}
+
+// Date jusqu'où tout est connu : la plus récente des fins de lecture. Plus loin, il manquerait des envois ou des appels
+// entre deux lignes.
+function complet() {
+  return Math.max(...Object.keys(sources).map((nom) => (sources[nom].plus ? heure(dernierDe(tous(nom))?.createdAt) : 0)));
+}
+
+function lignesMontrees(recentes) {
+  return montreJusqua === null ? recentes : events(true).filter((e) => e.date.getTime() >= montreJusqua);
+}
+
+async function lireAnciens(nom) {
+  const source = sources[nom];
+  const q = query(collection(db, 'families', session.fid, nom), orderBy('createdAt', 'desc'), startAfter(source.dernier), limit(PAGE_ANCIENS));
+  // Le serveur, jamais la copie du téléphone : sans réseau, elle ferait croire que l'historique s'arrête là.
+  const snap = await getDocsFromServer(q);
+  for (const d of snap.docs) source.anciens.set(d.id, { id: d.id, ...d.data() });
+  source.plus = snap.docs.length === PAGE_ANCIENS;
+  if (snap.docs.length) source.dernier = dernierDe(snap.docs);
+}
+
+/** La suite de l'historique ; rend true si des lignes sont arrivées. Échoue si la base ne répond pas (famille.js le dit) ; rien ne change alors à l'écran. */
+export async function voirAnciennes() {
+  if (!session || chargeAnciennes) return false;
+  const ici = sources; // une autre famille ouverte entre-temps : ses sources sont neuves
+  const avant = lignesMontrees(events());
+  const derniere = dernierDe(avant)?.date.getTime() ?? Infinity;
+  chargeAnciennes = true;
+  majBouton();
+  try {
+    // Lignes sûres sous la dernière montrée ; on lit d'abord la collection qui s'arrête le plus tôt.
+    const suite = () => events(true).filter((e) => e.date.getTime() < derniere && e.date.getTime() >= complet());
+    for (let i = 0; i < LECTURES_MAX && suite().length < LIGNES_DE_PLUS && (sources.posts.plus || sources.calls.plus); i++) {
+      const fin = (nom) => (sources[nom].plus ? heure(dernierDe(tous(nom))?.createdAt) : -1);
+      await lireAnciens(fin('posts') >= fin('calls') ? 'posts' : 'calls');
+      if (sources !== ici) return false;
+    }
+    const lignes = suite();
+    // Rien de plus que des envois sans ligne : la limite descend quand même, le bouton reste.
+    montreJusqua = lignes.length ? lignes[Math.min(LIGNES_DE_PLUS, lignes.length) - 1].date.getTime() : Math.min(derniere, complet());
+    return lignes.length > 0;
+  } catch (err) {
+    if (sources !== ici) return false;
+    throw err;
+  } finally {
+    if (sources === ici) { chargeAnciennes = false; sansBouger(render); }
+  }
+}
+
+// Une ligne peut s'ajouter plus haut (un vieil appel entre deux envois) : la dernière ligne regardée garde sa place.
+function sansBouger(dessiner) {
+  const reperes = $('notifs').children;
+  const rang = reperes.length - 1;
+  const cle = reperes[rang]?.dataset.cle;
+  const haut = reperes[rang]?.getBoundingClientRect().top;
+  dessiner();
+  if (!cle || $('view-notifs').hidden) return;
+  const li = [...$('notifs').children].find((x) => x.dataset.cle === cle);
+  if (li) window.scrollBy(0, li.getBoundingClientRect().top - haut);
+}
+
+let signe = null; // les points d'attente, à la place du bouton
+function majBouton(recentes = events()) {
+  const connues = montreJusqua === null ? null : events(true);
+  const reste = sources.posts.plus || sources.calls.plus
+    || (connues ? connues.some((e) => e.date.getTime() < montreJusqua) : events(true).length > recentes.length);
+  const bouton = $('notifs-plus');
+  bouton.hidden = !reste || chargeAnciennes;
+  if (!signe) signe = signeSuite($('notifs-more'));
+  if (chargeAnciennes) signe.attend(); else signe.fermer();
+  $('notifs-fin').hidden = reste || montreJusqua === null;
+}
+
+// Rang d'un envoi parmi ceux de sa page (1 = le dernier) : la page Photos, Vidéos ou Messages, ouverte depuis sa ligne,
+// en charge assez pour l'atteindre. 0 : inconnu.
+export function rangEnvoi(id) {
+  const liste = tous('posts');
+  const p = liste.find((x) => x.id === id);
+  if (!p) return 0;
+  const types = ['message', 'reply'].includes(p.type) ? ['message', 'reply'] : [p.type];
+  return liste.filter((x) => types.includes(x.type)).findIndex((x) => x.id === id) + 1;
+}
+
+// Envoi supprimé d'ici : sa ligne part aussi de l'historique relu (le direct, lui, suit tout seul).
+export function envoiRetire(id) {
+  if (sources.posts.anciens.delete(id)) render();
 }
 
 function when(date) {
@@ -272,7 +387,8 @@ function when(date) {
 
 function render() {
   if (!session) return;
-  const list = events();
+  const recentes = events();
+  const list = lignesMontrees(recentes);
   const read = lastRead();
   // Arrivé pendant qu'on regarde la page où il s'affiche (réponse de Mamie, Messages ouvert) : vu aussi.
   // Rappels et Anniversaires : deux onglets de la même page (21/12), c'est la liste montrée qui compte.
@@ -288,7 +404,7 @@ function render() {
   const arrivee = toDate((members.find((m) => m.id === session.uid) || {}).joinedAt);
   const depuis = arrivee ? arrivee.getTime() : 0;
   const isFresh = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(read, vuPages[e.page] || 0, depuis);
-  const fresh = list.filter(isFresh).length;
+  const fresh = recentes.filter(isFresh).length;
   // Gras : nouveau au moment d'ouvrir la page (le chiffre, lui, est déjà remis à zéro).
   const pageOuverte = document.getElementById('view-notifs')?.hidden === false;
   const lireDepuis = pageOuverte && luAvantOuverture !== null ? luAvantOuverture : read;
@@ -296,6 +412,7 @@ function render() {
   $('nav-badge').textContent = fresh > 9 ? '9+' : String(fresh);
   $('nav-badge').hidden = fresh === 0;
   $('notifs-empty').hidden = list.length > 0;
+  majBouton(recentes);
   // À l'ouverture de l'app, chaque arrivée (envois, appels, membres, rappels, puis leur version du serveur) redemandait
   // toute la liste : elle n'est redessinée que si elle a changé.
   // Chaque ligne montre la personne dont elle parle (Tanguy, 17/12, « l'image de la personne concernée ») : sa photo,
@@ -316,6 +433,7 @@ function render() {
   $('notifs').replaceChildren(...list.map((e) => {
     const li = document.createElement('li');
     li.className = `notif n-${e.icon}${enGras(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
+    li.dataset.cle = `${e.date.getTime()}|${e.text}`;
     if (e.page) li.dataset.page = e.page;
     if (e.cible?.post) li.dataset.post = e.cible.post;
     if (e.cible?.membre) li.dataset.membre = e.cible.membre;
@@ -323,7 +441,7 @@ function render() {
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
-    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${{
+    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg>`;
     const q = personne(e);
@@ -350,7 +468,7 @@ function render() {
     const body = document.createElement('div');
     body.className = 'notif-body';
     const text = document.createElement('p');
-    text.textContent = e.text;
+    poserSansCoupure(text, e.text); // « jamais seul en fin ou en début de ligne
     const time = document.createElement('p');
     time.className = 'muted small notif-heure';
     time.textContent = when(e.date);
@@ -372,11 +490,25 @@ export function startNotifs(current) {
   lireVues();
   const base = (name) => collection(db, 'families', session.fid, name);
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
-  stops.push(onSnapshot(query(base('posts'), orderBy('createdAt', 'desc'), limit(30)),
-    (snap) => { posts = read(snap); envoisLus = true; render(); },
+  // Tant que l'historique n'est pas ouvert, il reprend après le dernier suivi en direct. Une fois ouvert, un envoi que
+  // les nouveaux poussent hors du direct est gardé (il n'est pas supprimé) : pas de trou au milieu de la liste.
+  const suivre = (nom, avant, snap) => {
+    const source = sources[nom];
+    if (!source.anciens.size && montreJusqua === null && !chargeAnciennes) {
+      source.dernier = dernierDe(snap.docs) || null;
+      source.plus = snap.docs.length === VIVANTS;
+      return;
+    }
+    if (snap.docs.length < VIVANTS) return;
+    const bout = heure(dernierDe(snap.docs).data({ serverTimestamps: 'estimate' }).createdAt);
+    const encore = new Set(snap.docs.map((d) => d.id));
+    for (const x of avant) if (!encore.has(x.id) && heure(x.createdAt) <= bout) source.anciens.set(x.id, x);
+  };
+  stops.push(onSnapshot(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)),
+    (snap) => { suivre('posts', posts, snap); posts = read(snap); envoisLus = true; render(); },
     (err) => console.error('Notifications : envois illisibles', err)));
-  stops.push(onSnapshot(query(base('calls'), orderBy('createdAt', 'desc'), limit(30)),
-    (snap) => { calls = read(snap); render(); },
+  stops.push(onSnapshot(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)),
+    (snap) => { suivre('calls', calls, snap); calls = read(snap); render(); },
     (err) => console.error('Notifications : appels illisibles', err)));
 }
 
@@ -385,6 +517,9 @@ export function stopNotifs() {
   stops = [];
   posts = [];
   calls = [];
+  sources = { posts: sourceVide(), calls: sourceVide() };
+  montreJusqua = null;
+  chargeAnciennes = false;
   vuIci = 0;
   envoisLus = false;
   dessinee = null;

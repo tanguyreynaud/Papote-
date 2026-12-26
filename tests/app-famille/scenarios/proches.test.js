@@ -18,7 +18,8 @@ test('Invitation par e-mail : le proche invité voit l\'invitation et entre dire
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'Paul@Exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
+  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
+  await g.toast(julie, 'Invitation envoyée à');
   await julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' }).waitFor();
   const mail = g.dernierMail('paul@exemple.fr');
   assert.ok(mail, 'e-mail d\'invitation parti');
@@ -61,7 +62,8 @@ test('Code famille : demande en attente, acceptée par la responsable, l\'app s\
   assert.match(await carte.innerText(), /Marc veut nous rejoindre/);
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Marc")');
   assert.match(await g.texteFenetre(julie), /Marc veut rejoindre la famille[\s\S]*marc@exemple\.fr/);
-  await g.repondre(julie, 'Accepter', { fait: 'Marc a rejoint la famille' });
+  await g.repondre(julie, 'Accepter');
+  await g.toast(julie, 'Marc a rejoint la famille');
   await g.attendreVue(marc, 'view-home');
   await g.fermerAccueil(marc);
   assert.strictEqual(await marc.page.locator('#nav-reglages').isVisible(), true);
@@ -81,7 +83,8 @@ test('Code famille : demande refusée, le proche revient à l\'écran pour rejoi
 
   const carte = julie.page.locator('#badges-liste > .join-card', { hasText: 'Kevin' });
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Kevin")');
-  await g.repondre(julie, 'Refuser', { fait: 'Demande non acceptée' });
+  await g.repondre(julie, 'Refuser');
+  await g.toast(julie, 'Demande non acceptée');
   await g.attendreVue(inconnu, 'view-join');
   assert.match(await g.texteFenetre(inconnu), /Votre demande n'a pas été acceptée pour le moment/); // dit calmement (24/12)
   assert.strictEqual((await g.liste(`families/${fid}/members`)).some((m) => m.name === 'Kevin'), false);
@@ -105,7 +108,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
-  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
   const uidPaul = (await g.liste(`families/${fid}/members`)).find((m) => m.name === 'Paul').id;
@@ -114,7 +117,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await g.ouvrirFamille(julie);
   await julie.page.click('button[aria-label="Actions pour Paul"]');
   await g.repondre(julie, 'Rendre responsable');
-  await g.repondre(julie, 'Rendre responsable', { fait: 'est responsable' });
+  await g.repondre(julie, 'Rendre responsable');
   await g.attendreBase(async () => ((await g.lire(`families/${fid}`)).admins || []).includes(uidPaul), 'Paul responsable');
   await julie.page.locator('#members li', { hasText: 'Paul' }).locator('.badge').waitFor();
 
@@ -140,12 +143,11 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await julie.page.click('button[aria-label="Actions pour Paul"]');
   await g.repondre(julie, 'Retirer de la famille');
   const retire = Date.now();
-  const reponse = g.repondre(julie, 'Retirer', { fait: 'Paul ne fait plus partie de la famille' });
+  await g.repondre(julie, 'Retirer');
   assert.match(await g.texteFenetre(paul), /Vous ne faites plus partie de la famille de Mamie Emma/);
   assert.ok(Date.now() - retire < 3500, `le message arrive tout de suite (${Date.now() - retire} ms), sans attendre le ménage du téléphone`);
   await g.repondre(paul, 'OK');
   await g.attendreVue(paul, 'view-join');
-  await reponse;
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), null);
   await g.attendreBase(async () => !((await g.lire(`families/${fid}`)).admins || []).includes(uidPaul), 'rôle de Paul retiré');
   // Plus rien de la famille sur son téléphone : ni dans la page (même caché), ni dans les photos gardées (03/12).
@@ -190,7 +192,8 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
 
   // « Inviter » : l'e-mail part, la ligne arrive avec « Envoyée à l'instant », l'adresse sur une seule ligne.
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
+  await g.repondre(julie, 'Inviter');
+  await g.toast(julie, 'Invitation envoyée à');
   const ligne = julie.page.locator('#invitations-sent li', { hasText: adresse });
   await ligne.waitFor();
   assert.match(await ligne.innerText(), /Envoyée à l’instant/);
@@ -219,7 +222,8 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
   await renvoyer();
-  await g.repondre(julie, 'Renvoyer', { fait: 'E-mail renvoyé' });
+  await g.repondre(julie, 'Renvoyer');
+  await g.toast(julie, `E-mail renvoyé à ${adresse}`);
   await ligne.filter({ hasText: 'Renvoyée à l’instant' }).waitFor();
   assert.notStrictEqual(g.dernierMail(adresse), premier, 'un nouvel e-mail d\'invitation est parti');
   await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date du dernier envoi');
@@ -231,7 +235,8 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   await g.repondre(julie, 'Garder');
   assert.strictEqual((await g.liste(`families/${fid}/invitations`)).length, 1);
   await annuler();
-  await g.repondre(julie, 'Oui, annuler', { fait: 'Invitation annulée' });
+  await g.repondre(julie, 'Oui, annuler');
+  await g.toast(julie, 'Invitation annulée');
   await ligne.waitFor({ state: 'detached' });
   assert.strictEqual((await g.liste(`families/${fid}/invitations`)).length, 0);
 });
@@ -244,7 +249,8 @@ test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessa
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
+  await g.repondre(julie, 'Inviter');
+  await g.toast(julie, 'Invitation envoyée à');
   await banc.s.db.doc(`families/${fid}/invitations/paul@exemple.fr`).update({ createdAt: new Date(Date.now() - 2 * 24 * 3600 * 1000) });
   const ligne = julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' });
   await ligne.filter({ hasText: 'Envoyée il y a 2 jours' }).waitFor();
@@ -257,7 +263,7 @@ test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessa
   assert.strictEqual(g.dernierMail('paul@exemple.fr'), avant);
   banc.pannes.delete('inviterParEmail');
   await g.repondre(julie, 'Réessayer');
-  await g.fait(julie, 'E-mail renvoyé');
+  await g.toast(julie, 'E-mail renvoyé à paul@exemple.fr');
   assert.notStrictEqual(g.dernierMail('paul@exemple.fr'), avant, 'l\'e-mail est reparti');
 });
 
@@ -269,7 +275,8 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
+  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
+  await g.toast(julie, 'Invitation envoyée à');
   const ligne = julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' });
   await ligne.waitFor();
   assert.doesNotMatch(await ligne.innerText(), /expirée/);
@@ -291,7 +298,8 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   // repart pour 30 jours.
   const avant = g.dernierMail('paul@exemple.fr');
   await julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' }).locator('button.invitation-renvoyer').click();
-  await g.repondre(julie, 'Renvoyer', { fait: 'E-mail renvoyé' });
+  await g.repondre(julie, 'Renvoyer');
+  await g.toast(julie, 'E-mail renvoyé à paul@exemple.fr');
   await julie.page.locator('#invitations-sent li.invitation-expiree').waitFor({ state: 'detached' });
   await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date de l\'invitation remise à aujourd\'hui');
   assert.notStrictEqual(g.dernierMail('paul@exemple.fr'), avant, 'un nouvel e-mail d\'invitation est parti');
@@ -347,7 +355,8 @@ test('Trois demandes pour rejoindre : une seule carte à l\'écran, des points, 
   // « Accepter » la première : elle part, la suivante est à l'écran, seule.
   const premiere = e.aLEcran[0];
   await g.ouvrirCarte(julie, `#badges-liste > .join-card:has-text("${premiere}")`);
-  await g.repondre(julie, 'Accepter', { fait: `${premiere} a rejoint la famille` });
+  await g.repondre(julie, 'Accepter');
+  await g.toast(julie, `${premiere} a rejoint la famille`);
   await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card:not([hidden])').length === 2, null, { timeout: 10_000 });
   await julie.page.waitForTimeout(600);
   e = await etat();
@@ -356,10 +365,10 @@ test('Trois demandes pour rejoindre : une seule carte à l\'écran, des points, 
   // « Refuser » la suivante, puis la dernière acceptée : plus aucune demande.
   const deuxieme = e.aLEcran[0];
   await g.ouvrirCarte(julie, `#badges-liste > .join-card:has-text("${deuxieme}")`);
-  await g.repondre(julie, 'Refuser', { fait: 'Demande non acceptée' });
+  await g.repondre(julie, 'Refuser');
   await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card:not([hidden])').length === 1, null, { timeout: 10_000 });
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
-  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' });
+  await g.repondre(julie, 'Accepter');
   await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card').length === 0, null, { timeout: 10_000 });
 });
 
@@ -400,7 +409,8 @@ test('Déconnecté pendant l\'attente : à la reconnexion, « Demande envoyée �
   // Déconnecté de nouveau ; Julie accepte entre-temps ; il revient : la famille, directement.
   await deconnecter();
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Marc")');
-  await g.repondre(julie, 'Accepter', { fait: 'Marc a rejoint la famille' });
+  await g.repondre(julie, 'Accepter');
+  await g.toast(julie, 'Marc a rejoint la famille');
   await g.seConnecter(marc, 'marc@exemple.fr');
   await g.attendreVue(marc, 'view-home', 30_000);
   // Le numéro et l'anniversaire donnés au départ rejoignent la famille.

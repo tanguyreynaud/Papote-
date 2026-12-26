@@ -171,7 +171,8 @@ test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec l
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   await julie.page.click('#btn-send');
   await g.toast(julie, `Vidéo envoyée. Elle s'affichera chez Mamie Emma le ${fin}, quand le forfait de la tablette se renouvelle.`);
-  const badge = julie.page.locator('#videos li.shot .read-badge').first();
+  // « Envoi… » le temps que le serveur la reçoive (25/12), puis le jour où elle s'affichera.
+  const badge = julie.page.locator('#videos li.shot .read-badge', { hasNotText: 'Envoi…' }).first();
   await badge.waitFor();
   assert.strictEqual((await badge.textContent()).trim(), `Visible le ${fin}`);
   // Tablette à jour : elle dit depuis quand les vidéos attendent. Une vidéo envoyée avant n'est pas annoncée « visible le … ».

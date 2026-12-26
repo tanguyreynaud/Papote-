@@ -34,12 +34,7 @@ async function confirmer(t, nom) {
   const f = t.page.locator('.dialog-back:not(.closing) .dialog');
   await f.getByRole('button', { name: nom }).click();
   await f.waitFor({ state: 'detached' });
-  // La réponse dans la fenêtre (24/12), puis « OK ».
-  const fait = t.page.locator('.dialog-back:not(.closing) .dialog-fait');
-  await fait.waitFor({ timeout: 15_000 });
-  await t.page.waitForTimeout(600);
-  await fait.getByRole('button', { name: 'OK' }).click();
-  await fait.waitFor({ state: 'detached' });
+  await t.page.locator('#dc-corps .annonce').waitFor({ timeout: 15_000 });
   await s.calme();
 }
 

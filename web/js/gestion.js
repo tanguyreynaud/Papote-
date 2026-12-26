@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, faireVoir } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -1038,13 +1038,6 @@ function afficherAccueil() {
       .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
     // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
     ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
-    // Panne confirmée : un mois à rembourser, oui ou non (functions/mois-panne.js, ligne).
-    ...cmd.filter((c) => c.moisPanne).map((c) => [2, c.moisPanne.texte, versCommande(c)]),
-    // Contrôle de nuit Stripe ↔ base (functions/abonnement.js, ecartsStripe), mêmes textes que le récap du lundi. Seul le
-    // récap les montrait. Réglé dans la journée (commande offerte ou annulée depuis) : la ligne part sans attendre la nuit.
-    ...((donnees.automatique && donnees.automatique.rapprochement) || []).filter((l) => l.texte).map((l) => ({ ...l, c: donnees.commandes.find((x) => x.id === l.commande) }))
-      .filter((l) => !(l.c && l.inconnu && (l.c.offerte || l.c.expedition === 'annulee')))
-      .map((l) => [1, l.texte, l.c ? versCommande(l.c) : l.famille ? `#clients/familles/${encodeURIComponent(l.famille)}` : '#commandes', 'ko']),
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
@@ -1467,7 +1460,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null, c.moisPanne || null]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -1488,10 +1481,9 @@ async function remplirCommande(id) {
   const zoneReception = aRecuperer || resteDuAuRetour(c) ? zoneMaterielRecu(c, t) : null;
   zoneReceptionAffichee = zoneReception;
   const sansEtiquette = !(c.etiquettes && c.etiquettes.retour) && !(c.restitution && c.restitution.etiquette);
-  // Résultat de la dernière action : dans la fenêtre (24/12), la page ne garde que ce qui a raté, en rouge.
-  const rate = annonceRouge ? annonceCommande : null;
-  if (annonceCommande && !annonceRouge) faireVoir(annonceCommande);
+  const annonce = annonceCommande;
   annonceCommande = null;
+  const rouge = annonceRouge;
   annonceRouge = false;
   const doublon = c.alerteDoublon;
   const liv = c.livraison || {};
@@ -1506,7 +1498,7 @@ async function remplirCommande(id) {
     arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
   }) : null;
   $('dc-corps').replaceChildren(...[
-    rate ? h('p', { class: 'annonce annonce-ko', role: 'status' }, rate) : null,
+    annonce ? h('p', { class: `annonce${rouge ? ' annonce-ko' : ''}`, role: 'status' }, annonce) : null,
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
     h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email || `Commande ${codeCommande(c.code)}`), badge(texte, classe),
       // Passe téléphone (24/12) : plus de boutons sur la ligne du nom, seulement l'état et le ⋮. Ce qu'il y a à faire
@@ -1603,8 +1595,7 @@ async function remplirCommande(id) {
           ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
   ].filter(Boolean));
   $('dc-corps').append(carteHistorique('commande', c.id, { traduire: traduireHistorique }));
-  // Commande payée devenue offerte : ses anciennes factures restent lisibles.
-  if (c.offerte && !String(c.id).startsWith('sub_')) {
+  if (c.offerte) {
     factures.replaceChildren(h('p', { class: 'muted small' }, 'Commande offerte : aucun paiement.'));
     return;
   }
@@ -1752,7 +1743,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
 }
 
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
-let annonceCommande = null; // Résultat de la dernière action, dit une fois la page commande rechargée.
+let annonceCommande = null; // Résultat de la dernière action, affiché en haut de la page commande rechargée.
 let annonceRouge = false; // cette phrase annonce un échec : en rouge
 
 // « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11, resserré le 09/12) : commande acceptée sur
@@ -2179,8 +2170,7 @@ function boutonRenvoyerCode(c) {
     msg.className = 'small muted';
     try {
       const r = await patienter('Envoi du code…', () => appeler('gestionRenvoyerCode', { commande: c.id, email }));
-      msg.hidden = true;
-      faireVoir(`Code envoyé. À ${r.a}.`);
+      msg.textContent = `Code envoyé à ${r.a}.`;
     } catch (err) {
       msg.className = 'small error';
       afficherErreur(msg, err);
@@ -2318,7 +2308,6 @@ function formulaireRemplacement(c, t) {
       afficherTout();
       commandeAffichee = null;
       afficherFiche();
-      if (faites.length === sens.length) annoncer(sens.includes('retour') ? 'Remplacement noté, étiquette de retour envoyée' : 'Remplacement noté');
     } catch (err) {
       if (fenetre) fenetre.close();
       msg.className = 'small error';
@@ -2430,21 +2419,8 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
 
 // La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
 function cartesAFaire(c, carte) {
-  const autres = [c.carteAttendue ? carteDuPayeur(c) : null, c.moisPanne ? carteMoisPanne(c) : null].filter(Boolean);
-  if (!autres.length) return [carte];
-  return !carte || carte.classList.contains('a-faire-rien') ? autres : [carte, ...autres];
-}
-// Panne confirmée (Tanguy, 25/12) : le mois de panne n'est pas dû, mais rien n'est remboursé sans son oui.
-function carteMoisPanne(c) {
-  return carteAFaire({ titre: 'Rembourser le mois de panne ?',
-    texte: `${(c.moisPanne.avant || []).length ? `Pannes notées le ${[...c.moisPanne.avant, c.moisPanne.le].map((x) => jour(x)).join(' et le ')}` : `Panne notée le ${jour(c.moisPanne.le)}`}. Le dernier mois payé serait remboursé, et le client prévenu par e-mail.`,
-    actions: [
-      h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(() => rembourserMois(c)) }, 'Rembourser un mois'),
-      h('button', { type: 'button', class: 'secondary', onclick: () => lancerActionCommande(async () => {
-        await patienter('Enregistrement…', () => appeler('gestionCommande', { commande: c.id, action: 'moisPanneNon' }));
-        return 'Noté : ce mois n\'est pas remboursé.';
-      }) }, 'Ne pas rembourser'),
-    ] });
+  if (!c.carteAttendue) return [carte];
+  return !carte || carte.classList.contains('a-faire-rien') ? [carteDuPayeur(c)] : [carte, carteDuPayeur(c)];
 }
 function carteDuPayeur(c) {
   const n = c.carteAttendue;
@@ -3755,7 +3731,7 @@ async function actionDepenses(action) {
 // Les 50 dernières, de la plus récente à la plus ancienne : qui (prénom du proche ou la tablette, et sa famille),
 // quand, ce qui s'est passé en mots simples, sur quel téléphone. Filtre « Photos » (envois, stockage) et « Appels ».
 const RAISONS_INCIDENT = {
-  'appli-selecteur': 'Le choix de photo ne s\'est pas ouvert', 'appli-toucher-couvert': 'Un bouton était caché',
+  'appli-selecteur': 'Le choix de photo ne s\'est pas ouvert', 'appli-toucher-couvert': 'Un bouton était caché', 'appli-retrait': 'Retrait de la famille vérifié',
   'appli-camera-restee-ouverte': 'Caméra restée ouverte avant une photo',
   reprise: 'Appel coupé puis repris', 'liaison-video': 'Appel : image jamais arrivée', 'video-coupee': 'Appel : image coupée',
   'liaison-audio': 'Appel : son jamais arrivé', 'audio-coupe': 'Appel : son coupé', lent: 'Appel : liaison lente',
@@ -5534,7 +5510,6 @@ async function verifierDepense(d) {
   try {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'verifier', id: d.id }));
     signalerChangement();
-    annoncer('Dépense vérifiée');
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
@@ -5568,7 +5543,6 @@ async function arreterDepense(d) {
   try {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'arreter', id: d.id }));
     signalerChangement();
-    annoncer('Plus ajoutée chaque mois');
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
@@ -5579,7 +5553,6 @@ async function supprimerDepense(d) {
   try {
     await patienter('Suppression de la dépense…', () => appeler('gestionDepense', { action: 'supprimer', id: d.id }));
     signalerChangement();
-    annoncer('Dépense supprimée');
     return true;
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
@@ -6023,7 +5996,6 @@ $('btn-automatiser').addEventListener('click', async () => {
   try {
     await appeler('gestionAutomatiser');
     signalerChangement();
-    annoncer('Tâches de la nuit faites');
   } catch (e) {
     $('automatique').replaceChildren(h('span', { class: 'error' }, messageErreur(e)));
   } finally {
@@ -6563,7 +6535,7 @@ $('btn-recap').addEventListener('click', async () => {
   b.disabled = true;
   try {
     const r = await appeler('gestionRecapMaintenant');
-    faireVoir(`Récap envoyé. À contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` **${pluriel(r.aFaire, 'point')} à faire.**` : ''}`);
+    prevenir(`Récap envoyé.\n\nÀ contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` **${pluriel(r.aFaire, 'point')} à faire.**` : ''}`);
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   } finally {
@@ -6945,7 +6917,6 @@ async function changerAccord(c) {
     await appeler('gestionConsentement', { email: c.email, consentement: !accepte });
     clientAffiche = null;
     await chargerClients();
-    annoncer(accepte ? 'Accord retiré' : 'Accord noté');
   } catch (e) {
     erreur(e);
   }
@@ -6976,7 +6947,6 @@ async function envoyerCampagne(test) {
     const r = await appeler('gestionCampagne', { objet, message, emails, test });
     msg.textContent = test ? `Essai envoyé à ${r.a}.` : `${pluriel(r.envoyes, 'e-mail')} envoyé${r.envoyes > 1 ? 's' : ''}.${r.erreurs && r.erreurs.length ? ` Échecs : ${r.erreurs.join(' ; ')}` : ''}`;
     if (!test) { form.reset(); await chargerClients(); }
-    if (!test && !(r.erreurs && r.erreurs.length)) { faireVoir(msg.textContent); msg.hidden = true; }
   } catch (e) {
     msg.className = 'f-msg small error';
     afficherErreur(msg, e);
@@ -7005,7 +6975,6 @@ async function envoyerLancement(test) {
         // Liste longue : le serveur s'arrête avant la fin de son temps (functions/index.js, lancementListeAttente).
         + (r.restants > 0 ? ` Il en reste ${r.restants} : touchez «\u00a0Envoyer à la liste d'attente\u00a0» à nouveau.` : '');
     if (!test && r.erreurs) msg.className = 'small error';
-    else if (!test) { faireVoir(msg.textContent); msg.hidden = true; }
   } catch (e) {
     msg.className = 'small error';
     afficherErreur(msg, e);

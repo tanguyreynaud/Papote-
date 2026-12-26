@@ -35,7 +35,7 @@ test('Entrée dans la famille avec le numéro de Julie : refusé avec son préno
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
-  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
 
   // Accepté : « Vos informations » revient, le numéro refusé et le message affichés.
   await g.attendreVue(paul, 'view-moi', 30_000);
