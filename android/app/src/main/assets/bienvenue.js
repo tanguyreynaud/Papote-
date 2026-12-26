@@ -7,6 +7,9 @@
  * 2. « On prépare votre tablette… » jusqu'à ce que le serveur la relie à sa famille. Rien à scanner, aucun code
  *    à taper : seul Papote relie une tablette (décision de Tanguy du 12/11).
  * 3. « Bonjour Emma » : une fois, quand la tablette entre dans sa famille, 6 s, puis l'accueil.
+ * Tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » d'abord, avec « Suivant » (le prénom est déjà
+ * dans la tablette, posé pendant la préparation du colis), puis « Le Wi-Fi de votre box », puis « Nous chargeons votre
+ * famille… », puis l'accueil, sans deuxième « Bonjour ».
  * Les étapes viennent d'Android (Sync.java, état « welcome »).
  */
 (function () {
@@ -32,41 +35,6 @@
     root = el('div', 'welcome');
     root.setAttribute('hidden', '');
     document.body.appendChild(root);
-    scrollbar(root, true);
-  }
-
-  // Barre de défilement toujours visible (celle d'Android s'efface et passe inaperçue) :
-  // un rail et un curseur à droite de la zone qui défile, cachés quand tout tient à l'écran.
-  // fixed : zone en plein écran (rail collé au bord de l'écran).
-  function scrollbar(area, fixed) {
-    var track = el('div', 'scroll-track' + (fixed ? ' fixed' : ''));
-    var thumb = el('div', 'scroll-thumb');
-    track.appendChild(thumb);
-    (fixed ? document.body : area.parentNode).appendChild(track);
-    function update() {
-      if (!track.parentNode) return;
-      var h = area.clientHeight;
-      var total = area.scrollHeight;
-      var shown = h > 0 && total > h + 2 && !area.hasAttribute('hidden');
-      track.style.display = shown ? 'block' : 'none';
-      if (!shown) return;
-      if (!fixed) {
-        track.style.top = area.offsetTop + 'px';
-        track.style.height = h + 'px';
-      }
-      var trackH = fixed ? window.innerHeight : h;
-      var thumbH = Math.max(trackH * h / total, 40);
-      thumb.style.height = thumbH + 'px';
-      thumb.style.top = ((trackH - thumbH) * area.scrollTop / (total - h)) + 'px';
-    }
-    area.addEventListener('scroll', update, false);
-    window.addEventListener('resize', update, false);
-    if (window.MutationObserver) {
-      new MutationObserver(function () { setTimeout(update, 50); })
-        .observe(area, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
-    }
-    setTimeout(update, 300);
-    return update;
   }
 
   // Illustration de l'étape (bienvenue/<nom>.svg), dans le panneau de gauche ; vide = pas de panneau.
@@ -80,7 +48,6 @@
   // (état qui se rafraîchit) ne clignote pas.
   var dernierEcran = '';
   function screen(title, subtitle) {
-    var sansVoix = muet;
     muet = false;
     root.innerHTML = '';
     var card = el('div', 'welcome-card' + (art ? ' with-art' : '') + (title + '|' + subtitle !== dernierEcran ? ' welcome-entre' : ''));
@@ -101,22 +68,6 @@
     logo.alt = '';
     head.appendChild(logo);
     head.appendChild(el('span', 'welcome-brand', 'Papote'));
-    if (!repair && !sansVoix) {
-      // Haut-parleur : réécouter la phrase du guide de cet écran.
-      var listen = el('button', 'welcome-listen');
-      listen.setAttribute('aria-label', 'Réécouter');
-      listen.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">' +
-        '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>' +
-        '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      listen.addEventListener('click', function () {
-        if (!lastGuide) return;
-        playGuide(lastGuide);
-        // L'appui se voit aussi (revue des boutons du 04/12) : le haut-parleur reste éclairé le temps de la phrase.
-        listen.className = 'welcome-listen parle';
-        setTimeout(function () { listen.className = 'welcome-listen'; }, 2500);
-      }, false);
-      head.appendChild(listen);
-    }
     box.appendChild(head);
     box.appendChild(el('h1', 'welcome-title', title));
     if (subtitle) box.appendChild(el('p', 'welcome-sub', subtitle));
@@ -124,47 +75,21 @@
     return box;
   }
 
-  // Voix du guide (demande de Tanguy) : une phrase courte à l'arrivée sur chaque écran, une seule
-  // fois par écran (pas de répétition quand l'écran se redessine). Uniquement pendant l'installation.
-  // Les phrases sont des fichiers MP3 (voix naturelle, outils/voix/generer-voix-guide.py) : pas besoin
-  // du moteur de voix d'Android, pas encore prêt au démarrage. Sans fichier, la voix d'Android lit le texte.
-  var lastGuide = null;
-  var guideAudio = null;
-  function playGuide(g) {
-    if (guideAudio) guideAudio.pause();
-    var audio = new Audio('bienvenue/voix/' + g.id + '.mp3');
-    guideAudio = audio;
-    // Fichier de voix absent ou illisible : onerror ET le refus de play() arrivent tous les deux ; la voix
-    // d'Android ne doit parler qu'une fois (balayage --double / --appui, 13/11 : « wifi-cherche » dit deux fois).
-    var dite = false;
-    var fallback = function () {
-      if (dite || guideAudio !== audio) return;
-      dite = true;
-      try { (android().speakGuide ? android().speakGuide(g.text) : android().speak(g.text)); } catch (e) {}
-    };
-    audio.onerror = fallback;
-    var p = audio.play();
-    if (p && p.catch) p.catch(fallback);
-  }
-  function sayGuide(id, text) {
-    if (repair || (lastGuide && lastGuide.id === id)) return;
-    lastGuide = { id: id, text: text };
-    playGuide(lastGuide);
-  }
+  // Plus de voix du guide ni de haut-parleur (Tanguy, 23/12 : au premier allumage, une voix « fait plus peur
+  // qu'autre chose »). Les écrans se lisent seuls.
 
   // Un bouton d'installation ne fait qu'une étape : touché deux fois de suite (double clic), la 2e touche est ignorée
   // pendant 1,5 s, pour ne jamais envoyer deux fois le même ordre à Android (vérifié par node galerie.js --double).
   function button(text, cls, onClick) {
     var b = el('button', 'welcome-btn ' + (cls || ''), text);
     var dernier = 0;
-    // Une touche double n'agit qu'une fois (1,5 s), sauf les touches du pavé de chiffres : « 75011 »
-    // ou « 07160 » tapé d'un trait répète un chiffre, qui était perdu (galerie, 31/10).
-    var pave = /(^| )digit( |$)/.test(cls || '');
+    // Une touche double n'agit qu'une fois (1,5 s), sauf « Voir d'autres réseaux » : on peut en passer plusieurs pages de suite.
+    var repete = /(^| )page( |$)/.test(cls || '');
     b.addEventListener('click', function (e) {
       var t = Date.now();
-      if (!pave && t - dernier < 1500) return;
+      if (!repete && t - dernier < 1500) return;
       dernier = t;
-      onClick.call(this, e);
+      if (onClick) onClick.call(this, e);
     }, false);
     return b;
   }
@@ -183,6 +108,28 @@
   var chercheDepuis = 0;
 
   function aInternet(s) { return !!(s.internet && (s.mobile || s.wifi)); }
+
+  // Premier allumage chez le client d'une tablette sans carte SIM : elle marche sur la box (Tanguy, 23/12).
+  function surBox(s) {
+    if (!s || s.step !== 'voyage') return false;
+    var r = wifiState();
+    return !!r.simAbsente && !r.sim;
+  }
+  // « Bonjour » attend « Suivant » : il reste le Wi-Fi à donner. Pas après une réparation (la tablette a gardé le
+  // Wi-Fi de la maison), ni quand internet est déjà là.
+  function attendSuivant(s) { return surBox(s) && s.motif !== 'reparation' && !wifiState().internet; }
+
+  // Internet est arrivé, la famille pas encore : le même écran, que ce soit la page ou Android qui le montre.
+  function ecranAttente(box, longtemps) {
+    if (box) {
+      var famille = screen('Nous chargeons votre famille…', 'Les photos et les visages arrivent. Cela peut prendre quelques minutes.');
+      famille.className += ' welcome-chez';
+      return famille;
+    }
+    return screen('On prépare votre tablette…', longtemps
+      ? 'La tablette retrouve sa famille. Elle n’est pas encore reliée : laissez-la allumée, Papote est prévenu et s’en occupe.'
+      : 'La tablette retrouve sa famille. Cela peut prendre quelques minutes.');
+  }
 
   // Niveau du réseau mobile dit en un mot (Android : 0 à 4 ; -1 ou absent : inconnu, dit « aucun »).
   function niveauMobile(s) {
@@ -233,7 +180,7 @@
         // Le temps qu'Android réponde (quelques secondes sur un réseau lent) : déjà l'écran d'attente qui suit,
         // jamais un écran vide.
         muet = true;
-        var suite = screen('On prépare votre tablette…', 'La tablette retrouve sa famille. Cela peut prendre quelques minutes.');
+        var suite = ecranAttente(false, false);
         suite.className += ' welcome-prepare';
         suite.appendChild(el('span', 'boot-spin welcome-spin', ''));
       }
@@ -246,8 +193,14 @@
     chercheDit = cle;
     muet = true;
     if (!s.sim) {
-      // Pas de carte SIM (jamais chez un client : chez Papote, avant de la poser) : il ne reste que le Wi-Fi,
-      // proposé tout de suite. Un Wi-Fi connu qui répond fait passer à la suite tout seul, comme la carte SIM.
+      if (surBox(attenteEnCours)) {
+        var chezElle = screen('Le Wi-Fi de votre box', 'Son nom et son mot de passe sont écrits sur l’étiquette, sous la box.');
+        chezElle.className += ' welcome-prepare welcome-chez';
+        chezElle.insertBefore(wifiIcon(3, false), chezElle.querySelector('.welcome-title')).className += ' welcome-rond';
+        chezElle.appendChild(button('Choisir mon Wi-Fi', 'primary', openNetworks));
+        return;
+      }
+      // Pas de carte SIM (chez Papote, avant de la poser) : il ne reste que le Wi-Fi, proposé tout de suite. Un Wi-Fi connu qui répond fait passer à la suite tout seul, comme la carte SIM.
       var sans = screen('Connexion à internet', 'Choisissez le Wi-Fi de votre box.');
       sans.appendChild(button('Choisir un réseau', 'primary', openNetworks));
       return;
@@ -297,17 +250,23 @@
     var veil = el('div', 'welcome-modal');
     veil.addEventListener('click', function (e) { if (e.target === veil) closeNetworks(); }, false);
     var sheet = el('div', 'welcome-sheet');
-    sheet.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
+    var tete = el('div', 'welcome-sheet-tete');
+    tete.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
+    var premiers = button('Revenir aux premiers', 'page page-premiers');
+    tete.appendChild(premiers);
+    sheet.appendChild(tete);
     var list = el('div', 'welcome-list');
     sheet.appendChild(list);
-    scrollbar(list, false);
     var row = el('div', 'welcome-sheet-actions');
-    row.appendChild(button('Actualiser', '', function () { fillNetworks(list); }));
+    var autres = button('Voir d’autres réseaux', 'page page-autres');
+    row.appendChild(autres);
+    var pages = { premiers: premiers, autres: autres };
+    row.appendChild(button('Actualiser', '', function () { fillNetworks(list, pages); }));
     row.appendChild(button('Fermer', 'no', closeNetworks));
     sheet.appendChild(row);
     veil.appendChild(sheet);
     root.appendChild(veil);
-    fillNetworks(list);
+    fillNetworks(list, pages);
   }
 
   function closeNetworks() {
@@ -315,43 +274,56 @@
     if (old) old.parentNode.removeChild(old);
   }
 
-  function fillNetworks(list) {
+  // Jamais de défilement au doigt (Tanguy, 24/12) : quatre réseaux par page. Pas de « Suivant » ni de « 1 sur 4 » ici :
+  // on croirait l'étape suivante de l'installation.
+  // Android les donne déjà triés, le signal le plus fort en premier (Wifi.java).
+  var PAR_PAGE = 4;
+  function fillNetworks(list, pages) {
     list.innerHTML = '';
+    pages.premiers.hidden = pages.autres.hidden = true;
     list.appendChild(el('p', 'welcome-sub', 'Recherche des réseaux…'));
     setTimeout(function () {
       var nets = [];
       try { nets = JSON.parse(android().wifiScan()); } catch (e) { nets = []; }
-      var current = wifiState().wifi;
-      list.innerHTML = '';
       if (!nets.length) {
+        list.innerHTML = '';
         list.appendChild(el('p', 'welcome-sub', 'Aucun réseau trouvé. Rapprochez la tablette de la box, puis touchez « Actualiser ».'));
+        return;
       }
-      for (var i = 0; i < nets.length && i < 12; i++) {
-        (function (n) {
-          var b = button('', 'network', function () { closeNetworks(); askPassword(n); });
-          b.appendChild(wifiIcon(n.level, n.secure));
-          var text = el('span', 'network-text');
-          text.appendChild(el('span', 'network-name', n.ssid));
-          if (n.ssid === current) text.appendChild(el('span', 'network-state', 'Connecté'));
-          b.appendChild(text);
-          list.appendChild(b);
-        })(nets[i]);
-      }
+      showNetworks(list, pages, nets, 0);
     }, 2500);
   }
 
-  function askPassword(net) {
+  function showNetworks(list, pages, nets, page) {
+    var connecte = wifiState().wifi;
+    list.innerHTML = '';
+    nets.slice(page * PAR_PAGE, (page + 1) * PAR_PAGE).forEach(function (n) {
+      var b = button('', 'network', function () { closeNetworks(); askPassword(n); });
+      b.appendChild(wifiIcon(n.level, n.secure));
+      var text = el('span', 'network-text');
+      text.appendChild(el('span', 'network-name', n.ssid));
+      if (n.ssid === connecte) text.appendChild(el('span', 'network-state', 'Connecté'));
+      b.appendChild(text);
+      list.appendChild(b);
+    });
+    pages.premiers.hidden = page === 0;
+    pages.autres.hidden = (page + 1) * PAR_PAGE >= nets.length;
+    pages.premiers.onclick = function () { showNetworks(list, pages, nets, 0); };
+    pages.autres.onclick = function () { showNetworks(list, pages, nets, page + 1); };
+  }
+
+  function askPassword(net, dejaTape) {
     clearInterval(wifiTimer); // mot de passe en cours : la carte SIM ne coupe pas la saisie
     chosen = net;
     if (!net.secure) { connect(''); return; }
     var box = screen('«\u00a0' + net.ssid + '\u00a0»', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
-    sayGuide('wifi-mdp', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
     var input = el('input', 'welcome-input');
     input.type = 'text';
     input.setAttribute('aria-label', 'Mot de passe du Wi-Fi');
     input.autocomplete = 'off';
     input.autocapitalize = 'off';
     input.spellcheck = false;
+    input.value = dejaTape || ''; // « Réessayer » : on corrige une lettre, on ne retape pas tout
     box.appendChild(input);
     box.appendChild(button('Se connecter', 'primary', function () { connect(input.value); }));
     box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
@@ -373,12 +345,24 @@
         // d'échec ; l'écran le dit au lieu de rester sur « Vérifiez le mot de passe ».
         if (rate) box = screen('Connexion…', 'La tablette se connecte à «\u00a0' + chosen.ssid + '\u00a0».');
         box.appendChild(el('p', 'welcome-ok', 'C\'est bon, la tablette a internet\u00a0!'));
-        setTimeout(finishWifi, 1500);
-      } else if (tries > 20 && !rate) {
+        setTimeout(function () {
+          var suite = repair ? null : attenteEnCours;
+          finishWifi();
+          // Sans attendre la réponse d'Android, qui peut prendre plusieurs secondes sur une box lente.
+          if (suite && attenteEnCours === suite) showWaiting(suite);
+        }, 1500);
+      } else if ((tries > 20 || st.refus === chosen.ssid) && !rate) {
         rate = true;
-        box.appendChild(el('p', 'welcome-error', 'La connexion n\'a pas marché.'));
-        box.appendChild(el('p', 'welcome-sub welcome-suite', 'Vérifiez le mot de passe.'));
-        box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen); }));
+        // Reliée à la box mais sans internet : le mot de passe est bon, c'est la box (25/12). L'écran attend et passe
+        // à la suite tout seul dès qu'internet revient.
+        var boxSansInternet = st.wifi === chosen.ssid && st.refus !== chosen.ssid;
+        box = screen('«\u00a0' + chosen.ssid + '\u00a0»', ''); // plus « Connexion… » au-dessus du refus
+        box.appendChild(el('p', 'welcome-error', boxSansInternet ? 'La box n\'a pas internet.'
+          : st.refus === chosen.ssid ? 'Ce n\'est pas le bon mot de passe.' : 'La connexion n\'a pas marché.'));
+        box.appendChild(el('p', 'welcome-sub welcome-suite', boxSansInternet
+          ? 'Le mot de passe est bon. Éteignez la box, rallumez-la, puis attendez quelques minutes.'
+          : st.refus === chosen.ssid ? 'Majuscules et minuscules comptent.' : 'Vérifiez le mot de passe.'));
+        if (!boxSansInternet) box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen, password); }));
         box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
       }
     }, 1500);
@@ -442,13 +426,16 @@
   var pairLogged = false;
 
   var attenteEnCours = null;
+  // Tablette sur box : Android ne se dit « hors ligne » qu'après un premier essai raté ; « Suivant » touché avant, on
+  // va quand même droit au Wi-Fi.
+  function sansReseau(s) { return !!(s.sansInternet || s.error || (surBox(s) && !aInternet(wifiState()))); }
   function showWaiting(s) {
     preloadFaceDetector();
     art = '';
     clearTimeout(pairTimer);
     // Pas de code écrit faute d'internet : c'est le même écran que la recherche du réseau (un seul écran « sans
     // réseau » avant l'accueil, Tanguy 09/12). Internet revenu : Android est réveillé et l'attente reprend.
-    var horsLigne = !!(s.sansInternet || s.error);
+    var horsLigne = sansReseau(s);
     attenteEnCours = horsLigne ? s : null;
     if (horsLigne && !aInternet(wifiState())) { showSearch(); return; }
     // Internet là mais Android n'a pas encore pu écrire : on surveille, pour revenir à la recherche s'il repart.
@@ -461,9 +448,7 @@
     var attendFamille = s.step === 'pair' && !horsLigne;
     if (attendFamille && !pairSince) pairSince = Date.now();
     var longtemps = attendFamille && Date.now() - pairSince >= ATTENTE_MS;
-    var box = screen('On prépare votre tablette…', longtemps
-      ? 'La tablette retrouve sa famille. Elle n’est pas encore reliée : laissez-la allumée, Papote est prévenu et s’en occupe.'
-      : 'La tablette retrouve sa famille. Cela peut prendre quelques minutes.');
+    var box = ecranAttente(surBox(s), longtemps);
     box.className += ' welcome-prepare';
     box.appendChild(el('span', 'boot-spin welcome-spin', ''));
     if (attendFamille) {
@@ -478,10 +463,26 @@
     }
   }
 
+  // ---------- Chez Papote (Tanguy, 23/12) ----------
+  // Reliée à sa famille, pas encore partie : cet écran n'est jamais vu chez le client (Android ne l'envoie que le jour
+  // de l'atelier, ChezPapote.java).
+  function showAtelier(s) {
+    art = '';
+    var nom = String(s.nom || '').trim();
+    if (nom === 'Votre proche') nom = '';
+    var titre = s.motif === 'reparation' ? 'En réparation' : nom ? 'Prête pour ' + nom : 'Prête à partir';
+    var box = screen(titre, (s.motif === 'reparation' && nom ? 'Tablette ' + deOuD(nom) + nom + '. ' : '')
+      + (s.ref ? s.ref + ', chez' : 'Chez') + ' Papote. Rien ne sonne et rien ne s’affiche avant son arrivée.');
+    muet = true;
+    box.appendChild(button('Éteindre pour le colis', 'primary', function () { if (window.Papote && window.Papote.eteindreColis) window.Papote.eteindreColis(); }));
+  }
+  function deOuD(nom) { return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(nom) ? 'd’' : 'de '; }
+
   // ---------- 3. « Bonjour » ----------
   // Une fois, quand la tablette vient d'entrer dans sa famille (Sync : « bonjourADire ») : le prénom en bleu, les
-  // visages de la famille, la phrase dite à voix haute. Rien à toucher : 6 s, puis l'accueil (toucher l'écran y
-  // va tout de suite). Sans prénom : « Bienvenue sur Papote ». Sans proche : pas de rond vide.
+  // visages de la famille, sans voix. Rien à toucher : 6 s, puis l'accueil (toucher l'écran y
+  // va tout de suite). Tablette sur box (info.attend) : « Suivant », et rien ne passe tout seul tant qu'internet manque
+  // (Tanguy, 23/12). Sans prénom : « Bienvenue sur Papote ». Sans proche : pas de rond vide.
   var BONJOUR_MS = 6000;
   var bonjourTimer = null;
   var COULEURS = ['#4f46e5', '#0e9f8e', '#e0723a', '#c0397b', '#2f7ed8'];
@@ -512,7 +513,7 @@
       titre.textContent = 'Bienvenue sur Papote';
     }
     page.appendChild(titre);
-    page.appendChild(el('p', 'bonjour-sub', 'Votre famille vous souhaite la bienvenue.'));
+    var sous = page.appendChild(el('p', 'bonjour-sub', ''));
     var proches = (info.proches || []).filter(function (p) { return p && p.name; });
     if (proches.length) {
       var rang = el('div', 'bonjour-famille');
@@ -536,8 +537,26 @@
           : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1] + ' sont là.';
       page.appendChild(el('p', 'bonjour-noms', phrase));
     }
+    var suivant = button('Suivant', 'primary bonjour-suivant', function () { terminer(); });
     root.appendChild(page);
     var fini = false;
+    var debut = Date.now();
+    var attend = null;
+    // Relu chaque demi-seconde : au démarrage, Android met un moment à savoir s'il y a une carte SIM, et le Wi-Fi
+    // peut se connecter tout seul.
+    function regarde() {
+      var a = !!(info.attend && info.attend());
+      if (a !== attend) {
+        attend = a;
+        if (a) page.appendChild(suivant);
+        else if (suivant.parentNode) page.removeChild(suivant);
+        page.className = page.className.replace(' sur-box', '') + (a ? ' sur-box' : '');
+        sous.textContent = a ? 'Votre famille vous attend. Il reste une seule chose\u00a0: relier la tablette à votre box.'
+          : 'Votre famille vous souhaite la bienvenue.';
+      }
+      if (!a && Date.now() - debut >= BONJOUR_MS) { terminer(); return; }
+      bonjourTimer = setTimeout(regarde, a ? 500 : Math.min(500, BONJOUR_MS - (Date.now() - debut)));
+    }
     function terminer() {
       if (fini) return;
       fini = true;
@@ -546,25 +565,10 @@
       try { fin(); } catch (e) { }
     }
     // Toucher l'écran : l'accueil tout de suite (pas avant 1 s : un doigt posé à l'arrivée ne l'efface pas).
-    setTimeout(function () { page.addEventListener('click', terminer, false); }, 1000);
-    bonjourTimer = setTimeout(terminer, BONJOUR_MS);
-    var dire = (nom ? 'Bonjour ' + nom + '. ' : 'Bienvenue sur Papote. ') + 'Votre famille vous souhaite la bienvenue.';
-    var parler = function () { try { (android().speakGuide ? android().speakGuide(dire) : android().speak(dire)); } catch (e) { } };
-    // Voix Google (Tanguy, 11/12 : « c'est une voix robotique ») : le serveur prépare ce même texte (functions/voix.js),
-    // la tablette garde le fichier. Fichier absent, d'un autre texte (prénom changé) ou illisible : la voix d'Android.
-    var voix = null;
-    try { voix = info.voix && info.voixTexte === dire && typeof info.jouer === 'function' ? info.jouer(info.voix) : null; } catch (e) { voix = null; }
-    if (!voix) { parler(); return; }
-    if (guideAudio) guideAudio.pause();
-    guideAudio = voix; // « hide » la fait taire, comme la voix du guide
-    var dite = false;
-    var secours = function () {
-      if (dite || guideAudio !== voix || current !== 'bonjour') return;
-      dite = true;
-      parler();
-    };
-    voix.onerror = secours;
-    try { var pr = voix.play(); if (pr && pr.catch) pr.catch(secours); } catch (e) { secours(); }
+    setTimeout(function () { page.addEventListener('click', function () { if (!attend) terminer(); }, false); }, 1000);
+    regarde();
+    // Rien de dit à voix haute (Tanguy, 23/12 : au premier allumage, une voix « fait plus peur qu'autre chose ») :
+    // le prénom en bleu, les visages et l'arrivée en fondu suffisent.
   }
 
   window.PapoteBienvenue = {
@@ -574,8 +578,8 @@
       // L'attente de la famille ne dépend que de « internet ou pas » : un nouveau code (toutes les 15 min)
       // ne redessine pas l'écran.
       // « confirm » (ancien parcours, plus jamais écrit) : le même écran d'attente, plus de « C'est bien vous ? ».
-      var attente = s.step === 'pair' || s.step === 'prepare' || s.step === 'confirm';
-      var key = attente ? 'attente|' + (s.sansInternet || s.error ? 1 : 0) + '|' + (s.step === 'pair' ? 'pair' : 'prepare') : s.step;
+      var attente = s.step === 'pair' || s.step === 'prepare' || s.step === 'confirm' || s.step === 'voyage';
+      var key = attente ? 'attente|' + (sansReseau(s) ? 1 : 0) + '|' + (s.step === 'pair' ? 'pair' : 'prepare') : s.step === 'atelier' ? 'atelier|' + s.nom + '|' + s.ref + '|' + s.motif : s.step;
       if (key === current) return; // déjà affiché (et la saisie en cours n'est pas effacée)
       current = key;
       clearInterval(wifiTimer);
@@ -583,12 +587,13 @@
       if (!attente) attenteEnCours = null;
       if (s.step === 'wifi' || s.step === 'start' || s.step === 'name') showWifi();
       else if (attente) showWaiting(s);
+      else if (s.step === 'atelier') showAtelier(s);
     },
     openWifi: openRepair,
     bonjour: showBonjour,
+    attendSuivant: attendSuivant,
     hide: function () {
       if (repair) return; // le réglage du wifi en cours reste affiché
-      if (guideAudio) guideAudio.pause();
       if (!root) return;
       root.setAttribute('hidden', '');
       current = '';

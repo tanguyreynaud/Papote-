@@ -155,6 +155,8 @@ export async function addDoc(coll, data) { const ref = doc(coll); fs.ecrire(ref.
 export async function deleteDoc(ref) { fs.effacer(ref.path); }
 export function onSnapshot(cible, suivant, erreur) { return fs.ecouter(cible, suivant, erreur); }
 // Transaction : lectures puis écritures d'un coup (une seule page, rien en concurrence ici).
+export async function disableNetwork() {}
+export async function enableNetwork() {}
 export async function runTransaction(db, fn) {
   const ecritures = [];
   const tx = {

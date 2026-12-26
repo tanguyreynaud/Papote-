@@ -119,6 +119,8 @@
         { ssid: 'SFR_WiFi_FON', level: 1, secure: false }]);
     },
     isCharging: function () { return faux.charging; },
+    bonjourADire: function () { return !!faux.bonjour; },
+    bonjourDit: function () { faux.bonjour = false; },
     qrCode: function () { return qr; },
     logError: function (m) { erreurs.push(String(m)); }
   }, { get: function (o, k) { return k in o ? o[k] : rien; } });
@@ -203,6 +205,9 @@
   }
   var BDAY = [{ id: 'b1', name: 'Léo', day: 26, month: 10, year: 2019 }];
   function sansWifi() { return t.faux({ wifi: { wifi: '', internet: false } }); }
+  // Tablette sur box, premier allumage chez le client (bienvenue.js).
+  function sansCarte() { return t.faux({ bonjour: true, wifi: { wifi: '', internet: false, simAbsente: true } }); }
+  function premierAllumage() { return t.statut({ state: 'welcome', step: 'voyage', nom: 'Emma', ref: 'T-006', motif: 'preparation', sansInternet: true }); }
   function appelerJulie() {
     return accueil(photosVues()).then(function () { return t.cliquer('.call-btn.big-btn'); })
       .then(function () { return t.cliquer('.call-person'); });
@@ -310,7 +315,13 @@
     }],
     ['Rappels', 'Anniversaire d’un proche de l’app (bouton Appeler)', function () { return accueil(photosVues(), { birthdays: [{ id: 'membre-u-julie', name: 'Julie', day: 26, month: 10, year: 1988, photo: photoAnniv() }] }).then(function () { return attendre(400); }); }],
     ['Accueil', 'Accueil le plus chargé : radio, anniversaire, SOS', function () { return accueil(photosVues(), { birthdays: [{ id: 'b1', name: 'Léo', day: 26, month: 10, year: 2019 }], options: { radio: { nom: 'France Bleu', url: 'https://exemple.invalid/radio' } } }).then(function () { return t.cliquer('#bday-ok'); }).then(function () { return attendre(400); }); }],
-    ['Soir et nuit', 'Accueil le soir avec la radio (20h30)', function () { return accueil(photosVues(), { meteo: METEO_NUIT, options: { radio: { nom: 'France Bleu', url: 'https://exemple.invalid/radio' } } }); }, '20:30']
+    ['Soir et nuit', 'Accueil le soir avec la radio (20h30)', function () { return accueil(photosVues(), { meteo: METEO_NUIT, options: { radio: { nom: 'France Bleu', url: 'https://exemple.invalid/radio' } } }); }, '20:30'],
+    // Ajoutées à la fin (25/12) pour garder les numéros des autres.
+    ['Démarrage et installation', 'Tablette sur box : Bonjour, puis Suivant', suite(sansCarte, premierAllumage, function () { return attendre(2600); })],
+    ['Démarrage et installation', 'Tablette sur box : le Wi-Fi de la box', suite(sansCarte, premierAllumage, function () { return attendre(2600); },
+      function () { return t.cliquer('.bonjour-suivant'); }, function () { return attendre(600); })],
+    ['Démarrage et installation', 'Tablette sur box : on charge la famille', suite(sansCarte, premierAllumage, function () { return attendre(2600); },
+      function () { return t.cliquer('.bonjour-suivant'); }, function () { return t.faux({ wifi: { wifi: 'Livebox', internet: true, simAbsente: true } }); }, function () { return attendre(4000); })]
   ];
 
   function pret(texte) {

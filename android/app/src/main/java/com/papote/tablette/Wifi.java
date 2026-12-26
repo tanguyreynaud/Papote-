@@ -59,6 +59,70 @@ final class Wifi {
         }
     }
 
+    /**
+     * « Éteindre pour le colis » (Tanguy, 23/12) : tous les Wi-Fi enregistrés sont oubliés, pour que celui de Papote
+     * (et son mot de passe) ne parte pas chez le client. Rallumée chez Papote (« Reprendre le colis »), une tablette
+     * sans carte SIM redemande son Wi-Fi à l'écran de démarrage. → nombre de réseaux oubliés, -1 si Android refuse.
+     *
+     * @param gardes  ceux de la maison de Mamie (réparation : ChezPapote.wifiMaison), jamais oubliés
+     */
+    int oublierSauf(java.util.Set<String> gardes) {
+        try {
+            WifiManager wm = wm();
+            // Celui où elle est connectée au moment d'être emballée est celui de l'atelier : jamais gardé.
+            gardes = ChezPapote.wifiMaison(gardes, enWifi(), nomActuel(wm));
+            List<WifiConfiguration> confs = wm.getConfiguredNetworks();
+            if (confs == null) return 0;
+            int n = 0;
+            for (WifiConfiguration c : confs) if (!gardes.contains(nom(c.SSID)) && wm.removeNetwork(c.networkId)) n++;
+            return n;
+        } catch (Exception e) {
+            Log.w(TAG, "Oubli des Wi-Fi pour le colis", e);
+            return -1;
+        }
+    }
+
+    private static String nom(String ssid) {
+        return ssid == null || "<unknown ssid>".equals(ssid) ? "" : ssid.replace("\"", "");
+    }
+
+    @SuppressWarnings("deprecation")
+    private static String nomActuel(WifiManager wm) {
+        WifiInfo info = wm.getConnectionInfo();
+        return info == null ? "" : nom(info.getSSID());
+    }
+
+    /**
+     * Connectée en Wi-Fi ? Demandé au système et pas au numéro du réseau : localisation coupée, Android cache le nom ET ce
+     * numéro (revérification du 24/12), et la tablette gardait alors le Wi-Fi de l'atelier.
+     */
+    private boolean enWifi() {
+        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+        }
+        return false;
+    }
+
+    /** Les Wi-Fi de la maison de Mamie, notés quand la tablette arrive en réparation (ChezPapote.wifiMaison). */
+    @SuppressWarnings({"deprecation", "MissingPermission"})
+    java.util.Set<String> maison() {
+        try {
+            allowScan(); // sans la localisation, Android cache le nom du Wi-Fi
+            WifiManager wm = wm();
+            List<WifiConfiguration> confs = wm.getConfiguredNetworks();
+            List<String> noms = new ArrayList<>();
+            for (WifiConfiguration c : confs == null ? new ArrayList<WifiConfiguration>() : confs) noms.add(nom(c.SSID));
+            // Localisation tout juste rallumée : le nom arrive un instant après.
+            for (int i = 0; i < 10 && enWifi() && nomActuel(wm).isEmpty(); i++) Thread.sleep(200);
+            return ChezPapote.wifiMaison(noms, enWifi(), nomActuel(wm));
+        } catch (Exception e) {
+            Log.w(TAG, "Wi-Fi de la maison", e);
+            return new java.util.HashSet<>();
+        }
+    }
+
     /** Réseaux autour, du plus fort au plus faible : [{ssid, secure, level}]. */
     @SuppressWarnings("deprecation")
     String scan() {
@@ -101,10 +165,31 @@ final class Wifi {
         return out.toString();
     }
 
+    /** Réseau qui vient de refuser le mot de passe tapé (""  : aucun), dit tout de suite à l'écran (25/12 : 32 s avant). */
+    private volatile String refus = "";
+    private volatile String demande = "";
+    private android.content.BroadcastReceiver ecouteRefus;
+
+    private void ecouterRefus() {
+        if (ecouteRefus != null) return;
+        ecouteRefus = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, android.content.Intent intent) {
+                if (intent.getIntExtra(WifiManager.EXTRA_SUPPLICANT_ERROR, -1) == WifiManager.ERROR_AUTHENTICATING) refus = demande;
+            }
+        };
+        android.content.IntentFilter filtre = new android.content.IntentFilter(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION);
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(ecouteRefus, filtre, Context.RECEIVER_NOT_EXPORTED);
+        else context.registerReceiver(ecouteRefus, filtre);
+    }
+
     /** Se connecte au réseau donné (mot de passe vide : réseau ouvert). */
     @SuppressWarnings("deprecation")
     boolean connect(String ssid, String password) {
+        refus = "";
+        demande = ssid;
         try {
+            ecouterRefus();
             WifiManager wm = wm();
             if (!wm.isWifiEnabled()) wm.setWifiEnabled(true);
             WifiConfiguration c = new WifiConfiguration();
@@ -243,7 +328,7 @@ final class Wifi {
             WifiInfo info = wm().getConnectionInfo();
             String ssid = info == null || info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
             if ("<unknown ssid>".equals(ssid)) ssid = "";
-            j.put("wifi", ssid);
+            j.put("wifi", ssid).put("refus", refus);
             boolean internet = false;
             boolean mobile = false;
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -261,7 +346,7 @@ final class Wifi {
                 else if (active.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) via = "wifi";
                 else via = "autre";
             }
-            j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("via", via)
+            j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("simAbsente", simAbsente()).put("via", via)
                     .put("simBloquee", simBloquee(context))
                     // Niveau du réseau mobile (0 à 4, -1 inconnu), pour « Je cherche le réseau… » (09/12).
                     .put("signal", SimInfo.niveau(context));
@@ -316,6 +401,15 @@ final class Wifi {
     boolean hasSim() {
         TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
         return tm != null && tm.getSimState() == TelephonyManager.SIM_STATE_READY;
+    }
+
+    /**
+     * Android dit qu'il n'y a pas de carte : tablette sur box (bienvenue.js, 25/12). Pas l'inverse de hasSim : au
+     * démarrage, une carte présente reste « pas prête » plusieurs secondes.
+     */
+    private boolean simAbsente() {
+        TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+        return tm != null && tm.getSimState() == TelephonyManager.SIM_STATE_ABSENT;
     }
 
     /**

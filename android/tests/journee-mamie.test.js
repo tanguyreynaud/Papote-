@@ -107,8 +107,11 @@ test('journée avec des prénoms et des textes longs : aucun texte ni bouton ne 
     // Les jeux.
     await b.toucher('.jeux-btn');
     await b.avancer(800);
+    await b.toucher('[data-loisir=jeux]');
+    await b.avancer(800);
     await verifier(b, 'choix des jeux');
     await b.toucher('[data-jeu=mots]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(800);
     await verifier(b, 'mots mêlés');
     const erreurs = (await b.appels('erreurJS')).concat(await b.appels('logError'));
@@ -206,7 +209,10 @@ async function photosDistinctes(b) {
   await b.page.route('**/photos/coul-*', (route) => {
     const n = +/coul-(\d+)/.exec(route.request().url())[1];
     const c = COULEURS[n % COULEURS.length];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#fff"/><rect x="${(n * 57) % 300}" y="${(n * 31) % 200}" width="100" height="100" fill="${c}"/></svg>`;
+    // 64 cases, chacune colorée ou blanche : des images vraiment différentes, pas un carré déplacé.
+    let g = n * 7919 + 13, cases = '';
+    for (let i = 0; i < 64; i++) { g = (g * 16807) % 2147483647; cases += `<rect x="${(i % 8) * 50}" y="${Math.floor(i / 8) * 40}" width="50" height="40" fill="${g % 2 ? '#fff' : c}"/>`; }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="320">${cases}</svg>`;
     route.fulfill({ body: svg, contentType: 'image/svg+xml' });
   });
 }
@@ -224,21 +230,23 @@ test('jeu des paires : la même photo envoyée plusieurs fois n\'y est qu\'une f
     await b.patienter(8000); // empreintes calculées en fond (vraies images : vrai temps)
     const liste = await b.page.evaluate(() => {
       document.querySelector('.jeux-btn').click();
+      document.querySelector('[data-loisir=jeux]').click();
       return null;
     });
     await b.avancer(500);
     await b.toucher('[data-jeu=paires]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage));
-    assert.strictEqual(faces.length, 12);
+    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage || f.innerHTML)); // six photos, trois images de la tablette
+    assert.strictEqual(faces.length, 18);
     const comptes = {};
-    faces.forEach((f) => { const n = /coul-(\d+)/.exec(f)[1]; comptes[n] = (comptes[n] || 0) + 1; });
-    assert.deepStrictEqual(Object.values(comptes).sort(), [2, 2, 2, 2, 2, 2], `chaque image exactement en paire (${JSON.stringify(comptes)})`);
+    faces.forEach((f) => { const n = (/coul-(\d+)/.exec(f) || [0, f])[1]; comptes[n] = (comptes[n] || 0) + 1; });
+    assert.deepStrictEqual(Object.values(comptes).sort(), Array(9).fill(2), `chaque image exactement en paire (${JSON.stringify(comptes)})`);
     assert.strictEqual(liste, null);
   } finally { await b.fermer(); }
 });
 
-test('jeu des paires : la même image 9 fois (une seule vraie photo) → les dessins à la place', async () => {
+test('jeu des paires : la même image 9 fois (une seule vraie photo) → une seule fois, les images de la tablette complètent', async () => {
   const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true });
   try {
     const posts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => envoi({ seen: true, image: `${ORIGIN}/photos/meme-${i}.jpg` }));
@@ -247,10 +255,15 @@ test('jeu des paires : la même image 9 fois (une seule vraie photo) → les des
     await b.android('onFamily', PROCHES);
     await b.patienter(8000);
     await b.toucher('.jeux-btn');
+    await b.avancer(800);
+    await b.toucher('[data-loisir=jeux]');
     await b.avancer(500);
     await b.toucher('[data-jeu=paires]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux dessins pareils');
+    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-face')].map((f) => f.style.backgroundImage));
+    assert.strictEqual(faces.length, 18);
+    assert.strictEqual(faces.filter((f) => /meme-/.test(f)).length, 2);
   } finally { await b.fermer(); }
 });
 
@@ -313,19 +326,22 @@ test('Papote relancé en pleine partie : les mots déjà trouvés sont toujours 
   try {
     await demarrer(b, posts);
     await b.toucher('.jeux-btn');
+    await b.avancer(800);
+    await b.toucher('[data-loisir=jeux]');
     await b.avancer(500);
     await b.toucher('[data-jeu=mots]');
+    await b.toucher('[data-niveau=classique]');
     await b.avancer(500);
     // Trouve le premier mot par ses deux lettres de bout.
     const grille = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-case')].map((c) => c.textContent).join(''));
     const mots = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-mot-a-trouver')].map((m) => m.textContent));
     let trouve = null;
-    const COLS = 9;
+    const COLS = 11;
     for (const mot of mots) {
       for (let i = 0; i < grille.length && !trouve; i++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1]]) {
         const r = Math.floor(i / COLS), c = i % COLS;
         let ok = true;
-        for (let k = 0; k < mot.length; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr > 6 || cc > 8 || grille[rr * COLS + cc] !== mot[k]) { ok = false; break; } }
+        for (let k = 0; k < mot.length; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr > 7 || cc > 10 || grille[rr * COLS + cc] !== mot[k]) { ok = false; break; } }
         if (ok) { trouve = [i, (r + dr * (mot.length - 1)) * COLS + c + dc * (mot.length - 1), mot]; break; }
       }
       if (trouve) break;

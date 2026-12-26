@@ -293,7 +293,8 @@ public class MainActivity extends Activity implements Sync.Listener {
         new Thread(() -> AppCheck.current(getApplicationContext()), "papote-appcheck").start();
         // Appels de la carte SIM : la page sonne et décroche (AppelGsm).
         AppelGsm.ecouter(this, (etat) -> {
-            if ((enPause() || (sync != null && sync.perdue())) && "sonne".equals(etat.optString("etat"))) {
+            // Sauf le SAMU qui rappelle (rappel) : la page lève la pause ou le verrou le temps de cet appel.
+            if ((enPause() || (sync != null && sync.perdue())) && "sonne".equals(etat.optString("etat")) && !etat.optBoolean("rappel")) {
                 AppelGsm.raccrocher(); // Papote en pause (abonnement) ou tablette verrouillée : pas d'appel (« occupé »)
                 return;
             }
@@ -351,6 +352,11 @@ public class MainActivity extends Activity implements Sync.Listener {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+    }
+
+    /** Débogage USB allumé (l'activité est ouverte aux autres applis, un essai ne doit pas se lancer tout seul). */
+    private boolean adbBranche() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
     }
 
     private void handleIntent(Intent intent) {
@@ -414,6 +420,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
         String canal = intent.getStringExtra("canal");
         if (canal != null) prefs.edit().putString("canal", "test".equals(canal) ? "test" : "").apply();
+        // Essai sans composer le 15 (par câble, débogage USB allumé) : pendant une heure, comme après un
+        // appel du 15, un numéro inconnu sonne. adb shell am start -n com.papote.tablette/.MainActivity --ez essaiRappel15 true
+        if (intent.getBooleanExtra("essaiRappel15", false) && adbBranche()) Telephone.essaiRappelUrgence(this);
         String numbers = intent.getStringExtra("numeros");
         if (numbers != null) prefs.edit().putString("alertNumbers", numbers.replaceAll("[^0-9+,]", "")).apply();
         String ville = intent.getStringExtra("ville");
@@ -636,8 +645,8 @@ public class MainActivity extends Activity implements Sync.Listener {
                         .put("ref", prefs.getString("refStock", ""))
                         .put("serie", serie == null ? "" : serie)
                         .put("version", appVersionName())
-                        // Pas encore reliée à une famille : le cadre propose « Éteindre pour le colis ».
-                        .put("famille", prefs.getString("fid", null) != null)
+                        // Pas encore chez sa famille : le cadre propose « Éteindre pour le colis ».
+                        .put("famille", !extinctionPermise())
                         .toString();
             } catch (Exception e) {
                 return "{}";
@@ -914,6 +923,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public void sosEnCours(boolean oui) {
             sosPage = oui;
+            AppelGsm.sosPage = oui; // un proche qui rappelle passe
         }
 
         @JavascriptInterface
@@ -1751,7 +1761,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     // arrivait vide. Dernière étape de « Préparer l'envoi » : dans le cadre d'identité (appui de 5 s sur le logo),
     // « Éteindre pour le colis » rend le menu du bouton marche/arrêt pour 10 minutes, une seule fois : au
     // rallumage (chez le client), setupDeviceOwner le retire, le kiosque est revenu seul. Refusé sous 50 % de
-    // batterie (la tablette est chargée entre 60 et 70 %) et pour une tablette déjà reliée à une famille (Mamie
+    // batterie (la tablette est chargée entre 60 et 70 %) et pour une tablette déjà chez sa famille (Mamie
     // ne peut jamais l'ouvrir, même par hasard).
     static final int EXTINCTION_BATTERIE_MIN = ExtinctionColis.BATTERIE_MIN;
     static final long EXTINCTION_MS = ExtinctionColis.DUREE_MS;
@@ -1764,7 +1774,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         public void run() {
             handler.removeCallbacks(this);
             if (prefs.getLong("extinctionJusqua", 0) == 0) return;
-            if (prefs.getString("fid", null) != null) {
+            if (!extinctionPermise()) {
                 fermerExtinction("tablette entrée dans une famille");
             } else if (!extinctionValable()) {
                 fermerExtinction("10 minutes passées");
@@ -1778,6 +1788,15 @@ public class MainActivity extends Activity implements Sync.Listener {
     private final android.content.BroadcastReceiver arretTablette = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            // Vraie extinction pour le colis : le Wi-Fi de Papote ne part pas chez le client (Tanguy, 23/12).
+            boolean colis = ExtinctionColis.oublierWifi(extinctionPermise(), extinctionValable());
+            // Pour le serveur (Sync.colisValue) ; écrit tout de suite, la tablette s'éteint. « Bonjour » vu à l'atelier
+            // (tablette redémarrée pendant la préparation) sera redit chez le client.
+            if (colis) prefs.edit().remove(ChezPapote.BONJOUR).putLong(ChezPapote.ETEINTE, Horloge.maintenantServeur() > 0 ? Horloge.maintenantServeur() : System.currentTimeMillis()).commit();
+            if (colis && wifi != null) {
+                int n = wifi.oublierSauf(prefs.getStringSet(ChezPapote.WIFI_MAISON, new java.util.HashSet<>()));
+                Journal.log(MainActivity.this, "Éteindre pour le colis : " + (n < 0 ? "Wi-Fi pas oubliés (Android refuse)" : n + " Wi-Fi oubliés"));
+            }
             fermerExtinction("la tablette s'éteint");
         }
     };
@@ -1814,6 +1833,11 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     }
 
+    /** Pas encore chez la personne : sans famille, ou reliée mais encore chez Papote (23/12). */
+    private boolean extinctionPermise() {
+        return ChezPapote.extinctionPermise(prefs.getString("fid", null) != null, prefs.getString(ChezPapote.MOTIF, null));
+    }
+
     private boolean extinctionValable() {
         return ExtinctionColis.valable(prefs.getLong("extinctionJusqua", 0), System.currentTimeMillis(),
                 prefs.getLong("extinctionOuverteA", -1), SystemClock.elapsedRealtime(),
@@ -1827,7 +1851,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     /** Fenêtre « Éteindre pour le colis » encore ouverte (écran refait entre-temps) ; jamais pour une tablette reliée. */
     private boolean extinctionOuverte() {
         if (prefs.getLong("extinctionJusqua", 0) == 0) return false;
-        boolean ouverte = prefs.getString("fid", null) == null && extinctionValable();
+        boolean ouverte = extinctionPermise() && extinctionValable();
         if (!ouverte) {
             oublierExtinction();
         } else {
@@ -1842,7 +1866,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         try {
             int batterie = batteriePourcent();
             r.put("batterie", batterie);
-            if (prefs.getString("fid", null) != null) return r.put("ok", false).put("raison", "famille").toString();
+            if (!extinctionPermise()) return r.put("ok", false).put("raison", "famille").toString();
             // Batterie illisible : refusé aussi (jamais un colis qui risque d'arriver vide).
             if (batterie < EXTINCTION_BATTERIE_MIN) {
                 Journal.log(this, "Éteindre pour le colis : refusé, batterie à " + batterie + " %");

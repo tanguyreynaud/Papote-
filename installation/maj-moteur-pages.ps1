@@ -18,6 +18,8 @@ $WebView = 'com.google.android.webview'
 # Version minimale acceptée (Chrome/WebView 150 = juin 2026). À remonter de temps en temps.
 $Minimum = 150
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
+# Fenêtre « Installer une tablette » (23/12) : sans elle, rien ne change (voir fenetre-liaison.ps1).
+. (Join-Path $PSScriptRoot 'fenetre-liaison.ps1')
 if (-not $script:AdbExe) {
     # Mêmes endroits que installer-tablette.ps1 (Find-Adb) : lancé seul, adb n'est pas toujours dans le PATH.
     $cmd = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -91,7 +93,7 @@ if ($Oui) { Say 'Mode sans question : mise à jour NON faite, à refaire avec .\
 while (-not (EnWifi)) {
     Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
     Say 'La tablette n''est pas en Wi-Fi. Connectez-la au Wi-Fi sur l''écran ouvert, puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
-    if ((Read-Host) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi.' 'Yellow'; return }
+    if ((Demander 'moteur-wifi' 'Connectez la tablette au Wi-Fi sur l''écran ouvert.' @(@{ v = ''; x = 'C''est fait' }, @{ v = 'passer'; x = 'Passer cette mise à jour' })) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi.' 'Yellow'; return }
 }
 # 2. JAMAIS de compte Google avec une carte SIM dans la tablette (17/12). Android rattache tout seul le numéro de la
 #    SIM au compte connecté (« Vérifier automatiquement les numéros »), et Google le garde même après le retrait du
@@ -103,7 +105,7 @@ while (SimDedans) {
     Say ('Retirez la carte SIM de la tablette avant de vous connecter avec un compte Google : sinon son numéro reste ' +
          'rattaché à ce compte, et un appel vidéo vers la tablette ferait sonner votre téléphone. ' +
          'Appuyez sur Entrée une fois la carte retirée (ou tapez « passer » pour ne pas faire la mise à jour).') 'Yellow'
-    if ((Read-Host) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi, carte SIM retirée.' 'Yellow'; return }
+    if ((Demander 'moteur-sim' 'Retirez la carte SIM de la tablette avant de vous connecter avec un compte Google.' @(@{ v = ''; x = 'Carte retirée' }, @{ v = 'passer'; x = 'Passer cette mise à jour' })) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi, carte SIM retirée.' 'Yellow'; return }
 }
 # 2. Play Store réactivé le temps de la mise à jour, toujours recoupé à la fin (même lancé seul, même en cas d'erreur).
 try {
@@ -111,7 +113,7 @@ Adb shell pm enable com.android.vending | Out-Null
 Adb shell am start -a android.intent.action.VIEW -d 'market://details?id=com.google.android.webview' | Out-Null
 Say ("Sur la tablette : connectez-vous avec un compte Google (le vôtre, il sera retiré juste après), " +
      "puis touchez « Mettre à jour » sur « Android System WebView ». Appuyez sur Entrée quand c'est fini.") 'Yellow'
-Read-Host | Out-Null
+Demander 'moteur-maj' 'Sur la tablette : connectez-vous avec votre compte Google, puis touchez « Mettre à jour » sur « Android System WebView ».' @(@{ v = ''; x = 'C''est fini' }) | Out-Null
 for ($i = 0; $i -lt 12 -and (Majeure (Version)) -lt $Minimum; $i++) {
     Say 'Mise à jour pas encore installée, nouvelle vérification dans 10 s…' 'DarkGray'; Start-Sleep -Seconds 10
 }
@@ -122,7 +124,7 @@ else { Say "Moteur des pages toujours en version $apres : à refaire avant l'env
 while ((Comptes) -gt 0) {
     Adb shell am start -a android.settings.SYNC_SETTINGS | Out-Null
     Say 'Retirez le compte Google sur l''écran ouvert (touchez le compte, puis « Supprimer le compte »), puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
-    if ((Read-Host) -eq 'passer') { Say 'Compte laissé : le mode kiosque refusera de s''activer tant qu''il est là.' 'Yellow'; break }
+    if ((Demander 'moteur-compte' 'Retirez le compte Google sur l''écran ouvert : touchez le compte, puis « Supprimer le compte ».' @(@{ v = ''; x = 'Compte retiré' }, @{ v = 'passer'; x = 'Laisser le compte' })) -eq 'passer') { Say 'Compte laissé : le mode kiosque refusera de s''activer tant qu''il est là.' 'Yellow'; break }
 }
 if ((Comptes) -eq 0) { Say 'Aucun compte sur la tablette.' 'Green' }
 if ($simRetiree) {

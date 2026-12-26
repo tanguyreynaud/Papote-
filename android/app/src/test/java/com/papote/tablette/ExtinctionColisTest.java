@@ -47,4 +47,13 @@ public class ExtinctionColisTest {
         // Fenêtre ouverte par la version d'avant (pas de temps écoulé noté) : fermée.
         assertFalse(ExtinctionColis.valable(JUSQUA, T0 + 1000, -1, ALLUMEE, 7, 7));
     }
+
+    @Test
+    public void wifiOublieSeulementALaVraieExtinction() {
+        assertTrue(ExtinctionColis.oublierWifi(true, true));
+        // Annulée, refusée ou 10 min passées : plus de fenêtre, le Wi-Fi reste.
+        assertFalse(ExtinctionColis.oublierWifi(true, false));
+        // Déjà dans sa famille (chez le client) : on ne touche jamais à son Wi-Fi.
+        assertFalse(ExtinctionColis.oublierWifi(false, true));
+    }
 }

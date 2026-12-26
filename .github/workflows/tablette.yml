@@ -147,7 +147,8 @@ jobs:
           cache-dependency-path: app/tests/app-famille/package-lock.json
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          # Temurin se télécharge chez Adoptium, qui a coupé son serveur le 25/12 (incident de sécurité) : Java de Microsoft.
+          distribution: microsoft
           java-version: 21
           cache: maven
           cache-dependency-path: app/tests/parcours-mamie/tablette-jvm/pom.xml

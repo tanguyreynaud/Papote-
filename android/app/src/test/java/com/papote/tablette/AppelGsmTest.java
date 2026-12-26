@@ -70,4 +70,29 @@ public class AppelGsmTest {
         org.junit.Assert.assertFalse("Wi-Fi", AppelGsm.reseauLent(18));
         org.junit.Assert.assertFalse("5G", AppelGsm.reseauLent(20));
     }
+
+    // Tanguy, 25/12 : après un appel du 15, le SAMU qui rappelle pendant une conversation entendait « occupé ».
+    @Test
+    public void leRappelDuSamuPasseSeulementQuandIlFaut() {
+        int enLigne = android.telecom.Call.STATE_ACTIVE, enAttente = android.telecom.Call.STATE_HOLDING;
+        assertEquals("un autre appel : refusé, comme avant", AppelGsm.REFUSER, AppelGsm.arbitrer(enLigne, false, false));
+        assertEquals("Mamie parle à un proche : il sonne par-dessus", AppelGsm.ATTENDRE, AppelGsm.arbitrer(enLigne, false, true));
+        assertEquals(AppelGsm.ATTENDRE, AppelGsm.arbitrer(enAttente, false, true));
+        assertEquals("un proche sonne encore : le SAMU prend sa place", AppelGsm.REMPLACER,
+                AppelGsm.arbitrer(android.telecom.Call.STATE_RINGING, false, true));
+        assertEquals(AppelGsm.REMPLACER, AppelGsm.arbitrer(android.telecom.Call.STATE_DIALING, false, true));
+        assertEquals("déjà avec le 15 ou le SAMU : jamais dérangé", AppelGsm.REFUSER, AppelGsm.arbitrer(enLigne, true, true));
+    }
+
+    // Tanguy, 13/11 et 26/12 : un proche qui rappelle pendant un SOS entendait « occupé ».
+    @Test
+    public void unProcheQuiRappellePendantUnSosPasse() {
+        long limite = AppelGsm.SOS_REPONDU_MS;
+        org.junit.Assert.assertTrue("ça sonne chez un autre proche", AppelGsm.procheAttendu(true, true, false, false, 0));
+        org.junit.Assert.assertTrue("en ligne depuis peu : peut-être un répondeur", AppelGsm.procheAttendu(true, true, false, true, limite - 1));
+        org.junit.Assert.assertFalse("en ligne depuis 2 min 15 : un proche a vraiment répondu", AppelGsm.procheAttendu(true, true, false, true, limite));
+        org.junit.Assert.assertFalse("pas de SOS : occupé, comme avant", AppelGsm.procheAttendu(false, true, false, false, 0));
+        org.junit.Assert.assertFalse("Mamie a décroché un proche : occupé", AppelGsm.procheAttendu(true, false, false, true, 0));
+        org.junit.Assert.assertFalse("avec le 15 : jamais dérangée", AppelGsm.procheAttendu(true, true, true, false, 0));
+    }
 }

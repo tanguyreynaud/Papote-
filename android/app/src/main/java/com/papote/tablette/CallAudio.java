@@ -107,7 +107,8 @@ final class CallAudio {
             // avant nous, et reprendre « le mode d'avant » laissait la tablette coincée en appel
             // (son des vidéos et de la radio faussé jusqu'au redémarrage).
             am.setMode(AudioManager.MODE_NORMAL);
-            am.setSpeakerphoneOn(false);
+            // Appel vidéo quitté pour prendre le SAMU qui rappelle : le téléphone garde le haut-parleur.
+            if (!AppelGsm.enCours()) am.setSpeakerphoneOn(false);
         }
     }
 
