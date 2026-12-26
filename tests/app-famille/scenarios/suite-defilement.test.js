@@ -104,7 +104,7 @@ test('Sans réseau en bas des photos : une phrase calme, puis la suite au retour
   // La copie du téléphone peut déjà avoir quelques photos de plus (la cloche les a lues) : on descend jusqu'au bout.
   await p.waitForFunction(() => {
     window.scrollTo(0, document.body.scrollHeight);
-    return /Pas de connexion/.test(document.querySelector('#photos-more.attend.coupe .suite-mot')?.textContent || '');
+    return /La suite arrivera toute seule/.test(document.querySelector('#photos-more.attend.coupe .suite-mot')?.textContent || '');
   }, null, { timeout: 15_000, polling: 300 });
   await capture(julie, 'photos-sans-reseau');
   const avant = await nombre(julie, 'photos');

@@ -1,9 +1,11 @@
 // La suite d'une liste qu'on fait défiler (Tanguy, 25/12 : « il faut une animation quand on scrolle vers le bas en
 // attendant que le reste des photos, vidéos, messages, notifs apparaissent ») : trois points qui sautillent au bout de
-// la liste, les mêmes partout. Sans réseau, l'animation s'arrête et une phrase dit que la suite viendra.
+// la liste, les mêmes partout. Sans internet, l'animation s'arrête : le bandeau du haut le dit déjà (26/12), ici seulement que la
+// suite viendra.
 import { horsReseau } from './firebase.js';
 
 const LENT_MS = 12_000;
+const DOUTE_MS = 2500; // la suite tarde : on demande au serveur s'il est là
 
 /** Le signe d'attente, posé dans `el` (au bout de la liste) : attend() puis fini(). */
 export function signeSuite(el) {
@@ -21,6 +23,7 @@ export function signeSuite(el) {
     el.append(points, mot);
   }
   let lent;
+  let doute;
   let attente = false;
   const dire = (texte, visible) => {
     if (mot.textContent !== texte) mot.textContent = texte;
@@ -30,7 +33,7 @@ export function signeSuite(el) {
     if (!attente) return;
     const coupe = horsReseau();
     el.classList.toggle('coupe', coupe);
-    if (coupe) dire('Pas de connexion. La suite arrivera toute seule.', true);
+    if (coupe) dire('La suite arrivera toute seule.', true);
     else if (tropLong) dire('La connexion est lente, la suite arrive.', true);
     else dire('Chargement de la suite', false);
   };
@@ -39,6 +42,8 @@ export function signeSuite(el) {
     if (!attente) return;
     attente = false;
     clearTimeout(lent);
+    clearTimeout(doute);
+    removeEventListener('papote-connexion', reseau);
     removeEventListener('online', reseau);
     removeEventListener('offline', reseau);
     el.classList.remove('attend', 'coupe');
@@ -51,8 +56,10 @@ export function signeSuite(el) {
       if (attente) return;
       attente = true;
       el.classList.add('place', 'attend');
+      addEventListener('papote-connexion', reseau);
       addEventListener('online', reseau);
       addEventListener('offline', reseau);
+      doute = setTimeout(() => window.papoteConnexion?.sonder(), DOUTE_MS);
       lent = setTimeout(() => maj(true), LENT_MS);
       maj();
     },

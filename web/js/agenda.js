@@ -1,7 +1,7 @@
 // Agenda côté famille : rappels (créer, lister, supprimer, voir quand Mamie a confirmé)
 // et anniversaires de la famille, que la tablette rappelle le jour J.
 import {
-  db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
+  db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment, horsReseau,
 } from './firebase.js';
 import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD } from './ui.js';
 
@@ -79,7 +79,7 @@ function details(r) {
 const GARDE_SANS_RESEAU = 'Pas de réseau : enregistré dès son retour';
 async function ecrireSansAttendre(ecriture) {
   const parti = await Promise.race([ecriture.then(() => true),
-    new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 15_000 : 600))]);
+    new Promise((r) => setTimeout(() => r(false), horsReseau() ? 600 : 15_000))]);
   if (!parti) ecriture.catch((err) => {
     console.warn('Agenda : écriture en attente refusée', err);
     // « Enregistré dès son retour » a été dit : refusé finalement, ça se dit aussi (25/12).

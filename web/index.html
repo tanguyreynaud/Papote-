@@ -1602,11 +1602,11 @@
         bandeau.hidden = !oui;
         document.documentElement.style.setProperty('--bandeau', oui ? `${bandeau.offsetHeight}px` : '0px');
       }
-      // navigator.onLine se trompe parfois (Wi-Fi sans internet) : on demande un petit fichier.
-      async function connecte() {
+      // navigator.onLine se trompe parfois (Wi-Fi sans internet, VPN allumé) : on demande un petit fichier.
+      async function connecte(attente) {
         if (!navigator.onLine) return false;
         const stop = new AbortController();
-        const delai = setTimeout(() => stop.abort(), 6000);
+        const delai = setTimeout(() => stop.abort(), attente || 6000);
         try {
           const rep = await fetch(`manifest.webmanifest?verif=${Date.now()}`, { cache: 'no-store', signal: stop.signal });
           return rep.ok;
@@ -1621,8 +1621,86 @@
         try { sessionStorage.setItem('papote.reessais', auto === true ? essais() + 1 : 0); } catch (e) { /* rien */ }
         location.reload();
       }
+      // ---------- Vraie absence d'internet (26/12) ----------
+      // 4G et Wi-Fi coupés mais VPN allumé : le téléphone se dit « en ligne » et chaque demande reste sans réponse. Seule
+      // une réponse du serveur compte. Le bandeau est le seul endroit qui le dit ; le reste de l'appli le demande ici
+      // (js/firebase.js, horsReseau). Au retour d'internet, l'événement « online » que le téléphone n'enverra pas est
+      // envoyé ici : les envois en attente, les listes et les réglages repartent comme après une vraie coupure.
+      const RYTHME = 20000; // appli à l'écran et connectée : un fichier de 1 Ko demandé toutes les 20 s
+      let muette = false; // le téléphone se croit en ligne, mais rien ne répond
+      let signe = 0; // dernière fois que quelque chose est vraiment arrivé
+      let sondeEnCours = null;
+      let prochaine = 0;
+      const enLigne = () => navigator.onLine && !muette;
+      const appliOuverte = () => ['view-home', 'view-sans-abo'].some((id) => !document.getElementById(id).hidden)
+        || !document.getElementById('nav').hidden;
+      const prevenir = () => dispatchEvent(new Event('papote-connexion'));
+      function vivant() {
+        signe = Date.now();
+        if (!muette) return;
+        muette = false;
+        montrerBandeau(false);
+        if (!ecran.hidden) { verifier(true); return; }
+        chatAide();
+        prevenir();
+        dispatchEvent(new Event('online'));
+      }
+      function couper() {
+        if (muette) return;
+        muette = true;
+        if (ecran.hidden && appliOuverte()) montrerBandeau(true);
+        prevenir();
+      }
+      // Le chat d'aide n'a pas pu se charger sans internet : demandé de nouveau au retour.
+      function chatAide() {
+        if (window.papoteChat) return;
+        const ancien = document.querySelector('script[src*="chat-support.js"]');
+        if (!ancien) return;
+        const neuf = document.createElement('script');
+        neuf.src = ancien.src;
+        neuf.dataset.bas = ancien.dataset.bas;
+        ancien.replaceWith(neuf);
+      }
+      const enAppel = () => { const a = document.getElementById('call'); return !!a && !a.hidden; };
+      function sonder(attente) {
+        if (sondeEnCours) return sondeEnCours;
+        const debut = Date.now();
+        sondeEnCours = (async () => {
+          let oui = await connecte(attente || 5000);
+          // Une seule demande perdue n'est pas une coupure (tunnel, 4G qui change d'antenne) : on redemande avant de le dire.
+          if (!oui && !muette && !attente && navigator.onLine) oui = await connecte(4000);
+          if (oui) vivant();
+          // Un envoi avance, ou un appel vidéo prend toute la place : ce n'est pas une coupure.
+          else if (navigator.onLine && signe < debut && !enAppel()) couper();
+          return oui;
+        })();
+        sondeEnCours.then(() => { sondeEnCours = null; planifier(); });
+        return sondeEnCours;
+      }
+      function planifier() {
+        clearTimeout(prochaine);
+        prochaine = setTimeout(() => { if (document.visibilityState === 'visible' && !enAppel()) sonder(); else planifier(); }, muette ? 4000 : RYTHME);
+      }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sonder(); });
+      if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => sonder());
+      // À l'ouverture : répond « faux » dès 1,5 s sans signe du serveur, et l'appli s'ouvre sur ce que le téléphone a gardé
+      // (js/famille.js, enterApp). Un réseau lent n'est pas encore appelé une coupure : le bandeau attend 4 s.
+      // La page elle-même vient de la copie après 1,5 s sans réponse (sw.js) : 0,7 s de plus suffit.
+      let dejaAttendu = false;
+      try { const nav = performance.getEntriesByType('navigation')[0]; dejaAttendu = nav.responseStart - nav.fetchStart > 1400; } catch (e) { /* rien */ }
+      const premiere = Promise.race([sonder(4000), new Promise((ok) => setTimeout(() => ok(false), dejaAttendu ? 700 : 1500))]);
+      window.papoteConnexion = { enLigne, sonder: () => sonder(), vivant, premiere };
+      // L'appli s'est ouverte sur ce qu'elle a gardé : le bandeau suffit, l'écran « Pas de connexion » laisse la place.
+      const place = () => {
+        if (!appliOuverte() || enLigne()) return;
+        ecran.hidden = true;
+        clearInterval(minuterie);
+        montrerBandeau(true);
+      };
+      new MutationObserver(place).observe(document.getElementById('nav'), { attributes: true, attributeFilter: ['hidden'] });
+      for (const id of ['view-home', 'view-sans-abo']) new MutationObserver(place).observe(document.getElementById(id), { attributes: true, attributeFilter: ['hidden'] });
       function ouvrir() {
-        if (!ecran.hidden) return;
+        if (!ecran.hidden || appliOuverte()) return;
         montrerBandeau(false);
         ecran.hidden = false;
         clearInterval(minuterie);
@@ -1630,11 +1708,15 @@
       }
       window.papoteHorsLigne = ouvrir;
       document.getElementById('hors-ligne-reessayer').addEventListener('click', verifier);
-      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else montrerBandeau(false); });
+      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else if (enLigne()) montrerBandeau(false); sonder(); });
       addEventListener('offline', () => { if (ecran.hidden) montrerBandeau(true); });
       // Enregistré ici et pas dans famille.js : même si les scripts n'arrivent pas, la copie de l'app se fait.
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-      if (!navigator.onLine) ouvrir();
+      // Déjà entré dans sa famille sur ce téléphone : l'appli s'ouvre sur ce qu'elle a gardé (26/12), avec le bandeau.
+      // Sinon, ou si elle n'y arrive pas en 8 s : cet écran.
+      let famille = null;
+      try { famille = localStorage.getItem('papote.fid'); } catch (e) { /* rien */ }
+      if (!navigator.onLine && !famille) ouvrir();
       // Toujours sur l'écran de chargement après 8 s : souvent un réseau qui ne répond pas.
       setTimeout(async () => {
         if (document.getElementById('loading').hidden) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }

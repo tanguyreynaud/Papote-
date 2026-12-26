@@ -54,6 +54,7 @@ const MORCEAUX = [
     'vie-client.test.js', // 24/12 (la vie d'un client : numéro pour le SOS, annulation, colis reçu, photo avant l'arrivée)
     'notifs-historique.test.js', // 25/12 (« Voir les plus anciennes », ~40 s)
     'suite-defilement.test.js', // 25/12 (points d'attente au bout des listes, messages anciens)
+    'lancement-sans-reseau.test.js', // 26/12 (ouverte sans internet, VPN allumé, ~2 min)
   ],
   [
     'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',

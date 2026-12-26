@@ -19,7 +19,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 import {
   db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, writeBatch, serverTimestamp, bumpRev, increment, deleteField,
-  ecrireMaintenant, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
+  ecrireMaintenant, horsReseau, PasDeReseauError, finOuverture, ouvertureSurLaCopie, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
@@ -2510,7 +2510,7 @@ async function envoyerMessage(text) {
   bullesEnRoute.push(bulle);
   montrerBullesEnRoute();
   try {
-    if (!navigator.onLine) throw new Error('hors ligne');
+    if (horsReseau()) throw new Error('hors ligne');
     const envoi = envoyerGarde(item);
     if (await serveurMuet(envoi)) {
       // Le serveur ne répond pas : le message est déjà dans la conversation (mémoire de l'appli) et partira tout
@@ -3107,7 +3107,7 @@ async function zipMois(m) {
       // Plus de réseau, ou trois fichiers ratés d'affilée : la connexion est perdue, le mois s'arrête ici.
       // Les ratés juste avant sont repris aussi à « Réessayer » (ils ne sont plus comptés comme manquants).
       ratesDeSuite += 1;
-      if (navigator.onLine === false || ratesDeSuite >= 3) {
+      if (horsReseau() || ratesDeSuite >= 3) {
         m.index -= ratesDeSuite - 1;
         m.manquants -= ratesDeSuite - 1;
         return 'echec';
@@ -4027,7 +4027,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const fermer = () => { if (ici()) { setBusy(''); history.back(); } };
   try {
     for (const item of items) {
-      if (!navigator.onLine) throw new Error('hors ligne');
+      if (horsReseau()) throw new Error('hors ligne');
       setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
       const envoi = envoyerGarde(item);
       // L'envoi est noté sur le téléphone (papote-envois) : c'est lui qui repartira, plus le brouillon de la feuille.
@@ -4414,7 +4414,7 @@ let flushing = false;
 // juste après qu'il a quitté la file (24/12).
 const pidsPartis = new Set();
 async function flushOutbox() {
-  if (flushing || !session || !navigator.onLine) return;
+  if (flushing || !session || horsReseau()) return;
   flushing = true;
   try {
     const items = await outbox('readonly', (store) => store.getAll());
@@ -4465,7 +4465,7 @@ async function flushOutbox() {
         // (24/12 : un seul envoi repoussé arrêtait toute la file).
         item.refuse = err?.code === 'permission-denied';
         await outbox('readwrite', (store) => store.put(item)).catch(() => {});
-        if (navigator.onLine && (item.refuse || err?.reseauBloque || err?.photosEnAttente)) {
+        if (!horsReseau() && (item.refuse || err?.reseauBloque || err?.photosEnAttente)) {
           console.warn('Envoi gardé, nouvel essai plus tard', err);
           continue;
         }
@@ -4502,7 +4502,7 @@ let majVerifieeLe = 0;
 let majAttendue = false;
 let majMinuterie = 0;
 async function verifierMiseAJour() {
-  if (!/^[0-9a-f]{7,}/.test(VERSION_APPLI) || !navigator.onLine || document.visibilityState !== 'visible') return;
+  if (!/^[0-9a-f]{7,}/.test(VERSION_APPLI) || horsReseau() || document.visibilityState !== 'visible') return;
   if (!majAttendue) {
     if (Date.now() - majVerifieeLe < 60_000) return;
     majVerifieeLe = Date.now();
@@ -4548,6 +4548,8 @@ function rechargerSiLibre() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierMiseAJour(); });
 addEventListener('online', () => verifierMiseAJour());
+// Ouverte sur la copie gardée (réseau trop lent) : une version plus neuve est maintenant sur le téléphone (sw.js).
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'copie-a-jour') verifierMiseAJour(); });
 setInterval(() => verifierMiseAJour(), 10 * 60_000); // appli laissée ouverte à l'écran (ordinateur)
 setInterval(flushOutbox, 60_000);
 
@@ -4664,7 +4666,11 @@ async function upload(fid, blob, ext, avancement, st = storage, longtemps = fals
   // Toujours un transfert qu'on peut arrêter : le téléphone qui perd le réseau n'attend pas la fin des 2 minutes de
   // nouveaux essais, l'envoi passe tout de suite « en attente de réseau » (19/12).
   const tache = uploadBytesResumable(fileRef, blob, meta);
-  const stop = avancement ? tache.on('state_changed', (etat) => avancement(etat.totalBytes ? etat.bytesTransferred / etat.totalBytes : 0)) : null;
+  let arrives = 0;
+  const stop = tache.on('state_changed', (etat) => {
+    if (etat.bytesTransferred > arrives) { arrives = etat.bytesTransferred; window.papoteConnexion?.vivant(); }
+    avancement?.(etat.totalBytes ? etat.bytesTransferred / etat.totalBytes : 0);
+  }, () => {});
   let arrete = false;
   const horsLigne = () => { arrete = true; tache.cancel(); };
   addEventListener('offline', horsLigne);
@@ -4781,7 +4787,7 @@ async function sendPhotos(item) {
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb, ...leger });
     }
   } catch (err) {
-    if (!navigator.onLine || err?.horsLigne) throw err; // les fichiers déjà transférés serviront à la reprise
+    if (horsReseau() || err?.horsLigne) throw err; // les fichiers déjà transférés serviront à la reprise
     // Réseau qui hésite (Storage sans réponse 10 s, 4G faible) : l'envoi n'est plus coupé en une photo par envoi.
     // Avant, 5 photos devenaient 5 envois : 5 cartes dans Photos, 10 lignes dans la cloche, 5 arrivées et 5 sons
     // chez Mamie (Tanguy, 17/12). Les photos déjà transférées sont gardées ; l'envoi attend et repart en un seul
@@ -4827,7 +4833,7 @@ async function sendPhoto(fid, photo, text, author, silencieux, pid) {
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
-      if (!navigator.onLine || err?.horsLigne) throw err;
+      if (horsReseau() || err?.horsLigne) throw err;
       storageSansReponse(err); // refus, ou 2e coupure de suite : sans Storage pour les envois suivants de cette session
     }
   }
@@ -4860,7 +4866,7 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
-      if (!navigator.onLine || err?.horsLigne) throw err;
+      if (horsReseau() || err?.horsLigne) throw err;
       // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
       // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
       // reseauBloque : on le dit en clair (voir queue).
@@ -13284,10 +13290,13 @@ async function enterApp() {
   try {
     await entrerDansLAppli();
     entreeRatee = 0;
+    finOuverture();
   } catch (err) {
     console.error('Entrée dans l\'appli', err);
     try { window.__papoteNoter?.(`entrée dans l'appli : ${err?.code || err?.name || ''} ${err?.message || err}`); } catch (e) { /* rien */ }
     entreeRatee++;
+    // La copie du téléphone n'a pas suffi (26/12) : le nouvel essai attend le serveur.
+    finOuverture();
     if (entreeRatee <= 1) {
       await new Promise((r) => setTimeout(r, 1000));
       return enterApp();
@@ -13299,6 +13308,16 @@ async function enterApp() {
   }
   return undefined;
 }
+// Ouverte sans internet (26/12) : ce qu'elle demande une seule fois au serveur à l'ouverture (relais des appels, sonnerie
+// de ce téléphone) est redemandé au retour du réseau, sans recharger la page.
+let ouverteSansReseau = false;
+addEventListener('online', () => {
+  if (!ouverteSansReseau || !session) return;
+  ouverteSansReseau = false;
+  warmUpCalls();
+  if (pushAllowed() || inNativeApp()) enablePush(fidsDuCompte(), session.uid);
+  chargerJetonNatif();
+});
 async function entrerDansLAppli() {
   stopSession();
   show('loading');
@@ -13422,7 +13441,8 @@ async function entrerDansLAppli() {
   // L'accueil s'affiche une fois complet (état de la tablette, cartes, bouton « Installer l'app ») :
   // rien ne s'ajoute ensuite au-dessus des tuiles. 1,5 s au plus, même sans réseau.
   const ouverte = session;
-  await Promise.race([Promise.all([membresServeur, install]), new Promise((ok) => setTimeout(ok, 1500))]);
+  ouverteSansReseau = ouvertureSurLaCopie() || horsReseau();
+  await Promise.race([Promise.all([membresServeur, install]), new Promise((ok) => setTimeout(ok, ouverteSansReseau ? 300 : 1500))]);
   if (session !== ouverte) return;
   goHome();
   prechargerQr();

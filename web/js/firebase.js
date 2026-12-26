@@ -2,10 +2,11 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as jetonDeAppCheck } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js';
 import {
-  getAuth, onAuthStateChanged,
+  getAuth, initializeAuth, onAuthStateChanged, browserPopupRedirectResolver, indexedDBLocalPersistence,
+  browserLocalPersistence, browserSessionPersistence,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
-  initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
+  initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, disableNetwork, enableNetwork,
   doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -47,7 +48,50 @@ if (RECAPTCHA_SITE_KEY) {
     console.warn('App Check indisponible', e);
   }
 }
-export const auth = getAuth(app);
+const FID_KEY = 'papote.fid';
+
+// Ouverture sans réponse du serveur (26/12) : Firebase vérifie le compte gardé avant de le rendre, et attend jusqu'à
+// 30 s un réseau qui ne répond pas (VPN allumé, 4G et Wi-Fi coupés). Tant que l'appli s'ouvre sur ce que le téléphone a
+// gardé (ouvrirSurLaCopie), ses demandes de compte échouent tout de suite : Firebase garde alors le compte tel quel.
+const COMPTE = /\/\/(identitytoolkit|securetoken)\.googleapis\.com\/|\/(identitytoolkit|securetoken)\.googleapis\.com\//;
+let surLaCopie = null; // promesse tenue quand on n'attend plus le serveur
+// Jamais pendant une connexion (lien d'e-mail, billet, retour de Google) : celle-là a besoin du serveur, même lent.
+function connexionEnCours() {
+  if (/[?&](oobCode|billet)=/.test(location.search)) return true;
+  try { return Object.keys(sessionStorage).some((c) => c.includes('pendingRedirect')); } catch (e) { return false; }
+}
+if (typeof window !== 'undefined' && window.papoteConnexion && savedFamilyId() && !connexionEnCours()) {
+  const demander = window.fetch.bind(window);
+  let abandonner;
+  surLaCopie = { attente: new Promise((ok) => { abandonner = ok; }), finie: false, active: false };
+  surLaCopie.abandonner = abandonner;
+  window.fetch = (cible, options) => {
+    const reponse = demander(cible, options);
+    if (surLaCopie.finie || !COMPTE.test(String(cible?.url || cible))) return reponse;
+    return Promise.race([reponse, surLaCopie.attente.then(() => { throw new TypeError('Failed to fetch'); })]);
+  };
+  window.papoteConnexion.premiere.then((repond) => { if (!repond) ouvrirSurLaCopie(); });
+}
+// Sur téléphone, Firebase charge aussi la fenêtre de Google avant de rendre le compte : pareil, il n'est plus attendu.
+function ouvrirComptes() {
+  if (!surLaCopie) return getAuth(app);
+  try {
+    // Les mêmes réglages que getAuth.
+    return initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+      popupRedirectResolver: class extends browserPopupRedirectResolver {
+        _initialize(compte) {
+          const prete = super._initialize(compte);
+          if (surLaCopie.finie) return prete;
+          return Promise.race([prete, surLaCopie.attente.then(() => { throw new Error('Google : le serveur ne répond pas'); })]);
+        }
+      },
+    });
+  } catch (e) {
+    return getAuth(app);
+  }
+}
+export const auth = ouvrirComptes();
 /** La connexion Google peut-elle passer par une redirection (page qui part chez Google et revient) ? Seulement si le
  *  domaine de connexion est celui de la page : sinon Chrome et Safari séparent leurs mémoires et Google ne retrouve
  *  pas la demande au retour (« missing initial state »). Aussi sur l'ordinateur des essais (émulateurs). */
@@ -95,6 +139,22 @@ function ouvrirBase(database) {
 
 let db = ouvrirBase(base.database);
 export { db };
+
+/** Le serveur ne répond pas : l'ouverture lit la copie gardée, sans attendre les 10 s de Firestore. */
+function ouvrirSurLaCopie() {
+  if (!surLaCopie || surLaCopie.finie || surLaCopie.active) return;
+  surLaCopie.active = true;
+  surLaCopie.abandonner();
+  disableNetwork(db).catch(() => {});
+}
+/** L'ouverture se fait-elle sur la copie gardée ? */
+export const ouvertureSurLaCopie = () => !!surLaCopie?.active && !surLaCopie.finie;
+/** L'appli est ouverte (ou n'a pas pu l'être) : Firestore cherche de nouveau le serveur, et se met à jour tout seul. */
+export function finOuverture() {
+  if (!surLaCopie || surLaCopie.finie) return;
+  surLaCopie.finie = true;
+  if (surLaCopie.active) enableNetwork(db).catch(() => {});
+}
 
 /** Bucket Storage à utiliser (undefined = celui d'origine). */
 export function bucketUrl() {
@@ -172,7 +232,9 @@ export {
 // réouverture. Voulu pour un message, une photo, un rappel. Jamais pour ce qui n'a de sens qu'à l'instant : un appel
 // faisait sonner la tablette des heures après, un redémarrage la redémarrait à l'improviste. Une transaction, elle,
 // n'est jamais gardée : elle réussit maintenant ou échoue.
-export const horsReseau = () => navigator.onLine === false;
+// Le téléphone peut se croire en ligne sans l'être (VPN allumé, Wi-Fi sans internet) : la page le vérifie auprès du
+// serveur (index.html, papoteConnexion). Page d'avant, ou admin : ce que dit le téléphone.
+export const horsReseau = () => (window.papoteConnexion ? !window.papoteConnexion.enLigne() : navigator.onLine === false);
 export class PasDeReseauError extends Error {
   constructor(message = 'Pas de réseau') { super(message); this.name = 'PasDeReseauError'; this.code = 'pas-de-reseau'; }
 }
@@ -218,8 +280,6 @@ export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, d
     clearTimeout(minuterie);
   }
 }
-
-const FID_KEY = 'papote.fid';
 
 export function normalizeCode(raw) {
   return (raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
