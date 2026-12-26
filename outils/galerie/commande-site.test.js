@@ -326,6 +326,24 @@ test('S1 bis. « Merci » ouverte sans paiement (pas de ?session) : la commande 
   await ctx.close();
 });
 
+test('Page Merci : « votre commande est enregistrée » seulement si le paiement est confirmé (26/12)', async () => {
+  const { ctx, page } = await ouvrir('merci.html', { commander: 'attend' });
+  assert.strictEqual(await page.locator('#titre').innerText(), 'Vous avez commandé Papote ?', 'ouverte à la main, sans paiement');
+  assert.match(await page.locator('#maintenant').innerText(), /e-mail de confirmation contient tout/);
+  // Le serveur ne confirme pas ce paiement (ou Stripe tarde) : ni affirmé, ni inquiétant.
+  await page.route('**/codeCommande**', (r) => r.fulfill({ status: 404, contentType: 'application/json', headers: CORS, body: '{"erreur":"Paiement inconnu"}' }));
+  await page.goto(`${srv.url}/merci.html?session=cs_test_inconnu`);
+  await page.waitForFunction(() => document.getElementById('titre').textContent === 'Merci !');
+  assert.doesNotMatch(await page.locator('main').innerText(), /est enregistrée/);
+  // Confirmé : la phrase d'avant.
+  await page.unroute('**/codeCommande**');
+  await page.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie Dupont', famille: 'https://app.mapapote.fr?code=WXYZ-2345' }) }));
+  await page.goto(`${srv.url}/merci.html?session=cs_test_audit`);
+  await page.locator('#recap').waitFor();
+  assert.strictEqual(await page.locator('#titre').innerText(), 'Merci, votre commande est enregistrée.');
+  await ctx.close();
+});
+
 test('S2. Renvoyé par le serveur avec ?trop=1 : le client lit pourquoi le paiement ne s\'ouvre pas', async () => {
   const { ctx, page, erreurs } = await ouvrir('commande.html', {
     commander: (r) => renvoi(r, `${srv.url}/commande.html?trop=1`),

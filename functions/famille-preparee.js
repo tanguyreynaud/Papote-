@@ -119,7 +119,7 @@ function codeAuDepart(codes, maintenant, fraicheurMs = CODE_FRAIS_MS) {
 }
 
 // Tablette qui a internet (elle vient d'écrire son code) mais ne trouve pas sa famille (pure, testée) : ce qui manque,
-// pour prévenir Papote tout de suite (M0 : son écran dit « Papote est prévenu et s'en occupe » au bout de 2 min).
+// pour prévenir Papote tout de suite (M0 : au bout de 2 min, son écran demande de la laisser allumée).
 // null : rien d'anormal, elle entre dans sa famille, ou elle est encore chez Papote (fiche du stock sans commande,
 // commande pas encore partie : allumée pendant la préparation).
 // → { cle (anti-doublon : une alerte par tablette et par commande), titre, detail } ou null.
@@ -160,7 +160,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
     detail: [
       gestes[etat] || 'Regardez sa fiche dans Stock.',
       `La tablette ${nom}${p.serie && fiche && fiche.ref ? ` (n° de série ${p.serie})` : ''} a internet et affiche son code, mais elle ne trouve pas sa famille : ${manque}.`,
-      'Son écran dit à la personne que Papote est prévenu et s\'en occupe.',
+      'Son écran demande à la personne de la laisser allumée.',
     ],
   };
 }

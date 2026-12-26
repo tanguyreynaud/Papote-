@@ -1,5 +1,5 @@
 // M0 et M2 avant la mise à jour de la tablette (Tanguy 12/11) : la tablette qui n'est pas reliée à sa famille au bout
-// de 2 minutes affiche « Papote est prévenu et s'en occupe ». Pour que ce soit vrai :
+// de 2 minutes affiche « laissez-la allumée ». Papote est prévenu par e-mail :
 //   (a) 48 h après l'arrivée de la tablette (colis retiré, remise en main propre, colis sans suivi compté arrivé),
 //       toujours hors famille : Tanguy prévenu une seule fois ;
 //   (b) tablette qui a internet (elle écrit son code) mais ne trouve pas sa famille : Tanguy prévenu tout de suite,

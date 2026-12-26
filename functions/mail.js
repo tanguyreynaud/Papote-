@@ -642,13 +642,14 @@ function installationFinie({ prenom, famille, lien }) {
 }
 
 // Appel ou SOS de la tablette qui n'a fait sonner aucun téléphone (D1) : tous les proches le savent par e-mail.
+// « L'appli » (25/12) : la carte SIM de la tablette a pu faire sonner un téléphone, le serveur ne le sait pas.
 function appelSansTelephone({ nom, sos, lien }) {
   const qui = echapper(nom || 'Votre proche');
-  return message(sos ? `SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} : aucun téléphone n'a sonné` : `${nom || 'Votre proche'} a appelé, aucun téléphone n'a sonné`, [
+  return message(sos ? `SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} : l'appli n'a fait sonner aucun téléphone` : `${nom || 'Votre proche'} a appelé, l'appli n'a fait sonner aucun téléphone`, [
     'Bonjour,',
     sos
-      ? { encadre: `<b>${qui} a appuyé sur le bouton SOS, mais aucun téléphone n'a sonné.</b> Rappelez votre proche dès que possible. En cas d'urgence : 15 ou 112.` }
-      : `<b>${qui} a appelé depuis sa tablette, mais aucun téléphone n'a sonné.</b>`,
+      ? { encadre: `<b>${qui} a appuyé sur le bouton SOS, mais l'appli Papote n'a fait sonner aucun téléphone.</b> Rappelez votre proche dès que possible. En cas d'urgence : 15 ou 112.` }
+      : `<b>${qui} a appelé depuis sa tablette, mais l'appli Papote n'a fait sonner aucun téléphone.</b>`,
     'Pour que les appels sonnent la prochaine fois :',
     { etapes: [
       'Dans l\'appli Papote : Réglages, « Mon profil ». Sous « Ce téléphone », activez « Notifications ».',
