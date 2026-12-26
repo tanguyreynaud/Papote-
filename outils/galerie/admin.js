@@ -568,8 +568,9 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Dépenses : facture en dollars, montant en euros à écrire', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: EN_DOLLARS } }), faire: async (p) => {
     if (p.viewportSize().width > 860) await p.click('#filtres-taches button:has-text("Comptabilité")');
     else {
-      // Au téléphone, cette ligne est dans le « À faire » de Comptabilité (23/12).
-      await p.evaluate(() => { location.hash = '#compta/depenses'; });
+      // Au téléphone, cette ligne est dans le « À faire » de Comptabilité (23/12), onglet Bilan.
+      // « À faire » de Comptabilité : sur l'onglet Bilan seulement (25/12).
+      await p.evaluate(() => { location.hash = '#compta'; });
       await p.locator('[data-taches="Comptabilité"]').waitFor({ timeout: 5000 });
       const suite = p.locator('[data-taches="Comptabilité"] .voir-plus button');
       if (await suite.count()) await suite.click();
@@ -644,7 +645,14 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Stock : cartes SIM', page: '#stock/sim', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : forfait Sosh mensuel qui repart le 13 (fiche d’avant le 08/12)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le jour de renouvellement', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Petit champ à droite, libellé centré sur le champ (Tanguy, 08/12).', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Renouvelé le"]') },
-  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (champ, unité, ✓ ✕ sur une ligne)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Prix par mois"]') },
+  // Au téléphone, « La ligne » est repliée (25/12) : ouverte d'abord. Le prix se modifie dans la fenêtre « Modifier ».
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (fenêtre « Modifier », prix et unité)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
+    const ligne = p.locator('#dsi-corps .repliable', { hasText: 'La ligne' }).first();
+    if (await ligne.count() && !await ligne.evaluate((c) => c.classList.contains('ouvert'))) { await ligne.locator('.repliable-tete').click(); await pause(p); }
+    await toucher('[aria-label="Modifier : Prix par mois"]')(p);
+    await p.locator('dialog.feuille-saisie[open]').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(400);
+  } },
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Ancien pass Lyca rechargé à la main : à recharger demain, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -862,7 +870,7 @@ async function ouvrir(browser, base, scene, taille) {
 async function capturer({ browser, base, dossierImages, progression }) {
   const travaux = [];
   let n = 0;
-  for (const scene of SCENES) {
+  for (const scene of SCENES.filter((s) => !process.env.SCENES || new RegExp(process.env.SCENES).test(s.titre))) {
     for (const t of scene.tailles) travaux.push({ scene, taille: TAILLES[t], n: ++n });
     travaux.push({ scene, taille: TAILLES.etroit, n: n + 0.25 });
   }
