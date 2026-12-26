@@ -371,28 +371,36 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   // on lui en prête un qui rend un jeton, puis la carte inscrit ce téléphone (adminPush/{uid}).
   await p.locator('.tuiles-espaces').waitFor();
   assert.strictEqual(await p.locator('#maintenant').count(), 0);
-  // Chromium sans écran refuse toujours les notifications : on imite la permission (accordée au premier toucher).
-  await t.context.addInitScript(() => {
-    let etat = 'default';
-    Object.defineProperty(Notification, 'permission', { get: () => etat });
-    Notification.requestPermission = async () => { etat = 'granted'; return etat; };
-    // Les service workers sont coupés par le banc : une inscription prête suffit (le jeton est imité aussi).
-    navigator.serviceWorker.register = async () => ({ active: {} });
-  });
-  await t.context.route(/firebasejs\/[\d.]+\/firebase-messaging\.js$/, (r) => r.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: `
-    export * from './vrai/firebase-messaging.js';
-    export async function isSupported() { return true; }
-    export async function getToken() { return 'jeton-essai-admin'; }` }));
-  await p.reload({ waitUntil: 'domcontentloaded' });
-  const notif = p.locator('#notif-accueil .cm-notif');
-  await notif.waitFor();
-  await p.waitForTimeout(1500);
-  await capture('accueil');
-  await notif.getByRole('button', { name: 'Me prévenir ici' }).click();
-  await notif.waitFor({ state: 'detached' });
-  await s.calme();
-  const inscrits = (await s.db.collection('adminPush').get()).docs.flatMap((d) => d.get('tokens') || []);
-  assert.deepStrictEqual(inscrits, ['jeton-essai-admin']);
+  // iPhone (WebKit) : Safari ne propose les notifications qu'à une appli installée sur l'écran d'accueil ; dans le
+  // navigateur, la carte « Être prévenu » ne s'affiche pas (voulu, notif-admin.js : 'indispo').
+  if (banc.WEBKIT) {
+    await p.waitForTimeout(1500);
+    assert.strictEqual(await p.locator('#notif-accueil .cm-notif').count(), 0, 'carte « Être prévenu » sur un iPhone sans notifications');
+    await capture('accueil');
+  } else {
+    // Chromium sans écran refuse toujours les notifications : on imite la permission (accordée au premier toucher).
+    await t.context.addInitScript(() => {
+      let etat = 'default';
+      Object.defineProperty(Notification, 'permission', { get: () => etat });
+      Notification.requestPermission = async () => { etat = 'granted'; return etat; };
+      // Les service workers sont coupés par le banc : une inscription prête suffit (le jeton est imité aussi).
+      navigator.serviceWorker.register = async () => ({ active: {} });
+    });
+    await t.context.route(/firebasejs\/[\d.]+\/firebase-messaging\.js$/, (r) => r.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: `
+      export * from './vrai/firebase-messaging.js';
+      export async function isSupported() { return true; }
+      export async function getToken() { return 'jeton-essai-admin'; }` }));
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    const notif = p.locator('#notif-accueil .cm-notif');
+    await notif.waitFor();
+    await p.waitForTimeout(1500);
+    await capture('accueil');
+    await notif.getByRole('button', { name: 'Me prévenir ici' }).click();
+    await notif.waitFor({ state: 'detached' });
+    await s.calme();
+    const inscrits = (await s.db.collection('adminPush').get()).docs.flatMap((d) => d.get('tokens') || []);
+    assert.deepStrictEqual(inscrits, ['jeton-essai-admin']);
+  }
 
   // Une fiche par famille : la tablette, les échanges, « Joint » noté.
   const refus = L.refus[0];
