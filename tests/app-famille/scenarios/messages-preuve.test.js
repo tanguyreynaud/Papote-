@@ -53,6 +53,17 @@ async function ranger(t) {
   for (const b of await t.page.locator('.setting-cancel:visible').all()) await b.click().catch(() => {});
 }
 
+/**
+ * Touche un bouton et attend que SA fenêtre parte. g.repondre attend qu'il n'en reste aucune : ici le refus s'affiche
+ * aussitôt dans une autre, et chaque réponse coûtait 30 s (fichier entier coupé à 600 s par la CI, 26/12).
+ */
+async function repondre(t, libelle) {
+  const fenetre = await t.page.locator('.dialog-back:not(.closing)', { has: t.page.locator('button', { hasText: libelle }) }).first().elementHandle();
+  await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
+  await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first().click();
+  await fenetre.waitForElementState('hidden');
+}
+
 const membre = (t, prenom) => t.page.click(`button[aria-label="Actions pour ${prenom}"]`);
 const reglage = async (t, carte, remplir) => {
   await t.page.click(`#${carte} .setting-modify`);
@@ -71,13 +82,13 @@ async function accueil(t) {
 const pageInviter = async (t) => { await t.page.click('#btn-invite'); await g.attendreVue(t, 'view-invite'); };
 const GESTES = [
   { nom: 'Rendre Paul responsable', aller: g.ouvrirFamille, dit: null,
-    faire: async (t) => { await membre(t, 'Paul'); await g.repondre(t, 'Rendre responsable'); await g.repondre(t, 'Rendre responsable'); },
+    faire: async (t) => { await membre(t, 'Paul'); await repondre(t, 'Rendre responsable'); await repondre(t, 'Rendre responsable'); },
     fait: async (f) => ((await g.lire(`families/${f.fid}`)).admins || []).includes(f.paul) },
   { nom: 'Annuler une invitation', aller: pageInviter, dit: /Invitation annulée/,
-    faire: async (t) => { await t.page.locator('#invitations-sent li', { hasText: 'lea@exemple.fr' }).locator('button.invitation-annuler').click(); await g.repondre(t, 'Oui, annuler'); },
+    faire: async (t) => { await t.page.locator('#invitations-sent li', { hasText: 'lea@exemple.fr' }).locator('button.invitation-annuler').click(); await repondre(t, 'Oui, annuler'); },
     fait: async (f) => !(await g.liste(`families/${f.fid}/invitations`)).length },
   { nom: 'Changer le code famille', aller: pageInviter, dit: /Nouveau code famille/,
-    faire: async (t) => { await t.page.evaluate(() => { document.getElementById('btn-new-code').click(); }); await g.repondre(t, 'Changer'); },
+    faire: async (t) => { await t.page.evaluate(() => { document.getElementById('btn-new-code').click(); }); await repondre(t, 'Changer'); },
     fait: async (f) => (await g.lire(`families/${f.fid}`)).code !== f.code },
   { nom: 'Alerte d\'inactivité à 3 jours', aller: (t) => g.ouvrirTuile(t, 'settings').then(() => g.panneau(t, 'tablette')), dit: /Alerte enregistrée|C'est fait/,
     faire: (t) => reglage(t, 'alerte-pas-vue-card', () => g.choisirDansListe(t, '#form-alerte-pas-vue .liste-papote', '3 jours')),
@@ -86,16 +97,16 @@ const GESTES = [
     faire: (t) => reglage(t, 'my-name-card', () => t.page.fill('#my-name', 'Juliette')),
     fait: async (f) => (await g.lire(`families/${f.fid}/members/${f.julie}`)).name === 'Juliette' },
   { nom: 'Supprimer une photo', aller: (t) => g.ouvrirTuile(t, 'photos'), dit: /Photo supprimée/,
-    faire: async (t) => { await t.page.locator('#photos li.shot', { hasText: 'Plage' }).locator('button.del').click(); await g.repondre(t, 'Supprimer'); },
+    faire: async (t) => { await t.page.locator('#photos li.shot', { hasText: 'Plage' }).locator('button.del').click(); await repondre(t, 'Supprimer'); },
     fait: async (f) => !(await g.liste(`families/${f.fid}/posts`)).some((p) => p.text === 'Plage') },
   { nom: 'Inviter Marc par e-mail', aller: pageInviter, dit: /Invitation (envoyée|prête)/,
-    faire: async (t) => { await t.page.fill('#invite-email', 'marc@exemple.fr'); await t.page.locator('#invite-email').press('Enter'); await g.repondre(t, 'Inviter'); },
+    faire: async (t) => { await t.page.fill('#invite-email', 'marc@exemple.fr'); await t.page.locator('#invite-email').press('Enter'); await repondre(t, 'Inviter'); },
     fait: async (f) => (await g.liste(`families/${f.fid}/invitations`)).some((i) => i.email === 'marc@exemple.fr') },
   { nom: 'Supprimer un rappel', aller: (t) => g.ouvrirTuile(t, 'agenda'), dit: /Rappel supprimé/,
-    faire: async (t) => { await t.page.click('button[aria-label="Supprimer ce rappel"]'); await g.repondre(t, 'Supprimer'); },
+    faire: async (t) => { await t.page.click('button[aria-label="Supprimer ce rappel"]'); await repondre(t, 'Supprimer'); },
     fait: async (f) => !(await g.liste(`families/${f.fid}/reminders`)).length },
   { nom: 'Retirer Paul', aller: g.ouvrirFamille, dit: /ne fait plus partie/,
-    faire: async (t) => { await membre(t, 'Paul'); await g.repondre(t, 'Retirer de la famille'); await g.repondre(t, 'Retirer'); },
+    faire: async (t) => { await membre(t, 'Paul'); await repondre(t, 'Retirer de la famille'); await repondre(t, 'Retirer'); },
     fait: async (f) => !(await g.liste(`families/${f.fid}/members`)).some((m) => m.id === f.paul) },
 ];
 
