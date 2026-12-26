@@ -31,7 +31,8 @@ public class BlockCalls extends CallScreeningService {
         }
         JSONObject proche = Telephone.proche(this, numero);
         if (proche != null) {
-            respondToCall(details, new CallResponse.Builder().build());
+            // SOS en train d'appeler quelqu'un d'autre : la tablette libère d'abord la ligne pour ce proche.
+            AppelGsm.laisserLaPlace(this, proche, () -> respondToCall(details, new CallResponse.Builder().build()));
             return;
         }
         Journal.log(this, "Appel téléphone refusé : numéro " + (numero.isEmpty() ? "masqué" : "inconnu " + Telephone.masquer(numero)));

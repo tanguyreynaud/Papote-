@@ -1418,6 +1418,8 @@ function traiterAppels(snap) {
       const latest = fresh[fresh.length - 1];
       // Décompte du SOS à l'écran (tablette.js) : le SOS est annulé, l'appel du proche sonne normalement (Tanguy, 19/11).
       try { if (window.Papote && window.Papote.sosAnnuleParVisio) window.Papote.sosAnnuleParVisio(latest.data().callerName || ''); } catch (e) { /* rien */ }
+      // SOS en train d'appeler les proches un à un : c'est la réponse, il lui laisse la place (26/12).
+      try { if (window.Papote && window.Papote.sosPlaceVisio) window.Papote.sosPlaceVisio(latest.data().callerName || ''); } catch (e) { /* rien */ }
       showRing(latest.id, latest.data({ serverTimestamps: 'estimate' }));
       // Deux appels lus d'un coup : les autres sont refusés tout de suite (« Pas de réponse »), comme pendant une
       // sonnerie. Avant, seulement à la lecture suivante, qui n'a jamais lieu avec le réveil par le serveur : l'autre

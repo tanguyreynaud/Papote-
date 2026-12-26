@@ -923,6 +923,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public void sosEnCours(boolean oui) {
             sosPage = oui;
+            AppelGsm.sosPage = oui; // un proche qui rappelle passe
         }
 
         @JavascriptInterface
@@ -971,6 +972,12 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public boolean phoneHangup() {
             return AppelGsm.raccrocher();
+        }
+
+        /** L'appel en cours passe en 2G ou 3G : il met bien plus longtemps à sonner chez le proche. */
+        @JavascriptInterface
+        public boolean phoneSlowNetwork() {
+            return AppelGsm.reseauLent();
         }
 
         /** État de l'appel téléphonique en cours ({} s'il n'y en a pas), pour une page qui vient de se recharger. */

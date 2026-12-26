@@ -1,6 +1,7 @@
 // Appels de Mamie par la carte SIM (appel ordinaire et SOS), règles choisies par Tanguy le 19/11 après
 // les mesures sur T-003 (carte Sosh) :
 //  - sans réponse au bout de 18 s : la tablette raccroche (la messagerie arrive au plus tôt à 20,2 s) ;
+//    appel passé en 2G ou 3G : 33 s, il met une quinzaine de secondes à sonner chez le proche (26/12) ;
 //  - « en ligne » en moins de 4,5 s : messagerie d'un téléphone éteint, la tablette raccroche ;
 //  - les deux délais se règlent à distance (families/{fid}.reglagesAppel) ;
 //  - pendant un SOS, « Raccrocher » arrête tout : l'appel en cours et les proches suivants.
@@ -154,6 +155,40 @@ test('sans réponse : le délai ne repart pas de zéro quand Android annonce « 
     await b.avancer(2000);
     assert.strictEqual(await raccroches(b), 1, '18 s depuis le départ de l’appel, pas depuis « ça sonne »');
     await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('appel passé en 3G : 33 s au lieu de 18 s (ça sonne une quinzaine de secondes plus tard), appel ordinaire et SOS', async () => {
+  const b = await tablette({ reseauLent: true });
+  try {
+    await appelNormal(b, 'Julie');
+    await b.avancer(32000);
+    assert.strictEqual(await raccroches(b), 0, 'pas raccroché à 18 s');
+    await b.avancer(2000);
+    assert.strictEqual(await raccroches(b), 1, 'raccroché à 33 s');
+    assert.match((await journal(b))[0], /Appel : Julie sans réponse après 33 s, raccroché$/);
+    await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...JULIE });
+    await b.avancer(5000);
+    await b.vider();
+    await sos(b);
+    await b.android('onGsm', { etat: 'appel', ...PAUL });
+    await b.avancer(22000);
+    assert.strictEqual(await raccroches(b), 0, 'SOS : pas raccroché à 18 s');
+    await b.android('onGsm', { etat: 'enLigne', ...PAUL });
+    await b.avancer(20000);
+    assert.strictEqual(await raccroches(b), 0, 'décroché à 22 s : jamais coupé');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('appel en 3G avec un délai réglé à distance : le réglage l’emporte', async () => {
+  const b = await tablette({ reseauLent: true }, { reglagesAppel: { sansReponseMs: 20000 } });
+  try {
+    await appelNormal(b, 'Julie');
+    await b.avancer(19000);
+    assert.strictEqual(await raccroches(b), 0);
+    await b.avancer(2000);
+    assert.strictEqual(await raccroches(b), 1, 'raccroché à 20 s');
   } finally { await b.fermer(); }
 });
 

@@ -2759,6 +2759,9 @@
 
   function essaiAppel(uid, name) {
     sosRelancerApresAppelManque(); // appel manqué qui avait annulé un SOS : le SOS repart
+    noterEssai(uid, name);
+  }
+  function noterEssai(uid, name) {
     if (!name && uid) { var p = personOf(uid); name = p ? p.name : ''; }
     if (!name) return;
     var now = Date.now();
@@ -3164,7 +3167,7 @@
   // la visio ne part plus que depuis l'app du proche. Un proche sans numéro est encore appelé par internet.
   // Android (AppelGsm.java) nous dit l'état de l'appel : Papote.onGsm({etat, sortant, numero, uid, name, cause}).
   // Un proche appelle : ça sonne (photo, « vous appelle »), Mamie décroche avec le gros bouton, jamais
-  // tout seul. Mamie appelle sans réponse : on raccroche au bout de 18 s (armerSansReponse).
+  // tout seul. Mamie appelle sans réponse : on raccroche au bout de 18 s, 33 s si l'appel passe en 3G (armerSansReponse).
   var gsm = null;          // { uid, name, tel, sortant, enLigne, timer, onEnd }
   var reveilAppel = false;
   // Le SAMU rappelle (Tanguy, 25/12) : dans l'heure après un appel du 15, un numéro qui n'est pas celui d'un proche
@@ -3260,6 +3263,7 @@
     clearTimeout(gsmVeille);
     clearTimeout(sosReponseSure);
     var surVisio = !!(gsm && gsm.rappel && etatAppelsInternet());
+    clearTimeout(sosPlace);
     gsm = null;
     gsmDessous = null;
     if (android() && android().ring) android().ring(false);
@@ -3285,28 +3289,52 @@
   //    l'appel au plus tôt à 20,2 s (mesuré 20,2 à 23,5 s) ; s'il allait répondre, il rappelle.
   //  - « En ligne » en moins de 4,5 s : c'est la messagerie d'un téléphone éteint ou sans réseau (mesuré
   //    2,0 à 3,7 s ; le décroché le plus rapide possible, 4,66 s) : on raccroche (SOS : proche suivant).
+  //  - La règle voulue par Tanguy (redite le 26/12) : 18 s À PARTIR DE LA SONNERIE chez le proche. Android ne la dit
+  //    pas : en 4G elle commence 1,4 à 3,9 s après le départ (mesuré), 18 s en tout suffisent. En 2G ou 3G (Mamie, 25
+  //    et 26/12), le téléphone du proche avait sonné moins de 3 s quand on a raccroché à 18 s : elle commence donc
+  //    vers 15 s, d'où 33 s en tout (15 + 18), SOS compris. Sa messagerie arrive plus tard d'autant.
   // Réglables à distance (families/{fid}.reglagesAppel, en secondes, lu par Sync.java), bornés ici aussi.
   // NON couvert : un appel refusé part en messagerie en 4 à 8 s, comme un vrai décroché.
-  var APPEL_SANS_REPONSE_DEFAUT_MS = 18000, APPEL_MESSAGERIE_DEFAUT_MS = 4500;
+  var APPEL_SANS_REPONSE_DEFAUT_MS = 18000, APPEL_SANS_REPONSE_LENT_MS = 33000, APPEL_MESSAGERIE_DEFAUT_MS = 4500;
   var appelSansReponseMs = APPEL_SANS_REPONSE_DEFAUT_MS, appelMessagerieMs = APPEL_MESSAGERIE_DEFAUT_MS;
+  // La règle des 4,5 s ne voit rien en 2G ou 3G : l'appel y met une quinzaine de secondes à aboutir. Le bon délai n'est
+  // pas mesuré, et trop long il raccrocherait au nez d'un proche : null = 4,5 s partout, réglable à distance.
+  var appelMessagerieLentMs = null;
+  function delaiMessagerie() {
+    return appelMessagerieLentMs !== null && appelReseauLent() ? appelMessagerieLentMs : appelMessagerieMs;
+  }
+  var appelSansReponseRegle = false; // délai réglé à distance : il vaut tel quel, sur tous les réseaux
   function setReglagesAppel(r) {
     var sr = r && typeof r.sansReponseMs === 'number' && isFinite(r.sansReponseMs) ? r.sansReponseMs : APPEL_SANS_REPONSE_DEFAUT_MS;
     var me = r && typeof r.messagerieMs === 'number' && isFinite(r.messagerieMs) ? r.messagerieMs : APPEL_MESSAGERIE_DEFAUT_MS;
+    appelSansReponseRegle = !!(r && typeof r.sansReponseMs === 'number' && isFinite(r.sansReponseMs));
     appelSansReponseMs = Math.max(10000, Math.min(45000, sr));
     appelMessagerieMs = Math.max(0, Math.min(8000, me)); // 0 : règle de la messagerie directe coupée
+    var ml = r && typeof r.messagerieLentMs === 'number' && isFinite(r.messagerieLentMs) ? r.messagerieLentMs : null;
+    appelMessagerieLentMs = ml === null ? null : Math.max(0, Math.min(20000, ml));
   }
   function noterAppel(texte) {
     try { if (android() && android().logAppel) android().logAppel(texte); } catch (e) { }
+  }
+  // L'appel en cours passe-t-il en 2G ou 3G (AppelGsm.reseauLent) ? Android ne le sait qu'une fois l'appel lancé.
+  function appelReseauLent() {
+    try { return !!(android() && android().phoneSlowNetwork && android().phoneSlowNetwork()); } catch (e) { return false; }
   }
   // Sans réponse : la page raccroche.
   function armerSansReponse() {
     clearTimeout(gsm.timer);
     var appel = gsm;
-    var reste = appelSansReponseMs - (Date.now() - gsm.depart);
+    var delai = gsm.reseauLent ? Math.max(appelSansReponseMs, APPEL_SANS_REPONSE_LENT_MS) : appelSansReponseMs;
+    var reste = delai - (Date.now() - gsm.depart);
     gsm.timer = setTimeout(function () {
       if (gsm === appel && gsm.sortant && !gsm.enLigne) {
+        if (!appelSansReponseRegle && !gsm.reseauLent && appelReseauLent()) {
+          gsm.reseauLent = true;
+          armerSansReponse();
+          return;
+        }
         gsm.sansReponse = true;
-        noterAppel((gsm.sos ? 'SOS : ' : 'Appel : ') + gsm.who + ' sans réponse après ' + Math.round(appelSansReponseMs / 1000) + ' s, raccroché' + (gsm.sos ? ', proche suivant' : ''));
+        noterAppel((gsm.sos ? 'SOS : ' : 'Appel : ') + gsm.who + ' sans réponse après ' + Math.round(delai / 1000) + ' s, raccroché' + (gsm.sos ? ', proche suivant' : ''));
         raccrochage = 0;
         gsmHangup();
       }
@@ -3419,9 +3447,10 @@
   }
 
   // Le SAMU rappelle. Vrai : tout est fait ici ; faux : la sonnerie suit son cours ordinaire (onGsm).
+  // Pendant un SOS, un proche qui rappelle sonne de la même façon par-dessus l'appel en ligne (peut-être un répondeur).
   function rappel15Sonne(etat) {
-    if (gsm && gsm.rappel) { gsmSurveiller(); return true; } // redit par Android : la sonnerie est déjà à l'écran
-    noterAppel('Rappel possible du 15' + (etat.enPlus ? ' pendant un appel' : etatAppelsInternet() ? ' pendant un appel par internet' : ''));
+    if (gsm && (gsm.rappel || gsm.dessus)) { gsmSurveiller(); return true; } // redit par Android : la sonnerie est déjà à l'écran
+    noterAppel((etat.rappel ? 'Rappel possible du 15' : 'SOS : ' + (etat.name || 'un proche') + ' rappelle') + (etat.enPlus ? ' pendant un appel' : etatAppelsInternet() ? ' pendant un appel par internet' : ''));
     if (gsm) {
       clearTimeout(gsm.timer);
       clearTimeout(gsmVeille);
@@ -3442,7 +3471,8 @@
 
   // Le SAMU a raccroché avant « Décrocher » : la conversation d'avant revient à l'écran, elle n'a jamais été coupée.
   function rappel15Manque() {
-    noterAppel('Rappel possible du 15 pas décroché, la conversation continue');
+    noterAppel((gsm && gsm.dessus ? 'SOS : ' + gsm.who + ' qui rappelait n’est pas décroché' : 'Rappel possible du 15 pas décroché') + ', la conversation continue');
+    if (gsm && gsm.dessus) noterEssai(gsm.uid, gsm.name); // « Julie a essayé de vous appeler » ; le SOS, lui, continue
     gsmVisageStop();
     clearTimeout(gsmVeille);
     gsm = gsmDessous;
@@ -3467,6 +3497,46 @@
     }
   }
 
+  // Android libère la ligne pour un proche qui rappelle (AppelGsm.laisserLaPlace) : la chaîne du SOS s'arrête, son appel
+  // sonne dans la seconde. S'il a raccroché entre-temps, le SOS repart de lui-même.
+  var SOS_PLACE_MS = 8000;
+  var sosPlace = null;
+  function sosLaisserPlace(name, par) {
+    noterAppel('SOS : ' + (name || 'un proche') + ' rappelle ' + par + ' pendant le SOS, plus aucun proche appelé');
+    if (gsm) clearTimeout(gsm.timer);
+    clearTimeout(gsmVeille);
+    clearTimeout(sosEntreTours);
+    sosEntreTours = null;
+    gsm = null;
+    sosFini();
+    sosARelancer = Date.now();
+  }
+  function sosAttendreRappel(etat) {
+    if (!gsm || !gsm.sos || !gsm.sortant || gsm.enLigne) return;
+    var uid = gsm.uid, nom = gsm.name;
+    sosLaisserPlace(etat.name, 'par téléphone');
+    renderCall('starting', (etat.name || 'Un proche') + ' vous appelle…', '', etat.uid || uid, etat.name || nom);
+    clearTimeout(sosPlace);
+    sosPlace = setTimeout(function () {
+      if (gsm || !sosARelancer) return;
+      noterAppel('SOS : l’appel du proche n’est pas arrivé, le SOS repart');
+      closeCallScreen();
+      sosRelancerApresAppelManque();
+    }, SOS_PLACE_MS);
+  }
+  // Un proche appelle en vidéo pendant que le SOS cherche quelqu'un (appels.js) : le SOS lui laisse la place. Vrai si
+  // la visio peut sonner ; faux si quelqu'un est déjà en ligne au téléphone.
+  function visioPossible() {
+    return !gsm || !!(gsm.sos && gsm.sortant && !gsm.enLigne && !gsm.messagerie);
+  }
+  function sosPlaceVisio(name) {
+    if (!sosEtat || sosEtat.phase !== 'tel' || !visioPossible()) return;
+    var enCours = !!gsm;
+    sosLaisserPlace(name, 'en vidéo');
+    if (enCours) { try { android().phoneHangup(); } catch (e) { } }
+    closeCallScreen();
+  }
+
   function gsmVisageGuetter(yes) {
     gsmVisageStop();
     if (typeof window.papoteWatchPresence === 'function') {
@@ -3488,10 +3558,12 @@
     etat = etat || {};
     var e = etat.etat;
     if (!e) return;
+    if (e === 'place') { sosAttendreRappel(etat); return; }
     if (etat.dessous) { if (e === 'fin') finDessous(etat); return; }
     if (e === 'fin' && etat.enPlus) { rappel15Manque(); return; }
     if (e === 'sonne') {
-      if (etat.rappel && rappel15Sonne(etat)) return;
+      if ((etat.rappel || etat.enPlus) && rappel15Sonne(etat)) return;
+      clearTimeout(sosPlace);
       // Décompte du SOS en cours (Tanguy, 19/11) : le proche qui appelle est décroché par Mamie, le SOS est
       // annulé proprement (il ne part pas) et l'appel s'affiche normalement.
       if (!gsm && sosDecompteEnCours()) sosAnnulerParAppel(etat.name || '', 'par téléphone');
@@ -3518,7 +3590,7 @@
       }
       // Déjà en visio par internet : pas de deuxième appel par-dessus, le proche entend « occupé ».
       if (!gsm && !etat.rappel && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) { gsmHangup(); return; }
-      if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: false, enLigne: false, timer: null, who: etat.name || 'Un proche', rappel: !!etat.rappel };
+      if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: false, enLigne: false, timer: null, who: etat.name || 'Un proche', rappel: !!etat.rappel, dessus: !!etat.enPlus && !etat.rappel };
       showGsmRing(etat);
       gsmSurveiller();
       return;
@@ -3546,12 +3618,12 @@
       else renderCall('ringing', 'Ça sonne…', gsm.urgence ? 'Le 15 (SAMU)' : 'Chez ' + gsm.who, gsm.uid, gsm.name);
       gsmSurveiller();
     } else if (e === 'enLigne') {
-      if (gsm.rappel) {
+      if (gsm.rappel || gsm.dessus) {
         finDessous(etat); // Android raccroche la conversation d'avant
-        if (sosEtat) { noterAppel('SOS : rappel possible du 15 décroché, plus d’appel aux proches'); sosFini(); }
+        if (sosEtat) { noterAppel('SOS : ' + (gsm.rappel ? 'rappel possible du 15' : gsm.who) + ' décroché, plus d’appel aux proches'); sosFini(); }
       }
       if (gsm.messagerie) return; // déjà reconnue comme messagerie directe : on attend la fin de l'appel
-      if (gsm.sortant && !gsm.urgence && !gsm.enLigne && gsm.depart && appelMessagerieMs > 0 && Date.now() - gsm.depart < appelMessagerieMs) {
+      if (gsm.sortant && !gsm.urgence && !gsm.enLigne && gsm.depart && Date.now() - gsm.depart < delaiMessagerie()) {
         // Décroché avant même d'avoir pu sonner : messagerie d'un téléphone éteint ou sans réseau.
         clearTimeout(gsm.timer);
         gsm.messagerie = true;
@@ -3580,6 +3652,7 @@
       var repondu = gsm.enLigne && (!gsm.sos || Date.now() - gsm.enLigneDepuis >= SOS_REPONDU_MS);
       var who = gsm.who;
       noterAppelSim(gsm, etat, repondu);
+      if (gsm.sos && gsm.enLigne && !repondu) sosNoterMessagerie(gsm);
       if (repondu) {
         gsmFinish('Appel terminé', '', false, true);
       } else if (!gsm.sortant) {
@@ -4518,6 +4591,15 @@
     sosChaine(appeles, 0)(false);
   }
 
+  // Un répondeur raccroche seul vers 2 min 07 (mesuré, 13/11) : ce proche n'est pas rappelé au 2e tour, le SOS n'y perd
+  // pas 2 minutes de plus. Un appel plus court ne dit rien : il est rappelé.
+  var SOS_REPONDEUR_MS = 120000;
+  function sosNoterMessagerie(g) {
+    if (!sosEtat || !g.tel || Date.now() - g.enLigneDepuis < SOS_REPONDEUR_MS) return;
+    sosNoter({ repondeurs: (sosEtat.repondeurs || []).concat([g.tel]) });
+    noterAppel('SOS : ' + g.who + ', sans doute un répondeur, pas rappelé au 2e tour');
+  }
+
   // La suite de la chaîne à partir du proche n : chaque appel fini (sans vraie réponse) passe au suivant.
   function sosChaine(liste, n) {
     var suivant = function (repondu) {
@@ -4536,6 +4618,8 @@
         setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, 8000);
         return;
       }
+      var repondeurs = (sosEtat && (sosEtat.tour || 1) > 1 && sosEtat.repondeurs) || [];
+      while (n < liste.length && repondeurs.indexOf(liste[n].tel) >= 0) n++;
       if (n >= liste.length) {
         // Personne au 1er tour (Tanguy, 11/12 : un seul appel quand il ne répondait pas) : 5 s, puis un 2e tour
         // des mêmes proches, dans le même ordre.
@@ -5544,7 +5628,8 @@
     onAppCheck: function () { if (window.papoteAppCheckPret) window.papoteAppCheckPret(); },
     // Appels par la carte SIM (AppelGsm.java) ; gsmEnCours : appels.js refuse une visio pendant ce temps.
     onGsm: onGsm,
-    gsmEnCours: function () { return !!gsm; },
+    gsmEnCours: function () { return !visioPossible(); },
+    sosPlaceVisio: sosPlaceVisio, // une visio sonne pendant que le SOS appelle : il lui laisse la place
     // Une visio sonne pendant le décompte du SOS (appels.js) : le SOS est annulé, la visio s'affiche (Tanguy 19/11).
     sosAnnuleParVisio: function (name) { if (sosDecompteEnCours()) sosAnnulerParAppel(name || '', 'par internet'); },
     closeOverlayForCall: closeOverlayForCall,

@@ -23,6 +23,9 @@ import org.json.JSONObject;
  * (Tanguy, 25/12) : dans l'heure qui suit un appel du 15, un numéro qui n'est pas celui d'un proche est
  * sans doute le SAMU qui rappelle. Il sonne par-dessus la conversation ({@link #attente}) ; « Décrocher »
  * prend cet appel puis raccroche l'autre ; pas décroché, la conversation continue.
+ * Deuxième exception (Tanguy, 13/11, codée le 26/12) : pendant un SOS, un proche qui rappelle passe. Si la tablette
+ * est en train d'appeler quelqu'un d'autre, elle raccroche pour lui laisser la ligne ({@link #laisserLaPlace}) ;
+ * si quelqu'un (ou un répondeur) a décroché depuis moins de 2 min 15, il sonne par-dessus comme le SAMU.
  */
 public class AppelGsm extends InCallService {
     private static final String TAG = "Papote";
@@ -37,6 +40,7 @@ public class AppelGsm extends InCallService {
     private static boolean finPubliee; // « fin » une seule fois par appel (DISCONNECTED, puis onCallRemoved)
     private static boolean rappel;     // l'appel suivi est sans doute le SAMU qui rappelle
     private static Call attente;       // le SAMU rappelle pendant la conversation « courant »
+    private static boolean attenteRappel;   // l'appel en attente est sans doute le SAMU (sinon : un proche, pendant un SOS)
     private static boolean attenteDemandee; // « Décrocher » touché pour l'appel en attente
 
     // ---------- Un appel arrive alors qu'un autre existe déjà (sans Android, testé dans AppelGsmTest) ----------
@@ -50,6 +54,57 @@ public class AppelGsm extends InCallService {
     static int arbitrer(int etatCourant, boolean courantSecours, boolean nouveauRappel) {
         if (!nouveauRappel || courantSecours) return REFUSER;
         return etatCourant == Call.STATE_ACTIVE || etatCourant == Call.STATE_HOLDING ? ATTENDRE : REMPLACER;
+    }
+
+    // ---------- Un proche rappelle pendant un SOS ----------
+    /** La page fait un SOS (dit par MainActivity.sosEnCours). */
+    static volatile boolean sosPage;
+    /** Même durée que SOS_REPONDU_MS (tablette.js) : en ligne depuis plus longtemps, un proche a vraiment répondu. */
+    static final long SOS_REPONDU_MS = 135_000;
+    /** Android ne laisse que 5 s pour répondre à un appel entrant (CallScreeningService). */
+    static final long LAISSER_PLACE_MS = 3_000;
+
+    /** Ce proche passe-t-il malgré l'appel déjà là ? Seulement pendant un SOS, et jamais par-dessus le 15. */
+    static boolean procheAttendu(boolean sos, boolean appelSortant, boolean urgence, boolean enLigne, long depuisMs) {
+        return sos && appelSortant && !urgence && (!enLigne || depuisMs < SOS_REPONDU_MS);
+    }
+
+    private static boolean procheAttendu(Context c, Call suivi) {
+        if (suivi == null || rappel || attente != null) return false;
+        int etat = suivi.getState();
+        boolean enLigne = etat == Call.STATE_ACTIVE || etat == Call.STATE_HOLDING;
+        Call.Details d = suivi.getDetails();
+        long debut = d == null ? 0 : d.getConnectTimeMillis();
+        return procheAttendu(sosPage, sortant, Telephone.estUrgence(c.getApplicationContext(), numero(suivi)), enLigne,
+                enLigne && debut > 0 ? System.currentTimeMillis() - debut : 0);
+    }
+
+    /**
+     * Un proche rappelle pendant que le SOS compose le numéro d'un autre. Android refuse de lui-même un appel qui
+     * arrive pendant qu'on en compose un : la tablette raccroche donc le sien AVANT de laisser entrer ce proche
+     * (BlockCalls, avant la sonnerie). suite : toujours appelée, une fois la ligne libre, 3 s au plus.
+     */
+    static void laisserLaPlace(Context c, JSONObject proche, Runnable suite) {
+        Call avant = courant;
+        boolean compose = avant != null && encoreOuvert(avant.getState())
+                && avant.getState() != Call.STATE_ACTIVE && avant.getState() != Call.STATE_HOLDING
+                && avant.getState() != Call.STATE_RINGING;
+        if (!compose || !procheAttendu(c, avant)) { suite.run(); return; }
+        Journal.log(c, "SOS : un proche rappelle, l'appel qui partait est raccroché pour le laisser entrer");
+        Ecouteur e = ecouteur;
+        // La page d'abord : elle n'appelle plus le proche suivant à la fin de cet appel.
+        try {
+            if (e != null) e.onGsm(new JSONObject().put("etat", "place").put("uid", proche.optString("uid")).put("name", proche.optString("name")));
+        } catch (Exception ex) {
+            Log.w(TAG, "Proche qui rappelle", ex);
+        }
+        try { avant.disconnect(); } catch (Exception ignored) { }
+        attendreLigne(avant, suite, System.currentTimeMillis() + LAISSER_PLACE_MS);
+    }
+
+    private static void attendreLigne(Call avant, Runnable suite, long limite) {
+        if (avant.getState() == Call.STATE_DISCONNECTED || System.currentTimeMillis() >= limite) { suite.run(); return; }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> attendreLigne(avant, suite, limite), 100);
     }
 
     /**
@@ -84,6 +139,26 @@ public class AppelGsm extends InCallService {
     /** L'appel en cours tel que la page peut le reprendre ; {} s'il n'y a plus d'appel. */
     static JSONObject etat() {
         return dernierEtat == null || courant == null ? new JSONObject() : dernierEtat;
+    }
+
+    /** L'appel en cours passe en 2G ou 3G (vu chez Mamie le 25/12 : CALL_NETWORK_TYPE = 15, HSPA+). */
+    static boolean reseauLent() {
+        Call c = courant;
+        try {
+            Call.Details d = c == null ? null : c.getDetails();
+            android.os.Bundle b = d == null ? null : d.getExtras();
+            return b != null && reseauLent(b.getInt(android.telecom.TelecomManager.EXTRA_CALL_NETWORK_TYPE, 0));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 0 : inconnu (délai court gardé) ; 4G, 5G et Wi-Fi : l'appel sonne vite ; le reste : 2G ou 3G. */
+    static boolean reseauLent(int type) {
+        return type != android.telephony.TelephonyManager.NETWORK_TYPE_UNKNOWN
+                && type != android.telephony.TelephonyManager.NETWORK_TYPE_LTE
+                && type != android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN
+                && type != android.telephony.TelephonyManager.NETWORK_TYPE_NR;
     }
 
     static boolean decrocher() {
@@ -142,7 +217,7 @@ public class AppelGsm extends InCallService {
             try {
                 Call c = courant;
                 if (attente != a || a.getState() != Call.STATE_RINGING || c == null) return;
-                if (instance != null) Journal.log(instance, "Rappel possible du 15 : conversation raccrochée pour pouvoir le prendre");
+                if (instance != null) Journal.log(instance, "Appel par-dessus : conversation raccrochée pour pouvoir le prendre");
                 c.disconnect();
             } catch (Exception e) {
                 Log.w(TAG, "Prise du rappel du 15", e);
@@ -164,6 +239,7 @@ public class AppelGsm extends InCallService {
         super.onDestroy();
     }
 
+    private int reseauNote; // dernier réseau d'appel écrit au journal
     private final Call.Callback callback = new Call.Callback() {
         @Override
         public void onStateChanged(Call call, int state) {
@@ -189,6 +265,16 @@ public class AppelGsm extends InCallService {
         @Override
         public void onConnectionEvent(Call call, String event, android.os.Bundle extras) {
             noterDiag(call, "événement " + event + " " + texte(extras));
+        }
+
+        // Essai T-004 (26/12) : quand le réseau de l'appel (4G ou 3G) est connu, et donc quand la 3G est prise.
+        @Override
+        public void onDetailsChanged(Call call, Call.Details details) {
+            android.os.Bundle b = details == null ? null : details.getExtras();
+            int type = b == null ? 0 : b.getInt(android.telecom.TelecomManager.EXTRA_CALL_NETWORK_TYPE, 0);
+            if (type == 0 || type == reseauNote) return;
+            reseauNote = type;
+            noterDiag(call, "réseau de l'appel " + type);
         }
     };
 
@@ -236,19 +322,22 @@ public class AppelGsm extends InCallService {
             courant = null;
         }
         boolean nouveauRappel = call.getState() == Call.STATE_RINGING && rappelDuSamu(numero(call));
+        boolean procheSos = !nouveauRappel && call.getState() == Call.STATE_RINGING && courant != null && courant != call
+                && Telephone.proche(getApplicationContext(), numero(call)) != null && procheAttendu(this, courant);
         if (courant != null && courant != call) {
             boolean secours = rappel || attente != null || (sortant && Telephone.estUrgence(getApplicationContext(), numero(courant)));
-            int choix = arbitrer(courant.getState(), secours, nouveauRappel);
+            int choix = arbitrer(courant.getState(), secours, nouveauRappel || procheSos);
             if (choix == ATTENDRE) {
-                Journal.log(this, "Rappel possible du 15 pendant un appel : il sonne par-dessus");
+                Journal.log(this, (procheSos ? "SOS : un proche rappelle" : "Rappel possible du 15") + " pendant un appel : il sonne par-dessus");
                 attente = call;
+                attenteRappel = nouveauRappel;
                 attenteDemandee = false;
                 call.registerCallback(callback);
                 publier(call);
                 return;
             }
             if (choix == REMPLACER) {
-                Journal.log(this, "Rappel possible du 15 : il prend la place de l'appel qui sonnait");
+                Journal.log(this, (procheSos ? "SOS : un proche rappelle" : "Rappel possible du 15") + " : il prend la place de l'appel qui sonnait");
                 Call avant = courant;
                 courant = null;
                 try { avant.unregisterCallback(callback); } catch (Exception ignored) { }
@@ -263,6 +352,7 @@ public class AppelGsm extends InCallService {
         }
         courant = call;
         finPubliee = false;
+        reseauNote = 0;
         sortant = call.getState() != Call.STATE_RINGING;
         rappel = nouveauRappel;
         call.registerCallback(callback);
@@ -289,7 +379,7 @@ public class AppelGsm extends InCallService {
         attente = null;
         attenteDemandee = false;
         sortant = false;
-        rappel = true;
+        rappel = attenteRappel;
         finPubliee = false;
         return avant;
     }
@@ -302,7 +392,7 @@ public class AppelGsm extends InCallService {
             try { if (encoreOuvert(avant.getState())) avant.disconnect(); } catch (Exception ignored) { }
             verifierRaccroche(avant, 1);
         }
-        Journal.log(this, "Rappel possible du 15 décroché, l'appel d'avant est raccroché");
+        Journal.log(this, (rappel ? "Rappel possible du 15" : "SOS : le proche qui rappelle est") + " décroché, l'appel d'avant est raccroché");
         hautParleur();
         publier(courant);
     }
@@ -433,7 +523,7 @@ public class AppelGsm extends InCallService {
             etat.put("etat", nom).put("sortant", versDehors).put("numero", numero);
             if (enPlus) etat.put("enPlus", true);
             if (dessous) etat.put("dessous", true);
-            if (enPlus || (rappel && !dessous)) etat.put("rappel", true);
+            if (enPlus ? attenteRappel : rappel && !dessous) etat.put("rappel", true);
             // Appel du 15 : la page le reconnaît même après une relance (jamais raccroché tout seul).
             if (versDehors && Telephone.estUrgence(getApplicationContext(), numero)) etat.put("urgence", true);
             JSONObject proche = Telephone.proche(getApplicationContext(), numero);
