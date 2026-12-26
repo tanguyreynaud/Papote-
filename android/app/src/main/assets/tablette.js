@@ -507,7 +507,8 @@
     show($('frame-caption'), has);
     show($('frame-empty'), !has);
     if (!has) { cadreAffiche = null; renderInvite(); bootPret('photo'); return; }
-    frameIndex = frameIndex % Math.min(photos.length, 20);
+    // Les 20 dernières photos, sauf pendant un passage des photos pas vues : il va chercher plus loin.
+    frameIndex = frameIndex % (nonVues ? photos.length : Math.min(photos.length, 20));
     var p = photos[frameIndex];
     crossfadeFrame(p, function () {
       setCaption(p);
@@ -894,7 +895,7 @@
         if (guet !== g) return;
         var encore = photoALEcran(g);
         arreterGuet();
-        if (encore) markSeen(g.p);
+        if (encore) { mamieLa = Date.now(); markSeen(g.p); }
       });
     } catch (e) { guet = null; }
   }
@@ -916,14 +917,79 @@
       ids[p.id] = true;
       file.push(p);
     }
+    lancerNonVues(file);
+  }
+  function lancerNonVues(file) {
     if (!file.length) return;
+    dernierPassage = Date.now();
     nonVues = { file: file, debut: 0 };
     montrerNonVue();
+  }
+
+  // ---------- Chaque jour pendant une semaine : les photos pas vues reviennent (Tanguy, 26/12) ----------
+  // Même sans appel ni nouvel envoi : une photo pas encore vue est remise en avant sur l'accueil, un peu chaque jour,
+  // pendant 7 jours à partir du moment où la tablette l'a eue (une photo envoyée avant l'arrivée de la tablette a donc
+  // sa semaine aussi). Un passage = NON_VUES_MAX photos au plus, sans son, au même rythme qu'après un appel. Il part
+  // quand Mamie est là (visage vu, écran touché), pas plus d'une fois par heure ; et de toute façon toutes les 3 heures
+  // en journée, si la caméra ne l'a pas repérée. Les moins remises en avant d'abord, puis les plus récentes : elles
+  // tournent toutes. Vue, une photo n'y revient plus ; après la semaine, elle garde sa place habituelle.
+  var SEMAINE_MS = 7 * 86400000;
+  var PASSAGE_MIN_MS = 3600000;      // entre deux passages, quand elle est là
+  var PASSAGE_SEUL_MS = 3 * 3600000; // sans l'avoir repérée
+  var MAMIE_LA_MS = 120000;          // repérée depuis moins de 2 minutes : elle est sans doute encore devant
+  var RETOURS_CLE = 'papote.photosPasVues'; // { id: { d: reçue sur la tablette, n: fois remise en avant } }
+  var mamieLa = 0, dernierPassage = 0, passagesDepuis = Date.now(), retoursLus = null;
+  function retours() {
+    if (!retoursLus) { try { retoursLus = JSON.parse(localStorage.getItem(RETOURS_CLE)) || {}; } catch (e) { retoursLus = {}; } }
+    return retoursLus;
+  }
+  // À chaque liste reçue : la semaine des nouvelles photos pas vues commence, les vues et les effacées sont oubliées.
+  function noterRetours() {
+    if (!posts.length || !heureSure()) return;
+    var avant = retours(), suite = {}, now = Date.now();
+    for (var i = 0; i < photos.length; i++) {
+      var p = photos[i], r = avant[p.id];
+      if (p.seen || suite[p.id]) continue;
+      suite[p.id] = r && r.d <= now ? r : { d: now, n: 0 };
+    }
+    if (JSON.stringify(suite) === JSON.stringify(avant)) return;
+    retoursLus = suite;
+    garderRetours();
+  }
+  function garderRetours() {
+    try { localStorage.setItem(RETOURS_CLE, JSON.stringify(retours())); } catch (e) { /* sans stockage : jusqu'au rechargement */ }
+  }
+  // Chaque seconde (tick), quand aucun passage n'est en cours.
+  function passageDuJour() {
+    var now = Date.now();
+    // Horloge remise à l'heure en arrière : ces souvenirs « du futur » bloqueraient tout jusque-là.
+    if (dernierPassage > now) dernierPassage = 0;
+    if (passagesDepuis > now) passagesDepuis = now;
+    var vueDepuis = now - mamieLa;
+    // Elle vient d'être vue ou de toucher : quelques secondes, pour ne pas changer la photo sous ses yeux ou son doigt.
+    var elleEstLa = vueDepuis >= NON_VUES_APRES_VU && vueDepuis < MAMIE_LA_MS;
+    if (!(elleEstLa && now - dernierPassage >= PASSAGE_MIN_MS) && now - Math.max(dernierPassage, passagesDepuis) < PASSAGE_SEUL_MS) return;
+    if (!photos.length || asleep || window.papotePaused || !heureSure() || !isShown('view-home') || overlayPost || envoiAttend() || upcomingRdv()) return;
+    noterRetours();
+    var file = [], ids = {}, r = retours();
+    for (var i = 0; i < photos.length; i++) {
+      var p = photos[i];
+      if (p.seen || ids[p.id] || attendSonTour(p) || !r[p.id] || now - r[p.id].d >= SEMAINE_MS) continue;
+      ids[p.id] = true;
+      file.push({ p: p, n: r[p.id].n, rang: i });
+    }
+    // Rien à remettre en avant : prochain essai quand elle sera revue, ou dans 3 heures.
+    if (!file.length) { passagesDepuis = now; return; }
+    file.sort(function (a, b) { return a.n - b.n || a.rang - b.rang; });
+    file = file.slice(0, NON_VUES_MAX);
+    for (var j = 0; j < file.length; j++) { r[file[j].p.id].n += 1; file[j] = file[j].p; }
+    garderRetours();
+    lancerNonVues(file);
   }
   function montrerNonVue() {
     while (nonVues && nonVues.file.length) {
       var voulu = nonVues.file[0], idx = -1;
-      for (var i = 0; i < Math.min(photos.length, 20) && idx < 0; i++) if (memePhoto(photos[i], voulu)) idx = i;
+      for (var i = 0; i < photos.length && idx < 0; i++) if (memePhoto(photos[i], voulu)) idx = i;
       if (idx < 0 || photos[idx].seen) { nonVues.file.shift(); continue; } // effacée ou vue entre-temps
       frameIndex = idx;
       nonVues.debut = Date.now();
@@ -935,7 +1001,7 @@
   }
   // Chaque seconde (tick). Tant que l'accueil est caché (rappel, envoi, diaporama…), le temps de la photo repart de zéro.
   function suivreNonVues() {
-    if (!nonVues) return;
+    if (!nonVues) { passageDuJour(); return; }
     if (asleep || window.papotePaused) { nonVues = null; return; }
     var now = Date.now();
     if (!isShown('view-home') || overlayPost || envoiAttend()) { nonVues.debut = now; nonVues.vueLe = 0; return; }
@@ -1974,6 +2040,7 @@
         slides.push(copy);
       }
     }
+    noterRetours();
     if (isShown('view-setup')) showView('view-home');
     setBackdrops();
     renderFrame();
@@ -5223,6 +5290,7 @@
 
   function noteSeen() {
     var now = Date.now();
+    mamieLa = now;
     if (now - lastSeenSent < 60000) return;
     lastSeenSent = now;
     if (android() && android().seen) android().seen();
