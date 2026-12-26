@@ -94,7 +94,12 @@ mail.surEnvoiDeConfort((a, contenu) => quotaCourriels.confortAutorise(db, { a, s
 // puis ligne « À faire » ; rejets signalés après coup par Brevo : brevoWebhook (audit des e-mails 11/11, point 2).
 const courrielsPerdus = require('./courriels-perdus');
 mail.surEchec((options, e) => courrielsPerdus.noterEchecEnvoi(db, options, e, logger));
-mail.surReussite((options) => courrielsPerdus.envoiReussi(db, options.a, logger));
+// Un e-mail qui prévient Papote part aussi en notification sur le téléphone de l'admin (push-admin.js, 25/12).
+mail.surReussite((options) => Promise.all([
+  courrielsPerdus.envoiReussi(db, options.a, logger),
+  require('./push-admin').apresMail(db, options, { emailPapote: EMAIL_PAPOTE, messagerie: () => admin.messaging(), logger })
+    .catch((e) => logger.warn('Notification admin', e.message)),
+]));
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
@@ -3776,6 +3781,9 @@ async function mailEnvoi(event, avant, apres) {
   }
   if (!apres.suivi) return;
   if (avant.expedition === 'envoyee' && avant.suivi === apres.suivi) return;
+  // « Colis déposé » en un toucher (24/12) : l'admin montre « Annuler » quelques secondes. L'e-mail « en route » attend
+  // la fin de ce délai, ici côté serveur (même si l'admin est fermé), puis ne part que si le colis est toujours déposé.
+  if (!(await toujoursDepose(event.data.after.ref, apres))) return;
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
   const code = apres.code ? regles.afficherCode(apres.code) : null;
   try {
@@ -3788,6 +3796,18 @@ async function mailEnvoi(event, avant, apres) {
     logger.error(`Commande ${event.params.id} : e-mail d'envoi non parti`, e.message);
     await event.data.after.ref.update({ mailErreur: e.message });
   }
+}
+
+// Délai d'« Annuler » après « Colis déposé » (admin : 8 s visibles, 2,5 s au plus pour l’afficher) ; PAPOTE_DELAI_MAIL_ENVOI le règle pour les essais.
+const DELAI_MAIL_ENVOI_MS = 20_000;
+async function toujoursDepose(ref, apres) {
+  const delai = process.env.PAPOTE_DELAI_MAIL_ENVOI != null ? Number(process.env.PAPOTE_DELAI_MAIL_ENVOI) : DELAI_MAIL_ENVOI_MS;
+  if (delai > 0) await new Promise((r) => { setTimeout(r, delai); });
+  const c = (await ref.get()).data() || {};
+  // Même dépôt : un « Annuler » puis un nouveau dépôt pendant l'attente change envoyeeLe, et c'est ce nouveau dépôt
+  // qui envoie (un seul e-mail).
+  const le = (x) => (x && x.toMillis ? x.toMillis() : x || null);
+  return c.expedition === 'envoyee' && c.suivi === apres.suivi && le(c.envoyeeLe) === le(apres.envoyeeLe);
 }
 
 // Tablette réparée ou de remplacement, « Colis déposé » : e-mail au client, une fois par colis (« Elle est encore chez
@@ -4095,6 +4115,9 @@ exports.gestionStock = gestion.gestionStock;
 exports.gestionDepense = gestion.gestionDepense;
 exports.gestionStripe = gestion.gestionStripe;
 exports.gestionCommande = gestion.gestionCommande;
+exports.gestionEchangesMail = gestion.gestionEchangesMail;
+exports.gestionNotifAdmin = gestion.gestionNotifAdmin;
+exports.gestionBanque = gestion.gestionBanque;
 exports.gestionPiece = gestion.gestionPiece;
 exports.gestionLireFacture = gestion.gestionLireFacture;
 exports.gestionAutomatiser = gestion.gestionAutomatiser;

@@ -58,7 +58,7 @@ test('à faire : stock bas de tablettes et de cartes SIM sous le seuil', () => {
   const vide = g.aFaire({ ...base, stock: [], sims, reglages });
   assert.ok(vide.includes('1 tablette manquante en stock pour les envoyer'));
   assert.ok(!vide.some((l) => l.includes('tablette libre')));
-  assert.strictEqual(g.stockBasTexte('tablette', 0), 'Stock bas : plus aucune tablette libre, à commander');
+  assert.strictEqual(g.stockBasTexte('tablette', 0), 'Stock bas : plus aucune tablette d\'avance (celles en stock sont déjà promises aux commandes), à commander');
 });
 
 // ---------- La dépense de chaque service (Tanguy, 24/12) ----------
