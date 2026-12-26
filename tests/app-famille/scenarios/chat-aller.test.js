@@ -17,13 +17,14 @@ banc.brancher();
 // claude/project-thread-xn4yb6). Un nom ajouté là-bas doit l'être ici et dans ECRANS_ALLER (web/js/famille.js).
 const ACTIONS_APPLI = ['depanner', 'abonnement', 'wifi', 'inviter', 'membres', 'volumes', 'nuit', 'options', 'notifications', 'photos', 'messages', 'agenda', 'profil',
   // Boutons précis (Tanguy, 23/12) ; « redemarrer » a son propre essai (il ouvre une fenêtre de confirmation).
-  'sonnerie', 'lecture', 'camera', 'qualite', 'accueil', 'defilement', 'meteo', 'jeux', 'sos', 'alerte'];
+  'sonnerie', 'lecture', 'camera', 'qualite', 'accueil', 'defilement', 'meteo', 'jeux', 'sos', 'alerte', 'numero'];
 
 // Écran attendu et carte amenée en haut (si elle est affichée pour ce proche).
 const ATTENDU = {
   depanner: ['view-settings', '#remote-card'],
   wifi: ['view-settings', '#wifi-card'],
   membres: ['view-settings', '#members'],
+  numero: ['view-settings', '#numero-mamie'],
   volumes: ['view-settings', '#volume-card'],
   nuit: ['view-settings', '#sleep-card'],
   options: ['view-settings', '#group-tablet'],
@@ -70,7 +71,7 @@ async function verifierEcran(t, nom) {
 
 // Tanguy, 23/12 : un réglage à déplier s'ouvre tout seul (sans clavier), une ligne sans fenêtre s'éclaire.
 const DEPLIES = { volumes: '#volume-card', nuit: '#sleep-card', sonnerie: '#sons-card', qualite: '#qualite-visio-card', defilement: '#diaporama-card', meteo: '#meteo-card', sos: '#sos-ordre-card', alerte: '#alerte-pas-vue-card' };
-const ECLAIRES = { lecture: '#opt-lecture-ligne', jeux: '#opt-jeux-ligne', camera: '#btn-verif-camera', accueil: '#accueil-card', wifi: '#wifi-card' };
+const ECLAIRES = { lecture: '#opt-lecture-ligne', jeux: '#opt-jeux-ligne', camera: '#btn-verif-camera', accueil: '#accueil-card', wifi: '#wifi-card', numero: '#numero-mamie' };
 async function ouvertOuEclaire(t, nom) {
   const sel = DEPLIES[nom] || ECLAIRES[nom];
   if (!sel || !(await t.page.locator(sel).isVisible())) return;

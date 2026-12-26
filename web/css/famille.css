@@ -3910,3 +3910,11 @@ body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
 :root[data-theme="dark"] { --grise: #a09a96; --exemple: #a09a96; --accent-doux: #a5adfb; }
 body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple); }
 .read-badge.read, .invitation-rond { color: var(--accent-doux); }
+
+/* La famille : Mamie en premier, son numéro et « Ajouter » (Tanguy, 26/12). La marche à suivre d'Android dessous. */
+#numero-mamie { cursor: pointer; }
+.member-name .numero-mamie-tel { flex-basis: 100%; font-size: .95em; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.numero-mamie-btn { flex: none; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 700; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.numero-mamie-btn svg { width: 20px; height: 20px; flex: none; }
+.members .contact-suite { flex-basis: 100%; margin: 0; }
+@media (max-width: 345px) { .numero-mamie-btn { padding: 0 12px; } .numero-mamie-btn svg { display: none; } }
