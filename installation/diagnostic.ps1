@@ -7,12 +7,18 @@ $Package = 'com.papote.tablette'
 $script:problems = 0
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
-function Ok($text) { Say "  [OK]  $text" 'Green' }
+# Fenêtre « Installer une tablette » (23/12) : sans elle, rien ne change (voir fenetre-liaison.ps1).
+. (Join-Path $PSScriptRoot 'fenetre-liaison.ps1')
+$script:raisons = @()
+function Ok($text) { if ($script:Fenetre) { Say $text 'Green' } else { Say "  [OK]  $text" 'Green' } }
 function Bad($text, $fix) {
     $script:problems++
+    $script:raisons += if ($fix) { "$text : $($fix.Substring(0,1).ToLower())$($fix.Substring(1))" } else { $text }
+    if ($script:Fenetre) { Say $text 'Red'; return }
     Say "  [!!]  $text" 'Red'
     if ($fix) { Say "        -> $fix" 'Yellow' }
 }
+function Arret($text) { Say $text 'Red'; Signaler-Fin $false @($text); exit 1 }
 
 $adb = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 $adbExe = if ($adb) { $adb.Path } else {
@@ -20,14 +26,14 @@ $adbExe = if ($adb) { $adb.Path } else {
       'C:\Android\Sdk\platform-tools\adb.exe', "$env:LOCALAPPDATA\Flutter\platform-tools\adb.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1
 }
-if (-not $adbExe) { Say "ADB introuvable (voir installer-tablette.ps1)." 'Red'; exit 1 }
+if (-not $adbExe) { Arret 'ADB introuvable (voir installer-tablette.ps1).' }
 if ($Serial) { $env:ANDROID_SERIAL = $Serial }
 function Adb { ((& $adbExe @args 2>&1) | ForEach-Object { "$_" }) -join "`n" }
 
 Say "=== Diagnostic de la tablette Papote ===`n" 'Cyan'
 $devices = @((Adb devices) -split "`n" | Select-Object -Skip 1 | Where-Object { $_ -match "`tdevice$" })
-if ($devices.Count -eq 0) { Say 'Aucune tablette branchée (ou débogage USB non autorisé).' 'Red'; exit 1 }
-if ($devices.Count -gt 1 -and -not $Serial) { Say 'Plusieurs appareils branchés : utilisez -Serial.' 'Red'; exit 1 }
+if ($devices.Count -eq 0) { Arret 'Aucune tablette branchée (ou débogage USB non autorisé sur la tablette).' }
+if ($devices.Count -gt 1 -and -not $Serial) { Arret 'Plusieurs appareils branchés : ne laissez que la tablette.' }
 
 $model = (Adb shell getprop ro.product.model).Trim()
 $android = (Adb shell getprop ro.build.version.release).Trim()
@@ -36,7 +42,7 @@ Say "Tablette : $model (Android $android, SDK $sdk)`n"
 
 Say 'Appli' 'Cyan'
 $pkg = Adb shell dumpsys package $Package
-if ($pkg -notmatch 'versionName=([^\s]+)') { Bad 'Papote n''est pas installée.' 'Lancer installer-tablette.bat'; exit 1 }
+if ($pkg -notmatch 'versionName=([^\s]+)') { Bad 'Papote n''est pas installée.' 'Lancer installer-tablette.bat'; Signaler-Fin $false $script:raisons; exit 1 }
 $version = $Matches[1]
 try { $online = (Invoke-RestMethod 'https://papote-maj.web.app/version.json' -TimeoutSec 10).versionName } catch { $online = '?' }
 if ($version -eq $online) { Ok "Version $version (la dernière)" }
@@ -95,4 +101,5 @@ $journal = Adb logcat -d -s PapoteJournal:I
 Say ''
 if ($script:problems -eq 0) { Say '=== Tout est en ordre. ===' 'Green' }
 else { Say "=== $($script:problems) point(s) à corriger (voir ci-dessus). ===" 'Red' }
-if (-not $Serial) { Read-Host "`nAppuyez sur Entrée pour fermer" }
+Signaler-Fin ($script:problems -eq 0) $script:raisons
+if (-not $Serial -and -not $script:Fenetre) { Read-Host "`nAppuyez sur Entrée pour fermer" }

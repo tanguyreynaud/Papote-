@@ -258,6 +258,12 @@ final class Telephone {
     static final String URGENCE_A = "urgenceA";
     static final long RAPPEL_URGENCE_MS = 60L * 60000L;
 
+    /** Pour un essai par câble (MainActivity.handleIntent) : comme si Mamie venait d'appeler le 15. */
+    static void essaiRappelUrgence(Context c) {
+        prefs(c).edit().putLong(URGENCE_A, System.currentTimeMillis()).apply();
+        Journal.log(c, "Essai : rappel du 15 permis pendant une heure (le 15 n'a pas été appelé)");
+    }
+
     /** Dans l'heure qui suit un appel du 15, tout appel entrant passe (BlockCalls), masqué compris. */
     static boolean rappelUrgencePermis(Context c) {
         long a = prefs(c).getLong(URGENCE_A, 0);

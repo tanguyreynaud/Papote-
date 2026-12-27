@@ -11,10 +11,10 @@
 /* Grandes tuiles en couleur, le dessin en haut à droite et le nom en bas à gauche (oui de Tanguy, 24/12). */
 .lz-menu { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; }
 .lz-tuile { position: relative; display: block; overflow: hidden; max-width: 58vmin; padding: 0; border: 0; border-radius: 6vmin; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); text-align: left; }
-.lz-menu .lz-tuile[data-loisir=defi] { background: #d9481f; background: -webkit-linear-gradient(-45deg, #9f1239, #d9481f); background: linear-gradient(135deg, #9f1239, #d9481f); }
+.lz-menu .lz-tuile[data-loisir=defi] { background: #c13d18; background: -webkit-linear-gradient(-45deg, #9f1239, #c13d18); background: linear-gradient(135deg, #9f1239, #c13d18); }
 .lz-menu .lz-tuile[data-loisir=jeux] { background: #1b7f4d; background: -webkit-linear-gradient(-45deg, #0c4f33, #1b7f4d); background: linear-gradient(135deg, #0c4f33, #1b7f4d); }
-.lz-menu .lz-tuile[data-loisir=meteo] { background: #1f7fc0; background: -webkit-linear-gradient(-45deg, #0b5fa5, #1f7fc0); background: linear-gradient(135deg, #0b5fa5, #1f7fc0); }
-.lz-menu .lz-tuile[data-loisir=journal] { background: #c2660c; background: -webkit-linear-gradient(-45deg, #8a3a0a, #c2660c); background: linear-gradient(135deg, #8a3a0a, #c2660c); }
+.lz-menu .lz-tuile[data-loisir=meteo] { background: #1a6fab; background: -webkit-linear-gradient(-45deg, #0b5fa5, #1a6fab); background: linear-gradient(135deg, #0b5fa5, #1a6fab); }
+.lz-menu .lz-tuile[data-loisir=journal] { background: #ab580a; background: -webkit-linear-gradient(-45deg, #8a3a0a, #ab580a); background: linear-gradient(135deg, #8a3a0a, #ab580a); }
 .lz-menu .lz-tuile[data-loisir=quiz] { background: #7c3aed; background: -webkit-linear-gradient(-45deg, #3b1d8f, #7c3aed); background: linear-gradient(135deg, #3b1d8f, #7c3aed); }
 .lz-tuile .jx-nom { position: absolute; left: 4.5vmin; bottom: 4vmin; margin: 0; color: #fff; font-size: 8.6vmin; line-height: 1.04; }
 .lz-temp { position: absolute; left: 4.5vmin; top: 4vmin; color: #fff; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 10vmin; font-weight: 800; line-height: 1; }
@@ -103,12 +103,15 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-reponse.touchee { border-color: #1e3a8a; }
 .lz-reponse.bonne { background: #15803d; border-color: #15803d; color: #fff; }
 .lz-coche { width: 9vmin; height: 9vmin; }
+.lz-plus { -webkit-flex-shrink: 0; flex-shrink: 0; max-width: 146vmin; margin: 2.4vmin 0 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 700; line-height: 1.2; text-align: center; color: #22201d; }
 
 .lz-fin { position: relative; -webkit-flex: 1; flex: 1; overflow: hidden; background: #fef3c7; border-color: #fcd34d; border-radius: 5vmin; color: #78350f; }
 .lz-prix .lz-medaille, .lz-prix .lz-etoile { display: block; width: 24vmin; height: 26.4vmin; }
 .lz-bravo { font-size: 9.4vmin; line-height: 1.1; }
-.lz-score { font-size: 14vmin; line-height: 1; }
-.lz-score small { font-size: 8vmin; }
+.lz-score { font-size: 10vmin; line-height: 1; }
+.lz-gagnees { position: relative; margin: 1vmin 0; white-space: nowrap; }
+.lz-gagnees .lz-etoile { display: inline-block; width: 7.4vmin; height: 7.4vmin; margin: 0 .3vmin; }
+.lz-score small { font-size: 6.5vmin; }
 .lz-record { margin-top: 1vmin; font-size: 5.6vmin; line-height: 1.15; }
 .lz-confettis { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 
@@ -137,13 +140,27 @@ body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0;
 .lz-ciel-nuit { background: -webkit-linear-gradient(top, #2b2f5e, #4a4f86); background: linear-gradient(#2b2f5e, #4a4f86); border-color: #2b2f5e; color: #fff; }
 .lz-aujourdhui { position: relative; overflow: hidden; }
 .lz-aujourdhui > span { position: relative; }
-.lz-aujourdhui > .lz-air { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.lz-aujourdhui > .lz-air { overflow: hidden; position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .lz-air i { position: absolute; top: -6vmin; display: block; -webkit-animation: lz-tombe 1.5s linear 9 both; animation: lz-tombe 1.5s linear 9 both; }
 .lz-air .goutte { width: .7vmin; height: 4vmin; border-radius: .4vmin; background: rgba(59, 130, 246, .38); }
 .lz-air .flocon { width: 2vmin; height: 2vmin; border-radius: 50%; background: #fff; box-shadow: 0 0 .6vmin rgba(100, 140, 190, .5); -webkit-animation-duration: 4s; animation-duration: 4s; -webkit-animation-iteration-count: 4; animation-iteration-count: 4; }
 @-webkit-keyframes lz-tombe { from { -webkit-transform: translateY(0); } to { -webkit-transform: translateY(90vmin); } }
 @keyframes lz-tombe { from { transform: translateY(0); } to { transform: translateY(90vmin); } }
+.lz-air .lz-astre { top: -34vmin; right: -34vmin; width: 84vmin; height: 84vmin; border-radius: 50%; background: -webkit-radial-gradient(center, circle, rgba(255, 200, 60, .75), rgba(255, 224, 130, .4) 40%, rgba(255, 236, 170, 0) 70%); background: radial-gradient(circle, rgba(255, 200, 60, .75), rgba(255, 224, 130, .4) 40%, rgba(255, 236, 170, 0) 70%); -webkit-animation: lz-lever 1.6s cubic-bezier(.22, .8, .3, 1) 1 both; animation: lz-lever 1.6s cubic-bezier(.22, .8, .3, 1) 1 both; }
+.lz-air .lz-nuee { -webkit-animation: lz-derive 5s cubic-bezier(.16, .8, .3, 1) 1 both; animation: lz-derive 5s cubic-bezier(.16, .8, .3, 1) 1 both; }
+.lz-air .lz-nuee svg { display: block; width: 100%; fill: #fff; }
+.lz-air .un { top: 20vmin; left: -13vmin; width: 40vmin; opacity: .8; }
+.lz-air .deux { top: 41vmin; left: 30vmin; width: 36vmin; opacity: .7; -webkit-animation-duration: 6.5s; animation-duration: 6.5s; }
+.lz-air .lz-astrion { width: .9vmin; height: .9vmin; border-radius: 50%; background: #fde68a; -webkit-animation: lz-allume 1.2s ease-out 1 both; animation: lz-allume 1.2s ease-out 1 both; }
+.lz-air .lz-astrion:nth-child(4n) { width: 1.5vmin; height: 1.5vmin; }
+@-webkit-keyframes lz-lever { from { -webkit-transform: translate(18vmin, -18vmin) scale(.5); opacity: 0; } to { -webkit-transform: none; opacity: 1; } }
+@keyframes lz-lever { from { transform: translate(18vmin, -18vmin) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+@-webkit-keyframes lz-derive { from { -webkit-transform: translateX(-45vmin); } to { -webkit-transform: none; } }
+@keyframes lz-derive { from { transform: translateX(-45vmin); } to { transform: none; } }
+@-webkit-keyframes lz-allume { 0% { -webkit-transform: scale(0); opacity: 0; } 60% { -webkit-transform: scale(1.8); opacity: 1; } 100% { -webkit-transform: none; opacity: .85; } }
+@keyframes lz-allume { 0% { transform: scale(0); opacity: 0; } 60% { transform: scale(1.8); opacity: 1; } 100% { transform: none; opacity: .85; } }
 .lz-theme.lz-juste { background: #15803d; color: #fff; }
+body.night .lz-air .lz-astre, body.night .lz-air .lz-nuee { opacity: .1; }
 
 body.night .lz-tuile[data-loisir] { box-shadow: none; -webkit-filter: brightness(.78); filter: brightness(.78); }
 body.night .lz-tuile .jx-nom { color: #fff; }
@@ -182,3 +199,10 @@ body.night .lz-themes .jx-tuile, body.night .lz-image { background: #252238; bor
 body.night .lz-texte { color: #e6e3f0; }
 body.night .lz-texte .lz-page-num { color: #c7c2f0; }
 body.night .lz-themes svg, body.night .lz-image svg { opacity: .85; }
+
+/* ---------- Le menu : le défi du jour montre ses étoiles gagnées (25/12) ---------- */
+.lz-du-jour { position: absolute; left: 3.6vmin; top: 3.2vmin; width: 15vmin; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.lz-du-jour .lz-etoile { width: 6.8vmin; height: 6.8vmin; margin: 0 .6vmin .4vmin 0; }
+.lz-du-jour .lz-etoile:not(.pleine) path { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .7); }
+.lz-plus.deux { max-width: 116vmin; }
+body.night .lz-plus { color: #e6e3f0; }

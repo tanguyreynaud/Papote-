@@ -165,10 +165,31 @@ final class Wifi {
         return out.toString();
     }
 
+    /** Réseau qui vient de refuser le mot de passe tapé (""  : aucun), dit tout de suite à l'écran (25/12 : 32 s avant). */
+    private volatile String refus = "";
+    private volatile String demande = "";
+    private android.content.BroadcastReceiver ecouteRefus;
+
+    private void ecouterRefus() {
+        if (ecouteRefus != null) return;
+        ecouteRefus = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, android.content.Intent intent) {
+                if (intent.getIntExtra(WifiManager.EXTRA_SUPPLICANT_ERROR, -1) == WifiManager.ERROR_AUTHENTICATING) refus = demande;
+            }
+        };
+        android.content.IntentFilter filtre = new android.content.IntentFilter(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION);
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(ecouteRefus, filtre, Context.RECEIVER_NOT_EXPORTED);
+        else context.registerReceiver(ecouteRefus, filtre);
+    }
+
     /** Se connecte au réseau donné (mot de passe vide : réseau ouvert). */
     @SuppressWarnings("deprecation")
     boolean connect(String ssid, String password) {
+        refus = "";
+        demande = ssid;
         try {
+            ecouterRefus();
             WifiManager wm = wm();
             if (!wm.isWifiEnabled()) wm.setWifiEnabled(true);
             WifiConfiguration c = new WifiConfiguration();
@@ -307,7 +328,7 @@ final class Wifi {
             WifiInfo info = wm().getConnectionInfo();
             String ssid = info == null || info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
             if ("<unknown ssid>".equals(ssid)) ssid = "";
-            j.put("wifi", ssid);
+            j.put("wifi", ssid).put("refus", refus);
             boolean internet = false;
             boolean mobile = false;
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -325,7 +346,7 @@ final class Wifi {
                 else if (active.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) via = "wifi";
                 else via = "autre";
             }
-            j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("via", via)
+            j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("simAbsente", simAbsente()).put("via", via)
                     .put("simBloquee", simBloquee(context))
                     // Niveau du réseau mobile (0 à 4, -1 inconnu), pour « Je cherche le réseau… » (09/12).
                     .put("signal", SimInfo.niveau(context));
@@ -380,6 +401,15 @@ final class Wifi {
     boolean hasSim() {
         TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
         return tm != null && tm.getSimState() == TelephonyManager.SIM_STATE_READY;
+    }
+
+    /**
+     * Android dit qu'il n'y a pas de carte : tablette sur box (bienvenue.js, 25/12). Pas l'inverse de hasSim : au
+     * démarrage, une carte présente reste « pas prête » plusieurs secondes.
+     */
+    private boolean simAbsente() {
+        TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+        return tm != null && tm.getSimState() == TelephonyManager.SIM_STATE_ABSENT;
     }
 
     /**

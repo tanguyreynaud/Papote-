@@ -177,3 +177,9 @@ body.night .df-croix, body.night .df-gauche span { background: #252238; border-c
 .dp-phrase h2.petit { font-size: 5.6vmin; } .dp-phrase h2.petit ~ .mots .df-tuile { height: 10vmin; margin: .7vmin; } .dp-phrase h2.petit ~ .mots .df-case { height: 10vmin; margin: .6vmin; }
 .df-rep .lz-coche { width: 6vmin; height: 6vmin; }
 .df-droite h2.dense { font-size: 6.4vmin; }
+/* Niveaux dans la teinte du défi, plus profonde à chaque niveau ; un cadre clair autour de celui en cours. */
+.df-niveaux .lz-carte { border: 1.2vmin solid transparent; background-clip: border-box; color: #fff; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); }
+.jx-defi .df-niveaux .lz-carte:nth-child(1) { background: #d9481f; background: -webkit-linear-gradient(-45deg, #b3261e, #d9481f); background: linear-gradient(135deg, #b3261e, #d9481f); background-origin: border-box; }
+.jx-defi .df-niveaux .lz-carte:nth-child(2) { background: #c2410c; background: -webkit-linear-gradient(-45deg, #9f1239, #c2410c); background: linear-gradient(135deg, #9f1239, #c2410c); background-origin: border-box; }
+.jx-defi .df-niveaux .lz-carte:nth-child(3) { background: #a3260f; background: -webkit-linear-gradient(-45deg, #6b0f2b, #a3260f); background: linear-gradient(135deg, #6b0f2b, #a3260f); background-origin: border-box; }
+.df-niveaux .lz-carte.lz-suite { border-color: #fcd34d; }

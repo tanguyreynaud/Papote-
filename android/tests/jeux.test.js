@@ -68,14 +68,14 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await ouvrirJeux(b);
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'paires', 'mots'], 'six jeux au choix, les cartes en premier');
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'paires', 'mots', 'dames', 'dominos'], 'les jeux au choix, les cartes en premier');
     await b.toucher('.jx-accueil'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : les autres jeux viennent avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
     await ouvrirJeux(b);
     await b.avancer(400);
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'mots']);
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'puzzle', 'mots', 'dames', 'dominos']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -155,8 +155,8 @@ test('regard neuf (24/12) : les noms des jeux alignés, aucun choix poussé à l
     // L'entrée des tuiles suit la vraie heure, pas l'horloge du banc : finie avant de mesurer.
     await b.page.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }));
     const noms = await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile .jx-nom')].map((e) => Math.round(e.getBoundingClientRect().top)));
-    assert.strictEqual(new Set(noms.slice(0, 3)).size, 1, noms.join(' '));
-    assert.strictEqual(new Set(noms.slice(3)).size, 1, noms.join(' '));
+    assert.strictEqual(new Set(noms.slice(0, 4)).size, 1, noms.join(' '));
+    assert.strictEqual(new Set(noms.slice(4)).size, 1, noms.join(' '));
     await b.toucher('[data-jeu=belote]');
     for (let i = 0; i < 20 && !(await b.visible('[data-prendre]')); i++) await b.avancer(500);
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-bel-choix .plein').length), 0, '« Prendre » et « Passer » se valent');
@@ -275,13 +275,61 @@ test('Mots mêlés : 8 grilles de suite à chaque niveau, chaque mot de la liste
           // Un mot sur deux touché de la fin vers le début : les deux sens marchent.
           if (n % 2) { await caseI(ou[1]); await caseI(ou[0]); } else { await caseI(ou[0]); await caseI(ou[1]); }
         }
-        assert.strictEqual(await b.texte('.jx-aide'), 'Tous les mots sont trouvés', `partie ${partie} finie`);
+        const reste = /^Il reste un mot caché de (\d) lettres$/.exec(await b.texte('.jx-aide'));
+        assert.ok(reste, `partie ${partie} finie`);
+        if (partie === 0 && niveau === 'classique') { await b.avancer(1800); assert.ok(!(await b.visible('.an-fete')), 'la fête attend le mot caché'); }
+        // Le mot caché : « Aide-moi » deux fois montre son début et sa fin, sans l'écrire dans la liste.
+        await b.toucher('.jx-aide-moi');
+        assert.strictEqual(await b.texte('.jx-aide'), 'Le mot caché commence ici');
+        await b.toucher('.jx-aide-moi');
+        await b.toucher('.jx-case.indice');
+        const cache = /^Le mot caché était ([A-Z]+)$/.exec(await b.texte('.jx-aide'))[1];
+        assert.ok(cache.length === +reste[1] && !mots.includes(cache), cache);
+        if (partie === 0) assert.ok(await b.visible('.an-fete'), 'mot caché trouvé : la fête');
+        assert.ok(!(await b.visible('.jx-aide-moi')), 'plus rien à chercher');
         assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), mots.length);
         await b.toucher('.jx-autre');
       }
       await b.toucher('.jx-bas .jx-btn'); // Retour
       assert.strictEqual(await b.texte(`[data-niveau=${niveau}] .lz-compte`), '8 grilles');
     }
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('« Aide-moi » : la jumelle, puis une paire ; une partie aidée ne fait pas de record ; le début d\'un mot ; thèmes tous différents', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(4));
+    await ouvrirJeux(b);
+    await ouvrirNiveau(b, 'paires');
+    await b.toucher('.jx-carte');
+    await b.toucher('.jx-aide-moi');
+    assert.strictEqual(await b.texte('.jx-aide'), 'La même photo est ici');
+    await b.toucher('.jx-carte.indice');
+    assert.strictEqual(await b.texte('.jx-aide'), '1 paire sur 9');
+    for (let i = 0; i < 8; i++) {
+      await b.toucher('.jx-aide-moi');
+      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-carte.indice').length), 2);
+      await b.page.evaluate(() => [...document.querySelectorAll('.jx-carte.indice')].forEach((c) => c.click()));
+      if (i === 0) assert.strictEqual(await b.texte('.jx-aide'), 'Deux de suite !');
+    }
+    assert.strictEqual(await b.texte('.jx-aide'), 'Tout est trouvé en 9 coups');
+    await retour(b);
+    assert.strictEqual(await b.texte('[data-niveau=classique] .lz-compte'), '18 cartes', 'pas de record');
+    await retour(b);
+    await ouvrirNiveau(b, 'mots');
+    const themes = [await b.texte('.jx-theme')];
+    await b.toucher('.jx-aide-moi');
+    assert.match(await b.texte('.jx-aide'), /^«.[A-Z]+.» commence ici$/);
+    await b.toucher('.jx-aide-moi');
+    await b.toucher('.jx-case.indice');
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-mot-a-trouver.trouve').length), 1);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.indice, .cherche, .debut').length), 0);
+    assert.ok(await b.page.evaluate(() => { const g = JSON.parse(localStorage['papote.jeux']); return g.themes.length === 21 && !!g.parties.mots.cache; }), 'thèmes et mot caché gardés');
+    await retour(b);
+    for (let i = 0; i < 21; i++) { await b.toucher('[data-niveau=releve]'); themes.push(await b.texte('.jx-theme')); await retour(b); }
+    assert.strictEqual(new Set(themes).size, 22, 'tous les thèmes avant d\'en revoir un');
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -331,7 +379,7 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
     assert.strictEqual(menu.retour.t, 'Retour');
     assert.ok(menu.accueil.h < 60 && menu.accueil.d < 60, '« Accueil » en haut à droite');
     const retour = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
-    for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
+    for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
       await b.toucher(`[data-jeu=${jeu}]`);
       assert.deepStrictEqual(await barre(), menu, jeu);
       if (jeu !== 'belote') {
@@ -349,7 +397,7 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
 });
 
 // Tanguy, 24/12 : « retour fait quitter ? il faut mettre un message ? » Non : rien ne se perd, dans aucun jeu.
-for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
+for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
   test(`${jeu} : « Retour », « Accueil » et un redémarrage ne perdent jamais la partie commencée`, async () => {
     const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
     const photos = vues(3); // les mêmes après le redémarrage : une photo absente du lot a été supprimée
@@ -365,6 +413,8 @@ for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots']) {
       if (jeu === 'belote') { await b.page.evaluate(() => (document.querySelector('[data-prendre]') || document.querySelector('.jx-carte-main')).click()); await b.avancer(8000); }
       if (jeu === 'paires') await b.page.evaluate(() => { const l = [...document.querySelectorAll('.jx-carte')]; const g = l.map((c) => c.querySelector('.jx-face').style.backgroundImage); l[0].click(); l[g.indexOf(g[0], 1)].click(); });
       if (jeu === 'mots') await b.page.evaluate(() => { const x = JSON.parse(localStorage.getItem('papote.jeux')).parties.mots.places[0].cases; const l = document.querySelectorAll('.jx-case'); l[x[0]].click(); l[x[x.length - 1]].click(); });
+      if (jeu === 'dames') { await b.toucher('.jx-aide-moi'); await b.toucher('.jx-da-but.conseil'); await b.avancer(8000); }
+      if (jeu === 'dominos') { for (let i = 0; i < 6; i++) { await b.page.evaluate(() => { const e = document.querySelector('.jx-piocher:not([hidden])') || document.querySelector('.jx-do-main .jx-carte-main:not(.interdite)'); e.click(); const x = document.querySelector('.jx-do-but'); if (x) x.click(); }); await b.avancer(2500); } }
       const partie = () => b.page.evaluate((j) => { const p = { ...JSON.parse(localStorage.getItem('papote.jeux')).parties[j] }; return JSON.stringify(p); }, jeu);
       const avant = await partie();
       assert.ok(JSON.parse(avant).commence, 'partie commencée');
@@ -466,6 +516,11 @@ test('la nuit : la veille ferme le jeu et revient à l\'accueil', async () => {
 
 // ---------- Rami contre l'ordinateur (23/12) ----------
 const cartesMain = (b) => b.page.evaluate(() => [...document.querySelectorAll('.jx-carte-main')].map((e) => e.getAttribute('data-carte')));
+// L'ordinateur montre son tour geste par geste : « Aide-moi » revient quand il a fini.
+async function finDuTour(b) {
+  for (let i = 0; i < 40 && !(await b.visible('.jx-aide-moi')); i++) await b.avancer(300);
+  assert.ok(await b.visible('.jx-aide-moi'), 'l’ordinateur rend la main');
+}
 const etatRami = (b) => b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.jeux')).parties.rami.s);
 
 test('Rami : prendre, jeter, puis l\'ordinateur joue ; chaque toucher a un effet, consignes d\'une ligne', async () => {
@@ -499,10 +554,12 @@ test('Rami : prendre, jeter, puis l\'ordinateur joue ; chaque toucher a un effet
     await b.toucher(`[data-carte="${ids[2]}"]`);
     await b.toucher('.jx-jeter');
     assert.strictEqual((await cartesMain(b)).length, 13);
-    assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole joue…');
     assert.strictEqual((await etatRami(b)).tour, 1);
     await b.avancer(1500);
-    assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (jeté|posé, puis jeté) /);
+    assert.strictEqual((await etatRami(b)).tour, 0, 'le tour entier est gardé avant d’être montré geste par geste');
+    await finDuTour(b);
+    assert.match(await b.texte('.jx-aide'), /^Anatole a (jeté|posé, puis jeté) /);
     assert.strictEqual((await etatRami(b)).tour, 0, 'à Mamie de nouveau');
     await b.avancer(4000);
     assert.strictEqual(await b.texte('.jx-aide'), 'Prenez une carte');
@@ -584,8 +641,7 @@ test('Rami : « Aide-moi » montre un coup sans le jouer, et l\'ordinateur joue 
     await b.toucher(`[data-carte="${reste[0]}"]`);
     await b.toucher('.jx-jeter');
     assert.ok(!(await b.visible('.jx-aide-moi')));
-    await b.avancer(1500);
-    assert.ok(await b.visible('.jx-aide-moi'));
+    await finDuTour(b);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -639,11 +695,10 @@ test('Rami à jetons : moins de 30 points refusé sans rien perdre ; « Aide-moi
     const avant = (await mainJetons(b)).length;
     await b.toucher('.jx-finir');
     assert.strictEqual((await mainJetons(b)).length, avant, 'pas de jeton pioché');
-    assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole joue…');
     assert.ok(!(await b.visible('.jx-aide-moi')), 'pas d\'« Aide-moi » pendant le tour de l\'ordinateur');
-    await b.avancer(1600);
-    assert.ok(await b.visible('.jx-aide-moi'));
-    assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (pioché|posé des jetons)$/);
+    await finDuTour(b);
+    assert.match(await b.texte('.jx-aide'), /^Anatole a (pioché|posé des jetons)$/);
     assert.strictEqual((await etatJetons(b)).tour, 0);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
@@ -668,7 +723,7 @@ test('Rami à jetons : une partie entière en suivant « Aide-moi », jusqu\'à 
       assert.ok((await b.texte('.jx-aide')).length <= 36, 'consigne d\'une ligne');
     }
     assert.ok(fini, 'la partie va jusqu\'au bout');
-    assert.match(await b.texte('.jx-aide'), /gagn|fini/);
+    assert.match(await b.texte('.jx-fin-mot'), /posé|gagne/);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -774,9 +829,66 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
       }
       await b.avancer(1000);
     }
-    assert.match(fin, /^(Gagné|Tous les plis|L’autre équipe a fait|Votre équipe est)/, 'la donne se termine par une phrase simple : ' + fin);
+    assert.match(fin, /^(La donne est pour|Pour vous !|Tous les plis|Votre équipe est)/, 'la donne se termine par une phrase simple : ' + fin);
     assert.ok(!/perdu/i.test(fin), 'jamais « perdu »');
-    assert.strictEqual((await etat(b)).fini, true);
+    // L'ardoise (25/12) : les points s'écrivent une seule fois, tiennent un redémarrage, et la donne suivante continue.
+    const ardoise = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-ardoise i')].map((e) => +e.textContent));
+    const un = await ardoise();
+    assert.ok(un[0] + un[1] >= 162, 'une donne vaut au moins 162 points : ' + un);
+    assert.strictEqual(await b.texte('.jx-autre'), 'Donne suivante');
+    assert.ok(!(await b.visible('.an-fete')), 'la fête attend 501');
+    await b.page.reload();
+    await demarrer(b, vues(8));
+    await b.toucher('.jeux-btn');
+    if (await b.visible('[data-loisir=jeux]')) await b.toucher('[data-loisir=jeux]');
+    if (await b.visible('[data-jeu=belote]')) await b.toucher('[data-jeu=belote]');
+    assert.deepStrictEqual(await ardoise(), un, 'gardée après un redémarrage, pas comptée deux fois');
+    await b.toucher('.jx-autre');
+    assert.deepStrictEqual(await ardoise(), un, 'la donne suivante continue la partie');
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Belote en 501 : la partie s\'arrête à la bonne donne, la fête une seule fois, puis l\'ardoise repart de zéro', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await b.toucher('[data-jeu=belote]');
+    for (let i = 0; i < 9 && !(await etat(b)).commence; i++) {
+      await b.page.evaluate(() => { const e = document.querySelector('[data-prendre], .jx-bel-main .jx-carte-main:not(.interdite)'); if (e) e.click(); });
+      await b.avancer(950);
+    }
+    // La même partie, relue après un redémarrage, avec une donne qui vient de finir.
+    const donneFinie = async (ardoise, marque) => {
+      const garde = await b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.jeux')));
+      const p = garde.parties.belote;
+      p.ardoise = ardoise; p.compte = false; p.fini = false;
+      p.s.etape = 'fini'; p.s.pli = []; p.s.resultat = { marque, capot: -1, reussi: marque[0] > marque[1] };
+      await b.page.evaluate((g) => { window.onbeforeunload = null; localStorage.setItem('papote.jeux', JSON.stringify(g)); }, garde);
+      await b.page.reload();
+      await demarrer(b, vues(8));
+      await b.toucher('.jeux-btn');
+      if (await b.visible('[data-loisir=jeux]')) await b.toucher('[data-loisir=jeux]');
+      if (await b.visible('[data-jeu=belote]')) await b.toucher('[data-jeu=belote]');
+      await b.avancer(700);
+    };
+    const totaux = () => b.page.evaluate(() => [...document.querySelectorAll('.jx-ardoise i')].map((e) => +e.textContent));
+    await donneFinie([390, 380], [110, 52]);
+    assert.deepStrictEqual(await totaux(), [500, 432]);
+    assert.strictEqual(await b.texte('.jx-autre'), 'Donne suivante', '500 points : la partie continue');
+    assert.strictEqual(await b.texte('.jx-aide'), 'La donne est pour vous !');
+    assert.ok(!(await b.visible('.an-fete')));
+    await donneFinie([440, 490], [62, 100]);
+    assert.deepStrictEqual(await totaux(), [502, 590]);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole et Basile gagnent la partie');
+    await donneFinie([480, 300], [90, 72]);
+    assert.deepStrictEqual(await totaux(), [570, 372]);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Vous gagnez la partie, bravo !');
+    assert.ok(await b.visible('.an-fete'), 'la fête');
+    assert.strictEqual(await b.texte('.jx-autre'), 'Autre partie');
+    await b.toucher('.jx-autre');
+    assert.deepStrictEqual(await totaux(), [0, 0]);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

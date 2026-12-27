@@ -157,7 +157,7 @@ button {
 .home-buttons .big-btn { -webkit-flex: 1; flex: 1; min-height: 18vmin; font-size: 6.2vmin; padding: 2vmin 3vmin; }
 .home-buttons .big-btn .icon { margin-right: 2vmin; }
 .home-buttons .big-btn + .big-btn { margin-left: 3vmin; }
-.offline { margin: 2vmin 0 0; font-size: 3.6vmin; color: #78716c; }
+.offline { margin: 2vmin 0 0; font-size: 3.6vmin; color: #57534e; }
 
 /* La photo occupe tout le bord droit, du haut en bas. */
 .home-frame {
@@ -195,7 +195,7 @@ button {
   justify-content: center;
   padding: 6vmin;
   font-size: 5vmin;
-  color: #78716c;
+  color: #57534e;
   text-align: center;
 }
 
@@ -377,7 +377,7 @@ button {
 
 .setup { -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; }
 .setup-text { font-size: 5vmin; font-weight: bold; margin: 0; }
-.setup-detail { font-size: 4vmin; color: #78716c; margin: 0; }
+.setup-detail { font-size: 4vmin; color: #57534e; margin: 0; }
 
 /* ---------- Nuit (21 h – 7 h) : couleurs sombres ---------- */
 
@@ -528,7 +528,7 @@ body.video-playing .overlay { visibility: hidden; }
 .weather-icon svg { width: 100%; height: 100%; display: block; }
 .weather-temp { font-size: 11vmin; font-weight: bold; margin-right: 3vmin; }
 .weather-label { font-size: 5.5vmin; font-weight: bold; color: #57534e; line-height: 1.2; }
-.weather-label small { display: block; font-size: 4.2vmin; font-weight: normal; color: #78716c; }
+.weather-label small { display: block; font-size: 4.2vmin; font-weight: normal; color: #57534e; }
 body.night .weather-label { color: #aaa4c2; }
 
 .home-buttons .big-btn { font-size: 7.5vmin; min-height: 20vmin; }
@@ -833,7 +833,7 @@ body.night .bday-banner { background: #3b1426; color: #f9a8d4; }
   padding-top: 4vmin;
 }
 .overlay.bday .ln-note { max-width: 130vmin; text-align: center; }
-.overlay.bday .ln-sign { text-align: center; font-weight: 700; color: #be185d; }
+.overlay.bday .ln-sign { text-align: center; font-weight: 700; color: #a01650; }
 
 /* ---------- Accueil : plus grand, le moment de la journée, météo lisible ---------- */
 
@@ -1713,7 +1713,7 @@ html .overlay.papier .ln-text, html .overlay.papier.wide .ln-text {
 html .overlay.papier .ln-sign, html .overlay.papier.wide .ln-sign {
   display: block; margin: 2.5vmin 0 0; text-align: right;
   font-family: 'Atkinson Hyperlegible', sans-serif;
-  font-size: calc(5.4vmin * var(--ts, 1)); font-weight: 600; color: #5b5794; /* indigo grisé, plus doux que le texte */
+  font-size: calc(5.4vmin * var(--ts, 1)); font-weight: 600; color: #46427d; /* indigo grisé, plus doux que le texte */
 }
 .overlay.papier .ln-media, .overlay.papier.wide .ln-media {
   position: relative; -webkit-flex: none; flex: none; min-height: 0; height: auto;
@@ -1797,7 +1797,7 @@ html .overlay.papier.seul .ln-text.msg-court { font-size: calc(16vmin * var(--ts
 html .overlay.papier.seul .ln-text.msg-moyen { font-size: calc(12.5vmin * var(--ts, 1)); }
 html .overlay.papier.seul .ln-text.msg-long { font-size: calc(11.5vmin * var(--ts, 1)); } /* jusqu à 5 lignes */
 html .overlay.papier.seul .ln-sign { font-size: calc(6.5vmin * var(--ts, 1)); }
-html .overlay.papier.seul .ln-sign .sign-quand { margin-left: 2.5vmin; font-size: .8em; font-weight: 600; color: #6b6899; }
+html .overlay.papier.seul .ln-sign .sign-quand { margin-left: 2.5vmin; font-size: .8em; font-weight: 600; color: #57537f; }
 /* Message : lignes pleines (pas équilibrées), pour garder le texte le plus gros possible. */
 html .overlay.papier.seul .ln-text { text-wrap: wrap; line-height: 1.24; } /* aéré, pas un bloc compact */
 /* Message d'un proche qui a une photo de profil : son visage en grand rond à gauche, le mot à droite (11/12). */
@@ -1869,7 +1869,7 @@ html .call-out:not(.picker) .call-title, html .call-ring .call-title, html .call
 }
 html .call-out:not(.picker) .call-sub, html .call-ring .call-sub, html .call-wait .call-sub {
   grid-column: 1; grid-row: 4; z-index: 1; margin: 2vmin 6vmin 0; font-size: calc(6vmin * var(--ts, 1));
-  font-weight: 600; color: #5b5794;
+  font-weight: 600; color: #46427d;
 }
 /* Le grand bouton en bas de la carte */
 html .call-out .call-hangup, html .call-ring .call-btn.answer, html .call-out .call-btn.answer {
@@ -1925,7 +1925,7 @@ html .call-ring .ring-face {
 }
 html .call-ring .call-hint {
   grid-column: 1; grid-row: 5; z-index: 1; align-self: end; margin: 0 6vmin 4vmin; padding: 0; background: none;
-  color: #5b5794; font-size: 4.6vmin; font-weight: 600;
+  color: #46427d; font-size: 4.6vmin; font-weight: 600;
 }
 html .call-ring .call-hint[hidden] { display: none; }
 /* Sans photo de l'appelant : la carte seule, toute la largeur. Appel vidéo, et appel par la carte SIM (.sans-photo,
@@ -1938,7 +1938,7 @@ html .call-out.picker .call-title { font-family: 'Atkinson Hyperlegible', sans-s
 html .call-out.picker .call-person { background: #fdfaf5; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); padding: 3vmin; }
 html .call-out.picker .call-person-face { width: 28vmin; height: 28vmin; border-radius: 2vmin; background: #4f46e5; }
 html .call-out.picker .call-person-name { font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 7vmin; color: #312e81; }
-html .call-out.picker .call-back, html .call-out.picker .call-page { font-family: 'Atkinson Hyperlegible', sans-serif; color: #5b5794; }
+html .call-out.picker .call-back, html .call-out.picker .call-page { font-family: 'Atkinson Hyperlegible', sans-serif; color: #46427d; }
 html .call-out.picker .call-back { margin-top: 4vmin; padding: 2vmin 7vmin; border-radius: 99vmin; background: #fdfaf5; box-shadow: 0 1vmin 2.5vmin rgba(49, 46, 129, .12); }
 
 /* Appel vidéo en cours : Mamie en petit, cadre crème */
@@ -1972,6 +1972,12 @@ html .power-banner.longtemps .power-plug { width: 6.5vmin; height: 6.5vmin; }
 /* Batterie presque vide pendant un jeu : sur le titre du jeu, à gauche de « Accueil » (24/12). */
 html .power-banner.sur-jeu { position: fixed; left: 3vmin; right: auto; z-index: 8; background: #fdfaf5; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
 html .power-banner.sur-jeu .power-plug { width: 5vmin; height: 5vmin; }
+/* Batterie presque vide pendant un appel : en haut à gauche, au-dessus du nom ou sur l'image, aucun bouton dessous (25/12). */
+html .power-banner.sur-appel { position: fixed; left: 5vmin; right: auto; top: 5vmin; z-index: 920; background: #fdfaf5; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
+html .power-banner.sur-appel .power-plug { width: 5vmin; height: 5vmin; }
+/* Appel vidéo : à droite si la petite image de Mamie est à gauche, plus bas si « … a coupé son micro » est affiché. */
+.cam-left .call-view:not([hidden]) ~ .power-banner.sur-appel { left: auto; right: 5vmin; }
+.micro-coupe:not([hidden]) ~ .power-banner.sur-appel { top: 28vmin; }
 /* La place de l'étiquette, au lieu du titre : la consigne commence après elle. */
 body.batterie-jeu .jx-titre { visibility: hidden; overflow: hidden; width: 61vmin; -webkit-flex: none; flex: none; }
 /* « Pas d'internet » : même étiquette, sous « Tablette débranchée » quand les deux sont là (02/11). */
@@ -1985,7 +1991,7 @@ html .frame-rdv {
 }
 html .home-frame:has(.frame-rdv:not([hidden])) { background: #f6efe4; }
 html .frame-rdv .rdv-icon { width: 16vmin; height: 16vmin; padding: 3.5vmin; box-sizing: border-box; border-radius: 50%; background: #4f46e5; color: #fff; }
-html .frame-rdv .rdv-when { margin-top: 4vmin; font-family: inherit; font-size: calc(6vmin * var(--ts, 1)); font-weight: 600; color: #5b5794; }
+html .frame-rdv .rdv-when { margin-top: 4vmin; font-family: inherit; font-size: calc(6vmin * var(--ts, 1)); font-weight: 600; color: #46427d; }
 html .frame-rdv .rdv-title { margin-top: 1.5vmin; font-family: inherit; font-size: calc(10vmin * var(--ts, 1)); font-weight: 700; line-height: 1.05; color: #312e81; }
 html .frame-rdv .rdv-in { margin-top: 4vmin; padding: 2vmin 6vmin; font-family: inherit; font-size: calc(6vmin * var(--ts, 1)); font-weight: 800; background: #4f46e5; color: #fff; }
 /* T30 : légende longue (jusqu'à 100 caractères) en entier, un peu plus petite. */
@@ -2071,7 +2077,7 @@ html .overlay.reminder .ln-wood::before { display: none; }
 html .overlay.reminder .ln-note { background: #fdfaf5; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); }
 html .overlay.reminder .ln-when { animation: none; background: #e8e6fd; color: #3730a3; font-family: 'Atkinson Hyperlegible', sans-serif !important; font-weight: 700; font-size: 5vmin; }
 html .overlay.reminder .ln-text { color: #312e81; }
-html .overlay.reminder .ln-sign { color: #5b5794; font-weight: 700; }
+html .overlay.reminder .ln-sign { color: #46427d; font-weight: 700; }
 html .overlay.reminder .ln-bar { background: transparent; }
 
 /* P3 : anniversaire d'un proche : sa photo dans la carte, le gâteau en petit. */
@@ -2448,6 +2454,8 @@ html .call-out .urgence-fermer {
 html .call-out .urgence-15:only-child, html .call-out .urgence-fermer:only-child { margin-top: 0; }
 /* Appel du 15 : pas de photo, le texte reste dans la carte. */
 html .call-out.urgence .call-title { grid-row: 3; }
+/* Le SAMU rappelle : au-dessus d'un appel vidéo en cours (.call-view, 900), sous les pauses et le verrou. */
+html .call-out.rappel-15 { z-index: 910; }
 
 /* Bulle « Pas de connexion » : une flèche dit qu'elle se touche (Tanguy 19/12). */
 html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin; -webkit-flex: none; flex: none; }
@@ -2487,7 +2495,7 @@ html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin
 html .overlay.bday.soi .ln-wood { -webkit-align-items: center; align-items: center; padding-top: 2vmin; padding-bottom: 18vmin; }
 html .overlay.bday.soi .ln-note { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; padding: 5vmin 8vmin 6vmin; }
 html .overlay.bday.soi .bday-gateau { -webkit-order: 1; order: 1; width: 20vmin; height: 20vmin; margin: 0 auto 3vmin; }
-html .overlay.bday.soi .ln-sign { -webkit-order: 2; order: 2; margin: 0 0 1vmin; font-size: calc(7vmin * var(--ts, 1)); color: #be185d; }
+html .overlay.bday.soi .ln-sign { -webkit-order: 2; order: 2; margin: 0 0 1vmin; font-size: calc(7vmin * var(--ts, 1)); color: #a01650; }
 html .overlay.bday.soi .ln-text { -webkit-order: 3; order: 3; font-size: calc(11vmin * var(--ts, 1)); }
 
 /* ---------- Le cœur de Mamie (à côté de « OK », photo ou vidéo en grand) ----------

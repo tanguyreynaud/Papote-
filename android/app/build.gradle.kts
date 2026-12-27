@@ -61,8 +61,8 @@ android {
         applicationId = "com.papote.tablette"
         minSdk = 28
         targetSdk = 36
-        versionCode = 255
-        versionName = "2.99.148"
+        versionCode = 258
+        versionName = "2.99.151"
         firebaseValues.forEach { (k, v) -> resValue("string", k, v) }
     }
 

@@ -5,7 +5,7 @@
 name: PowerShell
 on:
   push:
-    paths: ['**/*.ps1', '.github/workflows/powershell.yml']
+    paths: ['**/*.ps1', 'installation/**', 'outils/gestion/preparer-tablette.js', '.github/workflows/powershell.yml']
   workflow_dispatch:
 jobs:
   parseur:
@@ -58,4 +58,8 @@ jobs:
           }
           if (-not (Get-ChildItem installation/tests -Filter *.tests.ps1)) { Write-Host 'Aucun essai trouvé'; exit 1 }
           if ($ko) { exit 1 }
+      # Le stock de l'admin vu par l'installation (preparer-tablette.js, fausse base).
+      - name: installation/tests (stock)
+        if: runner.os == 'Linux'
+        run: node --test installation/tests/preparer-tablette.test.js
 

@@ -1,9 +1,17 @@
 // Note une tablette préparée dans le stock de l'espace admin, d'après son n° de série Android.
-//   node preparer-tablette.js --serie <ro.serialno> [--modele "M107"] [--achat <id de la fiche choisie>]
+//   node preparer-tablette.js --serie <ro.serialno> [--modele "M107"] [--numero T-005 | --numero inconnu] [--achat <id de la fiche choisie>]
+// Code de sortie 4 : des boîtes reçues ont déjà leur numéro (« J'ai reçu un colis » dans Papote Admin), une ligne
+// « NUMERO<tab>T-005<tab>libellé » par boîte ; l'installation demande lequel est écrit sur la boîte, puis relance avec
+// --numero T-005 (ou « inconnu » : la plus ancienne commande).
 // Code de sortie 3 : plusieurs achats possibles, une ligne « CHOIX<tab>id<tab>libellé » par achat ; l'installation
 // demande lequel (la boîte qu'on a en main) puis relance avec --achat <id>.
-// Appelé par installation\installer-tablette.ps1 à la fin de l'installation. Prend la tablette dont la réception
-// est ouverte dans l'admin (« Recevoir une tablette »), sinon celle du même n° de série, sinon la plus ancienne
+// Code de sortie 5 : la fiche ne peut pas passer « Préparée » (chez un client, revenue sans remise à zéro…), rien n'est changé.
+//   --neuve : ni Papote ni mode kiosque sur la tablette au départ de l'installation (sortie du carton ou remise à zéro).
+//   --etat  : au début de l'installation, une ligne « BLOQUE<tab>raison » si la fiche s'y oppose ; avec --neuve, la
+//             remise à zéro constatée est notée (une installation interrompue peut être relancée).
+//   --echec : un contrôle a raté ; une fiche déjà « Préparée » passe « À réparer », pour ne plus être proposée à l'envoi.
+// Appelé par installation\installer-tablette.ps1 à la fin de l'installation, une fois tous les contrôles bons. Prend la tablette dont le numéro
+// est écrit sur la boîte, sinon celle du même n° de série, sinon la plus ancienne
 // tablette « en stock » pas encore préparée, puis une « commandée » (notée reçue au passage), ou en crée une, puis affiche
 // son petit numéro (T-012) à écrire sur le carton. Au jumelage chez le client, la tablette est reconnue
 // par ce n° de série et sa commande est reliée à la famille (functions/gestion.js, gestionJumelage).
@@ -19,6 +27,7 @@ function argument(nom) {
 
 const serie = argument('serie');
 const modele = argument('modele');
+const neuve = process.argv.includes('--neuve');
 const cle = process.env.PAPOTE_CLE_ADMIN || path.join(os.homedir(), '.papote', 'cle-admin-firebase.json');
 if (!serie) {
   console.error('Usage : node preparer-tablette.js --serie <n° de série Android> [--modele <modèle>]');
@@ -74,14 +83,29 @@ const memeModele = (a, b) => {
   return !n(a) || !n(b) || n(a).includes(n(b)) || n(b).includes(n(a));
 };
 
-// Quelle fiche d'achat est cette tablette ? Celle ouverte dans « Recevoir une tablette », sinon celle dont le n° de
+// Quelle fiche d'achat est cette tablette ? Celle du numéro écrit sur la boîte, sinon celle dont le n° de
 // série a été tapé, sinon (même modèle) : un seul achat possible → sa plus ancienne fiche ; plusieurs achats →
 // --achat <id> s'il est donné, sinon la liste « CHOIX » est affichée et rien n'est noté (renvoie undefined) :
 // on ne devine jamais, pour savoir quelle tablette renvoyer à quel vendeur.
 // Renvoie la fiche, null s'il n'y a aucun achat libre, undefined si la question est posée.
-async function choisir(libres, serieTapee, enReception) {
-  const sure = libres.find(enReception) || libres.find(serieTapee);
+async function choisir(libres, serieTapee) {
+  const numero = argument('numero').toUpperCase();
+  const numerotees = libres.filter((d) => /^T-\d+$/.test(d.get('ref') || ''));
+  if (numero && numero !== 'INCONNU') {
+    const d = numerotees.find((x) => x.get('ref') === numero);
+    if (!d) throw new Error(`${numero} n'attend pas d'installation : vérifiez le numéro écrit sur la boîte.`);
+    return d;
+  }
+  const sure = libres.find(serieTapee);
   if (sure) return sure;
+  // libres est déjà trié : reçues d'abord, puis de la plus ancienne commande à la plus récente.
+  if (numero) return numerotees[0] || libres[0] || null;
+  if (numerotees.length && !argument('achat')) {
+    const parNumero = numerotees.slice().sort((a, b) => Number(a.get('ref').slice(2)) - Number(b.get('ref').slice(2)));
+    for (const d of parNumero) console.log(`NUMERO\t${d.get('ref')}\t${await libelleAchat(d)}`);
+    process.exitCode = 4;
+    return undefined;
+  }
   if (argument('achat')) {
     const d = libres.find((x) => x.id === argument('achat'));
     if (!d) throw new Error('cet achat n\'est plus libre, relancez l\'installation.');
@@ -97,39 +121,91 @@ async function choisir(libres, serieTapee, enReception) {
   return undefined;
 }
 
+// Pourquoi cette fiche, déjà reliée à la tablette, ne peut pas passer « Préparée » ('' si elle le peut).
+const PARTIE = ['envoyee', 'chez-client', 'en-retour', 'revenue'];
+const NOMS = { envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue',
+  'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' };
+const quand = (v) => (v && v.toMillis ? v.toMillis() : Number(v) || 0);
+function blocage(t) {
+  const nom = `Tablette ${t.ref || 'sans numéro'} notée « ${NOMS[t.etat] || t.etat} » dans le stock`;
+  if (['envoyee', 'chez-client'].includes(t.etat)) return `${nom} : elle est à un client. Si elle est revenue, dites-le d'abord dans l'admin.`;
+  if (t.etat === 'en-retour') return `${nom} : dites d'abord dans l'admin qu'elle est revenue.`;
+  if (['perdue', 'hors-service'].includes(t.etat)) return `${nom} : changez d'abord son état dans l'admin.`;
+  // Mise « À réparer » par l'installation elle-même (contrôle raté) : la refaire suffit.
+  if (t.etat === 'a-reparer' && !t.controleRate) return `${nom} : terminez d'abord la réparation dans l'admin.`;
+  if (t.etat === 'preparee') return '';
+  // Déjà passée chez un client : jamais de nouveau « Préparée » avec les photos de l'ancienne famille dessus. La preuve
+  // est la tablette vide au départ d'une installation, après son dernier passage chez un client.
+  const sortie = Math.max(0, ...(t.historique || []).filter((h) => PARTIE.includes(h.etat)).map((h) => quand(h.le)));
+  if ((sortie || t.etat === 'revenue') && !neuve && !(quand(t.remiseAZeroVue) > sortie)) {
+    return `Tablette ${t.ref || 'sans numéro'} revenue d'un client, pas remise à zéro : lancez remettre-a-zero.bat, puis recommencez.`;
+  }
+  return '';
+}
+
 (async () => {
   const base = (await db.doc('config/base').get()).get('database');
   if (typeof base === 'string' && base && base !== '(default)') db = getFirestore(admin.app(), base);
   const deja = await db.collection('stock').where('serieAndroid', '==', serie).limit(1).get();
+  if (process.argv.includes('--etat')) {
+    if (deja.empty) return;
+    const t = deja.docs[0].data();
+    const raison = blocage(t);
+    if (raison) console.log(`BLOQUE\t${raison}`);
+    else if (neuve) await deja.docs[0].ref.update({ remiseAZeroVue: Date.now() });
+    return;
+  }
+  if (process.argv.includes('--echec')) {
+    if (deja.empty || deja.docs[0].get('etat') !== 'preparee') return;
+    const d = deja.docs[0];
+    if (d.get('commande') || d.get('fid')) {
+      console.log(`Tablette ${d.get('ref')} déjà réservée ou reliée à une famille : ne l'envoyez pas avant une installation réussie.`);
+      return;
+    }
+    await d.ref.update({
+      etat: 'a-reparer', controleRate: true,
+      historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'a-reparer', par: 'installation', motif: 'contrôle raté' }),
+      majLe: FieldValue.serverTimestamp(),
+    });
+    console.log(`Tablette ${d.get('ref')} notée « À réparer » dans le stock, jusqu'à une installation réussie.`);
+    return;
+  }
   if (!deja.empty) {
     const d = deja.docs[0];
     const t = d.data();
-    // Tablette revenue d'un client (ou remplacée) et réinstallée : de nouveau prête à partir.
-    if (['revenue', 'en-retour'].includes(t.etat)) {
+    const raison = blocage(t);
+    if (raison) {
+      console.log(raison);
+      process.exitCode = 5;
+      return;
+    }
+    if (t.etat === 'preparee') {
+      console.log(`Tablette déjà notée dans le stock : ${t.ref || d.id} (${t.etat}).`);
+    } else {
+      // Revenue et remise à zéro, remise en stock, ou contrôle enfin réussi : de nouveau prête à partir.
       await d.ref.update({
-        etat: 'preparee', preparee: Date.now(), commande: null, fid: null, remplaceePour: FieldValue.delete(),
+        etat: 'preparee', preparee: Date.now(), controleRate: FieldValue.delete(),
+        ...(t.etat === 'revenue' ? { commande: null, fid: null, tabletUid: null, callsUid: null, remplaceePour: FieldValue.delete() } : {}),
         historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'preparee', par: 'installation' }),
         majLe: FieldValue.serverTimestamp(),
       });
       console.log(`Tablette ${t.ref || d.id} réinstallée : de nouveau « Préparée », prête à partir.`);
-    } else {
-      console.log(`Tablette déjà notée dans le stock : ${t.ref || d.id} (${t.etat}).`);
     }
     console.log(`>>> Écrivez ${t.ref} sur le carton.`);
     return;
   }
   const serieTapee = (d) => String(d.get('numero') || '').replace(/\s/g, '').toUpperCase() === serie.replace(/\s/g, '').toUpperCase();
-  const enReception = (d) => !!d.get('reception') && !d.get('reception.fini');
   // Une tablette achetée mais pas encore notée « reçue » (« Commandée ») compte aussi : l'installer prouve
   // qu'elle est arrivée. Celles déjà « En stock » passent d'abord.
   const commandee = (d) => d.get('etat') === 'commandee';
   const acheteeLe = (d) => d.get('acheteeLe')?.toMillis?.() || 0;
   const libres = (await db.collection('stock').where('etat', 'in', ['en-stock', 'commandee']).get()).docs
-    .filter((d) => !d.get('serieAndroid') && !d.get('commande'))
+    .filter((d) => !d.get('serieAndroid') && !d.get('commande') && d.get('essai') !== true)
     .sort((a, b) => commandee(a) - commandee(b) || acheteeLe(a) - acheteeLe(b));
-  const choisie = await choisir(libres, serieTapee, enReception);
-  if (choisie === undefined) return; // Plusieurs achats possibles : la liste est affichée, l'installation demande lequel.
-  const ref = await prochaineRef();
+  const choisie = await choisir(libres, serieTapee);
+  if (choisie === undefined) return; // Une liste est affichée, l'installation pose la question.
+  // Boîte numérotée à la réception du colis : elle garde son numéro.
+  const ref = (choisie && choisie.get('ref')) || await prochaineRef();
   const maintenant = Date.now();
   const historique = FieldValue.arrayUnion({ le: maintenant, etat: 'preparee', par: 'installation' });
   if (choisie) {

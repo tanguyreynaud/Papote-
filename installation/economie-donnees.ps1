@@ -16,6 +16,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $Package = 'com.papote.tablette'
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
+# Fenêtre « Installer une tablette » (23/12) : sans elle, rien ne change (voir fenetre-liaison.ps1).
+. (Join-Path $PSScriptRoot 'fenetre-liaison.ps1')
 if (-not $script:AdbExe) {
     $cmd = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $script:AdbExe = if ($cmd) { $cmd.Path } else { Join-Path $PSScriptRoot 'platform-tools\adb.exe' }
