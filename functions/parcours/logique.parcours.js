@@ -402,8 +402,8 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
 
   const cid = await a.appelerDepuisLaTablette(t, { sos: 1 });
   await s.calme();
-  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
-  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
   await s.db.doc(`families/${fid}/calls/${cid}`).update({ state: 'missed' });
   await s.calme();
   const cid2 = await a.appelerDepuisLaTablette(t, { sos: 2 });
@@ -416,7 +416,7 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
   s.boite.length = 0;
   await a.appelerDepuisLaTablette(t, { vers: julie });
   await s.calme();
-  assert.deepStrictEqual(mailsA(julie.email), ['Mamie Emma a appelé, aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['Mamie Emma a appelé, l\'appli n\'a fait sonner aucun téléphone']);
   assert.deepStrictEqual(mailsA(paul.email), [], 'appel à Julie seulement');
   // Mamie réessaie tout de suite (Tanguy, 14/12) : pas un 2e e-mail identique ; Paul, appelé pour la 1re fois, l'a.
   await a.appelerDepuisLaTablette(t, { vers: julie });
@@ -424,7 +424,7 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
   assert.strictEqual(mailsA(julie.email).length, 1, 'un seul e-mail par proche toutes les 12 h pour un appel ordinaire');
   await a.appelerDepuisLaTablette(t, { vers: paul });
   await s.calme();
-  assert.deepStrictEqual(mailsA(paul.email), ['Mamie Emma a appelé, aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(paul.email), ['Mamie Emma a appelé, l\'appli n\'a fait sonner aucun téléphone']);
 });
 
 test('prélèvement refusé le soir ou la nuit : l\'e-mail part, la notification attend 8 h, et ne part pas si c\'est réglé entre-temps', async () => {

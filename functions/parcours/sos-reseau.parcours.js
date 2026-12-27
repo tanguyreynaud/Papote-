@@ -200,8 +200,8 @@ test('SOS alors que le service de notifications est en panne : e-mail de secours
   // Papote le voit dans les journaux (logger.error) : attendu ici, une seule fois.
   assert.ok(s.erreurs.length === 1 && /notifications en panne/.test(s.erreurs[0]), JSON.stringify(s.erreurs));
   s.erreurs.length = 0;
-  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
-  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
   assert.deepStrictEqual(mailsA(marc.email), [], 'Marc, pas encore accepté, ne reçoit rien');
   // Le service est revenu : la reprise fait sonner les proches (app Android comprise, pas seulement les navigateurs).
   const sonneries = s.notifications.filter((n) => n.type === 'appel' && n.cid === cid);
@@ -225,8 +225,8 @@ test('SOS sans réponse et notifications en panne au moment de l\'alerte : « pe
   assert.ok(s.erreurs.length === 1 && /notifications en panne, alerte par e-mail/.test(s.erreurs[0]), JSON.stringify(s.erreurs));
   s.erreurs.length = 0;
   assert.deepStrictEqual(alertesSos(), [], 'la notification n\'est pas partie');
-  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
-  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
   assert.ok((await journal()).includes('sos-sans-reponse'), 'noté dans le journal des alertes');
 });
 

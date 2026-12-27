@@ -165,9 +165,9 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   // suite (Stripe peut tarder) : « Merci ! », sans rien affirmer ni inquiéter.
   function sansPreuve(aPaye) {
     document.getElementById('titre').textContent = aPaye ? 'Merci !' : 'Vous avez commandé Papote ?';
-    document.getElementById('maintenant').textContent = (aPaye ? 'Un e-mail de confirmation vous arrive dès que votre paiement est confirmé'
-      : 'Votre e-mail de confirmation contient tout ce qu\'il faut. Il arrive dès que le paiement est confirmé')
-      + ' : tout de suite par carte, sous quelques jours par prélèvement bancaire.';
+    document.getElementById('maintenant').textContent = aPaye
+      ? 'Votre e-mail de confirmation arrive : tout de suite par carte, sous quelques jours par prélèvement.'
+      : 'Votre e-mail de confirmation contient tout ce qu\'il faut. Par prélèvement, il arrive sous quelques jours.';
   }
 
   // Récapitulatif et code famille, demandés au serveur avec l'identifiant du paiement Stripe.
