@@ -846,6 +846,7 @@ async function fermerPaiement(r) {
 }
 
 exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   if (!commandePermise(req)) {
     // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
     // « Être prévenu » (avant 07/12 : une ancre #lancement qui n'existait plus, retour à l'accueil sans un mot).
@@ -2931,22 +2932,24 @@ async function prelevementDernierMois(abo) {
 // firebase.vitrine.json envoie « /temoignages » ici ; le gabarit vitrine/temoignages.html (non indexé) est relu toutes
 // les 5 minutes. Seuls les avis visibles, datés et avec l'accord de la famille y paraissent ; sinon la page garde son
 // message « Papote vient de démarrer ». Gardée 10 minutes, comme l'accueil.
-let gabaritTemoignages = { html: '', lu: 0 };
+async function relireGabarit(g, fichier) {
+  if (g.html && Date.now() - g.lu <= 300e3) return;
+  const r = await fetch(`${SITE_VITRINE.value()}/${fichier}`);
+  if (!r.ok) throw new Error(`${fichier} : ${r.status}`);
+  g.html = await r.text();
+  g.lu = Date.now();
+}
+const gabaritTemoignages = { html: '', lu: 0 };
 exports.temoignages = onRequest({ maxInstances: 3, memory: '256MiB' }, async (req, res) => {
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   try {
-    if (!gabaritTemoignages.html || Date.now() - gabaritTemoignages.lu > 300e3) {
-      const r = await fetch(`${SITE_VITRINE.value()}/temoignages.html`);
-      if (!r.ok) throw new Error(`temoignages.html : ${r.status}`);
-      gabaritTemoignages = { html: await r.text(), lu: Date.now() };
-    }
-    let liste = [];
-    try {
-      // Tous les avis (pas seulement les visibles) : la moyenne compte aussi les notes non publiées.
-      const snap = await db.collection('avis').limit(1000).get();
-      liste = snap.docs.map((d) => d.data());
-    } catch (e) {
-      logger.warn('Témoignages illisibles', e.message);
-    }
+    // Gabarit et avis lus en même temps (27/12) : la page n'attend que le plus lent des deux.
+    // Tous les avis (pas seulement les visibles) : la moyenne compte aussi les notes non publiées.
+    const [, liste] = await Promise.all([
+      relireGabarit(gabaritTemoignages, 'temoignages.html'),
+      db.collection('avis').limit(1000).get().then((snap) => snap.docs.map((d) => d.data()))
+        .catch((e) => { logger.warn('Témoignages illisibles', e.message); return []; }),
+    ]);
     res.set('Cache-Control', 'public, max-age=600, s-maxage=600');
     res.type('html').send(avis.pageAvecTemoignages(gabaritTemoignages.html, liste));
   } catch (e) {
@@ -2960,30 +2963,21 @@ exports.temoignages = onRequest({ maxInstances: 3, memory: '256MiB' }, async (re
 // firebase.vitrine.json envoie « / » ici. Le gabarit vitrine/accueil.html est relu toutes les 5 minutes ;
 // la page est gardée 10 minutes par le navigateur et le CDN (Tanguy, 20/11) : un avis modifié dans l'admin apparaît
 // en 10 à 15 minutes, et le bouton « Commander » / « Être prévenu » peut avoir jusqu'à 10 minutes de retard.
-let gabaritAccueil = { html: '', lu: 0 };
+const gabaritAccueil = { html: '', lu: 0 };
 exports.accueil = onRequest({ maxInstances: 5, memory: '256MiB', secrets: [STRIPE_SECRET] }, async (req, res) => {
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   try {
-    if (!gabaritAccueil.html || Date.now() - gabaritAccueil.lu > 300e3) {
-      const r = await fetch(`${SITE_VITRINE.value()}/accueil.html`);
-      if (!r.ok) throw new Error(`accueil.html : ${r.status}`);
-      gabaritAccueil = { html: await r.text(), lu: Date.now() };
-    }
-    let liste = [];
-    try {
-      const snap = await db.collection('avis').where('visible', '==', true).limit(avis.MAX_AVIS * 2).get();
-      liste = snap.docs.map((d) => d.data());
-    } catch (e) {
-      logger.warn('Avis illisibles', e.message);
-    }
+    // Gabarit, avis et stock lus en même temps (27/12) : avant, l'un après l'autre, le visiteur attendait la somme.
     // Stock écrit dans la page : « Commander » ou « Être prévenu » dès le premier dessin (Tanguy, 17/11). Gardée
     // 10 minutes (Tanguy, 20/11 ; /api/stock reste à 60 s) : la page de commande et le paiement revérifient le stock.
-    let etat = null;
-    try {
+    const [, liste, etat] = await Promise.all([
+      relireGabarit(gabaritAccueil, 'accueil.html'),
+      db.collection('avis').where('visible', '==', true).limit(avis.MAX_AVIS * 2).get().then((snap) => snap.docs.map((d) => d.data()))
+        .catch((e) => { logger.warn('Avis illisibles', e.message); return []; }),
       // Commandes pas encore ouvertes : « bientot » (Être prévenu, « Les commandes ouvrent très bientôt »).
-      etat = !commandesOuvertes() ? 'bientot' : stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()));
-    } catch (e) {
-      logger.warn('Accueil : stock illisible, la page le demandera', e.message);
-    }
+      (async () => (!commandesOuvertes() ? 'bientot' : stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))))()
+        .catch((e) => { logger.warn('Accueil : stock illisible, la page le demandera', e.message); return null; }),
+    ]);
     res.set('Cache-Control', 'public, max-age=600, s-maxage=600');
     res.type('html').send(stock.pageAvecStock(avis.pageAvecAvis(gabaritAccueil.html, liste), etat));
   } catch (e) {
