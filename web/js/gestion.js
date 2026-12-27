@@ -994,8 +994,15 @@ $('btn-notif-couper').addEventListener('click', async () => {
     prevenir(messageErreur(e));
   }
 });
+let notifPreparee = false;
 function carteNotif() {
   if (!notifProposee) return null;
+  // Préparé pendant qu'on lit la carte : le service worker s'installe, la fonction du serveur se réveille.
+  if (!notifPreparee) {
+    notifPreparee = true;
+    import('./notif-admin.js').then((n) => n.preparerNotif()).catch(() => {});
+    appeler('gestionNotifAdmin', { action: 'reveil' }).catch(() => {});
+  }
   const activer = h('button', { type: 'button', class: 'primary' }, 'Me prévenir ici');
   activer.addEventListener('click', async () => {
     boutonCharge(activer, true);
