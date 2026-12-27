@@ -862,15 +862,26 @@
   }
 
   // ---------- Le cœur de Mamie (idée de Tanguy, 15/12) ----------
-  // Un rond à côté de « OK », sur une photo ou une vidéo en grand. Touché : il se remplit et la signature devient
+  // Un rond à côté de « OK », sur une photo, une vidéo ou un message en grand (messages : Tanguy, 27/12). Touché : il se remplit et la signature devient
   // « ♥ pour Julie ». Touché encore : enlevé. Rien ne part tant que l'envoi est à l'écran, donc un cœur mis par erreur
   // s'enlève sans que personne l'ait reçu ; il part quand l'envoi quitte l'écran (OK, fermeture seule, appel, nuit…),
   // avec « vu » dans la même écriture (Sync.markSeen). Un seul cœur par envoi ; parti, il reste plein.
   var COEUR_DOUBLE_MS = 1000; // une main qui tremble touche deux fois : le deuxième toucher n'enlève pas le cœur
   var coeurs = {}; // id -> true : mis, pas encore parti
   var coeurTouche = 0;
+  // Photo ou vidéo : signée sous la légende (« — Julie »), comme un mot écrit à la main.
+  // Message : quand il est arrivé, discret, à côté du prénom (« aujourd'hui à 15h40 »).
+  function signer(p) {
+    var de = $('overlay-from');
+    de.textContent = '— ' + (p.authorName || '');
+    if (p.image || p.type === 'video' || !p.createdAt) return;
+    var quand = document.createElement('span');
+    quand.className = 'sign-quand';
+    quand.textContent = sentLabel(p.createdAt);
+    de.appendChild(quand);
+  }
   function coeurPossible(p) {
-    return !!p && (p.type === 'photo' || p.type === 'video') && !!android() && !!android().sendHeart;
+    return !!p && (p.type === 'photo' || p.type === 'video' || p.type === 'message') && !!android() && !!android().sendHeart;
   }
   function coeurMis(p) { return !!p && (!!coeurs[p.id] || p.hearts > 0); }
   // Le rond et la signature, selon l'envoi affiché. Plusieurs photos : le cœur vient avec « OK », une fois toutes vues.
@@ -885,7 +896,7 @@
     de.style.fontSize = '';
     de.style.height = '';
     de.classList.remove('coeur');
-    de.textContent = '— ' + (p.authorName || '');
+    signer(p);
     if (!mis) return;
     de.style.height = de.offsetHeight + 'px'; // même place : le mot au-dessus ne bouge pas
     de.classList.add('coeur');
@@ -1474,15 +1485,8 @@
     $('overlay-text').style.fontSize = '';
     if (papier) setTimeout(function () { ajusterTexte($('overlay-text')); }, 0);
     showListenButtons();
-    // Photo : signée sous la légende (« — Julie »), comme un mot écrit à la main.
-    $('overlay-from').textContent = papier ? '— ' + (p.authorName || '') : '';
-    // Message : quand il est arrivé, discret, à côté du prénom (« aujourd'hui à 15h40 »).
-    if (mode === 'message' && p.createdAt) {
-      var quand = document.createElement('span');
-      quand.className = 'sign-quand';
-      quand.textContent = sentLabel(p.createdAt);
-      $('overlay-from').appendChild(quand);
-    }
+    $('overlay-from').textContent = '';
+    if (papier) signer(p);
     show($('overlay-from'), papier);
     $('overlay-from').className = 'ln-sign';
     $('overlay-from').style.fontSize = $('overlay-from').style.height = '';

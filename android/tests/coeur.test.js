@@ -1,4 +1,4 @@
-// Le cœur de Mamie : un rond à côté de « OK », sur une photo ou une vidéo en grand (idée de Tanguy, 15/12).
+// Le cœur de Mamie : un rond à côté de « OK », sur une photo, une vidéo ou un message en grand (idée de Tanguy, 15/12).
 // Lancement : node --test android/tests/coeur.test.js
 const test = require('node:test');
 const assert = require('node:assert');
@@ -134,10 +134,42 @@ essai('vidéo : le cœur vient après la lecture, avec « OK »', () => [envoi({
   assert.deepStrictEqual(await partis(b), [e.id]);
 });
 
-essai('message écrit : pas de cœur, la signature et l\'heure ne changent pas', () => [envoi({ type: 'message', image: null, text: 'Bonjour Mamie' })], async (b) => {
-  assert.ok(!(await b.visible(COEUR)));
-  assert.match(await b.texte('#overlay-from'), /^— Julie/);
+essai('message écrit : cœur comme sur une photo ; l\'heure revient si elle l\'enlève', () => [envoi({ type: 'message', image: null, text: 'Bonjour Mamie' })], async (b, [e]) => {
+  assert.ok(await b.visible(COEUR));
+  const signature = await b.texte('#overlay-from');
+  assert.match(signature, /^— Julie.*à \d+h\d\d/);
+  await b.toucher(COEUR);
+  await b.avancer(1500);
+  assert.strictEqual(await b.texte('#overlay-from'), ' pour Julie');
+  await b.toucher(COEUR);
+  await b.avancer(1500);
+  assert.strictEqual(await b.texte('#overlay-from'), signature);
+  await b.toucher(COEUR);
+  await b.avancer(300);
+  await b.toucher('#overlay-close');
+  await b.avancer(3000);
+  assert.deepStrictEqual(await partis(b), [e.id]);
+  assert.deepStrictEqual(await vus(b), []);
 });
+
+for (const [cas, text] of [['court', 'Bonjour'], ['long', 'Coucou Mamie, on pense fort à toi ! On arrive dimanche vers midi avec les enfants, le gâteau et le chien. Surtout ne prépare rien, on s\'occupe de tout. Gros bisous de toute la famille.']]) {
+  essai(`message ${cas} : les trois boutons tiennent, rien ne couvre le mot, rien ne bouge quand le cœur est mis`, () => [envoi({ type: 'message', image: null, authorName: 'Emmanuelle', text })], async (b) => {
+    const lire = () => b.page.evaluate(() => {
+      const r = (s) => { const x = document.querySelector(s).getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom].map(Math.round); };
+      return { carte: r('#overlay .ln-note'), mot: r('#overlay-text'), de: r('#overlay-from'), b: ['#overlay-listen', '#overlay-close', '#overlay-coeur'].map(r) };
+    });
+    await b.avancer(1100);
+    const avant = await lire();
+    await b.toucher(COEUR);
+    await b.avancer(2500);
+    const apres = await lire();
+    for (const m of [avant, apres]) {
+      assert.ok(m.b.every((x) => x[0] >= m.carte[0] && x[2] <= m.carte[2] && x[3] <= m.carte[3] && x[1] >= m.de[3]), JSON.stringify(m));
+      assert.ok(m.b[0][2] < m.b[1][0] && m.b[1][2] < m.b[2][0] && m.de[1] >= m.mot[3] - 2, JSON.stringify(m));
+    }
+    assert.deepStrictEqual([apres.mot, apres.b[1]], [avant.mot, avant.b[1]]);
+  });
+}
 
 essai('place : les trois boutons tiennent dans la carte, le mot ne bouge pas quand le cœur est mis', () => [envoi({ text: 'Une belle photo prise en haut de la montagne', authorName: 'Emmanuelle' })], async (b) => {
   const lire = () => b.page.evaluate(() => {
