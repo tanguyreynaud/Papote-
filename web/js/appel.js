@@ -47,11 +47,16 @@ const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:
 // Le relais est demandé une fois puis gardé 30 minutes (ses identifiants valent 4 heures) :
 // c'était l'étape la plus lente au moment de répondre.
 let iceCache = null;
+let iceEnCours = null; // demande déjà partie : partagée, jamais deux à la fois (27/12)
 async function iceServers() {
   if (iceCache && Date.now() - iceCache.at < 30 * 60_000) return iceCache.value;
-  const value = await loadIceServers();
-  if (value.iceServers.length > STUN.length) iceCache = { at: Date.now(), value };
-  return value;
+  if (!iceEnCours) {
+    iceEnCours = loadIceServers().then((value) => {
+      if (value.iceServers.length > STUN.length) iceCache = { at: Date.now(), value };
+      return value;
+    }).finally(() => { iceEnCours = null; });
+  }
+  return iceEnCours;
 }
 // Pour refaire la liaison en cours d'appel : des identifiants encore valables (moins de 3 h sur 4) servent tels
 // quels, sans rien demander (le réseau vient peut-être de tomber) ; plus vieux, on en redemande (appel très long),
