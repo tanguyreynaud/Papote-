@@ -24,7 +24,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir } from './reactions.js';
+import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -1583,7 +1583,12 @@ function galleryItem(post, what, onOpen) {
       frame.append(d);
     }
   }
-  frame.addEventListener('click', onOpen);
+  // Toucher = en grand ; double toucher = « J'adore » (Tanguy, 27/12). La page quittée entre-temps : rien ne s'ouvre.
+  const toucherImage = (bouton, ouvrir) => bouton.addEventListener('click', (e) => doubleToucher(e, post.id, {
+    simple: () => { if ($(post.type === 'video' ? 'videos' : 'photos').offsetParent) ouvrir(); },
+    double: () => aimer(post, bouton),
+  }));
+  toucherImage(frame, onOpen);
   // Le doigt posé : la grande photo commence à venir, avant même le toucher fini (visionneuse, preparerGrande).
   if (post.type !== 'video') frame.addEventListener('pointerdown', () => preparerGrande(post.imageUrl), { passive: true });
   li.append(frame);
@@ -1602,7 +1607,7 @@ function galleryItem(post, what, onOpen) {
       im.loading = 'lazy';
       imageDouce(im, `${post.id}/${i}`);
       b.append(im);
-      b.addEventListener('click', () => openPhoto({ ...post, thumb: p.thumb, imageUrl: p.imageUrl }));
+      toucherImage(b, () => openPhoto({ ...post, thumb: p.thumb, imageUrl: p.imageUrl }));
       b.addEventListener('pointerdown', () => preparerGrande(p.imageUrl), { passive: true });
       strip.append(b);
     });
@@ -1683,6 +1688,7 @@ function galleryItem(post, what, onOpen) {
     const choix = await barreReactions(li, actuel);
     if (choix !== undefined) poserReaction(post, choix);
   });
+  aimerAuDouble(li, post, () => li.querySelector('.shot-multi, .shot-frame') || li);
   // La carte : qui et quand en haut, l'image, puis la légende dessous s'il y en a une.
   li.prepend(meta);
   const legende = info.querySelector('.shot-caption');
@@ -1700,6 +1706,22 @@ function galleryItem(post, what, onOpen) {
   const reac = ligneReactions(post, session.uid, () => voirReactions(post));
   if (reac) li.append(reac);
   return li;
+}
+// Double toucher (Tanguy, 27/12) : ❤️, à la place de ma réaction s'il y en avait une autre. Déjà ❤️ : le cœur se montre, la
+// réaction reste (deux doubles touchers de suite ne l'enlèvent pas) ; elle se retire par la ligne « ❤️ Vous » ou l'appui long.
+function aimer(post, el) {
+  montrerCoeur(el);
+  try { navigator.vibrate?.(12); } catch { /* rien */ }
+  // En grand, l'envoi affiché date de son ouverture : la liste, elle, est à jour.
+  const frais = [...dernieresPhotos, ...dernieresVideos].find((p) => p.id === post.id) || post;
+  if (listeReactions(frais).find((x) => x.uid === session.uid)?.e !== COEUR) poserReaction(post, COEUR);
+}
+// Le reste de la carte (légende, texte du message, marges) : le double toucher compte aussi, le toucher simple ne fait rien.
+function aimerAuDouble(li, post, cible = () => li) {
+  li.addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, .read-badge')) return;
+    doubleToucher(e, post.id, { double: () => aimer(post, cible()) });
+  });
 }
 async function voirReactions(post) {
   if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
@@ -2127,7 +2149,14 @@ $('viewer-close').addEventListener('click', () => history.back());
     $('viewer-duree').textContent = d ? `${mmss(v.currentTime)} / ${mmss(d)}` : mmss(v.currentTime || 0);
   };
   for (const ev of ['play', 'pause', 'ended', 'emptied', 'timeupdate', 'loadedmetadata', 'durationchange', 'seeked']) v.addEventListener(ev, maj);
-  v.addEventListener('click', basculer);
+  // Double toucher, en grand aussi : « J'adore » (Tanguy, 27/12). Le toucher simple sur la vidéo la met en pause ou la relance.
+  $('viewer').addEventListener('click', (e) => {
+    const post = viewerPost;
+    if (!post || e.target.closest('button, a, input, .viewer-tete, .viewer-barre, .viewer-actions')) return;
+    const simple = e.target === v ? () => { if (viewerPost === post && !$('viewer').hidden) basculer(); } : undefined;
+    if (post.portrait) { simple?.(); return; } // photo de profil : pas un envoi
+    doubleToucher(e, post.id, { simple, double: () => aimer(post, $('viewer')) });
+  });
   $('viewer-play').addEventListener('click', basculer);
   $('viewer-temps').addEventListener('input', () => { const d = duree(); if (d) v.currentTime = (Number($('viewer-temps').value) / 1000) * d; });
   $('viewer-plein').addEventListener('click', () => {
@@ -2273,6 +2302,7 @@ function carteMessage(post, grand) {
       else if (choix.action === 'supprimer') confirmDelete(post, 'ce message', li);
     } else if (choix !== undefined) poserReaction(post, choix);
   });
+  aimerAuDouble(li, post);
   return li;
 }
 

@@ -14,6 +14,7 @@ import { db, doc, updateDoc, serverTimestamp, deleteField } from './firebase.js'
 import { dialog, garderOuverte, fermerFenetre } from './ui.js';
 
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
+export const COEUR = '❤️'; // le double toucher (« J'adore », Tanguy 27/12)
 export const AUTRES = ['😍', '🥰', '😘', '🤗', '👏', '💪', '🎉', '🥳', '😊', '😁', '🤣', '😅',
   '😉', '😎', '🤩', '😇', '🙌', '✨', '🌸', '☀️', '🎂', '🐶', '😱'];
 
@@ -40,6 +41,46 @@ export function nomsReactions(liste, moi) {
 export function reagir(fid, post, uid, nom, emoji) {
   const ref = doc(db, 'families', fid, 'posts', post.id);
   return updateDoc(ref, `reactions.${uid}`, emoji ? { e: emoji, nom: (nom || '').slice(0, 80), le: serverTimestamp() } : deleteField());
+}
+
+// Double toucher sur une photo, une vidéo ou un message = « J'adore » ❤️ (Tanguy, 27/12), comme dans les grandes messageries.
+// Le toucher simple (ouvrir en grand, pause de la vidéo) attend donc un quart de seconde, pour savoir si un second suit.
+// Un second doigt déjà posé dans ce délai suffit : même levé un peu tard, c'est un double toucher ; s'il défile ou reste
+// appuyé, le toucher simple est abandonné. L'attente est rangée par envoi (cle) et non par carte : la liste peut se
+// redessiner entre les deux touchers.
+const DELAI_DOUBLE_MS = 250;
+const DOUBLE_MAX_MS = 700;
+const DOUBLE_MAX_PX = 60;
+let attente = null; // { cle, x, y, t, minuteur }
+document.addEventListener('pointerdown', () => { if (attente) clearTimeout(attente.minuteur); }, true);
+
+/** À appeler à chaque clic : simple() (facultatif) après le délai, ou double() si c'est le second. */
+export function doubleToucher(e, cle, { simple, double }) {
+  // Clavier et lecteurs d'écran : un clic sans pointeur agit tout de suite.
+  if (e.detail === 0) { simple?.(); return; }
+  const avant = attente;
+  attente = null;
+  if (avant) clearTimeout(avant.minuteur);
+  if (avant && avant.cle === cle && performance.now() - avant.t < DOUBLE_MAX_MS
+    && Math.hypot(e.clientX - avant.x, e.clientY - avant.y) < DOUBLE_MAX_PX) { double(); return; }
+  const moi = { cle, x: e.clientX, y: e.clientY, t: performance.now() };
+  moi.minuteur = setTimeout(() => { if (attente === moi) attente = null; simple?.(); }, DELAI_DOUBLE_MS);
+  attente = moi;
+}
+
+/** Le grand cœur qui apparaît un instant au milieu de l'image (ou du message), par-dessus tout, sans rien bloquer. */
+export function montrerCoeur(el) {
+  const r = el.getBoundingClientRect();
+  const milieu = (debut, fin, max) => (Math.max(0, debut) + Math.min(max, fin)) / 2; // de la partie visible
+  const coeur = document.createElement('span');
+  coeur.className = 'coeur-double';
+  coeur.textContent = COEUR;
+  coeur.setAttribute('aria-hidden', 'true');
+  coeur.style.left = `${milieu(r.left, r.right, innerWidth)}px`;
+  coeur.style.top = `${milieu(r.top, r.bottom, innerHeight)}px`;
+  document.querySelector('.coeur-double')?.remove();
+  (document.fullscreenElement || document.body).append(coeur);
+  setTimeout(() => coeur.remove(), 900);
 }
 
 /**

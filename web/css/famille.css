@@ -3189,6 +3189,8 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Appui long sur une photo, une vidéo ou un message : la carte s'enfonce un peu pendant l'appui, puis le menu
    s'ouvre ; ni le menu du téléphone ni la sélection du texte ne passent par-dessus. */
 .appui-long { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* Double toucher = « J'adore » : le téléphone ne le prend pas pour un zoom (le pincement zoome toujours). */
+.appui-long, .appui-long button { touch-action: manipulation; }
 .appui-long img { -webkit-touch-callout: none; pointer-events: auto; -webkit-user-drag: none; }
 @media (prefers-reduced-motion: no-preference) {
   .appui-long { transition: transform .4s ease-out .1s; }
@@ -3686,6 +3688,23 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 @keyframes reac-copie { from { transform: scale(.97); } }
 @keyframes reac-barre { from { opacity: 0; transform: translateY(8px) scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .reac-voile, .reac-copie, .reac-barre, .reac-grille { animation-duration: .01s; } }
+
+/* Double toucher : le grand cœur, un instant, au milieu de l'image (reactions.js, montrerCoeur). */
+.coeur-double {
+  position: fixed; z-index: 940; width: 1.2em; margin: -.6em 0 0 -.6em; text-align: center; font-size: 104px; line-height: 1.2;
+  pointer-events: none; filter: drop-shadow(0 6px 18px rgba(20, 16, 30, .35));
+  animation: coeur-double .85s ease-out both;
+}
+@keyframes coeur-double {
+  0% { opacity: 0; transform: scale(.4); }
+  22% { opacity: 1; transform: scale(1.12); }
+  36%, 68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coeur-double { animation-name: coeur-double-calme; }
+  @keyframes coeur-double-calme { 0%, 100% { opacity: 0; } 22%, 68% { opacity: 1; } }
+}
 
 /* Cloche : « Julie a réagi ❤️ à votre photo », l'emoji dans la pastille. */
 .n-reaction { --c: var(--surface); }
