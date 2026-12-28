@@ -1151,10 +1151,10 @@ function afficherAccueil() {
     // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
     [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
-    ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, `#stock/${ONGLET_RAYON[rayonDe(a)]}`, a.manque ? 'ko' : '']),
+    ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, `#stock/${ONGLET_RAYON[rayonDe(a)]}`, a.manque ? 'ko' : '', { racheter: a.lien }]),
     // Stock bas sous le seuil réglé sur la page Matériel (Tanguy, 21/12).
-    [bas.tablette ? 1 : 0, bas.tablette, '#stock', ''],
-    [bas.sim ? 1 : 0, bas.sim, '#stock/sim', ''],
+    [bas.tablette ? 1 : 0, bas.tablette, '#stock', '', { racheter: donnees.reglages.lienTablette }],
+    [bas.sim ? 1 : 0, bas.sim, '#stock/sim', '', { racheter: donnees.reglages.lienSim }],
     // Services à renouveler à la main dans les 30 jours (page Services).
     ...services.map((x) => [1, x.texte, `#service/${encodeURIComponent(x.id)}`, x.passe ? 'ko' : '']),
     ...jumelagesAVoir.map((t) => [1, `${nomT(t)} ${alerteJumelage(t)}`, versTablette(t), 'ko']),
@@ -1302,7 +1302,8 @@ function afficherAccueil() {
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
       h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien, tache))),
-    menuPoints([tache[4], mesDroits().responsable ? { libelle: 'Masquer pendant 7 jours', court: 'Masquer', discret: true, faire: () => masquer(cleTache(tache), 7) } : null].filter(Boolean), 'Actions pour cette ligne'),
+    racheter(tache[4] && tache[4].racheter),
+    menuPoints([tache[4] && tache[4].faire ? tache[4] : null, mesDroits().responsable ? { libelle: 'Masquer pendant 7 jours', court: 'Masquer', discret: true, faire: () => masquer(cleTache(tache), 7) } : null].filter(Boolean), 'Actions pour cette ligne'),
     h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
   };
   const vues = tachesToutes ? montrees : montrees.slice(0, COURT);
@@ -2917,18 +2918,39 @@ function stockBas() {
   };
 }
 // Bandeau : « Stock bas » en gras, la suite en texte normal (une alerte = une ligne en gras puis du texte noir).
-const bandeauStockBas = (texte) => (texte ? [h('strong', {}, 'Stock bas'), ` : ${texte.replace(/^Stock bas : /, '')}.`] : []);
+const bandeauStockBas = (texte, lien) => (texte ? [h('strong', {}, 'Stock bas'), ` : ${texte.replace(/^Stock bas : /, '')}. `, racheter(lien)].filter(Boolean) : []);
+
+// Racheter en un clic (Tanguy, 28/12) : la page du vendeur, celle où est le bouton d'achat, s'ouvre dans un nouvel onglet.
+// L'adresse se colle une fois : sur la fiche de l'article, ou sous la liste pour les tablettes et les cartes SIM.
+const racheter = (lien, classe = 'racheter') => (/^https:\/\//.test(lien || '')
+  ? h('a', { href: lien, target: '_blank', rel: 'noopener noreferrer', class: `${classe} no-print`, title: 'Ouvrir la page du vendeur', onclick: (e) => e.stopPropagation() }, 'Racheter ↗') : null);
+// « Partager » d'une appli (Amazon, Temu…) colle une phrase avec l'adresse dedans : on garde l'adresse seule.
+function adresseAchat(v) {
+  const t = String(v).trim();
+  if (!t) return '';
+  const trouvee = (t.match(/https:\/\/[^\s<>"]+/) || [])[0] || (/^(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) ? `https://${t}` : '');
+  if (!trouvee) throw new Error('Collez l\'adresse de la page du vendeur, celle qui commence par https://');
+  if (trouvee.length > 2000) throw new Error('Cette adresse est trop longue. Utilisez « Partager » ou « Copier le lien » sur la page du vendeur.');
+  return trouvee;
+}
+const vendeurDuLien = (lien) => { try { return new URL(lien).hostname.replace(/^www\./, ''); } catch { return lien; } };
+// avecBouton : « Racheter » à côté du vendeur (tablettes et cartes SIM, sous la liste ; un article a le sien en haut de sa fiche).
+const lignePageAchat = (lien, enregistrer, avecBouton = false) => ligneModifiable('Page d\'achat', !lien ? null
+  : avecBouton ? h('span', { class: 'vendeur-racheter' }, vendeurDuLien(lien), racheter(lien)) : vendeurDuLien(lien), {
+  valeur: lien || '', long: true, vide: 'lien à ajouter', aide: 'Collez ici le lien de l\'article chez le vendeur', convertir: adresseAchat, enregistrer,
+});
 // Ligne « Alerte de stock bas » sous la liste (tablettes ou cartes SIM), modifiable au crayon. 0 = pas d'alerte.
-function afficherSeuil(zone, cle, un, plusieurs) {
+function afficherSeuil(zone, cle, un, plusieurs, cleLien) {
   if (saisieEnCours(zone)) return;
   const n = (donnees.reglages || {})[cle];
   zone.hidden = n == null; // serveur pas encore à jour : pas de ligne
   if (n == null) return;
+  const lien = (donnees.reglages || {})[cleLien];
   zone.replaceChildren(...ligneModifiable('Alerte de stock bas', n > 0 ? `quand il reste ${n} ${n > 1 ? plusieurs : un} ou moins` : null, {
     valeur: n, mode: 'numeric', suffixe: plusieurs, vide: 'pas d\'alerte', aide: '0 = pas d\'alerte',
     convertir: (v) => nombreSaisi(v, { entier: true, max: 100 }),
     enregistrer: (v) => sauverReglages({ [cle]: v }, v ? 'Alerte enregistrée' : 'Alerte retirée'),
-  }));
+  }), ...(lien == null ? [] : lignePageAchat(lien, (v) => sauverReglages({ [cleLien]: v }, v ? 'Lien enregistré' : 'Lien retiré'), true)));
 }
 
 // ---------- Stock ----------
@@ -2979,8 +3001,8 @@ function afficherStock() {
     ? `Il manque ${pluriel(manque, 'tablette')} pour envoyer toutes les commandes.` : '';
   // Stock bas (21/12) : dans l'onglet Tablettes seulement, et pas en plus du « il manque ».
   $('alerte-stock-bas').hidden = manque > 0 || !bas.tablette;
-  $('alerte-stock-bas').replaceChildren(...bandeauStockBas(bas.tablette));
-  afficherSeuil($('seuil-stock'), 'seuilTablettes', 'tablette libre', 'tablettes libres');
+  $('alerte-stock-bas').replaceChildren(...bandeauStockBas(bas.tablette, donnees.reglages.lienTablette));
+  afficherSeuil($('seuil-stock'), 'seuilTablettes', 'tablette libre', 'tablettes libres', 'lienTablette');
 
   const parId = new Map(donnees.commandes.map((c) => [c.id, c]));
   $('x-stock').parentElement.hidden = !stock.length;
@@ -3129,8 +3151,8 @@ function afficherSim() {
   $('sim-resume').hidden = aucuneSim;
   const bas = stockBas();
   $('alerte-sim').hidden = !bas.sim;
-  $('alerte-sim').replaceChildren(...bandeauStockBas(bas.sim));
-  afficherSeuil($('seuil-sim'), 'seuilSim', 'carte SIM en stock', 'cartes SIM en stock');
+  $('alerte-sim').replaceChildren(...bandeauStockBas(bas.sim, donnees.reglages.lienSim));
+  afficherSeuil($('seuil-sim'), 'seuilSim', 'carte SIM en stock', 'cartes SIM en stock', 'lienSim');
   $('sim-resume').textContent = `${n} ligne${n > 1 ? 's actives' : ' active'}, ${euros(total)} par mois · `
     + `${pluriel(donnees.sims.filter((l) => l.statut === 'stock').length, 'carte')} en stock`;
   const nomTab = (t) => (t ? t.ref || t.numero || t.modele || 'tablette' : '');
@@ -3676,7 +3698,7 @@ function afficherRayon(rayon) {
     const enRoute = a.commandes ? h('span', { class: 'muted' }, `${a.commandes} commandé${a.commandes > 1 ? 's' : ''}`) : null;
     return {
       onclick: () => ouvrirAccessoire(a.id),
-      cellules: [nomEtDetail(a.nom, suivi && ailleurs ? `Ailleurs : ${ailleurs}` : null, alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute),
+      cellules: [h('div', { class: 'avec-racheter' }, nomEtDetail(a.nom, suivi && ailleurs ? `Ailleurs : ${ailleurs}` : null, alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute), racheter(a.lien)),
         h('strong', {}, String(a.quantite || 0)), ...(suivi ? [l.transit, l.clients, l.jetes].map(nombre) : []), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
         alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
     };
@@ -3767,6 +3789,7 @@ function remplirPageAccessoire(id) {
       a.manque ? badge(`il en manque ${a.manque}`, 'ko') : a.bas ? badge('stock bas', 'ko') : null,
       h('span', { class: 'espace' }), h('div', { class: 'tete-actions no-print' }, menu)),
     h('p', { class: 'sous-fiche muted' }, [a.parEnvoi ? `${donnees.envoisAccessoire[a.parEnvoi]} dans un colis` : null, a.retour ? 'revient et repart chez le client suivant' : 'consommé à chaque envoi'].filter(Boolean).join(' · ')),
+    racheter(a.lien, 'racheter plein') || '',
     rayonDe(a) !== 'emballage' ? carteLieux(a) : h('div', { class: 'card' }, h('div', { class: 'tuiles trois' },
       stat(String(a.quantite || 0), 'en stock', a.seuil != null ? `alerte sous ${a.seuil}` : 'pas d\'alerte réglée', a.manque || a.bas ? 'neg' : null),
       stat(String(a.besoin || 0), 'à prévoir pour les envois', a.manque ? `il en manque ${a.manque}` : null, a.manque ? 'neg' : null),
@@ -3779,6 +3802,7 @@ function remplirPageAccessoire(id) {
       ...(a.commandes ? [h('dt', {}, 'Commandé'), h('dd', {}, `${a.commandes}, pas encore reçu${a.commandes > 1 ? 's' : ''}`)] : []),
       ...(a.besoin ? [h('dt', {}, 'Pour les envois'), h('dd', {}, `${a.besoin} à prévoir pour les commandes à envoyer`)] : []),
       ...modif('Alerte sous', a.seuil != null ? String(a.seuil) : null, 'seuil', { valeur: a.seuil ?? '', mode: 'numeric', vide: 'pas d\'alerte', convertir: (v) => nombre(v, true) }),
+      ...(estGratuit(a) ? [] : lignePageAchat(a.lien, (v) => changer({ lien: v }))),
       ...((a.depenses || []).length ? [] : modif('Payé', a.gratuit ? 'Gratuit, sans facture' : 'Acheté, avec facture', 'gratuit', {
         valeur: a.gratuit ? 'oui' : '', options: [['', 'Acheté, avec facture'], ['oui', 'Gratuit, sans facture']], convertir: (v) => v === 'oui' })),
       ...(estGratuit(a) ? [] : modif('Prix unitaire', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros })),
@@ -4024,7 +4048,9 @@ $('f-accessoire').addEventListener('submit', async (e) => {
   const prixAchat = enCentimes(f.prixAchat.value);
   if (quantite == null || Number.isNaN(quantite) || Number.isNaN(seuil)) return message(f, 'Quantité illisible : un nombre entier.');
   if (Number.isNaN(prixAchat)) return message(f, 'Prix illisible (ex. 9,90).');
-  const champs = { nom: f.nom.value, rayon: f.rayon.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat: f.gratuit.checked ? null : prixAchat, retour: f.retour.checked, gratuit: f.gratuit.checked, note: f.note.value };
+  let lien;
+  try { lien = adresseAchat(f.lien.value); } catch (x) { return message(f, x.message); }
+  const champs = { nom: f.nom.value, lien, rayon: f.rayon.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat: f.gratuit.checked ? null : prixAchat, retour: f.retour.checked, gratuit: f.gratuit.checked, note: f.note.value };
   let nouveau = null;
   const ok = await enregistrer(f, async () => {
     nouveau = await appeler('gestionAccessoire', { action: 'ajouter', champs });

@@ -24,11 +24,13 @@ function fonctionsDeMain() {
   return null;
 }
 
-// Clés de « const REGLAGES = { … } », plus les deux champs que lireReglages ajoute.
+// Clés de « const REGLAGES = { … } », plus les champs que lireReglages ajoute.
 function reglagesServeur(source) {
   const bloc = /const REGLAGES = \{([\s\S]*?)\n\};/.exec(source);
   assert.ok(bloc, 'REGLAGES introuvable dans functions/gestion.js');
-  return new Set([...bloc[1].matchAll(/^\s+(\w+):/gm)].map((m) => m[1]).concat(['expediteur', 'masquees']));
+  // Liens des vendeurs (Racheter, 28/12) : des textes, rangés à part des nombres.
+  const liens = /const LIENS_REGLAGES = \[([^\]]*)\]/.exec(source);
+  return new Set([...bloc[1].matchAll(/^\s+(\w+):/gm)].map((m) => m[1]).concat(['expediteur', 'masquees'], liens ? liens[1].match(/\w+/g) : []));
 }
 
 // Réglages lus par l'admin : « donnees.reglages.x », « r.x » dans les fonctions qui posent « const r = donnees.reglages; »

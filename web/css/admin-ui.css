@@ -1475,6 +1475,17 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-compte > span { flex: 1; min-width: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .admin-body .service-ouvrir { display: inline-block; margin-top: 6px; color: var(--accent); font-weight: 700; text-decoration: none; font-size: 13px; }
+/* Racheter en un clic (Tanguy, 28/12) : lien vers la page du vendeur. Petit dans une liste, plein sur la fiche. */
+.admin-body a.racheter { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.admin-body a.racheter:hover { border-color: var(--accent); }
+.admin-body a.racheter.plein { min-height: 44px; margin: 0 0 14px; padding: 0 20px; border-color: var(--accent); background: var(--accent); color: #fff; }
+.admin-body .a-faire li.ligne-tache > a.racheter { flex: none; gap: 0; padding: 0 12px; border-radius: 12px; }
+.admin-body dl.fiche.kv dd a.racheter::after { content: none; }
+.admin-body .vendeur-racheter { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+@media (max-width: 860px) { .admin-body dl.fiche.kv.seuil-stock:not([hidden]) { display: grid; grid-template-columns: auto 1fr; } }
+.admin-body .avec-racheter { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-body .avec-racheter > div { min-width: 0; }
+@media (max-width: 860px) { .admin-body a.racheter { min-height: 44px; } .admin-body a.racheter.plein { display: flex; } }
 @media (max-width: 860px) { .admin-body [data-panneau="services"] .table td:nth-child(2) { white-space: normal; text-align: right; } }
 @media (max-width: 860px) { .admin-body .cote-accueil { display: none; } }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre > strong { padding: 14px 16px 10px; }
