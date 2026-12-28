@@ -173,6 +173,7 @@ if ((Adb shell cmd wifi status) -notmatch 'connected to') {
                 @{ v = ''; x = "C'est fait" }, @{ v = 'passer'; x = 'Continuer sans Wi-Fi' }
             ) "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
         } while ($r -ne 'passer' -and (Adb shell cmd wifi status) -notmatch 'connected to')
+        if ($r -ne 'passer') { Say 'Tablette en Wi-Fi.' 'Green' }
     }
 }
 if ($sdk -lt 28) { Fail "Papote demande une tablette Android 9 ou plus récente (celle-ci : Android $android)." }
