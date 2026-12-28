@@ -6142,8 +6142,8 @@ $('x-tout').addEventListener('click', async () => {
 // ---------- Fenêtres et formulaires ----------
 
 document.querySelectorAll('dialog .fermer:not(.fermer-pc)').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
-// Clic sur le fond : ferme la fenêtre.
-document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+// Clic sur le fond : ferme la fenêtre, sauf « Installer une tablette » (28/12 : un clic à côté l'a coupée en plein contrôle).
+document.querySelectorAll('dialog:not(.installer-pc)').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
 // Vendeurs déjà utilisés (dépenses et services), du plus fréquent au moins fréquent : proposés sous le champ « Vendeur ».
 function vendeursConnus() {

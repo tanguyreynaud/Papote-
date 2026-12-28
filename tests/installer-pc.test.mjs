@@ -34,3 +34,8 @@ test('PC neuf : « Préparer ce PC » se télécharge depuis l\'aide, et le fich
   assert.match(bat, /^[\x00-\x7f]*$/, 'accents illisibles dans la console');
   assert.ok(!/[^\r]\n/.test(bat), 'fins de ligne Windows');
 });
+
+test('un clic à côté de la fenêtre ne coupe pas l\'installation (28/12, chez Tanguy)', () => {
+  assert.match(lire('admin.html'), /id="d-installer-pc" class="[^"]*\binstaller-pc\b/);
+  assert.match(lire('js/gestion.js'), /'dialog:not\(\.installer-pc\)'\)\.forEach\(\(d\) => d\.addEventListener\('click'/);
+});

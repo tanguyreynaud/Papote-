@@ -129,6 +129,8 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
   fenetre.querySelector('.fermer-pc').addEventListener('click', fermer);
   fenetre.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
   fenetre.querySelectorAll('.installer-pc-reessayer').forEach((b) => b.addEventListener('click', commencer));
+  // Fermée par autre chose pendant l'installation : elle revient, le cadre n'a pas été touché.
+  fenetre.addEventListener('close', () => { if (cadre && etat === 'en-cours') fenetre.showModal(); });
   window.addEventListener('beforeunload', (e) => { if (etat === 'en-cours') e.preventDefault(); });
 
   return function installer() {
