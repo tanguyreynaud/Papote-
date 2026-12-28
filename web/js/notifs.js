@@ -8,6 +8,7 @@ import {
 import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 import { signeSuite } from './suite.js';
 import { heureServeur } from './appel.js';
+import { sansMasques, surMasques } from './moderation.js';
 
 const $ = (id) => document.getElementById(id);
 const WHAT = { photo: 'une photo', video: 'une vidéo', message: 'un message' };
@@ -139,7 +140,7 @@ function events(historique = false) {
     if (date) list.push({ date, icon, text, mine, missed, page, info, cible, qui });
   };
   const addInfo = (date, icon, text, page = PAGE[icon], cible = null, qui = null) => add(date, icon, text, false, false, page, true, cible, qui);
-  for (const p of envois) {
+  for (const p of sansMasques(envois)) {
     if (p.type === 'reply') {
       add(toDate(p.createdAt), 'message', `${grand} a répondu : « ${p.text} »`, false, false, PAGE.message, false, { post: p.id }, MAMIE);
       continue;
@@ -490,6 +491,7 @@ export function startNotifs(current) {
   lireVues();
   const base = (name) => collection(db, 'families', session.fid, name);
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  stops.push(surMasques(() => render()));
   // Tant que l'historique n'est pas ouvert, il reprend après le dernier suivi en direct. Une fois ouvert, un envoi que
   // les nouveaux poussent hors du direct est gardé (il n'est pas supprimé) : pas de trou au milieu de la liste.
   const suivre = (nom, avant, snap) => {

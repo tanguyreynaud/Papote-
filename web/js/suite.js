@@ -71,7 +71,7 @@ export function guetterBout(el, approche) {
 
 /**
  * Une liste d'envois lue par morceaux : la suite est demandée un peu avant le bout. lire(combien, rendre, reponse)
- * s'abonne et rend de quoi arrêter ; reponse(serveur) : false tant que seule la copie du téléphone a répondu.
+ * s'abonne et rend de quoi arrêter ; rendre(envois, lus) : lus compte aussi ceux d'une personne masquée ; reponse(serveur) : false tant que seule la copie du téléphone a répondu.
  */
 export function listeParMorceaux({ el, depart, pas, lire, rendre }) {
   const signe = signeSuite(el);
@@ -81,7 +81,7 @@ export function listeParMorceaux({ el, depart, pas, lire, rendre }) {
   let guet = null;
   const abonner = () => {
     stop?.();
-    stop = lire(limite, (envois) => { compte = envois.length; rendre(envois); }, (serveur) => {
+    stop = lire(limite, (envois, lus = envois.length) => { compte = lus; rendre(envois); }, (serveur) => {
       if (!serveur && compte < limite) return;
       if (compte >= limite) signe.reserver();
       signe.fini();

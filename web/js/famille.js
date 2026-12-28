@@ -1,6 +1,9 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
 import './vieux-navigateur.js';
+import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid } from './appli-android.js';
+import { configurerAFaire, ouvrirConfigurer } from './configurer.js';
+import { moderationIci, chargerMasques, estMasque, sansMasques, masquer, surMasques, signaler } from './moderation.js';
 import { suivreSelecteur, libererCameras, noter } from './boite-noire.js';
 import './clavier.js';
 // Version du code qui tourne sur CE téléphone, écrite à la publication par outils/web/version.mjs (« dev » ailleurs).
@@ -25,7 +28,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
@@ -39,8 +42,8 @@ import {
 } from './abonnement.js';
 import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
-import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
-import { prepareVideo, unlockVideo } from './video.js';
+import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush, notifsNativesAutorisees } from './push.js';
+import { prepareVideo, unlockVideo, apercuVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
@@ -62,6 +65,8 @@ function ouvrirSelecteur(id) {
   // Appareil photo du téléphone : l'iPhone ne prête pas la caméra à deux endroits à la fois. Hors appel, ce que la
   // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
   if (input.hasAttribute('capture') && !currentCall && !callStarting) libererCameras();
+  // Appli Android : la galerie d'Android bloque elle-même au nombre de photos qui reste (5 par envoi, Tanguy 18/12).
+  if (id === 'in-photo-gallery') limiterGalerie(MAX_PHOTOS - pendingPhotos.length);
   suivreSelecteur(input);
   if (input.hasAttribute('capture')) guetterAppareilPasOuvert(input);
   input.click();
@@ -1471,9 +1476,14 @@ function quitterApp(surSortie) {
 
 // Les derniers envois d'un type, du plus récent au plus ancien.
 // Sans l'index Firestore (type + date), on lit les derniers envois et on trie ici.
+// rendre(envois à montrer, nombre d'envois lus) : ceux d'une personne masquée (moderation.js) n'y sont pas, et la liste
+// est redessinée dès qu'on masque ou qu'on remontre quelqu'un.
 // reponse(serveur), facultatif : appelée à chaque réponse, true quand elle vient du serveur, false tant que ce n'est que
 // la copie du téléphone (la suite d'une liste est encore en route, suite.js).
-function watchType(types, max, callback, reponse) {
+function watchType(types, max, rendre, reponse) {
+  let lus = null;
+  const callback = (liste) => { lus = liste; rendre(sansMasques(liste), liste.length); };
+  const finMasques = surMasques(() => { if (lus) callback(lus); });
   const posts = collection(db, 'families', session.fid, 'posts');
   // enRoute : envoi encore seulement dans ce téléphone (le serveur ne l'a pas) : « Envoi… », pas « Envoyé » (25/12).
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }),
@@ -1499,7 +1509,7 @@ function watchType(types, max, callback, reponse) {
       }, true), (e) => console.error('Lecture des envois impossible', e));
     },
   );
-  return () => stop();
+  return () => { finMasques(); stop(); };
 }
 
 // Date courte, toujours sur une ligne dans la carte d'une photo ou d'une vidéo, même à côté de « Envoyé, pas vu » :
@@ -3959,6 +3969,29 @@ async function addVideoFile(file) {
     preparationVideo(0, image);
   };
   try {
+    // Appli Android : le téléphone prépare la vidéo lui-même, même Papote quittée (23/12). Sinon, la page (video.js).
+    const natif = preparerVideoNative(file, MAX_VIDEO_SECONDS, session?.family?.name, (part) => {
+      if (!ici()) return false;
+      preparationVideo(part);
+      return true;
+    });
+    if (natif) {
+      const apercu = await apercuVideo(file, MAX_VIDEO_SECONDS).catch(() => null);
+      if (apercu) montrer(apercu.thumb); else montrer(null);
+      // Échec du téléphone (format qu'il ne sait pas lire) : la page la prépare elle-même, comme avant.
+      const blob = await natif.catch((e) => (/feuille/.test(e?.message || '') ? Promise.reject(e) : null));
+      if (!ici()) return;
+      if (blob) {
+        pendingVideo = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
+        oublierApercuVideo();
+        $('video-preview').src = URL.createObjectURL(blob);
+        setStatus('');
+        feuille.classList.remove('video-attend');
+        preparationVideo(null);
+        syncAddSheet();
+        return;
+      }
+    }
     // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
     // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
     const result = await prepareVideo(file, (done, total) => {
@@ -4324,6 +4357,14 @@ function envoyerGarde(item) {
   ]);
   enVol.set(pid, garde);
   const envoi = sendItem(item);
+  // Appli Android : l'envoi continue appli quittée, son avancée reste dans le volet du téléphone (appli-android.js).
+  if (item.kind === 'video' || item.kind === 'photo' || item.photos) {
+    const quoi = item.kind === 'video' ? 'video' : 'photos';
+    const n = (item.photos || []).length || 1;
+    const qui = session?.family?.name || 'la tablette';
+    envoiCommence(quoi, n, qui);
+    envoi.then(() => envoiFini(true, quoi, n, qui), () => envoiFini(false, quoi, n, qui));
+  }
   // Un autre onglet (ou l'appli installée, qui partage la même mémoire) ne reprend pas cet envoi tant qu'il est en
   // route ici ; le verrou tombe tout seul si cette page disparaît.
   try { navigator.locks?.request(`papote-envoi-${pid}`, () => envoi.then(() => {}, () => {})); } catch (e) { /* vieux navigateur */ }
@@ -4744,6 +4785,7 @@ async function upload(fid, blob, ext, avancement, st = storage, longtemps = fals
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
 function avancementEnvoi(quoi, part) {
   if (part > 0) dernierProgres = Date.now(); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
+  envoiAvance(quoi, part); // appli Android : barre dans le volet du téléphone, même feuille fermée
   if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
@@ -5434,7 +5476,10 @@ async function supprimerMonCompte() {
   try {
     const raison = pourquoiPasSupprimer();
     if (raison) { await notice(raison); return; }
-    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles.\nVos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
+    // Ses envois : gardés par la famille (Tanguy, 05/12), sauf si la personne coche la case (28/12 : une seule fenêtre,
+    // qui parle d'abord du compte ; Apple exige de pouvoir effacer ce qu'on a partagé). Sans famille, pas de case.
+    const effacerEnvois = await demanderSuppression(!!session?.fid || myFamilies.length > 0);
+    if (effacerEnvois === null) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
@@ -5444,7 +5489,7 @@ async function supprimerMonCompte() {
     // Échec (connexion coupée, serveur muet) : message calme et « Réessayer », sans refaire tout le chemin.
     while (!r) {
       try {
-        r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: 30000 })({})).data || {};
+        r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: effacerEnvois ? 120000 : 30000 })({ effacerEnvois })).data || {};
       } catch (e) {
         // Réponse perdue ou trop longue : le compte est peut-être déjà supprimé. Le serveur le dit (25/12).
         const parti = await authUser?.reload?.().then(() => false, (err) => /user-not-found|user-token-expired|user-disabled/.test(err?.code || ''));
@@ -5857,7 +5902,10 @@ async function cameraAllowed() {
 async function autoriserMedia(err, contraintes, usage, repli = null, garde = null) {
   let manque = err;
   for (;;) {
-    const r = await fenetreAutoriser(messageMedia(manque.media, usage, undefined, !!manque.telephone), () => demanderMedia(contraintes, true), repli, garde);
+    const msg = messageMedia(manque.media, usage, undefined, !!manque.telephone);
+    // Appli Android : « Ouvrir les réglages de Papote » ouvre la bonne page d'Android ; au retour, on redemande.
+    const demander = msg.reglages ? () => reglagesPuis(() => demanderMedia(contraintes, false)) : () => demanderMedia(contraintes, true);
+    const r = await fenetreAutoriser(msg, demander, repli, garde);
     if (!r) return null;
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
@@ -6931,6 +6979,12 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     return;
   }
   const url = e.data && e.data.type === 'appel-ouvert' ? String(e.data.url || '') : '';
+  if (url) ouvrirSansRecharger(url);
+});
+
+// Notification touchée (ou lien), l'appli déjà ouverte : fait ce qu'elle dit sans recharger la page, donc sans couper
+// un appel ou un envoi en cours. Service worker (message « appel-ouvert ») et applis Papote (window.papoteOuvrir).
+function ouvrirSansRecharger(url) {
   if (url && new URL(url, location.origin).searchParams.get('sonnerie') === 'ok') { sonnerieConfirmee(); return; }
   // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
@@ -6957,7 +7011,25 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (voir && session) voirDesQuePossible(voir, 12, postDe(new URL(url, location.origin).searchParams));
   const cid = url && new URL(url, location.origin).searchParams.get('appel');
   if (cid && session) answerOnArrival(cid);
-});
+}
+
+// Applis Android et iPhone (relecture 24/12, A8) : une notification touchée pendant que la page est affichée passe
+// par ici au lieu de recharger toute la page (qui coupait l'appel vidéo en cours). Vrai = fait ici ; faux = l'appli
+// recharge comme avant (connexion par lien, adresse inconnue, pas encore connecté).
+const PARAMS_SANS_RECHARGER = new Set(['famille', 'voir', 'envoyer', 'rappeler', 'sos', 'appel', 'sonnerie', 'abonnement']);
+window.papoteOuvrir = (lien) => {
+  try {
+    const u = new URL(String(lien || ''), location.origin);
+    if (u.origin !== location.origin || !session) return false;
+    const noms = [...u.searchParams.keys()];
+    if (!noms.length || noms.some((n) => !PARAMS_SANS_RECHARGER.has(n))) return false;
+    if (u.searchParams.get('abonnement') && u.searchParams.get('abonnement') !== '1') return false;
+    ouvrirSansRecharger(u.href);
+    return true;
+  } catch (e) {
+    return false;
+  }
+};
 
 // Mamie n'a pas répondu : proposer de lui laisser un petit message vidéo à la place.
 async function offerVideoMessage(reason) {
@@ -7301,7 +7373,16 @@ function renderMembers(all) {
       // pas être retiré (règles Firestore) : pas de « ⋮ » pour lui.
       // Celui qui paie non plus, tant que l'abonnement court (payeurProtege, 6e passe du 10/12) : retiré ou privé de son
       // rôle, il payait encore sans plus pouvoir ni régler ni résilier depuis l'appli.
-      if (amFamilyAdmin() && m.id !== session.uid && !isCreator && !payeurProtege(m.id)) {
+      // Applis à installer : chacun peut aussi signaler un proche ou masquer ses envois (moderation.js).
+      const gerable = amFamilyAdmin() && m.id !== session.uid && !isCreator && !payeurProtege(m.id);
+      const moderable = moderationIci() && m.id !== session.uid;
+      if (estMasque(m.id)) {
+        const cache = document.createElement('span');
+        cache.className = 'badge badge-masque';
+        cache.textContent = 'Envois masqués';
+        name.append(cache);
+      }
+      if (gerable || moderable) {
         // Un bouton « ⋮ » ouvre les actions possibles, chacune confirmée avant d'agir.
         const more = document.createElement('button');
         more.type = 'button';
@@ -7310,9 +7391,13 @@ function renderMembers(all) {
         more.textContent = '⋮';
         more.addEventListener('click', async () => {
           const options = [];
-          options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
-          options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'user-moins' });
-          const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: m.email || '' });
+          if (gerable) options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
+          if (moderable) {
+            options.push({ label: estMasque(m.id) ? 'Remontrer ses envois' : 'Masquer ses envois', value: 'masquer', icone: estMasque(m.id) ? 'eye' : 'oeil-barre' });
+            options.push({ label: 'Signaler', value: 'signaler', icone: 'drapeau' });
+          }
+          if (gerable) options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'user-moins' });
+          const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: amFamilyAdmin() ? m.email || '' : '' });
           if (choix === 'admin') {
             const msg = isAdmin
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
@@ -7320,6 +7405,11 @@ function renderMembers(all) {
             if (await askConfirm(msg, isAdmin ? 'Retirer le rôle' : 'Rendre responsable')) setFamilyAdmin(m.id, !isAdmin);
           } else if (choix === 'remove') {
             removeMember(m);
+          } else if (choix === 'signaler') {
+            signaler({ fid: session.fid, qui: { uid: m.id, nom: m.name } });
+          } else if (choix === 'masquer') {
+            if (estMasque(m.id)) { masquer(m.id, false); toast(`Les envois ${deOuD(m.name)}${m.name} sont de nouveau là`); }
+            else if (await askConfirm(`Masquer les envois ${deOuD(m.name)}${m.name} ?\nSes photos, vidéos et messages ne s'affichent plus sur ce téléphone. La tablette ne change pas.`, 'Masquer')) masquer(m.id, true);
           }
         });
         li.append(more);
@@ -7423,6 +7513,9 @@ function membreVisible(uid) {
   if (li?.hidden) { membresOuverts = true; membresRepli(); }
   return li;
 }
+
+// Personne masquée ou remontrée (moderation.js) : sa ligne le dit tout de suite.
+surMasques(() => { if (session && allMembers.length) renderMembers(allMembers); });
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
 // s'il y en a ; soi-même : où changer ses informations ; sinon un mot.
@@ -11015,7 +11108,8 @@ window.addEventListener('appinstalled', rememberInstalled);
 // Ouverte dans l'app Android, ou installée et lancée de son icône : rien à proposer. Avant, inNativeApp() suffisait à
 // tout cacher, mais son jeton est gardé par Chrome (même stockage que l'app) : une fois l'app Android ouverte, Papote
 // dans Chrome ne proposait plus jamais l'installation, même après avoir désinstallé l'app (Tanguy, 05/12).
-const appliInstalleeOuverte = () => launchedFromHomeScreen() || dansAppAndroid() || !!window.PapoteNatif;
+// Appli Papote Android (WebView, 23/12) et iPhone : déjà l'appli, rien à installer.
+const appliInstalleeOuverte = () => launchedFromHomeScreen() || dansAppAndroid() || !!window.PapoteNatif || dansAppliAndroid() || inIosApp() || /PapoteAndroid\//.test(navigator.userAgent);
 async function renderInstallCard() {
   if (appliInstalleeOuverte()) { badgeDu('btn-install', false); $('login-install').hidden = true; $('phone-install').hidden = true; return; }
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
@@ -11046,7 +11140,9 @@ const navigateurAndroid = (ua = navigator.userAgent) => (/SamsungBrowser/.test(u
 // Page ouverte à l'intérieur d'une autre appli (lien d'invitation touché dans Messenger, Facebook, Instagram…) : ce
 // n'est pas un vrai navigateur. Google refuse d'y connecter un compte (sa page d'erreur est en anglais), on ne peut
 // pas y installer Papote, et rien n'y est gardé d'une fois sur l'autre.
-const dansUneAutreAppli = (ua = navigator.userAgent) => /FBAN|FBAV|FB_IAB|Instagram|; wv\)|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|MicroMessenger/.test(ua);
+// « ; wv) » = une WebView Android : aussi celle de l'appli Papote, qui n'est pas « une autre appli » (Tanguy 23/12, Pixel).
+const dansUneAutreAppli = (ua = navigator.userAgent) => !/PapoteAndroid\//.test(ua)
+  && /FBAN|FBAV|FB_IAB|Instagram|; wv\)|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|MicroMessenger/.test(ua);
 
 async function installerApp() {
   if (PLAY_STORE_URL && isAndroid() && !inNativeApp()) {
@@ -11878,6 +11974,29 @@ async function fenetreConfirmerNumero() {
   if (erreur) toast(erreur, 5000);
   else if (telAVerifier()) fenetreCodeTel();
   else toast('Numéro vérifié'); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
+}
+
+// Ce que la page « Configurer votre téléphone » (configurer.js) doit savoir de la famille et de ce compte.
+function configurationTelephone() {
+  return {
+    uid: session?.uid,
+    nom: nomDuProche() || session?.family?.name || '',
+    photo: () => photoTablette(),
+    monNumero: () => telPropre(session?.member?.telephone),
+    ajouterNumero: () => (telAVerifier() ? fenetreCodeTel() : fenetreMonNumero()),
+    contactAFaire: () => {
+      const tel = numeroTablette();
+      return !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
+        && session.family?.abonnement?.statut !== 'resilie' && lireContact()[session.fid] !== tel);
+    },
+    telTablette: () => numeroTablette(),
+    noterContact: () => { noterContact(session.fid, numeroTablette()); renderContact(); },
+    notifsAutorisees: () => {
+      notifsNativesAutorisees();
+      if (!session) return null;
+      return enablePush(fidsDuCompte(), session.uid).then(() => { etatNotifs = etatAutorisationNotifs(); renderNotifsNudge(); }).catch(() => {});
+    },
+  };
 }
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
@@ -12757,11 +12876,14 @@ function showLoginError(message) {
 
 // Appli iPhone : Google refuse de connecter un compte dans une appli, et Apple exigerait alors « Se connecter avec
 // Apple » (règle 4.8). La connexion y passe par l'e-mail et le code à 6 chiffres, comme l'appli de l'écran d'accueil.
-if (inIosApp()) {
+// Appli Android Papote (23/12) : Google refuse aussi de se connecter dans une WebView (« disallowed_useragent »).
+if (inIosApp() || dansAppliAndroid() || /PapoteAndroid\//.test(navigator.userAgent)) {
   $('btn-google').hidden = true;
   const ou = $('btn-google').nextElementSibling;
   if (ou && ou.classList.contains('or')) ou.hidden = true;
 }
+// Règles acceptées avant le premier envoi (Google Play et Apple l'exigent des applis où l'on partage des photos).
+if (moderationIci() && $('login-regles')) $('login-regles').hidden = false;
 // Messenger, Facebook, Instagram… (navigateur intégré à une autre appli) : Google n'y connecte pas. Le bouton n'y est
 // plus montré du tout, seul le lien par e-mail reste (Tanguy, 14/12 : une fenêtre d'explication à la place ne servait
 // à rien). Dans Chrome, Safari et l'appli Papote, rien ne change.
@@ -12777,6 +12899,8 @@ if (dansUneAutreAppli() && !inNativeApp()) {
   titre.textContent = 'Pour rester connecté';
   $('login-autre-appli').replaceChildren(titre, document.createElement('br'), 'Touchez ••• en haut à droite, puis « Ouvrir dans le navigateur ».');
   $('login-autre-appli').hidden = false;
+  // Deux chemins : le navigateur, OU le lien par e-mail juste en dessous (Tanguy 23/12 : « un ou entre les deux »).
+  $('login-autre-appli-ou').hidden = false;
 }
 // L'appli iPhone redonne son état au démarrage, puis à chaque changement (jeton, notifications autorisées dans les
 // Réglages) : la carte « Ce téléphone » suit, et le nouveau jeton est rangé.
@@ -13533,6 +13657,7 @@ async function entrerDansLAppli() {
   }
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);
+  chargerMasques(session.fid, session.uid);
   startNotifs(session);
   const install = renderInstallCard();
   renderAccount();
@@ -13555,7 +13680,13 @@ async function entrerDansLAppli() {
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   const parLien = sharedPending || sepaOkPending || payeurOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || !!voirPending || avisPending || retourPaiement;
-  if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
+  if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) {
+    // Applis Papote : « Configurer votre téléphone » une fois, avant tout le reste (Tanguy, 23/12) ; le petit guide
+    // vient ensuite, s'il a encore lieu d'être.
+    const config = configurationTelephone();
+    if (configurerAFaire(config)) ouvrirConfigurer(config).then(() => { if (session === ouverte && accueilLibre()) accueilPremiereFois(); });
+    else accueilPremiereFois();
+  }
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
   if (sharedPending) { sharedPending = false; openShared(); }

@@ -500,6 +500,24 @@ export function askConfirm(message, okLabel = actionLabel(message), nonLabel = '
 }
 
 /**
+ * « Supprimer mon compte » : une question, et une case pour emporter aussi ses envois (Tanguy, 28/12).
+ * avecCase : la personne a une famille. Rend true (tout effacer), false (la famille garde ses envois) ou null (annulé).
+ */
+export async function demanderSuppression(avecCase) {
+  let corps = null;
+  if (avecCase) {
+    corps = document.createElement('label');
+    corps.className = 'case-effacer';
+    corps.innerHTML = '<input type="checkbox"><span><strong>Effacer aussi mes photos et messages</strong><small>Sinon, la famille les garde.</small></span>';
+  }
+  const oui = await dialog('Supprimer votre compte ? Vous quitterez toutes vos familles. C\'est définitif.', [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: 'Supprimer', value: true, cls: 'primary danger-btn' },
+  ], { icone: 'trash', danger: true, corps });
+  return oui ? !!corps?.querySelector('input').checked : null;
+}
+
+/**
  * Réponse de la tablette à « Vérifier la tablette », telle qu'elle l'écrit (« Wifi « Maison », internet OK, carte SIM
  * présente (réseau 4G, Orange LTE bande 20 -97 dBm). Batterie 65 % (en charge). Version 2.99.135, canal normal. ») :
  * rendue en mots de tous les jours (Tanguy, 11/12 : « ça fait message pour un développeur »). Ni bande, ni dBm, ni
