@@ -28,4 +28,12 @@ const lister = async (db, maintenant = Date.now()) => (await db.collection('suiv
   .map((x) => ({ ...x, etat: x.etat === 'en-cours' && maintenant - x.vuLe > MUETTE_MS ? 'arretee' : x.etat }))
   .sort((a, b) => b.vuLe - a.vuLe);
 
-module.exports = { fiche, suivre, oublier, lister, MUETTE_MS };
+// Pas encore dans le stock, mais un PC s'en occupe (ou s'en occupait il y a moins d'un jour) : sa présence est normale.
+const ABANDON_MS = 24 * 3600e3;
+async function enInstallation(db, serie, maintenant = Date.now()) {
+  if (typeof serie !== 'string' || !serie || serie.includes('/')) return false;
+  const s = (await db.doc(`suiviInstallations/${serie}`).get()).data();
+  return !!s && maintenant - s.vuLe < ABANDON_MS;
+}
+
+module.exports = { enInstallation, ABANDON_MS, fiche, suivre, oublier, lister, MUETTE_MS };
