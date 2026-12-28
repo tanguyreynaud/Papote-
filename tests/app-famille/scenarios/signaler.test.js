@@ -1,6 +1,6 @@
 // Applis Android et iPhone (25/12) : ce que Google Play et Apple exigent d'une appli où l'on partage des photos et des
-// messages, même en famille. Règles acceptées à la connexion, « Signaler » un envoi ou un proche (vraie fonction
-// declarationChat), « Masquer ses envois » (sur ce téléphone seulement), « Supprimer mon compte » avec ses envois
+// messages, même en famille. Règles acceptées à la connexion, « Signaler » dans « ⋮ » d'un membre (vraie fonction
+// declarationChat), jamais sur une photo ni un message (Tanguy, 28/12), « Masquer ses envois » (sur ce téléphone seulement), « Supprimer mon compte » avec ses envois
 // (vraie fonction supprimerMonCompte). Dans un navigateur, rien de tout cela ne se voit.
 // CAPTURES=<dossier> : garde les vrais écrans (avant / après pour Tanguy).
 
@@ -56,7 +56,7 @@ async function famille(t1, t2, mails) {
 }
 const poser = (fid, id, uid, nom, plus) => s.db.doc(`families/${fid}/posts/${id}`).set({ authorUid: uid, authorName: nom, createdAt: new Date(), ...plus });
 
-test('Appli : signaler un message (réseau coupé puis « Réessayer »), masquer la personne, la remontrer ; dans un navigateur, rien', async () => {
+test('Appli : signaler quelqu\'un depuis « ⋮ » (réseau coupé puis « Réessayer »), masquer la personne, la remontrer ; dans un navigateur, rien', async () => {
   const julie = await banc.telephone('Julie');
   const paul = await banc.telephone('Paul');
   const { fid, julie: uJulie, paul: uPaul } = await famille(julie, paul, ['julie.sig@exemple.fr', 'paul.sig@exemple.fr']);
@@ -74,20 +74,25 @@ test('Appli : signaler un message (réseau coupé puis « Réessayer »), masque
   await g.attendreVue(paul, 'view-home', 30_000);
   await paul.page.evaluate(() => document.querySelector('#configurer')?.remove());
 
-  // Le message de Julie : appui long, « Signaler ». Le sien : pas de « Signaler ».
+  // Un message : appui long, rien de plus qu'avant. « Signaler » est dans « ⋮ » de Julie, Réglages > La famille.
   await g.ouvrirTuile(paul, 'messages');
-  const deJulie = paul.page.locator('li.msg', { hasText: 'Le petit a marché' });
-  await deJulie.waitFor();
-  await g.appuiLong(paul, 'li.msg[data-post="mp"]');
+  await paul.page.locator('li.msg', { hasText: 'Le petit a marché' }).waitFor();
+  await g.appuiLong(paul, 'li.msg[data-post="mj"]');
   await paul.page.locator('.reac-menu').waitFor();
-  assert.strictEqual(await paul.page.locator('.reac-action', { hasText: 'Signaler' }).count(), 0, 'son propre message');
+  assert.strictEqual(await paul.page.locator('.reac-menu', { hasText: 'Signaler' }).count(), 0, 'pas sur un message');
   await paul.page.keyboard.press('Escape');
   await paul.page.locator('.reac-voile').waitFor({ state: 'detached' });
-  await g.appuiLong(paul, 'li.msg[data-post="mj"]');
-  await capture(paul, 'message-appui-long');
-  await paul.page.locator('.reac-action', { hasText: 'Signaler' }).click();
-  await fenetre(paul).getByText('Signaler ce message').waitFor();
-  await capture(paul, 'signaler-raisons');
+  await paul.page.goto(`${banc.origine}/`);
+  await g.attendreVue(paul, 'view-home', 30_000);
+  await paul.page.evaluate(() => document.querySelector('#configurer')?.remove());
+  await g.ouvrirFamille(paul);
+  const ligne = paul.page.locator(`li.member-row[data-uid="${uJulie}"]`);
+  await capture(paul, 'famille-membres');
+  await ligne.locator('.member-more').click();
+  await fenetre(paul).getByRole('button', { name: 'Signaler' }).waitFor();
+  await capture(paul, 'proche-menu');
+  await fenetre(paul).getByRole('button', { name: 'Signaler' }).click();
+  await fenetre(paul).getByText('Signaler Julie').waitFor();
   await fenetre(paul).getByRole('button', { name: 'Insultes ou harcèlement' }).click();
   await fenetre(paul).getByText('n\'est pas parti').waitFor();
   banc.tolerer(paul, /declarationChat/); // la coupure jouée exprès
@@ -100,27 +105,31 @@ test('Appli : signaler un message (réseau coupé puis « Réessayer »), masque
   assert.strictEqual(fiches.length, 1, 'arrivé à l\'équipe');
   assert.strictEqual(fiches[0].auteur.uid, uPaul);
   const lu = JSON.stringify(fiches[0].reponses);
-  for (const mot of ['Insultes ou harcèlement', uJulie, 'message mj', 'Le petit a marché']) assert.ok(lu.includes(mot), mot);
+  for (const mot of ['Insultes ou harcèlement', uJulie]) assert.ok(lu.includes(mot), mot);
 
   // « Masquer ses envois » dans la même fenêtre : le message part de ce téléphone, pas de la base ; survit au rechargement.
   await fenetre(paul).getByRole('button', { name: 'Masquer ses envois' }).click();
-  await deJulie.waitFor({ state: 'detached' });
+  await ligne.getByText('Envois masqués').waitFor();
   assert.ok((await s.db.doc(`families/${fid}/posts/mj`).get()).exists, 'la tablette ne change pas');
-  await paul.page.reload();
-  await paul.page.waitForFunction(() => document.querySelector('li.msg[data-post="mp"]') || !document.getElementById('view-home').hidden, null, { timeout: 30_000 });
+  await paul.page.goto(`${banc.origine}/`);
+  await g.attendreVue(paul, 'view-home', 30_000);
+  await paul.page.evaluate(() => document.querySelector('#configurer')?.remove());
+  await g.ouvrirTuile(paul, 'messages');
+  await paul.page.locator('li.msg[data-post="mp"]').waitFor();
+  assert.strictEqual(await paul.page.locator('li.msg[data-post="mj"]').count(), 0, 'message de Julie masqué');
+  await paul.page.goto(`${banc.origine}/`);
+  await g.attendreVue(paul, 'view-home', 30_000);
   await paul.page.evaluate(() => document.querySelector('#configurer')?.remove());
   await g.ouvrirFamille(paul);
-  const ligne = paul.page.locator(`li.member-row[data-uid="${uJulie}"]`);
   await ligne.getByText('Envois masqués').waitFor();
   await ligne.locator('.member-more').click();
   await fenetre(paul).getByRole('button', { name: 'Remontrer ses envois' }).waitFor();
   assert.strictEqual(await fenetre(paul).getByRole('button', { name: /responsable|Retirer/ }).count(), 0, 'un simple proche ne gère pas les autres');
-  await capture(paul, 'proche-menu');
   await fenetre(paul).getByRole('button', { name: 'Remontrer ses envois' }).click();
   await ligne.getByText('Envois masqués').waitFor({ state: 'detached' });
 });
 
-test('Appli : règles à la connexion ; « Signaler » sous la photo d\'un autre ; compte supprimé avec ses envois', async () => {
+test('Appli : règles à la connexion ; rien de plus sous une photo ; compte supprimé avec ses envois', async () => {
   const julie = await banc.telephone('Julie');
   const paul = await banc.telephone('Paul');
   const { fid, julie: uJulie, paul: uPaul } = await famille(julie, paul, ['julie.regles@exemple.fr', 'paul.regles@exemple.fr']);
@@ -137,29 +146,18 @@ test('Appli : règles à la connexion ; « Signaler » sous la photo d\'un autre
   await neuf.page.reload();
   await g.attendreVue(neuf, 'view-login', 30_000);
   await neuf.page.locator('#login-regles').waitFor();
-  assert.strictEqual(await neuf.page.locator('#login-regles a').getAttribute('href'), 'https://mapapote.fr/regles.html');
+  assert.strictEqual(await neuf.page.locator('#login-regles a').first().getAttribute('href'), 'https://mapapote.fr/regles.html');
   await capture(neuf, 'connexion-apres');
 
-  for (const [t, nom] of [[paul, 'proche'], [julie, 'responsable']]) {
-    await g.ouvrirTuile(t, 'photos');
-    await t.page.locator('li.shot[data-post="pj"] .shot-frame').first().click();
-    await t.page.locator('#viewer').waitFor();
-    assert.strictEqual(await t.page.locator('#viewer-signaler').isVisible(), false);
-    if (nom === 'proche') await capture(t, 'photo-avant');
-    await t.page.keyboard.press('Escape');
-    await dansLAppliAndroid(t);
-    await t.page.goto(`${banc.origine}/`);
-    await g.attendreVue(t, 'view-home', 30_000);
-    await t.page.evaluate(() => document.querySelector('#configurer')?.remove());
-    await g.ouvrirTuile(t, 'photos');
-    const autre = nom === 'proche' ? 'pj' : 'pp';
-    await t.page.locator(`li.shot[data-post="${autre}"] .shot-frame`).first().click();
-    await t.page.locator('#viewer-signaler').waitFor();
-    await capture(t, `photo-apres-${nom}`);
-    const debord = await t.page.evaluate(() => document.querySelector('.viewer-actions').scrollWidth - document.querySelector('.viewer-actions').clientWidth);
-    assert.ok(debord <= 0, 'les boutons tiennent');
-    await t.page.keyboard.press('Escape');
-  }
+  // Une photo en grand, dans l'appli : les mêmes boutons que dans un navigateur.
+  await dansLAppliAndroid(paul);
+  await paul.page.goto(`${banc.origine}/`);
+  await g.attendreVue(paul, 'view-home', 30_000);
+  await paul.page.evaluate(() => document.querySelector('#configurer')?.remove());
+  await g.ouvrirTuile(paul, 'photos');
+  await paul.page.locator('li.shot[data-post="pj"] .shot-frame').first().click();
+  await paul.page.locator('#viewer').waitFor();
+  assert.strictEqual(await paul.page.locator('#viewer', { hasText: 'Signaler' }).count(), 0, 'pas sur une photo');
 
   // Paul s'en va et emporte ses envois ; ceux de Julie restent.
   await paul.page.goto(`${banc.origine}/`);

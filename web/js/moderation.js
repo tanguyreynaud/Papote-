@@ -1,6 +1,7 @@
 // « Signaler » et « Masquer ses envois » (25/12), dans les applis Android et iPhone seulement. Google Play et Apple
-// l'exigent de toute appli où des personnes publient ce que d'autres voient, même en famille : signaler un envoi ou une
-// personne à l'éditeur, et ne plus voir quelqu'un. Dans un navigateur, rien ne change.
+// l'exigent de toute appli où des personnes publient ce que d'autres voient, même en famille : signaler quelqu'un à
+// l'éditeur, et ne plus le voir. Seulement dans « ⋮ » d'un membre, jamais sur une photo ni un message (Tanguy, 28/12 :
+// « on va pas signaler dans sa propre famille »). Dans un navigateur, rien ne change.
 //
 //   signaler : même chemin que les demandes du chat d'aide (declarationChat, functions/declaration.js) : l'équipe la
 //              reçoit par e-mail et dans l'admin (Clients > Déclarations). La personne signalée n'est pas prévenue.
@@ -58,7 +59,6 @@ const RAISONS = [
   { label: 'Arnaque ou publicité', value: 'Arnaque ou publicité' },
   { label: 'Autre raison', value: 'Autre raison' },
 ];
-const QUOI = { photo: 'cette photo', video: 'cette vidéo', message: 'ce message', reply: 'ce message' };
 
 async function envoyer(corps) {
   const jeton = await window.papoteJeton?.();
@@ -81,12 +81,11 @@ async function envoyer(corps) {
 }
 
 /**
- * Signale un envoi (post) ou une personne (post absent). qui : { uid, nom } ; peutMasquer : faux pour la tablette.
+ * Signale une personne. qui : { uid, nom }.
  * Tout se passe dans une seule fenêtre : « Envoi… », puis « C'est signalé », ou « Réessayer ».
  */
-export async function signaler({ fid, post = null, qui, peutMasquer = true }) {
-  const quoi = post ? QUOI[post.type] || 'cet envoi' : qui.nom;
-  const raison = await chooseAction(`Signaler ${quoi}`, RAISONS);
+export async function signaler({ fid, qui }) {
+  const raison = await chooseAction(`Signaler ${qui.nom}`, RAISONS);
   if (!raison) return;
   const corps = {
     famille: fid,
@@ -96,8 +95,6 @@ export async function signaler({ fid, post = null, qui, peutMasquer = true }) {
     reponses: [
       { question: 'Raison', reponse: raison },
       { question: 'Personne signalée', reponse: `${qui.nom} (${qui.uid})` },
-      ...(post ? [{ question: 'Envoi signalé', reponse: `${post.type} ${post.id}` }] : []),
-      ...(post?.text ? [{ question: 'Texte de l\'envoi', reponse: post.text }] : []),
     ],
     photos: [],
     conversation: [],
@@ -121,9 +118,9 @@ export async function signaler({ fid, post = null, qui, peutMasquer = true }) {
       f.texte('Vérifiez la connexion.');
       f.boutons([{ label: 'Réessayer', cls: 'primary', action: tenter }]);
     } else {
-      const proposer = peutMasquer && !estMasque(qui.uid);
+      const proposer = !estMasque(qui.uid);
       f.titre('C\'est signalé');
-      f.texte('L\'équipe Papote regarde sous 24 heures. La personne n\'est pas prévenue.');
+      f.texte('L\'équipe Papote va regarder. La personne n\'est pas prévenue.');
       f.boutons([
         ...(proposer ? [{ label: 'Masquer ses envois', value: 'masquer', cls: 'secondary' }] : []),
         { label: 'OK', value: false, cls: 'primary' },

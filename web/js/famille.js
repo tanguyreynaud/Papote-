@@ -1829,9 +1829,6 @@ function viewerHabiller(post, racine = document) {
   q('viewer-avant').hidden = rang <= 0;
   q('viewer-apres').hidden = rang < 0 || rang >= viewerListe.length - 1;
   q('viewer-delete').hidden = !canDelete(post);
-  // Applis à installer : « Signaler » l'envoi d'un autre (bouton absent d'une page gardée d'avant : sw.js).
-  const drapeau = q('viewer-signaler') || racine.querySelector('[data-v="viewer-signaler"]');
-  if (drapeau) drapeau.hidden = !moderationIci() || post.authorUid === session?.uid;
 }
 // « Vu par Mamie Jeanne hier à 11 h » (coche verte), « Pas encore vu par Mamie Jeanne », ou la vidéo retenue jusqu'au
 // renouvellement du forfait (« Visible le 13 »).
@@ -2189,22 +2186,6 @@ $('viewer-delete').addEventListener('click', async () => {
   try { await removePost(post); toast(post.type === 'video' ? 'Vidéo supprimée' : 'Photo supprimée'); } catch (err) { console.error(err); notice('La suppression a échoué. Vérifiez la connexion.'); }
 });
 
-$('viewer-signaler')?.addEventListener('click', () => {
-  const post = viewerPost;
-  if (post && !post.portrait) signalerEnvoi(post);
-});
-// Signaler un envoi (applis à installer). L'envoi masqué dans la foulée quitte la visionneuse.
-async function signalerEnvoi(post) {
-  const tablette = post.type === 'reply';
-  await signaler({
-    fid: session.fid, post, peutMasquer: !tablette,
-    qui: { uid: post.authorUid, nom: tablette ? session.family.name : post.authorName || 'cette personne' },
-  });
-  if (!estMasque(post.authorUid)) return;
-  if (!$('viewer').hidden && viewerPost?.authorUid === post.authorUid) history.back();
-  toast(`Les envois ${deOuD(post.authorName)}${post.authorName} sont masqués`);
-}
-
 // Enregistrer sur le téléphone : feuille de partage sur iPhone (« Enregistrer l'image »),
 // téléchargement ailleurs (la photo arrive dans la galerie, dossier Téléchargements).
 $('viewer-save').addEventListener('click', async () => {
@@ -2323,13 +2304,11 @@ function carteMessage(post, grand) {
   appuiLong(li, async () => {
     const actions = [];
     if (post.text && navigator.clipboard?.writeText) actions.push({ label: 'Copier', value: 'copier', icone: 'copie' });
-    if (moderationIci() && !mine) actions.push({ label: 'Signaler', value: 'signaler', icone: 'drapeau' });
     if (canDelete(post)) actions.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
     const actuel = listeReactions(post).find((x) => x.uid === session.uid)?.e || null;
     const choix = await barreReactions(li, actuel, actions);
     if (choix && typeof choix === 'object') {
       if (choix.action === 'copier') navigator.clipboard.writeText(post.text).then(() => toast('Message copié'), () => toast("Le message n'a pas pu être copié."));
-      else if (choix.action === 'signaler') signalerEnvoi(post);
       else if (choix.action === 'supprimer') confirmDelete(post, 'ce message', li);
     } else if (choix !== undefined) poserReaction(post, choix);
   });
