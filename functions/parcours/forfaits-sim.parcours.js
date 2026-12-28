@@ -89,7 +89,7 @@ test('garde-fou du forfait : la famille de la tablette reçoit le forfait de sa 
 // tablette muette : « sans doute coupée par le forfait », jamais une panique « ne répond plus ».
 async function familleSurSim(finForfait) {
   // 14 h à Paris (l'e-mail à la famille part en journée seulement).
-  const heure = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  const heure = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date(Date.now())));
   s.avancer(((14 - heure + 24) % 24) / 24);
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const t = await a.tablettePreparee();
@@ -103,7 +103,6 @@ async function familleSurSim(finForfait) {
   const forfait = (await s.lire(`families/${fid}`)).forfaitSim;
   assert.strictEqual(forfait.finForfait, finForfait);
   // Ce que la tablette envoie déjà (Sync.java : sim.dataCycleMo, plafondMo, niveau, cycleDebut) : rien de nouveau.
-  // Date.now() et non new Date() : seule la première suit s.avancer (lancé après 14 h, l'essai mêlait deux jours).
   const cycleDebut = new Date(Date.now()).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
   const fiche = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   const conso = (mo) => fiche.update({
