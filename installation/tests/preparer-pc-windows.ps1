@@ -23,6 +23,7 @@ New-Item -ItemType Directory -Force -Path (Split-Path $fausseCle) | Out-Null
 Set-Content $fausseCle '{}'
 try {
     & $powershell -NoProfile -ExecutionPolicy Bypass -File $script -Branche $Branche -SansFenetre
+    if ($LASTEXITCODE) { Get-Content (Join-Path $dossier 'preparer-erreur.txt') -Encoding UTF8; $global:LASTEXITCODE = 1 }
     Verifier ($LASTEXITCODE -eq 0) "PC avec la clé d'administration : prêt"
     Push-Location (Join-Path $dossier 'Papote\outils\gestion')
     & (Join-Path $dossier 'node\node.exe') -e "require('../admin/node_modules/firebase-admin'); require('../admin/node_modules/firebase-admin/lib/firestore')"

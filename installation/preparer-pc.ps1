@@ -45,7 +45,10 @@ $Travail = {
     function Lancer-Programme([string]$programme, [string]$souci) { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         $sortie = & (Join-Path $Dossier $programme) @args 2>&1 | ForEach-Object { "$_" }
         $ErrorActionPreference = $old
-        if ($LASTEXITCODE) { throw "$souci : $($sortie | Select-Object -Last 1)" } }
+        if (-not $LASTEXITCODE) { return }
+        # Le message du programme en entier, pour comprendre après coup.
+        Set-Content -Path (Join-Path $Dossier 'preparer-erreur.txt') -Value $sortie -Encoding UTF8
+        throw "$souci : $($sortie | Where-Object { $_ -notmatch 'complete log of this run' } | Select-Object -Last 1)" }
     function Git { Lancer-Programme 'git\cmd\git.exe' "Papote n'a pas pu être téléchargé" @args }
     try {
         New-Item -ItemType Directory -Force -Path $Dossier | Out-Null
@@ -73,7 +76,9 @@ $Travail = {
         # dossier neuf. Un PC relié depuis Papote Admin n'en a pas besoin.
         $outils = Join-Path $papote 'outils\admin'
         if ((Test-Path (Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json')) -and -not (Test-Path (Join-Path $outils 'node_modules\firebase-admin'))) {
-            Lancer-Programme 'node\npm.cmd' "Les outils de Papote n'ont pas pu être téléchargés" install --prefix $outils --ignore-scripts --no-package-lock --no-audit --no-fund
+            Push-Location $outils
+            try { Lancer-Programme 'node\npm.cmd' "Les outils de Papote n'ont pas pu être téléchargés" install --ignore-scripts --no-package-lock --no-audit --no-fund }
+            finally { Pop-Location }
         }
         Etape 5 'Dernier réglage'
         . (Join-Path $papote 'installation\lien-admin.ps1')
