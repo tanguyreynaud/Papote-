@@ -52,7 +52,7 @@ test('Dans les 30 jours : seule « Annuler ma commande » est proposée ; annula
   await s.calme();
   const fam = await famille(fid);
   assert.ok(['resilie', 'aucun'].includes(fam.abonnement.statut), `statut ${fam.abonnement.statut}`);
-  await julie.page.goBack();
+  // On est mené au bouton du retour, dans « Mon profil » (24/12).
   await g.attendreVue(julie, 'view-profile');
   await julie.page.locator('#retour-box', { hasText: 'Tablette à nous rendre' }).waitFor();
   assert.ok(g.dernierMail('julie@exemple.fr'), 'e-mail avec les instructions de retour');
@@ -143,7 +143,7 @@ test('Tablette installée sans commande : 48 h pour relier la commande payée pa
   const { code } = await g.lire(`commandes/${abonnement}`);
   await julie.page.fill(champ, code);
   await julie.page.click('#abo-banner-paid button[type=submit]');
-  await g.toast(julie, 'Commande reliée');
+  await g.toast(julie, 'La commande est reliée à votre famille');
   await s.calme();
   await julie.page.locator('#abo-banner').waitFor({ state: 'hidden' });
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');

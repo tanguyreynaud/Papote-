@@ -1,0 +1,25 @@
+// « Installer une tablette » par le câble (web/js/installer-pc.js) : l'adresse ouverte sur le PC a exactement la forme que
+// ouvrir-depuis-admin.ps1 accepte (branche de la tablette, installation/). Changer l'une sans l'autre casse tout.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { nouvelleLiaison } from '../web/js/installer-pc.js';
+
+const lire = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
+
+test('port entre 20000 et 45000, jeton de 32 caractères, même adresse pour le programme et le cadre', () => {
+  for (const o of [0, 1, 127, 255]) {
+    const { lien, page, origine } = nouvelleLiaison((n) => new Uint8Array(n).fill(o));
+    const m = lien.match(/^papote-installer:(\d{5})\/([0-9a-f]{32})$/);
+    assert.ok(m, lien);
+    assert.ok(+m[1] >= 20000 && +m[1] <= 45000, m[1]);
+    assert.equal(origine, `http://localhost:${m[1]}`);
+    assert.equal(page, `${origine}/?k=${m[2]}`);
+  }
+  assert.notEqual(nouvelleLiaison().lien, nouvelleLiaison().lien);
+});
+
+test('la croix de cette fenêtre passe par la question « Fermer l\'installation ? », pas par la fermeture commune', () => {
+  assert.match(lire('admin.html'), /id="d-installer-pc"[\s\S]{0,200}class="fermer fermer-pc"/);
+  assert.match(lire('js/gestion.js'), /'dialog \.fermer:not\(\.fermer-pc\)'/);
+});

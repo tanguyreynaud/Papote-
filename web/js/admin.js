@@ -7,7 +7,7 @@ import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
-import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras } from './dialogue.js';
+import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
@@ -118,7 +118,13 @@ function retourSurLaPage(delai) {
   });
 }
 
-$('btn-signout').addEventListener('click', () => signOut(auth));
+// Qui se déconnecte ne reçoit plus les notifications de l'admin sur ce téléphone (relecture admin-8, point 5).
+$('btn-signout').addEventListener('click', async () => {
+  if (!$('btn-notif-couper').hidden) {
+    await Promise.race([import('./notif-admin.js').then((n) => n.couperNotif(appeler)), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {});
+  }
+  signOut(auth);
+});
 // Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
 // après plus d'une minute ailleurs (commande arrivée entre-temps).
 let quitteLe = 0;
@@ -225,15 +231,18 @@ async function loadOrders() {
       ligneVersFiche(li, c.id);
       li.querySelector('.muted').textContent = `Commandé ${ago(toDate(c.creeLe))}${c.fid ? ' · famille créée' : ''}`;
       li.querySelector('.adresse').textContent = livraisonTexte(c);
-      const etapes = etapesEnvoi(c, {}).filter((e) => !e.saute || !e.saute({}));
       const p = c.preparation;
+      const toutes = etapesEnvoi(c, {});
+      const etat = { faits: {}, ...(p || {}) };
+      const etapes = toutes.filter((e) => !e.saute || !e.saute(etat));
       const commencee = !!(p && Object.keys(p.faits || {}).length);
-      const n = commencee ? Math.min(Number(p.etape) || 0, etapes.length - 1) : 0;
+      const n = commencee ? etapeDeReprise(toutes, etat) : 0;
       li.querySelector('.avancement').textContent = commencee
-        ? `Étape ${n + 1} sur ${etapes.length} : ${etapes[n].titre}` : `Pas commencée · ${etapes.length} étapes`;
+        ? `Étape ${n + 1} sur ${etapes.length} : ${typeof etapes[n].titre === 'function' ? etapes[n].titre(etat) : etapes[n].titre}` : `Pas commencée · ${etapes.length} étapes`;
       const bouton = li.querySelector('button');
       bouton.textContent = commencee ? 'Reprendre la préparation' : 'Préparer l\'envoi';
       bouton.addEventListener('click', () => preparerEnvoi(c, bouton));
+      li.dataset.commande = c.id;
       return li;
     }));
   } catch (err) {
@@ -246,22 +255,127 @@ const avecTiret = (code) => String(code || '').replace(/^(.{4})(.{4})$/, '$1-$2'
 const simTexte = (l) => (l ? [l.numero || `ICCID …${String(l.iccid || '').slice(-4)}`, l.operateur].filter(Boolean).join(' · ') : '');
 const creer = (tag, attrs = {}, texte = '') => Object.assign(document.createElement(tag), attrs, texte ? { textContent: texte } : {});
 
+// Carte « c'est fait » (style de « Relier à la famille », Tanguy 23/12) : coche verte, titre, une ligne dessous.
+function carteFaite(titre, sous) {
+  const carte = creer('div', { className: 'pc-reliee', role: 'status' });
+  const lignes = creer('div');
+  const ligne = creer('span');
+  ligne.append(...(Array.isArray(sous) ? sous : [sous]).filter((x) => x != null && x !== ''));
+  lignes.append(creer('strong', {}, titre), ligne);
+  carte.append(creer('span', { className: 'pc-reliee-coche', ariaHidden: 'true' }, '✓'), lignes);
+  return carte;
+}
+
+// « Préparer l'envoi » en 5 étapes (Tanguy, 24/12 ; 14 avant) : chaque étape réunit plusieurs anciennes étapes, qui en
+// deviennent les parties, sur un seul écran. Aucun contrôle retiré : une étape n'est faite que quand chacune de ses
+// parties l'est (pret, cases), et « C'est fait » valide les parties dans l'ordre (la tablette réservée avant la carte
+// SIM, la carte testée avant la famille). Chaque partie faite est notée sous sa propre clé (faits.depot, faits.remise…
+// que le serveur relit).
+function etapeGroupee(cle, titre, texte, parties, options = {}) {
+  const vues = (e) => parties.filter((p) => p && (!p.saute || !p.saute(e)));
+  const valeur = (v, e) => (typeof v === 'function' ? v(e) : v);
+  return {
+    cle,
+    titre,
+    texte,
+    bouton: options.bouton,
+    saute: (e) => !vues(e).length,
+    parties,
+    contenu(zone, e, maj) {
+      const liste = vues(e);
+      for (const p of liste) {
+        const bloc = creer('div', { className: 'pc-partie' });
+        zone.append(bloc);
+        if (p.sousTitre && liste.length > 1) bloc.append(creer('h4', { className: 'pc-sous-titre' }, p.sousTitre));
+        const t = valeur(p.texte, e);
+        if (t) bloc.append(creer('p', { className: p.sousTitre ? 'pc-texte' : 'pc-texte small' }, t));
+        const dedans = creer('div', { className: 'pc-contenu' });
+        // Passe « moins de touchers » (24/12) : la case à cocher seule devient une ligne à faire, et le bouton du bas
+        // (« C'est fait », « Colis déposé ») vaut la coche. Même contrôle, un toucher de moins par case.
+        const cases = (valeur(p.cases, e) || []).map((texteCase) => {
+          // Case qui engage de l'argent (hors-forfait, une fois par carte) : gardée à cocher.
+          if (p.garderCase) {
+            const l = creer('label', { className: 'pc-case' });
+            const coche = creer('input', { type: 'checkbox', checked: !!(e.faits && e.faits[p.cle]) });
+            coche.addEventListener('change', maj);
+            l.append(coche, creer('span', {}, texteCase));
+            return l;
+          }
+          const l = creer('p', { className: 'pc-rappel' });
+          l.append(creer('span', { className: 'pc-rappel-puce', ariaHidden: 'true' }, '›'), creer('span', {}, texteCase));
+          return l;
+        });
+        const caseZone = cases.length ? creer('div', { className: 'pc-cases' }) : null;
+        if (caseZone) caseZone.append(...cases);
+        bloc.append(...(p.apres ? [caseZone, dedans] : [dedans, caseZone]).filter(Boolean));
+        if (p.contenu) p.contenu(dedans, e, maj);
+      }
+    },
+    pret: (e) => vues(e).every((p) => !p.pret || p.pret(e)),
+    pourquoi: (e) => {
+      const p = vues(e).find((x) => x.pret && !x.pret(e));
+      return p && p.pourquoi ? p.pourquoi(e) : '';
+    },
+    async valider(e) {
+      e.faits = e.faits || {};
+      for (const p of vues(e)) {
+        if (p.valider) await p.valider(e);
+        e.faits[p.cle] = Date.now();
+      }
+    },
+  };
+}
+
+// Les 5 étapes, dans l'ordre : la carte SIM testée AVANT de relier à la famille (le test passe par le code de la
+// tablette, fermé une fois dans la famille).
+function cinqEtapes(parties) {
+  const p = Object.fromEntries(parties.map((x) => [x.cle, x]));
+  return [
+    etapeGroupee('g-tablette', 'La tablette', 'Prenez une tablette installée, avec son numéro T-… collé dessus.', [p.mode, p.tablette]),
+    etapeGroupee('g-sim', 'La carte SIM', 'Mettez la carte dans la tablette, puis testez-la.', [p.sim, p['sim-installer'], p.operateur]),
+    // Sans famille préparée (commande offerte) : seulement « Éteindre la tablette ».
+    // En main propre, rien à éteindre : seulement « Relier à la famille ».
+    etapeGroupee('g-relier', (e) => {
+      const relier = !p.famille.saute(e);
+      const eteindre = !(p.eteindre.saute && p.eteindre.saute(e));
+      return relier && eteindre ? 'Relier et éteindre' : relier ? 'Relier à la famille' : 'Éteindre la tablette';
+    }, (e) => (p.famille.saute(e) ? null : 'Laissez la tablette allumée et connectée à internet.'), [p.famille, p.eteindre]),
+    etapeGroupee('g-colis', 'Le colis', null, [p.colis, p.articles]),
+    etapeGroupee('g-envoi', 'Étiquette et dépôt', null, [p.etiquette, p.depot], { bouton: p.depot.bouton }),
+    etapeGroupee('g-remise', 'Remettre la tablette', null, [p.remise], { bouton: p.remise.bouton }),
+  ];
+}
+
+// Reprise d'une préparation (commencée avant le 24/12 en 14 étapes, ou pas) : la première étape dont une partie
+// n'est pas encore faite, plutôt que le numéro gardé, qui ne correspond plus.
+function etapeDeReprise(etapes, etat) {
+  const faits = etat.faits || {};
+  const vues = etapes.filter((x) => !x.saute || !x.saute(etat));
+  const n = vues.findIndex((x) => x.parties.some((p) => p && (!p.saute || !p.saute(etat)) && !faits[p.cle]));
+  return n < 0 ? vues.length - 1 : n;
+}
+
 // Étapes de l'envoi d'une commande. ctx : { stock, sims, accessoires } (vide pour seulement compter les étapes).
 function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
-  // Offre unique (29/10/2026) : la carte SIM part dans chaque tablette, même pour une ancienne commande Wi-Fi de test.
-  const internet = true;
+  // Carte SIM dans chaque tablette, sauf la tablette sur la box du client (formule « wifi », 25/12) : sans carte,
+  // l'étape « La carte SIM » disparaît d'elle-même.
+  const internet = c.formule !== 'wifi';
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
   // Ce qui part vraiment : les quantités choisies à « Ce qui part », sinon celles des fiches.
   const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule);
   // Chargeur et câble sont des articles du stock depuis le 24/12 ; pas encore dans la liste : rappelés comme avant.
+  const connu = (mot) => accessoires.some((a) => mot.test(a.nom || ''));
+  const fixes = () => [...(connu(/chargeur/i) ? [] : [['chargeur', 'Le chargeur']]), ...(connu(/c[âa]ble/i) ? [] : [['cable', 'Le câble']])];
   const articles = (e) => {
     const noms = quantitesEnClair(accessoires, choisis(e));
-    const connu = (mot) => accessoires.some((a) => mot.test(a.nom || ''));
-    return [...(connu(/chargeur/i) ? [] : ['Le chargeur']), ...(connu(/c[âa]ble/i) ? [] : ['Le câble']), ...noms];
+    return [...fixes().map(([, texte]) => texte), ...noms];
   };
   const option = (valeur, texte, choisi) => creer('option', { value: valeur, selected: choisi }, texte);
+  // « La carte SIM » sur un seul écran (24/12) : la ligne notée est enregistrée juste avant le test de la carte, comme
+  // quand elle avait son étape à elle.
+  let noterLigne = null;
   // Remise en main propre (A1, 2026-10-27) : ni étiquette ni relais, la commande est reçue le jour même.
   const enMain = (e) => e.mode === 'main';
   // Dernier verdict du serveur sur la carte SIM (« Installer la carte SIM »), relu par l'étape.
@@ -278,37 +392,39 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       throw new Error(`Le départ est bien noté, mais la tablette n'est pas encore sortie du stock (${err.message}). Touchez à nouveau le bouton pour finir.`);
     }
   };
-  // Groupes montrés dans la liste des étapes (style du 20/11) : les noms se lisent en entier, rangés par moment.
-  const GROUPES = { mode: 'Tablette et carte SIM', tablette: 'Tablette et carte SIM', sim: 'Tablette et carte SIM', 'sim-installer': 'Tablette et carte SIM',
-    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', articles: 'Le colis', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
-    feutre: 'Le colis', etiquette: 'L\'envoi', depot: 'L\'envoi', remise: 'L\'envoi' };
-  return [    {
+  const parties = [    {
       cle: 'mode',
       titre: 'Envoi ou main propre ?',
-      texte: 'Comment la tablette arrive-t-elle chez la famille ?',
+      texte: null,
       contenu(zone, e, maj) {
         const choix = (valeur, texte) => {
           const r = creer('input', { type: 'radio', name: 'mode', value: valeur, checked: (e.mode || 'colis') === valeur });
           r.addEventListener('change', () => { e.mode = valeur; maj(); });
-          const l = creer('label', { className: 'pc-case' });
+          const l = creer('label', { className: 'pc-choix' });
           l.append(r, ` ${texte}`);
           return l;
         };
         e.mode = e.mode || 'colis';
-        zone.append(choix('colis', 'Par colis Mondial Relay'),
-          choix('main', 'En main propre : je la donne moi-même (la famille l\'a reçue aujourd\'hui)'));
+        // Deux choix côte à côte (« La tablette », 24/12) : en main propre, la famille la reçoit aujourd'hui.
+        const deux = creer('div', { className: 'pc-choix-deux', role: 'radiogroup', ariaLabel: 'Envoi ou main propre' });
+        deux.append(choix('colis', 'Colis'), choix('main', 'Main propre'));
+        zone.append(deux);
       },
       pret: (e) => ['colis', 'main'].includes(e.mode),
     },
     {
       cle: 'tablette',
       titre: 'Choisir la tablette',
-      texte: 'Prenez une tablette déjà installée : elle a un numéro T-… écrit dessus.',
+      texte: null,
       contenu(zone, e, maj) {
         // Une tablette jumelée à une autre famille (tablette de test) n'est jamais proposée : pas à vendre.
         // Seulement les tablettes préparées, avec leur numéro T-… (Tanguy, 13/11) : une tablette pas encore installée
         // n'apparaît plus.
         const dispo = stock.filter((t) => t.ref && (t.commande === c.id || (['en-stock', 'preparee'].includes(t.etat) && !pasInstallee(t) && !t.commande && (!t.fid || t.fid === c.fid))));
+        // Passe « moins de touchers » (24/12) : la plus petite tablette T-… libre est déjà choisie (on prend la pile
+        // dans l'ordre), et une carte SIM libre du bon réseau aussi. On change seulement si on en prend une autre.
+        const numT = (t) => Number(String(t.ref).replace(/\D/g, '')) || 9999;
+        if (!e.tablette && dispo.length) e.tablette = [...dispo].sort((a, b) => numT(a) - numT(b))[0].id;
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
@@ -320,12 +436,18 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues ou RED là où Orange capte moins bien chez le proche
         // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
         const conseil = internet && c.proche && c.proche.sim ? c.proche.sim.carte : null;
+        if (!e.sim && libres.length) {
+          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil)) || libres.find((l) => l.statut === 'stock');
+          if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
+        }
         const conseilP = creer('p', { className: 'small' });
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
-          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
+          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette : « Stocks et envois », puis « J\'installe une tablette », sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
+          // Sur la box : une tablette qui a une carte SIM suivrait le parcours SIM, et la ligne serait payée pour rien.
+          if (!internet && t && t.simId) alerte.textContent = `${t.ref || 'Cette tablette'} a une carte SIM : retirez-la ou prenez une autre tablette.`;
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
           const ligneSim = sims.find((l) => l.id === ((t && t.simId) || e.sim));
@@ -335,8 +457,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
             conseilP.append(creer('strong', {}, `Carte ${reseau} : chez ce proche, mettez une carte ${conseil}.`), creer('br'),
               `D'après la carte de l'ARCEP, ${{ Bouygues: 'Bouygues', RED: 'SFR' }[conseil] || 'Orange'} capte mieux à son adresse.`);
           } else if (conseil) {
-            conseilP.textContent = `Carte SIM à mettre chez ce proche : ${conseil}.`;
+            conseilP.textContent = `Chez ce proche, ${conseil} capte le mieux.`;
           }
+          if (!internet) conseilP.textContent = 'Sur la box du client : pas de carte SIM.';
           maj();
         };
         choix.addEventListener('change', majChoix);
@@ -344,7 +467,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         zone.append(choix, choixSim, conseilP, alerte);
         majChoix();
       },
-      pret: (e) => !!tablette(e) && !!tablette(e).ref && (!internet || !!tablette(e).simId || !!e.sim),
+      pret: (e) => !!tablette(e) && !!tablette(e).ref && (internet ? (!!tablette(e).simId || !!e.sim) : !tablette(e).simId),
       async valider(e) {
         // La tablette est réservée pour cette commande (et libère celle choisie avant, s'il y en avait une).
         const avant = stock.find((t) => t.commande === c.id && t.id !== e.tablette);
@@ -359,13 +482,23 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
     {
       cle: 'sim',
       titre: 'Activer la carte SIM',
-      texte: 'Activez la ligne chez l\'opérateur si ce n\'est pas fait, puis notez-la :',
+      texte: null,
       saute: () => !internet,
       contenu(zone, e, maj) {
         const l = simDe(e) || {};
+        // Ligne déjà notée (numéro, date, prix) : une carte « Ligne … » et « Modifier », les champs seulement au besoin.
+        const notee = !!(l.numero && l.activation && l.prix != null);
+        noterLigne = async () => {
+          const partie = parties.find((x) => x.cle === 'sim');
+          if (!partie.pret(e)) throw new Error('Notez d\'abord le numéro, la date et le prix de la ligne.');
+          await partie.valider(e);
+        };
         e.simNumero = e.simNumero ?? (l.numero || '');
         e.simActivation = e.simActivation || (l.activation ? new Date(l.activation) : new Date()).toISOString().slice(0, 10);
-        e.simPrix = e.simPrix ?? (l.prix != null ? String(l.prix / 100).replace('.', ',') : '');
+        // Carte sans prix : celui de la dernière carte du même opérateur, déjà rempli (on le corrige s'il change).
+        const prixVu = l.prix != null ? l.prix : (sims.filter((x) => x.prix != null && x.id !== l.id && (!l.operateur || x.operateur === l.operateur))
+          .sort((a, b) => (b.activation || 0) - (a.activation || 0))[0] || {}).prix;
+        e.simPrix = e.simPrix ?? (prixVu != null ? String(prixVu / 100).replace('.', ',') : '');
         const champ = (libelle, cle, attrs = {}) => {
           const input = creer('input', { value: e[cle], ...attrs });
           input.addEventListener('input', () => { e[cle] = input.value.trim(); maj(); });
@@ -373,13 +506,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           lab.append(input);
           return lab;
         };
-        zone.append(creer('p', { className: 'small muted' }, simTexte(l) || 'Carte SIM'),
+        const champs = () => [
+          creer('p', { className: 'small muted' }, `${simTexte(l) || 'Carte SIM'} : activez la ligne chez l'opérateur si ce n'est pas fait, puis notez-la.`),
           champ('Numéro de la ligne', 'simNumero', { inputMode: 'tel', placeholder: '06…' }),
           champ('Activée le', 'simActivation', { type: 'date' }),
-          champ('Prix par mois (€)', 'simPrix', { inputMode: 'decimal', placeholder: 'Ex. : 2,99' }));
+          champ('Prix par mois (€)', 'simPrix', { inputMode: 'decimal', placeholder: 'Ex. : 2,99' })];
+        if (!notee || e.simModifier) { zone.append(...champs()); return; }
+        const modifier = creer('button', { type: 'button', className: 'link' }, 'Modifier');
+        modifier.addEventListener('click', () => { e.simModifier = true; zone.replaceChildren(...champs()); maj(); });
+        const date = new Date(`${e.simActivation}T12:00:00`).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+        zone.append(carteFaite(`Ligne ${l.numero}`, [`${l.operateur ? `${l.operateur} · ` : ''}${e.simPrix} € par mois · activée le ${date} · `, modifier]));
       },
       pret: (e) => /^[\d +.]{6,}$/.test(e.simNumero || '') && /^\d{4}-\d{2}-\d{2}$/.test(e.simActivation || '')
         && /^\d+([.,]\d{1,2})?$/.test(e.simPrix || ''),
+      pourquoi: () => 'Notez le numéro, la date et le prix de la ligne.',
       async valider(e) {
         const l = simDe(e);
         if (!l) return;
@@ -396,7 +536,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cle: 'sim-installer',
       titre: 'Installer la carte SIM',
       // Une tablette en kiosque ne se redémarre pas au bouton marche/arrêt : volume bas tenu 10 s (Redemarrage, 18/11).
-      texte: 'Mettez la carte dans la tablette. Éteinte : allumez-la. Allumée : redémarrez-la (volume bas tenu 10 secondes, puis « Oui »). Si elle demande un code PIN, tapez 0000.',
+      texte: 'Éteinte : allumez-la. Allumée : redémarrez-la (volume bas tenu 10 secondes, puis « Oui »). Code PIN demandé : 0000.',
       saute: () => !internet,
       contenu(zone, e, maj) {
         simVerdict = null;
@@ -414,7 +554,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const repNote = creer('p', { className: 'small muted pc-sim-repondeur', role: 'status', hidden: true });
         // Carte sans ICCID noté (support perdu, Tanguy 05/12) : la tablette l'a lu et le serveur l'a noté sur la carte.
         const iccidNote = creer('p', { className: 'small muted pc-sim-iccid', role: 'status', hidden: true });
-        zone.append(boutons, info, coches, message, iccidNote, repNote, numZone);
+        // Test réussi (24/12) : une seule carte « Carte testée » à la place des coches, « Tester à nouveau » à côté.
+        const reussite = creer('div');
+        zone.append(boutons, info, coches, reussite, message, iccidNote, repNote, numZone);
         let attendue = '';
         let numero = null; // null : pas encore lu ; '' : aucun numéro noté
         let numSaisie = false;
@@ -499,12 +641,23 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
             ] : []),
             // Après le test, la tablette coupe le répondeur de sa ligne : coche en plus, jamais bloquante.
             ...(v.repondeur ? [ligne(v.repondeur.ok, `Répondeur coupé${v.repondeur.ok ? '' : (v.repondeur.attente ? ' : en cours…' : ' : pas encore')}`)] : []));
+          const reussi = !!v.ok && !v.attente;
+          coches.hidden = reussi;
+          boutons.hidden = reussi;
+          info.hidden = reussi;
+          if (reussi) {
+            const encore = creer('button', { type: 'button', className: 'link' }, 'Tester à nouveau');
+            encore.addEventListener('click', () => ordonner('simTest', encore));
+            const resume = [v.operateur, c.internet && v.ms != null ? `internet ${v.ms} ms` : null,
+              'sms' in c && c.sms && c.appel ? 'SMS et appel reçus sur votre portable' : null].filter(Boolean).join(' · ');
+            reussite.replaceChildren(carteFaite('Carte testée', [resume ? `${resume} · ` : '', encore]));
+          } else reussite.replaceChildren();
           const rep = v.repondeur;
           repNote.hidden = !rep || rep.ok || rep.attente || !rep.message;
           repNote.textContent = rep && !rep.ok && !rep.attente ? rep.message || '' : '';
           iccidNote.hidden = !r.iccidAppris;
           iccidNote.textContent = r.iccidAppris ? `ICCID lu par la tablette et noté sur la carte : …${r.iccidAppris}` : '';
-          message.hidden = !v.message;
+          message.hidden = !v.message || reussi;
           // ICCID ni noté ni lu : le message et le lien vers la fiche de la carte (details.simId), comme une erreur.
           // Relu toutes les 3 s : rien n'est refait s'il n'a pas changé (le lien ne disparaît pas sous le clic).
           const cleMessage = `${v.message || ''}|${(v.details && v.details.simId) || ''}`;
@@ -542,6 +695,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           boutonCharge(bouton, true);
           info.textContent = `Envoi de l'ordre à ${nomT}…`;
           try {
+            if (noterLigne) await noterLigne();
             const r = await appeler('gestionStock', { action: 'simOrdre', stock: e.tablette, type });
             // L'heure change à chaque appui : on voit que l'ordre est bien reparti (tests du 30/11).
             const heure = new Date().toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' }).replace(':', ' h ');
@@ -577,65 +731,58 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       },
     },
     {
-      // Hors-forfait bloqué chez l'opérateur (Tanguy, 19/11) : aucun hors-forfait SIM, jamais. Même case que la fiche
-      // de la carte SIM (sims/{id}.horsForfaitBloque) : cochée une fois, plus redemandée. Tant qu'elle ne l'est pas,
-      // « C'est fait » reste éteint ici, et le serveur refuse l'étiquette, « Colis déposé » et le départ du stock.
-      cle: 'hors-forfait',
-      titre: 'Hors-forfait bloqué ?',
-      texte: (e) => `La tablette ${nom(e) ? `${nom(e)} ` : ''}attend encore le blocage du hors-forfait sur sa ligne : activez-le dans l'espace client de l'opérateur, puis cochez la case.`,
-      // Cochée pendant CE parcours : l'étape reste dans la liste (sinon les étapes se décalent d'un cran).
-      saute: (e) => !internet || (horsForfaitBloque(simDe(e)) && !(e.faits && e.faits['hors-forfait'])),
-      cases: [CASE_HORS_FORFAIT],
+      // Hors-forfait bloqué (Tanguy, 19/11 : aucun hors-forfait SIM, jamais) et blocages demandés à l'opérateur (11/11 :
+      // seule protection qui tient si quelqu'un contourne l'appli) : une seule case depuis le 24/12, notée sur la carte
+      // SIM (horsForfaitBloque, blocages) et plus redemandée. Le serveur refuse l'étiquette, « Colis déposé » et le départ
+      // du stock tant que ce n'est pas noté.
+      cle: 'operateur',
+      titre: 'Chez l\'opérateur',
+      sousTitre: 'Chez l\'opérateur',
+      texte: 'Espace client de la ligne : bloquez le hors-forfait, les numéros surtaxés, SMS+, Internet+ et l\'étranger. Une fois par carte.',
+      // Notée pendant CE parcours : la partie reste affichée (cochée).
+      saute: (e) => !internet || (horsForfaitBloque(simDe(e)) && blocagesFaits(simDe(e)) && !(e.faits && e.faits.operateur)),
+      cases: ['Hors-forfait et blocages faits'],
+      garderCase: true,
       async valider(e) {
         const l = simDe(e);
         if (!l) return;
         if (!horsForfaitBloque(l)) await appeler('gestionSim', { action: 'modifier', id: l.id, champs: { horsForfaitBloque: true } });
         l.horsForfaitBloque = true;
+        if (!blocagesFaits(l)) {
+          const blocages = Object.fromEntries(BLOCAGES_SIM.map(([k]) => [k, true]));
+          await appeler('gestionSim', { action: 'modifier', id: l.id, champs: { blocages } });
+          l.blocages = blocages;
+        }
       },
     },
     {
-      // Blocages demandés à l'opérateur (Tanguy, 11/11) : seule protection qui tient si quelqu'un contourne l'appli
-      // de la tablette. Notés une fois sur la carte SIM (sims/{id}.blocages) : pas redemandés au prochain envoi.
-      // Le serveur refuse l'étiquette et « Colis déposé » tant qu'ils ne sont pas tous notés.
-      cle: 'blocages',
-      plusTard: true,
-      titre: 'Blocages chez l\'opérateur',
-      texte: 'Dans l\'espace client de la ligne (ou au service client de l\'opérateur), activez ces blocages, puis cochez :',
-      // Notés pendant CE parcours : l'étape reste dans la liste, sinon les étapes se décalent d'un cran et
-      // « La tablette dans le carton » était sautée (test admin-journee, 12/11).
-      saute: (e) => !internet || (blocagesFaits(simDe(e)) && !(e.faits && e.faits.blocages)),
-      cases: BLOCAGES_SIM.map(([, texte]) => `Bloqué : ${texte}`),
-      async valider(e) {
-        const l = simDe(e);
-        if (!l) return;
-        const blocages = Object.fromEntries(BLOCAGES_SIM.map(([k]) => [k, true]));
-        await appeler('gestionSim', { action: 'modifier', id: l.id, champs: { blocages } });
-        l.blocages = blocages;
-      },
-    },
-    {
-      // « Liée à la bonne famille ? » (Tanguy, 07/12 : « vérifier qu'elle est liée avant la mise en colis, pour être
-      // trql ») : le serveur rejoue ce qu'il fera à l'allumage chez le client, comme si le colis était parti, avec
-      // le code que la tablette allumée affiche (gestionStock avantColis, famille-preparee.js verdictAvantColis).
-      // Rien n'est écrit : elle n'entre dans la famille qu'après « Colis déposé ». Prouve aussi que la tablette
-      // allumée devant soi est bien celle choisie. Revérifié au clic sur « C'est fait ».
+      // « Relier à la famille » (Tanguy, 23/12, remplace « Liée à la bonne famille ? ») : la tablette allumée devant soi
+      // entre vraiment dans la famille de cette commande, et y reste muette tant qu'elle est chez Papote (serveur,
+      // gestionStock « relier », chez-papote.js). Après le test de la carte SIM : il passe par le code de la tablette,
+      // fermé une fois dans la famille. Retoucher le bouton ne fait rien de plus.
       cle: 'famille',
-      titre: 'Liée à la bonne famille ?',
+      titre: 'Relier à la famille',
       // Seulement pour une famille préparée à la commande (relecture Fable 07/12) : une commande offerte ou prise dans
       // l'appli n'en a pas, sa tablette se relie par le code de la famille ; l'étape la bloquerait pour toujours.
       saute: () => !c.famillePreparee,
-      texte: (e) => `Laissez la tablette ${nom(e) || ''} allumée, puis touchez « Vérifier » : Papote contrôle qu'elle est bien liée à la famille de cette commande.`.replace('  ', ' '),
+      texte: null,
       contenu(zone, e, maj) {
-        const bouton = creer('button', { type: 'button', className: 'primary' }, 'Vérifier');
+        const bouton = creer('button', { type: 'button', className: 'primary' }, 'Relier à la famille');
         const message = creer('p', { className: 'pc-sim-message', role: 'status', hidden: true });
+        const carte = creer('div', { className: 'pc-reliee', role: 'status', hidden: true });
         const afficher = (r) => {
-          e.familleOk = !!(r && r.ok);
-          message.hidden = !r;
-          message.className = `pc-sim-message${e.familleOk ? ' ok' : ''}`;
-          if (r) {
-            message.textContent = r.ok
-              ? `✓ La tablette ${nom(e)} est liée à la famille ${r.famille ? `« ${r.famille} »` : `de ${r.client || 'cette commande'}`}. Elle l'ouvrira toute seule dès son allumage chez le client.`
-              : r.message;
+          e.familleOk = !!(r && r.ok && r.prete);
+          bouton.hidden = e.familleOk;
+          carte.hidden = !e.familleOk;
+          message.hidden = !r || e.familleOk;
+          message.className = 'pc-sim-message';
+          if (e.familleOk) {
+            const lignes = creer('div');
+            lignes.append(creer('strong', {}, `Reliée à ${r.famille || `la famille de ${r.client || 'ce client'}`}`),
+              creer('span', {}, `${r.famille ? '' : 'Le prénom du proche n\'est pas encore choisi. '}Vous pouvez éteindre la tablette.`));
+            carte.replaceChildren(creer('span', { className: 'pc-reliee-coche', ariaHidden: 'true' }, '✓'), lignes);
+          } else if (r) {
+            message.textContent = r.ok ? 'La tablette n\'a pas encore répondu. Laissez-la allumée, puis touchez encore « Relier à la famille ».' : r.message;
           }
           maj();
         };
@@ -644,24 +791,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           boutonCharge(bouton, true);
           message.hidden = false;
           message.className = 'pc-sim-message attente';
-          message.textContent = 'Vérification…';
+          message.textContent = 'La tablette rejoint la famille…';
           try {
-            afficher(await appeler('gestionStock', { action: 'avantColis', stock: e.tablette, commande: c.id }));
+            afficher(await appeler('gestionStock', { action: 'relier', stock: e.tablette, commande: c.id }));
           } catch (err) {
-            afficher({ ok: false, message: `La vérification n'a pas pu se faire. ${messageErreur(err)}` });
+            afficher({ ok: false, message: `La tablette n'a pas pu être reliée. ${messageErreur(err)}` });
           }
           bouton.disabled = false;
           boutonCharge(bouton, false);
         });
-        zone.append(bouton, message);
+        zone.append(bouton, message, carte);
         afficher(null);
       },
       pret: (e) => !!e.familleOk,
-      pourquoi: () => 'Possible quand la vérification est réussie.',
-      async valider(e) {
-        const r = await appeler('gestionStock', { action: 'avantColis', stock: e.tablette, commande: c.id });
-        if (!r.ok) { e.familleOk = false; throw new Error(r.message); }
-      },
+      pourquoi: () => 'Possible quand la tablette est reliée.',
     },
     {
       // Avant le carton (3e passe, 10/12) : la tablette s'éteint débranchée, posée devant soi, puis va dans sa boîte
@@ -672,22 +815,33 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       // 07/12), remise le 10/12 : la tablette qui porte le bouton (2.99.134 et plus) est celle des tablettes du stock.
       // C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une seule fois.
       cle: 'eteindre',
-      saute: enMain,
+      // Sur la box, même remise en main propre : éteinte pour le colis, elle oublie le Wi-Fi de Papote et montre chez le
+      // client « Bonjour » puis le choix du Wi-Fi.
+      saute: (e) => enMain(e) && internet,
       titre: 'Éteindre la tablette',
-      texte: 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez « Éteindre pour le colis » et suivez ce qu\'elle dit. Sous 50 % de batterie, elle demande d\'être branchée d\'abord. Pas de bouton « Éteindre pour le colis » ? La tablette n\'a pas encore la version qui l\'apporte : rebranchez-la au PC et relancez installer-tablette.bat : il dit quoi faire si la version publiée est trop ancienne.',
-      cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
+      sousTitre: 'Éteindre pour le colis',
+      texte: () => `${c.famillePreparee ? 'Sur la tablette, touchez' : 'Logo Papote appuyé 5 secondes, puis'} « Éteindre pour le colis ». Sous 50 % de batterie, branchez-la d'abord.`,
+      contenu(zone) {
+        const aide = creer('details', { className: 'aide-repliee' });
+        aide.append(creer('summary', {}, 'Pas de bouton « Éteindre pour le colis » ?'),
+          creer('p', { className: 'small muted' }, 'La tablette n\'a pas encore la version qui l\'apporte : rebranchez-la au PC et relancez son installation. Elle dit quoi faire si la version publiée est trop ancienne.'));
+        zone.append(aide);
+      },
+      apres: true,
+      cases: ['Éteinte : un appui court ne rallume plus l\'écran'],
     },
     {
+      // Main propre : seulement combien de chaque (ces quantités sortent du stock au départ).
       cle: 'articles',
       titre: 'Ce qui part',
-      texte: 'Combien de chaque ? Ces quantités sortent du stock au départ. En option : 0 si tu n\'en mets pas.',
-      saute: () => !accessoires.length,
+      texte: 'Combien de chaque ? Ces quantités sortent du stock. En option : 0 si vous n\'en donnez pas.',
+      saute: (e) => !accessoires.length || !enMain(e),
       contenu(zone, e, maj) {
         e.articles = e.articles || prevusParColis(accessoires, c.formule);
         const manque = creer('p', { className: 'small texte-ko', role: 'status' });
         const verifier = () => {
           const noms = oublies(accessoires, e.articles, c.formule);
-          manque.textContent = noms.length ? `Obligatoire dans le colis : ${noms.join(', ')}.` : '';
+          manque.textContent = noms.length ? `Obligatoire : ${noms.join(', ')}.` : '';
           manque.hidden = !noms.length;
         };
         verifier();
@@ -696,56 +850,61 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       pret: (e) => !oublies(accessoires, choisis(e), c.formule).length,
     },
     {
-      cle: 'carton',
-      plusTard: true,
-      titre: 'La tablette dans le carton',
+      // « Le colis » (Tanguy, 24/12 ; avant : Ce qui part, La tablette dans le carton, Fermer le colis, Le numéro au
+      // feutre) : une ligne par chose, cochée en la mettant dans le carton, avec sa quantité (elle sort du stock au
+      // départ). Le numéro lu sur la tablette du carton reste demandé (A14-4) : vérifié au « Colis déposé », car la
+      // tablette entre seule dans la famille de SA commande (deux colis préparés ensemble ne doivent pas s'échanger).
+      cle: 'colis',
+      titre: 'Le colis',
+      texte: null,
       saute: enMain,
-      cases: (e) => [
-        `La tablette ${nom(e)} est dans le carton`,
-        ...articles(e).map((a) => `${a} : dans le carton`),
-      ],
-    },
-    {
-      cle: 'fermer',
-      saute: enMain,
-      titre: 'Fermer le colis',
-      texte: 'Dernière vérification. Le carton contient :',
       contenu(zone, e, maj) {
-        const ul = creer('ul', { className: 'pc-liste' });
-        const contenu = [`La tablette ${nom(e)}`, ...articles(e),
-          ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
-        ul.append(...contenu.map((x) => creer('li', {}, x)));
-        // Numéro lu sur la tablette mise dans le carton (A14-4) : vérifié au « Colis déposé », car la tablette
-        // entre seule dans la famille de SA commande (deux colis préparés ensemble ne doivent pas s'échanger).
-        const lu = creer('input', { placeholder: 'T-003', autocomplete: 'off', value: e.tabletteLue || '', ariaLabel: 'Numéro lu sur la tablette' });
+        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        e.coches = e.coches || {};
+        const ligneFixe = (cle, texte) => {
+          const coche = creer('input', { type: 'checkbox', className: 'pc-coche pc-requis', checked: !!e.coches[cle], ariaLabel: `${texte} : dans le carton` });
+          coche.addEventListener('change', () => { e.coches[cle] = coche.checked; maj(); });
+          const l = creer('label', { className: 'quantite-ligne avec-coche' });
+          l.append(coche, creer('span', {}, texte));
+          return l;
+        };
+        const liste = creer('div', { className: 'quantites' });
+        // Le numéro de la tablette n'est pas écrit ici : il est à relire sur la tablette elle-même, plus bas.
+        liste.append(ligneFixe('tablette', `La tablette${internet ? ', carte SIM dedans' : ''}`),
+          ...fixes().map(([cle, texte]) => ligneFixe(cle, texte)));
+        const manque = creer('p', { className: 'small texte-ko', role: 'status' });
+        const verifier = () => {
+          const noms = oublies(accessoires, e.articles, c.formule);
+          manque.textContent = noms.length ? `Obligatoire dans le colis : ${noms.join(', ')}.` : '';
+          manque.hidden = !noms.length;
+        };
+        verifier();
+        const qtes = listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }, { coches: e.coches });
+        liste.append(...qtes.childNodes);
+        const lu = creer('input', { placeholder: 'T-003', autocomplete: 'off', value: e.tabletteLue || '', ariaLabel: 'Numéro collé sur la tablette du carton' });
         lu.addEventListener('input', () => { e.tabletteLue = lu.value.trim() || null; maj(); });
-        const champ = creer('label', { className: 'pc-case' });
-        champ.append('Numéro T-… collé sur la tablette du carton ', lu);
-        zone.append(ul, champ);
+        const champ = creer('label', { className: 'pc-champ pc-numero-carton' }, 'Numéro collé sur la tablette du carton ');
+        champ.append(lu);
+        zone.append(creer('p', { className: 'pc-texte' }, 'Cochez chaque chose en la mettant dans le carton.'), liste, manque, champ);
       },
-      pret: (e) => !!e.tabletteLue,
-      cases: ['Rien ne manque', 'Le carton est fermé avec du scotch'],
-    },
-    {
-      cle: 'feutre',
-      plusTard: true,
-      saute: enMain,
-      titre: 'Le numéro au feutre',
-      texte: 'Écrivez ce numéro au feutre sur le carton : il permet de retrouver la commande si l\'étiquette se décolle.',
-      contenu(zone, e) {
-        zone.append(creer('p', { className: 'pc-gros' }, [avecTiret(c.code), nom(e)].filter(Boolean).join(' · ')));
+      cases: () => [`Carton fermé, « ${avecTiret(c.code) || 'le code de la commande'} » et le numéro de la tablette écrits dessus`],
+      pret: (e) => {
+        const k = e.coches || {};
+        const q = choisis(e);
+        return !!e.tabletteLue && !oublies(accessoires, q, c.formule).length && !!k.tablette
+          && fixes().every(([cle]) => k[cle]) && accessoires.every((a) => !(q[a.id] > 0) || k[a.id]);
       },
-      cases: ['Numéro écrit sur le carton'],
+      pourquoi: (e) => (!e.tabletteLue ? 'Notez le numéro collé sur la tablette du carton.' : 'Cochez chaque chose mise dans le carton.'),
     },
     {
       cle: 'etiquette',
       saute: enMain,
       titre: 'L\'étiquette',
-      texte: 'Mondial Relay donne un QR code : au relais, montrez-le sur votre téléphone (ou imprimé), ils impriment l\'étiquette et la collent.',
+      texte: 'Au relais, montrez le QR code : ils impriment l\'étiquette et la collent.',
       contenu(zone, e, maj) {
         const bouton = creer('button', { type: 'button', className: 'primary' }, 'Créer l\'étiquette');
         const lien = creer('a', { target: '_blank', rel: 'noopener', className: 'pc-lien' }, 'Ouvrir le QR code');
-        const etat = creer('p', { className: 'small' });
+        const etat = creer('div');
         const annuler = creer('button', { type: 'button', className: 'link small' }, 'Annuler cette étiquette');
         const ailleurs = creer('details');
         ailleurs.append(creer('summary', { className: 'small' }, 'Étiquette faite ailleurs ?'));
@@ -754,10 +913,12 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const afficher = () => {
           const a = c.etiquettes && c.etiquettes.aller;
           bouton.hidden = !!a;
-          lien.hidden = !(a && a.url);
+          // Étiquette prête (24/12) : une carte, le QR code ouvert depuis elle.
+          lien.hidden = true;
           if (a && a.url) lien.href = a.url;
           annuler.hidden = !a;
-          etat.textContent = a ? `Étiquette prête, suivi ${a.suivi || '?'}.` : '';
+          etat.replaceChildren(...(a ? [carteFaite('Étiquette prête', [`Suivi ${a.suivi || '?'}`, ...(a.url ? [' · ', lien] : [])])] : []));
+          if (a && a.url) lien.hidden = false;
           ailleurs.hidden = !!a;
           e.suivi = (a && a.suivi) || suivi.value.trim() || null;
           maj();
@@ -800,8 +961,11 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cle: 'depot',
       saute: enMain,
       titre: 'Déposer au relais',
-      texte: 'Déposez le colis dans un point relais Mondial Relay et montrez le QR code. Ensuite seulement, touchez « Colis déposé » : le client reçoit le lien de suivi par e-mail.',
+      texte: null,
       cases: ['Le colis est déposé au relais'],
+      // Sous la case : touché seulement une fois déposé, le client reçoit alors le suivi.
+      contenu(zone) { zone.append(creer('p', { className: 'small muted' }, 'Ensuite seulement, « Colis déposé » : le client reçoit le lien de suivi par e-mail.')); },
+      apres: true,
       bouton: 'Colis déposé',
       async valider(e) {
         if (!e.departNote) {
@@ -844,7 +1008,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         await sortirDuStock(e);
       },
     },
-  ].map((e) => ({ ...e, groupe: GROUPES[e.cle] }));
+  ];
+  return cinqEtapes(parties);
 }
 
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
@@ -883,16 +1048,41 @@ async function preparerEnvoi(c, bouton, tablette = null) {
   const etat = { etape: 0, faits: {}, ...(c.preparation || {}) };
   etat.suivi = etat.suivi || c.etiquettes?.aller?.suivi || null;
   if (!etat.tablette) etat.tablette = ctx.stock.find((t) => t.commande === c.id)?.id || tablette;
+  const etapes = etapesEnvoi(c, ctx);
+  if (Object.keys(etat.faits || {}).length) etat.etape = etapeDeReprise(etapes, etat);
   const fini = await ouvrirParcours({
-    titre: `Envoi à ${c.livraison?.destinataire || c.nom || c.email}`,
-    etapes: etapesEnvoi(c, ctx),
+    titre: `Envoi à ${c.nom || c.email || c.livraison?.destinataire}`,
+    etapes,
     etat,
     sauver: (e) => appeler('gestionParcours', { type: 'envoi', commande: c.id, preparation: e }),
   });
   c.preparation = etat;
   signalerChangement();
-  loadOrders();
+  await loadOrders();
   if (fini) loadShipped();
+  // Passe « moins de touchers » (24/12) : colis déposé, la commande suivante s'ouvre tout de suite (un lundi à 15 colis,
+  // plus de retour à la liste). « Fermer » arrête l'enchaînement.
+  // « Colis déposé » en un toucher : « Annuler » quelques secondes (le colis est repris, rien ne part). L'e-mail
+  // « en route » attend côté serveur la fin de ce délai (functions/index.js, toujoursDepose).
+  const depose = fini && etat.faits && etat.faits.depot;
+  const annulerDepot = async () => {
+    await patienter('Annulation…', () => appeler('gestionReprendreColis', { commande: c.id }));
+    signalerChangement();
+    await loadOrders();
+    loadShipped();
+  };
+  if (fini && !tablette) {
+    const suivante = [...document.querySelectorAll('#orders li[data-commande]')].find((li) => li.dataset.commande !== c.id);
+    const b = suivante && suivante.querySelector('.envoi-suite button');
+    if (b) b.click();
+  }
+  if (depose) {
+    // Après l'ouverture de l'envoi suivant (s'il y en a un), pour que la bulle soit dans sa fenêtre.
+    for (let i = 0; i < 25 && document.querySelector('#orders li[data-commande]') && !document.querySelector('dialog.parcours[open]'); i++) {
+      await new Promise((r) => { setTimeout(r, 100); });
+    }
+    proposerAnnuler(annulerDepot, `Colis de ${c.nom || c.email || 'ce client'} déposé`);
+  }
 }
 
 // La tablette de cette commande est-elle chez sa famille ? Même règle que le serveur (functions/famille-preparee.js,
@@ -1145,7 +1335,8 @@ async function toggleMembers(f, li) {
     const isResp = isOwner || admins.has(d.id);
     const row = el('div', 'membre-ligne');
     const nom = el('span', 'membre-nom', m.name);
-    nom.append(el('small', null, [isOwner ? 'Responsable principal' : isResp ? 'Responsable' : 'Proche', m.email].filter(Boolean).join(' · ')));
+    const carteManque = isOwner && data.carteAttendue && data.carteAttendue.uid === d.id && data.carteAttendue.commande === (data.abonnement || {}).stripeSubscriptionId;
+    nom.append(el('small', null, [isOwner ? 'Responsable principal' : isResp ? 'Responsable' : 'Proche', m.email, carteManque ? 'carte pas encore ajoutée' : null].filter(Boolean).join(' · ')));
     row.append(nom);
     if (isOwner) return row;
     row.append(menuPoints([
@@ -1162,7 +1353,7 @@ async function toggleMembers(f, li) {
       // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
       // Stripe ; l'ancien payeur reste simple responsable, et peut ensuite être retiré.
       { libelle: 'Changer le payeur', faire: async () => {
-        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nFactures et e-mails de paiement partiront à **${m.email || 'son adresse'}**. L'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
+        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nPapote lui demande sa carte par e-mail (**${m.email || 'son adresse'}**) et dans l'appli. En attendant, la carte de l'ancien payeur est encore prélevée.\nL'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
         if (nomFactures === null) return;
         let r = null;
         await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });

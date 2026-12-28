@@ -35,10 +35,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: tests/regles/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
+      # Java 21 déjà sur les machines de GitHub (24/12 : le serveur d'Adoptium, d'où setup-java prend temurin, est
+      # coupé après un incident de sécurité).
+      - name: Java 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$JAVA_HOME_21_X64/bin/java" -version
       - uses: actions/cache@v4
         with:
           path: ~/.cache/firebase/emulators

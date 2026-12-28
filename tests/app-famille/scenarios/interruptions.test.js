@@ -37,16 +37,14 @@ async function choisirPhotos(t, legende, combien = 1) {
 
 // Les transferts vers Storage sont retenus (réseau très lent) : { nombre(), lacher() }.
 async function retenirStorage(t) {
-  let lacher;
-  const attente = new Promise((r) => { lacher = r; });
+  const r = banc.retenue();
   let n = 0;
   await t.page.route(versStorage, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     n++;
-    await attente;
-    return route.fallback();
+    return r.tenir(route);
   });
-  return { nombre: () => n, lacher };
+  return { nombre: () => n, lacher: r.lacher };
 }
 
 // L'onglet est fermé sans prévenir, puis Papote est rouverte (même téléphone, même mémoire).
@@ -214,7 +212,8 @@ test('Message : appli fermée juste après « Envoyer » (serveur muet) : il par
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirTuile(julie, 'messages');
   const base = banc.hote('FIRESTORE_EMULATOR_HOST');
-  await julie.page.route((u) => Number(u.port) === base.p && /Write/.test(u.pathname), () => {});
+  const muet = banc.retenue();
+  await julie.page.route((u) => Number(u.port) === base.p && /Write/.test(u.pathname), (route) => muet.tenir(route));
   await julie.page.fill('#message-text', 'Fermé trop tôt');
   await julie.page.click('#btn-message');
   await pause(400);

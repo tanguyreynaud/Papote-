@@ -26,8 +26,7 @@ const MORCEAUX = [
   [
     'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
-    'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
-    'sos.test.js', 'visionneuse-bout.test.js',
+    'proches.test.js', 'retrait-certain.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
@@ -39,20 +38,23 @@ const MORCEAUX = [
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
-    'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
+    'appel-sombre.test.js', // 25/12 (écrans d'appel en mode sombre)
   ],
   [
+    'messages-preuve-2.test.js', // 26/12 (preuve en retard ou perdue)
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
     'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',
     'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
+    'chez-papote.test.js', // 24/12 (statut « chez Papote » : relier, panne, colis repris)
+    'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
   ],
   [
-    'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
+    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
-    'installer-navigateurs.test.js', 'premiere-visite.test.js',
+    'installer-navigateurs.test.js',
     'signaler.test.js', // 25/12 (applis à installer : signaler, masquer, effacer ses envois)
   ],
   // 04/12 soir : 5e morceau (WebKit iPhone 15, morceau 3 coupé à 25 min tout vert, 84 essais verts, après les essais
@@ -63,8 +65,9 @@ const MORCEAUX = [
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
+    'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
+    'carte-payeur.test.js', // 24/12 (payeur changé dans l'admin : sa carte est demandée)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
-    'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [
@@ -92,7 +95,24 @@ const MORCEAUX = [
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
     'fenetre-numero.test.js', 'reactions.test.js',
-    'hors-reseau.test.js', // 24/12 (appel, ordre et envois sans réseau, ~4 min)
+  ],
+  // 28/12 : 8e morceau. Avec 7, Chromium atteignait 34 min (le croisé coupe à 35) et WebKit iPhone 15 jusqu'à 42-45 min :
+  // les derniers de chaque morceau y passent.
+  [
+    'sos.test.js',
+    'visionneuse-bout.test.js',
+    'acces.test.js',
+    'badge-stockage.test.js',
+    'vie-client.test.js',
+    'notifs-historique.test.js',
+    'suite-defilement.test.js',
+    'premiere-visite.test.js',
+    'vieux-safari.test.js',
+    'admin-ideal.test.js',
+    'admin-modifier-telephone.test.js',
+    'gros-probleme.test.js',
+    'hors-reseau.test.js',
+    'messages-surs.test.js',
   ],
 ];
 

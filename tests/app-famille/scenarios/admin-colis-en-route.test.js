@@ -160,7 +160,7 @@ test('admin : « Reprendre le colis » demande d\'abord, puis la commande revien
   await menu.getByText('Reprendre le colis').click();
   await fenetre.waitFor();
   assert.match(await fenetre.innerText(), /est encore chez vous/);
-  assert.match(await fenetre.innerText(), /elle n'entrera pas dans la famille/);
+  assert.match(await fenetre.innerText(), /elle ne sonnera pas/);
   await capture('reprendre-2-question');
   await fenetre.getByRole('button', { name: 'Ne rien changer' }).click();
   assert.strictEqual(reprises(), 0, 'rien n\'est changé après « Ne rien changer »');

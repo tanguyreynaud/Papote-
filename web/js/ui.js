@@ -3,6 +3,91 @@
 // Fenêtres ouvertes, la plus récente en dernier : le bouton retour d'Android ferme la dernière.
 const ouvertes = [];
 
+// ---------- Lecteur d'écran et clavier (relecture du 25/12) ----------
+// Une fenêtre ou une feuille du bas ouverte prend la main : elle est annoncée par son titre, la page derrière ne se lit
+// et ne se touche plus, Tab reste dedans, Échap la ferme. Fermée, la main revient au bouton qui l'a ouverte.
+let numeroFenetre = 0;
+let suivreFenetres = () => {}; // posé par tenirLaMain : l'admin a ses propres règles (dialogue.js)
+const fenetreDuDessus = () => [...document.querySelectorAll('.dialog-back:not(.closing)')].pop() || null;
+const feuilleOuverte = () => document.querySelector('.sheet:not([hidden])');
+
+// Le bouton qui vient d'être touché. Un iPhone ne donne pas la main au bouton touché : on prend alors le dernier toucher.
+function boutonDOrigine() {
+  const a = document.activeElement;
+  if (a && a !== document.body) return a;
+  if (!dernierToucher || performance.now() - dernierToucher.t > 1000) return null;
+  return dernierToucher.ev.target?.closest?.('button, a, [tabindex]') || null;
+}
+
+// Jamais un champ de texte : le clavier du téléphone s'ouvrirait tout seul.
+function rendreLaMain(origine, fenetre) {
+  const a = document.activeElement;
+  if (a && a !== document.body && !fenetre.contains(a)) return; // la main est déjà ailleurs, voulue par l'écran
+  if (!origine?.isConnected || origine.matches('input, textarea, select') || !origine.getClientRects().length) return;
+  origine.focus({ preventScroll: true });
+}
+
+/**
+ * Appli des proches : tient la main dans la fenêtre ou la feuille ouverte. auDessus() : appel ou petit guide à l'écran
+ * (Échap n'y fait rien) ; ouverture() : quelque chose vient de s'ouvrir ; retour() : ferme la feuille, comme sa croix.
+ */
+export function tenirLaMain({ auDessus, ouverture, retour }) {
+  const page = document.querySelectorAll('body > main, body > nav');
+  const inerte = () => { const oui = !!(fenetreDuDessus() || feuilleOuverte()); page.forEach((e) => { e.inert = oui; }); };
+  suivreFenetres = (ouvre) => { inerte(); if (ouvre) ouverture(); };
+  const origines = new Map();
+  for (const feuille of document.querySelectorAll('.sheet')) {
+    const titre = feuille.querySelector('.sheet-head h2');
+    titre.id ||= `${feuille.id}-titre`;
+    titre.tabIndex = -1;
+    feuille.setAttribute('role', 'dialog');
+    feuille.setAttribute('aria-modal', 'true');
+    feuille.setAttribute('aria-labelledby', titre.id);
+    let ouverte = !feuille.hidden;
+    new MutationObserver(() => {
+      if (ouverte === !feuille.hidden) return;
+      ouverte = !feuille.hidden;
+      if (ouverte) {
+        const origine = boutonDOrigine();
+        origines.set(feuille, feuille.contains(origine) ? null : origine);
+        suivreFenetres(true);
+        // « Nouveau rappel » donne déjà la main à son premier champ ; une question posée par-dessus la garde aussi.
+        if (!feuille.contains(document.activeElement) && !fenetreDuDessus()) titre.focus({ preventScroll: true });
+      } else {
+        suivreFenetres(false);
+        if (!fenetreDuDessus() && !feuilleOuverte()) rendreLaMain(origines.get(feuille), feuille);
+        origines.delete(feuille);
+      }
+    }).observe(feuille, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  let fermeeLe = -Infinity;
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+    const dessus = fenetreDuDessus() || (auDessus() ? null : feuilleOuverte());
+    if (!dessus) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (!dessus.matches('.sheet')) { fermerFenetre(); return; }
+      // La feuille se ferme par un Retour, un peu plus tard : un 2e Échap pressé entre-temps quitterait la page.
+      if (performance.now() - fermeeLe < 400) return;
+      fermeeLe = performance.now();
+      retour();
+      return;
+    }
+    const arrets = [...dessus.querySelectorAll('button, a[href], input, select, textarea, summary, video[controls], [tabindex]')]
+      .filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+    if (!arrets.length) { e.preventDefault(); return; }
+    const [premier, dernier] = [arrets[0], arrets[arrets.length - 1]];
+    const a = document.activeElement;
+    const dehors = !dessus.contains(a);
+    if (e.shiftKey ? (dehors || a === premier || !arrets.includes(a)) : (dehors || a === dernier)) {
+      e.preventDefault();
+      (e.shiftKey ? dernier : premier).focus();
+    }
+  });
+}
+
 // Double appui sur un bouton qui ouvre une fenêtre : le 2e toucher tombe sur la fenêtre à peine ouverte, au même
 // endroit. Sur un petit écran (iPhone 15 dans Safari, 659 px de haut), il tombait sur « Garder Papote » de la fenêtre
 // « Avant de partir » à peine ouverte : elle se refermait aussitôt (« Résilier » doublé = rien ne s'ouvre, « Merci de
@@ -17,18 +102,20 @@ document.addEventListener('click', (e) => {
   if (!e.clientX && !e.clientY && dernierToucher && e.timeStamp - dernierToucher.t < 100) return;
   dernierToucher = { x: e.clientX, y: e.clientY, t: e.timeStamp, ev: e }; }, { capture: true, passive: true });
 
-// « Wi-Fi » ne se coupe jamais en deux lignes (« Wi- » en bout de ligne, « Fi » dessous) : le mot reste entier.
+// Ce qui ne se coupe jamais en deux lignes : « Wi-Fi », et un guillemet, un « ! », un « ? » ou un « : » avec son mot (le « » » restait seul sur la
+// dernière ligne : « Livebox-6A2F / » »). Un mot très long garde le droit de passer à la ligne.
 // Le texte lu (textContent) ne change pas.
-function poserSansCoupure(el, texte) {
-  const morceaux = String(texte ?? '').split(/(Wi-Fi)/);
+const SANS_COUPURE = /(« \S{1,22}(?: [!?])? »|« \S{1,22}|\S{1,22}(?: [!?])? »|\S{1,22} [!?:]|Wi-Fi)/;
+export function poserSansCoupure(el, texte) {
+  const morceaux = String(texte ?? '').split(SANS_COUPURE);
   if (morceaux.length === 1) { el.textContent = texte; return; }
-  el.replaceChildren(...morceaux.filter(Boolean).map((m) => {
-    if (m !== 'Wi-Fi') return m;
+  el.replaceChildren(...morceaux.map((m, i) => {
+    if (!(i % 2)) return m;
     const s = document.createElement('span');
     s.className = 'sans-coupure';
     s.textContent = m;
     return s;
-  }));
+  }).filter(Boolean));
 }
 
 // « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
@@ -57,7 +144,22 @@ export function dialog(message, buttons, extra = null) {
     const box = document.createElement('div');
     box.className = extra?.cls ? `dialog ${extra.cls}` : 'dialog';
     box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    const origine = boutonDOrigine();
+    const numero = ++numeroFenetre;
     const text = document.createElement('p');
+    // Le nom lu : le titre, sinon la question ; l'explication est lue à la suite.
+    const nommer = () => {
+      const question = text.querySelector('.dialog-q');
+      const nom = h.textContent ? h : question || text;
+      const suite = nom === text || text.hidden ? null : nom === h ? text : text.querySelector('.dialog-d');
+      nom.id = `fenetre-${numero}-nom`;
+      box.setAttribute('aria-labelledby', nom.id);
+      if (suite) { suite.id = `fenetre-${numero}-suite`; box.setAttribute('aria-describedby', suite.id); } else box.removeAttribute('aria-describedby');
+    };
+    const h = document.createElement('h2');
+    h.className = 'dialog-title';
+    h.textContent = extra?.title || '';
     // Sans titre : la première phrase, si elle est courte, est la question (en gras), la suite l'explique (plus
     // discrète). Le texte complet reste dans le même paragraphe, mot pour mot.
     let numeros = null;
@@ -110,6 +212,7 @@ export function dialog(message, buttons, extra = null) {
       }
       adresseTouchable(text);
       text.hidden = !t;
+      nommer();
     };
     poserTexte(message);
     const row = document.createElement('div');
@@ -131,6 +234,8 @@ export function dialog(message, buttons, extra = null) {
       ouvertes.splice(ouvertes.indexOf(close), 1);
       back.classList.add('closing');
       setTimeout(() => back.remove(), 150);
+      suivreFenetres(false);
+      if (!fenetreDuDessus()) rendreLaMain(origine, back);
       resolve(value);
     };
     // Boutons changés juste après un toucher sur un bouton de cette fenêtre (api.boutons) : le 2e toucher d'un double
@@ -150,9 +255,10 @@ export function dialog(message, buttons, extra = null) {
         b.textContent = label;
         if (icone) {
           const rond = document.createElement('span');
-          rond.className = 'menu-icone';
+          const { href, fond } = dessin(icone);
+          rond.className = `menu-icone${fond ? ` ${fond}` : ''}`;
           rond.setAttribute('aria-hidden', 'true');
-          rond.innerHTML = `<svg><use href="#i-${icone}"/></svg>`;
+          rond.innerHTML = `<svg><use href="${href}"/></svg>`;
           b.prepend(rond);
         }
         b.addEventListener('click', (e) => {
@@ -165,9 +271,6 @@ export function dialog(message, buttons, extra = null) {
     };
     poserBoutons(buttons);
     back.addEventListener('click', (e) => { if (e.target === back && !doublon(e)) close(false); });
-    const h = document.createElement('h2');
-    h.className = 'dialog-title';
-    h.textContent = extra?.title || '';
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -200,7 +303,7 @@ export function dialog(message, buttons, extra = null) {
     }
     // Fenêtre qui change en restant ouverte (SOS : en cours, puis comment il s'est terminé) : titre, texte, boutons.
     extra?.api?.({
-      titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); },
+      titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); nommer(); },
       texte: (t) => poserTexte(t),
       boutons: (liste) => {
         poserBoutons(liste);
@@ -215,14 +318,7 @@ export function dialog(message, buttons, extra = null) {
     // Petit dessin en haut de la fenêtre (corbeille rouge pour supprimer, caméra pour appeler…) : on reconnaît la
     // question d'un coup d'œil.
     if (extra?.icone) {
-      const rond = document.createElement('span');
-      rond.className = extra.danger ? 'dialog-icone danger' : 'dialog-icone';
-      rond.setAttribute('aria-hidden', 'true');
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', `#i-${extra.icone}`);
-      svg.append(use);
-      rond.append(svg);
+      const rond = rondDessin(extra.icone, extra.danger);
       // Fenêtre à titre : le dessin passe au-dessus du titre.
       if (h.parentNode === box) h.before(rond); else box.append(rond);
       box.classList.add('avec-icone');
@@ -253,7 +349,7 @@ export function dialog(message, buttons, extra = null) {
         const li = document.createElement('li');
         li.innerHTML = `<svg class="etat-icone" aria-hidden="true"><use href="#i-${l.icone}"/></svg><span class="etat-nom"></span><span class="etat-valeur"></span>`;
         li.querySelector('.etat-nom').textContent = l.nom;
-        li.querySelector('.etat-valeur').textContent = l.valeur;
+        poserSansCoupure(li.querySelector('.etat-valeur'), l.valeur);
         ul.append(li);
       }
       box.append(ul);
@@ -290,6 +386,7 @@ export function dialog(message, buttons, extra = null) {
     const modale = /\bdialog-admin\b/.test(extra?.cls || '') && [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal') && !d.classList.contains('attente-papote')).pop();
     (modale || document.body).append(back);
     ouvertes.push(close);
+    suivreFenetres(true);
     // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
     // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
     // principal en haut.
@@ -306,6 +403,32 @@ export function dialog(message, buttons, extra = null) {
   });
 }
 
+// Les mêmes dessins en couleurs que les tuiles de l'accueil (index.html, il-…), quand la page les a : ailleurs (admin),
+// le dessin au trait.
+const ILLUSTRES = { photo: 'photo', video: 'video', call: 'call', message: 'message', agenda: 'agenda', camera: 'camera', gallery: 'photo', phone: 'phone', 'user-plus': 'invite' };
+const DESSIN_FONDS = { video: 'video', call: 'call', photo: 'photo', gallery: 'photo', message: 'message', agenda: 'agenda', phone: 'phone', 'user-plus': 'invite' };
+
+/** Dessin d'une fenêtre : { href, fond }, illustré s'il existe. fond : la classe de couleur de la tuile du même nom. */
+export function dessin(icone) {
+  const ill = ILLUSTRES[icone];
+  if (!ill || !document.getElementById(`il-${ill}`)) return { href: `#i-${document.getElementById(`i-${icone}`) ? icone : 'help'}`, fond: '' };
+  return { href: `#il-${ill}`, fond: `illustre${DESSIN_FONDS[icone] ? ` t-${DESSIN_FONDS[icone]}` : ''}` };
+}
+
+// Le petit dessin en haut d'une fenêtre.
+function rondDessin(icone, danger = false) {
+  const { href, fond } = dessin(icone);
+  const rond = document.createElement('span');
+  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${icone === 'manque' ? ' manque' : ''}${fond ? ` ${fond}` : ''}`;
+  rond.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', href);
+  svg.append(use);
+  rond.append(svg);
+  return rond;
+}
+
 // Le bouton reprend l'action demandée : « Supprimer… ? » → Supprimer.
 function actionLabel(message) {
   if (message.startsWith('Se déconnecter')) return 'Se déconnecter';
@@ -313,15 +436,47 @@ function actionLabel(message) {
   return /^[A-ZÉ][a-zéèêàç]+er$/.test(word) ? word : 'Confirmer';
 }
 
-// Le dessin de la fenêtre, d'après le premier mot de la question.
-function iconeDe(message) {
-  const m = [
-    [/^Supprimer|^Effacer/, 'trash'], [/^Appeler/, 'video'], [/^Redémarrer/, 'tablette'],
-    [/^Quitter|^Se déconnecter/, 'sortie'], [/^Retirer|^Refuser|^Rendre|^Mettre|^Accepter/, 'user'],
-    [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper les petits rappels/, 'photo'],
-    [/^Inviter|^Annuler l'invitation/, 'mail'],
-  ].find(([r]) => r.test(message));
-  return m ? m[1] : 'help';
+const DANGER = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/;
+
+// Le dessin de la fenêtre dit de quoi parle la phrase, le même que la ligne ou la tuile du même sujet (passe de tous les
+// logos, Tanguy, 25/12 : « T'as bien fait une passe, que tous les logos sont les bons ? »). La première règle qui va
+// l'emporte : ce qu'on demande de faire, puis la panne de réseau, puis le sujet. « » : pas de dessin du tout.
+const DESSINS = [
+  [/^Nous sommes sincèrement désolés|Toutes nos pensées/, ''],
+  // Une bonne nouvelle : la coche verte.
+  [/^(Résiliation (annulée|enregistrée)|Commande annulée|Votre commande est annulée : aucun mois|Abonnement activé|Lien copié\. Collez|C'est noté :)/, 'check'],
+  // Ce qu'on demande de faire.
+  [/^Supprimer|^Effacer/, 'trash'],
+  [/^Retirer le rôle|^Rendre .* responsable|^Seuls? .*responsables?/, 'bouclier'],
+  [/^Retirer .* de la famille|^Quitter la famille|^Ce membre n'a pas pu être retiré|Un responsable vous a retiré|vous ne faites plus partie/, 'user-moins'],
+  [/^Quitter|^Se déconnecter/, 'sortie'],
+  [/n'a pas répondu|ne peut pas répondre/, 'manque'],
+  [/^(Appeler|Rappeler) .* par téléphone/, 'phone'], [/^Appeler|^Rappeler/, 'call'],
+  [/^Redémarrer/, 'tablette'], [/^La tablette ne s'allume plus/, 'plug'], [/^La tablette .* va (sonner|parler)/, 'son'],
+  [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
+  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les jeux/, 'jeux'],
+  [/^Continuer sans photo/, 'camera'], [/^Continuer sans/, 'phone'],
+  [/^(Une|La|Votre) (photo|vidéo).* déjà téléchargé|est déjà téléchargé/, 'download'],
+  // La connexion d'abord : c'est elle qu'il faut regarder, quoi qu'on ait voulu faire.
+  [/réseau sur ce téléphone|connexion (de ce téléphone|internet)|Vérifiez la connexion|La connexion est lente/, 'sans-reseau'],
+  // Le sujet.
+  [/^La suppression/, 'trash'],
+  [/^Inviter|^Trop d'invitations|^Cette adresse e-mail|^Tapez votre adresse|invitation|e-mail (vient|de confirmation part)|^L'assistant ne répond pas/i, 'mail'],
+  [/^Papote est en pause|abonnement|commande|^Payer/i, 'carte'],
+  [/^L'appareil photo|caméra/, 'camera'],
+  [/appel est en cours|est déjà en appel|recevoir d'appel|^L'appel /, 'call'],
+  [/[Ll]e lien|^Lien copié|^Envoyez ce lien|^Tapez cette adresse/, 'copie'],
+  [/^Le SMS/, 'phone'], [/^La fiche contact/, 'user-plus'], [/anniversaire/, 'gateau'],
+  [/^Votre message|messages aujourd'hui/, 'message'],
+  [/vidéo/, 'video'], [/[Pp]hoto/, 'photo'],
+  [/notification/, 'bell'],
+  [/famille|proches|rejoindre|^L'acceptation|^Le refus|^Le code|^Votre demande n'a pas été acceptée|^Changer le code/, 'famille'],
+  [/tablette/, 'tablette'],
+];
+function iconeDe(message, sinon = 'help') {
+  const texte = String(message || '').replace(/\u2019/g, '\'').replace(/\u2011/g, '-');
+  const m = DESSINS.find(([r]) => r.test(texte));
+  return m ? m[1] : sinon;
 }
 
 /** nonLabel : le mot du bouton qui renonce ; adresse : une adresse e-mail montrée seule sur sa ligne sous la question. */
@@ -365,7 +520,7 @@ export function lireEtatTablette(texte) {
   if (wifi) lignes.push({ icone: 'wifi', nom: 'Wi-Fi', valeur: `« ${wifi} »` });
   if (sim) lignes.push({ icone: 'signal', nom: 'Carte SIM', valeur: !dbm ? 'En place' : dbm >= -100 ? 'Bon réseau' : dbm >= -110 ? 'Réseau moyen' : 'Réseau faible' });
   if (!wifi && !sim) lignes.push({ icone: 'wifi', nom: 'Connexion', valeur: internet ? 'Connectée' : 'Pas de connexion' });
-  lignes.push({ icone: 'plug', nom: 'Batterie', valeur: `${batterie} %${enCharge ? ', en charge' : ''}` });
+  lignes.push({ icone: 'batterie', nom: 'Batterie', valeur: `${batterie} %${enCharge ? ', en charge' : ''}` });
   if (version) lignes.push({ icone: 'tablette', nom: 'Papote', valeur: `Version ${version}` });
   if (!internet) return { ok: false, titre: 'La tablette n\'a pas internet', texte: 'Vérifiez sur place sa connexion.', lignes };
   if (batterie < 25 && !enCharge) return { ok: false, titre: 'La batterie est faible', texte: 'Vérifiez sur place que son chargeur est bien branché.', lignes };
@@ -448,7 +603,7 @@ export function fenetreDepanner(titre, texte, { reessayer = false, ok = false } 
   return dialog(texte, reessayer
     ? [{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', value: true, cls: 'primary' }]
     : [{ label: 'OK', value: false, cls: 'primary' }],
-  { title: titre, icone: ok ? 'check' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
+  { title: titre, icone: ok ? 'check' : /[Vv]érifiez la connexion/.test(texte) ? 'sans-reseau' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
@@ -531,7 +686,7 @@ export function choisirPhoto(titre) {
 }
 
 export function notice(message) {
-  return dialog(message, [{ label: 'OK', value: true, cls: 'primary' }], { icone: /échoué|n'a pas pu|n'ont pas pu|ne répond pas|n'est pas parti|refusé/.test(message) ? 'outil' : 'help' });
+  return dialog(message, [{ label: 'OK', value: true, cls: 'primary' }], { icone: iconeDe(message, 'info') });
 }
 
 /**
@@ -644,7 +799,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
   const debut = nav === 'Firefox'
     ? [
       { icone: 'i-download', titre: 'Touchez « Ouvrir », en bas de l\'écran', texte: 'Firefox l\'affiche quand le téléchargement est fini.' },
-      { icone: 'i-settings', titre: 'Disparu ? Menu ⋮ de Firefox', texte: `Puis « Téléchargements », et touchez « ${fichier} ».` },
+      { icone: 'i-points', titre: 'Disparu ? Menu ⋮ de Firefox', texte: `Puis « Téléchargements », et touchez « ${fichier} ».` },
     ]
     : [
       { icone: 'i-bell', titre: 'Ouvrez vos notifications', texte: 'Faites glisser un doigt du haut de l\'écran vers le bas.' },
@@ -680,7 +835,7 @@ export function noticeAide(message) {
   return dialog(message, [
     { label: 'Besoin d\'aide ?', value: 'aide', cls: 'secondary' },
     { label: 'OK', value: true, cls: 'primary' },
-  ]);
+  ], { icone: iconeDe(message, 'info') });
 }
 
 /** Bouton retour d'Android : ferme la dernière fenêtre ouverte comme « Annuler ». false s'il n'y en a pas. */

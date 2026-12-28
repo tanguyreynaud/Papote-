@@ -107,6 +107,8 @@ test('jumelage : créé pour son propre compte ; « Recommencer » ne change que
     createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000), ...extra,
   });
   await assertFails(setDoc(doc(tablette('tab2'), 'pairings/AAAA2345'), code({ tabletUid: 'autre' })));
+  await assertFails(setDoc(doc(tablette('tab2'), 'pairings/AAAA2345'), code({ version: 'neuve' })));
+  await assertSucceeds(setDoc(doc(tablette('tab2'), 'pairings/AAAA2346'), code({ version: 255 })));
   await assertSucceeds(setDoc(doc(tablette('tab2'), 'pairings/AAAA2345'), code()));
   await sansRegles((db) => updateDoc(doc(db, 'pairings/AAAA2345'), { status: 'reserved', fid: FID }));
   await assertFails(updateDoc(doc(tablette('tab2'), 'pairings/AAAA2345'), { status: 'cancelled', fid: 'autre-famille' }));

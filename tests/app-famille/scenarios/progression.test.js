@@ -145,19 +145,17 @@ test('« Envoyer » touché puis appli fermée aussitôt : l\'envoi part seul à
   await choisirPhotos(julie, 'Parti de justesse');
   await laisserEcrire();
   const st = banc.hote('FIREBASE_STORAGE_EMULATOR_HOST');
-  let lacher;
-  const attente = new Promise((r) => { lacher = r; });
+  const frein = banc.retenue();
   let n = 0;
   await julie.page.route((u) => Number(u.port) === st.p, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     n++;
-    await attente;
-    return route.fallback();
+    return frein.tenir(route);
   });
   await julie.page.click('#btn-send');
   await g.attendreBase(() => n > 0, 'transfert commencé');
   await fermerPuisRouvrir(julie);
-  lacher();
+  frein.lacher();
   await g.attendreVue(julie, 'view-home');
   await g.attendreBase(async () => (await envois(fid, 'Parti de justesse')).length === 1, 'photo partie après la réouverture', 30_000);
   await pause(2500);

@@ -319,16 +319,16 @@ test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au dép
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirProfil(julie);
   await julie.page.locator('#rappels-photos-row').waitFor({ state: 'visible' });
-  await julie.page.locator('#rappels-photos-text', { hasText: 'Après 7 jours sans envoi à' }).waitFor();
+  await julie.page.locator('#rappels-photos-text', { hasText: 'Pour penser à envoyer à' }).waitFor();
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'allumé au départ');
   // Couper demande une confirmation (Tanguy, 14/12) : « Annuler » le laisse allumé.
   await julie.page.click('#rappels-photos-row');
-  assert.match(await g.texteFenetre(julie), /Couper les petits rappels \? Papote ne vous préviendra plus quand .+ n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours\./);
+  assert.match(await g.texteFenetre(julie), /Couper ces rappels \? Papote ne vous préviendra plus quand .+ n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours\./);
   await g.repondre(julie, 'Annuler');
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'Annuler : reste allumé');
   await julie.page.click('#rappels-photos-row');
   await g.repondre(julie, 'Couper');
-  await g.toast(julie, 'Petits rappels coupés');
+  await g.toast(julie, 'Rappels d\'envoi coupés');
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'famille').id;
   await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}/private/push`))?.rappelsPhotos === false, 'rappelsPhotos: false');
   await julie.page.reload();

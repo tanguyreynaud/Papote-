@@ -142,7 +142,7 @@
 .admin-body .table td { padding: 10px 12px; vertical-align: middle; }
 .admin-body .table tr:last-child td { border-bottom: 0; }
 .admin-body .table td small, .admin-body .table td .detail { display: block; color: var(--muted); font-size: 12px; }
-.admin-body .table td.chev { width: 20px; color: #b9b2c3; text-align: right; font-size: 18px; padding-left: 0; }
+.admin-body .table td.chev { width: 20px; color: var(--chevron); text-align: right; font-size: 18px; padding-left: 0; }
 .admin-body .table td.court { white-space: nowrap; }
 
 /* Liste courte (téléphone et ordinateur) : une ligne = un nom, un détail, une pastille, une flèche. */
@@ -157,7 +157,7 @@
 .liste-courte .ligne-texte { flex: 1; min-width: 0; }
 .liste-courte .ligne-texte b { font-weight: 700; }
 .liste-courte .ligne-texte small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.liste-courte .ligne::after { content: '›'; color: #b9b2c3; font-size: 20px; line-height: 1; }
+.liste-courte .ligne::after { content: '›'; color: var(--chevron, #8a8298); font-size: 20px; line-height: 1; }
 .liste-courte .vide { padding: 18px; color: var(--muted); text-align: center; }
 
 /* ---------- Fiches : un résumé en haut, puis des blocs simples ---------- */
@@ -206,9 +206,9 @@
 .admin-body .table.courte td:first-child small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 .admin-body .table.courte td:first-child .tel { display: none; }
 /* Flèche des lignes cliquables : discrète. */
-.admin-body .table tbody tr[tabindex] td:last-child::after { color: #b9b2c3; font-weight: 400; }
+.admin-body .table tbody tr[tabindex] td:last-child::after { color: var(--chevron); font-weight: 400; }
 .texte-ko { color: var(--danger); font-weight: 600; }
-.admin-body .table.courte td.chev { color: #b9b2c3; font-size: 18px; text-align: right; width: 24px; }
+.admin-body .table.courte td.chev { color: var(--chevron); font-size: 18px; text-align: right; width: 24px; }
 .admin-body .table.courte th.chev { width: 24px; }
 @media (max-width: 640px) {
   .admin-body .table.courte { overflow: hidden; }
@@ -219,7 +219,7 @@
     border-radius: 0; background: none; position: static;
   }
   .admin-body [data-panneau] .table.courte tbody tr:first-child { border-top: 0; }
-  .admin-body [data-panneau] .table.courte tbody tr[tabindex]::after { content: '›'; position: static; color: #b9b2c3; font-size: 20px; font-weight: 400; }
+  .admin-body [data-panneau] .table.courte tbody tr[tabindex]::after { content: '›'; position: static; color: var(--chevron); font-size: 20px; font-weight: 400; }
   .admin-body [data-panneau] .table.courte tbody td {
     display: block; padding: 0; border: 0; margin: 0; text-align: left; font-size: 14px;
   }
@@ -335,9 +335,12 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 @font-face { font-family: "Bricolage Grotesque"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+/* Chiffres pris dans la police des titres, comme l'appli des proches (25/12) : le zéro barré d'Atkinson faisait écran d'ordinateur. */
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+30-39; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
 
 .admin-body {
-  --line: #ece5d9; --muted: #6b6577; --rayon: 14px; --rayon-petit: 10px; --chevron: #b9b2c3;
+  --line: #ece5d9; --muted: #5d576a; --rayon: 14px; --rayon-petit: 10px; --chevron: #8a8298;
   font: 15px/1.4 var(--body);
 }
 .admin-body button, .admin-body input, .admin-body select, .admin-body .liste-papote, .admin-body textarea { font-family: var(--body); }
@@ -477,7 +480,8 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body dl.fiche.kv dt:first-of-type, .admin-body dl.fiche.kv dd:first-of-type { border-top: 0; }
 .admin-body dl.fiche.kv a, .admin-body dl.fiche.kv button.link { color: var(--accent); font-weight: 700; text-decoration: none; text-align: right; }
 .admin-body dl.fiche.kv a::after, .admin-body dl.fiche.kv button.link::after { content: ' ›'; }
-@media (max-width: 640px) { .admin-body dl.fiche.kv { grid-template-columns: auto minmax(0, 1fr); } }
+/* Téléphone : l'intitulé ne prend jamais plus de 55 % de la largeur (un intitulé long laissait la valeur à 0 px, 26/12). */
+@media (max-width: 640px) { .admin-body dl.fiche.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); } }
 
 /* Parcours d'une commande : un fil, l'étape puis sa date dessous ; faite = coche verte, à venir = rond indigo. */
 .admin-body .frise li { display: flex; flex-direction: column-reverse; gap: 0; padding: 0 0 14px 30px; font-size: 14px; }
@@ -510,6 +514,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 }
 .admin-body .alerte-couverture label.case { margin: 6px 0 0; font-size: 14px; }
 .admin-body .annonce { border-radius: 14px; background: var(--vert-fond); color: var(--ok); font-size: 14px; padding: 10px 14px; margin-bottom: 12px; }
+.admin-body .annonce.annonce-ko { background: var(--rouge-fond); color: var(--danger); }
 .admin-body dl.fiche.kv { gap: 0; }
 .admin-body dl.fiche.kv dt { padding-right: 14px; }
 /* Fiche : pas de grand titre de rubrique (le menu dit déjà où l'on est), « ‹ Clients » à sa place. */
@@ -1010,6 +1015,9 @@ dialog.dialogue-choix button.choix-ligne small { color: var(--muted); font-size:
 .admin-body .dialog-choix { max-width: 440px; text-align: left; }
 .admin-body .dialog-choix .choix-liste { max-height: 55vh; margin-bottom: 14px; }
 .admin-body .dialog-admin .dialog-champ { width: 100%; box-sizing: border-box; margin: 0 0 16px; }
+.admin-body .dialog-admin .dialog-dates { display: grid; gap: 12px; margin: 0 0 18px; }
+.admin-body .dialog-admin .dialog-dates label { display: grid; gap: 6px; font-weight: 600; margin: 0; text-align: left; }
+.admin-body .dialog-admin .dialog-dates label > button { width: 100%; box-sizing: border-box; margin: 0; }
 dialog.dialogue-choix .actions { margin-top: 12px; }
 
 /* Ligne en cours de modification (Tanguy 27/11) : plus de bande bleutée qui déborde de la carte et décale la ligne ;
@@ -1112,18 +1120,33 @@ button.action-directe.discret:hover { color: var(--text); }
 /* Test des 5 secondes (30/11) : le bouton « choisir un fichier » au style Papote, pas celui du navigateur. */
 .admin-body input[type=file] { font: inherit; font-size: 13px; color: var(--muted); max-width: 100%; }
 .admin-body input[type=file]::file-selector-button { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line, #e6e1d8); border-radius: 10px; padding: 7px 12px; margin-right: 10px; cursor: pointer; }
-/* Bloc « Impayé » (30/11), en haut de la commande et de la famille : petits boutons de même taille, sur une ligne
-   à l'ordinateur, deux par ligne au téléphone. */
-.admin-body .alerte-impaye .impaye-montant { font-weight: 700; }
-.admin-body .alerte-impaye .boutons-impaye { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
-.admin-body .contenu .alerte-impaye .boutons-impaye > * {
-  flex: 0 1 auto; min-height: 32px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; text-decoration: none; box-sizing: border-box; margin: 0;
-  background: #fff; border: 1px solid var(--line); color: var(--text); max-height: 32px;
-}
-.admin-body .contenu .alerte-impaye .boutons-impaye > a[target="_blank"]::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
-.admin-body .contenu .alerte-impaye .boutons-impaye > .danger { color: var(--danger); }
-@media (max-width: 640px) { .admin-body .contenu .alerte-impaye .boutons-impaye > * { flex: 1 1 calc(50% - 6px); min-height: 40px; height: 40px; max-height: 40px; } }
+/* Carte « À faire » (passe téléphone, 24/12) : en haut de chaque fiche, la question et ses boutons. Fond blanc, bord
+   violet ; rouge quand c'est urgent (impayé). Le bouton plein prend toute la largeur, les autres se partagent une ligne. */
+.admin-body .carte-a-faire { border: 2px solid var(--accent); background: var(--surface, #fff); }
+.admin-body .carte-a-faire.urgent { border-color: var(--danger, #c62828); }
+.admin-body .carte-a-faire .a-faire-quoi { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.admin-body .carte-a-faire.urgent .a-faire-quoi { color: var(--danger, #c62828); }
+.admin-body .carte-a-faire h2 { margin: 0 0 4px; }
+.admin-body .carte-a-faire .a-faire-texte { margin: 0 0 12px; color: var(--muted); }
+.admin-body .carte-a-faire .a-faire-texte:last-child { margin-bottom: 0; }
+.admin-body .carte-a-faire .impaye-montant { margin: 0 0 4px; font-weight: 700; }
+.admin-body .carte-a-faire .a-faire-actions { display: flex; flex-direction: column; gap: 8px; }
+.admin-body .carte-a-faire .a-faire-actions > :is(button, a, .bouton-message) { width: 100%; margin: 0; box-sizing: border-box; }
+.admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { width: 100%; }
+.admin-body .carte-a-faire .a-faire-actions a:is(.primary, .secondary) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
+.admin-body .carte-a-faire .a-faire-actions > :is(button, a) { min-height: 44px; }
+.admin-body .carte-a-faire .a-faire-deux { display: flex; gap: 8px; }
+.admin-body .carte-a-faire .a-faire-actions a:is(.primary, .secondary) { border-radius: 12px; }
+.admin-body .carte-a-faire .a-faire-deux > * { flex: 1 1 0; min-width: 0; }
+.admin-body .carte-a-faire a[target="_blank"].secondary::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
+.admin-body .carte-a-faire .danger { color: var(--danger); }
+.admin-body .carte-a-faire .a-faire-note { margin: 10px 0 0; }
+.admin-body .carte-a-faire .a-faire-resume { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 10px; }
+.admin-body .carte-a-faire .a-faire-resume strong.montant { font-size: 20px; white-space: nowrap; }
+.admin-body .carte-a-faire .a-faire-adresse { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--indigo-fond); }
+.admin-body .carte-a-faire .a-faire-adresse button { width: auto; min-height: 0; padding: 6px 12px; }
+.admin-body .carte-a-faire .a-faire-ou { text-align: center; margin: 10px 0 6px; }
+.admin-body .ajouter-replie { margin: 6px 0 0; }
 .admin-body li.family .alerte-impaye { margin: 12px 0; }
 /* Paiements d'une commande : le total en gras, puis chaque tableau sous son titre. */
 .admin-body .total-paiements { margin: 0 0 6px; font-size: 14px; }
@@ -1456,3 +1479,229 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 @media (max-width: 860px) { .admin-body .cote-accueil { display: none; } }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre > strong { padding: 14px 16px 10px; }
 .colis-carte.serre > small { display: block; padding: 0 16px 10px; }
+
+/* « Préparer l'envoi » en 5 étapes (Tanguy, 24/12) : parties d'une étape, choix côte à côte, lignes à cocher du colis. */
+.admin-body .pc-partie + .pc-partie { margin-top: 18px; }
+.admin-body .pc-sous-titre { margin: 0 0 4px; font: 700 16px var(--display); }
+.admin-body .pc-partie .pc-texte.small { font-size: 13px; margin: 0 0 6px; }
+.admin-body .pc-partie .pc-reliee { margin-top: 10px; }
+.admin-body .pc-reliee .link { display: inline; min-height: 0; padding: 0; font-size: 14px; }
+.admin-body .pc-choix-deux { display: flex; gap: 8px; margin: 4px 0 10px; }
+.admin-body .pc-choix { flex: 1; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 15px; cursor: pointer; }
+.admin-body .pc-choix input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.admin-body .pc-choix:has(input:checked) { border-color: var(--accent); background: var(--indigo-fond); font-weight: 700; }
+.admin-body .quantite-ligne.avec-coche { padding-left: 10px; cursor: pointer; }
+.admin-body .quantite-ligne .pc-coche { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ok); }
+.admin-body .quantite-ligne:has(.pc-coche:checked) { border-color: var(--ok); background: var(--vert-fond); }
+/* Ligne qu'on ne peut pas cocher : seule la case pâlit, le texte reste lisible (contraste). */
+.admin-body .quantite-ligne .pc-coche:disabled { opacity: .5; }
+.admin-body .pc-numero-carton { display: block; margin-top: 14px; }
+.admin-body .pc-numero-carton input { display: block; width: 130px; margin-top: 6px; }
+.admin-body .carte-a-faire .a-faire-actions a.primary { color: #fff; background: var(--accent); }
+.admin-body .carte-a-faire .a-faire-actions > .bouton-message { display: block; }
+.admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { width: 100%; min-height: 44px; }
+.admin-body .carte-a-faire ~ * .ajouter-replie, .admin-body .ajouter-replie { text-align: left; }
+/* Nom sur deux lignes au téléphone (« Carton blanc 313 × 217 ») : la case reste en face de la première. */
+.admin-body .quantite-ligne .quantite-nom { display: flex; align-items: flex-start; gap: 10px; }
+.admin-body .carte-a-faire .a-faire-texte + .a-faire-texte { margin-top: -8px; }
+.admin-body .ajouter-replie button.link { text-align: left; width: auto; padding: 0; }
+.admin-body .carte-a-faire .a-faire-doc { margin: 0 0 12px; }
+
+/* Ligne à faire validée par le bouton du bas (passe « moins de touchers », 24/12). */
+.admin-body .pc-rappel { display: flex; gap: 10px; align-items: baseline; margin: 6px 0; padding: 10px 14px; border-radius: 12px; background: var(--neutre-fond); font-size: 15px; }
+.admin-body .pc-rappel-puce { color: var(--muted); font-weight: 700; }
+
+/* Services sans rien à faire, repliés sous « Voir les N services… » (25/12). */
+#t-services:not(.tout) tr.service-calme { display: none; }
+#t-services.tout tr.service-calme { animation: admin-fondu .25s ease-out; }
+@media (prefers-reduced-motion: reduce) { #t-services.tout tr.service-calme { animation: none; } }
+.voir-calmes { margin: 10px 0 0; }
+
+/* « Être prévenu sur ce téléphone » (25/12) : une carte sous les tuiles de l'accueil, tant que ce n'est pas fait. */
+.admin-body .notif-accueil:empty { display: none; }
+.admin-body .notif-accueil { margin: 0 0 16px; }
+.admin-body .carte-maintenant { padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.admin-body .cm-titre { margin: 0 0 3px; font-size: 17px; font-weight: 700; }
+.admin-body .cm-detail { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+.admin-body .cm-boutons { display: flex; gap: 8px; }
+.admin-body .cm-boutons > * { flex: 1; min-height: 46px; display: grid; place-items: center; text-align: center; text-decoration: none; border-radius: 12px; }
+
+/* Comptabilité au téléphone (25/12) : le mois en 3 chiffres, le détail replié. */
+.admin-body .compta-mois { display: none; }
+@media (max-width: 860px) {
+  .admin-body .compta-mois { display: block; }
+  .admin-body #bilan-zone:not(.detail-ouvert) .bilan-detail { display: none; }
+  .admin-body .compta-mois h2 { margin: 0 0 10px; }
+  .admin-body .cm-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .admin-body .cm-chiffre { min-width: 0; padding: 10px 8px; border-radius: 12px; background: var(--neutre-fond, #f6f1e8); }
+  .admin-body .cm-chiffre strong { display: block; font: 700 16px var(--display); white-space: nowrap; letter-spacing: -.02em; }
+  .admin-body .cm-chiffre strong.neg { color: var(--danger, #c62828); }
+  .admin-body .cm-chiffre span { font-size: 13px; color: var(--muted); }
+  .admin-body .cm-abonnes { margin: 10px 0; color: var(--muted); }
+  .admin-body .cm-abonnes a { font-weight: 700; color: var(--accent); text-decoration: none; }
+  .admin-body .compta-mois .cm-boutons { display: flex; gap: 8px; }
+  .admin-body .compta-mois .cm-boutons > * { flex: 1; min-height: 44px; }
+}
+
+/* Une famille = une fiche (25/12) : la tablette, les échanges, les blocs repliés au téléphone. */
+.admin-body .repliable-tete, .admin-body .repliable-tete:hover { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 !important; margin: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: inherit; text-align: left; cursor: default; }
+.admin-body .repliable-tete > span:first-child { flex: 1; min-width: 0; }
+.admin-body .repliable-tete h2 { margin: 0; }
+.admin-body .repliable-tete small { display: none; color: var(--muted); font-size: 14px; }
+.admin-body .repliable-tete .fleche { display: none; color: var(--muted); font-size: 20px; }
+.admin-body .repliable > :not(.repliable-tete) { margin-top: 10px; }
+@media (max-width: 860px) {
+  .admin-body .repliable-tete { cursor: pointer; }
+  .admin-body .repliable-tete small, .admin-body .repliable-tete .fleche { display: block; }
+  .admin-body .repliable:not(.ouvert) > :not(.repliable-tete) { display: none; }
+  .admin-body .repliable.ouvert .repliable-tete .fleche { transform: rotate(90deg); }
+}
+.admin-body .boutons-fiche { display: flex; gap: 8px; margin-top: 10px; }
+.admin-body .boutons-fiche > * { flex: 1; min-height: 44px; display: grid; place-items: center; text-align: center; text-decoration: none; border-radius: 12px; }
+.admin-body .boutons-fiche > a.primary { color: #fff; background: var(--accent); font-weight: 700; }
+.admin-body .boutons-fiche > a.secondary { border: 1px solid var(--line); color: var(--accent); font-weight: 700; background: #fff; }
+.admin-body .echanges { list-style: none; margin: 0; padding: 0; }
+.admin-body .echanges li { position: relative; margin-left: 6px; padding: 7px 0 7px 18px; border-left: 2px solid var(--line); font-size: 15px; }
+.admin-body .echanges li::before { content: ''; position: absolute; left: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: #b8b2c2; }
+.admin-body .echanges li.moi::before { background: var(--accent); }
+.admin-body .echanges li.elle::before { background: #f97316; }
+.admin-body .echanges li small { display: block; color: var(--muted); font-size: 12px; }
+.admin-body .noter-appel { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+
+/* Au téléphone : onglets et petits boutons à 44 px de haut au moins (25/12). */
+@media (max-width: 860px) {
+  .admin-body .onglets > button, .admin-body .onglets > a { min-height: 44px; }
+}
+
+
+/* « Changements faits dans l'admin » au téléphone : mêmes marges et même titre que les cartes repliées de la fiche. */
+@media (max-width: 860px) {
+  .admin-body details.repli.historique-fiche { padding: 14px; }
+  .admin-body details.repli.historique-fiche > summary h2 { font: 700 17px var(--display); }
+}
+
+/* Écrire à la famille depuis sa fiche (25/12) : la zone de texte prend la largeur de la carte. */
+.admin-body .ecrire-mail { margin-top: 12px; }
+.admin-body .ecrire-mail textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0 10px; }
+@media (min-width: 861px) { .admin-body .notif-accueil { display: none; } }
+
+/* Relevé de la banque : prélèvements sans facture (25/12, gestion.js afficherBanque). */
+.liste-banque { list-style: none; margin: 8px 0 0; padding: 0; }
+.liste-banque li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, #eee); font-size: 14px; }
+.liste-banque li span { min-width: 0; overflow-wrap: anywhere; }
+.liste-banque li button { flex: none; }
+
+/* Compta au téléphone (25/12) : détail court, mois par mois en barres simples ; l'ordinateur garde tableau et graphiques. */
+@media (max-width: 860px) {
+  .admin-body #bilan-zone .pc-seul { display: none; }
+}
+@media (min-width: 861px) {
+  .admin-body #mois-tel { display: none; }
+}
+.mois-liste { list-style: none; margin: 4px 0 0; padding: 0; }
+.mois-liste li { padding: 12px 0; border-top: 1px solid var(--line, #eee); }
+.mois-liste li:first-child { border-top: 0; padding-top: 4px; }
+.mt-tete { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 16px; }
+.mt-tete .pos { font-weight: 700; color: var(--ok, #1a7f37); }
+.mt-tete .neg { font-weight: 700; }
+.mt-barre { display: grid; grid-template-columns: 70px 1fr 72px; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; }
+.mt-nom { color: var(--muted, #666); }
+.mt-piste { height: 12px; border-radius: 6px; background: var(--fond-doux, #f1ede6); overflow: hidden; }
+.mt-piste i { display: block; height: 100%; border-radius: 6px; }
+.mt-piste i.g-depense { background: #f08a4b; }
+.mt-val { text-align: right; font-variant-numeric: tabular-nums; }
+.mt-abonnes { margin: 6px 0 0; }
+
+/* Listes au téléphone (25/12) : « Voir les N suivants » après 10 lignes (gestion.js couperAuTelephone). */
+.admin-body tr.voir-suite td { text-align: center; padding: 12px; }
+.admin-body tr.voir-suite { cursor: default; }
+/* Envois au téléphone : une ligne par commande (nom, étape) et le bouton à droite ; adresse et date sur la fiche. */
+@media (max-width: 860px) {
+  .admin-body #orders > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
+  .admin-body #orders > li > strong { grid-column: 1; grid-row: 1; min-width: 0; }
+  .admin-body #orders > li > .muted, .admin-body #orders > li > .adresse { display: none; }
+  .admin-body #orders > li .envoi-suite { display: contents; }
+  .admin-body #orders > li .avancement { grid-column: 1; grid-row: 2; }
+  .admin-body #orders > li .envoi-suite button { grid-column: 2; grid-row: 1 / 3; margin: 0; }
+}
+.admin-body .table tr[hidden] { display: none !important; }
+.admin-body .table tr.voir-suite td::before { content: none !important; }
+.admin-body .table tr.voir-suite td { display: block; width: 100%; }
+.mt-annee { cursor: pointer; }
+
+/* Modifier une ligne au téléphone (Tanguy 25/12) : fenêtre posée en bas de l'écran, grand champ sur toute la largeur. */
+dialog.feuille-saisie {
+  position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; box-sizing: border-box;
+  border: 0; border-radius: 20px 20px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom));
+  background: #fffdf9; color: inherit; font-family: var(--body); box-shadow: 0 -8px 30px rgba(30, 20, 60, .18);
+  animation: feuille-monte .18s ease-out;
+}
+dialog.feuille-saisie::backdrop { background: rgba(30, 24, 40, .45); }
+html.clavier-dessus dialog.feuille-saisie { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100vh)); transform: translateY(-100%); animation: none; }
+@keyframes feuille-monte { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.feuille-saisie .feuille-titre { margin: 0 0 14px; font: 700 20px/1.25 var(--display); }
+.feuille-saisie .feuille-ligne { display: flex; align-items: center; gap: 10px; }
+.feuille-saisie .feuille-champ {
+  flex: 1; min-width: 0; width: 100%; box-sizing: border-box; font: 18px/1.4 var(--body); padding: 14px;
+  border: 1.5px solid #cfc6e6; border-radius: 12px; background: #fff; color: inherit; resize: none;
+}
+.feuille-saisie input.feuille-champ { height: 56px; }
+.feuille-saisie .feuille-champ:focus { outline: none; border-color: var(--accent, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
+.feuille-saisie .feuille-suffixe { font-size: 18px; font-weight: 700; color: var(--muted); }
+.feuille-saisie .feuille-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.feuille-saisie .feuille-boutons button { min-height: 52px; font-size: 17px; font-weight: 700; border-radius: 14px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { dialog.feuille-saisie { animation: none; } }
+dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none; }
+/* Sur ordinateur, la même fenêtre au centre (Tanguy 25/12 : « pareil sur ordi, ça serait plus simple »). */
+@media (min-width: 861px) {
+  dialog.feuille-saisie { inset: 0; margin: auto; width: min(520px, 92vw); height: fit-content; border-radius: 20px; padding: 24px; animation: feuille-apparait .15s ease-out; }
+}
+@keyframes feuille-apparait { from { transform: scale(.97); opacity: .4; } to { transform: none; opacity: 1; } }
+/* Une liste : toucher coche, « Enregistrer » valide. Le choix actuel est marqué « actuel ». */
+.feuille-saisie .feuille-liste { display: flex; flex-direction: column; gap: 8px; max-height: min(55vh, 460px); overflow-y: auto; margin: 0 -4px; padding: 2px 4px; }
+.feuille-saisie .feuille-choix {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 10px 14px; text-align: left;
+  border: 1.5px solid #e4dccf; border-radius: 12px; background: #fff; color: inherit; font: 16px/1.3 var(--body); cursor: pointer;
+}
+.feuille-saisie .feuille-choix.coche { border-color: var(--accent, #4f46e5); background: #f1f0ff; }
+.feuille-saisie .feuille-rond { flex: 0 0 22px; height: 22px; border-radius: 50%; border: 2px solid #b9b2c3; box-sizing: border-box; }
+.feuille-saisie .feuille-choix.coche .feuille-rond { border: 7px solid var(--accent, #4f46e5); }
+.feuille-saisie .feuille-choix-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.feuille-saisie .feuille-choix-texte small { color: var(--muted); font-size: 13px; }
+.feuille-saisie .feuille-choix-droite { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.feuille-saisie .feuille-actuel { flex: none; font-size: 12px; font-weight: 700; color: var(--muted); background: #f3eee6; border-radius: 999px; padding: 3px 9px; }
+.feuille-saisie .feuille-liste:focus:not(:focus-visible) { outline: none; }
+.feuille-saisie .feuille-liste:focus { outline: none; }
+/* Propositions sous un champ (vendeurs déjà utilisés) : petites pastilles à toucher. */
+.admin-body .propositions, .feuille-saisie .propositions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.admin-body .propositions[hidden], .feuille-saisie .propositions[hidden] { display: none; }
+.admin-body .proposition, .feuille-saisie .proposition {
+  margin: 0; min-height: 40px; padding: 8px 14px; border: 1.5px solid #e4dccf; border-radius: 999px; background: #fff;
+  color: inherit; font: 600 15px/1.2 var(--body); cursor: pointer; width: auto;
+}
+.admin-body .proposition:hover, .feuille-saisie .proposition:hover { border-color: var(--accent, #4f46e5); }
+.feuille-saisie .feuille-champs { display: flex; flex-direction: column; gap: 14px; }
+.feuille-saisie .feuille-etiquette { display: flex; flex-direction: column; gap: 6px; margin: 0; font-weight: 700; font-size: 15px; }
+
+/* Lisibilité partout (Tanguy, 26/12, « C'est sombre, tu peux vérifier de partout ») : jamais de texte à moitié
+   transparent. Un bouton éteint reste écrit en gris lisible ; le rouge et les exemples des champs aussi. */
+.admin-body :is(input, textarea)::placeholder { color: #6b6577; opacity: 1; font-weight: 400; }
+.admin-body button.primary:disabled:not(.charge) { opacity: 1; background: #e2dfea; border-color: transparent; color: #5d576a; box-shadow: none; }
+.admin-body button.secondary:disabled:not(.charge) { opacity: 1; color: #6b6577; }
+.admin-body .cm-chiffre strong.neg, .admin-body .stat.warn.actif span { color: #b91c1c; }
+.admin-body .crayon { opacity: .85; }
+
+/* Installer une tablette par le câble (28/12, web/js/installer-pc.js) : la page du programme du PC, dans l'admin. */
+.admin-body .installer-pc { width: min(1080px, calc(100vw - 24px)); padding: 0; overflow: hidden; }
+.admin-body .installer-pc .fenetre-tete { margin: 0; padding: 12px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.admin-body .installer-pc-zone { position: relative; height: min(700px, calc(100vh - 110px)); background: #fdfaf5; }
+.admin-body .installer-pc-zone iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.admin-body .installer-pc-zone iframe.prete { visibility: visible; }
+.admin-body .installer-pc-attente:not([hidden]) { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; font-size: 17px; }
+.admin-body .installer-pc-attente > p { margin: 0; }
+.admin-body .installer-pc-attente [role="status"] { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+.admin-body .installer-pc-roue { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: installer-pc-tour 1s linear infinite; }
+@keyframes installer-pc-tour { to { transform: rotate(360deg); } }
+.admin-body :is(.installer-pc-aide, .installer-pc-autorisation) { max-width: 560px; margin-top: 20px; padding: 18px 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; text-align: left; }
+.admin-body :is(.installer-pc-aide, .installer-pc-autorisation) h3 { margin: 0 0 8px; font-size: 18px; }
+.admin-body :is(.installer-pc-aide, .installer-pc-autorisation) ol { margin: 0 0 16px; padding-left: 22px; display: grid; gap: 6px; }

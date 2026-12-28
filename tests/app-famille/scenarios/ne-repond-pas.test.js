@@ -44,6 +44,9 @@ test('Appel qui ne démarre pas : « Fermer » / « Réessayer » ; Réessayer r
   await tablette.ouvrir(fid, tab);
   // Une seule panne : la première offre de l'appel échoue (comme un réseau qui lâche au départ).
   await julie.page.evaluate(() => {
+    const demander = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__cameras = [];
+    navigator.mediaDevices.getUserMedia = async (c) => { const flux = await demander(c); window.__cameras.push(...flux.getTracks()); return flux; };
     const vrai = RTCPeerConnection.prototype.createOffer;
     let une = true;
     RTCPeerConnection.prototype.createOffer = function (...a) {
@@ -58,6 +61,7 @@ test('Appel qui ne démarre pas : « Fermer » / « Réessayer » ; Réessayer r
   await g.repondre(julie, 'Appeler');
   const rate = fenetre(julie).filter({ hasText: 'L\'appel n\'a pas pu démarrer' });
   await rate.waitFor();
+  assert.deepStrictEqual(await julie.page.evaluate(() => [window.__cameras.length > 0, window.__cameras.filter((p) => p.readyState === 'live').length]), [true, 0], 'caméra et micro éteints après l\'échec');
   assert.deepStrictEqual(await rate.locator('button').allInnerTexts().then((l) => l.map((x) => x.trim()).filter((x) => x && x !== '×' && x !== '✕')).then((l) => l.sort()), ['Fermer', 'Réessayer']);
   await rate.locator('button', { hasText: 'Réessayer' }).click();
   // Pas de 2e « Appeler … en vidéo ? » : l'appel part tout de suite.

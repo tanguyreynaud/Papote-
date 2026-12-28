@@ -99,6 +99,21 @@ test('Mamie au téléphone par la carte SIM : « Appeler » et « Appel vidéo �
   await g.repondre(julie, 'Annuler');
 });
 
+test('Tablette éteinte en plein appel par la carte SIM : plus « Déjà en appel » après 50 min sans signe de vie', async () => {
+  const { julie, fid, tab } = await famillePrete('julie3@exemple.fr');
+  const ref = s.db.doc(`families/${fid}/members/${tab.tabletUid}`);
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.now() } });
+  await julie.page.locator('#tile-call', { hasText: 'Déjà en appel' }).waitFor();
+  // Long appel, mais elle vient de se signaler : toujours occupée.
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.fromMillis(Date.now() - 60 * 60_000) }, lastOnline: s.Timestamp.now() });
+  await julie.page.waitForTimeout(1500);
+  assert.match(await julie.page.locator('#tile-call').innerText(), /Déjà en appel/);
+  // Elle s'éteint : sa fiche garde « occupée », son dernier signe de vie vieillit.
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.fromMillis(Date.now() - 60 * 60_000) }, lastOnline: s.Timestamp.fromMillis(Date.now() - 55 * 60_000) });
+  await julie.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-occupee'), null, { timeout: 15_000 });
+  assert.doesNotMatch(await julie.page.locator('#tile-call').innerText(), /Déjà en appel/);
+});
+
 test('Mamie en appel vidéo avec Paul : les deux tuiles estompées chez Julie, puis libres quand il raccroche', async () => {
   const { julie, fid, tab } = await famillePrete('julie2@exemple.fr');
   // Appel vidéo décroché entre la tablette et un autre proche (même fiche qu'un vrai appel de Mamie).

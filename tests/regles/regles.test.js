@@ -271,6 +271,25 @@ test('espace libre : la tablette remonte deux nombres en Mo, avec la batterie ; 
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { stockage: { libreMo: 1, totalMo: 2 } }));
 });
 
+test('chez Papote (23/12) : la tablette dit ses démarrages (colis) ; personne d\'autre, et aucun client n\'écrit le statut de la famille', async () => {
+  await famille();
+  const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
+  const le = Timestamp.fromMillis(Date.now() - 60_000);
+  await assertSucceeds(updateDoc(fiche, { colis: { demarreLe: le } }));
+  await assertSucceeds(updateDoc(fiche, { colis: { demarreLe: serverTimestamp(), eteinteLe: le }, lastOnline: serverTimestamp() }));
+  const dans = (min) => Timestamp.fromMillis(Date.now() + min * 60_000);
+  await assertSucceeds(updateDoc(fiche, { colis: { demarreLe: dans(3) } }));
+  await assertFails(updateDoc(fiche, { colis: { demarreLe: dans(60) } }));
+  await assertFails(updateDoc(fiche, { colis: { demarreLe: le, eteinteLe: dans(60) } }));
+  await assertFails(updateDoc(fiche, { colis: { demarreLe: 'hier' } }));
+  await assertFails(updateDoc(fiche, { colis: { demarreLe: le, autre: 1 } }));
+  await assertFails(updateDoc(fiche, { colis: 'oui' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { colis: { demarreLe: le } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { colis: { demarreLe: le } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { chezPapote: {} }));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}`), { chezPapote: {} }));
+});
+
 test('« la tablette a pris le réglage » : la tablette l\'écrit sur sa fiche à l\'heure du serveur ; personne d\'autre', async () => {
   await famille();
   const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
@@ -1507,8 +1526,18 @@ test('compte ouvert par le billet de la page « Merci » : la famille de sa comm
     await assertFails(entrer(billet(autre), 'sienne', ''));
     await assertFails(deleteDoc(doc(billet(autre), 'families/sienne/invitations/nadia@exemple.fr')));
   }
+  // Lecture : comme l'appli (compte.js, myInvitations), une par une avec la marque, en liste sans elle.
+  const lire = (db, fid) => getDoc(doc(db, `families/${fid}/invitations/nadia@exemple.fr`));
+  const liste = (db) => getDocs(query(collectionGroup(db, 'invitations'), where('email', '==', 'nadia@exemple.fr')));
+  await assertSucceeds(lire(billet('sienne'), 'sienne'));
+  await assertFails(lire(billet('sienne'), FID));
+  await assertFails(liste(billet('sienne')));
+  await assertFails(lire(billet(true), 'sienne'));
+  await assertSucceeds(lire(billet(false), FID));
+  assert.strictEqual((await liste(billet(false))).size, 2);
   // La famille de sa commande : oui, tout de suite.
   await assertSucceeds(entrer(billet('sienne'), 'sienne', ''));
+  assert.strictEqual((await lire(billet('sienne'), 'sienne')).exists(), false);
   // Boîte prouvée (marque retirée par le serveur) : l'autre invitation marche.
   await assertSucceeds(entrer(billet(false), FID, ''));
 });

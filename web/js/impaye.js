@@ -18,6 +18,12 @@ function el(tag, attrs = {}, ...enfants) {
   return e;
 }
 
+const relanceTexte = (r) => {
+  const d = r[r.length - 1];
+  const quand = new Date(d.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  return `Relancé ${r.length > 1 ? `${r.length} fois, la dernière ` : ''}le ${quand}${d.moyen === 'appel' ? ' par téléphone' : d.moyen === 'e-mail' ? ' par e-mail' : ''}.`;
+};
+
 /** Vrai si l'abonnement est en retard de paiement ou suspendu pour impayé. */
 export const estImpaye = (statut) => ['impaye', 'suspendu', 'past_due'].includes(statut);
 
@@ -31,27 +37,51 @@ export function blocImpaye(o) {
   const titre = suspendu ? `Suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}` : 'Mensualité impayée';
   let suite;
   if (!suspendu) {
-    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote se repose un moment ».`
-      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote se repose un moment ».';
+    suite = o.graceJusqua ? `Tout marche jusqu'au ${jour(o.graceJusqua)}, puis la tablette se met en pause.`
+      : 'Tout marche encore quelques jours, puis la tablette se met en pause.';
   } else if (o.resiliationLe) suite = 'Abonnement arrêté par Papote : la tablette doit revenir.';
   else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote se repose un moment ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
   else {
     suite = `La tablette affiche « Papote se repose un moment ».${o.suspenduLe ? ` Sans paiement, l'abonnement s'arrête tout seul le ${jour(o.suspenduLe + ARRET_JOURS * 864e5)}.` : ''}`;
   }
   const montant = el('p', { class: 'impaye-montant', hidden: '' });
-  const boutons = [
-    o.telephone ? el('a', { class: 'secondary small-btn', href: `tel:${String(o.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${o.telephone}`) : null,
-    o.email ? el('a', { class: 'secondary small-btn', href: `mailto:${o.email}` }, 'Écrire un e-mail') : null,
-    o.stripe ? el('a', { class: 'secondary small-btn', href: o.stripe, target: '_blank', rel: 'noopener' }, 'Voir dans Stripe') : null,
-    // Seulement une fois suspendue : avant, le client a encore ses 7 jours (l'action reste dans le ⋮).
-    o.arreter && suspendu && !o.resiliationLe ? el('button', { type: 'button', class: 'secondary small-btn danger', onclick: o.arreter }, 'Arrêter l\'abonnement') : null,
+  // Carte « À faire » (passe téléphone, 24/12) : appeler en grand, l'e-mail et Stripe côte à côte, même taille.
+  const appeler = o.telephone ? el('a', { class: 'primary', href: `tel:${String(o.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${o.telephone}`) : null;
+  const petits = [
+    o.email ? el('a', { class: appeler ? 'secondary' : 'primary', href: `mailto:${o.email}` }, 'E-mail') : null,
+    o.stripe ? el('a', { class: 'secondary', href: o.stripe, target: '_blank', rel: 'noopener' }, 'Stripe') : null,
   ].filter(Boolean);
-  const bloc = el('div', { class: 'alerte-doublon grave alerte-impaye', role: 'status' },
-    el('strong', {}, titre),
+  // Seulement une fois suspendue : avant, le client a encore ses 7 jours (l'action reste dans le ⋮).
+  const arreter = o.arreter && suspendu && !o.resiliationLe ? el('button', { type: 'button', class: 'secondary danger', onclick: o.arreter }, 'Arrêter l\'abonnement') : null;
+  // Trace des relances (passe « lundi chargé », 24/12) : appeler ou écrire se note tout seul, la carte dit la dernière.
+  const derniere = (o.relances || []).slice(-1)[0];
+  const trace = el('p', { class: 'a-faire-texte small muted', hidden: derniere ? null : '' },
+    derniere ? relanceTexte(o.relances) : '');
+  if (o.noter) {
+    for (const [lien, moyen] of [[appeler, 'appel'], [petits.find((x) => x.href && x.href.startsWith('mailto:')), 'e-mail']]) {
+      if (!lien) continue;
+      lien.addEventListener('click', () => {
+        // Deux touchers de suite (double appui, appel relancé tout de suite) : une seule relance notée par minute.
+        const avant = (o.relances || []).slice(-1)[0];
+        if (avant && avant.moyen === moyen && Date.now() - avant.le < 60_000) return;
+        const r = [...(o.relances || []), { le: Date.now(), moyen }];
+        o.relances = r;
+        trace.textContent = relanceTexte(r);
+        trace.hidden = false;
+        Promise.resolve(o.noter(moyen)).catch(() => {});
+      });
+    }
+  }
+  const regle = o.resiliationLe ? '' : ` ${o.payeur || 'Le client'} règle dans l'appli : Réglages › Mon profil › Abonnement.`;
+  const bloc = el('div', { class: 'card carte-a-faire urgent alerte-impaye', role: 'status' },
+    el('p', { class: 'a-faire-quoi' }, 'À faire'),
+    el('h2', {}, titre),
     montant,
-    el('p', {}, suite),
-    o.resiliationLe ? null : el('p', {}, `${o.payeur || 'Le client'} règle dans l'appli : Réglages, « Mon profil », Abonnement, « Régler le paiement ». Tout repart aussitôt.`),
-    boutons.length ? el('div', { class: 'boutons-impaye' }, ...boutons) : null);
+    el('p', { class: 'a-faire-texte' }, suite),
+    regle ? el('p', { class: 'a-faire-texte' }, regle.trim()) : null,
+    trace,
+    appeler || petits.length || arreter ? el('div', { class: 'boutons-impaye a-faire-actions' },
+      appeler, petits.length ? el('div', { class: 'a-faire-deux' }, ...petits) : null, arreter) : null);
   bloc.montant = (texte) => { montant.textContent = texte || ''; montant.hidden = !texte; };
   return bloc;
 }

@@ -53,14 +53,19 @@ test('Photo en grand : la vignette tout de suite, la grande ensuite sans trou ; 
     window.__vue = [];
     const img = document.getElementById('viewer-img');
     const t0 = performance.now();
-    const noter = () => { window.__vue.push({ t: performance.now() - t0, vide: img.hidden || !img.currentSrc || !img.complete || !img.naturalWidth, w: img.naturalWidth }); if (performance.now() - t0 < 2500) requestAnimationFrame(noter); };
+    document.addEventListener('click', () => { window.__clic = performance.now() - t0; }, { capture: true, once: true });
+    const noter = () => { window.__vue.push({ t: performance.now() - t0, grand: !document.getElementById('viewer').hidden, vide: img.hidden || !img.currentSrc || !img.complete || !img.naturalWidth, w: img.naturalWidth }); if (performance.now() - t0 < 2500) requestAnimationFrame(noter); };
     requestAnimationFrame(noter);
   });
   await julie.page.locator('#photos li.shot .shot-frame').nth(1).click();
   await julie.page.waitForTimeout(2700);
-  const vue = await julie.page.evaluate(() => window.__vue);
-  const ouvert = vue.findIndex((e) => !e.vide);
-  assert.ok(ouvert >= 0 && vue[ouvert].t < 300, `une image dès l'ouverture : ${JSON.stringify(vue.slice(0, 8))}`);
+  const { vue, clic } = await julie.page.evaluate(() => ({ vue: window.__vue, clic: window.__clic }));
+  // Le toucher simple attend 250 ms (reactions.js, DELAI_DOUBLE_MS : un second toucher serait un « J'adore », Tanguy 27/12),
+  // puis la photo s'ouvre : l'image se compte depuis l'ouverture, et l'ouverture depuis le toucher.
+  const page = vue.findIndex((e) => e.grand);
+  assert.ok(page >= 0 && vue[page].t - clic < 250 + 300, `la photo s'ouvre juste après le délai du double toucher : clic ${clic}, ${JSON.stringify(vue[page])}`);
+  const ouvert = vue.findIndex((e, i) => i >= page && !e.vide);
+  assert.ok(ouvert >= 0 && vue[ouvert].t - vue[page].t < 300, `une image dès l'ouverture : ${JSON.stringify(vue.slice(page, page + 8))}`);
   assert.ok(!vue.slice(ouvert).some((e) => e.vide), 'jamais de trou entre la vignette et la grande');
   assert.ok(vue.at(-1).w >= 2048, `la grande finit par venir : ${vue.at(-1).w}`);
   // La suivante (glissement ou flèche) : préparée pendant qu'on regardait, déjà grande à l'arrivée.

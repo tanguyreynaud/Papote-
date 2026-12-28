@@ -1,0 +1,92 @@
+// « Installer une tablette » dans Papote Admin (28/12, demande de Tanguy : « que papote admin lancé depuis mon PC fasse tout »).
+// Un site ne peut pas parler à une tablette branchée en USB : le programme du PC (installation/installer-fenetre.ps1,
+// branche de la tablette) fait le travail, Papote Admin l'ouvre et affiche sa page dans un cadre.
+//   1. Papote Admin tire un port et un jeton au hasard, puis ouvre « papote-installer:<port>/<jeton> » ; Windows lance le
+//      programme (adresse posée par l'icône du bureau « Installer une tablette », ouverte au moins une fois sur ce PC).
+//   2. Le programme sert sa page sur http://localhost:<port>, que seul Papote Admin a le droit d'afficher.
+//   3. La page dit où elle en est (postMessage) ; Papote Admin ne lui commande rien, tous les boutons sont dans la page.
+// Chrome et Edge demandent une fois si Papote Admin peut joindre une application de ce PC : tant que cette question est à
+// l'écran, le cadre ne finit pas de charger et ne doit pas être relancé (la question disparaîtrait).
+const ATTENTE_AIDE = 12000; // rien ne vient : ce PC n'est sans doute pas encore prêt
+const RELANCE = 1200;
+
+// Installer une tablette ne se fait que sur le PC (Tanguy, 28/12) : ailleurs, les boutons n'existent pas.
+export const surPc = () => /Windows NT/i.test(navigator.userAgent);
+
+/** Adresse à ouvrir et page à afficher, pour un port entre 20000 et 45000 et un jeton de 32 caractères. */
+export function nouvelleLiaison(hasard = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  const o = hasard(18);
+  const port = 20000 + ((o[0] * 256 + o[1]) % 25001);
+  const jeton = [...o.slice(2)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return { origine: `http://localhost:${port}`, lien: `papote-installer:${port}/${jeton}`, page: `http://localhost:${port}/?k=${jeton}` };
+}
+
+export function creerInstallationPc(fenetre, { demander, ouvrir = (lien) => { location.href = lien; } }) {
+  const zone = fenetre.querySelector('.installer-pc-zone');
+  const attente = fenetre.querySelector('.installer-pc-attente');
+  const aide = fenetre.querySelector('.installer-pc-aide');
+  const autorisation = fenetre.querySelector('.installer-pc-autorisation');
+  let liaison = null;
+  let cadre = null;
+  let etat = null; // null (pas encore là), ouverte, accueil, en-cours, fin, perdu
+  let minuteurs = [];
+
+  const plusTard = (f, ms) => { minuteurs.push(setTimeout(f, ms)); };
+  const arreterMinuteurs = () => { minuteurs.forEach(clearTimeout); minuteurs = []; };
+
+  function retirer() {
+    arreterMinuteurs();
+    cadre?.remove();
+    cadre = null; liaison = null; etat = null;
+  }
+  function commencer() {
+    retirer();
+    liaison = nouvelleLiaison();
+    attente.hidden = false; aide.hidden = true; autorisation.hidden = true;
+    ouvrir(liaison.lien);
+    cadre = document.createElement('iframe');
+    cadre.title = 'Installer une tablette';
+    cadre.allow = 'local-network-access; loopback-network; local-network; clipboard-write';
+    // Chargé sans que la page se présente : le programme n'est pas encore prêt, on redemande.
+    cadre.addEventListener('load', () => { if (!etat) plusTard(charger, RELANCE); });
+    zone.append(cadre);
+    plusTard(charger, RELANCE);
+    plusTard(expliquer, ATTENTE_AIDE);
+  }
+  function charger() { if (cadre && !etat) cadre.src = liaison.page; }
+  async function expliquer() {
+    if (etat) return;
+    // « Bloquer » touché par erreur dans la question du navigateur : l'aide n'est pas la même.
+    let bloque = false;
+    for (const name of ['loopback-network', 'local-network-access']) {
+      try { bloque = (await navigator.permissions.query({ name })).state === 'denied'; break; } catch { /* nom inconnu de ce navigateur */ }
+    }
+    if (etat || !cadre) return;
+    aide.hidden = bloque;
+    autorisation.hidden = !bloque;
+  }
+
+  window.addEventListener('message', (e) => {
+    if (!cadre || e.source !== cadre.contentWindow || e.origin !== liaison.origine || e.data?.papote !== 'installer') return;
+    etat = String(e.data.etat);
+    arreterMinuteurs();
+    attente.hidden = true; aide.hidden = true; autorisation.hidden = true;
+    cadre.classList.add('prete');
+    if (etat === 'ferme') { retirer(); fenetre.close(); }
+  });
+  // Fermer pendant l'installation : on prévient. Ce qui est commencé finit sur le PC, jusqu'à la prochaine question.
+  const fermer = async () => {
+    if (etat === 'en-cours' && !await demander('Fermer l\'installation ?\n\nLa tablette n\'est pas encore prête. Il faudra recommencer.', { oui: 'Fermer', non: 'Continuer', danger: true })) return;
+    retirer();
+    fenetre.close();
+  };
+  fenetre.querySelector('.fermer-pc').addEventListener('click', fermer);
+  fenetre.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
+  fenetre.querySelectorAll('.installer-pc-reessayer').forEach((b) => b.addEventListener('click', commencer));
+  window.addEventListener('beforeunload', (e) => { if (etat === 'en-cours') e.preventDefault(); });
+
+  return function installer() {
+    if (!fenetre.open) fenetre.showModal();
+    commencer();
+  };
+}

@@ -13,6 +13,14 @@ banc.brancher();
 
 const appelsDe = async (fid, uid) => (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid);
 
+// Codecs vidéo d'une offre ou d'une réponse, dans l'ordre de préférence de la ligne « m=video ». C'est ce que l'appli
+// décide (appel.js, vp8EnPremier) : vérifié dans tous les moteurs, quoi que fasse ensuite leur encodeur.
+const codecsVideo = (sdp) => {
+  const video = sdp.split(/^m=/m).find((m) => m.startsWith('video')) || '';
+  const noms = Object.fromEntries([...video.matchAll(/^a=rtpmap:(\d+) ([^/]+)\//gm)].map((m) => [m[1], m[2]]));
+  return video.split(/\r?\n/)[0].split(' ').slice(3).map((n) => noms[n]);
+};
+
 // Tonalité d'attente (Tanguy, 13/12) : chaque note de 440 Hz jouée par la page est notée (window.__notes440).
 async function ecouterTonalite(t) {
   await t.page.evaluate(() => {
@@ -104,6 +112,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   assert.strictEqual(appel.state, 'ringing');
   assert.strictEqual(appel.callerName, 'Julie');
   assert.strictEqual(appel.offer.type, 'offer');
+  assert.strictEqual(codecsVideo(appel.offer.sdp)[0], 'VP8', 'l\'appel propose le VP8 en premier');
 
   await tablette.decrocher(mamie, appel.id);
   // Liaison établie : plus de message, l'image de Mamie s'affiche.
@@ -120,7 +129,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   // De vraies images arrivent, en VP8 (le H264 d'un iPhone est mal décodé par la tablette, essai du 02/12).
   const recu = await tablette.imagesRecues(mamie);
   assert.ok(recu.images >= 10, `la tablette décode des images (${JSON.stringify(recu)})`);
-  assert.match(recu.codec, /vp8/i, 'vidéo en VP8');
+  if (!banc.nonCouvert('webkit', 'codec vidéo reçu pendant un appel : l\'encodeur VP8 du WebKit de Linux (GStreamer, absent des iPhone) lâche quand l\'image change de taille, et le moteur passe seul au VP9 ou au H264 ; l\'ordre des codecs proposé par l\'appli (VP8 en premier) reste vérifié ici, le codec reçu l\'est dans Chromium')) assert.match(recu.codec, /vp8/i, 'vidéo en VP8');
   // Et pas seulement « des images » : une image qui bouge, pas noire, et le son de Julie (essai du 02/12 : la piste
   // existait, Mamie ne voyait rien). Dans l'autre sens, Julie voit et entend Mamie.
   await tablette.mediaVivant(mamie);
@@ -210,6 +219,11 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   assert.deepStrictEqual(await dernierDebit(julie, 1_200_000), { maxBitrate: 1_200_000, maxFramerate: 20, scaleResolutionDownBy: 1 }, 'tablette en Wi-Fi : pleine qualité');
   await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim' });
   assert.deepStrictEqual(await dernierDebit(julie, 325_000), { maxBitrate: 325_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 }, 'tablette sur SIM : économe');
+  // Le forfait est écrit avant les réglages de qualité qui suivent : les changements arrivent dans l'ordre, le téléphone
+  // l'a donc reçu quand il applique « Économe ». Écrit juste avant le message du forfait, il arrivait parfois après lui.
+  const ficheTab = s.db.doc(`families/${fid}/members/${(await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id}`);
+  const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { vuLe: s.Timestamp.now(), dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
+  await forfait(300); // dès le début du forfait (Tanguy 19/12)
   // Qualité « Économe » choisie par un responsable (Réglages, Tanguy 19/12) : 275 kbit/s envoyés à la tablette sur SIM.
   await s.db.doc(`families/${fid}`).update({ forfaitSim: { visio: { reception: 275, envoi: 120 } } });
   await julie.page.waitForTimeout(1500);
@@ -219,9 +233,6 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   assert.strictEqual((await dernierDebit(julie, 275_000)).maxBitrate, 275_000, 'Économe : 275 kbit/s');
 
   // ap05 (Tanguy 19/12) : toutes les 10 min d'appel sur SIM, dès le début, un message au milieu qui reste jusqu'à OK. Une « minute » d'appel dure ici 300 ms.
-  const ficheTab = s.db.doc(`families/${fid}/members/${(await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id}`);
-  const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { vuLe: s.Timestamp.now(), dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
-  await forfait(300); // dès le début du forfait (Tanguy 19/12)
   await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 300; });
   const bandeauForfait = julie.page.locator('#call-forfait');
 
@@ -331,6 +342,7 @@ test('Mamie appelle Julie : sonnerie, réponse audio, passage en vidéo, Mamie r
   await julie.page.click('#incoming-answer');
   const reponse = await tablette.prendreReponse(mamie, cid);
   assert.deepStrictEqual([reponse.uid, reponse.name], [uid, 'Julie']);
+  assert.strictEqual(codecsVideo(reponse.sdp)[0], 'VP8', 'la réponse à Mamie met le VP8 en premier');
   await julie.page.locator('#incoming').waitFor({ state: 'hidden' });
   await julie.page.locator('#call-timer', { hasText: /0:0\d/ }).waitFor();
   assert.strictEqual(await julie.page.locator('#call-name').innerText(), 'Mamie Emma');
@@ -344,7 +356,7 @@ test('Mamie appelle Julie : sonnerie, réponse audio, passage en vidéo, Mamie r
   await julie.page.waitForFunction(() => document.getElementById('call-local').srcObject);
   // L'image de Julie arrive vraiment chez Mamie, en VP8 (avant, seul le signal « vidéo » était regardé).
   const vu = await tablette.mediaVivant(mamie);
-  assert.match(vu.codec, /vp8/i, 'passage en vidéo : VP8');
+  if (!banc.nonCouvert('webkit', 'codec vidéo reçu pendant un appel : l\'encodeur VP8 du WebKit de Linux (GStreamer, absent des iPhone) lâche quand l\'image change de taille, et le moteur passe seul au VP9 ou au H264 ; l\'ordre des codecs proposé par l\'appli (VP8 en premier) reste vérifié ici, le codec reçu l\'est dans Chromium')) assert.match(vu.codec, /vp8/i, 'passage en vidéo : VP8');
   assert.deepStrictEqual(await dernierDebit(julie, 325_000), { maxBitrate: 325_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 }, 'tablette sur SIM : vidéo économe');
 
   await tablette.raccrocher(mamie, cid);

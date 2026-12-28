@@ -158,10 +158,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: tests/app-famille/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
+      # Java 21 d'Ubuntu (24/12 : le serveur d'Adoptium, d'où setup-java prend temurin, est coupé après un incident
+      # de sécurité ; le paquet d'Ubuntu ne passe pas par lui). Dans le conteneur de Playwright, qui tourne en root.
+      - name: Java 21
+        working-directory: .
+        run: |
+          apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
+          echo "JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))" >> "$GITHUB_ENV"
+          java -version
       - uses: actions/cache@v4
         with:
           path: ~/.cache/firebase/emulators

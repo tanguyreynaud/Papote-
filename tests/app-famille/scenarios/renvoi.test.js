@@ -48,7 +48,7 @@ async function annulerCommande(t) {
   assert.match(await g.texteFenetre(t), /Commande annulée/);
   await g.repondre(t, 'OK');
   await s.calme();
-  await t.page.goBack();
+  // On est mené au bouton du retour, dans « Mon profil » (24/12).
   await g.attendreVue(t, 'view-profile');
   await t.page.locator('#retour-box', { hasText: 'Tablette à nous rendre' }).waitFor();
 }

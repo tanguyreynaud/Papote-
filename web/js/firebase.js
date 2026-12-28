@@ -6,7 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
+  doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
@@ -198,6 +198,12 @@ export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, d
       if (deja?.exists()) return;
     }
     ecrire(tx);
+  }).catch(async (err) => {
+    // Écriture arrivée deux fois (réponse perdue, demande renvoyée par le téléphone ou retouchée) : la 2e est refusée
+    // parce que la 1re est faite. Le document est là : c'est réussi, pas un échec à montrer (24/12).
+    if (repere && err?.code === 'permission-denied'
+      && (await getDocFromServer(repere).catch(() => null))?.exists()) return;
+    throw err;
   });
   let minuterie;
   try {
@@ -262,24 +268,21 @@ export async function loadMembership() {
   const fid = savedFamilyId();
   const user = await currentUser();
   if (!fid || !user) return null;
-  try {
-    // Les deux fiches lues en même temps. Sans fiche membre, la lecture de la famille est refusée : même
-    // résultat qu'avant (pas de session).
-    const [memberSnap, familySnap] = await Promise.all([
-      getDoc(doc(db, 'families', fid, 'members', user.uid)),
-      getDoc(doc(db, 'families', fid)).catch(() => null),
-    ]);
-    if (!memberSnap.exists() || memberSnap.data().status === 'pending' || !familySnap) return null;
-    return {
-      fid,
-      family: familySnap.data(),
-      member: memberSnap.data(),
-      uid: user.uid,
-    };
-  } catch (e) {
-    console.warn('Adhésion illisible', e);
-    return null;
-  }
+  // Les deux fiches lues en même temps. Sans fiche membre, la lecture de la famille est refusée : c'est la fiche membre
+  // qui décide. Illisible (refus passager, réseau) n'est pas « sans famille » : l'erreur remonte, l'entrée est réessayée
+  // (25/12 : « Rejoindre une famille » montré à quelqu'un qui en faisait déjà partie).
+  const [memberSnap, famille] = await Promise.all([
+    getDoc(doc(db, 'families', fid, 'members', user.uid)),
+    getDoc(doc(db, 'families', fid)).then((snap) => ({ snap }), (erreur) => ({ erreur })),
+  ]);
+  if (!memberSnap.exists() || memberSnap.data().status === 'pending') return null;
+  if (famille.erreur) throw famille.erreur;
+  return {
+    fid,
+    family: famille.snap.data(),
+    member: memberSnap.data(),
+    uid: user.uid,
+  };
 }
 
 export class CodeInconnuError extends Error {}
@@ -362,7 +365,9 @@ export async function leaveFamily(fid, uid) {
   try {
     await ecrireMaintenant((tx) => tx.delete(doc(db, 'families', fid, 'members', uid)));
   } catch (err) {
-    if (err?.code !== 'permission-denied') throw err; // refusé : déjà parti
+    // Refusé : déjà parti ? Seulement si le serveur dit que la fiche n'existe plus (25/12).
+    if (err?.code !== 'permission-denied'
+      || (await getDocFromServer(doc(db, 'families', fid, 'members', uid)).catch(() => null))?.exists() !== false) throw err;
   }
   saveFamilyId(null);
 }
@@ -423,15 +428,16 @@ export async function addPost(fid, {
 
 export async function deletePost(fid, post) {
   const postRef = doc(db, 'families', fid, 'posts', post.id);
-  const batch = writeBatch(db);
-  if (post.hasMedia) {
-    batch.delete(doc(postRef, 'media', 'image'));
-    batch.delete(doc(postRef, 'media', 'audio'));
-    for (let i = 0; i < (post.chunks || 0); i++) batch.delete(doc(postRef, 'media', `video${i}`));
-  }
-  batch.delete(postRef);
-  bumpRev(batch, fid);
-  await batch.commit();
+  // Maintenant ou jamais (25/12) : gardée sans réseau, la suppression n'avait aucune réponse et partait plus tard.
+  await ecrireMaintenant((tx) => {
+    if (post.hasMedia) {
+      tx.delete(doc(postRef, 'media', 'image'));
+      tx.delete(doc(postRef, 'media', 'audio'));
+      for (let i = 0; i < (post.chunks || 0); i++) tx.delete(doc(postRef, 'media', `video${i}`));
+    }
+    tx.delete(postRef);
+    bumpRev(tx, fid);
+  });
 }
 
 // ---------- Photos et sons en taille réelle, gardés en cache sur le téléphone ----------
