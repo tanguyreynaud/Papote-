@@ -68,7 +68,7 @@ function dessiner() {
 }
 
 // PC reliés (functions/postes.js) : rien ne s'affiche tant qu'il n'y en a pas.
-const leJour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const leJour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ');
 async function chargerPostes() {
   const { postes = [] } = await appeler('gestionPoste', { action: 'lister' });
   $('carte-postes').hidden = !postes.length;

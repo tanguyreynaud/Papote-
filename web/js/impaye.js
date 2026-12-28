@@ -20,7 +20,7 @@ function el(tag, attrs = {}, ...enfants) {
 
 const relanceTexte = (r) => {
   const d = r[r.length - 1];
-  const quand = new Date(d.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const quand = new Date(d.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ');
   return `Relancé ${r.length > 1 ? `${r.length} fois, la dernière ` : ''}le ${quand}${d.moyen === 'appel' ? ' par téléphone' : d.moyen === 'e-mail' ? ' par e-mail' : ''}.`;
 };
 
