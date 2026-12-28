@@ -241,9 +241,8 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 }
 /* Grand écran : le contenu remonte un peu au-dessus du milieu, il paraissait posé trop bas. */
 @media (min-width: 900px) and (min-height: 860px) { .ecran:not(#tour) { padding-bottom: 14vh; } }
-/* Sans NOVA, l'étape « Simplicité » montre la tablette seule : l'écran du téléphone parle du code Wi-Fi de la box. */
-html.sans-prix .cadre.duo.c5 .tab { height: 84%; margin-right: 0; }
-@media (min-width: 900px) { html.sans-prix .cadre.duo.c5 .tab { height: auto; width: 84%; } }
+/* « Simplicité » : la tablette branchée et déjà allumée (Tanguy, 28/12 ; avant, l'écran d'attente disait le contraire du titre). */
+.branchee { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 </style>
 </head>
 <body>
@@ -266,7 +265,7 @@ html.sans-prix .cadre.duo.c5 .tab { height: 84%; margin-right: 0; }
     <div class="dia"><div class="cadre c3 duo"><div class="tab"><img src="ecran-accueil-900.webp?v=b949ed3d" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, le bouton Appeler et une photo de la famille" width="900" height="563"></div><div class="tel"><img src="ecran-reglages.webp?v=e9d89784" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></div></div>
       <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, pour tout le monde</h2>
         <ul class="coches"><li>Un bouton SOS prévient la famille.</li><li>Tout se règle depuis votre téléphone.</li><li>Le chat répond jour et nuit.</li></ul></div></div>
-    <div class="dia"><div class="cadre duo c5"><div class="tab"><img src="ecran-prepare.webp?v=62f739ec" loading="lazy" alt="Sur la tablette, au premier allumage : « On prépare votre tablette… La tablette retrouve sa famille. »" width="1000" height="625"></div><div class="tel avec-nova"><img src="ecran-arrivee.webp?v=4ad24842" loading="lazy" alt="Sur le téléphone d'un proche : « La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule. »" width="520" height="1125"></div></div>
+    <div class="dia"><div class="cadre c5"><img class="branchee" src="ecran-branchee.webp?v=96165b9a" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></div>
       <div class="tx"><p class="sur">Simplicité</p><h2>On la branche, et&nbsp;c'est&nbsp;prêt</h2>
         <ul class="coches"><li>Elle arrive déjà réglée et reliée à votre famille.</li><li class="avec-nova">Avec ou sans box internet&nbsp;: au plus, un code Wi‑Fi à taper.</li><li class="sans-nova">Pas besoin de box internet&nbsp;: sa carte SIM est comprise.</li><li>Votre proche n'a rien à apprendre.</li><li class="avec-nova">S'il est à l'aise, il peut aussi appeler et jouer.</li><li class="sans-nova">S'il est à l'aise, il peut aussi appeler la famille.</li></ul></div></div>
   </div>
