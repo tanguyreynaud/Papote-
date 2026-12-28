@@ -34,6 +34,7 @@ async function fauxApple(t, { profilRefuse = false } = {}) {
     if (req.method === 'GET' && chemin === '/bundleIds') {
       return rendre(200, { data: [{ id: 'autre', attributes: { identifier: 'fr.mapapote.famille.essai', seedId: 'X' } }, ...(vu.bundle ? [vu.bundle] : [])] });
     }
+    if (chemin === '/apps') return rendre(200, { data: vu.fiche ? [{ attributes: { bundleId: 'fr.mapapote.famille' } }] : [] });
     if (req.method === 'GET') return rendre(200, { data: vu.options.map((o) => ({ attributes: { capabilityType: o } })) });
     vu.cree.push(data.type);
     if (data.type === 'bundleIds') { vu.bundle = { id: 'b1', attributes: { ...data.attributes, seedId: 'EQUIPE1234' } }; return rendre(201, { data: vu.bundle }); }
@@ -77,6 +78,14 @@ test('Apple : échec au milieu, le certificat déjà créé est quand même reti
   await assert.rejects(apple.preparer(dossier, api), (e) => /409 profil non accepté/.test(e.message) && !/Bearer|PRIVATE/.test(e.message));
   assert.deepStrictEqual(await apple.nettoyer(dossier, api), ['certificat']);
   assert.deepStrictEqual(vu.retires, ['/certificates/c1']);
+});
+
+test('Apple : sans fiche de l\'appli, l\'identifiant est créé et l\'envoi s\'arrête là', async (t) => {
+  const { vu, api } = await fauxApple(t);
+  await assert.rejects(apple.fiche(api), /créer la fiche/);
+  assert.strictEqual(vu.bundle.attributes.identifier, 'fr.mapapote.famille');
+  vu.fiche = true;
+  await apple.fiche(api);
 });
 
 test('Projet iPhone à signer : ios/project.yml a toujours les lignes attendues', () => {

@@ -47,6 +47,9 @@ jobs:
             || { echo "::error::GoogleService-Info.plist n'est pas celui de fr.mapapote.famille."; exit 1; }
           cp "$DOSSIER/GoogleService-Info.plist" ios/Papote/
 
+      - name: Fiche de l'appli chez Apple
+        run: node outils/ios/apple.js fiche "$DOSSIER"
+
       - name: Certificat et profil
         run: |
           node outils/ios/apple.js preparer "$DOSSIER"

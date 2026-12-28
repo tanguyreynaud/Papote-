@@ -1,5 +1,7 @@
 // Signature de l'appli iPhone par l'API d'App Store Connect, pour le workflow « Envoi iPhone » (aucun Mac chez Papote).
 //
+//   node outils/ios/apple.js fiche <dossier>      crée l'identifiant fr.mapapote.famille s'il manque, puis vérifie que la
+//                                                 fiche de l'appli existe (Apple ne la laisse créer qu'à la main)
 //   node outils/ios/apple.js preparer <dossier>   identifiant fr.mapapote.famille et ses options, certificat d'un jour,
 //                                                 profil : écrit signature.p12, papote.mobileprovision, infos.json
 //   node outils/ios/apple.js nettoyer <dossier>   retire de chez Apple ce certificat et ce profil
@@ -65,6 +67,15 @@ async function identifiant(api) {
   return { id: b.id, equipe: b.attributes.seedId };
 }
 
+/** Sans fiche dans App Store Connect, Apple refuse l'envoi : le savoir avant de compiler. */
+async function fiche(api) {
+  await identifiant(api);
+  const la = await api('GET', `/apps?filter[bundleId]=${APPLI}&limit=50`);
+  if (!la.some((a) => a.attributes.bundleId === APPLI)) {
+    throw new Error(`L'identifiant ${APPLI} est prêt chez Apple. Reste à créer la fiche de l'appli (appstoreconnect.apple.com > Apps > +), puis relancer.`);
+  }
+}
+
 const openssl = (args, env) => execFileSync('openssl', args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
 
 async function preparer(dossier, api) {
@@ -116,15 +127,16 @@ async function nettoyer(dossier, api) {
   return retires;
 }
 
-module.exports = { jeton, client, identifiant, preparer, nettoyer, APPLI, OPTIONS };
+module.exports = { jeton, client, identifiant, fiche, preparer, nettoyer, APPLI, OPTIONS };
 
 if (require.main === module) {
   (async () => {
     const [geste, dossier] = process.argv.slice(2);
-    if (!['preparer', 'nettoyer'].includes(geste) || !dossier) throw new Error('Usage : node outils/ios/apple.js preparer|nettoyer <dossier>');
+    if (!['fiche', 'preparer', 'nettoyer'].includes(geste) || !dossier) throw new Error('Usage : node outils/ios/apple.js fiche|preparer|nettoyer <dossier>');
     const { keyId, issuerId } = JSON.parse(fs.readFileSync(path.join(dossier, 'compte.json'), 'utf8').replace(/^\uFEFF/, ''));
     const api = client({ cle: fs.readFileSync(path.join(dossier, 'cle.p8'), 'utf8'), keyId, issuerId });
-    if (geste === 'preparer') { await preparer(dossier, api); console.log('Signature prête.'); }
+    if (geste === 'fiche') { await fiche(api); console.log('Fiche de l\'appli trouvée.'); }
+    else if (geste === 'preparer') { await preparer(dossier, api); console.log('Signature prête.'); }
     else console.log(`Retiré de chez Apple : ${(await nettoyer(dossier, api)).join(', ') || 'rien'}.`);
   })().catch((e) => { console.error(e.message); process.exit(1); });
 }
