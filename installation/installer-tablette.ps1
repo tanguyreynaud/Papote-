@@ -168,10 +168,13 @@ if ((Adb shell cmd wifi status) -notmatch 'connected to') {
              '-Wifi "Nom du réseau" -MotDePasse "mot de passe". On continue.') 'Yellow'
     } elseif (-not $Oui) {
         Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
+        # Redemandé : dire pourquoi (28/12, la même question revenait sans explication).
+        $demandeWifi = "Connectez la tablette au Wi-Fi de la maison, sur l'écran qui vient de s'ouvrir."
         do {
-            $r = Demander 'wifi' "Connectez la tablette au Wi-Fi de la maison, sur l'écran qui vient de s'ouvrir." @(
+            $r = Demander 'wifi' $demandeWifi @(
                 @{ v = ''; x = "C'est fait" }, @{ v = 'passer'; x = 'Continuer sans Wi-Fi' }
             ) "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
+            $demandeWifi = "La tablette n'est pas encore en Wi-Fi. Choisissez le réseau et tapez son mot de passe, sur la tablette."
         } while ($r -ne 'passer' -and (Adb shell cmd wifi status) -notmatch 'connected to')
         if ($r -ne 'passer') { Say 'Tablette en Wi-Fi.' 'Green' }
     }
@@ -406,8 +409,8 @@ if ($marque -match 'blackview' -or $limiteCharge -match '^\d+$') {
         Say "Nettoyage automatique de la mémoire pas coupé (relu : $nettoyageLu) : une fenêtre Blackview peut s'afficher sur Papote." 'Yellow'
     }
 }
-# Moteur des pages (WebView) à jour, en Wi-Fi, avant que le Play Store soit coupé (07/12).
-& (Join-Path $PSScriptRoot 'maj-moteur-pages.ps1') -Oui:$Oui
+# Moteur des pages (WebView) : posé depuis la copie de ce PC, sans question ni compte Google (28/12).
+& (Join-Path $PSScriptRoot 'maj-moteur-pages.ps1')
 & (Join-Path $PSScriptRoot 'economie-donnees.ps1')
 # Tablette en français, clavier AZERTY : Papote change la langue au démarrage grâce à ces droits
 Adb shell pm grant $Package android.permission.CHANGE_CONFIGURATION | Out-Null

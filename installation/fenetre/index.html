@@ -99,7 +99,7 @@ window.addEventListener('message', (e) => {
 const ETAPES = ['Préparer', 'Brancher', 'Installer', 'Contrôler', 'Redémarrer', 'Prête'];
 // Où en est la barre au début de chaque étape envoyée par le script (2 brancher … 5 redémarrer).
 const BARRE = { 2: 5, 3: 15, 4: 62, 5: 82 };
-// Consignes d'attente : elles ne servent plus dès que la suite arrive (Tanguy, 28/12). Le détail garde tout.
+// Consignes d'attente : elles ne servent plus dès que la suite arrive (Tanguy, 28/12). Une même phrase redite n'est affichée qu'une fois. Le détail garde tout.
 const CONSIGNE = /^En attente de la tablette|« Autoriser le débogage USB \? »|^Téléphone branché|^L'appareil branché n'a pas Papote/;
 const depassee = (l, suite) => CONSIGNE.test(l.x) || (/^La tablette n'est pas en Wi-Fi/.test(l.x) && /^Tablette en Wi-Fi/.test(suite.x));
 const s = { depuis: 0, mode: null, etape: 0, lignes: [], tout: [], question: null, fin: null, pc: [], pcPret: false,
@@ -132,7 +132,7 @@ function evenement(e) {
     case 'pc-pret': s.pcPret = true; break;
     case 'debut': Object.assign(s, { mode: e.mode, etape: 0, lignes: [], tout: [], question: null, fin: null, nEtape: 0, detail: false, copie: false }); break;
     case 'etape': s.etape = e.n; s.nEtape = 0; break;
-    case 'ligne': s.lignes = s.lignes.filter((l) => !depassee(l, e)); s.lignes.push(e); s.tout.push(e.x); s.nEtape++; break;
+    case 'ligne': s.lignes = s.lignes.filter((l) => l.x !== e.x && !depassee(l, e)); s.lignes.push(e); s.tout.push(e.x); s.nEtape++; break;
     case 'brut': s.tout.push(e.x); break;
     case 'question': s.question = e; break;
     // Le code de remplacement ne sert qu'à une tablette ; raté, « Réessayer » le reprend.

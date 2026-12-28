@@ -3,14 +3,15 @@
 # jamais à jour ensuite : le Play Store est coupé par economie-donnees.ps1 et aucun compte Google n'est gardé.
 # Vu le 06/12 sur T-003 : un plantage du moteur (Papote s'est relancée seule). Décidé le 07/12 : mise à jour à
 # chaque installation, EN WI-FI (≈ 80 à 100 Mo, jamais sur la carte SIM).
-# D'abord la copie faite sur la tablette d'atelier (moteur-pages-atelier.ps1, 17/12) : aucun compte Google.
-# Sans copie, il faut un compte Google le temps de la mise à jour : la personne qui installe se connecte, met à jour, puis
-# retire le compte (sinon le mode kiosque refuse de s'activer). Le script ouvre chaque écran et vérifie.
-# Lancé par installer-tablette.ps1 AVANT economie-donnees.ps1 ; seul : .\maj-moteur-pages.ps1 [-Serial X] [-Oui]
+# Pendant une installation : seulement la copie rangée sur ce PC (moteur-pages-atelier.ps1). Sans copie, on continue sans
+# rien demander et l'installation le signale à la fin (28/12 : Tanguy a tourné en rond ici, carte SIM et compte Google
+# demandés en boucle).
+# -CompteGoogle : pour préparer la copie sur une tablette d'atelier, jamais pendant une installation. La personne se
+# connecte, met à jour, puis retire le compte (sinon le mode kiosque refuse de s'activer).
+# Lancé par installer-tablette.ps1 AVANT economie-donnees.ps1 ; seul : .\maj-moteur-pages.ps1 [-Serial X] [-CompteGoogle]
 param(
     [string]$Serial,
-    # -Oui : installation sans question (rien n'est demandé, la mise à jour est seulement signalée si elle manque)
-    [switch]$Oui
+    [switch]$CompteGoogle
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,7 +55,6 @@ $avant = Version
 if (-not $avant) { Say 'Moteur des pages (WebView) introuvable : rien à faire.' 'Yellow'; return }
 if ((Majeure $avant) -ge $Minimum) { Say "Moteur des pages à jour (version $avant)." 'Green'; return }
 
-Say "`nMoteur des pages trop ancien (version $avant) : mise à jour en Wi-Fi, environ 5 minutes." 'Cyan'
 # Mode kiosque déjà actif (tablette déjà installée) : le Play Store ne peut pas s'afficher par-dessus Papote.
 if ((Adb shell dpm list-owners) -match 'com\.papote\.tablette.*DeviceOwner') {
     Say 'La tablette est déjà en mode kiosque : la mise à jour du moteur se fait pendant l''installation, avant le kiosque. Rien n''est changé.' 'Yellow'
@@ -71,42 +71,33 @@ $copies = @(Get-ChildItem (Join-Path $PSScriptRoot 'moteur-pages') -Directory -E
     $v = [regex]::Match($t, 'version=([0-9.]+)').Groups[1].Value
     $a = [regex]::Match($t, 'abi=(\S+)').Groups[1].Value
     $apks = @(Get-ChildItem $_.FullName -Filter *.apk)
+    $bibliotheque = Join-Path $_.FullName 'bibliotheque\base.apk'
+    # Copie qui a besoin de la bibliothèque de Google mais ne l'a pas : Android la refuserait.
+    if ($t -match 'bibliotheque=oui' -and -not (Test-Path $bibliotheque)) { return }
     if ($v -and $apks.Count -and $a -eq $abiTablette -and (Majeure $v) -ge $Minimum) {
-        [pscustomobject]@{ Version = $v; Apks = $apks; Cle = [version]((@($v -split '\.') + @('0', '0', '0'))[0..3] -join '.') }
+        [pscustomobject]@{ Version = $v; Apks = $apks; Bibliotheque = $(if (Test-Path $bibliotheque) { $bibliotheque }); Cle = [version]((@($v -split '\.') + @('0', '0', '0'))[0..3] -join '.') }
     }
 } | Sort-Object Cle -Descending)
 foreach ($copie in $copies) {
     Say "Moteur des pages copié depuis la tablette d'atelier : $($copie.Version), posé sans compte Google…" 'Cyan'
+    # Depuis Android 10, le moteur s'appuie sur une bibliothèque à part (Trichrome), de la même version : posée d'abord.
+    if ($copie.Bibliotheque) { Adb install -r $copie.Bibliotheque | Out-Null }
     $fichiers = @($copie.Apks | ForEach-Object { $_.FullName })
     $res = if ($fichiers.Count -gt 1) { Adb install-multiple -r @fichiers } else { Adb install -r $fichiers[0] }
     $apres = Version
     if ((Majeure $apres) -ge $Minimum) { Say "Moteur des pages mis à jour : $avant → $apres." 'Green'; return }
     Say "Copie $($copie.Version) refusée par la tablette ($res)." 'Yellow'
 }
-if (-not $copies.Count) {
-    Say 'Aucune copie du moteur des pages sur ce PC (moteur-pages-atelier.ps1, tablette d''atelier sans carte SIM).' 'DarkGray'
+if (-not $CompteGoogle) {
+    Say "Moteur des pages laissé en version $avant : pas de copie plus récente utilisable sur ce PC." 'DarkGray'
+    return
 }
 
-if ($Oui) { Say 'Mode sans question : mise à jour NON faite, à refaire avec .\maj-moteur-pages.ps1 avant l''envoi.' 'Yellow'; return }
-
-# 1. Wi-Fi obligatoire (jamais sur la carte SIM : 80 à 100 Mo).
-while (-not (EnWifi)) {
-    Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
-    Say 'La tablette n''est pas en Wi-Fi. Connectez-la au Wi-Fi sur l''écran ouvert, puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
-    if ((Demander 'moteur-wifi' 'Connectez la tablette au Wi-Fi sur l''écran ouvert.' @(@{ v = ''; x = 'C''est fait' }, @{ v = 'passer'; x = 'Passer cette mise à jour' })) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi.' 'Yellow'; return }
-}
-# 2. JAMAIS de compte Google avec une carte SIM dans la tablette (17/12). Android rattache tout seul le numéro de la
-#    SIM au compte connecté (« Vérifier automatiquement les numéros »), et Google le garde même après le retrait du
-#    compte : le bouton vidéo de l'appli Téléphone d'un proche (Google Meet) faisait alors sonner le téléphone de la
-#    personne qui avait installé la tablette (T-003, 17/12). La carte est retirée le temps de la mise à jour.
-$simRetiree = $false
-while (SimDedans) {
-    $simRetiree = $true
-    Say ('Retirez la carte SIM de la tablette avant de vous connecter avec un compte Google : sinon son numéro reste ' +
-         'rattaché à ce compte, et un appel vidéo vers la tablette ferait sonner votre téléphone. ' +
-         'Appuyez sur Entrée une fois la carte retirée (ou tapez « passer » pour ne pas faire la mise à jour).') 'Yellow'
-    if ((Demander 'moteur-sim' 'Retirez la carte SIM de la tablette avant de vous connecter avec un compte Google.' @(@{ v = ''; x = 'Carte retirée' }, @{ v = 'passer'; x = 'Passer cette mise à jour' })) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi, carte SIM retirée.' 'Yellow'; return }
-}
+# 1. Préparation de la copie. Wi-Fi obligatoire (80 à 100 Mo), et JAMAIS de compte Google avec une carte SIM dans la
+#    tablette (17/12) : Android rattache tout seul le numéro de la SIM au compte connecté, et Google le garde même après
+#    le retrait du compte ; un appel vidéo vers la tablette faisait alors sonner le téléphone de l'installateur (T-003).
+if (-not (EnWifi)) { Say 'La tablette n''est pas en Wi-Fi : connectez-la, puis relancez.' 'Red'; return }
+if (SimDedans) { Say 'Une carte SIM est encore dans la tablette : retirez-la, puis relancez. Rien n''a été changé.' 'Red'; return }
 # 2. Play Store réactivé le temps de la mise à jour, toujours recoupé à la fin (même lancé seul, même en cas d'erreur).
 try {
 Adb shell pm enable com.android.vending | Out-Null
@@ -127,10 +118,6 @@ while ((Comptes) -gt 0) {
     if ((Demander 'moteur-compte' 'Retirez le compte Google sur l''écran ouvert : touchez le compte, puis « Supprimer le compte ».' @(@{ v = ''; x = 'Compte retiré' }, @{ v = 'passer'; x = 'Laisser le compte' })) -eq 'passer') { Say 'Compte laissé : le mode kiosque refusera de s''activer tant qu''il est là.' 'Yellow'; break }
 }
 if ((Comptes) -eq 0) { Say 'Aucun compte sur la tablette.' 'Green' }
-if ($simRetiree) {
-    if ((Comptes) -eq 0) { Say 'Vous pouvez remettre la carte SIM dans la tablette.' 'Green' }
-    else { Say 'Ne remettez PAS la carte SIM tant qu''un compte Google est sur la tablette.' 'Red' }
-}
 Adb shell input keyevent KEYCODE_HOME | Out-Null
 } finally {
     # Comme economie-donnees.ps1 : Play Store coupé, pour qu'il ne télécharge rien sur la carte SIM.

@@ -65,19 +65,26 @@ function Assert-Complete($r) {
 
 Write-Host 'installer-tablette.ps1 (faux adb)'
 
-# Moteur des pages trop ancien : jamais de compte Google avec une carte SIM dedans (17/12, numéro de T-003 rattaché au
-# compte de l'installateur : un appel vidéo Google Meet vers la tablette faisait sonner son téléphone).
-Test-Cas 'moteur des pages : carte SIM dedans → retirer la carte, Play Store jamais ouvert' {
-    $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
-    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'LOADED' } @() 'passer'
-    Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') "demande de retirer la carte (sortie : $($r.Sortie))"
-    Assert-Vrai (-not ($r.Journal -match 'pm enable com.android.vending')) 'Play Store pas réactivé'
-    Assert-Vrai (-not ($r.Sortie -match 'connectez-vous avec un compte Google')) 'pas de connexion Google demandée'
+# Moteur des pages trop ancien : pendant une installation, rien n'est demandé (28/12, Tanguy a tourné en rond ici).
+foreach ($sim in 'LOADED', 'ABSENT') {
+    Test-Cas "moteur des pages : pas de copie sur le PC (carte SIM $sim) → aucune question, l'installation va au bout et le dit" {
+        $env:PAPOTE_FENETRE = '1'
+        try { $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = $sim } @('-SansControle') "O`n`n" } finally { Remove-Item env:PAPOTE_FENETRE -ErrorAction SilentlyContinue }
+        Assert-Vrai ($r.Code -eq 0) "code 0 (sortie : $($r.Sortie))"
+        Assert-Vrai ($r.Sortie -match 'laissé en version 127') 'dit que le moteur est resté'
+        Assert-Vrai ($r.Sortie -notmatch 'compte Google|Retirez la carte SIM|"id":"moteur') 'ni compte Google, ni carte SIM, ni question'
+        Assert-Vrai (-not ($r.Journal -match 'pm enable com.android.vending')) 'Play Store jamais ouvert'
+    }
 }
-Test-Cas 'moteur des pages : carte SIM bloquée par un code PIN → retirer la carte aussi' {
-    $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
-    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'PIN_REQUIRED' } @() 'passer'
-    Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') 'demande de retirer la carte'
+# Préparer la copie : jamais de compte Google avec une carte SIM dedans (17/12, numéro de T-003 rattaché au compte de
+# l'installateur : un appel vidéo Google Meet vers la tablette faisait sonner son téléphone).
+foreach ($sim in 'LOADED', 'PIN_REQUIRED') {
+    Test-Cas "moteur des pages, préparer la copie : carte SIM $sim → arrêt net, Play Store jamais ouvert" {
+        $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+        $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = $sim } @('-CompteGoogle')
+        Assert-Vrai ($r.Sortie -match 'carte SIM est encore dans la tablette') "le dit (sortie : $($r.Sortie))"
+        Assert-Vrai (-not ($r.Journal -match 'pm enable com.android.vending')) 'Play Store pas réactivé'
+    }
 }
 # Copie du moteur faite sur la tablette d'atelier (moteur-pages-atelier.ps1) : posée sans compte Google.
 $copie = Join-Path $PSScriptRoot '..\moteur-pages\151.0.7000.1'
@@ -85,6 +92,8 @@ function Poser-Copie($abi) {
     New-Item -ItemType Directory -Force -Path $copie | Out-Null
     'x' | Set-Content (Join-Path $copie 'base.apk')
     'x' | Set-Content (Join-Path $copie 'split_config.arm64_v8a.apk')
+    New-Item -ItemType Directory -Force -Path (Join-Path $copie 'bibliotheque') | Out-Null
+    'x' | Set-Content (Join-Path $copie 'bibliotheque/base.apk')
     "version=151.0.7000.1`
 abi=$abi`
 sdk=35" | Set-Content (Join-Path $copie 'moteur.txt')
@@ -96,25 +105,48 @@ try {
         $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'LOADED'; FAKE_WEBVIEW_COPIE = '151.0.7000.1' } @() ''
         Assert-Vrai ($r.Sortie -match '127\.0\.6533\.103 → 151\.0\.7000\.1') "mis à jour depuis la copie (sortie : $($r.Sortie))"
         Assert-Vrai ($r.Journal -match 'install-multiple -r .*base\.apk') 'les deux fichiers posés ensemble'
+        $poses = @($r.Journal | Where-Object { $_ -match '^install' })
+        Assert-Vrai ($poses[0] -match 'bibliotheque' -and $poses[1] -match '^install-multiple') 'la bibliothèque posée avant le moteur'
         Assert-Vrai (-not ($r.Journal -match 'pm enable com.android.vending')) 'Play Store jamais ouvert'
         Assert-Vrai ($r.Sortie -notmatch 'Retirez la carte SIM|compte Google \(le vôtre') 'aucune connexion Google'
     }
-    Test-Cas 'moteur des pages : copie d''un autre processeur → ignorée, ancienne façon (SIM retirée)' {
+    Test-Cas 'moteur des pages : copie d''un autre processeur → ignorée, rien n''est demandé' {
         Poser-Copie 'armeabi-v7a'
         $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
         $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'LOADED' } @() 'passer'
         Assert-Vrai (-not ($r.Journal -match 'install-multiple')) 'copie pas posée'
-        Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') 'retombe sur la connexion Google, carte retirée'
+        Assert-Vrai ($r.Sortie -match 'laissé en version 127' -and $r.Sortie -notmatch 'carte SIM|compte Google') 'on continue sans rien demander'
     }
 # Seulement la fausse copie : le dossier moteur-pages garde les vraies copies de l'atelier quand les essais tournent sur le PC.
 } finally { Remove-Item $copie -Recurse -Force -ErrorAction SilentlyContinue }
-Test-Cas 'moteur des pages : sans carte SIM → connexion Google demandée tout de suite' {
+Test-Cas 'moteur des pages, préparer la copie : sans carte SIM → Play Store ouvert puis recoupé' {
     $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
-    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103' } @() ''
-    Assert-Vrai ($r.Sortie -notmatch 'Retirez la carte SIM') 'rien à retirer'
+    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103' } @('-CompteGoogle') ''
     Assert-Vrai ($r.Journal -match 'pm enable com.android.vending') 'Play Store réactivé le temps de la mise à jour'
     Assert-Vrai ($r.Journal -match 'pm disable-user --user 0 com.android.vending') 'puis recoupé'
 }
+
+# Copier le moteur d'une tablette à jour : il faut aussi sa bibliothèque (Android 10+), sinon les autres la refusent.
+$copieFaite = Join-Path $PSScriptRoot '..\moteur-pages\152.0.9999.1'
+try {
+    Test-Cas 'copier le moteur d''une tablette à jour → moteur et bibliothèque rangés sur le PC, puis posés sur la suivante' {
+        $installeur = Join-Path $PSScriptRoot '..\moteur-pages-atelier.ps1'
+        $r = Installer @{ FAKE_WEBVIEW = '152.0.9999.1' } @()
+        Assert-Vrai (Test-Path (Join-Path $copieFaite 'base.apk')) "moteur copié (sortie : $($r.Sortie))"
+        Assert-Vrai (Test-Path (Join-Path $copieFaite 'bibliotheque/base.apk')) 'bibliothèque copiée'
+        Assert-Vrai (-not ($r.Journal -match '^install|pm (enable|disable)|settings put')) 'rien changé sur la tablette'
+        $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+        $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_WEBVIEW_COPIE = '152.0.9999.1' } @()
+        Assert-Vrai ($r.Sortie -match '127\.0\.6533\.103 → 152\.0\.9999\.1') "posé sur la suivante (sortie : $($r.Sortie))"
+    }
+    Test-Cas 'copie sans sa bibliothèque → pas utilisée' {
+        Remove-Item (Join-Path $copieFaite 'bibliotheque') -Recurse -Force
+        $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+        $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103' } @()
+        Assert-Vrai (-not ($r.Journal -match '^install')) 'rien posé'
+        Assert-Vrai ($r.Sortie -match 'laissé en version 127') 'le dit'
+    }
+} finally { Remove-Item $copieFaite -Recurse -Force -ErrorAction SilentlyContinue }
 
 Test-Cas 'installation normale : tout est posé, « Terminé ! », code 0' {
     $r = Installer

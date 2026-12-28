@@ -40,6 +40,8 @@ if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/de
 if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
 # Moteur des pages copié depuis la tablette d'atelier (maj-moteur-pages.ps1) : la version installée devient celle de la copie.
 if [[ "$1" == install* ]] && [[ "$*" == *moteur-pages* ]]; then set_ webview "${FAKE_WEBVIEW_COPIE:-151.0.1}"; echo Success; exit 0; fi
+# Copie de fichiers vers le PC (moteur-pages-atelier.ps1).
+if [ "$1" = pull ]; then echo apk > "$3"; exit 0; fi
 if [ "$1" = install ]; then
   [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-255}
   echo Success; exit 0
@@ -59,7 +61,10 @@ case "$*" in
   "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
   "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
   "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
-  "dumpsys package com.google.android.webview") echo "versionName=$(get webview ${FAKE_WEBVIEW:-151.0.1})";;
+  "dumpsys package com.google.android.webview") echo "versionName=$(get webview ${FAKE_WEBVIEW:-151.0.1})"
+    echo "usesStaticLibraries:"; echo "  com.google.android.trichromelibrary version:799900100"
+    echo "usesLibraryFiles:"; echo "  /data/app/~~Ab==/com.google.android.trichromelibrary_799900100-Cd==/base.apk";;
+  "pm path com.google.android.webview") echo "package:/data/app/~~Ef==/com.google.android.webview-Gh==/base.apk";;
   "getprop ro.product.cpu.abi") echo arm64-v8a;;
   "dumpsys package com.google.android.gms"|"dumpsys package com.google.android.gsf") echo "userId=10050";;
   "dpm list-owners") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "User 0: admin=com.papote.tablette/.AdminReceiver,DeviceOwner" || echo "no owners";;
