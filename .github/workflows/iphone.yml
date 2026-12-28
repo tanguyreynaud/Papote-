@@ -7,7 +7,7 @@ name: Appli iPhone
 
 on:
   push:
-    paths: ['ios/**', 'outils/ios/**', '.github/workflows/iphone.yml']
+    paths: ['ios/**', 'outils/ios/**', '.github/workflows/iphone.yml', '!ios/magasin/**', '!outils/ios/magasin.js']
   workflow_dispatch:
 
 jobs:
