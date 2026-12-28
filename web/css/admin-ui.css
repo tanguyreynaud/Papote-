@@ -1718,3 +1718,6 @@ dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none
 .admin-body :is(.installer-pc-aide, .installer-pc-autorisation) ol { margin: 0 0 16px; padding-left: 22px; display: grid; gap: 6px; }
 .admin-body .installer-pc-aide .boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
 .admin-body #d-installer-pc .installer-pc-aide .boutons > * { flex: 1 1 200px; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin: 0; border-radius: 12px; font-size: 16px; font-weight: 700; text-decoration: none; }
+/* Ligne « À faire » avec deux boutons dessous (document à trier, PC à autoriser) : le texte reste à gauche sur ordinateur. */
+.admin-body .a-faire li.ligne-tache.a-trier > a { justify-content: flex-start; width: 100%; box-sizing: border-box; }
+.admin-body .a-faire li.ligne-tache.a-trier > a .tache { flex: 1 1 auto; }

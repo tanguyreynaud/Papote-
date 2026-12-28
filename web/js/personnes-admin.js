@@ -2,7 +2,7 @@
 // qui a accès à l'admin et à quels espaces. Responsable ou propriétaire seulement (serveur : functions/droits-admin.js,
 // fonction adminPersonnes). Le propriétaire (badge d'origine) n'est pas sur la liste : il garde tout, intouchable.
 import { dialog } from './ui.js';
-import { appeler, messageErreur } from './gestion-api.js';
+import { appeler, messageErreur, signalerChangement } from './gestion-api.js';
 import { demander, prevenir, annoncer, menuPoints } from './dialogue.js';
 import { ESPACES, NOMS_ESPACES, mesDroits, roleAffiche } from './droits.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
@@ -73,16 +73,27 @@ async function chargerPostes() {
   const { postes = [] } = await appeler('gestionPoste', { action: 'lister' });
   $('carte-postes').hidden = !postes.length;
   $('postes-liste').replaceChildren(...postes.map((p) => ligne({
-    initiale: 'PC', nom: p.nom, detail: `Relié par ${p.par} le ${leJour(p.creeLe)}`, etiquettes: [],
-    actions: [{ libelle: 'Retirer ce PC', danger: true, faire: () => retirerPoste(p) }],
+    initiale: 'PC', nom: p.nom, detail: `${p.attente ? 'Demandé' : 'Relié'} par ${p.qui} le ${leJour(p.creeLe)}${p.vuePar ? ` · Dernière utilisation : ${p.vuePar}, le ${leJour(p.vueLe)}` : ''}`, etiquettes: p.attente ? [etiquette('À autoriser')] : [],
+    actions: [p.attente ? { libelle: 'Autoriser ce PC', faire: () => autoriserPoste(p) } : null, { libelle: p.attente ? 'Ne pas autoriser' : 'Retirer ce PC', danger: true, faire: () => retirerPoste(p) }].filter(Boolean),
   })));
 }
+async function autoriserPoste(p) {
+  try {
+    await appeler('gestionPoste', { action: 'autoriser', id: p.id });
+    await chargerPostes();
+    signalerChangement();
+    annoncer('PC autorisé');
+  } catch (e) {
+    prevenir(messageErreur(e));
+  }
+}
 async function retirerPoste(p) {
-  if (!await demander(`Retirer « ${p.nom} » ?\n\nCe PC ne pourra plus installer de tablette. Il pourra être relié de nouveau.`, { oui: 'Retirer', danger: true })) return;
+  if (!p.attente && !await demander(`Retirer « ${p.nom} » ?\n\nCe PC ne pourra plus installer de tablette. Il pourra être relié de nouveau.`, { oui: 'Retirer', danger: true })) return;
   try {
     await appeler('gestionPoste', { action: 'retirer', id: p.id });
     await chargerPostes();
-    annoncer('PC retiré');
+    signalerChangement();
+    annoncer(p.attente ? 'PC pas autorisé' : 'PC retiré');
   } catch (e) {
     prevenir(messageErreur(e));
   }

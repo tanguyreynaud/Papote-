@@ -6,8 +6,12 @@
 //   2. Le programme sert sa page sur http://localhost:<port>, que seul Papote Admin a le droit d'afficher.
 //   3. La page dit où elle en est (postMessage) ; Papote Admin ne lui commande rien, tous les boutons sont dans la page.
 //   4. PC pas encore relié à Papote : la page envoie l'empreinte de sa clé, Papote Admin demande, puis la relie (28/12).
+//      Demandé par une personne qui n'est pas responsable : il attend un accord (« À faire », Réglages › Personnes).
+//   5. À chaque ouverture, Papote Admin donne à la page le laissez-passer de la personne connectée : ce qu'on peut faire sur
+//      ce PC dépend d'elle, pas de celle qui l'a relié (Tanguy, 28/12).
 //      Le PC n'a ainsi jamais la clé d'administration (functions/postes.js). Retirer un PC : Réglages, Personnes.
 // PC neuf : « Préparer ce PC » (web/Preparer-ce-PC.bat) installe tout, sans rien taper (installation/preparer-pc.ps1).
+// Le fichier téléchargé porte le port et le jeton de la page ouverte : une fois prêt, le PC s'ouvre dans ce cadre, qui l'attend.
 // Chrome et Edge demandent une fois si Papote Admin peut joindre une application de ce PC : tant que cette question est à
 // l'écran, le cadre ne finit pas de charger et ne doit pas être relancé (la question disparaîtrait).
 const ATTENTE_AIDE = 12000; // rien ne vient : ce PC n'est sans doute pas encore prêt
@@ -24,10 +28,14 @@ export function nouvelleLiaison(hasard = (n) => crypto.getRandomValues(new Uint8
   return { origine: `http://localhost:${port}`, lien: `papote-installer:${port}/${jeton}`, page: `http://localhost:${port}/?k=${jeton}` };
 }
 
-export function creerInstallationPc(fenetre, { demander, relier, ouvrir = (lien) => { location.href = lien; } }) {
+/** « Préparer ce PC » (web/Preparer-ce-PC.bat) avec l'adresse que la page attend. */
+export const fichierPour = (bat, lien) => bat.replace('set "LIEN="', `set "LIEN=${lien}"`);
+
+export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisserPasser, responsable = () => true, lancer = (lien) => { location.href = lien; } }) {
   const zone = fenetre.querySelector('.installer-pc-zone');
   const attente = fenetre.querySelector('.installer-pc-attente');
   const aide = fenetre.querySelector('.installer-pc-aide');
+  const preparer = fenetre.querySelector('.installer-pc-preparer');
   const autorisation = fenetre.querySelector('.installer-pc-autorisation');
   let liaison = null;
   let cadre = null;
@@ -46,7 +54,7 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir = (lien)
     retirer();
     liaison = nouvelleLiaison();
     attente.hidden = false; aide.hidden = true; autorisation.hidden = true;
-    ouvrir(liaison.lien);
+    lancer(liaison.lien);
     cadre = document.createElement('iframe');
     cadre.title = 'Installer une tablette';
     cadre.allow = 'local-network-access; loopback-network; local-network; clipboard-write';
@@ -54,8 +62,23 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir = (lien)
     cadre.addEventListener('load', () => { if (!etat) plusTard(charger, RELANCE); });
     zone.append(cadre);
     plusTard(charger, RELANCE);
-    plusTard(expliquer, ATTENTE_AIDE);
+    // Jamais ouvert dans ce navigateur : sans doute un PC neuf, l'aide vient plus vite.
+    plusTard(expliquer, dejaOuvert() ? ATTENTE_AIDE : ATTENTE_AIDE / 3);
   }
+  const dejaOuvert = () => { try { return localStorage.getItem('papote-pc-ouvert') === '1'; } catch { return true; } };
+  // Le fichier « Préparer ce PC », avec l'adresse de cette page dedans. Pas pu le faire : le lien simple télécharge le
+  // même fichier, il faudra juste toucher « Réessayer » à la fin.
+  preparer?.addEventListener('click', async (e) => {
+    if (!liaison) return;
+    e.preventDefault();
+    let adresse = preparer.href;
+    try {
+      const r = await fetch(preparer.href);
+      if (!r.ok) throw new Error(r.status);
+      adresse = URL.createObjectURL(new Blob([fichierPour(await r.text(), liaison.lien)], { type: 'application/octet-stream' }));
+    } catch { /* lien simple */ }
+    Object.assign(document.createElement('a'), { href: adresse, download: 'Preparer-ce-PC.bat' }).click();
+  });
   function charger() { if (cadre && !etat) cadre.src = liaison.page; }
   async function expliquer() {
     if (etat) return;
@@ -69,20 +92,29 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir = (lien)
     autorisation.hidden = !bloque;
   }
 
+  async function direQui(empreinte) {
+    if (!/^[0-9a-f]{64}$/.test(empreinte)) return;
+    const pour = cadre;
+    const { origine } = liaison;
+    const { passe = null, raison = null } = await laisserPasser(empreinte);
+    if (pour === cadre) cadre.contentWindow.postMessage({ papote: 'admin', passe, raison }, origine);
+  }
   // La page redemande au serveur toute seule : rien à lui répondre.
   let question = false;
   async function relierPc(empreinte, nom) {
     if (question || !/^[0-9a-f]{64}$/.test(empreinte)) return;
     question = true;
     try {
-      if (await demander(`Relier ce PC à Papote ?\n\n« ${nom} » pourra installer des tablettes et les noter dans le stock.`, { oui: 'Relier' })) await relier(empreinte, nom);
+      if (await demander(`Relier ce PC à Papote ?\n\n« ${nom} » pourra installer des tablettes et les noter dans le stock.${responsable() ? '' : '\nUn responsable devra d\'abord l\'autoriser.'}`, { oui: responsable() ? 'Relier' : 'Demander' })) await relier(empreinte, nom);
     } finally { question = false; }
   }
 
   window.addEventListener('message', (e) => {
     if (!cadre || e.source !== cadre.contentWindow || e.origin !== liaison.origine || e.data?.papote !== 'installer') return;
+    if (e.data.etat === 'qui') { direQui(String(e.data.empreinte)); return; }
     if (e.data.etat === 'relier') { relierPc(String(e.data.empreinte), String(e.data.nom || 'PC').slice(0, 40)); return; }
     etat = String(e.data.etat);
+    try { localStorage.setItem('papote-pc-ouvert', '1'); } catch { /* navigation privée */ }
     arreterMinuteurs();
     attente.hidden = true; aide.hidden = true; autorisation.hidden = true;
     cadre.classList.add('prete');

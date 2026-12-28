@@ -284,6 +284,18 @@ const documentRecu = async (d) => {
   return new File([Uint8Array.from(atob(contenu), (c) => c.charCodeAt(0))], d.nom, { type });
 };
 // « Pas pour Papote » : la ligne part tout de suite, « Annuler » la remet ; le document est effacé au bout de 30 jours.
+async function repondrePoste(p, oui, bouton) {
+  boutonCharge(bouton, true);
+  try {
+    await appeler('gestionPoste', { action: oui ? 'autoriser' : 'retirer', id: p.id });
+    donnees.postesAAutoriser = donnees.postesAAutoriser.filter((x) => x.id !== p.id);
+    afficherAccueil();
+    annoncer(oui ? 'PC autorisé' : 'PC pas autorisé');
+  } catch (e) {
+    boutonCharge(bouton, false);
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
+  }
+}
 async function ecarterDocument(d) {
   const trier = (action) => appeler('gestionLireFacture', { trier: d.id, action });
   try {
@@ -1197,6 +1209,8 @@ function afficherAccueil() {
     // (ANCRES, afficherPage). Avant, il pointait sur #accueil et un clic ne faisait rien (Tanguy, 19/11).
     [erreursMail, `${pluriel(erreursMail, 'problème')} au dernier relevé de factures@mapapote.fr : détail sous la liste des dépenses`, '#compta/depenses/releve', 'ko'],
     [tva && tva.alerte ? 1 : 0, tva ? tva.alerte : '', '#compta/impots', 'ko'],
+    // Nouveau PC d'installation (functions/postes.js) : rien ne marche dessus avant l'accord d'un responsable.
+    ...(donnees.postesAAutoriser || []).map((p) => [1, `Nouveau PC à autoriser : « ${p.nom} », demandé par ${p.qui}`, '#outils/personnes', 'ko', { poste: p }]),
     [problemes, `${pluriel(problemes, 'problème')} lors du dernier passage automatique`, '#outils/automatique', 'ko'],
     // Contrôle des factures de vente à la clôture (Tanguy, 10/11) : une ligne par point, du mois le plus récent.
     ...controleVentes().map((t) => [1, t, '#compta/impots/registres', 'ko']),
@@ -1261,7 +1275,7 @@ function afficherAccueil() {
   // Chaque ligne : un titre court, le détail en dessous, un point rouge si c'est urgent, sa rubrique à droite.
   // Un envoi va dans « Envois » (espace Stock et envois, 23/12), comme dans le menu.
   const groupe = (lien, tache) => (tache && tache[5] === 'envoi' ? 'Envois' : /^#(commande|client)/.test(lien) ? 'Clients'
-    : /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
+    : (tache && tache[4] && tache[4].poste) || /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
   const urgentes = [...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi')];
@@ -1295,6 +1309,16 @@ function afficherAccueil() {
       h('div', { class: 'tache-boutons' },
         h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { location.hash = '#compta/depenses'; rangerATrier(doc); } }, doc.devise ? 'Écrire le montant' : 'Ranger quand même'),
         h('button', { type: 'button', class: 'secondary small-btn', onclick: () => ecarterDocument(doc) }, 'Pas pour Papote')));
+    }
+    const poste = tache[4] && tache[4].poste;
+    if (poste) {
+      return h('li', { class: 'ligne-tache a-trier' }, h('a', { href: lien, class: 'urgent' },
+        h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
+        h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, texte.slice(0, i)), h('span', { class: 'tache-detail' }, texte.slice(i + 3))),
+        h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien, tache))),
+      h('div', { class: 'tache-boutons' },
+        h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => repondrePoste(poste, true, e.currentTarget) }, 'Autoriser'),
+        h('button', { type: 'button', class: 'secondary small-btn', onclick: (e) => repondrePoste(poste, false, e.currentTarget) }, 'Ne pas autoriser')));
     }
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
     return h('li', { class: 'ligne-tache' }, h('a', { href: lien, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
@@ -1430,8 +1454,12 @@ function afficherAccueil() {
 // Tablette branchée au PC : le programme du PC s'ouvre et s'affiche dans Papote Admin (28/12).
 const installerParPc = creerInstallationPc($('d-installer-pc'), {
   demander,
+  responsable: () => mesDroits().responsable,
+  ouvrir: async (empreinte) => {
+    try { return await appeler('gestionPoste', { action: 'ouvrir', empreinte }); } catch (e) { return { raison: messageErreur(e) }; }
+  },
   relier: async (empreinte, nom) => {
-    try { await appeler('gestionPoste', { action: 'relier', empreinte, nom }); annoncer('PC relié'); } catch (e) { prevenir(messageErreur(e), { lien: lienErreur(e) }); }
+    try { const r = await appeler('gestionPoste', { action: 'relier', empreinte, nom }); annoncer(r.attente ? 'Demande envoyée' : 'PC relié'); } catch (e) { prevenir(messageErreur(e), { lien: lienErreur(e) }); }
   },
 });
 $('btn-installer-pc').addEventListener('click', installerParPc);

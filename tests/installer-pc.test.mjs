@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { nouvelleLiaison } from '../web/js/installer-pc.js';
+import { nouvelleLiaison, fichierPour } from '../web/js/installer-pc.js';
 
 const lire = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
 
@@ -28,6 +28,9 @@ test('PC neuf : « Préparer ce PC » se télécharge depuis l\'aide, et le fich
   assert.match(lire('admin.html'), /href="Preparer-ce-PC\.bat" download/);
   const bat = lire('Preparer-ce-PC.bat');
   assert.match(bat, /raw\.githubusercontent\.com\/tanguyreynaud\/Papote-\/claude\/project-thread-cmnwxy\/installation\/preparer-pc\.ps1/);
+  const { lien } = nouvelleLiaison();
+  assert.ok(fichierPour(bat, lien).includes(`\r\nset "LIEN=${lien}"\r\n`));
+  assert.match(bat, /-Lien \$env:LIEN"\r\n/);
   assert.match(bat, /^[\x00-\x7f]*$/, 'accents illisibles dans la console');
   assert.ok(!/[^\r]\n/.test(bat), 'fins de ligne Windows');
 });
