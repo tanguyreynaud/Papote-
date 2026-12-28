@@ -4,10 +4,11 @@
 // n'ouvre que l'installation d'une tablette : jamais les familles, les photos ni les paiements.
 //
 //   gestionPoste   depuis l'admin : { action: 'relier', empreinte, nom } ; { action: 'ouvrir', empreinte } -> { passe } ;
+//                  { action: 'installations' } -> { installations }, { action: 'oublier-installation', serie } (suivi-installation.js) ;
 //                  { action: 'lister' }, { action: 'autoriser', id } et { action: 'retirer', id } pour un responsable
 //                  (« À faire » et Réglages › Personnes).
 //   posteTablette  depuis le PC, sans compte : { cle, passe, action, serie, modele, neuve, numero, achat } -> { lignes, code, cleTablette? }
-//                  action : 'verifier', 'noter', 'etat', 'effacer', 'echec' (stock-installation.js), 'cle' (nouvelle clé App
+//                  action : 'verifier', 'noter', 'etat', 'effacer', 'echec' (stock-installation.js), 'suivi' (suivi-installation.js), 'cle' (nouvelle clé App
 //                  Check d'une tablette) ou 'retirer-cle'.
 //
 // Un responsable autorise chaque nouveau PC (Tanguy, 28/12) : relié par quelqu'un d'autre, il attend et ne peut rien faire,
@@ -24,6 +25,7 @@ const droits = require('./droits-admin');
 const { nouvelleCle, cleValide, empreinte } = require('./appcheck');
 const { serieValide } = require('./installation-qr');
 const { noter } = require('./stock-installation');
+const suivi = require('./suivi-installation');
 
 const PASSE_MS = 12 * 3600e3;
 const CHEZ_UN_CLIENT = ['envoyee', 'chez-client', 'en-retour'];
@@ -70,6 +72,15 @@ function brancher({ db, auth, logger, verifierAdmin, prevenir = async () => {}, 
       await ref.update({ passe: passe.empreinte, passeUid: uid, passeFin: maintenant() + PASSE_MS, vueLe: Timestamp.fromMillis(maintenant()), vuePar: texte(token.name, 60) || token.email || uid });
       return { passe: passe.cle };
     }
+    // La page « Stocks et envois » ouverte les relit seule, sans recharger tout l'admin.
+    if (d.action === 'installations') return { installations: await suivi.lister(db(), maintenant()) };
+    // « Retirer de la liste » : une installation arrêtée qu'on ne reprendra pas. La tablette et le stock ne changent pas.
+    if (d.action === 'oublier-installation') {
+      const serie = serieValide(d.serie);
+      if (!serie) throw new HttpsError('invalid-argument', 'Tablette introuvable.');
+      await suivi.oublier(db(), serie);
+      return { ok: true };
+    }
     // Voir et retirer les PC des autres : responsables seulement, comme la liste des personnes.
     verifierAdmin(request, 'adminPersonnes');
     if (d.action === 'lister') {
@@ -112,8 +123,13 @@ function brancher({ db, auth, logger, verifierAdmin, prevenir = async () => {}, 
     if (personne !== 'ok') throw new HttpsError('permission-denied', personne === 'absente' ? 'Ouvrez « J\'installe une tablette » dans Papote Admin, avec votre compte.' : droits.MESSAGE_REFUS);
     const serie = serieValide(d.serie);
     if (!serie) throw new HttpsError('invalid-argument', 'N° de série de la tablette illisible.');
+    if (d.action === 'suivi') {
+      if (!['en-cours', 'arretee', 'finie'].includes(d.etat)) throw new HttpsError('invalid-argument', 'État inconnu.');
+      await suivi.suivre(db(), { serie, modele: d.modele, etat: d.etat, etape: d.etape, essai: d.essai, raisons: d.raisons, pc: poste.get('nom'), qui: poste.get('vuePar') }, maintenant());
+      return { lignes: [], code: 0 };
+    }
     if (MODES.includes(d.action)) {
-      return noter({ db: db(), serie, modele: texte(d.modele, 80), neuve: d.neuve === true, mode: d.action, numero: texte(d.numero, 20), achat: texte(d.achat, 80) });
+      return noter({ db: db(), serie, modele: texte(d.modele, 80), neuve: d.neuve === true, mode: d.action, numero: texte(d.numero, 20), achat: texte(d.achat, 80), essai: d.essai === true });
     }
     if (d.action !== 'cle' && d.action !== 'retirer-cle') throw new HttpsError('invalid-argument', 'Action inconnue.');
     const fiche = (await db().collection('stock').where('serieAndroid', '==', serie).limit(1).get()).docs[0];

@@ -202,3 +202,40 @@ test('revenue puis remise à zéro : « Préparée » sans l\'ancienne famille ;
   await m.pc('echec');
   assert.strictEqual(m.b['stock/a'].etat, 'a-reparer');
 });
+
+test('suivi : étape gardée, arrêt avec sa raison, muette = arrêtée, finie = effacée ; refusé sans accord', async () => {
+  const m = monter();
+  const { lister, MUETTE_MS } = require('./suivi-installation');
+  await m.demander();
+  await assert.rejects(m.pc('suivi', { etat: 'en-cours', etape: 3 }), code('permission-denied'));
+  await m.relier();
+  await assert.rejects(m.pc('suivi', { etat: 'autre' }), code('invalid-argument'));
+  await m.pc('suivi', { etat: 'en-cours', etape: 4, essai: true, code: 'ABCD2345', pc: 'faux' });
+  const f = m.b['suiviInstallations/SER1'];
+  assert.deepStrictEqual([f.etat, f.etape, f.essai, f.pc, f.modele], ['en-cours', 4, true, 'PC de Léa', 'Tab 60 Pro']);
+  assert.ok(!JSON.stringify(f).includes('ABCD2345'));
+  const base = { collection: () => ({ get: async () => ({ docs: [{ data: () => f }] }) }) };
+  assert.strictEqual((await lister(base))[0].etat, 'en-cours');
+  assert.strictEqual((await lister(base, f.vuLe + MUETTE_MS + 1))[0].etat, 'arretee');
+  await m.pc('suivi', { etat: 'arretee', etape: 4, raisons: ['La fenêtre a été fermée.', 'x'.repeat(900)] });
+  const g = m.b['suiviInstallations/SER1'];
+  assert.deepStrictEqual([g.etat, g.raisons[0], g.raisons[1].length, g.debutLe], ['arretee', 'La fenêtre a été fermée.', 200, f.debutLe]);
+  await assert.rejects(m.admin({ action: 'oublier-installation', serie: 'SER1' }, MARC), code('permission-denied'));
+  assert.strictEqual((await m.admin({ action: 'installations' }, LEA)).installations.length, 1);
+  await m.pc('suivi', { etat: 'finie' });
+  assert.ok(!m.b['suiviInstallations/SER1']);
+  await m.pc('suivi', { etat: 'en-cours', etape: 3 });
+  await m.admin({ action: 'oublier-installation', serie: 'SER1' }, LEA);
+  assert.ok(!m.b['suiviInstallations/SER1']);
+});
+
+test('tablette d\'essai : notée comme telle, plus proposée ; réinstallée normalement, elle le redevient', async () => {
+  const m = monter({ 'stock/a': { etat: 'en-stock', modele: 'Tab 60 Pro', ref: 'T-004', serieAndroid: 'SER1' } });
+  await m.relier();
+  await m.pc('noter', { essai: true });
+  assert.deepStrictEqual([m.b['stock/a'].etat, m.b['stock/a'].essai], ['preparee', true]);
+  await m.pc('noter');
+  assert.deepStrictEqual([m.b['stock/a'].etat, m.b['stock/a'].essai], ['preparee', undefined]);
+  await m.pc('noter', { essai: true });
+  assert.strictEqual(m.b['stock/a'].essai, true);
+});

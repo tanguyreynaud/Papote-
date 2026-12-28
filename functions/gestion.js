@@ -949,7 +949,7 @@ exports.gestionDonnees = onCall(async (request) => {
   // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
   const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
     .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
-  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier, postesAAutoriser] = await Promise.all([
+  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier, postesAAutoriser, installations] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
@@ -988,6 +988,9 @@ exports.gestionDonnees = onCall(async (request) => {
     // PC d'installation qui attendent l'accord d'un responsable (postes.js).
     droitsAdmin.peut(request.auth.token, 'adminPersonnes')
       ? require('./postes').enAttente(db()).catch((e) => { logger.warn('PC à autoriser', e.message); return []; }) : [],
+    // Tablettes en cours d'installation (suivi-installation.js).
+    droitsAdmin.peut(request.auth.token, 'gestionPoste')
+      ? require('./suivi-installation').lister(db()).catch((e) => { logger.warn('Installations en cours', e.message); return []; }) : [],
   ]);
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
@@ -1100,6 +1103,7 @@ exports.gestionDonnees = onCall(async (request) => {
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
     postesAAutoriser,
+    installations,
     documentsATrier: documentsATrier.map(({ id, nom, type, chemin, raison, de, fournisseur, montant, devise = null, montantDevise = null, le, parties }) => ({ id, nom, type, chemin, raison, de, fournisseur, montant, devise, montantDevise, le, reste: parties ? parties.filter((p) => !p.fait).length : null })),
     archives: archives.exists ? archives.data() : null,
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),

@@ -1,11 +1,12 @@
 // Le stock vu par un PC d'installation, sans clé d'administration (28/12). Même règles et mêmes réponses que
 // outils/gestion/preparer-tablette.js (branche de la tablette), qui appelle ce code par posteTablette (postes.js) quand le PC
 // n'a pas la clé qui ouvre tout Papote. CHANGER L'UN SANS L'AUTRE les ferait diverger.
-// noter({ db, serie, modele, neuve, mode, numero, achat }) -> { lignes: [texte], code }
+// noter({ db, serie, modele, neuve, mode, numero, achat, essai }) -> { lignes: [texte], code }
+//   essai : tablette d'essai, jamais proposée pour un client ; sans lui, une réinstallation lève l'essai.
 //   mode : 'noter', 'etat', 'effacer' ou 'echec' ; code 3 : choisir l'achat, 4 : dire le numéro de la boîte, 5 : rien changé.
 const { FieldValue } = require('firebase-admin/firestore');
 
-async function noter({ db, serie, modele = '', neuve = false, mode = 'noter', numero: numeroDit = '', achat: achatDit = '' }) {
+async function noter({ db, serie, modele = '', neuve = false, mode = 'noter', numero: numeroDit = '', achat: achatDit = '', essai = false }) {
   const lignes = [];
   let code = 0;
   const dire = (t) => { lignes.push(t); };
@@ -147,16 +148,17 @@ async function noter({ db, serie, modele = '', neuve = false, mode = 'noter', nu
       return { lignes, code };
     }
     if (t.etat === 'preparee') {
+      if ((t.essai === true) !== essai) await d.ref.update({ essai: essai || FieldValue.delete(), majLe: FieldValue.serverTimestamp() });
       dire(`Tablette déjà notée dans le stock : ${t.ref || d.id} (${t.etat}).`);
     } else {
       // Revenue et remise à zéro, remise en stock, ou contrôle enfin réussi : de nouveau prête à partir.
       await d.ref.update({
-        etat: 'preparee', preparee: Date.now(), controleRate: FieldValue.delete(),
+        etat: 'preparee', preparee: Date.now(), controleRate: FieldValue.delete(), essai: essai || FieldValue.delete(),
         ...(t.etat === 'revenue' ? { commande: null, fid: null, tabletUid: null, callsUid: null, remplaceePour: FieldValue.delete() } : {}),
         historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'preparee', par: 'installation' }),
         majLe: FieldValue.serverTimestamp(),
       });
-      dire(`Tablette ${t.ref || d.id} réinstallée : de nouveau « Préparée », prête à partir.`);
+      dire(`Tablette ${t.ref || d.id} réinstallée : ${essai ? 'tablette d\'essai, jamais proposée pour un client' : 'de nouveau « Préparée », prête à partir'}.`);
     }
     dire(`>>> Écrivez ${t.ref} sur le carton.`);
     return { lignes, code };
@@ -178,7 +180,7 @@ async function noter({ db, serie, modele = '', neuve = false, mode = 'noter', nu
   if (choisie) {
     const d = choisie;
     await d.ref.update({
-      ref, serieAndroid: serie, etat: 'preparee', preparee: maintenant,
+      ref, serieAndroid: serie, etat: 'preparee', preparee: maintenant, ...(essai ? { essai } : {}),
       historique: commandee(d)
         ? FieldValue.arrayUnion({ le: maintenant - 1, etat: 'en-stock', par: 'installation', motif: 'reçue' }, { le: maintenant, etat: 'preparee', par: 'installation' })
         : historique,
@@ -189,7 +191,7 @@ async function noter({ db, serie, modele = '', neuve = false, mode = 'noter', nu
     dire(`Tablette ${ref} : ${await libelleAchat(d)}.`);
   } else {
     await db.collection('stock').add({
-      ref, serieAndroid: serie, numero: serie, modele: modele || null, etat: 'preparee', commande: null,
+      ref, serieAndroid: serie, numero: serie, modele: modele || null, etat: 'preparee', commande: null, ...(essai ? { essai } : {}),
       prixAchat: null, acheteeLe: null, preparee: Date.now(),
       notes: 'Créée à l\'installation : aucun achat en stock à rattacher (ajoutez la facture).',
       historique: [{ le: Date.now(), etat: 'preparee', par: 'installation' }],
