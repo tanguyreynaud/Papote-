@@ -1,0 +1,129 @@
+# Publier une version de la tablette entièrement depuis GitHub (Tanguy, 28/12 : « je veux aucune étape comme ça ») :
+# plus de fichier à télécharger, plus de PC. Les scripts et leurs garde-fous sont ceux du PC (installation/ de la
+# branche de la tablette), sur une machine Windows comme la sienne.
+#
+# Avant : « APK tablette » sur la même branche (il compile, signe et compare la clé à celle des tablettes).
+# Ensuite, lancer celui-ci (gestion ou API, jamais demandé à Tanguy) :
+#   canal test    : prend l'APK de cette version, publié pour les tablettes réglées sur « Test » ;
+#   canal toutes  : passe la version DÉJÀ publiée en test à toutes les tablettes, sans recompiler. Mamie et les clients
+#                   la reçoivent : seulement après le oui écrit de Tanguy. C'est la seule chose qu'on lui demande.
+#   essai         : tous les contrôles, et une mise en ligne d'essai à une adresse à part ; les tablettes ne voient rien.
+#
+# Refus : essais pas verts sur le commit compilé, APK d'un autre commit / numéro / empreinte, numéro ou étiquette déjà
+# pris, fichiers de version illisibles, moins de 30 jours depuis la dernière version pour toutes (sauf « urgence »).
+name: Publier la tablette
+
+on:
+  workflow_dispatch:
+    inputs:
+      canal:
+        description: Pour quelles tablettes
+        type: choice
+        default: test
+        options: [test, toutes]
+      version:
+        description: Numéro de version attendu (versionCode, par exemple 258)
+        required: true
+      branche:
+        description: Branche de la tablette
+        default: claude/project-thread-cmnwxy
+        required: true
+      essai:
+        description: Essai seulement (rien ne part vers les tablettes)
+        type: boolean
+        default: false
+      malgre_rouge:
+        description: Canal test seulement, publier malgré des essais rouges (écrire pourquoi)
+        default: ''
+      urgence:
+        description: Canal toutes seulement, moins de 30 jours depuis la dernière version
+        type: boolean
+        default: false
+
+run-name: "Tablette ${{ inputs.version }} : ${{ inputs.canal }}${{ inputs.essai && ' (essai)' || '' }}"
+
+concurrency:
+  group: publier-tablette
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # APK rangé dans la branche et étiquette tablette-*
+  actions: read     # APK de « APK tablette », état des essais
+
+jobs:
+  verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      lancement: ${{ steps.quoi.outputs.lancement }}
+      artifact: ${{ steps.quoi.outputs.artifact }}
+      commit: ${{ steps.quoi.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: quoi
+        name: Version à publier et essais du commit compilé
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANAL: ${{ inputs.canal }}
+          VERSION: ${{ inputs.version }}
+          BRANCHE: ${{ inputs.branche }}
+          MALGRE_ROUGE: ${{ inputs.malgre_rouge }}
+        run: outils/tablette/verifier-version.sh
+
+  publier:
+    needs: verifier
+    runs-on: windows-2022   # les scripts du PC, sur le même PowerShell 5.1
+    timeout-minutes: 40
+    environment: production
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branche }}
+          path: tablette
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Installé AVANT que la clé existe sur la machine, version exacte, scripts d'installation coupés (comme « Publier »).
+      - name: Outil Firebase (sans la clé)
+        run: |
+          npm install -g --ignore-scripts firebase-tools@14.27.0 | Out-Null
+          firebase --version
+      - name: APK compilé et signé par « APK tablette »
+        if: inputs.canal == 'test'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.verifier.outputs.artifact }}
+          path: apk
+          run-id: ${{ needs.verifier.outputs.lancement }}
+          github-token: ${{ github.token }}
+      - name: Contrôles puis publication
+        env:
+          CLE: ${{ secrets.FIREBASE_CLE_PUBLICATION }}
+          CANAL: ${{ inputs.canal }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ needs.verifier.outputs.commit }}
+          ESSAI: ${{ inputs.essai }}
+          URGENCE: ${{ inputs.urgence }}
+        run: |
+          if (-not $env:CLE) { throw 'Secret FIREBASE_CLE_PUBLICATION absent (environnement production).' }
+          $cle = Join-Path $env:RUNNER_TEMP 'cle.json'
+          [System.IO.File]::WriteAllText($cle, $env:CLE)
+          $env:CLE = $null
+          $env:GOOGLE_APPLICATION_CREDENTIALS = $cle
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          try {
+            & main\outils\tablette\publier-depuis-github.ps1 -Racine "$env:GITHUB_WORKSPACE\tablette" -Canal $env:CANAL `
+              -Version ([int]$env:VERSION) -Commit $env:COMMIT -Apk "$env:GITHUB_WORKSPACE\apk" `
+              -Essai:($env:ESSAI -eq 'true') -Urgence:($env:URGENCE -eq 'true')
+          } finally { Remove-Item -Force $cle -ErrorAction SilentlyContinue }
