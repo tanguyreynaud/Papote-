@@ -138,7 +138,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#opt-sos').setChecked(true);
   await julie.page.locator('#opt-quinze').setChecked(false);
   await enregistrer(julie, 'sos-ordre-card');
-  assert.match(await g.texteFenetre(julie), /Enlever le bouton « Appeler le 15 » de la tablette .* \? Si personne ne répond au SOS/);
+  assert.match(await g.texteFenetre(julie), /Enlever le bouton « Appeler le\s15 » \? Si personne ne répond au SOS, la tablette .* ne le proposera plus\. Pour appeler les secours, il faudra un autre téléphone\./);
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(await julie.page.isChecked('#opt-quinze'), true, 'Annuler : rien ne change');
   assert.strictEqual((await g.lire(`families/${fid}`)).options.quinze, undefined);

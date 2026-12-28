@@ -419,7 +419,7 @@ export function dessin(icone) {
 function rondDessin(icone, danger = false) {
   const { href, fond } = dessin(icone);
   const rond = document.createElement('span');
-  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${icone === 'manque' ? ' manque' : ''}${fond ? ` ${fond}` : ''}`;
+  rond.className = `dialog-icone${danger ? ' danger' : ''}${icone === 'check' ? ' fait' : ''}${icone === 'manque' ? ' manque' : ''}${icone === 'sos' ? ' rg-violet' : ''}${fond ? ` ${fond}` : ''}`;
   rond.setAttribute('aria-hidden', 'true');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -454,7 +454,7 @@ const DESSINS = [
   [/^(Appeler|Rappeler) .* par téléphone/, 'phone'], [/^Appeler|^Rappeler/, 'call'],
   [/^Redémarrer/, 'tablette'], [/^La tablette ne s'allume plus/, 'plug'], [/^La tablette .* va (sonner|parler)/, 'son'],
   [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
-  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les jeux/, 'jeux'],
+  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever le bouton « Appeler/, 'sos'], [/^Enlever les jeux/, 'jeux'],
   [/^Continuer sans photo/, 'camera'], [/^Continuer sans/, 'phone'],
   [/^(Une|La|Votre) (photo|vidéo).* déjà téléchargé|est déjà téléchargé/, 'download'],
   // La connexion d'abord : c'est elle qu'il faut regarder, quoi qu'on ait voulu faire.

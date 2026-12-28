@@ -10209,7 +10209,7 @@ $('opt-raccrocher').addEventListener('change', async () => {
   const el = $('opt-raccrocher');
   const on = el.checked;
   el.disabled = true;
-  if (!on && !await askConfirm(`Enlever le bouton « Raccrocher » de la tablette ${deQuiRaccrocher()} ? C'est vous qui raccrocherez. Un appel sans réponse ou sans image s'arrête toujours tout seul.`)) {
+  if (!on && !await askConfirm(`Enlever le bouton « Raccrocher » de la tablette ${deQuiRaccrocher()} ?\nC'est vous qui raccrocherez. Un appel sans réponse ou sans image s'arrête toujours tout seul.`)) {
     el.checked = true;
     el.disabled = false;
     return;
@@ -10449,7 +10449,7 @@ SETTINGS['sos-ordre-card'] = {
     const quinze = sos ? $('opt-quinze').checked : quinzeActif();
     const sosChange = sos !== !!optionsActuelles().sos;
     const quinzeChange = quinze !== quinzeActif();
-    if (quinzeChange && !quinze && !await askConfirm(`Enlever le bouton « Appeler le 15 » de la tablette ${deQuiRaccrocher()} ? Si personne ne répond au SOS, la tablette ne proposera plus d'appeler les secours. Il faudra un autre téléphone.`)) {
+    if (quinzeChange && !quinze && !await askConfirm(`Enlever le bouton « Appeler le\u00a015 » ?\nSi personne ne répond au SOS, la tablette ${deQuiRaccrocher()} ne le proposera plus.\nPour appeler les secours, il faudra un autre téléphone.`)) {
       $('opt-quinze').checked = true;
       return false;
     }
