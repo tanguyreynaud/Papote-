@@ -21,6 +21,23 @@ test('Apple : jeton signé comme Apple l\'attend', () => {
   assert.ok(crypto.verify('sha256', Buffer.from(`${h}.${c}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')));
 });
 
+test('Apple : le secret collé à la main est lu, même en désordre', () => {
+  const attendu = { ...compte };
+  for (const colle of [
+    `${compte.cle}\n${compte.keyId}\n${compte.issuerId}`,
+    `Issuer ID ${compte.issuerId}\r\n  Key ID ${compte.keyId} \r\n${compte.cle.replace(/\n/g, '\r\n')}`,
+    `${compte.cle.replace(/\n/g, ' ')} AuthKey_${compte.keyId}.p8 ${compte.issuerId}`,
+  ]) {
+    const lu = apple.lireSecret(colle);
+    assert.deepStrictEqual([lu.keyId, lu.issuerId], [attendu.keyId, attendu.issuerId]);
+    assert.strictEqual(crypto.createPrivateKey(lu.cle).export({ type: 'pkcs8', format: 'pem' }), attendu.cle);
+  }
+  assert.throws(() => apple.lireSecret(`${compte.keyId} ${compte.issuerId}`), /texte de la clé manque/);
+  assert.throws(() => apple.lireSecret(`${compte.cle} ${compte.keyId}`), /Issuer ID/);
+  assert.throws(() => apple.lireSecret(`${compte.cle} ${compte.issuerId}`), /Key ID/);
+  assert.throws(() => apple.lireSecret(`${compte.cle.replace(/MIG.{30}/, '')} ${compte.keyId} ${compte.issuerId}`), (e) => /incomplet/.test(e.message));
+});
+
 async function fauxApple(t, { profilRefuse = false } = {}) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'apple-'));
   const vu = { cree: [], options: ['PUSH_NOTIFICATIONS'], bundle: null, retires: [] };

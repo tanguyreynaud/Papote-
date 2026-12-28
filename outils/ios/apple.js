@@ -1,14 +1,16 @@
 // Signature de l'appli iPhone par l'API d'App Store Connect, pour le workflow « Envoi iPhone » (aucun Mac chez Papote).
 //
+//   node outils/ios/apple.js cles <dossier>       lit le secret APPLE_ENVOI : écrit cle.p8 et compte.json
 //   node outils/ios/apple.js fiche <dossier>      crée l'identifiant fr.mapapote.famille s'il manque, puis vérifie que la
 //                                                 fiche de l'appli existe (Apple ne la laisse créer qu'à la main)
 //   node outils/ios/apple.js preparer <dossier>   identifiant fr.mapapote.famille et ses options, certificat d'un jour,
 //                                                 profil : écrit signature.p12, papote.mobileprovision, infos.json
 //   node outils/ios/apple.js nettoyer <dossier>   retire de chez Apple ce certificat et ce profil
 //
-// Le dossier contient déjà cle.p8 et compte.json ({ keyId, issuerId }), tirés du secret APPLE_ENVOI (préparé sur le PC
-// par outils/ios/preparer-cle-github.ps1). Un certificat neuf à chaque envoi, retiré ensuite : rien de plus à garder ni
-// à perdre, et une appli déjà chez Apple n'en dépend plus (Apple la signe de nouveau).
+// APPLE_ENVOI est collé à la main par Tanguy sur la page des secrets de GitHub, sans commande (28/12) : le texte de la clé
+// (.p8), son identifiant et l'Issuer ID, l'un sous l'autre, dans n'importe quel ordre.
+// Un certificat neuf à chaque envoi, retiré ensuite : rien de plus à garder ni à perdre, et une appli déjà chez Apple
+// n'en dépend plus (Apple la signe de nouveau).
 // Rien de secret n'est affiché : le journal d'un dépôt public est lisible par tous.
 'use strict';
 
@@ -19,7 +21,23 @@ const { execFileSync } = require('child_process');
 
 const APPLI = 'fr.mapapote.famille';
 const OPTIONS = ['PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'USERNOTIFICATIONS_TIMESENSITIVE'];
+const borne = (mot) => `-----${mot} PRIVATE KEY-----`;
 const API = 'https://api.appstoreconnect.apple.com/v1';
+
+/** Les trois morceaux collés dans le secret, retrouvés quels que soient l'ordre, les espaces et les mots autour. */
+function lireSecret(texte = '') {
+  const [debut, fin] = [texte.indexOf(borne('BEGIN')), texte.indexOf(borne('END'))];
+  if (debut < 0 || fin < debut) throw new Error('Secret APPLE_ENVOI : le texte de la clé manque (de « BEGIN PRIVATE KEY » à « END PRIVATE KEY »).');
+  const reste = `${texte.slice(0, debut)}\n${texte.slice(fin + borne('END').length)}`;
+  const issuerId = (/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/i.exec(reste) || [])[0];
+  if (!issuerId) throw new Error('Secret APPLE_ENVOI : « Issuer ID » manque.');
+  const keyId = (/(?<![A-Za-z0-9])[A-Z0-9]{10}(?![A-Za-z0-9])/.exec(reste.replace(issuerId, '\n')) || [])[0];
+  if (!keyId) throw new Error('Secret APPLE_ENVOI : « Key ID » (10 caractères) manque.');
+  const corps = texte.slice(debut + borne('BEGIN').length, fin).replace(/\s+/g, '').replace(/.{64}(?=.)/g, '$&\n');
+  const cle = `${borne('BEGIN')}\n${corps}\n${borne('END')}\n`;
+  try { crypto.createPrivateKey(cle); } catch { throw new Error('Secret APPLE_ENVOI : le texte de la clé est incomplet.'); }
+  return { cle, keyId, issuerId };
+}
 
 /** Jeton d'accès signé avec la clé (10 minutes ; Apple en accepte 20). */
 function jeton({ cle, keyId, issuerId, maintenant = Date.now() }) {
@@ -127,13 +145,21 @@ async function nettoyer(dossier, api) {
   return retires;
 }
 
-module.exports = { jeton, client, identifiant, fiche, preparer, nettoyer, APPLI, OPTIONS };
+module.exports = { lireSecret, jeton, client, identifiant, fiche, preparer, nettoyer, APPLI, OPTIONS };
 
 if (require.main === module) {
   (async () => {
     const [geste, dossier] = process.argv.slice(2);
-    if (!['fiche', 'preparer', 'nettoyer'].includes(geste) || !dossier) throw new Error('Usage : node outils/ios/apple.js fiche|preparer|nettoyer <dossier>');
-    const { keyId, issuerId } = JSON.parse(fs.readFileSync(path.join(dossier, 'compte.json'), 'utf8').replace(/^\uFEFF/, ''));
+    if (!['cles', 'fiche', 'preparer', 'nettoyer'].includes(geste) || !dossier) throw new Error('Usage : node outils/ios/apple.js cles|fiche|preparer|nettoyer <dossier>');
+    if (geste === 'cles') {
+      const { cle, ...compte } = lireSecret(process.env.APPLE_ENVOI);
+      fs.writeFileSync(path.join(dossier, 'cle.p8'), cle, { mode: 0o600 });
+      fs.writeFileSync(path.join(dossier, 'compte.json'), JSON.stringify(compte), { mode: 0o600 });
+      // Identifiants cachés du journal (la clé, elle, n'est jamais écrite nulle part).
+      for (const v of Object.values(compte)) console.log(`::add-mask::${v}`);
+      return;
+    }
+    const { keyId, issuerId } = JSON.parse(fs.readFileSync(path.join(dossier, 'compte.json'), 'utf8'));
     const api = client({ cle: fs.readFileSync(path.join(dossier, 'cle.p8'), 'utf8'), keyId, issuerId });
     if (geste === 'fiche') { await fiche(api); console.log('Fiche de l\'appli trouvée.'); }
     else if (geste === 'preparer') { await preparer(dossier, api); console.log('Signature prête.'); }

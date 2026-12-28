@@ -3,9 +3,10 @@
 # là-bas qu'on choisit qui la reçoit.
 #
 # Lancé en changeant ios/ENVOI (une ligne par envoi) sur la branche du fil, ou à la main une fois dans main.
-# Clés : secret APPLE_ENVOI (zip en base64 : cle.p8, compte.json, GoogleService-Info.plist), préparé sur le PC par
-# outils/ios/preparer-cle-github.ps1. Jamais dans le dépôt (public) ni dans le journal. Certificat fabriqué pour cet envoi
-# et retiré ensuite (outils/ios/apple.js).
+# Clés, collées par Tanguy sur la page des secrets de GitHub, jamais dans le dépôt (public) ni dans le journal :
+#   APPLE_ENVOI     le texte de la clé App Store Connect (.p8), le Key ID et l'Issuer ID, l'un sous l'autre
+#   APPLE_FIREBASE  le texte de GoogleService-Info.plist (sans lui, l'appli part, mais sans notifications)
+# Certificat fabriqué pour cet envoi et retiré ensuite (outils/ios/apple.js).
 name: Envoi iPhone
 
 on:
@@ -32,20 +33,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Clés d'Apple (secret)
+      - name: Clés d'Apple (secrets)
         env:
-          ENVOI: ${{ secrets.APPLE_ENVOI }}
+          APPLE_ENVOI: ${{ secrets.APPLE_ENVOI }}
+          APPLE_FIREBASE: ${{ secrets.APPLE_FIREBASE }}
         run: |
-          [ -n "$ENVOI" ] || { echo "::error::Le secret APPLE_ENVOI manque : le préparer avec outils/ios/preparer-cle-github.ps1 sur le PC."; exit 1; }
+          [ -n "$APPLE_ENVOI" ] || { echo "::error::Le secret APPLE_ENVOI manque (réglages du dépôt sur GitHub, Secrets and variables > Actions)."; exit 1; }
           rm -rf "$DOSSIER" && mkdir -p "$DOSSIER" && chmod 700 "$DOSSIER"
-          printf '%s' "$ENVOI" | base64 -d > "$DOSSIER/envoi.zip"
-          unzip -q "$DOSSIER/envoi.zip" -d "$DOSSIER" && rm "$DOSSIER/envoi.zip"
-          for f in cle.p8 compte.json GoogleService-Info.plist; do
-            [ -s "$DOSSIER/$f" ] || { echo "::error::Le secret APPLE_ENVOI ne contient pas $f : le refaire avec preparer-cle-github.ps1."; exit 1; }
-          done
-          [ "$(plutil -extract BUNDLE_ID raw "$DOSSIER/GoogleService-Info.plist")" = fr.mapapote.famille ] \
-            || { echo "::error::GoogleService-Info.plist n'est pas celui de fr.mapapote.famille."; exit 1; }
-          cp "$DOSSIER/GoogleService-Info.plist" ios/Papote/
+          node outils/ios/apple.js cles "$DOSSIER"
+          if [ -n "$APPLE_FIREBASE" ]; then
+            plist=ios/Papote/GoogleService-Info.plist
+            printf '%s' "$APPLE_FIREBASE" > "$plist"
+            [ "$(plutil -extract BUNDLE_ID raw "$plist")" = fr.mapapote.famille ] \
+              || { echo "::error::Le secret APPLE_FIREBASE n'est pas le fichier GoogleService-Info.plist de fr.mapapote.famille."; exit 1; }
+          else
+            echo "::warning::Secret APPLE_FIREBASE absent : cette version n'aura pas de notifications."
+          fi
 
       - name: Fiche de l'appli chez Apple
         run: node outils/ios/apple.js fiche "$DOSSIER"
@@ -97,7 +100,7 @@ jobs:
               'manageAppVersionAndBuildNumber': False, 'uploadSymbols': True,
           }, open('build/export.plist', 'wb'))
           PY
-          lire() { python3 -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8-sig'))[sys.argv[2]])" "$DOSSIER/compte.json" "$1"; }
+          lire() { python3 -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8'))[sys.argv[2]])" "$DOSSIER/compte.json" "$1"; }
           xcodebuild -exportArchive -archivePath build/Papote.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export \
             -authenticationKeyPath "$DOSSIER/cle.p8" -authenticationKeyID "$(lire keyId)" -authenticationKeyIssuerID "$(lire issuerId)" \
             > build/export.log 2>&1 || { grep -E "error:|Error|\*\* " build/export.log | head -40; exit 1; }
