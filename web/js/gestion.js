@@ -472,6 +472,7 @@ function choisirOnglet(page, nom) {
     b.setAttribute('aria-selected', String(b.dataset.onglet === nom));
   }
   panneau.querySelectorAll('[data-onglet]:not(button)').forEach((el) => { el.hidden = el.dataset.onglet !== nom; });
+  panneau.dataset.ongletActif = nom; // la période des chiffres se cache sur Déclarations (CSS)
 }
 document.querySelectorAll('[data-panneau] .onglets [data-onglet]').forEach((b) => {
   b.setAttribute('role', 'tab');
@@ -5602,24 +5603,25 @@ function afficherMoisCompta() {
   if (!zone) return;
   // Les trois chiffres de la période choisie en haut (Ce mois-ci, Mois dernier, Cette année, Autre période…) :
   // Tanguy, 25/12 : « choisir une date, un mois, une année ».
-  const l = bilanMensuel().reduce((t, x) => ({ encaisse: t.encaisse + x.encaisse, depenses: t.depenses + x.depenses, resultat: t.resultat + x.resultat }),
-    { encaisse: 0, depenses: 0, resultat: 0 });
-  const choix = $('p-choix');
-  // Le titre dit la période réellement montrée, pas les champs (dates inversées pas encore appliquées : admin-8, point 11).
-  const titre = choix && choix.value === 'perso'
-    ? `Du ${jour(periode.debut)} au ${jour(periode.fin - 1)}`
-    : (choix && choix.selectedOptions[0] ? choix.selectedOptions[0].textContent : 'Sur la période');
   const abos = stripe.abonnements || [];
   const enCours = abos.filter((a) => ['active', 'trialing', 'past_due'].includes(a.statut)).length;
   const impayes = donnees.commandes.filter(commandeImpayee).length;
   const rond = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  // Trois chiffres qui se suivent (Tanguy 28/12 : 60 − 1 585 ne faisait pas −1 527) : « reçus » est ce qui reste des
+  // paiements une fois les frais Stripe et les remboursements ôtés, et le résultat est reçus − dépensés, à l'euro près.
+  const t = totaux(stripe.mouvements, depensesPeriode());
+  const recus = Math.round(t.net / 100) * 100;
+  const depenses = Math.round(t.depenses / 100) * 100;
+  const resultat = recus - depenses;
+  const ote = t.frais + t.rembourse;
   const chiffre = (v, t, neg) => h('div', { class: 'cm-chiffre' }, h('strong', { class: neg ? 'neg' : null }, v), h('span', {}, t));
   const ouvert = $('bilan-zone').classList.contains('detail-ouvert');
+  // Pas de titre : la période est écrite juste au-dessus, sous les onglets (28/12).
   zone.replaceChildren(
-    h('h2', {}, titre),
     // À l'euro près : trois montants tiennent côte à côte sur 360 px ; le détail garde les centimes.
-    h('div', { class: 'cm-chiffres' }, chiffre(rond(l.encaisse), 'encaissés'), chiffre(rond(l.depenses), 'dépensés'),
-      chiffre(`${l.resultat > 0 ? '+' : ''}${rond(l.resultat)}`, 'résultat', l.resultat < 0)),
+    h('div', { class: 'cm-chiffres' }, chiffre(rond(recus), 'reçus'), chiffre(rond(depenses), 'dépensés'),
+      chiffre(`${resultat > 0 ? '+' : ''}${rond(resultat)}`, 'résultat', resultat < 0)),
+    ...(Math.round(ote / 100) ? [h('p', { class: 'cm-note small muted' }, `Payé par les clients : ${euros(t.encaisse)}, moins ${euros(ote)} de ${t.rembourse ? 'frais Stripe et remboursements' : 'frais Stripe'}.`)] : []),
     h('p', { class: 'cm-abonnes' }, `${pluriel(enCours, 'abonné')} en cours`, impayes ? ' · ' : '',
       impayes ? h('a', { href: '#commandes', onclick: () => { vueCommandes = 'toutes'; $('filtre-commandes').value = 'impayes'; } }, `${impayes > 1 ? `${impayes} impayés` : '1 impayé'} ›`) : ''),
     h('div', { class: 'cm-boutons' },
