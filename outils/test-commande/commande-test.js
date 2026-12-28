@@ -83,7 +83,7 @@ function cleStripe() {
 // ---------- Gestes sur le site ----------
 
 async function remplirCommande(page, { nom, email }) {
-  await page.goto(`${SITE}/commande.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${SITE}/commande.html?essai=1`, { waitUntil: 'domcontentloaded' });
   await page.locator('#cp').fill(CP);
   const point = page.locator('#points .point').first();
   await point.waitFor({ timeout: 20000 });

@@ -106,11 +106,14 @@ mail.surReussite((options) => Promise.all([
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
 const SITE_VITRINE = defineString('SITE_VITRINE', { default: 'https://mapapote.fr' });
-// Avant le lancement, le site affiche une liste d'attente au lieu de « Commander ». Les commandes passent
-// quand même tant que Stripe est en clé de test (commande test avec la carte 4242, commande.html?essai) ;
-// avec la clé réelle, il faut COMMANDES_OUVERTES=oui dans .env.
+// Avant le lancement, le site affiche une liste d'attente (« Être prévenu ») au lieu de « Commander », quelle que soit
+// la clé Stripe : il faut COMMANDES_OUVERTES=oui dans .env. Site public avant l'ouverture des ventes (28/12) : avant, la
+// clé de test laissait n'importe quel visiteur remplir une fausse commande.
+// Nos essais (clé de test, carte 4242) passent par commande.html?essai=1, jamais avec la clé réelle.
 const COMMANDES_OUVERTES = defineString('COMMANDES_OUVERTES', { default: 'non' });
-const commandesOuvertes = () => COMMANDES_OUVERTES.value() === 'oui' || STRIPE_SECRET.value().startsWith('sk_test_');
+const commandesOuvertes = () => COMMANDES_OUVERTES.value() === 'oui';
+const cleDeTest = () => STRIPE_SECRET.value().startsWith('sk_test_');
+const commandePermise = (req) => commandesOuvertes() || (cleDeTest() && Boolean(req.query) && req.query.essai === '1');
 const APPLI_FAMILLE = 'https://app.mapapote.fr/';
 // Famille préparée dès la commande (famille-preparee.js) : créée au paiement, la tablette y entre seule.
 // Tablette qui a internet mais ne trouve pas sa famille : Papote prévenu tout de suite, une fois (M0).
@@ -843,8 +846,8 @@ async function fermerPaiement(r) {
 }
 
 exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
-  if (!commandesOuvertes()) {
-    // Commandes pas encore ouvertes (clé réelle, COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
+  if (!commandePermise(req)) {
+    // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
     // « Être prévenu » (avant 07/12 : une ancre #lancement qui n'existait plus, retour à l'accueil sans un mot).
     res.redirect(303, `${SITE_VITRINE.value()}/?bientot=1#prevenir`);
     return;
@@ -938,7 +941,8 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   const { uid, email } = compteVerifie(request);
   const { fid } = request.data || {};
   const tablette = 'incluse';
-  if (!commandesOuvertes()) throw new HttpsError('failed-precondition', 'Les commandes ouvrent très bientôt.');
+  // L'appli n'est pas le site : une famille qui existe déjà peut encore essayer son abonnement en clé de test.
+  if (!commandesOuvertes() && !cleDeTest()) throw new HttpsError('failed-precondition', 'Les commandes ouvrent très bientôt.');
   const formule = regles.formuleVendue((request.data || {}).formule, (request.data || {}).tablette || tablette);
   if (!formule) throw new HttpsError('invalid-argument', 'Formule inconnue.');
   const fam = await familleDuResponsable(fid, uid);
@@ -2659,7 +2663,7 @@ exports.couverture = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], m
 // { ouvert: false } tant que les commandes ne sont pas ouvertes : l'accueil et la page de commande proposent
 // « Être prévenu » avec « Les commandes ouvrent très bientôt », au lieu de laisser remplir une commande refusée.
 exports.stockDisponible = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 2, secrets: [STRIPE_SECRET] },
-  stock.routeDisponible(db, logger, { ouvert: commandesOuvertes }));
+  stock.routeDisponible(db, logger, { ouvert: commandePermise }));
 
 // Garde-fous de la liste d'attente (audit sécurité 11/11, L1, A28) : sans compte, n'importe qui pouvait y inscrire des
 // centaines d'adresses et vider le quota Brevo en une minute avec des « C'est noté ». Désormais :

@@ -13,7 +13,7 @@
 //   gestionReglages réglages de la gestion (seuil de TVA, taux d'impôt sur les sociétés, coût d'un forfait SIM…)
 //   gestionRecap    le lundi : récapitulatif de la semaine par e-mail (gestionRecapMaintenant : tout de suite)
 //   gestionCourrier toutes les heures : factures envoyées à factures@mapapote.fr, lues et rangées
-//                   (« à vérifier ») ; gestionCourrierMaintenant : tout de suite
+//                   (« à vérifier »), et celles des vendeurs de Papote arrivées à contact@ (factures-contact.js) ; gestionCourrierMaintenant : tout de suite
 //   gestionCloture  le 1er du mois à 5 h : livre des recettes et registre des achats du mois écoulé, figés
 //                   (gestion/archives), rangés dans Storage et envoyés par e-mail ; gestionCloturer : tout de suite
 //                   (avec le contrôle des factures de vente du mois, fiche.controle)
@@ -949,7 +949,7 @@ exports.gestionDonnees = onCall(async (request) => {
   // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
   const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
     .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
-  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier, postesAAutoriser] = await Promise.all([
+  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier, postesAAutoriser, installations] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
@@ -988,6 +988,9 @@ exports.gestionDonnees = onCall(async (request) => {
     // PC d'installation qui attendent l'accord d'un responsable (postes.js).
     droitsAdmin.peut(request.auth.token, 'adminPersonnes')
       ? require('./postes').enAttente(db()).catch((e) => { logger.warn('PC à autoriser', e.message); return []; }) : [],
+    // Tablettes en cours d'installation (suivi-installation.js).
+    droitsAdmin.peut(request.auth.token, 'gestionPoste')
+      ? require('./suivi-installation').lister(db()).catch((e) => { logger.warn('Installations en cours', e.message); return []; }) : [],
   ]);
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
@@ -1100,6 +1103,7 @@ exports.gestionDonnees = onCall(async (request) => {
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
     postesAAutoriser,
+    installations,
     documentsATrier: documentsATrier.map(({ id, nom, type, chemin, raison, de, fournisseur, montant, devise = null, montantDevise = null, le, parties }) => ({ id, nom, type, chemin, raison, de, fournisseur, montant, devise, montantDevise, le, reste: parties ? parties.filter((p) => !p.fait).length : null })),
     archives: archives.exists ? archives.data() : null,
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
@@ -3555,6 +3559,7 @@ async function trierDocument(d, request, qui) {
   if (!pages && reste.length) return { etat: 'plusieurs', parties: reste.map(({ debut, fin }) => ({ debut, fin })) };
   const piece = { filename: fiche.nom, contentType: fiche.type, content: await fiche.telecharger() };
   const r = await deposerFacture({ ...d, force: true, commentaire: d.commentaire || fiche.commentaire }, piece, qui, fiche.source);
+  if (r.etat !== 'deja') await noterVendeur(r.id, fiche.vendeurMail);
   if (r.etat === 'plusieurs') await fiche.ref.update({ parties: r.parties });
   if (['rattachee', 'ajoutee', 'deja'].includes(r.etat)) await aTrier.regler(outilsTri, fiche, pages);
   return r;
@@ -5497,9 +5502,28 @@ async function vendeursConnus() {
     const snap = await db().collection('depenses').where(champ, '>=', 'e-mail de ').where(champ, '<', 'e-mail de\uffff').get();
     return snap.docs.filter((d) => d.get('aVerifier') !== true).map((d) => adresseDeSource(d.get(champ)));
   }));
+  // vendeurMail : l'expéditeur d'origine d'une facture que Tanguy a transférée.
+  const transferees = await db().collection('depenses').where('vendeurMail', '>', '').get();
+  adresses.push(transferees.docs.filter((d) => d.get('aVerifier') !== true).map((d) => d.get('vendeurMail')));
   return new Set(adresses.flat().filter(Boolean));
 }
 
+const noterVendeur = async (id, vendeurMail) => { if (id && vendeurMail) await db().doc(`depenses/${id}`).update({ vendeurMail }); };
+// Une famille, un proche ou l'admin : ses messages à contact@ ne sont jamais ouverts par le relevé des factures.
+async function estUnePersonne(adresse) {
+  if (adresse === EMAIL_PAPOTE) return true;
+  if (!(await db().collection('commandes').where('email', '==', adresse).limit(1).get()).empty) return true;
+  try {
+    await require('firebase-admin').auth().getUserByEmail(adresse);
+    return true;
+  } catch (e) {
+    if (e.code === 'auth/user-not-found') return false;
+    logger.warn('Expéditeur à contact@ : compte illisible', e.code || e.message);
+    return true; // dans le doute, l'e-mail reste fermé et sera revu à l'heure suivante
+  }
+}
+
+const facturesContact = require('./factures-contact');
 async function releverFactures() {
   const { ImapFlow } = require('imapflow');
   const { simpleParser } = require('mailparser');
@@ -5532,6 +5556,12 @@ async function releverFactures() {
       if (!expediteurs.has(de)) expediteurs.set(de, vendeurs.has(de) || await mailDeLAdmin({ from: { value: [{ address: de }] } }, adresse));
       return expediteurs.get(de);
     };
+    const personnes = new Map();
+    const vendeurDirect = async (de) => {
+      if (!facturesContact.estVendeur(de, vendeurs)) return false;
+      if (!personnes.has(de)) personnes.set(de, await estUnePersonne(de));
+      return !personnes.get(de);
+    };
     let plafondAtteint = false;
     // Boîte de réception, puis courrier indésirable : un e-mail transféré peut y être classé par OVH.
     const dossiers = ['INBOX', ...(await client.list()).filter((b) => b.specialUse === '\\Junk').map((b) => b.path)];
@@ -5543,33 +5573,41 @@ async function releverFactures() {
         const uids = await client.search({ since: depuis, or: [{ to: adresse }, { cc: adresse }] }, { uid: true }) || [];
         bilan.recus = (bilan.recus || 0) + tous.length;
         bilan.pourFactures = (bilan.pourFactures || 0) + uids.length;
-        for (const uid of uids) {
+        // Arrivées à contact@ : boîte de réception seulement, un indésirable au nom d'un vendeur est sans doute un faux.
+        const directs = new Set(dossier === 'INBOX' ? (await facturesContact.chercher(client, depuis, vendeurs)).filter((u) => !uids.includes(u)) : []);
+        for (const uid of [...uids, ...directs]) {
           if (lus >= 20) break;
-          const entete = await client.fetchOne(String(uid), { envelope: true }, { uid: true });
+          const direct = directs.has(uid);
+          const entete = await client.fetchOne(String(uid), { envelope: true, ...(direct ? { bodyStructure: true } : {}) }, { uid: true });
           const cle = String((entete && entete.envelope && entete.envelope.messageId) || `uid-${uid}`).slice(0, 200);
           if (vus.has(cle)) continue;
+          const annonce = String((((entete && entete.envelope && entete.envelope.from) || [])[0] || {}).address || '').toLowerCase();
+          if (direct && !(facturesContact.aUnPdf(entete && entete.bodyStructure) && await vendeurDirect(annonce))) continue;
           if (lusJour >= COURRIER_LUS_PAR_JOUR || await jetonsDuJour(jour) >= JETONS_PAR_JOUR) { plafondAtteint = true; break; }
           // Déjà trop d'inconnus aujourd'hui : l'en-tête suffit, l'e-mail n'est pas téléchargé.
-          const annonce = String((((entete && entete.envelope && entete.envelope.from) || [])[0] || {}).address || '').toLowerCase();
-          if (annonce && inconnusJour >= INCONNUS_PAR_JOUR && !await expediteurConnu(annonce)) { inconnusEnAttente += 1; continue; }
+          if (!direct && annonce && inconnusJour >= INCONNUS_PAR_JOUR && !await expediteurConnu(annonce)) { inconnusEnAttente += 1; continue; }
           const { content } = await client.download(String(uid), undefined, { uid: true });
           const mailLu = await simpleParser(content);
           const auteurs = (mailLu.from && mailLu.from.value) || [];
           const adresseDe = auteurs.length === 1 ? String(auteurs[0].address || '').toLowerCase() : '';
+          if (direct && adresseDe !== annonce) continue;
           const texteDe = (mailLu.from && mailLu.from.text) || 'expéditeur inconnu';
           // Nom à rallonge : l'adresse seule, sinon elle serait coupée et le nom passerait pour elle.
           const de = texteDe.length > 180 && adresseDe ? adresseDe.slice(0, 180) : texteDe;
           const sujet = mailLu.subject || '(sans objet)';
           const ecartees = [];
-          const pieces = piecesFacture(mailLu.attachments, ecartees);
+          let pieces = piecesFacture(mailLu.attachments, ecartees);
+          const fichiers = pieces.map(facturesContact.cleFichier);
+          // Déjà transférée à factures@ : pas relue. Seuls les PDF comptent, jamais le texte de l'e-mail.
+          if (direct) pieces = pieces.filter((p, i) => p.contentType === 'application/pdf' && !vus.has(fichiers[i]));
           // Le texte de l'e-mail (confirmation de commande) passe après les pièces jointes : lu seulement si
           // aucune pièce n'est une facture (images de produits d'un e-mail transféré, par exemple).
-          const corps = corpsDuMail(mailLu);
-          if (!pieces.length && !corps && !ecartees.length) bilan.ignorees.push(`« ${sujet} » (${de}) : aucune facture en pièce jointe`);
+          const corps = direct ? null : corpsDuMail(mailLu);
+          if (!direct && !pieces.length && !corps && !ecartees.length) bilan.ignorees.push(`« ${sujet} » (${de}) : aucune facture en pièce jointe`);
           // Facture jointe à un e-mail écrit par Tanguy : son texte aide la lecture (un seul pour toutes les pièces).
           // Expéditeur jamais vu : rien n'est lu ni enregistré, ses documents attendent dans « À faire ». Une fois sa
           // facture rangée puis validée, il est connu.
-          if (!await expediteurConnu(adresseDe)) {
+          if (!direct && !await expediteurConnu(adresseDe)) {
             if (inconnusJour >= INCONNUS_PAR_JOUR) { inconnusEnAttente += 1; continue; }
             inconnusJour += 1;
             const documents = pieces.length ? pieces : ecartees.length ? ecartees.map((x) => x.piece) : corps ? [corps] : [];
@@ -5587,7 +5625,10 @@ async function releverFactures() {
           }
           lus += 1;
           lusJour += 1;
-          const ecrit = pieces.length && await mailDeLAdmin(mailLu, adresse) ? commentaireDuMail(mailLu) : null;
+          const deLAdmin = !direct && await mailDeLAdmin(mailLu, adresse);
+          const ecrit = pieces.length && deLAdmin ? commentaireDuMail(mailLu) : null;
+          const origine = deLAdmin ? facturesContact.expediteurTransfere(mailLu.text) : null;
+          const vendeurMail = origine && ![adresse, EMAIL_PAPOTE, adresseDe].includes(origine) ? origine : null;
           const source = `e-mail de ${de}`.slice(0, 200);
           const budget = { pages: pdf.MAX_PAGES_MAIL };
           let reessayer = false;
@@ -5596,7 +5637,7 @@ async function releverFactures() {
           const garder = async (piece, raison, r = null) => {
             const nom = piece.filename || 'document';
             const neuf = await aTrier.garder(outilsTri, `${cle}|${nom}|${piece.content.length}`, piece, {
-              raison, de: de.slice(0, 200), sujet: sujet.slice(0, 200), source, commentaire: (ecrit && ecrit.corps) || null,
+              raison, de: de.slice(0, 200), sujet: sujet.slice(0, 200), source, commentaire: (ecrit && ecrit.corps) || null, ...(vendeurMail ? { vendeurMail } : {}),
               fournisseur: (r && r.fournisseur) || null, montant: r && r.montant != null ? r.montant : null,
               ...(r && montantAEcrire(r) ? { devise: r.devise, montantDevise: r.montantDevise } : {}) });
             if (neuf) bilan.ignorees.push(`${nom} (« ${sujet} ») : ${raison}, à trier dans « À faire »`);
@@ -5641,6 +5682,7 @@ async function releverFactures() {
               r.destinataire = destinataireDuMail(mailLu, adresse);
               const suivi = {};
               const rangee = await rangerFacture(r, piece, source, { suivi });
+              await noterVendeur(suivi.id, vendeurMail);
               if (ecrit && piece !== corps && suivi.id && typeof rangee !== 'string') await garderCommentaire(suivi.id, ecrit.corps);
               if (suivi.choix && piece !== corps) await garder(piece, 'plusieurs commandes possibles', r);
               else if (typeof rangee === 'string') bilan.ignorees.push(`${piece.filename || 'pièce'} : ${rangee}`);
@@ -5666,13 +5708,16 @@ async function releverFactures() {
           // La facture trouvée, ses conditions générales n'intéressent personne ; rien trouvé, ou document jamais
           // lu : à Tanguy de dire. Les images d'un e-mail (photos de produits) ne comptent que s'il l'a écrit.
           for (const x of reessayer ? [] : ecartees) {
-            if ((x.titre && trouvee) || (x.image && !ecrit)) bilan.ignorees.push(`${x.piece.filename || 'pièce'} (« ${sujet} ») : ${x.raison}`);
+            // À contact@, un vendeur envoie aussi des contrats et des modes d'emploi : notés, sans ligne « À faire ».
+            const sansInteret = direct && (x.titre || x.raison === 'ne ressemble pas à une facture');
+            if (sansInteret || (x.titre && trouvee) || (x.image && !ecrit)) bilan.ignorees.push(`${x.piece.filename || 'pièce'} (« ${sujet} ») : ${x.raison}`);
             else await garder(x.piece, x.raison);
           }
           if (reessayer) continue;
           traites.push(cle);
-          vus.add(cle);
-          await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+          for (const c of [cle, ...fichiers]) vus.add(c);
+          // Un e-mail de contact@ reste « non lu » : Tanguy le voit encore arriver dans sa messagerie.
+          if (!direct) await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
         }
       } finally {
         verrou.release();
@@ -5681,7 +5726,7 @@ async function releverFactures() {
     if (plafondAtteint) bilan.ignorees.push(lusJour >= COURRIER_LUS_PAR_JOUR ? `Plus de ${COURRIER_LUS_PAR_JOUR} e-mails lus aujourd'hui : la suite sera lue demain.`
       : 'Beaucoup de pages lues aujourd\'hui : la suite sera lue demain.');
     if (inconnusEnAttente) bilan.ignorees.push(`${inconnusEnAttente} e-mail${inconnusEnAttente > 1 ? 's' : ''} d'expéditeurs inconnus en plus aujourd'hui : gardé${inconnusEnAttente > 1 ? 's' : ''} dans la boîte, à regarder s'il manque une facture.`);
-    if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-500), jour, lusJour, inconnusJour });
+    if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-1000), jour, lusJour, inconnusJour });
     await client.logout();
   } catch (e) {
     bilan.erreurs.push(`Boîte ${utilisateur} : ${e.authenticationFailed ? 'mot de passe refusé' : e.message}`);
