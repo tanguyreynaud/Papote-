@@ -42,6 +42,7 @@ test('clé Stripe réelle, commandes pas encore ouvertes : « bientôt » partou
   await a.tablettePreparee();
   const avant = process.env.STRIPE_SECRET;
   process.env.STRIPE_SECRET = 'CLE_LIVE_FACTICE';
+  process.env.COMMANDES_OUVERTES = 'non';
   try {
     const page = await s.requete('accueil');
     assert.match(page.texte, /<html lang="fr" data-stock="bientot">/);
@@ -49,6 +50,9 @@ test('clé Stripe réelle, commandes pas encore ouvertes : « bientôt » partou
     const r = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: 'presse@exemple.fr' } });
     assert.strictEqual(r.statut, 303);
     assert.strictEqual(r.redirection, 'https://mapapote.fr/?bientot=1#prevenir');
+    // « ?essai=1 » n'ouvre rien avec la clé réelle.
+    assert.strictEqual((await s.requete('stockDisponible', { query: { essai: '1' } })).json.ouvert, false);
+    assert.strictEqual((await s.requete('commander', { query: { essai: '1', ...a.RELAIS, email: 'presse@exemple.fr' } })).redirection, 'https://mapapote.fr/?bientot=1#prevenir');
     assert.strictEqual(s.stripe.etat.sessions.size, 0, 'aucune page de paiement');
     assert.strictEqual((await s.db.collection('reservations').get()).size, 0, 'aucune tablette mise de côté');
     const paul = await s.compte('Paul', 'paul@exemple.fr');
@@ -56,7 +60,28 @@ test('clé Stripe réelle, commandes pas encore ouvertes : « bientôt » partou
     await assert.rejects(s.appeler('creerPaiement', { fid: 'famille-de-paul' }, paul), /ouvrent très bientôt/);
   } finally {
     process.env.STRIPE_SECRET = avant;
+    process.env.COMMANDES_OUVERTES = 'oui';
   }
-  // Clé de test : la commande d'essai repasse, comme aujourd'hui.
   assert.strictEqual((await s.requete('stockDisponible')).json.ouvert, true);
+});
+
+// Site public avant l'ouverture des ventes (Tanguy, 28/12) : en clé de test, un visiteur ne peut plus passer de fausse
+// commande ; nos essais, eux, passent encore avec « ?essai=1 ».
+test('clé Stripe de test, commandes fermées : le visiteur voit « bientôt », « ?essai=1 » commande encore', async () => {
+  await a.tablettePreparee();
+  process.env.COMMANDES_OUVERTES = 'non';
+  try {
+    assert.match((await s.requete('accueil')).texte, /data-stock="bientot"/);
+    assert.strictEqual((await s.requete('stockDisponible')).json.ouvert, false);
+    const query = { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: 'visiteur@exemple.fr' };
+    const avant = s.stripe.etat.sessions.size;
+    assert.strictEqual((await s.requete('commander', { query })).redirection, 'https://mapapote.fr/?bientot=1#prevenir');
+    assert.strictEqual(s.stripe.etat.sessions.size, avant, 'aucune page de paiement');
+    assert.strictEqual((await s.requete('stockDisponible', { query: { essai: '1' } })).json.ouvert, true);
+    const r = await s.requete('commander', { query: { ...query, essai: '1' } });
+    assert.strictEqual(r.statut, 303);
+    assert.strictEqual(s.stripe.etat.sessions.size, avant + 1, `page de paiement d'essai (${r.redirection})`);
+  } finally {
+    process.env.COMMANDES_OUVERTES = 'oui';
+  }
 });

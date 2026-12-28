@@ -196,11 +196,11 @@ async function liberer(db, id) {
 // Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), pas de nombre.
 // disponible : une commande peut être payée (sinon le site propose « Être prévenu ») ; precommande : plus de
 // tablette en stock ; attenteLongue : au-delà de stock + 10. Le site n'affiche plus ces deux-là (29/10/2026).
-// ouvert() : les commandes sont-elles ouvertes (index.js, commandesOuvertes) ? Fermées : { disponible: false, ouvert: false }.
+// ouvert(req) : les commandes sont-elles ouvertes (index.js, commandePermise : « ?essai=1 » pour nos essais) ? Fermées : { disponible: false, ouvert: false }.
 function routeDisponible(db, logger, { ouvert = () => true } = {}) {
   return async (req, res) => {
     try {
-      if (!ouvert()) {
+      if (!ouvert(req)) {
         res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
         res.json({ disponible: false, ouvert: false, precommande: false, attenteLongue: false });
         return;

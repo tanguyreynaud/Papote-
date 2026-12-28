@@ -189,7 +189,11 @@ async function lireSite(adresse) {
 let etatStock = { texte: '', lu: 0 };
 const STOCK_DISPONIBLE = "# État du stock\n\nAujourd'hui, des tablettes sont disponibles : on commande sur mapapote.fr, bouton « Commander ». Ne renvoie pas vers « Être prévenu ».";
 const STOCK_EPUISE = "# État du stock\n\nAujourd'hui, toutes les tablettes sont parties : on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès que des tablettes sont prêtes. Ne propose jamais « Commander » ni la page de commande, même si la personne dit vouloir acheter : propose « Être prévenu ». Ne donne pas de date, ne propose pas de rappel.";
+// Commandes pas encore ouvertes (COMMANDES_OUVERTES, index.js) : le chat dit la même chose que l'accueil du site.
+const STOCK_BIENTOT = "# État du stock\n\nLes commandes ne sont pas encore ouvertes : elles ouvrent très bientôt, on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès l'ouverture. Ne propose jamais « Commander » ni la page de commande, même si la personne dit vouloir acheter : propose « Être prévenu ». Ne dis pas que les tablettes sont toutes parties. Ne donne pas de date, ne propose pas de rappel.";
+const sansCommande = (stockDuJour) => stockDuJour === STOCK_EPUISE || stockDuJour === STOCK_BIENTOT;
 async function texteDuStock() {
+  if (process.env.COMMANDES_OUVERTES !== 'oui') return STOCK_BIENTOT;
   if (etatStock.texte && Date.now() - etatStock.lu < 5 * 60e3) return etatStock.texte;
   try {
     const n = await stock.nombreDisponibles(base());
@@ -584,7 +588,7 @@ function affinerBoutons(actions, reponse, page) {
 // commande vérifie elle-même le stock dès l'affichage et montre « Être prévenu » s'il le faut.
 function actionsDuSite(stockDuJour) {
   const { commander, prevenir, ...reste } = ACTIONS.site;
-  return stockDuJour === STOCK_EPUISE ? { prevenir, ...reste } : { commander, ...reste };
+  return sansCommande(stockDuJour) ? { prevenir, ...reste } : { commander, ...reste };
 }
 // Remarques et idées (Tanguy, 16/12 : « si quelqu'un est frustré de quelque chose, je dois le savoir ») : dans l'appli
 // seulement, l'assistant propose d'envoyer à l'équipe ce que la personne vient d'écrire. Le bouton ouvre la carte
@@ -607,7 +611,7 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   texte = String(texte).replace(BALISE_ACTION, (_, nom) => {
     nom = nom.toLowerCase();
     // Filet si l'IA se trompe de bouton : le stock du moment décide entre « Commander » et « Être prévenu ».
-    if (page === 'site' && (nom === 'commander' || nom === 'prevenir')) nom = stockDuJour === STOCK_EPUISE ? 'prevenir' : 'commander';
+    if (page === 'site' && (nom === 'commander' || nom === 'prevenir')) nom = sansCommande(stockDuJour) ? 'prevenir' : 'commander';
     if (Object.hasOwn(permises, nom) && !actions.includes(nom) && actions.length < MAX_ACTIONS) actions.push(nom);
     return '';
   });
@@ -832,4 +836,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };
+exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_BIENTOT, texteDuStock, actionsDuSite };

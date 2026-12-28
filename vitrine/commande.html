@@ -16,6 +16,11 @@
   (function () {
     var racine = document.documentElement;
     var q = new URLSearchParams(location.search);
+    // Nos commandes d'essai pendant que les commandes sont fermées (« ?essai=1 », clé Stripe de test seulement, vérifiée
+    // par le serveur) : gardé dans l'onglet, pour les retours du serveur sur cette page.
+    var essai = q.get('essai') === '1';
+    try { if (essai) sessionStorage.setItem('papote-essai', '1'); else essai = sessionStorage.getItem('papote-essai') === '1'; } catch (_) {}
+    window.papoteEssai = essai;
     // Renvoi du serveur au paiement (plus de tablette à mettre de côté) : « Être prévenu » sans rien redemander.
     if (q.get('complet') === '1') { window.papoteStock = Promise.resolve({ disponible: false }); racine.classList.add('stock-complet'); return; }
     var t = 0;
@@ -23,7 +28,7 @@
     try { var g = JSON.parse(localStorage.getItem('papote-commande') || 'null'); if (g && g.p) t = Math.max(t, Number(g.p) || 0); } catch (_) {}
     if (Date.now() - t < 32 * 60000) { window.papoteStock = Promise.resolve({ disponible: true, sienne: true }); return; }
     racine.classList.add('stock-attente');
-    window.papoteStock = fetch('/api/stock').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    window.papoteStock = fetch('/api/stock' + (essai ? '?essai=1' : '')).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
     window.papoteStock.catch(function () {});
   })();
 </script>
@@ -879,6 +884,7 @@ body .ps-bouton { bottom: 6.5rem; }
       rcp: relais.postal_code, rville: relais.city, rpays: (relais.country || 'FR').toUpperCase()
     });
     if (proche.insee) params.set('pinsee', proche.insee);
+    if (window.papoteEssai) params.set('essai', '1');
     payer.href = COMMANDER + '?' + params.toString();
     payer.setAttribute('aria-disabled', 'false');
   }

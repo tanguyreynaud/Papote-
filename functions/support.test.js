@@ -420,6 +420,10 @@ test('stock épuisé : le chat du site propose « Être prévenu », jamais « C
   assert.match(consigneActions('site', STOCK_EPUISE), /\[ALLER:prevenir\]/);
   assert.doesNotMatch(consigneActions('site', STOCK_DISPONIBLE), /\[ALLER:prevenir\]/);
   assert.match(STOCK_EPUISE, /Ne propose jamais « Commander »/);
+  // Commandes pas encore ouvertes (28/12) : pareil, sans dire que tout est parti.
+  const { STOCK_BIENTOT } = require('./support')._test;
+  assert.ok(!('commander' in actionsDuSite(STOCK_BIENTOT)) && 'prevenir' in actionsDuSite(STOCK_BIENTOT));
+  assert.deepStrictEqual(lireReponse('Bien sûr !\n[ALLER:commander]', 'site', false, '', STOCK_BIENTOT).actions, ['prevenir']);
   // Filet : l'IA se trompe de bouton, le stock du moment corrige.
   assert.deepStrictEqual(lireReponse('Bonne idée !\n[ALLER:commander]', 'site', false, '', STOCK_EPUISE).actions, ['prevenir']);
   assert.deepStrictEqual(lireReponse('Bonne idée !\n[ALLER:prevenir]', 'site', false, '', STOCK_DISPONIBLE).actions, ['commander']);
