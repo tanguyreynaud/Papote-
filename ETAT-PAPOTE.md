@@ -50,8 +50,10 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
 - **En ligne** (fonctions, site, appli, admin, règles) : GitHub > Actions > « Publier » (`publier.yml`) sur `main`,
   choix « tout », puis « Approve and deploy ». Refuse de partir si la CI de `main` ou de l'appli n'est pas verte.
   « La précédente » = revenir en arrière (`docs/surveillance/REVENIR-EN-ARRIERE.md`).
-- **Tablette** : compilée sur le PC de Tanguy dans `Documents\Projet\Papote` (worktree cmnwxy) :
-  `installation\publier-mise-a-jour.ps1 -Test`, essai sur T-003, puis `promouvoir-mise-a-jour.ps1`.
+- **Tablette** : tout sur GitHub, ni fichier à télécharger ni PC (Tanguy, 28/12). Actions > « APK tablette » (compile et
+  signe), puis « Publier la tablette » (`publier-tablette.yml`) : canal `test`, essai sur une tablette de test, puis
+  canal `toutes` (la même version, sans recompiler) seulement après le oui écrit de Tanguy. Case « essai » = tous les
+  contrôles sans rien publier. Les scripts du PC restent en secours (`installation\publier-mise-a-jour.ps1`).
 - Un seul lot par heure. Même contenu poussé deux fois : lancer à la main (`workflow_dispatch`).
 
 ## Où on en est
