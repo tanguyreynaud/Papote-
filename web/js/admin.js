@@ -444,7 +444,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
-          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette, avec « Installer une tablette » sur le PC.';
+          alerte.textContent = dispo.length ? '' : 'Installez d\'abord Papote sur une tablette : « Stocks et envois », puis « J\'installe une tablette », sur le PC.';
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
           // Sur la box : une tablette qui a une carte SIM suivrait le parcours SIM, et la ligne serait payée pour rien.
           if (!internet && t && t.simId) alerte.textContent = `${t.ref || 'Cette tablette'} a une carte SIM : retirez-la ou prenez une autre tablette.`;

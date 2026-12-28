@@ -23,6 +23,7 @@ import {
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { creerPageColis, problemesOuverts, problemeEnClair } from './colis.js';
+import { creerInstallationPc, surPc } from './installer-pc.js';
 import { lieux, listeQuantites } from './quantites.js';
 import { creerPageInventaire, inventaireAFaire } from './inventaire.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
@@ -1425,7 +1426,13 @@ function afficherAccueil() {
 
 // ---------- Commandes ----------
 
-const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c),
+// Tablette branchée au PC : le programme du PC s'ouvre et s'affiche dans Papote Admin (28/12).
+const installerParPc = creerInstallationPc($('d-installer-pc'), { demander });
+$('btn-installer-pc').addEventListener('click', installerParPc);
+// Au téléphone : ni câble, ni QR code.
+for (const id of ['btn-installer-pc', 'btn-installer-qr']) $(id).hidden = !surPc();
+
+const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c), installer: surPc() ? installerParPc : null,
   annoncer,
   async lirePhoto(brut) {
     const fichier = await alleger(brut);
@@ -6075,7 +6082,7 @@ $('x-tout').addEventListener('click', async () => {
 
 // ---------- Fenêtres et formulaires ----------
 
-document.querySelectorAll('dialog .fermer').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+document.querySelectorAll('dialog .fermer:not(.fermer-pc)').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 // Clic sur le fond : ferme la fenêtre.
 document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
