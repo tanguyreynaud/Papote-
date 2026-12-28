@@ -49,6 +49,8 @@ test('première vérification : une clé est tirée une fois pour toutes, seule 
   repondre = () => [200, { result: { lignes: [], code: 0 } }];
   assert.strictEqual((await lancer('gestion/poste.js', ['--verifier'])).stdout, 'RELIE');
   assert.deepStrictEqual(recu, [{ cle, action: 'verifier' }]);
+  repondre = () => [200, { result: { lignes: [], code: 0, attente: true } }];
+  assert.strictEqual((await lancer('gestion/poste.js', ['--verifier'])).stdout, 'ATTENTE');
   assert.match((await lancer('gestion/poste.js', ['--verifier'], 'http://127.0.0.1:1/')).stdout, /^INJOIGNABLE\t/);
 });
 

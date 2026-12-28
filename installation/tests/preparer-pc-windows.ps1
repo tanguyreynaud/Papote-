@@ -18,14 +18,14 @@ foreach ($p in 'git\cmd\git.exe', 'node\node.exe', 'platform-tools\adb.exe', 'Pa
 Verifier (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Installer une tablette.lnk')) 'icône du bureau'
 Verifier ((Get-Item 'HKCU:\Software\Classes\papote-installer\shell\open\command').GetValue('') -match 'AppData\\Local\\Papote\\Papote\\installation\\ouvrir-depuis-admin\.ps1') 'Papote Admin relié à ce dossier'
 
-# La fenêtre d'installation, comme ouverte par Papote Admin. Le faux serveur dit « PC pas relié », puis « relié ».
+# La fenêtre d'installation, comme ouverte par Papote Admin. Le faux serveur dit « PC pas relié », « en attente », puis « relié ».
 $faux = Join-Path $env:TEMP 'faux-poste.js'
 @'
 let n = 0;
 require('http').createServer((q, r) => { let t = ''; q.on('data', (x) => { t += x; }); q.on('end', () => {
   const { cle } = JSON.parse(t).data; n += 1; r.setHeader('content-type', 'application/json');
   if (n === 1 || !/^[\w-]{43}$/.test(cle)) { r.statusCode = 403; r.end(JSON.stringify({ error: { status: 'PERMISSION_DENIED', message: 'pas relié' } })); }
-  else r.end(JSON.stringify({ result: { lignes: [], code: 0 } })); }); }).listen(18099);
+  else r.end(JSON.stringify({ result: { lignes: [], code: 0, attente: n === 2 } })); }); }).listen(18099);
 '@ | Set-Content -Path $faux -Encoding ASCII
 $serveur = Start-Process (Join-Path $dossier 'node\node.exe') $faux -PassThru -WindowStyle Hidden
 $env:PAPOTE_POSTE_URL = 'http://localhost:18099/'
@@ -50,6 +50,8 @@ try {
     $pc = @(Evenements | Where-Object { $_.t -eq 'pc' })
     Verifier (@($pc | Where-Object { $_.x -eq 'Papote à jour sur ce PC' }).Count -eq 1) 'Papote se met à jour tout seul'
     Verifier (-not @($pc | Where-Object { -not $_.ok }).Count) "rien ne manque ($($pc.x -join ' | '))"
+    $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body '{"a":"verifier-poste"}'
+    Verifier ((Attendre { $_.t -eq 'poste' -and $_.attente }).attente) 'le PC attend l''accord d''un responsable'
     $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body '{"a":"verifier-poste"}'
     Verifier ((Attendre { $_.t -eq 'poste' -and $_.ok }).ok) 'relié dans Papote Admin : vu par le PC'
     $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body '{"a":"fermer"}'

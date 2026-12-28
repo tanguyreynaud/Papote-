@@ -153,7 +153,9 @@ function Verifier-Poste {
     switch ($champs[0]) {
         'RELIE' { Evt @{ t = 'poste'; ok = $true }; Evt @{ t = 'pc'; ok = $true; x = 'PC relié à Papote' } }
         'A-RELIER' { Evt @{ t = 'poste'; ok = $false; empreinte = $champs[1]; nom = "$env:COMPUTERNAME" } }
-        'INJOIGNABLE' { Evt @{ t = 'pc'; ok = $false; x = $champs[1] } }
+        # Demandé par une personne qui n'est pas responsable : rien ne marche avant l'accord dans Papote Admin.
+        'ATTENTE' { Evt @{ t = 'poste'; ok = $false; attente = $true } }
+        'INJOIGNABLE' { Evt @{ t = 'poste'; ok = $false; injoignable = $champs[1] } }
         default { Evt @{ t = 'pc'; ok = $false; x = 'Stock pas relié : pas de numéro T-… à la fin' } }
     }
 }

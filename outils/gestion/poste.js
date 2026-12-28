@@ -1,7 +1,7 @@
 // Ce PC, relié à Papote depuis Papote Admin (28/12) : remplace la clé d'administration, qui ouvrait tout Papote.
 // Le PC tire sa clé au hasard et la garde dans %USERPROFILE%\.papote\cle-pc.json ; Papote n'en connaît que l'empreinte, et
 // elle ne sert qu'à noter une tablette et à lui donner sa clé (functions/postes.js). Sans dépendance : aucun npm install.
-//   node poste.js --verifier : crée la clé au besoin. « RELIE », « A-RELIER<tab>empreinte » ou « INJOIGNABLE<tab>raison ».
+//   node poste.js --verifier : crée la clé au besoin. « RELIE », « ATTENTE » (un responsable doit l'autoriser), « A-RELIER<tab>empreinte » ou « INJOIGNABLE<tab>raison ».
 // Chargé par preparer-tablette.js et outils/admin/cle-tablette.js quand le PC n'a pas la clé d'administration.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -49,6 +49,6 @@ module.exports = { FICHIER, existe: () => !!lireCle(), appeler };
 
 if (require.main === module && process.argv.includes('--verifier')) {
   const cle = cleDuPc();
-  appeler('verifier').then(() => console.log('RELIE'))
+  appeler('verifier').then((r) => console.log(r.attente ? 'ATTENTE' : 'RELIE'))
     .catch((e) => console.log(e.statut === 'PERMISSION_DENIED' ? `A-RELIER\t${empreinte(cle)}` : `INJOIGNABLE\t${e.message}`));
 }
