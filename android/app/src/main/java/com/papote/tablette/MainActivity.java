@@ -281,6 +281,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         power.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(powerChange, power);
         registerReceiver(arretTablette, new IntentFilter(Intent.ACTION_SHUTDOWN));
+        registerReceiver(ecranRallume, new IntentFilter(Intent.ACTION_SCREEN_ON));
         handler.postDelayed(daytimeWatch, 60_000);
         Gardien.nouvellePage();
         web.loadUrl(LocalContent.PAGE);
@@ -1694,6 +1695,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             boolean plugged = Intent.ACTION_POWER_CONNECTED.equals(intent.getAction());
             Journal.log(MainActivity.this, plugged ? "Chargeur branché" : "Chargeur débranché");
             if (sync != null) sync.powerChanged(plugged);
+            finRepos(); // branchée : elle se rallume ; débranchée : la demi-heure repart
             // Le bandeau « Tablette débranchée » de l'accueil suit tout de suite (avant : au tour suivant, jusqu'à 15 s).
             try { callPage("onPower", new JSONObject().put("plugged", plugged)); } catch (Exception e) { /* le tour de 15 s s'en charge */ }
         }
@@ -1704,7 +1706,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         @Override
         public void onReceive(Context context, Intent intent) {
             Journal.log(MainActivity.this, "Écran éteint (bouton marche/arrêt ou système)");
-            if (kioskPaused() || Veille.isNight(MainActivity.this)) return;
+            if (enRepos || kioskPaused() || Veille.isNight(MainActivity.this)) return;
             handler.post(() -> {
                 try {
                     PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -1718,6 +1720,56 @@ public class MainActivity extends Activity implements Sync.Listener {
             });
         }
     };
+
+    // ---------- Sans famille, elle s'éteint toute seule (Tanguy, 28/12) : Repos.java ----------
+    private volatile boolean enRepos;
+    private volatile long dernierGeste = SystemClock.elapsedRealtime();
+    private final Runnable eteindreEcran = () -> {
+        // Sans ce drapeau, Android éteint l'écran tout seul, et la tablette dort.
+        if (enRepos) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    };
+
+    /** Bouton marche/arrêt pendant le repos : l'écran reste allumé et la recherche de la famille repart. */
+    private final android.content.BroadcastReceiver ecranRallume = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!enRepos) return;
+            finRepos();
+            if (sync != null) sync.touched();
+        }
+    };
+
+    /** Vu chaque minute : vrai pendant le repos (personne ne rallume l'écran). */
+    private boolean repos() {
+        boolean faut = sync != null && Repos.faut(sync.pairingActive(), branchee(), occupee(), SystemClock.elapsedRealtime() - dernierGeste);
+        if (faut && !enRepos) {
+            enRepos = true;
+            Journal.log(this, "Aucune famille trouvée : la tablette s'endort");
+            annoncerRepos(true);
+            handler.postDelayed(eteindreEcran, Repos.ANNONCE_MS);
+        } else if (!faut && enRepos) {
+            finRepos(); // une famille l'attend, ou un appel : l'écran se rallume dans la foulée
+        }
+        return enRepos;
+    }
+
+    private void finRepos() {
+        dernierGeste = SystemClock.elapsedRealtime();
+        if (!enRepos) return;
+        enRepos = false;
+        handler.removeCallbacks(eteindreEcran);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        annoncerRepos(false);
+    }
+
+    private void annoncerRepos(boolean on) {
+        try { callPage("repos", new JSONObject().put("on", on)); } catch (Exception e) { Log.w(TAG, "Repos", e); }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        finRepos();
+        return super.dispatchTouchEvent(event);
+    }
 
     /** Chien de garde : la page de l'activité à l'écran (elle change si l'écran est refait). */
     private static final Gardien.Page GARDIEN_PAGE = new Gardien.Page() {
@@ -2159,6 +2211,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                     enterKiosk();
                 }
             }
+            if (repos()) return;
             if (Veille.isNight(MainActivity.this)) return;
             try {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -2222,6 +2275,8 @@ public class MainActivity extends Activity implements Sync.Listener {
         stopVoixEssai();
         if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
         try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
+        try { unregisterReceiver(ecranRallume); } catch (Exception ignored) { }
+        handler.removeCallbacks(eteindreEcran);
         try { unregisterReceiver(powerChange); } catch (Exception ignored) { }
         try { unregisterReceiver(arretTablette); } catch (Exception ignored) { }
         callAudio.release();

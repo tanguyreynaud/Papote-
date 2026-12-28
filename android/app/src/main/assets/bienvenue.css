@@ -329,3 +329,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .bonjour.welcome-entre { animation: welcome-fondu .6s ease-out; }
 }
+
+/* « Aucune famille trouvée » (28/12) : le message au milieu, comme les autres écrans d'attente. */
+.repos { z-index: 901; }
+.repos .welcome-title { margin-top: auto; }

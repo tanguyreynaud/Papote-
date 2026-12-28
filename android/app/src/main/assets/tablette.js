@@ -5728,7 +5728,8 @@
     demanderRedemarrage: demanderRedemarrage,
     fermerRedemarrage: function () { if (redemarrerEl && !redemarrerLance) cacherRedemarrer(); },
     redemarrageImpossible: redemarrageImpossible,
-    extinctionFinie: extinctionFinie
+    extinctionFinie: extinctionFinie,
+    repos: repos
   };
 
   // ---------- La nuit, l'écran se met en veille ----------
@@ -6126,6 +6127,20 @@
   function extinctionFinie() {
     var cadre = $('identite');
     if (cadre && cadre.getAttribute('data-garde')) fermerIdentite();
+  }
+
+  // Aucune famille trouvée en une demi-heure, sur batterie (Repos.java, Tanguy 28/12) : l'écran le dit une minute, puis
+  // s'éteint. Un toucher annule : Android rappelle repos({ on: false }).
+  function repos(p) {
+    var vu = $('repos');
+    if (vu) vu.parentNode.removeChild(vu);
+    if (!p || !p.on) return;
+    var fond = document.createElement('div');
+    fond.id = 'repos';
+    fond.className = 'welcome repos';
+    fond.innerHTML = '<div class="welcome-card welcome-entre"><div class="welcome-box welcome-prepare"><h1 class="welcome-title">Aucune famille trouvée</h1>'
+      + '<p class="welcome-sub">L’écran s’éteint pour garder la batterie. Pour la rallumer, appuyez sur le bouton marche/arrêt, sur le côté.</p></div></div>';
+    document.body.appendChild(fond);
   }
 
   function annulerAppuiIdentite() {
