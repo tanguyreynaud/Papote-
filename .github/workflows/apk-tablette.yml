@@ -18,6 +18,11 @@ on:
         description: Branche de la tablette à compiler
         default: claude/project-thread-cmnwxy
         required: true
+  workflow_call:   # « Revenir en arrière (tablette) »
+    inputs:
+      branche:
+        type: string
+        required: true
 
 concurrency:
   group: apk-tablette

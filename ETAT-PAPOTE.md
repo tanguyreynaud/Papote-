@@ -54,6 +54,8 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
   signe), puis « Publier la tablette » (`publier-tablette.yml`) : canal `test`, essai sur une tablette de test, puis
   canal `toutes` (la même version, sans recompiler) seulement après le oui écrit de Tanguy. Case « essai » = tous les
   contrôles sans rien publier. Les scripts du PC restent en secours (`installation\publier-mise-a-jour.ps1`).
+  Version ratée : « Revenir en arrière (tablette) » (`revenir-tablette.yml`) republie d'un seul lancement le code d'une
+  version que toutes les tablettes ont déjà eue ; pour `toutes`, même règle, le oui écrit de Tanguy d'abord.
 - Un seul lot par heure. Même contenu poussé deux fois : lancer à la main (`workflow_dispatch`).
 
 ## Où on en est
