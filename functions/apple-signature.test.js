@@ -75,6 +75,7 @@ test('Apple : identifiant et options créés une fois, certificat et profil prê
   const { vu, dossier, api } = await fauxApple(t);
   const infos = await apple.preparer(dossier, api);
   assert.strictEqual(infos.equipe, 'EQUIPE1234');
+  assert.strictEqual(infos.urgentes, false, 'profil sans le droit des notifications urgentes');
   assert.deepStrictEqual(vu.options.sort(), [...apple.OPTIONS].sort());
   assert.strictEqual(fs.readFileSync(path.join(dossier, 'papote.mobileprovision'), 'utf8'), 'profil');
   assert.ok(!fs.existsSync(path.join(dossier, 'signature.key')), 'clé en clair effacée');
@@ -113,5 +114,11 @@ test('Projet iPhone à signer : ios/project.yml a toujours les lignes attendues'
   execFileSync('python3', [path.join(__dirname, '..', 'outils', 'ios', 'projet-signe.py'), yml, path.join(d, 'infos.json'), '7']);
   const lu = fs.readFileSync(yml, 'utf8');
   for (const mot of ['CURRENT_PROJECT_VERSION: "7"', 'aps-environment: production', 'DEVELOPMENT_TEAM: "EQUIPE1234"', 'PROVISIONING_PROFILE_SPECIFIER: "Papote envoi"']) assert.ok(lu.includes(mot), mot);
+  assert.match(lu, /time-sensitive/);
+  // Droit pas encore coché chez Apple : l'appli est signée sans.
+  fs.copyFileSync(path.join(__dirname, '..', 'ios', 'project.yml'), yml);
+  fs.writeFileSync(path.join(d, 'infos.json'), JSON.stringify({ equipe: 'EQUIPE1234', profilNom: 'Papote envoi', urgentes: false }));
+  execFileSync('python3', [path.join(__dirname, '..', 'outils', 'ios', 'projet-signe.py'), yml, path.join(d, 'infos.json'), '7']);
+  assert.doesNotMatch(fs.readFileSync(yml, 'utf8'), /developer\.usernotifications\.time-sensitive/);
   fs.rmSync(d, { recursive: true });
 });

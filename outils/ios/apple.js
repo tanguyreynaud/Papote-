@@ -20,7 +20,10 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const APPLI = 'fr.mapapote.famille';
-const OPTIONS = ['PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'USERNOTIFICATIONS_TIMESENSITIVE'];
+// Les notifications urgentes (« Time Sensitive ») ne s'activent pas par l'API (refusé par Apple le 28/12) : une case à cocher
+// sur developer.apple.com. Tant qu'elle ne l'est pas, l'appli part sans (projet-signe.py).
+const OPTIONS = ['PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS'];
+const URGENTES = 'com.apple.developer.usernotifications.time-sensitive';
 const borne = (mot) => `-----${mot} PRIVATE KEY-----`;
 const API = 'https://api.appstoreconnect.apple.com/v1';
 
@@ -127,8 +130,9 @@ async function preparer(dossier, api) {
       certificates: { data: [{ type: 'certificates', id: cert.id }] },
     },
   });
-  noter({ profil: profil.id, profilUuid: profil.attributes.uuid, profilNom: profil.attributes.name });
-  fs.writeFileSync(f('papote.mobileprovision'), Buffer.from(profil.attributes.profileContent, 'base64'));
+  const contenu = Buffer.from(profil.attributes.profileContent, 'base64');
+  noter({ profil: profil.id, profilUuid: profil.attributes.uuid, profilNom: profil.attributes.name, urgentes: contenu.includes(URGENTES) });
+  fs.writeFileSync(f('papote.mobileprovision'), contenu);
   return infos;
 }
 

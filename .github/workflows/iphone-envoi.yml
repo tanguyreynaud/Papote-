@@ -100,7 +100,8 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath build/Papote.xcarchive -derivedDataPath build/derive \
             > build/archive.log 2>&1 || { grep -E "error:|\*\* " build/archive.log | head -40; exit 1; }
           droits=$(codesign -d --entitlements - --xml build/Papote.xcarchive/Products/Applications/Papote.app 2>/dev/null)
-          for attendu in production applinks:app.mapapote.fr usernotifications.time-sensitive; do
+          grep -q usernotifications.time-sensitive <<< "$droits" || echo "::warning::Version sans notifications urgentes : case « Time Sensitive Notifications » pas cochée chez Apple."
+          for attendu in production applinks:app.mapapote.fr; do
             grep -q "$attendu" <<< "$droits" || { echo "::error::Droit absent de l'appli signée : $attendu"; exit 1; }
           done
 

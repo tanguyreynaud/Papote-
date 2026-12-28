@@ -24,6 +24,10 @@ def signer(texte, infos, numero):
         if texte.count(avant) != 1:
             raise SystemExit(f'ios/project.yml a changé : « {avant.strip()} » trouvé {texte.count(avant)} fois.')
         texte = texte.replace(avant, apres)
+    if not infos.get('urgentes', True):
+        # Droit pas encore coché chez Apple : le demander quand même ferait échouer la signature.
+        lignes = [l for l in texte.splitlines(True) if 'com.apple.developer.usernotifications.time-sensitive' not in l]
+        texte = ''.join(lignes)
     return texte
 
 
