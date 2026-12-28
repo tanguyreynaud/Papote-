@@ -103,7 +103,8 @@ async function familleSurSim(finForfait) {
   const forfait = (await s.lire(`families/${fid}`)).forfaitSim;
   assert.strictEqual(forfait.finForfait, finForfait);
   // Ce que la tablette envoie déjà (Sync.java : sim.dataCycleMo, plafondMo, niveau, cycleDebut) : rien de nouveau.
-  const cycleDebut = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+  // Date.now() et non new Date() : seule la première suit s.avancer (lancé après 14 h, l'essai mêlait deux jours).
+  const cycleDebut = new Date(Date.now()).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
   const fiche = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   const conso = (mo) => fiche.update({
     lastOnline: s.Timestamp.now(),
