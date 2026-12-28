@@ -42,15 +42,19 @@ const PATRON = { uid: 'patron', token: { admin: true, email: 'patron@exemple.fr'
 
 function monter(stock = {}) {
   const b = { ...stock };
+  const prevenus = [];
   const comptes = { lea: { customClaims: LEA.token }, marc: { customClaims: MARC.token }, patron: { customClaims: PATRON.token } };
   const p = brancher({
     db: () => base, logger: { info() {} }, verifierAdmin: (r, f) => droits.exigerDroit(r, f, HttpsError),
+    prevenir: async (m) => { prevenus.push(m); },
     auth: () => ({ getUser: async (uid) => { if (!comptes[uid]) throw Object.assign(new Error('?'), { code: 'auth/user-not-found' }); return comptes[uid]; } }),
   });
   const base = fausseBase(b);
   return {
-    b, comptes, admin: (data, auth) => p.gestionPoste({ auth, data }), pc: (action, plus = {}) => p.posteTablette({ data: { cle: CLE, action, serie: 'SER1', modele: 'Tab 60 Pro', ...plus } }),
-    relier: () => p.gestionPoste({ auth: LEA, data: { action: 'relier', empreinte: empreinte(CLE), nom: 'PC de Léa' } }),
+    b, comptes, prevenus, admin: (data, auth) => p.gestionPoste({ auth, data }), pc: (action, plus = {}) => p.posteTablette({ data: { cle: CLE, passe: b.passeTest, action, serie: 'SER1', modele: 'Tab 60 Pro', ...plus } }),
+    demander: () => p.gestionPoste({ auth: LEA, data: { action: 'relier', empreinte: empreinte(CLE), nom: 'PC de Léa' } }),
+    async relier() { await this.demander(); await this.admin({ action: 'autoriser', id: empreinte(CLE) }, PATRON); await this.ouvrir(LEA); },
+    async ouvrir(auth) { b.passeTest = (await p.gestionPoste({ auth, data: { action: 'ouvrir', empreinte: empreinte(CLE) } })).passe; },
   };
 }
 const code = (c) => (e) => e.code === c;
@@ -60,8 +64,9 @@ test('pas relié : rien ne passe ; relié : la clé du PC n\'est jamais gardée'
   for (const a of ['verifier', 'noter', 'cle']) await assert.rejects(m.pc(a), code('permission-denied'));
   await assert.rejects(m.pc('verifier', { cle: 'courte' }), code('invalid-argument'));
   await m.relier();
-  assert.deepStrictEqual(await m.pc('verifier'), { lignes: [], code: 0 });
-  assert.ok(!JSON.stringify(m.b).includes(CLE));
+  assert.deepStrictEqual(await m.pc('verifier'), { lignes: [], code: 0, attente: false, personne: 'ok' });
+  const { passeTest, ...base } = m.b;
+  assert.ok(!JSON.stringify(base).includes(CLE) && !JSON.stringify(base).includes(passeTest));
 });
 
 test('relier : « Stocks et envois » seulement ; lister et retirer : responsables seulement', async () => {
@@ -71,13 +76,67 @@ test('relier : « Stocks et envois » seulement ; lister et retirer : responsabl
   await assert.rejects(m.admin(relier, MARC), code('permission-denied'));
   await assert.rejects(m.admin({ ...relier, empreinte: '../x' }, LEA), code('invalid-argument'));
   await m.relier();
-  for (const action of ['lister', 'retirer']) await assert.rejects(m.admin({ action, id: empreinte(CLE) }, LEA), code('permission-denied'));
+  for (const action of ['lister', 'autoriser', 'retirer']) await assert.rejects(m.admin({ action, id: empreinte(CLE) }, LEA), code('permission-denied'));
   assert.strictEqual((await m.admin({ action: 'lister' }, PATRON)).postes[0].nom, 'PC de Léa');
   await m.admin({ action: 'retirer', id: empreinte(CLE) }, PATRON);
   await assert.rejects(m.pc('verifier'), code('permission-denied'));
 });
 
-test('la personne perd son accès, ou son compte disparaît : son PC est coupé tout de suite', async () => {
+test('nouveau PC : bloqué tant qu\'un responsable ne l\'a pas autorisé (Tanguy, 28/12)', async () => {
+  const m = monter({ 'stock/a': { etat: 'en-stock', modele: 'Tab 60 Pro' } });
+  assert.deepStrictEqual(await m.demander(), { ok: true, attente: true });
+  const avant = structuredClone(m.b['stock/a']);
+  assert.strictEqual((await m.pc('verifier')).attente, true);
+  for (const a of ['noter', 'etat', 'effacer', 'echec', 'cle', 'retirer-cle']) await assert.rejects(m.pc(a), code('permission-denied'));
+  assert.deepStrictEqual(m.b['stock/a'], avant);
+  assert.deepStrictEqual(m.prevenus, [{ titre: 'Nouveau PC à autoriser', texte: 'lea@exemple.fr veut relier « PC de Léa » à Papote.' }]);
+  // Redemander ne prévient pas deux fois ; une personne du stock ne s'autorise pas elle-même.
+  await m.demander();
+  assert.strictEqual(m.prevenus.length, 1);
+  await assert.rejects(m.admin({ action: 'autoriser', id: empreinte(CLE) }, LEA), code('permission-denied'));
+  await assert.rejects(m.ouvrir(LEA), code('failed-precondition'));
+  await m.admin({ action: 'autoriser', id: empreinte(CLE) }, PATRON);
+  await m.ouvrir(LEA);
+  assert.strictEqual((await m.pc('noter', { neuve: true })).code, 0);
+  assert.deepStrictEqual(await m.demander(), { ok: true, attente: false }, 'autorisation gardée');
+  // Pas autorisé : la demande disparaît, le PC reste dehors.
+  const n = monter();
+  await n.demander();
+  await n.admin({ action: 'retirer', id: empreinte(CLE) }, PATRON);
+  await assert.rejects(n.pc('verifier'), code('permission-denied'));
+  await assert.rejects(n.admin({ action: 'autoriser', id: empreinte(CLE) }, PATRON), code('not-found'));
+});
+
+test('un responsable qui relie un PC l\'autorise du même geste ; une fiche abîmée n\'ouvre rien', async () => {
+  const m = monter();
+  assert.deepStrictEqual(await m.admin({ action: 'relier', empreinte: empreinte(CLE), nom: 'PC' }, PATRON), { ok: true, attente: false });
+  await m.ouvrir(PATRON);
+  assert.strictEqual((await m.pc('noter', { neuve: true })).code, 0);
+  assert.strictEqual(m.prevenus.length, 0);
+  delete m.b[`postes/${empreinte(CLE)}`].attente;
+  await assert.rejects(m.pc('cle'), code('permission-denied'));
+});
+
+test('PC partagé : les droits sont ceux de la personne connectée, pas de celle qui l\'a relié (Tanguy, 28/12)', async () => {
+  const m = monter();
+  await m.relier();
+  // La clé du PC seule n'ouvre rien ; un laissez-passer inventé non plus.
+  for (const passe of [undefined, 'x'.repeat(43)]) await assert.rejects(m.pc('noter', { passe }), code('permission-denied'));
+  // Une personne sans « Stocks et envois » n'entre pas, et l'ancien laissez-passer reste celui de Léa.
+  await assert.rejects(m.ouvrir(MARC), code('permission-denied'));
+  // Le patron se connecte sur le même PC : le laissez-passer de Léa ne sert plus.
+  const deLea = m.b.passeTest;
+  await m.ouvrir(PATRON);
+  assert.strictEqual((await m.pc('verifier', { passe: deLea })).personne, 'absente');
+  // Léa, qui avait relié le PC, quitte Papote : le PC marche encore avec le compte du patron.
+  delete m.comptes.lea;
+  assert.strictEqual((await m.pc('noter', { neuve: true })).code, 0);
+  // 12 h après, il faut rouvrir depuis Papote Admin.
+  m.b[`postes/${empreinte(CLE)}`].passeFin = Date.now() - 1;
+  await assert.rejects(m.pc('noter'), code('permission-denied'));
+});
+
+test('la personne connectée perd son accès, ou son compte disparaît : le PC est coupé tout de suite', async () => {
   for (const changer of [(c) => { c.lea = { customClaims: {} }; }, (c) => { delete c.lea; }, (c) => { c.lea.disabled = true; }, (c) => { c.lea = { customClaims: MARC.token }; }]) {
     const m = monter();
     await m.relier();

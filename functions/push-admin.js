@@ -31,7 +31,7 @@ function aNotifier(options, emailPapote) {
   return !(c.sansNotification === true || c.marketing === true || c.confort === true);
 }
 
-async function envoyer(db, { titre, texte = '', lien = '#accueil' }, { messagerie, maintenant = Date.now(), logger = console } = {}) {
+async function envoyer(db, { titre, texte = '', lien = '#accueil' }, { messagerie, pour = null, maintenant = Date.now(), logger = console } = {}) {
   const jour = new Date(maintenant).toISOString().slice(0, 10);
   const compteur = db.doc('gestion/notifAdmin');
   // Même alerte (titre ET texte) dans les 10 minutes : une seule notification. Le titre seul ne suffit pas (« Prélèvement
@@ -53,7 +53,10 @@ async function envoyer(db, { titre, texte = '', lien = '#accueil' }, { messageri
     texte = `Plus de ${PAR_JOUR} alertes : les suivantes arrivent seulement par e-mail jusqu'à demain.`;
     lien = '#accueil';
   }
-  const docs = (await db.collection('adminPush').get()).docs;
+  // pour(uid) : seulement les téléphones de certaines personnes (les responsables, pour un PC à autoriser).
+  const tous = (await db.collection('adminPush').get()).docs;
+  const choisis = pour ? await Promise.all(tous.map((d) => pour(d.id))) : null;
+  const docs = choisis ? tous.filter((d, i) => choisis[i]) : tous;
   const jetons = [...new Set(docs.flatMap((d) => d.get('tokens') || []).filter((t) => typeof t === 'string' && t && t.length <= JETON_MAX))];
   if (!jetons.length) return 0;
   const data = { type: 'admin', titre: String(titre).slice(0, 120), texte: String(texte).slice(0, 180), lien };

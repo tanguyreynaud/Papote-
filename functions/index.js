@@ -4183,7 +4183,11 @@ exports.jetonInstallation = onCall({ maxInstances: 2 }, installationQr.jetonInst
 exports.inscrireTablette = onCall({ maxInstances: 2 }, installationQr.inscrireTablette);
 // PC d'installation reliés depuis l'admin, sans la clé d'administration (postes.js, 28/12). posteTablette : sans compte ni App
 // Check, la clé du PC (256 bits au hasard) est la preuve.
-const postes = require('./postes').brancher({ db: base.db, auth: () => admin.auth(), logger, verifierAdmin: (request, fonction) => gestion.verifierAdmin(request, fonction) });
+const estResponsable = async (uid) => { const u = await admin.auth().getUser(uid).catch(() => null); return !!u && !u.disabled && droitsAdmin.estResponsable(u.customClaims || {}); };
+const postes = require('./postes').brancher({
+  db: base.db, auth: () => admin.auth(), logger, verifierAdmin: (request, fonction) => gestion.verifierAdmin(request, fonction),
+  prevenir: (message) => require('./push-admin').envoyer(db, message, { messagerie: () => admin.messaging(), pour: estResponsable, logger }),
+});
 exports.gestionPoste = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionPoste');
   return postes.gestionPoste(request);

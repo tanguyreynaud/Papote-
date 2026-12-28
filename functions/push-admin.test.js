@@ -17,7 +17,7 @@ function fausseBase(depart = {}) {
     docs,
     doc: ref,
     collection: (nom) => ({ async get() {
-      return { docs: [...docs.keys()].filter((k) => k.startsWith(`${nom}/`)).map((k) => ({ ref: ref(k), get: (c) => docs.get(k)[c] })) };
+      return { docs: [...docs.keys()].filter((k) => k.startsWith(`${nom}/`)).map((k) => ({ id: k.split('/')[1], ref: ref(k), get: (c) => docs.get(k)[c] })) };
     } }),
     async runTransaction(f) {
       return f({ get: (r) => r.get(), set: (r, v) => docs.set(r.chemin, v) });
@@ -79,4 +79,11 @@ test('ranger : ajout sans doublon, 5 téléphones au plus, retrait', async () =>
   await p.ranger(db, 'u', 't@x', { action: 'retirer', jeton: '4' });
   assert.deepStrictEqual(db.docs.get('adminPush/u').tokens, ['3', '2', '5', '6']);
   await assert.rejects(p.ranger(db, 'u', 't@x', { action: 'ajouter', jeton: '' }));
+});
+
+test('envoyer : « pour » ne garde que les téléphones des personnes choisies (PC à autoriser : les responsables)', async () => {
+  const db = fausseBase({ 'adminPush/t': { tokens: ['A'] }, 'adminPush/m': { tokens: ['C'] } });
+  const envoyes = [];
+  await p.envoyer(db, { titre: 'Nouveau PC à autoriser' }, { messagerie: messagerie(envoyes), pour: async (uid) => uid === 't', maintenant: 1e12 });
+  assert.deepStrictEqual(envoyes[0].tokens, ['A']);
 });
