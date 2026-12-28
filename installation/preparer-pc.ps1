@@ -6,7 +6,7 @@
 # Chaque programme vient de son site officiel, et n'est gardé que si sa signature est valable et du bon éditeur.
 # Aucune clé : ce PC est relié ensuite dans Papote Admin (outils/gestion/poste.js).
 param(
-    [string]$Branche = 'claude/project-thread-cmnwxy',
+    [string]$Branche = 'installation-pc',
     [string]$Dossier = (Join-Path $env:LOCALAPPDATA 'Papote'),
     # Posé par Papote Admin dans le fichier téléchargé : à la fin, l'installation s'ouvre dans la page qui attend.
     [string]$Lien,

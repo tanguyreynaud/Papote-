@@ -16,11 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Chaque semaine : la branche de la tablette, celle que les PC utilisent.
-          ref: ${{ github.event_name == 'schedule' && 'claude/project-thread-cmnwxy' || github.ref }}
+          # Chaque semaine : la branche que les PC utilisent (publiée à part de l'APK).
+          ref: ${{ github.event_name == 'schedule' && 'installation-pc' || github.ref }}
       - shell: powershell
         env:
-          BRANCHE: ${{ github.event_name == 'schedule' && 'claude/project-thread-cmnwxy' || github.ref_name }}
+          BRANCHE: ${{ github.event_name == 'schedule' && 'installation-pc' || github.ref_name }}
         run: |
           New-Item -ItemType Directory images | Out-Null
           ./installation/tests/preparer-pc-windows.ps1 -Branche $env:BRANCHE -Images (Resolve-Path images).Path
