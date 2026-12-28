@@ -52,6 +52,14 @@ Outils `node` : depuis le dossier du projet, `node <chemin>`.
 
 Les clés et mots de passe sont lus dans le presse-papiers puis effacés : jamais affichés ni écrits dans le dépôt.
 
+## Préparer un PC (une fois par PC)
+
+Papote Admin › « J'installe une tablette » › « Préparer ce PC » : un seul fichier à ouvrir (`web/Preparer-ce-PC.bat`, qui lance
+`installation/preparer-pc.ps1`). Sans droits d'administrateur, il pose git, node, adb et Papote dans `%LOCALAPPDATA%\Papote`,
+puis l'icône du bureau. Ensuite, dans la même fenêtre : « Relier ce PC ». Le PC garde sa propre clé
+(`%USERPROFILE%\.papote\cle-pc.json`), qui n'ouvre que l'installation (`functions/postes.js`) ; on la retire dans Réglages ›
+Personnes › PC reliés. Essayé sur un Windows neuf par `.github/workflows/preparer-pc.yml`.
+
 ## Installer une nouvelle tablette
 
 1. Sur la tablette : Paramètres > À propos > appuyer 7 fois sur « Numéro de build »,
@@ -69,11 +77,11 @@ Les clés et mots de passe sont lus dans le presse-papiers puis effacés : jamai
    La famille peut la changer ensuite : l'appli famille écrit `families/{fid}.meteoVille = {nom, lat, lon}`
    (lat/lon facultatifs, retrouvés d'après le nom), et la tablette indique la ville en cours sur sa fiche
    (`members/{uid}.meteoVille`).
-5. Sur le PC qui a la clé d'administration (`%USERPROFILE%\.papote\cle-admin-firebase.json`),
+5. Sur un PC relié à Papote (ou qui a la clé d'administration, `%USERPROFILE%\.papote\cle-admin-firebase.json`),
    l'installation note aussi la tablette dans le stock (`outils/gestion/preparer-tablette.js`,
    d'après son n° de série) et affiche son numéro (T-012). Il est donné à la réception (« J'ai reçu un colis » dans Papote Admin),
    sur une étiquette collée à la boîte : l'installation demande lequel. Au jumelage chez le client, la tablette envoie ce n° de série et sa
-   commande est reliée à la famille. Sans la clé, cette étape est simplement sautée.
+   commande est reliée à la famille. Sans l'un ni l'autre, cette étape est simplement sautée.
 6. L'installation refuse une tablette hors critères : Android réel sous 13 (le niveau système compte, pas
    le numéro affiché, souvent maquillé) ou puce sans 4G récente (SC7731E, SC9863A…). `-Essai` l'installe
    quand même pour un test, sans la noter dans le stock.

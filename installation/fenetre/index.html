@@ -172,7 +172,7 @@ function relier() {
     <div class="btns"><button class="p" data-a="fermer">Fermer</button></div></div>`;
   return `<div class="centre"><h1>Relier ce PC à Papote</h1>
     <div class="ctx">À faire une seule fois. Il pourra noter les tablettes dans le stock.</div>
-    ${s.relie === 'attente' ? '<div class="att"><span class="spin"></span>Réponds « Relier » dans Papote Admin…</div>' : ''}
+    ${s.relie === 'attente' ? '<div class="att" style="margin:0"><span class="spin"></span>Réponds « Relier » dans Papote Admin…</div>' : ''}
     <div class="btns"><button class="p" data-a="relier">${s.relie === 'attente' ? 'Redemander' : 'Relier ce PC'}</button><button data-a="plus-tard">Plus tard</button></div></div>`;
 }
 // Tant que la réponse n'est pas venue de Papote : on redemande au serveur, 2 minutes au plus.
