@@ -7,7 +7,7 @@ name: Appli iPhone
 
 on:
   push:
-    paths: ['ios/**', '.github/workflows/iphone.yml']
+    paths: ['ios/**', 'outils/ios/**', '.github/workflows/iphone.yml']
   workflow_dispatch:
 
 jobs:
@@ -44,6 +44,18 @@ jobs:
             -clonedSourcePackagesDirPath build/paquets -derivedDataPath build/derive \
             CODE_SIGNING_ALLOWED=NO | tee build/xcodebuild.log | grep -E "error:|warning: .*Papote/|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " || true
           grep -q "TEST SUCCEEDED" build/xcodebuild.log
+      - name: Compiler pour un vrai iPhone, comme pour l'envoi à Apple (sans signer)
+        run: |
+          cp project.yml build/project.yml.garde
+          echo '{"equipe": "EQUIPE1234", "profilNom": "Essai"}' > build/infos.json
+          python3 ../outils/ios/projet-signe.py project.yml build/infos.json "${{ github.run_number }}"
+          xcodegen generate
+          xcodebuild archive -project Papote.xcodeproj -scheme Papote -configuration Release -destination 'generic/platform=iOS' \
+            -clonedSourcePackagesDirPath build/paquets -derivedDataPath build/derive-iphone -archivePath build/Papote.xcarchive \
+            CODE_SIGNING_ALLOWED=NO > build/archive.log 2>&1 || { grep -E "error:|\*\* " build/archive.log | head -40; exit 1; }
+          infos=build/Papote.xcarchive/Products/Applications/Papote.app/Info.plist
+          [ "$(plutil -extract CFBundleVersion raw $infos)" = "${{ github.run_number }}" ] || { echo "::error::Le numéro de version n'est pas passé."; exit 1; }
+          mv build/project.yml.garde project.yml
       - name: Lancer l'appli et prendre les captures
         run: |
           mkdir -p captures
