@@ -252,6 +252,17 @@ const REGLAGES = {
   seuilTablettes: 2,
   seuilSim: 2,
 };
+// Où racheter une tablette ou une carte SIM (Tanguy, 28/12) : page du vendeur, ouverte en un clic depuis l'admin.
+// Pour les accessoires et l'emballage, l'adresse est sur chaque article (accessoires/{id}.lien).
+const LIENS_REGLAGES = ['lienTablette', 'lienSim'];
+function lienVendeur(v) {
+  const t = v == null ? '' : String(v).trim();
+  if (!t) return '';
+  let adresse = null;
+  try { adresse = new URL(t); } catch { /* refusée plus bas */ }
+  if (!adresse || adresse.protocol !== 'https:' || t.length > 2000) throw new HttpsError('invalid-argument', 'Lien invalide : une adresse qui commence par https://');
+  return t;
+}
 // Adresse de Papote pour les étiquettes : départ des colis et arrivée des retours.
 const CHAMPS_EXPEDITEUR = ['nom', 'adresse', 'cp', 'ville', 'telephone', 'email'];
 
@@ -261,6 +272,7 @@ function lireReglages(donnees) {
     const v = donnees && donnees[k];
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) r[k] = v;
   }
+  for (const k of LIENS_REGLAGES) r[k] = donnees && typeof donnees[k] === 'string' ? donnees[k] : '';
   const e = (donnees && donnees.expediteur) || {};
   r.expediteur = Object.fromEntries(CHAMPS_EXPEDITEUR.map((k) => [k, typeof e[k] === 'string' ? e[k] : '']));
   r.masquees = masqueesActives(donnees && donnees.masquees);
@@ -2321,6 +2333,7 @@ function champsAccessoire(c) {
   // Gratuit, sans facture (feuillet imprimé chez un ami, Tanguy 24/12) : 0 € dans les calculs, aucun achat attendu.
   if ('gratuit' in c) champs.gratuit = c.gratuit === true;
   if ('note' in c) champs.note = texte(c.note, 1000);
+  if ('lien' in c) champs.lien = lienVendeur(c.lien);
   // Achats de cet accessoire (une dépense par livraison), vérifiés par gestionAccessoire.
   if ('depenses' in c) {
     champs.depenses = [...new Set((Array.isArray(c.depenses) ? c.depenses : []).map((x) => texte(x, 100)).filter(Boolean))].slice(-50);
@@ -3958,6 +3971,7 @@ exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (reques
     if (!Number.isFinite(v) || v < 0 || v > plafond || (k === 'debutActivite' && v && v < Date.UTC(2020, 0, 1))) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
     maj[k] = v;
   }
+  for (const k of LIENS_REGLAGES) if (k in d) maj[k] = lienVendeur(d[k]);
   // { masquer: { cle, sansFin: true } } : ligne vue, masquée tant que rien de nouveau ne se passe ; { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
   if (d.masquer && typeof d.masquer === 'object') {
     const { cle, jours, tout, sansFin, suivi } = d.masquer;
