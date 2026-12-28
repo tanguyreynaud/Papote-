@@ -318,3 +318,19 @@ test('panne de Papote (toutes les tablettes muettes ensemble) : pas de « ne ré
   await s.tache('alertesTablettes');
   assert.deepStrictEqual(alertes(), ['La tablette de Mamie Jeanne ne répond plus']);
 });
+
+test('lundi sans panne, avec le vrai suivi en base : chaque tâche du jour et le récap passent une seule fois (28/12 : récap reçu 3 fois)', async () => {
+  const { PLANNING, planifier } = require('../taches');
+  const passages = {};
+  const f = planifier(Object.fromEntries(Object.keys(PLANNING).map((nom) => [nom, async () => { passages[nom] = (passages[nom] || 0) + 1; }])));
+  // Dimanche 3 janvier 2027 à minuit (Paris) jusqu'au lundi 4 à 23 h.
+  for (let i = 0; i < 48; i += 1) {
+    if (i === 24) for (const nom of Object.keys(passages)) delete passages[nom];
+    await s.enFonction('tachesHoraires', () => f.run({ scheduleTime: new Date(Date.parse('2027-01-02T23:00:00Z') + i * 3600e3).toISOString() }));
+  }
+  for (const [nom, quand] of Object.entries(PLANNING)) {
+    if (typeof quand === 'string' || Array.isArray(quand) || quand.premier) continue;
+    assert.strictEqual(passages[nom], 1, nom);
+  }
+  s.erreurs.length = 0;
+});
