@@ -23,3 +23,11 @@ test('la croix de cette fenêtre passe par la question « Fermer l\'installation
   assert.match(lire('admin.html'), /id="d-installer-pc"[\s\S]{0,200}class="fermer fermer-pc"/);
   assert.match(lire('js/gestion.js'), /'dialog \.fermer:not\(\.fermer-pc\)'/);
 });
+
+test('PC neuf : « Préparer ce PC » se télécharge depuis l\'aide, et le fichier ouvre bien le programme de Papote', () => {
+  assert.match(lire('admin.html'), /href="Preparer-ce-PC\.bat" download/);
+  const bat = lire('Preparer-ce-PC.bat');
+  assert.match(bat, /raw\.githubusercontent\.com\/tanguyreynaud\/Papote-\/claude\/project-thread-cmnwxy\/installation\/preparer-pc\.ps1/);
+  assert.match(bat, /^[\x00-\x7f]*$/, 'accents illisibles dans la console');
+  assert.ok(!/[^\r]\n/.test(bat), 'fins de ligne Windows');
+});

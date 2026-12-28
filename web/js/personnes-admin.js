@@ -67,6 +67,27 @@ function dessiner() {
   liste.replaceChildren(...lignes);
 }
 
+// PC reliés (functions/postes.js) : rien ne s'affiche tant qu'il n'y en a pas.
+const leJour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+async function chargerPostes() {
+  const { postes = [] } = await appeler('gestionPoste', { action: 'lister' });
+  $('carte-postes').hidden = !postes.length;
+  $('postes-liste').replaceChildren(...postes.map((p) => ligne({
+    initiale: 'PC', nom: p.nom, detail: `Relié par ${p.par} le ${leJour(p.creeLe)}`, etiquettes: [],
+    actions: [{ libelle: 'Retirer ce PC', danger: true, faire: () => retirerPoste(p) }],
+  })));
+}
+async function retirerPoste(p) {
+  if (!await demander(`Retirer « ${p.nom} » ?\n\nCe PC ne pourra plus installer de tablette. Il pourra être relié de nouveau.`, { oui: 'Retirer', danger: true })) return;
+  try {
+    await appeler('gestionPoste', { action: 'retirer', id: p.id });
+    await chargerPostes();
+    annoncer('PC retiré');
+  } catch (e) {
+    prevenir(messageErreur(e));
+  }
+}
+
 export async function chargerPersonnes() {
   if (!$('personnes-liste') || !mesDroits().responsable || enCours) return;
   enCours = true;
@@ -74,6 +95,7 @@ export async function chargerPersonnes() {
     personnes = (await appeler('adminPersonnes', { action: 'lister' })).personnes || [];
     $('personnes-erreur').hidden = true;
     dessiner();
+    await chargerPostes();
   } catch (e) {
     $('personnes-erreur').textContent = messageErreur(e);
     $('personnes-erreur').hidden = false;

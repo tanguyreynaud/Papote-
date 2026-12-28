@@ -1428,7 +1428,12 @@ function afficherAccueil() {
 // ---------- Commandes ----------
 
 // Tablette branchée au PC : le programme du PC s'ouvre et s'affiche dans Papote Admin (28/12).
-const installerParPc = creerInstallationPc($('d-installer-pc'), { demander });
+const installerParPc = creerInstallationPc($('d-installer-pc'), {
+  demander,
+  relier: async (empreinte, nom) => {
+    try { await appeler('gestionPoste', { action: 'relier', empreinte, nom }); annoncer('PC relié'); } catch (e) { prevenir(messageErreur(e), { lien: lienErreur(e) }); }
+  },
+});
 $('btn-installer-pc').addEventListener('click', installerParPc);
 // Au téléphone : ni câble, ni QR code.
 for (const id of ['btn-installer-pc', 'btn-installer-qr']) $(id).hidden = !surPc();

@@ -5,6 +5,9 @@
 //      programme (adresse posée par l'icône du bureau « Installer une tablette », ouverte au moins une fois sur ce PC).
 //   2. Le programme sert sa page sur http://localhost:<port>, que seul Papote Admin a le droit d'afficher.
 //   3. La page dit où elle en est (postMessage) ; Papote Admin ne lui commande rien, tous les boutons sont dans la page.
+//   4. PC pas encore relié à Papote : la page envoie l'empreinte de sa clé, Papote Admin demande, puis la relie (28/12).
+//      Le PC n'a ainsi jamais la clé d'administration (functions/postes.js). Retirer un PC : Réglages, Personnes.
+// PC neuf : « Préparer ce PC » (web/Preparer-ce-PC.bat) installe tout, sans rien taper (installation/preparer-pc.ps1).
 // Chrome et Edge demandent une fois si Papote Admin peut joindre une application de ce PC : tant que cette question est à
 // l'écran, le cadre ne finit pas de charger et ne doit pas être relancé (la question disparaîtrait).
 const ATTENTE_AIDE = 12000; // rien ne vient : ce PC n'est sans doute pas encore prêt
@@ -21,7 +24,7 @@ export function nouvelleLiaison(hasard = (n) => crypto.getRandomValues(new Uint8
   return { origine: `http://localhost:${port}`, lien: `papote-installer:${port}/${jeton}`, page: `http://localhost:${port}/?k=${jeton}` };
 }
 
-export function creerInstallationPc(fenetre, { demander, ouvrir = (lien) => { location.href = lien; } }) {
+export function creerInstallationPc(fenetre, { demander, relier, ouvrir = (lien) => { location.href = lien; } }) {
   const zone = fenetre.querySelector('.installer-pc-zone');
   const attente = fenetre.querySelector('.installer-pc-attente');
   const aide = fenetre.querySelector('.installer-pc-aide');
@@ -66,8 +69,19 @@ export function creerInstallationPc(fenetre, { demander, ouvrir = (lien) => { lo
     autorisation.hidden = !bloque;
   }
 
+  // La page redemande au serveur toute seule : rien à lui répondre.
+  let question = false;
+  async function relierPc(empreinte, nom) {
+    if (question || !/^[0-9a-f]{64}$/.test(empreinte)) return;
+    question = true;
+    try {
+      if (await demander(`Relier ce PC à Papote ?\n\n« ${nom} » pourra installer des tablettes et les noter dans le stock.`, { oui: 'Relier' })) await relier(empreinte, nom);
+    } finally { question = false; }
+  }
+
   window.addEventListener('message', (e) => {
     if (!cadre || e.source !== cadre.contentWindow || e.origin !== liaison.origine || e.data?.papote !== 'installer') return;
+    if (e.data.etat === 'relier') { relierPc(String(e.data.empreinte), String(e.data.nom || 'PC').slice(0, 40)); return; }
     etat = String(e.data.etat);
     arreterMinuteurs();
     attente.hidden = true; aide.hidden = true; autorisation.hidden = true;

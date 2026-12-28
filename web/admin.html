@@ -674,6 +674,12 @@
           <ul class="personnes-admin" id="personnes-liste"></ul>
           <p class="error small" id="personnes-erreur" hidden></p>
           <p class="muted small">Chaque changement garde le nom de qui l'a fait, dans « Changements faits dans l'admin ».</p>
+          <!-- PC qui installent les tablettes (28/12) : reliés depuis « J'installe une tablette ». -->
+          <div id="carte-postes" hidden>
+            <h2>PC reliés</h2>
+            <ul class="personnes-admin" id="postes-liste"></ul>
+            <p class="muted small">Ils installent les tablettes. Retirer une personne coupe aussi les PC qu'elle a reliés.</p>
+          </div>
         </div>
         <div class="card" data-onglet="expedition">
           <h2>Étiquettes Sendcloud</h2>
@@ -1032,10 +1038,14 @@
         <div class="installer-pc-aide" hidden>
           <h3>Première fois sur ce PC ?</h3>
           <ol>
-            <li>Double-clique une fois sur l'icône « Installer une tablette » du bureau, puis ferme sa fenêtre.</li>
-            <li>Reviens ici et touche « Réessayer ».</li>
+            <li>Touche « Préparer ce PC », puis ouvre le fichier téléchargé.</li>
+            <li>Si Windows affiche un écran bleu : « Informations complémentaires », puis « Exécuter quand même ».</li>
+            <li>Quand « Ce PC est prêt » s'affiche, reviens ici et touche « Réessayer ».</li>
           </ol>
-          <button type="button" class="primary installer-pc-reessayer">Réessayer</button>
+          <div class="boutons">
+            <a class="btn primary" href="Preparer-ce-PC.bat" download>Préparer ce PC</a>
+            <button type="button" class="secondary installer-pc-reessayer">Réessayer</button>
+          </div>
         </div>
         <div class="installer-pc-autorisation" hidden>
           <h3>Le navigateur bloque l'accès à ce PC</h3>

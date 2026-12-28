@@ -1716,3 +1716,5 @@ dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none
 .admin-body :is(.installer-pc-aide, .installer-pc-autorisation) { max-width: 560px; margin-top: 20px; padding: 18px 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; text-align: left; }
 .admin-body :is(.installer-pc-aide, .installer-pc-autorisation) h3 { margin: 0 0 8px; font-size: 18px; }
 .admin-body :is(.installer-pc-aide, .installer-pc-autorisation) ol { margin: 0 0 16px; padding-left: 22px; display: grid; gap: 6px; }
+.admin-body .installer-pc-aide .boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.admin-body #d-installer-pc .installer-pc-aide .boutons > * { flex: 1 1 200px; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin: 0; border-radius: 12px; font-size: 16px; font-weight: 700; text-decoration: none; }
