@@ -1377,7 +1377,7 @@ async function toggleMembers(f, li) {
 
 // Tablette de remplacement : un code d'installation pour cette famille, créé par le serveur (gestionCodeRemplacement).
 // Une seule tablette, pendant 7 jours (audit 8, R2 ; Tanguy 12/11) : une deuxième tablette avec le même code est
-// refusée. Installée avec installer-tablette.ps1 -Code, elle arrive déjà dans la famille, sans écran de bienvenue.
+// refusée. Le code se tape dans la fenêtre d'installation du PC (« J'ai un code de remplacement ») : elle arrive déjà dans la famille, sans écran de bienvenue.
 const codeLisible = (c) => `${c.slice(0, 4)}-${c.slice(4)}`;
 const dateHeure = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/(^| )1 /, '$11er ');
 async function prepareReplacement(f, li) {
@@ -1422,7 +1422,8 @@ function afficherCode(f, out, etat) {
   out.hidden = false;
   const lignes = [];
   if (etat.etat === 'valable') {
-    lignes.push(el('p', 'code-remplacement', `Tablette de remplacement : installez-la avec installer-tablette.ps1 -Code ${codeLisible(etat.code)}`));
+    lignes.push(el('p', 'code-remplacement', `Code de remplacement : ${codeLisible(etat.code)}`));
+    lignes.push(el('p', '', 'Sur le PC : Stocks et envois, « J\'installe une tablette », puis « J\'ai un code de remplacement ».'));
     lignes.push(el('p', 'muted', `Pour une seule tablette, jusqu'au ${dateHeure(etat.expire)}.`));
   } else if (etat.etat === 'utilise') {
     lignes.push(el('p', 'code-remplacement', `Le code ${codeLisible(etat.code)} a servi${etat.utiliseLe ? ` le ${dateHeure(etat.utiliseLe)}` : ''} : la nouvelle tablette est entrée dans la famille. Il ne servira plus.`));

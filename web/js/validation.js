@@ -235,8 +235,7 @@ function vueEcrans(boite, [partieNom, groupe]) {
   if (indexErreur && !index) {
     mettre(boite, h('div', { class: 'card' },
       h('h2', {}, 'Les captures ne sont pas encore en ligne'),
-      h('p', {}, 'Elles sont faites par la galerie sur ton PC, puis rangées dans le stockage Firebase, visibles par l\'admin seul. Une seule commande, environ 10 minutes :'),
-      h('pre', { class: 'v-commande' }, 'cd C:\\Users\\tangu\\papote-deploiement\ngit fetch origin\ngit checkout --detach origin/main\ncd outils\\galerie\n.\\publier-validation.bat'),
+      h('p', {}, 'Elles sont faites par la galerie sur ton PC, puis rangées dans le stockage Firebase, visibles par l\'admin seul. Demande à Claude de les refaire.'),
       h('p', { class: 'muted small' }, 'Les choix déjà faits sont gardés : ils suivent chaque écran, même si son numéro change.'),
       h('button', { type: 'button', class: 'secondary small-btn', onclick: () => chargerIndex() }, 'Réessayer')));
     return;
