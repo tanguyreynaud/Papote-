@@ -373,7 +373,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
       // Clé = la dernière réussite : UN e-mail par série d'échecs (la tâche réessaie à chaque allumage et chaque midi ;
       // avant, chaque nouvel essai raté refaisait un e-mail). Une réussite puis un nouvel échec : nouvel e-mail.
       problemes.push({ cle: `sauvegarde-echec:${reussie || 0}`, titre: 'La sauvegarde de la base a échoué',
-        detail: `Le ${heureParis(echec)} : ${v.erreur || 'raison inconnue'}. ${reussie ? `La dernière réussie date du ${heureParis(reussie)}.` : 'Aucune sauvegarde réussie pour l\'instant.'} Elle réessaiera seule au prochain allumage du PC ou à midi ; si l'échec revient, donnez à Claude le fichier journal.txt du dossier .papote\\sauvegarde-hebdo.` });
+        detail: `Le ${heureParis(echec)} : ${v.erreur || 'raison inconnue'}. ${reussie ? `La dernière réussie date du ${heureParis(reussie)}.` : 'Aucune sauvegarde réussie pour l\'instant.'} Elle réessaiera seule au prochain allumage du PC ou à midi ; si l'échec revient, donnez ce message à Claude.` });
     }
     lignes.push({ sujet: 'sauvegarde', titre: 'Sauvegarde de la base', etat: ligne || echoue ? 'panne' : 'ok',
       texte: echoue ? `Échec le ${heureParis(echec)}${ligne ? ', et en retard (voir À faire)' : ''}.` : ligne ? 'En retard (voir À faire).'

@@ -173,7 +173,7 @@ test('mise à jour : version de test que personne ne prend → rien pendant 6 h,
   assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
   assert.match(mails[0].sujet, /La version de test 2\.99\.121 n'a été prise par aucune tablette/);
   assert.match(mails[0].texte, /Aucune tablette n'est sur le canal test/);
-  assert.match(mails[0].texte, /promouvoir-mise-a-jour\.ps1/);
+  assert.match(mails[0].texte, /demander à Claude de la donner à toutes les tablettes/);
   e = await etat();
   assert.strictEqual(e.maj.etat, 'panne');
   // L'heure d'après : pas un deuxième e-mail.

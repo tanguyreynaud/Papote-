@@ -37,9 +37,9 @@ const TYPES_REFUS = ['authentication_error', 'permission_error'];
 
 const TITRE = 'La clé IA (Anthropic) est refusée';
 const TEXTE = 'La clé IA (Anthropic) est refusée : chat du site, IA de l\'admin et lecture des factures sont en panne. '
-  + 'Créer une nouvelle clé et lancer outils\\support\\installer-support.bat, puis republier les fonctions.';
+  + 'Créer une nouvelle clé dans la console Anthropic (rubrique API keys), puis prévenir Claude dans le projet Papote : il dit où la coller.';
 // L'e-mail (épuration du 27/11) : ce qu'il faut faire en gras, puis ce qui est en panne.
-const GESTE = 'Créer une nouvelle clé, lancer outils\\support\\installer-support.bat, puis republier les fonctions.';
+const GESTE = 'Créer une nouvelle clé dans la console Anthropic (rubrique API keys), puis prévenir Claude dans le projet Papote : il dit où la coller.';
 const GESTE_CREDIT = 'Recharger le crédit dans la console Anthropic, rubrique Billing. Rien à republier.';
 const EFFET = 'En attendant, le chat du site, l\'IA de l\'admin et la lecture des factures sont en panne.';
 
