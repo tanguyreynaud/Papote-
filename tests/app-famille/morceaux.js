@@ -112,6 +112,7 @@ const MORCEAUX = [
     'gros-probleme.test.js',
     'hors-reseau.test.js',
     'messages-surs.test.js',
+    'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
   ],
 ];
 
