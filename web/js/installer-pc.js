@@ -32,7 +32,7 @@ export function nouvelleLiaison(hasard = (n) => crypto.getRandomValues(new Uint8
 /** « Préparer ce PC » (web/Preparer-ce-PC.bat) avec l'adresse que la page attend. */
 export const fichierPour = (bat, lien) => bat.replace('set "LIEN="', `set "LIEN=${lien}"`);
 
-export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisserPasser, responsable = () => true, fini = () => {}, lancer = (lien) => { location.href = lien; } }) {
+export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisserPasser, responsable = () => true, aVendre = async () => null, vendre = async () => {}, fini = () => {}, lancer = (lien) => { location.href = lien; } }) {
   const zone = fenetre.querySelector('.installer-pc-zone');
   const attente = fenetre.querySelector('.installer-pc-attente');
   const aide = fenetre.querySelector('.installer-pc-aide');
@@ -42,6 +42,7 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
   let cadre = null;
   let etat = null; // null (pas encore là), ouverte, accueil, en-cours, fin, perdu
   let minuteurs = [];
+  let prete = null; // tablette qui vient d'être installée et peut être mise en vente
   let reprise = null; // tablette de « Reprendre » : { serie, nom, essai }
 
   const plusTard = (f, ms) => { minuteurs.push(setTimeout(f, ms)); };
@@ -101,6 +102,23 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
     const { passe = null, raison = null } = await laisserPasser(empreinte);
     if (pour === cadre) cadre.contentWindow.postMessage({ papote: 'admin', passe, raison }, origine);
   }
+  // Installation réussie : « Mettre en vente ? » sur la même page (Tanguy, 28/12). La page ne choisit pas la tablette : c'est
+  // toujours celle que Papote Admin vient de vérifier ici.
+  async function vente(etape, ref) {
+    const pour = cadre;
+    const { origine } = liaison;
+    const dire = (m) => { if (pour === cadre) cadre.contentWindow.postMessage({ papote: 'admin', ...m }, origine); };
+    if (etape === 'installee') {
+      prete = null;
+      const t = await aVendre(ref).catch(() => null);
+      if (t && pour === cadre) { prete = t; dire({ vente: 'demander' }); }
+      return;
+    }
+    const t = prete;
+    prete = null;
+    if (!t) return;
+    try { await vendre(t); dire({ vente: 'vendue' }); } catch (e) { dire({ vente: 'refusee', raison: e.message }); }
+  }
   // La page redemande au serveur toute seule : rien à lui répondre.
   let question = false;
   async function relierPc(empreinte, nom) {
@@ -115,6 +133,7 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
     if (!cadre || e.source !== cadre.contentWindow || e.origin !== liaison.origine || e.data?.papote !== 'installer') return;
     if (e.data.etat === 'qui') { direQui(String(e.data.empreinte)); return; }
     if (e.data.etat === 'relier') { relierPc(String(e.data.empreinte), String(e.data.nom || 'PC').slice(0, 40)); return; }
+    if (e.data.etat === 'installee' || e.data.etat === 'vendre') { vente(e.data.etat, String(e.data.ref || '')); return; }
     etat = String(e.data.etat);
     try { localStorage.setItem('papote-pc-ouvert', '1'); } catch { /* navigation privée */ }
     arreterMinuteurs();

@@ -46,3 +46,9 @@ test('« Reprendre » : le bouton d\'une nouvelle tablette n\'en reprend jamais 
   assert.match(js, /reprise && etat === 'ouverte'/);
   assert.match(lire('js/gestion.js'), /action: 'installations'/);
 });
+
+test('« Mettre en vente ? » : la fiche est relue avant, et seul gestionStock (ses droits, ses refus) la met en vente', () => {
+  const js = lire('js/gestion.js');
+  assert.match(js, /aVendre: async \(ref\) => \{\s+signalerChangement\(\);[\s\S]{0,200}tabletteLibre\(t\) && t\.enVente === false/);
+  assert.match(js, /vendre: async \(t\) => \{\s+try \{ await appeler\('gestionStock', \{ action: 'modifier', id: t\.id, champs: \{ enVente: true \} \}\)/);
+});

@@ -1458,6 +1458,16 @@ const installerParPc = creerInstallationPc($('d-installer-pc'), {
   ouvrir: async (empreinte) => {
     try { return await appeler('gestionPoste', { action: 'ouvrir', empreinte }); } catch (e) { return { raison: messageErreur(e) }; }
   },
+  // La fiche vient d'être écrite par l'installation : relue avant de proposer la vente (« Mettre en vente », gestionStock).
+  aVendre: async (ref) => {
+    signalerChangement();
+    const t = (await lireDonnees()).stock.find((x) => x.ref === ref);
+    return t && tabletteLibre(t) && t.enVente === false ? t : null;
+  },
+  vendre: async (t) => {
+    try { await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { enVente: true } }); } catch (e) { throw new Error(messageErreur(e)); }
+    signalerChangement();
+  },
   // Le PC dit au serveur où il s'est arrêté dans les secondes qui suivent.
   fini: () => [1500, 6000, 14000].forEach((ms) => setTimeout(relireInstallations, ms)),
   relier: async (empreinte, nom) => {
