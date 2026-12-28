@@ -149,6 +149,7 @@ test('tablette neuve : notée « Préparée » avec son numéro ; plusieurs acha
   let m = monter();
   await m.relier();
   assert.match((await m.pc('noter', { neuve: true })).lignes.join('\n'), />>> Écrivez T-001 sur le carton/);
+  assert.strictEqual(Object.entries(m.b).find(([c, v]) => c.startsWith('stock/') && v.ref === 'T-001')[1].enVente, false);
   const libre = { etat: 'en-stock', modele: 'Tab 60 Pro' };
   m = monter({ 'stock/a': { ...libre, fournisseur: 'Cdiscount' }, 'stock/b': { ...libre, fournisseur: 'Amazon' } });
   await m.relier();
