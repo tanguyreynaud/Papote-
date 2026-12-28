@@ -66,7 +66,7 @@
 <meta property="og:site_name" content="Papote">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:url" content="https://mapapote.fr/">
-<meta property="og:title" content="Papote · Toute la famille près de Mamie, sans qu'elle touche à rien">
+<meta property="og:title" content="Papote · Toute la famille réunie pour papoter">
 <meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, connexion 4G comprise. 29,90 € par mois tout compris, sans engagement.">
 <meta property="og:image" content="https://mapapote.fr/mamie.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -289,6 +289,12 @@ section[id] { scroll-margin-top: calc(3.75rem + 1px + 1.25rem - clamp(3rem, 7vw,
 .attente .muted { font-weight: 400; color: var(--muted); }
 /* Exemple dans le champ, sous son libellé, comme sur la page de commande et dans l'appli (07/12) : gris, jamais pris pour une vraie saisie. */
 .attente input::placeholder { color: #767182; opacity: 1; }
+.hero-actions.deux-boutons .btn { flex: 1 1 0; }
+@media (max-width: 900px) {
+  .hero-text .lead { order: 0; }
+  .hero-actions.deux-boutons { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: .65rem; }
+  .hero-actions.deux-boutons .btn { flex: none; }
+}
 .hero-complet { margin: .2rem 0 1rem; }
 .verif-4g { margin: .9rem 0 0; font-weight: 600; }
 .verif-4g a { color: var(--accent); }
@@ -426,16 +432,17 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <picture><source type="image/webp" srcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" sizes="(max-width: 900px) calc(100vw - 40px), 560px"><img src="mamie.jpg?v=fd327507" alt="Une grand-mère sourit en regardant sa tablette" width="1365" height="768" fetchpriority="high"></picture>
       </figure>
       <div class="hero-text">
-        <p class="eyebrow">Zéro clic pour Mamie</p>
-        <h1>Toute la famille près de Mamie. <span>Sans qu'elle touche à rien.</span></h1>
-        <p class="lead">Photos, mots doux et appels vidéo arrivent tout seuls sur sa tablette.</p>
+        <h1>Toute la famille réunie <span>pour papoter.</span></h1>
+        <p class="lead">Photos, messages et appels vidéo, sur une belle tablette prête à l'emploi.</p>
         <p class="prix-ligne sans-nova"><b>29,90&nbsp;€</b> par mois, tout compris</p>
         <p class="prix-detail sans-nova">+ 60&nbsp;€ une seule fois à la mise en service</p>
         <p class="prix-ligne avec-nova" data-nosnippet>À partir de <b>14,95&nbsp;€</b> par mois*, tout compris</p>
         <p class="prix-detail avec-nova" data-nosnippet>+ 60&nbsp;€ de mise en service, dont&nbsp;30&nbsp;€&nbsp;remboursés*<br>* Après crédit d'impôt de 50&nbsp;%. <button type="button" class="elig-btn elig-hero">Suis-je éligible&nbsp;?</button></p>
         <p class="hero-complet" id="hero-complet" hidden><b>Toutes les tablettes sont parties pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
-        <div class="hero-actions">
+        <!-- « Comprendre Papote » (Tanguy, 24/12) : le défilé, ouvert sans attendre NOVA depuis le 28/12. -->
+        <div class="hero-actions deux-boutons">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
+          <a class="btn btn-ghost" href="decouvrir.html">Comprendre Papote</a>
         </div>
       </div>
       <div class="hero-suite">
