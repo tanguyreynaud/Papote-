@@ -628,8 +628,12 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Tablette reçue sans facture', page: '#tablette/T-010', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette à réparer', page: '#tablette/T-011', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette introuvable', page: '#tablette/T-999', tailles: ['pc'], donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Installer une tablette par QR : le formulaire', page: '#stock/tablettes', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('#btn-installer-qr') },
-  { groupe: 'Stock', titre: 'Installer une tablette par QR : le QR code', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true,
+  // Installer une tablette ne se fait que sur un PC Windows (Tanguy, 28/12) : « windows » ouvre l'admin comme là-bas.
+  // Ici le programme du PC n'existe pas : la fenêtre du câble montre l'attente, puis l'aide de la première fois.
+  { groupe: 'Stock', titre: 'Installer une tablette avec le câble : le PC n’est pas encore prêt', page: '#stock/tablettes', tailles: ['pc'], windows: true, donnees: () => donnees(),
+    faire: async (p) => { await toucher('#btn-installer-pc')(p); await p.clock.runFor(13000); await p.waitForSelector('.installer-pc-aide:not([hidden])', { timeout: 5000 }); } },
+  { groupe: 'Stock', titre: 'Installer une tablette par QR : le formulaire', page: '#stock/tablettes', tailles: ['pc'], windows: true, donnees: () => donnees(), faire: toucher('#btn-installer-qr') },
+  { groupe: 'Stock', titre: 'Installer une tablette par QR : le QR code', page: '#stock/tablettes', tailles: ['pc'], windows: true, plein: true,
     donnees: () => donnees({ fonctions: { jetonInstallation: QR_INSTALLATION } }), faire: async (p) => {
       await toucher('#btn-installer-qr')(p);
       await p.fill('#f-installer [name="wifi"]', 'Livebox-Atelier');
@@ -638,7 +642,7 @@ const SCENES = [
       await p.waitForSelector('#installer-qr-image svg', { timeout: 5000 });
       await pause(p);
     } },
-  { groupe: 'Stock', titre: 'Installer une tablette par QR : fonction pas encore publiée', page: '#stock/tablettes', tailles: ['pc'],
+  { groupe: 'Stock', titre: 'Installer une tablette par QR : fonction pas encore publiée', page: '#stock/tablettes', tailles: ['pc'], windows: true,
     donnees: () => donnees({ fonctions: { jetonInstallation: { erreur: 'not-found', code: 'functions/not-found' } } }), faire: toucher('#btn-installer-qr', '#f-installer button[type="submit"]') },
   { groupe: 'Stock', titre: 'Tablette installée par QR, hors critères et SIM à code PIN', page: '#tablette/T-013', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette d’essai installée par QR', page: '#tablette/E-001', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -835,11 +839,15 @@ const SCENES = [
     faire: async (p) => { await p.evaluate(() => document.querySelectorAll('.aide-cas').forEach((d) => { d.open = true; })); await pause(p, 300); } },
 ];
 
+// Chrome sur un PC Windows, pour les scènes « windows ».
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
 // Ouvre l'écran d'une scène dans un nouveau navigateur (fausses données, faux Firebase, internet coupé).
 async function ouvrir(browser, base, scene, taille) {
   const ctx = await browser.newContext({
     viewport: { width: taille.width, height: taille.height }, deviceScaleFactor: taille.mobile ? 2 : 1, isMobile: taille.mobile, hasTouch: taille.mobile,
     locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block',
+    ...(scene.windows ? { userAgent: WINDOWS } : {}),
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -872,7 +880,7 @@ async function capturer({ browser, base, dossierImages, progression }) {
   let n = 0;
   for (const scene of SCENES.filter((s) => !process.env.SCENES || new RegExp(process.env.SCENES).test(s.titre))) {
     for (const t of scene.tailles) travaux.push({ scene, taille: TAILLES[t], n: ++n });
-    travaux.push({ scene, taille: TAILLES.etroit, n: n + 0.25 });
+    if (!scene.windows) travaux.push({ scene, taille: TAILLES.etroit, n: n + 0.25 });
   }
   const n0 = travaux.length;
   const resultats = [];

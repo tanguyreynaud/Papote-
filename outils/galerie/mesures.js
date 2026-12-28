@@ -623,7 +623,8 @@ async function balayer({ browser, base, partie, progression }) {
   fs.mkdirSync(dossier, { recursive: true });
   const scenes = mod.SCENES.filter((s) => !s.avant);
   const travaux = [];
-  scenes.forEach((scene, i) => { for (const taille of taillesDe(partie, mod)) travaux.push({ scene, taille, i }); });
+  // Scènes « windows » (admin) : ces écrans n'existent que sur un PC, jamais en taille de téléphone.
+  scenes.forEach((scene, i) => { for (const taille of taillesDe(partie, mod)) if (!(scene.windows && taille.mobile)) travaux.push({ scene, taille, i }); });
   const total = travaux.length;
   const vus = new Map();
   const constats = [];
