@@ -1,6 +1,6 @@
 ﻿# Lien entre Papote Admin et ce PC (28/12) : l'adresse « papote-installer: », que Papote Admin ouvre quand on touche
-# « Installer une tablette ». Chargé par installer-fenetre.ps1 et creer-raccourci-bureau.ps1 : ouvrir l'icône du bureau
-# une seule fois suffit, ensuite tout part de Papote Admin.
+# « Installer une tablette ». Chargé par preparer-pc.ps1 (« Préparer ce PC ») et installer-fenetre.ps1 : une seule fois
+# suffit, ensuite tout part de Papote Admin.
 # Écrit pour ce compte Windows seulement (HKCU), sans droits d'administrateur. Le navigateur demande toujours avant d'ouvrir.
 # Windows ne lance que ouvrir-depuis-admin.ps1, qui n'accepte qu'un numéro de port et un jeton.
 function Relier-PapoteAdmin {

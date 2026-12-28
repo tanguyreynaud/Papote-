@@ -15,7 +15,7 @@ foreach ($tour in 'première fois', 'relancé') {
     Verifier ($LASTEXITCODE -eq 0) ("$tour : prêt en {0:N0} s" -f ((Get-Date) - $debut).TotalSeconds)
 }
 foreach ($p in 'git\cmd\git.exe', 'node\node.exe', 'platform-tools\adb.exe', 'Papote\installation\Papote.apk') { Verifier (Test-Path (Join-Path $dossier $p)) $p }
-Verifier (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Installer une tablette.lnk')) 'icône du bureau'
+Verifier (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Installer une tablette.lnk'))) 'aucune icône posée sur le bureau'
 Verifier ((Get-Item 'HKCU:\Software\Classes\papote-installer\shell\open\command').GetValue('') -match 'AppData\\Local\\Papote\\Papote\\installation\\ouvrir-depuis-admin\.ps1') 'Papote Admin relié à ce dossier'
 
 # La fenêtre d'installation, comme ouverte par Papote Admin. Le faux serveur dit « PC pas relié », « en attente », « qui est

@@ -56,7 +56,7 @@ Les clés et mots de passe sont lus dans le presse-papiers puis effacés : jamai
 
 Papote Admin › « J'installe une tablette » › « Préparer ce PC » : un seul fichier à ouvrir (`web/Preparer-ce-PC.bat`, qui lance
 `installation/preparer-pc.ps1`). Sans droits d'administrateur, il pose git, node, adb et Papote dans `%LOCALAPPDATA%\Papote`,
-puis l'icône du bureau, et la suite s'affiche dans Papote Admin : « Relier ». Relié par une personne qui n'est pas
+le relie à Papote Admin (aucune icône sur le bureau), et la suite s'affiche dans Papote Admin : « Relier ». Relié par une personne qui n'est pas
 responsable, le PC attend l'accord d'un responsable (« À faire »). Le PC garde sa propre clé
 (`%USERPROFILE%\.papote\cle-pc.json`), qui dit seulement quel PC c'est : ce qu'on peut y faire dépend de la personne
 connectée à Papote Admin (`functions/postes.js`). On le retire dans Réglages › Personnes › PC reliés. Essayé sur un Windows neuf par `.github/workflows/preparer-pc.yml`.
@@ -93,7 +93,7 @@ connectée à Papote Admin (`functions/postes.js`). On le retire dans Réglages 
 
 ## Remettre une tablette à l'état usine (retour au fournisseur)
 
-Dans la fenêtre du PC (Papote Admin › « J'installe une tablette », ou l'icône du bureau) : « Effacer une tablette rendue ».
+Dans la fenêtre du PC (Papote Admin › « J'installe une tablette ») : « Effacer une tablette rendue ».
 Elle vérifie d'abord dans le stock que la tablette n'est à aucun client. Rien à taper.
 
 Sans la fenêtre : brancher la tablette en USB et double-cliquer sur `installation/remettre-a-zero.bat`.

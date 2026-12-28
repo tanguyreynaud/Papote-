@@ -1,5 +1,5 @@
-﻿# Fenêtre « Installer une tablette » (23/12) : la petite application de Tanguy, ouverte par l'icône du bureau
-# (creer-raccourci-bureau.bat la crée, une fois). Remplace PowerShell + git pull + installer-tablette.bat + diagnostic.bat.
+﻿# Fenêtre « Installer une tablette » (23/12) : la petite application de Tanguy, ouverte par Papote Admin (lien-admin.ps1)
+# ou par installer-fenetre.bat. Remplace PowerShell + git pull + installer-tablette.bat + diagnostic.bat.
 # Comment ça marche, sans rien installer sur le PC :
 #   - ce script met Papote à jour sur le PC (git pull, seulement si aucun fichier suivi n'est modifié) ;
 #   - il ouvre la page fenetre/index.html dans une fenêtre Edge sans barre d'adresse (mode « application ») ;
@@ -41,8 +41,8 @@ if ($env:LOCALAPPDATA) {
 $AdressesAdmin = 'https://app.mapapote.fr https://papote-famille.web.app'
 $Cadre = if ($DansAdmin) { $AdressesAdmin } else { "'none'" }
 
-# Icône du bureau, sur un PC sans la clé d'administration : ce qu'on peut y faire dépend de la personne connectée à Papote
-# Admin (28/12). L'icône ouvre donc Papote Admin, qui demande la connexion Google au besoin.
+# Ouvert sans Papote Admin (installer-fenetre.bat), sur un PC sans la clé d'administration : ce qu'on peut y faire dépend de la personne connectée à Papote
+# Admin (28/12). Ce fichier ouvre donc Papote Admin, qui demande la connexion Google au besoin.
 if (-not $SansNavigateur -and -not $DansAdmin -and -not (Test-Path (Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'))) {
     try { . (Join-Path $Ici 'lien-admin.ps1'); Relier-PapoteAdmin } catch { }
     Start-Process 'https://app.mapapote.fr/admin.html#colis'
@@ -65,7 +65,7 @@ $listener.Start()
 $Adresse = "http://localhost:$Port/?k=$Jeton"
 Write-Output "ADRESSE $Adresse"
 
-# L'icône du bureau relie aussi ce dossier à Papote Admin (pas l'icône d'essai, qui passe des options).
+# Relie aussi ce dossier à Papote Admin (pas une ouverture d'essai, qui passe des options).
 if (-not $SansNavigateur -and -not $DansAdmin -and -not $Options.Count) {
     try { . (Join-Path $Ici 'lien-admin.ps1'); Relier-PapoteAdmin } catch { Write-Output "Lien avec Papote Admin pas posé : $($_.Exception.Message)" }
 }

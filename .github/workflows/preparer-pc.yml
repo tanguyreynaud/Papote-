@@ -3,7 +3,7 @@
 name: Préparer un PC
 on:
   push:
-    paths: ['installation/preparer-pc.ps1', 'installation/tests/preparer-pc-windows.ps1', 'installation/installer-fenetre.ps1', 'installation/creer-raccourci-bureau.ps1', 'outils/gestion/poste.js', '.github/workflows/preparer-pc.yml']
+    paths: ['installation/preparer-pc.ps1', 'installation/tests/preparer-pc-windows.ps1', 'installation/installer-fenetre.ps1', 'installation/lien-admin.ps1', 'outils/gestion/poste.js', '.github/workflows/preparer-pc.yml']
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:

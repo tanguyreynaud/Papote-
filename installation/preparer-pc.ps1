@@ -2,7 +2,7 @@
 # Une seule fois par PC, sans droits d'administrateur et sans rien taper : « Preparer ce PC.bat », téléchargé depuis Papote
 # Admin, télécharge ce fichier et l'ouvre. Relancer ne fait que compléter ou remettre à jour. Remplace le guide 0.
 # Tout va dans %LOCALAPPDATA%\Papote : git, node, platform-tools (adb) et le dossier Papote. Rien d'autre n'est modifié dans
-# Windows, à part l'icône du bureau et l'adresse « papote-installer: » (creer-raccourci-bureau.ps1).
+# Windows, à part l'adresse « papote-installer: » (lien-admin.ps1). Aucune icône : tout passe par Papote Admin (Tanguy, 28/12).
 # Chaque programme vient de son site officiel, et n'est gardé que si sa signature est valable et du bon éditeur.
 # Aucune clé : ce PC est relié ensuite dans Papote Admin (outils/gestion/poste.js).
 param(
@@ -69,7 +69,8 @@ $Travail = {
             Move-Item $neuf $papote
         }
         Etape 5 'Dernier réglage'
-        & (Join-Path $papote 'installation\creer-raccourci-bureau.ps1') -Silencieux *>&1 | Out-Null
+        . (Join-Path $papote 'installation\lien-admin.ps1')
+        Relier-PapoteAdmin
         $etat.fini = $true
     } catch {
         $etat.erreur = "$($_.Exception.Message)"
