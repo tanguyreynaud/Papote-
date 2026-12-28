@@ -4,10 +4,12 @@
 # Tout va dans %LOCALAPPDATA%\Papote : git, node, platform-tools (adb) et le dossier Papote. Rien d'autre n'est modifié dans
 # Windows, à part l'icône du bureau et l'adresse « papote-installer: » (creer-raccourci-bureau.ps1).
 # Chaque programme vient de son site officiel, et n'est gardé que si sa signature est valable et du bon éditeur.
-# Aucune clé : ce PC est relié ensuite, d'un bouton, dans Papote Admin (outils/gestion/poste.js).
+# Aucune clé : ce PC est relié ensuite dans Papote Admin (outils/gestion/poste.js).
 param(
     [string]$Branche = 'claude/project-thread-cmnwxy',
     [string]$Dossier = (Join-Path $env:LOCALAPPDATA 'Papote'),
+    # Posé par Papote Admin dans le fichier téléchargé : à la fin, l'installation s'ouvre dans la page qui attend.
+    [string]$Lien,
     # Essais (GitHub) : sans fenêtre, sans ouvrir le navigateur
     [switch]$SansFenetre
 )
@@ -104,7 +106,14 @@ function Demarrer {
 }
 $minuteur = New-Object Windows.Forms.Timer -Property @{ Interval = 300 }
 $minuteur.Add_Tick({
-    if ($etat.fini) {
+    if ($etat.fini -and $Lien -cmatch '^papote-installer:\d{5}/[0-9a-f]{32}$') {
+        # Papote Admin attend ce programme : la suite s'y affiche toute seule.
+        $minuteur.Stop(); $barre.Visible = $false
+        Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Dossier 'Papote\installation\ouvrir-depuis-admin.ps1')`" $Lien"
+        $titre.Text = 'Ce PC est prêt'
+        $texte.Text = 'La suite est dans Papote Admin.'
+        $bouton.Text = 'Continuer'; $bouton.Visible = $true
+    } elseif ($etat.fini) {
         $minuteur.Stop(); $barre.Visible = $false
         $titre.Text = 'Ce PC est prêt'
         $texte.Text = "Dans Papote Admin : Stocks et envois, puis « J'installe une tablette »."
@@ -117,7 +126,7 @@ $minuteur.Add_Tick({
     } else { $texte.Text = "$($etat.texte)`nQuelques minutes. Ne ferme pas cette fenêtre." }
 })
 $bouton.Add_Click({
-    if ($etat.fini) { Start-Process 'https://app.mapapote.fr/admin.html'; $f.Close() } else { Demarrer }
+    if ($etat.fini -and $Lien) { $f.Close() } elseif ($etat.fini) { Start-Process 'https://app.mapapote.fr/admin.html'; $f.Close() } else { Demarrer }
 })
 $f.Add_Shown({ $f.Activate(); Demarrer })
 [void]$f.ShowDialog()

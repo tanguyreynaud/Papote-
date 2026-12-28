@@ -18,14 +18,15 @@ foreach ($p in 'git\cmd\git.exe', 'node\node.exe', 'platform-tools\adb.exe', 'Pa
 Verifier (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Installer une tablette.lnk')) 'icône du bureau'
 Verifier ((Get-Item 'HKCU:\Software\Classes\papote-installer\shell\open\command').GetValue('') -match 'AppData\\Local\\Papote\\Papote\\installation\\ouvrir-depuis-admin\.ps1') 'Papote Admin relié à ce dossier'
 
-# La fenêtre d'installation, comme ouverte par Papote Admin. Le faux serveur dit « PC pas relié », « en attente », puis « relié ».
+# La fenêtre d'installation, comme ouverte par Papote Admin. Le faux serveur dit « PC pas relié », « en attente », « qui est
+# connecté ? », puis « relié » avec le laissez-passer.
 $faux = Join-Path $env:TEMP 'faux-poste.js'
 @'
 let n = 0;
 require('http').createServer((q, r) => { let t = ''; q.on('data', (x) => { t += x; }); q.on('end', () => {
-  const { cle } = JSON.parse(t).data; n += 1; r.setHeader('content-type', 'application/json');
+  const { cle, passe } = JSON.parse(t).data; n += 1; r.setHeader('content-type', 'application/json');
   if (n === 1 || !/^[\w-]{43}$/.test(cle)) { r.statusCode = 403; r.end(JSON.stringify({ error: { status: 'PERMISSION_DENIED', message: 'pas relié' } })); }
-  else r.end(JSON.stringify({ result: { lignes: [], code: 0, attente: n === 2 } })); }); }).listen(18099);
+  else r.end(JSON.stringify({ result: { lignes: [], code: 0, attente: n === 2, personne: passe === 'p'.repeat(43) ? 'ok' : 'absente' } })); }); }).listen(18099);
 '@ | Set-Content -Path $faux -Encoding ASCII
 $serveur = Start-Process (Join-Path $dossier 'node\node.exe') $faux -PassThru -WindowStyle Hidden
 $env:PAPOTE_POSTE_URL = 'http://localhost:18099/'
@@ -53,14 +54,16 @@ try {
     $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body '{"a":"verifier-poste"}'
     Verifier ((Attendre { $_.t -eq 'poste' -and $_.attente }).attente) 'le PC attend l''accord d''un responsable'
     $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body '{"a":"verifier-poste"}'
-    Verifier ((Attendre { $_.t -eq 'poste' -and $_.ok }).ok) 'relié dans Papote Admin : vu par le PC'
+    Verifier ((Attendre { $_.t -eq 'poste' -and $_.qui }).qui) 'PC autorisé : il demande qui est connecté'
+    $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body ('{"a":"passe","v":"' + ('p' * 43) + '"}')
+    Verifier ((Attendre { $_.t -eq 'poste' -and $_.ok }).ok) 'personne connectée dans Papote Admin : le PC est ouvert'
     $null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23456/api/action' -Headers $entetes -Body '{"a":"fermer"}'
 } finally {
     foreach ($p in $fenetre, $serveur) { if (-not $p.HasExited) { $p.Kill() } }
 }
 
 # La petite fenêtre « Papote prépare ce PC », photographiée en cours puis finie.
-$p = Start-Process $powershell "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Branche $Branche" -PassThru
+$p = Start-Process $powershell "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Branche $Branche -Lien papote-installer:23457/$jeton" -PassThru
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Start-Sleep -Seconds 3
 foreach ($nom in 'en-cours', 'pret') {
@@ -70,5 +73,8 @@ foreach ($nom in 'en-cours', 'pret') {
     $b.Save((Join-Path $Images "preparer-pc-$nom.png"))
     if ($nom -eq 'en-cours') { Start-Sleep -Seconds 25 }
 }
+$page = Invoke-WebRequest -UseBasicParsing "http://localhost:23457/?k=$jeton"
+Verifier ($page.StatusCode -eq 200) 'la suite s''ouvre toute seule pour la page de Papote Admin qui attend'
+$null = Invoke-RestMethod -UseBasicParsing -Method Post 'http://localhost:23457/api/action' -Headers @{ 'X-Papote' = $jeton } -Body '{"a":"fermer"}'
 Verifier (-not $p.HasExited) 'la fenêtre reste ouverte jusqu''au bouton'
 $p.Kill()

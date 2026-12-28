@@ -41,6 +41,14 @@ if ($env:LOCALAPPDATA) {
 $AdressesAdmin = 'https://app.mapapote.fr https://papote-famille.web.app'
 $Cadre = if ($DansAdmin) { $AdressesAdmin } else { "'none'" }
 
+# Icône du bureau, sur un PC sans la clé d'administration : ce qu'on peut y faire dépend de la personne connectée à Papote
+# Admin (28/12). L'icône ouvre donc Papote Admin, qui demande la connexion Google au besoin.
+if (-not $SansNavigateur -and -not $DansAdmin -and -not (Test-Path (Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'))) {
+    try { . (Join-Path $Ici 'lien-admin.ps1'); Relier-PapoteAdmin } catch { }
+    Start-Process 'https://app.mapapote.fr/admin.html#colis'
+    exit 0
+}
+
 # Journal des événements envoyés à la page : chaque élément est un objet JSON déjà écrit.
 $script:Evts = New-Object 'System.Collections.Generic.List[string]'
 function Evt([hashtable]$m) { $script:Evts.Add(($m | ConvertTo-Json -Compress -Depth 4)) }
@@ -155,6 +163,9 @@ function Verifier-Poste {
         'A-RELIER' { Evt @{ t = 'poste'; ok = $false; empreinte = $champs[1]; nom = "$env:COMPUTERNAME" } }
         # Demandé par une personne qui n'est pas responsable : rien ne marche avant l'accord dans Papote Admin.
         'ATTENTE' { Evt @{ t = 'poste'; ok = $false; attente = $true } }
+        # PC autorisé : la page demande à Papote Admin qui est connecté, et revient avec son laissez-passer.
+        'QUI' { Evt @{ t = 'poste'; ok = $false; qui = $true; empreinte = $champs[1] } }
+        'SANS-DROIT' { Evt @{ t = 'poste'; ok = $false; sansDroit = $true } }
         'INJOIGNABLE' { Evt @{ t = 'poste'; ok = $false; injoignable = $champs[1] } }
         default { Evt @{ t = 'pc'; ok = $false; x = 'Stock pas relié : pas de numéro T-… à la fin' } }
     }
@@ -212,7 +223,7 @@ $script:PageFermee = $null
 # bon (elle l'a dit en partant), 10 secondes, le temps d'un rechargement.
 $SilenceMax = if ($env:PAPOTE_SILENCE) { [int]$env:PAPOTE_SILENCE } else { 180 }
 function Page-Partie {
-    if (-not $script:DernierAppel) { return ((Get-Date) - $script:Ouvert).TotalMinutes -gt 2 }
+    if (-not $script:DernierAppel) { return ((Get-Date) - $script:Ouvert).TotalMinutes -gt $(if ($DansAdmin) { 10 } else { 2 }) }
     if ($script:PageFermee -and ((Get-Date) - $script:PageFermee).TotalSeconds -gt 10) { return $true }
     return ((Get-Date) - $script:DernierAppel).TotalSeconds -gt $SilenceMax
 }
@@ -254,6 +265,12 @@ function Traiter($ctx) {
                 if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }
             }
             'verifier-poste' { Verifier-Poste }
+            # En mémoire seulement, transmis aux scripts lancés d'ici (outils\gestion\poste.js).
+            'passe' {
+                if ("$($demande.v)" -cnotmatch '^[A-Za-z0-9_-]{43}$') { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }
+                $env:PAPOTE_PASSE = "$($demande.v)"
+                Verifier-Poste
+            }
             'arreter' { Arreter-Script }
             'fermer' { Arreter-Script; $script:EnMarche = $false }
             default { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }

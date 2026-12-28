@@ -46,7 +46,11 @@ test('première vérification : une clé est tirée une fois pour toutes, seule 
   const { cle } = JSON.parse(fs.readFileSync(path.join(D, '.papote', 'cle-pc.json'), 'utf8'));
   assert.ok(!a.stdout.includes(cle));
   assert.strictEqual((await lancer('gestion/poste.js', ['--verifier'])).stdout, a.stdout);
-  repondre = () => [200, { result: { lignes: [], code: 0 } }];
+  repondre = () => [200, { result: { lignes: [], code: 0, attente: false, personne: 'absente' } }];
+  assert.match((await lancer('gestion/poste.js', ['--verifier'])).stdout, /^QUI\t[0-9a-f]{64}$/);
+  repondre = () => [200, { result: { lignes: [], code: 0, attente: false, personne: 'sans-droit' } }];
+  assert.strictEqual((await lancer('gestion/poste.js', ['--verifier'])).stdout, 'SANS-DROIT');
+  repondre = () => [200, { result: { lignes: [], code: 0, attente: false, personne: 'ok' } }];
   assert.strictEqual((await lancer('gestion/poste.js', ['--verifier'])).stdout, 'RELIE');
   assert.deepStrictEqual(recu, [{ cle, action: 'verifier' }]);
   repondre = () => [200, { result: { lignes: [], code: 0, attente: true } }];

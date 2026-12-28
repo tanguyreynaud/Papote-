@@ -90,11 +90,17 @@ function direAdmin(etat) {
   ditAdmin = etat;
   window.parent.postMessage({ papote: 'installer', etat }, '*');
 }
+// Une seule chose vient de Papote Admin : le laissez-passer de la personne connectée (28/12).
+window.addEventListener('message', (e) => {
+  if (!DANS_ADMIN || e.source !== window.parent || e.data?.papote !== 'admin') return;
+  if (e.data.passe) api('passe', String(e.data.passe)).catch(() => {});
+  else { s.sansPasse = String(e.data.raison || ''); dessiner(); }
+});
 const ETAPES = ['Préparer', 'Brancher', 'Installer', 'Contrôler', 'Redémarrer', 'Prête'];
 // Où en est la barre au début de chaque étape envoyée par le script (2 brancher … 5 redémarrer).
 const BARRE = { 2: 5, 3: 15, 4: 62, 5: 82 };
 const s = { depuis: 0, mode: null, etape: 0, lignes: [], tout: [], question: null, fin: null, pc: [], pcPret: false,
-  nEtape: 0, detail: false, perdu: false, copie: false, essai: false, avecCode: false, code: '', codeKo: false, poste: null, demande: false, attendu: false };
+  nEtape: 0, detail: false, perdu: false, copie: false, essai: false, avecCode: false, code: '', codeKo: false, poste: null, demande: false, demandeFaite: false, attendu: false, sansPasse: '' };
 
 // Phrases du script réécrites pour la fenêtre : majuscule, sans renvoi vers PowerShell ni « voir plus haut ».
 const net = (t) => { t = String(t ?? '').replace(/\s*\(voir plus haut\)/g, '').replace(/\.\s*:/g, ' :')
@@ -112,7 +118,12 @@ function evenement(e) {
     case 'poste':
       // attendu : une demande a existé ; si elle disparaît, le responsable n'a pas donné son accord.
       if (e.attente) { s.attendu = true; s.demande = false; }
+      if (e.qui) s.demande = false;
       s.poste = e;
+      s.sansPasse = '';
+      // PC autorisé : Papote Admin dit qui est connecté. PC inconnu : sa question « Relier ? » s'affiche d'elle-même, une fois.
+      if (DANS_ADMIN && e.qui) window.parent.postMessage({ papote: 'installer', etat: 'qui', empreinte: e.empreinte }, '*');
+      else if (DANS_ADMIN && e.empreinte && !s.demandeFaite) demanderReliure();
       guetter();
       break;
     case 'pc-pret': s.pcPret = true; break;
@@ -178,14 +189,23 @@ function relier() {
     <div class="ctx">Un responsable doit autoriser ce PC, dans « À faire » de Papote Admin.</div>
     <div class="att" style="margin:0"><span class="spin"></span>La suite s'affiche toute seule.</div>
     <div class="btns"><button data-a="fermer">Fermer</button></div></div>`;
-  if (!DANS_ADMIN) return `<div class="centre"><h1>Ce PC n'est pas encore relié</h1>
-    <div class="ctx">Dans Papote Admin : Stocks et envois, puis « J'installe une tablette ».</div>
+  if (p.sansDroit || s.sansPasse) return `<div class="centre"><h1>Pas d'accès avec ce compte</h1>
+    <div class="ctx">${esc(s.sansPasse) || 'Il faut l\'accès « Stocks et envois ». Demande à un responsable.'}</div>
+    <div class="btns"><button class="p" data-a="fermer">Fermer</button></div></div>`;
+  if (DANS_ADMIN && p.qui) return '<div class="centre"><div class="att" style="margin:0"><span class="spin"></span>Ouverture avec ton compte…</div></div>';
+  if (!DANS_ADMIN) return `<div class="centre"><h1>À ouvrir dans Papote Admin</h1>
+    <div class="ctx">Stocks et envois, puis « J'installe une tablette ».</div>
     <div class="btns"><button class="p" data-a="fermer">Fermer</button></div></div>`;
   return `<div class="centre"><h1>${s.attendu ? 'Ce PC n\'est pas autorisé' : 'Relier ce PC à Papote'}</h1>
     <div class="ctx">${s.attendu ? 'Vois avec un responsable, puis redemande.' : 'À faire une seule fois. Il pourra ensuite installer des tablettes.'}</div>
     <div class="btns"><button class="p" data-a="relier">${s.attendu || s.demande ? 'Redemander' : 'Relier ce PC'}</button></div></div>`;
 }
 // La réponse vient de Papote : le PC redemande tant que la page est ouverte, vite pendant 2 minutes, puis plus doucement.
+function demanderReliure() {
+  s.demande = true; s.demandeFaite = true; s.attendu = false;
+  window.parent.postMessage({ papote: 'installer', etat: 'relier', empreinte: s.poste.empreinte, nom: s.poste.nom }, '*');
+  guetter();
+}
 let guette = false;
 async function guetter() {
   if (guette) return;
@@ -335,10 +355,8 @@ document.addEventListener('click', async (ev) => {
   if (a === 'detail') { s.detail = !s.detail; dessiner(); return; }
   if (a === 'copier') { copier(); return; }
   if (a === 'relier') {
-    s.demande = true; s.attendu = false;
-    window.parent.postMessage({ papote: 'installer', etat: 'relier', empreinte: s.poste.empreinte, nom: s.poste.nom }, '*');
+    demanderReliure();
     dessiner();
-    guetter();
     return;
   }
   if (a === 'code') { s.avecCode = true; dessiner(); document.getElementById('code').focus(); return; }
