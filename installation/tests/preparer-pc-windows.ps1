@@ -66,6 +66,10 @@ foreach ($nom in 'en-cours', 'pret') {
     $b = New-Object Drawing.Bitmap $e.Width, $e.Height
     [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
     $b.Save((Join-Path $Images "preparer-pc-$nom.png"))
+    # TEMPORAIRE : image dans le journal
+    $c = $b.Clone((New-Object Drawing.Rectangle ([int]($e.Width/2-290)), ([int]($e.Height/2-190)), 580, 380), $b.PixelFormat)
+    $m = New-Object IO.MemoryStream; $c.Save($m, [Drawing.Imaging.ImageFormat]::Png)
+    $t = [Convert]::ToBase64String($m.ToArray()); for ($k = 0; $k -lt $t.Length; $k += 1000) { Write-Host "IMG:${nom}:$($t.Substring($k, [Math]::Min(1000, $t.Length - $k)))" }
     if ($nom -eq 'en-cours') { Start-Sleep -Seconds 25 }
 }
 Verifier (-not $p.HasExited) 'la fenêtre reste ouverte jusqu''au bouton'
