@@ -3,7 +3,9 @@
 // demandées par les magasins, sans transparence. La barre du haut du téléphone (heure, batterie) est dessinée : un
 // navigateur n'en a pas.
 //
-//   node magasins.js [--famille=<branche|ici|dossier>] [--photo=<image.jpg> ...]      →  sortie/magasins/
+//   node magasins.js [--famille=<branche|ici|dossier>] [--photo=<image.jpg> ...] [--visages=<dossier>]
+//                       →  sortie/magasins/
+//   --visages : julie.jpg, thomas.jpg, anne.jpg, à la place des ronds de profil dessinés.
 'use strict';
 
 const fs = require('fs');
@@ -29,6 +31,11 @@ function donnees(photos) {
   const docs = d.docs;
   const fam = docs[FAM];
   fam.faceTablette = photos.mamieRonde;
+  for (const [prenom, face] of Object.entries(photos.visages)) {
+    const fiche = Object.entries(docs).find(([chemin, m]) => chemin.startsWith(`${FAM}/members/`) && m.name === prenom);
+    if (!fiche) throw new Error(`${prenom} n'est pas dans la famille inventée`);
+    fiche[1].face = face;
+  }
   // Une famille installée depuis longtemps : rien à régler, rien à payer sur les captures.
   const bebe = { type: 'photo', hasMedia: true, thumb: photos.bebe };
   const base = docs[`${FAM}/posts/photo0`];
@@ -107,7 +114,9 @@ async function main() {
   const sortie = path.join(__dirname, 'sortie', 'magasins');
   fs.rmSync(sortie, { recursive: true, force: true });
   const autres = args.filter((a) => a.startsWith('--photo=')).map((a) => { const [f, texte] = a.slice(8).split('|'); return { image: jpeg(f), texte: texte || '' }; });
-  const photos = { bebe: jpeg(path.join(VITRINE, 'bebe.jpg')), mamie: jpeg(path.join(VITRINE, 'mamie.jpg')), autres, fichier: path.join(VITRINE, 'bebe.jpg') };
+  const dossierVisages = (args.find((a) => a.startsWith('--visages=')) || '').slice(10);
+  const visages = dossierVisages ? Object.fromEntries(['Julie', 'Thomas', 'Anne'].map((n) => [n, jpeg(path.join(dossierVisages, `${n.toLowerCase()}.jpg`))])) : {};
+  const photos = { visages, bebe: jpeg(path.join(VITRINE, 'bebe.jpg')), mamie: jpeg(path.join(VITRINE, 'mamie.jpg')), autres, fichier: path.join(VITRINE, 'bebe.jpg') };
   const browser = await chromium.launch({ args: ['--lang=fr-FR', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const serveur = await servir(dir);
   let soucis = 0;
