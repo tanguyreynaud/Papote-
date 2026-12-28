@@ -108,6 +108,8 @@ test('Appli : signaler quelqu\'un depuis « ⋮ » (réseau coupé puis « Rées
   for (const mot of ['Insultes ou harcèlement', uJulie]) assert.ok(lu.includes(mot), mot);
 
   // « Masquer ses envois » dans la même fenêtre : le message part de ce téléphone, pas de la base ; survit au rechargement.
+  // Boutons arrivés juste après « Réessayer » : la fenêtre ignore exprès un 2e toucher pendant une demi-seconde (ui.js).
+  await paul.page.waitForTimeout(700);
   await fenetre(paul).getByRole('button', { name: 'Masquer ses envois' }).click();
   await ligne.getByText('Envois masqués').waitFor();
   assert.ok((await s.db.doc(`families/${fid}/posts/mj`).get()).exists, 'la tablette ne change pas');
