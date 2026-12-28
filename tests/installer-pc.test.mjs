@@ -27,7 +27,7 @@ test('la croix de cette fenêtre passe par la question « Fermer l\'installation
 test('PC neuf : « Préparer ce PC » se télécharge depuis l\'aide, et le fichier ouvre bien le programme de Papote', () => {
   assert.match(lire('admin.html'), /href="Preparer-ce-PC\.bat" download/);
   const bat = lire('Preparer-ce-PC.bat');
-  assert.match(bat, /raw\.githubusercontent\.com\/tanguyreynaud\/Papote-\/claude\/project-thread-cmnwxy\/installation\/preparer-pc\.ps1/);
+  assert.match(bat, /raw\.githubusercontent\.com\/tanguyreynaud\/Papote-\/installation-pc\/installation\/preparer-pc\.ps1/);
   const { lien } = nouvelleLiaison();
   assert.ok(fichierPour(bat, lien).includes(`\r\nset "LIEN=${lien}"\r\n`));
   assert.match(bat, /-Lien \$env:LIEN"\r\n/);
