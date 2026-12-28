@@ -1036,7 +1036,7 @@ exports.mesAttestations = onCall({}, async (request) => {
   return {
     attestations: snap.docs.map((d) => d.data()).filter((a) => a.statut === 'envoyee' && a.lien)
       .sort((a, b) => b.annee - a.annee)
-      .map((a) => ({ annee: a.annee, montant: require('./attestations').euros(a.centimes), lien: a.lien })),
+      .map((a) => ({ annee: a.annee, nom: a.nom || null, montant: require('./attestations').euros(a.centimes), lien: a.lien })),
   };
 });
 
@@ -1056,6 +1056,8 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     currency: 'eur',
     payment_method_types: ['sepa_debit'],
     customer: abo.stripeCustomerId,
+    // Avec NOVA : l'adresse du titulaire du compte, pour l'attestation fiscale à son nom (attestations.js).
+    ...(require('./nova').NUMERO ? { billing_address_collection: 'required' } : {}),
     locale: 'fr',
     metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId },
     success_url: `${APPLI_FAMILLE}?sepa=ok`,
@@ -1084,6 +1086,7 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
     currency: 'eur',
     payment_method_types: ['card', 'sepa_debit'],
     customer: abo.stripeCustomerId,
+    ...(require('./nova').NUMERO ? { billing_address_collection: 'required' } : {}), // comme passerAuSepa
     locale: 'fr',
     metadata: { payeur: '1', fid, uid, abonnement: abo.stripeSubscriptionId },
     success_url: `${APPLI_FAMILLE}?payeur=ok`,
@@ -2431,7 +2434,11 @@ async function payeurEnregistre(session) {
   const suivie = await db.doc(`commandes/${abo.id}`).get();
   const note = suivie.get('carteAttendue') || null;
   const r = deja ? { ancien: null } : await require('./payeur').changer({ db, stripe: stripe(), fid: meta.fid, uid: meta.uid, nom, qui: `appli:${meta.uid}`, logger });
-  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+  await stripe().customers.update(session.customer, {
+    // Avec NOVA : son nom et son adresse, pas ceux de l'ancien payeur (attestation fiscale, attestations.js).
+    ...(require('./nova').NUMERO ? require('./attestations').ficheDuTitulaire(moyen) : {}),
+    invoice_settings: { default_payment_method: pm },
+  });
   await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
   // Les anciens moyens de paiement quittent la fiche : la carte de l'ancien payeur ne peut plus être prélevée, ni
   // choisie par le nouveau sur la page Stripe. Un échec ici ne défait rien (le sien est déjà celui de l'abonnement).
@@ -2483,7 +2490,11 @@ async function sepaEnregistre(session) {
     logger.error(`Mandat SEPA : l'abonnement ${meta.abonnement} n'est pas au client ${session.customer}, rien changé.`);
     return;
   }
-  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+  // Avec NOVA, les factures suivantes au nom du titulaire du compte (le parent, quand l'enfant avait mis sa carte) : le
+  // même nom que sur l'attestation fiscale, qui se fie de toute façon à chaque paiement (attestations.js).
+  const titulaire = require('./nova').NUMERO
+    ? require('./attestations').ficheDuTitulaire(await stripe().paymentMethods.retrieve(pm).catch(() => null)) : {};
+  await stripe().customers.update(session.customer, { ...titulaire, invoice_settings: { default_payment_method: pm } });
   await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
   const ref = db.doc(`families/${meta.fid}`);
   const fam = await ref.get();

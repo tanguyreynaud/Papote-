@@ -7,6 +7,10 @@
 // par e-mail à l'adresse du client Stripe et gardé dans attestations/{année}_{client} (l'appli et l'admin le lisent).
 // Une attestation déjà envoyée ne repart jamais ; un client sans adresse postale chez Stripe attend (« À faire »).
 //
+// À qui : à celui qui a vraiment payé, lu sur chaque paiement (titulaire de la carte ou du compte bancaire), pas au client
+// Stripe (28/12). Un enfant commande avec sa carte puis met le RIB de son parent : le client Stripe reste le même, mais
+// les mois prélevés chez le parent vont sur une attestation au nom du parent, les autres sur celle de l'enfant.
+//
 // Montant : ce que le client a payé dans l'année (date du paiement, heure de Paris), abonnement et mise en service,
 // codes promo déduits, moins ce qui lui a été remboursé dans l'année. Jamais le matériel non rendu ou remplacé, qui
 // est une vente de marchandise (BOFiP BOI-IR-RICI-150-20 §80 : « à l'exclusion de toute fourniture de marchandises »).
@@ -43,6 +47,53 @@ function anneeAEnvoyer(ms) {
   const mois = Number(p.month); const jour = Number(p.day);
   if ((mois === 1 && jour >= 10) || mois === 2 || mois === 3) return Number(p.year) - 1;
   return null;
+}
+
+// Même personne : « M. Jean DUPONT » et « dupont jean ». Civilité, accents, majuscules et ordre des mots ignorés.
+const cleNom = (nom) => String(nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .split(/[^a-z0-9]+/).filter((mot) => mot && !['m', 'mr', 'mme', 'mlle', 'monsieur', 'madame', 'mademoiselle'].includes(mot)).sort().join(' ');
+
+// Factures de l'année, séparées par payeur (pure, testée) : { [id]: { client, payeur, factures } }. id = le client Stripe
+// quand une seule personne a payé dans l'année (le cas courant), sinon client + empreinte du nom : il ne change pas d'un
+// jour à l'autre, une attestation déjà partie ne repart pas. payeur : la fiche du dernier paiement de cette personne.
+function parPayeur(factures, annee) {
+  const { debut, fin } = bornesAnnee(annee);
+  const clients = {};
+  for (const f of factures || []) {
+    if (!f.client || f.payeeLe < debut || f.payeeLe >= fin || !(f.lignes || []).some((l) => ligneEligible(l) && l.montant > 0)) continue;
+    const groupes = clients[f.client] || (clients[f.client] = {});
+    const cle = cleNom(f.payeur && f.payeur.nom);
+    (groupes[cle] || (groupes[cle] = [])).push(f);
+  }
+  const res = {};
+  for (const [client, groupes] of Object.entries(clients)) {
+    const seul = Object.keys(groupes).length === 1;
+    for (const [cle, liste] of Object.entries(groupes)) {
+      const id = seul ? client : `${client}_${require('node:crypto').createHash('sha1').update(cle).digest('hex').slice(0, 8)}`;
+      const recentes = [...liste].sort((a, b) => b.payeeLe - a.payeeLe).map((f) => f.payeur || {});
+      const premier = (champ) => (recentes.find((p) => p[champ]) || {})[champ] || null;
+      res[id] = { client, payeur: { nom: premier('nom'), adresse: premier('adresse'), email: premier('email') }, factures: liste };
+    }
+  }
+  return res;
+}
+
+// Nom, adresse et e-mail de l'attestation (pure, testée). c : client Stripe, dont l'adresse ne sert que s'il s'agit bien
+// de la même personne : jamais l'adresse de l'enfant sous le nom du parent.
+function destinataire(payeur, c) {
+  const lui = !payeur.nom || cleNom(payeur.nom) === cleNom(c && c.name);
+  return {
+    nom: (lui && c && c.name) || payeur.nom || null,
+    adresse: payeur.adresse || (lui ? adresseClient(c) : null),
+    email: (lui ? c && c.email : payeur.email || (c && c.email)) || null,
+  };
+}
+
+// Ce qu'on écrit sur la fiche du client Stripe quand le moyen de paiement change (sepaEnregistre, payeurEnregistre) :
+// le nom et l'adresse du titulaire, pour que les factures suivantes soient au même nom que l'attestation.
+function ficheDuTitulaire(moyen) {
+  const b = (moyen && moyen.billing_details) || {};
+  return { ...(b.name ? { name: String(b.name).trim().slice(0, 80) } : {}), ...(adresseClient(b) ? { address: b.address } : {}) };
 }
 
 // Somme par client (pure, testée).
@@ -158,11 +209,14 @@ function adresseClient(c) {
 function versFacture(f) {
   const meta = (f.subscription_details && f.subscription_details.metadata)
     || (f.parent && f.parent.subscription_details && f.parent.subscription_details.metadata) || f.metadata || {};
+  const titulaire = (f.charge && typeof f.charge === 'object' && f.charge.billing_details) || {};
   return {
     id: f.id,
     client: typeof f.customer === 'string' ? f.customer : f.customer && f.customer.id,
     payeeLe: ((f.status_transitions && f.status_transitions.paid_at) || f.created) * 1000,
     fid: meta.fid || null,
+    // Titulaire de la carte ou du compte prélevé ; sans paiement lisible, le nom écrit sur la facture ce jour-là.
+    payeur: { nom: titulaire.name || f.customer_name || null, adresse: adresseClient(titulaire), email: f.customer_email || null },
     lignes: ((f.lines && f.lines.data) || []).map((l) => ({
       description: l.description,
       montant: (l.amount || 0) - ((l.discount_amounts || []).reduce((t, d) => t + (d.amount || 0), 0)),
@@ -181,44 +235,45 @@ async function attestationsDuJour({ db, stripe, bucket, envoyerMail, mail, numer
   const { debut, fin } = bornesAnnee(annee);
   const s = Math.floor;
   // Une facture créée jusqu'à 2 mois avant l'année peut avoir été payée dedans (prélèvement SEPA en retard).
-  const factures = (await tout(stripe.invoices.list({ status: 'paid', created: { gte: s(debut / 1000) - 62 * 86400, lt: s(fin / 1000) }, limit: 100 })))
+  const factures = (await tout(stripe.invoices.list({ status: 'paid', created: { gte: s(debut / 1000) - 62 * 86400, lt: s(fin / 1000) }, limit: 100, expand: ['data.charge'] })))
     .map(versFacture);
   const remboursements = (await tout(stripe.refunds.list({ created: { gte: s(debut / 1000), lt: s(fin / 1000) }, limit: 100, expand: ['data.charge'] })))
     .filter((r) => r.status === 'succeeded' && r.charge && typeof r.charge === 'object' && r.charge.invoice)
     .map((r) => ({ facture: typeof r.charge.invoice === 'string' ? r.charge.invoice : r.charge.invoice.id, montant: r.amount, le: r.created * 1000 }));
-  const montants = montantsParClient({ factures, remboursements, annee });
   const bilan = { annee, envoyees: 0, deja: 0, sansAdresse: [], erreurs: [] };
-  for (const [client, m] of Object.entries(montants)) {
-    const ref = db.doc(`attestations/${annee}_${client}`);
+  for (const [id, { client, payeur, factures: siennes }] of Object.entries(parPayeur(factures, annee))) {
+    const m = montantsParClient({ factures: siennes, remboursements, annee })[client];
+    if (!m) continue; // tout remboursé
+    const ref = db.doc(`attestations/${annee}_${id}`);
     const avant = await ref.get();
     if (avant.exists && avant.get('envoyeeLe')) { bilan.deja++; continue; }
     try {
       const c = await stripe.customers.retrieve(client);
-      const adresse = adresseClient(c);
-      const base = { annee, client, fid: m.fid, centimes: m.centimes, factures: m.factures, email: (c && c.email) || null, nom: (c && c.name) || null };
-      if (!adresse || !c.name || !c.email) {
+      const { nom, adresse, email } = destinataire(payeur, c);
+      const base = { annee, client, fid: m.fid, centimes: m.centimes, factures: m.factures, email, nom };
+      if (!adresse || !nom || !email) {
         await ref.set({ ...base, statut: 'adresse-manquante', majLe: maintenant }, { merge: true });
         // Prévenu une seule fois par client (pas un e-mail chaque matin jusqu'au 31 mars).
-        if (!(avant.exists && avant.get('statut') === 'adresse-manquante')) bilan.sansAdresse.push(client);
+        if (!(avant.exists && avant.get('statut') === 'adresse-manquante')) bilan.sansAdresse.push(nom ? `${client} (${nom})` : client);
         continue;
       }
-      const fichier = pdf(contenu({ numero, annee, centimes: m.centimes, client: { nom: c.name, adresse }, le: maintenant }));
-      const chemin = `gestion/attestations/${annee}/attestation-${annee}-${client}.pdf`;
+      const fichier = pdf(contenu({ numero, annee, centimes: m.centimes, client: { nom, adresse }, le: maintenant }));
+      const chemin = `gestion/attestations/${annee}/attestation-${annee}-${id}.pdf`;
       // Jeton de téléchargement : le lien que l'appli donne au payeur (mesAttestations, index.js).
       const jeton = require('node:crypto').randomUUID();
       await bucket.file(chemin).save(fichier, { contentType: 'application/pdf', resumable: false, metadata: { metadata: { firebaseStorageDownloadTokens: jeton } } });
       const lien = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(chemin)}?alt=media&token=${jeton}`;
-      await envoyerMail(c.email, mail.attestationFiscale({ nom: c.name, annee, montant: euros(m.centimes), pdf: fichier }));
+      await envoyerMail(email, mail.attestationFiscale({ nom, annee, montant: euros(m.centimes), pdf: fichier }));
       await ref.set({ ...base, statut: 'envoyee', chemin, lien, envoyeeLe: maintenant, majLe: maintenant }, { merge: true });
       // L'appli montre la ligne « Attestation fiscale » seulement aux familles qui en ont une (pas d'appel inutile).
       if (m.fid) await db.doc(`families/${m.fid}`).set({ attestationFiscale: annee }, { merge: true }).catch((e) => logger.error(`Famille ${m.fid} : attestation non notée`, e.message));
       bilan.envoyees++;
     } catch (e) {
-      logger.error(`Attestation ${annee} du client ${client}`, e.message);
-      bilan.erreurs.push(`${client} : ${e.message}`);
+      logger.error(`Attestation ${annee} du client ${id}`, e.message);
+      bilan.erreurs.push(`${id} : ${e.message}`);
     }
   }
   return bilan;
 }
 
-module.exports = { ORGANISME, ligneEligible, anneeAEnvoyer, bornesAnnee, anneeParis, montantsParClient, contenu, pdf, winAnsi, adresseClient, versFacture, attestationsDuJour, euros };
+module.exports = { ORGANISME, ligneEligible, anneeAEnvoyer, bornesAnnee, anneeParis, montantsParClient, parPayeur, destinataire, ficheDuTitulaire, cleNom, contenu, pdf, winAnsi, adresseClient, versFacture, attestationsDuJour, euros };

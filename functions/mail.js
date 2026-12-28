@@ -737,11 +737,13 @@ function avisUnMois({ prenom, famille, lien }) {
 }
 
 // Attestation fiscale annuelle (NOVA, attestations.js) : le PDF joint, le montant dans l'e-mail, comment déclarer.
+// nom : celui qui a payé. Pas de « Bonjour X » ni de « votre déclaration » : l'e-mail peut arriver chez l'enfant qui gère,
+// alors que c'est le compte du parent qui paie (28/12).
 function attestationFiscale({ nom, annee, montant, pdf }) {
   const m = message(`Votre attestation fiscale ${annee} Papote`, [
-    bonjour(nom),
-    `<b>Voici votre attestation fiscale ${annee} : ${echapper(montant)} payés pour Papote.</b>`,
-    'Au printemps, dans votre déclaration de revenus, reportez ce montant dans la rubrique « Emploi d\'un salarié à domicile / services à la personne » (case 7DB en général). Les impôts vous rendent la moitié, même si vous ne payez pas d\'impôts, selon votre situation.',
+    'Bonjour,',
+    `<b>Voici l'attestation fiscale ${annee} : ${echapper(montant)} payés pour Papote.</b>`,
+    `Elle est au nom de <b>${echapper(nom)}</b>, qui a payé cette somme. Au printemps, c'est sur sa déclaration de revenus qu'il faut reporter ce montant, dans la rubrique « Emploi d'un salarié à domicile / services à la personne » (case 7DB en général). Selon la situation, les impôts rendent la moitié, même à une personne qui ne paie pas d'impôts.`,
     'L\'attestation est jointe à cet e-mail (PDF), à garder. Elle est aussi dans l\'appli, Réglages, « Mon profil », « Factures et résiliation ».',
     'Merci de votre confiance,<br>Tanguy, de Papote',
   ]);
