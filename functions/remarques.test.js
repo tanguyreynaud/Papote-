@@ -67,6 +67,8 @@ test('e-mail un mois après : de 30 à 45 jours, abonnement actif, pas en pause 
   assert.strictEqual(avis.due(fam(31), NOW, true), false);
   assert.strictEqual(avis.due(fam(31, { abonnement: { statut: 'suspendu' } }), NOW), false);
   assert.strictEqual(avis.due(fam(31, { fin: { etat: 'panne' } }), NOW), false);
+  assert.strictEqual(avis.due(fam(31, { fin: { etat: 'hospitalisation', jusqua: NOW + JOUR } }), NOW), false);
+  assert.strictEqual(avis.due(fam(31, { fin: { etat: 'hospitalisation', jusqua: NOW - JOUR } }), NOW), true, 'hospitalisation finie : l\'e-mail part');
   assert.strictEqual(avis.due({ installation: { etape: 'tablette', fin: NOW - 31 * JOUR } }, NOW), false);
 });
 

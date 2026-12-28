@@ -27,6 +27,11 @@ arrêtée, les e-mails qui ne partent plus (Brevo en panne ou au quota). La page
 Le pas à pas existe déjà : `/mnt/project-files/audit/alertes-11-11/alerte-google-erreurs.md` (requête des erreurs,
 alerte de journal, **1 heure** entre deux e-mails, ton Gmail personnel).
 
+## 3. Le coupe-circuit des dépenses Google (15 min)
+
+Le pas à pas est dans `docs/surveillance/COUPE-CIRCUIT.md` : budget relié au sujet `budget-papote`, deux services à
+activer, le droit de couper.
+
 ## Ce que tu reçois ensuite, et quand
 
 | Ce qui casse | Par qui | Quand |
@@ -45,6 +50,8 @@ alerte de journal, **1 heure** entre deux e-mails, ton Gmail personnel).
 | Anthropic en panne (chat « indisponible ») | Toi (e-mail) | au 3e échec dans l'heure, 1 par 24 h |
 | OVH refuse les SMS de code | Toi (e-mail) | au 1er refus, 1 par 24 h |
 | Une erreur dans une fonction | Toi par Google (alerte de journal) | 1 par heure au plus |
+| Facture Google à 20 %, aux deux tiers, au plafond, au double | Toi (e-mail Papote) et Google (e-mail du budget) | quelques heures après |
+| Le coupe-circuit ne reçoit plus de relevé de Google | Toi (e-mail) | 2 jours après le dernier |
 
 Un même problème ne t'est écrit **qu'une fois** tant qu'il dure. La carte « État de Papote » de l'accueil de
 l'admin dit où en est chaque chose.

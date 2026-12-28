@@ -12,7 +12,7 @@
 //   annulee       commande annulée avant que la tablette entre dans la famille (annulation avant l'envoi, prélèvement
 //                 SEPA refusé par la banque) : aucune tablette ne viendra. 2e passe du 09/12 : l'appli gardait
 //                 « La tablette est en route. À son arrivée, branchez-la » sous « L'abonnement est arrêté ».
-//   null          rien à dire : tablette déjà dans la famille, famille pas préparée à la commande
+//   null          rien à dire : tablette déjà arrivée, famille pas préparée à la commande
 'use strict';
 
 const livraison = require('./livraison');

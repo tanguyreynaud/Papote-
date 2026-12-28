@@ -119,6 +119,115 @@ test('A2. annulation avant l\'envoi, remboursement refusé : Papote reçoit un e
   assert.ok((await aFaire()).some((l) => /1 remboursement échoué/.test(l)), JSON.stringify(await aFaire()));
 });
 
+test('A2 bis. annulation avant l\'envoi interrompue avant le remboursement : l\'heure suivante la termine, une seule fois', async () => {
+  const { abonnement: id } = await a.commanderEtPayer({ email: 'paul@exemple.fr' });
+  s.boite.length = 0;
+  await s.stripe.api.subscriptions.cancel(id);
+  await s.db.doc(`commandes/${id}`).update({
+    expedition: 'annulee', remboursement: { statut: 'en-cours', montant: 6000 },
+    retractation: { le: s.Timestamp.now(), montant: 6000, enCours: Date.now() },
+  });
+  await s.calme();
+  // Toute fraîche : peut-être encore au travail, on n'y touche pas.
+  await s.tache('finDeGrace');
+  assert.strictEqual(s.stripe.rembourse(id), 0);
+  s.avancer(2 / 24);
+  await s.tache('finDeGrace');
+  await s.tache('finDeGrace');
+  await s.calme();
+  assert.strictEqual(s.stripe.rembourse(id), 6000, '60 € rendus, une fois');
+  const c = await commande(id);
+  assert.strictEqual(c.remboursement.statut, 'fait');
+  assert.strictEqual(c.retractation.enCours, undefined);
+  assert.strictEqual(mailsA('paul@exemple.fr').length, 1, 'un seul e-mail au client');
+});
+
+test('A2 ter. annulation avant l\'envoi : la famille pas remise à jour n\'empêche pas le remboursement', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  const { fid } = await commande(id);
+  await a.entrerParInvitation(paul, fid);
+  await s.calme();
+  const { retrieve, cancel } = s.stripe.api.subscriptions;
+  let arrete = false;
+  s.stripe.api.subscriptions.cancel = async (...x) => { const r = await cancel(...x); arrete = true; return r; };
+  s.stripe.api.subscriptions.retrieve = async (...x) => {
+    if (arrete) { arrete = false; throw new Error('Simulation : Stripe injoignable'); }
+    return retrieve(...x);
+  };
+  try {
+    assert.strictEqual((await s.appeler('resilierAbonnement', { fid }, paul)).remboursement, 'fait');
+    await s.calme();
+  } finally {
+    Object.assign(s.stripe.api.subscriptions, { retrieve, cancel });
+  }
+  erreurAttendue(/pas remise à jour|Stripe injoignable/);
+  assert.strictEqual(s.stripe.rembourse(id), 6000);
+  assert.strictEqual((await commande(id)).retractation.enCours, undefined);
+});
+
+test('A2 quater. tablette revenue, remboursement jamais parti : l\'heure suivante le fait, une seule fois', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await familleAbonnee(paul);
+  await s.stripe.api.subscriptions.cancel(id);
+  const ref = s.db.doc(`commandes/${id}`);
+  await ref.update({ retractation: { le: s.Timestamp.now(), montant: 6000 }, restitution: { statut: 'rendue', recueLe: Date.now(), manquants: [] } });
+  await s.calme();
+  await ref.update({ remboursement: { statut: 'au-retour', montant: 6000 } });
+  await s.calme();
+  s.boite.length = 0;
+  s.avancer(1.1 / 24);
+  await s.tache('finDeGrace');
+  await s.tache('finDeGrace');
+  await s.calme();
+  assert.strictEqual(s.stripe.rembourse(id), 6000);
+  assert.strictEqual((await commande(id)).remboursement.statut, 'fait');
+  assert.strictEqual(mailsA(paul.email).length, 1, JSON.stringify(mailsA(paul.email)));
+});
+
+test('A2 quinquies. contrôle des doublons raté au paiement : refait dans l\'heure', async () => {
+  await a.commanderEtPayer({ email: 'paul@exemple.fr' });
+  const { retrieve } = s.stripe.api.subscriptions;
+  s.stripe.api.subscriptions.retrieve = async (id, o) => {
+    if (o && (o.expand || []).includes('default_payment_method')) throw new Error('Simulation : Stripe injoignable');
+    return retrieve(id, o);
+  };
+  let id;
+  try {
+    ({ abonnement: id } = await a.commanderEtPayer({ email: 'paul@exemple.fr' }));
+    await s.calme();
+  } finally {
+    s.stripe.api.subscriptions.retrieve = retrieve;
+  }
+  assert.ok((await commande(id)).doublonAVerifier);
+  assert.strictEqual((await commande(id)).alerteDoublon, undefined);
+  await s.tache('finDeGrace');
+  await s.calme();
+  const c = await commande(id);
+  assert.strictEqual(c.doublonAVerifier, undefined);
+  assert.strictEqual(c.alerteDoublon.commandes.length, 1);
+});
+
+test('A2 sexies. annulation avant l\'envoi, remboursement refusé, bouton retouché : « déjà annulée », pas d\'e-mail de résiliation', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  const { fid } = await commande(id);
+  await a.entrerParInvitation(paul, fid);
+  await s.calme();
+  s.boite.length = 0;
+  const { create } = s.stripe.api.refunds;
+  s.stripe.api.refunds.create = async () => { throw new Error('Simulation : remboursement refusé'); };
+  try {
+    await assert.rejects(s.appeler('resilierAbonnement', { fid }, paul), /nous le faisons à la main/);
+  } finally {
+    s.stripe.api.refunds.create = create;
+  }
+  await assert.rejects(s.appeler('resilierAbonnement', { fid }, paul), /déjà annulée.*à la main/);
+  await s.calme();
+  erreurAttendue(/remboursement refusé/);
+  assert.deepStrictEqual(mailsA(paul.email).filter((x) => /résiliation/.test(x)), []);
+});
+
 test('A3. casse 130 € en prélèvement SEPA, refusé par la banque après le départ de la tablette : noté, Papote prévenu, « À faire »', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await familleAbonnee(paul);

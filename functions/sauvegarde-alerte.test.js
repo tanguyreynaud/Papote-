@@ -46,7 +46,7 @@ test('alerteSauvegarde : un seul e-mail par retard, pas un par jour ; une nouvel
   for (let j = 10; j <= 20; j++) assert.strictEqual(await alerteSauvegarde({ db, prevenir, maintenant: T0 + j * JOUR }), null);
   assert.strictEqual(envoyes.length, 1);
   assert.match(envoyes[0].titre, /aucune réussie depuis 9 jours/);
-  assert.match(envoyes[0].detail[0], /^Allumez le PC et lancez sauvegarder\.bat/);
+  assert.match(envoyes[0].detail[0], /^Redémarrez le PC : la sauvegarde repart/);
   assert.match(envoyes[0].detail.join(' '), /date du 8 novembre/);
 
   // Le PC note un échec : il est cité dans l'e-mail suivant. Une réussite le 22, puis plus rien jusqu'au 30 ; le 31,

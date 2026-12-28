@@ -551,3 +551,27 @@ test('code promo limité à un produit (applies_to) : il ne baisse ni les mois n
   assert.strictEqual(a.materielOffert({ codePromo: r }), false);
   assert.strictEqual(a.montantManquants({ codePromo: r }, ['chargeur', 'cable']), 1000);
 });
+
+test('hospitalisation : chaque prélèvement annoncé suit la règle des 2 semaines', () => {
+  const { prelevementsHospitalisation: p } = require('./abonnement');
+  const J = 864e5;
+  const u = (a, m, j) => Date.UTC(a, m - 1, j, 9);
+  const dates = (l) => l.map((x) => `${new Date(x.le).toISOString().slice(0, 10)}${x.offert ? ' offert' : ''}`);
+  const c = (debut, jusqua, passees = []) => ({ pause: { motif: 'hospitalisation', debut, jusqua }, hospitalisations: passees });
+  // 20 jours à cheval sur deux mois (12 puis 8) : les deux sont prélevés (relecture argent du 24/12, MARTIN).
+  assert.deepStrictEqual(dates(p(c(u(2027, 7, 12), u(2027, 8, 1)), u(2027, 7, 24))), ['2027-07-24', '2027-08-24']);
+  // 20 jours dans un seul mois : offert, puis le suivant est prélevé.
+  assert.deepStrictEqual(dates(p(c(u(2027, 7, 12), u(2027, 8, 1)), u(2027, 8, 10))), ['2027-08-10 offert', '2027-09-10']);
+  // Deux mois et demi.
+  assert.deepStrictEqual(dates(p(c(u(2027, 7, 1), u(2027, 9, 15)), u(2027, 7, 10))), ['2027-07-10', '2027-08-10 offert', '2027-09-10 offert', '2027-10-10']);
+  // Exactement 2 semaines : prélevé (« plus de » 2 semaines).
+  assert.deepStrictEqual(dates(p(c(u(2027, 7, 2), u(2027, 7, 16)), u(2027, 7, 31))), ['2027-07-31']);
+  // Un premier séjour déjà noté compte dans le mois.
+  assert.deepStrictEqual(dates(p(c(u(2027, 7, 20), u(2027, 7, 28), [{ debut: u(2027, 7, 3), fin: u(2027, 7, 11) }]), u(2027, 7, 31))), ['2027-07-31 offert', '2027-08-31']);
+  // Le 31 : 28 février, puis de nouveau le 31.
+  assert.deepStrictEqual(dates(p(c(u(2027, 1, 20), u(2027, 3, 25)), u(2027, 1, 31), { ancreMs: u(2026, 8, 31) })), ['2027-01-31', '2027-02-28 offert', '2027-03-31 offert', '2027-04-30']);
+  // Abonnement qui s'arrête : rien d'annoncé après le dernier mois.
+  assert.deepStrictEqual(dates(p(c(u(2027, 7, 1), u(2027, 9, 15)), u(2027, 7, 10), { arretMs: u(2027, 7, 10) })), ['2027-07-10']);
+  assert.deepStrictEqual(p({}, u(2027, 7, 10)), []);
+  assert.deepStrictEqual(p(c(1, 2 * J), null), []);
+});

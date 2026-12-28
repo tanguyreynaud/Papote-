@@ -118,7 +118,8 @@ const donneesVu = (fid, m, pid) => ({ type: 'alerte', groupe: 'vu', fid, ...m, .
 // La tablette vient de marquer l'envoi vu : notification tout de suite si c'est la première depuis 2 heures, sinon
 // l'envoi rejoint la fenêtre (vusGroupes l'annonce avec les autres) ; la nuit, il attend 8 h.
 async function envoiVu({ db = base(), fid, pid, avant, apres, maintenant = Date.now(), pousser = envoyer }) {
-  if (!apres || (avant && avant.seenAt) || !apres.seenAt) return 'rien';
+  // Envoi fait avant l'arrivée de la tablette (chez-papote.js) : compté vu, sans le dire.
+  if (!apres || (avant && avant.seenAt) || !apres.seenAt || apres.vuAvantArrivee) return 'rien';
   const fam = await db.doc(`families/${fid}`).get();
   const m = message(apres, fam.exists ? fam.get('name') : '', maintenant);
   if (!m || !(await toujoursLa(db, fid, apres.authorUid))) return 'rien';
@@ -158,10 +159,19 @@ async function vusGroupes({ db = base(), maintenant = Date.now(), pousser = envo
   const finies = await db.collection('vusFenetre').where('fin', '<=', maintenant).get();
   let n = 0;
   for (const d of finies.docs) {
-    const { fid, uid, pids } = d.data() || {};
     try {
-      // Effacée AVANT l'envoi : un raté d'effacement ne renvoie pas la même notification 5 minutes plus tard.
-      await d.ref.delete();
+      // Effacée AVANT l'envoi : un raté d'effacement ne renvoie pas la même notification 5 minutes plus tard. Relue au
+      // même instant (24/12) : un envoi vu depuis la lecture a pu ouvrir une nouvelle fenêtre au même endroit ; elle
+      // reste, et les envois de la fenêtre finie partent quand même.
+      const ref = db.doc(`vusFenetre/${d.id}`);
+      const { fid, uid, pids } = await db.runTransaction(async (tx) => {
+        const f = await tx.get(ref);
+        if (!f.exists) return {}; // déjà traitée
+        if (Number(f.get('fin')) > maintenant) return d.data();
+        const finie = f.data();
+        tx.delete(ref);
+        return finie;
+      });
       if (!fid || !uid || !Array.isArray(pids) || !pids.length) continue;
       if (laNuit(maintenant)) {
         await Promise.all(pids.filter((p) => ID.test(p || '')).map((pid) => db.doc(`vusEnAttente/${fid}_${pid}`).set({ fid, pid, uid, le: maintenant })));

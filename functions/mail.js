@@ -291,6 +291,16 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
   });
 }
 
+// Tablette réparée ou de remplacement (« Colis déposé », 24/12) : avant, elle repartait sans un mot ni numéro de suivi.
+function tabletteRepartie({ nom, reparee, suivi, lien, relais }) {
+  return message('Votre tablette Papote est en route', [
+    bonjour(nom),
+    `<b>${reparee ? 'Votre tablette est réparée et vient de repartir.' : 'La nouvelle tablette vient de partir.'}</b>${suivi && relais ? ' Mondial Relay vous prévient dès qu\'elle est au point relais.' : ''}`,
+    suivi ? { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] } : null,
+    'À son arrivée, branchez-la et appuyez 3 secondes sur le bouton d\'allumage : elle retrouve votre famille toute seule, avec ses photos.',
+  ], suivi && lien ? { texte: 'Suivre mon colis', lien } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
+}
+
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
 // lien : bouton qui connecte directement celui qui a payé (index.js, lienDirectPayeur) ; sans lui, l'appli seule.
 function tabletteRemise({ nom, code, preparee, lien }) {
@@ -383,7 +393,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', promo.regle || '60 € de mise en service'],
-      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
+      ['Ensuite', promo.ensuite || `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
@@ -632,13 +642,14 @@ function installationFinie({ prenom, famille, lien }) {
 }
 
 // Appel ou SOS de la tablette qui n'a fait sonner aucun téléphone (D1) : tous les proches le savent par e-mail.
+// « L'appli » (25/12) : la carte SIM de la tablette a pu faire sonner un téléphone, le serveur ne le sait pas.
 function appelSansTelephone({ nom, sos, lien }) {
   const qui = echapper(nom || 'Votre proche');
-  return message(sos ? `SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} : aucun téléphone n'a sonné` : `${nom || 'Votre proche'} a appelé, aucun téléphone n'a sonné`, [
+  return message(sos ? `SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} : l'appli n'a fait sonner aucun téléphone` : `${nom || 'Votre proche'} a appelé, l'appli n'a fait sonner aucun téléphone`, [
     'Bonjour,',
     sos
-      ? { encadre: `<b>${qui} a appuyé sur le bouton SOS, mais aucun téléphone n'a sonné.</b> Rappelez votre proche dès que possible. En cas d'urgence : 15 ou 112.` }
-      : `<b>${qui} a appelé depuis sa tablette, mais aucun téléphone n'a sonné.</b>`,
+      ? { encadre: `<b>${qui} a appuyé sur le bouton SOS, mais l'appli Papote n'a fait sonner aucun téléphone.</b> Rappelez votre proche dès que possible. En cas d'urgence : 15 ou 112.` }
+      : `<b>${qui} a appelé depuis sa tablette, mais l'appli Papote n'a fait sonner aucun téléphone.</b>`,
     'Pour que les appels sonnent la prochaine fois :',
     { etapes: [
       'Dans l\'appli Papote : Réglages, « Mon profil ». Sous « Ce téléphone », activez « Notifications ».',
@@ -694,8 +705,8 @@ function relancePhoto({ prenom, nom, lien, titre, texte, reglage, nouvelle }) {
     ...(nouvelle ? [echapper(nouvelle)] : []),
     `<b>${echapper(texte || 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.')}</b>`,
     { petit: reglage
-      ? `<a href="${echapper(reglage)}" style="color:${C.doux}">Ne plus recevoir ces rappels</a> : coupez « Petits rappels » dans « Mon profil ».`
-      : 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Petits rappels ».' },
+      ? `<a href="${echapper(reglage)}" style="color:${C.doux}">Ne plus recevoir ces rappels</a> : coupez « Me rappeler d’envoyer » dans « Mon profil ».`
+      : 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Me rappeler d\'envoyer ».' },
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
@@ -825,19 +836,60 @@ function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
   ], { texte: 'Régler le paiement', lien });
 }
 
-// Hospitalisation du proche (pauseHospitalisation) : prélèvements en pause jusqu'à une date, puis repris.
-function pausePrelevements({ nom, famille, jusqua }) {
-  return message('Vos prélèvements Papote sont en pause', [
+// Hospitalisation du proche (pauseHospitalisation) : la date de sortie prévue et chaque prélèvement qu'elle touche. Avant
+// (24/12) : « Rien ne sera prélevé jusqu'au… », faux quand la pause est à cheval sur deux mois (CGV art. 5 : un mois
+// n'est pas prélevé s'il compte plus de 2 semaines d'hôpital).
+//   prelevements : abonnement.prelevementsHospitalisation ; montant : prix du mois (centimes), null s'il n'est pas sûr
+//   (code promo) ; change : date de sortie changée depuis le premier e-mail.
+function pausePrelevements({ nom, famille, jusqua, prelevements = [], montant = null, change = false }) {
+  const paye = montant ? euros(montant) : 'prélevé comme d\'habitude';
+  return message(change ? 'Hospitalisation : la nouvelle date est notée' : 'Hospitalisation : c\'est noté', [
     bonjour(nom),
-    `<b>Rien ne sera prélevé jusqu'au ${dateEnClair(jusqua)}</b> pour l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}. La tablette continue de fonctionner normalement.`,
-    'Si la situation change avant cette date, répondez à cet e-mail : nous adaptons.',
+    `<b>Nous avons noté l'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} jusqu'au ${dateEnClair(jusqua)}.</b> La tablette continue de fonctionner normalement.`,
+    prelevements.length ? (prelevements.some((p) => p.offert)
+      ? 'Un mois avec plus de 2 semaines à l\'hôpital n\'est pas prélevé. Voici ce que cela donne :'
+      : 'Seul un mois avec plus de 2 semaines à l\'hôpital n\'est pas prélevé. Ici, ce n\'est le cas d\'aucun mois. Vos prochains prélèvements :') : null,
+    prelevements.length ? { fiche: prelevements.map((p) => [dateEnClair(p.le), p.offert ? '<b>rien à payer</b>' : paye]) } : null,
+    'Si la date de sortie change, répondez à cet e-mail : nous recalculons.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
-function reprisePrelevements({ nom, famille }) {
-  return message('Vos prélèvements Papote reprennent', [
+// « Rembourser un mois » (gestionCommande, rembourserMois) : dit au client ce qui revient, et sur quoi.
+function moisRembourse({ nom, famille, montant }) {
+  return message('Un mois de Papote vous est remboursé', [
     bonjour(nom),
-    `<b>La pause de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est terminée.</b> Les prélèvements reprennent : ${OFFRE}, sans engagement. Rien à faire de votre côté.`,
+    `<b>Nous vous remboursons ${euros(montant)}</b>, votre dernier mois d'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.`,
+    'La somme revient sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
+// Hospitalisation notée après le prélèvement (hospitalisation.js) : mois rendus, ou refusés par la banque et annulés.
+//   rembourses, annules : [{ mois (ms, fin du mois), montant (centimes) }].
+function moisHospitalisation({ nom, famille, rembourses = [], annules = [] }) {
+  const total = rembourses.reduce((t, m) => t + m.montant, 0);
+  const n = rembourses.length || annules.length;
+  const sujet = rembourses.length
+    ? `Hospitalisation : ${n > 1 ? `${n} mois vous sont remboursés` : 'un mois vous est remboursé'}`
+    : `Hospitalisation : ${n > 1 ? `${n} mois ne sont plus à payer` : 'un mois n\'est plus à payer'}`;
+  return message(sujet, [
+    bonjour(nom),
+    `Un mois avec plus de 2 semaines à l'hôpital n'est pas dû. ${famille ? `Pour l'abonnement Papote ${deOuD(famille)}${echapper(famille)}, voici` : 'Voici'} ce que cela donne :`,
+    { fiche: [
+      ...rembourses.map((m) => [`Mois fini le ${dateEnClair(m.mois)}`, `<b>${euros(m.montant)} remboursés</b>`]),
+      ...annules.map((m) => [`Mois fini le ${dateEnClair(m.mois)}`, '<b>rien à payer</b>']),
+    ] },
+    total ? `Les ${euros(total)} reviennent sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.` : 'Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
+// prochain : { le, offert } du prochain prélèvement (les jours passés à l'hôpital comptent encore pour ce mois).
+function reprisePrelevements({ nom, famille, prochain = null, montant = null }) {
+  return message('Hospitalisation terminée : la suite', [
+    bonjour(nom),
+    `<b>L'hospitalisation ${famille ? `${deOuD(famille)}${echapper(famille)}` : 'de votre proche'} est notée comme terminée.</b> Rien à faire de votre côté.`,
+    prochain ? (prochain.offert
+      ? `Le mois qui finit le <b>${dateEnClair(prochain.le)}</b> compte plus de 2 semaines à l'hôpital : <b>il n'est pas prélevé</b>. L'abonnement reprend normalement ensuite.`
+      : `Prochain prélèvement : le <b>${dateEnClair(prochain.le)}</b>${montant ? `, ${euros(montant)}` : ''}.`) : 'L\'abonnement reprend normalement.',
     'Nous espérons que tout va bien.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
@@ -1004,25 +1056,51 @@ function resiliationAnnulee({ nom, famille, par = null, copie = false, payeur = 
 
 // « Payer à la place de… » dans l'appli (Tanguy, 09/12) : un autre responsable a mis son moyen de paiement.
 // À l'ancien payeur : il n'est plus prélevé, il reste responsable.
-function payeurRemplace({ nom, famille, par }) {
+// sansCarte : on attendait encore sa carte, rien n'a jamais été prélevé chez lui.
+function payeurRemplace({ nom, famille, par, sansCarte = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Vous ne payez plus l\'abonnement Papote', [
     bonjour(nom),
-    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.`,
+    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> ${sansCarte ? 'Vous n\'avez plus de carte à ajouter : rien ne sera prélevé chez vous.' : 'Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.'}`,
     'Rien d\'autre ne change : vous restez responsable de la famille, et la tablette continue comme avant.',
     // L'assistant d'abord (règle des e-mails) ; « Aide » est le bouton de la barre du bas de l'appli.
     'Ce n\'était pas prévu ? Parlez-en en famille, ou posez la question à notre assistant : bouton « Aide », en bas de l\'appli.',
   ], APPLI_RETOUR);
 }
+// Au nouveau payeur choisi dans l'admin (carte-attendue.js) : sa carte manque, celle de l'ancien sert encore.
+function carteDemandee({ nom, famille, ancien, code = null, relance = false }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message(relance ? 'Rappel : ajoutez votre carte pour Papote' : 'Ajoutez votre carte pour l\'abonnement Papote', [
+    bonjour(nom),
+    `<b>Vous payez maintenant l'abonnement Papote${de}. Il reste à ajouter votre carte ou votre compte bancaire.</b>`,
+    `En attendant, les prélèvements se font encore chez ${ancien ? echapper(ancien) : 'l\'ancien payeur'}.`,
+    'Cela prend une minute, sur la page sécurisée de Stripe. Rien n\'est prélevé tout de suite : même montant, même date.',
+    numeroDuPayeur(code),
+  ], { texte: 'Ajouter ma carte', lien: LIEN_ABONNEMENT });
+}
 // Au nouveau payeur : c'est noté.
-function payeurConfirme({ nom, famille }) {
+function payeurConfirme({ nom, famille, code = null }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Vous payez maintenant l\'abonnement Papote', [
     bonjour(nom),
     `<b>C'est noté : l'abonnement Papote${de} est maintenant prélevé sur votre moyen de paiement.</b> Même montant, même date.`,
     'Les factures sont à votre nom, et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
+    numeroDuPayeur(code),
   ], APPLI_RETOUR);
 }
+// Au nouveau payeur, quand c'est Papote qui a fait le changement dans l'admin, à la demande de la famille. Rien sur le
+// moyen de paiement : il ne change pas à ce moment-là.
+function payeurChange({ nom, famille, code }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message('L\'abonnement Papote est maintenant à votre nom', [
+    bonjour(nom),
+    `<b>À la demande de la famille, l'abonnement Papote${de} est maintenant à votre nom.</b>`,
+    'Les factures et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
+    numeroDuPayeur(code),
+  ], APPLI_RETOUR);
+}
+const numeroDuPayeur = (code) => (code
+  ? `Votre numéro de commande : <b>${echapper(code)}</b>. Gardez-le : il remplace l'ancien et peut vous être demandé par notre assistant.` : null);
 
 // fin : abonnement terminé ou commande annulée (le seul e-mail de retour, avec le mode d'emploi) ;
 // sinon remplacement d'un élément du kit. qr : lien vers le QR code à montrer au point relais (sans impression).
@@ -1062,7 +1140,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
     ] : panne ? [
       CARTON_ETAPE,
       'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
-      'Dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle.',
+      'Dès que la tablette nous parvient, nous vous la renvoyons réparée, ou nous vous en envoyons une autre.',
     ] : cassee ? [
       'Mettez la tablette cassée dans un carton et collez le bon de retour dessus.',
       'Déposez le colis dans un point relais Mondial Relay.',
@@ -1123,9 +1201,12 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   const preleve = montant - retenue;
   const deduit = !retenue ? '' : `${deces ? ' ' : ' Comme prévu, '}<b>${euros(retenue)}</b> ${deces ? 'ont été' : 'sont'} retirés de votre remboursement.`;
-  return message('Nous avons bien reçu la tablette', [
+  const sansTablette = (manquants || []).includes('tablette');
+  return message(sansTablette ? 'Nous avons bien reçu votre colis' : 'Nous avons bien reçu la tablette', [
     bonjour(nom),
-    deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
+    // Colis revenu sans la tablette (24/12) : « La tablette est bien revenue. Il manquait : tablette » se contredisait.
+    sansTablette ? `<b>Votre colis est bien arrivé chez nous.</b>${deces ? ' Merci d\'avoir pris ce temps.' : ''}`
+      : deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${deduit}${retenue && !preleve ? '' : echec
         ? ` Le prélèvement de ${euros(preleve)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
@@ -1507,44 +1588,92 @@ function livresComptables({ resume, titres }) {
   ], { texte: 'Ouvrir la comptabilité', lien: `${ADMIN}#compta` }, { interne: true });
 }
 
-// Coupe-circuit de facturation Google Cloud (budget.js) : palier 'alerte' (30 €), 'avertissement' (100 €),
-// 'coupure' (150 €, facturation désactivée) ; coupee = false si la coupure a échoué, null si elle est en cours.
-function budget({ palier, montant, paliers, coupee = true }) {
-  const lien = 'https://console.cloud.google.com/billing';
-  const bouton = { texte: 'Ouvrir la facturation Google Cloud', lien };
+// Coupe-circuit des dépenses Google Cloud (budget.js). quoi : 'alerte' (20 % du plafond), 'avertissement' (2/3),
+// 'economie' (plafond : mode économie), 'fin-economie' (nouveau mois), 'bond' (ça monte vite), 'urgence' (double du
+// plafond), 'rappel' (chaque jour après « J'ai vu »), 'coupure-en-cours', 'coupure-ratee', 'coupee'.
+// montant, plafond, economie (prochain arrêt), urgence, hausse : textes déjà en euros ; limite : heure de la coupure.
+const heureParis = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
+function budget({ quoi, montant, plafond, familles, economie, urgence, limite, mode, hausse }) {
+  const facturation = { texte: 'Ouvrir la facturation Google Cloud', lien: 'https://console.cloud.google.com/billing' };
+  const versAdmin = { texte: 'Ouvrir l\'admin', lien: ADMIN };
+  const fiche = { fiche: [['Facture Google du mois', montant], ['Plafond du mois', familles > 150 ? `${plafond} (1 € par famille qui paie)` : `${plafond} (minimum)`],
+    ['Mode économie', economie ? `à ${economie}` : 'arrêté pour ce mois-ci'], ['Dernière marche', `à ${urgence}`]] };
+  const garde = 'Les appels, le SOS, les photos, les rappels et les mises à jour continuent.';
+  const pause = 'En pause : la voix naturelle des messages (la tablette lit avec sa propre voix) et le compteur de visites du site.';
   const relancer = { etapes: [
-    'Trouvez ce qui a coûté (Rapports de facturation).',
-    'Pour tout relancer : Facturation > Gestion des comptes > Papote > Associer un compte de facturation.',
+    'Trouvez ce qui a coûté : Facturation > Rapports, regroupés par service.',
+    'Pour tout relancer : Facturation > Gestion des comptes > projet Papote > Associer un compte de facturation.',
+    'Dites-le à Claude : il cherchera la cause avec vous.',
   ] };
-  if (palier === 'alerte') {
+  const derniere = mode === 'jamais' ? 'Rien ne sera coupé tout seul.' : mode === 'office' ? `À ${urgence}, tout serait coupé.`
+    : `À ${urgence}, vous recevrez un e-mail urgent : sans réponse de votre part en 24 h, tout serait coupé.`;
+  if (quoi === 'alerte') {
     return message(`Papote : la facture Google Cloud du mois atteint ${montant}`, [
-      { fiche: [['Facture du mois', montant], ['Alerte', `à partir de ${paliers.alerte} €`], ['Coupure', `à ${paliers.coupure} €`]] },
-      `<b>Rien n'est coupé, rien à faire.</b> Tout serait coupé à ${paliers.coupure} €.`,
-    ], bouton, { interne: true });
+      fiche,
+      '<b>Rien n\'est coupé, rien à faire.</b> C\'est un simple repère.',
+    ], facturation, { interne: true });
   }
-  if (palier === 'avertissement') {
-    return message(`Attention : coupe-circuit bientôt, facture Google Cloud à ${montant}`, [
-      { encadre: `<b>À ${paliers.coupure} €, tout sera coupé : l'appli, les tablettes et le site ne marcheront plus.</b> La facture Google Cloud atteint ${montant} ce mois-ci.` },
-      'Si c\'est normal parce que Papote a grandi, demandez à Claude de monter le seuil. Sinon, regardez ce qui coûte.',
-    ], bouton, { interne: true });
+  if (quoi === 'avertissement') {
+    return message(`Attention : facture Google Cloud à ${montant}, mode économie à ${economie || plafond}`, [
+      { encadre: `<b>La facture Google approche du plafond du mois.</b> À ${economie || plafond}, le mode économie se met en route tout seul. ${garde}` },
+      fiche,
+      'Si c\'est normal parce que Papote a grandi, rien à faire. Sinon, regardez ce qui coûte.',
+    ], facturation, { interne: true });
   }
-  // coupee null : la coupure va être faite ; cet e-mail part avant, tant que les fonctions tournent encore.
-  if (coupee === null) {
+  if (quoi === 'bond') {
+    return message(`Papote : la facture Google Cloud a pris ${hausse} aujourd'hui`, [
+      { encadre: `<b>La facture Google monte vite : ${hausse} de plus depuis ce matin.</b> Rien n'est coupé.` },
+      fiche,
+      'Un seul e-mail de ce genre par jour. Si vous ne voyez pas pourquoi, regardez ce qui coûte.',
+    ], facturation, { interne: true });
+  }
+  if (quoi === 'economie') {
+    return message(`MODE ÉCONOMIE : facture Google Cloud à ${montant}`, [
+      { encadre: `<b>Le plafond du mois est atteint : Papote est passée en mode économie.</b> ${garde}` },
+      pause,
+      fiche,
+      `Pour en sortir : bouton « Relancer » de la ligne « Dépenses Google », dans l'admin. ${derniere}`,
+    ], versAdmin, { interne: true });
+  }
+  if (quoi === 'fin-economie') {
+    return message('Papote : nouveau mois, le mode économie est arrêté', [
+      '<b>Tout est revenu comme avant</b> : la voix naturelle et le compteur de visites sont repartis.',
+      'Si la cause du mois dernier n\'est pas trouvée, le mode économie reviendra au même montant.',
+    ], versAdmin, { interne: true });
+  }
+  if (quoi === 'urgence') {
+    return message(`URGENT : facture Google Cloud à ${montant}, le double du plafond`, [
+      { encadre: mode === 'jamais'
+        ? `<b>La facture Google a doublé le plafond du mois et continue de monter.</b> Rien ne sera coupé tout seul : c'est à vous d'agir.`
+        : `<b>Sans réponse de votre part, tout sera coupé le ${limite}.</b> La facture Google a doublé le plafond du mois malgré le mode économie.` },
+      mode === 'jamais' ? null : 'Pour empêcher la coupure : bouton « J\'ai vu, ne coupe pas » de la ligne « Dépenses Google », dans l\'admin.',
+      mode === 'jamais' ? null : 'Si tout est coupé : l\'appli, les appels vidéo, les photos et l\'admin s\'arrêtent. Les tablettes gardent leur famille, leurs photos, l\'appel par téléphone et le SMS du SOS. Les données ne sont pas effacées tout de suite, mais Google ne garantit pas de les garder : relancez vite.',
+      fiche,
+    ].filter(Boolean), versAdmin, { interne: true });
+  }
+  if (quoi === 'rappel') {
+    return message(`Rappel : facture Google Cloud à ${montant}, au-dessus du double du plafond`, [
+      { encadre: '<b>Rien ne sera coupé tout seul ce mois-ci</b> : vous avez dit « ne coupe pas ». La facture continue de monter.' },
+      fiche,
+      'Un rappel par jour tant que ça dure.',
+    ], facturation, { interne: true });
+  }
+  if (quoi === 'coupure-en-cours') {
     return message(`COUPE-CIRCUIT en cours : facture Google Cloud à ${montant}`, [
-      { encadre: `<b>Le coupe-circuit coupe tout maintenant</b> : la facture Google Cloud a atteint ${montant} ce mois-ci. L'appli et les tablettes vont s'arrêter. Les données ne sont pas effacées.` },
+      { encadre: `<b>Le coupe-circuit coupe tout maintenant</b> : la facture Google Cloud a atteint ${montant} ce mois-ci${mode === 'sans-reponse' ? ', et l\'e-mail urgent est resté sans réponse 24 h' : ''}. L'appli, les appels vidéo et l'admin vont s'arrêter. Les données ne sont pas effacées tout de suite, mais Google ne garantit pas de les garder : relancez vite.` },
       'Si la coupure échoue, un second e-mail « URGENT » suit.',
       relancer,
-    ], bouton, { interne: true });
+    ], facturation, { interne: true });
   }
-  if (!coupee) {
+  if (quoi === 'coupure-ratee') {
     return message(`URGENT : facture Google Cloud à ${montant}, le coupe-circuit n'a pas pu couper`, [
-      { encadre: `<b>Coupez la facturation vous-même</b> : Facturation > Gestion des comptes > Papote > Désactiver la facturation. La facture a atteint ${montant} et le coupe-circuit n'a pas pu couper.` },
-    ], bouton, { interne: true });
+      { encadre: `<b>Coupez la facturation vous-même</b> : Facturation > Gestion des comptes > projet Papote > Désactiver la facturation. La facture a atteint ${montant} et le coupe-circuit n'a pas pu couper.` },
+    ], facturation, { interne: true });
   }
   return message(`COUPE-CIRCUIT : facturation Google Cloud désactivée à ${montant}`, [
-    { encadre: `<b>Tout est coupé : l'appli et les tablettes sont arrêtées.</b> La facture Google Cloud a atteint ${montant} ce mois-ci. Les données ne sont pas effacées.` },
+    { encadre: `<b>Tout est coupé : l'appli, les appels vidéo et l'admin sont arrêtés.</b> La facture Google Cloud a atteint ${montant} ce mois-ci. Les tablettes gardent leur famille, leurs photos, l'appel par téléphone et le SMS du SOS. Les données ne sont pas effacées tout de suite, mais Google ne garantit pas de les garder : relancez vite.` },
     relancer,
-  ], bouton, { interne: true });
+  ], facturation, { interne: true });
 }
 
 // E-mails « de confort » (audit sécurité 11/11, L1 et L8, A28) : ils font plaisir mais peuvent attendre ou manquer.
@@ -1589,7 +1718,8 @@ async function envoyer(options) {
   try {
     await module.exports.expedier(options);
   } catch (e) {
-    if (apresEchec && !options.enNombre && !estConfort(options.contenu)) {
+    // sansReprise : l'appelant montre l'échec à la personne, qui renvoie elle-même (réponse écrite dans l'admin).
+    if (apresEchec && !options.enNombre && !options.sansReprise && !estConfort(options.contenu)) {
       await Promise.resolve().then(() => apresEchec(options, e)).catch(() => null);
     }
     throw e;
@@ -1652,15 +1782,23 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse, moisHospitalisation,
   // fin de contrat
-  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
+  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget, heureParis,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
 for (const nom of CONFORT) module.exports[nom] = marquerConfort(module.exports[nom]);
+// Récapitulatifs envoyés à Papote : un e-mail seulement, jamais une notification sur le téléphone de l'admin
+// (push-admin.js : tout autre e-mail à contact@ demande un geste et part aussi en notification, 25/12).
+// Les e-mails « budget » (facture Google qui approche du plafond, coupe-circuit) demandent un geste : notifiés.
+const SANS_NOTIFICATION = ['recapSemaine', 'livresComptables', 'bilanSupport'];
+for (const nom of SANS_NOTIFICATION) {
+  const f = module.exports[nom];
+  module.exports[nom] = (...args) => Object.defineProperty(f(...args), 'sansNotification', { value: true });
+}
 // Marque non énumérable « marketing » (comme « confort ») : la simulation des parcours refuse tout e-mail sans elle qui
 // porterait un lien ou un en-tête de désinscription.
 for (const nom of MARKETING) {

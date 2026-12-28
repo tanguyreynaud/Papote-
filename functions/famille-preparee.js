@@ -24,6 +24,8 @@
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { regles: installation } = require('./installation');
+const chezPapote = require('./chez-papote');
+const { telNormalise } = require('./tel-unique');
 
 // Tablette perdue ou hors service : jamais plus jumelée (même liste que gestion.js).
 const ETATS_BLOQUES = ['perdue', 'hors-service'];
@@ -71,6 +73,12 @@ function estLePayeur(famille, membre) {
   return String((membre && membre.email) || '').trim().toLowerCase() === payeur;
 }
 
+// Cette tablette remplace-t-elle celle que la commande avait déjà chez le client (panne, casse, perte) ? Pure.
+function remplace(commande, stock) {
+  const r = commande && commande.remplacement;
+  return !!(r && r.nouvelle && r.nouvelle === stock && commande.tabletteRelieeLe);
+}
+
 // Que faire du code qu'une tablette vient d'afficher (pure, testée).
 // fiche : sa fiche stock (ou null) ; commande : la commande de la fiche ; famille : la famille de la commande.
 // → { etat: 'jumeler', fid } ou { etat: <raison de ne rien faire> }.
@@ -111,15 +119,15 @@ function codeAuDepart(codes, maintenant, fraicheurMs = CODE_FRAIS_MS) {
 }
 
 // Tablette qui a internet (elle vient d'écrire son code) mais ne trouve pas sa famille (pure, testée) : ce qui manque,
-// pour prévenir Papote tout de suite (M0 : son écran dit « Papote est prévenu et s'en occupe » au bout de 2 min).
+// pour prévenir Papote tout de suite (M0 : au bout de 2 min, son écran demande de la laisser allumée).
 // null : rien d'anormal, elle entre dans sa famille, ou elle est encore chez Papote (fiche du stock sans commande,
 // commande pas encore partie : allumée pendant la préparation).
 // → { cle (anti-doublon : une alerte par tablette et par commande), titre, detail } ou null.
-const CHEZ_PAPOTE = ['en-stock', 'preparee', 'a-reparer', 'revenue'];
+const AU_STOCK = ['en-stock', 'preparee', 'a-reparer', 'revenue'];
 function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, serieConnue = false }) {
   const etat = decision && decision.etat;
   if (!etat || etat === 'jumeler' || etat === 'deja-pris' || etat === 'pas-envoyee' || etat === 'retour-demande') return null;
-  if (etat === 'sans-commande' && CHEZ_PAPOTE.includes(fiche && fiche.etat)) return null;
+  if (etat === 'sans-commande' && AU_STOCK.includes(fiche && fiche.etat)) return null;
   if (['sans-famille', 'pas-preparee'].includes(etat) && commande && commande.expedition !== 'envoyee') return null;
   const ident = String(p.serie || p.tabletUid || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
   if (!ident) return null;
@@ -137,7 +145,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
   };
   const gestes = {
     inconnue: serieConnue
-      ? 'Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).'
+      ? 'Réinstallez-la sur le PC (Stocks et envois, « J\'installe une tablette »).'
       : 'Vérifiez le n° de série sur sa fiche dans Stock (ou ajoutez la tablette au stock).',
     bloquee: 'Retrouvée ? Changez son état dans Stock. Sinon, elle est peut-être entre de mauvaises mains.',
     'sans-commande': 'Reliez sa fiche à la commande du client dans Stock : elle entrera seule dans sa famille à son prochain code (15 min au plus).',
@@ -152,7 +160,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
     detail: [
       gestes[etat] || 'Regardez sa fiche dans Stock.',
       `La tablette ${nom}${p.serie && fiche && fiche.ref ? ` (n° de série ${p.serie})` : ''} a internet et affiche son code, mais elle ne trouve pas sa famille : ${manque}.`,
-      'Son écran dit à la personne que Papote est prévenu et s\'en occupe.',
+      'Son écran demande à la personne de la laisser allumée.',
     ],
   };
 }
@@ -179,8 +187,8 @@ function verdictAvantColis({ code, trouvee, ficheId, fiche, commande, famille })
     'autre-famille': 'Sa fiche du stock la dit dans une autre famille : remettez-la à zéro avant de l\'envoyer.',
   };
   if (d.etat !== 'jumeler' || d.fid !== commande.fid) return non(d.etat, raisons[d.etat] || `Elle ne trouverait pas sa famille (${d.etat}).`);
-  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la, vérifiez qu\'elle a internet, puis touchez « Vérifier ».');
-  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).');
+  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la, vérifiez qu\'elle a internet, puis touchez « Relier à la famille ».');
+  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Réinstallez-la sur le PC (Stocks et envois, « J\'installe une tablette »).');
   if (trouvee !== ficheId) return non('autre-tablette', 'La tablette allumée devant vous n\'est pas celle choisie pour cette commande. Prenez la bonne tablette, ou changez-la à l\'étape « Choisir la tablette ».');
   return { ok: true, etat: 'ok', message: null };
 }
@@ -209,7 +217,63 @@ async function avantColis(db, { stock, commande, maintenant = Date.now() }, logg
     }
   }
   const v = verdictAvantColis({ code, trouvee, ficheId: stock, fiche, commande: c, famille });
-  return v.ok ? { ...v, famille: famille && !famille.nomAChoisir ? famille.name || null : null, client: (c && c.nom) || null } : v;
+  return v.ok ? { ...v, famille: famille && !famille.nomAChoisir ? famille.name || null : null, client: (c && c.nom) || null, code: code.id } : v;
+}
+
+// « Relier à la famille » (Préparer l'envoi, Tanguy 23/12 ; avant : « Vérifier », avantColis, qui ne faisait que dire
+// oui) : la tablette entre dans sa famille pendant la préparation, avec le statut « chez Papote » (chez-papote.js).
+// Rejoué : une tablette déjà entrée répond pareil. attendre : le temps laissé à la tablette pour écrire sa fiche.
+// → { ok: true, famille, client, prete } (prete : elle est vraiment dedans, on peut l'éteindre) ou { ok: false, etat, message }.
+// Première version de la tablette qui connaît « chez Papote » (la publiée d'avant : 254, 2.99.147). Plus ancienne, reliée
+// ici, elle afficherait les photos sur l'établi et la famille lirait « Mamie a vu » (relecture du 24/12).
+const VERSION_CHEZ_PAPOTE = 255;
+async function relier(db, { stock, commande, attendre = 20000, pause = 1000 }, logger) {
+  const dejaLa = async () => {
+    const c = commande ? (await db.doc(`commandes/${commande}`).get()).data() : null;
+    const fam = c && c.fid ? (await db.doc(`families/${c.fid}`).get()).data() : null;
+    const e = Object.entries((fam && fam.chezPapote) || {}).find(([, x]) => x.stock === stock && x.commande === commande);
+    return e ? { fid: c.fid, cle: e[0], fam, c } : null;
+  };
+  let la = await dejaLa();
+  if (!la) {
+    const v = await avantColis(db, { stock, commande }, logger);
+    if (!v.ok) return v;
+    // Écrite par la tablette avec son code (Sync.newPairing) ; absente : version d'avant.
+    if (!(((await db.doc(`pairings/${v.code}`).get()).data() || {}).version >= VERSION_CHEZ_PAPOTE)) {
+      return { ok: false, etat: 'ancienne-version', message: 'Mettez d\'abord la tablette à jour. Attendez son nouveau code (15 min au plus), puis recommencez.' };
+    }
+    const fait = await db.runTransaction(async (tx) => {
+      const cRef = db.doc(`commandes/${commande}`);
+      const pRef = db.doc(`pairings/${v.code}`);
+      const [c, p] = await Promise.all([tx.get(cRef), tx.get(pRef)]);
+      const famRef = db.doc(`families/${c.get('fid')}`);
+      const fam = await tx.get(famRef);
+      if (c.get('expedition') !== 'a-preparer') return { ok: false, etat: 'pas-a-preparer', message: 'Cette commande n\'est plus à préparer : rechargez la page.' };
+      if (!fam.exists || !p.exists || p.get('status') !== 'waiting') return { ok: false, etat: 'silence', message: 'La tablette vient de changer de code. Attendez quelques secondes, puis recommencez.' };
+      tx.update(pRef, {
+        status: 'confirmed', fid: c.get('fid'), auto: true, chezPapote: true,
+        familyName: fam.get('nomAChoisir') ? '' : (fam.get('name') || ''), claimedName: '',
+        reservedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + ENTREE_TABLETTE_MS),
+      });
+      chezPapote.poser(tx, famRef, fam.data(), v.code, {
+        motif: 'preparation', stock, commande, uids: [p.get('tabletUid') || null, p.get('callsUid') || null],
+      });
+      tx.update(cRef, { tabletteEntreeLe: FieldValue.serverTimestamp() });
+      return { ok: true };
+    });
+    if (!fait.ok) return fait;
+    if (logger) logger.info(`Commande ${commande} : tablette ${stock} reliée à sa famille, chez Papote.`);
+    la = await dejaLa();
+  }
+  if (!la) return { ok: false, etat: 'sortie', message: 'La tablette n\'est plus dans la famille : recommencez.' };
+  // « Vous pouvez éteindre la tablette » seulement quand elle est vraiment entrée (sa fiche est écrite).
+  let prete = false;
+  for (const fin = Date.now() + attendre; ;) {
+    prete = !(await db.collection(`families/${la.fid}/members`).where('pairing', '==', la.cle).get()).empty;
+    if (prete || Date.now() >= fin) break;
+    await new Promise((r) => { setTimeout(r, pause); });
+  }
+  return { ok: true, etat: 'ok', prete, famille: la.fam.nomAChoisir ? null : la.fam.name || null, client: la.c.nom || null };
 }
 
 // La fiche stock de la tablette qui a écrit ce jumelage : par son compte, ou par son n° de série prouvé.
@@ -270,6 +334,9 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
           email, fid: famille.id, familyName: nomDonne || NOM_D_ATTENTE, invitedBy: 'Papote', preparee: true,
           // Prénom proposé dans « Vos informations » (il reste modifiable) : celui du paiement (Tanguy, 09/12).
           ...(prenomDuNom(c.nom) ? { prenom: prenomDuNom(c.nom) } : {}),
+          // Numéro tapé à la commande, proposé au même endroit (24/12) : à lui seul (cette invitation est à son adresse,
+          // effacée quand il entre), et confirmé par le code SMS comme un numéro tapé. Fixe ou étranger : rien.
+          ...(telNormalise(c.telephone) ? { telephone: telNormalise(c.telephone) } : {}),
           createdAt: FieldValue.serverTimestamp(),
         });
       }
@@ -295,14 +362,35 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
     const fait = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists || snap.get('status') !== 'waiting') return false;
+      // Tablette de remplacement (la commande a déjà eu la sienne) : elle s'allume d'abord chez Papote, elle entre donc
+      // avec le statut « chez Papote » ; « Colis déposé » puis son allumage chez le client l'en sortent.
+      const enPreparation = remplace(commande, fiche.id);
+      if (enPreparation) {
+        const famRef = db.doc(`families/${d.fid}`);
+        const fam = await tx.get(famRef);
+        if (!fam.exists) return false;
+        // Remise à zéro pendant une réparation : sa ligne d'avant (ancien code) s'en va avec ses anciens comptes, que plus
+        // aucune tablette ne porte. Avant (relecture du 24/12), deux lignes : « Colis déposé » datait la mauvaise.
+        const anciennes = chezPapote.lignesDuStock(fam.data(), fiche.id).filter(([k]) => k !== ref.id);
+        const reste = Object.fromEntries(Object.entries(fam.data().chezPapote || {}).filter(([k]) => !anciennes.some(([a]) => a === k)));
+        const neufs = [p.tabletUid, p.callsUid];
+        for (const uid of new Set(anciennes.flatMap(([, e]) => e.uids || []))) {
+          if (uid && !neufs.includes(uid)) tx.delete(db.doc(`families/${d.fid}/members/${uid}`));
+        }
+        chezPapote.poser(tx, famRef, { ...fam.data(), chezPapote: reste }, ref.id, {
+          // La même, réparée puis remise à zéro (recueLe : « Réparée, je renvoie la même ») : les derniers envois en grand.
+          motif: commande.remplacement.recueLe ? 'reparation' : 'remplacement', stock: fiche.id, commande: t.commande, uids: [p.tabletUid || null, p.callsUid || null],
+          ...(commande.remplacement.renvoyeeLe ? { renvoyeeLe: commande.remplacement.renvoyeeLe } : {}),
+        });
+      }
       tx.update(ref, {
-        status: 'confirmed', fid: d.fid, auto: true,
+        status: 'confirmed', fid: d.fid, auto: true, ...(enPreparation ? { chezPapote: true } : {}),
         // Nom d'attente : la tablette garde son nom « Tablette » plutôt que « Votre proche ».
         familyName: famille.nomAChoisir ? '' : (famille.name || ''), claimedName: '',
         reservedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + ENTREE_TABLETTE_MS),
       });
       // Plus de rappel « votre tablette vous attend » (rappelsJumelage) : elle est dans sa famille.
-      tx.update(db.doc(`commandes/${t.commande}`), { tabletteRelieeLe: FieldValue.serverTimestamp() });
+      if (!enPreparation) tx.update(db.doc(`commandes/${t.commande}`), { tabletteRelieeLe: FieldValue.serverTimestamp(), allumeeLe: commande.allumeeLe || Date.now() });
       return true;
     });
     if (fait) logger.info(`Jumelage ${ref.id} : tablette ${t.ref || fiche.id} entrée seule dans la famille ${d.fid}.`);
@@ -416,6 +504,6 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
 }
 
 module.exports = {
-  brancher, ficheDeLaTablette, serieProuvee, avantColis,
-  regles: { estLePayeur, prenomDuNom, verdictAvantColis, prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
+  brancher, ficheDeLaTablette, serieProuvee, avantColis, relier,
+  regles: { estLePayeur, prenomDuNom, verdictAvantColis, prepareePour, tabletteDansLaFamille, remplace, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
 };

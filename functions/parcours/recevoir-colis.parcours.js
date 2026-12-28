@@ -161,6 +161,15 @@ test('Chargeur et câble de la boîte : en stock avec chaque tablette, une seule
 
 test('Inventaire : corrige les écarts, note ce qui est introuvable, ne se fait pas deux fois', async () => {
   const id = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Sachet zip', quantite: 10, prixAchat: 20 } }, TANGUY)).id;
+  // Racheter en un clic (Tanguy, 28/12) : seule une adresse https est gardée ; vide = lien retiré.
+  const lien = (v) => s.appeler('gestionAccessoire', { action: 'modifier', id, champs: { lien: v } }, TANGUY);
+  await lien('https://exemple.fr/sachets?ref=1');
+  for (const mauvais of ['javascript:alert(1)', 'http://exemple.fr', 'sachets']) await assert.rejects(lien(mauvais), /https/);
+  assert.strictEqual((await s.lire(`accessoires/${id}`)).lien, 'https://exemple.fr/sachets?ref=1');
+  await lien('');
+  assert.strictEqual((await s.lire(`accessoires/${id}`)).lien, '');
+  await s.appeler('gestionReglages', { lienTablette: 'https://exemple.fr/tablette' }, TANGUY);
+  await assert.rejects(s.appeler('gestionReglages', { lienSim: 'javascript:alert(1)' }, TANGUY), /https/);
   const tous = (await s.db.collection('accessoires').get()).docs;
   const articles = Object.fromEntries(tous.map((x) => [x.id, { n: x.get('quantite') || 0, attendu: x.get('quantite') || 0 }]));
   const vue = (await s.db.collection('stock').add({ ref: 'T-801', etat: 'en-stock', prixAchat: 9000 })).id;

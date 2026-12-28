@@ -144,7 +144,7 @@ function notificationFamille({ nom, type, fin }) {
 async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('./push').envoyer }) {
   const db = base();
   const maintenant = Date.now();
-  const familles = await db.collection('families').select('abonnement', 'name', 'createdBy', 'admins', 'forfaitSim').get();
+  const familles = await db.collection('families').select('abonnement', 'name', 'createdBy', 'admins', 'forfaitSim', 'chezPapote').get();
   // Pause hospitalisation, deuil, tablette dans le carton du retour (alertes.famillesEnPause) : pas de « le forfait de
   // la tablette est presque épuisé » non plus (2e passe « états de transition », 09/12). Rien n'est noté : si
   // l'abonnement reprend pendant ce forfait, l'e-mail part alors.
@@ -153,7 +153,7 @@ async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('.
     const f = fam.data();
     if (!estActif(f.abonnement) || enPause.has(fam.id)) continue;
     const tablettes = await fam.ref.collection('members').where('role', '==', 'tablette').get();
-    for (const t of tablettes.docs) {
+    for (const t of require('./chez-papote').chezLaFamille(f, tablettes.docs)) {
       const tablette = t.data();
       const etat = etatForfait(tablette, f.forfaitSim, maintenant);
       const d = decider(etat, tablette.alerteForfait, maintenant);

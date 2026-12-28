@@ -48,11 +48,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: functions/package-lock.json
-      - uses: actions/setup-java@v4
+      # Java 21 des machines GitHub (24/12 : le serveur d'Adoptium, d'où setup-java prend temurin, est coupé).
+      - name: Java 21
         if: steps.cle.outputs.present == 'oui'
-        with:
-          distribution: temurin
-          java-version: 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$JAVA_HOME_21_X64/bin/java" -version
       - uses: actions/cache@v4
         if: steps.cle.outputs.present == 'oui'
         with:

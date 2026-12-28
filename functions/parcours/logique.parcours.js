@@ -402,8 +402,8 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
 
   const cid = await a.appelerDepuisLaTablette(t, { sos: 1 });
   await s.calme();
-  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
-  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : l\'appli n\'a fait sonner aucun téléphone']);
   await s.db.doc(`families/${fid}/calls/${cid}`).update({ state: 'missed' });
   await s.calme();
   const cid2 = await a.appelerDepuisLaTablette(t, { sos: 2 });
@@ -416,7 +416,7 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
   s.boite.length = 0;
   await a.appelerDepuisLaTablette(t, { vers: julie });
   await s.calme();
-  assert.deepStrictEqual(mailsA(julie.email), ['Mamie Emma a appelé, aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['Mamie Emma a appelé, l\'appli n\'a fait sonner aucun téléphone']);
   assert.deepStrictEqual(mailsA(paul.email), [], 'appel à Julie seulement');
   // Mamie réessaie tout de suite (Tanguy, 14/12) : pas un 2e e-mail identique ; Paul, appelé pour la 1re fois, l'a.
   await a.appelerDepuisLaTablette(t, { vers: julie });
@@ -424,7 +424,7 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
   assert.strictEqual(mailsA(julie.email).length, 1, 'un seul e-mail par proche toutes les 12 h pour un appel ordinaire');
   await a.appelerDepuisLaTablette(t, { vers: paul });
   await s.calme();
-  assert.deepStrictEqual(mailsA(paul.email), ['Mamie Emma a appelé, aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(paul.email), ['Mamie Emma a appelé, l\'appli n\'a fait sonner aucun téléphone']);
 });
 
 test('prélèvement refusé le soir ou la nuit : l\'e-mail part, la notification attend 8 h, et ne part pas si c\'est réglé entre-temps', async () => {
@@ -591,12 +591,12 @@ test('tâches regroupées (tachesHoraires) : l\'alerte « pas vue » part à 10 
   // Mercredi 4 novembre 2026 à 3 h (Paris) : les tâches horaires seulement.
   const nuit = await s.fonctions.tachesHoraires.run({ scheduleTime: '2026-11-04T02:00:00.000Z' });
   // alerteNonVus (21/11) est lancée chaque heure mais ne fait rien hors de 9 h-20 h ; bilanSurveillance (04/12) aussi chaque heure.
-  assert.deepStrictEqual(nuit, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', courrielsAReessayer: 'ok' });
+  assert.deepStrictEqual(nuit, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', courrielsAReessayer: 'ok', suivreChezPapote: 'ok' });
   await s.calme();
   assert.strictEqual(alertes().length, 0, '3 h : pas d\'alerte « pas vue »');
   // Le même jour à 10 h : en plus, rappels de jumelage et alerte du matin.
   const matin = await s.fonctions.tachesHoraires.run({ scheduleTime: '2026-11-04T09:00:00.000Z' });
-  assert.deepStrictEqual(matin, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', rappelsJumelage: 'ok', alerteMatin: 'ok', courrielsAReessayer: 'ok' });
+  assert.deepStrictEqual(matin, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', rappelsJumelage: 'ok', alerteMatin: 'ok', courrielsAReessayer: 'ok', suivreChezPapote: 'ok' });
   await s.calme();
   assert.strictEqual(alertes().length, 1, '10 h : alerte « pas vue »');
 });

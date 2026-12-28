@@ -212,7 +212,7 @@ function constatMaj(doc, maintenant) {
 
   if ((d.fluxEchecs || 0) >= FLUX_EN_PANNE) {
     problemes.push({ cle: `maj-flux:${aujourdhui}`, titre: 'Les fichiers de version des tablettes ne répondent plus',
-      detail: `Depuis ${d.fluxEchecs} heures, papote-maj.web.app ne donne plus les versions (${d.fluxErreur || 'raison inconnue'}). Tant que cela dure, aucune tablette ne peut se mettre à jour. Lancer installation\\verifier-canal-maj.ps1 sur le PC et donner le résultat à Claude.` });
+      detail: `Depuis ${d.fluxEchecs} heures, papote-maj.web.app ne donne plus les versions (${d.fluxErreur || 'raison inconnue'}). Tant que cela dure, aucune tablette ne peut se mettre à jour. Donner ce message à Claude.` });
   }
 
   if (ms(d.echecDepuis) && maintenant - ms(d.echecDepuis) >= FLUX_EN_PANNE * HEURE) {
@@ -235,7 +235,7 @@ function constatMaj(doc, maintenant) {
     problemes.push({ cle: `maj-test-personne:${test.code}`, titre: `La version de test ${test.nom} n'a été prise par aucune tablette`,
       detail: `Elle est publiée pour les tablettes de test depuis le ${heureParis(ms(test.vueLe))}. ${compte.test
         ? `${pluriel(compte.test, 'tablette est', 'tablettes sont')} sur le canal test et ne l'${compte.test > 1 ? 'ont' : 'a'} pas prise.`
-        : 'Aucune tablette n\'est sur le canal test : personne ne peut la recevoir.'} Pour l'essayer : passer une tablette sur le canal test (admin, page de la tablette, Actions, « Canal des versions »), ou la donner à toutes les tablettes avec installation\\promouvoir-mise-a-jour.ps1.` });
+        : 'Aucune tablette n\'est sur le canal test : personne ne peut la recevoir.'} Pour l'essayer : passer une tablette sur le canal test (admin, page de la tablette, Actions, « Canal des versions »), ou demander à Claude de la donner à toutes les tablettes.` });
   }
 
   const attente = suivis.filter(([, s]) => passages(s, maintenant) < PASSAGES);

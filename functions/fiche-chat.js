@@ -100,11 +100,14 @@ async function lireFamille(db, { fid, famille }) {
   };
   const [membres, stock] = await Promise.all([
     base.collection(`families/${fid}/members`)
-      .select('role', 'status', 'lastOnline', 'lastSeen', 'lastActive', 'battery.level', 'battery.charging', 'battery.unpluggedAt',
+      .select('role', 'status', 'pairing', 'lastOnline', 'lastSeen', 'lastActive', 'battery.level', 'battery.charging', 'battery.unpluggedAt',
         'wifi.ssid', 'sim.reseau', 'sim.signal', 'sim.dataMoisMo', 'sim.dataCycleMo', 'appVersion').get(),
     base.collection('stock').where('fid', '==', fid).select('ref', 'etat', 'simId', 'commande').get(),
   ]);
-  const tous = membres.docs.map((d) => ({ id: d.id, ...lireChamps(d, ['role', 'status', 'lastOnline', 'lastSeen', 'lastActive', 'battery', 'wifi', 'sim', 'appVersion']) }));
+  const { chezLaFamille } = require('./chez-papote');
+  const enPapote = f('chezPapote') || null;
+  const chezElle = new Set(chezLaFamille({ chezPapote: enPapote }, membres.docs).map((d) => d.id));
+  const tous = membres.docs.filter((d) => chezElle.has(d.id)).map((d) => ({ id: d.id, ...lireChamps(d, ['role', 'status', 'lastOnline', 'lastSeen', 'lastActive', 'battery', 'wifi', 'sim', 'appVersion']) }));
   const tablettes = tous.filter((m) => m.role === 'tablette');
   const fiches = stock.docs.map((d) => ({ id: d.id, ref: d.get('ref'), etat: d.get('etat'), simId: idSur(d.get('simId')), commande: idSur(d.get('commande')) }));
   const simId = (fiches.find((t) => t.etat === 'chez-client' && t.simId) || fiches.find((t) => t.simId) || {}).simId;
@@ -134,7 +137,8 @@ function lireChamps(snap, champs) {
 }
 
 const CHAMPS_COMMANDE = ['code', 'expedition', 'envoyeeLe', 'suivi', 'livraison.cp', 'remise', 'preparation.recuLe',
-  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause.jusqua', 'creeLe', 'motif', 'remplacement.statut'];
+  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause', 'hospitalisations', 'creeLe', 'motif', 'remplacement.statut',
+  'allumeeLe', 'tabletteEntreeLe'];
 
 async function lireDocCommande(base, id) {
   const [s] = await base.getAll(base.doc(`commandes/${id}`), { fieldMask: CHAMPS_COMMANDE });
@@ -142,7 +146,9 @@ async function lireDocCommande(base, id) {
   return {
     code: s.get('code'), expedition: s.get('expedition'), envoyeeLe: s.get('envoyeeLe'), suivi: s.get('suivi'), cp: s.get('livraison.cp'),
     remise: s.get('remise'), recuLe: s.get('preparation.recuLe'), restitution: s.get('restitution.statut') ? { statut: s.get('restitution.statut'), avant: s.get('restitution.avant'), qr: !!s.get('restitution.etiquetteLe') } : null,
-    pauseJusqua: s.get('pause.jusqua'), creeLe: s.get('creeLe'),
+    pauseJusqua: s.get('pause.jusqua'), pause: s.get('pause') || null, hospitalisations: s.get('hospitalisations') || [], creeLe: s.get('creeLe'),
+    // Départ des 30 jours : premier allumage, au plus tard 7 jours après le retrait (abonnement.js, 23/12).
+    reception: require('./abonnement').receptionDe({ allumeeLe: s.get('allumeeLe'), tabletteEntreeLe: s.get('tabletteEntreeLe'), preparation: { recuLe: s.get('preparation.recuLe') } }),
     deces: s.get('motif') === 'deces', remplacement: s.get('remplacement.statut') || null,
   };
 }
@@ -181,7 +187,7 @@ function lignesCommande(c, maintenant) {
   else if (recu) {
     // Banc IA (21/12) : le chat ne faisait pas le lien entre la date de réception et les 30 jours pour changer d'avis
     // (« Résilier » au lieu de « Annuler ma commande », 60 € annoncés perdus).
-    const fin30 = recu + 30 * 864e5;
+    const fin30 = (enMillis(c.reception) || recu) + 30 * 864e5;
     const delai = fin30 > maintenant && !c.restitution && !c.deces
       ? ` Encore dans les 30 jours pour changer d’avis (jusqu’au ${date(fin30)}) : pour arrêter, c’est « Annuler ma commande » (même endroit que « Résilier l’abonnement ») ; une fois la tablette rendue, tout ce qui a été payé est remboursé, 60 € compris, et aucun mois d’abonnement n’est dû.`
       : '';
@@ -195,6 +201,7 @@ function lignesCommande(c, maintenant) {
   // pouvait proposer d'envoyer une photo ou de dépanner une tablette déjà déclarée en panne.
   if (c.deces) l.push('Arrêt demandé après le décès du proche : réponds avec beaucoup de délicatesse, sans jamais proposer d’envoyer des photos, d’appeler la tablette ni de reprendre l’abonnement. Rien ne presse pour le retour de la tablette.');
   if (c.remplacement === 'attente-retour') l.push('Tablette déclarée en panne : Papote attend son retour (bon de retour reçu par e-mail, retour offert) et envoie la nouvelle dès son arrivée. Inutile de la dépanner.');
+  else if (c.remplacement === 'reparation') l.push('Tablette en panne reçue chez Papote, en réparation : la même revient, et retrouve la famille toute seule quand on la branche. Inutile de la dépanner.');
   else if (c.remplacement === 'fait' && c.sansTablette) l.push('Tablette de remplacement en route : à son arrivée, il suffit de la brancher, elle retrouve la famille toute seule.');
   const pause = enMillis(c.pauseJusqua);
   // 5e passe (10/12) : une tablette éteinte pendant une pause ou dans son carton de retour n'est pas en panne.
@@ -236,6 +243,18 @@ function ligneTablette(t, maintenant, veille) {
   return `Tablette : ${m.join(' ; ')}.`;
 }
 
+// Prochain prélèvement vraiment pris : un mois offert pour hospitalisation (abonnement.js, plus de 2 semaines) est annoncé
+// comme tel, au lieu de « prochain prélèvement le … » pour une date où rien n'est pris.
+function prochainPrelevement(c, fin) {
+  const regles = require('./abonnement');
+  const dates = c ? regles.prelevementsHospitalisation(c, fin) : [];
+  const liste = dates.length ? dates : [{ le: fin, offert: Boolean(c) && regles.moisOffertHospitalisation(c, fin) }];
+  const offerts = liste.filter((x) => x.offert).map((x) => date(x.le));
+  const suivant = liste.find((x) => !x.offert);
+  return (offerts.length ? `, rien n’est prélevé le ${offerts.join(' ni le ')} (mois avec plus de 2 semaines à l’hôpital)` : '')
+    + (suivant ? `, prochain prélèvement le ${date(suivant.le)}` : '');
+}
+
 // Fiche pour l'IA, en quelques lignes. d : lireFamille ; qui : quiEcrit.
 function resumeFamille(d, qui, maintenant) {
   const l = [];
@@ -257,8 +276,12 @@ function resumeFamille(d, qui, maintenant) {
       if (arret && ['actif', 'impaye'].includes(abo.statut)) a += `, arrêt demandé : l’abonnement s’arrête le ${date(arret)}`;
       const fin = enMillis(abo.finPeriode);
       const essai = enMillis(abo.essaiJusqua);
-      if (abo.statut === 'actif' && !arret && essai && essai > maintenant) a += `, premier prélèvement le ${date(essai)}`;
-      else if (abo.statut === 'actif' && !arret && fin && fin > maintenant) a += `, prochain prélèvement le ${date(fin)}`;
+      if (abo.statut === 'actif' && !arret && essai && essai > maintenant) {
+        // Hospitalisation dès le premier mois : lui non plus n'est pas prélevé.
+        const suite = prochainPrelevement(d.commande, essai);
+        a += suite.startsWith(', prochain') ? `, premier prélèvement le ${date(essai)}` : suite;
+      }
+      if (abo.statut === 'actif' && !arret && !(essai && essai > maintenant) && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
     }
     l.push(`${a}.`);
     if (!responsable && ['impaye', 'suspendu', 'resilie'].includes(abo.statut)) {

@@ -81,7 +81,7 @@ test('tablette connectée sans famille : Papote prévenu sauf si elle entre, ou 
   const inconnue = alerteSansFamille({ decision: { etat: 'inconnue' }, p });
   assert.strictEqual(inconnue.cle, 'R9XN_sans-commande');
   assert.strictEqual(inconnue.titre, 'Tablette connectée mais sans famille : n° de série R9XN');
-  assert.match(inconnue.detail.join(' '), /aucune tablette du stock n'a le n° de série R9XN.*Papote est prévenu/);
+  assert.match(inconnue.detail.join(' '), /aucune tablette du stock n'a le n° de série R9XN.*laisser allumée/);
   assert.match(alerteSansFamille({ decision: { etat: 'inconnue' }, p, serieConnue: true }).detail.join(' '), /pas prouvé/);
   const sansCommande = alerteSansFamille({ decision: { etat: 'sans-commande' }, p, fiche: { ref: 'T-007', etat: 'envoyee', commande: null } });
   assert.match(sansCommande.titre, /T-007$/);

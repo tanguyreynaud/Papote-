@@ -74,19 +74,23 @@ test('ligne ouverte sur un achat, puis une autre dépense : la page montre la no
   const { ctx, page } = await admin.ouvrir(browser, srv.url, scene, admin.TAILLES.pc);
   try {
     const titreAvant = await page.locator('#dd-corps h2').first().textContent();
+    // La ligne s'ouvre dans la fenêtre « Modifier » (25/12) ; la ligne garde une marque cachée .saisie-champ.
+    const feuille = page.locator('dialog.feuille-saisie[open]');
     await page.locator('#dd-corps dd.modifiable').first().click();
-    await page.locator('#dd-corps .saisie-champ').waitFor();
+    await feuille.waitFor();
     await page.evaluate(() => { location.hash = '#depense/D-M1'; });
     await page.waitForTimeout(500);
     const titreApres = await page.locator('#dd-corps h2').first().textContent();
     assert.notStrictEqual(titreApres, titreAvant, `la page est restée sur « ${titreAvant} »`);
+    assert.strictEqual(await feuille.count(), 0, 'la fenêtre de l\'autre achat est restée ouverte');
     assert.strictEqual(await page.locator('#dd-corps .saisie-champ').count(), 0, 'la ligne ouverte de l\'autre achat est restée');
     // Sur la même fiche, une ligne ouverte n'est pas effacée par un nouveau dessin.
     await page.locator('#dd-corps dd.modifiable').first().click();
-    await page.locator('#dd-corps .saisie-champ').waitFor();
+    await feuille.waitFor();
     await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
     await page.waitForTimeout(300);
-    assert.strictEqual(await page.locator('#dd-corps .saisie-champ').count(), 1, 'la ligne en cours a été refermée sans qu\'on le demande');
+    assert.strictEqual(await feuille.count(), 1, 'la fenêtre a été refermée sans qu\'on le demande');
+    assert.strictEqual(await page.locator('#dd-corps .saisie-champ').count(), 1, 'la ligne en cours a été redessinée');
   } finally { await ctx.close(); }
 });
 

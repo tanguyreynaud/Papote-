@@ -12,6 +12,7 @@ const { aLancer, heureParis } = taches._test;
 const ANCIEN = {
   relancesPaniers: 'every 60 minutes',
   finDeGrace: 'every 1 hours',
+  suivreChezPapote: 'every 60 minutes', // nouvelle (23/12) : tablettes chez Papote
   gestionCourrier: 'every 60 minutes',
   gestionAutomatique: 'every day 04:00',
   restitutions: 'every day 09:00',
@@ -96,7 +97,7 @@ test('« Une photo pour Mamie ? » : 17, 18 et 19 h du lundi au vendredi, 10, 11
 });
 
 test('table de dates à Paris, dont les changements d\'heure', () => {
-  const H = ['relancesPaniers', 'finDeGrace', 'gestionCourrier', 'alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'bilanSurveillance'];
+  const H = ['relancesPaniers', 'finDeGrace', 'gestionCourrier', 'alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'bilanSurveillance', 'suivreChezPapote'];
   const cas = [
     // [instant UTC, heure de Paris, tâches en plus des horaires]
     ['2026-03-29T00:00:00Z', 'dim. 29/03 1 h (avant le passage à l\'heure d\'été)', []],
@@ -132,8 +133,8 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
 
 test('un départ quelques secondes en retard (ou en avance) compte pour l\'heure pile', () => {
   const quatreHeures = Date.parse('2026-11-01T03:00:00Z');
-  assert.deepStrictEqual(heureParis(quatreHeures + 45e3), { heure: 4, lundi: false, weekend: true, jour: 1 });
-  assert.deepStrictEqual(heureParis(quatreHeures - 10e3), { heure: 4, lundi: false, weekend: true, jour: 1 });
+  assert.deepStrictEqual(heureParis(quatreHeures + 45e3), { heure: 4, lundi: false, weekend: true, jour: 1, mois: '2026-11', date: '2026-11-01' });
+  assert.deepStrictEqual(heureParis(quatreHeures - 10e3), { heure: 4, lundi: false, weekend: true, jour: 1, mois: '2026-11', date: '2026-11-01' });
   assert.ok(aLancer(quatreHeures + 5 * 60e3).includes('purgeMensuelle'));
 });
 
@@ -159,8 +160,8 @@ test('tachesHoraires : toutes les heures pile à Paris, lance les tâches dues',
   assert.strictEqual(f.__endpoint.timeoutSeconds, 1800);
   // Lundi 1er février 2027, 4 h à Paris.
   const bilan = await f.run({ scheduleTime: '2027-02-01T03:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionAutomatique', 'gestionCourrier', 'purgeMensuelle', 'relancesPaniers']);
-  assert.deepStrictEqual(Object.values(bilan), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionAutomatique', 'gestionCourrier', 'purgeMensuelle', 'relancesPaniers', 'suivreChezPapote']);
+  assert.deepStrictEqual(Object.values(bilan), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
 });
 
 test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.error)', async (ctx) => {
@@ -171,9 +172,9 @@ test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.er
   const f = taches.planifier(t);
   // Lundi 2 novembre 2026, 9 h à Paris.
   const bilan = await f.run({ scheduleTime: '2026-11-02T08:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'anniversaires', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'anniversaires', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions', 'suivreChezPapote']);
   assert.deepStrictEqual(bilan, {
-    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur', anniversaires: 'ok',
+    suivreChezPapote: 'ok', relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur', anniversaires: 'ok',
   });
   assert.deepStrictEqual(journal.map((j) => j[0]).sort(), [
     'Tâche planifiée alerteSauvegarde en erreur', 'Tâche planifiée relancesPaniers en erreur', 'Tâche planifiée restitutions en erreur',
@@ -187,17 +188,18 @@ test('une tâche lente ne retarde pas le départ des autres', async () => {
   const t = {
     relancesPaniers: async () => { parties.push('relancesPaniers'); await new Promise((r) => { liberer = r; }); },
     finDeGrace: async () => { parties.push('finDeGrace'); },
+    suivreChezPapote: async () => { parties.push('suivreChezPapote'); },
     gestionCourrier: async () => { parties.push('gestionCourrier'); },
     alerteForfait: async () => { parties.push('alerteForfait'); },
     alerteNonVus: async () => { parties.push('alerteNonVus'); },
     courrielsAReessayer: async () => { parties.push('courrielsAReessayer'); },
     bilanSurveillance: async () => { parties.push('bilanSurveillance'); },
   };
-  const course = taches._test.lancer(t, Date.parse('2026-11-04T22:00:00Z'));
+  const course = taches._test.lancer(t, Date.parse('2026-11-04T22:00:00Z'), null);
   await new Promise((r) => setImmediate(r));
-  assert.deepStrictEqual(parties.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers']);
+  assert.deepStrictEqual(parties.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'suivreChezPapote']);
   liberer();
-  assert.deepStrictEqual(await course, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok' });
+  assert.deepStrictEqual(await course, { suivreChezPapote: 'ok', relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok' });
 });
 
 test('index.js : deux fonctions planifiées seulement, alertesTablettes inchangée, toutes les tâches branchées', () => {
@@ -218,4 +220,87 @@ test('index.js : deux fonctions planifiées seulement, alertesTablettes inchang�
   const appels = fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'))
     .flatMap((f) => (fs.readFileSync(path.join(__dirname, f), 'utf8').match(/onSchedule\(/g) || []).map(() => f));
   assert.deepStrictEqual(appels.sort(), ['alertes.js', 'taches.js']);
+});
+
+// ---------- Rattrapage (24/12) ----------
+const HEURE = 3600e3;
+// Fait tourner les heures pile de `de` pendant `n` heures ; panne(nom, ms) : la tâche échoue. Rend [[tâche, heure ISO]].
+async function tourner({ de, n, panne = () => false, memoire = taches._test.suiviEnMemoire(), sauf = () => false }) {
+  const passages = [];
+  for (let i = 0; i < n; i += 1) {
+    const ms = Date.parse(de) + i * HEURE;
+    if (sauf(ms)) continue;
+    const t = Object.fromEntries(Object.keys(taches.PLANNING).map((nom) => [nom, async () => {
+      passages.push([nom, new Date(ms).toISOString().slice(0, 13)]);
+      if (panne(nom, ms)) throw new Error('panne');
+    }]));
+    await taches._test.lancer(t, ms, memoire);
+  }
+  return { passages, memoire, de: (nom) => passages.filter(([p]) => p === nom).map(([, h]) => h) };
+}
+
+test('rattrapage : sans panne, chaque tâche du jour passe une seule fois, à son heure', async () => {
+  const r = await tourner({ de: '2027-02-26T23:00:00Z', n: 24 * 5 });
+  for (const [nom, quand] of Object.entries(taches.PLANNING)) {
+    if (typeof quand === 'string' || Array.isArray(quand)) continue;
+    assert.strictEqual(r.de(nom).length, quand.premier || quand.lundi ? 1 : 5, nom);
+  }
+  assert.deepStrictEqual((await r.memoire.lire()).rates, {});
+});
+
+test('rattrapage : la première fois (publication en plein après-midi), rien n\'est rejoué', async () => {
+  const r = await tourner({ de: '2027-03-10T14:00:00Z', n: 8 });
+  for (const [nom, quand] of Object.entries(taches.PLANNING)) if (quand.heure) assert.strictEqual(r.de(nom).length, 0, nom);
+});
+
+test('rattrapage : tâche ratée relancée l\'heure d\'après, puis plus rien ; heure sautée rattrapée aussi', async () => {
+  const rate = await tourner({ de: '2027-03-09T23:00:00Z', n: 24, panne: (nom, ms) => nom === 'alerteMatin' && ms < Date.parse('2027-03-10T11:00:00Z') });
+  assert.deepStrictEqual(rate.de('alerteMatin'), ['2027-03-10T09', '2027-03-10T10', '2027-03-10T11']);
+  const saute = await tourner({ de: '2027-03-08T23:00:00Z', n: 48, sauf: (ms) => ms === Date.parse('2027-03-10T09:00:00Z') });
+  assert.deepStrictEqual(saute.de('rappelsJumelage'), ['2027-03-09T09', '2027-03-10T10']);
+});
+
+test('rattrapage : la tâche du 1er est relancée les jours suivants, jamais deux fois après une réussite', async () => {
+  const r = await tourner({ de: '2027-02-28T23:00:00Z', n: 24 * 40, panne: (nom, ms) => nom === 'purgeMensuelle' && ms < Date.parse('2027-03-03T12:00:00Z') });
+  const jourParis = (iso) => new Date(`${iso}:00:00Z`).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+  const parJour = {};
+  for (const h of r.de('purgeMensuelle')) parJour[jourParis(h)] = (parJour[jourParis(h)] || 0) + 1;
+  // Panne jusqu'au 3 à midi : six essais par jour au plus, réussie le 4, puis plus rien avant le 1er avril.
+  assert.deepStrictEqual(parJour, { '2027-03-01': 6, '2027-03-02': 6, '2027-03-03': 6, '2027-03-04': 1, '2027-04-01': 1 });
+});
+
+test('rattrapage : rien n\'est écrit aux familles le soir, ni un « a vu vos photos » l\'après-midi', async () => {
+  const toujours = await tourner({ de: '2027-03-09T23:00:00Z', n: 24, panne: (nom) => ['restitutions', 'vusDuMatin', 'relancesPhotos'].includes(nom) });
+  assert.strictEqual(toujours.de('vusDuMatin').at(-1), '2027-03-10T10', '11 h à Paris');
+  assert.strictEqual(toujours.de('restitutions').length, 6);
+  assert.deepStrictEqual(toujours.de('relancesPhotos'), ['2027-03-10T16', '2027-03-10T17', '2027-03-10T18'], 'ses heures à elle, sans rattrapage');
+  const soir = await tourner({ de: '2027-03-08T23:00:00Z', n: 48, sauf: (ms) => ms >= Date.parse('2027-03-10T05:00:00Z') && ms < Date.parse('2027-03-10T19:00:00Z') });
+  for (const nom of ['restitutions', 'alerteMatin', 'rappelsJumelage', 'anniversaires']) assert.strictEqual(soir.de(nom).length, 1, nom);
+});
+
+test('rattrapage : après une longue panne, trois tâches de plus par heure au maximum', async () => {
+  const memoire = taches._test.suiviEnMemoire();
+  await tourner({ de: '2027-03-08T23:00:00Z', n: 24, memoire });
+  const r = await tourner({ de: '2027-03-10T13:00:00Z', n: 6, memoire });
+  const parHeure = {};
+  for (const [nom, h] of r.passages) if (taches.PLANNING[nom].heure) parHeure[h] = (parHeure[h] || 0) + 1;
+  assert.ok(Object.values(parHeure).every((n) => n <= 3), JSON.stringify(parHeure));
+  for (const nom of ['restitutions', 'alerteMatin', 'rappelsJumelage', 'relancesSepa', 'gestionCopieVentes', 'gestionAutomatique', 'alerteSauvegarde']) assert.strictEqual(r.de(nom).length, 1, nom);
+});
+
+test('rattrapage : fonction coupée en plein milieu, relancée et comptée comme un échec ; pas les anniversaires, qui partiraient deux fois', async () => {
+  const memoire = taches._test.suiviEnMemoire();
+  await memoire.noter({ faites: { anniversaires: '2027-03-09', restitutions: '2027-03-09' },
+    essais: { anniversaires: { jour: '2027-03-10', n: 1, enCours: true }, restitutions: { jour: '2027-03-10', n: 1, enCours: true } } });
+  assert.deepStrictEqual(taches._test.aRattraper(await memoire.lire(), Date.parse('2027-03-10T09:00:00Z')), ['restitutions']);
+  await tourner({ de: '2027-03-10T09:00:00Z', n: 1, memoire, panne: (nom) => nom === 'restitutions' });
+  assert.strictEqual((await memoire.lire()).rates.restitutions.n, 2, 'coupée puis en erreur : deux de suite');
+  await tourner({ de: '2027-03-10T10:00:00Z', n: 1, memoire });
+  assert.strictEqual((await memoire.lire()).rates.restitutions, undefined, 'réussie : oublié');
+});
+
+test('rattrapage : suivi illisible, les tâches tournent à leur heure comme avant', async () => {
+  const memoire = { lire: async () => { throw new Error('base en panne'); }, noter: async () => { throw new Error('jamais appelé'); } };
+  const r = await tourner({ de: '2027-03-09T23:00:00Z', n: 24, memoire });
+  assert.strictEqual(r.de('restitutions').length, 1);
 });

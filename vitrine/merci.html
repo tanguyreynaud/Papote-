@@ -103,7 +103,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
     <a class="retour" href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Accueil</a>
   </div>
-  <h1>Merci, votre commande est enregistrée.</h1>
+  <h1 id="titre">Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement bancaire.</p>
   <!-- Nouvel onglet (Tanguy, 06/12) : la page Merci, avec le code famille et le récapitulatif, reste derrière.
        Juste sous le titre (passe « première installation » du 23/12) : sur iPhone, il était sous le pli, après les
@@ -141,7 +141,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       ['E-mail', d.email],
       ['Payé aujourd\'hui', typeof d.payeCentimes === 'number' ? (d.payeCentimes / 100).toLocaleString('fr-FR') + ' € (mise en service)' : ''],
       ['Abonnement', '29,90 € par mois, tout compris'],
-      ['Première mensualité', '30 jours après la réception de la tablette'],
+      ['Première mensualité', '30 jours après le premier allumage de la tablette'],
       // « Livraison offerte » ne sert plus à rien une fois la commande passée (Tanguy, 01/12) : seulement le point relais.
       ['Point relais', r ? [r.nom, r.adresse, [r.cp, r.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') : ''],
       // Pas de doublon : « Retrait par » seulement si ce n'est pas le client lui-même.
@@ -160,10 +160,20 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     document.getElementById('imprimer').addEventListener('click', function () { window.print(); });
   }
 
+  // « Votre commande est enregistrée » seulement si le paiement a bien eu lieu (25/12).
+  // Adresse ouverte à la main, sans paiement : la page le demande. Paiement que le serveur ne confirme pas tout de
+  // suite (Stripe peut tarder) : « Merci ! », sans rien affirmer ni inquiéter.
+  function sansPreuve(aPaye) {
+    document.getElementById('titre').textContent = aPaye ? 'Merci !' : 'Vous avez commandé Papote ?';
+    document.getElementById('maintenant').textContent = aPaye
+      ? 'Votre e-mail de confirmation arrive : tout de suite par carte, sous quelques jours par prélèvement.'
+      : 'Votre e-mail de confirmation contient tout ce qu\'il faut. Par prélèvement, il arrive sous quelques jours.';
+  }
+
   // Récapitulatif et code famille, demandés au serveur avec l'identifiant du paiement Stripe.
   (function () {
     var session = new URLSearchParams(location.search).get('session');
-    if (!session) return;
+    if (!session) { sansPreuve(false); return; }
     // Commande payée : la page de commande ne doit plus la garder en mémoire. Sinon, au retour sur cette page, elle
     // affichait « il ne reste que le paiement » avec « Payer 60 € » allumé : un deuxième paiement (audit du 11/11).
     try { sessionStorage.removeItem('papote-commande'); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
@@ -229,6 +239,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       fetch(adresse)
         .then(function (r) { return r.ok ? r.json() : (r.status >= 500 ? Promise.reject(r.status) : null); })
         .then(function (d) {
+          if (!d) sansPreuve(true);
           if (!d || !d.code) { carte.hidden = true; partir(null); return; }
           lienFamille(d, 0);
           recap(d);

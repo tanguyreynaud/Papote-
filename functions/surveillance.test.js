@@ -166,6 +166,19 @@ test('bilan : un e-mail par nouveauté, pas un par heure ; ce qui revient repart
   await bilanA(opts(), T0 + 4 * H);
   assert.strictEqual(envoyes.length, 3, 'réussie puis de nouveau en échec : nouvel e-mail');
 });
+test('bilan : le relevé des mises à jour qui vient d\'être fait sert tel quel, ni lui ni le nombre de tablettes ne sont relus', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const mails = [];
+  const relu = async () => { throw new Error('relu'); };
+  const r = await bilanA({
+    db, estActif, prevenir: async (titre) => mails.push(titre),
+    lectures: lectures(db, { majTablettes: relu, tablettesTotal: relu }),
+    releveMaj: { releveLe: T0, publications: {}, fluxEchecs: 3, fluxErreur: 'essai', compte: { total: 40 }, suivis: {} },
+  }, T0);
+  assert.deepStrictEqual(r.nouveaux.map((c) => c.split(':')[0]), ['maj-flux']);
+  assert.strictEqual(mails.length, 1);
+});
+
 test('bilan : e-mail à Papote raté = réessayé l\'heure suivante, et la page santé passe au rouge', async () => {
   const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
   let panne = true;
@@ -418,4 +431,22 @@ test('État de Papote : Anthropic en panne (3 échecs dans l\'heure) et OVH qui 
   const ok = await s.constat({}, { maintenant: T + 2 * 3600_000, lectures: { ...lectures, smsOvh: async () => ({ echec: T - 3600_000, succes: T }) }, estActif: () => true });
   assert.strictEqual(ok.lignes.find((l) => l.sujet === 'ia').etat, 'ok');
   assert.strictEqual(ok.lignes.find((l) => l.sujet === 'sms').etat, 'ok');
+});
+
+test('tâche de chaque heure en erreur : rien à la première, un e-mail et une ligne rouge à partir de deux de suite', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout, taches: { rates: { restitutions: { n: 1, le: T0 - H } } } } });
+  const un = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+  assert.strictEqual(un.lignes[0].etat, 'ok');
+  assert.deepStrictEqual(un.problemes, []);
+  db.docs.get(s.DOCUMENT).taches.rates.restitutions.n = 2;
+  const deux = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+  assert.strictEqual(deux.lignes[0].etat, 'panne');
+  assert.match(deux.lignes[0].texte, /En échec : les rappels de retour et les prélèvements du matin \(2 fois de suite/);
+  assert.deepStrictEqual(deux.problemes.map((p) => p.cle), ['tache-ratee:restitutions']);
+  const { PLANNING } = require('./taches');
+  for (const nom of Object.keys(PLANNING)) {
+    db.docs.get(s.DOCUMENT).taches.rates = { [nom]: { n: 3, le: T0 } };
+    const c = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+    assert.notStrictEqual(c.problemes[0].titre, `Une tâche automatique échoue : ${nom}`, `${nom} a un nom lisible`);
+  }
 });

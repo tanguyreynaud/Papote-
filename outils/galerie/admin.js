@@ -151,13 +151,13 @@ function gestionDonnees(o = {}) {
   const d = {
     aVendre: 2, commandes, stock, depenses, familles, sims, alertes,
     accessoires: [
-      { id: 'X1', nom: 'Chargeur', quantite: 6, parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Prise abîmée' }], jetes: 1 },
+      { id: 'X1', nom: 'Chargeur', quantite: 6, lien: 'https://www.exemple.fr/chargeur-usb-c', parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Prise abîmée' }], jetes: 1 },
       { id: 'X2', nom: 'Support de tablette', quantite: 4, parEnvoi: 'tous', retour: true, mouvements: [{ le: il(3), n: -2, motif: 'Casse', note: 'Pied cassé' }], jetes: 2, depenses: [] },
       { id: 'X6', nom: 'Câble USB-C', quantite: 9, parEnvoi: 'tous', retour: true, depenses: [] },
       { id: 'X7', nom: 'Verre trempé', quantite: 3, parEnvoi: 'option', depenses: [] },
       { id: 'X3', nom: 'Feuillet « Bienvenue »', quantite: 40, parEnvoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
-      { id: 'X4', nom: 'Carton blanc 313 × 217', quantite: 18, parEnvoi: 'tous', depenses: [] },
-      { id: 'X5', nom: 'Pochette à bulles', quantite: 60, parEnvoi: 'tous', depenses: [] },
+      { id: 'X4', nom: 'Carton blanc 313 × 217', quantite: 18, seuil: 20, lien: 'https://www.exemple.fr/carton-blanc', parEnvoi: 'tous', depenses: [] },
+      { id: 'X5', nom: 'Pochette à bulles', quantite: 60, lien: 'https://www.exemple.fr/pochette-bulles', parEnvoi: 'tous', depenses: [] },
     ],
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
@@ -173,7 +173,7 @@ function gestionDonnees(o = {}) {
     genresAlerte: { debranchee: 'Tablette débranchée', neRepondPlus: 'Tablette qui ne répond plus', pasVue: 'Photo pas vue depuis 48 h', sos: 'SOS famille', forfait: 'Forfait internet presque épuisé' },
     alertesJours: 90,
     genresGardeFou: { ecran: 'écran bloqué', page: 'page rechargée', appli: 'appli relancée', redemarrage: 'tablette redémarrée', autre: 'autre' },
-    reglages: { seuilTva: 3750000, seuilTvaMajore: 4125000, debutActivite: 0, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
+    reglages: { seuilTva: 3750000, seuilTvaMajore: 4125000, debutActivite: 0, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, lienTablette: 'https://www.exemple.fr/tablette-4g', lienSim: '', masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
     automatique: { le: il(0.2), factures: ['PAP-0004'], avoirs: [], depenses: 1, stock: ['T-001 chez le client'], etiquettes: [], livres: ['Sophie Bernard'],
       erreurs: ['Relance du colis CMD-RT22 : Sendcloud n’a pas répondu'] },
     courrier: { le: il(0.1), boite: 'factures@mapapote.fr', recus: 5, pourFactures: 2, rangees: ['Lyca, recharge 4,99 €'], ignorees: ['Publicité Cdiscount'], erreurs: [], precedent: null },
@@ -254,7 +254,7 @@ const COMMANDE = {
 };
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
-// etape : rang parmi les étapes affichées (« Liée à la bonne famille ? » sautée ici, pas de famille préparée) ;
+// etape : rang parmi les étapes affichées (« Relier à la famille » sautée ici, pas de famille préparée) ;
 // « Éteindre la tablette » (10/12) avant « La tablette dans le carton ».
 function avecPreparation(etape, faites) {
   const g = gestionDonnees({});
@@ -521,12 +521,12 @@ const SCENES = [
   { groupe: 'Accueil', titre: 'Données illisibles (erreur du serveur)', page: '#accueil', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDonnees: { erreur: 'Le serveur ne répond pas' } } }) },
 
   { groupe: 'Commandes', titre: 'Commandes : à envoyer', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : les étapes', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : étape 2, choisir la tablette', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi', 'text=C\'est fait') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : ce qui part avec la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(7, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : une étape qu’on peut remettre à plus tard', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : après « Plus tard », l’étape suivante', page: '#envois', tailles: ['pc'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation', 'text=Plus tard') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : étape remise, redemandée avant le dépôt', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(12, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles', 'fermer', 'etiquette']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 1 sur 5, la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 2 sur 5, la carte SIM', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(1, ['mode', 'tablette']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 3 sur 5, relier et éteindre', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(2, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 4 sur 5, le colis', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(3, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur', 'famille', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : 5 sur 5, étiquette et dépôt', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(4, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur', 'famille', 'eteindre', 'colis']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : commencée avant les 5 étapes, reprise au colis', page: '#envois', tailles: ['pc'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Clients', titre: 'Un client avec beaucoup de paiements', page: '#client/claire%40exemple.fr', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionCommande: { ...COMMANDE, paiements: Array.from({ length: 9 }, (_, n) => ({ id: `ch_${n}`, le: il(1 + 30 * n), montant: n === 8 ? 6000 : 1490, rembourse: 0, statut: 'succeeded', description: n === 8 ? 'Mise en service' : 'Abonnement', recu: 'https://exemple.invalid/r' })) } } }) },
   { groupe: 'Commandes', titre: 'Commandes : en route', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('en route') },
   { groupe: 'Commandes', titre: 'Commandes : à récupérer', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('à récupérer') },
@@ -568,8 +568,9 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Dépenses : facture en dollars, montant en euros à écrire', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), documentsATrier: EN_DOLLARS } }), faire: async (p) => {
     if (p.viewportSize().width > 860) await p.click('#filtres-taches button:has-text("Comptabilité")');
     else {
-      // Au téléphone, cette ligne est dans le « À faire » de Comptabilité (23/12).
-      await p.evaluate(() => { location.hash = '#compta/depenses'; });
+      // Au téléphone, cette ligne est dans le « À faire » de Comptabilité (23/12), onglet Bilan.
+      // « À faire » de Comptabilité : sur l'onglet Bilan seulement (25/12).
+      await p.evaluate(() => { location.hash = '#compta'; });
       await p.locator('[data-taches="Comptabilité"]').waitFor({ timeout: 5000 });
       const suite = p.locator('[data-taches="Comptabilité"] .voir-plus button');
       if (await suite.count()) await suite.click();
@@ -580,7 +581,7 @@ const SCENES = [
   } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
   // Casse au retour (functions/casse.js, 21/12) : la case de « Matériel reçu », « Facturer la casse », puis chaque état.
-  { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps .tete-actions button.small-btn') },
+  { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps button:has-text("Matériel reçu"):visible') },
   { groupe: 'Casse au retour', titre: 'Commande rendue : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Facturer la casse : cas et photo', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
     faire: async (p) => {
@@ -627,8 +628,12 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Tablette reçue sans facture', page: '#tablette/T-010', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette à réparer', page: '#tablette/T-011', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette introuvable', page: '#tablette/T-999', tailles: ['pc'], donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Installer une tablette par QR : le formulaire', page: '#stock/tablettes', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('#btn-installer-qr') },
-  { groupe: 'Stock', titre: 'Installer une tablette par QR : le QR code', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true,
+  // Installer une tablette ne se fait que sur un PC Windows (Tanguy, 28/12) : « windows » ouvre l'admin comme là-bas.
+  // Ici le programme du PC n'existe pas : la fenêtre du câble montre l'attente, puis l'aide de la première fois.
+  { groupe: 'Stock', titre: 'Installer une tablette avec le câble : le PC n’est pas encore prêt', page: '#stock/tablettes', tailles: ['pc'], windows: true, donnees: () => donnees(),
+    faire: async (p) => { await toucher('#btn-installer-pc')(p); await p.clock.runFor(13000); await p.waitForSelector('.installer-pc-aide:not([hidden])', { timeout: 5000 }); } },
+  { groupe: 'Stock', titre: 'Installer une tablette par QR : le formulaire', page: '#stock/tablettes', tailles: ['pc'], windows: true, donnees: () => donnees(), faire: toucher('#btn-installer-qr') },
+  { groupe: 'Stock', titre: 'Installer une tablette par QR : le QR code', page: '#stock/tablettes', tailles: ['pc'], windows: true, plein: true,
     donnees: () => donnees({ fonctions: { jetonInstallation: QR_INSTALLATION } }), faire: async (p) => {
       await toucher('#btn-installer-qr')(p);
       await p.fill('#f-installer [name="wifi"]', 'Livebox-Atelier');
@@ -637,14 +642,21 @@ const SCENES = [
       await p.waitForSelector('#installer-qr-image svg', { timeout: 5000 });
       await pause(p);
     } },
-  { groupe: 'Stock', titre: 'Installer une tablette par QR : fonction pas encore publiée', page: '#stock/tablettes', tailles: ['pc'],
+  { groupe: 'Stock', titre: 'Installer une tablette par QR : fonction pas encore publiée', page: '#stock/tablettes', tailles: ['pc'], windows: true,
     donnees: () => donnees({ fonctions: { jetonInstallation: { erreur: 'not-found', code: 'functions/not-found' } } }), faire: toucher('#btn-installer-qr', '#f-installer button[type="submit"]') },
   { groupe: 'Stock', titre: 'Tablette installée par QR, hors critères et SIM à code PIN', page: '#tablette/T-013', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette d’essai installée par QR', page: '#tablette/E-001', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : cartes SIM', page: '#stock/sim', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : forfait Sosh mensuel qui repart le 13 (fiche d’avant le 08/12)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le jour de renouvellement', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Petit champ à droite, libellé centré sur le champ (Tanguy, 08/12).', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Renouvelé le"]') },
-  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (champ, unité, ✓ ✕ sur une ligne)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Prix par mois"]') },
+  // Au téléphone, « La ligne » est repliée (25/12) : ouverte d'abord. Le prix se modifie dans la fenêtre « Modifier ».
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (fenêtre « Modifier », prix et unité)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
+    const ligne = p.locator('#dsi-corps .repliable', { hasText: 'La ligne' }).first();
+    if (await ligne.count() && !await ligne.evaluate((c) => c.classList.contains('ouvert'))) { await ligne.locator('.repliable-tete').click(); await pause(p); }
+    await toucher('[aria-label="Modifier : Prix par mois"]')(p);
+    await p.locator('dialog.feuille-saisie[open]').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(400);
+  } },
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Ancien pass Lyca rechargé à la main : à recharger demain, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -827,11 +839,15 @@ const SCENES = [
     faire: async (p) => { await p.evaluate(() => document.querySelectorAll('.aide-cas').forEach((d) => { d.open = true; })); await pause(p, 300); } },
 ];
 
+// Chrome sur un PC Windows, pour les scènes « windows ».
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
 // Ouvre l'écran d'une scène dans un nouveau navigateur (fausses données, faux Firebase, internet coupé).
 async function ouvrir(browser, base, scene, taille) {
   const ctx = await browser.newContext({
     viewport: { width: taille.width, height: taille.height }, deviceScaleFactor: taille.mobile ? 2 : 1, isMobile: taille.mobile, hasTouch: taille.mobile,
     locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block',
+    ...(scene.windows ? { userAgent: WINDOWS } : {}),
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -862,9 +878,9 @@ async function ouvrir(browser, base, scene, taille) {
 async function capturer({ browser, base, dossierImages, progression }) {
   const travaux = [];
   let n = 0;
-  for (const scene of SCENES) {
+  for (const scene of SCENES.filter((s) => !process.env.SCENES || new RegExp(process.env.SCENES).test(s.titre))) {
     for (const t of scene.tailles) travaux.push({ scene, taille: TAILLES[t], n: ++n });
-    travaux.push({ scene, taille: TAILLES.etroit, n: n + 0.25 });
+    if (!scene.windows) travaux.push({ scene, taille: TAILLES.etroit, n: n + 0.25 });
   }
   const n0 = travaux.length;
   const resultats = [];

@@ -258,7 +258,11 @@ function verdict({ ordre, test, simAttendue, maintenant }) {
     ...(avecAppel ? { sms: !!(t.sms && t.sms.ok === true), appel: !!(t.appel && t.appel.ok === true) } : {}),
   };
   const le = ms(t.le);
-  const recent = le != null && maintenant - le < FRAIS_MS;
+  // Un résultat vaut pour l'ordre qu'il suit : il reste bon tant qu'on est sur cet écran (blocages chez l'opérateur
+  // faits après le test, 24/12), comme au départ du colis (refusSimNonTestee). Seul un résultat antérieur à l'ordre
+  // (copie retardée d'un ancien test) est refusé, avec FRAIS_MS d'écart d'horloge toléré. Sans date d'ordre : FRAIS_MS.
+  const demandeLe = ms(ordre.demandeLe);
+  const recent = le != null && (demandeLe != null ? le >= demandeLe - FRAIS_MS : maintenant - le < FRAIS_MS);
   const smsAppel = avecAppel ? messageSmsAppel(t) : '';
   const ok = t.etat === 'ok' && carte && recent && t.itinerance !== true && coches.internet && !smsAppel;
   let message = 'La carte marche : vous pouvez passer à la suite.';

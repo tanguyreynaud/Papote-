@@ -63,10 +63,12 @@ test('verdict : mauvaise carte, itinérance, internet coupé, résultat trop vie
   assert.strictEqual(itinerance.ok, false);
   assert.strictEqual(itinerance.coches.reseau, false);
   assert.strictEqual(v(resultat({ donnees: { ok: false, ms: 0 } })).ok, false);
-  const vieux = v(resultat(), { maintenant: T0 + 5000 + m.FRAIS_MS });
+  // Copie retardée d'un test d'avant l'ordre : à refaire.
+  const vieux = v(resultat({ le: Timestamp.fromMillis(T0 - m.FRAIS_MS - 1) }));
   assert.strictEqual(vieux.ok, false);
   assert.match(vieux.message, /plus de 10 minutes/);
-  assert.strictEqual(v(resultat(), { maintenant: T0 + 5000 + m.FRAIS_MS - 1 }).ok, true);
+  // Le résultat de cet ordre reste bon pendant qu'on fait les blocages chez l'opérateur (24/12).
+  assert.strictEqual(v(resultat(), { maintenant: T0 + 5000 + 30 * 60_000 }).ok, true);
 });
 
 test('verdict : pas d\'ordre, en attente, silence, résultat d\'un autre ordre, test après le retrait du code PIN', () => {

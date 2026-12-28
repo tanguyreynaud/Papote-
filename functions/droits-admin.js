@@ -29,6 +29,7 @@ const FONCTIONS = {
   gestionStripe: 'tous',
   gestionHistorique: 'tous',
   gestionMailErreurRegle: 'tous',
+  gestionNotifAdmin: 'tous',
   iaAdmin: 'tous',
   // Exploitation : clients, familles, abonnements (résiliation, remboursement, pause), site internet.
   gestionClients: [E],
@@ -39,6 +40,7 @@ const FONCTIONS = {
   gestionAnnulerCommande: [E],
   gestionFamilleOfferte: [E],
   gestionChangerPayeur: [E],
+  gestionCartePayeur: [E],
   gestionCommandeOfferte: [E],
   gestionSupprimerFamille: [E],
   gestionStatistiques: [E],
@@ -49,6 +51,7 @@ const FONCTIONS = {
   retracter: [E],
   familleAdmin: [E], // gestes de l'admin sur une famille (fonctions de l'appli faites « par Papote »)
   gestionDeclarations: [E, C],
+  gestionEchangesMail: [E],
   gestionCasse: [E, C], // casse d'une tablette rendue : photos, e-mail, prélèvement 14 jours après
   // Stock et envois : tablettes, cartes SIM, accessoires, colis, retours.
   gestionStock: [S],
@@ -65,8 +68,10 @@ const FONCTIONS = {
   etiquetteRetour: [S, E],
   tabletteVolee: [S, E],
   installationQr: [S],
+  gestionPoste: [S], // relier un PC d'installation (postes.js) ; la liste et le retrait demandent aussi adminPersonnes
   // Achats : vus depuis Stock et envois et depuis Compta (Tanguy, 21/12).
   gestionDepense: [S, C],
+  gestionBanque: [C],
   gestionPiece: [S, C],
   gestionLireFacture: [S, C],
   gestionCourrierMaintenant: [S, C], // aussi depuis « J'ai reçu un colis », commande transférée à l'instant
@@ -76,6 +81,7 @@ const FONCTIONS = {
   // Réglages de l'admin et personnes : responsables seulement.
   gestionAutomatiser: 'responsable',
   gestionReglages: 'responsable',
+  gestionBudget: 'responsable', // coupe-circuit des dépenses Google : « Relancer », « J'ai vu, ne coupe pas »
   gestionRecapMaintenant: 'responsable',
   adminPersonnes: 'responsable',
 };
@@ -200,6 +206,8 @@ function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now()
         await auth().setCustomUserClaims(u.uid, reste);
         // Sa session en cours perd l'accès tout de suite (sinon jusqu'à une heure).
         await auth().revokeRefreshTokens(u.uid);
+        // Ses téléphones ne reçoivent plus les notifications de l'admin (relecture admin-8, point 5).
+        await db().collection('adminPush').doc(u.uid).delete();
       }
       await ref.delete();
       return { ok: true };

@@ -189,6 +189,15 @@ test('boutons : un bouton large devient le bouton précis que la phrase cite (Ta
   assert.match(consigneActions('appli'), /le plus précis/);
 });
 
+test('boutons : le numéro de Mamie, à remettre dans ses contacts (Tanguy, 26/12)', () => {
+  const phrase = 'Allez dans Réglages, « La famille » : votre proche est en premier, avec son numéro. Touchez « Ajouter » pour le mettre dans vos contacts.';
+  assert.deepStrictEqual(lireReponse(`${phrase}\n[ALLER:numero]`, 'appli').actions, ['numero']);
+  assert.deepStrictEqual(lireReponse(phrase, 'appli').actions, ['numero'], 'balise oubliée : bouton déduit');
+  assert.deepStrictEqual(lireReponse(`${phrase}\n[ALLER:membres]`, 'appli').actions, ['numero'], 'bouton large remplacé');
+  assert.deepStrictEqual(lireReponse('Réglages, « La famille », partie « Membres ».\n[ALLER:membres]', 'appli').actions, ['membres']);
+  assert.match(consigneActions('appli'), /changé de téléphone[^;]*\[ALLER:numero\]/);
+});
+
 test('boutons : aucune action ne touche à l\'argent, et la consigne le dit', () => {
   for (const nom of [...Object.keys(ACTIONS.appli), ...Object.keys(ACTIONS.site)]) assert.doesNotMatch(nom, /pay|resili(?!er$)|annul|rembours/);
   assert.match(consigneActions('appli'), /\[ALLER:depanner\]/);

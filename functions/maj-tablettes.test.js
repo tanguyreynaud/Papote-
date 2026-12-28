@@ -59,7 +59,7 @@ test('soir du 08/12 rejoué : version de test 240 publiée, T-003 (canal normal,
   assert.strictEqual(r.c.problemes[0].cle, 'maj-test-personne:240');
   assert.strictEqual(r.c.problemes[0].titre, 'La version de test 2.99.133 n\'a été prise par aucune tablette');
   assert.match(r.c.problemes[0].detail, /Aucune tablette n'est sur le canal test : personne ne peut la recevoir\./);
-  assert.match(r.c.problemes[0].detail, /promouvoir-mise-a-jour\.ps1/);
+  assert.match(r.c.problemes[0].detail, /demander à Claude de la donner à toutes les tablettes/);
   assert.strictEqual(r.c.ligne.etat, 'panne');
   // La clé ne change pas d'heure en heure : un seul e-mail (surveillance.js, « signales »).
   assert.strictEqual(heures(12, t003, flux(239, 240)).c.problemes[0].cle, 'maj-test-personne:240');

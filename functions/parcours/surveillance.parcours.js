@@ -8,6 +8,9 @@ const a = require('./acteurs');
 const { brancher, mailsA } = require('./commun');
 
 brancher();
+// Le coupe-circuit des dépenses Google est réglé et Google envoie ses relevés (budget.js) : ces scénarios parlent
+// d'autre chose. Sans relevé, sa ligne est rouge et un e-mail part : voir coupe-circuit.parcours.js.
+test.beforeEach(() => s.db.doc('interne/budget').set({ periode: new Date(Date.now()).toISOString().slice(0, 7), cout: 3, plafond: 150, dernierAvis: Date.now() + 36 * 3600e3 }));
 
 const PAPOTE = 'contact@mapapote.fr';
 const surv = () => s.lire('interne/surveillance');
@@ -42,7 +45,8 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   assert.ok(b.alertesTablettes && b.tachesHoraires, JSON.stringify(b));
   assert.deepStrictEqual(await pageSante().then((r) => [r.code, r.corps]), [200, 'ok']);
   const e = await etat();
-  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'sms', 'incidents', 'sauvegarde', 'maj']);
+  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'sms', 'incidents', 'sauvegarde', 'maj', 'depenses']);
+  assert.strictEqual(e.depenses.etat, 'ok', e.depenses.texte);
   assert.strictEqual(e.maj.etat, 'ok', e.maj.texte);
   for (const sujet of ['taches', 'tablettes', 'notifications', 'paiements', 'ia']) assert.strictEqual(e[sujet].etat, 'ok', `${sujet} : ${e[sujet].texte}`);
   s.erreurs.length = 0;
@@ -169,7 +173,7 @@ test('mise à jour : version de test que personne ne prend → rien pendant 6 h,
   assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
   assert.match(mails[0].sujet, /La version de test 2\.99\.121 n'a été prise par aucune tablette/);
   assert.match(mails[0].texte, /Aucune tablette n'est sur le canal test/);
-  assert.match(mails[0].texte, /promouvoir-mise-a-jour\.ps1/);
+  assert.match(mails[0].texte, /demander à Claude de la donner à toutes les tablettes/);
   e = await etat();
   assert.strictEqual(e.maj.etat, 'panne');
   // L'heure d'après : pas un deuxième e-mail.
@@ -234,4 +238,83 @@ test('mise à jour : tablette éteinte → pas d\'e-mail ; fichiers de version e
   await s.tache('bilanSurveillance');
   assert.strictEqual(recus().filter((m) => /Les fichiers de version des tablettes ne répondent plus/.test(m.sujet)).length, 1);
   s.erreurs.length = 0;
+});
+
+test('tâche du jour en erreur : relancée l\'heure d\'après ; deux fois de suite, un seul e-mail à Papote et la ligne rouge, puis oubliée', async () => {
+  const { PLANNING, planifier } = require('../taches');
+  const vraies = s.fonctions.tachesHoraires.taches;
+  let panne = true;
+  const passages = [];
+  const f = planifier({ ...Object.fromEntries(Object.keys(PLANNING).map((nom) => [nom, async () => {}])),
+    bilanSurveillance: vraies.bilanSurveillance,
+    restitutions: async () => { passages.push(1); if (panne) throw new Error('base en panne'); } });
+  const base0 = Date.parse(`${new Date(Date.now() + 2 * s.JOUR).toISOString().slice(0, 10)}T00:00:00Z`);
+  // Heure pile de Paris, `jour` jours plus tard.
+  const heure = (jour, h) => { const t = base0 + jour * s.JOUR + h * 3600e3; const d = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t))) - h; return new Date(t - d * 3600e3).toISOString(); };
+  const passer = (jour, h) => s.enFonction('tachesHoraires', () => f.run({ scheduleTime: heure(jour, h) }));
+  s.boite.length = 0;
+  await s.tache('alertesTablettes');
+  await passer(0, 9);
+  assert.strictEqual((await surv()).taches.rates.restitutions.n, 1);
+  await passer(0, 10);
+  await passer(0, 11);
+  await passer(0, 12);
+  assert.strictEqual(passages.length, 4, 'relancée à chaque heure');
+  const alertes = s.boite.filter((m) => /Une tâche automatique échoue/.test(m.sujet));
+  assert.strictEqual(alertes.length, 1, s.boite.map((m) => m.sujet).join(' | '));
+  assert.strictEqual((await etat()).taches.etat, 'panne');
+  panne = false;
+  await passer(0, 13);
+  await passer(0, 14);
+  assert.strictEqual(passages.length, 5, 'réussie : plus relancée');
+  assert.deepStrictEqual((await surv()).taches.rates, {});
+  assert.strictEqual((await etat()).taches.etat, 'ok');
+  await passer(1, 9);
+  assert.strictEqual(passages.length, 6, 'le lendemain, à son heure');
+  s.erreurs.length = 0;
+});
+
+// Tanguy, 25/12 : panne de Papote, toutes les familles auraient reçu « La tablette de Mamie ne répond plus ».
+test('panne de Papote (toutes les tablettes muettes ensemble) : pas de « ne répond plus » ; la panne dite une fois ; tout revient, sauf une', async () => {
+  aMidi();
+  const familles = [];
+  for (const [n, nom] of ['Rose', 'Emma', 'Jeanne'].entries()) {
+    const julie = await s.compte(`Julie ${n}`, `julie${n}@exemple.fr`);
+    const t = await a.tablettePreparee();
+    await a.afficherCode(t);
+    const fid = await a.installer(julie, t, { nom: `Mamie ${nom}` });
+    await s.appeler('gestionFamilleOfferte', { fid, offerte: true }, a.TANGUY);
+    familles.push({ fid, ref: s.db.doc(`families/${fid}/members/${t.tabletUid}`) });
+  }
+  await s.calme();
+  const alertes = () => s.notifications.filter((x) => x.type === 'alerte').map((x) => x.titre);
+  const heures = (h) => s.avancer(h / 24);
+  // Coupure à la même minute, derniers signes étalés sur un tour de 45 min : la première seule dépasse 1 h 40.
+  s.notifications.length = 0;
+  await Promise.all(familles.map(({ ref }, i) => ref.update({ lastOnline: new Date(Date.now() - (101 - 20 * i) * 60_000) })));
+  await s.tache('alertesTablettes');
+  assert.deepStrictEqual(alertes(), [], 'la première muette n\'est pas annoncée');
+  assert.strictEqual((await familles[0].ref.get()).get('alerteType'), 'silence', 'Tanguy, lui, la voit');
+  heures(0.75);
+  await s.tache('alertesTablettes');
+  await s.tache('bilanSurveillance');
+  assert.deepStrictEqual(alertes(), []);
+  assert.strictEqual(mailsA(PAPOTE).filter((m) => /en même temps/.test(JSON.stringify(m))).length, 1, 'Tanguy est prévenu : panne');
+  // Dure : dite une fois à chaque famille, sans mettre la tablette en cause.
+  heures(1.1);
+  await s.tache('alertesTablettes');
+  await s.tache('alertesTablettes');
+  assert.deepStrictEqual(alertes(), Array(3).fill('Plusieurs tablettes ne donnent plus de nouvelles'));
+  // Fin de panne : deux reviennent ; la troisième reste muette, sa famille reçoit l'alerte habituelle une heure après.
+  s.notifications.length = 0;
+  const revenir = () => Promise.all(familles.slice(0, 2).map(({ ref }) => ref.update({ lastOnline: new Date(Date.now()) })));
+  await revenir();
+  await s.tache('alertesTablettes');
+  assert.deepStrictEqual(alertes(), []);
+  assert.strictEqual((await familles[0].ref.get()).get('alerteRetenue'), null);
+  heures(1.1);
+  await revenir();
+  await s.tache('alertesTablettes');
+  await s.tache('alertesTablettes');
+  assert.deepStrictEqual(alertes(), ['La tablette de Mamie Jeanne ne répond plus']);
 });

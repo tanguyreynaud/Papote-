@@ -23,7 +23,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   // Proche dans un hameau de Saint-Martin-de-Valamas : bonne 4G Orange, Bouygues et SFR, aucune très bonne (carte 2026_T2).
   const session = await a.commanderSurLeSite({ email: paul.email, proche: { padr: 'Hameau du Bouchet 07310 Saint-Martin-de-Valamas', plat: '44.92', plon: '4.35' } });
   const params = s.stripe.etat.sessions.get(session).params;
-  assert.deepStrictEqual(params.payment_method_types, ['card', 'link', 'sepa_debit']);
+  assert.deepStrictEqual(params.payment_method_types, ['card', 'sepa_debit']);
   assert.strictEqual(params.tax_id_collection, undefined, 'plus de numéro de TVA sur la page de paiement');
   assert.strictEqual(params.subscription_data.trial_period_days, undefined, 'plus d\'« essai gratuit » sur la page de paiement');
   assert.ok(Math.abs(Number(params.subscription_data.metadata.premier) * 1000 - (Date.now() + 37 * s.JOUR)) < 3600e3, 'premier prélèvement estimé : envoi 7 jours + 30');
@@ -32,7 +32,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   // La page affiche « 30 jours gratuits », pas « 36 » (Tanguy, 05/12) : les 37 jours sont posés au paiement reçu (plus bas).
   assert.ok(Math.abs(params.subscription_data.trial_end * 1000 - (Date.now() + 30 * s.JOUR)) < 3600e3, 'page de paiement : 30 jours gratuits affichés');
   assert.strictEqual(params.subscription_data.proration_behavior, undefined, 'pas de prorata « none » avec un prix unique');
-  assert.match(params.custom_text.submit.message, /réception de la tablette/);
+  assert.match(params.custom_text.submit.message, /premier allumage de la tablette/);
   assert.match(params.custom_text.submit.message, /\[conditions générales de vente\]\(https:\/\/[^)]+\/cgv\.html\)/, 'CGV acceptées sur la page de paiement');
   assert.strictEqual(params.subscription_data.metadata.delai, 'stock');
   assert.ok(params.expires_at, 'la page de paiement expire (tablette mise de côté)');

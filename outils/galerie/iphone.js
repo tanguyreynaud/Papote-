@@ -21,6 +21,7 @@ function scenesDe(nom) {
   const mod = require(`./${nom}`);
   let scenes = mod.SCENES;
   if (nom === 'famille') scenes = scenes.filter((s) => !s.avant && !(s.faire && AVEC_FICHIER.test(String(s.faire))));
+  if (nom === 'admin') scenes = scenes.filter((s) => !s.windows); // écrans qui n'existent que sur un PC Windows
   return { mod, scenes };
 }
 

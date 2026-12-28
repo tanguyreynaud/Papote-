@@ -78,3 +78,24 @@ test('oublierAnniversaire : l\'anniversaire ajouté tout seul part avec le proch
   const db2 = { doc: (c) => ({ ...db.doc(c), update: async () => { throw new Error('NOT_FOUND'); } }) };
   assert.strictEqual(await oublierAnniversaire({ db: db2, fid: 'f2', uid: 'paul', fiche: paul, increment }), true);
 });
+
+test('oublierTelephones : les jetons de notification partent avec le proche, sauf s\'il est déjà revenu', async () => {
+  const { oublierTelephones } = require('./retrait-proche');
+  const effaces = [];
+  // Deux jetons rangés sous sa fiche, lus puis effacés par lot.
+  const base = (exists) => {
+    let restants = ['j1', 'j2'];
+    const coll = (chemin) => ({ limit: () => ({ get: async () => {
+      const docs = restants.map((id) => ({ ref: `${chemin}/${id}` }));
+      return { empty: !docs.length, size: docs.length, docs };
+    } }) });
+    return {
+      doc: (chemin) => ({ get: async () => ({ exists }), collection: (nom) => coll(`${chemin}/${nom}`) }),
+      batch: () => { const l = []; return { delete: (r) => l.push(r), commit: async () => { effaces.push(...l); restants = []; } }; },
+    };
+  };
+  assert.strictEqual(await oublierTelephones({ db: base(false), fid: 'f1', uid: 'paul' }), true);
+  assert.deepStrictEqual(effaces, ['families/f1/members/paul/private/j1', 'families/f1/members/paul/private/j2']);
+  assert.strictEqual(await oublierTelephones({ db: base(true), fid: 'f1', uid: 'paul' }), false);
+  assert.strictEqual(effaces.length, 2);
+});

@@ -231,8 +231,16 @@ function limiteRetractation(creeMs, envoyeeMs, recueMs) {
 }
 
 // Date de réception connue d'une commande (millisecondes), sinon null.
+// Tablette entrée dans sa famille chez Papote (tabletteEntreeLe, 23/12) : les 30 jours partent du premier allumage chez
+// le client (allumeeLe), au plus tard 7 jours après le retrait du colis (Tanguy, 23/12 ; CGV art. 5 et 7).
+const ALLUMAGE_MAX_JOURS = 7;
 function receptionDe(commande) {
-  return enMillis(commande && commande.preparation && commande.preparation.recuLe);
+  const recu = enMillis(commande && commande.preparation && commande.preparation.recuLe);
+  if (!commande || !commande.tabletteEntreeLe) return recu;
+  const auPlusTard = recu == null ? null : recu + ALLUMAGE_MAX_JOURS * JOUR;
+  const allumee = enMillis(commande.allumeeLe);
+  if (allumee == null) return auPlusTard;
+  return auPlusTard == null ? allumee : Math.min(allumee, auPlusTard);
 }
 
 // La tablette est-elle partie chez le client ? Pas tant que la commande est à préparer ou que la banque
@@ -377,6 +385,31 @@ function moisAvant(finMs) {
 function moisOffertHospitalisation(c, finMs) {
   if (finMs == null) return false;
   return dureeHospitalisation(periodesHospitalisation(c), moisAvant(finMs), finMs) > HOSPITALISATION_MIN_JOURS * JOUR;
+}
+
+// Les prélèvements que touche l'hospitalisation en cours (e-mail et appli) : même règle que moisOffertHospitalisation, un
+// par mois à partir du prochain, jusqu'au premier qui est prélevé après la sortie. → [{ le (ms), offert }].
+//   prochainMs : date du prochain prélèvement ; ancreMs : date d'ancrage chez Stripe (le 31 redevient le 31 après février) ;
+//   arretMs : abonnement qui s'arrête à cette date (le dernier mois est prélevé ce jour-là).
+function prelevementsHospitalisation(c, prochainMs, { ancreMs = prochainMs, arretMs = null } = {}) {
+  const sortie = c && c.pause ? enMillis(c.pause.jusqua) : null;
+  if (prochainMs == null || sortie == null) return [];
+  const jour = new Date(ancreMs).getUTCDate();
+  const debut = new Date(prochainMs);
+  const liste = [];
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(debut);
+    d.setUTCDate(1);
+    d.setUTCMonth(debut.getUTCMonth() + i);
+    const dernier = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(jour, dernier));
+    const le = i ? d.getTime() : prochainMs;
+    if (arretMs != null && le > arretMs + JOUR) break;
+    const offert = moisOffertHospitalisation(c, le);
+    liste.push({ le, offert });
+    if (le >= sortie && !offert) break;
+  }
+  return liste;
 }
 
 // Faut-il prélever la pénalité ? Seulement si la tablette est attendue et le délai dépassé.
@@ -602,6 +635,7 @@ module.exports = {
   dureeHospitalisation,
   moisAvant,
   moisOffertHospitalisation,
+  prelevementsHospitalisation,
   premierARepousser,
   retractationARefaire,
   retractationOccupee,

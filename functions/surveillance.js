@@ -13,6 +13,7 @@
 //    de son sujet, ou problème « du jour » qui va et vient : gardé, voir bilanSurveillance). Ce qui a déjà son
 //    propre e-mail (clé IA, sauvegarde, carte SIM…) n'en reçoit pas un deuxième. Ce qu'il regarde :
 //      - alertesTablettes ne tourne plus (dernier battement de plus de 20 min) ;
+//      - une tâche de tachesHoraires en erreur (ou coupée) deux fois de suite ou plus (champ taches.rates, taches.js) ;
 //      - beaucoup de tablettes muettes EN MÊME TEMPS (seuil proportionnel au parc, SEUILS_SYSTEME) : panne de
 //        Papote (serveur, réseau), pas une famille ;
 //      - beaucoup d'alertes qui n'atteignent AUCUN téléphone, dans plusieurs familles (même seuil) : notifications
@@ -22,6 +23,7 @@
 //        secours ici (alertesTablettes n'a pas les clés d'envoi d'e-mails), au plus 1 h après, une fois par épisode ;
 //      - une tablette en ligne qui n'a pas pris la version publiée pour son canal en 6 heures, une version de test
 //        prise par aucune tablette, les fichiers de version illisibles (maj-tablettes.js, 08/12) ;
+//      - le coupe-circuit des dépenses Google qui ne reçoit plus de relevé, ou qui n'a pas le droit de couper (budget.js) ;
 //      - des e-mails importants qui ne partent plus (Brevo en panne : 3 ou plus en attente d'un nouvel essai), ou le
 //        quota du jour presque atteint (Brevo : 240 sur 300 ; Postmark : plus de 2 000 e-mails dans la journée).
 //
@@ -49,6 +51,17 @@ const JOUR = 24 * HEURE;
 // plus 30 min de marge (un 1er du mois à 4 h, ses tâches peuvent durer 25 min avant le battement de fin).
 const RETARDS = { alertesTablettes: 20 * MINUTE, tachesHoraires: 2 * HEURE + 30 * MINUTE };
 const NOMS_TACHES = { alertesTablettes: 'la surveillance des tablettes (toutes les 5 min)', tachesHoraires: 'les tâches de chaque heure' };
+const ECHECS_DE_SUITE = 2; // une seule erreur : taches.js relance l'heure d'après, rien à dire
+const NOMS_TACHES_HORAIRES = {
+  relancesPaniers: 'les relances de panier', finDeGrace: 'la fin du délai de paiement', suivreChezPapote: 'le suivi des tablettes chez Papote',
+  gestionCourrier: 'la lecture des factures reçues par e-mail', gestionAutomatique: 'les automatismes de gestion de la nuit',
+  gestionCopieVentes: 'la copie des factures de vente', restitutions: 'les rappels de retour et les prélèvements du matin',
+  alerteSauvegarde: 'le contrôle de la sauvegarde', relancesSepa: 'l\'e-mail « passer au prélèvement »', rappelsJumelage: 'les rappels d\'installation et le ménage',
+  alerteMatin: 'l\'alerte « pas de nouvelles » aux familles', vusDuMatin: 'les « a vu vos photos » du matin', anniversaires: 'les anniversaires',
+  alerteNonVus: 'l\'alerte « n\'a pas vu vos envois »', relancesPhotos: 'les rappels « une photo »', bilanSurveillance: 'le bilan de surveillance',
+  courrielsAReessayer: 'le nouvel essai des e-mails', alerteForfait: 'l\'alerte de forfait', gestionRecap: 'le récap du lundi',
+  purgeMensuelle: 'l\'effacement mensuel des vieilles données', gestionCloture: 'la clôture du mois',
+};
 const COURRIELS_EN_PANNE = 3; // e-mails importants en attente d'un nouvel essai : Brevo ne répond sans doute plus
 // Plafond du jour de Brevo (quota-courriels.js, seulement avec BREVO_PLAFOND_JOUR) : alerte à 80 %. Sans plafond
 // (Postmark, 21/12) : alerte quand le nombre d'e-mails du jour est anormal (ALERTE_EMBALLEMENT, 2 000 : un bug qui boucle).
@@ -57,7 +70,7 @@ const QUOTA_ALERTE = PLAFOND_JOUR > 0 ? Math.round(PLAFOND_JOUR * 0.8) : ALERTE_
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj' };
+const SUJET_DE_CLE = { tache: 'taches', 'tache-ratee': 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj', 'depenses-jamais': 'depenses', 'depenses-silence': 'depenses', 'depenses-droit': 'depenses' };
 const ERREURS_APPLI = 'erreur-appli';
 // Appel dont la liaison ne s'est jamais faite (appli des proches et tablette : reportCallIncident).
 const LIAISON = ['liaison-video', 'liaison-audio'];
@@ -93,6 +106,12 @@ function tachesArretees(battements, maintenant, noms = Object.keys(RETARDS)) {
     .filter(({ nom, depuis }) => depuis && maintenant - depuis > RETARDS[nom]);
 }
 
+// Tâches de tachesHoraires en erreur plusieurs fois de suite (taches.js) : [{ nom, titre, n, le }].
+function tachesEnEchec(doc) {
+  return Object.entries(((doc || {}).taches || {}).rates || {}).filter(([, r]) => r && r.n >= ECHECS_DE_SUITE)
+    .map(([nom, r]) => ({ nom, titre: NOMS_TACHES_HORAIRES[nom] || nom, n: r.n, le: r.le }));
+}
+
 // Ce que dit la page santé, d'après le document de surveillance seul (une lecture). Les raisons sont des mots
 // neutres, sans aucune donnée de famille : la page est publique.
 function sante(doc, maintenant) {
@@ -117,6 +136,7 @@ function lecturesPar(db) {
       .where('alerteType', 'in', ['silence', 'debranchee']).get()).docs
       .map((d) => ({ fid: d.ref.parent.parent.id, uid: d.id, nom: d.get('name') || d.get('prenom') || null, type: d.get('alerteType'), le: ms(d.get('alerteLe')), lastOnline: ms(d.get('lastOnline')),
         // Sur sa carte SIM, sans Wi-Fi réglé : l'e-mail de secours ne parle pas de Wi-Fi, comme la notification (alertes.js).
+        retenue: !!d.get('alerteRetenue'),
         parSim: !!d.get('sim') && !d.get('wifi.ssid') })),
     familles: async (fids) => {
       if (!fids.length) return new Map();
@@ -146,6 +166,8 @@ function lecturesPar(db) {
       return s.exists ? { echec: ms(s.get('dernierEchecLe')), succes: ms(s.get('dernierSuccesLe')), cause: s.get('cause') || null } : {};
     },
     sauvegarde: async () => { const s = await db.doc(require('./sauvegarde-alerte').DOCUMENT).get(); return s.exists ? s.data() : null; },
+    // Coupe-circuit des dépenses Google (budget.js) : son document, écrit à chaque relevé de Google.
+    budget: async () => { const s = await db.doc(require('./budget').DOCUMENT).get(); return s.exists ? s.data() : null; },
     // Relevé des mises à jour des tablettes (maj-tablettes.js, refait chaque heure juste avant le bilan).
     majTablettes: async () => { const s = await db.doc(require('./maj-tablettes').DOCUMENT).get(); return s.exists ? s.data() : null; },
     incidents: async (depuis) => (await db.collection('incidentsAppels').where('le', '>', Timestamp.fromMillis(depuis)).limit(500).get()).docs
@@ -172,6 +194,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     lire(lectures.tablettesTotal || (async () => null)),
     lectures.smsOvh ? lire(lectures.smsOvh) : null,
   ]);
+  const budget = lectures.budget ? await lire(lectures.budget) : null;
   // Parc inconnu (lecture ratée) : seuls les minimums jouent.
   const nbTablettes = parc.ok && Number.isFinite(parc.v) ? parc.v : 0;
   const doc = surv.ok ? surv.v : {};
@@ -188,6 +211,11 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   {
     const arretees = tachesArretees(doc.battements, maintenant);
     const jamais = Object.keys(RETARDS).filter((n) => !ms((doc.battements || {})[n]));
+    const enEchec = tachesEnEchec(doc);
+    for (const t of enEchec) {
+      problemes.push({ cle: `tache-ratee:${t.nom}`, titre: `Une tâche automatique échoue : ${t.titre}`,
+        detail: `${t.n} échecs de suite, le dernier le ${heureParis(t.le)}. Regarder le journal de la fonction tachesHoraires dans la console Firebase (« Tâche planifiée ${t.nom} en erreur »).` });
+    }
     if (!surv.ok) illisible('taches', 'Tâches automatiques');
     else if (arretees.length) {
       lignes.push({ sujet: 'taches', titre: 'Tâches automatiques', etat: 'panne', texte: arretees.map((a) => `Arrêtée : ${NOMS_TACHES[a.nom]}, dernier passage le ${heureParis(a.depuis)}.`).join(' ') });
@@ -198,6 +226,8 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
             detail: `Plus aucune alerte « débranchée » ou « ne répond plus » ne part. Dernier passage le ${heureParis(a.depuis)}. Regarder les journaux de la fonction alertesTablettes dans la console Firebase.` });
         }
       }
+    } else if (enEchec.length) {
+      lignes.push({ sujet: 'taches', titre: 'Tâches automatiques', etat: 'panne', texte: enEchec.map((t) => `En échec : ${t.titre} (${t.n} fois de suite, la dernière le ${heureParis(t.le)}).`).join(' ') });
     } else if (jamais.length === Object.keys(RETARDS).length) {
       lignes.push({ sujet: 'taches', titre: 'Tâches automatiques', etat: 'attention', texte: 'Pas encore de nouvelles : la surveillance démarre à la prochaine publication.' });
     } else {
@@ -225,7 +255,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     ].filter(Boolean);
     lignes.push({ sujet: 'tablettes', titre: 'Tablettes', etat: panne ? 'panne' : 'ok',
       texte: panne ? `${morceaux.join(', ')} : trop à la fois, sans doute une panne de Papote.`
-        : morceaux.length ? `${morceaux.join(', ')} (les familles sont prévenues, rien à faire de votre côté).` : 'Toutes donnent des nouvelles.' });
+        : morceaux.length ? `${morceaux.join(', ')} (${muettes.some((t) => t.retenue) ? 'plusieurs à la fois : les familles seront prévenues si ça dure plus d\'une heure' : 'les familles sont prévenues, rien à faire de votre côté'}).` : 'Toutes donnent des nouvelles.' });
   }
 
   // 3. Notifications. Une alerte qui n'a atteint aucun téléphone : la famille reçoit l'e-mail de secours, Tanguy
@@ -343,7 +373,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
       // Clé = la dernière réussite : UN e-mail par série d'échecs (la tâche réessaie à chaque allumage et chaque midi ;
       // avant, chaque nouvel essai raté refaisait un e-mail). Une réussite puis un nouvel échec : nouvel e-mail.
       problemes.push({ cle: `sauvegarde-echec:${reussie || 0}`, titre: 'La sauvegarde de la base a échoué',
-        detail: `Le ${heureParis(echec)} : ${v.erreur || 'raison inconnue'}. ${reussie ? `La dernière réussie date du ${heureParis(reussie)}.` : 'Aucune sauvegarde réussie pour l\'instant.'} Elle réessaiera seule au prochain allumage du PC ou à midi ; si l'échec revient, donnez à Claude le fichier journal.txt du dossier .papote\\sauvegarde-hebdo.` });
+        detail: `Le ${heureParis(echec)} : ${v.erreur || 'raison inconnue'}. ${reussie ? `La dernière réussie date du ${heureParis(reussie)}.` : 'Aucune sauvegarde réussie pour l\'instant.'} Elle réessaiera seule au prochain allumage du PC ou à midi ; si l'échec revient, donnez ce message à Claude.` });
     }
     lignes.push({ sujet: 'sauvegarde', titre: 'Sauvegarde de la base', etat: ligne || echoue ? 'panne' : 'ok',
       texte: echoue ? `Échec le ${heureParis(echec)}${ligne ? ', et en retard (voir À faire)' : ''}.` : ligne ? 'En retard (voir À faire).'
@@ -355,6 +385,15 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   else if (maj) {
     const c = require('./maj-tablettes').constatMaj(maj.v, maintenant);
     problemes.push(...c.problemes);
+    lignes.push(c.ligne);
+  }
+
+  // 10. Dépenses Google (budget.js) : où en est la facture du mois, le mode économie, et surtout le coupe-circuit
+  // lui-même : sans relevé de Google depuis 2 jours, ou sans le droit de couper, il ne protège plus rien.
+  if (budget && !budget.ok) illisible('depenses', 'Dépenses Google');
+  else if (budget) {
+    const c = require('./budget').ligneEtat(budget.v, maintenant);
+    if (c.probleme) problemes.push(c.probleme);
     lignes.push(c.ligne);
   }
 
@@ -385,7 +424,9 @@ const ATTENTE_COURRIEL_FAMILLE = { debranchee: 3 * 3600e3, silence: 80 * 60e3 };
 // Le bilan de chaque heure. prevenir(titre, detail) : e-mail à Papote (lève une erreur si l'envoi échoue) ;
 // secourir(fid, uids, { titre, texte }) : e-mail de secours aux responsables (sonnerie-perdue.ecrire), rend le nombre
 // d'e-mails partis. Rend { nouveaux, secours, sante }.
-async function bilanSurveillance({ db, prevenir, secourir, responsables, messageTablette, maintenant = Date.now(), lectures, estActif, logger = console }) {
+// releveMaj : ce que releverMaj vient de rendre (index.js). Le relevé et le nombre de tablettes ne sont pas relus.
+async function bilanSurveillance({ db, prevenir, secourir, responsables, messageTablette, maintenant = Date.now(), lectures, releveMaj = null, estActif, logger = console }) {
+  if (releveMaj) lectures = { ...(lectures || lecturesPar(db)), majTablettes: async () => releveMaj, tablettesTotal: async () => releveMaj.compte.total };
   const c = await constat(db, { maintenant, lectures, estActif });
   const doc = c.doc || {};
   const avant = doc.signales || {};

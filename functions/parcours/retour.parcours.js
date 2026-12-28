@@ -336,3 +336,47 @@ test('tâche des restitutions lancée deux fois en même temps à la limite : la
   assert.strictEqual(c.restitution.paiement, preleveMateriel()[0].id);
   assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : 150 € prélevés'], 'un seul avis au client');
 });
+
+test('étiquette annoncée puis Sendcloud en panne : annulée au nouvel essai ou dans la nuit, une seule reste', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid } = await familleAbonnee(paul);
+  await s.appeler('resilierAbonnement', { fid }, paul);
+  await s.calme();
+  const vivants = () => [...s.sendcloud.colis.values()].filter((c) => !c.annule && c.sens !== 'aller');
+  const enPlan = async () => Object.keys((await s.lire('interne/etiquettesAAnnuler') || {}).colis || {}).length;
+  // En panne dès que le retour est annoncé, jusqu'à la fin du geste.
+  const vrai = global.fetch;
+  const coupe = async () => {
+    global.fetch = async (url, options) => {
+      const r = await vrai(url, options);
+      if (/announce/.test(String(url))) s.sendcloud.panne = true;
+      return r;
+    };
+    try {
+      await assert.rejects(s.appeler('renvoyerTablette', { fid }, paul));
+      await s.calme();
+    } finally {
+      global.fetch = vrai;
+      s.sendcloud.panne = false;
+    }
+    s.erreurs.length = 0;
+  };
+  await coupe();
+  assert.strictEqual(vivants().length, 1, 'payée, pas encore annulée');
+  assert.strictEqual(await enPlan(), 1);
+  s.avancer(3 / 1440);
+  await s.appeler('renvoyerTablette', { fid }, paul);
+  await s.calme();
+  assert.deepStrictEqual(vivants().map((c) => c.id), [(await commande(id)).etiquettes.retour.colis], 'une seule, celle de la commande');
+  assert.strictEqual(await enPlan(), 0);
+
+  // Personne ne réessaie : la nuit s'en charge.
+  await s.db.doc(`commandes/${id}`).update({ 'etiquettes.retour': s.FieldValue.delete(), 'restitution.etiquette': s.FieldValue.delete(), 'restitution.qr': s.FieldValue.delete() });
+  s.sendcloud.colis.clear();
+  s.avancer(1);
+  await coupe();
+  assert.strictEqual(vivants().length, 1);
+  await s.tache('gestionAutomatique');
+  assert.strictEqual(vivants().length, 0);
+  assert.strictEqual(await enPlan(), 0);
+});
