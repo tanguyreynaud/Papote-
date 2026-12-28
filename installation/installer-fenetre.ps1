@@ -74,7 +74,7 @@ $script:Proc = $null
 $script:LectOut = $null
 $script:LectErr = $null
 
-function Lancer([string]$quoi, [bool]$canalTest = $false) {
+function Lancer([string]$quoi, [bool]$canalTest = $false, [string]$code = '') {
     $fichier = Join-Path $Ici $(switch ($quoi) { 'diagnostic' { 'diagnostic.ps1' } 'effacer' { 'remettre-a-zero.ps1' } default { 'installer-tablette.ps1' } })
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
     if ($Lanceur) { $arguments += @($Lanceur, $fichier) } else { $arguments += $fichier }
@@ -82,6 +82,8 @@ function Lancer([string]$quoi, [bool]$canalTest = $false) {
         $arguments += $Options
         # « Tablette d'essai » coché dans la page : version de test. Jamais pour un client.
         if ($canalTest -and $Options -notcontains '-Canal') { $arguments += @('-Canal', 'test') }
+        # Code donné par Papote Admin (« Préparer une tablette de remplacement ») : elle entre seule dans la famille.
+        if ($code) { $arguments += @('-Code', $code) }
     }
     $psi = New-Object Diagnostics.ProcessStartInfo ((Get-Process -Id $PID).Path)
     $psi.Arguments = ($arguments | ForEach-Object { if ("$_" -match '[\s"]') { '"' + ("$_" -replace '"', '\"') + '"' } else { "$_" } }) -join ' '
@@ -225,7 +227,9 @@ function Traiter($ctx) {
         switch ("$($demande.a)") {
             { $_ -in 'installer', 'diagnostic', 'effacer' } {
                 if ($script:Proc) { Envoyer $ctx 409 'application/json' '{"ok":false}'; return }
-                Lancer $_ ("$($demande.v)" -eq 'test')
+                $code = "$($demande.code)"
+                if ($code -and $code -cnotmatch '^[A-Z0-9]{8}$') { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }
+                Lancer $_ ("$($demande.v)" -eq 'test') $code
             }
             'repondre' {
                 if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }

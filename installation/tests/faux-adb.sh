@@ -81,7 +81,7 @@ case "$*" in
   "cmd netpolicy get restrict-background") get restr "Restrict background status: disabled";;
   "cmd netpolicy set restrict-background true") set_ restr "Restrict background status: enabled";;
   "cmd netpolicy list restrict-background-whitelist") echo "Restrict background whitelisted UIDs: 10123";;
-  "pm list packages com.papote.tablette") [ -n "$FAKE_SANS_PAPOTE" ] || echo "package:com.papote.tablette";;
+  "pm list packages com.papote.tablette") echo "package:com.papote.tablette";;
   "dumpsys device_policy") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "Device Owner: admin=ComponentInfo{com.papote.tablette/.AdminReceiver}";;
   "settings put global papote_usine "*) set_ usine "${@: -1}";;
   # FAKE_USINE_RATE : Android ne s'efface pas. Sinon il faut le même code dans les réglages et dans la demande.

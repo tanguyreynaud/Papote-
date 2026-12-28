@@ -301,7 +301,7 @@ Signaler-Etape 3
 # 2. Code tablette
 # Sans code (cas normal) : la tablette attend sur « On prépare votre tablette… ». Elle entre dans la famille de sa
 # commande pendant « Préparer l'envoi », avec « Relier à la famille » (24/12). Rien à scanner, rien à taper.
-# La fenêtre ne le demande pas : un code tablette ne sert qu'aux essais (-Code).
+# La fenêtre ne le demande pas : elle a son lien « J'ai un code de remplacement » (-Code).
 if (-not $Code -and -not $Oui -and -not $script:Fenetre) {
     Say "`nCode tablette : appuyez sur Entrée sans rien taper (cas normal, vous la relierez à sa famille dans « Préparer l'envoi »)."
     $Code = Read-Host 'Code tablette'

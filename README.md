@@ -32,7 +32,7 @@ Outils `node` : depuis le dossier du projet, `node <chemin>`.
 | Diagnostic | Vérifie une tablette branchée et dit ce qui ne va pas | `.\installation\diagnostic.bat` |
 | Relevé mémoire | Tenue sur plusieurs jours sans redémarrage : mémoire de Papote, plantages, comparaison avec le 1er relevé (lecture seule) ; jour 0 puis jour 3 | `.\installation\releve-memoire.bat` |
 | Retirer Papote | Enlève Papote et le mode kiosque, réactive les applis (sans tout effacer) | `.\installation\retirer-papote.bat` |
-| Remettre à l'état usine | Efface tout pour rendre la tablette au fournisseur (n° de série à retaper) | `.\installation\remettre-a-zero.bat` |
+| Remettre à l'état usine | Efface tout : Papote Admin › « J'installe une tablette » › « Effacer une tablette rendue » | sans la fenêtre : `.\installation\remettre-a-zero.bat` (n° de série à retaper) |
 | Publier une mise à jour tablette | Compile et publie : les tablettes l'installent seules (`-Test` : tablettes de test d'abord) | `.\installation\publier-mise-a-jour.ps1` |
 | Passer la version de test à tous | Donne la version de test à toutes les tablettes, sans recompiler | `.\installation\promouvoir-mise-a-jour.ps1` |
 | Publier l'app famille | Vérifie puis met en ligne l'app famille : d'abord `test`, puis `en-ligne` | `node outils/web/publier.mjs test` (branche de l'app famille) |
@@ -84,7 +84,10 @@ Les clés et mots de passe sont lus dans le presse-papiers puis effacés : jamai
 
 ## Remettre une tablette à l'état usine (retour au fournisseur)
 
-Brancher la tablette en USB et double-cliquer sur `installation/remettre-a-zero.bat`.
+Dans la fenêtre du PC (Papote Admin › « J'installe une tablette », ou l'icône du bureau) : « Effacer une tablette rendue ».
+Elle vérifie d'abord dans le stock que la tablette n'est à aucun client. Rien à taper.
+
+Sans la fenêtre : brancher la tablette en USB et double-cliquer sur `installation/remettre-a-zero.bat`.
 Le script affiche le n° de série de la tablette et demande de le retaper pour confirmer.
 La tablette quitte sa famille, puis Android efface tout (famille, photos, wifi, Papote) et
 redémarre sur l'écran de première configuration, comme sortie du carton. Garde-fou : Papote

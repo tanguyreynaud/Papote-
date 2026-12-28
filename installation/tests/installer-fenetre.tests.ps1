@@ -58,7 +58,10 @@ function global:Invoke-RestMethod { throw 'pas d''internet (essai)' }
 function global:Invoke-WebRequest { throw 'pas d''internet (essai)' }
 function global:Start-Sleep { param([int]$Seconds) }
 $s = $args[0]; $h = @{}
-for ($i = 1; $i -lt $args.Count; $i++) { $h[$args[$i].TrimStart('-')] = $true }
+for ($i = 1; $i -lt $args.Count; $i++) {
+    $nom = $args[$i].TrimStart('-')
+    if ($i + 1 -lt $args.Count -and $args[$i + 1] -notmatch '^-') { $i++; $h[$nom] = $args[$i] } else { $h[$nom] = $true }
+}
 & $s @h
 exit $LASTEXITCODE
 '@ | Set-Content -Path $lanceur -Encoding UTF8
@@ -71,7 +74,7 @@ function Demarrer([hashtable]$faux = @{}, [string[]]$EnPlus = @()) {
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_TELEPHONE', 'FAKE_CARACTERE') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_TELEPHONE', 'FAKE_CARACTERE', 'FAKE_USINE_RATE') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$pathOrigine"
     $env:USERPROFILE = $dossier
@@ -344,6 +347,19 @@ Test-Cas 'tablette qui ne dit pas « tablet » : son grand écran suffit' {
         Action $s 'installer' | Out-Null
         $q = Attendre $s { $_.t -eq 'question' }
         Assert-Vrai ($q.x -match 'Tab 60 Pro') 'pas prise pour un téléphone'
+    } finally { Fermer $s }
+}
+
+Test-Cas 'code de remplacement : donné à la tablette ; mal formé, rien ne part' {
+    $s = Demarrer
+    try {
+        $code = (Invoke-WebRequest -Method Post "$($s.Base)/api/action" -Headers @{ 'X-Papote' = $jeton } -Body '{"a":"installer","code":"AB; rm"}' -SkipHttpErrorCheck).StatusCode
+        Assert-Vrai ($code -eq 400) "400 (reçu $code)"
+        $null = Invoke-WebRequest -Method Post "$($s.Base)/api/action" -Headers @{ 'X-Papote' = $jeton } -Body '{"a":"installer","code":"ABCD2345"}'
+        $null = Attendre $s { $_.t -eq 'question' }
+        Action $s 'repondre' 'O' | Out-Null
+        $null = Attendre $s { $_.t -eq 'fin' }
+        Assert-Vrai (@(Get-Content (Join-Path $s.Etat 'journal')) -match '--es code ABCD2345') 'code donné à la tablette'
     } finally { Fermer $s }
 }
 

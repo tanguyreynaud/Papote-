@@ -64,6 +64,10 @@ button.tuile.p{color:#fff}
 button.tuile span{color:inherit}
 button.tuile:not(.p) span{color:#1f1d3a}
 .essai{display:flex;gap:10px;align-items:center;margin-top:26px;font-size:16px;color:#5b5648;cursor:pointer}
+.centre>.lien{align-self:center;margin-top:10px}
+.code{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:8px;font-size:16px;color:#5b5648}
+.code input{width:150px;padding:8px 12px;border:1px solid #cfc9ba;border-radius:10px;font:600 18px/1.2 inherit;font-family:inherit;text-transform:uppercase;letter-spacing:1px}
+.code .ko{color:#b91c1c}
 .essai input{width:20px;height:20px;accent-color:#4f46e5;margin:0}
 .pcs{display:flex;gap:26px;margin-top:34px;flex-wrap:wrap;justify-content:center;font-size:16px;color:#5b5648}
 .pc{display:flex;gap:8px;align-items:center}
@@ -90,7 +94,7 @@ const ETAPES = ['Préparer', 'Brancher', 'Installer', 'Contrôler', 'Redémarrer
 // Où en est la barre au début de chaque étape envoyée par le script (2 brancher … 5 redémarrer).
 const BARRE = { 2: 5, 3: 15, 4: 62, 5: 82 };
 const s = { depuis: 0, mode: null, etape: 0, lignes: [], tout: [], question: null, fin: null, pc: [], pcPret: false,
-  nEtape: 0, detail: false, perdu: false, copie: false, essai: false };
+  nEtape: 0, detail: false, perdu: false, copie: false, essai: false, avecCode: false, code: '', codeKo: false };
 
 // Phrases du script réécrites pour la fenêtre : majuscule, sans renvoi vers PowerShell ni « voir plus haut ».
 const net = (t) => { t = String(t ?? '').replace(/\s*\(voir plus haut\)/g, '').replace(/\.\s*:/g, ' :')
@@ -99,8 +103,8 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const icone = (c) => c === 'Green' ? '<span class="i v">✓</span>' : c === 'Red' ? '<span class="i r">!</span>'
   : c === 'Yellow' ? '<span class="i a">!</span>' : '<span class="i g"></span>';
 
-async function api(a, v) {
-  await fetch('/api/action', { method: 'POST', headers: { 'X-Papote': K, 'Content-Type': 'application/json' }, body: JSON.stringify({ a, v }) });
+async function api(a, v, code) {
+  await fetch('/api/action', { method: 'POST', headers: { 'X-Papote': K, 'Content-Type': 'application/json' }, body: JSON.stringify({ a, v, code }) });
 }
 function evenement(e) {
   switch (e.t) {
@@ -111,7 +115,8 @@ function evenement(e) {
     case 'ligne': s.lignes.push(e); s.tout.push(e.x); s.nEtape++; break;
     case 'brut': s.tout.push(e.x); break;
     case 'question': s.question = e; break;
-    case 'fin': s.fin = e; s.question = null; break;
+    // Le code de remplacement ne sert qu'à une tablette ; raté, « Réessayer » le reprend.
+    case 'fin': s.fin = e; s.question = null; if (e.ok && s.mode === 'installer') { s.code = ''; s.avecCode = false; } break;
     case 'processus-fini':
       s.question = null;
       if (!s.fin) s.fin = { ok: false, raisons: ['Le programme s\'est arrêté avant la fin (code ' + e.code + ').'] };
@@ -167,6 +172,8 @@ function accueil() {
       <button class="tuile" data-a="effacer" ${off}>${TABLETTE_GOMME}<span>Effacer une tablette rendue</span></button>
     </div>
     <label class="essai"><input type="checkbox" id="essai"${s.essai ? ' checked' : ''}>Tablette d'essai (version test, jamais pour un client)</label>
+    ${s.avecCode ? `<label class="code">Code de remplacement <input id="code" maxlength="9" autocomplete="off" spellcheck="false" placeholder="ABCD-1234">${s.codeKo ? '<span class="ko">8 lettres et chiffres</span>' : ''}</label>`
+    : '<button class="lien" data-a="code">J\'ai un code de remplacement</button>'}
     <div class="pcs">${pc}${s.pcPret ? '' : '<span class="pc"><span class="spin"></span>Vérification du PC…</span>'}</div>
   </div>`;
 }
@@ -273,7 +280,8 @@ function dessiner() {
   direAdmin(s.perdu ? 'perdu' : !s.mode ? 'accueil' : s.fin ? 'fin' : 'en-cours');
   cote();
   const h = ecran();
-  if (h !== dernierHtml) { document.getElementById('main').innerHTML = h; dernierHtml = h; }
+  if (h !== dernierHtml) { document.getElementById('main').innerHTML = h; dernierHtml = h;
+    const c = document.getElementById('code'); if (c) c.value = s.code; }
 }
 async function copier() {
   const texte = ['Installer une tablette (' + s.mode + ') ' + new Date().toLocaleString('fr-FR'), '',
@@ -290,6 +298,7 @@ document.addEventListener('click', async (ev) => {
   const a = b.dataset.a;
   if (a === 'detail') { s.detail = !s.detail; dessiner(); return; }
   if (a === 'copier') { copier(); return; }
+  if (a === 'code') { s.avecCode = true; dessiner(); document.getElementById('code').focus(); return; }
   if (a === 'accueil') { s.mode = null; dessiner(); return; }
   if (a === 'fermer') {
     s.ferme = true;
@@ -299,9 +308,16 @@ document.addEventListener('click', async (ev) => {
     document.body.innerHTML = '<main><div class="centre"><h1>Vous pouvez fermer cette fenêtre.</h1></div></main>';
     return;
   }
-  if (a === 'installer' || a === 'diagnostic' || a === 'effacer') { b.disabled = true; await api(a, a === 'installer' && s.essai ? 'test' : undefined); }
+  if (a === 'installer' || a === 'diagnostic' || a === 'effacer') {
+    const code = a === 'installer' ? s.code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    s.codeKo = !!code && code.length !== 8;
+    if (s.codeKo) { dessiner(); return; }
+    b.disabled = true;
+    await api(a, a === 'installer' && s.essai ? 'test' : undefined, code || undefined);
+  }
 });
 document.addEventListener('change', (ev) => { if (ev.target.id === 'essai') { s.essai = ev.target.checked; dessiner(); } });
+document.addEventListener('input', (ev) => { if (ev.target.id === 'code') s.code = ev.target.value; });
 // Fenêtre fermée : le PC le sait tout de suite, et laisse l'installation finir ce qu'elle fait.
 addEventListener('pagehide', () => { if (!s.ferme) navigator.sendBeacon('/api/partie?k=' + encodeURIComponent(K)); });
 direAdmin('ouverte');
