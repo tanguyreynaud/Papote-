@@ -17,14 +17,17 @@
 //   - à 6 passages (6 heures en ligne sans prendre la version) : un e-mail à Papote, une fois par tablette et par
 //     version, avec la raison donnée par la tablette (ou, pour une tablette d'avant, la dernière ligne « Mise à jour »
 //     de son journal) ;
-//   - une version de test publiée depuis 6 heures qu'AUCUNE tablette n'a prise (le cas du 08/12) : un e-mail ;
+//   - une version de test publiée depuis 6 heures qu'AUCUNE tablette n'a prise (le cas du 08/12) : un e-mail. Une
+//     tablette d'essai pas encore reliée à une famille compte aussi : elle écrit son numéro de version dans son code de
+//     jumelage (pairings/{code}.version). Tanguy, 28/12 : e-mail reçu alors que T-004, sans famille, l'avait prise ;
 //   - les fichiers de version illisibles 3 heures de suite : un e-mail (plus aucune tablette ne peut se mettre à jour) ;
 //   - la ligne « Mises à jour des tablettes » du tableau « État de Papote » de l'admin.
 //
 // interne/majTablettes : { releveLe, publications: { stable|test: { code, nom, vueLe } }, fluxEchecs, fluxErreur,
-//   compte: { total, aJour, test, inconnu, prisTest }, suivis: { 'fid/uid': { cible, cibleNom, cumul, enLigneDepuis, depuis, version,
+//   compte: { total, aJour, test, inconnu, prisTest, prisTestSansFamille? }, suivis: { 'fid/uid': { cible, cibleNom, cumul, enLigneDepuis, depuis, version,
 //   code, canal, canalConnu, etat, etatLe, journal, famille, enLigne } } } (seulement les tablettes en retard).
-// Coût : 2 petites requêtes web et 1 lecture par tablette, par heure ; 1 écriture seulement quand le relevé change.
+// Coût : 2 petites requêtes web et 1 lecture par tablette, par heure (+ 1 requête sur les codes de jumelage tant qu'une
+// version de test n'a été vue nulle part) ; 1 écriture seulement quand le relevé change.
 
 const DOCUMENT = 'interne/majTablettes';
 const FLUX = { stable: 'https://papote-maj.web.app/version.json', test: 'https://papote-maj.web.app/version-test.json' };
@@ -94,8 +97,9 @@ function ligneJournal(lines) {
 
 // Le relevé, sans base (essais) : tablettes = [{ cle: 'fid/uid', fid, uid, version, lastOnline (ms),
 //   maj: { canal, code, etat, etatLe (ms) } | null }], flux = { stable, test, erreurs }, avant = le document d'avant.
+// sansFamille : tablettes sans famille qui ont la version de test (testSansFamille), retenu tant que cette version est en test.
 // Rend le nouveau document (dates en millisecondes).
-function releve({ tablettes, flux, avant = {}, maintenant }) {
+function releve({ tablettes, flux, avant = {}, maintenant, sansFamille = 0 }) {
   const publications = {};
   for (const canal of ['stable', 'test']) {
     const p = (avant.publications || {})[canal] || null;
@@ -138,6 +142,9 @@ function releve({ tablettes, flux, avant = {}, maintenant }) {
       famille: meme && p.famille ? p.famille : null,
     };
   }
+  const testAvant = (avant.publications || {}).test;
+  const deja = testAvant && publications.test && testAvant.code === publications.test.code ? (avant.compte || {}).prisTestSansFamille || 0 : 0;
+  if (sansFamille || deja) compte.prisTestSansFamille = Math.max(sansFamille, deja);
   return { releveLe: maintenant, publications, fluxEchecs, fluxErreur: illisible ? flux.erreurs.join(' ; ').slice(0, 300) : null, compte, suivis };
 }
 
@@ -153,6 +160,21 @@ function pareil(a, b) {
   return sans(a) === sans(b);
 }
 
+// Combien de tablettes SANS famille ont la version de test. Cherché seulement si une version de test est en cours et
+// qu'on ne l'a encore vue sur aucune tablette sans famille ; une erreur de lecture ne bloque pas le relevé (0).
+async function testSansFamille({ db, flux, avant, reliees }) {
+  if (!flux.test || !flux.stable || flux.test.code <= flux.stable.code) return 0;
+  const vue = (avant.publications || {}).test;
+  if (vue && vue.code === flux.test.code && (avant.compte || {}).prisTestSansFamille) return 0;
+  try {
+    const codes = await db.collection('pairings').where('version', '>=', flux.test.code).limit(50).get();
+    return new Set(codes.docs.map((d) => d.get('tabletUid')).filter((uid) => uid && !reliees.has(uid))).size;
+  } catch (e) {
+    console.warn('Mises à jour : tablettes sans famille illisibles', e.message);
+    return 0;
+  }
+}
+
 // Le relevé de l'heure, avec la base. Ne lève pas d'erreur pour un fichier de version illisible (c'est compté).
 async function releverMaj({ db, lireFlux = fluxEnLigne, maintenant = Date.now() }) {
   const ref = db.doc(DOCUMENT);
@@ -165,7 +187,8 @@ async function releverMaj({ db, lireFlux = fluxEnLigne, maintenant = Date.now() 
     cle: `${d.ref.parent.parent.id}/${d.id}`, fid: d.ref.parent.parent.id, uid: d.id,
     version: d.get('appVersion') || null, lastOnline: ms(d.get('lastOnline')), maj: d.get('maj') || null,
   }));
-  const doc = releve({ tablettes, flux, avant: snap.exists ? snap.data() : {}, maintenant });
+  const sansFamille = await testSansFamille({ db, flux, avant: snap.exists ? snap.data() : {}, reliees: new Set(tablettes.map((t) => t.uid)) });
+  const doc = releve({ tablettes, flux, avant: snap.exists ? snap.data() : {}, maintenant, sansFamille });
   // Pour l'e-mail : le nom de la famille, et la dernière ligne du journal d'une tablette qui ne dit pas pourquoi.
   // Lu une seule fois par tablette en retard, au moment où elle atteint le seuil.
   for (const [cle, s] of Object.entries(doc.suivis)) {
@@ -230,7 +253,8 @@ function constatMaj(doc, maintenant) {
   const test = pub.test;
   const stable = pub.stable;
   const testSeul = !!(test && stable && test.code > stable.code);
-  const testOublie = testSeul && maintenant - (ms(test.vueLe) || maintenant) >= DELAI_TEST && !compte.prisTest;
+  const prisTest = (compte.prisTest || 0) + (compte.prisTestSansFamille || 0);
+  const testOublie = testSeul && maintenant - (ms(test.vueLe) || maintenant) >= DELAI_TEST && !prisTest;
   if (testOublie) {
     problemes.push({ cle: `maj-test-personne:${test.code}`, titre: `La version de test ${test.nom} n'a été prise par aucune tablette`,
       detail: `Elle est publiée pour les tablettes de test depuis le ${heureParis(ms(test.vueLe))}. ${compte.test
@@ -255,12 +279,12 @@ function constatMaj(doc, maintenant) {
   if (morceaux.length) texte = `${morceaux.join(' ; ')}.`.replace(/^./, (c) => c.toUpperCase());
   else if (!compte.total) texte = `Aucune tablette en service. Version publiée : ${stable ? stable.nom : 'inconnue'}${testSeul ? `, en test : ${test.nom}` : ''}.`;
   else {
-    texte = `${compte.total > 1 ? `Les ${compte.total} tablettes ont la version de leur canal` : 'La tablette a la version de son canal'} (${stable ? stable.nom : 'inconnue'}${testSeul ? `, en test : ${test.nom} sur ${compte.prisTest}` : ''}).`;
+    texte = `${compte.total > 1 ? `Les ${compte.total} tablettes ont la version de leur canal` : 'La tablette a la version de son canal'} (${stable ? stable.nom : 'inconnue'}${testSeul ? `, en test : ${test.nom} sur ${prisTest}` : ''}).`;
   }
   return { ligne: { sujet: 'maj', titre, etat, texte }, problemes };
 }
 
 module.exports = {
   DOCUMENT, FLUX, PASSAGES, DELAI_TEST, EN_LIGNE, FLUX_EN_PANNE,
-  comparer, lireEntree, fluxEnLigne, aLaVersion, ligneJournal, releve, releverMaj, constatMaj, raison, pareil, passages, noterEchec,
+  comparer, lireEntree, fluxEnLigne, aLaVersion, ligneJournal, releve, testSansFamille, releverMaj, constatMaj, raison, pareil, passages, noterEchec,
 };
