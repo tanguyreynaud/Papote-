@@ -252,6 +252,17 @@ const REGLAGES = {
   seuilTablettes: 2,
   seuilSim: 2,
 };
+// Où racheter une tablette ou une carte SIM (Tanguy, 28/12) : page du vendeur, ouverte en un clic depuis l'admin.
+// Pour les accessoires et l'emballage, l'adresse est sur chaque article (accessoires/{id}.lien).
+const LIENS_REGLAGES = ['lienTablette', 'lienSim'];
+function lienVendeur(v) {
+  const t = v == null ? '' : String(v).trim();
+  if (!t) return '';
+  let adresse = null;
+  try { adresse = new URL(t); } catch { /* refusée plus bas */ }
+  if (!adresse || adresse.protocol !== 'https:' || t.length > 2000) throw new HttpsError('invalid-argument', 'Lien invalide : une adresse qui commence par https://');
+  return t;
+}
 // Adresse de Papote pour les étiquettes : départ des colis et arrivée des retours.
 const CHAMPS_EXPEDITEUR = ['nom', 'adresse', 'cp', 'ville', 'telephone', 'email'];
 
@@ -261,6 +272,7 @@ function lireReglages(donnees) {
     const v = donnees && donnees[k];
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) r[k] = v;
   }
+  for (const k of LIENS_REGLAGES) r[k] = donnees && typeof donnees[k] === 'string' ? donnees[k] : '';
   const e = (donnees && donnees.expediteur) || {};
   r.expediteur = Object.fromEntries(CHAMPS_EXPEDITEUR.map((k) => [k, typeof e[k] === 'string' ? e[k] : '']));
   r.masquees = masqueesActives(donnees && donnees.masquees);
@@ -937,7 +949,7 @@ exports.gestionDonnees = onCall(async (request) => {
   // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
   const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
     .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
-  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier] = await Promise.all([
+  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations, inventaires, documentsATrier, postesAAutoriser] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
@@ -973,6 +985,9 @@ exports.gestionDonnees = onCall(async (request) => {
     // Documents reçus à factures@ à trier (factures-a-trier.js) : pour la comptabilité seulement.
     droitsAdmin.peut(request.auth.token, 'gestionCourrierMaintenant')
       ? require('./factures-a-trier').lister(db).catch((e) => { logger.warn('Documents à trier', e.message); return []; }) : [],
+    // PC d'installation qui attendent l'accord d'un responsable (postes.js).
+    droitsAdmin.peut(request.auth.token, 'adminPersonnes')
+      ? require('./postes').enAttente(db()).catch((e) => { logger.warn('PC à autoriser', e.message); return []; }) : [],
   ]);
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
@@ -1084,6 +1099,7 @@ exports.gestionDonnees = onCall(async (request) => {
     automatique: automatique.exists ? automatique.data() : null,
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
+    postesAAutoriser,
     documentsATrier: documentsATrier.map(({ id, nom, type, chemin, raison, de, fournisseur, montant, devise = null, montantDevise = null, le, parties }) => ({ id, nom, type, chemin, raison, de, fournisseur, montant, devise, montantDevise, le, reste: parties ? parties.filter((p) => !p.fait).length : null })),
     archives: archives.exists ? archives.data() : null,
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
@@ -2321,6 +2337,7 @@ function champsAccessoire(c) {
   // Gratuit, sans facture (feuillet imprimé chez un ami, Tanguy 24/12) : 0 € dans les calculs, aucun achat attendu.
   if ('gratuit' in c) champs.gratuit = c.gratuit === true;
   if ('note' in c) champs.note = texte(c.note, 1000);
+  if ('lien' in c) champs.lien = lienVendeur(c.lien);
   // Achats de cet accessoire (une dépense par livraison), vérifiés par gestionAccessoire.
   if ('depenses' in c) {
     champs.depenses = [...new Set((Array.isArray(c.depenses) ? c.depenses : []).map((x) => texte(x, 100)).filter(Boolean))].slice(-50);
@@ -3958,6 +3975,7 @@ exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (reques
     if (!Number.isFinite(v) || v < 0 || v > plafond || (k === 'debutActivite' && v && v < Date.UTC(2020, 0, 1))) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
     maj[k] = v;
   }
+  for (const k of LIENS_REGLAGES) if (k in d) maj[k] = lienVendeur(d[k]);
   // { masquer: { cle, sansFin: true } } : ligne vue, masquée tant que rien de nouveau ne se passe ; { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
   if (d.masquer && typeof d.masquer === 'object') {
     const { cle, jours, tout, sansFin, suivi } = d.masquer;

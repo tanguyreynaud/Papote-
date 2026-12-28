@@ -173,7 +173,7 @@ test('mise à jour : version de test que personne ne prend → rien pendant 6 h,
   assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
   assert.match(mails[0].sujet, /La version de test 2\.99\.121 n'a été prise par aucune tablette/);
   assert.match(mails[0].texte, /Aucune tablette n'est sur le canal test/);
-  assert.match(mails[0].texte, /promouvoir-mise-a-jour\.ps1/);
+  assert.match(mails[0].texte, /demander à Claude de la donner à toutes les tablettes/);
   e = await etat();
   assert.strictEqual(e.maj.etat, 'panne');
   // L'heure d'après : pas un deuxième e-mail.
@@ -317,4 +317,20 @@ test('panne de Papote (toutes les tablettes muettes ensemble) : pas de « ne ré
   await s.tache('alertesTablettes');
   await s.tache('alertesTablettes');
   assert.deepStrictEqual(alertes(), ['La tablette de Mamie Jeanne ne répond plus']);
+});
+
+test('lundi sans panne, avec le vrai suivi en base : chaque tâche du jour et le récap passent une seule fois (28/12 : récap reçu 3 fois)', async () => {
+  const { PLANNING, planifier } = require('../taches');
+  const passages = {};
+  const f = planifier(Object.fromEntries(Object.keys(PLANNING).map((nom) => [nom, async () => { passages[nom] = (passages[nom] || 0) + 1; }])));
+  // Dimanche 3 janvier 2027 à minuit (Paris) jusqu'au lundi 4 à 23 h.
+  for (let i = 0; i < 48; i += 1) {
+    if (i === 24) for (const nom of Object.keys(passages)) delete passages[nom];
+    await s.enFonction('tachesHoraires', () => f.run({ scheduleTime: new Date(Date.parse('2027-01-02T23:00:00Z') + i * 3600e3).toISOString() }));
+  }
+  for (const [nom, quand] of Object.entries(PLANNING)) {
+    if (typeof quand === 'string' || Array.isArray(quand) || quand.premier) continue;
+    assert.strictEqual(passages[nom], 1, nom);
+  }
+  s.erreurs.length = 0;
 });

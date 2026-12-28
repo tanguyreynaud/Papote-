@@ -145,7 +145,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
   };
   const gestes = {
     inconnue: serieConnue
-      ? 'Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).'
+      ? 'Réinstallez-la sur le PC (Stocks et envois, « J\'installe une tablette »).'
       : 'Vérifiez le n° de série sur sa fiche dans Stock (ou ajoutez la tablette au stock).',
     bloquee: 'Retrouvée ? Changez son état dans Stock. Sinon, elle est peut-être entre de mauvaises mains.',
     'sans-commande': 'Reliez sa fiche à la commande du client dans Stock : elle entrera seule dans sa famille à son prochain code (15 min au plus).',
@@ -188,7 +188,7 @@ function verdictAvantColis({ code, trouvee, ficheId, fiche, commande, famille })
   };
   if (d.etat !== 'jumeler' || d.fid !== commande.fid) return non(d.etat, raisons[d.etat] || `Elle ne trouverait pas sa famille (${d.etat}).`);
   if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la, vérifiez qu\'elle a internet, puis touchez « Relier à la famille ».');
-  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).');
+  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Réinstallez-la sur le PC (Stocks et envois, « J\'installe une tablette »).');
   if (trouvee !== ficheId) return non('autre-tablette', 'La tablette allumée devant vous n\'est pas celle choisie pour cette commande. Prenez la bonne tablette, ou changez-la à l\'étape « Choisir la tablette ».');
   return { ok: true, etat: 'ok', message: null };
 }

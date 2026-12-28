@@ -86,6 +86,9 @@ test('réglages de la gestion', () => {
   assert.strictEqual(r.tauxIs, 15);
   // L'ancien taux URSSAF de la micro-entreprise n'existe plus (SASU à l'impôt sur les sociétés).
   assert.strictEqual(g.lireReglages({ tauxUrssaf: 21.2 }).tauxUrssaf, undefined);
+  // Racheter en un clic (Tanguy, 28/12) : liens des vendeurs, vides tant qu'ils ne sont pas donnés.
+  assert.strictEqual(g.lireReglages(undefined).lienTablette, '');
+  assert.strictEqual(g.lireReglages({ lienSim: 'https://exemple.fr/sim' }).lienSim, 'https://exemple.fr/sim');
   assert.strictEqual(r.forfaitSim, 700);
 });
 

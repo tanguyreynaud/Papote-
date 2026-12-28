@@ -39,8 +39,8 @@ function ligneAFaire(s, maintenant) {
   const e = etat(s, maintenant);
   if (!e.enRetard) return null;
   return e.reussie
-    ? `Sauvegarde du dimanche en retard : la dernière réussie date du ${date(e.depuis)} (${e.jours} jours). Allumer le PC et lancer sauvegarder.bat, puis regarder journal.txt`
-    : `Aucune sauvegarde du dimanche réussie depuis ${e.jours} jours. Installer ou relancer la sauvegarde sur le PC (installer-sauvegarde-hebdo.bat), puis regarder journal.txt`;
+    ? `Sauvegarde du dimanche en retard : la dernière réussie date du ${date(e.depuis)} (${e.jours} jours). Redémarrer le PC : elle repart toute seule. Si la ligne reste demain, le dire à Claude`
+    : `Aucune sauvegarde du dimanche réussie depuis ${e.jours} jours. Redémarrer le PC : elle repart toute seule. Si la ligne reste demain, le dire à Claude`;
 }
 
 // La tâche du jour. prevenir(titre, detail) : prevenirPapote d'index.js. Rend 'alerte', 'debut' ou null.
@@ -63,10 +63,10 @@ async function alerteSauvegarde({ db, prevenir, maintenant = Date.now() }) {
   await prevenir(
     e.reussie ? `Sauvegarde : aucune réussie depuis ${e.jours} jours` : `Sauvegarde : aucune réussie depuis la mise en route (${e.jours} jours)`,
     [
-      'Allumez le PC et lancez sauvegarder.bat (dossier outils\\admin).',
+      'Redémarrez le PC : la sauvegarde repart toute seule.',
       `${e.reussie ? `La dernière sauvegarde réussie date du ${date(e.depuis)}.` : 'Le PC n\'a encore signalé aucune sauvegarde réussie.'} Sans sauvegarde, une panne ferait perdre les données des familles.`,
       echec(s).trim() || null,
-      'Si elle échoue encore, donnez à Claude le fichier journal.txt du dossier .papote\\sauvegarde-hebdo (dans votre dossier utilisateur).',
+      'Si elle échoue encore, donnez ce message à Claude.',
     ],
   );
   return 'alerte';
