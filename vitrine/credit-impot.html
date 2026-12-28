@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<!-- À retirer le jour NOVA, en même temps que le numéro ci-dessous (nova.test.js vérifie les deux ensemble). -->
+<meta name="robots" content="noindex">
+<script>
+  // Le crédit d'impôt, expliqué simplement (Tanguy, 28/12). NOVA : le même numéro que dans accueil.html, commande.html et
+  // decouvrir.html, le même jour. Vide : la page ne montre rien et renvoie à l'accueil ; aucun lien n'y mène.
+  // BOX : l'offre sur la box (19,90 €), à passer à true seulement quand elle se vend.
+  // Ne pas remplir avant la réponse de la DDETS sur la téléassistance sans plateau d'écoute (voir functions/nova.js).
+  var NOVA = '';
+  var BOX = false;
+  if (NOVA) document.documentElement.classList.add('nova'); else location.replace('/');
+  if (BOX) document.documentElement.classList.add('box');
+</script>
+<style>html:not(.nova) body, html:not(.box) .avec-box { display: none !important; }</style>
+<title>Le crédit d'impôt, expliqué simplement · Papote</title>
+<meta name="description" content="Combien coûte vraiment Papote, qui a droit au crédit d'impôt, qui doit payer, quand l'argent revient et quoi mettre sur la déclaration.">
+<meta name="theme-color" content="#fdfaf5">
+<link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
+<link rel="canonical" href="https://mapapote.fr/credit-impot.html">
+<!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
+     dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
+     pour prendre la même place : rien ne saute quand la vraie police arrive. -->
+<link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Zéros sans barre, comme sur le reste du site. */
+@font-face { font-family: "Papote chiffres"; src: url(/polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+30-39; }
+@font-face { font-family: "Papote chiffres"; src: url(/polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
+@font-face { font-family: "Bricolage Grotesque"; src: url(/polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(/polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(/polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Atkinson repli"; src: local("Roboto"), local("Roboto-Regular"); font-weight: 400; size-adjust: 100%; }
+@font-face { font-family: "Atkinson repli"; src: local("Roboto Bold"), local("Roboto-Bold"); font-weight: 700; size-adjust: 108%; }
+@font-face { font-family: "Atkinson repli A"; src: local("Arial"), local("ArialMT"); font-weight: 400; size-adjust: 99.5%; }
+@font-face { font-family: "Atkinson repli A"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 700; size-adjust: 101.5%; }
+@font-face { font-family: "Bricolage repli"; src: local("Roboto SemiBold"), local("Roboto-SemiBold"); font-weight: 600; size-adjust: 105.5%; }
+@font-face { font-family: "Bricolage repli"; src: local("Roboto ExtraBold"), local("Roboto-ExtraBold"), local("Roboto Bold"), local("Roboto-Bold"); font-weight: 800; size-adjust: 106.5%; }
+@font-face { font-family: "Bricolage repli A"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 600 800; size-adjust: 100.5%; }
+</style>
+<style>
+/* Aux couleurs du site et des pages de conseils. Le prix vraiment payé est toujours le plus gros ; le crédit d'impôt
+   est à part et plus petit (arrêté du 17 mars 2015, art. 5 ; fiche DGCCRF des services à domicile). */
+:root { --bg: #fdfaf5; --surface: #fff; --band: #f6efe4; --text: #24212f; --muted: #5f5a6b; --line: #e9e1d4; --accent: #4f46e5; --accent-strong: #3730a3; --accent-soft: #e8e6fd; --vert: #15803d; --rouge: #a23b2a; color-scheme: light;
+  --display: "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.125rem/1.6 "Papote chiffres", "Atkinson Hyperlegible", "Atkinson repli", "Atkinson repli A", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 24px 20px 7rem; }
+.haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
+.top { display: flex; align-items: center; gap: .6rem; font: 800 1.4rem/1 var(--display); color: var(--text); text-decoration: none; }
+.top img { width: 2rem; height: 2rem; }
+.retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.retour svg { width: 1.15em; height: 1.15em; flex: none; }
+h1 { margin: 0 0 .8rem; font: 800 clamp(1.9rem, 6vw, 2.6rem)/1.12 var(--display); letter-spacing: -.01em; text-wrap: balance; }
+h2 { margin: 3rem 0 .8rem; font: 800 clamp(1.5rem, 4.5vw, 1.8rem)/1.2 var(--display); text-wrap: balance; }
+h3 { margin: 0 0 .25rem; font: 800 1.15rem/1.3 var(--display); }
+p { margin: 0 0 1rem; }
+a { color: var(--accent-strong); text-decoration: none; }
+main a:not([class]) { font-weight: 700; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chapo { font-size: 1.25rem; line-height: 1.5; }
+.petit { font-size: .98rem; color: var(--muted); }
+.carte { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 1.2rem 1.3rem; }
+.prix { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.prix h3 { color: var(--accent-strong); }
+.prix dl { margin: 0; }
+.prix dl div { display: flex; align-items: baseline; justify-content: space-between; gap: 0 1rem; flex-wrap: wrap; padding: .55rem 0; }
+.prix dl div + div { border-top: 1px solid var(--line); }
+.prix dt { flex: 1 1 6rem; min-width: 0; }
+.prix dd { margin: 0; font-weight: 700; white-space: nowrap; font-family: var(--display); font-size: 1.2rem; }
+.prix .paye dt { font-weight: 700; }
+.prix .paye dd { font-size: 2.2rem; line-height: 1.1; font-weight: 800; }
+.prix .rend dd { color: var(--vert); }
+.cas { list-style: none; margin: 0 0 1.2rem; padding: 0; display: grid; gap: .8rem; }
+.cas li { position: relative; padding-left: 3.6rem; }
+.cas p { margin: 0; }
+.cas svg { position: absolute; left: 1.1rem; top: 1.2rem; width: 1.7rem; height: 1.7rem; padding: .38rem; border-radius: 50%; color: #fff; }
+.cas .oui svg { background: var(--vert); } .cas .non svg { background: var(--rouge); }
+.simple { background: var(--accent-soft); border-radius: 18px; padding: 1.2rem 1.3rem; }
+.simple p:last-child { margin: 0; }
+.etapes { list-style: none; counter-reset: e; margin: 0 0 1.2rem; padding: 0; }
+.etapes li { counter-increment: e; position: relative; padding: 0 0 1.3rem 3.2rem; }
+.etapes li:last-child { padding-bottom: 0; }
+.etapes li::before { content: counter(e); position: absolute; left: 0; top: 0; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--accent); color: #fff; font: 800 1.05rem/2.1rem var(--display); text-align: center; z-index: 1; }
+.etapes li:not(:last-child)::after { content: ""; position: absolute; left: calc(1.05rem - 1px); top: 1rem; bottom: -1rem; width: 2px; background: #c7c2f5; }
+.etapes h3 { padding-top: .25rem; }
+.etapes p { margin: 0; }
+.case { display: inline-block; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; padding: 0 .45rem; font-weight: 700; color: var(--accent-strong); white-space: nowrap; }
+.questions h3 { margin-top: 1.4rem; }
+.questions p { margin: 0; }
+.suite { background: var(--accent-soft); border-radius: 18px; padding: 1.4rem 1.3rem; margin: 3rem 0 0; }
+.suite h2 { margin: 0 0 1rem; }
+.suite div { display: flex; flex-wrap: wrap; gap: .8rem; }
+.btn, .btn2 { display: inline-flex; align-items: center; justify-content: center; min-height: 3.2rem; padding: .7rem 1.5rem; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; flex: 1 1 14rem; }
+.btn { background: var(--accent); color: #fff; border: 2px solid var(--accent); }
+.btn2 { background: transparent; color: var(--accent-strong); border: 2px solid var(--accent); }
+.sources { font-size: .95rem; color: var(--muted); border-top: 1px solid var(--line); margin-top: 2.6rem; padding-top: 1rem; }
+.sources a { overflow-wrap: anywhere; }
+@media (min-width: 700px) { html.box .prix { grid-template-columns: 1fr 1fr; } .carte, .simple, .suite { padding-inline: 1.6rem; } .cas li { padding-left: 4rem; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="haut">
+    <a class="top" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a>
+    <a class="retour" href="/" data-retour><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour</a>
+  </div>
+
+  <h1>Le crédit d'impôt, expliqué simplement</h1>
+  <p class="chapo">Papote est déclarée « services à la personne ». Selon votre situation, les impôts rendent la moitié de l'abonnement, même à quelqu'un qui ne paie pas d'impôts.</p>
+
+  <h2>Combien ça coûte vraiment&nbsp;?</h2>
+  <div class="prix">
+    <div class="carte">
+      <h3>Chaque mois<span class="avec-box">, avec sa carte SIM</span></h3>
+      <dl>
+        <div class="paye"><dt>Vous payez</dt><dd>29,90&nbsp;€</dd></div>
+        <div class="rend"><dt>Les impôts rendent</dt><dd>14,95&nbsp;€</dd></div>
+        <div><dt>Reste à votre charge</dt><dd>14,95&nbsp;€</dd></div>
+      </dl>
+    </div>
+    <div class="carte avec-box">
+      <h3>Chaque mois, sur sa box</h3>
+      <dl>
+        <div class="paye"><dt>Vous payez</dt><dd>19,90&nbsp;€</dd></div>
+        <div class="rend"><dt>Les impôts rendent</dt><dd>9,95&nbsp;€</dd></div>
+        <div><dt>Reste à votre charge</dt><dd>9,95&nbsp;€</dd></div>
+      </dl>
+    </div>
+  </div>
+  <p>Vous payez donc le prix entier chaque mois. L'argent revient l'année suivante.</p>
+  <p class="petit">Les 60&nbsp;€ de mise en service, payés une seule fois, ne sont pas comptés ici.</p>
+
+  <h2>Qui y a droit&nbsp;?</h2>
+  <ul class="cas">
+    <li class="carte oui"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Oui"><path d="M4 12.5l5.5 5.5L20 7"/></svg><h3>Votre proche paie, et la tablette est chez lui</h3><p>Propriétaire ou locataire, cela ne change rien. En résidence services aussi.</p></li>
+    <li class="carte oui"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Oui"><path d="M4 12.5l5.5 5.5L20 7"/></svg><h3>Vous payez pour un parent ou un grand-parent qui touche l'APA</h3><p>L'APA est l'aide du département pour les personnes âgées qui ont besoin d'aide au quotidien. Gardez la lettre qui l'accorde&nbsp;: les impôts peuvent la demander.</p></li>
+    <li class="carte non"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" role="img" aria-label="Non"><path d="M6 6l12 12M18 6L6 18"/></svg><h3>Vous payez pour un parent qui ne touche pas l'APA</h3><p>Pas de crédit d'impôt pour vous. Mais votre parent peut y avoir droit si c'est lui qui paie.</p></li>
+    <li class="carte non"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" role="img" aria-label="Non"><path d="M6 6l12 12M18 6L6 18"/></svg><h3>Un neveu, un ami ou un voisin paie</h3><p>Pas de crédit d'impôt pour lui.</p></li>
+  </ul>
+  <p>Votre cas n'est pas dans la liste&nbsp;? Demandez au centre des impôts avant de compter dessus. C'est lui qui décide.</p>
+
+  <h2>Alors, qui doit payer&nbsp;?</h2>
+  <div class="simple">
+    <h3>Le plus simple&nbsp;: votre proche</h3>
+    <p>L'abonnement est payé avec sa carte ou son compte bancaire, à son nom. C'est à lui que les impôts rendent la moitié.</p>
+    <p>Pour vous, rien ne change&nbsp;: vous commandez à sa place, avec son accord, et vous gérez tout depuis votre téléphone.</p>
+  </div>
+
+  <h2>Quand l'argent revient-il&nbsp;?</h2>
+  <ol class="etapes">
+    <li><h3>Cette année</h3><p>L'abonnement est payé chaque mois, en entier.</p></li>
+    <li><h3>L'an prochain, avant fin mars</h3><p>Papote envoie une attestation par e‑mail. Elle dit combien a été payé dans l'année.</p></li>
+    <li><h3>Au printemps</h3><p>La personne qui a payé reporte ce montant sur sa déclaration de revenus.</p></li>
+    <li><h3>En été</h3><p>Les impôts rendent la moitié. Si elle paie des impôts, la somme est d'abord retirée de ce qu'elle doit.</p></li>
+  </ol>
+  <p>Les années suivantes, une avance de 60&nbsp;% arrive dès la mi-janvier, et le reste en été.</p>
+
+  <h2>Que mettre sur la déclaration&nbsp;?</h2>
+  <ol class="etapes">
+    <li><h3>Prenez l'attestation de Papote</h3><p>Le montant à recopier est écrit dessus.</p></li>
+    <li><h3>Trouvez la bonne case</h3><p>Sur impots.gouv.fr, ouvrez «&nbsp;Réductions et crédits d'impôt&nbsp;», puis l'emploi à domicile. Le montant va dans la case <span class="case">7DB</span>.</p></li>
+    <li><h3>Une aide paie une partie de Papote&nbsp;?</h3><p>L'APA, par exemple. Mettez le montant de cette aide dans la case <span class="case">7DR</span>. Les impôts rendent la moitié de ce qui reste.</p></li>
+    <li><h3>Gardez l'attestation</h3><p>Ne l'envoyez pas. Les impôts la demanderont s'ils en ont besoin.</p></li>
+  </ol>
+  <p class="petit">Numéros de cases de la déclaration 2026. S'ils changent, suivez ceux de l'année.</p>
+
+  <h2>Ce qu'on nous demande aussi</h2>
+  <div class="questions">
+    <h3>Il ne paie pas d'impôts. Ça marche quand même&nbsp;?</h3>
+    <p>Oui. Les impôts lui versent toute la somme. Il faut seulement l'écrire sur sa déclaration, même si elle est automatique&nbsp;: les impôts ne connaissent pas cette dépense.</p>
+    <h3>Il a déjà une aide ménagère. Est-ce un problème&nbsp;?</h3>
+    <p>Non, les dépenses s'ajoutent. Il y a une limite commune, en général 12&nbsp;000&nbsp;€ par an. Un an de Papote en prend environ 359&nbsp;€.</p>
+    <h3>Et si on arrête Papote en cours d'année&nbsp;?</h3>
+    <p>Les mois déjà payés comptent. Pensez à baisser l'avance de janvier sur impots.gouv.fr, à l'automne&nbsp;: sinon, le trop-perçu est à rendre.</p>
+    <h3>J'aide déjà mon parent avec une pension. Je peux avoir les deux&nbsp;?</h3>
+    <p>Non, pas pour le même parent. Vous choisissez&nbsp;: déduire la pension, ou demander le crédit d'impôt.</p>
+  </div>
+
+  <div class="suite">
+    <h2>On continue&nbsp;?</h2>
+    <div><a class="btn" href="/decouvrir.html#prix">Voir mon prix</a><button type="button" class="btn2" data-ouvrir-chat>J'ai une question</button></div>
+  </div>
+
+  <p class="sources">Crédit d'impôt de 50&nbsp;% des services à la personne, article 199&nbsp;sexdecies du code général des impôts. Papote est déclarée sous le n°&nbsp;<span class="nova-numero"></span>. Règles vérifiées le 28&nbsp;décembre&nbsp;2026 sur les sites officiels&nbsp;: <a href="https://www.impots.gouv.fr/particulier/emploi-domicile" target="_blank" rel="noopener">impots.gouv.fr</a>, <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F12" target="_blank" rel="noopener">service-public.gouv.fr</a>, <a href="https://www.servicesalapersonne.gouv.fr/beneficier-des-sap/services-la-personne-avantages-fiscaux-et-sociaux-pour-particuliers" target="_blank" rel="noopener">servicesalapersonne.gouv.fr</a>.</p>
+</main>
+<script>document.querySelector('.nova-numero').textContent = NOVA;</script>
+<script src="filet.js"></script>
+<script src="chat-support.js" defer></script>
+</body>
+</html>

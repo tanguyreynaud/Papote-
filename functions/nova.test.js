@@ -48,3 +48,20 @@ test('NOVA : guide du chat inchangé sans numéro ; avec, plus de « aucun avant
   assert.match(g, /14,95 € par mois/);
   assert.match(g, /APA/);
 });
+
+test('NOVA : le même numéro sur toutes les pages ; la page du crédit d\'impôt cachée sans lui, trouvable avec', () => {
+  const page = (f) => fs.readFileSync(path.join(__dirname, '..', 'vitrine', f), 'utf8');
+  const lu = (f) => { const m = /var NOVA = '([^']*)';/.exec(page(f)); assert.ok(m, `${f} : var NOVA`); return m[1]; };
+  const numero = lu('accueil.html');
+  for (const f of ['commande.html', 'decouvrir.html', 'credit-impot.html']) assert.strictEqual(lu(f), numero, f);
+  const credit = page('credit-impot.html');
+  assert.match(credit, /html:not\(\.nova\) body[^{]*\{ display: none !important; \}/);
+  assert.match(credit, /else location\.replace\('\/'\)/);
+  assert.strictEqual(/<meta name="robots" content="noindex">/.test(credit), !numero, 'noindex tant que NOVA est vide, retiré ensuite');
+  assert.strictEqual(page('sitemap.xml').includes('credit-impot.html'), !!numero, 'sitemap : seulement avec NOVA');
+  // Aucun lien visible sans numéro : chaque lien vers la page est dans un bloc .avec-nova.
+  const dossier = path.join(__dirname, '..', 'vitrine');
+  for (const f of fs.readdirSync(dossier).filter((x) => x.endsWith('.html') && x !== 'credit-impot.html')) {
+    assert.doesNotMatch(nova.pageVisible(page(f), ''), /href="[^"]*credit-impot/, f);
+  }
+});

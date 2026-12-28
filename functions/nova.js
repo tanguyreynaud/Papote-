@@ -1,8 +1,12 @@
 // NOVA : Papote déclarée « services à la personne » (téléassistance, D.7231-1), crédit d'impôt de 50 % pour ses
 // clients (Tanguy 21/12). Tout est prêt et éteint tant qu'il n'y a pas de numéro.
 //
+// NE PAS allumer avant la réponse de la DDETS : le crédit d'impôt vise une téléassistance qui détecte et signale un
+// accident (BOFiP BOI-IR-RICI-150-10 §159) ; pas confirmé pour un bouton SOS sans plateau d'écoute.
+//
 // Deux interrupteurs, à basculer le même jour :
-//   - le site : var NOVA = 'SAP…' dans vitrine/accueil.html et vitrine/commande.html. Le chat le lit dans la page
+//   - le site : var NOVA = 'SAP…' dans vitrine/accueil.html, commande.html, decouvrir.html et credit-impot.html (« Le
+//     crédit d'impôt, expliqué simplement » : retirer aussi son « noindex » et l'ajouter à sitemap.xml). Le chat le lit dans la page
 //     (numeroDuSite) : il parle du crédit d'impôt exactement quand le site en parle, jamais avant ;
 //   - le serveur : NUMERO ci-dessous, pour les attestations fiscales annuelles (attestations.js).
 //
