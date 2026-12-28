@@ -94,7 +94,7 @@ const ETAPES = ['Préparer', 'Brancher', 'Installer', 'Contrôler', 'Redémarrer
 // Où en est la barre au début de chaque étape envoyée par le script (2 brancher … 5 redémarrer).
 const BARRE = { 2: 5, 3: 15, 4: 62, 5: 82 };
 const s = { depuis: 0, mode: null, etape: 0, lignes: [], tout: [], question: null, fin: null, pc: [], pcPret: false,
-  nEtape: 0, detail: false, perdu: false, copie: false, essai: false, avecCode: false, code: '', codeKo: false };
+  nEtape: 0, detail: false, perdu: false, copie: false, essai: false, avecCode: false, code: '', codeKo: false, poste: null, relie: '' };
 
 // Phrases du script réécrites pour la fenêtre : majuscule, sans renvoi vers PowerShell ni « voir plus haut ».
 const net = (t) => { t = String(t ?? '').replace(/\s*\(voir plus haut\)/g, '').replace(/\.\s*:/g, ' :')
@@ -109,6 +109,10 @@ async function api(a, v, code) {
 function evenement(e) {
   switch (e.t) {
     case 'pc': s.pc.push(e); break;
+    case 'poste':
+      s.poste = e;
+      if (e.ok && s.relie) s.relie = 'fait';
+      break;
     case 'pc-pret': s.pcPret = true; break;
     case 'debut': Object.assign(s, { mode: e.mode, etape: 0, lignes: [], tout: [], question: null, fin: null, nEtape: 0, detail: false, copie: false }); break;
     case 'etape': s.etape = e.n; s.nEtape = 0; break;
@@ -153,12 +157,31 @@ function cote() {
 function ecran() {
   if (s.perdu) return `<div class="centre"><div class="rond r">!</div><h1>Lien perdu avec le PC</h1>
     <div class="ctx">${DANS_ADMIN ? 'Fermez avec la croix, puis recommencez.' : 'Fermez cette fenêtre, puis rouvrez « Installer une tablette ».'}</div></div>`;
+  if (!s.mode && s.pcPret && s.poste && !s.poste.ok && s.relie !== 'plus-tard') return relier();
   if (!s.mode) return accueil();
   if (s.fin) return fin();
   if (s.question) return question();
   if (s.mode === 'installer' && s.etape <= 2) return preparer();
   if (s.mode === 'effacer' && s.etape <= 2) return preparerEffacer();
   return enCours();
+}
+// Première fois sur ce PC (28/12) : la clé du PC ne sort jamais, seule son empreinte va à Papote Admin, qui demande et relie.
+function relier() {
+  if (!DANS_ADMIN) return `<div class="centre"><h1>Ce PC n'est pas encore relié</h1>
+    <div class="ctx">Dans Papote Admin : Stocks et envois, puis « J'installe une tablette ».</div>
+    <div class="btns"><button class="p" data-a="fermer">Fermer</button></div></div>`;
+  return `<div class="centre"><h1>Relier ce PC à Papote</h1>
+    <div class="ctx">À faire une seule fois. Il pourra noter les tablettes dans le stock.</div>
+    ${s.relie === 'attente' ? '<div class="att"><span class="spin"></span>Réponds « Relier » dans Papote Admin…</div>' : ''}
+    <div class="btns"><button class="p" data-a="relier">${s.relie === 'attente' ? 'Redemander' : 'Relier ce PC'}</button><button data-a="plus-tard">Plus tard</button></div></div>`;
+}
+// Tant que la réponse n'est pas venue de Papote : on redemande au serveur, 2 minutes au plus.
+async function attendreReliure() {
+  for (let i = 0; i < 40 && s.relie === 'attente'; i++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    if (s.relie === 'attente') await api('verifier-poste').catch(() => {});
+  }
+  if (s.relie === 'attente') { s.relie = ''; dessiner(); }
 }
 function accueil() {
   const pc = s.pc.map((p) => `<span class="pc">${p.ok ? icone('Green') : icone('Yellow')}${esc(p.x)}</span>`).join('');
@@ -298,6 +321,15 @@ document.addEventListener('click', async (ev) => {
   const a = b.dataset.a;
   if (a === 'detail') { s.detail = !s.detail; dessiner(); return; }
   if (a === 'copier') { copier(); return; }
+  if (a === 'plus-tard') { s.relie = 'plus-tard'; dessiner(); return; }
+  if (a === 'relier') {
+    const deja = s.relie === 'attente';
+    s.relie = 'attente';
+    window.parent.postMessage({ papote: 'installer', etat: 'relier', empreinte: s.poste.empreinte, nom: s.poste.nom }, '*');
+    dessiner();
+    if (!deja) attendreReliure();
+    return;
+  }
   if (a === 'code') { s.avecCode = true; dessiner(); document.getElementById('code').focus(); return; }
   if (a === 'accueil') { s.mode = null; dessiner(); return; }
   if (a === 'fermer') {

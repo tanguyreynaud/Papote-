@@ -61,5 +61,5 @@ jobs:
       # Le stock de l'admin vu par l'installation (preparer-tablette.js, fausse base).
       - name: installation/tests (stock)
         if: runner.os == 'Linux'
-        run: node --test installation/tests/preparer-tablette.test.js
+        run: node --test installation/tests/preparer-tablette.test.js installation/tests/poste.test.js
 

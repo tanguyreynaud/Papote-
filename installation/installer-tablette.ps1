@@ -193,10 +193,10 @@ if ($refus.Count) {
 }
 # Stock (espace admin) : la tablette n'y est notée « Préparée » qu'à la toute fin, quand tous les contrôles sont bons
 # (relecture du 25/12 : notée avant, elle restait « Préparée », donc proposée à l'envoi, avec « Ne pas envoyer » à l'écran).
-# Seulement sur le PC qui a la clé d'administration.
+# Seulement sur un PC relié à Papote (outils\gestion\poste.js), ou qui a encore la clé d'administration.
 $cleAdmin = Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'
 $outil = Join-Path $PSScriptRoot '..\outils\gestion\preparer-tablette.js'
-$stockRelie = -not $refus.Count -and (Test-Path $cleAdmin)
+$stockRelie = -not $refus.Count -and ((Test-Path $cleAdmin) -or (Test-Path (Join-Path $env:USERPROFILE '.papote\cle-pc.json')))
 $serie = (Adb shell getprop ro.serialno).Trim()
 $modele = (Adb shell getprop ro.product.model).Trim()
 # Ni mode kiosque ni Papote au départ : la tablette sort du carton ou d'une remise à zéro, rien d'une ancienne famille

@@ -1,5 +1,7 @@
 ﻿# Crée une fois pour toutes l'icône « Installer une tablette » sur le bureau (23/12).
 # Double-cliquer sur creer-raccourci-bureau.bat. Relancer ne fait que la remettre à jour.
+# -Silencieux : appelé par « Préparer ce PC » (preparer-pc.ps1), sans rien demander.
+param([switch]$Silencieux)
 $ErrorActionPreference = 'Stop'
 $bureau = [Environment]::GetFolderPath('Desktop')
 $lien = Join-Path $bureau 'Installer une tablette.lnk'
@@ -17,4 +19,4 @@ $s.Save()
 Relier-PapoteAdmin
 Write-Host "Icône posée sur le bureau : « Installer une tablette »." -ForegroundColor Green
 Write-Host "Papote Admin est relié à ce PC : « Stocks et envois », puis « J'installe une tablette »." -ForegroundColor Green
-Read-Host "`nAppuyez sur Entrée pour fermer" | Out-Null
+if (-not $Silencieux) { Read-Host "`nAppuyez sur Entrée pour fermer" | Out-Null }

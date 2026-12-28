@@ -17,7 +17,9 @@
 // tablette « en stock » pas encore préparée, puis une « commandée » (notée reçue au passage), ou en crée une, puis affiche
 // son petit numéro (T-012) à écrire sur le carton. Au jumelage chez le client, la tablette est reconnue
 // par ce n° de série et sa commande est reliée à la famille (functions/gestion.js, gestionJumelage).
-// Clé d'administration : %USERPROFILE%\.papote\cle-admin-firebase.json (jamais dans le dépôt).
+// Clé d'administration : %USERPROFILE%\.papote\cle-admin-firebase.json (jamais dans le dépôt). Sans elle, un PC relié depuis
+// Papote Admin (poste.js) passe par le serveur : mêmes réponses, mêmes codes. Ces règles y sont recopiées dans
+// functions/stock-installation.js : les changer ENSEMBLE.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -35,9 +37,25 @@ if (!serie) {
   console.error('Usage : node preparer-tablette.js --serie <n° de série Android> [--modele <modèle>]');
   process.exit(1);
 }
+if (!fs.existsSync(cle) && require('./poste').existe()) {
+  parLeServeur();
+  return; // un module Node est une fonction : la suite, avec la clé d'administration, n'est pas lue
+}
 if (!fs.existsSync(cle)) {
   console.error(`Clé introuvable : ${cle}. La tablette n'est pas notée dans le stock.`);
   process.exit(1);
+}
+
+async function parLeServeur() {
+  const mode = ['etat', 'effacer', 'echec'].find((m) => process.argv.includes(`--${m}`)) || 'noter';
+  try {
+    const r = await require('./poste').appeler(mode, { serie, modele, neuve, numero: argument('numero'), achat: argument('achat') });
+    for (const l of r.lignes) console.log(l);
+    process.exitCode = r.code;
+  } catch (e) {
+    console.error(`La tablette n'a pas pu être notée dans le stock : ${e.message}`);
+    process.exitCode = 1;
+  }
 }
 
 let admin;

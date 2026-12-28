@@ -32,6 +32,10 @@ $Ici = $PSScriptRoot
 $Depot = Split-Path $Ici -Parent
 $PagePath = Join-Path (Join-Path $Ici 'fenetre') 'index.html'
 $Utf8 = New-Object Text.UTF8Encoding $false
+# Programmes posés par « Préparer ce PC » (preparer-pc.ps1), hors du PATH de Windows. Après ceux déjà installés.
+if ($env:LOCALAPPDATA) {
+    $env:PATH = (@($env:PATH) + @('git\cmd', 'node', 'platform-tools' | ForEach-Object { Join-Path "$env:LOCALAPPDATA\Papote" $_ } | Where-Object { Test-Path $_ })) -join [IO.Path]::PathSeparator
+}
 # Seules adresses qui peuvent afficher la page dans un cadre : celles de Papote Admin. Un autre site ne peut ni la
 # montrer, ni faire cliquer dessus, ni lire ou envoyer quoi que ce soit (aucune autorisation CORS n'est jamais donnée).
 $AdressesAdmin = 'https://app.mapapote.fr https://papote-famille.web.app'
@@ -139,6 +143,21 @@ function Arreter-Script {
     if ($script:Proc -and -not $script:Proc.HasExited) { try { $script:Proc.Kill() } catch {} }
 }
 
+# --- Ce PC, relié à Papote depuis Papote Admin (28/12, outils\gestion\poste.js) ---------------------------------------
+# Pas encore relié : la page donne l'empreinte de sa clé à Papote Admin, qui demande « Relier ce PC ? », puis revérifie ici.
+function Verifier-Poste {
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $dit = try { "$(& node (Join-Path $Depot 'outils\gestion\poste.js') --verifier 2>$null | Select-Object -First 1)" } catch { '' }
+    $ErrorActionPreference = $old
+    $champs = $dit -split "`t"
+    switch ($champs[0]) {
+        'RELIE' { Evt @{ t = 'poste'; ok = $true }; Evt @{ t = 'pc'; ok = $true; x = 'PC relié à Papote' } }
+        'A-RELIER' { Evt @{ t = 'poste'; ok = $false; empreinte = $champs[1]; nom = "$env:COMPUTERNAME" } }
+        'INJOIGNABLE' { Evt @{ t = 'pc'; ok = $false; x = $champs[1] } }
+        default { Evt @{ t = 'pc'; ok = $false; x = 'Stock pas relié : pas de numéro T-… à la fin' } }
+    }
+}
+
 # --- Le PC : à jour, relié au stock, adb présent -------------------------------------------------------------------
 function Verifier-PC {
     $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -161,13 +180,11 @@ function Verifier-PC {
     }
     if (Test-Path (Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json')) {
         Evt @{ t = 'pc'; ok = $true; x = 'Stock de l''admin relié' }
-    } else {
-        Evt @{ t = 'pc'; ok = $false; x = 'Stock pas relié : pas de numéro T-… à la fin' }
-    }
+    } else { Verifier-Poste }
     $adb = (Get-Command adb -CommandType Application -ErrorAction SilentlyContinue) -or
         (@((Join-Path $Ici 'platform-tools\adb.exe'), "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe",
            'C:\Android\Sdk\platform-tools\adb.exe', "$env:LOCALAPPDATA\Flutter\platform-tools\adb.exe") | Where-Object { Test-Path $_ })
-    if (-not $adb) { Evt @{ t = 'pc'; ok = $false; x = 'ADB introuvable : voir le guide 0' } }
+    if (-not $adb) { Evt @{ t = 'pc'; ok = $false; x = 'Il manque un programme : refaites « Préparer ce PC »' } }
     Evt @{ t = 'pc-pret' }
 }
 
@@ -234,6 +251,7 @@ function Traiter($ctx) {
             'repondre' {
                 if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }
             }
+            'verifier-poste' { Verifier-Poste }
             'arreter' { Arreter-Script }
             'fermer' { Arreter-Script; $script:EnMarche = $false }
             default { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }

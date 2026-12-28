@@ -1,0 +1,31 @@
+# « Préparer ce PC » (installation/preparer-pc.ps1) essayé sur un Windows neuf, avec les vrais téléchargements. Chaque lundi
+# aussi (depuis la branche par défaut) : une adresse officielle qui change se voit ici, pas chez une nouvelle personne.
+name: Préparer un PC
+on:
+  push:
+    paths: ['installation/preparer-pc.ps1', 'installation/tests/preparer-pc-windows.ps1', 'installation/installer-fenetre.ps1', 'installation/creer-raccourci-bureau.ps1', 'outils/gestion/poste.js', '.github/workflows/preparer-pc.yml']
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Chaque semaine : la branche de la tablette, celle que les PC utilisent.
+          ref: ${{ github.event_name == 'schedule' && 'claude/project-thread-cmnwxy' || github.ref }}
+      - shell: powershell
+        env:
+          BRANCHE: ${{ github.event_name == 'schedule' && 'claude/project-thread-cmnwxy' || github.ref_name }}
+        run: |
+          New-Item -ItemType Directory images | Out-Null
+          ./installation/tests/preparer-pc-windows.ps1 -Branche $env:BRANCHE -Images (Resolve-Path images).Path
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preparer-pc
+          path: images

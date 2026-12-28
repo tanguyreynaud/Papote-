@@ -5,13 +5,12 @@
 //                                            (appelé par installation\installer-tablette.ps1)
 //   node cle-tablette.js --retirer SERIE    : supprime les clés de cette tablette (perdue, volée, rendue)
 //   node cle-tablette.js --liste            : tablettes qui ont une clé
-// Clé d'administration : %USERPROFILE%\.papote\cle-admin-firebase.json (jamais dans le dépôt).
+// Clé d'administration : %USERPROFILE%\.papote\cle-admin-firebase.json (jamais dans le dépôt). Sans elle, un PC relié depuis
+// Papote Admin (outils/gestion/poste.js) demande au serveur (--serie et --retirer).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const admin = require('firebase-admin');
-const { ouvrirBase } = require('./base');
 
 function option(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -20,10 +19,24 @@ function option(name) {
 
 const keyPath = process.env.PAPOTE_CLE_ADMIN
   || path.join(os.homedir(), '.papote', 'cle-admin-firebase.json');
+const poste = require('../gestion/poste');
+if (!fs.existsSync(keyPath) && poste.existe() && (option('serie') || option('retirer'))) {
+  const serie = option('serie');
+  poste.appeler(serie ? 'cle' : 'retirer-cle', { serie: serie || option('retirer') }).then((r) => {
+    if (r.cleTablette) console.log(`CLE=${r.cleTablette}`);
+    for (const l of r.lignes) console.log(l);
+  }).catch((e) => {
+    console.error(e.message);
+    process.exitCode = 1;
+  });
+  return; // un module Node est une fonction : la suite, avec la clé d'administration, n'est pas lue
+}
 if (!fs.existsSync(keyPath)) {
   console.error(`Clé introuvable : ${keyPath}`);
   process.exit(1);
 }
+const admin = require('firebase-admin');
+const { ouvrirBase } = require('./base');
 const app = admin.initializeApp({ credential: admin.credential.cert(require(keyPath)) });
 
 (async () => {
