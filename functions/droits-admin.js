@@ -68,6 +68,7 @@ const FONCTIONS = {
   etiquetteRetour: [S, E],
   tabletteVolee: [S, E],
   installationQr: [S],
+  gestionPoste: [S], // relier un PC d'installation (postes.js) ; la liste et le retrait demandent aussi adminPersonnes
   // Achats : vus depuis Stock et envois et depuis Compta (Tanguy, 21/12).
   gestionDepense: [S, C],
   gestionBanque: [C],

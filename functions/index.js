@@ -35,6 +35,8 @@
 //                      seulement au double du plafond et sans réponse de Tanguy en 24 h (budget.js, economie.js)
 //   jetonInstallation  appel depuis l'admin (Stock › Installer une tablette) : QR d'installation, 24 h (installation-qr.js)
 //   inscrireTablette   appel depuis la tablette installée par QR, sans compte : stock et clé App Check (installation-qr.js)
+//   gestionPoste       appel depuis l'admin : relier, lister, retirer un PC d'installation (postes.js)
+//   posteTablette      appel depuis un PC relié, sans compte : stock et clé App Check d'une tablette branchée (postes.js)
 //   jetonAppCheck      POST depuis la tablette : jeton App Check contre sa clé d'installation (appcheck.js)
 //   quota*             plafonds de stockage par famille appliqués par le serveur (quota.js)
 //   compteurPhotos*    nombre de photos de la famille, pour « 3 / 27 » dans la visionneuse (compteur-photos.js)
@@ -4179,6 +4181,14 @@ const installationQr = require('./installation-qr').brancher({ db: base.db, logg
 exports.jetonInstallation = onCall({ maxInstances: 2 }, installationQr.jetonInstallation);
 // Sans compte ni App Check : la tablette vient d'être remise à zéro ; le jeton (32 caractères, 24 h) est la preuve.
 exports.inscrireTablette = onCall({ maxInstances: 2 }, installationQr.inscrireTablette);
+// PC d'installation reliés depuis l'admin, sans la clé d'administration (postes.js, 28/12). posteTablette : sans compte ni App
+// Check, la clé du PC (256 bits au hasard) est la preuve.
+const postes = require('./postes').brancher({ db: base.db, auth: () => admin.auth(), logger, verifierAdmin: (request, fonction) => gestion.verifierAdmin(request, fonction) });
+exports.gestionPoste = onCall({ maxInstances: 2 }, async (request) => {
+  verifierAdmin(request, 'gestionPoste');
+  return postes.gestionPoste(request);
+});
+exports.posteTablette = onCall({ maxInstances: 2 }, postes.posteTablette);
 exports.annulerInstallation = onCall({ timeoutSeconds: 300, memory: '512MiB', maxInstances: 2 }, installation.annulerInstallation);
 
 const jumelagePush = require('./jumelage-push');
