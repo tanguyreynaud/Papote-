@@ -23,7 +23,26 @@ permissions:
   contents: read
 
 jobs:
+  # D'abord sans Mac (la file des Mac est longue) : clés lisibles, identifiant créé, fiche de l'appli présente.
+  fiche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clés et fiche de l'appli chez Apple
+        env:
+          APPLE_ENVOI: ${{ secrets.APPLE_ENVOI }}
+        run: |
+          [ -n "$APPLE_ENVOI" ] || { echo "::error::Le secret APPLE_ENVOI manque (réglages du dépôt sur GitHub, Secrets and variables > Actions)."; exit 1; }
+          dossier=$(mktemp -d)
+          trap 'rm -rf "$dossier"' EXIT
+          node outils/ios/apple.js cles "$dossier"
+          node outils/ios/apple.js fiche "$dossier"
+
   envoi:
+    needs: fiche
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -49,9 +68,6 @@ jobs:
           else
             echo "::warning::Secret APPLE_FIREBASE absent : cette version n'aura pas de notifications."
           fi
-
-      - name: Fiche de l'appli chez Apple
-        run: node outils/ios/apple.js fiche "$DOSSIER"
 
       - name: Certificat et profil
         run: |
