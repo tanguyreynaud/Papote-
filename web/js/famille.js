@@ -10111,7 +10111,7 @@ function ligneMinutesAppel() {
   return `Il reste environ ${dureeMinutes(min)} d'appel vidéo ce mois-ci.`;
 }
 
-// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots } }.
+// Options de la tablette : families/{fid}.options = { lecture, sos, quinze, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots } }.
 // La radio a été retirée le 07/12 (Tanguy) : un ancien réglage options.radio est effacé au prochain enregistrement.
 // dureeAffichage : plus réglable depuis le 14/12 (Tanguy) ; la tablette garde 5 minutes sans réglage, et une ancienne
 // valeur est effacée au prochain enregistrement des options, comme la radio.
@@ -10414,12 +10414,20 @@ $('sos-ordre-defaut').addEventListener('click', () => {
   $('sos-ordre-annonce').textContent = 'Ordre par défaut remis (pas encore enregistré).';
 });
 
+// Bouton « Appeler le 15 » de la tablette (Tanguy, 28/12) : options.quinze, affiché sauf false. La tablette ne le montre
+// qu'à la fin d'un SOS sans réponse : sans bouton SOS, le réglage n'a pas d'objet (caché, valeur gardée).
+const quinzeActif = () => optionsActuelles().quinze !== false;
+const montrerQuinze = () => { $('opt-quinze-ligne').hidden = !$('opt-sos').checked; };
+$('opt-sos').addEventListener('change', montrerQuinze);
+
 SETTINGS['sos-ordre-card'] = {
   // L'ordre en cours de modification n'est pas dans un champ : il compte aussi pour « quelque chose a changé ».
   etat: () => sosOrdreEdit.join(','),
   fill() {
     const proches = prochesAppelables();
     $('opt-sos').checked = !!optionsActuelles().sos;
+    $('opt-quinze').checked = quinzeActif();
+    montrerQuinze();
     sosOrdreEdit = ordreSos(proches).map((m) => m.id);
     sosOrdreTouche = false;
     sosOrdreDefautDemande = false;
@@ -10438,13 +10446,21 @@ SETTINGS['sos-ordre-card'] = {
     // Le bouton SOS et l'ordre d'appel partent ensemble. L'ordre n'est écrit que s'il a été touché : ouvrir la
     // ligne pour couper ou remettre le bouton ne fige pas l'ordre par défaut.
     const sos = $('opt-sos').checked;
+    const quinze = sos ? $('opt-quinze').checked : quinzeActif();
+    const sosChange = sos !== !!optionsActuelles().sos;
+    const quinzeChange = quinze !== quinzeActif();
+    if (quinzeChange && !quinze && !await askConfirm(`Enlever le bouton « Appeler le 15 » de la tablette ${deQuiRaccrocher()} ? Si personne ne répond au SOS, la tablette ne proposera plus d'appeler les secours. Il faudra un autre téléphone.`)) {
+      $('opt-quinze').checked = true;
+      return false;
+    }
     const data = {};
-    if (sos !== !!optionsActuelles().sos) data.options = { ...sansVocal(optionsActuelles()), sos };
+    if (sosChange || quinzeChange) data.options = { ...sansVocal(optionsActuelles()), sos, ...(quinzeChange ? { quinze } : {}) };
     if (sosOrdreDefautDemande) data.sosOrdre = deleteField();
     else if (sosOrdreTouche) data.sosOrdre = [...sosOrdreEdit];
     if (!Object.keys(data).length) return true;
     await saveFamily(data, data.options && !('sosOrdre' in data)
-      ? (sos ? 'SOS famille activé sur la tablette' : 'SOS famille enlevé de la tablette')
+      ? (quinzeChange && !sosChange ? (quinze ? 'Bouton « Appeler le 15 » remis sur la tablette' : 'Bouton « Appeler le 15 » enlevé de la tablette')
+        : sos ? 'SOS famille activé sur la tablette' : 'SOS famille enlevé de la tablette')
       : sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel envoyé à la tablette');
     return true;
   },

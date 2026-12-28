@@ -130,6 +130,31 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#opt-sos').setChecked(true);
   await enregistrer(julie, 'sos-ordre-card');
   await g.toast(julie, 'SOS famille activé sur la tablette');
+  // Bouton « Appeler le 15 » (Tanguy, 28/12) : même fenêtre, à part du SOS ; l'enlever demande une confirmation.
+  await modifier(julie, 'sos-ordre-card');
+  assert.strictEqual(await julie.page.isChecked('#opt-quinze'), true, 'affiché sans réglage');
+  await julie.page.locator('#opt-sos').setChecked(false);
+  assert.strictEqual(await julie.page.locator('#opt-quinze-ligne').isVisible(), false, 'sans SOS, pas de bouton du 15 à régler');
+  await julie.page.locator('#opt-sos').setChecked(true);
+  await julie.page.locator('#opt-quinze').setChecked(false);
+  await enregistrer(julie, 'sos-ordre-card');
+  assert.match(await g.texteFenetre(julie), /Enlever le bouton « Appeler le 15 » de la tablette .* \? Si personne ne répond au SOS/);
+  await g.repondre(julie, 'Annuler');
+  assert.strictEqual(await julie.page.isChecked('#opt-quinze'), true, 'Annuler : rien ne change');
+  assert.strictEqual((await g.lire(`families/${fid}`)).options.quinze, undefined);
+  await julie.page.locator('#opt-quinze').setChecked(false);
+  await enregistrer(julie, 'sos-ordre-card');
+  await g.repondre(julie, 'Enlever');
+  await g.toast(julie, 'Bouton « Appeler le 15 » enlevé de la tablette');
+  fam0 = await g.lire(`families/${fid}`);
+  assert.strictEqual(fam0.options.quinze, false);
+  assert.strictEqual(fam0.options.sos, true, 'le SOS reste');
+  assert.strictEqual(fam0.sosOrdre, undefined);
+  await modifier(julie, 'sos-ordre-card');
+  assert.strictEqual(await julie.page.isChecked('#opt-quinze'), false);
+  await julie.page.locator('#opt-quinze').setChecked(true);
+  await enregistrer(julie, 'sos-ordre-card');
+  await g.toast(julie, 'Bouton « Appeler le 15 » remis sur la tablette');
   // Chaque réglage n'a changé que le sien : rien n'a été écrasé par un autre.
   fam0 = await g.lire(`families/${fid}`);
   const options = fam0.options;

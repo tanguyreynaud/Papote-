@@ -507,7 +507,7 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['options', 'rev'])
             && isFamilyAdmin(fid)
             && request.resource.data.options is map
-            && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage', 'jeux', 'accueil', 'diaporama'])
+            && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage', 'jeux', 'accueil', 'diaporama', 'quinze'])
             // Écran d'accueil de la tablette (14/12) : « heure » (celui de toujours) ou « visages » (proches à appeler).
             && (!('accueil' in request.resource.data.options) || request.resource.data.options.accueil in ['heure', 'visages'])
             // Vitesse des photos de la tablette (ap74, 21/12) : « lent » ou « rapide » ; absent = normal.
@@ -529,6 +529,8 @@ service cloud.firestore {
                     && request.resource.data.options.dureeAffichage >= 1
                     && request.resource.data.options.dureeAffichage <= 5))
             && (!('sos' in request.resource.data.options) || request.resource.data.options.sos is bool)
+            // Bouton « Appeler le 15 » après un SOS sans réponse (28/12) : absent = affiché.
+            && (!('quinze' in request.resource.data.options) || request.resource.data.options.quinze is bool)
             && (!('reponseVocale' in request.resource.data.options) || request.resource.data.options.reponseVocale is bool)
             && (!('radio' in request.resource.data.options)
                 || (request.resource.data.options.radio is map

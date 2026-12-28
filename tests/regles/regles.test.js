@@ -1012,6 +1012,15 @@ test('écran d\'accueil de la tablette (options.accueil) : « heure » ou « vis
   for (const a of ['', 'autre', 1, true, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(a)));
 });
 
+test('bouton « Appeler le 15 » de la tablette (options.quinze) : vrai ou faux, par un responsable', async () => {
+  await deuxFamilles();
+  const options = (quinze) => ({ options: { lecture: true, sos: true, quinze }, rev: 2 });
+  for (const v of [false, true]) await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), options(v)));
+  for (const v of ['non', 0, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(v)));
+  // Léa (proche, pas responsable) : refusé.
+  await assertFails(updateDoc(doc(proche('lea'), `families/${FID}`), options(false)));
+});
+
 test('vitesse des photos de la tablette (options.diaporama, ap74) : « lent » ou « rapide », par un responsable', async () => {
   await deuxFamilles();
   const options = (diaporama) => ({ options: { lecture: true, sos: true, diaporama }, rev: 2 });
