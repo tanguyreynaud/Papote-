@@ -17,6 +17,12 @@ $fauxNode = @'
 #!/bin/bash
 if [[ "$*" == *preparer-tablette* ]]; then
   echo "$*" >> $FAKE_DIR/stock
+  if [[ "$*" == *--effacer* ]]; then
+    [ -n "$FAKE_PANNE" ] && { echo "pas de réseau" >&2; exit 1; }
+    echo "(node:1) avertissement" >&2
+    [ -n "$FAKE_BLOQUE" ] && printf 'BLOQUE\t%s\n' "$FAKE_BLOQUE" || printf 'FICHE\tT-004\tRevenue\n'
+    exit 0
+  fi
   if [[ "$*" == *--etat* ]]; then [ -n "$FAKE_BLOQUE" ] && printf 'BLOQUE\t%s\n' "$FAKE_BLOQUE"; exit 0; fi
   if [[ "$*" == *--echec* ]]; then exit 0; fi
   if [ -n "$FAKE_BLOQUE" ]; then echo "$FAKE_BLOQUE"; exit 5; fi
@@ -338,6 +344,57 @@ Test-Cas 'tablette qui ne dit pas « tablet » : son grand écran suffit' {
         Action $s 'installer' | Out-Null
         $q = Attendre $s { $_.t -eq 'question' }
         Assert-Vrai ($q.x -match 'Tab 60 Pro') 'pas prise pour un téléphone'
+    } finally { Fermer $s }
+}
+
+# --- « Effacer une tablette rendue » (remettre-a-zero.ps1, 28/12) ---
+$rendue = @{ FAKE_KIOSQUE = '1'; FAKE_VC = '255' }
+function Journal($s) { @(Get-Content (Join-Path $s.Etat 'journal')) }
+function Demande-Effacer($s) { @(Journal $s | Where-Object { $_ -match 'papote_usine|--es usine|remove_owner' }) }
+
+Test-Cas 'effacer : question avec le numéro T-004, « Tout effacer », la tablette s''efface' {
+    $s = Demarrer ($rendue + @{ FAKE_TELEPHONE = 'avec' })
+    try {
+        Action $s 'effacer' | Out-Null
+        $q = Attendre $s { $_.t -eq 'question' }
+        Assert-Vrai ($q.id -eq 'effacer' -and $q.x -eq 'Effacer T-004 ?' -and (@($q.choix).x -join ',') -eq 'Arrêter,Tout effacer') "question ($($q | ConvertTo-Json -Compress -Depth 4))"
+        Assert-Vrai (-not (Demande-Effacer $s)) 'rien touché avant la réponse'
+        Action $s 'repondre' 'O' | Out-Null
+        $f = Attendre $s { $_.t -eq 'fin' }
+        Assert-Vrai ($f.ok -and $f.ref -eq 'T-004') "effacée ($($f | ConvertTo-Json -Compress))"
+        Assert-Vrai (-not ((Journal $s) -contains 'TELEPHONE TOUCHE')) 'téléphone pas touché'
+        Assert-Vrai ($null -ne (Attendre $s { $_.t -eq 'processus-fini' })) 'terminé sans attendre « Entrée »'
+    } finally { Fermer $s }
+}
+
+foreach ($cas in @(
+    @{ nom = '« Arrêter »'; faux = @{}; reponse = 'N'; raison = 'rien n''a été effacé' },
+    @{ nom = 'tablette d''un client'; faux = @{ FAKE_BLOQUE = 'Tablette T-003 : elle est à un client.' }; raison = 'elle est à un client' },
+    @{ nom = 'stock injoignable'; faux = @{ FAKE_PANNE = '1' }; raison = 'Le stock de Papote Admin ne répond pas' })) {
+    Test-Cas "effacer, $($cas.nom) : rien n'est effacé, la raison est dite" {
+        $s = Demarrer ($rendue + $cas.faux)
+        try {
+            Action $s 'effacer' | Out-Null
+            if ($cas.reponse) {
+                $null = Attendre $s { $_.t -eq 'question' }
+                Action $s 'repondre' $cas.reponse | Out-Null
+            }
+            $f = Attendre $s { $_.t -eq 'fin' }
+            Assert-Vrai ($f.ok -eq $false -and ($f.raisons -join ' ') -match $cas.raison) "raison ($($f | ConvertTo-Json -Compress))"
+            Assert-Vrai (-not ($s.Evts | Where-Object { $_.t -eq 'question' -and -not $cas.reponse })) 'pas de question'
+            Assert-Vrai (-not (Demande-Effacer $s)) 'rien touché'
+        } finally { Fermer $s }
+    }
+}
+
+Test-Cas 'effacer : la tablette ne redémarre pas, jamais annoncée effacée' {
+    $s = Demarrer ($rendue + @{ FAKE_USINE_RATE = '1' })
+    try {
+        Action $s 'effacer' | Out-Null
+        $null = Attendre $s { $_.t -eq 'question' }
+        Action $s 'repondre' 'O' | Out-Null
+        $f = Attendre $s { $_.t -eq 'fin' } 90
+        Assert-Vrai ($f.ok -eq $false -and ($f.raisons -join ' ') -match 'pas effacée') "raison ($($f | ConvertTo-Json -Compress))"
     } finally { Fermer $s }
 }
 

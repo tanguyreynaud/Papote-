@@ -5,7 +5,7 @@
 #   - il ouvre la page fenetre/index.html dans une fenêtre Edge sans barre d'adresse (mode « application ») ;
 #   - ou bien Papote Admin l'ouvre (28/12, -DansAdmin, voir lien-admin.ps1) : la même page s'affiche dans Papote Admin ;
 #   - la page lui parle par http://localhost:<port>, adresse protégée par un jeton tiré au hasard à chaque ouverture ;
-#   - il lance installer-tablette.ps1 (ou diagnostic.ps1) avec PAPOTE_FENETRE=1 : le script d'installation, celui qui
+#   - il lance installer-tablette.ps1 (ou diagnostic.ps1, ou remettre-a-zero.ps1 depuis le 28/12) avec PAPOTE_FENETRE=1 : le script d'installation, celui qui
 #     est testé, fait tout le travail ; ses messages, étapes et questions arrivent ici (fenetre-liaison.ps1) et
 #     les réponses (boutons de la page) repartent vers lui.
 # La fenêtre fermée, réduite longtemps ou en panne : l'installation en cours n'est JAMAIS coupée au milieu (25/12 : tablette
@@ -75,10 +75,10 @@ $script:LectOut = $null
 $script:LectErr = $null
 
 function Lancer([string]$quoi, [bool]$canalTest = $false) {
-    $fichier = Join-Path $Ici $(if ($quoi -eq 'diagnostic') { 'diagnostic.ps1' } else { 'installer-tablette.ps1' })
+    $fichier = Join-Path $Ici $(switch ($quoi) { 'diagnostic' { 'diagnostic.ps1' } 'effacer' { 'remettre-a-zero.ps1' } default { 'installer-tablette.ps1' } })
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
     if ($Lanceur) { $arguments += @($Lanceur, $fichier) } else { $arguments += $fichier }
-    if ($quoi -ne 'diagnostic') {
+    if ($quoi -notin 'diagnostic', 'effacer') {
         $arguments += $Options
         # « Tablette d'essai » coché dans la page : version de test. Jamais pour un client.
         if ($canalTest -and $Options -notcontains '-Canal') { $arguments += @('-Canal', 'test') }
@@ -223,7 +223,7 @@ function Traiter($ctx) {
         $lecteur = New-Object IO.StreamReader ($req.InputStream, $Utf8)
         $demande = $lecteur.ReadToEnd() | ConvertFrom-Json
         switch ("$($demande.a)") {
-            { $_ -in 'installer', 'diagnostic' } {
+            { $_ -in 'installer', 'diagnostic', 'effacer' } {
                 if ($script:Proc) { Envoyer $ctx 409 'application/json' '{"ok":false}'; return }
                 Lancer $_ ("$($demande.v)" -eq 'test')
             }

@@ -58,8 +58,8 @@ ol.g b.n{width:32px;height:32px;border-radius:9px;background:#e8e6fd;color:#4f46
 .petit{font-size:15px;color:#8a8170;margin-top:22px}
 .lien{background:none;border:none;width:auto;height:auto;color:#4f46e5;font-size:15px;font-weight:400;padding:0;margin-top:18px;align-self:flex-start;text-decoration:underline}
 img.logo{width:72px;height:72px}
-.tuiles{display:flex;gap:28px;margin-top:22px}
-button.tuile{width:300px;height:250px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:22px;color:#4f46e5;box-shadow:0 6px 24px rgba(31,29,58,.08)}
+.tuiles{display:flex;gap:24px;margin-top:22px;flex-wrap:wrap;justify-content:center}
+button.tuile{width:260px;height:230px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:22px;color:#4f46e5;box-shadow:0 6px 24px rgba(31,29,58,.08)}
 button.tuile.p{color:#fff}
 button.tuile span{color:inherit}
 button.tuile:not(.p) span{color:#1f1d3a}
@@ -152,6 +152,7 @@ function ecran() {
   if (s.fin) return fin();
   if (s.question) return question();
   if (s.mode === 'installer' && s.etape <= 2) return preparer();
+  if (s.mode === 'effacer' && s.etape <= 2) return preparerEffacer();
   return enCours();
 }
 function accueil() {
@@ -163,6 +164,7 @@ function accueil() {
     <div class="tuiles">
       <button class="tuile p" data-a="installer" ${off}>${TABLETTE_PLUS}<span>Installer une tablette</span></button>
       <button class="tuile" data-a="diagnostic" ${off}>${TABLETTE_LOUPE}<span>Vérifier une tablette</span></button>
+      <button class="tuile" data-a="effacer" ${off}>${TABLETTE_GOMME}<span>Effacer une tablette rendue</span></button>
     </div>
     <label class="essai"><input type="checkbox" id="essai"${s.essai ? ' checked' : ''}>Tablette d'essai (version test, jamais pour un client)</label>
     <div class="pcs">${pc}${s.pcPret ? '' : '<span class="pc"><span class="spin"></span>Vérification du PC…</span>'}</div>
@@ -171,6 +173,17 @@ function accueil() {
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#4f46e5"/><rect x="18" y="10" width="28" height="44" rx="5" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 35l5 5 9-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const TABLETTE_PLUS = '<svg viewBox="0 0 64 64" width="96" height="96"><rect x="14" y="6" width="36" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="4"/><path d="M32 22v20M22 32h20" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
 const TABLETTE_LOUPE = '<svg viewBox="0 0 64 64" width="96" height="96"><rect x="10" y="6" width="36" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="40" cy="38" r="9" fill="#fff" stroke="currentColor" stroke-width="4"/><path d="M47 45l8 8" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+const TABLETTE_GOMME = '<svg viewBox="0 0 64 64" width="96" height="96"><rect x="14" y="6" width="36" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="4"/><path d="M24 24l16 16M40 24L24 40" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+function preparerEffacer() {
+  const d = s.lignes[s.lignes.length - 1];
+  return `<h1>Effacer une tablette rendue</h1>
+    <ol class="g">
+      <li><b class="n">1</b>Retirer la carte SIM</li>
+      <li><b class="n">2</b>Allumer la tablette</li>
+      <li><b class="n">3</b>La brancher au PC</li>
+    </ol>
+    <div class="att"><span class="spin"></span>${esc(d ? d.x : 'En attente de la tablette…')}</div>`;
+}
 function preparer() {
   const derniere = s.lignes[s.lignes.length - 1];
   const att = !derniere ? 'Lancement…' : /Autoriser le débogage/.test(derniere.x) ? 'Sur la tablette : « Toujours autoriser », puis OK'
@@ -202,15 +215,20 @@ function question() {
     const b = q.choix.map((c) => `<button class="${c.v === 'inconnu' ? 'sais-pas' : ''}" data-v="${esc(c.v)}">${esc(String(c.x).replace(/^T-/, 'T\u2011'))}</button>`).join('');
     return `<h1>Quel numéro est écrit sur la boîte ?</h1><div class="ctx">Il est sur l'étiquette collée à la réception du colis.</div><div class="numeros">${b}</div>`;
   }
+  // Effacer ne se rattrape pas : « Tout effacer » en rouge, « Arrêter » à côté, de même taille.
+  if (q.id === 'effacer') {
+    return `<div class="centre"><div class="q">${esc(q.x)}</div><div class="ctx" style="margin:14px 0 0">${esc(avant ? avant.x : '')}</div>
+      <div class="btns">${q.choix.map((c) => `<button class="${c.v === 'O' ? 'non' : ''}" data-v="${esc(c.v)}">${esc(c.x)}</button>`).join('')}</div></div>`;
+  }
   const deux = q.choix.length === 2 && q.choix[0].v === 'O' && q.choix[1].v === 'N';
   const b = q.choix.map((c, i) => `<button class="${deux ? (i ? 'non' : 'oui') : i ? '' : 'p'}" data-v="${esc(c.v)}">${esc(c.x)}</button>`).join('');
   return `<div class="centre">${ctx}<div class="q">${esc(q.x)}</div><div class="btns">${b}</div></div>`;
 }
 function enCours() {
-  const titre = s.mode === 'diagnostic' ? 'Vérification' : { 3: 'Installation', 4: 'Contrôle du matériel', 5: 'Redémarrage de contrôle' }[s.etape] || 'Installation';
+  const titre = s.mode === 'diagnostic' ? 'Vérification' : s.mode === 'effacer' ? 'Effacement' : { 3: 'Installation', 4: 'Contrôle du matériel', 5: 'Redémarrage de contrôle' }[s.etape] || 'Installation';
   const base = BARRE[s.etape] ?? 15;
   const plafond = ({ 2: 15, 3: 60, 4: 80, 5: 97 })[s.etape] ?? 95;
-  const pct = s.mode === 'diagnostic' ? Math.min(95, 10 + s.lignes.length * 5) : Math.min(plafond, base + s.nEtape * 3);
+  const pct = s.mode !== 'installer' ? Math.min(95, 10 + s.lignes.length * 5) : Math.min(plafond, base + s.nEtape * 3);
   // Une ligne grise (« … en cours ») n'est gardée que tant qu'elle est la dernière.
   const fixe = (l) => ['Green', 'Yellow', 'Red'].includes(l.c);
   const vues = s.lignes.filter((l, i, a) => i === a.length - 1 || fixe(l));
@@ -229,6 +247,14 @@ function fin() {
       : `<div class="centre"><div class="rond r">!</div><h1>${(f.raisons || []).length > 1 ? (f.raisons.length + ' points à corriger') : 'À corriger'}</h1>
         <ul class="raisons">${(f.raisons || []).map((r) => `<li>${esc(net(r))}</li>`).join('')}</ul>
         <div class="btns"><button class="p" data-a="diagnostic">Revérifier</button><button data-a="copier">${s.copie ? 'Bilan copié' : 'Copier le bilan'}</button><button data-a="fermer">Fermer</button></div></div>`;
+  }
+  if (s.mode === 'effacer') {
+    return f.ok ? `<div class="centre"><div class="rond v">✓</div><h1>${f.ref ? esc(f.ref) + ' s\'efface' : 'La tablette s\'efface'}</h1>
+        <div class="ctx">Laissez-la branchée jusqu'à l'écran de bienvenue d'Android (quelques minutes).</div>
+        <div class="btns"><button class="p" data-a="installer">La réinstaller</button><button data-a="fermer">Fermer</button></div></div>`
+      : `<div class="centre"><div class="rond r">!</div><h1>Pas effacée</h1>
+        <ul class="raisons">${(f.raisons || []).map((r) => `<li>${esc(net(r))}</li>`).join('')}</ul>
+        <div class="btns"><button class="p" data-a="effacer">Réessayer</button><button data-a="copier">${s.copie ? 'Bilan copié' : 'Copier le bilan'}</button><button data-a="fermer">Fermer</button></div></div>`;
   }
   if (f.ok) {
     return `<div class="centre"><div class="rond v">✓</div><h1>Prête !</h1>
@@ -273,7 +299,7 @@ document.addEventListener('click', async (ev) => {
     document.body.innerHTML = '<main><div class="centre"><h1>Vous pouvez fermer cette fenêtre.</h1></div></main>';
     return;
   }
-  if (a === 'installer' || a === 'diagnostic') { b.disabled = true; await api(a, a === 'installer' && s.essai ? 'test' : undefined); }
+  if (a === 'installer' || a === 'diagnostic' || a === 'effacer') { b.disabled = true; await api(a, a === 'installer' && s.essai ? 'test' : undefined); }
 });
 document.addEventListener('change', (ev) => { if (ev.target.id === 'essai') { s.essai = ev.target.checked; dessiner(); } });
 // Fenêtre fermée : le PC le sait tout de suite, et laisse l'installation finir ce qu'elle fait.

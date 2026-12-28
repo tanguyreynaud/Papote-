@@ -9,6 +9,8 @@
 //   --neuve : ni Papote ni mode kiosque sur la tablette au départ de l'installation (sortie du carton ou remise à zéro).
 //   --etat  : au début de l'installation, une ligne « BLOQUE<tab>raison » si la fiche s'y oppose ; avec --neuve, la
 //             remise à zéro constatée est notée (une installation interrompue peut être relancée).
+//   --effacer : avant d'effacer la tablette (remettre-a-zero.ps1), une ligne « FICHE<tab>T-004<tab>Revenue », « INCONNUE », ou
+//             « BLOQUE<tab>raison » si elle est à un client ou attend son envoi. Rien n'est changé.
 //   --echec : un contrôle a raté ; une fiche déjà « Préparée » passe « À réparer », pour ne plus être proposée à l'envoi.
 // Appelé par installation\installer-tablette.ps1 à la fin de l'installation, une fois tous les contrôles bons. Prend la tablette dont le numéro
 // est écrit sur la boîte, sinon celle du même n° de série, sinon la plus ancienne
@@ -124,7 +126,7 @@ async function choisir(libres, serieTapee) {
 // Pourquoi cette fiche, déjà reliée à la tablette, ne peut pas passer « Préparée » ('' si elle le peut).
 const PARTIE = ['envoyee', 'chez-client', 'en-retour', 'revenue'];
 const NOMS = { envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue',
-  'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' };
+  'en-stock': 'En stock', commandee: 'Commandée', preparee: 'Préparée', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' };
 const quand = (v) => (v && v.toMillis ? v.toMillis() : Number(v) || 0);
 function blocage(t) {
   const nom = `Tablette ${t.ref || 'sans numéro'} notée « ${NOMS[t.etat] || t.etat} » dans le stock`;
@@ -138,8 +140,18 @@ function blocage(t) {
   // est la tablette vide au départ d'une installation, après son dernier passage chez un client.
   const sortie = Math.max(0, ...(t.historique || []).filter((h) => PARTIE.includes(h.etat)).map((h) => quand(h.le)));
   if ((sortie || t.etat === 'revenue') && !neuve && !(quand(t.remiseAZeroVue) > sortie)) {
-    return `Tablette ${t.ref || 'sans numéro'} revenue d'un client, pas remise à zéro : lancez remettre-a-zero.bat, puis recommencez.`;
+    return `Tablette ${t.ref || 'sans numéro'} revenue d'un client, pas remise à zéro : effacez-la d'abord (« Effacer une tablette rendue »), puis recommencez.`;
   }
+  return '';
+}
+
+// Pourquoi cette tablette ne doit pas être effacée ('' si elle peut l'être). Effacer ne se rattrape pas : une tablette à un
+// client, ou déjà promise à une commande, n'est jamais effacée d'ici.
+function refusEffacer(t) {
+  const nom = `Tablette ${t.ref || 'sans numéro'} notée « ${NOMS[t.etat] || t.etat} » dans le stock`;
+  if (['envoyee', 'chez-client'].includes(t.etat)) return `${nom} : elle est à un client. Si elle est revenue, dites-le d'abord dans Papote Admin.`;
+  if (t.etat === 'en-retour') return `${nom} : dites d'abord dans Papote Admin que le matériel est reçu.`;
+  if (!['revenue', 'a-reparer', 'perdue', 'hors-service'].includes(t.etat) && (t.commande || t.fid)) return `${nom} : elle est réservée à une commande. Libérez-la d'abord dans Papote Admin.`;
   return '';
 }
 
@@ -147,6 +159,12 @@ function blocage(t) {
   const base = (await db.doc('config/base').get()).get('database');
   if (typeof base === 'string' && base && base !== '(default)') db = getFirestore(admin.app(), base);
   const deja = await db.collection('stock').where('serieAndroid', '==', serie).limit(1).get();
+  if (process.argv.includes('--effacer')) {
+    const t = deja.empty ? null : deja.docs[0].data();
+    const raison = t && refusEffacer(t);
+    console.log(!t ? 'INCONNUE' : raison ? `BLOQUE\t${raison}` : `FICHE\t${t.ref || ''}\t${NOMS[t.etat] || t.etat}`);
+    return;
+  }
   if (process.argv.includes('--etat')) {
     if (deja.empty) return;
     const t = deja.docs[0].data();

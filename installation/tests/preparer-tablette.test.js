@@ -116,3 +116,18 @@ test('contrôle raté sur une tablette réservée ou chez un client : fiche pas 
     assert.deepStrictEqual(b.a, avant);
   }
 });
+
+test('effacer : possible pour une tablette rendue ou libre, jamais pour celle d’un client ou réservée ; rien n’est changé', () => {
+  for (const [fiche, attendu] of [
+    [{ etat: 'revenue', commande: 'c1', fid: 'f1' }, /^FICHE\tT-007\tRevenue$/],
+    [{ etat: 'a-reparer', fid: 'f1' }, /^FICHE\t/], [{ etat: 'en-stock' }, /^FICHE\t/], [{ etat: 'preparee' }, /^FICHE\t/],
+    [{ etat: 'envoyee', commande: 'c1' }, /^BLOQUE\t.*à un client/], [{ etat: 'chez-client' }, /^BLOQUE\t.*à un client/],
+    [{ etat: 'en-retour' }, /^BLOQUE\t.*reçu/], [{ etat: 'preparee', commande: 'c1' }, /^BLOQUE\t.*réservée/],
+  ]) {
+    const b = base(fiche), avant = b.a, r = b.lancer('--effacer');
+    assert.strictEqual(r.code, 0);
+    assert.match(r.sortie, attendu, fiche.etat);
+    assert.deepStrictEqual(b.a, avant);
+  }
+  assert.strictEqual(base(null).lancer('--effacer').sortie, 'INCONNUE');
+});

@@ -12,6 +12,7 @@ if [ "$1" = -s ]; then
       *"wm size"*) echo "Physical size: 1080x2424";;
       *"wm density"*) echo "Physical density: 420";;
       *ro.product.model*) echo "Pixel 9a";;
+      *"pm list packages"*) ;;
       *) echo "TELEPHONE TOUCHE" >> $D/journal;;
     esac
     exit 0
@@ -24,8 +25,11 @@ if [ "$1" = devices ] && [ -n "$FAKE_TELEPHONE" ]; then
   if [ "$FAKE_TELEPHONE" = avec ] || [ $n -ge 3 ]; then echo -e "SER123\tdevice"; fi
   exit 0
 fi
+# Tablette effacée (remettre-a-zero.ps1) : elle a quitté le câble.
+if [ -f $D/s/effacee ] && [ "$1" != start-server ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
 case "$1" in
-  start-server) exit 0;;
+  start-server|logcat) exit 0;;
+  get-state) echo device; exit 0;;
   devices) echo "List of devices attached"; [ -f $D/debranche ] || echo -e "SER123\tdevice"; exit 0;;
   wait-for-device) rm -f $D/debranche; exit 0;;
   # Redémarrage : FAKE_PERD = un réglage qu'Android oublierait au redémarrage (fichier d'état effacé).
@@ -77,6 +81,11 @@ case "$*" in
   "cmd netpolicy get restrict-background") get restr "Restrict background status: disabled";;
   "cmd netpolicy set restrict-background true") set_ restr "Restrict background status: enabled";;
   "cmd netpolicy list restrict-background-whitelist") echo "Restrict background whitelisted UIDs: 10123";;
+  "pm list packages com.papote.tablette") [ -n "$FAKE_SANS_PAPOTE" ] || echo "package:com.papote.tablette";;
+  "dumpsys device_policy") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "Device Owner: admin=ComponentInfo{com.papote.tablette/.AdminReceiver}";;
+  "settings put global papote_usine "*) set_ usine "${@: -1}";;
+  # FAKE_USINE_RATE : Android ne s'efface pas. Sinon il faut le même code dans les réglages et dans la demande.
+  am\ start*--es\ usine*) [ -z "$FAKE_USINE_RATE" ] && [ "$(get usine)" = "${@: -1}" ] && set_ effacee 1;;
   "pm list packages") echo "package:com.android.vending";;
   pm\ disable-user*) echo "new state: disabled-user";;
   content\ query*) echo "Row: 0 icc_id=8933010000000000001";;
