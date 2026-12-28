@@ -72,6 +72,35 @@ test('version de test prise par une tablette de test : rien à signaler', () => 
   assert.match(r.c.ligne.texte, /Les 2 tablettes ont la version de leur canal \(2\.99\.133, en test : 2\.99\.134 sur 1\)/);
 });
 
+test('28/12 rejoué : version de test prise par une tablette sans famille (T-004) → pas d\'e-mail, et ça reste su', async () => {
+  const mamie = [nouvelle('fam/mamie', 253, 'stable', T0)];
+  const f = flux(253, 258);
+  const codes = [{ tabletUid: 't004', version: 258 }, { tabletUid: 't004', version: 258 }, { tabletUid: 'mamie', version: 258 }, { tabletUid: 'autre', version: 253 }];
+  let lectures = 0;
+  const db = { collection: (c) => ({ where: (champ, op, v) => ({ limit: () => ({ get: async () => {
+    assert.deepStrictEqual([c, champ, op], ['pairings', 'version', '>=']);
+    lectures++;
+    return { docs: codes.filter((x) => x.version >= v).map((x) => ({ get: (k) => x[k] })) };
+  } }) }) }) };
+  const reliees = new Set(['mamie']);
+  const sansFamille = await m.testSansFamille({ db, flux: f, avant: {}, reliees });
+  assert.strictEqual(sansFamille, 1); // une tablette, pas un code ; celle d'une famille est déjà comptée ailleurs
+  const doc = m.releve({ tablettes: mamie, flux: f, maintenant: T0, sansFamille });
+  const r = heures(8, mamie, f, doc);
+  assert.deepStrictEqual(r.c.problemes, []);
+  assert.match(r.c.ligne.texte, /en test : 2\.99\.151 sur 1\)/);
+  // Déjà vue : plus de lecture. Version de test suivante : on repart de zéro.
+  assert.strictEqual(await m.testSansFamille({ db, flux: f, avant: r.doc, reliees }), 0);
+  assert.strictEqual(lectures, 1);
+  assert.strictEqual(await m.testSansFamille({ db, flux: flux(253, 259), avant: r.doc, reliees }), 0);
+  assert.strictEqual(lectures, 2);
+  assert.strictEqual(heures(7, mamie, flux(253, 259), r.doc, T0 + 8 * H).c.problemes[0].cle, 'maj-test-personne:259');
+  // Pas de version de test en cours : rien à chercher ; base en panne : le relevé continue.
+  assert.strictEqual(await m.testSansFamille({ db, flux: flux(258, 258), avant: {}, reliees }), 0);
+  assert.strictEqual(lectures, 2);
+  assert.strictEqual(await m.testSansFamille({ db: { collection: () => { throw new Error('panne'); } }, flux: f, avant: {}, reliees }), 0);
+});
+
 test('tablette de test en ligne qui ne prend pas la version de test : e-mail avec SA raison, à la 6e heure seulement', () => {
   const tab = [nouvelle('fam/essai', 240, 'test', 'en-ligne', 'Installation refusée par Android (5) : signature différente')];
   assert.deepStrictEqual(heures(5, tab, flux(240, 241)).c.problemes, []);

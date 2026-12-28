@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Première étape de « Publier la tablette » (.github/workflows/publier-tablette.yml) : quel commit a été compilé, dans
 # quel lancement de « APK tablette », et ses essais sont-ils verts ?
-# Entrées (environnement) : CANAL (test|toutes), VERSION, BRANCHE, MALGRE_ROUGE, GH_TOKEN, GITHUB_REPOSITORY, GITHUB_OUTPUT.
+# Entrées (environnement) : CANAL (test|toutes), VERSION, BRANCHE, MALGRE_ROUGE, GH_TOKEN, GITHUB_REPOSITORY,
+# GITHUB_RUN_ID, GITHUB_OUTPUT.
 set -euo pipefail
 ici="$(cd "$(dirname "$0")" && pwd)"
 refus() { echo "::error::$1 Rien n'a été publié."; exit 1; }
@@ -19,13 +20,16 @@ if [ "$CANAL" = test ]; then
   nom=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' <<<"$gradle" | head -1)
   [ "$code" = "$VERSION" ] || refus "La branche porte la version $nom ($code), pas $VERSION."
   artifact="papote-tablette-$nom-$code"
-  # Le plus récent artifact de ce nom qui vient bien de « APK tablette », lancé depuis main et réussi. Son commit est
-  # comparé ensuite par Get-ApkGitHub (info.json) à celui de la branche.
+  # Le plus récent artifact de ce nom qui vient bien de « APK tablette », lancé depuis main et réussi, ou du retour en
+  # arrière en cours (il compile lui-même, avec le même fichier). Son commit est comparé ensuite par Get-ApkGitHub
+  # (info.json) à celui de la branche.
   lancement=""
   for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$artifact&per_page=100" \
       --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | reverse | .[].workflow_run.id'); do
     if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
-        --jq 'select(.path == ".github/workflows/apk-tablette.yml" and .head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success") | .id' | grep -q .; then
+        --jq 'select(.head_branch == "main" and .event == "workflow_dispatch"
+          and ((.path == ".github/workflows/apk-tablette.yml" and .conclusion == "success")
+            or (.path == ".github/workflows/revenir-tablette.yml" and (.id | tostring) == "'"$GITHUB_RUN_ID"'"))) | .id' | grep -q .; then
       lancement=$id; break
     fi
   done
@@ -40,6 +44,22 @@ else
   [ -n "$commit" ] || refus "L'étiquette $etiquettes ne dit pas quel code a été compilé."
 fi
 echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+# Retour en arrière (preparer-retour.sh) : le code est celui d'une version que toutes les tablettes ont déjà eue, ses
+# essais ne se rejouent pas. Vérifié ici, pas cru sur parole : un seul commit au-dessus de ce code, qui ne change que
+# les lignes du numéro et les scripts de publication.
+ancienne=$(git log -1 --format=%B "$commit" | sed -n 's/^retour-de: \(tablette-v[0-9A-Za-z._-]*\)$/\1/p' | head -1)
+if [ -n "$ancienne" ]; then
+  git fetch -q origin "refs/tags/$ancienne:refs/tags/$ancienne" --force || refus "Étiquette $ancienne introuvable."
+  origine=$(git for-each-ref --format='%(contents)' "refs/tags/$ancienne" | sed -n 's/^source: \([0-9a-f]\{40\}\)[[:space:]]*$/\1/p' | head -1)
+  [ -n "$origine" ] && [ "$(git log -1 --format=%P "$commit")" = "$origine" ] || refus "Ce retour ne part pas du code de $ancienne."
+  autres=$(git diff --name-only "$origine" "$commit" | grep -vxE 'android/app/build\.gradle\.kts|installation/(canal-maj|maj-commun|publier-mise-a-jour|promouvoir-mise-a-jour)\.ps1|maj/firebase\.json' || true)
+  [ -z "$autres" ] || refus "Ce retour change autre chose que le numéro de version ($(head -3 <<<"$autres" | tr '\n' ' '))."
+  sans_numero() { git show "$1:android/app/build.gradle.kts" | sed -E 's/versionCode = [0-9]+/versionCode/; s/versionName = "[0-9A-Za-z._-]+"/versionName/'; }
+  [ "$(sans_numero "$origine")" = "$(sans_numero "$commit")" ] || refus "Ce retour change autre chose que le numéro dans build.gradle.kts."
+  echo "Version $VERSION ($CANAL) : retour au code de $ancienne (${origine:0:8}), que toutes les tablettes ont déjà eu." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  exit 0
+fi
 
 # Essais : aucun rouge (ci-verte.sh), ET la batterie complète « Tablette » a bien tourné sur ce commit (un commit où
 # seul un petit contrôle a tourné ne compte pas comme essayé).

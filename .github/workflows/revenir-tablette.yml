@@ -1,0 +1,102 @@
+# Revenir à une version précédente de la tablette, entièrement depuis GitHub (Tanguy, 28/12 : ni PC ni PowerShell).
+# Un seul lancement (gestion ou API) : le code de l'ancienne version reçoit un numéro plus grand (Android refuse de
+# reculer), « APK tablette » le compile et le signe, puis « Publier la tablette » le publie avec tous ses contrôles.
+#   canal test    : pour les tablettes réglées sur « Test » ;
+#   canal toutes  : en test, puis aussitôt pour toutes les tablettes. Mamie et les clients le reçoivent : seulement
+#                   après le oui écrit de Tanguy ;
+#   essai         : tout est préparé, compilé et contrôlé, rien n'est publié, la branche de travail est effacée.
+# Seulement vers une version que toutes les tablettes ont déjà eue, et plus ancienne que celle d'aujourd'hui.
+name: Revenir en arrière (tablette)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version à retrouver (versionCode, par exemple 253)
+        required: true
+      canal:
+        description: Pour quelles tablettes
+        type: choice
+        default: test
+        options: [test, toutes]
+      essai:
+        description: Essai seulement (rien ne part vers les tablettes)
+        type: boolean
+        default: false
+      atelier_vide:
+        description: Avant la 255 seulement, vérifié dans l'admin, aucune commande ni réparation en cours
+        type: boolean
+        default: false
+
+run-name: "Tablette : retour à la ${{ inputs.version }}, ${{ inputs.canal }}${{ inputs.essai && ' (essai)' || '' }}"
+
+concurrency:
+  group: revenir-tablette
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # branche du retour, APK et étiquettes
+  actions: read
+
+jobs:
+  preparer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      branche: ${{ steps.retour.outputs.branche }}
+      version: ${{ steps.retour.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: retour
+        name: Ancien code, nouveau numéro
+        env:
+          VERSION: ${{ inputs.version }}
+          CANAL: ${{ inputs.canal }}
+          ATELIER_VIDE: ${{ inputs.atelier_vide }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          outils/tablette/preparer-retour.sh
+
+  compiler:
+    needs: preparer
+    uses: ./.github/workflows/apk-tablette.yml
+    with:
+      branche: ${{ needs.preparer.outputs.branche }}
+    secrets: inherit
+
+  test:
+    needs: [preparer, compiler]
+    uses: ./.github/workflows/publier-tablette.yml
+    with:
+      canal: test
+      version: ${{ needs.preparer.outputs.version }}
+      branche: ${{ needs.preparer.outputs.branche }}
+      essai: ${{ inputs.essai }}
+    secrets: inherit
+
+  toutes:
+    needs: [preparer, test]
+    if: inputs.canal == 'toutes' && !inputs.essai
+    uses: ./.github/workflows/publier-tablette.yml
+    with:
+      canal: toutes
+      version: ${{ needs.preparer.outputs.version }}
+      branche: ${{ needs.preparer.outputs.branche }}
+      urgence: true
+    secrets: inherit
+
+  menage:
+    needs: [preparer, test]
+    if: always() && inputs.essai && needs.preparer.outputs.branche != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Effacer la branche de l'essai
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCHE: ${{ needs.preparer.outputs.branche }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCHE"

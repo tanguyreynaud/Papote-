@@ -5,7 +5,7 @@
 name: PowerShell
 on:
   push:
-    paths: ['**/*.ps1', '.github/workflows/powershell.yml']
+    paths: ['**/*.ps1', 'outils/tablette/**', '.github/workflows/powershell.yml']
   workflow_dispatch:
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
 # rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »
@@ -71,3 +71,10 @@ jobs:
           if (-not (Get-ChildItem installation/tests -Filter *.tests.ps1)) { Write-Host 'Aucun essai trouvé'; exit 1 }
           if ($ko) { exit 1 }
 
+  # Retour en arrière de la tablette : ancien code, nouveau numéro, et rien d'autre (faux dépôt, sans réseau).
+  retour-tablette:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: outils/tablette/retour.test.sh

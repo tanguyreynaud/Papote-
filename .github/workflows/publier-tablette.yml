@@ -39,6 +39,14 @@ on:
         description: Canal toutes seulement, moins de 30 jours depuis la dernière version
         type: boolean
         default: false
+  workflow_call:   # « Revenir en arrière (tablette) »
+    inputs:
+      canal: { type: string, required: true }
+      version: { type: string, required: true }
+      branche: { type: string, required: true }
+      essai: { type: boolean, default: false }
+      malgre_rouge: { type: string, default: '' }
+      urgence: { type: boolean, default: false }
 
 run-name: "Tablette ${{ inputs.version }} : ${{ inputs.canal }}${{ inputs.essai && ' (essai)' || '' }}"
 
