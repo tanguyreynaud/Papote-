@@ -393,7 +393,7 @@ test('S3 bis. Plus de tablette et aucun paiement en cours : « Être prévenu »
   const { ctx, page } = await ouvrir('commande.html', { stock: () => false });
   await page.locator('#attente').waitFor({ state: 'visible' });
   assert.match(page.url(), /commande\.html$/, 'plus de renvoi vers l\'accueil (Tanguy, 10/12)');
-  assert.strictEqual(await page.locator('#titre-page').innerText(), 'Toutes les tablettes sont parties.');
+  assert.strictEqual(await page.locator('#titre-page').innerText(), 'Plus de tablette pour l\'instant.');
   for (const sel of ['#payer', '#etape-proche', '#etape-relais', '#etape-qui']) assert.ok(!(await visible(page, sel)), `${sel} caché`);
   await ctx.close();
 });
@@ -1036,7 +1036,7 @@ test('Très petit écran (280 px) : « Papote » ne se coupe plus en deux à cô
   }
 });
 
-test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « Commander » revient, plus de « Toutes les tablettes sont parties »', async () => {
+test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « Commander » revient, plus de « Plus de tablette »', async () => {
   const { ctx, page, erreurs } = await ouvrir('accueil.html?complet=1#prevenir');
   await page.waitForTimeout(600);
   assert.ok(!(await visible(page, '#prevenir')), '« Être prévenu » encore affiché');

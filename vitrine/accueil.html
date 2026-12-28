@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <!-- Stock (Tanguy, 12/11 puis 17/11 : « tout doit apparaître en même temps »). La fonction accueil écrit l'état du
-     stock dans la page (<html data-stock="ok|complet">, functions/stock.js) : le bon bouton est là dès le premier
+     stock dans la page (<html data-stock="ok|complet|succes|bientot">, functions/stock.js) : le bon bouton est là dès le premier
      dessin, rien à attendre. Seulement si cet état manque (page ouverte en /accueil.html, stock illisible), il est
      demandé à /api/stock (gardé 60 s) et les boutons restent invisibles, à leur place, au plus 1,5 s. -->
 <style>.stock-attente .js-commander { visibility: hidden; }</style>
@@ -15,8 +15,8 @@
     // « complet » : caché le temps que la page change le libellé (quelques millisecondes, avant le premier dessin).
     if (etat !== 'ok') racine.classList.add('stock-attente');
     // « bientot » : commandes pas encore ouvertes (clé Stripe réelle, COMMANDES_OUVERTES=non, functions/index.js).
-    if (etat === 'ok' || etat === 'complet' || etat === 'bientot') {
-      window.papoteStock = Promise.resolve({ disponible: etat === 'ok', ouvert: etat !== 'bientot' });
+    if (etat === 'ok' || etat === 'complet' || etat === 'succes' || etat === 'bientot') {
+      window.papoteStock = Promise.resolve({ disponible: etat === 'ok', ouvert: etat !== 'bientot', succes: etat === 'succes' });
       return;
     }
     window.papoteStock = fetch('/api/stock').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -438,7 +438,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <p class="prix-detail sans-nova">+ 60&nbsp;€ une seule fois à la mise en service</p>
         <p class="prix-ligne avec-nova" data-nosnippet>À partir de <b>14,95&nbsp;€</b> par mois*, tout compris</p>
         <p class="prix-detail avec-nova" data-nosnippet>+ 60&nbsp;€ de mise en service, dont&nbsp;30&nbsp;€&nbsp;remboursés*<br>* Après crédit d'impôt de 50&nbsp;%. <button type="button" class="elig-btn elig-hero">Suis-je éligible&nbsp;?</button></p>
-        <p class="hero-complet" id="hero-complet" hidden><b>Toutes les tablettes sont parties pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
+        <p class="hero-complet" id="hero-complet" hidden><b>Plus de tablette pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
         <!-- « Comprendre Papote » (Tanguy, 24/12) : le défilé, ouvert sans attendre NOVA depuis le 28/12. -->
         <div class="hero-actions deux-boutons">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
@@ -595,7 +595,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Être prévenu</p>
-        <h2>Toutes les tablettes sont parties.</h2>
+        <h2>Plus de tablette pour l'instant.</h2>
         <p class="lead">Nous préparons les suivantes à Lyon. Laissez votre e-mail : vous serez prévenu dès qu'elles sont prêtes.</p>
       </div>
       <form class="attente" id="attente" novalidate>
@@ -753,9 +753,10 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   var complet = false;
   (function () {
     var section = document.getElementById('prevenir');
-    // bientot : les commandes ne sont pas encore ouvertes (et non « toutes les tablettes sont parties »).
+    // bientot : les commandes ne sont pas encore ouvertes (et non « Plus de tablette »).
     var bientotAffiche = false;
-    function prevenir(bientot) {
+    // succes : 5 familles clientes ou plus (functions/stock.js), la rupture se dit « victime de son succès ».
+    function prevenir(bientot, succes) {
       // Statistique « complet » : seulement quand le stock manque, pas pendant la fermeture avant l'ouverture.
       if (!bientot && !complet) compter('complet');
       complet = true;
@@ -771,6 +772,10 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         section.querySelector('h2').textContent = 'Papote arrive très bientôt.';
         section.querySelector('.lead').textContent = 'Laissez votre e-mail, vous serez parmi les premiers prévenus.';
       }
+      if (succes) {
+        document.querySelector('#hero-complet b').textContent = 'Papote est victime de son succès !';
+        section.querySelector('h2').textContent = 'Papote est victime de son succès !';
+      }
       document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = true; });
       document.querySelectorAll('.js-commander').forEach(function (b) {
         if (!b.dataset.texte) { b.dataset.texte = b.textContent; b.dataset.lien = b.getAttribute('href') || ''; }
@@ -779,7 +784,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       });
     }
     // Adresse « ?complet=1 » (renvoi de la page de commande) rouverte plus tard, tablettes revenues entre-temps (onglet
-    // gardé, favori ; 4e passe du 10/12) : la page disait encore « Toutes les tablettes sont parties ». Le vrai stock
+    // gardé, favori ; 4e passe du 10/12) : la page disait encore « Plus de tablette ». Le vrai stock
     // l'emporte : « Commander » revient et l'adresse est nettoyée.
     function retablir() {
       complet = false;
@@ -806,7 +811,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         // Lien « ?bientot=1 » gardé après l'ouverture des commandes : la page normale, sans le paramètre.
         if (q.get('bientot') === '1' && d.ouvert === true) { location.replace('/' + location.hash); return; }
         if (d.ouvert === false) { prevenir(true); if (location.hash === '#prevenir') section.scrollIntoView(); }
-        else if (d.disponible === false && !sienne) { prevenir(); if (location.hash === '#prevenir') section.scrollIntoView(); }
+        else if (d.disponible === false && !sienne) { prevenir(false, d.succes === true); if (location.hash === '#prevenir') section.scrollIntoView(); }
         else if (complet && d.disponible !== false) retablir();
       })
       .catch(function () {})

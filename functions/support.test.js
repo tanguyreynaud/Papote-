@@ -413,6 +413,8 @@ test('50 vraies questions (10/12) : forfait lu au chiffre près, nouvelle box sa
 test('stock épuisé : le chat du site propose « Être prévenu », jamais « Commander » (et l\'inverse avec du stock)', () => {
   const { STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite } = require('./support')._test;
   assert.ok(!('commander' in actionsDuSite(STOCK_EPUISE)) && 'prevenir' in actionsDuSite(STOCK_EPUISE));
+  const { STOCK_SUCCES } = require('./support')._test;
+  assert.ok(!('commander' in actionsDuSite(STOCK_SUCCES)) && 'prevenir' in actionsDuSite(STOCK_SUCCES));
   assert.ok('commander' in actionsDuSite(STOCK_DISPONIBLE) && !('prevenir' in actionsDuSite(STOCK_DISPONIBLE)));
   // Stock illisible : « Commander », la page de commande vérifie elle-même.
   assert.ok('commander' in actionsDuSite('') && !('prevenir' in actionsDuSite('')));

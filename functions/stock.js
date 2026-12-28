@@ -193,6 +193,25 @@ async function liberer(db, id) {
   await db.doc(`reservations/${id}`).delete();
 }
 
+// Plus de tablette : « Plus de tablette pour l'instant. », et à partir de 5 familles clientes « Papote est victime de son
+// succès ! » (Tanguy, 28/12). Une famille cliente = une vraie commande payée (livemode), ni offerte (code promo à 100 %
+// compris), ni annulée, rétractée ou résiliée ; une famille qui commande deux fois compte une fois. Le site ne reçoit
+// que oui ou non, jamais le nombre.
+const FAMILLES_SUCCES = 5;
+function familleCliente(c) {
+  return c.livemode === true && !require('./abonnement').materielOffert(c) && !['annulee', 'paiement-en-attente'].includes(c.expedition)
+    && !c.retractation && c.statutStripe !== 'canceled';
+}
+const assezDeFamilles = (commandes) => new Set(commandes.filter(familleCliente).map((c) => c.stripeCustomerId || c.id)).size >= FAMILLES_SUCCES;
+async function victimeDeSonSucces(db) {
+  try {
+    const snap = await db.collection('commandes').where('livemode', '==', true).get();
+    return assezDeFamilles(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  } catch (_) {
+    return false; // illisible : la phrase simple
+  }
+}
+
 // Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), pas de nombre.
 // disponible : une commande peut être payée (sinon le site propose « Être prévenu ») ; precommande : plus de
 // tablette en stock ; attenteLongue : au-delà de stock + 10. Le site n'affiche plus ces deux-là (29/10/2026).
@@ -206,11 +225,12 @@ function routeDisponible(db, logger, { ouvert = () => true } = {}) {
         return;
       }
       const n = await lireEtCompter(db, (q) => q.get(), Date.now());
+      const succes = !vendable(n) && await victimeDeSonSucces(db);
       // Gardé 60 s par le navigateur et par le cache du site (/api/stock, firebase.vitrine.json) : l'accueil
       // reçoit la réponse en quelques dizaines de millisecondes au lieu d'un démarrage à froid (Tanguy, 12/11).
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
       const d = delai(n);
-      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long' });
+      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long', ...(succes ? { succes } : {}) });
     } catch (e) {
       logger.error('stockDisponible', e);
       res.set('Cache-Control', 'no-store');
@@ -220,16 +240,16 @@ function routeDisponible(db, logger, { ouvert = () => true } = {}) {
 }
 
 // Page d'accueil servie par la fonction accueil (Tanguy, 17/11 : « tout doit apparaître en même temps ») : l'état du
-// stock est écrit dans la page (<html data-stock="ok|complet|bientot">), le bon bouton s'affiche dès le premier dessin,
-// sans attendre /api/stock. etat : true (on vend), false (complet), 'bientot' (commandes pas encore ouvertes),
+// stock est écrit dans la page (<html data-stock="ok|complet|succes|bientot">), le bon bouton s'affiche dès le premier dessin,
+// sans attendre /api/stock. etat : true (on vend), false (complet), 'succes' (complet, 5 familles clientes ou plus), 'bientot' (commandes pas encore ouvertes),
 // null (stock illisible : la page le demande elle-même).
 function pageAvecStock(html, etat) {
   if (etat == null) return html;
-  const valeur = etat === 'bientot' ? 'bientot' : etat ? 'ok' : 'complet';
+  const valeur = etat === 'bientot' || etat === 'succes' ? etat : etat ? 'ok' : 'complet';
   return html.replace(/<html lang="fr"(?![^>]*data-stock)/, `<html lang="fr" data-stock="${valeur}"`);
 }
 
 const ERREUR_COMPLET = () => new HttpsError('resource-exhausted',
-  "Toutes les tablettes sont parties pour l'instant. Sur mapapote.fr, touchez « Être prévenu » : nous vous écrivons dès qu'il y en a.");
+  "Plus de tablette pour l'instant. Sur mapapote.fr, touchez « Être prévenu » : nous vous écrivons dès qu'il y en a.");
 
-module.exports = { noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
+module.exports = { assezDeFamilles, victimeDeSonSucces, noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
