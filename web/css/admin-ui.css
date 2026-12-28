@@ -1482,7 +1482,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .a-faire li.ligne-tache > a.racheter { flex: none; gap: 0; padding: 0 12px; border-radius: 12px; }
 .admin-body dl.fiche.kv dd a.racheter::after { content: none; }
 .admin-body .vendeur-racheter { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-@media (max-width: 860px) { .admin-body dl.fiche.kv.seuil-stock:not([hidden]) { display: grid; grid-template-columns: auto 1fr; } }
+@media (max-width: 860px) { .admin-body dl.fiche.kv.seuil-stock:not([hidden]) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } }
 .admin-body .avec-racheter { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .admin-body .avec-racheter > div { min-width: 0; }
 @media (max-width: 860px) { .admin-body a.racheter { min-height: 44px; } .admin-body a.racheter.plein { display: flex; } }
