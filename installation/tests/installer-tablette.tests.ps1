@@ -41,7 +41,7 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_PUBLIEE', 'FAKE_VOIX', 'FAKE_CHARGE', 'FAKE_CASQUE', 'FAKE_MICRO') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_PUBLIEE', 'FAKE_VOIX', 'FAKE_CHARGE', 'FAKE_CASQUE', 'FAKE_MICRO', 'FAKE_RESTE_ALLUMEE') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$script:pathOrigine"
     $env:USERPROFILE = $dossier
@@ -160,7 +160,14 @@ Test-Cas 'installation normale : tout est posé, « Terminé ! », code 0' {
     Assert-Vrai ($r.Sortie -match 'Terminé !') 'Terminé'
     Assert-Vrai ($r.Code -eq 0) "code 0 (reçu $($r.Code))"
     Assert-Vrai ($r.Sortie -notmatch 'Bienvenue') 'plus d''écran « Bienvenue » annoncé (09/12)'
-    Assert-Vrai ($r.Sortie -match 'Éteindre pour le colis') 'dit comment éteindre la tablette pour la ranger'
+    Assert-Vrai (@($r.Journal -match 'etape bilan --ez finie true').Count -eq 1) 'la tablette dit « Installation réussie »'
+    Assert-Vrai ($r.Sortie -match 'La tablette est éteinte') "puis s'éteint (sortie : $($r.Sortie))"
+}
+
+Test-Cas 'la tablette refuse de s''éteindre : installation réussie quand même, le geste à la main est dit' {
+    $r = Installer @{ FAKE_RESTE_ALLUMEE = '1' }
+    Assert-Vrai ($r.Code -eq 0 -and $r.Sortie -match 'Terminé ! La tablette affiche Papote') "réussie (sortie : $($r.Sortie))"
+    Assert-Vrai ($r.Sortie -match 'Éteindre pour le colis') 'dit comment l''éteindre à la main'
 }
 
 foreach ($moment in @('getprop ro.build.version.sdk', 'settings put global auto_time 1', 'netpolicy set restrict-background', 'dpm set-device-owner', 'role add-role-holder android.app.role.DIALER')) {
@@ -236,7 +243,7 @@ Test-Cas 'fenêtre : installation normale → étapes 2 à 5, question « Instal
     Assert-Vrai ($q.Count -eq 1 -and $q[0].id -eq 'confirmer' -and $q[0].x -match 'Tab 60 Pro') "une seule question, avec le modèle (reçu $($q | ConvertTo-Json -Compress -Depth 4))"
     Assert-Vrai (@($q[0].choix).Count -eq 2) 'deux boutons'
     $fin = @($m | Where-Object { $_.t -eq 'fin' })
-    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $true) "une fin réussie (sortie : $($r.Sortie))"
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $true -and $fin[0].eteinte -eq $true) "une fin réussie, tablette éteinte (sortie : $($r.Sortie))"
     Assert-Vrai ($r.Code -eq 0) "code 0 (reçu $($r.Code))"
     $brut = @($r.Sortie -split "`n" | Where-Object { $_.Trim() -and $_ -notlike '@@PAPOTE *' })
     Assert-Vrai ($brut.Count -eq 0) "aucune ligne hors protocole (reçu : $($brut -join ' | '))"

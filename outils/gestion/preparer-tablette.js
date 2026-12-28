@@ -261,7 +261,7 @@ function refusEffacer(t) {
     console.log(`Tablette ${ref} : ${await libelleAchat(d)}.`);
   } else {
     await db.collection('stock').add({
-      ref, serieAndroid: serie, numero: serie, modele: modele || null, etat: 'preparee', commande: null, ...(essai ? { essai } : {}),
+      ref, serieAndroid: serie, numero: serie, modele: modele || null, etat: 'preparee', enVente: false, commande: null, ...(essai ? { essai } : {}),
       prixAchat: null, acheteeLe: null, preparee: Date.now(),
       notes: 'Créée à l\'installation : aucun achat en stock à rattacher (ajoutez la facture).',
       historique: [{ le: Date.now(), etat: 'preparee', par: 'installation' }],

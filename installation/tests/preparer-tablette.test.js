@@ -62,6 +62,7 @@ test('tablette neuve inconnue : fiche créée, « Préparée », numéro donné'
   assert.strictEqual(r.code, 0);
   assert.match(r.sortie, />>> Écrivez T-001 sur le carton/);
   assert.strictEqual(b.tout['stock/nouvelle'].etat, 'preparee');
+  assert.strictEqual(b.tout['stock/nouvelle'].enVente, false); // « Mettre en vente ? » est demandé dans Papote Admin
 });
 
 for (const etat of ['envoyee', 'chez-client', 'en-retour', 'perdue', 'hors-service', 'a-reparer']) {

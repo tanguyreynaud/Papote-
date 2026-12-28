@@ -38,13 +38,14 @@ function Signaler-Etape([int]$n) { if ($script:Fenetre) { Envoyer-Fenetre @{ t =
 
 function Signaler-Tablette([string]$serie, [string]$modele) { if ($script:Fenetre) { Envoyer-Fenetre @{ t = 'tablette'; serie = $serie; modele = $modele } } }
 
-function Signaler-Fin([bool]$ok, [string[]]$raisons = @(), [string]$ref = '', [string]$achat = '', [bool]$finie = $false, [bool]$essai = $false) {
+function Signaler-Fin([bool]$ok, [string[]]$raisons = @(), [string]$ref = '', [string]$achat = '', [bool]$finie = $false, [bool]$essai = $false, [bool]$eteinte = $false) {
     if (-not $script:Fenetre) { return }
     $m = @{ t = 'fin'; ok = $ok }
     if ($ref) { $m.ref = $ref }
     if ($achat) { $m.achat = $achat }
     if ($finie) { $m.finie = $true }
     if ($essai) { $m.essai = $true }
+    if ($eteinte) { $m.eteinte = $true }
     if ($raisons.Count) { $m.raisons = @($raisons) }
     Envoyer-Fenetre $m
 }

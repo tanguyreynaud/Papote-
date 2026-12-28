@@ -35,6 +35,8 @@ case "$1" in
   # Redémarrage : FAKE_PERD = un réglage qu'Android oublierait au redémarrage (fichier d'état effacé).
   reboot) set_ booted 0; [ -n "$FAKE_PERD" ] && rm -f "$D/s/$FAKE_PERD"; exit 0;;
 esac
+# Extinction de fin d'installation : elle quitte le câble (sauf FAKE_RESTE_ALLUMEE).
+if [ "$*" = "shell reboot -p" ]; then [ -n "$FAKE_RESTE_ALLUMEE" ] || touch $D/debranche; exit 0; fi
 # Câble débranché juste avant la commande qui contient FAKE_DEBRANCHE (une seule fois) : rebranché par wait-for-device.
 if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/deja ]; then touch $D/deja $D/debranche; fi
 if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi

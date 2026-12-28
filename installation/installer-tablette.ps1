@@ -709,17 +709,33 @@ if ($refus.Count) {
 }
 
 Remove-Item (Join-Path $env:TEMP "controle-reussis-$serie.txt") -ErrorAction SilentlyContinue
-Say "`n=== Terminé ! La tablette affiche Papote. ===" 'Cyan'
+# 12. Réussie : la tablette le dit, puis s'éteint pour de bon (Tanguy, 28/12 : elle tournait sur « On prépare votre
+#     tablette… » et vidait sa batterie). Elle garde le Wi-Fi : rallumée pour préparer le colis, elle retrouve sa famille.
+#     Extinction impossible : rien de grave, la fin dit comment l'éteindre à la main.
+$eteinte = $false
+if (-not $avertissements.Count) {
+    Adb shell am start -n "$Package/.ControleActivity" --es etape bilan --ez finie true | Out-Null
+    Start-Sleep -Seconds 5
+    $script:Surveiller = $false # elle va disparaître du câble : c'est voulu
+    Adb shell reboot -p | Out-Null
+    for ($i = 0; $i -lt 20 -and -not $eteinte; $i++) {
+        Start-Sleep -Seconds 2
+        $eteinte = (Adb devices) -notmatch "(?m)^$([regex]::Escape($env:ANDROID_SERIAL))\s+device"
+    }
+}
+Say "`n=== Terminé ! $(if ($eteinte) { 'La tablette est éteinte.' } else { 'La tablette affiche Papote.' }) ===" 'Cyan'
 if ($canalChoisi -eq 'test') {
     Say 'Canal des versions : TEST. Elle reçoit les versions publiées avec « publier-mise-a-jour.ps1 -Test ». Ne pas l''envoyer à un client ainsi.' 'Yellow'
 } else {
     Say 'Canal des versions : normal, comme chez les clients. Elle ne reçoit PAS les versions de test (pour cela : relancer avec -Canal test).'
 }
-Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
-# Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
-Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit. Elle oublie alors le Wi-Fi : il faudra le remettre pour préparer le colis (ou elle passe par sa carte SIM).'
+if ($eteinte) { Say 'Vous pouvez débrancher le câble USB et la ranger. Pour la rallumer : appui long sur le bouton marche/arrêt.' } else {
+    Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
+    # Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
+    Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit. Elle oublie alors le Wi-Fi : il faudra le remettre pour préparer le colis (ou elle passe par sa carte SIM).'
+}
 # Une tablette de test, ou d'essai hors critères, ne part jamais chez un client : la fenêtre le dit : « Prête pour tes essais ».
 # Réussie quand même (28/12 : « Ne pas envoyer » et « Réessayer » se lisaient comme un échec).
 $pourEssai = $canalChoisi -eq 'test' -or $refus.Count -gt 0
-if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton $true $pourEssai } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton $true $pourEssai }
+if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton $true $pourEssai } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton $true $pourEssai $eteinte }
 Attendre-Fermeture
