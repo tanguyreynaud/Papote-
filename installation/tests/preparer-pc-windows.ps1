@@ -15,6 +15,20 @@ foreach ($tour in 'première fois', 'relancé') {
     Verifier ($LASTEXITCODE -eq 0) ("$tour : prêt en {0:N0} s" -f ((Get-Date) - $debut).TotalSeconds)
 }
 foreach ($p in 'git\cmd\git.exe', 'node\node.exe', 'platform-tools\adb.exe', 'Papote\installation\Papote.apk') { Verifier (Test-Path (Join-Path $dossier $p)) $p }
+Verifier (-not (Test-Path (Join-Path $dossier 'Papote\outils\admin\node_modules'))) 'PC relié depuis Papote Admin : pas de module en plus'
+
+# PC de Tanguy : il a la clé d'administration (ici une fausse), donc ses outils ont besoin de firebase-admin.
+$fausseCle = Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'
+New-Item -ItemType Directory -Force -Path (Split-Path $fausseCle) | Out-Null
+Set-Content $fausseCle '{}'
+try {
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File $script -Branche $Branche -SansFenetre
+    Verifier ($LASTEXITCODE -eq 0) "PC avec la clé d'administration : prêt"
+    Push-Location (Join-Path $dossier 'Papote\outils\gestion')
+    & (Join-Path $dossier 'node\node.exe') -e "require('../admin/node_modules/firebase-admin'); require('../admin/node_modules/firebase-admin/lib/firestore')"
+    $charge = $LASTEXITCODE; Pop-Location
+    Verifier ($charge -eq 0) 'ses outils se chargent'
+} finally { Remove-Item $fausseCle }
 Verifier (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Installer une tablette.lnk'))) 'aucune icône posée sur le bureau'
 Verifier ((Get-Item 'HKCU:\Software\Classes\papote-installer\shell\open\command').GetValue('') -match 'AppData\\Local\\Papote\\Papote\\installation\\ouvrir-depuis-admin\.ps1') 'Papote Admin relié à ce dossier'
 
