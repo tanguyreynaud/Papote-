@@ -12,5 +12,9 @@ $s.IconLocation = (Join-Path $PSScriptRoot 'fenetre\papote-installer.ico')
 $s.Description = 'Installer une tablette Papote'
 $s.WindowStyle = 7
 $s.Save()
+# Papote Admin (sur ce PC) sait ensuite ouvrir l'installation tout seul (28/12).
+. (Join-Path $PSScriptRoot 'lien-admin.ps1')
+Relier-PapoteAdmin
 Write-Host "Icône posée sur le bureau : « Installer une tablette »." -ForegroundColor Green
+Write-Host "Papote Admin est relié à ce PC : « Stocks et envois », puis « J'installe une tablette »." -ForegroundColor Green
 Read-Host "`nAppuyez sur Entrée pour fermer" | Out-Null

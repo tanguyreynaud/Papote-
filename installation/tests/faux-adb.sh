@@ -4,6 +4,26 @@ mkdir -p $D/s
 echo "$*" >> $D/journal
 get(){ cat "$D/s/$1" 2>/dev/null || echo "$2"; }
 set_(){ echo "$2" > "$D/s/$1"; }
+# FAKE_TELEPHONE : un Pixel branché aussi (« avec »), ou d'abord seul, la tablette arrivant au 4e regard (« seul »).
+if [ "$1" = -s ]; then
+  if [ "$2" = PIX9 ]; then
+    case "$*" in
+      *ro.build.characteristics*) echo nosdcard;;
+      *"wm size"*) echo "Physical size: 1080x2424";;
+      *"wm density"*) echo "Physical density: 420";;
+      *ro.product.model*) echo "Pixel 9a";;
+      *) echo "TELEPHONE TOUCHE" >> $D/journal;;
+    esac
+    exit 0
+  fi
+  shift 2
+fi
+if [ "$1" = devices ] && [ -n "$FAKE_TELEPHONE" ]; then
+  n=$(get regards 0); set_ regards $((n+1))
+  echo "List of devices attached"; echo -e "PIX9\tdevice"
+  if [ "$FAKE_TELEPHONE" = avec ] || [ $n -ge 3 ]; then echo -e "SER123\tdevice"; fi
+  exit 0
+fi
 case "$1" in
   start-server) exit 0;;
   devices) echo "List of devices attached"; [ -f $D/debranche ] || echo -e "SER123\tdevice"; exit 0;;
@@ -23,6 +43,9 @@ fi
 shift
 case "$*" in
   "getprop ro.product.model") echo "Tab 60 Pro";;
+  "getprop ro.build.characteristics") echo "${FAKE_CARACTERE-tablet}";;
+  "wm size") echo "Physical size: 1200x1920";;
+  "wm density") echo "Physical density: 240";;
   "getprop ro.build.version.release") echo 15;;
   "getprop ro.build.version.sdk") echo ${FAKE_SDK:-35};;
   "getprop ro.board.platform") echo ums9230;;

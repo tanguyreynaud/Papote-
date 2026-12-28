@@ -61,11 +61,11 @@ $pwsh = (Get-Process -Id $PID).Path
 $jeton = 'jeton-essai-0123456789'
 
 # Démarre le serveur (faux appareil $faux) ; renvoie l'adresse de base et le processus.
-function Demarrer([hashtable]$faux = @{}) {
+function Demarrer([hashtable]$faux = @{}, [string[]]$EnPlus = @()) {
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_TELEPHONE', 'FAKE_CARACTERE') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$pathOrigine"
     $env:USERPROFILE = $dossier
@@ -75,8 +75,8 @@ function Demarrer([hashtable]$faux = @{}) {
     if ($faux.ContainsKey('FAKE_CHOIX') -or $faux.ContainsKey('FAKE_NUMEROS') -or $faux.ContainsKey('FAKE_STOCK')) { New-Item -ItemType Directory -Force (Split-Path $cle) | Out-Null; '{}' | Set-Content $cle }
     else { Remove-Item $cle -ErrorAction SilentlyContinue }
     $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop()
-    $p = Start-Process $pwsh -ArgumentList @('-NoProfile', '-File', $serveur, '-Port', $port, '-SansNavigateur', '-SansMaj',
-        '-Jeton', $jeton, '-Lanceur', $lanceur, '-Options', '-SansControle') -PassThru -RedirectStandardOutput (Join-Path $etat 'serveur.txt')
+    $p = Start-Process $pwsh -ArgumentList (@('-NoProfile', '-File', $serveur, '-Port', $port, '-SansNavigateur', '-SansMaj') + $EnPlus + @(
+        '-Jeton', $jeton, '-Lanceur', $lanceur, '-Options', '-SansControle')) -PassThru -RedirectStandardOutput (Join-Path $etat 'serveur.txt')
     $base = "http://localhost:$port"
     for ($i = 0; $i -lt 100; $i++) {
         try { $null = Invoke-WebRequest "$base/?k=$jeton" -TimeoutSec 2; break } catch { Start-Sleep -Milliseconds 200 }
@@ -292,6 +292,52 @@ Test-Cas 'fenêtre fermée pendant une question : arrêt propre, rien installé'
         $s.Proc | Wait-Process -Timeout 60 -ErrorAction SilentlyContinue
         Assert-Vrai $s.Proc.HasExited 'serveur arrêté'
         Assert-Vrai (-not ((Get-Content (Join-Path $s.Etat 'journal')) -match '^install')) 'rien installé'
+    } finally { Fermer $s }
+}
+
+Test-Cas 'dans Papote Admin : seules ses adresses peuvent afficher la page ; ailleurs, personne' {
+    foreach ($cas in @(@(@('-DansAdmin'), 'https://app.mapapote.fr https://papote-famille.web.app'), @(@(), "'none'"))) {
+        $s = Demarrer @{} $cas[0]
+        try {
+            $r = Invoke-WebRequest "$($s.Base)/?k=$jeton"
+            Assert-Vrai ("$($r.Headers['Content-Security-Policy'])".StartsWith("frame-ancestors $($cas[1]);")) "cadre ($($r.Headers['Content-Security-Policy']))"
+            Assert-Vrai (-not $r.Headers.ContainsKey('Access-Control-Allow-Origin')) 'aucune autorisation CORS'
+            $code = (Invoke-WebRequest -Method Options "$($s.Base)/api/action" -Headers @{ Origin = 'https://app.mapapote.fr' } -SkipHttpErrorCheck).StatusCode
+            Assert-Vrai ($code -eq 403) "demande venue d'un autre site non autorisée (reçu $code)"
+        } finally { Fermer $s }
+    }
+}
+
+Test-Cas 'téléphone branché en plus de la tablette : mis de côté, jamais touché, la tablette est installée' {
+    $s = Demarrer @{ FAKE_TELEPHONE = 'avec' }
+    try {
+        Action $s 'installer' | Out-Null
+        $q = Attendre $s { $_.t -eq 'question' }
+        Assert-Vrai ($q.x -match 'Tab 60 Pro') "question sur la tablette ($($q.x))"
+        Action $s 'repondre' 'O' | Out-Null
+        $f = Attendre $s { $_.t -eq 'fin' }
+        Assert-Vrai $f.ok "fin réussie ($($f | ConvertTo-Json -Compress))"
+        Assert-Vrai (-not ((Get-Content (Join-Path $s.Etat 'journal')) -contains 'TELEPHONE TOUCHE')) 'téléphone pas touché'
+    } finally { Fermer $s }
+}
+
+Test-Cas 'téléphone seul : « Papote ne s''installe pas dessus », puis la tablette branchée prend le relais' {
+    $s = Demarrer @{ FAKE_TELEPHONE = 'seul' }
+    try {
+        Action $s 'installer' | Out-Null
+        $q = Attendre $s { $_.t -eq 'question' }
+        Assert-Vrai ($q.x -match 'Tab 60 Pro') "question sur la tablette ($($q.x))"
+        Assert-Vrai (@($s.Evts | Where-Object { $_.x -match 'Téléphone branché \(Pixel 9a\)' }).Count -eq 1) 'dit une fois'
+        Assert-Vrai (-not ((Get-Content (Join-Path $s.Etat 'journal')) -contains 'TELEPHONE TOUCHE')) 'téléphone pas touché'
+    } finally { Fermer $s }
+}
+
+Test-Cas 'tablette qui ne dit pas « tablet » : son grand écran suffit' {
+    $s = Demarrer @{ FAKE_CARACTERE = 'default' }
+    try {
+        Action $s 'installer' | Out-Null
+        $q = Attendre $s { $_.t -eq 'question' }
+        Assert-Vrai ($q.x -match 'Tab 60 Pro') 'pas prise pour un téléphone'
     } finally { Fermer $s }
 }
 

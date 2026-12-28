@@ -63,6 +63,8 @@ button.tuile{width:300px;height:250px;border-radius:22px;display:flex;flex-direc
 button.tuile.p{color:#fff}
 button.tuile span{color:inherit}
 button.tuile:not(.p) span{color:#1f1d3a}
+.essai{display:flex;gap:10px;align-items:center;margin-top:26px;font-size:16px;color:#5b5648;cursor:pointer}
+.essai input{width:20px;height:20px;accent-color:#4f46e5;margin:0}
 .pcs{display:flex;gap:26px;margin-top:34px;flex-wrap:wrap;justify-content:center;font-size:16px;color:#5b5648}
 .pc{display:flex;gap:8px;align-items:center}
 .pc .i{width:20px;height:20px;font-size:12px}
@@ -75,11 +77,20 @@ pre{flex:1;overflow:auto;background:#fff;border:1px solid #e5e0d5;border-radius:
 <script>
 'use strict';
 const K = new URLSearchParams(location.search).get('k');
+// Affichée dans Papote Admin (28/12) : seules ses adresses le peuvent (frame-ancestors, installer-fenetre.ps1). La page
+// lui dit seulement qu'elle est là et où elle en est ; Papote Admin ne peut rien commander.
+const DANS_ADMIN = window.parent !== window;
+let ditAdmin = '';
+function direAdmin(etat) {
+  if (!DANS_ADMIN || etat === ditAdmin) return;
+  ditAdmin = etat;
+  window.parent.postMessage({ papote: 'installer', etat }, '*');
+}
 const ETAPES = ['Préparer', 'Brancher', 'Installer', 'Contrôler', 'Redémarrer', 'Prête'];
 // Où en est la barre au début de chaque étape envoyée par le script (2 brancher … 5 redémarrer).
 const BARRE = { 2: 5, 3: 15, 4: 62, 5: 82 };
 const s = { depuis: 0, mode: null, etape: 0, lignes: [], tout: [], question: null, fin: null, pc: [], pcPret: false,
-  nEtape: 0, detail: false, perdu: false, copie: false };
+  nEtape: 0, detail: false, perdu: false, copie: false, essai: false };
 
 // Phrases du script réécrites pour la fenêtre : majuscule, sans renvoi vers PowerShell ni « voir plus haut ».
 const net = (t) => { t = String(t ?? '').replace(/\s*\(voir plus haut\)/g, '').replace(/\.\s*:/g, ' :')
@@ -136,7 +147,7 @@ function cote() {
 
 function ecran() {
   if (s.perdu) return `<div class="centre"><div class="rond r">!</div><h1>Lien perdu avec le PC</h1>
-    <div class="ctx">Fermez cette fenêtre, puis rouvrez « Installer une tablette ».</div></div>`;
+    <div class="ctx">${DANS_ADMIN ? 'Fermez avec la croix, puis recommencez.' : 'Fermez cette fenêtre, puis rouvrez « Installer une tablette ».'}</div></div>`;
   if (!s.mode) return accueil();
   if (s.fin) return fin();
   if (s.question) return question();
@@ -153,6 +164,7 @@ function accueil() {
       <button class="tuile p" data-a="installer" ${off}>${TABLETTE_PLUS}<span>Installer une tablette</span></button>
       <button class="tuile" data-a="diagnostic" ${off}>${TABLETTE_LOUPE}<span>Vérifier une tablette</span></button>
     </div>
+    <label class="essai"><input type="checkbox" id="essai"${s.essai ? ' checked' : ''}>Tablette d'essai (version test, jamais pour un client)</label>
     <div class="pcs">${pc}${s.pcPret ? '' : '<span class="pc"><span class="spin"></span>Vérification du PC…</span>'}</div>
   </div>`;
 }
@@ -232,6 +244,7 @@ function fin() {
 
 let dernierHtml = '';
 function dessiner() {
+  direAdmin(s.perdu ? 'perdu' : !s.mode ? 'accueil' : s.fin ? 'fin' : 'en-cours');
   cote();
   const h = ecran();
   if (h !== dernierHtml) { document.getElementById('main').innerHTML = h; dernierHtml = h; }
@@ -255,14 +268,17 @@ document.addEventListener('click', async (ev) => {
   if (a === 'fermer') {
     s.ferme = true;
     await api('fermer').catch(() => {});
+    if (DANS_ADMIN) { direAdmin('ferme'); return; }
     window.close();
     document.body.innerHTML = '<main><div class="centre"><h1>Vous pouvez fermer cette fenêtre.</h1></div></main>';
     return;
   }
-  if (a === 'installer' || a === 'diagnostic') { b.disabled = true; await api(a); }
+  if (a === 'installer' || a === 'diagnostic') { b.disabled = true; await api(a, a === 'installer' && s.essai ? 'test' : undefined); }
 });
+document.addEventListener('change', (ev) => { if (ev.target.id === 'essai') { s.essai = ev.target.checked; dessiner(); } });
 // Fenêtre fermée : le PC le sait tout de suite, et laisse l'installation finir ce qu'elle fait.
 addEventListener('pagehide', () => { if (!s.ferme) navigator.sendBeacon('/api/partie?k=' + encodeURIComponent(K)); });
+direAdmin('ouverte');
 suivre();
 </script>
 </body>

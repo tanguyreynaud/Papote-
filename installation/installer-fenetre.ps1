@@ -3,6 +3,7 @@
 # Comment ça marche, sans rien installer sur le PC :
 #   - ce script met Papote à jour sur le PC (git pull, seulement si aucun fichier suivi n'est modifié) ;
 #   - il ouvre la page fenetre/index.html dans une fenêtre Edge sans barre d'adresse (mode « application ») ;
+#   - ou bien Papote Admin l'ouvre (28/12, -DansAdmin, voir lien-admin.ps1) : la même page s'affiche dans Papote Admin ;
 #   - la page lui parle par http://localhost:<port>, adresse protégée par un jeton tiré au hasard à chaque ouverture ;
 #   - il lance installer-tablette.ps1 (ou diagnostic.ps1) avec PAPOTE_FENETRE=1 : le script d'installation, celui qui
 #     est testé, fait tout le travail ; ses messages, étapes et questions arrivent ici (fenetre-liaison.ps1) et
@@ -18,6 +19,8 @@ param(
     [switch]$SansNavigateur,
     [switch]$SansMaj,
     [string]$Jeton,
+    # Ouvert par Papote Admin (ouvrir-depuis-admin.ps1) : pas de fenêtre Edge, la page s'affiche dans l'admin
+    [switch]$DansAdmin,
     # Essais : script intermédiaire qui lance installer-tablette.ps1 (faux internet, pas d'attente)
     [string]$Lanceur,
     # Options passées à installer-tablette.ps1 (essais : -SansControle)
@@ -29,6 +32,10 @@ $Ici = $PSScriptRoot
 $Depot = Split-Path $Ici -Parent
 $PagePath = Join-Path (Join-Path $Ici 'fenetre') 'index.html'
 $Utf8 = New-Object Text.UTF8Encoding $false
+# Seules adresses qui peuvent afficher la page dans un cadre : celles de Papote Admin. Un autre site ne peut ni la
+# montrer, ni faire cliquer dessus, ni lire ou envoyer quoi que ce soit (aucune autorisation CORS n'est jamais donnée).
+$AdressesAdmin = 'https://app.mapapote.fr https://papote-famille.web.app'
+$Cadre = if ($DansAdmin) { $AdressesAdmin } else { "'none'" }
 
 # Journal des événements envoyés à la page : chaque élément est un objet JSON déjà écrit.
 $script:Evts = New-Object 'System.Collections.Generic.List[string]'
@@ -46,7 +53,12 @@ $listener.Start()
 $Adresse = "http://localhost:$Port/?k=$Jeton"
 Write-Output "ADRESSE $Adresse"
 
-if (-not $SansNavigateur) {
+# L'icône du bureau relie aussi ce dossier à Papote Admin (pas l'icône d'essai, qui passe des options).
+if (-not $SansNavigateur -and -not $DansAdmin -and -not $Options.Count) {
+    try { . (Join-Path $Ici 'lien-admin.ps1'); Relier-PapoteAdmin } catch { Write-Output "Lien avec Papote Admin pas posé : $($_.Exception.Message)" }
+}
+
+if (-not $SansNavigateur -and -not $DansAdmin) {
     $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
         Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if ($edge) {
@@ -62,11 +74,15 @@ $script:Proc = $null
 $script:LectOut = $null
 $script:LectErr = $null
 
-function Lancer([string]$quoi) {
+function Lancer([string]$quoi, [bool]$canalTest = $false) {
     $fichier = Join-Path $Ici $(if ($quoi -eq 'diagnostic') { 'diagnostic.ps1' } else { 'installer-tablette.ps1' })
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
     if ($Lanceur) { $arguments += @($Lanceur, $fichier) } else { $arguments += $fichier }
-    if ($quoi -ne 'diagnostic') { $arguments += $Options }
+    if ($quoi -ne 'diagnostic') {
+        $arguments += $Options
+        # « Tablette d'essai » coché dans la page : version de test. Jamais pour un client.
+        if ($canalTest -and $Options -notcontains '-Canal') { $arguments += @('-Canal', 'test') }
+    }
     $psi = New-Object Diagnostics.ProcessStartInfo ((Get-Process -Id $PID).Path)
     $psi.Arguments = ($arguments | ForEach-Object { if ("$_" -match '[\s"]') { '"' + ("$_" -replace '"', '\"') + '"' } else { "$_" } }) -join ' '
     $psi.UseShellExecute = $false
@@ -159,6 +175,9 @@ function Envoyer($ctx, [int]$statut, [string]$type, [string]$corps) {
     $ctx.Response.StatusCode = $statut
     $ctx.Response.ContentType = $type
     $ctx.Response.Headers['Cache-Control'] = 'no-store'
+    $ctx.Response.Headers['Content-Security-Policy'] = "frame-ancestors $Cadre; object-src 'none'; base-uri 'none'"
+    $ctx.Response.Headers['Referrer-Policy'] = 'no-referrer'
+    $ctx.Response.Headers['X-Content-Type-Options'] = 'nosniff'
     $ctx.Response.ContentLength64 = $octets.Length
     $ctx.Response.OutputStream.Write($octets, 0, $octets.Length)
     $ctx.Response.Close()
@@ -206,7 +225,7 @@ function Traiter($ctx) {
         switch ("$($demande.a)") {
             { $_ -in 'installer', 'diagnostic' } {
                 if ($script:Proc) { Envoyer $ctx 409 'application/json' '{"ok":false}'; return }
-                Lancer $_
+                Lancer $_ ("$($demande.v)" -eq 'test')
             }
             'repondre' {
                 if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }

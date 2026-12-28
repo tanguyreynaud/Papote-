@@ -105,6 +105,19 @@ if (-not $script:AdbExe) {
           "puis copiez le dossier platform-tools à côté de ce script.")
 }
 
+# Un téléphone ? Petit écran (moins de 600 dp de large) et Android ne dit pas « tablet ». Dans le doute : non, et la
+# question « Installer Papote sur … ? » reste posée. (28/12 : le téléphone de Tanguy, branché lui aussi.)
+function Est-Telephone([string]$appareil) {
+    if ((Adb -s $appareil shell getprop ro.build.characteristics) -match 'tablet') { return $false }
+    $taille = [regex]::Matches((Adb -s $appareil shell wm size), 'size: (\d+)x(\d+)')
+    $densite = [regex]::Matches((Adb -s $appareil shell wm density), 'density: (\d+)')
+    if (-not $taille.Count -or -not $densite.Count) { return $false }
+    # Dernière ligne = valeur en service (« Override … » après « Physical … »).
+    $t = $taille[$taille.Count - 1]; $d = [int]$densite[$densite.Count - 1].Groups[1].Value
+    if (-not $d) { return $false }
+    return ([Math]::Min([int]$t.Groups[1].Value, [int]$t.Groups[2].Value) * 160 / $d) -lt 600
+}
+
 # 1. Tablette branchée et autorisée
 Signaler-Etape 2
 Adb start-server | Out-Null
@@ -115,9 +128,15 @@ while ($true) {
     if ($Serial) { $lines = @($lines | Where-Object { $_ -match "^$([regex]::Escape($Serial))\s" }) }
     $ready = @($lines | Where-Object { $_ -match "`tdevice$" })
     $unauthorized = @($lines | Where-Object { $_ -match 'unauthorized' })
+    # Les téléphones branchés sont mis de côté : jamais installés, et ils n'empêchent pas d'installer la tablette.
+    $telephones = @($ready | Where-Object { Est-Telephone ($_ -split '\s+')[0] })
+    $ready = @($ready | Where-Object { $_ -notin $telephones })
     if ($ready.Count -eq 1) { break }
     if ($ready.Count -gt 1) { Fail 'Plusieurs appareils sont branchés. Ne laissez que la tablette à installer (ou utilisez -Serial).' }
-    $attente = if ($unauthorized.Count) {
+    $attente = if ($telephones.Count -and -not $unauthorized.Count) {
+        $nomTelephone = Adb -s ($telephones[0] -split '\s+')[0] shell getprop ro.product.model
+        "Téléphone branché ($nomTelephone) : Papote ne s'installe pas dessus. Branchez la tablette."
+    } elseif ($unauthorized.Count) {
         "Sur la tablette, acceptez la fenêtre « Autoriser le débogage USB ? » (cochez « Toujours autoriser »)."
     } else {
         'En attente de la tablette : branchez-la en USB, avec le débogage USB activé.'
