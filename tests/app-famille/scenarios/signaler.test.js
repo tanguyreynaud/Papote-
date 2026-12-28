@@ -166,10 +166,10 @@ test('Appli : règles à la connexion ; rien de plus sous une photo ; compte sup
   await g.ouvrirProfil(paul);
   await paul.page.click('#btn-donnees');
   await paul.page.click('#btn-supprimer-compte');
-  await fenetre(paul).getByText('Que faire de vos photos').waitFor();
-  await capture(paul, 'compte-choix');
-  await g.repondre(paul, 'Effacer aussi mes photos');
   await fenetre(paul).getByText('C\'est définitif').waitFor();
+  assert.strictEqual(await fenetre(paul).getByRole('checkbox').isChecked(), false, 'sans rien cocher, la famille garde ses envois');
+  await capture(paul, 'compte-choix');
+  await fenetre(paul).getByText('Effacer aussi mes photos').click();
   await capture(paul, 'compte-confirmer');
   await g.repondre(paul, 'Supprimer');
   await g.attendreVue(paul, 'view-login', 30_000);

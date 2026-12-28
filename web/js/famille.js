@@ -28,7 +28,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
@@ -5476,20 +5476,10 @@ async function supprimerMonCompte() {
   try {
     const raison = pourquoiPasSupprimer();
     if (raison) { await notice(raison); return; }
-    // Ses envois : gardés par la famille (Tanguy, 05/12) ou effacés avec le compte (exigé par Apple : la personne doit
-    // pouvoir faire effacer ce qu'elle a partagé). Sans famille, rien à choisir.
-    let effacerEnvois = false;
-    if (session?.fid || myFamilies.length) {
-      const choix = await chooseAction('Supprimer votre compte ?', [
-        { label: 'Laisser mes photos à la famille', value: 'garder', icone: 'famille' },
-        { label: 'Effacer aussi mes photos', value: 'effacer', icone: 'trash', danger: true },
-      ], null, '', 'Que faire de vos photos, vidéos et messages déjà envoyés ?');
-      if (!choix) return;
-      effacerEnvois = choix === 'effacer';
-    }
-    if (!await askConfirm(effacerEnvois
-      ? 'Supprimer votre compte et vos envois ? Vous quitterez toutes vos familles.\nVos photos, vidéos et messages disparaissent de la tablette et chez vos proches. C\'est définitif.'
-      : 'Supprimer votre compte Papote ? Vous quitterez toutes vos familles.\nVos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
+    // Ses envois : gardés par la famille (Tanguy, 05/12), sauf si la personne coche la case (28/12 : une seule fenêtre,
+    // qui parle d'abord du compte ; Apple exige de pouvoir effacer ce qu'on a partagé). Sans famille, pas de case.
+    const effacerEnvois = await demanderSuppression(!!session?.fid || myFamilies.length > 0);
+    if (effacerEnvois === null) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
