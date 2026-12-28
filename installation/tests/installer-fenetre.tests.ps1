@@ -15,6 +15,7 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 # Faux node : seul preparer-tablette.js répond (stock de l'admin), avec deux achats possibles si FAKE_CHOIX est posé.
 $fauxNode = @'
 #!/bin/bash
+if [[ "$*" == *suivre-installation* ]]; then echo "$PAPOTE_SUIVI" | base64 -d >> $FAKE_DIR/suivi; echo >> $FAKE_DIR/suivi; exit 0; fi
 if [[ "$*" == *preparer-tablette* ]]; then
   echo "$*" >> $FAKE_DIR/stock
   if [[ "$*" == *--effacer* ]]; then
@@ -56,7 +57,7 @@ $lanceur = Join-Path $dossier 'lancer.ps1'
 @'
 function global:Invoke-RestMethod { throw 'pas d''internet (essai)' }
 function global:Invoke-WebRequest { throw 'pas d''internet (essai)' }
-function global:Start-Sleep { param([int]$Seconds) }
+function global:Start-Sleep { param([int]$Seconds, [int]$Milliseconds) }
 $s = $args[0]; $h = @{}
 for ($i = 1; $i -lt $args.Count; $i++) {
     $nom = $args[$i].TrimStart('-')
@@ -92,8 +93,9 @@ function Demarrer([hashtable]$faux = @{}, [string[]]$EnPlus = @()) {
     }
     return [pscustomobject]@{ Base = $base; Proc = $p; Etat = $etat; Depuis = 0; Evts = New-Object Collections.ArrayList }
 }
-function Action($s, $a, $v) {
-    Invoke-RestMethod -Method Post "$($s.Base)/api/action" -Headers @{ 'X-Papote' = $jeton } -ContentType 'application/json' -Body (@{ a = $a; v = $v } | ConvertTo-Json -Compress)
+function Suivi($s) { @(Get-Content (Join-Path $s.Etat 'suivi') -ErrorAction SilentlyContinue | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) }
+function Action($s, $a, $v, $reprise) {
+    Invoke-RestMethod -Method Post "$($s.Base)/api/action" -Headers @{ 'X-Papote' = $jeton } -ContentType 'application/json' -Body (@{ a = $a; v = $v; reprise = $reprise } | ConvertTo-Json -Compress)
 }
 # Lit les évènements jusqu'à ce que $condition soit vraie (ou 60 s).
 function Attendre($s, [scriptblock]$condition) {
@@ -140,6 +142,28 @@ Test-Cas 'installation complète par la fenêtre : PC vérifié, question, « Ou
         $code = (Invoke-WebRequest -Method Post "$($s.Base)/api/action" -Headers @{ 'X-Papote' = $jeton } -Body '{"a":"installer"}' -SkipHttpErrorCheck).StatusCode
         Assert-Vrai ($code -eq 200) 'une autre installation peut repartir'
     } finally { Fermer $s }
+}
+
+Test-Cas 'suivi pour Papote Admin : « en cours » avec la tablette, fenêtre fermée = « arrêtée », puis « Reprendre » jusqu''à « finie »' {
+    $s = Demarrer @{ FAKE_CHOIX = '1' }
+    Action $s 'installer' 'test' | Out-Null
+    $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'confirmer' }
+    Assert-Vrai (-not (Suivi $s).Count) 'rien de dit avant « Oui, installer »'
+    Action $s 'repondre' 'O' | Out-Null
+    $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'commande' }
+    Fermer $s
+    $d = Suivi $s
+    Assert-Vrai ($d[0].serie -eq 'SER123' -and $d[0].etat -eq 'en-cours' -and $d[0].modele -eq 'Tab 60 Pro' -and $d[0].essai) "début ($($d | ConvertTo-Json -Compress))"
+    Assert-Vrai ($d[-1].etat -eq 'arretee') "arrêtée ($($d | ConvertTo-Json -Compress))"
+    $s = Demarrer @{ FAKE_STOCK = '1' }
+    try {
+        Action $s 'installer' '' 'SER123' | Out-Null
+        $f = Attendre $s { $_.t -eq 'fin' }
+        Assert-Vrai ($f.ok -and $f.finie) "fin réussie ($($f | ConvertTo-Json -Compress))"
+        Assert-Vrai (-not @($s.Evts | Where-Object { $_.t -eq 'question' }).Count) 'reprise : aucune question'
+        $null = Attendre $s { $_.t -eq 'processus-fini' }
+    } finally { Fermer $s }
+    Assert-Vrai ((Suivi $s)[-1].etat -eq 'finie') "finie ($(Suivi $s | ConvertTo-Json -Compress))"
 }
 
 Test-Cas 'deux installations en même temps : la deuxième est refusée' {

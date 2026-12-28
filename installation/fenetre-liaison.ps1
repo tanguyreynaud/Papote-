@@ -6,8 +6,11 @@
 # « @@PAPOTE {json} » sur la sortie standard ; la fenêtre répond à chaque question par une ligne sur l'entrée standard.
 #   {"t":"ligne","x":"texte","c":"Green"}            message (couleur d'origine : Green, Yellow, Red, Cyan, Gray…)
 #   {"t":"etape","n":3}                              étape de la colonne de gauche (2 brancher … 5 redémarrage)
+#   {"t":"tablette","serie":"…","modele":"Tab 60 Pro"}   la tablette branchée, pour le suivi dans Papote Admin
 #   {"t":"question","id":"…","x":"…","choix":[{"v":"O","x":"Oui"},…]}   réponse attendue : la valeur v choisie
 #   {"t":"fin","ok":true,"ref":"T-004","achat":"Tab 60 Pro · Cdiscount · …"}  ou  {"t":"fin","ok":false,"raisons":["…"]}
+#     "finie":true quand l'installation est allée au bout (ok:false avec finie : installée, mais à ne pas envoyer à un client)
+#     "essai":true : tablette d'essai, prête, jamais pour un client
 # Aucune clé ni aucun secret ne passe par ces lignes (la clé App Check va directement à la tablette par adb).
 # Plus tard, pour des lots de 20-30 tablettes, le PC pourra toucher l'écran à la place de la personne : il suffira de
 # répondre aux mêmes questions (même protocole) sans rien changer aux scripts.
@@ -15,7 +18,8 @@ $script:Fenetre = $env:PAPOTE_FENETRE -eq '1'
 if ($script:Fenetre) {
     # Sans BOM : Windows PowerShell 5.1 en écrirait un au début de la sortie.
     [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-    [Console]::InputEncoding = New-Object Text.UTF8Encoding $false
+    # Une seule fois : la reposer jetterait ce qui est déjà arrivé sur l'entrée (controle-atelier.ps1 recharge ce fichier).
+    if (-not $global:PapoteEntree) { [Console]::InputEncoding = New-Object Text.UTF8Encoding $false; $global:PapoteEntree = $true }
 }
 
 function Envoyer-Fenetre([hashtable]$message) {
@@ -32,11 +36,15 @@ if ($script:Fenetre) {
 
 function Signaler-Etape([int]$n) { if ($script:Fenetre) { Envoyer-Fenetre @{ t = 'etape'; n = $n } } }
 
-function Signaler-Fin([bool]$ok, [string[]]$raisons = @(), [string]$ref = '', [string]$achat = '') {
+function Signaler-Tablette([string]$serie, [string]$modele) { if ($script:Fenetre) { Envoyer-Fenetre @{ t = 'tablette'; serie = $serie; modele = $modele } } }
+
+function Signaler-Fin([bool]$ok, [string[]]$raisons = @(), [string]$ref = '', [string]$achat = '', [bool]$finie = $false, [bool]$essai = $false) {
     if (-not $script:Fenetre) { return }
     $m = @{ t = 'fin'; ok = $ok }
     if ($ref) { $m.ref = $ref }
     if ($achat) { $m.achat = $achat }
+    if ($finie) { $m.finie = $true }
+    if ($essai) { $m.essai = $true }
     if ($raisons.Count) { $m.raisons = @($raisons) }
     Envoyer-Fenetre $m
 }

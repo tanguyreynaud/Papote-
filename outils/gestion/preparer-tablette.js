@@ -7,6 +7,7 @@
 // demande lequel (la boîte qu'on a en main) puis relance avec --achat <id>.
 // Code de sortie 5 : la fiche ne peut pas passer « Préparée » (chez un client, revenue sans remise à zéro…), rien n'est changé.
 //   --neuve : ni Papote ni mode kiosque sur la tablette au départ de l'installation (sortie du carton ou remise à zéro).
+//   --essai : tablette d'essai (canal test), notée « essai » : jamais proposée pour un client. Sans cette option, l'essai est levé.
 //   --etat  : au début de l'installation, une ligne « BLOQUE<tab>raison » si la fiche s'y oppose ; avec --neuve, la
 //             remise à zéro constatée est notée (une installation interrompue peut être relancée).
 //   --effacer : avant d'effacer la tablette (remettre-a-zero.ps1), une ligne « FICHE<tab>T-004<tab>Revenue », « INCONNUE », ou
@@ -32,6 +33,7 @@ function argument(nom) {
 const serie = argument('serie');
 const modele = argument('modele');
 const neuve = process.argv.includes('--neuve');
+const essai = process.argv.includes('--essai');
 const cle = process.env.PAPOTE_CLE_ADMIN || path.join(os.homedir(), '.papote', 'cle-admin-firebase.json');
 if (!serie) {
   console.error('Usage : node preparer-tablette.js --serie <n° de série Android> [--modele <modèle>]');
@@ -49,7 +51,7 @@ if (!fs.existsSync(cle)) {
 async function parLeServeur() {
   const mode = ['etat', 'effacer', 'echec'].find((m) => process.argv.includes(`--${m}`)) || 'noter';
   try {
-    const r = await require('./poste').appeler(mode, { serie, modele, neuve, numero: argument('numero'), achat: argument('achat') });
+    const r = await require('./poste').appeler(mode, { serie, modele, neuve, numero: argument('numero'), achat: argument('achat'), ...(essai ? { essai } : {}) });
     for (const l of r.lignes) console.log(l);
     process.exitCode = r.code;
   } catch (e) {
@@ -216,16 +218,17 @@ function refusEffacer(t) {
       return;
     }
     if (t.etat === 'preparee') {
+      if ((t.essai === true) !== essai) await d.ref.update({ essai: essai || FieldValue.delete(), majLe: FieldValue.serverTimestamp() });
       console.log(`Tablette déjà notée dans le stock : ${t.ref || d.id} (${t.etat}).`);
     } else {
       // Revenue et remise à zéro, remise en stock, ou contrôle enfin réussi : de nouveau prête à partir.
       await d.ref.update({
-        etat: 'preparee', preparee: Date.now(), controleRate: FieldValue.delete(),
+        etat: 'preparee', preparee: Date.now(), controleRate: FieldValue.delete(), essai: essai || FieldValue.delete(),
         ...(t.etat === 'revenue' ? { commande: null, fid: null, tabletUid: null, callsUid: null, remplaceePour: FieldValue.delete() } : {}),
         historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'preparee', par: 'installation' }),
         majLe: FieldValue.serverTimestamp(),
       });
-      console.log(`Tablette ${t.ref || d.id} réinstallée : de nouveau « Préparée », prête à partir.`);
+      console.log(`Tablette ${t.ref || d.id} réinstallée : ${essai ? 'tablette d\'essai, jamais proposée pour un client' : 'de nouveau « Préparée », prête à partir'}.`);
     }
     console.log(`>>> Écrivez ${t.ref} sur le carton.`);
     return;
@@ -247,7 +250,7 @@ function refusEffacer(t) {
   if (choisie) {
     const d = choisie;
     await d.ref.update({
-      ref, serieAndroid: serie, etat: 'preparee', preparee: maintenant,
+      ref, serieAndroid: serie, etat: 'preparee', preparee: maintenant, ...(essai ? { essai } : {}),
       historique: commandee(d)
         ? FieldValue.arrayUnion({ le: maintenant - 1, etat: 'en-stock', par: 'installation', motif: 'reçue' }, { le: maintenant, etat: 'preparee', par: 'installation' })
         : historique,
@@ -258,7 +261,7 @@ function refusEffacer(t) {
     console.log(`Tablette ${ref} : ${await libelleAchat(d)}.`);
   } else {
     await db.collection('stock').add({
-      ref, serieAndroid: serie, numero: serie, modele: modele || null, etat: 'preparee', commande: null,
+      ref, serieAndroid: serie, numero: serie, modele: modele || null, etat: 'preparee', commande: null, ...(essai ? { essai } : {}),
       prixAchat: null, acheteeLe: null, preparee: Date.now(),
       notes: 'Créée à l\'installation : aucun achat en stock à rattacher (ajoutez la facture).',
       historique: [{ le: Date.now(), etat: 'preparee', par: 'installation' }],

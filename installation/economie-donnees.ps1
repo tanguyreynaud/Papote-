@@ -76,6 +76,9 @@ foreach ($g in 'com.google.android.gms', 'com.google.android.gsf') {
     $gu = [regex]::Match((Adb shell dumpsys package $g), '(?:userId|appId)=(\d+)').Groups[1].Value
     if ($gu) { Adb shell cmd netpolicy add restrict-background-whitelist $gu | Out-Null }
 }
+# La voix de Google n'est autorisée que pendant son téléchargement (controle-atelier.ps1) : un arrêt à ce moment-là est rattrapé ici.
+$voix = [regex]::Match((Adb shell dumpsys package com.google.android.tts), '(?:userId|appId)=(\d+)').Groups[1].Value
+if ($voix) { Adb shell cmd netpolicy remove restrict-background-whitelist $voix | Out-Null }
 Adb shell cmd netpolicy set restrict-background true | Out-Null
 # 17/12 : recherche Wi-Fi et Bluetooth en arrière-plan coupées (Google s'en sert pour situer la tablette et envoie
 # ce qu'il voit). La localisation reste allumée : Papote lit l'antenne de la carte SIM (Antennes.java).

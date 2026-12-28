@@ -24,12 +24,16 @@ param(
     [switch]$Essai,
     # -SansControle : pas de contrôle atelier (son, micro, caméra, écran) ; jamais pour une tablette vendue
     [switch]$SansControle,
+    # -Reprise <n° de série> : « Reprendre » dans Papote Admin (28/12). Rien n'est redemandé si c'est bien cette tablette
+    [string]$Reprise,
     [switch]$Oui
 )
 
 $ErrorActionPreference = 'Stop'
 $Package = 'com.papote.tablette'
 $messageChargeReste = $false
+# Version minimale d'une tablette de client (voir 10 ter). À monter quand une version devient indispensable à l'envoi.
+$VersionMinClient = 255
 $Apk = Join-Path $PSScriptRoot 'Papote.apk'
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
@@ -46,6 +50,8 @@ function Fail($text) {
 # Erreur imprévue : un message et la fenêtre reste ouverte (sinon, lancée par double-clic, elle se fermait d'un coup
 # sans rien dire, 10/12).
 trap {
+    # La personne a fermé la fenêtre : rien d'anormal, « Reprendre » l'attend dans Papote Admin.
+    if ("$($_.Exception.Message)" -match 'la fenêtre a été fermée') { Signaler-Fin $false @('La fenêtre a été fermée.'); exit 1 }
     Say "`nL'installation s'est arrêtée sur une erreur imprévue : $($_.Exception.Message)" 'Red'
     Say 'Rien n''est abîmé. Vérifiez le câble, puis relancez installer-tablette.bat : ce qui est déjà fait est gardé.' 'Red'
     Signaler-Fin $false @("Arrêt sur une erreur imprévue : $($_.Exception.Message). Rien n'est abîmé : vérifiez le câble puis réessayez.")
@@ -153,6 +159,14 @@ $model = Adb shell getprop ro.product.model
 $android = Adb shell getprop ro.build.version.release
 $sdk = [int](Adb shell getprop ro.build.version.sdk)
 Say "Appareil détecté : $model (Android $android)" 'Green'
+$serie = (Adb shell getprop ro.serialno).Trim()
+$memeTablette = $Reprise -and $serie -eq $Reprise
+if ($Reprise -and -not $memeTablette -and -not $Oui) {
+    $answer = Demander 'autre-tablette' "Ce n'est pas la tablette à reprendre. Installer celle-ci à la place ?" @(
+        @{ v = 'N'; x = 'Arrêter' }, @{ v = 'O'; x = 'Installer celle-ci' }
+    ) 'Ce n''est pas la tablette à reprendre. Installer celle-ci à la place ? (O/N)'
+    if ($answer -notmatch '^[oOyY]') { Fail 'Ce n''est pas la tablette à reprendre. Branchez la bonne, puis réessayez.' }
+}
 # Tout se fait en Wi-Fi, la carte SIM ne sert qu'à la fin (07/12 : une remise à zéro sur la SIM = ~80 Mo du forfait).
 if ($Wifi) {
     $res = if ($MotDePasse) { Adb shell cmd wifi connect-network "`"$Wifi`"" wpa2 "`"$MotDePasse`"" } else { Adb shell cmd wifi connect-network "`"$Wifi`"" open }
@@ -201,17 +215,19 @@ if ($refus.Count) {
 $cleAdmin = Join-Path $env:USERPROFILE '.papote\cle-admin-firebase.json'
 $outil = Join-Path $PSScriptRoot '..\outils\gestion\preparer-tablette.js'
 $stockRelie = -not $refus.Count -and ((Test-Path $cleAdmin) -or (Test-Path (Join-Path $env:USERPROFILE '.papote\cle-pc.json')))
-$serie = (Adb shell getprop ro.serialno).Trim()
 $modele = (Adb shell getprop ro.product.model).Trim()
 # Ni mode kiosque ni Papote au départ : la tablette sort du carton ou d'une remise à zéro, rien d'une ancienne famille
 # n'est dessus. C'est la preuve demandée pour une tablette revenue d'un client.
 $preuve = @()
 if (-not (KiosqueActif) -and (Adb shell dumpsys package $Package) -notmatch 'versionCode=[1-9]') { $preuve = @('--neuve') }
 
+# Tablette d'essai : notée comme telle dans le stock, jamais proposée pour un client. Réinstallée normalement, elle le redevient.
+$pourLeStock = @(if ($Canal -eq 'test') { '--essai' })
+
 # Note la tablette « Préparée ». Renvoie '' si c'est fait (ou si le choix n'a pas été donné), sinon la raison.
 function Noter-Stock {
     try {
-        $sortie = (& node $outil --serie $serie --modele $modele @preuve 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        $sortie = (& node $outil --serie $serie --modele $modele @preuve @pourLeStock 2>&1 | ForEach-Object { "$_" }) -join "`n"
         if ($LASTEXITCODE -eq 4) {
             # Boîtes déjà numérotées à la réception du colis (Papote Admin) : le numéro écrit au feutre fait le lien.
             $boites = @($sortie -split "`n" | Where-Object { $_ -match "^NUMERO`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Numero = $p[1]; Libelle = $p[2] } })
@@ -228,7 +244,7 @@ function Noter-Stock {
                     elseif ($n -match '^T?-?0*(\d{1,5})$') { $lu = [int]$Matches[1]; $numero = @($boites | Where-Object { [int]($_.Numero -replace '\D') -eq $lu })[0].Numero }
                     if (-not $numero) { Say '  Ce numéro n''attend pas d''installation : regardez la boîte.' 'Yellow' }
                 }
-                $sortie = (& node $outil --serie $serie --modele $modele @preuve --numero $numero 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                $sortie = (& node $outil --serie $serie --modele $modele @preuve @pourLeStock --numero $numero 2>&1 | ForEach-Object { "$_" }) -join "`n"
             }
         }
         if ($LASTEXITCODE -eq 3) {
@@ -245,7 +261,7 @@ function Noter-Stock {
                     $n = Demander 'commande' 'Quelle commande correspond à la boîte que vous avez en main ?' $boutons 'Quelle commande correspond à la boîte que vous avez en main ? (numéro)'
                     if ($n -match '^\d+$' -and [int]$n -ge 1 -and [int]$n -le $choix.Count) { $achat = $choix[[int]$n - 1].Id }
                 }
-                $sortie = (& node $outil --serie $serie --modele $modele @preuve --achat $achat 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                $sortie = (& node $outil --serie $serie --modele $modele @preuve @pourLeStock --achat $achat 2>&1 | ForEach-Object { "$_" }) -join "`n"
             }
         }
         if ($LASTEXITCODE -in 3, 4) { return '' }  # pas de choix fait : déjà signalé
@@ -273,7 +289,7 @@ function Noter-Stock {
 }
 
 # Garde-fou : ne jamais installer le mode kiosque sur un téléphone branché par erreur.
-if (-not $Oui) {
+if (-not $Oui -and -not $memeTablette) {
     $answer = Demander 'confirmer' "Installer Papote sur $model (Android $android) ?" @(
         @{ v = 'O'; x = 'Oui, installer' }, @{ v = 'N'; x = 'Non, annuler' }
     ) "Installer Papote sur cet appareil ? (O/N)"
@@ -300,6 +316,7 @@ if ($stockRelie) {
         }
     }
 }
+Signaler-Tablette $serie $modele
 Signaler-Etape 3
 
 # 2. Code tablette
@@ -320,7 +337,20 @@ $feedName = if ($Canal -eq 'test') { 'version-test.json' } else { 'version.json'
 $feed = $null
 try { $feed = Invoke-RestMethod -Uri "https://papote-maj.web.app/$feedName" -Headers @{ 'Cache-Control' = 'no-cache' } -TimeoutSec 20 } catch {}
 $attendu = 0
-if ($feed -and $feed.url -and $feed.sha256) {
+function Installed-VersionCode {
+    $m = [regex]::Match((Adb shell dumpsys package $Package), 'versionCode=(\d+)')
+    if ($m.Success) { return [int]$m.Groups[1].Value } else { return 0 }
+}
+$avant = Installed-VersionCode
+# Dit tout de suite, pas après le contrôle et le redémarrage (28/12) : aucune version assez récente n'est encore publiée
+# pour les clients, la tablette serait refusée à la fin (voir 10 ter).
+if ($Canal -ne 'test' -and $feed -and [int]$feed.versionCode -and [Math]::Max([int]$feed.versionCode, $avant) -lt $VersionMinClient) {
+    Fail "Pas encore possible pour un client : la version publiée pour toutes les tablettes ($($feed.versionName)) est trop ancienne. Pour un essai, cochez « Tablette d'essai »."
+}
+if ($feed -and [int]$feed.versionCode -and $avant -ge [int]$feed.versionCode) {
+    # Déjà sur la tablette : rien à télécharger (28/12, 12 Mo pour rien à chaque reprise).
+    $attendu = [int]$feed.versionCode
+} elseif ($feed -and $feed.url -and $feed.sha256) {
     $telecharge = Join-Path $env:TEMP "Papote-$($feed.versionCode).apk"
     try {
         if (-not (Test-Path $telecharge) -or (Get-FileHash $telecharge -Algorithm SHA256).Hash.ToLower() -ne $feed.sha256) {
@@ -338,11 +368,6 @@ if ($feed -and $feed.url -and $feed.sha256) {
 }
 if ($Canal -eq 'test' -and -not $attendu) { $Apk = Join-Path $PSScriptRoot 'Papote-test.apk' }
 
-function Installed-VersionCode {
-    $m = [regex]::Match((Adb shell dumpsys package $Package), 'versionCode=(\d+)')
-    if ($m.Success) { return [int]$m.Groups[1].Value } else { return 0 }
-}
-$avant = Installed-VersionCode
 if ($attendu -and $avant -ge $attendu) {
     # Déjà à jour (ou plus récente) : Android refuserait de revenir en arrière, et rien n'est effacé.
     Say "App déjà installée en version à jour ($avant)." 'Green'
@@ -360,7 +385,10 @@ if ($attendu -and $avant -ge $attendu) {
 #         --bypass-low-target-sdk-block est exigé par Android 14 et plus pour une appli déclarée « ancienne ».
 $ChargeApk = Join-Path $PSScriptRoot 'Papote-charge.apk'
 $chargeInstallee = $false
-if (Test-Path $ChargeApk) {
+# Déjà ouverte une fois sur cette tablette (notLaunched=false) : son message Android est passé, ni pose ni attente (28/12).
+if ((Adb shell dumpsys package com.papote.charge) -match 'User 0:[^\n]*notLaunched=false') {
+    Say 'Mini-appli de charge déjà installée.' 'Green'
+} elseif (Test-Path $ChargeApk) {
     $res = Adb install -r -g --bypass-low-target-sdk-block $ChargeApk
     if ($res -notmatch 'Success') { $res = Adb install -r -g $ChargeApk }
     if ($res -match 'Success') {
@@ -567,9 +595,9 @@ Signaler-Etape 4
 if ($SansControle) {
     Say "`nContrôle atelier non fait : à faire avant l'envoi (controle-atelier.ps1)." 'Yellow'
 } else {
-    while ($true) {
+    try { while ($true) {
         $global:PapoteControleRates = @()
-        if ($Oui) { & (Join-Path $PSScriptRoot 'controle-atelier.ps1') -Rapide } else { & (Join-Path $PSScriptRoot 'controle-atelier.ps1') }
+        if ($Oui) { & (Join-Path $PSScriptRoot 'controle-atelier.ps1') -Rapide } else { & (Join-Path $PSScriptRoot 'controle-atelier.ps1') -Reprendre }
         if ($LASTEXITCODE -eq 0) { $controleRates = @(); break }
         $controleRates = @($global:PapoteControleRates)
         if (-not $controleRates.Count) { $controleRates = @('arrêté avant la fin') }
@@ -578,6 +606,10 @@ if ($SansControle) {
             @{ v = 'O'; x = 'Refaire le contrôle' }, @{ v = 'N'; x = 'Continuer' }
         ) "Contrôle raté : $($controleRates -join ', '). Le refaire ? (O/N)"
         if ($answer -notmatch '^[oOyY]') { break }
+    } } catch {
+        # Fenêtre fermée en plein contrôle : la tablette ne reste pas sur « Contrôle du son » (28/12), elle revient à Papote.
+        Adb shell am start -n "$Package/.ControleActivity" --es etape fin | Out-Null
+        throw
     }
 }
 
@@ -633,8 +665,7 @@ if ($ok) {
 #         Une tablette de client doit avoir au moins la 255 : elle connaît le statut « chez Papote » (24/12). Plus
 #         ancienne, reliée à sa famille pendant la préparation, elle afficherait les photos et sonnerait ici, et la
 #         famille lirait « Mamie a vu ». Même numéro que VERSION_CHEZ_PAPOTE (functions/famille-preparee.js).
-#         Monter ce nombre quand une version devient indispensable à l'envoi.
-$VersionMinClient = 255
+#         ($VersionMinClient, en haut du script.)
 $vcFinale = Installed-VersionCode
 if ($canalChoisi -ne 'test' -and $vcFinale -lt $VersionMinClient) {
     $problemes += "Papote en version $vcFinale, trop ancienne pour un client (il faut $VersionMinClient ou plus) : publiez d'abord la dernière version pour toutes les tablettes (publier-mise-a-jour.ps1 puis promouvoir-mise-a-jour.ps1), puis relancez avec internet"
@@ -677,6 +708,7 @@ if ($refus.Count) {
     }
 }
 
+Remove-Item (Join-Path $env:TEMP "controle-reussis-$serie.txt") -ErrorAction SilentlyContinue
 Say "`n=== Terminé ! La tablette affiche Papote. ===" 'Cyan'
 if ($canalChoisi -eq 'test') {
     Say 'Canal des versions : TEST. Elle reçoit les versions publiées avec « publier-mise-a-jour.ps1 -Test ». Ne pas l''envoyer à un client ainsi.' 'Yellow'
@@ -686,8 +718,8 @@ if ($canalChoisi -eq 'test') {
 Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
 # Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
 Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit. Elle oublie alors le Wi-Fi : il faudra le remettre pour préparer le colis (ou elle passe par sa carte SIM).'
-# Une tablette de test, ou d'essai hors critères, ne part jamais chez un client : la fenêtre le dit au lieu de « Prête ».
-if ($canalChoisi -eq 'test') { $avertissements += 'Tablette sur le canal TEST : ne pas l''envoyer à un client ainsi.' }
-if ($refus.Count) { $avertissements += 'Tablette d''essai hors critères : ne pas l''envoyer à un client.' }
-if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton }
+# Une tablette de test, ou d'essai hors critères, ne part jamais chez un client : la fenêtre le dit : « Prête pour tes essais ».
+# Réussie quand même (28/12 : « Ne pas envoyer » et « Réessayer » se lisaient comme un échec).
+$pourEssai = $canalChoisi -eq 'test' -or $refus.Count -gt 0
+if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton $true $pourEssai } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton $true $pourEssai }
 Attendre-Fermeture

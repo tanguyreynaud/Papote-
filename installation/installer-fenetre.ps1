@@ -10,7 +10,7 @@
 #     les réponses (boutons de la page) repartent vers lui.
 # La fenêtre fermée, réduite longtemps ou en panne : l'installation en cours n'est JAMAIS coupée au milieu (25/12 : tablette
 # laissée à moitié faite, kiosque posé). Elle va jusqu'à sa prochaine question ou sa fin, puis tout s'arrête. Rien d'écrit en dehors du dépôt, hormis le
-# profil de la fenêtre Edge (%LOCALAPPDATA%\Papote\fenetre).
+# profil de la fenêtre Edge (%LOCALAPPDATA%\Papote\fenetre) et un journal par ouverture (%LOCALAPPDATA%\Papote\journal, les 20 derniers).
 # Essais : installation/tests/installer-fenetre.tests.ps1 (faux adb, sans navigateur).
 param(
     # Port de l'adresse locale (0 = un port libre au hasard)
@@ -51,7 +51,22 @@ if (-not $SansNavigateur -and -not $DansAdmin -and -not (Test-Path (Join-Path $e
 
 # Journal des événements envoyés à la page : chaque élément est un objet JSON déjà écrit.
 $script:Evts = New-Object 'System.Collections.Generic.List[string]'
-function Evt([hashtable]$m) { $script:Evts.Add(($m | ConvertTo-Json -Compress -Depth 4)) }
+function Evt([hashtable]$m) { $j = $m | ConvertTo-Json -Compress -Depth 4; $script:Evts.Add($j); Journal $j }
+
+# Journal sur le PC (28/12 : une fenêtre fermée en route ne laissait aucune trace). Les mêmes lignes que la page : aucune clé
+# ni aucun mot de passe n'y passe.
+$script:FichierJournal = $null
+if ($env:LOCALAPPDATA) {
+    try {
+        $d = Join-Path $env:LOCALAPPDATA 'Papote\journal'
+        New-Item -ItemType Directory -Force -Path $d | Out-Null
+        Get-ChildItem $d -Filter 'installation-*.txt' | Sort-Object Name -Descending | Select-Object -Skip 19 | Remove-Item -Force -ErrorAction SilentlyContinue
+        $script:FichierJournal = Join-Path $d "installation-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID.txt"
+    } catch { }
+}
+function Journal([string]$texte) {
+    if ($script:FichierJournal) { try { [IO.File]::AppendAllText($script:FichierJournal, "$(Get-Date -Format 'HH:mm:ss') $texte`r`n", $Utf8) } catch { } }
+}
 
 if (-not $Port) {
     $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
@@ -86,7 +101,45 @@ $script:Proc = $null
 $script:LectOut = $null
 $script:LectErr = $null
 
-function Lancer([string]$quoi, [bool]$canalTest = $false, [string]$code = '') {
+# Suivi dans Papote Admin (28/12, Tanguy : voir les tablettes en cours d'installation et reprendre). Un petit programme à part
+# (outils\gestion\suivre-installation.js) l'envoie : l'installation ne l'attend jamais, et marche pareil sans internet.
+$script:Suivi = $null       # tablette suivie : @{ serie; modele; etape; essai; etat; raisons }
+$script:SuiviAEnvoyer = $false
+$script:SuiviProc = $null
+$script:SuiviLe = Get-Date
+function Suivre($e) {
+    switch ("$($e.t)") {
+        'tablette' { $script:Suivi = @{ serie = "$($e.serie)"; modele = "$($e.modele)"; etape = 3; essai = $script:EnEssai; etat = 'en-cours'; raisons = @() }; $script:SuiviAEnvoyer = $true }
+        'etape' { if ($script:Suivi) { $script:Suivi.etape = [int]$e.n; $script:SuiviAEnvoyer = $true } }
+        'fin' {
+            if ($script:Suivi) {
+                $script:Suivi.etat = if ($e.ok -or $e.finie) { 'finie' } else { 'arretee' }
+                $script:Suivi.raisons = @($e.raisons | Where-Object { $_ })
+                $script:SuiviAEnvoyer = $true
+            }
+        }
+        'processus-fini' { if ($script:Suivi -and $script:Suivi.etat -eq 'en-cours') { $script:Suivi.etat = 'arretee'; $script:SuiviAEnvoyer = $true } }
+    }
+}
+function Envoyer-Suivi {
+    if ($script:SuiviProc) { if (-not $script:SuiviProc.HasExited) { return }; $script:SuiviProc.Dispose(); $script:SuiviProc = $null }
+    if (-not $script:Suivi) { return }
+    # Toujours en cours : redit toutes les 5 minutes, sinon Papote Admin la croit arrêtée (PC éteint, programme coupé).
+    if (-not $script:SuiviAEnvoyer -and -not ($script:Suivi.etat -eq 'en-cours' -and ((Get-Date) - $script:SuiviLe).TotalMinutes -ge 5)) { return }
+    $script:SuiviAEnvoyer = $false; $script:SuiviLe = Get-Date
+    if (-not @('cle-admin-firebase.json', 'cle-pc.json' | Where-Object { Test-Path (Join-Path $env:USERPROFILE ".papote\$_") }).Count) { return }
+    try {
+        $psi = New-Object Diagnostics.ProcessStartInfo 'node'
+        $psi.Arguments = '"' + (Join-Path $Depot 'outils\gestion\suivre-installation.js') + '"'
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        # Par l'environnement : ni guillemets ni accents à protéger dans la ligne de commande.
+        $psi.EnvironmentVariables['PAPOTE_SUIVI'] = [Convert]::ToBase64String($Utf8.GetBytes(($script:Suivi | ConvertTo-Json -Compress)))
+        $script:SuiviProc = [Diagnostics.Process]::Start($psi)
+    } catch { Journal "suivi pas envoyé : $($_.Exception.Message)" }
+    if ($script:Suivi.etat -ne 'en-cours') { $script:Suivi = $null }
+}
+
+function Lancer([string]$quoi, [bool]$canalTest = $false, [string]$code = '', [string]$reprise = '') {
     $fichier = Join-Path $Ici $(switch ($quoi) { 'diagnostic' { 'diagnostic.ps1' } 'effacer' { 'remettre-a-zero.ps1' } default { 'installer-tablette.ps1' } })
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
     if ($Lanceur) { $arguments += @($Lanceur, $fichier) } else { $arguments += $fichier }
@@ -96,6 +149,7 @@ function Lancer([string]$quoi, [bool]$canalTest = $false, [string]$code = '') {
         if ($canalTest -and $Options -notcontains '-Canal') { $arguments += @('-Canal', 'test') }
         # Code donné par Papote Admin (« Préparer une tablette de remplacement ») : elle entre seule dans la famille.
         if ($code) { $arguments += @('-Code', $code) }
+        if ($reprise) { $arguments += @('-Reprise', $reprise) }
     }
     $psi = New-Object Diagnostics.ProcessStartInfo ((Get-Process -Id $PID).Path)
     $psi.Arguments = ($arguments | ForEach-Object { if ("$_" -match '[\s"]') { '"' + ("$_" -replace '"', '\"') + '"' } else { "$_" } }) -join ' '
@@ -110,6 +164,7 @@ function Lancer([string]$quoi, [bool]$canalTest = $false, [string]$code = '') {
     $psi.EnvironmentVariables['PAPOTE_FENETRE'] = '1'
     Evt @{ t = 'debut'; mode = $quoi }
     $script:EntreeFermee = $false
+    $script:EnEssai = $canalTest
     $script:Proc = [Diagnostics.Process]::Start($psi)
     # Les réponses sont des lettres et des chiffres (O, N, 1, passer) : l'encodage de l'entrée n'a pas d'importance.
     $script:Proc.StandardInput.AutoFlush = $true
@@ -120,7 +175,7 @@ function Lancer([string]$quoi, [bool]$canalTest = $false, [string]$code = '') {
 function Ligne([string]$texte, [bool]$erreur) {
     if (-not $erreur -and $texte.StartsWith('@@PAPOTE ')) {
         $json = $texte.Substring(9)
-        try { $null = $json | ConvertFrom-Json; $script:Evts.Add($json); return } catch {}
+        try { $e = $json | ConvertFrom-Json; $script:Evts.Add($json); Journal $json; Suivre $e; return } catch {}
     }
     if ($texte.Trim()) { Evt @{ t = 'brut'; x = $texte.TrimEnd() } }
 }
@@ -143,6 +198,7 @@ function Pomper {
     if (-not $script:LectOut -and -not $script:LectErr -and $script:Proc.HasExited) {
         $script:Proc.WaitForExit()
         Evt @{ t = 'processus-fini'; code = $script:Proc.ExitCode }
+        Suivre @{ t = 'processus-fini' }
         $script:Proc = $null
     }
 }
@@ -259,10 +315,12 @@ function Traiter($ctx) {
                 if ($script:Proc) { Envoyer $ctx 409 'application/json' '{"ok":false}'; return }
                 $code = "$($demande.code)"
                 if ($code -and $code -cnotmatch '^[A-Z0-9]{8}$') { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }
-                Lancer $_ ("$($demande.v)" -eq 'test') $code
+                $reprise = "$($demande.reprise)"
+                if ($reprise -and $reprise -cnotmatch '^[A-Za-z0-9._:-]{4,40}$') { Envoyer $ctx 400 'application/json' '{"ok":false}'; return }
+                Lancer $_ ("$($demande.v)" -eq 'test') $code $reprise
             }
             'repondre' {
-                if ($script:Proc -and -not $script:EntreeFermee) { $script:Proc.StandardInput.WriteLine("$($demande.v)") }
+                if ($script:Proc -and -not $script:EntreeFermee) { Journal "réponse : $($demande.v)"; $script:Proc.StandardInput.WriteLine("$($demande.v)") }
             }
             'verifier-poste' { Verifier-Poste }
             # En mémoire seulement, transmis aux scripts lancés d'ici (outils\gestion\poste.js).
@@ -292,6 +350,7 @@ try {
             try { Traiter $ctx } catch { try { Envoyer $ctx 500 'text/plain' "$($_.Exception.Message)" } catch {} }
         }
         Pomper
+        Envoyer-Suivi
         # La page est ouverte : vérification du PC (git pull peut prendre quelques secondes).
         if (-not $pcVerifie -and $script:DernierAppel) { $pcVerifie = $true; Verifier-PC }
         # Le PC sort de veille (ou git a pris du temps) : la page n'a pas pu parler non plus, on lui laisse sa chance.
@@ -307,4 +366,8 @@ try {
 } finally {
     Arreter-Script
     $listener.Stop()
+    # Programme fermé en pleine installation : Papote Admin le sait tout de suite. 15 secondes au plus, puis tant pis.
+    if ($script:Suivi -and $script:Suivi.etat -eq 'en-cours') { Suivre @{ t = 'processus-fini' } }
+    $fin = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $fin -and ($script:SuiviAEnvoyer -or $script:SuiviProc)) { Envoyer-Suivi; Start-Sleep -Milliseconds 200 }
 }

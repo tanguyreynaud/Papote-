@@ -21,11 +21,17 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 # Lanceur : pas d'internet, pas d'attente réelle (Start-Sleep), le reste tel quel.
 $lanceur = Join-Path $dossier 'lancer.ps1'
 @'
-function global:Invoke-RestMethod { throw 'pas d''internet (essai)' }
-function global:Invoke-WebRequest { throw 'pas d''internet (essai)' }
-function global:Start-Sleep { param([int]$Seconds) }
+function global:Invoke-RestMethod {
+    if (-not $env:FAKE_PUBLIEE) { throw 'pas d''internet (essai)' }
+    [pscustomobject]@{ versionCode = [int]$env:FAKE_PUBLIEE; versionName = "2.99.$env:FAKE_PUBLIEE"; url = 'https://exemple.test/x.apk'; sha256 = 'a' * 64 }
+}
+function global:Invoke-WebRequest { Add-Content (Join-Path $env:FAKE_DIR 'journal') 'TELECHARGEMENT'; throw 'pas d''internet (essai)' }
+function global:Start-Sleep { param([int]$Seconds, [int]$Milliseconds) }
 $s = $args[0]; $h = @{}
-for ($i = 1; $i -lt $args.Count; $i++) { $h[$args[$i].TrimStart('-')] = $true }
+for ($i = 1; $i -lt $args.Count; $i++) {
+    $nom = $args[$i].TrimStart('-')
+    if ($i + 1 -lt $args.Count -and $args[$i + 1] -notmatch '^-') { $i++; $h[$nom] = $args[$i] } else { $h[$nom] = $true }
+}
 & $s @h
 exit $LASTEXITCODE
 '@ | Set-Content -Path $lanceur -Encoding UTF8
@@ -35,7 +41,7 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_PUBLIEE', 'FAKE_VOIX', 'FAKE_CHARGE', 'FAKE_CASQUE', 'FAKE_MICRO') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$script:pathOrigine"
     $env:USERPROFILE = $dossier
@@ -46,7 +52,7 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $sortie = ($donnees | & $pwsh -NoProfile -File $lanceur $installeur @options 2>&1 | ForEach-Object { "$_" }) -join "`n"
     $code = $LASTEXITCODE
     $s = @{}
-    foreach ($f in Get-ChildItem (Join-Path $etat 's') -File -ErrorAction SilentlyContinue) { $s[$f.Name] = (Get-Content $f.FullName -Raw).Trim() }
+    foreach ($f in Get-ChildItem (Join-Path $etat 's') -File -ErrorAction SilentlyContinue) { $s[$f.Name] = "$(Get-Content $f.FullName -Raw)".Trim() }
     $journal = if (Test-Path (Join-Path $etat 'journal')) { Get-Content (Join-Path $etat 'journal') } else { @() }
     return [pscustomobject]@{ Sortie = $sortie; Code = $code; Etat = $s; Journal = $journal }
 }
@@ -264,6 +270,68 @@ Test-Cas 'fenêtre fermée en pleine question (entrée standard coupée) → arr
     $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
     Assert-Vrai ($fin.Count -eq 1 -and ($fin[0].raisons -join ' ') -match 'fenêtre a été fermée') "fin qui le dit (sortie : $($r.Sortie))"
     Assert-Vrai (-not ($r.Journal -match 'set-device-owner')) 'kiosque jamais posé'
+}
+
+# 28/12, première vraie installation (Tanguy) : fenêtre fermée en route, voix ratée, tout à refaire.
+$dejaReussis = Join-Path $dossier 'controle-reussis-SER123.txt'
+function Installer-Controle([hashtable]$faux, [string[]]$options, [string]$entree) {
+    $env:PAPOTE_FENETRE = '1'
+    try { return Installer $faux $options $entree } finally { Remove-Item env:PAPOTE_FENETRE -ErrorAction SilentlyContinue }
+}
+Test-Cas 'contrôle : seul l''essai raté est refait, puis tout est oublié à la fin' {
+    Remove-Item $dejaReussis -ErrorAction SilentlyContinue
+    # Installer, son, casque, prêt au micro, micro raté (niveau trop bas), caméra ; refaire ; micro encore ; continuer.
+    $r = Installer-Controle @{ FAKE_CASQUE = '1'; FAKE_MICRO = '10' } @() "O`nO`nO`n`nO`nO`n`nN"
+    $q = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'question' } | ForEach-Object { $_.id })
+    Assert-Vrai (($q -join ',') -eq 'confirmer,controle,controle,micro-pret,controle,controle-refaire,micro-pret,controle-refaire') "questions (reçu $($q -join ','))"
+    Assert-Vrai (@($r.Journal | Where-Object { $_ -match 'etape son' }).Count -eq 2) 'son joué deux fois au premier tour, plus jamais ensuite'
+    Assert-Vrai ((Get-Content $dejaReussis) -contains 'Caméra' -and (Get-Content $dejaReussis) -notcontains 'Micro') 'essais réussis gardés'
+    # Relancée : « Reprendre » avec la même tablette, seul le micro est demandé.
+    $r = Installer-Controle @{ FAKE_KIOSQUE = '1'; FAKE_VC = '255' } @('-Reprise', 'SER123') "`nO"
+    $m = Messages-Fenetre $r
+    $q = @($m | Where-Object { $_.t -eq 'question' } | ForEach-Object { $_.id })
+    Assert-Vrai (($q -join ',') -eq 'micro-pret,controle') "reprise : seulement le micro (reçu $($q -join ','))"
+    $fin = @($m | Where-Object { $_.t -eq 'fin' })[0]
+    Assert-Vrai ($fin.ok -and $fin.finie) "fin réussie (sortie : $($r.Sortie))"
+    Assert-Vrai (-not (Test-Path $dejaReussis)) 'essais oubliés une fois l''installation finie'
+}
+Test-Cas 'fenêtre fermée pendant le contrôle : la tablette revient à Papote, pas de « erreur imprévue »' {
+    $r = Installer-Controle @{} @('-Reprise', 'SER123') '<EOF>'
+    Assert-Vrai ($r.Journal[-1] -match 'ControleActivity --es etape fin') "écran rendu (dernier appel : $($r.Journal[-1]))"
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and "$($fin[0].raisons)" -eq 'La fenêtre a été fermée.' -and $r.Sortie -notmatch 'erreur imprévue') "raison claire (sortie : $($r.Sortie))"
+}
+Test-Cas 'reprendre avec une autre tablette : demandé, « Arrêter » ne touche à rien' {
+    $r = Installer-Controle @{} @('-SansControle', '-Reprise', 'AUTRE99') 'N'
+    $q = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'question' })
+    Assert-Vrai ($q.Count -eq 1 -and $q[0].id -eq 'autre-tablette') 'question posée'
+    Assert-Vrai (-not ($r.Journal -match '^install|settings put')) 'rien installé'
+}
+foreach ($n in 0, 1, 2, 9) {
+    Test-Cas "voix française qui arrive après $n autorisation(s) : $(if ($n -lt 4) { 'bonne' } else { 'ratée, dite' }), et l'autorisation est toujours retirée" {
+        $r = Installer @{ FAKE_VOIX = "$n" } @('-Oui')
+        $a = @($r.Journal | Where-Object { $_ -match 'whitelist 10205' })
+        Assert-Vrai ($a.Count -and $a[-1] -match 'remove') "retirée (reçu $($a -join ' | '))"
+        Assert-Vrai (($r.Sortie -match 'OK  Voix de la tablette') -eq ($n -lt 4)) "résultat (sortie : $($r.Sortie))"
+    }
+}
+Test-Cas 'version du canal déjà sur la tablette, mini-appli de charge déjà ouverte → ni téléchargement ni attente' {
+    $r = Installer @{ FAKE_PUBLIEE = '258'; FAKE_VC = '258'; FAKE_CHARGE = '1' }
+    Assert-Vrai ($r.Code -eq 0) "code 0 (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match 'TELECHARGEMENT|^install')) 'rien téléchargé ni posé'
+    Assert-Vrai ($r.Sortie -notmatch 'attente du message Android') 'pas d''attente'
+    $r = Installer @{ FAKE_PUBLIEE = '258'; FAKE_VC = '253' }
+    Assert-Vrai ($r.Journal -match 'TELECHARGEMENT') 'ancienne version : téléchargée'
+}
+Test-Cas 'tablette d''essai réussie : fin bonne, dite « essai », jamais « Ne pas envoyer »' {
+    $r = Installer-Controle @{} @('-SansControle', '-Canal', 'test') 'O'
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -and $fin[0].essai -and -not $fin[0].raisons) "fin ($($fin | ConvertTo-Json -Compress))"
+}
+Test-Cas 'aucune version assez récente publiée pour les clients : dit tout de suite, tablette pas touchée' {
+    $r = Installer @{ FAKE_PUBLIEE = '253' }
+    Assert-Vrai ($r.Code -eq 1 -and $r.Sortie -match 'Pas encore possible pour un client') "refus (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match '^install|set-device-owner|reboot')) 'rien fait'
 }
 
 Remove-Item -Recurse -Force $dossier -ErrorAction SilentlyContinue

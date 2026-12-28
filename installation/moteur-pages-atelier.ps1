@@ -33,7 +33,8 @@ if ($etats | Where-Object { $_ -match '^(READY|LOADED|PIN_REQUIRED|PUK_REQUIRED|
 }
 # Depuis Android 10, le moteur s'appuie sur une bibliothèque à part (com.google.android.trichromelibrary_<n°>), de la même
 # version : sans elle, une autre tablette refuserait la copie.
-$details = Adb shell dumpsys package $WebView
+# « Hidden system packages » décrit la version d'usine, remplacée depuis : sa bibliothèque n'est pas celle du moteur en service (28/12).
+$details = ((Adb shell dumpsys package $WebView) -split '(?m)^Hidden system packages')[0]
 $bibliotheque = [regex]::Match($details, '(/\S*trichromelibrary\S*\.apk)').Groups[1].Value
 if ($details -match 'trichromelibrary' -and -not $bibliotheque) { Say 'Bibliothèque du moteur des pages introuvable : copie impossible.' 'Red'; exit 1 }
 $chemins = @([regex]::Matches((Adb shell pm path $WebView), 'package:(\S+\.apk)') | ForEach-Object { $_.Groups[1].Value })

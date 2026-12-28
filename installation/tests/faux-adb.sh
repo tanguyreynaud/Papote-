@@ -61,6 +61,26 @@ case "$*" in
   "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
   "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
   "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
+  "dumpsys package com.papote.charge") [ -n "$FAKE_CHARGE" ] && echo "    User 0: ceDataInode=1 installed=true hidden=false stopped=false notLaunched=false enabled=0";;
+  # Voix de Google : FAKE_VOIX = nombre d'autorisations avant que la voix française soit sur la tablette ; avant, elle échoue.
+  "dumpsys package com.google.android.tts") echo "userId=10205";;
+  "settings get secure tts_default_synth") echo null;;
+  "cmd netpolicy add restrict-background-whitelist 10205") set_ voixok 1; set_ voixn $(( $(get voixn 0) + 1 ));;
+  "cmd netpolicy remove restrict-background-whitelist 10205") set_ voixok 0;;
+  am\ start*ControleActivity*) e=$(echo "$*" | sed 's/.*--es etape \([a-z]*\).*/\1/'); c=$D/s/controle
+    case "$e" in
+      son|ecran) echo "$e=ok" >> $c;;
+      micro) echo "micro=niveau ${FAKE_MICRO:-5000}" >> $c;;
+      camera) echo "camera=avant" >> $c;;
+      medias) printf 'photo=ok\nvoix-mp3=ok\nvideo-page=ok\nreseau=ok\nmedias=fini\n' >> $c;;
+      video) echo "video=ok" >> $c;;
+      voix) if [ "$(get voixok 0)" = 1 ] || [ "$(get voixn 0)" -ge "${FAKE_VOIX:-0}" ]; then echo "voix=ok" >> $c; else echo "voix=erreur lecture" >> $c; fi;;
+    esac;;
+  cat*controle.txt) get controle;;
+  rm*controle.txt) rm -f $D/s/controle;;
+  sed*controle.txt) m=$(echo "$*" | sed "s/.*'\/^\([a-z]*\)=.*/\1/"); [ -f $D/s/controle ] && sed -i "/^$m=/d" $D/s/controle;;
+  "dumpsys audio") [ -n "$FAKE_CASQUE" ] && { n=$(get casque 0); set_ casque $((n+1)); [ $(( (n%4+1)/2 )) = 1 ] && echo "Devices: headset(4)"; };;
+  "dumpsys connectivity") echo "ni{WIFI CONNECTED extra IS_VALIDATED";;
   "dumpsys package com.google.android.webview") echo "versionName=$(get webview ${FAKE_WEBVIEW:-151.0.1})"
     echo "usesStaticLibraries:"; echo "  com.google.android.trichromelibrary version:799900100"
     echo "usesLibraryFiles:"; echo "  /data/app/~~Ab==/com.google.android.trichromelibrary_799900100-Cd==/base.apk";;

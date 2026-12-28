@@ -77,3 +77,18 @@ test('clé de la tablette : une ligne CLE=, sans firebase-admin installé', asyn
   await lancer('admin/cle-tablette.js', ['--retirer', 'S1']);
   assert.strictEqual(recu[0].action, 'retirer-cle');
 });
+
+test('suivi d\'une installation : envoyé par le serveur ; n° de série illisible, rien ne part ; panne sans bruit', async () => {
+  repondre = () => [200, { result: { lignes: [], code: 0 } }];
+  const suivre = async (d) => {
+    process.env.PAPOTE_SUIVI = Buffer.from(JSON.stringify(d)).toString('base64');
+    try { return await lancer('gestion/suivre-installation.js', []); } finally { delete process.env.PAPOTE_SUIVI; }
+  };
+  const r = await suivre({ serie: 'SER123', modele: 'Tab 60', etape: 4, essai: false, etat: 'arretee', raisons: 'La fenêtre a été fermée.' });
+  assert.deepStrictEqual([r.code, r.stdout, r.stderr], [0, '', '']);
+  assert.deepStrictEqual([recu[0].action, recu[0].serie, recu[0].etat, recu[0].raisons], ['suivi', 'SER123', 'arretee', ['La fenêtre a été fermée.']]);
+  await suivre({ serie: '../x', etat: 'finie' });
+  assert.strictEqual(recu.length, 0);
+  repondre = NON;
+  assert.deepStrictEqual([(await suivre({ serie: 'SER123', etat: 'finie' })).stderr], ['']);
+});
