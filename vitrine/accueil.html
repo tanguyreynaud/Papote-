@@ -74,7 +74,8 @@
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
      dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
      pour prendre la même place : rien ne saute quand la vraie police arrive. -->
-<link rel="preload" as="image" type="image/webp" imagesrcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" imagesizes="(max-width: 900px) calc(100vw - 40px), 560px" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" media="(max-width: 900px)" imagesrcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" imagesizes="min(calc(100vw - 40px), 544px, 73vh)" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" media="(min-width: 900.1px)" imagesrcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" imagesizes="544px" fetchpriority="high">
 <link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -153,8 +154,9 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .top nav .btn-ghost:hover { background: var(--accent-soft); }
 .top nav .btn + .btn { margin-left: -.5rem; }
 /* Téléphone : menu ☰ (Tanguy, 29/10). Le bouton Commander reste visible, les autres liens s'ouvrent en dessous. */
+/* Jusqu'à 900 px : « Être prévenu », plus long que « Commander », débordait sur les petites tablettes. */
 .menu-bouton { display: none; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .top .wrap { position: relative; gap: .6rem; }
   .top nav { gap: .6rem; }
   .top nav .btn { min-height: 2.5rem; padding: .35rem .9rem; font-size: .92rem; } /* plus petit à côté du logo (Tanguy, 01/12) */
@@ -189,18 +191,17 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 /* Téléphone : deux promesses sur une seule ligne ; les 30 jours restent dits plus bas (tarifs, questions). */
 @media (max-width: 600px) { .bandeau-large { display: none; } }
 /* Photo du hero (Tanguy, 01/12) : à droite du texte sur ordinateur ; sur téléphone, en bandeau au-dessus du titre,
-   et le bouton Commander remonte juste sous le prix pour tenir dans le premier écran. Jamais de texte sur la photo.
-   Sur ordinateur elle prend un peu plus de la moitié de la largeur et va du haut de « Zéro clic » au bas du bouton
-   Commander : ce qui suit le bouton (.hero-suite) est sur une seconde ligne de la grille.
+   et le bouton Commander remonte juste sous le prix pour tenir dans le premier écran.
+   Depuis le 28/12, une image composée (la mamie, la tablette, le téléphone) : elle garde ses proportions, jamais rognée,
+   une version carrée sur ordinateur (« haut »), une plus large sur téléphone (« haut-tel »).
    Fond crème tant que l'image n'est pas là. */
-.hero-photo { position: relative; align-self: stretch; min-height: 22rem; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
-.hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
+.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
+.hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .prix-detail { color: var(--muted); margin-top: -1rem; }
 @media (max-width: 900px) {
   .hero { padding-top: 1rem; }
   .hero .wrap { gap: .9rem; }
-  .hero-photo { grid-column: 1; margin-bottom: .2rem; min-height: 0; height: clamp(8rem, 21vh, 16rem); border-radius: 20px; box-shadow: none; }
-  .hero-photo img { object-position: 60% 22%; }
+  .hero-photo { grid-column: 1; justify-self: center; margin: 0 auto .2rem; width: min(100%, 34rem, 73vh); aspect-ratio: 350 / 250; border-radius: 20px; box-shadow: none; }
   .hero-text { gap: .9rem; }
   .hero-text .lead { order: 3; }
   .hero-text .prix-detail { margin-top: -.7rem; font-size: .98rem; }
@@ -429,7 +430,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="hero">
     <div class="wrap">
       <figure class="hero-photo">
-        <picture><source type="image/webp" srcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" sizes="(max-width: 900px) calc(100vw - 40px), 560px"><img src="mamie.jpg?v=fd327507" alt="Une grand-mère sourit en regardant sa tablette" width="1365" height="768" fetchpriority="high"></picture>
+        <picture><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
       </figure>
       <div class="hero-text">
         <h1>Toute la famille réunie <span>pour papoter.</span></h1>
