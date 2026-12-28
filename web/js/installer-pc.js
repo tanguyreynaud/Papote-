@@ -4,7 +4,8 @@
 //   1. Papote Admin tire un port et un jeton au hasard, puis ouvre « papote-installer:<port>/<jeton> » ; Windows lance le
 //      programme (adresse posée par l'icône du bureau « Installer une tablette », ouverte au moins une fois sur ce PC).
 //   2. Le programme sert sa page sur http://localhost:<port>, que seul Papote Admin a le droit d'afficher.
-//   3. La page dit où elle en est (postMessage) ; Papote Admin ne lui commande rien, tous les boutons sont dans la page.
+//   3. La page dit où elle en est (postMessage) ; tous les boutons sont dans la page. Seul « Reprendre » (28/12) vient de Papote
+//      Admin : il lui donne le n° de série de la tablette arrêtée, et le programme vérifie que c'est elle qui est branchée.
 //   4. PC pas encore relié à Papote : la page envoie l'empreinte de sa clé, Papote Admin demande, puis la relie (28/12).
 //      Demandé par une personne qui n'est pas responsable : il attend un accord (« À faire », Réglages › Personnes).
 //   5. À chaque ouverture, Papote Admin donne à la page le laissez-passer de la personne connectée : ce qu'on peut faire sur
@@ -31,7 +32,7 @@ export function nouvelleLiaison(hasard = (n) => crypto.getRandomValues(new Uint8
 /** « Préparer ce PC » (web/Preparer-ce-PC.bat) avec l'adresse que la page attend. */
 export const fichierPour = (bat, lien) => bat.replace('set "LIEN="', `set "LIEN=${lien}"`);
 
-export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisserPasser, responsable = () => true, lancer = (lien) => { location.href = lien; } }) {
+export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisserPasser, responsable = () => true, fini = () => {}, lancer = (lien) => { location.href = lien; } }) {
   const zone = fenetre.querySelector('.installer-pc-zone');
   const attente = fenetre.querySelector('.installer-pc-attente');
   const aide = fenetre.querySelector('.installer-pc-aide');
@@ -41,6 +42,7 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
   let cadre = null;
   let etat = null; // null (pas encore là), ouverte, accueil, en-cours, fin, perdu
   let minuteurs = [];
+  let reprise = null; // tablette de « Reprendre » : { serie, nom, essai }
 
   const plusTard = (f, ms) => { minuteurs.push(setTimeout(f, ms)); };
   const arreterMinuteurs = () => { minuteurs.forEach(clearTimeout); minuteurs = []; };
@@ -118,11 +120,12 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
     arreterMinuteurs();
     attente.hidden = true; aide.hidden = true; autorisation.hidden = true;
     cadre.classList.add('prete');
+    if (reprise && etat === 'ouverte') { cadre.contentWindow.postMessage({ papote: 'admin', reprendre: reprise }, liaison.origine); }
     if (etat === 'ferme') { retirer(); fenetre.close(); }
   });
   // Fermer pendant l'installation : on prévient. Ce qui est commencé finit sur le PC, jusqu'à la prochaine question.
   const fermer = async () => {
-    if (etat === 'en-cours' && !await demander('Fermer l\'installation ?\n\nLa tablette n\'est pas encore prête. Il faudra recommencer.', { oui: 'Fermer', non: 'Continuer', danger: true })) return;
+    if (etat === 'en-cours' && !await demander('Fermer l\'installation ?\n\nLa tablette n\'est pas encore prête. Tu pourras la reprendre dans « Stocks et envois ».', { oui: 'Fermer', non: 'Continuer', danger: true })) return;
     retirer();
     fenetre.close();
   };
@@ -133,7 +136,11 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
   fenetre.addEventListener('close', () => { if (cadre && etat === 'en-cours') fenetre.showModal(); });
   window.addEventListener('beforeunload', (e) => { if (etat === 'en-cours') e.preventDefault(); });
 
-  return function installer() {
+  fenetre.addEventListener('close', () => fini());
+
+  // Aussi branché tel quel sur des boutons : sans n° de série (un évènement), c'est une nouvelle tablette.
+  return function installer(tablette) {
+    reprise = tablette?.serie ? { serie: tablette.serie, nom: tablette.nom, essai: tablette.essai === true } : null;
     if (!fenetre.open) fenetre.showModal();
     commencer();
   };

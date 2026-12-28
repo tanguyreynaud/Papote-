@@ -39,3 +39,10 @@ test('un clic à côté de la fenêtre ne coupe pas l\'installation (28/12, chez
   assert.match(lire('admin.html'), /id="d-installer-pc" class="[^"]*\binstaller-pc\b/);
   assert.match(lire('js/gestion.js'), /'dialog:not\(\.installer-pc\)'\)\.forEach\(\(d\) => d\.addEventListener\('click'/);
 });
+
+test('« Reprendre » : le bouton d\'une nouvelle tablette n\'en reprend jamais une autre, et les listes suivent l\'installation', () => {
+  const js = lire('js/installer-pc.js');
+  assert.match(js, /reprise = tablette\?\.serie \? /, 'un clic simple passe un évènement, sans n° de série');
+  assert.match(js, /reprise && etat === 'ouverte'/);
+  assert.match(lire('js/gestion.js'), /action: 'installations'/);
+});

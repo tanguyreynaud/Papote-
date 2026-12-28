@@ -1473,6 +1473,17 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre { gap: 0; padding: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre .colis-compte:first-child { border-top: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-compte > span { flex: 1; min-width: 0; }
+.admin-body #page-colis .colis-sous-titre { margin: 0; font: 700 18px var(--display); }
+.admin-body #page-colis .installation-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 18px; }
+.admin-body #page-colis .installation-etat { flex: none; padding: 4px 12px; border-radius: 999px; background: var(--indigo-fond); color: var(--accent); font-size: 14px; font-weight: 700; }
+.admin-body #page-colis .arretee .installation-etat { background: var(--rouge-fond); color: #b91c1c; }
+.admin-body #page-colis .installation-barre { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.admin-body #page-colis .installation-barre i { height: 6px; border-radius: 3px; background: var(--line); }
+.admin-body #page-colis .installation-barre .fait, .admin-body #page-colis .installation-barre .ici { background: var(--accent); }
+.admin-body #page-colis .installation-barre .ici { opacity: .5; }
+.admin-body #page-colis .installation small { font-size: 14px; color: var(--muted); }
+.admin-body #page-colis .installation .colis-deux.seul { grid-template-columns: 1fr; }
+.admin-body #page-colis .installation-raison { margin: 0; font-size: 15px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .admin-body .service-ouvrir { display: inline-block; margin-top: 6px; color: var(--accent); font-weight: 700; text-decoration: none; font-size: 13px; }
 /* Racheter en un clic (Tanguy, 28/12) : lien vers la page du vendeur. Petit dans une liste, plein sur la fiche. */

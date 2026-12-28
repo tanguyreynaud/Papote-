@@ -1458,15 +1458,34 @@ const installerParPc = creerInstallationPc($('d-installer-pc'), {
   ouvrir: async (empreinte) => {
     try { return await appeler('gestionPoste', { action: 'ouvrir', empreinte }); } catch (e) { return { raison: messageErreur(e) }; }
   },
+  // Le PC dit au serveur où il s'est arrêté dans les secondes qui suivent.
+  fini: () => [1500, 6000, 14000].forEach((ms) => setTimeout(relireInstallations, ms)),
   relier: async (empreinte, nom) => {
     try { const r = await appeler('gestionPoste', { action: 'relier', empreinte, nom }); annoncer(r.attente ? 'Demande envoyée' : 'PC relié'); } catch (e) { prevenir(messageErreur(e), { lien: lienErreur(e) }); }
   },
 });
 $('btn-installer-pc').addEventListener('click', installerParPc);
+// Tablettes en cours d'installation (functions/suivi-installation.js) : relues seules, « Stocks et envois » à l'écran. Le reste
+// de l'admin n'est pas rechargé.
+const surColis = () => !document.hidden && location.hash.slice(1) === 'colis' && !$('page-colis').hidden;
+async function relireInstallations() {
+  if (!donnees) return;
+  let liste;
+  try { ({ installations: liste } = await appeler('gestionPoste', { action: 'installations' })); } catch { return; } // au prochain tour
+  if (JSON.stringify(liste) === JSON.stringify(donnees.installations || [])) return;
+  donnees.installations = liste;
+  if (surColis()) dessinerColis(donnees);
+}
+setInterval(() => { if (surColis()) relireInstallations(); }, 20000);
 // Au téléphone : ni câble, ni QR code.
 for (const id of ['btn-installer-pc', 'btn-installer-qr']) $(id).hidden = !surPc();
 
 const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => etatCommande(c), installer: surPc() ? installerParPc : null,
+  async oublierInstallation(serie) {
+    await appeler('gestionPoste', { action: 'oublier-installation', serie });
+    donnees.installations = (donnees.installations || []).filter((i) => i.serie !== serie);
+    dessinerColis(donnees);
+  },
   annoncer,
   async lirePhoto(brut) {
     const fichier = await alleger(brut);

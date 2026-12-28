@@ -85,6 +85,16 @@ const dateCourte = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: '2-di
 // Trait d'union insécable : « T-005 » ne se coupe jamais.
 const numeroAffiche = (ref) => String(ref).replace(/-/g, '\u2011');
 
+// Où en est une installation (étapes du programme du PC, functions/suivi-installation.js).
+const ETAPES_INSTALLATION = { 2: 'Branchement', 3: 'Installation de Papote', 4: 'Contrôle du matériel', 5: 'Dernier redémarrage' };
+const heureOuJour = (ms) => (new Date(ms).toDateString() === new Date().toDateString()
+  ? `à ${new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : `le ${dateCourte(ms)}`);
+// Son numéro T-… si elle en a un, sinon son modèle et la fin de son n° de série (deux tablettes pareilles côte à côte).
+export function nomInstallation(i, stock) {
+  const ref = stock.find((t) => t.serieAndroid === i.serie)?.ref;
+  return ref ? numeroAffiche(ref) : `${String(i.modele || 'Tablette').replace(/^Blackview /i, '')} (n° …${String(i.serie).slice(-4)})`;
+}
+
 const LIBELLES_PROBLEME = { manquant: 'pas arrivé', abime: 'abîmé' };
 const siens = (p, genre) => p.produits.filter((q) => q.probleme === genre).map((q) => `${q.n} × ${q.nom}`).join(', ');
 // Problèmes pas encore réglés, les plus anciens d'abord : [{ achat, probleme }].
@@ -133,8 +143,8 @@ function fusionnerEnfants(zone, nouveaux) {
 }
 
 // outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), joindreCommande (fichier → { fait }), releverMails, annoncer,
-// installer (ouvre l'installation par câble ; null ailleurs que sur le PC) }.
-export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer, installer = null }) {
+// installer (ouvre l'installation par câble, ou reprend celle de la tablette donnée ; null ailleurs que sur le PC), oublierInstallation (n° de série) }.
+export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer, installer = null, oublierInstallation }) {
   // Les gestes sont relus à chaque toucher : un élément gardé (fusionner) suit toujours le dernier dessin.
   const h = (tag, attrs, ...enfants) => {
     const paires = Object.entries(attrs || {});
@@ -162,6 +172,27 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
 
   const resteAttendu = () => (manque ? h('p', { class: 'colis-lecture', role: 'status' }, h('strong', {}, 'Pas arrivé : '), `${manque}. Papote l'attend toujours : ça reste dans la liste pour le prochain colis.`) : null);
 
+  // Tablettes en cours d'installation, ou arrêtées en route : d'un coup d'œil, et on reprend (Tanguy, 28/12).
+  function installations(d) {
+    const liste = d.installations || [];
+    if (!liste.length) return [];
+    return [h('h2', { class: 'colis-sous-titre' }, liste.length > 1 ? 'Tablettes en cours d\'installation' : 'Tablette en cours d\'installation'), ...liste.map((i) => {
+      const nom = nomInstallation(i, d.stock);
+      const arretee = i.etat === 'arretee';
+      return h('div', { class: `colis-carte installation${arretee ? ' arretee' : ''}`, 'data-serie': i.serie },
+        h('div', { class: 'installation-tete' }, h('strong', {}, nom), h('span', { class: 'installation-etat' }, arretee ? 'Arrêtée' : 'En cours')),
+        h('div', { class: 'installation-barre', role: 'img', 'aria-label': `Étape ${i.etape - 1} sur 4` }, ...[2, 3, 4, 5].map((n) => h('i', { class: n < i.etape ? 'fait' : n === i.etape ? 'ici' : '' }))),
+        h('small', {}, `${ETAPES_INSTALLATION[i.etape] || 'Installation'}${arretee ? `, arrêtée ${heureOuJour(i.vuLe)}` : ''}${i.pc ? ` · sur « ${i.pc} »` : ''}${i.essai ? ' · tablette d\'essai' : ''}`),
+        arretee && i.raisons?.length ? h('p', { class: 'installation-raison' }, i.raisons[0]) : null,
+        arretee ? h('div', { class: `colis-deux${installer ? '' : ' seul'}` },
+          installer ? h('button', { type: 'button', class: 'primary', onclick: () => installer({ serie: i.serie, nom, essai: i.essai }) }, 'Reprendre') : h('small', {}, 'À reprendre sur un PC, avec le câble.'),
+          h('button', { type: 'button', class: 'secondary', onclick: async () => {
+            if (!await demander(`Retirer ${nom} de cette liste ?\n\nLa tablette et le stock ne changent pas. Tu pourras la réinstaller plus tard.`, { oui: 'Retirer' })) return;
+            try { await oublierInstallation(i.serie); } catch (e) { prevenir(`Elle est encore dans la liste.\n\n${messageErreur(e)}`); }
+          } }, 'Retirer de la liste')) : null);
+    })];
+  }
+
   function accueil(d) {
     const attendues = commandesAttendues(d).length;
     const familles = d.commandes.filter((c) => etatCommande(c) === 'a-envoyer').length;
@@ -171,6 +202,7 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
     const problemes = problemesOuverts(d.depenses);
     return [
       resteAttendu(),
+      ...installations(d),
       ...problemes.map((x) => h('a', { class: 'colis-ligne lien probleme', href: `#colis/probleme/${encodeURIComponent(x.achat.id)}` }, dessin('probleme'),
         h('span', {}, h('strong', {}, 'Problème en cours'), h('small', {}, problemeEnClair(x))), h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'))),
       bouton('#colis/recu', 'recu', 'J\'ai reçu un colis', attendues ? `${pluriel(attendues, 'commande')} attendue${attendues > 1 ? 's' : ''}` : 'Aucune commande attendue'),
