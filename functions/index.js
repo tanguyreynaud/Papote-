@@ -2137,6 +2137,7 @@ exports.stripeWebhook = onRequest(
           await noterMoyenPaiement(event.data.object);
           await noterAncienneCarte(event.data.object);
           await retardRegle(event.data.object);
+          await verifierJoursDePause(event.data.object);
         }
       } else if (event.type === 'invoice.created') {
         const f = event.data.object;
@@ -2477,6 +2478,22 @@ async function retirerJoursDePause(facture, id) {
   const fait = await pauseImpaye.ajuster({ stripe: stripe(), facture, commande: id, c, abonnement: abonnement && abonnement.stripeSubscriptionId === id ? abonnement : null });
   if (fait) logger.info(`Commande ${id} : jours de pause retirés de la facture ${facture} (${fait}).`);
   return fait;
+}
+
+// Mois prélevé sans retirer les jours de pause : Papote est prévenu, avec la somme à rendre.
+async function verifierJoursDePause(facture) {
+  const id = facture.subscription && typeof facture.subscription === 'object' ? facture.subscription.id : facture.subscription;
+  if (!id || facture.billing_reason !== 'subscription_cycle') return;
+  const snap = await db.doc(`commandes/${id}`).get();
+  if (!snap.exists || !(snap.get('pausesImpaye') || []).length) return;
+  const x = pauseImpaye.prelevesEnTrop(await stripe().invoices.retrieve(facture.id), snap.data());
+  if (!x) return;
+  logger.warn(`Commande ${id} : facture ${facture.id} prélevée sans retirer ${x.jours} jours de pause.`);
+  await prevenirPapote(`Jours de pause prélevés en trop : ${snap.get('nom') || snap.get('email') || id} (${mail.euros(x.trop)} à rendre)`, snap, [
+    `Papote a été en pause ${x.jours} jours sur ${x.sur} pendant ce mois, et le mois a été prélevé en entier.`,
+    `Remboursez ${mail.euros(x.trop)} depuis Stripe, facture ${facture.number || facture.id}.`,
+    'Si cela se répète, le message « invoice.created » manque dans le webhook de Stripe.',
+  ]);
 }
 
 // Mois d'abonnement prélevé alors que la carte du nouveau payeur est attendue : c'est l'ancien qui a payé.
