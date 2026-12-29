@@ -866,6 +866,17 @@ function moisRembourse({ nom, famille, montant }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
 }
 
+// Jours sans tablette pendant une panne, au prorata du mois payé (panne-prorata.js).
+function panneRemboursee({ nom, famille, montant, jours }) {
+  const n = `${jours} jour${jours > 1 ? 's' : ''}`;
+  return message(`Panne de la tablette : ${euros(montant)} vous sont remboursés`, [
+    bonjour(nom),
+    `La tablette Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} a été en panne : <b>${n} sans tablette</b>.`,
+    `<b>Nous vous remboursons ${euros(montant)}</b>, la part de votre abonnement pour ces jours-là.`,
+    'La somme revient sur le moyen de paiement qui a servi, sous quelques jours. Rien à faire de votre côté.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien: `${APPLI}/?abonnement=1` });
+}
+
 // Hospitalisation notée après le prélèvement (hospitalisation.js) : mois rendus, ou refusés par la banque et annulés.
 //   rembourses, annules : [{ mois (ms, fin du mois), montant (centimes) }].
 function moisHospitalisation({ nom, famille, rembourses = [], annules = [] }) {
@@ -1785,7 +1796,7 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse, moisHospitalisation,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse, panneRemboursee, moisHospitalisation,
   // fin de contrat
   retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin

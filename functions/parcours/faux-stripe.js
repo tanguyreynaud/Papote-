@@ -290,7 +290,7 @@ function creerFauxStripe(horloge) {
       },
     },
     refunds: {
-      list: ({ created } = {}) => liste(etat.remboursements.filter((r) => !created || !created.gte || r.created >= created.gte)
+      list: ({ created, payment_intent: pi } = {}) => liste(etat.remboursements.filter((r) => (!pi || r.payment_intent === pi) && (!created || !created.gte || r.created >= created.gte))
         .map((r) => ({ ...r, charge: charges().find((c) => c.id === r.charge) || r.charge }))),
       update: async (x, maj) => { const r = etat.remboursements.find((r2) => r2.id === x); if (!r) throw introuvable('refund', x); Object.assign(r, copie(maj)); return copie(r); },
       create: async ({ payment_intent: x, amount, metadata = {} }, options = {}) => {
