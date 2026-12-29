@@ -123,10 +123,10 @@ export function poserSansCoupure(el, texte) {
 // et admin.css). Balise à part : aucun style de « span » ne s'y applique. Le texte lu (textContent) ne change pas. Au-delà
 // de 17 caractères (« Jean-Christophe-Alexandre »), le mot garde le droit de passer à la ligne.
 const A_TIRET = /([^\s\-/@.,;:!?()«»"'’]+(?:-[^\s\-/@.,;:!?()«»"'’]+)+)/;
-const motEntier = (m) => m.length <= 17 && /^[A-ZÀ-Þ]|\d/.test(m);
+const motEntier = (m) => m.length <= 17 && /^[A-ZÀ-Þ]/.test(m);
 function garderEntiers(noeud) {
   const parent = noeud.parentElement;
-  if (!parent || !noeud.data.includes('-') || parent.closest('mot-entier, script, style, title, textarea, option, svg, [contenteditable]')) return;
+  if (!parent || !noeud.data.includes('-') || parent.closest('mot-entier, .sans-coupure, script, style, title, textarea, option, svg, [contenteditable]')) return;
   const morceaux = noeud.data.split(A_TIRET);
   if (!morceaux.some((m, i) => i % 2 && motEntier(m))) return;
   const bouts = morceaux.map((m, i) => {
