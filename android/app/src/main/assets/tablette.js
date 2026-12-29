@@ -1118,6 +1118,7 @@
 
   var MAX_FILE = 5;
   var passes = {}; // envois sautés (file trop longue) : directement dans le diaporama
+  function vaAuDiaporama(p) { return !!(p.image || p.video); }
   function queueUnseen() {
     if (window.papotePaused) return; // en pause : rien ne s'affiche ni n'est marqué « vu »
     // Chaque envoi attend son tour, du plus ancien au plus récent : une nouvelle photo ne
@@ -1131,10 +1132,14 @@
       shownInOverlay[p.id] = true;
       overlayQueue.push(p);
     }
-    // Pas une file sans fin (absente quelques jours) : les 5 plus récents seulement, les autres
-    // restent dans le diaporama (Tanguy, 26/10), vidéos comprises.
-    while (overlayQueue.length > MAX_FILE) {
-      var saute = overlayQueue.shift();
+    // Pas une file sans fin (absente quelques jours) : les 5 photos ou vidéos les plus récentes seulement, les autres
+    // restent dans le diaporama (Tanguy, 26/10). Un message écrit ou un vocal n'est nulle part ailleurs : jamais
+    // sauté, il garde son tour (Tanguy, 29/12 ; avant, au-delà de 5 envois, il ne s'affichait jamais).
+    var enTrop = overlayQueue.filter(vaAuDiaporama).length - MAX_FILE;
+    for (var k = 0; enTrop > 0; ) {
+      if (!vaAuDiaporama(overlayQueue[k])) { k++; continue; }
+      var saute = overlayQueue.splice(k, 1)[0];
+      enTrop--;
       passes[saute.id] = true;
       if (saute.garder === false) rebatirDiaporama(); // « Non » sauté : il attend dans le diaporama
     }

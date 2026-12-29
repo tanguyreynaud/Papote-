@@ -37,6 +37,36 @@ test('file des envois : 5 au plus, du plus ancien au plus récent, OK passe au s
   } finally { await b.fermer(); }
 });
 
+// Tanguy, 29/12 : un message écrit écarté de la file n'était nulle part ailleurs, Mamie ne le voyait jamais.
+async function fileComplete(envois, attendus) {
+  const b = await ouvrir();
+  try {
+    await b.android('onPosts', lot(recentsDabord(envois)));
+    await b.avancer(800);
+    for (const e of attendus) {
+      assert.ok(await b.visible('#overlay'), `${e.id} affiché`);
+      await b.toucher('#overlay-close');
+      await b.avancer(800);
+    }
+    assert.ok(!(await b.visible('#overlay')), 'plus rien à montrer');
+    assert.deepStrictEqual((await b.appels('markSeen')).map((a) => a.args[0]), attendus.map((e) => e.id));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+}
+const message = (n) => envoi({ type: 'message', image: null, text: `Mot ${n}` });
+
+test('8 messages écrits d\'un coup : Mamie les voit tous, du plus ancien au plus récent', async () => {
+  const mots = [];
+  for (let i = 1; i <= 8; i++) mots.push(message(i));
+  await fileComplete(mots, mots);
+});
+
+test('messages et photos mêlés : tous les messages, et les 5 dernières photos', async () => {
+  const envois = [];
+  for (let i = 1; i <= 7; i++) envois.push(message(i), envoi({ text: `Photo ${i}` }));
+  await fileComplete(envois, envois.filter((e, i) => i % 2 === 0 || i >= 4));
+});
+
 test('un doigt déjà parti quand la photo s\'affiche (elle jouait, elle visait « Accueil ») : « OK » bouge, la photo reste et n\'est pas comptée vue', async () => {
   const b = await ouvrir();
   try {
