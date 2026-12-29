@@ -186,12 +186,20 @@ test('Anniversaires : ajout, date impossible, modification ; rappel passé effac
   assert.match(await lea.innerText(), /29 février/);
 
   // Modifier l'année.
-  await lea.locator('button', { hasText: 'Modifier' }).click();
+  await lea.locator('.member-more').click();
+  await g.repondre(julie, 'Modifier');
   await julie.page.fill('#bday-year', '2015');
   await julie.page.click('#btn-reminder');
   await g.toast(julie, 'Anniversaire modifié');
   const b = await g.attendreBase(async () => (await g.liste(`families/${fid}/birthdays`)).find((x) => x.name === 'Léa' && x.year === 2015), 'année modifiée');
   assert.deepStrictEqual([b.day, b.month], [29, 2]);
+  // Supprimer, par le même menu.
+  await lea.locator('.member-more').click();
+  await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog', { hasText: 'Supprimer l\'anniversaire de Léa' }).waitFor();
+  await g.repondre(julie, 'Supprimer');
+  await lea.waitFor({ state: 'detached' });
+  await g.attendreBase(async () => !(await g.liste(`families/${fid}/birthdays`)).some((x) => x.name === 'Léa'), 'anniversaire supprimé');
 
   // Un rappel « une seule fois » d'hier (téléphone resté fermé) : effacé à l'ouverture de l'agenda.
   await s.db.collection(`families/${fid}/reminders`).add({
@@ -318,7 +326,9 @@ test('Son anniversaire à elle (21/12) : la carte de l\'onglet, la date sur la f
   assert.strictEqual((await g.liste(`families/${fid}/birthdays`)).some((b) => b.name === nom), false, 'pas dans la liste des anniversaires');
 
   // Modifier : la même fenêtre, remplie.
-  await ligne.locator('.agenda-edit').click();
+  await ligne.locator('.member-more').click();
+  assert.doesNotMatch(await g.texteFenetre({ page: p }), /Supprimer/, 'le sien ne se supprime pas');
+  await g.repondre({ page: p }, 'Modifier');
   await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#bday-year').inputValue(), '1941');
   await p.selectOption('#bday-day', '4');

@@ -8025,7 +8025,7 @@ function paused() {
 // Abonnement arrêté (Tanguy, 09/12) : tout ce qui part vers la tablette reste à sa place, grisé (même liste dans
 // famille.css), et le toucher dit pourquoi au lieu d'ouvrir un écran qui ne servirait à rien. Ce qui reste utile ne
 // change pas : regarder, télécharger, supprimer, son profil, l'abonnement, l'aide.
-const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
+const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, #birthdays [data-anniv="personne"] .member-more, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
 const aboArrete = () => document.body.classList.contains('abo-arrete');
 document.addEventListener('click', (e) => {
   if (!aboArrete() || !e.target.closest?.(ARRETE_GRIS)) return;
