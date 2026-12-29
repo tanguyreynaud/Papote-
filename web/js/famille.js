@@ -10361,7 +10361,7 @@ async function ouvrirAccueil() {
 }
 document.querySelectorAll('#accueil-card .setting-head, #accueil-value').forEach((el) => el.addEventListener('click', ouvrirAccueil));
 
-// Loisirs de la tablette (« Jeux » jusqu'au 29/12, Tanguy ; toujours options.jeux dans la base) : éteints au départ ; dès qu'ils sont allumés, le bouton « Loisirs » apparaît sur l'accueil
+// Loisirs de la tablette (« Jeux » jusqu'au 29/12, Tanguy ; toujours options.jeux dans la base) : allumés d'office pour une nouvelle famille (serveur, installation.js), éteints sans réglage ; dès qu'ils sont allumés, le bouton « Loisirs » apparaît sur l'accueil
 // de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait. Un seul interrupteur pour les deux jeux (Tanguy,
 // 14/12 : plus de choix jeu par jeu). Comme les autres interrupteurs : un toucher, c'est envoyé ; enlever demande
 // d'abord une confirmation.

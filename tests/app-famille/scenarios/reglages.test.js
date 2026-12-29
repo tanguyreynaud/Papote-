@@ -78,9 +78,12 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   }
   // Radio retirée le 07/12 (Tanguy) : plus de carte dans les réglages.
   assert.strictEqual(await julie.page.locator('#radio-card').count(), 0, 'plus de réglage Radio');
-  // Jeux : éteints au départ ; un seul interrupteur pour les deux jeux (Tanguy, 14/12), un toucher et c'est envoyé.
+  // Loisirs : un seul interrupteur (Tanguy, 14/12), un toucher et c'est envoyé. Allumés d'office pour une nouvelle famille
+  // (29/12) ; une famille d'avant, sans ce réglage, les montre éteints.
+  const { jeux: _jeux, ...optionsAvant } = (await g.lire(`families/${fid}`)).options;
+  await s.db.doc(`families/${fid}`).update({ options: optionsAvant });
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
-  assert.strictEqual(await julie.page.isChecked('#opt-jeux'), false, 'jeux éteints au départ');
+  assert.strictEqual(await julie.page.isChecked('#opt-jeux'), false, 'famille d\'avant, sans réglage : éteints');
   assert.strictEqual(await julie.page.locator('#opt-jeu-paires, #opt-jeu-mots, #opt-jeu-solitaire').count(), 0, 'plus de choix jeu par jeu');
   await julie.page.click('#opt-jeux-ligne .toggle-text');
   await g.toast(julie, 'Loisirs ajoutés sur la tablette');

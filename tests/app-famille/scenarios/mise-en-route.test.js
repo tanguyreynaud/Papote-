@@ -403,6 +403,8 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await intro.locator('[data-step="4"]').waitFor();
   await centree('les options');
   assert.ok(await intro.locator('#intro-sos').isChecked(), 'SOS allumé, comme la famille préparée');
+  // Le guide montre le vrai réglage des Loisirs (allumés d'office pour une nouvelle famille dès que le serveur le pose, 29/12).
+  assert.strictEqual(await intro.locator('#intro-jeux').isChecked(), !!(await g.lire(`families/${fid}`)).options.jeux?.paires, 'Loisirs : le vrai réglage');
   await intro.locator('#intro-jeux').check();
   await g.introSuivant(julie); // enregistre
   await intro.locator('[data-step="5"]').waitFor();
