@@ -413,6 +413,35 @@
       }, 500);
     }, delai);
   }
+  /*
+   * Où l'on en est dans son tour (rami et rami à jetons ; Tanguy, 29/12 : « il bloque si on jette pas, c'est normal ? ») :
+   * les gestes du tour, écrits au-dessus de la main. 'ici' = ce qu'on attend, 'libre' = possible, 'fait' = déjà fait.
+   * Rien ne bouge depuis un moment : l'étape attendue se redit doucement, trois fois au plus, jamais sous un appel.
+   */
+  var RAPPEL_TOUR = 20000, rappelTimer = null;
+  function montrerEtapes(id, p) {
+    clearTimeout(rappelTimer);
+    var zone = corps.querySelector('.jx-etapes'), l = MOTEURS[id].etapes(p);
+    if (!zone) return;
+    if (!l) { zone.parentNode.removeChild(zone); return; }
+    var h = '';
+    for (var i = 0; i < l.length; i++) {
+      h += '<span class="jx-etape ' + l[i][1] + '">' + (l.length > 1 ? '<b>' + (l[i][1] === 'fait' ? '✓' : i + 1) + '</b>' : '') + l[i][0].replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»') + '</span>';
+    }
+    zone.innerHTML = h;
+    if (p.s.tour !== 0 || p.vrai) return;
+    var fois = 0;
+    rappelTimer = setTimeout(function redire() {
+      if (ecran !== id || parties[id] !== p || p.s.tour !== 0) return;
+      if (!couvert()) {
+        var ici = zone.querySelector('.ici');
+        if (ici) signe(ici, 'jx-rappel');
+        aide(MOTEURS[id].rappel(p));
+        fois++;
+      }
+      if (fois < 3) rappelTimer = setTimeout(redire, RAPPEL_TOUR);
+    }, RAPPEL_TOUR);
+  }
   function couvert() { return !!question || !!hote.couvert && hote.couvert(); }
   function listePermis() {
     var out = [];
@@ -495,6 +524,7 @@
   // sansFondu : l'écran se redessine sur place (réponse du quiz), rien ne doit clignoter.
   function montrer(quoi, sansFondu) {
     clearTimeout(aideTimer);
+    clearTimeout(rappelTimer);
     fermerQuestion();
     aideEl.className = 'jx-aide';
     var L = window.PapoteLoisirs, rubrique = !!L && L.connait(quoi);
@@ -1050,7 +1080,7 @@
       if (s.tour === 1) return 'Anatole joue…';
       if (s.etape === 'piocher') return 'Prenez une carte';
       var n = p.sel.length;
-      if (!n) return 'Choisissez des cartes';
+      if (!n) return 'Touchez la carte à jeter';
       if (n === 1) return s.aPose[0] && s.table.length ? 'Jetez-la, ou ajoutez-la à la table' : 'Touchez « Jeter » pour la jeter';
       if (n === 2) return 'Il faut au moins 3 cartes pour poser';
       return aideDePose(window.PapoteRami, Rami.decouper, s.mains[0].filter(function (c) { return p.sel.indexOf(c.id) >= 0; }), s.aPose[0], 'cartes');
@@ -1106,6 +1136,7 @@
       table.appendChild(combis);
       haut.appendChild(table);
       zone.appendChild(haut);
+      zone.appendChild(el('div', 'jx-etapes'));
       // La main de Mamie, rangée comme on la tient.
       var main = el('div', 'jx-main');
       var cartes = window.PapoteRami.trierMain(s.mains[0]);
@@ -1149,9 +1180,20 @@
         bas.appendChild(poser); bas.appendChild(jeter);
       }
       if (jouer && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
-      if (jouer && n === 1) jeter.removeAttribute('hidden'); else jeter.setAttribute('hidden', '');
+      // « Jeter » reste là tant qu'il faut jeter : c'est ce qui finit le tour (Tanguy, 29/12). Bleu quand une carte est levée.
+      if (jouer && n < 3) jeter.removeAttribute('hidden'); else jeter.setAttribute('hidden', '');
+      jeter.classList[n === 1 ? 'add' : 'remove']('plein');
       if (s.tour === 0 && s.gagnant < 0) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+      montrerEtapes('rami', p);
     },
+    etapes: function (p) {
+      var s = p.s;
+      if (s.gagnant >= 0) return null;
+      if (s.tour === 1) return [['Anatole joue…', 'fait']];
+      var pris = s.etape === 'jouer', n = p.sel.length;
+      return [['Prenez une carte', pris ? 'fait' : 'ici'], ['Posez, si vous voulez', pris ? n >= 3 ? 'ici' : 'libre' : ''], ['Jetez une carte', pris && n < 3 ? 'ici' : '']];
+    },
+    rappel: function (p) { return p.s.etape === 'piocher' ? 'À vous : prenez une carte' : p.sel.length >= 3 ? 'Touchez « Poser »' : 'Pour finir votre tour, jetez une carte'; },
     classe: function (p, id) {
       return 'jx-carte-main' + (p.sel.indexOf(id) >= 0 ? ' choisie' : '') + (p.nouvelle === id ? ' nouvelle' : '');
     },
@@ -1175,7 +1217,8 @@
       Rami.redessiner(p);
       if (c.quoi === 'poser') aide('Ces cartes se posent : touchez « Poser »', true);
       else if (c.quoi === 'completer') { entourer('[data-combi="' + c.combinaison + '"]'); aide('Elle va sur la table : touchez l’entourée', true); }
-      else aide('Rien à poser : jetez celle-ci', true);
+      // Pourquoi celle-ci (Tanguy, 29/12) : la raison reste écrite jusqu'au prochain toucher.
+      else aide(c.seule ? 'Jetez-la : elle ne va avec aucune autre' : 'Jetez-la : c’est la moins utile');
     },
     erreur: function (p, raison) {
       aide(raison, true);
@@ -1230,7 +1273,7 @@
     },
     jeter: function (p) {
       var s = p.s;
-      if (p.sel.length !== 1) { Rami.erreur(p, 'Choisissez une seule carte à jeter'); return; }
+      if (p.sel.length !== 1) { Rami.erreur(p, p.sel.length ? 'Choisissez une seule carte à jeter' : 'Touchez d’abord la carte à jeter'); return; }
       var r = window.PapoteRami.jeter(s, 0, p.sel[0]);
       if (!r.ok) { Rami.erreur(p, r.raison); return; }
       p.sel = []; p.nouvelle = null;
@@ -1595,6 +1638,7 @@
       table.appendChild(combis);
       haut.appendChild(table);
       zone.appendChild(haut);
+      zone.appendChild(el('div', 'jx-etapes'));
       var tri = window.PapoteJetons.trierMain(s.mains[0]);
       // Les jetons se serrent juste ce qu'il faut pour tenir sur la largeur ; plus de 17, sur deux lignes (24/12 : à 27,
       // « 10 », « 12 » et « 13 » se lisaient « 1 »).
@@ -1644,6 +1688,22 @@
       fin.innerHTML = s.posesDuTour || s.aPioche ? 'J’ai fini' : s.pioche.length ? 'Piocher' : 'Passer';
       fin.classList.remove('jx-conseil');
       if (aMoi) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+      montrerEtapes('jetons', p);
+    },
+    // Ici on pose d'abord, si on peut ; piocher finit le tour, sauf si le jeton pioché permet de poser.
+    etapes: function (p) {
+      var s = p.s, encore = s.posesDuTour || s.aPioche;
+      if (s.gagnant >= 0) return null;
+      if (s.tour === 1) return [['Anatole joue…', 'fait']];
+      if (Jetons.bloque(s)) return [['Vous passez', 'fait']];
+      var poser = p.sel.length >= 3;
+      return [[encore ? 'Posez encore, si vous voulez' : 'Posez, si vous pouvez', poser ? 'ici' : 'libre'],
+        [encore ? 'Touchez « J’ai fini »' : s.pioche.length ? 'Sinon, piochez' : 'Sinon, passez', poser ? '' : 'ici']];
+    },
+    rappel: function (p) {
+      var s = p.s;
+      if (p.sel.length >= 3) return 'Touchez « Poser »';
+      return s.posesDuTour || s.aPioche ? 'Pour finir, touchez « J’ai fini »' : s.pioche.length ? 'À vous : posez, ou piochez' : 'À vous : posez, ou passez';
     },
     erreur: function (p, raison) { aide(raison, true); if (p.mainEl) signe(p.mainEl, 'jx-non'); },
     choisir: function (p, id, b) {
@@ -2190,6 +2250,8 @@
 
   var ATTENTE_DAMES = 700; // l'ordinateur ne répond jamais du tac au tac
   var SAUT = 330;          // d'une case à la suivante
+  // Plusieurs prises d'un coup (Tanguy, 29/12) : un saut, un arrêt sur la case, la pièce prise s'en va, puis le saut suivant.
+  var SAUT_RAFLE = 480, ARRET_RAFLE = 520;
   var COURONNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-1.8 10.5H4.8z"/></svg>';
 
   var Dames = {
@@ -2291,6 +2353,7 @@
     },
     toucher: function (p, e) {
       var s = p.s, cible = e.target;
+      if (Date.now() < p.vol) return;
       if (s.gagnant >= 0 || s.tour !== 0) { signe(p.damier); return; }
       while (cible !== p.damier && !cible.hasAttribute('data-case')) cible = cible.parentNode;
       var arrivees = Dames.arrivees(p), l = Dames.coups(p), utiles = {}, i;
@@ -2313,22 +2376,34 @@
       p.commence = true;
       if (p.s.gagnant >= 0) p.fini = true;
       var avant = p.els, duree = Dames.duree(c);
+      // Pendant une rafle, rien d'autre à regarder ni à toucher.
+      p.vol = Anime && c.pris.length > 1 ? Date.now() + duree : 0;
       Dames.redessiner(p);
       Dames.animer(p, c, avant, sansVol);
+      if (p.vol && ecran === 'dames' && parties.dames === p) {
+        var damier = p.damier;
+        damier.className += ' rafle';
+        setTimeout(function () { damier.className = 'jx-damier'; }, duree);
+      }
       if (p.s.gagnant < 0 && p.s.tour === 1) Dames.tourOrdi(p, duree);
     },
-    duree: function (c) { return c.pris.length ? c.chemin.length * SAUT : SAUT; },
+    pas: function (c) { return c.pris.length > 1 ? { saut: SAUT_RAFLE, arret: ARRET_RAFLE } : { saut: SAUT, arret: 0 }; },
+    duree: function (c) { var t = Dames.pas(c); return c.pris.length ? c.chemin.length * (t.saut + t.arret) - t.arret : SAUT; },
     // La pièce fait son chemin, saut par saut ; les pièces prises s'envolent vers la pile de celui qui les prend.
     animer: function (p, c, avant, sansVol) {
       if (!Anime || !p.damier || !p.damier.parentNode) return;
       var D = window.PapoteDames, fin = D.arrivee(c), e = p.els[fin], u = p.damier.clientWidth / 10, l = [c.de].concat(c.chemin), images = [];
       var vol = function (i, k) { return 'translate(' + (D.col(i) - D.col(fin)) * u + 'px,' + (D.rang(i) - D.rang(fin)) * u + 'px) scale(' + k + ')'; };
-      for (var i = 0; i < l.length; i++) {
-        images.push({ transform: vol(l[i], 1), offset: i / (l.length - 1) });
-        if (c.pris.length && i + 1 < l.length) {
+      var pas = Dames.pas(c), duree = Dames.duree(c);
+      images.push({ transform: vol(l[0], 1), offset: 0 });
+      for (var i = 0; i + 1 < l.length; i++) {
+        var t = i * (pas.saut + pas.arret);
+        if (c.pris.length) {
           var m = 'translate(' + ((D.col(l[i]) + D.col(l[i + 1])) / 2 - D.col(fin)) * u + 'px,' + ((D.rang(l[i]) + D.rang(l[i + 1])) / 2 - D.rang(fin)) * u + 'px) scale(1.22)';
-          images.push({ transform: m, offset: (i + 0.5) / (l.length - 1) });
+          images.push({ transform: m, offset: (t + pas.saut / 2) / duree });
         }
+        images.push({ transform: vol(l[i + 1], 1), offset: Math.min(1, (t + pas.saut) / duree) });
+        if (pas.arret && i + 2 < l.length) images.push({ transform: vol(l[i + 1], 1), offset: (t + pas.saut + pas.arret) / duree });
       }
       if (!sansVol && e) {
         e.style.zIndex = 5;
@@ -2345,7 +2420,8 @@
           copie.className = 'jx-da-pion jx-da-envol';
           p.damier.appendChild(copie);
           var r = copie.getBoundingClientRect(), nb = pile.children.length, but = pile.children[nb - c.pris.length + k], q = but.getBoundingClientRect();
-          var retard = sansVol ? 0 : (k + 0.6) * SAUT;
+          // Une rafle : chaque pièce part quand on vient de la sauter ; posée au doigt, elles partent aussi une par une.
+          var retard = c.pris.length > 1 ? k * (pas.saut + pas.arret) + (sansVol ? 0 : pas.saut) : sansVol ? 0 : 0.6 * SAUT;
           Anime.jouer(copie, [{ transform: 'none' }, { transform: 'translate(' + (q.left + q.width / 2 - r.left - r.width / 2) + 'px,' + (q.top + q.height / 2 - r.top - r.height / 2) + 'px) scale(.62)' }],
             { duration: 520, delay: retard, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
           Anime.jouer(but, [{ opacity: 0 }, { opacity: 0 }], { duration: retard + 510 });
@@ -2366,7 +2442,11 @@
         quandVisible(p, function () {
           Dames.jouer(p, r.coup);
           var n = r.coup.pris.length;
-          if (n && !p.fini && ecran === 'dames' && parties.dames === p && !Dames.prise(p)) aide(n > 1 ? 'Basile a pris ' + n + ' pièces. À vous' : 'Basile a pris un pion. À vous', true);
+          var la = function () { return !p.fini && ecran === 'dames' && parties.dames === p; };
+          if (n > 1 && p.vol && la()) {
+            aide('Basile prend ' + n + ' pièces…');
+            setTimeout(function () { if (!la() || p.s.tour !== 0) return; aide(Dames.aide()); if (!Dames.prise(p)) aide('Basile a pris ' + n + ' pièces. À vous', true); }, Dames.duree(r.coup));
+          } else if (n && la() && !Dames.prise(p)) aide(n > 1 ? 'Basile a pris ' + n + ' pièces. À vous' : 'Basile a pris un pion. À vous', true);
         }, Math.max(0, delai - (Date.now() - debut)));
       };
       p.timer = setTimeout(tranche, attente + 60);
@@ -2380,7 +2460,7 @@
     },
     aideMoi: function (p) {
       if (p.s.gagnant >= 0) return;
-      if (p.s.tour !== 0) { signe(p.damier); return; }
+      if (p.s.tour !== 0 || Date.now() < p.vol) { signe(p.damier); return; }
       var c = window.PapoteDames.choisir(p.s, 'conseil');
       p.sel = c.de; p.conseil = window.PapoteDames.arrivee(c);
       Dames.redessiner(p);
@@ -2391,7 +2471,7 @@
         prendre: function (cible) {
           while (cible !== p.damier && !cible.hasAttribute('data-case')) cible = cible.parentNode;
           var i = cible === p.damier ? -1 : +cible.getAttribute('data-case');
-          return p.s.tour === 0 && Dames.coups(p).some(function (c) { return c.de === i; }) ? { i: i } : null;
+          return p.s.tour === 0 && !(Date.now() < p.vol) && Dames.coups(p).some(function (c) { return c.de === i; }) ? { i: i } : null;
         },
         bouger: function (o, dx, dy) {
           var e = p.els[o.i];

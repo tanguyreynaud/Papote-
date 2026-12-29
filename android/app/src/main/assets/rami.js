@@ -350,11 +350,13 @@
   }
 
   // La carte la moins utile de la main (la plus forte à utilité égale, pour ne pas garder de points), hors carte prise.
-  function moinsUtiles(s, joueur) {
-    var main = s.mains[joueur], liste = [];
+  // garder (« Aide-moi ») : à utilité égale, garder les fortes cartes tant qu'il faut 51 points pour poser. Après, leurs
+  // points ne comptent plus : gagne qui n'a plus de cartes (Tanguy, 29/12 : « pourquoi tu me fais jeter des 10 ? »).
+  function moinsUtiles(s, joueur, garder) {
+    var main = s.mains[joueur], liste = [], poids = !garder ? -1 : s.aPose[joueur] ? 0 : 1;
     for (var k = 0; k < main.length; k++) {
       if (main[k].id === s.prise && main.length > 1) continue;
-      liste.push({ carte: main[k], u: utilite(main, main[k]) * 20 - points(main[k].v) });
+      liste.push({ carte: main[k], u: utilite(main, main[k]) * 20 + poids * points(main[k].v) });
     }
     liste.sort(function (a, b) { return a.u - b.u; });
     return liste.map(function (x) { return x.carte; });
@@ -423,8 +425,8 @@
         if (n >= 0) return { quoi: 'completer', id: main[i].id, combinaison: n };
       }
     }
-    var jet = moinsUtiles(s, joueur)[0];
-    return jet ? { quoi: 'jeter', id: jet.id } : null;
+    var jet = moinsUtiles(s, joueur, true)[0];
+    return jet ? { quoi: 'jeter', id: jet.id, seule: !utilite(main, jet) } : null;
   }
   // Un joker se garde pour ses combinaisons, sauf à la fin : quand il ne reste que des jokers et une carte au plus, il va
   // sur la table et la dernière carte se jette (24/12).

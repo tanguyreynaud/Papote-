@@ -142,6 +142,7 @@ for (const niveau of ['classique', 'releve', 'expert']) {
       await ouvrirDames(b, niveau);
       let prises = 0;
       for (let n = 0; n < 220 && !(await etat(b)).fini; n++) {
+        for (let k = 0; k < 40 && /Basile (prend|réfléchit)/.test(await b.texte('.jx-aide')); k++) await b.avancer(300); // une rafle se montre saut par saut
         if ((await etat(b)).s.tour === 0) {
           prises += await b.page.evaluate(() => (document.querySelector('.jx-da-pion.doit') ? 1 : 0));
           await b.toucher('.jx-aide-moi');
@@ -164,3 +165,34 @@ for (const niveau of ['classique', 'releve', 'expert']) {
     } finally { await b.fermer(); }
   });
 }
+
+// Tanguy, 29/12 : « il faut pas que ça saute deux d'un coup mais bien un à un ».
+test('écran : une rafle se fait un saut à la fois, avec un arrêt sur chaque case, et chaque pièce part à son tour', async () => {
+  const b = await ouvrir('2026-12-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b);
+    await ouvrirDames(b);
+    // À Basile de jouer : son pion 17 doit prendre 22 puis 32.
+    const pieces = { 17: -1, 22: 1, 32: 1, 45: 1, 0: -1 };
+    const s = damier(pieces, 1), attendu = D.coups(s)[0];
+    assert.strictEqual(attendu.pris.length, 2, lire(D.coups(s)).join(' / '));
+    await b.page.evaluate((x) => { const g = JSON.parse(localStorage.getItem('papote.jeux')); g.parties.dames.s = x; g.parties.dames.commence = true; window.onbeforeunload = null; localStorage.setItem('papote.jeux', JSON.stringify(g)); }, s);
+    await b.page.reload();
+    await demarrer(b);
+    // Ce que l'animation fera, saut par saut, en ms.
+    await b.page.evaluate(() => { window.vols = []; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { if (/jx-da-pion/.test(this.className)) window.vols.push({ classe: this.className, k: k.map((x) => ({ t: x.transform, o: x.offset })), o: { duration: o.duration, delay: o.delay || 0 } }); return a.call(this, k, o); }; });
+    await b.toucher('.jeux-btn');
+    if (await b.visible('[data-loisir=jeux]')) { await b.toucher('[data-loisir=jeux]'); await b.toucher('[data-jeu=dames]'); }
+    for (let i = 0; i < 60 && (await etat(b)).s.tour === 1; i++) await b.avancer(100);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Basile prend 2 pièces…');
+    const vols = await b.page.evaluate(() => window.vols), envols = vols.filter((v) => /envol/.test(v.classe)), saut = vols.find((v) => v.k.length === 6);
+    assert.ok(saut, 'deux sauts et un arrêt : ' + JSON.stringify(vols));
+    assert.strictEqual(saut.k[2].t, saut.k[3].t, 'il s\'arrête sur la case du milieu');
+    assert.ok((saut.k[3].o - saut.k[2].o) * saut.o.duration > 400, 'le temps de le voir');
+    assert.strictEqual(envols.length, 2);
+    assert.ok(envols[0].o.delay <= saut.k[3].o * saut.o.duration && envols[1].o.delay >= saut.k[3].o * saut.o.duration, 'la deuxième pièce part après le deuxième saut');
+    await b.avancer(3000);
+    assert.match(await b.texte('.jx-aide'), /^(Basile a pris 2 pièces. )?À vous/);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});

@@ -464,7 +464,7 @@ body.night .jx-carte .jx-dos { background-color: #3730a3; }
 .jx-dp svg { position: relative; width: 66%; height: 66%; }
 .jx-dp svg path { fill: #d99a16; stroke: #a56f06; stroke-width: 1; stroke-linejoin: round; }
 .jx-dp.n svg path { fill: #fbbf24; stroke: #fbbf24; }
-.jx-da-pion.doit .jx-dp { outline: none; box-shadow: 0 0 0 .7vmin #fbbf24, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
+.jx-damier:not(.rafle) .jx-da-pion.doit .jx-dp { outline: none; box-shadow: 0 0 0 .7vmin #fbbf24, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
 .jx-da-pion.choisie .jx-dp, .jx-da-pion.porte .jx-dp { box-shadow: 0 0 0 .8vmin #4f46e5, 0 1vmin 1.6vmin rgba(40, 20, 0, .4); }
 .jx-da-pile { width: 31vmin; padding-top: 1vmin; }
 .jx-da-pris { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
@@ -688,3 +688,21 @@ body.night .jx-bel-info .jx-noir, body.night .jx-prendre .jx-noir { color: #fff;
 .jx-question-choix { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; }
 .jx-question-choix .jx-btn { width: 50vmin; min-height: 13vmin; font-size: 5.2vmin; }
 body.night .jx-question-boite { background: #252238; color: #e6e3f0; }
+/* Rami, rami à jetons : les gestes du tour au-dessus de la main, celui qu'on attend en plein (29/12). */
+.jx-etapes { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; height: 6vmin; margin: 2.2vmin 0 -.8vmin; }
+.jx-etape { display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: center; align-items: center; height: 6vmin; margin: 0 1vmin; padding: 0 2.6vmin 0 .8vmin; box-sizing: border-box; border-radius: 3vmin; background: #efe8df; color: #6b645c; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.7vmin; font-weight: 700; white-space: nowrap; }
+.jx-etape:only-child { padding: 0 2.6vmin; }
+.jx-etape b { width: 4.4vmin; margin-right: 1.4vmin; border-radius: 50%; background: #fff; line-height: 4.4vmin; text-align: center; font-size: 3.4vmin; }
+.jx-etape.libre { background: #fff; color: #3730a3; box-shadow: inset 0 0 0 .35vmin #c7d2fe; }
+.jx-etape.libre b { background: #e0e7ff; }
+.jx-etape.ici { background: #3730a3; color: #fff; }
+.jx-etape.ici b { color: #3730a3; }
+.jx-etape.jx-rappel { -webkit-animation: jx-rappel .9s ease-in-out 2; animation: jx-rappel .9s ease-in-out 2; }
+@-webkit-keyframes jx-rappel { 50% { -webkit-transform: scale(1.08); } }
+@keyframes jx-rappel { 50% { transform: scale(1.08); } }
+.jeux.jx-rami .jx-main:not(.jx-fin), .jeux.jx-jetons .jx-main:not(.jx-fin) { margin-top: 0; }
+body.night .jx-etape { background: #252238; color: #aaa4c2; }
+body.night .jx-etape b { background: #37334f; }
+body.night .jx-etape.libre { background: none; color: #c7c2f0; box-shadow: inset 0 0 0 .35vmin #4b4670; }
+body.night .jx-etape.ici { background: #c7c2f0; color: #1b1830; }
+body.night .jx-etape.ici b { background: #1b1830; color: #c7c2f0; }
