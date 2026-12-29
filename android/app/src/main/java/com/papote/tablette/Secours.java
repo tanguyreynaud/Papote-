@@ -84,7 +84,7 @@ final class Secours {
             t.setText("Papote revient dans un instant.");
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
             t.setTextColor(Color.parseColor("#312E81"));
-            t.setBackgroundColor(Color.parseColor("#FDFAF5"));
+            t.setBackgroundColor(Color.parseColor("#FCF7EE"));
             t.setGravity(Gravity.CENTER);
             setContentView(t);
 

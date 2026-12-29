@@ -137,7 +137,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             WebView.setWebContentsDebuggingEnabled(true);
         }
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#FDFAF5"));
+        web.setBackgroundColor(Color.parseColor("#FCF7EE"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -1136,7 +1136,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
         videoView.setLayoutParams(lp);
         // Plein écran : rien derrière la vidéo, la page est masquée, fond crème des écrans.
-        ((View) videoView.getParent()).setBackgroundColor(0xFFF6EFE4);
+        ((View) videoView.getParent()).setBackgroundColor(0xFFFCF7EE);
         if (plein && web != null) web.setVisibility(View.INVISIBLE);
         videoView.setVisibility(View.VISIBLE);
         videoView.setVideoPath(file.getAbsolutePath());

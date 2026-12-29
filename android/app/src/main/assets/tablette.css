@@ -9,7 +9,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #fbf6ef;
+  background: #fff;
   color: #22201d;
   font-family: Roboto, "Droid Sans", sans-serif;
   -webkit-user-select: none;
@@ -319,7 +319,7 @@ button {
 #call-remote { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 /* Proche qui tient son téléphone debout : son image entière, sur toute la hauteur, fond crème uni de chaque côté
    (Tanguy, 09/12 : plus de faux flou). appels.js pose .debout d'après la forme de l'image reçue. */
-#call-remote.debout { object-fit: contain; background: #f6efe4; }
+#call-remote.debout { object-fit: contain; background: var(--fond); }
 #call-local {
   position: absolute;
   top: 3vmin; right: 3vmin;
@@ -340,7 +340,7 @@ button {
    le visage n'y est pas, vert dès qu'il est bien vu. Sous tous les écrans d'appel et le SOS (880, 900) : ils passent toujours devant. */
 .verif-camera {
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 870;
-  background: #f6efe4; color: #fff; font-family: 'Atkinson Hyperlegible', sans-serif; text-align: center;
+  background: var(--fond); color: #fff; font-family: 'Atkinson Hyperlegible', sans-serif; text-align: center;
   animation: verif-entre .35s ease-out;
 }
 .verif-camera.sort { opacity: 0; transition: opacity .3s ease-in; }
@@ -1010,8 +1010,19 @@ html .perdue-screen .perdue-sos[hidden] { display: none; }
 @font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; src: url(fonts/atkinson-700.ttf); }
 @font-face { font-family: 'Bricolage Grotesque'; font-weight: 200 800; src: url(fonts/bricolage.ttf); }
 
+/* Fond de tous les écrans de jour (Tanguy, 29/12 : « crème avec la lueur ») : crème, avec une lueur lavande en haut à droite
+   et pêche en bas à gauche, comme l'arrivée (bienvenue.css). Les cartes sont blanches. Le soir (body.night) ne change pas.
+   L'accueil a les siens, plus légers : pour lui retirer la lueur, --fond-accueil: #fdfaf5 et --fond-cadre: #f6efe4 suffisent. */
+:root {
+  --creme: #fcf7ee;
+  --fond: radial-gradient(80vmin 75vmin at 100% 0, rgba(206, 193, 255, .55), rgba(206, 193, 255, 0)),
+    radial-gradient(80vmin 70vmin at 0 100%, rgba(255, 200, 178, .55), rgba(255, 200, 178, 0)), #fcf7ee;
+  --fond-accueil: radial-gradient(75vmin 65vmin at 0 0, rgba(206, 193, 255, .38), rgba(206, 193, 255, 0)),
+    radial-gradient(75vmin 60vmin at 0 100%, rgba(255, 200, 178, .38), rgba(255, 200, 178, 0)), #fcf7ee;
+  --fond-cadre: var(--fond);
+}
 html, body {
-  background: #fdfaf5;
+  background: var(--creme);
   color: #24212f;
   font-family: 'Atkinson Hyperlegible', Roboto, sans-serif;
 }
@@ -1023,7 +1034,9 @@ html, body {
 .date, .weather-label { color: #524d5f; }
 .weather-label small, .offline, .frame-empty, .invite p { color: #524d5f; }
 .moment { color: #4f46e5; }
-.home-frame { background: #f6efe4; }
+.home-frame { background: var(--fond-cadre); }
+body:not(.night) .home-left { background: var(--fond-accueil); }
+body:not(.night) .view.setup { background: var(--fond); }
 
 /* Écrans d'un envoi : texte du site sur la feuille, signature en gris doux */
 .overlay.ln, .ln-btn, .ln-play, .view.photos, .photo-text, .frame-caption {
@@ -1044,7 +1057,7 @@ html, body {
 .rdv-icon, .rdv-when { color: #4f46e5; }
 .rdv-in { background: #4f46e5; }
 .wifi-help { background: #4f46e5; font-family: 'Atkinson Hyperlegible', Roboto, sans-serif; }
-.pause-screen { background: linear-gradient(135deg, #fdfaf5, #f6efe4); color: #24212f; }
+.pause-screen { background: var(--fond); color: #24212f; }
 .pause-text { color: #524d5f; font-family: 'Atkinson Hyperlegible', Roboto, sans-serif; }
 
 /* Le soir et la nuit : mêmes polices, couleurs sombres (inchangées pour ménager les yeux) */
@@ -1094,7 +1107,7 @@ html .bday-banner { font-size: calc(4.8vmin * var(--ts, 1)); }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #fdfaf5;
+  background: var(--fond);
   transition: opacity .5s;
 }
 .boot.gone { opacity: 0; pointer-events: none; }
@@ -1138,7 +1151,7 @@ html .bday-banner { font-size: calc(4.8vmin * var(--ts, 1)); }
   align-items: center;
   justify-content: center;
   padding: 5vmin;
-  background: #f6efe4;
+  background: var(--fond);
   text-align: center;
 }
 .wifi-card[hidden] { display: none; }
@@ -1359,11 +1372,11 @@ span.head-face {
 .overlay.mode-message .ln-actions, .overlay.mode-voice .ln-actions, .overlay.mode-video .ln-actions, .overlay.reminder .ln-actions { gap: 4vmin; }
 .overlay.mode-message .ln-btn, .overlay.mode-voice .ln-btn, .overlay.mode-video .ln-btn, .overlay.reminder .ln-btn { margin: 0; }
 
-/* Photo : la carte à gauche, la photo entière à droite sur un fond crème (sans flou ni bandes noires) */
-.overlay.mode-photo .ln-media, .overlay.mode-photo.wide .ln-media { background: #f6efe4; }
+/* Photo : la carte à gauche, la photo entière à droite sur le fond de l'écran (sans flou ni bandes noires) */
+.overlay.mode-photo .ln-media, .overlay.mode-photo.wide .ln-media { background: none; }
 .overlay.mode-photo .ln-media-bg { display: none; }
 .overlay.mode-photo .ln-note { padding: 5vmin; }
-.overlay.mode-photo.wide .ln-wood { background: #fdfaf5; }
+.overlay.mode-photo.wide .ln-wood { background: none; }
 .overlay.mode-photo.wide .ln-wood::before { display: none; }
 .overlay.mode-photo.wide .ln-note { display: flex; align-items: center; gap: 4vmin; padding: 2.5vmin 4vmin; border-radius: 4vmin; animation: none; }
 .overlay.mode-photo.wide .ln-head { margin: 0; flex: none; }
@@ -1691,15 +1704,17 @@ body.night .home-left .sos-btn { background: #2a1f2c; color: #f4a7b4; border-col
   -webkit-flex: 1; flex: 1; width: auto; height: auto; min-height: 0; max-height: none; box-sizing: border-box;
   padding: 3vmin; display: -webkit-flex; display: flex;
   -webkit-align-items: stretch; align-items: stretch; -webkit-justify-content: center; justify-content: center;
-  background: #f6efe4 !important; box-shadow: none;
+  background: none !important; box-shadow: none;
 }
+/* Une seule lueur sur tout l'écran, sans raccord entre la carte et la photo. */
+html .overlay.papier, html .overlay.papier.wide, html .overlay.mode-photo { background: var(--fond); }
 .overlay.papier .ln-wood::before, .overlay.papier.wide .ln-wood::before { display: none; }
 .overlay.papier .ln-note, .overlay.papier.wide .ln-note {
   display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
   -webkit-justify-content: center; justify-content: center; -webkit-align-items: stretch; align-items: stretch;
   width: 100%; min-width: 0; max-width: none; max-height: none; box-sizing: border-box;
   padding: 6vmin 6vmin 26vmin; margin: 0; overflow: hidden; gap: 0;
-  background: #fdfaf5; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
+  background: #fff; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
   -webkit-transform: none; transform: none; animation: none;
 }
 .overlay.papier .ln-head, .overlay.papier.wide .ln-head { display: none; }
@@ -1732,7 +1747,7 @@ html .overlay.papier.wide .ln-text.long { font-size: calc(7vmin * var(--ts, 1));
 /* La photo remplit sa place, sans fond flou : en largeur elle est un peu zoomée (bords coupés). */
 .overlay.papier .ln-media-bg { display: none !important; }
 .overlay.papier .ln-media img { -webkit-background-size: cover; background-size: cover; background-position: center; }
-/* Cadre crème autour de la photo, de la même largeur que la marge du mot : deux cartes côte à côte. */
+/* Marge autour de la photo, de la même largeur que la marge du mot : deux cartes côte à côte. */
 html .overlay.papier .ln-media img { top: 3vmin; left: 0; width: calc(100% - 3vmin); height: calc(100% - 6vmin);
   box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); }
 /* Bandeau bas : l'heure au centre, sur toute la largeur. */
@@ -1782,7 +1797,7 @@ html .overlay.papier .ln-media img { top: 3vmin; left: 0; width: calc(100% - 3vm
 .overlay.papier .ln-play .label { position: static; color: #fff; font-size: inherit; }
 .overlay.papier .overlay-face { display: none; }
 .overlay.papier .ln-note { -webkit-flex: 1; flex: 1; -webkit-align-self: stretch; align-self: stretch; height: auto; }
-html .overlay.papier .ln-media, html .overlay.papier.wide .ln-media { background: #f6efe4; }
+html .overlay.papier .ln-media, html .overlay.papier.wide .ln-media { background: none; }
 
 /* ---------- Message (même carte que la photo, 23/10) ----------
    Le mot seul, sur toute la largeur (classe seul), signé « — Prénom » (sans photo de profil).
@@ -1816,8 +1831,8 @@ html .overlay.papier.seul.visage .ln-text { overflow: visible; }
 html .overlay.papier.seul.visage .ln-text.msg-court { font-size: calc(12.5vmin * var(--ts, 1)); }
 html .overlay.papier.seul.visage .ln-text.msg-moyen { font-size: calc(10vmin * var(--ts, 1)); }
 html .overlay.papier.seul.visage .ln-text.msg-long { font-size: calc(8.6vmin * var(--ts, 1)); }
-/* Le message garde son fond crème (pas le bois ni le fond coloré des anciens écrans). */
-html .overlay.mode-message.papier .ln-wood { background: #f6efe4 !important; }
+/* Le message garde son fond clair (pas le bois ni le fond coloré des anciens écrans). */
+html .overlay.mode-message.papier .ln-wood { background: none !important; }
 
 /* Diaporama : « Tanguy, aujourd'hui » et la légende collés à droite (demande de Tanguy, 23/10). */
 .photos .photo-caption { text-align: right; }
@@ -1849,10 +1864,10 @@ html .overlay.papier #overlay-actions .ln-btn.replay > .icon svg { width: 100%; 
 html .overlay.papier .ln-play.playing .play-icon { display: none; }
 
 /* ---------- Appels (même style que photos et messages, 26/10) ----------
-   Fond crème, à gauche une carte crème avec qui et quoi en indigo et le grand bouton, à droite
+   Fond blanc à lueur, à gauche une carte blanche avec qui et quoi en indigo et le grand bouton, à droite
    une image dans un cadre : la photo de la personne appelée, ou Mamie qui se voit pour décrocher. */
 html .call-out, html .call-screen {
-  background: #f6efe4; color: #312e81; font-family: 'Atkinson Hyperlegible', sans-serif;
+  background: var(--fond); color: #312e81; font-family: 'Atkinson Hyperlegible', sans-serif;
 }
 html .call-out:not(.picker), html .call-ring, html .call-wait {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto auto 1fr auto;
@@ -1860,7 +1875,7 @@ html .call-out:not(.picker), html .call-ring, html .call-wait {
 }
 html .call-out:not(.picker)::before, html .call-ring::before, html .call-wait::before {
   content: ''; grid-column: 1; grid-row: 1 / -1; align-self: stretch; justify-self: stretch;
-  background: #fdfaf5; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
+  background: #fff; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
 }
 /* Le texte dans la carte */
 html .call-out:not(.picker) .call-title, html .call-ring .call-title, html .call-wait .call-title {
@@ -1933,16 +1948,16 @@ html .call-ring .call-hint[hidden] { display: none; }
 html .call-ring:has(.caller-face[hidden]), html .call-wait, html .call-out.gsm-ring.sans-photo { grid-template-columns: minmax(0, 1fr); }
 html .call-wait { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 
-/* Qui voulez-vous appeler ? : les visages sur des cartes crème, coins doux */
+/* Qui voulez-vous appeler ? : les visages sur des cartes blanches, coins doux */
 html .call-out.picker .call-title { font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 10vmin; font-weight: 700; color: #312e81; }
-html .call-out.picker .call-person { background: #fdfaf5; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); padding: 3vmin; }
+html .call-out.picker .call-person { background: #fff; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); padding: 3vmin; }
 html .call-out.picker .call-person-face { width: 28vmin; height: 28vmin; border-radius: 2vmin; background: #4f46e5; }
 html .call-out.picker .call-person-name { font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 7vmin; color: #312e81; }
 html .call-out.picker .call-back, html .call-out.picker .call-page { font-family: 'Atkinson Hyperlegible', sans-serif; color: #46427d; }
-html .call-out.picker .call-back { margin-top: 4vmin; padding: 2vmin 7vmin; border-radius: 99vmin; background: #fdfaf5; box-shadow: 0 1vmin 2.5vmin rgba(49, 46, 129, .12); }
+html .call-out.picker .call-back { margin-top: 4vmin; padding: 2vmin 7vmin; border-radius: 99vmin; background: #fff; box-shadow: 0 1vmin 2.5vmin rgba(49, 46, 129, .12); }
 
-/* Appel vidéo en cours : Mamie en petit, cadre crème */
-html #call-local { border: 1vmin solid #fdfaf5; border-radius: 1.5vmin; box-shadow: 0 1vmin 3vmin rgba(0, 0, 0, .3); }
+/* Appel vidéo en cours : Mamie en petit, cadre blanc */
+html #call-local { border: 1vmin solid #fff; border-radius: 1.5vmin; box-shadow: 0 1vmin 3vmin rgba(0, 0, 0, .3); }
 html .call-out-hangup { font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 800; border: 0; }
 /* Carte seule (connexion, sonnerie sans caméra) : tout au milieu */
 html .call-wait, html .call-ring:has(.caller-face[hidden]), html .call-out.gsm-ring.sans-photo { justify-items: center; text-align: center; }
@@ -1970,10 +1985,10 @@ html .power-banner .power-plug { width: 5vmin; height: 5vmin; -webkit-flex: none
 html .power-banner.longtemps { font-size: 5.2vmin; padding: 2.2vmin 4.5vmin; }
 html .power-banner.longtemps .power-plug { width: 6.5vmin; height: 6.5vmin; }
 /* Batterie presque vide pendant un jeu : sur le titre du jeu, à gauche de « Accueil » (24/12). */
-html .power-banner.sur-jeu { position: fixed; left: 3vmin; right: auto; z-index: 8; background: #fdfaf5; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
+html .power-banner.sur-jeu { position: fixed; left: 3vmin; right: auto; z-index: 8; background: #fff; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
 html .power-banner.sur-jeu .power-plug { width: 5vmin; height: 5vmin; }
 /* Batterie presque vide pendant un appel : en haut à gauche, au-dessus du nom ou sur l'image, aucun bouton dessous (25/12). */
-html .power-banner.sur-appel { position: fixed; left: 5vmin; right: auto; top: 5vmin; z-index: 920; background: #fdfaf5; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
+html .power-banner.sur-appel { position: fixed; left: 5vmin; right: auto; top: 5vmin; z-index: 920; background: #fff; font-size: 4.2vmin; padding: 1.8vmin 3vmin; }
 html .power-banner.sur-appel .power-plug { width: 5vmin; height: 5vmin; }
 /* Appel vidéo : à droite si la petite image de Mamie est à gauche, plus bas si « … a coupé son micro » est affiché. */
 .cam-left .call-view:not([hidden]) ~ .power-banner.sur-appel { left: auto; right: 5vmin; }
@@ -1983,22 +1998,22 @@ body.batterie-jeu .jx-titre { visibility: hidden; overflow: hidden; width: 61vmi
 /* « Pas d'internet » : même étiquette, sous « Tablette débranchée » quand les deux sont là (02/11). */
 html .net-banner { color: #3730a3; }
 html body.debranchee .net-banner { top: 12vmin; }
-/* T17 : rendez-vous dans l'heure, en carte crème comme les photos et les messages. */
+/* T17 : rendez-vous dans l'heure, en carte blanche comme les photos et les messages. */
 html .frame-rdv {
   top: 3vmin; right: 3vmin; bottom: 3vmin; left: 3vmin; padding: 5vmin; border-radius: 3vmin;
-  background: #fdfaf5; color: #312e81; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
+  background: #fff; color: #312e81; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
   font-family: 'Atkinson Hyperlegible', sans-serif;
 }
-html .home-frame:has(.frame-rdv:not([hidden])) { background: #f6efe4; }
+html .home-frame:has(.frame-rdv:not([hidden])) { background: var(--fond-cadre); }
 html .frame-rdv .rdv-icon { width: 16vmin; height: 16vmin; padding: 3.5vmin; box-sizing: border-box; border-radius: 50%; background: #4f46e5; color: #fff; }
 html .frame-rdv .rdv-when { margin-top: 4vmin; font-family: inherit; font-size: calc(6vmin * var(--ts, 1)); font-weight: 600; color: #46427d; }
 html .frame-rdv .rdv-title { margin-top: 1.5vmin; font-family: inherit; font-size: calc(10vmin * var(--ts, 1)); font-weight: 700; line-height: 1.05; color: #312e81; }
 html .frame-rdv .rdv-in { margin-top: 4vmin; padding: 2vmin 6vmin; font-family: inherit; font-size: calc(6vmin * var(--ts, 1)); font-weight: 800; background: #4f46e5; color: #fff; }
 /* T30 : légende longue (jusqu'à 100 caractères) en entier, un peu plus petite. */
 html .overlay.papier .ln-text.tres-long, html .overlay.papier.wide .ln-text.tres-long { font-size: calc(6.2vmin * var(--ts, 1)); }
-/* T37 : anniversaire en plein écran, crème et indigo, OK centré sous le gâteau. */
-html .overlay.bday .ln-wood { background-color: #f6efe4 !important; }
-html .overlay.bday .ln-note { background: #fdfaf5; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); }
+/* T37 : anniversaire en plein écran, blanc et indigo, OK centré sous le gâteau. */
+html .overlay.bday .ln-wood { background: var(--fond) !important; }
+html .overlay.bday .ln-note { background: #fff; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); }
 html .overlay.bday .ln-text { font-family: 'Atkinson Hyperlegible', sans-serif; color: #312e81; }
 html .overlay.bday .ln-sign { font-family: 'Atkinson Hyperlegible', sans-serif; }
 html .overlay.bday .ln-bar { left: 0; right: 0; padding-left: 0; padding-right: 0; -webkit-justify-content: center; justify-content: center; }
@@ -2008,7 +2023,6 @@ html .home-frame:has(.frame-rdv:not([hidden])) #frame-img, html .home-frame:has(
 html .overlay.bday .ln-btn.bday-call { background: #15803d; color: #fff; margin-right: 4vmin; padding: 0 7vmin; }
 html .overlay.bday .ln-btn.bday-call[hidden] { display: none; }
 /* Anniversaire : le gâteau dans la carte, au-dessus du texte (plus de petit dessin isolé en dessous). */
-html .overlay.bday .ln-wood { background-image: none !important; }
 html .overlay.bday .bday-gateau { display: block; width: 16vmin; height: 16vmin; margin: 0 auto 2vmin; }
 /* Avec la radio, deux boutons côte à côte dans la colonne plus étroite : un peu plus petits pour tenir. */
 html .home-left .home-actions { gap: 2.5vmin; -webkit-justify-content: center; justify-content: center; }
@@ -2071,10 +2085,10 @@ html .ln-sign .sign-quand {
 html .ln-text { font-weight: 800; }
 html .ln-btn, html .ln-play, html .call-btn { font-weight: 800; }
 
-/* P2 : le rappel sur le même papier crème que les messages et les appels (plus de bleu ciel à cœurs). */
-html .overlay.reminder .ln-wood { background: #f6efe4 !important; }
+/* P2 : le rappel sur le même fond que les messages et les appels (plus de bleu ciel à cœurs). */
+html .overlay.reminder .ln-wood { background: var(--fond) !important; }
 html .overlay.reminder .ln-wood::before { display: none; }
-html .overlay.reminder .ln-note { background: #fdfaf5; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); }
+html .overlay.reminder .ln-note { background: #fff; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); }
 html .overlay.reminder .ln-when { animation: none; background: #e8e6fd; color: #3730a3; font-family: 'Atkinson Hyperlegible', sans-serif !important; font-weight: 700; font-size: 5vmin; }
 html .overlay.reminder .ln-text { color: #312e81; }
 html .overlay.reminder .ln-sign { color: #46427d; font-weight: 700; }
@@ -2098,7 +2112,7 @@ html .invite p { font-size: 4.2vmin; font-weight: 400; color: #524d5f; }
 
 /* P5 : SOS : les visages de la famille à la place du pictogramme. */
 html .call-out:not(.picker) .call-face.faces {
-  display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 1.5vmin; padding: 0; background: #f6efe4; box-shadow: none;
+  display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 1.5vmin; padding: 0; background: none; box-shadow: none;
 }
 html .call-face.faces .sos-face { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 1.5vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12);
   background: #4f46e5; color: #fff; font-size: 18vmin; display: flex; align-items: center; justify-content: center; }
@@ -2126,7 +2140,7 @@ html body.sans-reseau-actif .home-left > .sans-reseau {
   display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
   -webkit-align-items: center; align-items: center; text-align: center;
   margin: auto 0; padding: 5vmin 4vmin; border-radius: 4vmin;
-  background: #fdfaf5; box-shadow: 0 1vmin 3vmin rgba(36, 33, 47, .10);
+  background: #fff; box-shadow: 0 1vmin 3vmin rgba(36, 33, 47, .10);
 }
 html body.sans-reseau-actif .net-banner { display: none !important; }
 html .sans-reseau-art { width: 26vmin; height: auto; margin-bottom: 3vmin; }
@@ -2141,12 +2155,12 @@ html .sans-reseau-texte { margin: 0; font-family: 'Atkinson Hyperlegible', sans-
    et le blocage du zoom (kiosque). */
 /* Décrocher et Appeler du soir en vert foncé #166534 (Tanguy, 05/11) : 7,1:1 avec le texte blanc. */
 
-/* Identité de la tablette (appui de 5 s sur l'heure) : cadre indigo sur crème, au-dessus de tout. */
+/* Identité de la tablette (appui de 5 s sur l'heure) : cadre indigo sur blanc, au-dessus de tout. */
 .identite {
   position: fixed; left: 50%; top: 50%; z-index: 9999;
   -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%);
   min-width: 50vmin; max-width: 90vw; padding: 4vmin 6vmin; box-sizing: border-box;
-  background: #fdfaf5; color: #1f1b2e; border: 1vmin solid #4f46e5; border-radius: 3vmin;
+  background: #fff; color: #1f1b2e; border: 1vmin solid #4f46e5; border-radius: 3vmin;
   box-shadow: 0 2vmin 6vmin rgba(31, 27, 46, 0.35);
   font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.5vmin; text-align: center;
 }
@@ -2154,11 +2168,11 @@ html .sans-reseau-texte { margin: 0; font-family: 'Atkinson Hyperlegible', sans-
 .identite .identite-ref { font-size: 12vmin; font-weight: bold; color: #4f46e5; margin: 0 0 2vmin; }
 .identite .identite-version { font-size: 3.5vmin; color: #5b5670; }
 /* « Éteindre pour le colis » (06/12) : petit bouton sobre, une touche de bleu ; consignes en une ligne grasse
-   puis texte noir. #4f46e5 sur #fdfaf5 : 6,0:1. */
+   puis texte noir. #4f46e5 sur blanc : 6,3:1. */
 .identite .identite-bouton {
   display: block; margin: 3vmin auto 0; min-width: 40vmin; padding: 1.6vmin 4vmin; box-sizing: border-box;
   font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.8vmin; font-weight: 700;
-  color: #4f46e5; background: #fdfaf5; border: 0.4vmin solid #4f46e5; border-radius: 2vmin;
+  color: #4f46e5; background: #fff; border: 0.4vmin solid #4f46e5; border-radius: 2vmin;
 }
 .identite .identite-bouton.identite-principal { color: #fff; background: #4f46e5; }
 .identite.identite-colis { max-width: 70vmin; text-align: left; }
@@ -2192,7 +2206,7 @@ html body.night .essai-appel-texte b { color: #c7d2fe; }
 }
 .redemarrer[hidden] { display: none; }
 .redemarrer-carte {
-  background: #fdfaf5; border-radius: 4vmin; padding: 6vmin 7vmin;
+  background: #fff; border-radius: 4vmin; padding: 6vmin 7vmin;
   max-width: 86vw; text-align: center; box-sizing: border-box;
   font-family: 'Atkinson Hyperlegible', sans-serif; color: #1c1917;
 }
@@ -2315,14 +2329,14 @@ html #bday-banner-text { min-width: 0; }
 @keyframes trop-tot { 50% { transform: scale(.94); } }
 .trop-tot { animation: trop-tot .3s ease-in-out; }
 
-/* ---------- Diaporama : fond crème uni (Tanguy, 09/12) ----------
-   Plus de « faux flou » : derrière une photo ou une vidéo qui ne remplit pas l'écran (prise debout), le même crème
+/* ---------- Diaporama : fond uni (Tanguy, 09/12) ----------
+   Plus de « faux flou » : derrière une photo ou une vidéo qui ne remplit pas l'écran (prise debout), le même fond
    uni que les écrans d'appel et que l'affichage d'un envoi, au lieu de la photo agrandie, floutée et assombrie. */
-html .view.photos { background: #f6efe4; }
+html .view.photos { background: var(--fond); }
 html .photos .photo-bg { display: none; }
-html .photos .slide { background: #f6efe4; }
-/* Le dégradé noir du bas (qui rendait lisible la légende blanche) ferait une tache sombre sur le crème : la légende
-   passe sur une carte crème, texte indigo, comme les autres cartes de la tablette. */
+html .photos .slide { background: var(--fond); }
+/* Le dégradé noir du bas (qui rendait lisible la légende blanche) ferait une tache sombre sur ce fond clair : la légende
+   passe sur une carte blanche, texte indigo, comme les autres cartes de la tablette. */
 html .photos .photo-bar { background: none; }
 html .photos .photo-caption {
   -webkit-flex: none; flex: none; margin-left: auto; max-width: 72%; box-sizing: border-box;
@@ -2343,7 +2357,7 @@ html .overlay.papier:not(.wide) .ln-media {
 html .overlay.papier:not(.wide) #overlay-actions {
   width: calc(100vw - min((100vh - 6vmin) * max(var(--photo-ratio, .75), .75) + 3vmin, 60vw) - 6vmin);
 }
-/* Tanguy, 11/12 (« ça déborde », photo de T-003) : avant de jouer, la vidéo très haute reste dans son cadre crème, avec la
+/* Tanguy, 11/12 (« ça déborde », photo de T-003) : avant de jouer, la vidéo très haute reste dans son cadre clair, avec la
    même marge en haut et en bas que le mot de gauche (même largeur, un peu moins haute, le haut et le bas coupés). Le
    lecteur d'Android, qui ne sait pas couper, dépasse ce cadre seulement pendant la lecture (tablette.js, playVoice). */
 
@@ -2383,8 +2397,8 @@ html .photos .photo-text { font-size: calc(4.4vmin * var(--ts, 1)); margin-top: 
 #home-visages .hv-points i { width: 1.5vmin; height: 1.5vmin; border-radius: 50%; background: #d6d3d1; margin: 0 .8vmin; }
 #home-visages .hv-points i.ici { background: #4f46e5; }
 
-/* Le bandeau du bas : même crème que le cadre des photos, pas de barre de couleur. */
-#home-bande { position: absolute; left: 0; right: 0; bottom: 0; height: 14vmin; background: #f6efe4; }
+/* Le bandeau du bas : crème comme l'accueil, pas de barre de couleur. */
+#home-bande { position: absolute; left: 0; right: 0; bottom: 0; height: 14vmin; background: var(--creme); }
 #view-home.visages .home-time { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 14vmin; padding: 0 4vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; white-space: nowrap; }
 #view-home.visages.sans-jeux .home-time { -webkit-justify-content: flex-end; justify-content: flex-end; }
 #view-home.visages .clock { -webkit-order: 1; order: 1; margin: 0; font-size: 9vmin; line-height: 1; letter-spacing: -0.02em; color: #24212f; }
@@ -2419,12 +2433,12 @@ body.night #home-visages .hv-fleche { background: #2f2a4a; color: #c7d2fe; }
 body.night #home-visages .hv-points i { background: #3a3655; }
 body.night #home-visages .hv-points i.ici { background: #a5b4fc; }
 /* Essai du son demandé par un proche (Tanguy, 14/12) : « Julie essaie le son. Ce n'est pas un appel. », en bas
-   de l'écran, cadre crème bordé d'indigo comme l'identité ; une ligne en gras puis le texte noir. Rien à toucher. */
+   de l'écran, cadre blanc bordé d'indigo comme l'identité ; une ligne en gras puis le texte noir. Rien à toucher. */
 .mot-essai-son {
   position: fixed; left: 50%; bottom: 6vmin; z-index: 9998;
   -webkit-transform: translateX(-50%); transform: translateX(-50%);
   max-width: 86vw; padding: 2.6vmin 5vmin; box-sizing: border-box; pointer-events: none;
-  background: #fdfaf5; color: #1f1b2e; border: 0.6vmin solid #4f46e5; border-radius: 3vmin;
+  background: #fff; color: #1f1b2e; border: 0.6vmin solid #4f46e5; border-radius: 3vmin;
   box-shadow: 0 1.5vmin 5vmin rgba(31, 27, 46, 0.3);
   font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; text-align: center;
 }
@@ -2465,7 +2479,7 @@ html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
 }
 .sans-connexion .sc-boite {
-  width: 70vw; box-sizing: border-box; padding: 5vmin 6vmin 3vmin; border-radius: 4vmin; background: #fdfaf5;
+  width: 70vw; box-sizing: border-box; padding: 5vmin 6vmin 3vmin; border-radius: 4vmin; background: #fff;
   color: #1f1d3a; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, .3);
 }
 .sans-connexion .sc-icone { width: 9vmin; height: 9vmin; padding: 2vmin; border-radius: 50%; color: #3730a3; background: #ebe9fb; }
@@ -2484,7 +2498,7 @@ html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin
   position: fixed; left: 50%; top: 5vmin; z-index: 9998; margin: 0;
   -webkit-transform: translateX(-50%); transform: translateX(-50%);
   max-width: 86vw; padding: 2.4vmin 5vmin; box-sizing: border-box; pointer-events: none;
-  background: #fdfaf5; color: #1f1b2e; border: 0.6vmin solid #4f46e5; border-radius: 3vmin;
+  background: #fff; color: #1f1b2e; border: 0.6vmin solid #4f46e5; border-radius: 3vmin;
   box-shadow: 0 1.5vmin 5vmin rgba(31, 27, 46, 0.3);
   font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 700; text-align: center;
 }

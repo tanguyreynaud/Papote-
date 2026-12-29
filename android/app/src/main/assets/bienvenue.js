@@ -285,7 +285,7 @@
     corps.appendChild(rail);
     sheet.appendChild(corps);
     var row = el('div', 'welcome-sheet-actions');
-    var pages = { rail: rail, haut: haut, bas: bas };
+    var pages = { rail: rail, haut: haut, bas: bas, actions: row };
     row.appendChild(button('Actualiser', '', function () { fillNetworks(list, pages); }));
     row.appendChild(button('Fermer', 'no', closeNetworks));
     sheet.appendChild(row);
@@ -322,11 +322,17 @@
   function fillNetworks(list, pages) {
     list.innerHTML = '';
     pages.rail.hidden = true;
+    // Pas de bouton pendant la recherche (2,5 s) : ils arrivent en fondu avec la liste. Toucher à côté ferme toujours.
+    var actions = pages.actions;
+    actions.className = 'welcome-sheet-actions attend';
     list.appendChild(el('p', 'welcome-sub welcome-cherche', 'Recherche des réseaux…'));
     list.appendChild(el('span', 'boot-spin welcome-spin', ''));
     setTimeout(function () {
       var nets = [];
       try { nets = JSON.parse(android().wifiScan()); } catch (e) { nets = []; }
+      actions.className = 'welcome-sheet-actions arrive';
+      list.className = 'welcome-list arrive';
+      setTimeout(function () { list.className = 'welcome-list'; }, 400); // les pages suivantes viennent sans fondu
       if (!nets.length) {
         list.innerHTML = '';
         list.appendChild(el('p', 'welcome-sub', 'Aucun réseau trouvé. Rapprochez la tablette de la box, puis touchez « Actualiser ».'));

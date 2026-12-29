@@ -1,9 +1,9 @@
 /*
  * Jeux de la tablette (jeux.js). Comme tablette.css : tout en vmin, pas de grid.
- * Même style que l'accueil : fond crème, boutons blancs à bord lavande, bleu indigo pour ce qui se touche.
+ * Même style que l'accueil : fond crème à lueur, boutons blancs à bord lavande, bleu indigo pour ce qui se touche.
  */
 
-.view.jeux { padding: 3vmin 5vmin 3.5vmin; background: #fbf6ef; }
+.view.jeux { padding: 3vmin 5vmin 3.5vmin; background: var(--fond); }
 .jx-haut { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-shrink: 0; flex-shrink: 0; min-height: 11vmin; }
 .jx-titre { margin: 0; white-space: nowrap; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 8vmin; font-weight: 800; line-height: 1.1; }
 .jx-aide { -webkit-flex: 1; flex: 1; margin: 0 0 0 1vmin; text-align: right; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.1vmin; font-weight: 700; line-height: 1.25; color: #57534e; }
