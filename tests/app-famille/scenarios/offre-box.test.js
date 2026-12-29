@@ -43,7 +43,7 @@ test('Offre sur la box : le code Wi-Fi est annoncé à l\'arrivée, « Les optio
   assert.match(await julie.page.locator('#intro-sos-texte').textContent(), /^Fait sonner l'appli Papote de toute la famille\. Ce n'est pas un service d'urgence : 15 ou 112\.$/);
 });
 
-test('Offre sur la box : réglages et Aide disent un SOS par l\'appli, puis tout revient avec la carte SIM', async () => {
+test('Offre sur la box : réglages, Aide et abonnement disent un SOS par l\'appli et 19,90 €, puis tout revient avec la carte SIM', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await formule(fid, 'wifi');
@@ -59,7 +59,11 @@ test('Offre sur la box : réglages et Aide disent un SOS par l\'appli, puis tout
   await julie.page.locator('#sos-ordre-aide').waitFor({ state: 'visible' });
   await capture(julie, 'box-sos', '#sos-ordre-aide');
   await julie.page.click('#sos-ordre-card .setting-cancel');
+  await attendre('#abo-details', 'Sur la box de la maison, 19,90 € par mois');
+  assert.doesNotMatch(await texte('#abo-details'), /29,90|20 €/);
+  await capture(julie, 'box-abonnement', '#abo-details');
   await formule(fid, 'sim');
+  await attendre('#abo-details', 'Tout compris, 29,90 € par mois');
   await attendre('#sos-ordre-aide', 'Le SOS envoie un SMS aux 5 premiers');
   await attendre('#aide-sos', 'La tablette envoie un SMS aux 5 premiers');
   await julie.page.locator('#qualite-visio-card').waitFor({ state: 'visible' });

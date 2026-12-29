@@ -23,6 +23,14 @@ test('« Reprendre » : la question annonce le prix de la formule de la famille'
   assert.match(questionReprise('sim', '\nLes 150 € prélevés vous sont remboursés.'), /reprend à 29,90 € par mois\.\nRien d'autre à payer, rien à renvoyer\.\nLes 150 €/);
 });
 
+test('famille.js : plus de prix d\'abonnement en dur, la reprise envoie la formule de la famille', () => {
+  const code = fs.readFileSync(new URL('../web/js/famille.js', import.meta.url), 'utf8')
+    .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert.doesNotMatch(code, /29,90 € par mois|20 € par mois|19,90 € par mois/);
+  assert.match(code, /const formule = abo\.formule === 'wifi' \? 'wifi' : 'sim';/);
+  assert.match(fs.readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8'), /'js\/prix-formule\.js'/);
+});
+
 test('sur la box : aucun SMS ni appel téléphonique promis pour le SOS, et le code du Wi-Fi annoncé', () => {
   assert.equal(surBox({ formule: 'wifi' }), true);
   for (const abo of [{ formule: 'sim' }, {}, null, undefined]) assert.equal(surBox(abo), false);
