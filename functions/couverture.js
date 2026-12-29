@@ -47,6 +47,8 @@ function charger(reseau = 'bouygues') {
   }
   return grilles[reseau];
 }
+// Lues dès le réveil de la fonction « couverture » (garde-au-chaud.js) : la première vérification n'attend pas leur lecture.
+const prechauffer = () => { RESEAUX.forEach((r) => charger(r)); partCalculee('07186'); };
 const niveauDuCarreau = (reseau, i) => { const o = charger(reseau).octets; return NIVEAUX[(o[i >> 2] >> (6 - 2 * (i & 3))) & 3]; };
 const rang = (niveau) => NIVEAUX.indexOf(niveau);
 // Le meilleur des niveaux donnés (null si aucun).
@@ -107,17 +109,18 @@ const SEUIL_COMMUNE = 0.95;
 const CONTOURS = 'https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature'
   + '&typeNames=ADMINEXPRESS-COG-CARTO.LATEST:commune&outputFormat=application/json&srsName=EPSG:2154&cql_filter=';
 
-// Le point (Lambert-93) est-il dans ce polygone, trous compris (règle pair-impair sur tous les anneaux) ?
-function dansAnneaux(x, y, anneaux) {
-  let dedans = false;
+// Abscisses où la ligne horizontale y coupe le contour (trous compris), de gauche à droite : entre la 1re et la 2e on est
+// dedans, entre la 2e et la 3e dehors, etc. (règle pair-impair). Une seule lecture du contour par ligne de carreaux.
+function coupes(y, anneaux) {
+  const xs = [];
   for (const anneau of anneaux) {
     for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
       const [xi, yi] = anneau[i];
       const [xj, yj] = anneau[j];
-      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
+      if ((yi > y) !== (yj > y)) xs.push(((xj - xi) * (y - yi)) / (yj - yi) + xi);
     }
   }
-  return dedans;
+  return xs.sort((u, v) => u - v);
 }
 
 // Part des carreaux de 100 m de la commune (géométrie GeoJSON en Lambert-93) dont la 4G est bonne ou très bonne sur
@@ -136,8 +139,12 @@ function partCouverte(geometrie) {
     const l1 = Math.min(meta.hauteur - 1, Math.floor((meta.y1 - Math.min(...ys)) / meta.pas));
     for (let lig = l0; lig <= l1; lig++) {
       const y = meta.y1 - (lig + 0.5) * meta.pas;
+      const xs = coupes(y, anneaux);
+      let n = 0; // coupes à gauche du centre du carreau (ou dessus)
       for (let col = c0; col <= c1; col++) {
-        if (!dansAnneaux(meta.x0 + (col + 0.5) * meta.pas, y, anneaux)) continue;
+        const x = meta.x0 + (col + 0.5) * meta.pas;
+        while (n < xs.length && xs[n] <= x) n++;
+        if ((xs.length - n) % 2 === 0) continue;
         total++;
         if (carreauBon(lig * meta.largeur + col)) bons++;
       }
@@ -146,18 +153,53 @@ function partCouverte(geometrie) {
   return total ? bons / total : 0;
 }
 
-// { part, eligible, trimestre } pour une commune (code INSEE), ou null si la commune est introuvable.
+// Trimestre des trois cartes : la part des communes calculée d'avance (outils/couverture/communes.js) ne vaut que pour elles.
+const trimestres = () => Object.fromEntries(RESEAUX.map((r) => [r, charger(r).meta.trimestre]));
+let calculees;
+function partCalculee(insee) {
+  if (calculees === undefined) {
+    try {
+      const d = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DOSSIER, 'communes.json.gz'))));
+      calculees = JSON.stringify(d.trimestres) === JSON.stringify(trimestres()) ? d.parts : null;
+    } catch (e) {
+      calculees = null; // fichier absent ou illisible : le contour est demandé, comme avant
+    }
+  }
+  return calculees && Object.hasOwn(calculees, insee) ? calculees[insee] / 100 : null;
+}
+
+// Contour d'une commune en Lambert-93 : l'IGN, puis l'annuaire des communes de l'État s'il ne répond pas (Tanguy, 29/12).
+// Rend null si la commune n'existe pas ; lève une erreur si aucun des deux ne répond.
+const SECOURS = (insee) => `https://geo.api.gouv.fr/communes/${insee}?fields=contour&format=json`;
+async function contourDe(insee, chercher) {
+  try {
+    const r = await chercher(CONTOURS + encodeURIComponent(`code_insee='${insee}'`), { signal: AbortSignal.timeout(DELAI_CONTOUR_MS) });
+    if (!r.ok) throw new Error(`Contour de la commune ${insee} : ${r.status}`);
+    const f = ((await r.json()).features || [])[0];
+    return f ? f.geometry : null;
+  } catch (e) {
+    const r = await chercher(SECOURS(insee), { signal: AbortSignal.timeout(DELAI_CONTOUR_MS) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw e;
+    const g = (await r.json()).contour;
+    if (!g) return null;
+    const plan = (anneau) => anneau.map(([lon, lat]) => { const p = lambert93(lat, lon); return [p.x, p.y]; });
+    const polygones = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    return { type: 'MultiPolygon', coordinates: polygones.map((anneaux) => anneaux.map(plan)) };
+  }
+}
+
+// { part, eligible, trimestre } pour une commune (code INSEE), ou null si la commune est introuvable. La part est
+// calculée d'avance ; le contour n'est demandé que pour une commune qui n'est pas dans le fichier (nouvelle commune).
 const communes = new Map();
 const DELAI_CONTOUR_MS = 5000;
 async function verifierCommune(insee, { chercher = fetch } = {}) {
   if (typeof insee !== 'string' || !/^(\d{5}|2[AB]\d{3})$/.test(insee)) return null;
   if (!communes.has(insee)) {
-    // Délai maximum (audit du 11/11) : sans lui, un service de contours qui ne répond pas laissait le client
-    // devant « Un instant… » jusqu'à l'arrêt de la fonction.
-    const r = await chercher(CONTOURS + encodeURIComponent(`code_insee='${insee}'`), { signal: AbortSignal.timeout(DELAI_CONTOUR_MS) });
-    if (!r.ok) throw new Error(`Contour de la commune ${insee} : ${r.status}`);
-    const f = ((await r.json()).features || [])[0];
-    communes.set(insee, f ? Math.floor(partCouverte(f.geometry) * 100) / 100 : null);
+    // Délai maximum pour chaque service (audit du 11/11) : sans lui, le client restait devant « Un instant… ».
+    const connue = partCalculee(insee);
+    const g = connue == null ? await contourDe(insee, chercher) : null;
+    communes.set(insee, connue ?? (g ? Math.floor(partCouverte(g) * 100) / 100 : null));
   }
   const part = communes.get(insee);
   if (part == null) return null;
@@ -258,5 +300,5 @@ function procheDepuisMeta(m) {
   return { adresse: m.proche_adresse, lat: Number(m.proche_lat), lon: Number(m.proche_lon), couverture4g: m.proche_4g || null, ...(m.proche_nom ? { nom: m.proche_nom } : {}) };
 }
 
-module.exports = { lambert93, niveauA, coordonnees, verifier, partCouverte, verifierCommune, SEUIL_COMMUNE, procheDepuisRequete, procheVersMeta, procheDepuisMeta, ELIGIBLES,
+module.exports = { trimestres, partCalculee, contourDe, prechauffer, lambert93, niveauA, coordonnees, verifier, partCouverte, verifierCommune, SEUIL_COMMUNE, procheDepuisRequete, procheVersMeta, procheDepuisMeta, ELIGIBLES,
   RESEAUX, CARTE_SIM, reseauxA, simConseillee, couvertureDuProche, avecReseaux, communeDuPoint, raisonsAVerifier, aVerifier, CARTE_ARCEP };

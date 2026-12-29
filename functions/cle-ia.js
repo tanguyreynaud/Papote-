@@ -194,7 +194,7 @@ async function signalerPanneIA(erreur, { source = null, db = null, prevenir = pr
       const snap = await t.get(ref);
       const d = snap.exists ? snap.data() : {};
       const echecs = [...(Array.isArray(d.echecs) ? d.echecs : []), maintenant].filter((x) => maintenant - x < PANNE_FENETRE).slice(-10);
-      const maj = { echecs, dernierEchecLe: Timestamp.fromMillis(maintenant), cause, source };
+      const maj = { echecs, dernierEchecLe: Timestamp.fromMillis(maintenant), cause, source, echecsPanne: (d.alerteLe ? Number(d.echecsPanne) || 0 : echecs.length - 1) + 1, debut: d.alerteLe && d.debut ? d.debut : echecs[0] };
       const derniere = ms(d.alerteLe);
       if (echecs.length < PANNE_SEUIL || (derniere && maintenant - derniere < DELAI)) {
         t.set(ref, maj, { merge: true });
@@ -222,7 +222,35 @@ async function signalerPanneIA(erreur, { source = null, db = null, prevenir = pr
   }
 }
 
+// Une réponse d'Anthropic est arrivée : fin de la panne si Papote avait été prévenu et si plus rien ne rate depuis
+// 15 minutes (une surcharge laisse passer une question sur deux). Le document n'est relu qu'une fois par 5 minutes.
+const RETOUR_CALME = 15 * 60_000;
+const RELIRE = 5 * 60_000;
+let relueLe = 0;
+async function signalerRetourIA({ db = null, prevenir = prevenirParDefaut, maintenant = Date.now(), forcer = false } = {}) {
+  if (!forcer && maintenant - relueLe < RELIRE) return null;
+  relueLe = maintenant;
+  try {
+    const base = typeof db === 'function' ? db() : db || require('./base').db();
+    const ref = base.doc(DOCUMENT_PANNE);
+    if (!((await ref.get()).data() || {}).alerteLe) return null;
+    const fin = await base.runTransaction(async (t) => {
+      const d = (await t.get(ref)).data() || {};
+      if (!d.alerteLe || maintenant - ms(d.dernierEchecLe) < RETOUR_CALME) return null;
+      t.set(ref, { dernierEchecLe: d.dernierEchecLe, cause: d.cause || null, echecs: [] });
+      return d;
+    });
+    // Alerte d'avant le 29/12 : pas de début noté, elle s'efface sans rien dire.
+    if (!fin || !fin.debut) return null;
+    await prevenir('C\'est revenu : le chat d\'aide', ['Rien à faire.', require('./services-externes').resumeFin(fin.echecsPanne || 1, fin.debut, ms(fin.dernierEchecLe))]);
+    return 'fin';
+  } catch (e) {
+    logger.error('Fin de panne du chat non dite', e && e.message);
+    return null;
+  }
+}
+
 module.exports = {
-  signalerCleIA, signalerPanneIA, panneAnthropic, DOCUMENT_PANNE, PANNE_SEUIL, PANNE_FENETRE, refusDeCle, creditEpuise, erreurDefinitive, causeErreurIA,
+  signalerRetourIA, prevenirParDefaut, signalerCleIA, signalerPanneIA, panneAnthropic, DOCUMENT_PANNE, PANNE_SEUIL, PANNE_FENETRE, refusDeCle, creditEpuise, erreurDefinitive, causeErreurIA,
   DOCUMENT, DOCUMENT_CREDIT, DELAI, TEXTE, TITRE, TEXTE_CREDIT, TITRE_CREDIT,
 };

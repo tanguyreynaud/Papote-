@@ -56,6 +56,7 @@ const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https')
 // Déclencheurs coupés pendant une restauration (base.js, sansRestauration).
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentDeletedWithAuthContext } = require('./base').declencheurs;
 const { setGlobalOptions, logger } = require('firebase-functions/v2');
+const servicesExternes = require('./services-externes');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const regles = require('./abonnement');
@@ -540,7 +541,8 @@ const OVH_SMS = defineSecret('OVH_SMS');
 const envoyerSms = (t, texte) => (process.env.FIRESTORE_EMULATOR_HOST
   ? db.collection('smsSimules').add({ tel: t, texte, le: FieldValue.serverTimestamp() })
   : require('./code-telephone').envoyeurOvh(OVH_SMS.value())(t, texte));
-exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [OVH_SMS] }, async (request) => {
+// MAIL_MOT_DE_PASSE : sans lui, l'alerte « les SMS ne partent plus » ratait et n'arrivait qu'à la tâche horaire suivante (29/12).
+exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [OVH_SMS, MAIL_MOT_DE_PASSE] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const { fid, tel, entree, code } = request.data || {};
   return require('./code-telephone').demander({ db, uid, email, fid, codeFamille: code, tel, envoyerSms, entree: entree === true,
@@ -845,7 +847,7 @@ async function fermerPaiement(r) {
   await stock.remplacer(db, r.doc);
 }
 
-exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
+exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   if (!commandePermise(req)) {
     // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
@@ -912,8 +914,10 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
       await noterPanier(session.id, { email, accord, formule, relais, query: req.query })
         .catch((e) => logger.error('Panier non noté', e.message));
     }
+    await servicesExternes.noter(db, { paiement: { ok: true } });
     res.redirect(303, session.url);
   } catch (e) {
+    await servicesExternes.noter(db, { paiement: { ok: false, cause: e && (e.code || e.type || e.name) } });
     // Retour sur la page de commande, encore remplie, qui dit de réessayer (avant : une ligne de texte brut à
     // l'adresse cloudfunctions.net, illisible sur un téléphone et sans bouton).
     logger.error('commander', e);
@@ -2038,6 +2042,11 @@ exports.stripeWebhook = onRequest(
         req.rawBody, req.get('stripe-signature'), STRIPE_WEBHOOK_SECRET.value());
     } catch (e) {
       logger.warn('Signature Stripe refusée', e.message);
+      // Seulement un message qui se présente comme Stripe : un robot qui passe n'est pas une panne. Le 28/12, trois ont été
+      // refusés et personne ne l'a su.
+      if (req.get('stripe-signature') && /^Stripe\//.test(req.get('user-agent') || '')) {
+        await servicesExternes.noter(db, { 'stripe-signature': { ok: false, cause: 'signature refusée' } });
+      }
       res.status(400).send('Signature invalide');
       return;
     }
@@ -2081,9 +2090,11 @@ exports.stripeWebhook = onRequest(
         await remboursementRefuse(event.data.object);
       }
       await marque.set({ fini: true, finiLe: FieldValue.serverTimestamp() }, { merge: true });
+      await servicesExternes.noter(db, { 'stripe-signature': { ok: true }, 'stripe-traitement': { ok: true, id: event.id } });
       res.json({ recu: true });
     } catch (e) {
       // Stripe renverra l'événement plus tard.
+      await servicesExternes.noter(db, { 'stripe-signature': { ok: true }, 'stripe-traitement': { ok: false, id: event.id, cause: event.type } });
       logger.error(`Événement ${event.type} ${event.id}`, e);
       res.status(500).send('Erreur');
     }
@@ -2649,6 +2660,8 @@ async function noterPanier(sessionId, { email, accord, formule, relais, query })
 // désinscription, source « liste-attente », pour l'e-mail d'ouverture des commandes (onglet Clients).
 // Le site affiche « Être prévenu » à la place de « Commander » quand il n'y a plus de tablette.
 // ?lat&lon : l'adresse exacte ; ?insee : une commune seule (part de sa surface bien couverte).
+// Réveillée par garde-au-chaud.js : les cartes sont lues tout de suite, la première adresse n'attend pas (29/12).
+if (process.env.K_SERVICE === 'couverture') setImmediate(() => { try { couverture.prechauffer(); } catch (e) { logger.warn('Cartes 4G', e.message); } });
 exports.couverture = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 3 }, async (req, res) => {
   if (req.query.insee) {
     const v = await couverture.verifierCommune(String(req.query.insee)).catch((e) => { logger.warn('Couverture', e.message); return undefined; });

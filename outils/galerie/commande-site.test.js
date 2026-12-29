@@ -556,6 +556,41 @@ test('Ville : adresse entière inconnue : le code postal qu\'elle contient donne
   await ctx.close();
 });
 
+// Deux services de l'État se remplacent (Tanguy, 29/12) : un seul en panne ne bloque plus la commande.
+const enPanne = (r) => r.fulfill({ status: 503, headers: CORS, body: '' });
+test('Ville : le service des adresses en panne, l\'annuaire des communes prend le relais', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await page.route(/data\.geopf\.fr/, enPanne);
+  await page.route(/geo\.api\.gouv\.fr/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+    body: JSON.stringify([{ nom: 'Privas', code: '07186', codesPostaux: ['07000'], centre: { coordinates: [4.59, 44.72] }, departement: { code: '07', nom: 'Ardèche' } }]) }));
+  await page.fill('#adresse', 'privas');
+  const ligne = page.locator('#suggestions .point', { hasText: 'Privas' });
+  await ligne.waitFor();
+  assert.match(await ligne.innerText(), /07000 · Ardèche/);
+  const [demande] = await Promise.all([page.waitForRequest(/couverture\?insee=07186/), ligne.click()]);
+  assert.ok(demande);
+  await page.waitForFunction(() => !document.getElementById('verdict').hidden || document.getElementById('autre-ville').offsetParent);
+  await ctx.close();
+});
+test('Code postal : l\'annuaire des communes en panne, le service des adresses prend le relais', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await page.route(/geo\.api\.gouv\.fr/, enPanne);
+  const f = (name, postcode, citycode) => ({ geometry: { coordinates: [4.59, 44.72] }, properties: { type: 'municipality', name, label: name, city: name, postcode, citycode, context: '07, Ardèche' } });
+  await page.route(/data\.geopf\.fr\/geocodage\/search/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+    body: JSON.stringify({ features: [f('Privas', '07000', '07186'), f('Coux', '07000', '07072'), f('Aubenas', '07200', '07019')] }) }));
+  await page.fill('#adresse', '07000');
+  await page.locator('#suggestions .point').first().waitFor();
+  assert.deepStrictEqual(await page.locator('#suggestions .point b').allInnerTexts(), ['Coux', 'Privas'], 'par ordre alphabétique, sans les autres codes postaux');
+  await ctx.close();
+});
+test('Ville : les deux services en panne : la page le dit', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await page.route(/data\.geopf\.fr|geo\.api\.gouv\.fr/, enPanne);
+  await page.fill('#adresse', 'privas');
+  await page.waitForFunction(() => /ne s.affichent pas/.test(document.getElementById('verdict').textContent));
+  await ctx.close();
+});
+
 test('S8. Petit téléphone (320 px) : le prix de la barre du bas n\'est pas coupé au milieu d\'un mot', async () => {
   const { ctx, page } = await ouvrir('commande.html', { taille: TELEPHONES[0], commander: 'attend' });
   const b = await page.locator('.barre-in b').boundingBox();
