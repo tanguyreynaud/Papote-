@@ -130,10 +130,12 @@ test('carte refusée : l\'e-mail dit de régler d\'abord ; une fois réglé, le 
   assert.match(refus.texte, /Et pour la suite[\s\S]*Régler : https:\/\/mapapote\.fr\/regler/);
   await relances();
   assert.ok(!mailsA(paul.email).includes('Paiement Papote réglé, merci'), 'rien tant que ce n\'est pas réglé');
+  await assert.rejects(s.appeler('passerAuSepa', { fid }, paul), /Réglez d'abord le paiement en retard/);
   s.avancer(2);
   s.stripe.banqueAccepteEnRetard(id);
   await s.calme();
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');
+  assert.ok((await s.appeler('passerAuSepa', { fid }, paul)).url, 'réglé : le prélèvement s\'ouvre');
   await relances();
   await relances();
   s.avancer(20);

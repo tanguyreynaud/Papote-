@@ -1151,6 +1151,8 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
   verifierSaCarte(fam);
   const abo = fam.abonnement || {};
   if (!abo.stripeCustomerId || !abo.stripeSubscriptionId) throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement.");
+  // Un retard se règle d'abord : le mandat ne paierait rien, et la carte de « Régler » le remplacerait sans le dire.
+  if (['impaye', 'suspendu'].includes(abo.statut)) throw new HttpsError('failed-precondition', 'Réglez d\'abord le paiement en retard (« Régler »).');
   const session = await stripe().checkout.sessions.create({
     mode: 'setup',
     currency: 'eur',
