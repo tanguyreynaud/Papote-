@@ -8485,6 +8485,9 @@ $('sepa-encart').addEventListener('click', async () => {
   toast('D\'accord, nous vous le reproposerons dans quelques jours.');
 });
 
+// En pause, arrêt automatique annoncé et pas encore passé : régler avant fait continuer l'abonnement (Tanguy, 29/12).
+const arretPourImpaye = (abo) => !!(abo && abo.statut === 'suspendu' && abo.arretImpaye === true && abo.resiliationLe && toDate(abo.resiliationLe) > new Date());
+
 // Essai de plus de 31 jours : la tablette n'est pas encore partie (le premier mois sera recalé à la réception).
 function enAttenteEnvoi(abo) {
   return !!(abo && abo.essaiJusqua && toDate(abo.essaiJusqua) - Date.now() > 31 * 24 * 3600 * 1000);
@@ -8508,10 +8511,11 @@ $('btn-resilier').addEventListener('click', async () => {
   if (raison === 'deces') { await resilierDeces(); return; }
   if (raison !== 'autre') return;
   const quand = dateArret(session.family.abonnement);
+  // Retard réglé après l'annonce de l'arrêt : jusqu'à la date qui était prévue, plus aucun mois (functions, regleAvant).
+  const regleAvant = session.family.abonnement?.regleAvant;
+  const ensuite = regleAvant && toDate(regleAvant) > new Date() ? 'Plus rien ne sera prélevé.' : "Ce dernier mois est prélevé à l'arrêt, puis plus rien.";
   // Une seule étape avant la résiliation (la loi veut une résiliation en ligne simple).
-  const suite = [quand
-    ? `Papote s'arrêtera le ${quand}, à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien.`
-    : "Papote s'arrêtera à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien."];
+  const suite = [`Papote s'arrêtera ${quand ? `le ${quand}, ` : ''}à la fin du mois en cours. ${ensuite}`];
   if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
   const partir = await avantDePartir({
     intro: `En résiliant, ${nom} perdra :`,
@@ -8670,6 +8674,7 @@ function direPause(abo) {
 // que Papote l'attend (fiche du retour pour un responsable, families/{fid}.fin pour tous).
 const RENVOYER_TABLETTE = 'La tablette est à nous renvoyer, sans frais';
 function tabletteARendreDite(abo) {
+  if (arretPourImpaye(abo)) return false; // il peut encore régler et la garder
   if (abo?.statut !== 'resilie') return true;
   if (session.family.colis?.etape === 'annulee') return false;
   const r = finInfo?.restitution?.statut;
@@ -8886,8 +8891,9 @@ function renderAbonnement() {
     else if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 29,90 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
-    if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
-    if (abo.resiliationLe) {
+    if (arretPourImpaye(abo)) details.push(`Arrêt prévu le ${dateLongue(abo.resiliationLe)}. Réglez avant : l'abonnement continue`);
+    else if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
+    if (abo.resiliationLe && !arretPourImpaye(abo)) {
       if (abo.tablette === 'achetee') details.push('Plus rien ne sera prélevé ensuite');
       else if (tabletteARendreDite(abo)) details.push(RENVOYER_TABLETTE);
     }
@@ -8942,7 +8948,8 @@ function renderAbonnement() {
     text = texteArrete();
   } else if (!abonnementOk(session.family)) {
     text = admin
-      ? "Papote est en pause. Réglez l'abonnement : tout revient tout seul."
+      ? (arretPourImpaye(abo) ? `Papote est en pause et s'arrête le ${dateLongue(abo.resiliationLe)}. Réglez avant : tout revient et l'abonnement continue.`
+        : "Papote est en pause. Réglez l'abonnement : tout revient tout seul.")
       : `Papote est en pause. ${quiRegle()}`;
   }
   // Sans abonnement en cours : un responsable peut relier une commande déjà payée sur le site.
@@ -13711,7 +13718,12 @@ async function entrerDansLAppli() {
   if (appelerPending) { appelerPending = false; appelerDesQuePossible(); }
   else if (rappelerPending) { rappelerPending = false; const sos = sosPending; sosPending = null; offerCallBack(sos); }
   else if (reglagesPending) { reglagesPending = false; ouvrirReglages('profil'); } // « Arrière-plan » est dans Mon profil
-  else if (abonnementPending) { abonnementPending = false; ouvrirAbonnement(); }
+  else if (abonnementPending) {
+    // « Arrêter l'abonnement » d'un e-mail : la page où se trouve « Résilier l'abonnement ».
+    const page = abonnementPending === 'arreter' && !$('btn-abo-page').hidden;
+    abonnementPending = false;
+    if (page) { ouvrirReglages('profil'); $('btn-abo-page').click(); } else ouvrirAbonnement();
+  }
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
   else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
@@ -13835,7 +13847,7 @@ async function start() {
   }
   reglagesPending = params.has('reglages');
   appelerPending = params.get('appeler') === 'video';
-  abonnementPending = params.get('abonnement') === '1';
+  abonnementPending = params.get('abonnement') === 'arreter' ? 'arreter' : params.get('abonnement') === '1';
   envoyerPending = params.get('envoyer') === 'photo';
   voirPending = voirDe(params);
   postPending = postDe(params);
