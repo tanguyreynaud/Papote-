@@ -37,12 +37,12 @@ export async function ouvrirPortail(fid) {
   location.href = url;
 }
 
-/** Page Stripe qui règle toute la somme en retard en une fois ; au retour, l'appli s'ouvre avec ?regle=ok. false : rien à régler. */
+/** Page Stripe qui règle toute la somme en retard en une fois ; au retour, l'appli s'ouvre avec ?regle=ok. Rend 'page', 'en-route' (prélèvement déjà parti) ou 'rien'. */
 export async function payerRetard(fid) {
-  const { url } = await call('payerRetard', { fid });
-  if (!url) return false;
+  const { url, enRoute } = await call('payerRetard', { fid });
+  if (!url) return enRoute ? 'en-route' : 'rien';
   location.href = url;
-  return true;
+  return 'page';
 }
 
 // « Passer au prélèvement » (Tanguy, 10/11) : même règle que le serveur (functions/abonnement.js sepaPropose).
