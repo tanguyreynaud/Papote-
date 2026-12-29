@@ -289,7 +289,7 @@ test('A53 : numéro de commande dans « Rejoindre une famille » : refusé, sans
 });
 
 // A43 (M4) : pour le premier qui entre dans une famille préparée : le nom, puis le petit guide tant que la tablette
-// n'est pas chez la personne ; « Réglons la tablette » (nuit 23 h – 5 h par défaut, son, SOS) seulement quand elle est
+// n'est pas chez la personne ; « Réglons la tablette » (nuit 22 h – 7 h, son, SOS) seulement quand elle est
 // entrée dans la famille, à l'ouverture suivante (Tanguy, 06/12). Une seule fenêtre à chaque fois (testeur, V8 du
 // 17/11), ses boutons ne bougent pas d'une étape à l'autre. Jamais « Votre proche » avec une majuscule (V7).
 test('A43 : famille préparée : le nom, puis « Réglons la tablette » seulement la tablette arrivée', async () => {
@@ -351,45 +351,88 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await intro.waitFor({ timeout: 15_000 });
   assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'une seule fenêtre');
   assert.match(await intro.locator('[data-step="0"]').innerText(), /Réglons la tablette[\s\S]*Une minute\. Tout reste modifiable dans Réglages\./);
-  // V8 : le bas de la fenêtre et ses deux boutons (même taille) restent à la même place à chaque étape.
-  const place = async () => {
+  // Au milieu de l'écran à chaque page (Tanguy, 29/12 : « ce n'est pas centré »), deux boutons de même taille.
+  const centree = async (page) => {
     await julie.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true));
-    const [f, p, n] = await Promise.all(['form', '.intro-prev', '.intro-next'].map((sel) => intro.locator(sel).boundingBox()));
-    // La fenêtre prend la hauteur de chaque page (Tanguy, 20/11) et grandit vers le haut : son bas, sa largeur et ses
-    // deux boutons restent à la même place.
-    return JSON.stringify([[Math.round(f.x), Math.round(f.y + f.height), Math.round(f.width)],
-      ...[p, n].map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)])]);
+    const [f, bp, bn] = await Promise.all(['form', '.intro-prev', '.intro-next'].map((sel) => intro.locator(sel).boundingBox()));
+    const e = await julie.page.evaluate(() => ({ l: innerWidth, h: innerHeight }));
+    assert.ok(Math.abs(f.x + f.width / 2 - e.l / 2) <= 1 && Math.abs(f.y + f.height / 2 - e.h / 2) <= 1, `${page} : au milieu de l'écran (${JSON.stringify(f)}, écran ${JSON.stringify(e)})`);
+    assert.deepStrictEqual([bp.width, bp.height].map(Math.round), [bn.width, bn.height].map(Math.round), `${page} : deux boutons de même taille`);
   };
-  const depart = await place();
-  const [bp, bn] = JSON.parse(depart).slice(1);
-  assert.deepStrictEqual(bp.slice(2), bn.slice(2), `deux boutons de même taille : ${depart}`);
-  await intro.locator('.intro-next').click(); // Commencer
+  await centree('accueil du guide');
+  // Double appui sur « Commencer » : une seule page tournée (les boutons bougent d'une page à l'autre).
+  await intro.locator('.intro-next').evaluate((b) => { b.click(); b.click(); });
   await intro.locator('[data-step="2"]').waitFor();
-  assert.strictEqual(await place(), depart, 'rien ne bouge sous le doigt (étape 2)');
+  assert.ok(await intro.locator('[data-step="2"]').isVisible(), 'une seule page tournée');
+  await centree('la nuit');
   assert.match(await intro.locator('[data-step="2"]').innerText(), /La nuit/);
   assert.strictEqual(await intro.locator('#intro-veille').count(), 0, 'plus d\'interrupteur : la nuit est toujours active (Tanguy, 15/12)');
-  assert.strictEqual(await intro.locator('#intro-de').inputValue(), '23:0', 'coucher par défaut : 23 h (Tanguy, 17/11)');
-  assert.strictEqual(await intro.locator('#intro-a').inputValue(), '5:0', 'réveil par défaut : 5 h');
+  assert.strictEqual(await intro.locator('#intro-de').inputValue(), '22:0', 'coucher proposé : 22 h (Tanguy, 29/12)');
+  assert.strictEqual(await intro.locator('#intro-a').inputValue(), '7:0', 'réveil proposé : 7 h');
   // Coucher le soir (19 h à minuit), réveil le matin (5 h à 10 h), comme dans Réglages.
   const bornes = (sel) => intro.locator(`${sel} option`).evaluateAll((os) => [os[0].textContent, os[os.length - 1].textContent, os.length]);
   assert.deepStrictEqual(await bornes('#intro-de'), ['19 h', 'minuit', 11]);
   assert.deepStrictEqual(await bornes('#intro-a'), ['5 h', '10 h', 11]);
-  await intro.locator('.intro-next').click();
+  // « Le son » : les lignes de Réglages, avec l'essai sur la tablette (Tanguy, 29/12). Un volume pas touché n'est pas réécrit.
+  await s.db.doc(`families/${fid}`).update({ volumeSonnerie: 90 });
+  const volumes = await g.lire(`families/${fid}`);
+  await g.introSuivant(julie);
   await intro.locator('[data-step="3"]').waitFor();
-  assert.match(await intro.locator('[data-step="3"]').innerText(), /Le son/);
-  await intro.locator('.intro-next').click();
+  await centree('le son');
+  assert.deepStrictEqual(await intro.locator('.volume-essai').allInnerTexts(), ['Sur la tablette', 'Sur la tablette', 'Sur la tablette']);
+  const essais = async () => (await g.liste(`families/${fid}/commands`)).filter((c) => c.type === 'son');
+  // Tablette hors ligne : c'est dit, rien ne part, « Suivant » reste possible.
+  const tabs = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette');
+  const vueLe = async (ms) => { for (const m of tabs) await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.Timestamp.fromMillis(ms) }); };
+  await vueLe(Date.now() - 24 * 3600_000);
+  await julie.page.waitForTimeout(1000);
+  await intro.locator('.volume-essai[data-essai="sonnerie"]').click();
+  // L'essai a sa fenêtre à lui, par-dessus le guide, qui suit la tablette (essai-son.test.js).
+  const essaiSon = julie.page.locator('.dialog-back:not(.closing) .dialog-camera');
+  await julie.page.waitForTimeout(600);
+  await essaiSon.locator('button', { hasText: 'Faire sonner' }).click();
+  await essaiSon.locator('.dialog-title', { hasText: 'La tablette est hors ligne' }).waitFor();
+  assert.strictEqual((await essais()).length, 0, 'hors ligne : rien n\'est envoyé');
+  await julie.page.waitForTimeout(600);
+  await essaiSon.locator('button', { hasText: 'Fermer' }).click();
+  await essaiSon.waitFor({ state: 'detached' });
+  assert.ok(await intro.locator('.intro-next').isEnabled(), '« Suivant » pas bloqué');
+  // En ligne : la question, puis l'essai au volume de la barre.
+  await vueLe(Date.now());
+  await julie.page.waitForTimeout(1000);
+  await intro.locator('#intro-volume').fill('60');
+  await intro.locator('.volume-essai[data-essai="voix"]').click();
+  await julie.page.waitForTimeout(600);
+  await essaiSon.locator('button', { hasText: 'Faire parler' }).click();
+  await g.attendreBase(async () => (await essais()).length > 0, 'essai envoyé à la tablette');
+  const demande = (await essais())[0];
+  assert.deepStrictEqual([demande.quoi, demande.volume], ['voix', 60]);
+  await s.db.doc(`families/${fid}/commands/${demande.id}`).update({ state: 'running' });
+  await essaiSon.locator('.dialog-title', { hasText: 'La tablette parle' }).waitFor();
+  await julie.page.waitForTimeout(600);
+  await essaiSon.locator('button', { hasText: 'Arrêter' }).click();
+  await essaiSon.locator('.dialog-title', { hasText: 'Son arrêté' }).waitFor();
+  await julie.page.waitForTimeout(600);
+  await essaiSon.locator('button', { hasText: 'Fermer' }).click();
+  await essaiSon.waitFor({ state: 'detached' });
+  assert.ok(await intro.isVisible(), 'le guide est toujours là après l\'essai');
+  await g.introSuivant(julie);
   await intro.locator('[data-step="4"]').waitFor();
-  assert.strictEqual(await place(), depart, 'rien ne bouge sous le doigt (étape des options, la plus longue)');
+  await centree('les options');
   assert.ok(await intro.locator('#intro-sos').isChecked(), 'SOS allumé, comme la famille préparée');
-  await intro.locator('.intro-next').click(); // enregistre
+  await intro.locator('#intro-jeux').check();
+  await g.introSuivant(julie); // enregistre
   await intro.locator('[data-step="5"]').waitFor();
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).veille, 'nuit enregistrée');
   const reglee = await g.lire(`families/${fid}`);
-  assert.deepStrictEqual(reglee.veille, { active: true, de: 23, a: 5 });
+  assert.deepStrictEqual(reglee.veille, { active: true, de: 22, a: 7 });
+  assert.deepStrictEqual(reglee.options.jeux, { paires: true, mots: true }, 'jeux allumés dans le guide');
+  assert.strictEqual(reglee.volume, 60, 'volume choisi dans le guide');
+  for (const v of ['volumeSonnerie', 'volumeAppel']) assert.strictEqual(reglee[v], volumes[v], `${v} : pas touché par le guide`);
   assert.strictEqual(reglee.options.sos, true);
   assert.strictEqual(reglee.options.meteo, true, 'les autres options de départ sont gardées');
   // La tablette est là : « C'est prêt ».
-  assert.strictEqual(await place(), depart, 'rien ne bouge sous le doigt (dernière étape)');
+  await centree('c\'est prêt');
   const fin = await intro.locator('[data-step="5"]').innerText();
   assert.match(fin, /C'est prêt/);
   assert.doesNotMatch(fin, /dès son arrivée/);
@@ -480,7 +523,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await g.revenirSurAppli(julie);
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 10_000 });
-  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
+  await g.introSuivant(julie, 4);
   await intro.locator('[data-step="5"]').waitFor();
   assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);
   await intro.locator('.intro-prev').click(); // Terminer
