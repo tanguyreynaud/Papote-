@@ -231,15 +231,13 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 /* Pour tout le monde : de la personne qui regarde à celle qui joue (Tanguy, 28 et 29/12). */
 /* Fonds en alternance ; sans « Être prévenu », les questions prennent le crème pour rester séparées des tarifs. */
 #prevenir[hidden] + #questions { background: var(--band); }
-.tous-deux { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1.25rem; text-align: center; }
-.tous-deux > div { display: grid; gap: .35rem; justify-items: center; align-content: start; }
-.tous-deux img { display: block; width: 100%; max-width: 27rem; height: auto; }
-.tous-deux h3 { font-size: 1.4rem; }
-.tous-deux p { max-width: 32ch; }
-.tous-deux .ou { align-self: start; margin-top: clamp(4rem, 10vw, 7.5rem); width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--accent); color: #fff; border: 4px solid #fff; display: grid; place-items: center; font: 800 1.5rem/1 var(--display); padding-bottom: .2rem; }
-.tous-deux p { color: var(--muted); }
-.tous-note { margin-top: 1.75rem; text-align: center; font-weight: 700; }
-@media (max-width: 760px) { .tous-deux { grid-template-columns: minmax(0, 1fr); justify-items: center; } .tous-deux .ou { margin: 0; } }
+.tous-deux { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem); align-items: center; }
+.tous-deux img { display: block; width: 100%; height: auto; }
+.tous-textes { display: grid; gap: 1.5rem; }
+.tous-textes h3 { font-size: 1.5rem; margin-bottom: .3rem; }
+.tous-textes p { color: var(--muted); }
+.tous-textes .tous-note { color: var(--text); font-weight: 700; }
+@media (max-width: 760px) { .tous-deux { grid-template-columns: minmax(0, 1fr); } }
 /* Pour elle, pour vous */
 .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 5vw, 4rem); }
 @media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
@@ -468,19 +466,19 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <h2>À l'aise ou pas, c'est fait pour tout le monde.</h2>
       </div>
       <div class="tous-deux">
-        <div>
-          <img src="bas-simple.webp?v=aede75ac" alt="L'accueil simple de la tablette : l'heure, la météo, une photo de la famille et un seul bouton, Appeler" width="900" height="613" loading="lazy">
-          <h3>Profiter, tout simplement</h3>
-          <p>Les photos et les appels vidéo arrivent tout seuls. Il n'y a rien à apprendre.</p>
-        </div>
-        <span class="ou">ou</span>
-        <div>
-          <img src="bas-loisirs.webp?v=8c49b80d" alt="Le menu Loisirs de la tablette : le défi du jour, les jeux, le journal du jour, la météo et le quiz" width="900" height="613" loading="lazy">
-          <h3>Jouer et découvrir</h3>
-          <p>Un défi chaque jour, des jeux, un quiz, un journal et la météo de la semaine.</p>
+        <img src="defile-pour-tous.webp?v=2dfb51e2" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy">
+        <div class="tous-textes">
+          <div>
+            <h3>Profiter, tout simplement</h3>
+            <p>Les photos et les appels vidéo arrivent tout seuls. Il n'y a rien à apprendre.</p>
+          </div>
+          <div>
+            <h3>Ou jouer et découvrir</h3>
+            <p>Un défi chaque jour, des jeux, un quiz, un journal et la météo de la semaine.</p>
+          </div>
+          <p class="tous-note">Vous choisissez dans l'appli, et vous changez quand vous voulez.</p>
         </div>
       </div>
-      <p class="tous-note">Vous choisissez dans l'appli, et vous changez quand vous voulez.</p>
     </div>
   </section>
 
