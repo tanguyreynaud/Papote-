@@ -78,6 +78,16 @@ test('App Store : une image refusée par Apple est dite', async () => {
   await assert.rejects(remplir(api, lireFiche(), { envoyer: async () => ({ ok: true }) }), /mauvaise taille/);
 });
 
+test('App Store : une image à la mauvaise taille arrête tout avant de toucher à la page', async () => {
+  const { api, demandes } = fauxApple();
+  const fiche = lireFiche();
+  const contenu = Buffer.from(fiche.images[2].contenu);
+  contenu.writeUInt16BE(1920, contenu.indexOf(Buffer.from([0xff, 0xc0])) + 5);
+  fiche.images[2] = { ...fiche.images[2], contenu };
+  await assert.rejects(remplir(api, fiche, { source: 'aucune' }), /1320x1920 au lieu de 1320x2868/);
+  assert.strictEqual(demandes.length, 0);
+});
+
 test('App Store : les grandes images vont chacune à leur place, sur iPhone seulement', async () => {
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 'grandes-'));
   fs.mkdirSync(path.join(source, 'grandes'));

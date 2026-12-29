@@ -15,6 +15,7 @@ const SOURCE = path.join(__dirname, '..', '..', 'ios', 'magasin');
 const BROUILLON = ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED'];
 // iPhone 6,9 pouces (1320 x 2868) : Apple réduit lui-même pour les autres.
 const ECRAN = 'APP_IPHONE_67';
+const TAILLE = '1320x2868';
 const LIMITES = { sousTitre: 30, motsCles: 100, promotion: 170, description: 4000 };
 
 function lireFiche(source = SOURCE) {
@@ -31,6 +32,22 @@ function lireFiche(source = SOURCE) {
 
 const brouillon = (liste) => liste.find((x) => BROUILLON.includes(x.attributes.appVersionState || x.attributes.appStoreState || x.attributes.state));
 const enFrancais = (liste) => liste.find((x) => /^fr/.test(x.attributes.locale));
+
+/** Taille [largeur, hauteur] d'un JPEG (premier bloc SOF). */
+function tailleJpeg(b) {
+  for (let i = 2; i < b.length - 9 && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+    if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+  }
+  return [0, 0];
+}
+
+/** Dit avant l'envoi : Apple ne refuse une mauvaise taille qu'une fois les anciennes images effacées. */
+function verifierTailles(images) {
+  for (const { nom, contenu } of images) {
+    const taille = tailleJpeg(contenu).join('x');
+    if (taille !== TAILLE) throw new Error(`Image ${nom} : ${taille} au lieu de ${TAILLE}. Rien n'a été changé.`);
+  }
+}
 
 async function envoyerMorceaux(nom, contenu, operations, envoyer) {
   for (const o of operations) {
@@ -139,6 +156,7 @@ async function poserGrandes(api, appli, texteVersion, source, envoyer = fetch, {
 }
 
 async function remplir(api, fiche, { envoyer = fetch, attente, source = SOURCE } = {}) {
+  verifierTailles(fiche.images);
   const appli = (await api('GET', `/apps?filter[bundleId]=${APPLI}&limit=50`)).find((a) => a.attributes.bundleId === APPLI);
   if (!appli) throw new Error('Appli introuvable chez Apple.');
   const version = brouillon(await api('GET', `/apps/${appli.id}/appStoreVersions?filter[platform]=IOS&limit=10`));
