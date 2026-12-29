@@ -42,7 +42,7 @@
       // pas encore déposée : la demande part tout de suite (tablette bloquée), la photo suit dans une 2e demande.
       q: [
         { titre: 'Que s’est-il passé ?', choix: ['Elle est perdue', 'Elle a été volée, j’ai porté plainte', 'Elle a été volée, pas encore de plainte'],
-          conseil: { 'Elle a été volée, pas encore de plainte': 'Envoyez déjà cette demande. Puis portez plainte au commissariat ou à la gendarmerie, et revenez ici nous envoyer la photo du dépôt de plainte : le remplacement vous coûtera moins cher.' },
+          conseil: { 'Elle a été volée, pas encore de plainte': 'Envoyez déjà cette demande. Dès que vous avez porté plainte, revenez ici nous envoyer la photo du document : le remplacement vous coûtera moins cher.' },
           photoSi: { 'Elle a été volée, j’ai porté plainte': { titre: 'Photo de votre dépôt de plainte', rappel: 'Ajoutez la photo de votre dépôt de plainte.' } } },
         { titre: 'Depuis quand ?', choix: ['Aujourd’hui', 'Cette semaine', 'Plus longtemps'] },
       ], t: 'Où était-elle ? (facultatif)' },
