@@ -1857,13 +1857,16 @@ exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
 // « Je renvoie la tablette » : le QR code de retour (sans impression) n'est créé qu'au moment où la famille
 // est prête à déposer le colis, pour ne pas payer d'étiquette pour une tablette jamais rendue (Tanguy, 28/10).
 // Déjà créé : on renvoie le même. L'e-mail avec le QR code part avec commandeModifiee (suiviRetour).
-// { fid, adresse? } : adresse { rue, cp, ville } donnée dans l'appli quand la commande n'en a pas d'utilisable
+// forme : 'qr' ou 'bon' (à imprimer), au choix de la famille (Tanguy, 29/12 : « ou un bon de retour imprimé, pas qu'un QR
+// code, ça peut perdre les gens »). Déjà créé sous l'autre forme : échangé. Sans forme (ancienne appli) : le QR code.
+// { fid, adresse?, forme? } : adresse { rue, cp, ville } donnée dans l'appli quand la commande n'en a pas d'utilisable
 // (tablette remise en main propre, jumelée sans livraison…) : Mondial Relay reste toujours possible (Tanguy, 31/10).
 // La main propre n'est jamais proposée à la famille : seul Papote la note, dans l'admin (gestionCommande).
 exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, async (request) => {
   const { id, ref, snap } = await commandeDeLaFamille((request.data || {}).fid, request);
   const c = snap.data();
   const { adresse } = request.data || {};
+  const forme = ['qr', 'bon'].includes((request.data || {}).forme) ? request.data.forme : null;
   const nouvelleAdresse = adresse == null ? null : adresseDonnee(adresse);
   let r = c.restitution;
   // Arrêt prévu, retour avant la date d'arrêt : le retour commence maintenant, avec la même date limite
@@ -1876,7 +1879,9 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   // Matériel non rendu déjà prélevé (« facturee ») : le QR code reste possible, les 150 € sont remboursés à réception
   // (Tanguy, 12/11, A6 ; tabletteRendue).
   if (!r || !RETOUR_CHEZ_LE_PROCHE.includes(r.statut)) throw new HttpsError('failed-precondition', "Il n'y a pas de tablette à nous renvoyer.");
-  if (r.etiquette) return { etiquette: r.etiquette, qr: r.qr || null };
+  // Un lien collé à la main par Papote (sans colis Sendcloud) ne s'échange pas.
+  const colis = ((c.etiquettes || {}).retour || {}).colis;
+  if (r.etiquette && (!colis || !forme || forme === (r.qr ? 'qr' : 'bon'))) return { etiquette: r.etiquette, qr: r.qr || null };
   if (nouvelleAdresse) await ref.update({ retourAdresse: nouvelleAdresse });
   else if (!sendcloud.adresseRetour(c)) {
     throw new HttpsError('failed-precondition', 'Indiquez votre adresse : Mondial Relay en a besoin pour créer le QR code de retour.', { adresse: true });
@@ -1885,21 +1890,23 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   const maintenant = Date.now();
   await db.runTransaction(async (tx) => {
     const demande = (await tx.get(ref)).get('restitution.qrDemandeLe');
-    if (demande && maintenant - demande < 2 * 60e3) throw new HttpsError('already-exists', 'Le QR code est en cours de création, un instant.');
+    if (demande && maintenant - demande < 2 * 60e3) throw new HttpsError('already-exists', forme === 'bon' ? 'Le bon de retour est en cours de création, un instant.' : 'Le QR code est en cours de création, un instant.');
     tx.update(ref, { 'restitution.qrDemandeLe': maintenant });
   });
   try {
-    const e = await gestion.etiquetteRetourClient(id, request.auth.token.email || request.auth.uid);
+    const e = await gestion.etiquetteRetourClient(id, request.auth.token.email || request.auth.uid, { bon: forme === 'bon' });
+    await ref.update({ 'restitution.qrDemandeLe': FieldValue.delete() });
     return { etiquette: e.url, qr: e.qr || null };
   } catch (e) {
     await ref.update({ 'restitution.qrDemandeLe': FieldValue.delete() });
+    if (e instanceof HttpsError && /déjà déposé/.test(e.message)) throw e;
     // Adresse de Papote ou du client manquante, panne Sendcloud : Papote le voit dans les journaux.
-    logger.error(`Commande ${id} : QR code de retour non créé`, e.message);
+    logger.error(`Commande ${id} : ${forme === 'bon' ? 'bon' : 'QR code'} de retour non créé`, e.message);
     // Adresse refusée par Mondial Relay : la famille peut en redonner une.
     if (/pas d'adresse/.test(e.message)) {
       throw new HttpsError('failed-precondition', 'Indiquez votre adresse : Mondial Relay en a besoin pour créer le QR code de retour.', { adresse: true });
     }
-    throw new HttpsError('internal', "Le QR code n'a pas pu être créé. Réessayez dans un instant, ou écrivez-nous à contact@mapapote.fr : nous vous l'envoyons.");
+    throw new HttpsError('internal', `${forme === 'bon' ? 'Le bon de retour' : 'Le QR code'} n'a pas pu être créé. Réessayez dans un instant, ou écrivez-nous à contact@mapapote.fr : nous vous l'envoyons.`);
   }
 });
 
@@ -3914,7 +3921,7 @@ async function suiviRetour(event, rAvant, r, c) {
   if (r.etiquette && r.etiquette !== rAvant.etiquette && c.email) {
     try {
       await envoyerMail(c.email, mail.etiquetteRetour({
-        nom: c.nom, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
+        nom: c.nom, lien: r.qr || r.etiquette, qr: !!r.qr, echange: r.echange || null, demande: !!r.parFamille, avant: r.avant ? r.avant.toMillis() : null,
         fin: finDeContrat, retractation, montant: regles.penaliteRestitution(c),
         preleve: r.statut === 'facturee' ? regles.penaliteRestitution(c) : null, deces: finDeContrat && c.motif === 'deces',
       }));

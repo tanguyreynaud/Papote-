@@ -4114,7 +4114,8 @@ async function etiquetteRemplacement(ref, c, qui, reglagesSnap) {
 
 // Crée l'étiquette Mondial Relay chez Sendcloud. Erreur à montrer telle quelle : HttpsError ; panne Sendcloud : Error.
 // sansImpression : retour par QR code à montrer au point relais (demandé par le client dans l'appli).
-async function creerEtiquette(commande, sens, qui, { sansImpression = false } = {}) {
+// parFamille : demandée dans l'appli (l'e-mail le dit autrement). remplace : l'étiquette de retour à laquelle celle-ci succède (QR code échangé contre un bon à imprimer, ou l'inverse).
+async function creerEtiquette(commande, sens, qui, { sansImpression = false, remplace = null, parFamille = false } = {}) {
   const ref = db().doc(`commandes/${commande}`);
   const [snap, reglagesSnap] = await Promise.all([ref.get(), db().doc('gestion/reglages').get()]);
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
@@ -4127,7 +4128,8 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   const refus = statuts.refusEtiquette(c, sens, { remplacee });
   if (refus) throw new HttpsError('failed-precondition', refus);
   // Une étiquette payée existe déjà (double clic, vieil onglet) : pas une deuxième. Annuler l'ancienne pour refaire.
-  const doublon = statuts.refusEtiquetteEnDouble(c, sens, Date.now());
+  const enCours = (c.etiquettes || {})[sens];
+  const doublon = remplace && enCours && enCours.colis === remplace.colis ? '' : statuts.refusEtiquetteEnDouble(c, sens, Date.now());
   if (doublon) throw new HttpsError('already-exists', doublon);
   if (sens === 'aller') {
     // Pas d'étiquette d'envoi pour une tablette sans carte SIM avec numéro (Tanguy, 8/11).
@@ -4177,8 +4179,20 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
     maj['restitution.etiquette'] = url;
     maj['restitution.qr'] = qr;
     maj['restitution.etiquetteLe'] = FieldValue.serverTimestamp();
+    maj['restitution.parFamille'] = parFamille;
+    // Pour l'e-mail : l'ancien QR code (ou bon) ne sert plus.
+    maj['restitution.echange'] = remplace ? (remplace.qr ? 'qr' : 'bon') : FieldValue.delete();
   }
+  if (remplace) maj['etiquettes.annulees'] = FieldValue.arrayUnion({ ...remplace, sens, annuleeLe: Date.now(), par: `${qui} : échangé contre ${qr ? 'un QR code' : 'un bon à imprimer'}` });
   await ref.update(maj);
+  // L'ancien colis n'est annulé qu'une fois le nouveau enregistré : le client a toujours un retour qui marche.
+  // Sendcloud en panne à ce moment : réessayé chaque nuit (etiquettesOubliees).
+  if (remplace) {
+    await api.annuler(remplace.colis).catch((e) => {
+      logger.warn(`Commande ${commande} : ancienne étiquette de retour pas encore annulée`, e.message);
+      return etiquettesAAnnuler().set({ colis: { [remplace.colis]: { commande, le: Date.now() } } }, { merge: true });
+    });
+  }
   if (!attendue && c.email) {
     // Remplacement d'un élément du kit : l'étiquette part tout de suite.
     await mail.envoyer({
@@ -4191,11 +4205,23 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   return { ok: true, url, qr, envoyee: !!c.email };
 }
 
-// « Je renvoie la tablette » dans l'appli (index.js, renvoyerTablette) : QR code de retour sans impression.
 exports.preleverMateriel = preleverMateriel;
 exports.paiementDejaPasse = paiementDejaPasse;
 exports.refusNet = refusNet;
-exports.etiquetteRetourClient = (commande, qui) => creerEtiquette(commande, 'retour', qui, { sansImpression: true });
+// « Je renvoie la tablette » dans l'appli (index.js, renvoyerTablette) : QR code sans impression, ou bon à imprimer si
+// la famille le préfère (Tanguy, 29/12). Un seul retour à la fois : l'autre est annulé (remboursé par Sendcloud).
+exports.etiquetteRetourClient = async (commande, qui, { bon = false } = {}) => {
+  const c = (await db().doc(`commandes/${commande}`).get()).data() || {};
+  const e = (c.etiquettes || {}).retour;
+  // Seulement le retour montré à la famille : une autre étiquette en cours est refusée par creerEtiquette, comme avant.
+  const montre = !!(e && e.colis && e.url === (c.restitution || {}).etiquette);
+  if (montre) {
+    if (bon === !e.qr) return { ok: true, url: e.url, qr: e.qr || null }; // deux personnes en même temps : pas un second
+    const suivi = await sendcloud.client(SENDCLOUD_API.value()).suivi(e.colis);
+    if (!sendcloud.nonDepose(suivi.statut)) throw new HttpsError('failed-precondition', 'Votre colis est déjà déposé : il n\'y a plus rien à faire.');
+  }
+  return creerEtiquette(commande, 'retour', qui, { sansImpression: !bon, remplace: montre ? e : null, parFamille: true });
+};
 
 // { commande, sens: 'aller' | 'retour' } : crée l'étiquette Mondial Relay chez Sendcloud.
 // Aller : renvoie le n° de suivi pour le formulaire d'envoi. Retour : le client la reçoit par e-mail.

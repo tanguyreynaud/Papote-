@@ -205,6 +205,36 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.strictEqual((await s.appeler('finDeContrat', { fid }, paul)).restitution.qr, qr.qr);
   assert.ok(mailsA(paul.email).some((m) => /QR code/.test(m)), 'QR code envoyé par e-mail');
 
+  // Paul préfère un papier (Tanguy, 29/12) : le bon remplace le QR code, annulé chez Sendcloud ; puis l'inverse.
+  const retours = () => [...s.sendcloud.colis.values()];
+  const [bon, bis] = await Promise.all([1, 2].map(() => s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul).catch((e) => e)));
+  const recu = bon.etiquette ? bon : bis;
+  assert.ok(recu.etiquette && recu.qr === null, 'un bon à imprimer, sans QR code');
+  await s.calme();
+  assert.strictEqual(retours().length, 2, 'deux appuis : un seul bon');
+  assert.deepStrictEqual(retours().map((x) => [x.livraison, x.annule]), [['drop_off_labelless', true], ['drop_off_point', false]]);
+  assert.deepStrictEqual(await s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul), recu, 'le même bon');
+  assert.deepStrictEqual(await s.appeler('renvoyerTablette', { fid }, paul), recu, 'ancienne appli, sans forme : ce qui existe');
+  const mailBon = mailsA(paul.email).find((m) => /bon de retour à imprimer/i.test(m));
+  assert.ok(mailBon, 'bon envoyé par e-mail');
+  const retourQr = await s.appeler('renvoyerTablette', { fid, forme: 'qr' }, paul);
+  assert.ok(retourQr.qr && retourQr.qr !== qr.qr);
+  await s.calme();
+  assert.deepStrictEqual(retours().map((x) => x.annule), [true, true, false]);
+  // Colis déposé : plus d'échange, et le retour en route n'est pas annulé.
+  retours()[2].statut = 3;
+  await assert.rejects(s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul), /déjà déposé/);
+  assert.strictEqual(retours()[2].annule, false);
+  retours()[2].statut = 1000;
+  // Sendcloud en panne : le QR code d'avant marche toujours.
+  s.sendcloud.panne = true;
+  await assert.rejects(s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul), /Le bon de retour n'a pas pu être créé/);
+  s.sendcloud.panne = false;
+  assert.ok(s.erreurs.every((e) => /bon de retour non créé/.test(e)), JSON.stringify(s.erreurs));
+  s.erreurs.length = 0;
+  assert.strictEqual((await s.appeler('finDeContrat', { fid }, paul)).restitution.qr, retourQr.qr);
+  assert.strictEqual(retours().length, 3);
+
   // Pas déposé en 30 jours : la nuit, le QR est annulé (remboursé par Sendcloud) et Paul peut en redemander un.
   const nuit = async () => {
     const bilan = { erreurs: [] };
@@ -213,16 +243,16 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   };
   s.avancer(29);
   await nuit();
-  assert.strictEqual([...s.sendcloud.colis.values()][0].annule, false, 'pas avant 30 jours');
+  assert.strictEqual(retours()[2].annule, false, 'pas avant 30 jours');
   s.avancer(2);
   await nuit();
   await s.calme();
-  assert.strictEqual([...s.sendcloud.colis.values()][0].annule, true, 'QR pas déposé annulé');
+  assert.strictEqual(retours()[2].annule, true, 'QR pas déposé annulé');
   c = await commande(id);
   assert.strictEqual(c.restitution.qr, undefined);
   assert.strictEqual(c.etiquettes.retour, undefined);
   const qr2 = await s.appeler('renvoyerTablette', { fid }, paul);
-  assert.notStrictEqual(qr2.qr, qr.qr, 'nouveau QR code');
+  assert.notStrictEqual(qr2.qr, retourQr.qr, 'nouveau QR code');
 
   // 8. La tablette revient complète : les 60 € sont remboursés.
   await s.appeler('tabletteRendue', { commande: id }, a.TANGUY);
