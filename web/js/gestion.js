@@ -1657,6 +1657,8 @@ async function remplirCommande(id) {
   document.title = `Papote Admin · Commande ${codeCommande(c.code)}`;
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const factures = h('div', {}, h('p', { class: 'muted small' }, 'Lecture des factures…'));
+  const titulaire = ligne('Titulaire de l\'IBAN', c.titulaire || ' ');
+  titulaire.forEach((e) => { e.hidden = !c.titulaire; });
   const partie = !['a-preparer', 'paiement-en-attente', 'annulee'].includes(c.expedition);
   // Remplacement d'un élément du kit : ouvert depuis le ⋮, sous l'en-tête.
   const zoneRemplacement = h('div', { class: 'zone-remplacement', hidden: true },
@@ -1742,8 +1744,9 @@ async function remplirCommande(id) {
           ligne('Nom', c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : c.nom),
           ligne('E-mail', c.nom ? c.email : null),
           ligne('Téléphone', telLisible(c.telephone)),
-          // Souvent un proche (compte joint, gendre…) : à regarder avant l'envoi, sans rien bloquer.
-          ligne('Titulaire de l\'IBAN', c.titulaire),
+          // Souvent un proche (compte joint, gendre…) : à regarder avant l'envoi, sans rien bloquer. Les adresses de
+          // facturation arrivent avec les factures (plus bas).
+          titulaire,
           // Famille : un lien vers sa page (proches, code, photos), pour tout avoir depuis le client.
           ligne('Famille', c.famille ? (c.fid
             ? h('a', { href: `#clients/familles/${encodeURIComponent(c.fid)}` }, `${c.famille}${c.abonnement ? ` (${ABONNEMENTS[c.abonnement] || c.abonnement})` : ''}`)
@@ -1792,6 +1795,11 @@ async function remplirCommande(id) {
     const r = await appeler('gestionCommande', { commande: c.id });
     r.factures = r.factures || [];
     r.paiements = r.paiements || [];
+    // Adresse donnée à la commande, puis celle du compte prélevé s'il est à quelqu'un d'autre (à qui écrire en cas d'impayé).
+    const qui = (x) => (x ? [x.nom, x.adresse || 'adresse pas donnée'].filter(Boolean).join(', ') : '');
+    const [commandee, prelevee] = [qui(r.aCommande), qui(r.comptePreleve)];
+    titulaire[1].after(...ligne('À la commande', commandee), ...ligne('Compte prélevé', prelevee !== commandee && prelevee));
+    if (prelevee) titulaire.forEach((e) => e.remove());
     const table = h('table');
     remplirTable(table, [{ titre: 'Date' }, { titre: 'N°' }, { titre: 'Détail' }, { titre: 'Montant', n: 1 }, { titre: 'Statut' }, { titre: '' }],
       r.factures.sort((a, b) => b.le - a.le).map((f) => {
