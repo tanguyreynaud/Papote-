@@ -7,7 +7,7 @@
  * 2. « On prépare votre tablette… » jusqu'à ce que le serveur la relie à sa famille. Rien à scanner, aucun code
  *    à taper : seul Papote relie une tablette (décision de Tanguy du 12/11).
  * 3. « Bonjour Emma » : une fois, quand la tablette entre dans sa famille, 6 s, puis l'accueil.
- * Tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » d'abord, avec « Suivant » (le prénom est déjà
+ * Tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » d'abord, avec « Commencer » (le prénom est déjà
  * dans la tablette, posé pendant la préparation du colis), puis « Le Wi-Fi de votre box », puis « Nous chargeons votre
  * famille… », puis l'accueil, sans deuxième « Bonjour ».
  * Les étapes viennent d'Android (Sync.java, état « welcome »).
@@ -115,7 +115,7 @@
     var r = wifiState();
     return !!r.simAbsente && !r.sim;
   }
-  // « Bonjour » attend « Suivant » : il reste le Wi-Fi à donner. Pas après une réparation (la tablette a gardé le
+  // « Bonjour » attend « Commencer » : il reste le Wi-Fi à donner. Pas après une réparation (la tablette a gardé le
   // Wi-Fi de la maison), ni quand internet est déjà là.
   function attendSuivant(s) { return surBox(s) && s.motif !== 'reparation' && !wifiState().internet; }
 
@@ -140,16 +140,15 @@
   // Qualité du Wi-Fi en un mot (Android : 0 à 3), dans la liste et une fois connectée (Tanguy, 29/12). Inconnue : rien.
   var QUALITES = [['Faible', 'faible'], ['Moyen', 'moyen'], ['Bon', 'bon'], ['Très bon', 'bon']];
   function qualite(niveau) { return typeof niveau === 'number' && niveau >= 0 ? QUALITES[Math.min(3, niveau)] : null; }
-  function pastille(q) { return el('span', 'wifi-qualite ' + q[1], 'Signal ' + q[0].toLowerCase()); }
 
-  // Grande icône de l'étape : carré arrondi en dégradé, comme sur le site.
-  var TUILES = {
-    wifi: '<path d="M2.6 9.2a14 14 0 0 1 18.8 0M5.9 12.9a9 9 0 0 1 12.2 0M9.2 16.5a4.2 4.2 0 0 1 5.6 0"/><circle cx="12" cy="19.6" r=".7" fill="#fff"/>',
-    ok: '<path d="M4.5 12.5l5 5L19.5 7"/>'
+  // Petite icône de l'étape, au trait, sans fond (Tanguy, 29/12 : le gros carré de couleur « fait cheap »).
+  var TRAITS = {
+    wifi: '<path d="M2.6 9.2a14 14 0 0 1 18.8 0M5.9 12.9a9 9 0 0 1 12.2 0M9.2 16.5a4.2 4.2 0 0 1 5.6 0"/><circle cx="12" cy="19.6" r=".6" fill="currentColor"/>',
+    ok: '<circle cx="12" cy="12" r="10"/><path class="coche" d="M7.4 12.4l3.2 3.2 6-6.6"/>'
   };
-  function tuile(box, nom) {
-    var t = el('span', 'welcome-tuile ' + nom);
-    t.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + TUILES[nom] + '</svg>';
+  function icone(box, nom) {
+    var t = el('span', 'welcome-trait ' + nom);
+    t.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + TRAITS[nom] + '</svg>';
     box.insertBefore(t, box.querySelector('.welcome-title'));
   }
 
@@ -163,11 +162,11 @@
     var connected = st.wifi && st.internet;
     var box = screen('Connexion à internet', connected ? '' : 'Choisissez le Wi-Fi de votre box.');
     box.className += ' welcome-chez';
-    tuile(box, 'wifi');
+    icone(box, 'wifi');
     if (connected) {
       box.appendChild(el('p', 'welcome-ok', 'Connectée à « ' + st.wifi + ' »'));
       var q = qualite(st.niveau);
-      if (q) box.appendChild(pastille(q));
+      if (q) box.appendChild(el('p', 'welcome-sub', q[0] + ' signal.'));
       box.appendChild(button('Continuer', 'primary', finishWifi));
       box.appendChild(button('Choisir un autre réseau', '', openNetworks));
     } else {
@@ -217,14 +216,14 @@
       if (surBox(attenteEnCours)) {
         var chezElle = screen('Le Wi-Fi de votre box', 'Son nom et son mot de passe sont écrits sur l’étiquette, sous la box.');
         chezElle.className += ' welcome-prepare welcome-chez';
-        tuile(chezElle, 'wifi');
+        icone(chezElle, 'wifi');
         chezElle.appendChild(button('Choisir mon Wi-Fi', 'primary', openNetworks));
         return;
       }
       // Pas de carte SIM (chez Papote, avant de la poser) : il ne reste que le Wi-Fi, proposé tout de suite. Un Wi-Fi connu qui répond fait passer à la suite tout seul, comme la carte SIM.
       var sans = screen('Connexion à internet', 'Choisissez le Wi-Fi de votre box.');
       sans.className += ' welcome-chez';
-      tuile(sans, 'wifi');
+      icone(sans, 'wifi');
       sans.appendChild(button('Choisir un réseau', 'primary', openNetworks));
       return;
     }
@@ -361,6 +360,9 @@
     if (box) box.style.paddingBottom = pourCent + 'vh';
   }
 
+  // « Retour » : la liste des réseaux (Tanguy, 29/12 ; avant : « Choisir un autre réseau »).
+  function retour() { return button('Retour', 'retour', function () { showWifi(); openNetworks(); }); }
+
   function askPassword(net, dejaTape) {
     connexionEnCours = false;
     clearInterval(wifiTimer); // mot de passe en cours : la carte SIM ne coupe pas la saisie
@@ -368,7 +370,7 @@
     if (!net.secure) { connect(''); return; }
     var box = screen('«\u00a0' + net.ssid + '\u00a0»', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
     // Le clavier d'Android couvre la moitié basse de l'écran (Papote est en plein écran, la page ne rétrécit pas) : le
-    // champ et « Se connecter » côte à côte, centrés dans ce qui reste, et la touche « Entrée » du clavier vaut « Se connecter » (29/12).
+    // champ et « Se connecter » côte à côte, dans le même cadre, centrés dans ce qui reste, et la touche « Entrée » du clavier vaut « Se connecter » (29/12).
     box.className += ' welcome-chez welcome-mdp';
     var ligne = el('div', 'welcome-mdp-ligne');
     var input = el('input', 'welcome-input');
@@ -398,7 +400,7 @@
     ligne.appendChild(button('Se connecter', 'primary', envoyer));
     box.appendChild(ligne);
     box.appendChild(court);
-    box.querySelector('.welcome-head').appendChild(button('Choisir un autre réseau', 'small', function () { showWifi(); openNetworks(); }));
+    box.querySelector('.welcome-head').appendChild(retour());
     clavier(50); // Android dit ensuite la vraie hauteur
     setTimeout(function () { input.focus(); }, 300);
   }
@@ -418,12 +420,11 @@
       if (st.wifi === chosen.ssid && st.internet) {
         clearInterval(wifiTimer);
         // Un écran à lui, même quand une box lente a fini par marcher après le message d'échec.
-        box = screen('C’est connecté\u00a0!', 'La tablette a internet, par «\u00a0' + chosen.ssid + '\u00a0».');
-        box.className += ' welcome-prepare welcome-chez welcome-reussi';
-        tuile(box, 'ok');
         var force = typeof st.niveau === 'number' && st.niveau >= 0 ? st.niveau : chosen.level;
         var q = qualite(force);
-        if (q) box.appendChild(pastille(q));
+        box = screen('C’est connecté\u00a0!', '«\u00a0' + chosen.ssid + '\u00a0»' + (q ? ', signal ' + q[0].toLowerCase() + '.' : ''));
+        box.className += ' welcome-prepare welcome-chez welcome-reussi';
+        icone(box, 'ok');
         if (force === 0) box.appendChild(el('p', 'welcome-sub welcome-suite', 'Rapprochez la tablette de la box : les appels seront plus nets.'));
         setTimeout(function () {
           var suite = repair ? null : attenteEnCours;
@@ -445,7 +446,7 @@
           ? 'Le mot de passe est bon. Éteignez la box, rallumez-la, puis attendez quelques minutes.'
           : st.refus === chosen.ssid ? 'Majuscules et minuscules comptent.' : 'Vérifiez le mot de passe.'));
         if (!boxSansInternet) box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen, password); }));
-        box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
+        box.appendChild(retour());
       }
     }, 1500);
   }
@@ -515,7 +516,7 @@
   var pairLogged = false;
 
   var attenteEnCours = null;
-  // Tablette sur box : Android ne se dit « hors ligne » qu'après un premier essai raté ; « Suivant » touché avant, on
+  // Tablette sur box : Android ne se dit « hors ligne » qu'après un premier essai raté ; « Commencer » touché avant, on
   // va quand même droit au Wi-Fi.
   function sansReseau(s) { return !!(s.sansInternet || s.error || (surBox(s) && !aInternet(wifiState()))); }
   function showWaiting(s) {
@@ -570,7 +571,7 @@
   // ---------- 3. « Bonjour » ----------
   // Une fois, quand la tablette vient d'entrer dans sa famille (Sync : « bonjourADire ») : le prénom en bleu, les
   // visages de la famille, sans voix. Rien à toucher : 6 s, puis l'accueil (toucher l'écran y
-  // va tout de suite). Tablette sur box (info.attend) : « Suivant », et rien ne passe tout seul tant qu'internet manque
+  // va tout de suite). Tablette sur box (info.attend) : « Commencer », et rien ne passe tout seul tant qu'internet manque
   // (Tanguy, 23/12). Sans prénom : « Bienvenue sur Papote ». Sans proche : pas de rond vide.
   var BONJOUR_MS = 6000;
   var bonjourTimer = null;
@@ -626,7 +627,7 @@
           : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1] + ' sont là.';
       page.appendChild(el('p', 'bonjour-noms', phrase));
     }
-    var suivant = button('Suivant', 'primary bonjour-suivant', function () { terminer(); });
+    var suivant = button('Commencer', 'primary bonjour-suivant', function () { terminer(); });
     root.appendChild(page);
     var fini = false;
     var debut = Date.now();

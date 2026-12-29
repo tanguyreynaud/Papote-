@@ -327,13 +327,14 @@
 .welcome-box.welcome-mdp { padding-top: 3vmin; transition: padding-bottom .2s ease-out; }
 .welcome-mdp .welcome-title { margin-bottom: 1vmin; }
 .welcome-mdp .welcome-head { min-height: 9vmin; }
-.welcome-mdp .welcome-head .welcome-btn { min-width: 0; margin: 0 0 0 auto; padding: 0 4vmin; }
+.welcome-mdp .welcome-head .welcome-btn { min-width: 0; min-height: 9vmin; margin: 0 0 0 auto; padding: 0 5vmin; font-size: 4vmin; }
 .welcome-mdp .welcome-title { max-width: 100%; font-size: 6.4vmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .welcome-mdp .welcome-sub { max-width: none; margin-bottom: 1.5vmin; }
 .welcome-mdp .welcome-error { min-height: 6vmin; margin: .5vmin 0 auto; }
-.welcome-mdp-ligne { display: flex; align-items: center; justify-content: center; }
-.welcome-mdp-ligne .welcome-input { flex: 1; min-width: 0; max-width: 88vmin; margin: 0 2.5vmin 0 0; }
-.welcome-mdp-ligne .welcome-btn { flex: none; min-width: 0; margin: 0; padding: 0 5.5vmin; }
+/* Un seul cadre, au milieu comme le titre : le mot de passe à gauche, « Se connecter » dedans à droite. */
+.welcome-mdp-ligne { position: relative; width: 100%; max-width: 128vmin; margin: 0 auto; }
+.welcome-mdp-ligne .welcome-input { box-sizing: border-box; max-width: none; height: 14vmin; margin: 0; padding: 0 46vmin 0 4.5vmin; border-radius: 7vmin; text-align: left; }
+.welcome-mdp-ligne .welcome-btn { position: absolute; top: 1.4vmin; right: 1.4vmin; min-width: 0; min-height: 11.2vmin; margin: 0; padding: 0 5vmin; }
 .welcome-cherche { text-align: center; }
 
 /* ---------- Couleurs du site (Tanguy, 29/12 : « ça manque de couleur de fond ») ----------
@@ -360,18 +361,12 @@
     radial-gradient(110vmin 80vmin at 0 100%, rgba(178, 232, 226, .55), rgba(178, 232, 226, 0)), #fff;
 }
 
-.welcome-tuile {
-  display: block; box-sizing: border-box; width: 22vmin; height: 22vmin; margin: 0 auto 4vmin; padding: 4.6vmin; border-radius: 6vmin;
-  background: linear-gradient(140deg, #7477f5, #4338ca); box-shadow: 0 2vmin 5vmin rgba(67, 56, 202, .32);
-}
-.welcome-tuile.ok { background: linear-gradient(140deg, #22a35a, #166534); box-shadow: 0 2vmin 5vmin rgba(22, 101, 52, .3); }
+.welcome-trait { display: block; box-sizing: border-box; width: 13vmin; height: 13vmin; margin: 0 auto 2.5vmin; color: #4f46e5; }
+.welcome-trait.ok { color: #15803d; }
 
 /* Qualité du Wi-Fi */
-.wifi-qualite { flex: none; padding: .9vmin 2.6vmin; border-radius: 99vmin; font-size: 3.6vmin; font-weight: 700; white-space: nowrap; }
-.wifi-qualite.bon { background: #dcf3e3; color: #14532d; }
-.wifi-qualite.moyen { background: #fdeccb; color: #7a3d05; }
-.wifi-qualite.faible { background: #fbdcdc; color: #8f1414; }
-.welcome-box > .wifi-qualite { align-self: center; margin-bottom: 2vmin; padding: 1.4vmin 4vmin; font-size: 4.2vmin; }
+.wifi-qualite { flex: none; font-size: 3.8vmin; font-weight: 400; color: #524d5f; white-space: nowrap; }
+.wifi-qualite.faible { color: #a31515; }
 
 /* Liste des réseaux : quatre lignes, et les deux flèches à droite */
 .welcome-modal { background: rgba(36, 33, 60, .38); }
@@ -394,5 +389,28 @@
 @keyframes welcome-depart { from { opacity: 1; } }
 
 /* L'étape entière au milieu de l'écran, icône comprise. */
-.welcome-box > .welcome-tuile { margin-top: auto; }
-.welcome-box > .wifi-qualite:last-child { margin-bottom: auto; }
+.welcome-box > .welcome-trait { margin-top: auto; }
+
+/* Ouverture (Tanguy, 29/12) : une seule fois, jamais en boucle, opacité et déplacement seuls (rien à recalculer pour la
+   tablette), et rien du tout si l'appareil demande moins d'animations. La lueur se lève, « Bonjour », puis les visages
+   l'un après l'autre. */
+.bonjour { z-index: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .bonjour.welcome-entre { animation: none; }
+  .bonjour.welcome-entre::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: #fff; opacity: 0; pointer-events: none; animation: welcome-depart 1.6s ease-out; }
+  .bonjour.welcome-entre > * { animation: welcome-monte .7s ease-out backwards; }
+  .bonjour.welcome-entre > .bonjour-marque { animation-name: welcome-fondu; }
+  .bonjour.welcome-entre > .bonjour-titre { animation-delay: .25s; }
+  .bonjour.welcome-entre > .bonjour-sub { animation-delay: .6s; }
+  .bonjour.welcome-entre > .bonjour-famille { animation: none; }
+  .bonjour.welcome-entre .bonjour-visage { animation: welcome-monte .5s ease-out backwards; animation-delay: .95s; }
+  .bonjour.welcome-entre .bonjour-visage:nth-child(2) { animation-delay: 1.1s; }
+  .bonjour.welcome-entre .bonjour-visage:nth-child(3) { animation-delay: 1.25s; }
+  .bonjour.welcome-entre .bonjour-visage:nth-child(4) { animation-delay: 1.4s; }
+  .bonjour.welcome-entre .bonjour-visage:nth-child(5) { animation-delay: 1.55s; }
+  .bonjour.welcome-entre > .bonjour-noms { animation-delay: 1.8s; }
+  .bonjour.welcome-entre > .bonjour-suivant { animation-delay: 1.8s; }
+  .welcome-trait.ok .coche { stroke-dasharray: 14; animation: welcome-coche .45s .25s ease-out backwards; }
+}
+@keyframes welcome-monte { from { opacity: 0; transform: translateY(2.4vmin); } }
+@keyframes welcome-coche { from { stroke-dashoffset: 14; } }

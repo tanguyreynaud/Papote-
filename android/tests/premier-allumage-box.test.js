@@ -1,4 +1,4 @@
-// Premier allumage d'une tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » et « Suivant », le Wi-Fi de
+// Premier allumage d'une tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » et « Commencer », le Wi-Fi de
 // la box, « Nous chargeons votre famille… », l'accueil. Avec une carte SIM, rien ne change : aucun bouton (09/12).
 // Lancement : node --test android/tests/premier-allumage-box.test.js
 const test = require('node:test');
@@ -29,7 +29,7 @@ async function propre(b) {
   assert.deepStrictEqual((await b.appels('erreurJS')).concat(await b.appels('logError')), [], 'erreurs');
 }
 
-test('du premier allumage à l’accueil : Bonjour, Suivant, Wi-Fi, famille, et un seul Bonjour', async () => {
+test('du premier allumage à l’accueil : Bonjour, Commencer, Wi-Fi, famille, et un seul Bonjour', async () => {
   const b = await depart();
   try {
     await b.android('onFamily', { people: ['Julie', 'Thomas', 'Léa', 'Marc', 'Inès'].map((name) => ({ uid: name, name, tel: '0600000000' })), faces: {} });
@@ -76,7 +76,7 @@ test('du premier allumage à l’accueil : Bonjour, Suivant, Wi-Fi, famille, et 
   } finally { await b.fermer(); }
 });
 
-test('« Suivant » touché avant qu’Android se dise hors ligne : droit au Wi-Fi', async () => {
+test('« Commencer » touché avant qu’Android se dise hors ligne : droit au Wi-Fi', async () => {
   const b = await depart();
   try {
     await b.android('onStatus', { ...VOYAGE, sansInternet: false }); await b.avancer(2500);
@@ -128,7 +128,7 @@ test('sans prénom : jamais de « Bonjour », le Wi-Fi tout de suite', async () 
   } finally { await b.fermer(); }
 });
 
-test('réparation : le Wi-Fi de la maison est gardé, pas de « Suivant »', async () => {
+test('réparation : le Wi-Fi de la maison est gardé, pas de « Commencer »', async () => {
   const b = await depart();
   try {
     await b.android('onStatus', { ...VOYAGE, motif: 'reparation' }); await b.avancer(2500);
