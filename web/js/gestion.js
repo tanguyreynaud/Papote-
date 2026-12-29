@@ -4067,7 +4067,7 @@ function remplirPageService(id) {
           ...modif('Se paie', paiements[x.paiement || 'mois'] || null, 'paiement', { valeur: x.paiement || 'mois', options: Object.entries(paiements) })),
         siennes.length ? h('ul', { class: 'liste-liens' }, ...siennes.slice(0, DEPENSES_MONTREES).map((d) => h('li', {},
           h('a', { href: `#depense/${encodeURIComponent(d.id)}` }, `${jour(d.date)} · ${euros(d.montant)}`),
-          h('span', { class: 'muted small' }, d.confirmation ? 'facture attendue' : (d.pieces || []).length || d.justificatif ? 'facture reçue' : 'sans facture')))) : null,
+          h('span', { class: 'muted small' }, d.confirmation ? 'facture attendue' : d.sansFactureVendeur ? 'sans facture du vendeur' : (d.pieces || []).length || d.justificatif ? 'facture reçue' : 'sans facture')))) : null,
         siennes.length > DEPENSES_MONTREES ? h('p', { class: 'small muted' }, `Et ${siennes.length - DEPENSES_MONTREES} plus anciennes, dans Dépenses.`) : null,
         x.etatDepense && !siennes.length ? h('p', { class: 'small muted' }, 'Pas encore de dépense. Elle se reliera toute seule quand la facture du vendeur arrivera. Déjà enregistrée ? Ouvrez-la et choisissez ce service.') : null),
       h('div', { class: 'card' }, h('h2', {}, 'Le service'),
@@ -5652,19 +5652,23 @@ function numeroFacture(id) {
 }
 
 let fichierDepense = null; // dépense à laquelle ajouter une pièce
+let apresFichier = null; // suite après l'envoi (« Le vendeur n'en fait pas » : noter l'achat sans facture)
 let boutonFichier = null; // bouton qui a ouvert le choix : sa roue tourne pendant l'envoi
 const choixFichier = h('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true });
 document.body.append(choixFichier);
 choixFichier.addEventListener('change', async () => {
   const fichiers = [...choixFichier.files];
   const bouton = boutonFichier;
+  const suite = apresFichier;
   choixFichier.value = '';
   boutonFichier = null;
+  apresFichier = null;
   if (!fichiers.length || !fichierDepense) return;
   boutonCharge(bouton, true);
   try {
     // Envoi visible même sans bouton (⋮ d'une ligne de tableau) : fenêtre « Envoi… » le temps de l'envoi.
     await patienter(fichiers.length > 1 ? `Envoi des ${fichiers.length} fichiers…` : 'Envoi du fichier…', () => envoyerPieces('depenses', fichierDepense, fichiers));
+    if (suite) await suite();
     donnees = await lireDonnees(true);
     afficherTout();
     annoncer(fichiers.length > 1 ? `${fichiers.length} fichiers ajoutés` : 'Fichier ajouté');
@@ -5727,6 +5731,7 @@ function afficherCompta() {
   const etat = (d) => {
     if (d.aVerifier) return badge('à vérifier', 'ko');
     if (d.confirmation) return badge('facture attendue', 'info');
+    if (d.sansFactureVendeur) return badge('sans facture du vendeur', 'info');
     if (!(d.pieces || []).length && !d.justificatif) return badge('sans justificatif', 'warn');
     return null;
   };
@@ -5959,6 +5964,7 @@ function ligneFacture(d, pieces) {
   const dd = h('dd', { class: 'modifiable' },
     h('span', { class: 'valeur' }, d.confirmation
       ? [badge('pas encore reçue', 'info'), ' ', h('span', { class: 'small' }, 'Ajoutez-la ici, ou transférez-la à factures@mapapote.fr.')]
+      : d.sansFactureVendeur ? [badge('sans facture du vendeur', 'info'), ' ', h('span', { class: 'small' }, 'La confirmation de commande sert de justificatif.')]
       : pieces.length ? badge('reçue', 'ok')
         : h('span', { class: 'muted' }, 'aucun justificatif')));
   dd.addEventListener('click', (e) => { if (!e.target.closest('a, button')) $('dd-ajouter-facture')?.click(); });
@@ -6030,8 +6036,43 @@ function carteAjouterFacture(d) {
     texte: `${d.confirmation ? 'Pas encore reçue. ' : ''}Téléchargez-la ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`,
     actions: boutonAjouterFacture(d, '📄 Choisir le PDF ou une photo', 'primary'),
     apres: [h('p', { class: 'small muted a-faire-ou' }, 'ou transférez le mail du vendeur à'),
-      h('div', { class: 'a-faire-adresse' }, h('strong', {}, ADRESSE_FACTURES), copier)],
+      h('div', { class: 'a-faire-adresse' }, h('strong', {}, ADRESSE_FACTURES), copier),
+      boutonSansFactureVendeur(d)],
   });
+}
+
+// Vendeur qui ne fait pas de facture (Temu, Tanguy 29/12) : la confirmation de commande sert de justificatif, l'achat
+// sort de « À faire » et reste « sans facture du vendeur » pour le comptable. Sans document joint, on le demande d'abord.
+function boutonSansFactureVendeur(d) {
+  const aDoc = (d.pieces || []).length > 0 || !!d.justificatif;
+  const noter = () => appeler('gestionDepense', { action: 'sansFactureVendeur', id: d.id });
+  const b = h('button', { type: 'button', class: 'link small a-faire-sans-facture no-print', id: 'dd-sans-facture' }, `${d.fournisseur || 'Le vendeur'} ne fait pas de facture`);
+  b.addEventListener('click', async () => {
+    if (b.disabled) return;
+    if (!aDoc) {
+      if (!await demander('Ajoutez la confirmation de commande (PDF, photo ou capture d\'écran) : elle servira de justificatif.\n\nL\'achat sera noté « sans facture du vendeur » pour le comptable.', { oui: 'Choisir le fichier' })) return;
+      fichierDepense = d.id;
+      boutonFichier = b;
+      apresFichier = noter;
+      choixFichier.click();
+      return;
+    }
+    if (!await demander('Garder le document joint comme justificatif ?\n\nL\'achat sort de « À faire » et reste noté « sans facture du vendeur » pour le comptable.', { oui: 'Oui, sans facture' })) return;
+    b.disabled = true;
+    boutonCharge(b, true);
+    try {
+      await patienter('Achat noté…', noter);
+      donnees = await lireDonnees(true);
+      afficherTout();
+      annoncer('Achat noté sans facture du vendeur');
+    } catch (e) {
+      prevenir(messageErreur(e), { lien: lienErreur(e) });
+    } finally {
+      b.disabled = false;
+      boutonCharge(b, false);
+    }
+  });
+  return b;
 }
 
 // Pied de la carte « La facture » (21/12, Tanguy : boutons de tailles incohérentes) : « Ajouter… » et, pour une pièce

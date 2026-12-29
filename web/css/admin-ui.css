@@ -1144,6 +1144,7 @@ button.action-directe.discret:hover { color: var(--text); }
 .admin-body .carte-a-faire .a-faire-resume { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 10px; }
 .admin-body .carte-a-faire .a-faire-resume strong.montant { font-size: 20px; white-space: nowrap; }
 .admin-body .carte-a-faire .a-faire-adresse { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--indigo-fond); }
+.admin-body .carte-a-faire .a-faire-sans-facture { display: block; margin: 10px auto 0; }
 .admin-body .carte-a-faire .a-faire-adresse button { width: auto; min-height: 0; padding: 6px 12px; }
 .admin-body .carte-a-faire .a-faire-ou { text-align: center; margin: 10px 0 6px; }
 .admin-body .ajouter-replie { margin: 6px 0 0; }
