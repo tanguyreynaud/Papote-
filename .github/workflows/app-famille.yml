@@ -10,7 +10,7 @@ on:
   # se vérifie avec outils/verifier-avant-pousser.sh, et au besoin à la main (Run workflow sur sa branche).
   push:
     branches: [claude/project-thread-dlattc, 'claude/lot-*']
-    paths: ['web/**', 'firebase.json', 'firestore.rules', 'storage-eu.rules', 'tests/app-famille/**', 'tests/*.test.js', 'tests/reseau.test.mjs', '.github/workflows/app-famille.yml']
+    paths: ['web/**', 'firebase.json', 'firestore.rules', 'storage-eu.rules', 'tests/app-famille/**', 'tests/*.test.js', 'tests/reseau.test.mjs', 'tests/messages-rapides.test.mjs', '.github/workflows/app-famille.yml']
   workflow_dispatch:
     inputs:
       taches:
@@ -171,7 +171,7 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: emulateurs-firebase-14
       # Tests sans navigateur ni émulateur : réseau mobile de l'admin (opérateur par fréquence, « Vu » sur l'alerte).
-      - run: node --test ../reseau.test.mjs
+      - run: node --test ../reseau.test.mjs ../messages-rapides.test.mjs
       # L'admin ne lit que des réglages que les fonctions de main renvoient (panne du 29/11 : tauxUrssaf).
       - run: node --test ../reglages-admin.test.js
       # Contrôles sans navigateur qui ne tournaient qu'avant un push, à la main (revue du 02/12) : copie hors ligne
