@@ -8139,11 +8139,13 @@ for (const id of Object.keys(TEXTES_PORTAIL)) {
 let toutRegle = false;
 let regleAttendu = 0;
 async function reglerRetard() {
-  if (await payerRetard(session.fid)) return;
+  const suite = await payerRetard(session.fid);
+  if (suite === 'page') return;
   toutRegle = true;
   finCle = null;
   renderAbonnement();
-  toast('Tout est réglé.');
+  if (suite === 'rien') toast('Tout est réglé.');
+  else notice('Votre banque traite déjà le prélèvement.\nComptez quelques jours. Rien d\'autre à faire.');
 }
 const retardAffiche = () => {
   const abo = session?.family?.abonnement;
@@ -8158,6 +8160,8 @@ function renderRetard() {
   dessinerRetard($('abo-page-retard'), etat);
   $('abo-banner').classList.toggle('retard-carte', !!etat && !enPause);
   $('abo-banner').classList.toggle('retard-scene', enPause);
+  // Prélèvement déjà parti chez la banque : plus rien à régler, on attend.
+  if (etat?.enRoute) for (const id of ['abo-banner-btn', 'btn-portail', 'btn-portail-retard']) $(id).hidden = true;
   $('abo-card').classList.toggle('a-regler', !!etat);
   $('abo-page-resume').classList.toggle('a-regler', !!etat);
   if (!etat) { $('abo-banner-btn').textContent = 'Régler'; return; }
