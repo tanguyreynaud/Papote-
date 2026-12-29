@@ -275,48 +275,75 @@ test('tâche du jour en erreur : relancée l\'heure d\'après ; deux fois de sui
 });
 
 // Tanguy, 25/12 : panne de Papote, toutes les familles auraient reçu « La tablette de Mamie ne répond plus ».
-test('panne de Papote (toutes les tablettes muettes ensemble) : pas de « ne répond plus » ; la panne dite une fois ; tout revient, sauf une', async () => {
-  aMidi();
+// Seuils du 29/12 : jamais sous 10 familles, puis la moitié du parc (panne-tablettes.js).
+async function parc(n) {
   const familles = [];
-  for (const [n, nom] of ['Rose', 'Emma', 'Jeanne'].entries()) {
-    const julie = await s.compte(`Julie ${n}`, `julie${n}@exemple.fr`);
+  for (let i = 0; i < n; i += 1) {
+    const julie = await s.compte(`Julie ${i}`, `julie${i}@exemple.fr`);
     const t = await a.tablettePreparee();
     await a.afficherCode(t);
-    const fid = await a.installer(julie, t, { nom: `Mamie ${nom}` });
+    const fid = await a.installer(julie, t, { nom: `Mamie ${i}` });
     await s.appeler('gestionFamilleOfferte', { fid, offerte: true }, a.TANGUY);
     familles.push({ fid, ref: s.db.doc(`families/${fid}/members/${t.tabletUid}`) });
   }
   await s.calme();
-  const alertes = () => s.notifications.filter((x) => x.type === 'alerte').map((x) => x.titre);
-  const heures = (h) => s.avancer(h / 24);
-  // Coupure à la même minute, derniers signes étalés sur un tour de 45 min : la première seule dépasse 1 h 40.
   s.notifications.length = 0;
-  await Promise.all(familles.map(({ ref }, i) => ref.update({ lastOnline: new Date(Date.now() - (101 - 20 * i) * 60_000) })));
+  return familles;
+}
+// Joue `minutes` minutes, un passage toutes les 5 min, les tablettes `vivantes` donnant des nouvelles.
+// → { « titre » : [minutes depuis le début de chaque notification] }
+async function jouer(minutes, vivantes = []) {
+  const recues = {};
+  for (let m = 0; m <= minutes; m += 5) {
+    await Promise.all(vivantes.map(({ ref }) => ref.update({ lastOnline: new Date(Date.now()) })));
+    s.notifications.length = 0;
+    await s.tache('alertesTablettes');
+    for (const x of s.notifications.filter((n) => n.type === 'alerte')) (recues[x.titre] ??= []).push(m);
+    s.avancer(5 / 1440);
+  }
+  return recues;
+}
+const coupees = (familles, ecart = 0) => Promise.all(familles.map(({ ref }, i) => ref.update({ lastOnline: new Date(Date.now() - i * ecart * 60_000) })));
+const nePlus = (i) => `La tablette de Mamie ${i} ne répond plus`;
+const PANNE = 'Plusieurs tablettes ne donnent plus de nouvelles';
+
+test('9 familles, toutes muettes ensemble : chacune reçoit l\'alerte habituelle à 1 h 40, sans retard', async () => {
+  aMidi();
+  const familles = await parc(9);
+  await coupees(familles);
+  assert.deepStrictEqual(await jouer(180), Object.fromEntries(familles.map((_, i) => [nePlus(i), [100]])));
+});
+
+test('10 familles : 4 muettes = alerte habituelle à l\'heure ; 5 (la moitié) = retenue, panne dite, puis alerte habituelle 3 h après', async () => {
+  aMidi();
+  const familles = await parc(10);
+  await coupees(familles.slice(0, 4));
+  assert.deepStrictEqual(await jouer(120, familles.slice(4)), Object.fromEntries([0, 1, 2, 3].map((i) => [nePlus(i), [100]])));
+  // Tout revient ; le lendemain, 5 se taisent.
+  await coupees(familles);
   await s.tache('alertesTablettes');
-  assert.deepStrictEqual(alertes(), [], 'la première muette n\'est pas annoncée');
-  assert.strictEqual((await familles[0].ref.get()).get('alerteType'), 'silence', 'Tanguy, lui, la voit');
-  heures(0.75);
-  await s.tache('alertesTablettes');
+  aMidi();
+  await coupees(familles);
+  const r = await jouer(420, familles.slice(5));
+  assert.deepStrictEqual(r, { [PANNE]: Array(5).fill(160), ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [nePlus(i), [340]])) });
+});
+
+test('panne de Papote (10 familles muettes ensemble) : la première n\'est pas annoncée ; la panne dite une fois ; tout revient, sauf une', async () => {
+  aMidi();
+  const familles = await parc(10);
+  await coupees(familles, 4); // coupure à la même minute, derniers signes étalés sur un tour de 45 min
+  await jouer(60);
+  assert.strictEqual((await familles[9].ref.get()).get('alerteRetenue') == null, true, 'pas encore 1 h 40');
+  assert.deepStrictEqual(await jouer(40), {}, 'aucune n\'est annoncée');
+  assert.strictEqual((await familles[9].ref.get()).get('alerteType'), 'silence', 'Tanguy, lui, la voit');
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(alertes(), []);
   assert.strictEqual(mailsA(PAPOTE).filter((m) => /en même temps/.test(JSON.stringify(m))).length, 1, 'Tanguy est prévenu : panne');
-  // Dure : dite une fois à chaque famille, sans mettre la tablette en cause.
-  heures(1.1);
-  await s.tache('alertesTablettes');
-  await s.tache('alertesTablettes');
-  assert.deepStrictEqual(alertes(), Array(3).fill('Plusieurs tablettes ne donnent plus de nouvelles'));
-  // Fin de panne : deux reviennent ; la troisième reste muette, sa famille reçoit l'alerte habituelle une heure après.
-  s.notifications.length = 0;
-  const revenir = () => Promise.all(familles.slice(0, 2).map(({ ref }) => ref.update({ lastOnline: new Date(Date.now()) })));
-  await revenir();
-  await s.tache('alertesTablettes');
-  assert.deepStrictEqual(alertes(), []);
-  assert.strictEqual((await familles[0].ref.get()).get('alerteRetenue'), null);
-  heures(1.1);
-  await revenir();
-  await s.tache('alertesTablettes');
-  await s.tache('alertesTablettes');
-  assert.deepStrictEqual(alertes(), ['La tablette de Mamie Jeanne ne répond plus']);
+  assert.deepStrictEqual(Object.entries(await jouer(75)).map(([t, l]) => [t, l.length]), [[PANNE, 10]]);
+  // Fin de panne : neuf reviennent ; la dernière reste muette, sa famille reçoit l'alerte habituelle une heure après.
+  const r = await jouer(90, familles.slice(1));
+  assert.deepStrictEqual(Object.keys(r), [nePlus(0)]);
+  assert.ok(r[nePlus(0)][0] >= 50 && r[nePlus(0)][0] <= 60, JSON.stringify(r));
+  assert.strictEqual((await familles[1].ref.get()).get('alerteRetenue'), null);
 });
 
 test('lundi sans panne, avec le vrai suivi en base : chaque tâche du jour et le récap passent une seule fois (28/12 : récap reçu 3 fois)', async () => {
