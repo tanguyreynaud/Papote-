@@ -1177,7 +1177,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
    align-items: center les posait au milieu du pavé dès que la phrase passe sur deux lignes (téléphone) ;
    1lh = la hauteur d'une ligne du texte, quelle que soit la taille du texte. */
 .admin-body .pc-case:has(> input:is([type=checkbox], [type=radio])), .admin-body .grille .case { align-items: flex-start; }
-.admin-body .pc-case > input:is([type=checkbox], [type=radio]) { font: inherit; margin-top: calc((1lh - 20px) / 2); }
+.admin-body .pc-case > input:is([type=checkbox], [type=radio]) { font: inherit; margin-top: calc((1lh - 32px) / 2); }
 .admin-body .grille .case > input:is([type=checkbox], [type=radio]) { font: inherit; width: 13px; height: 13px; margin-top: calc((1lh - 13px) / 2); }
 
 /* Fiche SIM (Tanguy 08/12, « pas aligné ») :
@@ -1482,7 +1482,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .pc-choix input { width: 32px; height: 32px; flex: none; margin: 0; accent-color: var(--accent); }
 .admin-body .pc-choix:has(input:checked) { border-color: var(--accent); background: var(--indigo-fond); font-weight: 700; }
 .admin-body .quantite-ligne.avec-coche { padding-left: 10px; cursor: pointer; }
-.admin-body .quantite-ligne .pc-coche { width: 32px; height: 32px; margin: 0; flex: none; accent-color: var(--ok); }
+.admin-body .quantite-ligne .pc-coche { width: 32px; height: 32px; margin: 0; flex: none; accent-color: var(--ok); font: inherit; margin-top: calc((1lh - 32px) / 2); }
 .admin-body .quantite-ligne:has(.pc-coche:checked) { border-color: var(--ok); background: var(--vert-fond); }
 /* Ligne qu'on ne peut pas cocher : seule la case pâlit, le texte reste lisible (contraste). */
 .admin-body .quantite-ligne .pc-coche:disabled { opacity: .5; }
