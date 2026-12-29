@@ -216,6 +216,8 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .moment .combien { font: 800 2.2rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .moment .combien small { font: 400 1rem/1.2 var(--body); color: var(--muted); }
 .moment p { color: var(--muted); font-size: 1rem; }
+.moment.essai { background: var(--accent); border-color: var(--accent); }
+.moment.essai, .moment.essai .quand, .moment.essai .combien small, .moment.essai p { color: var(--accent-text); }
 .payer-note { margin-top: 1.25rem; color: var(--muted); font-size: 1rem; }
 /* Comment ça marche : trois usages, chacun avec la tablette et le téléphone ensemble (Tanguy, 29/12). */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
@@ -482,35 +484,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="payer">
-    <div class="wrap">
-      <div class="section-head">
-        <p class="eyebrow">Ce que vous payez</p>
-        <h2>Trois moments, rien de caché.</h2>
-      </div>
-      <div class="payer">
-        <div class="moment">
-          <span class="quand">À la commande</span>
-          <span class="combien">60 € <small>une seule fois</small></span>
-          <p class="sans-nova">La mise en service&nbsp;: la tablette arrive prête, reliée à votre famille, avec la livraison offerte.</p>
-          <p class="avec-nova" data-nosnippet>La mise en service&nbsp;: on ouvre votre service, on crée la famille et on règle la tablette pour elle. Livraison offerte. Dont 30&nbsp;€ remboursés après crédit d'impôt*.</p>
-        </div>
-        <div class="moment">
-          <span class="quand">À la réception</span>
-          <span class="combien">0 €</span>
-          <p>Vous avez 30 jours pour changer d'avis : vous renvoyez la tablette avec le retour offert et les 60 € vous sont remboursés.</p>
-        </div>
-        <div class="moment">
-          <span class="quand">Chaque mois, une fois écoulé</span>
-          <span class="combien">29,90 € <small>tout compris</small></span>
-          <p>Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
-        </div>
-      </div>
-      <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
-    </div>
-  </section>
-
-  <section id="fonctionnement" class="band">
+  <section id="fonctionnement">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Comment ça marche</p>
@@ -537,7 +511,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section>
+  <section class="band">
     <div class="wrap split">
       <div class="side">
         <p class="eyebrow">Pour votre proche</p>
@@ -562,7 +536,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="qui" class="band">
+  <section id="qui">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">L'histoire de Papote</p>
@@ -583,7 +557,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="tarifs">
+  <section id="tarifs" class="band">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Tarifs</p>
@@ -618,6 +592,35 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </div>
       </form>
       <p class="plans-note">Prix par tablette. Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
+    </div>
+  </section>
+
+  <!-- Après les tarifs (Tanguy, 29/12) : l'essai de 30 jours en avant, plutôt que la liste de ce qu'on paie. -->
+  <section id="payer">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Sans risque</p>
+        <h2>Essayez 30&nbsp;jours.<br>Satisfait ou remboursé.</h2>
+      </div>
+      <div class="payer">
+        <div class="moment">
+          <span class="quand">À la commande</span>
+          <span class="combien">60&nbsp;€ <small>une seule fois</small></span>
+          <p class="sans-nova">La tablette arrive prête, déjà reliée à votre famille. La livraison est offerte.</p>
+          <p class="avec-nova" data-nosnippet>La tablette arrive prête, déjà reliée à votre famille. La livraison est offerte. Dont 30&nbsp;€ remboursés après crédit d'impôt*.</p>
+        </div>
+        <div class="moment essai">
+          <span class="quand">Pendant 30 jours</span>
+          <span class="combien">0&nbsp;€ <small>vous essayez</small></span>
+          <p>Vous changez d'avis&nbsp;? Le retour est offert et vos 60&nbsp;€ sont remboursés.</p>
+        </div>
+        <div class="moment">
+          <span class="quand">Ensuite</span>
+          <span class="combien">29,90&nbsp;€ <small>par mois</small></span>
+          <p>Soit <b>moins d'1&nbsp;€ par jour</b>, carte SIM comprise. Vous arrêtez quand vous voulez.</p>
+        </div>
+      </div>
+      <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
     </div>
   </section>
 
