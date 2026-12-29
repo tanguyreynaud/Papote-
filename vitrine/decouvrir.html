@@ -7,7 +7,7 @@
 <script>
   // « Comprendre Papote » et « Voir mon prix » (Tanguy, 24/12). NOVA : le même numéro que dans accueil.html et
   // commande.html, le même jour. Vide (28/12, site ouvert sans attendre NOVA) : seul le défilé « Comprendre Papote » est
-  // montré, sans prix, sans crédit d'impôt ni offre sur la box ; il finit par « Être prévenu » ou « Commander ».
+  // montré, sans prix, sans crédit d'impôt ni offre sur la box ; il finit par « Voir les prix » ou « Commander ».
   var NOVA = '';
   document.documentElement.classList.add(NOVA ? 'nova' : 'sans-prix');
 </script>
@@ -290,7 +290,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   </div>
   <div class="bas">
     <button type="button" class="btn" id="suivant">Suivant</button>
-    <a class="btn" id="fin-suite" href="/#prevenir" hidden>Être prévenu</a>
+    <a class="btn" id="fin-suite" href="/#tarifs" hidden>Voir les prix</a>
     <button type="button" class="btn" id="fin-prix" data-aller="e1" hidden>Voir mon prix</button>
     <button type="button" class="lien-prix avec-nova" id="lien-prix" data-aller="e1">Voir mon prix</button>
     <div class="deux" id="fin-liens" hidden><button type="button" class="avec-nova" data-aller="cx1">Vérifier la connexion</button><button type="button" data-ouvrir-chat>J'ai une question</button></div>

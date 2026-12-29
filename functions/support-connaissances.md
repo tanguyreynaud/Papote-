@@ -49,8 +49,8 @@ les fonctions suffit pour que le chat en tienne compte.
 
 ## Commander
 - On commande sur mapapote.fr, bouton « Commander » : trois étapes, deux minutes (ville du proche pour vérifier la 4G et comment on l'appelle, par exemple « Mamie Emma », obligatoire ; point relais ; nom et e-mail de celui qui commande), puis le paiement sur la page sécurisée Stripe. Pas de commande par téléphone ni par e-mail.
-- Avant l'ouverture des commandes, le site dit « Papote arrive très bientôt » et propose « Être prévenu » (laisser son e-mail) : pas de date.
-- Chaque tablette est préparée à la main, à Lyon : quand toutes sont parties, le bouton « Commander » du site devient « Être prévenu » : on laisse son e-mail (et son portable si on veut), et un e-mail part dès que des tablettes sont prêtes. Pas de précommande ni de réservation, et ne donne jamais de date.
+- Avant l'ouverture des commandes, le site dit « Papote arrive très bientôt » et propose « Être prévenu », sous les prix (laisser son e-mail) : pas de date.
+- Chaque tablette est préparée à la main, à Lyon : quand toutes sont parties, le site propose « Être prévenu », sous les prix, à la place de « Commander » : on laisse son e-mail (et son portable si on veut), et un e-mail part dès que des tablettes sont prêtes. Pas de précommande ni de réservation, et ne donne jamais de date.
 - L'état du jour (tablettes disponibles ou non) est indiqué à la fin de ce guide, sous « État du stock » : appuie-toi dessus. S'il manque, dis que le site indique en direct si une tablette est disponible.
 
 ## L'appli famille (https://app.mapapote.fr)

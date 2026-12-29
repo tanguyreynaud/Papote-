@@ -483,7 +483,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <p class="prix-detail sans-nova">+ 60&nbsp;€ une seule fois à la mise en service</p>
         <p class="prix-ligne avec-nova" data-nosnippet>À partir de <b>14,95&nbsp;€</b> par mois*, tout compris</p>
         <p class="prix-detail avec-nova" data-nosnippet>+ 60&nbsp;€ de mise en service, dont&nbsp;30&nbsp;€&nbsp;remboursés*<br>* Après crédit d'impôt de 50&nbsp;%. <button type="button" class="elig-btn elig-hero">Suis-je éligible&nbsp;?</button></p>
-        <p class="hero-complet" id="hero-complet" hidden><b>Plus de tablette pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
+        <p class="hero-complet" id="hero-complet" hidden><b>Plus de tablette pour l'instant.</b> Nous préparons les suivantes.</p>
         <!-- « Comprendre Papote » (Tanguy, 24/12) : le défilé, ouvert sans attendre NOVA depuis le 28/12. -->
         <div class="hero-actions deux-boutons">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
@@ -679,7 +679,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Commander » devient « Être prévenu » et mène ici. -->
+  <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Être prévenu », sous chaque prix, mène ici. -->
   <section id="prevenir" class="prevenir band" hidden>
     <div class="wrap">
       <div class="section-head">
@@ -817,7 +817,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <a href="#questions">Questions fréquentes</a>
       <a href="/conseils/">Conseils aux familles</a>
       <a href="/temoignages">Témoignages</a>
-      <!-- Suit le stock comme les autres boutons : « Être prévenu » quand il n'y a plus de tablette. -->
+      <!-- Suit le stock comme les autres boutons : « Voir les prix » quand on ne peut pas commander. -->
       <a class="js-commander" href="commande.html">Commander</a>
     </nav>
     <nav class="pied-groupe" aria-label="Déjà client">
@@ -863,7 +863,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         hero.textContent = '';
         var gras = document.createElement('b');
         gras.textContent = 'Papote arrive très bientôt.';
-        hero.append(gras, ' Laissez votre e-mail, vous serez parmi les premiers prévenus.');
+        hero.append(gras);
         section.querySelector('h2').textContent = 'Papote arrive très bientôt.';
         section.querySelector('.lead').textContent = 'Laissez votre e-mail, vous serez parmi les premiers prévenus.';
       }
@@ -873,8 +873,11 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = true; });
       document.querySelectorAll('.js-commander').forEach(function (b) {
         if (!b.dataset.texte) { b.dataset.texte = b.textContent; b.dataset.lien = b.getAttribute('href') || ''; }
-        b.textContent = 'Être prévenu';
-        if (b.tagName === 'A') b.setAttribute('href', '#prevenir');
+        // Les prix d'abord (Tanguy, 29/12) : en haut, au menu et en bas de page, « Voir les prix » ; « Être prévenu » seulement
+        // sous chaque prix, et l'e-mail n'est demandé qu'à un seul endroit.
+        var sousUnPrix = !!b.closest('#tarifs');
+        b.textContent = sousUnPrix ? 'Être prévenu' : 'Voir les prix';
+        b.setAttribute('href', sousUnPrix ? '#prevenir' : '#tarifs');
       });
     }
     // Adresse « ?complet=1 » (renvoi de la page de commande) rouverte plus tard, tablettes revenues entre-temps (onglet
