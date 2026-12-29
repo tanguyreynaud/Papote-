@@ -1164,7 +1164,7 @@ function afficherAccueil() {
         : [1, `2e commande du même client : ${c.nom || c.email || 'client'}, vérifier avant d'envoyer`, versCommande(c), ''])),
     // Badge « Couverture à vérifier » (Tanguy, 12/11) : regarder la carte de l'ARCEP avant d'envoyer la tablette.
     ...cmd.filter((c) => c.couvertureAVerifier && !c.couvertureVueLe && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
-      .map((c) => [1, `Couverture 4G à vérifier avant l'envoi : ${c.nom || c.email || 'client'}`, versCommande(c), '']),
+      .map((c) => [1, `${titreCouverture(c)} : ${c.nom || c.email || 'client'}`, versCommande(c), '']),
     // Le travail du jour (tests du 30/11 : l'envoi était caché derrière la pastille « Urgent ») : une ligne par
     // commande à envoyer, toujours en tête, qui ouvre la commande et son bouton « Préparer l'envoi ». Au-delà de 3,
     // une seule ligne vers la liste.
@@ -2004,6 +2004,10 @@ let annonceRouge = false; // cette phrase annonce un échec : en rouge
 const RAISONS_COUVERTURE = {
   'commune-seule': () => 'commande acceptée sur la ville seule, sans la rue',
   'pas-tres-bonne': () => 'ni Orange, ni Bouygues, ni SFR n\'a une très bonne couverture à l\'adresse (internet pas sûr dans la maison)',
+  // 29/12 : Bouygues conseillé d'abord ; Tanguy est prévenu quand il faut une autre carte, ou la box.
+  'autre-carte': (v, c) => `Bouygues capte mal à cette adresse, ${carteSimConseillee(c)} y passe`,
+  'aucun-reseau': () => 'ni Bouygues, ni Orange, ni SFR ne capte bien au centre de la ville. Demandez l\'adresse exacte à la famille ; sinon, il faudra sa box',
+  'mieux-ailleurs': (v, c) => `Bouygues est bon, mais ${reseauTresBon(c)} est très bon à cette adresse : à préférer si les murs sont épais`,
   'petite-commune': (v) => `petite commune${v.commune ? ` (${v.commune}${Number.isFinite(v.population) ? `, ${v.population.toLocaleString('fr-FR')} habitants` : ''})` : ''}`,
   'bord-de-zone': () => 'adresse à moins de 200 m d\'une zone sans bonne 4G Bouygues',
   'population-inconnue': () => 'nombre d\'habitants inconnu (service de l\'IGN indisponible au paiement)',
@@ -2062,27 +2066,43 @@ function blocMailErreur(c) {
     h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
 }
 
-// 4G chez le proche et carte SIM à mettre (Tanguy, 09/12 : Sosh par défaut, Bouygues ou RED là où Orange capte moins
-// bien),
-// calculés au paiement sur les cartes de l'ARCEP. null pour les commandes d'avant.
+// 4G chez le proche et carte SIM à mettre (29/12 : Bouygues d'abord, Orange ou SFR là où il capte mal), calculés au paiement sur les cartes de l'ARCEP. null pour les commandes d'avant.
 const NIVEAUX_4G = { TBC: 'très bonne', BC: 'bonne', CL: 'limitée' };
+const bonne4G = (n) => n === 'BC' || n === 'TBC';
 function carteSimConseillee(c) {
   const s = c.proche && c.proche.sim;
-  return s && s.carte ? s.carte : null;
+  const r = (c.proche && c.proche.reseaux) || null;
+  if (r && !Object.values(r).some(bonne4G)) return null; // aucun réseau : la box, pas une carte
+  return s && s.carte ? nomReseau(s.carte) : null;
+}
+// La base garde « Sosh » et « RED » (functions/couverture.js) ; à l'écran, le nom du réseau.
+function nomReseau(carte) { return { Sosh: 'Orange', RED: 'SFR' }[carte] || carte; }
+function reseauTresBon(c) {
+  const r = (c.proche && c.proche.reseaux) || {};
+  return r.orange === 'TBC' ? 'Orange' : 'SFR';
+}
+// Ce qu'il y a à faire pour la 4G, en quelques mots : le même titre dans « À faire » et sur la commande.
+function titreCouverture(c) {
+  const raisons = (c.couvertureAVerifier && c.couvertureAVerifier.raisons) || [];
+  if (raisons.includes('aucun-reseau')) return 'Pas de 4G, prévoir la box';
+  if (raisons.includes('autre-carte')) return `Carte SIM ${carteSimConseillee(c)} à commander`;
+  return 'Couverture 4G à vérifier avant l\'envoi';
 }
 function reseauxTexte(c) {
   const r = c.proche && c.proche.reseaux;
   const carte = carteSimConseillee(c);
-  if (!r || !carte) return null;
+  if (!r) return null;
   const mot = (n) => NIVEAUX_4G[n] || 'aucune';
   const commune = /^commune:/.test(c.proche.couverture4g || '') ? ' (au centre de la commune)' : '';
   const sfr = 'sfr' in r ? `, SFR ${mot(r.sfr)}` : '';
-  return `Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${sfr}${commune} : carte SIM ${carte}`;
+  if (!carte) return `aucun réseau ne capte bien${commune}`;
+  return `Bouygues ${mot(r.bouygues)}, Orange ${mot(r.orange)}${sfr}${commune} : carte SIM ${carte}`;
 }
 
 function blocCouverture(c) {
   const v = c.couvertureAVerifier;
-  const raisons = (v.raisons || []).map((r) => (RAISONS_COUVERTURE[r] ? RAISONS_COUVERTURE[r](v) : r));
+  // Aucun réseau : cette raison dit déjà que seule la ville est connue.
+  const raisons = (v.raisons || []).filter((r, i, l) => r !== 'commune-seule' || !l.includes('aucun-reseau')).map((r) => (RAISONS_COUVERTURE[r] ? RAISONS_COUVERTURE[r](v, c) : r));
   const adresse = c.proche && c.proche.adresse;
   const copier = adresse ? h('button', { type: 'button', class: 'secondary small-btn', onclick: async (e) => {
     const b = e.currentTarget;
@@ -2109,17 +2129,17 @@ function blocCouverture(c) {
   // Épuration du 24/11 : une fois vérifiée, il ne reste qu'une ligne (« Revoir » rouvre le détail).
   if (vu) return h('div', { class: 'alerte-couverture vue' }, h('span', {}, `Couverture 4G vérifiée le ${jour(c.couvertureVueLe)}`),
     h('button', { type: 'button', class: 'action-directe', 'aria-label': 'Revoir la couverture 4G', onclick: (e) => noter(false, e.currentTarget) }, 'Revoir'));
-  const pourquoi = raisons.join(', ');
+  const pourquoi = raisons.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join('. ');
   return h('div', { class: 'alerte-couverture', role: 'status' },
-    h('strong', {}, 'Couverture 4G à vérifier avant l\'envoi'),
-    pourquoi ? h('p', {}, pourquoi.charAt(0).toUpperCase() + pourquoi.slice(1) + '.') : null,
+    h('strong', {}, titreCouverture(c)),
+    pourquoi ? h('p', {}, `${pourquoi}.`) : null,
     adresse ? h('p', {}, h('b', { class: 'selectionnable' }, adresse)) : h('p', {}, 'Adresse du proche inconnue.'),
     h('div', { class: 'boutons-couverture' },
       h('a', { class: 'secondary small-btn', href: v.carte || 'https://monreseaumobile.arcep.fr/', target: '_blank', rel: 'noopener' }, 'Carte de l\'ARCEP'),
       copier,
       h('a', { class: 'secondary small-btn', href: 'https://www.cartoradio.fr/', target: '_blank', rel: 'noopener' }, 'Antennes')),
-    h('p', { class: 'small' }, 'Sur la carte : 4G, Orange, Bouygues Telecom puis SFR, en collant l\'adresse.'),
-    h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, 'La couverture est bonne')));
+    h('p', { class: 'small' }, 'Sur la carte : 4G, Bouygues Telecom, Orange puis SFR, en collant l\'adresse.'),
+    h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, (v.raisons || []).some((r) => r === 'autre-carte' || r === 'aucun-reseau') ? 'C\'est réglé' : 'La couverture est bonne')));
 }
 
 async function retourEnMain(c, main) {
@@ -2632,7 +2652,7 @@ function prochaineEtape(c, t) {
         new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } })) },
       c.preparation && Object.keys(c.preparation.faits || {}).length ? 'Reprendre la préparation' : 'Préparer l\'envoi');
       // La 4G se vérifie sur la commande, avant le colis (30/11) : le Parcours le dit tant que ce n'est pas vu.
-      const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'vérifier d\'abord la couverture 4G (encadré ci-dessous), puis ' : '';
+      const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'régler d\'abord la 4G (encadré ci-dessous), puis ' : '';
       const sim = carteSimConseillee(c) ? `carte SIM ${carteSimConseillee(c)}` : 'carte SIM';
       return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
         : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];

@@ -446,9 +446,11 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         choixSim.append(option('', libres.length ? 'Carte SIM…' : 'Aucune carte SIM libre', !e.sim),
           ...libres.map((l) => option(l.id, simTexte(l), l.id === e.sim)));
         const alerte = creer('p', { className: 'small error' });
-        // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues ou RED là où Orange capte moins bien chez le proche
+        // Carte SIM conseillée (29/12) : Bouygues d'abord, Orange ou SFR là où Bouygues capte mal chez le proche
         // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
-        const conseil = internet && c.proche && c.proche.sim ? c.proche.sim.carte : null;
+        const reseaux = c.proche && c.proche.reseaux;
+        const aucunReseau = !!reseaux && !Object.values(reseaux).some((n) => n === 'BC' || n === 'TBC');
+        const conseil = internet && !aucunReseau && c.proche && c.proche.sim ? c.proche.sim.carte : null;
         if (!e.sim && libres.length) {
           const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil)) || libres.find((l) => l.statut === 'stock');
           if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
@@ -467,11 +469,12 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           const reseau = ligneSim ? reseauDeCarte(ligneSim.operateur) : null;
           conseilP.replaceChildren();
           if (conseil && reseau && reseau !== conseil) {
-            conseilP.append(creer('strong', {}, `Carte ${reseau} : chez ce proche, mettez une carte ${conseil}.`), creer('br'),
-              `D'après la carte de l'ARCEP, ${{ Bouygues: 'Bouygues', RED: 'SFR' }[conseil] || 'Orange'} capte mieux à son adresse.`);
+            conseilP.append(creer('strong', {}, `Carte ${nomReseau(reseau)} : chez ce proche, mettez une carte ${nomReseau(conseil)}.`));
+            if (conseil !== 'Bouygues') conseilP.append(creer('br'), 'D\'après la carte de l\'ARCEP, Bouygues capte mal à son adresse.');
           } else if (conseil) {
-            conseilP.textContent = `Chez ce proche, ${conseil} capte le mieux.`;
+            conseilP.textContent = `Carte conseillée chez ce proche : ${nomReseau(conseil)}.`;
           }
+          if (internet && aucunReseau) conseilP.textContent = 'La 4G ne passe pas bien chez ce proche : voyez l\'encadré sur la commande.';
           if (!internet) conseilP.textContent = 'Sur la box du client : pas de carte SIM.';
           maj();
         };
@@ -1035,6 +1038,9 @@ function reseauDeCarte(operateur) {
   if (/\bred\b|sfr/.test(o)) return 'RED';
   return null;
 }
+
+// À l'écran, le nom du réseau plutôt que celui gardé dans la base (29/12).
+function nomReseau(carte) { return { Sosh: 'Orange', RED: 'SFR' }[carte] || carte; }
 
 // tablette : celle déjà choisie dans « J'envoie un colis » (colis.js).
 async function preparerEnvoi(c, bouton, tablette = null) {
