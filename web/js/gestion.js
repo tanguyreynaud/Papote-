@@ -6175,16 +6175,7 @@ function remplirPageDepense(id) {
   // l'achat Cdiscount laissé avec « Ce qui a été acheté » ouvert).
   if (zone.dataset.id === id && saisieEnCours(zone)) return;
   zone.dataset.id = id;
-  // Lignes vides (« aucun ») rangées dans « + Ajouter : … » sous la carte (passe téléphone, 24/12).
-  const repliees = [];
-  const modif = (libelle, affiche, champ, opts = {}) => {
-    const l = ligneModifiable(libelle, affiche, { ...opts, enregistrer: (v) => modifierDepense(d, { [champ]: v }) });
-    if (opts.vide && !affiche && !opts.garder) {
-      l.forEach((x) => { x.hidden = true; });
-      repliees.push([libelle, l]);
-    }
-    return l;
-  };
+  const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts, enregistrer: (v) => modifierDepense(d, { [champ]: v }) });
   const tablettes = donnees.stock.filter((t) => t.depense === d.id);
   const sims = donnees.sims.filter((l) => l.depense === d.id);
   const pieces = [...(d.pieces || []).map(lienPiece),
@@ -6193,100 +6184,81 @@ function remplirPageDepense(id) {
   // manque à ajouter. Elle remplace la carte « La facture » (sauf s'il faut y choisir la carte SIM concernée).
   const carteDepense = h('div', { class: 'card' });
   const aFaire = d.aVerifier ? carteVerifierDepense(d, carteDepense) : d.confirmation || !pieces.length ? carteAjouterFacture(d) : null;
-  const choixSim = d.categorie === 'sim' && !sims.length;
+  // Fiche « en gros » (Tanguy 29/12) : montant, date et facture en grands chiffres, les lignes utiles, « Modifier »
+  // (une dépense reste modifiable : facture mal lue, faute de frappe), le rare dans les trois points.
+  const champsModifier = [
+    modif('Date', null, 'date', { valeur: dateChamp(d.date), type: 'date', convertir: (v) => {
+      if (!v) throw new Error('Date manquante.');
+      return dateSaisie(v);
+    } }),
+    modif('Vendeur', null, 'fournisseur', { valeur: d.fournisseur || '', propositions: vendeursConnus }),
+    modif(achat ? 'Ce qui a été acheté' : 'Libellé', null, 'libelle', { valeur: d.libelle || '' }),
+    modif('N° de commande', null, 'numero', { valeur: d.numero || '' }),
+    modif('Catégorie', null, 'categorie', { valeur: d.categorie, options: Object.entries(donnees.categories) }),
+    modif('Montant TTC', null, 'montant', { valeur: enEuros(d.montant), mode: 'decimal', suffixe: '€', convertir: (v) => {
+      const c = convertirEuros(v);
+      if (!c) throw new Error('Montant manquant.');
+      return c;
+    } }),
+    modif('dont TVA', null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
+    // Service payé : trouvé par le vendeur ; on le corrige, ou on le choisit quand le vendeur en a plusieurs (OVH).
+    ...(!['tablettes', 'sim', 'materiel', 'reparations', 'emballage', 'bureau', 'stores'].includes(d.categorie) || d.serviceLie
+      ? [modif('Service', null, 'service', { valeur: d.service || d.serviceLie || '',
+        options: [['', 'Automatique'], ['aucun', 'Aucun service'], ...(donnees.services || []).map((x) => [x.id, x.nom])], convertir: (v) => v || null })] : []),
+    ...(d.categorie === 'sim' ? [modif('Carte SIM concernée', null, 'sim', { valeur: d.sim || '',
+      options: [['', 'Aucune'], ...donnees.sims.filter((l) => l.statut !== 'resiliee' || l.id === d.sim)
+        .map((l) => [l.id, [l.operateur, l.numero || fin4(l.iccid)].filter(Boolean).join(' · ') || 'Carte SIM'])],
+      convertir: (v) => v || null })] : []),
+    modif('Commentaire', null, 'commentaire', { valeur: d.commentaire || '', long: true }),
+  ];
+  const etatFacture = d.aVerifier ? ['à vérifier', true] : d.confirmation ? ['à ajouter', true] : d.sansFactureVendeur ? ['sans facture', false]
+    : pieces.length ? ['reçue', false] : ['à ajouter', true];
+  const chiffres = [
+    { valeur: euros(d.montant), texte: d.tva != null ? `dont ${euros(d.tva)} de TVA` : 'TTC' },
+    { valeur: jourCourt(d.date), texte: 'date' },
+    { valeur: etatFacture[0], texte: 'facture', rouge: etatFacture[1] },
+  ];
+  const simConcernee = d.sim && donnees.sims.find((l) => l.id === d.sim);
+  const lignesFiche = [
+    ['Vendeur', d.fournisseur || '—'],
+    [achat ? 'Acheté' : 'Libellé', d.libelle || '—'],
+    d.numero ? ['N° de commande', d.numero] : null,
+    ['Catégorie', donnees.categories[d.categorie] || d.categorie || '—'],
+    d.serviceLie ? ['Service', nomService(d.serviceLie)] : null,
+    d.recurrence ? ['Chaque mois', 'oui, ajoutée toute seule'] : null,
+    simConcernee ? ['Carte SIM', [simConcernee.numero || fin4(simConcernee.iccid), simConcernee.operateur].filter(Boolean).join(', '), `#sim/${encodeURIComponent(simConcernee.id)}`] : null,
+    ...sims.filter((l) => l !== simConcernee).map((l) => ['Carte SIM', l.numero || (l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : 'numéro à saisir'), `#sim/${encodeURIComponent(l.id)}`]),
+    ...tablettes.map((t) => ['Tablette', [t.ref || t.numero || t.modele || 'Tablette', donnees.etats[etatTablette(t)] || t.etat].filter(Boolean).join(', '), `#tablette/${encodeURIComponent(t.id)}`]),
+    d.commentaire ? ['Commentaire', d.commentaire] : null,
+  ].filter(Boolean);
+  const voirDocs = pieces.length ? { libelle: 'Documents', faire: () => montrerListe('Documents', h('div', { class: 'pieces-liste' }, pieces)) } : null;
   zone.replaceChildren(...[
     h('div', { class: 'tete-fiche' }, h('h2', {}, titre), h('span', { class: 'espace' }),
       h('div', { class: 'tete-actions' }, h('div', { class: 'no-print' }, menuPoints([
-          { libelle: 'Joindre un justificatif', faire: () => { fichierDepense = d.id; choixFichier.click(); } },
-          d.recurrence ? { libelle: 'Ne plus l\'ajouter chaque mois', faire: () => arreterDepense(d) } : null,
-          { libelle: 'Supprimer la dépense', danger: true, faire: async () => { if (await supprimerDepense(d)) location.hash = '#compta/depenses'; } },
-        ], `Actions pour « ${d.libelle} »`)))),
-    h('p', { class: 'sous-fiche muted' }, [achat ? d.libelle : d.fournisseur, jour(d.date), donnees.categories[d.categorie] || d.categorie].filter(Boolean).join(' · ')),
+        voirDocs,
+        { libelle: 'Historique des changements', faire: () => { const x = carteHistorique('depense', d.id, { traduire: traduireHistorique }); montrerListe('Historique des changements', x); x.open = true; } },
+        { section: '' },
+        { libelle: 'Joindre un justificatif', faire: () => { fichierDepense = d.id; choixFichier.click(); } },
+        // Pièce lue dans un e-mail prise à tort pour la facture : l'achat repasse en « facture attendue ».
+        !d.confirmation && pieces.length && d.source ? { libelle: 'Ce n\'est pas la facture', faire: () => boutonPasLaFacture(d).click() } : null,
+        d.recurrence ? { libelle: 'Ne plus l\'ajouter chaque mois', faire: () => arreterDepense(d) } : null,
+        { section: '' },
+        { libelle: 'Supprimer la dépense', danger: true, faire: async () => { if (await supprimerDepense(d)) location.hash = '#compta/depenses'; } },
+      ], `Actions pour « ${d.libelle} »`, { menu: true })))),
     aFaire,
-    // Plus de cases en haut (21/12) : montant, TVA et facture se lisent dans les lignes juste dessous.
-    h('div', { class: 'deux-colonnes egales' },
-      h('div', {},
-        remplirCarte(carteDepense, h('h2', {}, achat ? 'L\'achat' : 'La dépense'),
-          h('dl', { class: 'fiche kv' },
-        // Chaque information se corrige avec son crayon (facture mal lue, faute de frappe).
-        ...modif('Date', jour(d.date), 'date', { valeur: dateChamp(d.date), type: 'date', convertir: (v) => {
-          if (!v) throw new Error('Date manquante.');
-          return dateSaisie(v);
-        } }),
-        ...modif('Vendeur', d.fournisseur, 'fournisseur', { valeur: d.fournisseur || '', propositions: vendeursConnus }),
-        ...modif(achat ? 'Ce qui a été acheté' : 'Libellé', d.libelle, 'libelle', { valeur: d.libelle || '' }),
-        ...modif('N° de commande', d.numero, 'numero', { valeur: d.numero || '', vide: 'aucun' }),
-        ...modif('Catégorie', donnees.categories[d.categorie] || d.categorie, 'categorie', { valeur: d.categorie, options: Object.entries(donnees.categories) }),
-        ...modif('Montant TTC', euros(d.montant), 'montant', { valeur: enEuros(d.montant), mode: 'decimal', suffixe: '€', convertir: (v) => {
-          const c = convertirEuros(v);
-          if (!c) throw new Error('Montant manquant.');
-          return c;
-        } }),
-        ...modif('dont TVA', d.tva != null ? euros(d.tva) : null, 'tva', { valeur: enEuros(d.tva), mode: 'decimal', suffixe: '€', vide: 'aucune',
-          convertir: (v) => (String(v).trim() ? convertirEuros(v) : null) }),
-        ...modif('Commentaire', d.commentaire, 'commentaire', { valeur: d.commentaire || '', vide: 'aucun' }),
-        // Service payé : trouvé par le vendeur ; le crayon le corrige, ou le choisit quand le vendeur en a plusieurs (OVH).
-        ...(!['tablettes', 'sim', 'materiel', 'reparations', 'emballage', 'bureau', 'stores'].includes(d.categorie) || d.serviceLie
-          ? modif('Service', d.serviceLie ? nomService(d.serviceLie) : null, 'service', { valeur: d.service || d.serviceLie || '', vide: 'aucun',
-            options: [['', 'Automatique'], ['aucun', 'Aucun service'], ...(donnees.services || []).map((x) => [x.id, x.nom])], convertir: (v) => v || null }) : []),
-        ligne('Chaque mois', d.recurrence ? 'oui, ajoutée automatiquement chaque mois' : null),
-        ligne('Matériel acheté', (d.materiel || []).length ? d.materiel.join(', ') : null)), ajouterRepliees(repliees))),
-      h('div', {}, ...[
-        // Carte « À faire » en haut : il ne reste ici que le choix de la carte SIM concernée, s'il le faut.
-        aFaire && !choixSim ? null : h('div', { class: 'card carte-facture' }, h('h2', {}, aFaire ? 'La carte SIM' : 'La facture'),
-          h('dl', { class: 'fiche kv' },
-            ...(aFaire ? [] : ligneFacture(d, pieces)),
-            aFaire ? null : ligne('Documents', pieces.length ? h('div', { class: 'pieces-liste' }, pieces) : null),
-        ...(choixSim ? modif('Carte SIM concernée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune', garder: true,
-          options: [['', 'Aucune'], ...donnees.sims.filter((l) => l.statut !== 'resiliee' || l.id === d.sim)
-            .map((l) => [l.id, [l.operateur, l.numero || fin4(l.iccid)].filter(Boolean).join(' · ') || 'Carte SIM'])],
-          convertir: (v) => v || null }) : []),
-          ), aFaire ? null : piedFacture(d, pieces)),
-    // Ce que l'achat a fait entrer : les tablettes (achat de tablettes) ou les cartes SIM, chacune vers sa page.
-    sims.length ? h('div', { class: 'card' }, h('h2', {}, sims.length > 1 ? `Les ${sims.length} cartes SIM de cet achat` : 'La carte SIM de cet achat'),
-      h('ul', { class: 'liste-liens' }, ...sims.map((l) => h('li', {}, h('span', { class: 'll-quoi' }, 'Carte SIM'),
-        h('a', { href: `#sim/${encodeURIComponent(l.id)}` }, l.numero || (l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : 'numéro à saisir')),
-        h('span', { class: 'muted small' }, donnees.statutsSim[l.statut] || l.statut))))) : null,
-    achat && (d.categorie === 'tablettes' || tablettes.length) ? h('div', { class: 'card' }, h('h2', {}, tablettes.length > 1 ? 'Tablettes de cet achat' : 'Tablette de cet achat'),
-      tablettes.length ? h('ul', { class: 'liste-liens' }, ...tablettes.map((t) => h('li', {}, h('span', { class: 'll-quoi' }, 'Tablette'),
-        h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'Tablette'),
-        h('span', { class: 'muted small' }, donnees.etats[etatTablette(t)] || t.etat))))
-        : h('p', { class: 'muted small' }, 'Aucune tablette rattachée à cet achat.')) : null,
-      ].filter(Boolean))),
+    h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))),
+    h('div', { class: 'fg-lignes' }, ...lignesFiche.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+    h('div', { class: 'fg-boutons no-print' },
+      h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-depense': '', onclick: () => modifierCarte(achat ? 'Modifier l\'achat' : 'Modifier la dépense', champsModifier.map((x) => x[1])) }, 'Modifier'),
+      !aFaire && pieces.length ? h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => { const p = (d.pieces || [])[0]; if (p) lienPiece(p).click(); } }, 'Voir la facture') : null),
   ].filter(Boolean));
-  zone.append(carteHistorique('depense', d.id, { traduire: traduireHistorique }));
+  zone.classList.add('fiche-gros');
 }
 
-// Ligne « Facture » de la page d'un achat : son état ; toucher la ligne ouvre le choix du fichier.
-function ligneFacture(d, pieces) {
-  const dd = h('dd', { class: 'modifiable' },
-    h('span', { class: 'valeur' }, d.confirmation
-      ? [badge('pas encore reçue', 'info'), ' ', h('span', { class: 'small' }, 'Ajoutez-la ici, ou transférez-la à factures@mapapote.fr.')]
-      : d.sansFactureVendeur ? [badge('sans facture du vendeur', 'info'), ' ', h('span', { class: 'small' }, 'La confirmation de commande sert de justificatif.')]
-      : pieces.length ? badge('reçue', 'ok')
-        : h('span', { class: 'muted' }, 'aucun justificatif')));
-  dd.addEventListener('click', (e) => { if (!e.target.closest('a, button')) $('dd-ajouter-facture')?.click(); });
-  return [h('dt', { class: 'modifiable' }, 'Facture'), dd];
-}
 
 const remplirCarte = (carte, ...enfants) => { carte.append(...enfants.filter(Boolean)); return carte; };
 
-// « + Ajouter : n° de commande, commentaire » : un toucher montre les lignes vides rangées.
-// Un lien par ligne (29/12, Tanguy : « ajouter un commentaire devrait afficher la popup au lieu d'ajouter une petite
-// ligne qu'il faut cliquer ensuite ») : il ouvre tout de suite la fenêtre « Modifier » de cette ligne.
-function ajouterRepliees(repliees) {
-  if (!repliees.length) return null;
-  const p = h('p', { class: 'small ajouter-replie no-print' }, '+ Ajouter : ');
-  repliees.forEach(([n, l], i) => {
-    if (i) p.append(' · ');
-    p.append(h('button', { type: 'button', class: 'link', onclick: () => {
-      l.forEach((x) => { x.hidden = false; });
-      const dd = l.find((x) => x.tagName === 'DD');
-      if (dd) dd.click();
-    } }, n.charAt(0).toLowerCase() + n.slice(1)));
-  });
-  return p;
-}
 
 // Bouton qui ouvre le choix du fichier de la facture (plusieurs fichiers possibles).
 function boutonAjouterFacture(d, libelle, classe) {
@@ -6387,14 +6359,6 @@ function boutonSansFactureVendeur(d) {
   return b;
 }
 
-// Pied de la carte « La facture » (21/12, Tanguy : boutons de tailles incohérentes) : « Ajouter… » et, pour une pièce
-// lue dans un e-mail, « Ce n'est pas la facture », côte à côte et de même taille.
-function piedFacture(d, pieces) {
-  const ajouter = d.confirmation || !pieces.length ? 'Ajouter la facture' : 'Ajouter un document';
-  const b = boutonAjouterFacture(d, ajouter, 'secondary small-btn');
-  const pasLaFacture = !d.confirmation && pieces.length && d.source ? boutonPasLaFacture(d) : null;
-  return h('div', { class: `pied-carte no-print${pasLaFacture ? ' egaux' : ''}` }, b, pasLaFacture);
-}
 
 // Pièce lue automatiquement par erreur comme la facture (« Justificatif d'achat » Sosh, 8/11) : l'achat repasse
 // en « facture pas encore reçue » (rappel, et la vraie facture reçue par e-mail le rejoindra).

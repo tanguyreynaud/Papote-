@@ -718,7 +718,11 @@ export function modifierDansFenetre(titre, champs, enregistrer) {
     const feuille = h('dialog', { class: 'feuille-saisie', 'aria-label': titre }, h('h2', { class: 'feuille-titre' }, titre),
       h('div', { class: 'feuille-champs' }, entrees.map(([, , l]) => l)), h('div', { class: 'feuille-boutons' }, non, ok));
     let fait = false;
-    feuille.addEventListener('close', () => { feuille.remove(); fini(fait); });
+    // Une autre adresse (bouton retour, lien) : la fenêtre se ferme sans rien enregistrer, comme pour une seule ligne.
+    const adresse = location.hash;
+    const surAdresse = () => { if (location.hash !== adresse && !ok.disabled) fermer(); };
+    addEventListener('hashchange', surAdresse);
+    feuille.addEventListener('close', () => { removeEventListener('hashchange', surAdresse); feuille.remove(); fini(fait); });
     const fermer = () => { if (feuille.open) feuille.close(); };
     const valider = async () => {
       if (ok.disabled) return;
@@ -884,7 +888,11 @@ export function modifierCarte(titre, dds) {
     const feuille = h('dialog', { class: 'feuille-saisie feuille-carte', 'aria-label': `Modifier : ${titre}` }, h('h2', { class: 'feuille-titre' }, titre),
       h('div', { class: 'feuille-champs' }, entrees.map((e) => e.etiquette)), msg, h('div', { class: 'feuille-boutons' }, non, ok));
     let fait = false;
-    feuille.addEventListener('close', () => { feuille.remove(); fini(fait); });
+    // Une autre adresse (bouton retour, lien) : la fenêtre se ferme sans rien enregistrer, comme pour une seule ligne.
+    const adresse = location.hash;
+    const surAdresse = () => { if (location.hash !== adresse && !ok.disabled) fermer(); };
+    addEventListener('hashchange', surAdresse);
+    feuille.addEventListener('close', () => { removeEventListener('hashchange', surAdresse); feuille.remove(); fini(fait); });
     const fermer = () => { if (feuille.open) feuille.close(); };
     const valider = async () => {
       if (ok.disabled) return;
