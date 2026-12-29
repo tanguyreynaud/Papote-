@@ -194,6 +194,7 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await repondre(b, true);
     assert.strictEqual((await quiz(b)).etoiles, 1);
     await capture(b, 'vrai-7-bonne-reponse');
+    assert.strictEqual(await b.visible('.lz-dit'), false, 'bien répondu : rien à préciser');
     // Répondu : retoucher une réponse ne change rien.
     await b.toucher('.lz-reponse:not(.bonne):not(.retiree)');
     assert.strictEqual((await quiz(b)).etoiles, 1);
@@ -201,6 +202,11 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await repondre(b, false);
     assert.strictEqual((await quiz(b)).etoiles, 1);
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.lz-reponse.bonne').length), 1, 'la bonne est montrée');
+    // Pas la bonne : dit en toutes lettres et par une croix, pas seulement par la couleur (Tanguy, 29/12).
+    assert.strictEqual(await b.texte('.lz-theme'), 'Ce n’était pas ça');
+    assert.strictEqual(await b.texte('.lz-reponse.touchee .lz-dit'), 'Votre réponse');
+    assert.strictEqual(await b.texte('.lz-reponse.bonne .lz-dit'), 'La bonne réponse');
+    assert.ok(await b.visible('.lz-reponse.touchee .lz-coche'));
     assert.doesNotMatch(await b.texte('#view-jeux'), /faux|perdu|erreur|dommage/i);
     // « Accueil » puis « Loisirs » : la question en cours est toujours là, aussi après un redémarrage de la page.
     await b.toucher('.jx-accueil');

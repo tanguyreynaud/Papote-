@@ -990,19 +990,14 @@
     if (c.c === 'J') return 'un joker';
     return (NOMS_VALEUR[c.v] || 'le ' + c.v) + ' de ' + NOMS_COULEUR[c.c];
   }
-  // Le valet, la dame et le roi portent leur coiffe, à côté de la valeur (25/12).
-  var COIFFES = {
-    11: '<path d="M4 25c1-9 6-14 14-14 6 0 9 4 10 9z" fill="#4f7fd6"/><path d="M3 25h27v5H3z" fill="#e0a920"/><path d="M19 11c1-6 6-9 12-9-1 7-5 10-12 9z" fill="#d6453d"/>',
-    12: '<path d="M4 28L3 12l7 7 6-11 6 11 7-7-1 16z" fill="#e0a920"/><path d="M4 28h24v3H4z" fill="#b97f10"/><circle cx="3" cy="11" r="2.4" fill="#d6453d"/><circle cx="16" cy="7" r="2.8" fill="#d6453d"/><circle cx="29" cy="11" r="2.4" fill="#d6453d"/>',
-    13: '<path d="M5 27C1 18 4 11 9 12c4 0 7 4 7 4s3-4 7-4c5-1 8 6 4 15z" fill="#c23a34"/><path d="M5 27C1 18 4 11 9 12c4 0 7 4 7 4s3-4 7-4c5-1 8 6 4 15M16 16v11" fill="none" stroke="#e0a920" stroke-width="2.6"/><path d="M4 26h24v5H4z" fill="#e0a920"/><path d="M14.7 2h2.6v3h3v2.600h-3v4h-2.600v-4h-3V5h3z" fill="#e0a920"/>'
-  };
+  // Valet, dame et roi : la lettre seule, sans petit dessin (Tanguy, 29/12 : « mets rien, c'est plus simple »).
   var ATTENTE_ORDI = 1100; // le temps de voir que c'est à l'ordinateur
 
   var Rami = {
     carteHtml: function (c, cls) {
       if (c.c === 'J') return '<span' + dataId(c) + ' class="jx-c joker' + (cls ? ' ' + cls : '') + '"><b>★</b><i>Joker</i></span>';
       var rouge = c.c === 'C' || c.c === 'K';
-      return '<span' + dataId(c) + ' class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b>' + (COIFFES[c.v] ? '<svg class="jx-coiffe" viewBox="0 0 32 32" aria-hidden="true">' + COIFFES[c.v] + '</svg>' : '') + '<em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
+      return '<span' + dataId(c) + ' class="jx-c ' + (rouge ? 'r' : 'n') + (cls ? ' ' + cls : '') + '"><b>' + (RANGS_CARTE[c.v] || c.v) + '</b><em>' + SIGNES[c.c] + '</em><i>' + SIGNES[c.c] + '</i></span>';
     },
     aide: function () {
       var p = parties.rami;

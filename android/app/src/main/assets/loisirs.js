@@ -61,6 +61,8 @@
   };
   var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var COCHE = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // La réponse touchée quand ce n'était pas la bonne : une croix, pas seulement une couleur.
+  var CROIX = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>';
   var ETOILE = 'M12 2.2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.7 5.9 21l1.2-6.8-5-4.8 6.9-.9z';
   function etoile(pleine) {
     return '<svg class="lz-etoile' + (pleine ? ' pleine' : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ETOILE + '"/></svg>';
@@ -375,10 +377,11 @@
     C.enHaut(rang);
 
     var page = C.el('div', 'lz-question');
-    // Bonne réponse : le thème laisse la place à un mot gentil.
-    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', motGentil()) : C.el('span', 'lz-theme', q.theme));
+    // Répondu : le thème laisse la place à un mot gentil, ou dit doucement que ce n'était pas ça (Tanguy, 29/12 : on
+    // touchait la mauvaise, la bonne passait en vert et on croyait avoir trouvé).
+    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', motGentil()) : fait ? C.el('span', 'lz-theme lz-acote', 'Ce n’était pas ça') : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
-    var rep = C.el('div', 'lz-reponses'), premiere = false;
+    var rep = C.el('div', 'lz-reponses' + (fait && !juste ? ' acote' : '')), premiere = false;
     // Les trois réponses à la même taille, celle de la plus longue : aucune ne se remarque. Un mot ne se coupe pas.
     var taille = q.choix.reduce(function (m, t) {
       var mot = t.split(/[\s-]+/).reduce(function (n, x) { return Math.max(n, x.length); }, 0);
@@ -392,7 +395,9 @@
         else if (!premiere) { premiere = true; cls += ' premiere'; }
         if (fait && c === q.bonne) cls += ' bonne';
         else if (fait && c === jeu.repondu) cls += ' touchee';
-        var b = C.el('button', cls, (fait && c === q.bonne ? COCHE : '') + '<span>' + t + '</span>');
+        var dit = fait && !juste ? (c === q.bonne ? 'La bonne réponse' : c === jeu.repondu ? 'Votre réponse' : '') : '';
+        if (fait && !juste && !dit) cls += ' passee';
+        var b = C.el('button', cls, (dit ? '<small class="lz-dit">' + (c === q.bonne ? COCHE : CROIX) + dit + '</small>' : fait && c === q.bonne ? COCHE : '') + '<span>' + t + '</span>');
         if (jeu.retire === c) b.setAttribute('disabled', '');
         C.on(b, 'click', function () { repondre(c, b); });
         rep.appendChild(b);
@@ -418,9 +423,10 @@
     C.montrer('quiz', true);
     if (!Anime) return;
     var bonne = document.querySelector('.lz-reponse.bonne');
-    Anime.sauter(bonne);
     Anime.arriver(document.querySelectorAll('.lz-plus'), 0, 250);
+    // Pas la bonne : rien ne saute, ça ressemblerait à une réussite.
     if (!jeu.etoiles[jeu.i]) return;
+    Anime.sauter(bonne);
     // L'étoile gagnée vole de la réponse jusqu'à sa place en haut.
     Anime.sauter(document.querySelector('.lz-juste'));
     Anime.voler(etoile(true), bonne, document.querySelector('.lz-etoiles .lz-etoile:nth-child(' + total(jeu) + ')'), C.vue());
