@@ -560,7 +560,7 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
 
 test('journal : même avec des lettres un peu plus larges (autre tablette), titre, texte et numéro de page ne se touchent pas', async () => {
   // Le 4 février, page 2 : sur une autre machine le titre passait sur deux lignes et le texte touchait « Page 2 sur 2 » (25/12).
-  for (const [d, id] of [['02-04', 'nature'], ['04-17', 'region'], ['12-07', 'nature'], ['12-09', 'femme']]) for (const large of ['.004em', '.02em']) {
+  for (const [d, id] of [['02-04', 'nature'], ['04-17', 'region'], ['12-07', 'nature'], ['12-09', 'femme']]) for (const large of ['.004em', '.012em', '.02em']) {
     const b = await demarrer(`2027-${d}T10:00:00`, METEO);
     try {
       await b.page.addStyleTag({ content: `.lz-texte > * { letter-spacing: ${large}; }` });

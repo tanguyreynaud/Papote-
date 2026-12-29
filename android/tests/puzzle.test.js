@@ -274,6 +274,7 @@ test('Puzzle de 100 pièces : « Agrandir » montre le groupe en cours en plus g
     assert.strictEqual(await b.texte('.jx-aide'), 'Essayez une autre place');
     await b.avancer(1000);
     assert.ok(!(await b.visible('.jx-pz-rouge')));
+    await b.toucher(`[data-piece="${choisie}"]`); // reposée
     // Tout le puzzle, de près : le cadre ne bouge pas, chaque place est dans le cadre, rien ne dépasse.
     for (let tour = 0; tour < 30; tour++) {
       const l = await pieces(b);
@@ -286,6 +287,14 @@ test('Puzzle de 100 pièces : « Agrandir » montre le groupe en cours en plus g
         await poserPiece(b, i);
       }
       await b.avancer(900);
+      if ((await garde(b, 'puzzle')).fini) break;
+      // Un morceau fini : la photo entière revient d'elle-même, sans pièces, puis on s'approche du suivant (Tanguy, 29/12).
+      assert.strictEqual(Math.round(await large()), Math.round(l0), `la photo entière, tour ${tour}, ${await pieces(b)}`);
+      assert.deepStrictEqual(await pieces(b), []);
+      if (tour === 1) await toucherCase(b, 55); // pressée : un toucher sur la photo suffit
+      else if (tour === 2) { await b.toucher('.jx-aide-moi'); assert.ok(await b.visible('.jx-pz-cible')); await b.toucher('.jx-pz-piece'); }
+      else if (tour === 4) { await retour(b); await b.toucher('.jx-pz-photo'); await b.page.waitForSelector('.jx-pz-piece'); } // partie au milieu : rien ne manque
+      else await b.avancer(3000);
       if (tour === 3) { await b.toucher('.jx-pz-loupe'); assert.strictEqual(Math.round(await large()), Math.round(l0)); await b.toucher('.jx-pz-loupe'); }
     }
     await b.avancer(1500);

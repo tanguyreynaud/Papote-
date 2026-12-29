@@ -2133,7 +2133,8 @@
     plateau: function (p) {
       var zone = el('div', 'jx-puzzle');
       corps.appendChild(zone);
-      p.zone = zone; p.els = {}; p.pret = false;
+      p.zone = zone; p.els = {}; p.pret = false; p.recul = false;
+      clearTimeout(p.timer); p.timer = null;
       bas.appendChild(el('span', 'jx-espace'));
       if (!p.fini) {
         // Les pièces des 100 sont petites : « Agrandir » montre de près le morceau en cours (Tanguy, 29/12).
@@ -2152,6 +2153,8 @@
     // La même table, vue de plus près ou en entier : elle se redessine d'un coup, la pièce choisie le reste.
     agrandir: function (p, oui) {
       if (!p.pret) return;
+      clearTimeout(p.timer); p.timer = null;
+      p.recul = false;
       p.loupe = oui;
       var b = bas.querySelector('.jx-pz-loupe'), sel = p.sel;
       if (b) b.innerHTML = oui ? 'Voir tout' : 'Agrandir';
@@ -2159,6 +2162,14 @@
       if (sel >= 0 && p.els[sel]) { p.sel = sel; Puzzle.mettre(p, sel); }
       aide(Puzzle.aide());
       garder();
+    },
+    approcher: function (p) {
+      clearTimeout(p.timer); p.timer = null;
+      if (!p.recul || !p.zone || !p.zone.parentNode) return;
+      p.recul = false;
+      Puzzle.refaire(p);
+      Puzzle.arriver(p);
+      aide(Puzzle.aide());
     },
     refaire: function (p) {
       var zone = el('div', 'jx-puzzle'), vieille = p.zone;
@@ -2200,7 +2211,7 @@
       var bord = 1.2 * vmin, h = (H - 2 * bord) / d.rangs, l = (H - 2 * bord) * d.format / d.cols, n = P.PAR_VAGUE;
       var m = { l: l, h: h, x: bord, y: bord, marge: 0, large: l * d.cols, haut: h * d.rangs, vmin: vmin, ox: 0, oy: 0 };
       // De près : le groupe en cours remplit le cadre, qui garde sa taille ; rien à faire glisser.
-      var v = p.loupe ? P.vague(d, p.jeu.poses) : -1;
+      var v = p.loupe && !p.recul ? P.vague(d, p.jeu.poses) : -1;
       if (v >= 0) {
         var c0 = d.cols, c1 = 0, r0 = d.rangs, r1 = 0;
         for (var q = 0; q < d.vagues[v].length; q++) {
@@ -2295,6 +2306,7 @@
       var vague = d.vagues[p.vague];
       for (i = 0; i < n; i++) traits += '<path' + (vague.indexOf(i) >= 0 ? ' class="zone"' : '') + ' d="' + P.contour(d, i, (i % d.cols) * m.l, Math.floor(i / d.cols) * m.h, m.l, m.h) + '"/>';
       p.traits.innerHTML = '<svg width="' + m.tl + '" height="' + m.th + '">' + traits + '</svg>';
+      if (p.recul) return; // la photo entière, un instant : les pièces viennent ensuite
       for (i = 0; i < vague.length; i++) if (p.jeu.poses.indexOf(vague[i]) < 0) Puzzle.piece(p, vague[i], i);
     },
     piece: function (p, i, rang) {
@@ -2348,6 +2360,7 @@
     },
     toucher: function (p, x, y) {
       if (p.fini || !Puzzle.surPhoto(p, x, y)) return;
+      if (p.recul) { Puzzle.approcher(p); return; }
       if (p.sel < 0) { aide('Touchez d’abord une pièce', true); signe(p.cadre); return; }
       if (Puzzle.pres(p, p.sel, x, y)) Puzzle.poser(p, p.sel); else Puzzle.pasLa(p, p.sel, x, y);
     },
@@ -2372,8 +2385,12 @@
         if (p.fini) { if (!zone.querySelector('.jx-pz-piece')) { if (p.loupe) { p.loupe = false; Puzzle.refaire(p); } else Puzzle.finir(p, false); } return; }
         var suite = window.PapotePuzzle.vague(p.d, j.poses);
         if (suite === v || p.vague !== v || zone.querySelector('.jx-pz-piece')) return;
-        if (p.loupe) Puzzle.refaire(p); else Puzzle.sortir(p);
-        Puzzle.arriver(p);
+        // Vu de près, un morceau fini : la photo entière revient d'elle-même (Tanguy, 29/12), puis on s'approche du suivant.
+        if (p.loupe) {
+          p.recul = true;
+          Puzzle.refaire(p);
+          quandVisible(p, function () { Puzzle.approcher(p); }, 3000);
+        } else { Puzzle.sortir(p); Puzzle.arriver(p); }
         if (suite === p.d.bords) { aide('Les bords sont faits !', true); Puzzle.tour(p); } else Puzzle.reflet(p, 0);
       }, 620);
       marquerFin(p);
@@ -2480,6 +2497,7 @@
     },
     aideMoi: function (p) {
       if (p.fini || !p.pret) return;
+      if (p.recul) Puzzle.approcher(p);
       // Sans pièce choisie : la première qui reste à droite.
       var l = p.d.vagues[p.vague];
       for (var k = 0; p.sel < 0 && k < l.length; k++) if (p.els[l[k]]) { p.sel = l[k]; Puzzle.mettre(p, p.sel); }
