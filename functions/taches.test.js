@@ -304,3 +304,11 @@ test('rattrapage : suivi illisible, les tâches tournent à leur heure comme ava
   const r = await tourner({ de: '2027-03-09T23:00:00Z', n: 24, memoire });
   assert.strictEqual(r.de('restitutions').length, 1);
 });
+
+test('rattrapage : suivi abîmé (réussites perdues, essais finis sans échec), rien n\'est relancé', async () => {
+  // L'état trouvé en ligne le lundi 28/12 : le récap de 8 h réussi, sa réussite effacée par les tâches suivantes.
+  const suivi = { faites: {}, essais: { gestionRecap: { jour: '2026-12-28', n: 1, enCours: false }, gestionCloture: { jour: '2026-12-01', n: 1, enCours: false } }, rates: {} };
+  assert.deepStrictEqual(taches._test.aRattraper(suivi, Date.parse('2026-12-28T11:00:00Z')), []);
+  suivi.rates = { gestionRecap: { n: 1, le: 0 } };
+  assert.deepStrictEqual(taches._test.aRattraper(suivi, Date.parse('2026-12-28T11:00:00Z')), ['gestionRecap'], 'en erreur : relancé');
+});

@@ -53,7 +53,7 @@ targets:
         UIBackgroundModes: [remote-notification]
         # Textes des fenêtres d'autorisation d'iOS (relus par Apple) : simples et vrais.
         NSCameraUsageDescription: "Papote utilise l'appareil photo pour les appels vidéo avec la tablette et pour prendre des photos à envoyer."
-        NSMicrophoneUsageDescription: "Papote utilise le micro pendant les appels avec la tablette et pour enregistrer un message vocal ou une vidéo."
+        NSMicrophoneUsageDescription: "Papote utilise le micro pendant les appels avec la tablette et pour le son des vidéos que vous filmez."
         NSPhotoLibraryUsageDescription: "Papote ouvre vos photos pour que vous choisissiez celles à envoyer à la tablette."
         # « Enregistrer » une photo ou une vidéo reçue passe par la feuille de partage d'iOS : sans ce texte, iOS
         # ferme l'appli d'un coup au moment d'enregistrer dans Photos (relecture du 05/12).

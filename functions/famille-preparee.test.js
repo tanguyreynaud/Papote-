@@ -1,7 +1,7 @@
 // Famille préparée dès la commande (famille-preparee.js) : règles pures.
 const test = require('node:test');
 const assert = require('node:assert');
-const { regles } = require('./famille-preparee');
+const { regles, brancher } = require('./famille-preparee');
 const { prepareePour, decisionJumelage } = regles;
 const statuts = require('./statuts');
 const mail = require('./mail');
@@ -79,7 +79,7 @@ test('tablette connectée sans famille : Papote prévenu sauf si elle entre, ou 
   assert.strictEqual(alerteSansFamille({ decision: { etat: 'sans-commande' }, p, fiche: { etat: 'preparee', commande: null } }), null);
   assert.strictEqual(alerteSansFamille({ decision: { etat: 'pas-preparee' }, p, fiche: { commande: 'sub_1' }, commande: { expedition: 'a-preparer' } }), null);
   const inconnue = alerteSansFamille({ decision: { etat: 'inconnue' }, p });
-  assert.strictEqual(inconnue.cle, 'R9XN_sans-commande');
+  assert.strictEqual(inconnue.cle, 'R9XN_inconnue');
   assert.strictEqual(inconnue.titre, 'Tablette connectée mais sans famille : n° de série R9XN');
   assert.match(inconnue.detail.join(' '), /aucune tablette du stock n'a le n° de série R9XN.*laisser allumée/);
   assert.match(alerteSansFamille({ decision: { etat: 'inconnue' }, p, serieConnue: true }).detail.join(' '), /pas prouvé/);
@@ -239,4 +239,36 @@ test('prénom proposé dans « Vos informations » : tiré du nom donné au paie
   assert.strictEqual(prenomDuNom('MARTIN'), '', 'un seul mot en capitales : sans doute le nom de famille');
   assert.strictEqual(prenomDuNom('SARL Dupont & Fils 2'), '');
   assert.strictEqual(prenomDuNom(null), '');
+});
+
+test('tablette en cours d\'installation : pas d\'e-mail « sans famille » ; inconnue, ou abandonnée depuis un jour : prévenu', async () => {
+  const { enInstallation, ABANDON_MS } = require('./suivi-installation');
+  const db = { doc: (c) => ({ get: async () => ({ data: () => (c === 'suiviInstallations/R9XN' ? { vuLe: 1000 } : undefined) }) }) };
+  assert.strictEqual(await enInstallation(db, 'R9XN', 2000), true);
+  assert.strictEqual(await enInstallation(db, 'R9XN', 1000 + ABANDON_MS), false);
+  assert.strictEqual(await enInstallation(db, 'AUTRE', 2000), false);
+  assert.strictEqual(await enInstallation(db, null, 2000), false);
+  // L'alerte « inconnue » reçue un jour ne fait pas taire « envoyée sans commande » plus tard.
+  const p = { serie: 'R9XN' };
+  const { cle } = regles.alerteSansFamille({ decision: { etat: 'inconnue' }, p });
+  assert.notStrictEqual(regles.alerteSansFamille({ decision: { etat: 'sans-commande' }, p, fiche: { etat: 'envoyee' } }).cle, cle);
+});
+
+test('jumeler : installation en cours, ni e-mail ni marque ; sinon un seul e-mail', async () => {
+  const b = { 'suiviInstallations/R9XN': { vuLe: Date.now() } };
+  const mails = [];
+  const vide = { get: async () => ({ docs: [], empty: true }) };
+  const requete = { where: () => requete, limit: () => requete, ...vide };
+  const db = {
+    doc: (c) => ({ get: async () => ({ exists: !!b[c], data: () => b[c], get: (k) => (b[c] || {})[k] }), create: async (m) => { b[c] = m; } }),
+    collection: () => requete,
+  };
+  const { jumeler } = brancher({ db, logger: { info() {}, warn() {}, error() {} }, prevenirPapote: async (t) => { mails.push(t); } });
+  const code = { status: 'waiting', serie: 'R9XN', tabletUid: 'u1' };
+  await jumeler({ id: 'C1' }, code);
+  assert.deepStrictEqual([mails.length, Object.keys(b).length], [0, 1]);
+  b['suiviInstallations/R9XN'].vuLe = 0;
+  await jumeler({ id: 'C2' }, code);
+  await jumeler({ id: 'C3' }, code);
+  assert.strictEqual(mails.length, 1);
 });

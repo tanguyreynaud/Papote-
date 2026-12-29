@@ -68,6 +68,37 @@ test('un simple proche supprime son compte : sa fiche et ses jetons partent, ses
   assert.strictEqual((await s.lire(`families/${fid}`)).createdBy, julie.uid);
 });
 
+test('« Effacer aussi mes envois » : ses photos et messages partent de toutes ses familles, ceux des autres restent (25/12)', async () => {
+  const { fid, julie, paul } = await famille();
+  const poser = (id, qui) => s.db.doc(`families/${fid}/posts/${id}`).set({ type: 'message', text: 'Bisous', authorUid: qui.uid, authorName: qui.nom || 'X', createdAt: new Date() });
+  await poser('p1', paul);
+  await poser('p2', paul);
+  await poser('j1', julie);
+  await s.db.doc(`families/${fid}/posts/p2/media/image`).set({ data: 'x' });
+  await s.calme();
+  const revAvant = (await s.lire(`families/${fid}`)).rev || 0;
+  const r = await s.appeler('supprimerMonCompte', { effacerEnvois: true }, paul);
+  await s.calme();
+  assert.deepStrictEqual(r, { familles: 1, envois: 2 });
+  assert.strictEqual(await existe(`families/${fid}/posts/p1`), false);
+  assert.strictEqual(await existe(`families/${fid}/posts/p2`), false);
+  assert.strictEqual(await existe(`families/${fid}/posts/p2/media/image`), false, 'le média suit');
+  assert.ok(await existe(`families/${fid}/posts/j1`), 'l\'envoi de Julie reste');
+  assert.ok((await s.lire(`families/${fid}`)).rev > revAvant, 'la tablette relit son album');
+  assert.strictEqual(await compteExiste(paul.uid), false);
+});
+
+test('« Effacer aussi mes envois » demandé par qui paie un abonnement en cours : rien n\'est effacé (25/12)', async () => {
+  const { fid, paul } = await famille();
+  await s.db.doc(`families/${fid}/posts/p1`).set({ type: 'message', text: 'Bisous', authorUid: paul.uid, createdAt: new Date() });
+  await s.db.doc('commandes/sub_paul').set({ email: paul.email, fid, statutStripe: 'active' });
+  await s.db.doc(`families/${fid}`).update({ abonnement: { statut: 'actif', stripeSubscriptionId: 'sub_paul' } });
+  await s.calme();
+  const r = await s.appeler('supprimerMonCompte', { effacerEnvois: true }, paul);
+  assert.match(r.refus, /Vous payez l'abonnement/);
+  assert.ok(await existe(`families/${fid}/posts/p1`));
+});
+
 test('celui qui paie un abonnement en cours ne peut pas supprimer son compte, même sans proprietaireEmail sur la famille', async () => {
   const { fid, julie, paul } = await famille();
   await s.db.doc('commandes/sub_paul').set({ email: paul.email, fid, statutStripe: 'active' });

@@ -51,7 +51,7 @@ const PLANNING = {
   courrielsAReessayer: TOUTES_LES_HEURES, //   (nouvelle, 12/11 : e-mail important non parti, un seul nouvel essai)
   alerteForfait: TOUTES_LES_HEURES, //         (nouvelle, 5/11 : forfait SIM à 80 et 95 %, forfait-alerte.js)
   // Un seul e-mail le lundi (Tanguy, 09/12) : le bilan du chat d'aide (avant à 9 h) est une rubrique du récap.
-  gestionRecap: { heure: 8, lundi: true }, //  (every monday 08:00)
+  gestionRecap: { heure: 8, lundi: true, uneFois: true }, // (every monday 08:00)
   purgeMensuelle: { heure: 4, premier: true }, // (1 of month 04:00)
   gestionCloture: { heure: 5, premier: true }, // (0 5 1 * *)
 };
@@ -98,18 +98,21 @@ function aRattraper(suivi, ms) {
     if (!p || dues.includes(nom) || (!(suivi.faites || {})[nom] && !essai.jour)) return false;
     if ((suivi.faites || {})[nom] === p || h.heure > (quand.jusqua ?? 23)) return false;
     if (essai.enCours && quand.uneFois && essai.jour === h.date) return false;
+    // Essai fini sans échec noté : réussi, même si `faites` a été perdu (28/12 : récap du lundi reçu 3 fois).
+    if (essai.jour && essai.jour.startsWith(p) && !essai.enCours && !(suivi.rates || {})[nom]) return false;
     return essai.jour !== h.date || essai.n < ESSAIS_PAR_JOUR;
   }).sort(([, a], [, b]) => (a.jusqua ?? 23) - (b.jusqua ?? 23)).slice(0, RATTRAPAGES_PAR_HEURE).map(([nom]) => nom);
 }
 
 // Suivi gardé en mémoire (essais) : même forme que celui de la base (suiviEnBase). noter reçoit des champs à fusionner,
-// null pour effacer.
+// null pour effacer. Comme Firestore (set avec merge), un champ reçu vide ({}) efface tout ce qu'il contenait.
 function suiviEnMemoire() {
   const s = { faites: {}, essais: {}, rates: {} };
   return {
     lire: async () => structuredClone(s),
     noter: async (maj) => {
       for (const [champ, valeurs] of Object.entries(maj)) {
+        if (!Object.keys(valeurs).length) s[champ] = {};
         for (const [nom, v] of Object.entries(valeurs)) if (v === null) delete s[champ][nom]; else s[champ][nom] = v;
       }
     },
@@ -131,7 +134,10 @@ const suiviDuProcessus = suiviEnMemoire();
 async function lancer(taches, ms, memoire = suiviDuProcessus) {
   const h = heureParis(ms);
   const suivi = memoire && await memoire.lire().catch((e) => { logger.warn('Suivi des tâches illisible, pas de rattrapage cette heure-ci', e.message); return null; });
-  const noter = (maj) => (suivi ? memoire.noter(maj).catch((e) => logger.warn('Suivi des tâches non noté', e.message)) : null);
+  // Jamais de champ vide : Firestore remplacerait tout le champ par {} (suivi effacé à chaque heure du 26 au 28/12,
+  // donc des tâches réussies relancées).
+  const pleins = (maj) => Object.fromEntries(Object.entries(maj).filter(([, valeurs]) => Object.keys(valeurs).length));
+  const noter = (maj) => (suivi ? memoire.noter(pleins(maj)).catch((e) => logger.warn('Suivi des tâches non noté', e.message)) : null);
   const rattrapees = suivi ? aRattraper(suivi, ms) : [];
   if (rattrapees.length) logger.info(`Tâches relancées, pas réussies à leur heure : ${rattrapees.join(', ')}`);
   const noms = [...aLancer(ms), ...rattrapees];

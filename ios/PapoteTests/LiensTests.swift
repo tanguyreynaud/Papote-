@@ -45,8 +45,30 @@ final class LiensTests: XCTestCase {
     func testDemandesDeLaPage() {
         XCTAssertEqual(DemandePage(message: ["action": "notifications"]), .notifications)
         XCTAssertEqual(DemandePage(message: ["action": "reglages"]), .reglages)
+        XCTAssertEqual(DemandePage(message: ["action": "camera"]), .camera)
+        XCTAssertEqual(DemandePage(message: ["action": "contact", "nom": "Mamie Emma (Papote)", "tel": "+33612345678"]),
+                       .contact(nom: "Mamie Emma (Papote)", tel: "+33612345678"))
+        XCTAssertNil(DemandePage(message: ["action": "contact", "nom": "Mamie", "tel": "+33112345678"]))
         XCTAssertNil(DemandePage(message: ["action": "effacer"]))
         XCTAssertNil(DemandePage(message: "notifications"))
+    }
+
+    func testPaiementDansLAppli() {
+        XCTAssertTrue(Liens.paiement(URL(string: "https://checkout.stripe.com/c/pay/cs_test_123")!))
+        XCTAssertTrue(Liens.paiement(URL(string: "https://billing.stripe.com/p/session/abc")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "http://checkout.stripe.com/")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "https://faux-stripe.com/")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "https://stripe.com.exemple.fr/")!))
+        XCTAssertFalse(Liens.paiement(URL(string: "https://app.mapapote.fr/?abonnement=ok")!))
+    }
+
+    func testAdressePasseeALaPage() {
+        let t = Liens.texteJS("https://app.mapapote.fr/?famille=a&voir=agenda")!
+        XCTAssertTrue(t.hasPrefix("\"") && t.hasSuffix("\"") && t.contains("famille=a&voir=agenda"))
+        // Une adresse piégée reste une seule chaîne : relue comme JSON, on retrouve exactement le texte de départ.
+        let piege = "x\"); alert(1); (\"\u{2028}"
+        let relu = try? JSONSerialization.jsonObject(with: Data("[\(Liens.texteJS(piege)!)]".utf8)) as? [String]
+        XCTAssertEqual(relu, [piege])
     }
 
     func testFichiersRemisAIOS() {

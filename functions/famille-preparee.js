@@ -26,6 +26,7 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { regles: installation } = require('./installation');
 const chezPapote = require('./chez-papote');
 const { telNormalise } = require('./tel-unique');
+const { enInstallation } = require('./suivi-installation');
 
 // Tablette perdue ou hors service : jamais plus jumelée (même liste que gestion.js).
 const ETATS_BLOQUES = ['perdue', 'hors-service'];
@@ -155,7 +156,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
   };
   const manque = manques[etat] || etat;
   return {
-    cle: `${ident}_${(fiche && fiche.commande) || 'sans-commande'}`.slice(0, 200),
+    cle: `${ident}_${(fiche && fiche.commande) || (etat === 'inconnue' ? 'inconnue' : 'fiche-sans-commande')}`.slice(0, 200),
     titre: `Tablette connectée mais sans famille : ${nom}${client}`,
     detail: [
       gestes[etat] || 'Regardez sa fiche dans Stock.',
@@ -430,6 +431,9 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
     if (!premier) return false;
     const marque = db.doc(`alertesJumelage/${premier.cle}`);
     if ((await marque.get()).exists) return false;
+    // En cours d'installation sur un PC (28/12, T-004) : elle affiche son code avant d'être notée dans le stock. Rien n'est
+    // marqué : installation abandonnée depuis un jour et tablette toujours allumée, le code suivant prévient.
+    if (contexte.decision.etat === 'inconnue' && await enInstallation(db, p.serie)) return false;
     // Tablette inconnue : son n° de série est-il au moins dans le stock (clé d'installation à refaire) ?
     const serieConnue = contexte.decision.etat === 'inconnue' && !!p.serie
       && !(await db.collection('stock').where('serieAndroid', '==', p.serie).limit(1).get()).empty;

@@ -32,7 +32,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate, Messaging
 
     var etat: EtatPont {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-        return EtatPont(jeton: jeton, notifs: notifs, version: version)
+        return EtatPont(jeton: jeton, notifs: notifs, camera: Autorisations.etat([.video, .audio]), version: version)
     }
 
     func demarrer(_ application: UIApplication) {

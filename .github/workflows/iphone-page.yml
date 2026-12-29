@@ -1,0 +1,34 @@
+# Page de l'appli dans l'App Store, remplie en brouillon depuis ios/magasin/ (Tanguy, 28/12). N'envoie rien à l'examen et ne
+# publie rien : outils/ios/magasin.js. Clé : secret APPLE_ENVOI, le même que pour « Envoi iPhone ».
+name: Page App Store
+
+on:
+  push:
+    branches: ['claude/project-thread-g74e49']
+    paths: ['ios/magasin/**', 'outils/ios/magasin.js', '.github/workflows/iphone-page.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: page-app-store
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Remplir le brouillon
+        env:
+          APPLE_ENVOI: ${{ secrets.APPLE_ENVOI }}
+        run: |
+          [ -n "$APPLE_ENVOI" ] || { echo "::error::Le secret APPLE_ENVOI manque (réglages du dépôt sur GitHub, Secrets and variables > Actions)."; exit 1; }
+          dossier=$(mktemp -d)
+          trap 'rm -rf "$dossier"' EXIT
+          node outils/ios/apple.js cles "$dossier"
+          node outils/ios/magasin.js "$dossier"
