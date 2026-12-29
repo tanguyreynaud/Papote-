@@ -109,7 +109,11 @@ const BDAY_LEO = [{ id: 'b1', name: 'Léo', day: 26, month: 10, year: 2019 }];
 const JEUX = { jeux: { paires: true, mots: true } };
 const jeu = async (t, id, extra) => {
   await accueil(t, photosVues(), { ...extra, options: JEUX }); await t.cliquer('.jeux-btn'); await t.attendre(400);
-  if (id) { await t.cliquer('[data-jeu=' + id + ']'); await t.attendre(500); }
+  if (!id) return;
+  // Depuis le 24/12 : Loisirs, puis « Jeux », le jeu et son niveau.
+  if (await t.page.locator('[data-loisir=jeux]').count()) { await t.cliquer('[data-loisir=jeux]'); await t.attendre(400); }
+  await t.cliquer('[data-jeu=' + id + ']'); await t.attendre(500);
+  if (await t.page.locator('[data-niveau=classique]').count()) { await t.cliquer('[data-niveau=classique]'); await t.attendre(500); }
 };
 
 // Mamie appelle Julie (choix de la personne), par la carte SIM.
