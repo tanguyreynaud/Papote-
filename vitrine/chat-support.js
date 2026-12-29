@@ -215,7 +215,7 @@
     // Peu de hauteur (clavier du téléphone ouvert, petit écran) : la conversation garde la place. En-tête et champ
     // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12). Le titre garde sa taille : il ne
     // rétrécit plus d'un coup quand le clavier s'ouvre (7e passe clavier, 10/12).
-    '.ps-panneau.ps-serre .ps-note{display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
+    '.ps-note.ps-plein{color:var(--ps-texte);font-weight:700}.ps-panneau.ps-serre .ps-note:not(.ps-plein){display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
     '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
   // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
@@ -396,7 +396,8 @@
     saisie.appendChild(joindre);
     var apercu = el('div', 'ps-apercu');
     apercu.hidden = true;
-    var note = el('div', 'ps-note', 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.');
+    var NOTE = 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.';
+    var note = el('div', 'ps-note', NOTE);
     var ligneRemarque = el('button', 'ps-remarque');
     ligneRemarque.type = 'button';
     ligneRemarque.hidden = true;
@@ -834,6 +835,18 @@
       var force = !!m.motifForce;
       if (force) { delete m.motifForce; sauver(); }
       if (declarationPossible()) proposerDeclaration(m.motif, force); else proposerRappel(true);
+    }
+
+    // Même règle que functions/etat-frais.js (danger) : la question, tout ce qui est resté sans réponse, parle peut-être
+    // d'une personne en danger. Lu ici, sur l'appareil : il n'y a pas de connexion.
+    function parleDeDanger() {
+      var q = '';
+      for (var i = historique.length - 1; i >= 0; i--) {
+        if (historique[i].role === 'user') q = String(historique[i].content || '') + '\n' + q;
+        else if (!historique[i].erreur) break;
+      }
+      return /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i.test(q)
+        && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q);
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
@@ -1306,8 +1319,10 @@
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
             // Papote lui-même en panne (pas la connexion) : « Réessayer » et « Nous écrire » (Tanguy 23/12).
-            entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
-              : 'Je suis indisponible pour le moment. Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.' };
+            // Danger possible : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy 29/12).
+            var constat = d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée.' : 'Je suis indisponible pour le moment.';
+            entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.'
+              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.') };
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
@@ -1347,6 +1362,10 @@
     try { zone.value = sessionStorage.getItem(CLE_BROUILLON) || ''; } catch (e) { /* navigation privée */ }
     // Le champ grandit avec le texte, jusqu'à cinq lignes, puis défile (avant : une seule ligne visible, 07/12).
     function hauteurZone() {
+      // Texte collé plus long que la zone : le navigateur coupe la fin sans rien dire, la bulle le dit.
+      var plein = zone.value.length >= zone.maxLength;
+      note.firstChild.nodeValue = plein ? 'Message trop long : la fin a été coupée. Envoyez-le en deux fois.' : NOTE;
+      note.classList.toggle('ps-plein', plein);
       zone.style.height = 'auto';
       if (zone.value) zone.style.height = Math.min(zone.scrollHeight + 2, 132) + 'px';
       zone.style.overflowY = zone.scrollHeight > 132 ? 'auto' : 'hidden';
