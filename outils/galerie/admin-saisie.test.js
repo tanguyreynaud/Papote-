@@ -289,3 +289,36 @@ test('colis reçu : changer un nombre garde l\'écran en place, le bouton la mai
     assert.match(await page.locator('.colis-valider').innerText(), /^Recevoir 16 produits$/);
   } finally { await ctx.close(); }
 });
+
+// 29/12 (Tanguy : « est-ce que j'ai des infos sur les crédits restants SMS ou Claude ? ») : les deux soldes en grand, le solde
+// Claude noté à la main, et « À faire » avec les mêmes textes que le récap du serveur.
+test('services : crédits SMS et Claude en grand, solde Claude à noter, mêmes lignes « À faire » que le serveur', async () => {
+  const scene = admin.SCENES.find((s) => s.titre === 'Services : crédits presque finis');
+  const { ctx, page, erreurs } = await admin.ouvrir(browser, srv.url, scene, admin.TAILLES.pc);
+  try {
+    assert.deepStrictEqual(await page.locator('.cr-carte.rouge b').allTextContents(), ['38', '4 $']);
+    await page.locator('.cr-carte', { hasText: 'Crédit Claude' }).click();
+    await page.getByRole('button', { name: 'Noter le solde' }).click();
+    const champ = page.getByLabel('Solde affiché par Anthropic').last();
+    await champ.fill('beaucoup');
+    await page.locator('.feuille-saisie button', { hasText: 'Enregistrer' }).click();
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.evaluate(() => window.__appels.filter((a) => a.nom === 'gestionService').length), 0, 'un texte n\'est pas un solde');
+    await page.locator('dialog[open] button', { hasText: /^(OK|Fermer|Compris|D'accord)$/ }).last().click({ timeout: 1500 }).catch(() => null);
+    await champ.fill('42,50');
+    await page.locator('.feuille-saisie button', { hasText: 'Enregistrer' }).click();
+    await page.waitForFunction(() => window.__appels.some((a) => a.nom === 'gestionService'), null, { timeout: 5000 });
+    const envoi = await page.evaluate(() => window.__appels.find((a) => a.nom === 'gestionService').data);
+    assert.deepStrictEqual([envoi.action, envoi.id, envoi.solde], ['noterSolde', 'anthropic', 42.5]);
+    assert.ok(envoi.finLe > 0, 'la date de fin déjà notée est gardée');
+    const attendues = require('../../functions/services').lignesAFaire(scene.donnees().fonctions.gestionDonnees.services.filter((x) => x.credit), 0);
+    assert.strictEqual(attendues.length, 2);
+    await page.evaluate(() => { location.hash = '#accueil'; });
+    await page.locator('#filtres-taches button', { hasText: 'Tout' }).click();
+    await page.locator('#a-faire .voir-plus button').click({ timeout: 1500 }).catch(() => null);
+    const textes = await page.evaluate(() => document.querySelector('#a-faire').textContent);
+    const lettres = (t) => t.toLowerCase().replace(/[\s:]/g, ''); // l'admin met le début en titre, la suite dessous
+    for (const l of attendues) assert.ok(lettres(textes).includes(lettres(l)), l);
+    assert.deepStrictEqual(erreurs, []);
+  } finally { await ctx.close(); }
+});

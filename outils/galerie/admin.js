@@ -29,6 +29,11 @@ const cmd = (id, o) => ({
 });
 
 // Toutes les situations à la fois : chaque ligne « À faire » et chaque état de commande, de tablette et de carte SIM.
+// Crédits payés d'avance (functions/credits.js, les vrais calculs) : bas ou non.
+const CREDITS = {
+  'ovh-sms': (bas) => require('../../functions/credits').etatSms({ solde: bas ? 38 : 92, luLe: MAINTENANT, jours: { '2026-10-20': 6, '2026-10-24': 4 } }, MAINTENANT),
+  anthropic: (bas) => require('../../functions/credits').etatClaude({ note: bas ? 4.6 : 42.5, noteLe: MAINTENANT - 864e5, totalAuNote: 0, finLe: MAINTENANT + 200 * 864e5 }, { total: 0, jours: { '2026-10-20': 6e5 } }, MAINTENANT),
+};
 function gestionDonnees(o = {}) {
   const commandes = [
     // Carte SIM à mettre, choisie à la commande (29/12) : Bouygues.
@@ -165,7 +170,7 @@ function gestionDonnees(o = {}) {
       { id: 'ovh-domaine', echeance: il(-12) },
       { id: 'postmark', echeance: il(-20) },
       { id: 'canva', nom: 'Logiciel de dessin', fournisseur: 'Canva', prix: '12 € par mois', echeance: il(-80), auto: true, paiement: 'mois', creeLe: il(3) },
-    ]),
+    ]).map((x) => (CREDITS[x.id] ? { ...x, credit: CREDITS[x.id](false) } : x)),
     paiementsService: require('../../functions/services').PAIEMENTS,
     genresAlerte: { debranchee: 'Tablette débranchée', neRepondPlus: 'Tablette qui ne répond plus', pasVue: 'Photo pas vue depuis 48 h', sos: 'SOS famille', forfait: 'Forfait internet presque épuisé' },
     alertesJours: 90,
@@ -779,6 +784,9 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Services : une fiche sans dépense', page: '#service/anthropic', tailles: ['tel'], plein: true, donnees: () => { const g = gestionDonnees({}); g.depenses = g.depenses.filter((x) => x.serviceLie !== 'anthropic'); g.services = g.services.map((x) => (x.id === 'anthropic' ? { ...x, etatDepense: 'manque' } : x)); return donnees({ donnees: g }); } },
   { groupe: 'Stock', titre: 'Accessoire gratuit, sans facture', page: '#accessoire/X3', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Services : la liste', page: '#services', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Services : crédits presque finis', page: '#services', tailles: ['pc', 'tel'], plein: true, donnees: () => { const g = gestionDonnees({}); g.services = g.services.map((x) => (CREDITS[x.id] ? { ...x, credit: CREDITS[x.id](true) } : x)); return donnees({ donnees: g }); } },
+  { groupe: 'Stock', titre: 'Services : les SMS restants', page: '#service/ovh-sms', tailles: ['pc', 'tel'], donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Services : le crédit Claude', page: '#service/anthropic', tailles: ['pc', 'tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un service à renouveler dans 12 jours', page: '#service/ovh-domaine', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Nouveau service', page: '#service/nouveau', tailles: ['pc'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : achats', page: '#stock/achats', tailles: ['pc'], plein: true, donnees: () => donnees() },
