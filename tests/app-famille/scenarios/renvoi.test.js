@@ -30,11 +30,7 @@ async function profil(t) {
 }
 
 async function rechargerPuisProfil(t) {
-  await t.page.reload();
-  await t.page.waitForFunction(() => {
-    const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
-    return vues.length === 1 && ['view-home', 'view-profile', 'view-abonnement'].includes(vues[0]);
-  }, null, { timeout: 20_000 });
+  await g.rechargerAccueil(t);
   await profil(t);
 }
 

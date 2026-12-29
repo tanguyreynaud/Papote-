@@ -1129,7 +1129,14 @@ async function rechargerAccueil(t, delai = 20_000) {
     const v = [...document.querySelectorAll('main > section, main > #loading')].filter((e) => !e.hidden).map((e) => e.id).join('+');
     return !document.getElementById('rafraichir') && ok.includes(v);
   }, [avant, 'view-home'].filter((v) => v && v !== 'loading'), { timeout: delai }).catch(() => {});
-  if (avant !== 'view-home' && await t.page.evaluate(visible) === avant) await retourAccueil(t);
+  // Jusqu'à l'accueil comme la personne : la barre du bas, ou la flèche retour des pages sans barre (Abonnement, puis Profil).
+  for (let i = 0; i < 3 && await t.page.evaluate(visible) !== 'view-home'; i++) {
+    const v = await t.page.evaluate(visible);
+    const barre = t.page.locator('#nav [data-tab="home"]');
+    if (await barre.isVisible()) await barre.click();
+    else await t.page.locator(`#${v} .back`).first().click();
+    await t.page.waitForFunction((x) => document.getElementById(x)?.hidden, v, { timeout: 10_000 });
+  }
   await attendreVue(t, 'view-home', delai);
 }
 
