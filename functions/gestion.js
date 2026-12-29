@@ -112,20 +112,21 @@ const ETATS = {
   perdue: 'Perdue',
   'hors-service': 'Hors service',
 };
-// Les clés déjà enregistrées ne changent pas (materiel = accessoires). « autre » reste en dernier.
+// Les clés déjà enregistrées ne changent pas (materiel = accessoires). « autre » reste en dernier. Noms assez larges
+// pour tout ce qu'ils rangent (29/12 : le compte Apple rangé sous « Google Play »).
 const CATEGORIES = {
   tablettes: 'Achat de tablettes',
   sim: 'Cartes SIM et forfaits',
   materiel: 'Accessoires (support, câble…)',
   reparations: 'Réparations et remplacements',
-  expedition: 'Envoi des colis (Mondial Relay, Sendcloud)',
+  expedition: 'Envoi des colis (Mondial Relay, Sendcloud…)',
   emballage: 'Emballage et impression',
-  deplacements: 'Déplacements (remise en main propre)',
+  deplacements: 'Déplacements',
   hebergement: 'Hébergement, serveurs et nom de domaine',
   logiciels: 'Logiciels et abonnements (Brevo, IA…)',
-  stores: 'Comptes développeur (Google Play)',
+  stores: 'Comptes développeur (Apple, Google)',
   publicite: 'Publicité',
-  assurance: 'Assurance (RC Pro)',
+  assurance: 'Assurances (RC Pro…)',
   mediateur: 'Médiateur de la consommation',
   juridique: 'Création de société et juridique',
   comptabilite: 'Comptabilité',
@@ -668,7 +669,7 @@ function registreDesAchats(depenses) {
     csv: csvTexte(
       ['Date', 'Fournisseur', 'N° de facture', 'Libellé', 'Catégorie', 'Montant TTC', 'dont TVA', 'Justificatifs'],
       [...lignes.map((d) => [jourParis(ms(d.date)), d.fournisseur, d.numero, d.libelle, CATEGORIES[d.categorie] || d.categorie,
-        montantCsv(d.montant), montantCsv(d.tva), [...(d.pieces || []).map((p) => p.nom), d.justificatif].filter(Boolean).join(', ')]),
+        montantCsv(d.montant), montantCsv(d.tva), [d.sansFactureVendeur ? 'Sans facture du vendeur' : null, ...(d.pieces || []).map((p) => p.nom), d.justificatif].filter(Boolean).join(', ')]),
       ['', '', '', 'Total', '', montantCsv(total), '', '']]),
   };
 }
@@ -1207,6 +1208,8 @@ async function ajouterAchat(d, qui) {
       categorie: 'tablettes',
       fournisseur: texte(d.fournisseur),
       numero: texte(d.numeroFacture, 80),
+      // N° de commande lu à part sur la facture (29/12, Tanguy : « le numéro de commande ça le remplit pas tout seul ? »).
+      ...(texte(d.numeroCommande, 80) && texte(d.numeroCommande, 80) !== texte(d.numeroFacture, 80) ? { numeroCommande: texte(d.numeroCommande, 80) } : {}),
       libelle: `${quantite} tablette${quantite > 1 ? 's' : ''} ${texte(d.modele) || ''}`.trim(),
       montant: prix * quantite,
       tva: centimes(d.tva) != null ? centimes(d.tva) * quantite : null,
@@ -2480,6 +2483,8 @@ async function ajouterDepense(d, qui) {
     categorie: d.categorie,
     fournisseur: texte(d.fournisseur),
     numero: texte(d.numero, 80),
+    // N° de commande lu à part sur la facture (29/12), s'il n'est pas déjà le numéro.
+    ...(texte(d.numeroCommande, 80) && texte(d.numeroCommande, 80) !== texte(d.numero, 80) ? { numeroCommande: texte(d.numeroCommande, 80) } : {}),
     libelle,
     montant,
     tva: centimes(d.tva),
@@ -2507,6 +2512,7 @@ function champsDepense(c) {
   }
   if ('fournisseur' in c) maj.fournisseur = texte(c.fournisseur);
   if ('numero' in c) maj.numero = texte(c.numero, 80);
+  if ('numeroCommande' in c) maj.numeroCommande = texte(c.numeroCommande, 80);
   if ('commentaire' in c) maj.commentaire = texte(c.commentaire, MAX_COMMENTAIRE) || null;
   if ('montant' in c) {
     maj.montant = centimes(c.montant);
@@ -2594,8 +2600,26 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
   // « Ce n'est pas la facture » : un justificatif pris pour la facture repasse en « facture pas encore reçue ».
   if (d.action === 'attendreFacture') {
     const ref = db().doc(`depenses/${d.id || '-'}`);
-    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Dépense introuvable.');
-    await ref.update({ confirmation: true, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    // Dépense née seulement de ce document (lu dans un e-mail ou glissé, un seul fichier, pas de matériel) : la page
+    // propose de la supprimer au lieu d'attendre une facture qui ne viendra pas (un devis, 29/12).
+    const seulDocument = !!snap.get('source') && (snap.get('pieces') || []).length <= 1 && !snap.get('depuis')
+      && !(snap.get('materiel') || []).length && !(await db().collection('stock').where('depense', '==', ref.id).limit(1).get()).size;
+    // Plus « à vérifier » non plus (29/12 : la ligne « Facture … à vérifier » restait dans « À faire » après ce geste).
+    await ref.update({ confirmation: true, aVerifier: false, sansFactureVendeur: FieldValue.delete(), majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
+    return { ok: true, seulDocument };
+  }
+  // Vendeur qui ne fait pas de facture (Temu, Tanguy 29/12) : la confirmation de commande jointe sert de justificatif,
+  // l'achat sort de « À faire » et reste marqué « sans facture du vendeur » pour le comptable. Sans document, refusé.
+  if (d.action === 'sansFactureVendeur') {
+    const ref = db().doc(`depenses/${d.id || '-'}`);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    if (!(snap.get('pieces') || []).length && !snap.get('justificatif')) {
+      throw new HttpsError('failed-precondition', 'Ajoutez d\'abord la confirmation de commande ou une capture de la commande.');
+    }
+    await ref.update({ confirmation: false, sansFactureVendeur: true, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
     return { ok: true };
   }
   if (d.action === 'arreter') {
@@ -5390,7 +5414,8 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
       Object.assign(suivi, { id: p.id, avant: p.brut });
       await p.ref.update({
         confirmation: false, numero: r.numero || p.numero || null, ...(deLaBoite(source) ? { factureDe: source } : {}),
-        ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero } : {}),
+        ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero }
+          : r.numeroCommande && !p.brut.numeroCommande && r.numeroCommande !== (r.numero || p.numero) ? { numeroCommande: r.numeroCommande } : {}),
         ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
         ...(trouvee.montantLoin ? { aVerifier: true, remarque: `Montant prévu ${eurosTexte(p.montant)}, facture de ${eurosTexte(r.montant)} : vérifier que c'est bien la facture de cette dépense.` } : {}),
         ...(trouvee.montantDifferent ? {
@@ -5424,7 +5449,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
     ({ depense: id } = await ajouterAchat({
       quantite: t.quantite, modele: t.modele, fournisseur: r.fournisseur, prixAchat: prix,
       tva: r.tva != null ? Math.round(r.tva / t.quantite) : null, acheteeLe: r.date, numeros: t.numeros,
-      numeroFacture: r.numero, aVerifier: true, source, aRecevoir: true,
+      numeroFacture: r.numero, numeroCommande: r.numeroCommande, aVerifier: true, source, aRecevoir: true,
     }, qui));
   } else {
     if (r.montant == null) throw new Error('montant illisible');
@@ -5440,6 +5465,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
     ({ id } = await ajouterDepense({
       date: r.date, categorie: r.categorie, fournisseur: r.fournisseur, numero: r.numero, sim: ligneSim && ligneSim.id,
       libelle: r.libelle || (qui === 'e-mail' ? 'Facture reçue par e-mail' : 'Facture'), montant: r.montant, tva: r.tva, aVerifier: true, source,
+      numeroCommande: r.numeroCommande,
     }, qui));
     if (peutEtre) {
       const jj = new Date((peutEtre.date || 0) + decalageParis(peutEtre.date || 0)).toISOString().slice(0, 10).split('-').reverse().join('/');
