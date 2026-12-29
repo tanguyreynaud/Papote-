@@ -3164,6 +3164,8 @@ async function restitutions() {
   await carteAttendue.relancer({ db, mail, envoyerMail, logger }).catch((e) => logger.error('Cartes attendues : relances non faites', e.message));
   await premiersPrelevementsRepousses();
   await pausesHospitalisation();
+  // Après les mois d'hospitalisation rendus : un jour n'est jamais remboursé deux fois.
+  await require('./panne-prorata').suivre({ db, stripe: stripe(), logger }).catch((e) => logger.error('Jours de panne : rien calculé', e.message));
   await remboursementsMaterielAFaire();
   // Matériel rendu cassé, annoncé par e-mail avec photos il y a 14 jours et pas contesté : prélevé (casse.js).
   await gestion.casses.preleverDues().catch((e) => logger.error('Casses à prélever : rien fait', e.message));

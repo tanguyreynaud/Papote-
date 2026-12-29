@@ -1052,6 +1052,8 @@ exports.gestionDonnees = onCall(async (request) => {
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
           nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
         moisRembourses: c.moisRembourses || null,
+        // Panne finie : jours sans tablette et montant proposés à Tanguy (panne-prorata.js), un texte par panne.
+        pannesProposees: panneProrata.lignesAFaire(c, mail.euros).map((texte, i) => ({ ...c.pannesProposees[i], texte })),
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,
         restitutionErreur: c.restitution && c.restitution.erreur ? c.restitution.erreur : null,
@@ -1330,13 +1332,14 @@ async function preleverRemplacement({ commande, kit, raison, montant, cmd, qui }
   const maintenant = Date.now();
   const marque = `${commande}-${kit}`;
   const essai = await db().runTransaction(async (tx) => {
-    const r = (await tx.get(ref)).get('remplacement') || {};
+    const c = await tx.get(ref);
+    const r = c.get('remplacement') || {};
     if (r.kit === kit && r.statut === 'preleve') return null;
     if (r.kit === kit && r.statut === 'en-cours' && maintenant - r.le < 2 * 60e3) {
       throw new HttpsError('already-exists', 'Le prélèvement est déjà en cours, un instant.');
     }
     const n = r.kit === kit ? (r.essai || 0) + 1 : 1;
-    tx.update(ref, { remplacement: { kit, raison, montant, statut: 'en-cours', le: maintenant, par: qui, essai: n } });
+    tx.update(ref, { ...panneProrata.avantDeRemplacer(c.data() || {}).champs, remplacement: { kit, raison, montant, statut: 'en-cours', le: maintenant, par: qui, essai: n } });
     return n;
   });
   if (essai == null) return;
@@ -1455,7 +1458,9 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
       const [c, k] = await Promise.all([tx.get(ref), tx.get(kit.ref)]);
       const r = c.get('remplacement') || {};
       if (r.statut === 'attente-retour' && r.kit === kit.id) return true;
-      tx.update(ref, { remplacement: { kit: kit.id, raison: 'panne', montant: 0, statut: 'attente-retour', le: Date.now(), par: qui, motif: motif || null } });
+      const avant = panneProrata.avantDeRemplacer(c.data());
+      tx.update(ref, { ...avant.champs, panneSuivie: true, remplacement: { kit: kit.id, raison: 'panne', montant: 0, statut: 'attente-retour', le: Date.now(), par: qui, motif: motif || null,
+        ...(avant.depuis ? { sansTabletteDepuis: avant.depuis } : {}) } });
       tx.update(kit.ref, {
         etat: 'en-retour', remplaceePour: commande, majLe: FieldValue.serverTimestamp(),
         historique: FieldValue.arrayUnion(trace('en-retour', { attenteRetour: true, avant: k.get('etat') || null })),
@@ -1485,8 +1490,11 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
     // L'étiquette de retour de la tablette en panne a servi : rangée à part (2e passe, 10/12). Restée en place, la fin
     // de contrat d'après la prenait pour son colis de retour (« en route », jamais de 150 €, pas de nouveau QR code).
     const etiquette = c.get('etiquettes.retour');
-    tx.update(ref, { remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
-      motif: motif || r.motif || null, demandeLe: r.statut === 'attente-retour' ? r.le || null : null },
+    // Déclarée d'avant, réparation ratée comprise : les jours sans tablette partent de là (panne-prorata.js).
+    const enCours = ['attente-retour', 'reparation'].includes(r.statut);
+    const avant = enCours ? { champs: {}, depuis: r.sansTabletteDepuis || null } : panneProrata.avantDeRemplacer(c.data());
+    tx.update(ref, { ...avant.champs, panneSuivie: true, remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
+      motif: motif || r.motif || null, demandeLe: enCours ? r.le || null : null, ...(avant.depuis ? { sansTabletteDepuis: avant.depuis } : {}) },
     ...(etiquette && etiquette.colis && !c.get('restitution') ? {
       'etiquettes.retour': FieldValue.delete(),
       'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue' }),
@@ -2766,17 +2774,20 @@ async function rembourserMois(snap, qui) {
     throw new HttpsError('unavailable', `Stripe ne répond pas (${e.message}) : réessayez.`);
   }
   if (!facture) throw new HttpsError('failed-precondition', 'Aucun mois payé à rembourser pour cette commande.');
-  const deja = (snap.get('moisRembourses') || []).find((m) => m.facture === facture.id);
+  const deja = (snap.get('moisRembourses') || []).find((m) => m.facture === facture.id && m.motif !== 'panne');
+  // Jours de panne déjà rendus sur ce mois : seul le reste du mois part.
+  const dejaPanne = (snap.get('moisRembourses') || []).filter((m) => m.facture === facture.id && m.motif === 'panne').reduce((t, m) => t + m.montant, 0);
   if (deja) return { ok: true, deja: true, montant: deja.montant, facture: facture.id, le: deja.le };
   const pi = typeof facture.payment_intent === 'string' ? facture.payment_intent : facture.payment_intent.id;
   let remb;
   try {
     // Toujours le même montant pour la même facture : avec la même clé, Stripe rend le même remboursement (double
     // appui, deux onglets) au lieu d'en faire un second.
-    const montant = Math.min(MOIS_CENTIMES, facture.amount_paid);
+    const montant = Math.min(MOIS_CENTIMES, facture.amount_paid) - dejaPanne;
+    if (montant <= 0) throw new HttpsError('failed-precondition', 'Ce mois est déjà entièrement remboursé (jours de panne).');
     remb = await stripe().refunds.create({
       payment_intent: pi, amount: montant, reason: 'requested_by_customer', metadata: { commande, motif: 'un mois remboursé' },
-    }, { idempotencyKey: `mois-rembourse-${facture.id}` });
+    }, { idempotencyKey: `mois-rembourse-${facture.id}${dejaPanne ? `-${montant}` : ''}` });
   } catch (e) {
     if (e instanceof HttpsError) throw e;
     if (/already been refunded|exceeds/i.test(e.message || '')) {
@@ -2787,7 +2798,7 @@ async function rembourserMois(snap, qui) {
   const note = { facture: facture.id, montant: remb.amount, remboursement: remb.id, le: Date.now(), par: qui };
   const premier = await db().runTransaction(async (tx) => {
     const liste = (await tx.get(snap.ref)).get('moisRembourses') || [];
-    if (liste.some((m) => m.facture === facture.id)) return false;
+    if (liste.some((m) => m.remboursement === note.remboursement)) return false;
     tx.update(snap.ref, { moisRembourses: [...liste, note] });
     return true;
   });
@@ -2802,6 +2813,27 @@ async function rembourserMois(snap, qui) {
   }
   logger.info(`Commande ${commande} : un mois remboursé (${mail.euros(remb.amount)}, facture ${facture.id}).`);
   return { ok: true, montant: remb.amount, facture: facture.id, le: note.le };
+}
+
+async function rembourserPanne(snap, { debut, montant, qui }) {
+  let r;
+  try {
+    r = await panneProrata.rembourser({ db: db(), stripe: stripe(), ref: snap.ref, debut, montant, qui });
+  } catch (e) {
+    throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : réessayez, rien n'est rendu deux fois.`);
+  }
+  if (!r.ok) throw new HttpsError('failed-precondition', r.message);
+  if (r.premier && snap.get('email')) {
+    // L'argent est rendu : un e-mail raté n'y change rien.
+    try {
+      const fam = snap.get('fid') ? await db().doc(`families/${snap.get('fid')}`).get() : null;
+      await envoyerMailCasse(snap.get('email'), mail.panneRemboursee({ nom: snap.get('nom'), famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam.data()) : null, montant: r.montant, jours: r.jours }));
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : e-mail « jours de panne remboursés » non parti`, e && e.message);
+    }
+    logger.info(`Commande ${snap.id} : ${r.jours} jours de panne remboursés (${mail.euros(r.montant)}).`);
+  }
+  return { ok: true, montant: r.montant, deja: !!r.deja };
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
@@ -3022,6 +3054,15 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   // facture : clé d'idempotence Stripe et note sur la commande, le double clic ne rembourse pas deux fois.
   if (request.data.action === 'rembourserMois') {
     return rembourserMois(snap, request.auth.token.email || request.auth.uid);
+  }
+  // Panne de tablette (panne-prorata.js). { action: 'rembourserPanne', debut, montant } : le montant affiché est rendu ;
+  // { action: 'panneNon', debut } : Tanguy choisit de ne rien rendre.
+  if (['rembourserPanne', 'panneNon'].includes(request.data.action)) {
+    const { debut, montant } = request.data;
+    if (!Number.isFinite(debut)) throw new HttpsError('invalid-argument', 'Panne manquante.');
+    const qui = request.auth.token.email || request.auth.uid;
+    if (request.data.action === 'panneNon') return { ok: true, deja: !(await panneProrata.refuser({ db: db(), ref: snap.ref, debut, qui })) };
+    return rembourserPanne(snap, { debut, montant, qui });
   }
   // { action: 'couvertureVue', vu } : Tanguy a regardé la carte de l'ARCEP à l'adresse du proche (badge
   // « Couverture à vérifier », 12/11). vu: false retire la coche.
@@ -4270,6 +4311,7 @@ const envoyerMailCasse = (a, contenu) => mail.envoyer({
   smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
 });
 const carteAttendue = require('./carte-attendue');
+const panneProrata = require('./panne-prorata');
 const passerOfferte = require('./passer-offerte');
 const casses = require('./casse').brancher({
   db, stripe, stockage, mail, logger, FieldValue, HttpsError,
@@ -4872,6 +4914,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     const l = carteAttendue.ligne(c, c.abonnement);
     if (l) liste.push(l);
   }
+  // Panne finie : jours sans tablette à rembourser, oui ou non (panne-prorata.js).
+  for (const c of commandes) liste.push(...panneProrata.lignesAFaire(c, mail.euros));
   // Matériel rendu cassé : contesté, refusé par la banque, ou e-mail pas confirmé (casse.js).
   for (const l of require('./casse').lignesAFaire(commandes, maintenant)) liste.push(l.texte);
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
