@@ -158,7 +158,11 @@ jobs:
             journal="$RUNNER_TEMP/fonctions-$essai.log"
             if firebase deploy --only "$cible" --config firebase.fonctions.json --project "$PROJET" --non-interactive 2>&1 | tee "$journal"; then
               reussies=$(grep 'Successful' "$journal" | grep -oE 'functions\[[A-Za-z0-9_-]+\(' | sed -E 's/functions\[|\(//g' | sort -u || true)
-              ratees=$(grep -oE 'failed to update function [^ ]*/functions/[A-Za-z0-9_-]+' "$journal" | sed -E 's#.*/##' | sort -u || true)
+              ratees=$(grep -oE 'failed to (update|create) function [^ ]*/functions/[A-Za-z0-9_-]+' "$journal" | sed -E 's#.*/##' || true)
+              # 29/12 : accueil et sante annoncées « updating » puis oubliées sans « failed » ni « Successful » ; la publication
+              # finissait verte avec l'ancienne version en ligne. Toute fonction annoncée doit donc finir « Successful ».
+              annoncees=$(grep -oE '(updating|creating) [^ ]+ [^ ]+ \(2nd Gen\) function [^ ]+' "$journal" | sed -E 's/\x1b\[[0-9;]*m//g; s/.* function //; s/\(.*//' || true)
+              ratees=$(printf '%s\n%s\n' "$ratees" "$annoncees" | sort -u)
               restent=$(comm -23 <(echo "$ratees" | sed '/^$/d') <(echo "$reussies" | sed '/^$/d') | tr '\n' ' ' || true)
               if [ -z "${restent// }" ]; then exit 0; fi
               echo "::warning::Fonctions pas à jour après l'essai $essai : $restent"
