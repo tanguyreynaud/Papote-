@@ -1834,6 +1834,7 @@
   function finArrivee() {
     var a = arrivee();
     if (a > 0 && Date.now() - a < 10 * 60000) noterArrivee();
+    setTimeout(checkPower, 0); // pas branchée : dit tout de suite
   }
   // Ce moment d'aujourd'hui (minutes depuis minuit) était-il déjà passé quand l'accueil est apparu ?
   function avantArrivee(minutes) {
@@ -2805,6 +2806,35 @@
     powerBanner.classList.toggle('sur-appel', surAppel);
     document.body.classList.toggle('batterie-jeu', surJeu); // la consigne du jeu lui laisse la place
   }
+  // Fin de l'arrivée chez le client, tablette pas encore branchée (Tanguy, 29/12) : « Branchez la tablette », avec un
+  // dessin, à la place des photos. L'heure, SOS et Appeler restent là, à gauche : rien n'est bloqué si le câble manque.
+  // Part tout seul dès qu'elle est branchée, et ne revient plus (l'étiquette « Tablette débranchée » prend le relais) ;
+  // au plus tard au bout de 10 minutes. Android ne sait pas si elle est sur son support : la phrase suffit.
+  var BRANCHER_MS = 10 * 60000;
+  var brancheePourArrivee = 0;
+  var carteBrancher = null;
+  function placerBrancher(charging) {
+    var a = arrivee();
+    if (charging && a > 0) brancheePourArrivee = a + BRANCHER_MS;
+    var montre = !charging && etatAvant === 'ok' && !bonjourOuvert() && a > 0 && Date.now() - a < BRANCHER_MS && Date.now() > brancheePourArrivee;
+    if (montre && !carteBrancher) {
+      carteBrancher = document.createElement('div');
+      carteBrancher.className = 'a-brancher';
+      carteBrancher.innerHTML = '<svg viewBox="0 0 240 158" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">' +
+        '<rect x="24" y="14" width="150" height="98" rx="12" fill="#fff"/><path d="M58 112l-10 18h102l-10-18" fill="#fff"/>' +
+        '<path d="M99 75s-19-11-19-24a10 10 0 0 1 19-5 10 10 0 0 1 19 5c0 13-19 24-19 24z" fill="currentColor" stroke="none"/>' +
+        '<path class="fil" d="M174 78h14c16 0 26 8 26 24v14"/><path d="M200 116h28v10a14 14 0 0 1-28 0zM207 140v9M221 140v9"/></svg>' +
+        '<p class="a-brancher-titre">Branchez la tablette</p><p class="a-brancher-suite">Puis posez-la sur son support.</p>';
+      $('home-frame').appendChild(carteBrancher);
+    } else if (!montre && carteBrancher) {
+      var partie = carteBrancher;
+      carteBrancher = null;
+      partie.className += ' part';
+      setTimeout(function () { if (partie.parentNode) partie.parentNode.removeChild(partie); }, 500);
+    }
+    return montre;
+  }
+
   // etat (true / false) : donné par Android à l'instant où le chargeur est branché ou retiré (Papote.onPower), pour
   // que le bandeau parte tout de suite au rebranchement au lieu d'attendre le tour suivant (jusqu'à 15 s, Tanguy 09/12).
   function checkPower(etat) {
@@ -2825,6 +2855,7 @@
     try { if (!charging && android().niveauBatterie) niveau = android().niveauBatterie(); } catch (e) { niveau = -1; }
     var presqueVide = !charging && niveau >= 0 && niveau <= 20;
     batterieVide = presqueVide;
+    if (placerBrancher(charging)) showIt = false; // dit en grand à droite, pas deux fois
     if (presqueVide) { showIt = true; longtemps = true; }
     if (!powerBanner) {
       if (!showIt) return;
