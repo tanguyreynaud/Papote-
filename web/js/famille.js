@@ -9647,6 +9647,15 @@ const etatReglage = (card) => JSON.stringify([...Array.from(card.querySelectorAl
   SETTINGS[card.id]?.etat?.() ?? null]);
 const etatsOuverture = new WeakMap();
 
+// Un champ enregistré à part, carte encore ouverte (« Oui » d'un essai du son) : il ne compte plus comme un changement.
+function dejaEnregistre(champ) {
+  const card = champ.closest('.setting');
+  if (!card || !etatsOuverture.has(card)) return; // le guide
+  const etat = JSON.parse(etatsOuverture.get(card));
+  etat[Array.from(card.querySelectorAll('.setting-edit input, .setting-edit select, .setting-edit textarea')).indexOf(champ)] = champ.value;
+  etatsOuverture.set(card, JSON.stringify(etat));
+}
+
 // Le réglage ouvert où quelque chose a changé depuis « Modifier » (null : rien d'ouvert, ou rien de changé).
 function reglageModifie() {
   return Array.from(document.querySelectorAll('.setting.editing'))
@@ -10643,7 +10652,7 @@ $('volume-appel').addEventListener('input', syncVolumes);
 // Tanguy (29/12) : « il y a un décalage », « ça met ça sonne alors que ce n'est même pas en même temps », « il y a pas de
 // stop ». Tout l'essai tient dans UNE fenêtre, qui suit ce que la tablette fait vraiment :
 //   on prévient (« va sonner chez elle », Tanguy 14/12) → « On attend la tablette… » → « La tablette sonne » + « Arrêter »
-//   → « C'est le bon volume ? » avec la barre. La tablette répond sur l'ordre : 'running' quand le son commence, puis 'done' + result 'fini' ; ou
+//   → « C'est bon, le volume ? » : « Oui » l'enregistre, « Non » montre la barre. La tablette répond sur l'ordre : 'running' quand le son commence, puis 'done' + result 'fini' ; ou
 //   'failed' + 'occupee', 'ancienne', 'son' (appels.js de la tablette).
 // « Arrêter », la croix ou le Retour : l'ordre est effacé, la tablette se tait. Sans réponse en 15 s, il est effacé aussi :
 // rien ne sonnera plus tard, à l'improviste.
@@ -10671,8 +10680,8 @@ async function essayerSon(quoi, barre) {
     joue: true,
     boutons: arretable ? [{ label: 'Arrêter', cls: 'primary', action: () => arreter() }] : [fermer],
   });
-  // Le son fini ou arrêté : la barre du volume est là, on l'ajuste et on réessaie sans quitter la fenêtre (Tanguy,
-  // 29/12). La barre de la ligne derrière suit : « Enregistrer » garde ce qu'on a choisi ici.
+  // Le son fini ou arrêté : « C'est bon, le volume ? » (Tanguy, 29/12). « Oui » l'enregistre ici même ; « Non » montre la
+  // barre, on l'ajuste et on réessaie sans quitter la fenêtre. La barre de la ligne derrière suit.
   const reglage = document.createElement('div');
   reglage.className = 'essai-reglage';
   reglage.innerHTML = '<div class="setup-son-tete"><strong>Volume</strong><span class="setup-son-val"></span></div><div class="setup-son-ctrl"><input type="range" min="10" max="100" step="5" aria-label="Volume à essayer"></div>';
@@ -10688,8 +10697,37 @@ async function essayerSon(quoi, barre) {
     barre.value = curseur.value;
     barre.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const regler = (texte) => ({ titre: 'C\'est le bon volume ?', texte, regler: true, boutons: encore(`${agir} à nouveau`) });
-  const fini = () => regler(`La tablette a ${sonne ? 'sonné' : 'parlé'} à ${volume} %.`);
+  const demander = (texte) => ({
+    titre: 'C\'est bon, le volume ?',
+    texte,
+    boutons: [{ label: 'Oui', cls: 'primary', action: () => garder() }, { label: 'Non', cls: 'secondary', action: () => ajuster() }],
+  });
+  const fini = () => demander(`La tablette a ${sonne ? 'sonné' : 'parlé'} à ${volume} %.`);
+  const ajuster = () => f.maj({ titre: 'Réglez le volume', texte: 'Puis réessayez sur la tablette.', regler: true, boutons: encore(`${agir} à nouveau`) });
+  // « Oui » : ce volume seul est enregistré, les autres barres de la carte attendent toujours « Enregistrer ».
+  async function garder() {
+    const [champ, nom, actuel] = {
+      sonnerie: ['volumeSonnerie', 'Sonnerie', sonnerieActuelle], voix: ['volume', 'Vidéos et messages lus', volumeActuel], appel: ['volumeAppel', 'Appels', appelActuel],
+    }[quoi];
+    const enregistre = { titre: 'Volume enregistré', texte: `${nom} : ${volume} %.`, bien: true, boutons: [{ label: 'OK', value: true, cls: 'primary' }] };
+    const rate = { titre: 'Volume pas enregistré', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.', boutons: [{ label: 'Réessayer', cls: 'primary', action: () => garder() }, fermer] };
+    if (volume !== actuel()) {
+      if (horsReseau()) { f.maj(rate); return; }
+      f.maj({ titre: 'On enregistre…', texte: '', attente: true, boutons: [] });
+      try {
+        if (!await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { [champ]: volume, rev: increment(1) }))) {
+          f.maj({ ...enregistre, titre: 'Volume gardé', texte: 'Il sera enregistré dès le retour du réseau.', bien: false });
+          return;
+        }
+      } catch (err) {
+        console.error(err);
+        f.maj(rate);
+        return;
+      }
+    }
+    dejaEnregistre(barre);
+    f.maj(enregistre);
+  }
   const RATES = {
     occupee: ['La tablette est occupée', 'Un appel est en cours. Réessayez juste après.'],
     ancienne: ['La demande est arrivée trop tard', 'La tablette vient seulement de la recevoir. Réessayez.'],
@@ -10705,7 +10743,7 @@ async function essayerSon(quoi, barre) {
   };
   function arreter() {
     oublier();
-    f.maj(regler(horsReseau() ? 'Ce téléphone n\'a plus de réseau : la tablette va se taire d\'elle-même.' : 'Son arrêté sur la tablette.'));
+    f.maj(demander(horsReseau() ? 'Ce téléphone n\'a plus de réseau : la tablette va se taire d\'elle-même.' : `Son arrêté. Il était à ${volume} %.`));
   }
   async function lancer() {
     oublier();

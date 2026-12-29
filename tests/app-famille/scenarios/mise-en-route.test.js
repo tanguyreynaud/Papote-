@@ -411,7 +411,9 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await essaiSon.locator('.dialog-title', { hasText: 'La tablette parle' }).waitFor();
   await julie.page.waitForTimeout(600);
   await essaiSon.locator('button', { hasText: 'Arrêter' }).click();
-  await essaiSon.locator('.dialog-title', { hasText: 'C\'est le bon volume ?' }).waitFor();
+  await essaiSon.locator('.dialog-title', { hasText: 'C\'est bon, le volume ?' }).waitFor();
+  await julie.page.waitForTimeout(600);
+  await essaiSon.locator('button', { hasText: 'Non' }).click();
   await essaiSon.locator('input[type=range]').fill('55');
   assert.strictEqual(await intro.locator('#intro-volume').inputValue(), '55', 'la barre du guide suit');
   await julie.page.waitForTimeout(600);

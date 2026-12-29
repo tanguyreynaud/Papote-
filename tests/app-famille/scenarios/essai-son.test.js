@@ -72,11 +72,14 @@ test('essai du son : la fenêtre dit « La tablette sonne » quand elle sonne vr
   await julie.page.waitForTimeout(4000);
   await titre(julie, 'La tablette sonne'); // tant qu'elle n'a pas dit que c'est fini
   await toucher(julie, 'Arrêter');
-  await titre(julie, 'C\'est le bon volume ?');
-  assert.match(await g.texteFenetre(julie), /Son arrêté sur la tablette\./);
+  await titre(julie, 'C\'est bon, le volume ?');
+  assert.match(await g.texteFenetre(julie), /Son arrêté\. Il était à 90 %\./);
   await capture(julie, 'essai-5-arrete');
   await plusDOrdre(fid);
-  // On ajuste ici même ; la barre de la ligne derrière suit.
+  assert.strictEqual(await fenetre(julie).locator('input[type=range]').isVisible(), false, 'la barre seulement après « Non »');
+  // « Non » : on ajuste ici même ; la barre de la ligne derrière suit.
+  await toucher(julie, 'Non');
+  await titre(julie, 'Réglez le volume');
   assert.strictEqual(await fenetre(julie).locator('input[type=range]').inputValue(), '90');
   await fenetre(julie).locator('input[type=range]').fill('60');
   await fenetre(julie).locator('.setup-son-val', { hasText: '60 %' }).waitFor();
@@ -90,12 +93,21 @@ test('essai du son : la fenêtre dit « La tablette sonne » quand elle sonne vr
   await repondre(fid, o.id, { state: 'running' });
   await titre(julie, 'La tablette sonne');
   await repondre(fid, o.id, { state: 'done', result: 'fini' });
-  await titre(julie, 'C\'est le bon volume ?');
+  await titre(julie, 'C\'est bon, le volume ?');
   await capture(julie, 'essai-6-fini');
   await plusDOrdre(fid);
   assert.strictEqual(await julie.page.locator('#toast').isVisible(), false, 'rien en bas de l\'écran');
+  // « Oui » : enregistré tout de suite, dit dans la fenêtre ; les autres barres attendent toujours « Enregistrer ».
+  await julie.page.locator('#volume').fill('35');
+  await toucher(julie, 'Oui');
+  await titre(julie, 'Volume enregistré');
+  assert.match(await g.texteFenetre(julie), /Sonnerie : 60 %\./);
+  await capture(julie, 'essai-6b-enregistre');
+  const fam = await g.lire(`families/${fid}`);
+  assert.strictEqual(fam.volumeSonnerie, 60);
+  assert.notStrictEqual(fam.volume, 35);
   await julie.page.waitForTimeout(600);
-  await g.repondre(julie, 'Fermer');
+  await g.repondre(julie, 'OK');
   await fenetre(julie).waitFor({ state: 'detached' });
   assert.strictEqual(await julie.page.locator('#volume-card .volume-essai[data-essai="sonnerie"]').innerText(), 'Sur la tablette');
   // Fermée par sa croix pendant le son : la tablette se tait aussi.
@@ -108,6 +120,16 @@ test('essai du son : la fenêtre dit « La tablette sonne » quand elle sonne vr
   await julie.page.waitForTimeout(600);
   await fenetre(julie).locator('.dialog-croix').click();
   await plusDOrdre(fid);
+  // Quitter : la barre des vidéos, pas enregistrée, est signalée ; une fois remise, plus rien à enregistrer.
+  await fenetre(julie).waitFor({ state: 'detached' });
+  await julie.page.locator('#nav [data-tab="home"], #nav .nav-item').first().click();
+  assert.match(await g.texteFenetre(julie), /Enregistrer vos changements/);
+  await julie.page.waitForTimeout(600);
+  await julie.page.locator('.dialog-back:not(.closing) .dialog-croix').click();
+  await julie.page.locator('#volume').fill('80');
+  await julie.page.waitForTimeout(600);
+  await julie.page.locator('#nav [data-tab="home"], #nav .nav-item').first().click();
+  await g.attendreVue(julie, 'view-home');
 });
 
 test('essai du son : tablette occupée, trop tard, appel, muette, hors ligne, téléphone sans réseau ; tablette pas encore à jour', async () => {
@@ -130,7 +152,8 @@ test('essai du son : tablette occupée, trop tard, appel, muette, hors ligne, t�
   await repondre(fid, o.id, { state: 'done' });
   await titre(julie, 'La tablette sonne');
   assert.strictEqual(await fenetre(julie).locator('button', { hasText: 'Arrêter' }).count(), 0);
-  await titre(julie, 'C\'est le bon volume ?');
+  await titre(julie, 'C\'est bon, le volume ?');
+  await toucher(julie, 'Non');
   await toucher(julie, 'Faire sonner à nouveau');
   await ordre(fid);
   await titre(julie, 'La tablette ne répond pas');
