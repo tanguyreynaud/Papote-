@@ -54,3 +54,26 @@ test('écriture : hors bornes ou mal formé, refusé (invalid-argument, message 
   refuse({ de: 22, a: 7 }, /active/);
   refuse(null, /manquant/);
 });
+
+test('nouvelle famille : nuit de 22 h à 7 h et volumes écrits à la création ; une famille sans réglage garde 23 h – 5 h (Tanguy, 29/12)', async () => {
+  const { VEILLE_NOUVELLE_FAMILLE, VOLUME_NOUVELLE_FAMILLE, OPTIONS_PAR_DEFAUT } = require('./installation').regles;
+  assert.deepStrictEqual({ ...VEILLE_NOUVELLE_FAMILLE }, { active: true, de: 22, a: 7 });
+  assert.deepStrictEqual(exigerVeilleValide(VEILLE_NOUVELLE_FAMILLE), { active: true, de: 22, deMin: 0, a: 7, aMin: 0 });
+  assert.deepStrictEqual(veilleSure({}), { active: true, de: 23, deMin: 0, a: 5, aMin: 0 });
+  // La commande du site crée la famille : ce qui est vraiment écrit.
+  const ecrits = {};
+  const ref = (chemin) => ({ id: chemin.split('/').pop(), chemin, collection: (c) => ({ doc: (d) => ref(`${chemin}/${c}/${d}`) }) });
+  const commande = { email: 'a@b.fr', fid: null };
+  const lire = async (r) => ({ exists: r.chemin === 'commandes/C1', data: () => (r.chemin === 'commandes/C1' ? commande : undefined) });
+  const db = {
+    doc: ref, collection: (c) => ({ doc: () => ref(`${c}/F1`) }),
+    runTransaction: (f) => f({ get: lire, set: (r, d) => { ecrits[r.chemin] = d; }, update: (r, d) => { ecrits[r.chemin] = d; } }),
+  };
+  const commandeRef = { ...ref('commandes/C1'), get: () => lire({ chemin: 'commandes/C1' }) };
+  const { creer } = require('./famille-preparee').brancher({ db, logger: console, villeAvecCoordonnees: async () => null });
+  assert.strictEqual(await creer(commandeRef), 'F1');
+  const f = ecrits['families/F1'];
+  assert.deepStrictEqual({ ...f.veille }, { active: true, de: 22, a: 7 });
+  assert.deepStrictEqual([f.volume, f.volumeSonnerie], [VOLUME_NOUVELLE_FAMILLE, 100]);
+  assert.deepStrictEqual(f.options, OPTIONS_PAR_DEFAUT);
+});

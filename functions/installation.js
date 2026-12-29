@@ -31,6 +31,10 @@ const OPTIONS_PAR_DEFAUT = Object.freeze({
   sos: true, lecture: true, rappelsAccueil: true, meteo: true,
 });
 const VOLUME_SONNERIE = 100;
+// Réglages posés à la création d'une famille (Tanguy, 29/12) : nuit de 22 h à 7 h, et le volume des vidéos et messages
+// (80, celui que l'appli affiche ; sans lui, la tablette prenait 85). Jamais posés sur une famille qui existe : sans réglage, elle garde 23 h – 5 h (veille.js, VEILLE_DEFAUT).
+const VEILLE_NOUVELLE_FAMILLE = Object.freeze({ active: true, de: 22, a: 7 });
+const VOLUME_NOUVELLE_FAMILLE = 80;
 // Luminosité de l'écran en journée (families/{fid}.luminosite, 40 à 100 %, Tanguy 20/11) : 70 % à l'installation,
 // ensuite réglée par un responsable dans l'app. Jamais posée par-dessus un réglage existant.
 const LUMINOSITE_PAR_DEFAUT = 70;
@@ -235,7 +239,8 @@ function brancher(deps) {
       const famille = db.collection('families').doc();
       tx.set(famille, {
         name: nom, code: invite, createdBy: uid, createdAt: FieldValue.serverTimestamp(),
-        options: OPTIONS_PAR_DEFAUT, volumeSonnerie: VOLUME_SONNERIE, luminosite: LUMINOSITE_PAR_DEFAUT, rev: 1,
+        options: OPTIONS_PAR_DEFAUT, veille: VEILLE_NOUVELLE_FAMILLE, volume: VOLUME_NOUVELLE_FAMILLE, volumeSonnerie: VOLUME_SONNERIE,
+        luminosite: LUMINOSITE_PAR_DEFAUT, rev: 1,
         // Ni l'app ni la tablette ne se mettent « en pause » pendant l'installation ; la commande
         // reliée au jumelage (gestionJumelage) remplace ce statut, sinon « aucun » à la fin. Installation jamais
         // finie : « aucun » 72 h après ce début (F2), comme 48 h après une fin sans commande (finDeGrace).
@@ -425,5 +430,5 @@ module.exports = {
   brancher,
   poserLuminositeParDefaut,
   LUMINOSITE_PAR_DEFAUT,
-  regles: { decisionScan, refusAnnulation, REPRISE_MS, villeDuRelais, villeAvecCoordonnees, normaliserCode, codeAuHasard, OPTIONS_PAR_DEFAUT, ETAPES, luminositeAPoser, LUMINOSITE_PAR_DEFAUT },
+  regles: { decisionScan, refusAnnulation, REPRISE_MS, villeDuRelais, villeAvecCoordonnees, normaliserCode, codeAuHasard, OPTIONS_PAR_DEFAUT, VEILLE_NOUVELLE_FAMILLE, VOLUME_NOUVELLE_FAMILLE, ETAPES, luminositeAPoser, LUMINOSITE_PAR_DEFAUT },
 };

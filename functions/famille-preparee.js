@@ -322,6 +322,7 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
       tx.set(famille, {
         name: nomDonne || NOM_D_ATTENTE, ...(nomDonne ? {} : { nomAChoisir: true }), code: invite, createdBy: null, createdAt: FieldValue.serverTimestamp(),
         proprietaireEmail: email, options: installation.OPTIONS_PAR_DEFAUT, volumeSonnerie: 100,
+        veille: installation.VEILLE_NOUVELLE_FAMILLE, volume: installation.VOLUME_NOUVELLE_FAMILLE,
         luminosite: installation.LUMINOSITE_PAR_DEFAUT, rev: 1,
         // Remplacé tout de suite par l'abonnement de la commande (appliquer, juste après).
         abonnement: { statut: 'installation', majLe: FieldValue.serverTimestamp() },

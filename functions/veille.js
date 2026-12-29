@@ -1,5 +1,6 @@
 // Heures de veille de la famille (families/{fid}.veille) : { active, de, deMin, a, aMin }, heures 0-23,
-// minutes 0 ou 30. Sans réglage : de 23 h à 5 h (Tanguy, 17/11/2026 ; avant : 21 h-6 h 30).
+// minutes 0 ou 30. Sans réglage : de 23 h à 5 h (Tanguy, 17/11/2026 ; avant : 21 h-6 h 30). Une famille
+// créée depuis le 29/12/2026 naît avec 22 h-7 h dans sa fiche (installation.js, VEILLE_NOUVELLE_FAMILLE).
 // Bornes choisies par Tanguy : coucher (de) entre 19 h et minuit (de: 0 ; 15/12, avant 23 h 30), réveil (a) entre 5 h
 // et 10 h, par demi-heure. La nuit est TOUJOURS active (Tanguy, 15/12 : plus d'interrupteur) : « active » n'est plus
 // suivi, veilleSure rend toujours active: true.
