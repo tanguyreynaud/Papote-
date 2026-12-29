@@ -2134,8 +2134,8 @@ async function paiementTermine(session) {
       tablette: meta.tablette || null,
       livraison: livraison.relaisDepuisMeta(meta)
         || (adresse ? { nom: adresse.name || null, adresse: adresse.address || null } : null),
-      // Adresse du proche, où la couverture 4G a été vérifiée avant le paiement, avec le niveau d'Orange, de
-      // Bouygues et de SFR et la carte SIM à mettre (Sosh, Bouygues ou RED, Tanguy 09/12).
+      // Adresse du proche, où la couverture 4G a été vérifiée avant le paiement, avec le niveau de
+      // Bouygues et de Free et la carte SIM à mettre (Tanguy, 29/12).
       proche: couverture.avecReseaux(couverture.procheDepuisMeta(meta)),
       // Tablette à préparer et envoyer par Tanguy (« envoyee » une fois partie).
       expedition: paye ? 'a-preparer' : 'paiement-en-attente',
@@ -2175,7 +2175,6 @@ async function paiementTermine(session) {
     logger.warn(`Commande ${ref.id} : doublon non vérifié, nouvel essai dans l'heure`, e.message);
     await ref.update({ doublonAVerifier: session.id });
   });
-  if (meta.dejaInstallee !== '1') await noterCouvertureAVerifier(ref).catch((e) => logger.warn(`Commande ${ref.id} : couverture à vérifier non calculée`, e.message));
   if (!paye) return;
   // Commande annulée pendant que la banque confirmait le prélèvement SEPA : remboursée, pas confirmée.
   if (existante.exists && existante.get('expedition') === 'annulee') {
@@ -2254,15 +2253,6 @@ async function remisesDe(abo, avecCode = false) {
     if (r.coupon) r.coupon = await couponLu(r.coupon);
   }
   return remises;
-}
-
-// Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11, resserré le 09/12) : commande sans la rue, ou aucun
-// réseau (Orange, Bouygues, SFR) en très bonne couverture à l'adresse. Calculé une fois par commande ; Tanguy coche « Vu » dans l'admin (gestionCommande, couvertureVue).
-async function noterCouvertureAVerifier(ref) {
-  const snap = await ref.get();
-  if (!snap.exists || snap.get('couvertureAVerifier') !== undefined) return;
-  const fiche = await couverture.aVerifier(snap.get('proche'));
-  await ref.update({ couvertureAVerifier: fiche });
 }
 
 // Le prélèvement SEPA d'une commande annulée entre-temps (client ou admin) a fini par passer : l'argent

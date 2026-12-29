@@ -465,8 +465,8 @@ test('SOS sans réponse au 2e essai : toute la famille est alertée', async () =
 test('couverture 4G vérifiée par Papote : pas de paiement là où la carte SIM capte mal, adresse du proche notée', async () => {
   await a.tablettePreparee();
   const essai = (proche) => s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, ...proche, essai: '' } });
-  // Couverture limitée partout (Livradois), ni Orange ni Bouygues et SFR limité (Ardèche), adresse absente : retour à la commande.
-  for (const proche of [{ plat: '45.4', plon: '3.414' }, { plat: '44.85', plon: '4.224' }, { padr: '', plat: '', plon: '' }]) {
+  // Limitée partout (Livradois), rien (Ardèche), Orange seul (Ardèche, 29/12 : ne compte plus), adresse absente : retour à la commande.
+  for (const proche of [{ plat: '45.4', plon: '3.414' }, { plat: '44.85', plon: '4.224' }, { plat: '44.868', plon: '4.26' }, { padr: '', plat: '', plon: '' }]) {
     const r = await essai({ ...proche, ...(proche.padr === '' ? {} : { padr: 'Quelque part' }) });
     assert.strictEqual(r.statut, 303);
     assert.ok(/commande\.html\?refus=4g$/.test(r.redirection), `pas de paiement : ${r.redirection}`);
@@ -474,10 +474,10 @@ test('couverture 4G vérifiée par Papote : pas de paiement là où la carte SIM
   // Très bonne couverture : paiement, puis l'adresse et le niveau sont sur la commande et dans l'e-mail à Papote.
   const { abonnement } = await a.commanderEtPayer({ email: 'lucie@exemple.fr', nom: 'Lucie Morel' });
   const c = await commande(abonnement);
-  // Avec le niveau d'Orange et de Bouygues et la carte SIM à mettre (Tanguy, 09/12).
+  // Avec la carte SIM à mettre (Tanguy, 29/12).
   assert.deepStrictEqual(c.proche, { adresse: '2 place de l\'Église 07310 Saint-Martin-de-Valamas', lat: 44.9369, lon: 4.3683, couverture4g: 'TBC',
-    reseaux: { orange: 'TBC', bouygues: 'TBC', sfr: 'TBC' }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: true } });
-  assert.ok(s.boite.some((m) => m.a === 'contact@mapapote.fr' && /Chez le proche.*Saint-Martin-de-Valamas[\s\S]*Orange très bonne[\s\S]*Carte SIM à mettre : Sosh/.test(m.texte)));
+    reseaux: { bouygues: 'TBC', free: 'TBC' }, sim: { reseau: 'bouygues', carte: 'Bouygues' } });
+  assert.ok(s.boite.some((m) => m.a === 'contact@mapapote.fr' && /Chez le proche.*Saint-Martin-de-Valamas[\s\S]*Carte SIM à mettre : Bouygues/.test(m.texte)));
 });
 
 test('installation commencée mais jamais finie : pas gratuite pour toujours, « aucun » 72 h après le début ; finie ensuite, 48 h de plus', async () => {

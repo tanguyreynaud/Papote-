@@ -606,7 +606,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
   var COUVERTURE = 'https://europe-west1-papote-famille.cloudfunctions.net/couverture';
 
-  // Étape 1 : l'adresse du proche. Papote vérifie que la 4G de la carte SIM (réseau Bouygues) y passe bien,
+  // Étape 1 : l'adresse du proche. Papote vérifie que la 4G de la carte SIM (Bouygues, sinon Free) y passe bien,
   // d'après la carte de l'ARCEP (functions/couverture.js) ; sinon, pas de paiement. Les points relais les plus
   // proches du proche sont ensuite proposés tout seuls.
   // Téléphone ou tablette tactile : le clavier ne s'ouvre que quand la personne touche un champ (Tanguy, 07/12).
