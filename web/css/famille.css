@@ -3981,14 +3981,6 @@ body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
 :root { --grise: #6b6670; --exemple: #6f6a78; --accent-doux: var(--accent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grise: #a09a96; --exemple: #a09a96; --accent-doux: #a5adfb; } }
 :root[data-theme="dark"] { --grise: #a09a96; --exemple: #a09a96; --accent-doux: #a5adfb; }
-/* Mode sombre : « Besoin d'aide ? » et « Modifier » mis en avant (Tanguy, 29/12), du même violet plein que
-   « Enregistrer ». Marges : le nom garde sa place à côté de « Modifier ». */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.aide-pastille, .rg-qui .setting-modify) { background: var(--accent-fond); border: 1px solid var(--accent-fond); color: var(--accent-text); }
-  :root:not([data-theme="light"]) .card.rg.rg-qui .setting-modify { padding: 0 9px; margin: 0 -8px; border-radius: 999px; justify-content: center; }
-}
-:root[data-theme="dark"] :is(.aide-pastille, .rg-qui .setting-modify) { background: var(--accent-fond); border: 1px solid var(--accent-fond); color: var(--accent-text); }
-:root[data-theme="dark"] .card.rg.rg-qui .setting-modify { padding: 0 9px; margin: 0 -8px; border-radius: 999px; justify-content: center; }
 body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple); }
 .read-badge.read, .invitation-rond { color: var(--accent-doux); }
 
