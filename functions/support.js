@@ -188,16 +188,19 @@ async function lireSite(adresse) {
 // Ligne « État du stock » du guide : la vérité du moment, comme le bouton du site (Commander / Être prévenu).
 let etatStock = { texte: '', lu: 0 };
 const STOCK_DISPONIBLE = "# État du stock\n\nAujourd'hui, des tablettes sont disponibles : on commande sur mapapote.fr, bouton « Commander ». Ne renvoie pas vers « Être prévenu ».";
-const STOCK_EPUISE = "# État du stock\n\nAujourd'hui, toutes les tablettes sont parties : on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès que des tablettes sont prêtes. Ne propose jamais « Commander » ni la page de commande, même si la personne dit vouloir acheter : propose « Être prévenu ». Ne donne pas de date, ne propose pas de rappel.";
+const STOCK_EPUISE = "# État du stock\n\nAujourd'hui, il n'y a plus de tablette : on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès que des tablettes sont prêtes. Ne propose jamais « Commander » ni la page de commande, même si la personne dit vouloir acheter : propose « Être prévenu ». Ne donne pas de date, ne propose pas de rappel.";
+// 5 familles clientes ou plus (stock.js, victimeDeSonSucces) : la même phrase que le site, sans jamais de nombre.
+const STOCK_SUCCES = `${STOCK_EPUISE} Tu peux dire « Papote est victime de son succès ! ». Ne donne jamais de nombre de familles ni de tablettes.`;
 // Commandes pas encore ouvertes (COMMANDES_OUVERTES, index.js) : le chat dit la même chose que l'accueil du site.
 const STOCK_BIENTOT = "# État du stock\n\nLes commandes ne sont pas encore ouvertes : elles ouvrent très bientôt, on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès l'ouverture. Ne propose jamais « Commander » ni la page de commande, même si la personne dit vouloir acheter : propose « Être prévenu ». Ne dis pas que les tablettes sont toutes parties. Ne donne pas de date, ne propose pas de rappel.";
-const sansCommande = (stockDuJour) => stockDuJour === STOCK_EPUISE || stockDuJour === STOCK_BIENTOT;
+const sansCommande = (stockDuJour) => [STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT].includes(stockDuJour);
 async function texteDuStock() {
   if (process.env.COMMANDES_OUVERTES !== 'oui') return STOCK_BIENTOT;
   if (etatStock.texte && Date.now() - etatStock.lu < 5 * 60e3) return etatStock.texte;
   try {
     const n = await stock.nombreDisponibles(base());
-    etatStock = { texte: stock.vendable(n) ? STOCK_DISPONIBLE : STOCK_EPUISE, lu: Date.now() };
+    const texte = stock.vendable(n) ? STOCK_DISPONIBLE : await stock.victimeDeSonSucces(base()) ? STOCK_SUCCES : STOCK_EPUISE;
+    etatStock = { texte, lu: Date.now() };
   } catch (e) {
     // Sans réponse : le guide dit de renvoyer vers le site, qui affiche l'état en direct.
     logger.warn('Stock illisible pour le chat', e.message);
@@ -836,4 +839,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_BIENTOT, texteDuStock, actionsDuSite };
+exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };

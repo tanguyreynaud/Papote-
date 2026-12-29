@@ -901,7 +901,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     // (10/12 ; avant, retour à l'accueil).
     const reservation = await reserverTablette({ ip, email });
     if (!reservation) {
-      res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1`);
+      res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1${await stock.victimeDeSonSucces(db) ? '&succes=1' : ''}`);
       return;
     }
     const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation });
@@ -2975,8 +2975,11 @@ exports.accueil = onRequest({ maxInstances: 5, memory: '256MiB', secrets: [STRIP
       db.collection('avis').where('visible', '==', true).limit(avis.MAX_AVIS * 2).get().then((snap) => snap.docs.map((d) => d.data()))
         .catch((e) => { logger.warn('Avis illisibles', e.message); return []; }),
       // Commandes pas encore ouvertes : « bientot » (Être prévenu, « Les commandes ouvrent très bientôt »).
-      (async () => (!commandesOuvertes() ? 'bientot' : stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))))()
-        .catch((e) => { logger.warn('Accueil : stock illisible, la page le demandera', e.message); return null; }),
+      (async () => {
+        if (!commandesOuvertes()) return 'bientot';
+        if (stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) return true;
+        return await stock.victimeDeSonSucces(db) ? 'succes' : false;
+      })().catch((e) => { logger.warn('Accueil : stock illisible, la page le demandera', e.message); return null; }),
     ]);
     res.set('Cache-Control', 'public, max-age=600, s-maxage=600');
     res.type('html').send(stock.pageAvecStock(avis.pageAvecAvis(gabaritAccueil.html, liste), etat));

@@ -22,7 +22,7 @@
     try { if (essai) sessionStorage.setItem('papote-essai', '1'); else essai = sessionStorage.getItem('papote-essai') === '1'; } catch (_) {}
     window.papoteEssai = essai;
     // Renvoi du serveur au paiement (plus de tablette à mettre de côté) : « Être prévenu » sans rien redemander.
-    if (q.get('complet') === '1') { window.papoteStock = Promise.resolve({ disponible: false }); racine.classList.add('stock-complet'); return; }
+    if (q.get('complet') === '1') { window.papoteStock = Promise.resolve({ disponible: false, succes: q.get('succes') === '1' }); racine.classList.add('stock-complet'); return; }
     var t = 0;
     try { t = Number(sessionStorage.getItem('papote-paiement') || 0); } catch (_) {}
     try { var g = JSON.parse(localStorage.getItem('papote-commande') || 'null'); if (g && g.p) t = Math.max(t, Number(g.p) || 0); } catch (_) {}
@@ -247,7 +247,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .promo-info, body.verif-4g .rassure, body.verif-4g .barre,
 body.verif-4g #reprise, body.verif-4g #paye, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
-/* Toutes les tablettes sont parties (Tanguy, 10/12) : la page devient « Être prévenu », sans passer par l'accueil. */
+/* Plus de tablette (Tanguy, 10/12) : la page devient « Être prévenu », sans passer par l'accueil. */
 .stock-complet main > .etape, .stock-complet #reprise, .stock-complet #paye, .stock-complet #avis, .stock-complet .rassure, .stock-complet .barre { display: none; }
 .stock-complet main > #attente { display: grid; }
 #attente { display: none; }
@@ -483,11 +483,11 @@ body .ps-bouton { bottom: 6.5rem; }
   (function () {
     var racine = document.documentElement;
     var fini = false;
-    function montrer(complet) {
+    function montrer(complet, succes) {
       if (fini) return;
       fini = true;
       var attendait = racine.classList.contains('stock-attente');
-      if (complet) passerEnComplet();
+      if (complet) passerEnComplet(succes);
       racine.classList.remove('stock-attente', 'stock-lent');
       // Fondu court seulement quand la page attendait : rien de brusque, rien de plus lent non plus.
       if (attendait) racine.classList.add('stock-montre');
@@ -499,16 +499,16 @@ body .ps-bouton { bottom: 6.5rem; }
       .then(function (d) {
         // Commandes pas encore ouvertes : rien à remplir pour rien, l'accueil propose « Être prévenu » (07/12).
         if (d.ouvert === false) { clearTimeout(lent); location.replace('/?bientot=1#prevenir'); return; }
-        clearTimeout(lent); montrer(d.disponible === false && !(d.sienne || paiementOuvert()) || racine.classList.contains('stock-complet'));
+        clearTimeout(lent); montrer(d.disponible === false && !(d.sienne || paiementOuvert()) || racine.classList.contains('stock-complet'), d.succes === true);
       })
       .catch(function () { clearTimeout(lent); montrer(false); });
   })();
-  function passerEnComplet() {
+  function passerEnComplet(succes) {
     var racine = document.documentElement;
     racine.classList.add('stock-complet');
     compter('complet');
     document.title = 'Être prévenu · Papote';
-    document.getElementById('titre-page').textContent = 'Toutes les tablettes sont parties.';
+    document.getElementById('titre-page').textContent = succes ? 'Papote est victime de son succès !' : 'Plus de tablette pour l\'instant.';
     document.getElementById('sous-page').textContent = 'Nous préparons les suivantes à Lyon. Laissez votre e-mail : vous serez prévenu dès qu\u2019elles sont prêtes.';
     // Une page rechargée plus tard revérifie le stock.
     try { if (location.search) history.replaceState(null, '', location.pathname); } catch (_) {}
