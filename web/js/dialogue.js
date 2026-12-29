@@ -446,9 +446,17 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
   liste.hidden = true;
   const elements = actions.filter(Boolean);
   elements.forEach((a, i) => {
-    if (a.section) {
-      // Un titre de groupe seulement s'il est suivi d'au moins une action.
-      if (!elements[i + 1] || elements[i + 1].section) return;
+    if (a.section != null) {
+      // Un titre de groupe seulement s'il est suivi d'au moins une action (et jamais en tête du menu).
+      if (!elements[i + 1] || elements[i + 1].section != null || (!a.section && !liste.children.length)) return;
+      if (!a.section) {
+        // Section sans titre : un simple trait entre deux groupes d'actions.
+        const trait = document.createElement('div');
+        trait.className = 'menu-points-trait';
+        trait.setAttribute('role', 'separator');
+        liste.append(trait);
+        return;
+      }
       const titreGroupe = document.createElement('p');
       titreGroupe.className = 'menu-points-section';
       titreGroupe.setAttribute('role', 'presentation');

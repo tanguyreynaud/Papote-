@@ -113,6 +113,7 @@
   margin: 6px 4px 2px; padding: 8px 6px 2px; border-top: 1px solid var(--line);
   font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
 }
+.menu-points-liste > .menu-points-trait { height: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 .menu-points-liste > .menu-points-section:first-child { border-top: 0; margin-top: 0; padding-top: 4px; }
 /* Menu à deux étages (11/12) : « Dépannage › » montre ses lignes à la place du menu, « ‹ Retour » y ramène. */
 .menu-points-liste > .menu-points-ailleurs { display: none !important; }
@@ -1840,7 +1841,7 @@ html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-ho
   .grosse-liste .gl-compte { background: #d92d20; color: #fff; border-radius: 99px; font-weight: 700; font-size: 14px; line-height: 1; padding: 5px 10px; }
   .admin-body .grosse-liste button.gl-mois { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 22px 0 12px; border-top: 1px solid var(--line); cursor: pointer; }
   .admin-body .grosse-liste button.gl-mois:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .grosse-liste .gl-mois .gl-nb { color: #8a8478; font-size: 16px; }
+  .grosse-liste .gl-mois .gl-nb { color: #6b6558; font-size: 16px; }
   .grosse-liste .gl-mois .gl-somme { margin-left: auto; font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; }
   .grosse-liste .gl-mois .gl-chevron { width: 20px; text-align: center; color: #8a8478; font-size: 24px; transition: transform .15s; }
   .grosse-liste .gl-mois.ouvert .gl-chevron { transform: rotate(90deg); }
@@ -1853,9 +1854,9 @@ html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-ho
   .grosse-liste .gl-nom { flex: 1; min-width: 0; }
   .grosse-liste .gl-nom b { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .grosse-liste .gl-nom small { display: block; margin-top: 3px; font-size: 15px; color: #6b6458; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .grosse-liste .gl-etat { flex: none; font-size: 15px; font-weight: 600; color: #b4690e; }
+  .grosse-liste .gl-etat { flex: none; font-size: 15px; font-weight: 600; color: #92520a; }
   .grosse-liste .gl-etat.rouge { color: #b42318; }
-  .grosse-liste .gl-date { flex: none; width: 56px; color: #8a8478; text-align: right; }
+  .grosse-liste .gl-date { flex: none; width: 56px; color: #6b6558; text-align: right; }
   .grosse-liste .gl-montant { flex: none; min-width: 100px; text-align: right; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
   .grosse-liste .gl-fleche { flex: none; color: #b9b2a5; font-size: 22px; }
   .admin-body .grosse-liste .gl-plus { min-height: 60px; color: #6b6458; font-weight: 600; }
