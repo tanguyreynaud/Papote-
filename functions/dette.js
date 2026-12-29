@@ -85,6 +85,7 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
           await envoyerMail(c.email, mail.detteRappel({
             nom: c.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam) : null,
             montant: r.montant, liens: r.liens, dernier: n >= RELANCES_JOURS.length,
+            finLe: ms(c.resiliationLe) > maintenant ? ms(c.resiliationLe) : null,
           }));
         }
       } else {
