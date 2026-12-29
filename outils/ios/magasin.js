@@ -62,6 +62,28 @@ async function verifierImages(api, ensemble, { essais = 20, pause = 6000 } = {})
   throw new Error('Images envoyées, mais Apple ne les a pas encore toutes validées.');
 }
 
+/** Classification par âge, droits sur le contenu et prix : les réponses de fiche.json. Rend ce qu'Apple a gardé. */
+async function completer(api, fiche, appli, infos) {
+  const age = await api('GET', `/appInfos/${infos.id}/ageRatingDeclaration`);
+  const lus = (await api('PATCH', `/ageRatingDeclarations/${age.id}`, { type: 'ageRatingDeclarations', id: age.id, attributes: fiche.age })) || {};
+  await api('PATCH', `/apps/${appli.id}`, { type: 'apps', id: appli.id, attributes: { contentRightsDeclaration: fiche.contenuTiers ? 'USES_THIRD_PARTY_CONTENT' : 'DOES_NOT_USE_THIRD_PARTY_CONTENT' } });
+  let prix = await api('GET', `/apps/${appli.id}/appPriceSchedule`).catch((e) => { if (e.statut === 404) return null; throw e; });
+  const manuels = prix ? await api('GET', `/appPriceSchedules/${prix.id}/manualPrices?limit=50`).catch((e) => { if (e.statut === 404) return []; throw e; }) : [];
+  if (!manuels.length) {
+    const gratuit = (await api('GET', `/apps/${appli.id}/appPricePoints?filter[territory]=FRA&limit=200`)).find((x) => Number(x.attributes.customerPrice) === 0);
+    if (!gratuit) throw new Error('Prix gratuit introuvable chez Apple.');
+    prix = await api('POST', '/appPriceSchedules', {
+      type: 'appPriceSchedules', relationships: {
+        app: { data: { type: 'apps', id: appli.id } }, baseTerritory: { data: { type: 'territories', id: 'FRA' } },
+        manualPrices: { data: [{ type: 'appPrices', id: '${gratuit}' }] },
+      },
+    }, [{ type: 'appPrices', id: '${gratuit}', attributes: { startDate: null, endDate: null }, relationships: { appPricePoint: { data: { type: 'appPricePoints', id: gratuit.id } } } }]);
+  }
+  // Une question ajoutée par Apple depuis : la dire, plutôt que de laisser un vide.
+  const vides = Object.entries(lus.attributes || {}).filter(([c, v]) => v === null && !(c in fiche.age) && !/override|kidsAgeBand|grac|Url/i.test(c)).map(([c]) => c);
+  return { vides };
+}
+
 async function remplir(api, fiche, { envoyer = fetch, attente } = {}) {
   const appli = (await api('GET', `/apps?filter[bundleId]=${APPLI}&limit=50`)).find((a) => a.attributes.bundleId === APPLI);
   if (!appli) throw new Error('Appli introuvable chez Apple.');
@@ -72,6 +94,8 @@ async function remplir(api, fiche, { envoyer = fetch, attente } = {}) {
   const texteVersion = enFrancais(await api('GET', `/appStoreVersions/${version.id}/appStoreVersionLocalizations?limit=50`));
   if (!texteInfos || !texteVersion) throw new Error('La page n\'est pas en français chez Apple.');
 
+  const { vides } = await completer(api, fiche, appli, infos);
+  if (vides.length) console.log(`Classification par âge, sans réponse de notre part : ${vides.join(', ')}`);
   await api('PATCH', `/appInfoLocalizations/${texteInfos.id}`, {
     type: 'appInfoLocalizations', id: texteInfos.id, attributes: { subtitle: fiche.sousTitre, privacyPolicyUrl: fiche.confidentialite },
   });

@@ -53,11 +53,11 @@ function jeton({ cle, keyId, issuerId, maintenant = Date.now() }) {
 
 /** Appels à l'API. Une erreur dit ce qu'Apple répond, jamais la clé ni le jeton. */
 function client({ cle, keyId, issuerId, base = API }) {
-  return async (methode, chemin, data) => {
+  return async (methode, chemin, data, included) => {
     const r = await fetch(`${base}${chemin}`, {
       method: methode,
       headers: { Authorization: `Bearer ${jeton({ cle, keyId, issuerId })}`, 'Content-Type': 'application/json' },
-      ...(data ? { body: JSON.stringify({ data }) } : {}),
+      ...(data ? { body: JSON.stringify({ data, ...(included ? { included } : {}) }) } : {}),
       signal: AbortSignal.timeout(60_000),
     });
     const texte = await r.text();
