@@ -462,6 +462,11 @@
     a.recu(r.villes || null);
   }
   var meteoRecue = null; // gardée pour l'écran Météo de « Loisirs »
+  var villeLue = null; // sa ville, demandée une fois à Android, puis de nouveau quand la météo change
+  function maVille() {
+    if (villeLue === null) villeLue = android() && android().meteoVille && android().meteoVille() || '';
+    return villeLue;
+  }
   function onWeather(data) {
     try {
       var now = WEATHER[data.current.weather_code] || ['cloudy', ''];
@@ -480,6 +485,7 @@
       $('weather-label').appendChild(small);
       weatherReady = true;
       meteoRecue = data;
+      villeLue = null;
       if (window.PapoteJeux && isShown('view-jeux')) window.PapoteJeux.meteoChangee();
       bootPret('meteo');
       show($('weather'), options.meteo !== false);
@@ -5122,15 +5128,16 @@
           return {
             permise: options.meteo !== false, data: meteoRecue,
             // Sa ville, choisie ou changée par elle (Tanguy, 29/12) : la recherche se fait côté Android, la page ne s'arrête pas.
-            ville: android() && android().meteoVille ? android().meteoVille() : '',
+            ville: maVille(),
             chercher: android() && android().meteoChercher ? function (code, recu) {
               villesAttendues = { n: ++nRecherche, recu: recu };
               android().meteoChercher(code, nRecherche);
             } : null,
             choisir: function (v) {
               // Une autre ville : plus une seule seconde le temps de l'ancienne.
-              if (v.nom !== android().meteoVille()) { meteoRecue = null; weatherReady = false; show($('weather'), false); }
+              if (v.nom !== maVille()) { meteoRecue = null; weatherReady = false; show($('weather'), false); }
               android().meteoChoose(v.nom, v.lat, v.lon);
+              villeLue = null;
             },
             dessin: function (code, jour) { return weatherSvg((WEATHER[code] || ['cloudy'])[0], jour); }
           };
