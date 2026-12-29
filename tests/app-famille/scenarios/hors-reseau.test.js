@@ -145,7 +145,7 @@ test('Réglage enregistré sans réseau (volumes) : « Réessayer » est propos�
   await g.ouvrirTuile(julie, 'settings');
   await julie.page.locator('#volume-card').scrollIntoViewIfNeeded();
   await julie.page.click('#volume-card .setting-head');
-  await julie.page.locator('.dialog-volumes').waitFor();
+  await julie.page.locator('.dialog-reglage').waitFor();
   await julie.page.locator('#volume').evaluate((el) => { el.value = '40'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await g.reseau(julie, true);
   await fenetre(julie).locator('button', { hasText: 'Enregistrer' }).click();

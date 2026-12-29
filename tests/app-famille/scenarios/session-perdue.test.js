@@ -113,7 +113,7 @@ test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', asy
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Marc")');
-  await g.repondre(julie, 'Accepter');
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' });
   await g.attendreVue(marc, 'view-home', 30_000);
 
   const marc2 = await reconnecter('Marc, téléphone vidé', 'marc@exemple.fr');
@@ -133,7 +133,7 @@ test('Session perdue : photo de profil retirée, pas redemandée', async () => {
   if (!(await lea.page.locator('#face-remove').isVisible())) await lea.page.click('#my-name-card .setting-modify');
   await lea.page.click('#face-remove');
   // Retirée de l'aperçu, écrite au toucher de « Enregistrer » (Tanguy, 14/12).
-  await lea.page.click('#my-name-card .setting-edit button[type=submit]');
+  await lea.page.click('[data-reglage="my-name-card"] button[type=submit]');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).find((m) => m.email === 'lea@exemple.fr').face, 'photo retirée');
 
   const lea2 = await reconnecter('Léa, téléphone vidé', 'lea@exemple.fr');
@@ -284,12 +284,12 @@ test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvr
   await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
-  // Retour du mandat SEPA : le message « C'est noté », seul.
+  // Retour du mandat SEPA : le message « C'est fait », seul.
   await guidePasVu();
   await g.ouvrir(julie, '?sepa=ok');
   await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus « C\'est noté »');
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus « C\'est fait »');
   // Ouverture suivante, sans lien : le guide vient, et se ferme comme d'habitude.
   await g.ouvrir(julie);
   await julie.page.locator('.guide-back').waitFor({ state: 'visible' });

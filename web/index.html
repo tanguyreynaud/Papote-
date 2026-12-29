@@ -703,10 +703,12 @@
             </div>
             <form id="form-family-name" class="setting-edit" hidden novalidate>
               <div id="tablet-face-card" class="rg-qui-photo" hidden>
+                <img id="tface-apercu" class="avatar avatar-apercu" alt="" hidden>
                 <p class="choice-titre">Sa photo</p>
-                <!-- Un seul bouton, puis un petit menu : appareil photo, galerie, retirer (Tanguy, 23/11). -->
+                <!-- Appareil photo, galerie, retirer : dans la fenêtre du réglage, sans en ouvrir une autre (Tanguy, 29/12). -->
                 <div class="face-buttons">
-                  <button type="button" class="secondary photo-changer" id="tface-changer"><svg><use href="#i-camera"/></svg><span id="tface-changer-texte">Ajouter une photo</span></button>
+                  <button type="button" class="secondary photo-changer" id="tface-camera"><svg><use href="#i-camera"/></svg>Appareil photo</button>
+                  <button type="button" class="secondary photo-changer" id="tface-galerie"><svg><use href="#i-gallery"/></svg>Galerie</button>
                   <button type="button" class="secondary photo-retirer-btn" id="tface-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
                 </div>
                 <p id="tface-attente" class="photo-attente small" aria-live="polite" hidden></p>
@@ -728,6 +730,14 @@
           <div id="volume-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes de la tablette</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="volume-text" class="setting-value"></p>
+            <form id="form-volume" class="setting-edit" hidden>
+              <p id="volumes-ou" class="muted"></p>
+              <div id="volumes"></div>
+              <div class="setting-actions">
+                <button type="button" class="secondary setting-cancel">Annuler</button>
+                <button type="submit" class="primary">Enregistrer</button>
+              </div>
+            </form>
             <!-- Les trois volumes : posés dans la fenêtre « Volumes de la tablette » et dans le guide (famille.js, lignesVolumes). -->
             <template id="volumes-lignes">
               <p class="muted small ecouter-plus-tard" hidden>Vous pourrez faire sonner la tablette dès qu'elle sera branchée.</p>
@@ -874,10 +884,9 @@
             <form id="form-sos-ordre" class="setting-edit" hidden>
               <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Bouton SOS sur la tablette</strong><span>Ce n'est pas un service d'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="opt-sos"></label></div>
               <div id="sos-ordre-zone">
-              <p class="choice-titre">Ordre d'appel</p>
+              <div class="sos-ordre-haut"><p class="choice-titre">Ordre d'appel</p><p id="sos-ordre-annonce" class="sos-ordre-annonce" aria-live="polite"></p></div>
               <p class="muted small">« Appeler » et le SOS suivent cet ordre. Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un. Si aucun ne répond, l'appli prévient toute la famille.</p>
               <ol id="sos-ordre-liste" class="sos-ordre-liste"></ol>
-              <p id="sos-ordre-annonce" class="sos-ordre-annonce" aria-live="polite"></p>
               <p id="sos-ordre-sans" class="muted small" hidden></p>
               <button type="button" id="sos-ordre-defaut" class="link sos-ordre-defaut">Revenir à l'ordre par défaut</button>
               </div>
@@ -1054,10 +1063,12 @@
             </div>
             <form id="form-my-name" class="setting-edit" hidden>
               <div id="ma-photo-card" class="rg-qui-photo">
+                <img id="face-apercu" class="avatar avatar-apercu" alt="" hidden>
                 <p class="choice-titre">Ma photo</p>
                 <p class="muted small">Pour que <span class="grand-name"></span> vous reconnaisse</p>
                 <div class="face-buttons">
-                  <button type="button" class="secondary photo-changer" id="face-changer"><svg><use href="#i-camera"/></svg><span id="face-changer-texte">Ajouter ma photo</span></button>
+                  <button type="button" class="secondary photo-changer" id="face-camera"><svg><use href="#i-camera"/></svg>Appareil photo</button>
+                  <button type="button" class="secondary photo-changer" id="face-galerie"><svg><use href="#i-gallery"/></svg>Galerie</button>
                   <button type="button" class="secondary photo-retirer-btn" id="face-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
                 </div>
                 <p id="face-attente" class="photo-attente small" aria-live="polite" hidden></p>

@@ -12,11 +12,11 @@ banc.brancher();
 
 async function modifier(t, carte) {
   await t.page.click(`#${carte} .setting-modify`);
-  await t.page.locator(`#${carte} .setting-edit`).waitFor({ state: 'visible' });
+  await t.page.locator(`[data-reglage="${carte}"]`).waitFor({ state: 'visible' });
 }
 // Réglages du son : la réponse s'écrit sur la ligne du réglage, plus en bas de l'écran (Tanguy, 29/12).
 const surLigne = (t, ligne, mot) => t.page.locator(`#${ligne}.dit .reglage-etat`, { hasText: mot }).waitFor();
-const enregistrer = (t, carte) => t.page.click(`#${carte} .setting-edit button[type=submit]`);
+const enregistrer = (t, carte) => t.page.click(`[data-reglage="${carte}"] button[type=submit]`);
 
 test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, photo de Mamie, dépannage', async () => {
   const julie = await banc.telephone('Julie');
@@ -69,7 +69,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'double appui : une seule fenêtre');
   assert.strictEqual(await julie.page.isChecked('#opt-lecture'), false, 'pendant la question, l\'interrupteur montre le choix');
   await g.repondre(julie, 'Couper');
-  await surLigne(julie, 'opt-lecture-ligne', 'Lecture à voix haute coupée');
+  await g.faitBref(julie, 'Lecture à voix haute coupée');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).options.lecture === false, 'lecture coupée');
   await julie.page.waitForTimeout(600);
   assert.strictEqual((await g.lire(`families/${fid}`)).rev, rev0 + 1, 'double appui : une seule écriture');
@@ -98,7 +98,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   assert.match(await g.texteFenetre(julie), /Enlever le prochain rappel de l'accueil \?/);
   await g.repondre(julie, 'Enlever');
-  await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
+  await g.faitBref(julie, 'Prochain rappel enlevé de l\'accueil');
   // Rallumer ne demande rien (Tanguy, 12/12) ; puis on l'enlève de nouveau pour la suite.
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
@@ -107,7 +107,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.waitForTimeout(2800);
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   await g.repondre(julie, 'Enlever');
-  await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
+  await g.faitBref(julie, 'Prochain rappel enlevé de l\'accueil');
   // Météo : l'interrupteur seul, sans changer de ville.
   await modifier(julie, 'meteo-card');
   assert.strictEqual(await julie.page.isChecked('#opt-meteo'), true);
@@ -148,14 +148,14 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // récapitulatif « La tablette sonne à 70 % » au-dessus d'Enregistrer (Tanguy, 17/11 : inutile).
   const essaisSon = async () => (await g.liste(`families/${fid}/commands`)).filter((d) => d.type === 'son');
   await julie.page.click('#volume-card .setting-modify');
-  await julie.page.locator('.dialog-volumes').waitFor();
+  await julie.page.locator('.dialog-reglage').waitFor();
   assert.strictEqual(await julie.page.inputValue('#volume-appel'), '100', 'appels au plus fort par défaut');
   // Le bouton dit ce qui va se passer ; les essais se passent sur la ligne, dans la même fenêtre (29/12).
-  assert.deepStrictEqual(await julie.page.locator('.dialog-volumes .volume-essai').allInnerTexts(), ['Faire sonner', 'Faire parler', 'Faire parler']);
+  assert.deepStrictEqual(await julie.page.locator('.dialog-reglage .volume-essai').allInnerTexts(), ['Faire sonner', 'Faire parler', 'Faire parler']);
   assert.match(await g.texteFenetre(julie), /Les essais s'entendent chez Mamie Jeanne\./);
   // Tablette hors ligne : dit sur la ligne, sans demande envoyée (09/12). Puis elle revient en ligne.
-  await julie.page.click('.dialog-volumes [data-essai="sonnerie"]');
-  await julie.page.locator('.dialog-volumes .volume-aide', { hasText: 'La tablette est hors ligne.' }).waitFor();
+  await julie.page.click('.dialog-reglage [data-essai="sonnerie"]');
+  await julie.page.locator('.dialog-reglage .volume-aide', { hasText: 'La tablette est hors ligne.' }).waitFor();
   assert.strictEqual((await essaisSon()).length, 0, 'aucune demande partie');
   for (const m of (await g.liste(`families/${fid}/members`)).filter((x) => x.role === 'tablette')) {
     await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.FieldValue.serverTimestamp() });
@@ -176,15 +176,15 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const tablettes = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette').length;
   assert.ok(tablettes >= 1, 'une tablette dans la famille');
   for (const [quoi, volume] of [['sonnerie', 70], ['voix', 50], ['appel', 80]]) {
-    await g.doubleAppui(julie, `.dialog-volumes [data-essai="${quoi}"]`);
+    await g.doubleAppui(julie, `.dialog-reglage [data-essai="${quoi}"]`);
     await g.attendreBase(async () => (await essaisSon()).length >= tablettes, `essai ${quoi}`);
     await julie.page.waitForTimeout(800);
     const demandes = await essaisSon();
     assert.strictEqual(demandes.length, tablettes, `${quoi} : une seule demande`);
     assert.ok(demandes.every((d) => d.quoi === quoi && d.volume === volume), `${quoi} au niveau de la barre`);
     if (quoi !== 'sonnerie') assert.match(demandes[0].parle, /Vous m'entendez bien \?/);
-    assert.strictEqual(await julie.page.locator(`.dialog-volumes [data-essai="${quoi}"]`).innerText(), 'Arrêter');
-    await julie.page.click(`.dialog-volumes [data-essai="${quoi}"]`);
+    assert.strictEqual(await julie.page.locator(`.dialog-reglage [data-essai="${quoi}"]`).innerText(), 'Arrêter');
+    await julie.page.click(`.dialog-reglage [data-essai="${quoi}"]`);
     await g.attendreBase(async () => (await essaisSon()).length === 0, '« Arrêter » retire la demande');
   }
   await g.repondre(julie, 'Enregistrer');
@@ -243,7 +243,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Fermer la carte pendant un son : il se tait.
   await julie.page.locator(autrefois).click();
   await julie.page.locator(`${autrefois}.en-cours`).waitFor();
-  await julie.page.locator('#sons-card .setting-cancel').click();
+  await julie.page.locator('[data-reglage="sons-card"] .setting-cancel').click();
   await g.attendreBase(async () => (await sons()).at(-1) === 'coupe /sons/sonnerie_autrefois.mp3', 'le son se tait quand la carte se ferme');
   // Rien n'est parti vers la tablette : seuls les essais de volume la font sonner.
   await julie.page.waitForTimeout(500);
@@ -318,14 +318,14 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#tface-img').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(800);
   assert.ok(!(await g.lire(`families/${fid}/members/${tab.tabletUid}`)).face, 'pas encore sur la fiche');
-  await julie.page.click('#family-name-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="family-name-card"] button[type=submit]');
   await g.toast(julie, 'Photo enregistrée');
   for (const uid of [tab.tabletUid, tab.callsUid]) {
     await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}`)).face, `photo sur la fiche ${uid}`);
   }
 
   // Enregistrée, la fiche se referme et la montre (Tanguy, 23/11).
-  await julie.page.locator('#family-name-card .setting-edit').waitFor({ state: 'hidden' });
+  await julie.page.locator('[data-reglage="family-name-card"]').waitFor({ state: 'hidden' });
   await julie.page.locator('#tface-img').waitFor({ state: 'visible' });
   // Dépannage : « Vérifier la tablette », la tablette répond.
   await julie.page.locator('#remote-card').waitFor({ state: 'visible' });
@@ -360,7 +360,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const redem = (await g.liste(`families/${fid}/commands`)).find((c) => c.type === 'restart');
   await s.db.doc(`families/${fid}/commands/${redem.id}`).update({ state: 'done', result: 'La tablette a redémarré : Papote est revenue en 12 s, verrouillée sur Papote.', doneAt: s.FieldValue.serverTimestamp() });
   // Dans une fenêtre, jamais en texte sous les boutons (Tanguy, 14/12).
-  const fin = julie.page.locator('.dialog-etat-tablette');
+  const fin = julie.page.locator('.dialog-back:not(.closing) .dialog'); // la même fenêtre (29/12)
   await fin.locator('.dialog-title', { hasText: 'La tablette a redémarré' }).waitFor();
   assert.match(await fin.innerText(), /Papote est de retour\./);
   assert.doesNotMatch(await fin.innerText(), /12 s|verrouillée/);
@@ -400,6 +400,9 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   await g.toast(paul, 'Enregistré');
   await g.attendreBase(async () => { const m = await g.lire(`families/${fid}/members/${uid}`); return m.name === 'Paulo' && m.genre === 'femme'; }, 'profil enregistré');
   await paul.page.setInputFiles('#in-face-gallery', await g.photo({ texte: 'Paulo' }));
+  await paul.page.locator('#face-apercu').waitFor({ state: 'visible' }); // sa fenêtre s'ouvre avec la nouvelle photo
+  await enregistrer(paul, 'my-name-card');
+  await g.toast(paul, 'Photo enregistrée');
   await paul.page.locator('#face-img').waitFor({ state: 'visible' });
   await paul.page.click('#apparence-card summary');
   await paul.page.click('[data-theme-choice="dark"]');
@@ -485,8 +488,8 @@ test('Nom de la tablette : jamais un numéro (message sous le champ) ; nuit : he
     assert.match(await erreur.innerText(), motif, `« ${nom} »`);
     assert.ok(await julie.page.locator('#form-family-name').isVisible(), 'le champ reste ouvert pour corriger');
   }
-  // Juste sous le champ, en calme : pas une fenêtre.
-  assert.strictEqual(await julie.page.locator('.dialog-back').count(), 0);
+  // Juste sous le champ, en calme : pas une deuxième fenêtre.
+  assert.strictEqual(await julie.page.locator('.dialog-back').count(), 1);
   const ecart = await julie.page.evaluate(() => document.getElementById('family-name-error').getBoundingClientRect().top
     - document.getElementById('family-name').getBoundingClientRect().bottom);
   assert.ok(ecart >= 0 && ecart < 40, `sous le champ (${ecart} px)`);
@@ -500,7 +503,7 @@ test('Nom de la tablette : jamais un numéro (message sous le champ) ; nuit : he
   // Rouvert : plus de message d'avant.
   await modifier(julie, 'family-name-card');
   assert.strictEqual(await julie.page.locator('#family-name-error').isVisible(), false);
-  await julie.page.click('#family-name-card .setting-cancel');
+  await julie.page.click('[data-reglage="family-name-card"] .setting-cancel');
 
   // responsable la ramène dans les bornes (simple borne, comme la tablette et le serveur : réveil 10 h) et l'envoie à la tablette, sans rien demander.
   // responsable la ramène dans les bornes (réveil le plus proche, en passant minuit : 5 h) et l'envoie à la tablette, sans rien demander.

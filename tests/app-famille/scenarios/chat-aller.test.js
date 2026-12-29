@@ -75,16 +75,13 @@ const ECLAIRES = { lecture: '#opt-lecture-ligne', jeux: '#opt-jeux-ligne', camer
 async function ouvertOuEclaire(t, nom) {
   const sel = DEPLIES[nom] || ECLAIRES[nom];
   if (!sel || !(await t.page.locator(sel).isVisible())) return;
-  if (nom === 'volumes') { // sa fenêtre s'ouvre (29/12)
-    await t.page.locator('.dialog-volumes').waitFor({ timeout: 5_000 });
-    await g.repondre(t, 'Annuler');
-    await t.page.locator('.dialog-volumes').waitFor({ state: 'detached' });
-  } else if (DEPLIES[nom]) {
+  if (DEPLIES[nom]) { // sa fenêtre s'ouvre (29/12)
     await t.page.locator(`${sel}.editing`).waitFor({ timeout: 5_000 });
     assert.ok(await t.page.evaluate(() => !document.activeElement || !document.activeElement.matches('input,textarea')), `${nom} : aucun champ ne prend la main`);
     // Rien changé : « Annuler » le referme (sinon « retour » le refermerait au lieu de revenir à l'accueil).
-    await t.page.click(`${sel} .setting-cancel`);
-    await t.page.locator(`${sel}.editing`).waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+    await t.page.waitForTimeout(600);
+    await t.page.click(`[data-reglage="${sel.slice(1)}"] .setting-cancel`);
+    await t.page.locator('.dialog-reglage').waitFor({ state: 'detached', timeout: 5_000 });
     await t.page.waitForFunction((x) => !document.querySelector(`${x}.editing`), sel, { timeout: 5_000 }).catch(() => { throw new Error(`${nom} : resté ouvert après « Annuler »`); });
   } else {
     await t.page.locator(`${sel}.eclaire`).waitFor({ state: 'attached', timeout: 5_000 });

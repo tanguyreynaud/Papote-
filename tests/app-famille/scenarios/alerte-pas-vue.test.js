@@ -16,7 +16,7 @@ const CARTE = 'alerte-pas-vue-card';
 const valeur = (t) => t.page.locator('#alerte-pas-vue-value');
 async function modifier(t) {
   await t.page.click(`#${CARTE} .setting-modify`);
-  await t.page.locator(`#${CARTE} .setting-edit`).waitFor({ state: 'visible' });
+  await t.page.locator(`[data-reglage="${CARTE}"]`).waitFor({ state: 'visible' });
 }
 const coche = (t) => t.page.locator('#alerte-pas-vue-liste').inputValue();
 const LISTE = '#form-alerte-pas-vue .liste-papote';
@@ -44,14 +44,14 @@ test('Alerte « pas vue » : 5 jours par défaut, 3 jours choisis (double appui 
   await s.calme();
   const revAvant = (await g.lire(`families/${fid}`)).rev || 0;
   await g.choisirDansListe(julie, LISTE, '3 jours');
-  await g.doubleAppui(julie, `#${CARTE} .setting-edit button[type=submit]`);
+  await g.doubleAppui(julie, `[data-reglage="${CARTE}"] button[type=submit]`);
   await g.toast(julie, 'Alerte enregistrée : après 3 jours');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).alertePasVueJours === 3, '3 jours écrits');
   await julie.page.waitForTimeout(1500);
   await s.calme();
   assert.strictEqual(((await g.lire(`families/${fid}`)).rev || 0) - revAvant, 1, 'une seule écriture');
   await valeur(julie).filter({ hasText: 'Si pas touchée pendant 3 jours' }).waitFor();
-  assert.strictEqual(await julie.page.locator(`#${CARTE} .setting-edit`).isVisible(), false, 'refermée après l\'enregistrement');
+  assert.strictEqual(await julie.page.locator(`[data-reglage="${CARTE}"]`).isVisible(), false, 'refermée après l\'enregistrement');
 
   // Page rechargée : toujours 3 jours, coché à la réouverture.
   await julie.page.reload();
@@ -62,7 +62,7 @@ test('Alerte « pas vue » : 5 jours par défaut, 3 jours choisis (double appui 
   assert.strictEqual(await coche(julie), '3');
   // Annuler ne change rien.
   await g.choisirDansListe(julie, LISTE, '5 jours');
-  await julie.page.click(`#${CARTE} .setting-cancel`);
+  await julie.page.click(`[data-reglage="${CARTE}"] .setting-cancel`);
   await julie.page.waitForTimeout(500);
   assert.strictEqual((await g.lire(`families/${fid}`)).alertePasVueJours, 3);
   await valeur(julie).filter({ hasText: 'pendant 3 jours' }).waitFor();
@@ -71,7 +71,7 @@ test('Alerte « pas vue » : 5 jours par défaut, 3 jours choisis (double appui 
   await modifier(julie);
   assert.strictEqual(await coche(julie), '3', 'rouverte sur la valeur enregistrée, pas sur le choix annulé');
   await g.choisirDansListe(julie, LISTE, '1 jour');
-  await julie.page.click(`#${CARTE} .setting-edit button[type=submit]`);
+  await julie.page.click(`[data-reglage="${CARTE}"] button[type=submit]`);
   await g.toast(julie, 'Alerte enregistrée : après 1 jour');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).alertePasVueJours === 1, '1 jour écrit');
   await valeur(julie).filter({ hasText: /pendant 1 jour$/ }).waitFor();

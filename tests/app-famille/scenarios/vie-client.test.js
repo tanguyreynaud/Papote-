@@ -152,7 +152,9 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   const enregistrer = async (oui) => {
     await corps(tg).getByRole('button', { name: 'Enregistrer le retour' }).click();
     await tg.page.locator('.dialog-back:not(.closing) .dialog').getByRole('button', { name: oui }).click();
-    await corps(tg).locator('.annonce').waitFor({ timeout: 15_000 });
+    // Prélèvement refusé : la phrase rouge reste sur la page ; sinon la réponse est dans la fenêtre (24/12).
+    const fait = tg.page.locator('.dialog-back:not(.closing) .dialog-fait');
+    await corps(tg).locator('.annonce-ko').or(fait).first().waitFor({ timeout: 15_000 });
     await s.calme();
   };
   await bouton(tg, 'Matériel reçu').click();

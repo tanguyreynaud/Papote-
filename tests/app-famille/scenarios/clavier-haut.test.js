@@ -102,7 +102,7 @@ for (const tel of TELEPHONES) {
     const defauts = [];
     const modifier = async (carte) => {
       await p.click(`#${carte} .setting-modify`);
-      await p.locator(`#${carte} .setting-edit`).waitFor({ state: 'visible' });
+      await p.locator(`[data-reglage="${carte}"]`).waitFor({ state: 'visible' });
       await p.waitForTimeout(450);
     };
 

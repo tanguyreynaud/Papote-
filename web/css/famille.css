@@ -692,7 +692,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(104px + env(safe-area-inset-bottom));
+  bottom: var(--toast-bas, calc(104px + env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   /* Toujours devant : fenêtres (40), feuilles du bas (15), photo en grand (25), écran d'appel (36), voile de l'appui
      long (950). À 18, « Nouveau code envoyé par SMS. » passait derrière la fenêtre du code, sous son voile (Tanguy,
@@ -1790,16 +1790,32 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 /* Ce que fait la tablette, écrit sur la ligne essayée. */
 .volume-aide.dit { color: var(--accent); font-weight: 600; }
 .volume-aide.attente::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
-.dialog.dialog-volumes { max-width: 400px; text-align: left; }
-.dialog.dialog-volumes > p { font-size: 16px; color: var(--muted); margin: 0; text-align: left; }
-.dialog.dialog-volumes > .dialog-title { padding: 0 36px 0 0; text-align: left; }
-.dialog-volumes .volumes { margin-bottom: 18px; }
-.dialog-volumes .volumes p { margin: -4px 0 2px; font-size: 16px; line-height: 1.4; }
+/* Un réglage dans sa fenêtre (29/12) : tout part de la gauche, comme dans la page ; les boutons du formulaire en bas. */
+.dialog.dialog-reglage { max-width: 420px; text-align: left; outline: none; }
+.dialog.dialog-reglage > .dialog-title { padding-right: 40px; text-align: left; }
+.dialog-reglage > .dialog-buttons:empty { display: none; }
+.dialog-reglage .setting-edit { margin: 0; }
+.dialog-reglage .setting-edit > :first-child { margin-top: 0; }
+.dialog-reglage .setting-edit p { margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
+.dialog-reglage .setting-edit input + .muted, .dialog-reglage .setting-edit select + .muted, .dialog-reglage .setting-edit .liste-papote + .muted { margin-top: 8px; }
+.dialog-reglage .setting-actions { margin-top: 18px; }
+.dialog-reglage .setting-edit .quitter-mot { margin: 18px 0 -6px; font-weight: 700; }
+.dialog-reglage .setting-edit .reglage-rate { margin: 14px 0 0; }
+.dialog-reglage .sos-ordre-ligne { gap: 6px; padding: 6px 4px 6px 6px; }
+.dialog-reglage .sos-ordre-rang { width: 28px; height: 28px; }
+.dialog-reglage .sos-ordre-tete { width: 32px; height: 32px; }
+.dialog-reglage .sos-ordre-fleches { gap: 4px; }
+.dialog-reglage .sos-ordre-btn { width: 48px; }
+.dialog-reglage .sos-ordre-role { font-size: 14px; }
+@media (max-width: 389px) { .dialog-reglage .sos-ordre-role { white-space: normal; } }
+.dialog-reglage .setting-edit #volumes .volume-aide { margin: -4px 0 2px; }
+.dialog-reglage #volumes-ou { margin: 0; }
+.avatar-apercu { display: block; width: 84px; height: 84px; margin: 0 auto 10px; }
+.avatar-apercu[hidden] { display: none; }
 /* Ce que devient un réglage du son, écrit sur sa ligne à la place de sa valeur (29/12). */
 .reglage-etat { display: none; }
 .dit > .reglage-etat, .dit .toggle-text > .reglage-etat { display: block; color: var(--accent); }
 .dit > .setting-value, .dit .toggle-text > span:not(.reglage-etat) { display: none; }
-.setting.editing > .reglage-etat { display: none; }
 .card.rg > .reglage-etat { grid-column: 2; grid-row: 2; margin: 1px 0 0; font-size: 16px; align-self: start; }
 .reglage-etat.attente::before {
   content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
@@ -1972,7 +1988,6 @@ a { text-decoration: none; }
 .invitation-email { grid-area: email; display: block; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .invitation-etat { grid-area: etat; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 14px; color: var(--muted); }
 .invitation-etat svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.invitation-ok { color: var(--ok); font-weight: 600; }
 .invitation-expiree .invitation-etat { font-weight: 600; }
 .invitation-actions { grid-area: actions; display: flex; align-items: center; gap: 18px; }
 .invitation-actions .link { min-height: 44px; margin: -10px 0; padding: 0 2px; font-size: 15px; font-weight: 700; white-space: nowrap; border-radius: 8px; }
@@ -2095,8 +2110,11 @@ a { text-decoration: none; }
 .sos-ordre-btn:active:not(:disabled) { background: var(--accent-fond); color: var(--accent-text); }
 .sos-ordre-btn:disabled { border-color: var(--line); color: var(--muted); opacity: .5; }
 .sos-ordre-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
-.sos-ordre-annonce { min-height: 2.8em; line-height: 1.4; margin: 10px 0 0; font-size: 15px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
-.sos-ordre-defaut { display: block; min-height: 40px; margin: 0 0 4px; font-size: 15px; touch-action: manipulation; }
+/* « Paul passe en n° 2 » sur la ligne du titre : aucune place gardée vide en bas de la fenêtre (Tanguy, 29/12). */
+.sos-ordre-haut { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sos-ordre-haut .choice-titre { flex: none; }
+.dialog-reglage .sos-ordre-annonce { min-width: 0; font-size: 15px; font-weight: 600; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sos-ordre-defaut { display: block; min-height: 40px; margin: 8px 0 -8px; font-size: 15px; touch-action: manipulation; }
 
 /* Téléphone tenu à l'horizontale (banc d'utilisateurs du 19/11) : la fenêtre « Réglons la tablette » était si basse
    que les heures de la nuit tombaient sous les boutons et que les options étaient coupées. Quand la hauteur manque,
@@ -2175,9 +2193,6 @@ a { text-decoration: none; }
 .card.rg .setting-head h2 { grid-column: 2; grid-row: 1; margin: 0; font-size: 17px; align-self: end; }
 .card.rg .setting-modify { grid-column: 3; grid-row: 1 / span 2; min-height: 44px; min-width: 32px; padding: 0; justify-content: flex-end; }
 .card.rg .setting-value { grid-column: 2; grid-row: 2; margin: 1px 0 0; font-size: 16px; color: var(--muted); align-self: start; }
-.card.rg .setting-edit { grid-column: 1 / -1; grid-row: 3; margin-top: 12px; cursor: auto; }
-.card.rg.editing { cursor: auto; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
-.card.rg.editing .setting-head h2 { grid-row: 1 / span 2; align-self: center; }
 .card.rg.setting:not(.editing):active, .card.rg.setting-like:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .card.rg .setting-value .muted, .card.rg .setting-value p { margin: 0; font-size: 16px; }
 .card.rg .sos-ordre-resume { margin: 2px 0; padding-left: 22px; font-size: 16px; }
@@ -2266,6 +2281,21 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
 .dialog-camera .dialog-buttons:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
+/* « C'est fait » dans la fenêtre (ui.js, faite) : coche verte, titre vert, une phrase, « OK ». */
+.dialog-fait { text-align: center; }
+.dialog-fait .dialog-icone { background: #16a34a; color: #fff; animation: fait-coche .3s ease-out; }
+.dialog-fait .dialog-title { color: #15803d; animation: fait-texte .25s ease-out; }
+.dialog-fait > p { white-space: pre-line; overflow-wrap: anywhere; animation: fait-texte .25s ease-out; }
+@keyframes fait-coche { from { opacity: 0; transform: scale(.6); } }
+@keyframes fait-texte { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dialog-fait .dialog-icone, .dialog-fait .dialog-title, .dialog-fait > p { animation: none; } }
+/* Action en cours dans la fenêtre (ui.js, tenir) : la roue dans le bouton touché, la croix s'efface. */
+.dialog .dialog-buttons button.tourne { opacity: 1; }
+.dialog .dialog-buttons button.tourne::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -3px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: spin .8s linear infinite; }
+.dialog[aria-busy=true]:not(:has(.dialog-lente)) .dialog-croix { opacity: .3; }
+.dialog-lente { margin: 4px 0 12px; font-size: 16px; color: var(--muted); text-align: center; }
+.dialog-rate { text-align: center; }
+.dialog-fait.bref .dialog-buttons:empty { display: none; }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule
    phrase) ; chacune occupe sa ligne sans retour à la ligne écrit. */
 .dialog p.dialog-msg { margin: 0 0 20px; line-height: 0; }
@@ -2474,11 +2504,10 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .card.rg.rg-qui .setting-head { display: flex; align-items: center; gap: 14px; }
 .card.rg.rg-qui .setting-head h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
 .card.rg.rg-qui .setting-modify { flex: none; min-height: 44px; min-width: 44px; padding: 0 2px; font-weight: 700; }
-.card.rg.rg-qui .setting-edit { margin-top: 14px; }
 .rg-qui-sous { margin: 2px 0 0; font-size: 16px; color: var(--muted); }
-.rg-qui .rg-qui-photo { margin: 0 0 14px; }
-.rg-qui .rg-qui-photo .muted { margin: 0 0 8px; }
-.rg-qui .setting-edit label.choice-titre { display: block; }
+.dialog-reglage .rg-qui-photo { margin: 0 0 14px; }
+.dialog-reglage .rg-qui-photo .muted { margin: 0 0 8px; }
+.dialog-reglage .setting-edit label.choice-titre { display: block; }
 .rg-abo .abo-status { margin: 0; font-family: var(--display); font-size: 17px; }
 .rg-abo-tete { cursor: default !important; }
 .rg-abo-corps { padding-top: 12px; }
@@ -2645,26 +2674,15 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .son-texte .small { line-height: 1.3; font-weight: 400; }
 .son-ligne .setup-essai { width: auto; min-height: 44px; padding: 0 12px; font-size: 15px; }
 
-/* Photo (Tanguy, 23/11) : un seul petit bouton « Changer la photo », le choix appareil photo / galerie dans un menu. */
-.rg-qui-photo .face-buttons .photo-changer { flex: 0 1 auto; padding: 8px 16px; gap: 8px; font-size: 15px; }
-/* Fenêtre photo (Tanguy, 23/11) : deux grandes cases côte à côte, une croix en haut à droite. */
+/* Photo : « Appareil photo » et « Galerie » côte à côte dans la fenêtre du réglage, « Retirer » dessous (29/12). */
+.rg-qui-photo .face-buttons .photo-changer { flex: 1 1 130px; padding: 8px 10px; gap: 8px; font-size: 15px; }
 .dialog.avec-croix { position: relative; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
 /* Croix posée sur toutes les fenêtres (03/12) : sans dessin rond en tête, le texte commence sous la croix. */
 .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) { padding-top: 48px; }
 .dialog-croix.ajoutee { top: 6px; right: 6px; }
-.dialog-photo .dialog-title { padding-right: 44px; }
-.dialog-photo .dialog-buttons.stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row; gap: 10px; }
-.dialog-menu.dialog-photo .dialog-buttons.stack .photo-case {
-  flex-direction: column; justify-content: center; align-items: center; gap: 10px; min-height: 116px; padding: 14px 8px;
-  border: 1.5px solid var(--line); border-radius: 18px; background: var(--surface); text-align: center; font-size: 16px; font-weight: 700;
-}
-.dialog-menu.dialog-photo .dialog-buttons.stack .photo-case:active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
-.dialog-photo .photo-case .menu-icone { width: 52px; height: 52px; border-radius: 50%; }
-.dialog-photo .photo-case .menu-icone svg { width: 26px; height: 26px; }
-.dialog.dialog-photo { padding-bottom: 18px; }
-/* « Retirer » à côté de « Changer la photo », en rouge discret. */
+/* « Retirer », en rouge discret. */
 .rg-qui-photo .face-buttons .photo-retirer-btn { flex: 0 1 auto; padding: 8px 14px; gap: 6px; font-size: 15px; color: var(--danger); }
 .rg-qui-photo .face-buttons .photo-retirer-btn svg { color: var(--danger); stroke: var(--danger); }
 
@@ -2912,7 +2930,6 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
   #btn-google { padding-left: 34px; font-size: 15px; }
   #btn-share { font-size: 15px; }
   #support-assistant { font-size: 16px; }
-  .dialog-buttons .photo-case { padding-left: 4px; padding-right: 4px; font-size: 15px; white-space: nowrap; }
 }
 
 /* ---------- Gros caractères du téléphone (revue mesurée du 28/11) ----------
@@ -2997,7 +3014,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root #message-text:placeholder-shown { min-height: 4.4em; } }
 /* Les boutons gardés sur une ligne pour les petits écrans (320 px) repassent à la ligne ici : sur une ligne,
    « Changer de moyen de paiement » rendait la page plus large que l'écran (270 px pour 240). */
-@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, #support-assistant, .dialog-buttons .photo-case) { white-space: normal; } }
+@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, #support-assistant) { white-space: normal; } }
 /* ---------- Passe « fenêtres claires » (29/11) : dans une fenêtre, un titre en gras puis le texte en noir (plus de
    paragraphe gris) ; dans les pages, les explications de 3 lignes et plus passent en noir elles aussi. ---------- */
 .dialog-d, .dialog-que-faire > p, .etape-texte, .dialog p.dialog-tete-sous { color: var(--text); }
@@ -3047,7 +3064,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .call.entre-doux, .incoming.entre-doux { animation: fade-in .22s ease-out; }
   .voile-sortie { display: block; position: fixed; inset: 0; z-index: 41; pointer-events: none; animation: voile-sortie .24s ease-out forwards; }
-  .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
   .factures li, #factures-vide { animation: fade-in .25s ease-out; }
 }
 
@@ -3261,7 +3277,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 @media (min-width: 301px) and (max-width: 339px) {
   .invite-code { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .invite-code-cote { width: 100%; }
-  .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case { padding-left: 2px; padding-right: 2px; font-size: 14px; }
 }
 /* Pas de mot seul à la ligne (« En ligne il y a 2 / min »). */
 .rg-etat, .rg-valeur { text-wrap: pretty; }
@@ -3522,8 +3537,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 img.avatar-qui { cursor: zoom-in; }
 /* « Enregistrer vos changements ? » (14/12) : « Ne pas enregistrer » et « Enregistrer » restent côte à côte et de même
    taille (Tanguy) ; sur un téléphone étroit, « Ne pas enregistrer » passe sur deux lignes au lieu d'empiler les boutons. */
-.dialog-enregistrer .dialog-buttons:not(.stack) { grid-auto-columns: minmax(0, 1fr); }
-.dialog-enregistrer .dialog-buttons:not(.stack) button { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; font-size: 15px; padding-inline: 8px; }
 /* « Garder sur la tablette ? » Oui / Non (14/12, sobre à la demande de Tanguy) : question à gauche,
    deux petites cases à droite. */
 .garder-choix { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 4px; }
@@ -3888,7 +3901,6 @@ body:not(.admin-body) .dialog-icone svg { width: 28px; height: 28px; }
 body:not(.admin-body) .dialog-icone.illustre svg { width: 40px; height: 40px; }
 .guide-icon.illustre svg, .vide-icone.illustre svg { width: 52px; height: 52px; }
 body:not(.admin-body) .menu-icone.illustre svg { width: 72%; height: 72%; }
-body:not(.admin-body) .dialog-photo .photo-case .menu-icone { width: 56px; height: 56px; border-radius: 30%; }
 .illustre svg { stroke: none; }
 /* Rouge pour ce qui supprime et pour l'appel sans réponse (Tanguy, 25/12) ; vert pour ce qui est fait. */
 body:not(.admin-body) :is(.dialog-icone.danger, .dialog-icone.manque, .action-danger .menu-icone) { --f1: #b91c1c; --f2: #ef4444; }

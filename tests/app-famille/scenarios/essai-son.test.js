@@ -22,7 +22,7 @@ const capture = async (t, nom) => {
 };
 const ordres = async (fid) => (await g.liste(`families/${fid}/commands`)).filter((c) => c.type === 'son');
 const plusDOrdre = (fid) => g.attendreBase(async () => (await ordres(fid)).length === 0, 'aucune demande gardée, pour aucun des comptes de la tablette');
-const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog-volumes');
+const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog-reglage');
 const ligne = (t, quoi = 'sonnerie') => fenetre(t).locator('.setup-son-ligne', { has: t.page.locator(`[data-essai="${quoi}"]`) });
 const dit = (t, texte, quoi) => ligne(t, quoi).locator('.volume-aide', { hasText: texte }).waitFor({ timeout: 20_000 });
 const bouton = (t, quoi) => ligne(t, quoi).locator('.volume-essai');
@@ -112,14 +112,17 @@ test('volumes : une seule fenêtre, « La tablette sonne » quand elle sonne vra
   await capture(julie, 'volumes-5-enregistre');
   assert.strictEqual((await g.lire(`families/${fid}`)).volumeSonnerie, 60);
   await julie.page.locator('#volume-text', { hasText: 'Sonnerie 60 · Vidéos 80' }).waitFor();
-  // Fermée par sa croix pendant le son : la tablette se tait, rien n'est enregistré.
+  // Fermée sans enregistrer pendant le son : la tablette se tait, rien n'est enregistré.
   await ouvrir(julie);
   await julie.page.locator('#volume-appel').fill('40');
   await toucher(julie, 'Faire parler', 'appel');
   o = await ordre(fid);
   await repondre(fid, o.id, { state: 'running' });
   await dit(julie, 'La tablette parle à 40 %.', 'appel');
-  await fenetre(julie).locator('.dialog-croix').click();
+  await fenetre(julie).locator('.dialog-croix').click(); // un volume changé : la même fenêtre demande d'abord
+  await fenetre(julie).locator('.quitter-mot').waitFor();
+  await julie.page.waitForTimeout(600);
+  await fenetre(julie).locator('button', { hasText: 'Ne pas enregistrer' }).click();
   await plusDOrdre(fid);
   assert.notStrictEqual((await g.lire(`families/${fid}`)).volumeAppel, 40);
   await ouvrir(julie);
@@ -185,7 +188,7 @@ test('réglages du son : la réponse de la tablette s\'écrit sur la ligne du r�
   await son.locator('.son-essai').click();
   await mot.waitFor({ state: 'detached' });
   await son.locator('label').click();
-  await julie.page.click('#sons-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="sons-card"] button[type=submit]');
   await julie.page.locator('#sons-card > .reglage-etat.attente', { hasText: 'La tablette applique le réglage…' }).waitFor();
   await capture(julie, 'sonnerie-2-applique');
   await prend();
@@ -197,8 +200,5 @@ test('réglages du son : la réponse de la tablette s\'écrit sur la ligne du r�
   await g.texteFenetre(julie);
   await julie.page.waitForTimeout(600);
   await g.repondre(julie, 'Couper');
-  await julie.page.locator('#opt-lecture-ligne .reglage-etat', { hasText: 'La tablette applique le réglage…' }).waitFor();
-  await capture(julie, 'lecture-applique');
-  await prend();
-  await julie.page.locator('#opt-lecture-ligne .reglage-etat', { hasText: 'C\'est fait' }).waitFor();
+  await g.faitBref(julie, 'Lecture à voix haute coupée');
 });

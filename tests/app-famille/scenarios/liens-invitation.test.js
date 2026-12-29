@@ -75,7 +75,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   await g.ouvrir(paul, lienDe(code));
   await g.attendreVue(paul, 'view-join');
   await g.doubleAppui(paul, '#form-join button[type=submit]');
-  assert.match(await g.texteFenetre(paul), /Demande envoyée pour rejoindre la famille de Mamie Emma/);
+  assert.match(await g.texteFenetre(paul), /Demande envoyée\s+Un responsable de la famille de Mamie Emma/);
   await g.repondre(paul, 'OK');
   await g.attendreVue(paul, 'view-home');
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), jean);
@@ -94,8 +94,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
 
   // Julie accepte. Paul a deux familles : le bouton « Pour … » permet de changer.
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
-  await g.toast(julie, 'Paul a rejoint la famille');
+  await g.repondre(julie, 'Accepter', { fait: 'Paul a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreBase(async () => (await g.liste(`families/${emma}/members`))
     .find((m) => m.email === 'paul@exemple.fr')?.status === 'active', 'Paul accepté');
 
@@ -132,8 +131,7 @@ test('Invitation par e-mail d\'un proche déjà inscrit : l\'invitation, puis la
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
-  await g.toast(julie, 'Invitation envoyée à');
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
   // Le bouton de l'e-mail : un lien de connexion directe qui revient sur le lien d'invitation (03/12). Paul est déjà
   // connecté sur ce téléphone : le lien ne change rien à son compte, et « Plus tard » reste possible.
   const mail = g.dernierMail('paul@exemple.fr');
@@ -224,8 +222,7 @@ test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; 
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'lea@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter');
-  await g.toast(julie, 'Invitation envoyée à');
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
   const mail = g.dernierMail('lea@exemple.fr');
   assert.match(mail.texte, /1\. Touchez le bouton « Rejoindre la famille » ci-dessous\.\n/);
   assert.doesNotMatch(mail.texte, /Connectez-vous avec cette adresse|connecté|mot de passe/);
@@ -322,7 +319,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
 
   // Julie accepte : Papote s'ouvre tout seul chez Marc.
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Marc")');
-  await g.repondre(julie, 'Accepter');
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' });
   await g.attendreVue(chrome, 'view-home', 30_000);
 });
 

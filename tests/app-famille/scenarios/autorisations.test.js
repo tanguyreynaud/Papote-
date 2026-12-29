@@ -701,11 +701,10 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   await g.ouvrirProfil(julie);
   await g.attendreVue(julie, 'view-profile');
   await p.click('#my-name-card .setting-modify');
-  await p.click('#face-changer');
   await p.waitForTimeout(600);
-  await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appareil photo' }).click();
+  await p.click('#face-camera');
   await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo non autorisé' }).waitFor();
-  const texte = await g.texteFenetre(julie);
+  const texte = await fenetre(julie).innerText();
   assert.match(texte, /Touchez «\s*Apps\s*», puis «\s*Chrome\s*»\./);
   assert.doesNotMatch(texte, /refus|bloqu|noir/i);
   assert.deepStrictEqual(await ouvertures(), {}, 'l\'appareil photo du téléphone n\'a pas été ouvert');
@@ -715,7 +714,7 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   const [choix] = await Promise.all([p.waitForEvent('filechooser'), fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click()]);
   assert.strictEqual(await choix.element().getAttribute('id'), 'in-face-camera');
   await choix.setFiles([]).catch(() => {});
-  await p.click('#my-name-card .setting-cancel');
+  await p.click('[data-reglage="my-name-card"] .setting-cancel');
   await g.retourAccueil(julie);
   await g.attendreVue(julie, 'view-home');
 
@@ -747,8 +746,8 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   await g.repondre(julie, 'OK');
 });
 
-// Revue du 04/12, actions en même temps : une fenêtre Papote déjà ouverte (ici « Appareil photo / Galerie » de
-// « Ma photo ») restait par-dessus « Mamie vous appelle » : « Répondre » était couvert, on ne pouvait pas le toucher.
+// Revue du 04/12, actions en même temps : une fenêtre Papote déjà ouverte (ici « Ma photo
+// et mon prénom ») restait par-dessus « Mamie vous appelle » : « Répondre » était couvert, on ne pouvait pas le toucher.
 test('Mamie appelle pendant qu\'une fenêtre est ouverte : « Répondre » se touche tout de suite, la fenêtre revient après l\'appel', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
@@ -758,7 +757,6 @@ test('Mamie appelle pendant qu\'une fenêtre est ouverte : « Répondre » se to
   await g.ouvrirProfil(julie);
   await g.attendreVue(julie, 'view-profile');
   await p.click('#my-name-card .setting-modify');
-  await p.click('#face-changer');
   await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Galerie' }).waitFor();
 
   const cid = await tablette.appeler(mamie, { vers: uid });

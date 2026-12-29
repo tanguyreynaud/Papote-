@@ -252,7 +252,7 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
   await julie.page.setInputFiles('#in-face-gallery', await g.photo({ texte: 'Julie' }));
   await julie.page.locator('#face-img').waitFor({ state: 'visible' });
   // Écrite au toucher de « Enregistrer » (Tanguy, 14/12).
-  await julie.page.click('#my-name-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="my-name-card"] button[type=submit]');
   await g.toast(julie, 'Photo enregistrée');
   await g.retourAccueil(julie);
 

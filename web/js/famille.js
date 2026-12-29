@@ -28,7 +28,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreVolumes, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, Rate } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
@@ -406,7 +406,7 @@ function show(view, barre = false) {
   const memeHaut = change && VUES_REGLAGES.includes(view) && VUES_REGLAGES.some((v) => v !== view && !$(v).hidden);
   const garde = memeHaut ? defilementAGarder() : 0;
   // Un réglage resté ouvert sur la page quittée est refermé : on le retrouve fermé en revenant (Tanguy, 07/12).
-  if (change) document.querySelectorAll('.setting.editing').forEach((c) => { if (!$(view).contains(c)) closeSetting(c, false); });
+  if (change) document.querySelectorAll('.setting.editing').forEach((c) => { if (!$(view).contains(c)) closeSetting(c); });
   for (const id of VIEWS) $(id).hidden = id !== view;
   if (view === 'view-home' && change) { dessinerCases?.(); entrerAuCalme($(view)); } else entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
@@ -498,7 +498,8 @@ function toast(text, duree = 2500) {
   const fab = document.documentElement.classList.contains('clavier-ouvert') ? null
     : [...document.querySelectorAll('.page:not([hidden]) > .fab')].find((f) => f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden');
   const haut = fab?.getBoundingClientRect().top;
-  $('toast').style.bottom = fab && haut > innerHeight / 2 ? `${Math.round(innerHeight - haut + 12)}px` : '';
+  // (Une variable, pas « bottom » : clavier ouvert ensuite, .clavier-dessus doit pouvoir le remonter.)
+  $('toast').style.setProperty('--toast-bas', fab && haut > innerHeight / 2 ? `${Math.round(innerHeight - haut + 12)}px` : '');
   $('toast').hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { $('toast').hidden = true; }, duree);
@@ -858,19 +859,37 @@ async function enregistrerOuReessayer(ecrire, texte = TEXTE_REGLAGE_RATE) {
     }
   }
 }
+// La même écriture, faite dans la fenêtre qui l'a demandée (questionFaire) : l'échec s'y affiche, avec « Réessayer ».
+const VERIFIER_RESEAU = 'Vérifiez la connexion de ce téléphone.';
+async function enregistrerIci(ecrire, titre = 'Le réglage n\'a pas changé', phrase = VERIFIER_RESEAU) {
+  try {
+    if (horsReseau()) throw new PasDeReseauError();
+    return await ecrire();
+  } catch (err) {
+    (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
+    throw new Rate(titre, phrase);
+  }
+}
+// Couper un interrupteur : la question, l'attente et la réponse dans une seule fenêtre ; « Annuler », la croix ou un
+// échec refermé remettent l'interrupteur allumé. ecrire(dire) rend la réponse à montrer.
+async function couper(el, question, ecrire) {
+  el.disabled = true;
+  try {
+    if (!await questionFaire(question, () => enregistrerIci(ecrire))) el.checked = true;
+  } finally { el.disabled = false; }
+}
 // L'écriture d'un réglage, 15 s au plus : le serveur ne répond pas alors que le téléphone croit avoir du réseau. Elle est
 // déjà dans la mémoire de l'appli et partira d'elle-même : le bouton est rendu et on le dit (comme les rappels,
 // agenda.js), au lieu de tourner sans fin. Rend true si le serveur a répondu.
 const TOAST_REGLAGE_GARDE = 'Pas de réseau : enregistré dès son retour';
 const REGLAGE_FINALEMENT_REFUSE = 'Votre dernier changement n\'a pas pu être enregistré. Refaites-le, s\'il vous plaît.';
 let reglagesGardes = 0;
-async function ecrireReglage(ecriture) {
+async function ecrireReglage(ecriture, dire = true) {
   let minuterie;
   const parti = await Promise.race([ecriture.then(() => true), new Promise((r) => { minuterie = setTimeout(() => r(false), 15_000); })])
     .finally(() => clearTimeout(minuterie));
   if (!parti) {
-    reglagesGardes++;
-    toast(TOAST_REGLAGE_GARDE, 4000);
+    if (dire) { reglagesGardes++; toast(TOAST_REGLAGE_GARDE, 4000); }
     // « Enregistré dès son retour » a été dit : refusé finalement, ça se dit aussi (25/12).
     ecriture.catch((err) => { console.warn('Réglage : écriture en attente non autorisée', err); toast(REGLAGE_FINALEMENT_REFUSE, 6000); });
   }
@@ -1305,7 +1324,7 @@ document.querySelectorAll('.tile[data-page]').forEach((tile) => {
 // La flèche de la page et « Accueil » de la barre quittent la page, même avec un réglage ouvert : il est refermé d'abord
 // (sinon le Retour, qui referme un réglage ouvert depuis le 07/12, s'arrêtait là).
 function fermerReglagesOuverts() {
-  document.querySelectorAll('.setting.editing').forEach((c) => closeSetting(c, false));
+  document.querySelectorAll('.setting.editing').forEach((c) => closeSetting(c));
 }
 document.querySelectorAll('.page .back').forEach((btn) => {
   btn.addEventListener('click', () => { fermerReglagesOuverts(); history.back(); });
@@ -1315,12 +1334,10 @@ document.querySelectorAll('.page .back').forEach((btn) => {
 const niveau = () => history.state?.niveau || 0;
 function empiler(etat) { history.pushState({ ...etat, niveau: niveau() + 1 }, ''); }
 // Avant d'empiler une page (« Besoin d'aide ? », la cloche) : la page quittée note où elle en était, « retour » y ramène
-// (Tanguy, 08/12 : « tant que le back renvoie bien au bon endroit »). Un réglage ouvert est refermé en partant : on note
-// la place d'avant son « Modifier », celle que retrouve Annuler.
+// (Tanguy, 08/12 : « tant que le back renvoie bien au bon endroit »).
 function noterDefilement() {
   if (!history.state) return;
-  const ouvert = document.querySelector('section[id^="view-"]:not([hidden]) .setting.editing');
-  const defil = Math.round(ouvert ? (defilementAvantReglage.get(ouvert) ?? window.scrollY) : window.scrollY);
+  const defil = Math.round(window.scrollY);
   history.replaceState({ ...history.state, defil }, '');
 }
 function revenirAuDefilement(etat) {
@@ -1357,7 +1374,7 @@ window.addEventListener('popstate', (e) => {
   }
   // Une liste de choix déroulée (jour, heure…) : « retour » la replie seulement (avant : la page partait avec).
   if (fermerListeOuverte()) { annulerRetour(); return; }
-  // Une fenêtre de l'app (question, menu) : « retour » vaut « Annuler », l'écran ne bouge pas.
+  // Une fenêtre de l'app (question, menu, réglage) : « retour » vaut la croix, l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
   // Une question ouverte dans l'Aide : « retour » la referme seulement (Tanguy, 16/12).
   const question = document.querySelector('section[id^="view-"]:not([hidden]) .faq details[open]');
@@ -1372,16 +1389,6 @@ window.addEventListener('popstate', (e) => {
   if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden || !$('sheet-zip').hidden) {
     closeSheets();
     closeViewer();
-    return;
-  }
-  // Un réglage ouvert (« Modifier ») : « retour » vaut « Annuler », la page reste où elle est (Tanguy, 07/12 : avant,
-  // le Retour du téléphone ramenait à l'accueil en pleine modification).
-  const reglageOuvert = document.querySelector('section[id^="view-"]:not([hidden]) .setting.editing');
-  // Quelque chose y a changé : « Enregistrer vos changements ? » d'abord (Tanguy, 14/12), la page reste où elle est.
-  if (reglageOuvert && session) {
-    annulerRetour();
-    if (etatsOuverture.has(reglageOuvert) && etatsOuverture.get(reglageOuvert) !== etatReglage(reglageOuvert)) deciderReglage(reglageOuvert, true);
-    else closeSetting(reglageOuvert);
     return;
   }
   // Connexion, installation, rejoindre une famille… : pas de page derrière, l'écran garde sa place.
@@ -1551,18 +1558,21 @@ function amFamilyAdmin() {
   return !!f && (f.createdBy === session.uid || (f.admins || []).includes(session.uid));
 }
 
-async function confirmDelete(post, what, ligne = null) {
-  if (!await askConfirm(`Supprimer ${what} de la tablette ?`)) return;
-  const depart = partir(ligne);
-  try {
-    await depart.fini;
-    await removePost(post);
-    toast(post.type === 'video' ? 'Vidéo supprimée' : post.type === 'photo' ? 'Photo supprimée' : 'Message supprimé');
-  } catch (err) {
-    depart.revenir();
-    console.error(err);
-    notice("La suppression a échoué. Vérifiez la connexion.");
-  }
+// Question, attente, « Photo supprimée » ou l'échec avec « Réessayer » : dans la même fenêtre (Tanguy, 29/12). La réponse
+// se referme seule. Rend true si c'est supprimé.
+function confirmDelete(post, what, ligne = null) {
+  return questionFaire(`Supprimer ${what} de la tablette ?`, async () => {
+    const depart = partir(ligne);
+    try {
+      await depart.fini;
+      await removePost(post);
+    } catch (err) {
+      depart.revenir();
+      console.error(err);
+      throw new Rate(`${post.type === 'video' ? 'La vidéo' : post.type === 'photo' ? 'La photo' : 'Le message'} est toujours là`, 'La suppression n\'a pas marché. Vérifiez la connexion de ce téléphone.');
+    }
+    return [post.type === 'video' ? 'Vidéo supprimée' : post.type === 'photo' ? 'Photo supprimée' : 'Message supprimé', '', { bref: true }];
+  });
 }
 
 // ---------- Photos et vidéos : galerie ----------
@@ -2181,9 +2191,8 @@ $('viewer-close').addEventListener('click', () => history.back());
 $('viewer-delete').addEventListener('click', async () => {
   const post = viewerPost;
   const what = post.type === 'video' ? 'cette vidéo' : 'cette photo';
-  if (!await askConfirm(`Supprimer ${what} de la tablette ?`)) return;
-  history.back();
-  try { await removePost(post); toast(post.type === 'video' ? 'Vidéo supprimée' : 'Photo supprimée'); } catch (err) { console.error(err); notice('La suppression a échoué. Vérifiez la connexion.'); }
+  // L'image reste derrière jusqu'à la réponse, puis se referme.
+  if (await confirmDelete(post, what) && !$('viewer').hidden && viewerPost === post) history.back();
 });
 
 // Enregistrer sur le téléphone : feuille de partage sur iPhone (« Enregistrer l'image »),
@@ -2502,24 +2511,19 @@ function poubelleEnAttente(bulle, id) {
   del.addEventListener('click', async () => {
     if (del.disabled) return;
     del.disabled = true;
-    if (!await askConfirm('Supprimer ce message ? Il ne partira pas.')) { del.disabled = false; return; }
-    try {
+    await questionFaire('Supprimer ce message ? Il ne partira pas.', async () => {
       const encore = await outbox('readonly', (store) => store.get(id));
-      if (encore) {
-        await outbox('readwrite', (store) => store.delete(id));
-        retirerBulleEnRoute(bulle);
-        renderOutbox();
-        toast('Message supprimé');
-      } else {
+      if (!encore) {
         // Déjà parti entre-temps : il est dans la conversation, avec sa propre poubelle.
         retirerBulleEnRoute(bulle);
-        toast('Ce message venait de partir : supprimez-le dans la conversation');
+        throw new Rate('Ce message venait de partir', 'Vous pouvez le supprimer dans la conversation.', { reessayer: false });
       }
-    } catch (err) {
-      console.error(err);
-      del.disabled = false;
-      notice("La suppression a échoué. Réessayez.");
-    }
+      await outbox('readwrite', (store) => store.delete(id)).catch((err) => { console.error(err); throw new Rate('Le message est toujours là', 'La suppression n\'a pas marché.'); });
+      retirerBulleEnRoute(bulle);
+      renderOutbox();
+      return ['Message supprimé', '', { bref: true }];
+    });
+    del.disabled = false;
   });
   foot.prepend(del);
 }
@@ -5024,7 +5028,8 @@ function renderFace() {
   const face = photoEnAttente.has('my-name-card') ? photoEnAttente.get('my-name-card').face : myFace;
   $('face-img').hidden = !face;
   $('face-empty').hidden = !!face;
-  $('face-changer-texte').textContent = face ? 'Changer ma photo' : 'Ajouter ma photo';
+  $('face-apercu').hidden = !face;
+  if (face) $('face-apercu').src = face;
   $('face-remove').hidden = !face;
   if (face) $('face-img').src = face;
   montrerAttente('face-attente', 'my-name-card');
@@ -5099,7 +5104,8 @@ function renderTabletFace() {
   $('tface-img').hidden = !face;
   if (face) $('tface-img').src = face;
   $('tface-empty').hidden = !!face;
-  $('tface-changer-texte').textContent = face ? 'Changer la photo' : 'Ajouter une photo';
+  $('tface-apercu').hidden = !face;
+  if (face) $('tface-apercu').src = face;
   $('tface-remove').hidden = !face;
   montrerAttente('tface-attente', 'family-name-card');
 }
@@ -5112,32 +5118,23 @@ async function saveTabletFace(face) {
 
 function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => photoChoisie('family-name-card', file)); }
 
-// Changer une photo (Tanguy, 23/11) : « Changer la photo » ouvre la fenêtre Appareil photo / Galerie ; « Retirer » est
-// un bouton à côté. La fenêtre se ferme dans le même toucher qui ouvre l'appareil photo ou la galerie (sinon le
-// navigateur refuse de les ouvrir).
-async function menuPhoto(titre, prefixe) {
-  const choix = await choisirPhoto(titre);
-  if (choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-gallery`);
+// Changer une photo : « Appareil photo », « Galerie » et « Retirer » sont dans la fenêtre du réglage (29/12 ; avant, une
+// deuxième fenêtre les proposait). Ouverts dans le toucher même, sinon le navigateur refuse.
+for (const prefixe of ['face', 'tface']) {
+  $(`${prefixe}-galerie`).addEventListener('click', () => ouvrirSelecteur(`in-${prefixe}-gallery`));
   // Vérifié avant d'ouvrir, comme « Envoyer une photo » (04/12).
-  else if (choix === 'camera') await ouvrirAppareilVerifie({ id: `in-${prefixe}-camera`, usage: 'photo' });
+  $(`${prefixe}-camera`).addEventListener('click', () => ouvrirAppareilVerifie({ id: `in-${prefixe}-camera`, usage: 'photo' }));
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
-const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');
 // « Retirer » attend aussi « Enregistrer » : la photo disparaît de l'aperçu, « Annuler » la remet (plus de question).
 $('tface-remove').addEventListener('click', () => mettreEnAttente('family-name-card', null));
-$('tface-changer').addEventListener('click', menuPhotoTablette);
-// La photo touchée : la carte s'ouvre (« Modifier ») ; déjà ouverte, le même menu (audit des touchers, 17/11).
 // La photo touchée s'ouvre en grand, dans la visionneuse des photos (Tanguy, 14/12) ; « Modifier » reste là pour la
-// changer. Sans photo, le rond vide garde son rôle : la carte s'ouvre, puis le menu Appareil photo / Galerie.
-$('tface-empty').addEventListener('click', () => { if ($('family-name-card').classList.contains('editing')) menuPhotoTablette(); });
+// changer. Sans photo, le rond vide ouvre la fenêtre du réglage, comme toute la ligne.
 $('tface-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPortrait($('tface-img').src, session.family.name); });
 $('in-tface-camera').addEventListener('change', onTabletFaceChosen);
 $('in-tface-gallery').addEventListener('change', onTabletFaceChosen);
 
-const menuMaPhoto = () => menuPhoto('Ma photo', 'face');
 $('face-remove').addEventListener('click', () => mettreEnAttente('my-name-card', null));
-$('face-changer').addEventListener('click', menuMaPhoto);
-$('face-empty').addEventListener('click', () => { if ($('my-name-card').classList.contains('editing')) menuMaPhoto(); });
 $('face-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPortrait($('face-img').src, session.member.name); });
 $('in-face-camera').addEventListener('change', onFaceChosen);
 $('in-face-gallery').addEventListener('change', onFaceChosen);
@@ -5381,15 +5378,16 @@ async function renderRappelsPhotos() {
 $('rappels-photos').addEventListener('change', async () => {
   const el = $('rappels-photos');
   const actif = el.checked;
+  const ecrire = (dire) => ecrireReglage(setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true }), dire);
   if (!actif) {
-    el.disabled = true;
     const qui = session.family.nomAChoisir ? 'votre proche' : session.family.name;
-    const ok = await askConfirm(`Couper ces rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`);
-    el.disabled = false;
-    if (!ok) { el.checked = true; return; }
+    await couper(el, `Couper ces rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`,
+      async () => reponseReglage(await ecrire(false), 'Rappels d\'envoi coupés'));
+    renderRappelsPhotos();
+    return;
   }
-  if (await enregistrerOuReessayer(() => ecrireReglage(setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true })))) {
-    toast(actif ? 'Rappels d\'envoi activés' : 'Rappels d\'envoi coupés');
+  if (await enregistrerOuReessayer(() => ecrire(true))) {
+    toast('Rappels d\'envoi activés');
   } else $('rappels-photos').checked = !actif;
   renderRappelsPhotos();
 });
@@ -5423,7 +5421,7 @@ $('btn-share').addEventListener('click', async () => {
     // Presse-papiers refusé (navigateur ancien, permission) : le lien s'affiche, à copier à la main.
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`);
-      notice('Lien copié. Collez-le dans un SMS ou un e-mail.');
+      fenetreFaite('Lien copié', 'Collez-le dans un SMS ou un e-mail.');
     } catch (e) {
       notice(`Envoyez ce lien par SMS ou par e-mail : ${url}`);
     }
@@ -5477,43 +5475,40 @@ async function supprimerMonCompte() {
     if (raison) { await notice(raison); return; }
     // Ses envois : gardés par la famille (Tanguy, 05/12), sauf si la personne coche la case (28/12 : une seule fenêtre,
     // qui parle d'abord du compte ; Apple exige de pouvoir effacer ce qu'on a partagé). Sans famille, pas de case.
-    const effacerEnvois = await demanderSuppression(!!session?.fid || myFamilies.length > 0);
-    if (effacerEnvois === null) return;
-    const uid = session?.uid || authUser?.uid;
-    const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
-    let r = null;
-    // La page reste où elle est pendant que le serveur répond : la roue tourne sur le bouton touché (retour.js).
-    // Refus ou échec : la fenêtre s'ouvre directement par-dessus, rien n'est rechargé (avant : écran de chargement,
-    // tout le démarrage de l'appli rejoué, retour à l'accueil, puis seulement la fenêtre).
-    // Échec (connexion coupée, serveur muet) : message calme et « Réessayer », sans refaire tout le chemin.
-    while (!r) {
-      try {
-        r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: effacerEnvois ? 120000 : 30000 })({ effacerEnvois })).data || {};
-      } catch (e) {
-        // Réponse perdue ou trop longue : le compte est peut-être déjà supprimé. Le serveur le dit (25/12).
-        const parti = await authUser?.reload?.().then(() => false, (err) => /user-not-found|user-token-expired|user-disabled/.test(err?.code || ''));
-        if (parti) { r = {}; break; }
-        if (!await askConfirm('Votre compte n\'a pas pu être supprimé. Vérifiez la connexion.', 'Réessayer', 'Fermer')) return;
-      }
-    }
-    if (r.refus) { await notice(r.refus); return; }
-    stopSession();
-    // Compte supprimé : ses envois pas encore partis ne partiront plus. Sans attendre : la mémoire du téléphone ne
-    // retient jamais la suite.
-    mesEnvoisGardes(uid).then((l) => l.forEach((item) => outbox('readwrite', (store) => store.delete(item.id)).catch(() => {})));
-    clearTimeout(toast.timer);
-    $('toast').hidden = true;
-    show('loading');
-    await forgetThisPhone(fids, uid, 800);
-    try { await logOut(); } catch (e) { /* compte déjà effacé : la session locale part quand même */ }
-    myFamilies = [];
-    oublierCompte();
-    menageEnCours = viderCacheLocal().then(() => true, () => true);
-    showLogin(false);
-    toast('Votre compte est supprimé.');
+    // L'attente (jusqu'à 2 minutes), l'échec avec « Réessayer » et « Votre compte est supprimé » restent dans cette
+    // fenêtre (Tanguy, 29/12) ; la page derrière ne change qu'une fois le compte supprimé.
+    await demanderSuppression(!!session?.fid || myFamilies.length > 0, effacerCompte);
   } finally {
     suppressionEnCours = false;
   }
+}
+async function effacerCompte(effacerEnvois) {
+  const uid = session?.uid || authUser?.uid;
+  const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
+  let r = null;
+  try {
+    r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: effacerEnvois ? 120000 : 30000 })({ effacerEnvois })).data || {};
+  } catch (e) {
+    // Réponse perdue ou trop longue : le compte est peut-être déjà supprimé. Le serveur le dit (25/12).
+    const parti = await authUser?.reload?.().then(() => false, (err) => /user-not-found|user-token-expired|user-disabled/.test(err?.code || ''));
+    if (!parti) throw new Rate('Votre compte n\'a pas pu être supprimé', VERIFIER_RESEAU);
+    r = {};
+  }
+  if (r.refus) throw new Rate('Votre compte n\'est pas supprimé', r.refus, { reessayer: false });
+  stopSession();
+  // Compte supprimé : ses envois pas encore partis ne partiront plus. Sans attendre : la mémoire du téléphone ne
+  // retient jamais la suite.
+  mesEnvoisGardes(uid).then((l) => l.forEach((item) => outbox('readwrite', (store) => store.delete(item.id)).catch(() => {})));
+  clearTimeout(toast.timer);
+  $('toast').hidden = true;
+  show('loading');
+  await forgetThisPhone(fids, uid, 800);
+  try { await logOut(); } catch (e) { /* compte déjà effacé : la session locale part quand même */ }
+  myFamilies = [];
+  oublierCompte();
+  menageEnCours = viderCacheLocal().then(() => true, () => true);
+  showLogin(false);
+  return ['Votre compte est supprimé'];
 }
 $('btn-supprimer-compte').addEventListener('click', supprimerMonCompte);
 // « Vos données » : une page à part, « Supprimer mon compte » tout en bas (Tanguy, 23/12).
@@ -5522,13 +5517,14 @@ $('btn-donnees-aide').addEventListener('click', () => ouvrirOnglet('support'));
 document.querySelectorAll('[data-action=supprimer-compte]').forEach((btn) => btn.addEventListener('click', supprimerMonCompte));
 
 $('btn-leave').addEventListener('click', async () => {
-  if (!await askConfirm(`Quitter la famille ${deOuD(session.family.name)}${session.family.name} ? Il faudra une nouvelle invitation pour revenir.`)) return;
   const { fid, uid } = session;
   // Le départ d'abord, la session s'arrête après le oui du serveur (24/12 : sans réseau, l'appli restait figée sur « Mon
   // profil », plus rien ne répondait). departVoulu : l'écoute des membres voit la fiche partir au même instant.
-  departVoulu = fid;
-  if (!await enregistrerOuReessayer(() => leaveFamily(fid, uid),
-    'Vous êtes toujours dans la famille. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».')) return;
+  const parti = await questionFaire(`Quitter la famille ${deOuD(session.family.name)}${session.family.name} ? Il faudra une nouvelle invitation pour revenir.`, () => {
+    departVoulu = fid;
+    return enregistrerIci(async () => { await leaveFamily(fid, uid); }, 'Vous êtes toujours dans la famille');
+  });
+  if (!parti) return;
   await finirDepart(fid);
 });
 
@@ -7403,7 +7399,10 @@ function renderMembers(all) {
             const msg = isAdmin
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
               : `Rendre ${m.name} responsable ? Cette personne pourra accepter des membres, changer les réglages de la tablette et gérer l'abonnement.`;
-            if (await askConfirm(msg, isAdmin ? 'Retirer le rôle' : 'Rendre responsable')) setFamilyAdmin(m.id, !isAdmin);
+            questionFaire(msg, async () => {
+              await setFamilyAdmin(m.id, !isAdmin);
+              return [isAdmin ? `${m.name} n'est plus responsable` : `${m.name} est responsable`];
+            }, isAdmin ? 'Retirer le rôle' : 'Rendre responsable');
           } else if (choix === 'remove') {
             removeMember(m);
           } else if (choix === 'signaler') {
@@ -7539,22 +7538,19 @@ $('members').addEventListener('click', (e) => {
 async function setFamilyAdmin(uid, on) {
   // arrayUnion / arrayRemove, pas la liste entière : deux responsables qui en nomment chacun un au même instant
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
-  await enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
-    'Le changement n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».');
+  await enregistrerIci(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
+    'Rien n\'a changé');
 }
 
 async function removeMember(m) {
-  if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`)) return;
-  try {
-    // Jamais gardé pour plus tard (24/12) : ce proche aurait été retiré à la réouverture de l'appli, sans prévenir.
-    if (!await enregistrerOuReessayer(() => ecrireMaintenant((tx) => tx.delete(doc(db, 'families', session.fid, 'members', m.id))),
-      `${m.name} n'a pas pu être retiré de la famille. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».`)) return;
-    if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false);
-    toast(`${m.name} ne fait plus partie de la famille.`);
-  } catch (err) {
-    console.error(err);
-    notice("Ce membre n'a pas pu être retiré.");
-  }
+  await questionFaire(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`, () => retirerProche(m));
+}
+async function retirerProche(m) {
+  // Jamais gardé pour plus tard (24/12) : ce proche aurait été retiré à la réouverture de l'appli, sans prévenir.
+  await enregistrerIci(() => ecrireMaintenant((tx) => tx.delete(doc(db, 'families', session.fid, 'members', m.id))), `${m.name} est toujours dans la famille`);
+  // Déjà retiré : un rôle qui reste noté sur la famille ne donne plus rien, ce n'est pas un échec.
+  if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false).catch((err) => console.warn('Rôle non retiré', err));
+  return [`${m.name} ne fait plus partie de la famille`];
 }
 
 // ---------- Famille : nom de la personne, responsables ----------
@@ -7631,24 +7627,31 @@ async function fenetreDemande(m) {
     adresse.className = 'dialog-adresse';
     adresse.textContent = m.email;
   }
-  const r = await fenetreChamp(`${m.name} veut rejoindre la famille`,
+  await fenetreChamp(`${m.name} veut rejoindre la famille`,
     'Cette personne verra les photos et pourra en envoyer sur la tablette.', adresse, [
-    { label: 'Accepter', cls: 'primary', action: (b, api) => {
-      if (familyFull) { api.fermer(false); notice('La famille est complète : 30 proches au maximum.'); return; }
-      occupe(b, 'Un instant…', async () => {
-        try { await acceptMember(fid, m.id); api.fermer(false); toast(`${m.name} a rejoint la famille.`); } catch (err) {
+    { label: 'Accepter', cls: 'primary', action: (b, api) => occupe(b, 'Un instant…', async () => {
+      if (familyFull) { api.ratee('La famille est complète', '30 proches au maximum.'); return; }
+      const accepter = async () => {
+        try { await acceptMember(fid, m.id); api.faite(`${m.name} a rejoint la famille`); } catch (err) {
           // Demande refusée entre-temps par un autre responsable : rien à accepter.
           const parti = err?.code === 'not-found'
             || !(await getDoc(ref).then((d) => d.exists()).catch(() => true));
-          api.fermer(false);
-          if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été déclinée par un autre responsable.`); return; }
-          console.error(err); notice("L'acceptation a échoué.");
+          if (parti) { api.ratee('Demande déjà déclinée', `Un autre responsable a déjà répondu à ${m.name}.`); return; }
+          console.error(err);
+          api.ratee(`${m.name} n'est pas encore dans la famille`, VERIFIER_RESEAU, accepter);
         }
-      });
-    } },
-    { label: 'Refuser', value: 'refuser', cls: 'secondary' },
+      };
+      await accepter();
+    }) },
+    { label: 'Refuser', cls: 'secondary', action: (b, api) => occupe(b, 'Un instant…', async () => {
+      const refuser = async () => {
+        try { api.faite(...await refuserDemande(m, ref)); } catch (e) { api.ratee(e.titre, e.phrase, e.reessayer ? refuser : null); }
+      };
+      await refuser();
+    }) },
   ], 'user-plus');
-  if (r !== 'refuser') return;
+}
+async function refuserDemande(m, ref) {
   // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
   // un proche déjà entré, seulement une demande encore en attente.
   try {
@@ -7659,8 +7662,13 @@ async function fenetreDemande(m) {
       tx.delete(ref);
       return 'refuse';
     });
-    toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
-  } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
+    if (etat === 'entre') throw new Rate('Demande déjà acceptée', `Un autre responsable a fait entrer ${m.name} dans la famille.`, { reessayer: false });
+    return ['Demande non acceptée', `${m.name} ne voit rien de la famille.`];
+  } catch (err) {
+    if (err instanceof Rate) throw err;
+    console.error(err);
+    throw new Rate('Votre réponse n\'est pas partie', VERIFIER_RESEAU);
+  }
 }
 
 // Invitations par e-mail pas encore utilisées (refonte du 23/11, Tanguy) : l'adresse tient sur une ligne, la date
@@ -7669,12 +7677,14 @@ async function fenetreDemande(m) {
 let invitationsRecues = null; // dernières invitations lues dans la base, la plus récente en tête
 let invitationsAffichees = null; // adresses déjà à l'écran : une nouvelle arrive en glissant
 const envoisEnCours = new Set(); // adresses dont l'e-mail est en train de partir : leur ligne attend la fin
-const invitationsFraiches = new Map(); // adresse → « Envoyée à l'instant » (ou « Renvoyée ») pendant quelques secondes
+// Adresses dont l'e-mail vient de partir : leur ligne s'éclaire. Elle dit tout de suite « Envoyée aujourd'hui » : la fenêtre
+// a déjà dit que c'est fait (Tanguy, 29/12 : « à l'instant » puis « aujourd'hui » en quelques secondes, bizarre).
+const invitationsFraiches = new Set();
 const SANS_ANIMATION = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function invitationQuand(inv) {
   const t = inv.createdAt?.toMillis?.();
-  if (!t) return 'Envoyée';
+  if (!t) return 'Envoyée aujourd’hui'; // l'heure du serveur arrive dans l'instant
   const minuit = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const jours = Math.round((minuit(new Date()) - minuit(new Date(t))) / 86400000);
   return jours <= 0 ? 'Envoyée aujourd’hui' : jours === 1 ? 'Envoyée hier' : `Envoyée il y a ${jours} jours`;
@@ -7692,19 +7702,22 @@ function invitationQuandPrecis(inv) {
 // minutes à arriver, et une rafale de renvois finit dans les courriers indésirables. Le serveur garde ses 20 par jour.
 const RENVOI_DELAI_MS = 10 * 60 * 1000;
 
-async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
+async function renvoyerInvitation(inv) {
   const email = inv.email;
   const cle = (email || '').toLowerCase();
   if (envoisEnCours.has(cle)) return;
   const depuis = Date.now() - (inv.createdAt?.toMillis?.() || 0);
-  if (!sansDelai && !invitationExpiree(inv) && depuis < RENVOI_DELAI_MS) {
+  if (!invitationExpiree(inv) && depuis < RENVOI_DELAI_MS) {
     const reste = Math.max(1, Math.ceil((RENVOI_DELAI_MS - depuis) / 60000));
     notice(`L’e-mail vient de partir. Vous pourrez le renvoyer dans ${reste} minute${reste > 1 ? 's' : ''}.\nUn e-mail met parfois quelques minutes à arriver. La personne peut aussi regarder dans ses courriers indésirables.`);
     return;
   }
-  // Tanguy, 16/12 : une fenêtre de confirmation avant de renvoyer (pas pour « Réessayer » après un échec).
-  if (!sansDelai && !await askConfirm('Renvoyer l’e-mail d’invitation ?', 'Renvoyer', 'Annuler', email)) return;
-  if (envoisEnCours.has(cle)) return;
+  // Tanguy, 16/12 : une fenêtre de confirmation avant de renvoyer ; « Réessayer » y reste après un échec (29/12).
+  await questionFaire('Renvoyer l’e-mail d’invitation ?', () => renvoyerVraiment(inv, cle), 'Renvoyer', 'Annuler', email);
+}
+async function renvoyerVraiment(inv, cle) {
+  const email = inv.email;
+  if (envoisEnCours.has(cle)) return null;
   envoisEnCours.add(cle);
   dessinerInvitations();
   let parti = false;
@@ -7722,19 +7735,16 @@ async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
   } finally {
     envoisEnCours.delete(cle);
     if (parti) {
-      invitationsFraiches.set(cle, 'Renvoyée à l’instant');
-      setTimeout(() => { if (invitationsFraiches.delete(cle)) dessinerInvitations(); }, 6000);
+      invitationsFraiches.add(cle);
+      setTimeout(() => invitationsFraiches.delete(cle), 6000);
     }
     dessinerInvitations();
   }
-  if (parti) { toast(`E-mail renvoyé à ${email}`, 4000); return; }
+  if (parti) return ['E-mail renvoyé', `À ${email}`];
   const code = erreur?.code || '';
-  if (code.endsWith('resource-exhausted')) { notice('Trop d’invitations aujourd’hui. Vous pourrez renvoyer l’e-mail demain.'); return; }
-  if (code.endsWith('failed-precondition') && messageServeur(erreur)) { notice(messageServeur(erreur)); return; }
-  fenetreReessayer({
-    titre: 'L’e-mail n’est pas parti',
-    texte: 'Vérifiez la connexion du téléphone, puis réessayez.',
-  }, () => renvoyerInvitation(inv, { sansDelai: true }));
+  if (code.endsWith('resource-exhausted')) throw new Rate('Trop d’invitations aujourd’hui', 'Vous pourrez renvoyer l’e-mail demain.', { reessayer: false });
+  if (code.endsWith('failed-precondition') && messageServeur(erreur)) throw new Rate('L’e-mail n’est pas parti', messageServeur(erreur), { reessayer: false });
+  throw new Rate('L’e-mail n’est pas parti', VERIFIER_RESEAU);
 }
 
 function ligneInvitation(inv) {
@@ -7753,13 +7763,7 @@ function ligneInvitation(inv) {
   const etat = document.createElement('span');
   etat.className = 'invitation-etat';
   const expiree = invitationExpiree(inv);
-  const fraiche = invitationsFraiches.get(email);
-  if (fraiche) {
-    etat.classList.add('invitation-ok');
-    etat.append(icon('check'), fraiche);
-  } else {
-    etat.textContent = expiree ? 'Invitation expirée' : invitationQuand(inv);
-  }
+  etat.textContent = expiree ? 'Invitation expirée' : invitationQuand(inv);
   const actions = document.createElement('span');
   actions.className = 'invitation-actions';
   // Deux boutons distincts sur la ligne, « Renvoyer l'e-mail » et « Annuler » (Tanguy, 16/12 : un seul bouton
@@ -7833,19 +7837,21 @@ function watchInvitations() {
 
 // « Annuler » une invitation : on demande d'abord, puis la ligne se replie avant de disparaître.
 async function annulerInvitation(inv, li) {
-  if (!await askConfirm("Annuler l'invitation ? Son lien ne marchera plus.", 'Oui, annuler', 'Garder', inv.email)) return;
+  await questionFaire("Annuler l'invitation ? Son lien ne marchera plus.", () => retirerInvitation(inv, li), 'Oui, annuler', 'Garder', inv.email);
+}
+async function retirerInvitation(inv, li) {
   li.style.height = `${li.offsetHeight}px`;
   li.offsetHeight; // la hauteur de départ est posée avant le repli
   li.classList.add('invitation-part');
   if (!SANS_ANIMATION()) await new Promise((r) => setTimeout(r, 260));
   try {
     await cancelInvitation(session.fid, inv.email);
-    toast('Invitation annulée');
+    return ['Invitation annulée'];
   } catch (err) {
     console.error(err);
     li.classList.remove('invitation-part');
     li.style.height = '';
-    notice("L'invitation n'a pas pu être annulée. Vérifiez la connexion, puis réessayez.");
+    throw new Rate('L\'invitation n\'est pas annulée', VERIFIER_RESEAU);
   }
 }
 
@@ -7857,27 +7863,21 @@ $('form-invite').addEventListener('submit', async (e) => {
   const bouton = $('form-invite').querySelector('button[type=submit]');
   if (bouton.disabled) return;
   // On demande avant d'écrire à quelqu'un : une faute de frappe se voit ici (Tanguy, 23/11).
-  if (!await askConfirm('Inviter cette personne ? Elle reçoit un e-mail avec un lien.', 'Inviter', 'Annuler', email)) return;
-  // Le temps d'enregistrer l'invitation et d'envoyer l'e-mail : le bouton garde sa taille et tourne, le champ est figé.
-  const libelle = bouton.textContent;
-  bouton.style.minWidth = `${bouton.offsetWidth}px`;
-  bouton.disabled = true;
-  $('invite-email').disabled = true;
-  bouton.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }));
-  bouton.setAttribute('aria-label', 'Envoi en cours');
-  try {
-    await envoyerInvitation(email);
-  } finally {
-    bouton.disabled = familyFull;
-    $('invite-email').disabled = familyFull;
-    bouton.textContent = libelle;
-    bouton.removeAttribute('aria-label');
-    bouton.style.minWidth = '';
-  }
+  // L'attente et « Invitation envoyée » dans cette même fenêtre (24/12) ; la page derrière est figée pendant l'envoi.
+  await questionFaire('Inviter cette personne ? Elle reçoit un e-mail avec un lien.', async () => {
+    bouton.disabled = true;
+    $('invite-email').disabled = true;
+    try {
+      return await envoyerInvitation(email) ? ['Invitation envoyée', `À ${email}`]
+        : ['Invitation prête', `${email} peut se connecter à Papote.`];
+    } finally {
+      bouton.disabled = familyFull;
+      $('invite-email').disabled = familyFull;
+    }
+  }, 'Inviter', 'Annuler', email);
 });
 
-// mot : ce que la ligne dit quelques secondes une fois l'e-mail parti (« Envoyée à l'instant »).
-async function envoyerInvitation(email, mot = 'Envoyée à l’instant') {
+async function envoyerInvitation(email) {
   const cle = email.toLowerCase();
   envoisEnCours.add(cle);
   let partie = false;
@@ -7886,14 +7886,15 @@ async function envoyerInvitation(email, mot = 'Envoyée à l’instant') {
   } finally {
     envoisEnCours.delete(cle);
     if (partie) {
-      invitationsFraiches.set(cle, mot);
-      setTimeout(() => { if (invitationsFraiches.delete(cle)) dessinerInvitations(); }, 6000);
+      invitationsFraiches.add(cle);
+      setTimeout(() => invitationsFraiches.delete(cle), 6000);
     }
     dessinerInvitations();
   }
+  return partie;
 }
 
-/** Enregistre l'invitation et envoie l'e-mail. Rend true si l'e-mail est parti. */
+/** Enregistre l'invitation et envoie l'e-mail. true : parti ; false : le lien est à partager soi-même ; sinon lance Rate. */
 async function envoyerInvitationVraiment(email) {
   try {
     await inviteByEmail(session.fid, session.family, email, session.member.name);
@@ -7905,26 +7906,23 @@ async function envoyerInvitationVraiment(email) {
       && await getDoc(doc(db, 'families', session.fid, 'invitations', email.toLowerCase())).then((d) => d.exists()).catch(() => false);
     if (!deja) {
       console.error(err);
-      notice("L'invitation n'a pas pu être enregistrée. Vérifiez la connexion, puis réessayez.");
-      return false;
+      throw new Rate('L\'invitation n\'est pas partie', VERIFIER_RESEAU);
     }
   }
   // Un vrai e-mail part de Papote ; si l'envoi n'est pas possible, on partage le lien soi-même.
   try {
     await inviterParEmail(session.fid, email);
     $('invite-email').value = '';
-    toast(`Invitation envoyée à ${email}`, 4000);
     return true;
   } catch (err) {
     console.warn('E-mail d\'invitation non envoyé', err);
     const code = err.code || '';
-    if (code.endsWith('invalid-argument')) { notice("Cette adresse e-mail ne semble pas correcte."); return false; }
-    if (code.endsWith('resource-exhausted')) { notice("Trop d'invitations aujourd'hui. Réessayez demain."); return false; }
+    if (code.endsWith('invalid-argument')) throw new Rate('L\'invitation n\'est pas partie', 'Cette adresse e-mail ne semble pas correcte.', { reessayer: false });
+    if (code.endsWith('resource-exhausted')) throw new Rate('Trop d\'invitations aujourd\'hui', 'Réessayez demain.', { reessayer: false });
     // Abonnement arrêté pendant que l'onglet était ouvert (6e passe, 10/12) : le serveur dit pourquoi ; avant, on
     // lisait « Invitation prête » et le partage s'ouvrait pour une invitation qui ne mène plus à rien.
-    if (code.endsWith('failed-precondition') && messageServeur(err)) { notice(messageServeur(err)); return false; }
+    if (code.endsWith('failed-precondition') && messageServeur(err)) throw new Rate('L\'invitation n\'est pas partie', messageServeur(err), { reessayer: false });
     $('invite-email').value = '';
-    toast(`Invitation prête : ${email} peut se connecter à Papote.`, 4000);
     if (navigator.share) {
       navigator.share({
         title: 'Papote',
@@ -7938,14 +7936,10 @@ async function envoyerInvitationVraiment(email) {
 
 
 $('btn-new-code').addEventListener('click', async () => {
-  if (!await askConfirm("Changer le code famille ? L'ancien code et l'ancien QR code ne permettront plus de rejoindre la famille.")) return;
-  try {
-    await changeFamilyCode(session.fid, session.family.code);
-    toast('Nouveau code famille');
-  } catch (err) {
-    console.error(err);
-    notice("Le code n'a pas pu être changé.");
-  }
+  await questionFaire("Changer le code famille ? L'ancien code et l'ancien QR code ne permettront plus de rejoindre la famille.", async () => {
+    await enregistrerIci(() => changeFamilyCode(session.fid, session.family.code), 'Le code n\'a pas changé');
+    return ['Nouveau code famille', 'C\'est lui qu\'il faut donner maintenant.'];
+  });
 });
 
 // ---------- Apparence : clair, sombre ou automatique (propre à ce téléphone) ----------
@@ -8053,6 +8047,24 @@ function messageServeur(err) {
   return codes.includes(code) && /\s/.test(texte) && /[a-zà-ÿ]/.test(texte) && texte.length < 300 ? texte : '';
 }
 
+// La même chose pour une action demandée dans une fenêtre : son échec s'y affiche (Tanguy, 29/12). Une réponse du serveur
+// écrite pour le client ne se réessaie pas : la refaire dirait la même chose.
+async function aboIci(titre, fn) {
+  $('abo-error').hidden = true;
+  $('abo-page-error').hidden = true;
+  try { return await fn(); } catch (err) {
+    if (err instanceof Rate) throw err;
+    console.error(err);
+    const dit = messageServeur(err);
+    throw new Rate(titre, dit || VERIFIER_RESEAU, { reessayer: !dit });
+  }
+}
+// La page Stripe s'ouvre : la fenêtre reste, son bouton tourne jusqu'à ce que la page parte. Retour arrière depuis Stripe
+// (page gardée en mémoire), ou rien au bout de 15 s : elle se referme.
+async function ouvrirPaiement(adresse) {
+  await adresse;
+  await Promise.race([new Promise((ok) => { setTimeout(ok, 15_000); }), new Promise((ok) => { window.addEventListener('pageshow', ok, { once: true }); })]);
+}
 async function withAboError(fn) {
   // Sur la page « Abonnement et paiement », l'erreur s'affiche sur cette page.
   const zone = $(page === 'abonnement' ? 'abo-page-error' : 'abo-error');
@@ -8152,12 +8164,8 @@ $('btn-payer-a-la-place').addEventListener('click', async () => {
   const b = $('btn-payer-a-la-place');
   if (b.disabled) return;
   const nom = nomDuPayeur();
-  const texte = b.textContent;
-  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe.\nEnsuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal.\n${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
-  b.disabled = true;
-  b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
-  await withAboError(() => payerALaPlace(session.fid));
-  if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
+  await questionFaire(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe.\nEnsuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal.\n${nom || 'Il'} reste responsable et reçoit un e-mail.`,
+    () => aboIci('La page de paiement ne s\'est pas ouverte', () => ouvrirPaiement(payerALaPlace(session.fid))), 'Continuer');
 });
 // Retour arrière depuis Stripe (page gardée en cache) : les boutons redeviennent normaux.
 window.addEventListener('pageshow', (e) => {
@@ -8512,7 +8520,8 @@ $('btn-resilier').addEventListener('click', async () => {
     ? `Papote s'arrêtera le ${quand}, à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien.`
     : "Papote s'arrêtera à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien."];
   if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
-  const partir = await avantDePartir({
+  let confirme = false;
+  await avantDePartir({
     intro: `En résiliant, ${nom} perdra :`,
     perdu: [
       'les photos et les vidéos de la famille sur sa tablette',
@@ -8520,45 +8529,34 @@ $('btn-resilier').addEventListener('click', async () => {
       'les messages et les rappels de l\'agenda',
     ],
     suite,
+  }, () => {
+    confirme = true;
+    return aboIci('La résiliation n\'est pas confirmée', async () => {
+      const { le, annulee } = await resilier(session.fid);
+      // Commande encore annulable (écran resté ouvert) : le serveur l'annule, plus avantageux que la résiliation.
+      if (annulee) return ['Votre commande est annulée', 'Aucun mois n\'est prélevé et ce que vous avez payé vous est remboursé.\nUn e-mail de confirmation part à l\'adresse de la commande.'];
+      return ['Résiliation enregistrée', `Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`];
+    });
   });
-  if (!partir) { toast('Merci de rester avec Papote.'); return; }
-  await withAboError(async () => {
-    const { le, annulee } = await resilier(session.fid);
-    // Commande encore annulable (écran resté ouvert) : le serveur l'annule, plus avantageux que la résiliation.
-    if (annulee) { notice('Votre commande est annulée : aucun mois n\'est prélevé et ce que vous avez payé vous est remboursé.\nUn e-mail de confirmation part à l\'adresse de la commande.'); return; }
-    notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`);
-  });
+  if (!confirme) toast('Merci de rester avec Papote.');
 });
 
 // Décès du proche (audit « mauvais jours », 5/11) : pas d'« Avant de partir » ni de « Merci de rester », un seul
 // geste, des mots justes ; le serveur envoie des e-mails de deuil et n'écrit plus de nouvelles à cette adresse.
 async function resilierDeces() {
-  const b = $('btn-resilier');
-  if (b.disabled) return;
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
     ? '\nMerci de nous renvoyer la tablette dans les deux mois. Le retour est offert.' : '';
-  const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
-  if (!ok || b.disabled) return;
-  // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.
-  const libelle = b.textContent;
-  b.disabled = true;
-  b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
-  try {
-    await withAboError(async () => {
-      await resilier(session.fid, { motif: 'deces' });
-      notice('C\'est noté. Toutes nos pensées vous accompagnent.');
-    });
-  } finally {
-    b.disabled = false;
-    b.textContent = libelle;
-  }
+  await questionFaire(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, () => aboIci('Ce n\'est pas encore enregistré', async () => {
+    await resilier(session.fid, { motif: 'deces' });
+    return ['C\'est noté', 'Toutes nos pensées vous accompagnent.', { sobre: true }];
+  }), 'Arrêter Papote');
 }
 
 $('btn-garder').addEventListener('click', () => withAboError(async () => {
   await annulerResiliation(session.fid);
-  notice('Résiliation annulée : votre abonnement continue comme avant.');
+  fenetreFaite('Résiliation annulée', 'Votre abonnement continue comme avant.');
 }));
 
 
@@ -8816,8 +8814,8 @@ $('btn-reprendre').addEventListener('click', async () => {
   const formule = 'sim'; // offre unique (29/10/2026)
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
     ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés vous sont remboursés.` : '';
-  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend à 29,90 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`, 'Reprendre')) return;
-  await withAboError(() => payer(session.fid, formule, abo.tablette || 'incluse'));
+  await questionFaire(`Garder la tablette ? L'abonnement reprend à 29,90 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`,
+    () => aboIci('L\'abonnement n\'a pas repris', () => ouvrirPaiement(payer(session.fid, formule, abo.tablette || 'incluse'))), 'Reprendre');
 });
 
 $('btn-retracter').addEventListener('click', async () => {
@@ -8826,26 +8824,21 @@ $('btn-retracter').addEventListener('click', async () => {
   const quand = r.jusqua === null || r.jusqua === undefined ? 'tout de suite' : 'dès que la tablette nous revient';
   const montant = r.montant ? ` Tout ce que vous avez payé (${euros(r.montant)}) vous est remboursé ${quand}.` : '';
   // « Annuler » à côté d'« Annuler ma commande » ne disait pas lequel des deux garde Papote (24/12).
-  if (!await askConfirm(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, 'Annuler ma commande', 'Garder Papote')) return;
-  // Attendu : le bouton tourne pendant l'appel et un 2e appui ne repose pas la question (retour.js).
-  await withAboError(async () => {
+  let mener = false;
+  const fait = await questionFaire(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
     const res = await retracter(session.fid);
     // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
     // jusqu'à la réouverture de l'appli (24/12).
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
-    if (res?.remboursement === 'fait') {
-      notice(`Commande annulée. ${res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''}`);
-      return;
-    }
-    // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).
-    notice('Commande annulée. Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.')
-      .then(() => {
-        if (page !== 'abonnement') return;
-        history.back();
-        setTimeout(() => { if (!$('retour-box').hidden) $('retour-box').scrollIntoView({ block: 'center' }); }, 600);
-      });
-  });
+    if (res?.remboursement === 'fait') return ['Commande annulée', res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''];
+    mener = true;
+    return ['Commande annulée', 'Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.'];
+  }), 'Annuler ma commande', 'Garder Papote');
+  // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).
+  if (!fait || !mener || page !== 'abonnement') return;
+  history.back();
+  setTimeout(() => { if (!$('retour-box').hidden) $('retour-box').scrollIntoView({ block: 'center' }); }, 600);
 });
 
 let dernierFin;
@@ -8966,7 +8959,7 @@ function renderAbonnement() {
   try { waiting = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   if (waiting && statut === 'actif') {
     try { localStorage.removeItem(ABO_OK_KEY); } catch (e) { /* rien */ }
-    notice('Abonnement activé. Merci !');
+    fenetreFaite('Abonnement activé', 'Merci !');
   }
   // Commande reliée ou abonnement perdu pendant qu'on regarde : on passe à la bonne page.
   const surAccueil = !$('view-home').hidden, surSansAbo = !$('view-sans-abo').hidden;
@@ -9204,17 +9197,25 @@ function retoucher(btn) { if (btn && !btn.hidden && btn.isConnected) btn.click()
 const AUCUNE_TABLETTE = ['Aucune tablette reliée', 'Aucune tablette n\'est reliée à cette famille pour le moment.'];
 
 let timerRetour = null;
-async function sendCommand(type) {
+// dansFenetre (« Redémarrer ») : la première réponse est rendue pour la fenêtre de la question, l'échec lancé (Rate).
+async function sendCommand(type, dansFenetre = false) {
+  let premiere = dansFenetre;
   const btn = document.querySelector(`#remote-card [data-cmd="${type}"]`);
-  if (!targetTablet()) { fenetreDepanner(...AUCUNE_TABLETTE); return; }
+  if (!targetTablet()) {
+    if (dansFenetre) throw new Rate(...AUCUNE_TABLETTE, { reessayer: false });
+    fenetreDepanner(...AUCUNE_TABLETTE);
+    return undefined;
+  }
   stopCommand?.();
   stopCommand = null;
   clearTimeout(timerRetour);
   showRemote('');
   const fin = (cmd) => {
+    const dejaDite = premiere;
+    premiere = false;
     // La tablette redémarre : elle dira elle-même quand Papote est revenue (jusqu'à 4 min).
     if (cmd.state === 'running') {
-      if (depannerVisible()) fenetreDepanner('La tablette redémarre', 'Elle revient dans une à quatre minutes.');
+      if (!dejaDite && depannerVisible()) fenetreDepanner('La tablette redémarre', 'Elle revient dans une à quatre minutes.');
       clearTimeout(timerRetour);
       timerRetour = setTimeout(() => {
         if (depannerVisible()) fenetreDepanner('La tablette n\'est pas encore revenue', 'Si elle reste éteinte, vérifiez son chargeur.');
@@ -9223,7 +9224,7 @@ async function sendCommand(type) {
     }
     clearTimeout(timerRetour);
     stopCommand = null;
-    if (!depannerVisible()) return;
+    if (dejaDite || !depannerVisible()) return;
     // « Vérifier la tablette » : sa réponse en mots de tous les jours, dans une fenêtre (Tanguy, 11/12).
     const etat = type === 'status' && cmd.state === 'done' ? lireEtatTablette(cmd.result) : null;
     if (etat) { fenetreEtatTablette(etat); return; }
@@ -9236,8 +9237,15 @@ async function sendCommand(type) {
     arret: (stop) => { stopCommand = stop; },
     suite: fin,
   });
+  if (dansFenetre) {
+    if (r.etat === 'arrete') return undefined;
+    if (r.etat === 'pas-partie') throw new Rate('La demande n\'est pas partie', VERIFIER_RESEAU);
+    if (r.etat !== 'repondu') throw new Rate('La tablette n\'a pas redémarré', `Elle ne répond pas pour le moment. ${SANS_REPONSE}`, { reessayer: false });
+    if (r.cmd.state === 'failed') throw new Rate('La tablette n\'a pas redémarré', direReponseTablette(r.cmd.result) || 'Réessayez dans un instant.');
+    return r.cmd.state === 'running' ? ['La tablette redémarre', 'Elle revient dans une à quatre minutes.'] : ['La tablette a redémarré', 'Papote est de retour.'];
+  }
   // Parti de Dépanner pendant l'attente (15 s) : pas de fenêtre qui surgit ailleurs, comme pour la réponse (fin).
-  if (!depannerVisible()) return;
+  if (!depannerVisible()) return undefined;
   if (r.etat === 'pas-partie') {
     if (await fenetreDepanner('La demande n\'est pas partie', 'Vérifiez la connexion de ce téléphone, puis réessayez.', { reessayer: true })) retoucher(btn);
   } else if (r.etat === 'muette') {
@@ -9248,7 +9256,7 @@ async function sendCommand(type) {
 }
 
 document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('click', async () => {
-  if (btn.dataset.cmd === 'restart' && !await askConfirm(`Redémarrer la tablette ${deQuiRaccrocher()} ? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes.`, 'Redémarrer')) return;
+  if (btn.dataset.cmd === 'restart') { await questionFaire(`Redémarrer la tablette ${deQuiRaccrocher()} ? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes.`, () => sendCommand('restart', true), 'Redémarrer'); return; }
   // Attendue jusqu'à la réponse de la tablette (15 s au plus) : le bouton tourne et ne se touche plus pendant ce temps.
   await sendCommand(btn.dataset.cmd);
 }));
@@ -9642,143 +9650,82 @@ function renderRemote() {
 // ---------- Réglages : chaque valeur s'affiche, « Modifier » ouvre le champ, « Enregistrer » envoie ----------
 
 
+// Chaque réglage s'ouvre dans sa fenêtre (Tanguy, 29/12 : « c'est mieux une version popup, c'est plus aéré » ; avant, il se
+// dépliait dans la page). Son formulaire (.setting-edit) vit dans la carte, passe dans la fenêtre à l'ouverture et revient
+// dans la carte à la fermeture : ses champs gardent leurs id et ce qui les remplit ne change pas.
+// SETTINGS[id] : fill() à l'ouverture, save() (false : erreur sous un champ), ferme(), etat(), titre, fondInerte.
+const formes = new Map(); // carte → son formulaire
+const fenetresReglage = new Map(); // carte ouverte → sa fenêtre
 // Ce que contient le formulaire d'un réglage (pour savoir si quelque chose a changé depuis son ouverture).
-const etatReglage = (card) => JSON.stringify([...Array.from(card.querySelectorAll('.setting-edit input, .setting-edit select, .setting-edit textarea'))
+const etatReglage = (card) => JSON.stringify([...Array.from(formes.get(card).querySelectorAll('input, select, textarea'))
   .map((c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.type === 'file' ? '' : c.value)), photoEnAttente.has(card.id),
   SETTINGS[card.id]?.etat?.() ?? null]);
 const etatsOuverture = new WeakMap();
+const REGLAGE_RATE = 'Pas enregistré. Vérifiez la connexion de ce téléphone, puis réessayez.';
 
-// Le réglage ouvert où quelque chose a changé depuis « Modifier » (null : rien d'ouvert, ou rien de changé).
-function reglageModifie() {
-  return Array.from(document.querySelectorAll('.setting.editing'))
-    .find((c) => etatsOuverture.has(c) && etatsOuverture.get(c) !== etatReglage(c)) || null;
-}
-
-// « Enregistrer » d'un réglage : true s'il est enregistré (false : erreur sous un champ, ou pas de connexion).
+// « Enregistrer » d'un réglage : true s'il est enregistré (false : erreur sous un champ, ou pas de connexion, dite dans
+// la même fenêtre). Sans réseau, rien n'est écrit (voir enregistrerOuReessayer).
 async function enregistrerReglage(card) {
-  const btn = card.querySelector('.setting-edit button[type=submit]');
-  if (btn) btn.disabled = true;
+  const form = formes.get(card);
+  const btn = form.querySelector('button[type=submit]');
+  const rate = form.querySelector('.reglage-rate');
+  rate.hidden = true;
+  btn.disabled = true;
+  btn.textContent = 'Un instant…';
   try {
-    let rendu = true;
-    // Erreur sous un champ : save() rend false, rien à réessayer. Pas de connexion : « Réessayer » (23/12).
-    const ok = await enregistrerOuReessayer(async () => { rendu = await SETTINGS[card.id].save(); });
-    return ok && rendu !== false;
+    if (horsReseau()) throw new PasDeReseauError();
+    const avant = reglagesGardes;
+    const rendu = await SETTINGS[card.id].save();
+    // Dit à la fin : il remplace « Volumes enregistrés », qui n'est pas encore vrai.
+    if (reglagesGardes !== avant) toast(TOAST_REGLAGE_GARDE, 4000);
+    return rendu !== false;
   } catch (err) {
-    console.error(err);
+    (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
+    rate.textContent = REGLAGE_RATE;
+    rate.hidden = false;
     return false;
   } finally {
-    if (btn) btn.disabled = false;
+    btn.disabled = false;
+    btn.textContent = 'Enregistrer';
   }
 }
 
-// On quitte un réglage modifié sans avoir touché Annuler ni Enregistrer (Retour du téléphone, flèche, barre du bas,
-// un autre réglage…) : « Enregistrer vos changements ? » (Tanguy, 14/12 ; avant, les changements partaient sans un mot).
-// Rien de changé : on ne demande rien, le réglage se referme comme avec Annuler (règle du 07/12).
-// Rend true quand on peut partir (réglage enregistré ou abandonné, et refermé) ; false : on reste dans le réglage
-// (croix de la fenêtre, toucher à côté, Retour du téléphone, ou enregistrement raté, son erreur est sous les yeux).
-// revenir : comme pour closeSetting, la page revient où elle était avant « Modifier » (on reste sur la page).
-let questionEnregistrer = false;
-async function deciderReglage(card, revenir = false) {
-  if (questionEnregistrer) return false;
-  questionEnregistrer = true;
-  try {
-    const titre = card.querySelector('.setting-head h2')?.textContent.trim() || '';
-    const icone = card.querySelector('.setting-head .rg-ico use')?.getAttribute('href')?.replace('#i-', '') || 'gear';
-    const choix = await demanderEnregistrer(titre, icone);
-    if (!card.classList.contains('editing')) return true; // refermé entre-temps (changement de famille…)
-    if (choix === 'non') { closeSetting(card, revenir); return true; }
-    if (choix === 'oui' && await enregistrerReglage(card)) { closeSetting(card, revenir); return true; }
-    return false;
-  } finally {
-    questionEnregistrer = false;
-  }
-}
-
-// Ce qui fait quitter la page ou le réglage : barre du bas, flèche ou boutons du haut de la page, les trois choix de
-// Réglages, un lien. Touché avec un réglage modifié ouvert : on demande d'abord, puis le toucher reprend son cours.
-const SORTIES_REGLAGE = '#nav .nav-item, .page-head button, .page-head a, [data-reglages-choix], .tile[data-page], a[href]';
-let toucherRejoue = false;
-document.addEventListener('click', (e) => {
-  if (toucherRejoue || !session) return;
-  const el = e.target.closest?.(SORTIES_REGLAGE);
-  if (!el || el.closest('.dialog-back, .sheet')) return;
-  const card = reglageModifie();
-  if (!card || card.contains(el)) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  deciderReglage(card).then((partir) => {
-    if (!partir || !el.isConnected) return;
-    toucherRejoue = true;
-    try { el.click(); } finally { toucherRejoue = false; }
-  });
-}, true);
-
-// Où était la page avant « Modifier » : « Annuler », « Enregistrer » ou le Retour du téléphone y ramènent (Tanguy,
-// 07/12 : « quand on fait annuler ça renvoie vraiment pas au bon endroit »).
-const defilementAvantReglage = new WeakMap();
-
-// Position finale d'un élément une fois finis les glissements de hauteur en cours (hauteurDouce, 220 ms) : on avance
-// ces animations jusqu'au bout, on mesure, et on les remet où elles étaient, sans qu'aucune image ne soit dessinée.
-function hautApresGlissements(el) {
-  const anims = Array.from(document.querySelectorAll('.setting')).flatMap((c) => c.getAnimations?.() || []);
-  const temps = anims.map((a) => a.currentTime);
-  anims.forEach((a) => { try { a.currentTime = a.effect?.getTiming?.().duration || 220; } catch (e) { /* rien */ } });
-  const haut = el.getBoundingClientRect().top + window.scrollY;
-  anims.forEach((a, i) => { try { a.currentTime = temps[i]; } catch (e) { /* rien */ } });
-  return haut;
+// On quitte un réglage modifié sans toucher Annuler ni Enregistrer (croix, Retour du téléphone, toucher à côté) : la même
+// fenêtre demande « Enregistrer vos changements ? » (Tanguy, 14/12), sans en ouvrir une autre (29/12). Redemandé : on part.
+function demanderAvantDePartir(form, oui) {
+  form.classList.toggle('quitter', oui);
+  form.querySelector('.quitter-mot').hidden = !oui;
+  form.querySelector('.setting-cancel').textContent = oui ? 'Ne pas enregistrer' : 'Annuler';
+  if (oui) form.querySelector('.setting-actions').scrollIntoView({ block: 'nearest' });
 }
 
 function openSetting(card) {
-  // Un autre réglage ouvert avec un changement pas enregistré : on ne le referme plus en silence (tests du 21/11,
-  // étape 3 : Sylvie a perdu ses volumes en ouvrant « Nuit »). On y revient et on le dit.
-  const enCours = Array.from(document.querySelectorAll('.setting.editing')).find((other) => other !== card
-    && etatsOuverture.has(other) && etatsOuverture.get(other) !== etatReglage(other));
-  // Depuis le 14/12 : la même fenêtre « Enregistrer vos changements ? » que pour quitter la page, puis le nouveau
-  // réglage s'ouvre (avant : un message en bas, et il fallait revenir toucher Annuler ou Enregistrer).
-  if (enCours) {
-    deciderReglage(enCours).then((ok) => { if (ok && !card.classList.contains('editing')) openSetting(card); });
-    return;
-  }
-  // Un seul réglage ouvert à la fois : l'autre se referme (rien n'y avait changé). Le retour se fera là où l'on était
-  // avant d'ouvrir le premier.
-  const autre = Array.from(document.querySelectorAll('.setting.editing')).find((other) => other !== card);
-  defilementAvantReglage.set(card, autre ? (defilementAvantReglage.get(autre) ?? window.scrollY) : window.scrollY);
-  if (autre) closeSetting(autre, false);
-  // Un réglage qui a sa fenêtre à lui (Volumes) : rien ne se déplie dans la page.
-  if (SETTINGS[card.id]?.fenetre) { SETTINGS[card.id].fenetre(); return; }
-  SETTINGS[card.id]?.fill?.();
-  // La carte s'ouvre en glissant (01/12) : ce qui est dessous descend en douceur au lieu de sauter.
-  hauteurDouce(card, () => {
-    card.classList.add('editing');
-    card.querySelector('.setting-edit').hidden = false;
-    // En tête de liste (la personne, moi), le nom et la photo restent affichés pendant la modification.
-    const valeur = card.querySelector('.setting-value');
-    if (valeur) valeur.hidden = true;
-    card.querySelector('.setting-modify').hidden = true;
-  });
-  // Aucun champ ne prend la main tout seul : le clavier ne s'ouvre que si la personne touche le champ (Tanguy, 07/12 :
-  // « on ouvre rien directement »). Avant, le premier champ prenait la main et le clavier surgissait.
+  if (fenetresReglage.has(card)) return;
+  [...fenetresReglage.keys()].forEach(closeSetting); // un seul réglage ouvert à la fois
+  const reglage = SETTINGS[card.id];
+  const form = formes.get(card);
+  reglage.fill?.();
+  form.querySelector('.reglage-rate').hidden = true;
+  demanderAvantDePartir(form, false);
   // Ancien numéro : sélectionné quand la personne touche le champ, ce qu'elle tape le remplace (banc du 20/11 : Paul
   // et Inès tapaient à la suite ; Tanguy, 20/11).
-  const tel = card.querySelector('.setting-edit input[type=tel]');
+  const tel = form.querySelector('input[type=tel]');
   if (tel) tel.dataset.aSelectionner = '1';
-  // Le titre du réglage arrive toujours en haut, juste sous l'en-tête collant (Tanguy, 07/12). Un autre réglage
-  // ouvert plus haut se replie en même temps (220 ms) : on vise la place qu'aura la carte une fois ce repli fini.
-  // Avant, la place était mesurée pendant le repli : la page descendait trop et l'on arrivait sur le bas du réglage.
-  const entete = card.closest('section')?.querySelector('.page-head');
-  const haut = hautApresGlissements(card) - (entete ? entete.getBoundingClientRect().height : 0) - 12;
-  // Dernier réglage de la page : il faut de quoi défiler pour que son titre monte en haut.
-  const pad = card.closest('.page-pad');
-  if (pad) {
-    const manque = Math.ceil(haut + window.innerHeight - document.documentElement.scrollHeight);
-    if (manque > 0) { pad.style.minHeight = `${pad.getBoundingClientRect().height + manque}px`; pad.dataset.placeReglage = '1'; }
-  }
-  window.scrollTo({ top: Math.max(0, haut), behavior: 'smooth' });
+  form.hidden = false;
+  card.classList.add('editing');
+  const fenetre = fenetreReglage(reglage.titre || card.querySelector('.setting-head h2').textContent.trim(), form, {
+    fondInerte: !!reglage.fondInerte,
+    retenir: () => {
+      if (form.classList.contains('quitter') || etatsOuverture.get(card) === etatReglage(card)) return false;
+      demanderAvantDePartir(form, true);
+      return true;
+    },
+  });
+  fenetre.fond = form.closest('.dialog-back');
+  fenetresReglage.set(card, fenetre);
   etatsOuverture.set(card, etatReglage(card));
+  fenetre.fin.then(() => { if (fenetresReglage.get(card) === fenetre) closeSetting(card); });
 }
-
-// revenir : la page redescend (ou remonte) en douceur là où elle était avant « Modifier ». Faux quand un autre réglage
-// s'ouvre à sa place (c'est lui qui décide où va la page).
 document.addEventListener('focusin', (e) => {
   const champ = e.target;
   if (!champ?.dataset?.aSelectionner) return;
@@ -9787,42 +9734,46 @@ document.addEventListener('focusin', (e) => {
   setTimeout(() => { if (document.activeElement === champ && champ.value) champ.select(); }, 60);
 });
 
-function closeSetting(card, revenir = true) {
+function closeSetting(card) {
+  const fenetre = fenetresReglage.get(card);
+  if (!fenetre) return;
+  fenetresReglage.delete(card);
   etatsOuverture.delete(card);
+  card.classList.remove('editing');
   // Photo choisie pas enregistrée (Annuler, croix, Retour, autre page) : l'ancienne revient.
   if (photoEnAttente.delete(card.id)) { renderFace(); renderTabletFace(); }
-  const avant = defilementAvantReglage.get(card);
-  defilementAvantReglage.delete(card);
-  hauteurDouce(card, () => {
-    card.classList.remove('editing');
-    card.querySelector('.setting-edit').hidden = true;
-    const valeur = card.querySelector('.setting-value');
-    if (valeur) valeur.hidden = false;
-    card.querySelector('.setting-modify').hidden = false;
-  });
-  if (!revenir) return;
-  const pad = card.closest('.page-pad');
-  if (pad?.dataset.placeReglage) { delete pad.dataset.placeReglage; pad.style.minHeight = ''; }
-  // Sans place gardée (ouvert par un lien, une carte de l'accueil) : la carte refermée reste sous les yeux.
-  let cible = avant;
-  if (cible == null) {
-    const entete = card.closest('section')?.querySelector('.page-head');
-    const hautCarte = hautApresGlissements(card) - (entete ? entete.getBoundingClientRect().height : 0) - 12;
-    if (hautCarte >= window.scrollY) return;
-    cible = hautCarte;
-  }
-  window.scrollTo({ top: Math.max(0, cible), behavior: 'smooth' });
+  SETTINGS[card.id].ferme?.();
+  fenetre.fermer();
+  // Le formulaire reste dans la fenêtre pendant qu'elle s'efface (150 ms), puis revient dans sa carte juste avant qu'elle
+  // ne soit retirée. Déjà rouvert : il est dans sa nouvelle fenêtre.
+  const form = formes.get(card);
+  setTimeout(() => {
+    if (form.closest('.dialog-back') !== fenetre.fond) return;
+    form.hidden = true;
+    card.append(form);
+  }, 120);
 }
 
 document.querySelectorAll('.setting').forEach((card) => {
-  // Toute la ligne (icône, titre, valeur, chevron) ouvre le réglage ; ouverte, seuls ses champs répondent.
-  card.addEventListener('click', (e) => {
-    if (card.classList.contains('editing') || e.target.closest('.setting-edit')) return;
-    openSetting(card);
-  });
-  if (!card.querySelector('.setting-edit')) return; // il a sa fenêtre
-  card.querySelector('.setting-cancel').addEventListener('click', () => closeSetting(card));
-  card.querySelector('.setting-edit').addEventListener('submit', async (e) => {
+  const form = card.querySelector('.setting-edit');
+  formes.set(card, form);
+  form.dataset.reglage = card.id;
+  const actions = form.querySelector('.setting-actions');
+  const mot = document.createElement('p');
+  mot.className = 'quitter-mot';
+  mot.setAttribute('role', 'status');
+  mot.textContent = 'Enregistrer vos changements ?';
+  mot.hidden = true;
+  const rate = document.createElement('p');
+  rate.className = 'error small reglage-rate';
+  rate.setAttribute('role', 'alert');
+  rate.hidden = true;
+  actions.before(rate, mot);
+  // Toute la ligne (icône, titre, valeur, chevron) ouvre le réglage.
+  card.addEventListener('click', () => openSetting(card));
+  form.addEventListener('input', () => { if (form.classList.contains('quitter')) demanderAvantDePartir(form, false); });
+  form.querySelector('.setting-cancel').addEventListener('click', () => closeSetting(card));
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (await enregistrerReglage(card)) closeSetting(card);
   });
@@ -9886,7 +9837,14 @@ function tabletteAPris() {
   attenteTablette = null;
   direSurLigne(ligne, 'C\'est fait : la tablette a pris le réglage.', 3500);
 }
-const saveFamily = (data, message, ligne = null) => {
+// La réponse d'un réglage coupé dans une fenêtre : elle se referme seule, sauf s'il y a quelque chose à lire.
+const reponseReglage = (parti, message, horsLigne = false) => (!parti ? [message, 'Pas de réseau : ce sera enregistré dès son retour.']
+  : horsLigne ? [message, 'La tablette est hors ligne : elle prendra ce réglage à son retour.'] : [message, '', { bref: true }]);
+// ou : la ligne du réglage, où la réponse s'écrit ; true : la réponse est rendue pour la fenêtre (couper), rien ne
+// s'affiche ailleurs ; null : en bas de l'écran.
+const saveFamily = (data, message, ou = null) => {
+  const dansFenetre = ou === true;
+  const ligne = dansFenetre ? null : ou;
   const avant = reglagesVus();
   // Seulement si un réglage change vraiment : la tablette ne répond pas à un réglage identique.
   const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
@@ -9896,7 +9854,8 @@ const saveFamily = (data, message, ligne = null) => {
   const change = Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
     && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
   const horsLigne = change && tabletMembers.length > 0 && !membresDuCache && !tabletteEnLigne();
-  return ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })).then((parti) => {
+  return ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) }), !dansFenetre).then((parti) => {
+    if (dansFenetre) return reponseReglage(parti, message, horsLigne);
     if (!parti) return; // gardé : ecrireReglage le dit
     if (horsLigne) direSurLigne(ligne, `${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
     else if (pourLaTablette) attendreTablette(avant, ligne);
@@ -9931,6 +9890,7 @@ $('nom-prepare-input').addEventListener('input', () => showError($('nom-prepare-
 
 // Nom de la tablette (nom de la famille).
 SETTINGS['family-name-card'] = {
+  titre: 'Photo et nom',
   fill() {
     $('family-name').value = session.family.name;
     showError($('family-name-error'), '');
@@ -9964,6 +9924,7 @@ const messagePhoto = (photo, autreChange, seulAutre, lesDeux) => (photo && autre
 
 // Ma photo et mon prénom (Profil) : écrits ensemble, en une fois, au toucher de « Enregistrer ».
 SETTINGS['my-name-card'] = {
+  titre: 'Ma photo et mon prénom',
   fill() { $('my-name').value = session.member.name; showError($('my-name-error'), ''); },
   async save() {
     const name = prenomPropre($('my-name').value);
@@ -10339,7 +10300,7 @@ SETTINGS['diaporama-card'] = {
     return true;
   },
 };
-const saveOptions = (patch, message, ligne = null) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message, ligne);
+const saveOptions = (patch, message, ou = null) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message, ou);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.
 // Couper demande d'abord une confirmation, allumer non (Tanguy, 12/12) : « Annuler » ou la croix remet
@@ -10353,13 +10314,9 @@ for (const [id, champ, oui, non, question] of [
   $(id).addEventListener('change', async () => {
     const el = $(id);
     const on = el.checked;
+    if (!on) { await couper(el, question, () => saveOptions({ [champ]: false }, non, true)); return; }
     el.disabled = true;
-    if (!on && !await askConfirm(question)) {
-      el.checked = true;
-      el.disabled = false;
-      return;
-    }
-    if (!await enregistrerOuReessayer(() => saveOptions({ [champ]: on }, on ? oui : non, champ === 'lecture' ? $('opt-lecture-ligne') : null))) el.checked = !on;
+    if (!await enregistrerOuReessayer(() => saveOptions({ [champ]: true }, oui, champ === 'lecture' ? $('opt-lecture-ligne') : null))) el.checked = false;
     el.disabled = false;
   });
 }
@@ -10372,13 +10329,13 @@ const deQuiRaccrocher = () => (session.family?.nomAChoisir || !session.family?.n
 $('opt-raccrocher').addEventListener('change', async () => {
   const el = $('opt-raccrocher');
   const on = el.checked;
-  el.disabled = true;
-  if (!on && !await askConfirm(`Enlever le bouton « Raccrocher » de la tablette ${deQuiRaccrocher()} ? C'est vous qui raccrocherez. Un appel sans réponse ou sans image s'arrête toujours tout seul.`)) {
-    el.checked = true;
-    el.disabled = false;
+  if (!on) {
+    await couper(el, `Enlever le bouton « Raccrocher » de la tablette ${deQuiRaccrocher()} ? C'est vous qui raccrocherez. Un appel sans réponse ou sans image s'arrête toujours tout seul.`,
+      () => saveFamily({ sansRaccrocher: true }, 'Bouton « Raccrocher » enlevé de la tablette', true));
     return;
   }
-  if (!await enregistrerOuReessayer(() => saveFamily({ sansRaccrocher: !on }, on ? 'Bouton « Raccrocher » remis sur la tablette' : 'Bouton « Raccrocher » enlevé de la tablette'))) el.checked = !on;
+  el.disabled = true;
+  if (!await enregistrerOuReessayer(() => saveFamily({ sansRaccrocher: false }, 'Bouton « Raccrocher » remis sur la tablette'))) el.checked = false;
   el.disabled = false;
 });
 
@@ -10410,13 +10367,13 @@ document.querySelectorAll('#accueil-card .setting-head, #accueil-value').forEach
 $('opt-jeux').addEventListener('change', async () => {
   const el = $('opt-jeux');
   const on = el.checked;
-  el.disabled = true;
-  if (!on && !await askConfirm('Enlever les jeux de la tablette ? Le bouton « Jeux » disparaîtra de son accueil.')) {
-    el.checked = true;
-    el.disabled = false;
+  const jeux = Object.fromEntries(JEUX.map(([id]) => [id, on]));
+  if (!on) {
+    await couper(el, 'Enlever les jeux de la tablette ? Le bouton « Jeux » disparaîtra de son accueil.', () => saveOptions({ jeux }, 'Jeux enlevés de la tablette', true));
     return;
   }
-  if (!await enregistrerOuReessayer(() => saveOptions({ jeux: Object.fromEntries(JEUX.map(([id]) => [id, on])) }, on ? 'Jeux ajoutés sur la tablette' : 'Jeux enlevés de la tablette'))) el.checked = !on;
+  el.disabled = true;
+  if (!await enregistrerOuReessayer(() => saveOptions({ jeux }, 'Jeux ajoutés sur la tablette'))) el.checked = false;
   el.disabled = false;
 });
 // Durée d'un envoi à l'écran et luminosité du jour : plus réglables (Tanguy, 14/12). La tablette garde 5 minutes
@@ -10567,7 +10524,7 @@ function deplacerSos(uid, sens) {
   sosOrdreBouge = uid;
   dessinerSosOrdre({ uid, haut: sens < 0 });
   const m = allMembers.find((x) => x.id === uid);
-  $('sos-ordre-annonce').textContent = `${m?.name || 'Ce proche'} passe en n° ${j + 1} (pas encore enregistré).`;
+  $('sos-ordre-annonce').textContent = `${m?.name || 'Ce proche'} passe en n° ${j + 1}`;
 }
 
 $('sos-ordre-defaut').addEventListener('click', () => {
@@ -10575,7 +10532,7 @@ $('sos-ordre-defaut').addEventListener('click', () => {
   sosOrdreDefautDemande = true;
   sosOrdreBouge = null;
   dessinerSosOrdre();
-  $('sos-ordre-annonce').textContent = 'Ordre par défaut remis (pas encore enregistré).';
+  $('sos-ordre-annonce').textContent = 'Ordre par défaut remis';
 });
 
 SETTINGS['sos-ordre-card'] = {
@@ -10765,33 +10722,21 @@ function lignesVolumes(dans, prefixe = '') {
   }
   return { changes: () => Object.fromEntries(Object.entries(barres).map(([c, e]) => [c, Number(e.value)]).filter(([c, v]) => v !== depart[c])) };
 }
+let volumesOuverts = null;
 SETTINGS['volume-card'] = {
-  async fenetre() {
-    const corps = document.createElement('div');
-    corps.className = 'volumes';
-    const volumes = lignesVolumes(corps);
-    const phrase = `Les essais s'entendent chez ${session.family.name}.`;
-    const fermee = fenetreVolumes(phrase, corps, async (bouton, fenetre) => {
-      arreterEssai();
-      const changes = volumes.changes();
-      if (!Object.keys(changes).length) { fenetre.fermer(true); return; }
-      const rate = () => fenetre.texte('Pas enregistré. Vérifiez la connexion de ce téléphone, puis réessayez.');
-      if (horsReseau()) { rate(); return; }
-      bouton.disabled = true;
-      bouton.textContent = 'Un instant…';
-      try {
-        await saveFamily(changes, 'Volumes enregistrés', $('volume-card'));
-        fenetre.fermer(true);
-      } catch (err) {
-        console.error(err);
-        rate();
-        bouton.disabled = false;
-        bouton.textContent = 'Enregistrer';
-      }
-    });
+  fondInerte: true, // une barre lâchée à côté de la fenêtre ne la ferme pas
+  fill() {
+    $('volumes-ou').textContent = `Les essais s'entendent chez ${session.family.name}.`;
+    $('volumes').replaceChildren();
+    volumesOuverts = lignesVolumes($('volumes'));
     majEcouter();
-    await fermee;
-    arreterEssai(); // fenêtre fermée : la tablette se tait
+  },
+  ferme: () => arreterEssai(), // la tablette se tait
+  async save() {
+    arreterEssai();
+    const changes = volumesOuverts.changes();
+    if (Object.keys(changes).length) await saveFamily(changes, 'Volumes enregistrés', $('volume-card'));
+    return true;
   },
 };
 
@@ -10912,6 +10857,7 @@ $('sons-appel').replaceChildren(...SONS_APPEL.map((x) => {
   return ligne;
 }));
 SETTINGS['sons-card'] = {
+  ferme: () => arreterEcoute(),
   fill() {
     const id = sonChoisi();
     document.querySelectorAll('.son-essai').forEach((b) => motEcoute(b, ''));
@@ -11911,7 +11857,6 @@ async function verifierCodeTel(saisi) {
     renderTel();
     renderTuileTelephone();
     renderContact();
-    toast('Numéro vérifié');
     return '';
   } catch (err) {
     const c = String(err?.code || '').replace('functions/', '');
@@ -12044,11 +11989,13 @@ async function fenetreMonNumero() {
         const erreur = await demanderCodeTel(tel);
         if (erreur) { showError(err, erreur); return; }
         rememberTel(tel);
-        api.fermer('code');
+        if (telAVerifier()) api.fermer('code'); else api.faite(...NUMERO_VERIFIE());
       }) },
     ]);
   if (r === 'code') fenetreCodeTel();
 }
+// Le numéro vient d'être confirmé : dit dans la fenêtre où l'on a tapé le code.
+const NUMERO_VERIFIE = () => ['Numéro vérifié', `${nomDuProche() || 'Votre proche'} peut maintenant vous appeler.`];
 async function fenetreCodeTel() {
   const aVerif = telAVerifier();
   if (!aVerif) return;
@@ -12061,12 +12008,12 @@ async function fenetreCodeTel() {
       { label: 'Valider', cls: 'primary', action: (b, api) => occupe(b, 'Vérification…', async () => {
         showError(err, '');
         const erreur = await verifierCodeTel(champ.value);
-        if (erreur) showError(err, erreur); else api.fermer(true);
+        if (erreur) showError(err, erreur); else api.faite(...NUMERO_VERIFIE());
       }) },
-      { label: 'Renvoyer un code', cls: 'secondary', action: (b) => occupe(b, 'Envoi…', async () => {
+      { label: 'Renvoyer un code', cls: 'secondary', action: (b, api) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
         const erreur = await demanderCodeTel(telAVerifier());
-        if (erreur) showError(err, erreur); else toast('Nouveau code envoyé par SMS.');
+        if (erreur) showError(err, erreur); else api.texte(`Nouveau code envoyé par SMS au ${aVerif.replace(/ /g, '\u00a0')}.`);
       }).then(() => attenteRenvoi(b)) },
     ]);
 }
@@ -12104,18 +12051,19 @@ async function fenetreConfirmerNumero() {
   const ouverte = session;
   const nom = nomDuProche() || 'votre proche';
   const tel = telPropre(session.member.telephone) || telAVerifier();
-  let erreur = '';
-  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, null, [
+  const err = Object.assign(document.createElement('p'), { className: 'error', hidden: true });
+  err.setAttribute('role', 'alert');
+  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, err, [
     { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
-      erreur = await demanderCodeTel(tel);
-      api.fermer('code');
+      showError(err, '');
+      const erreur = await demanderCodeTel(tel);
+      if (erreur) showError(err, erreur);
+      else if (telAVerifier()) api.fermer('code');
+      else api.faite(...NUMERO_VERIFIE()); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
     }) },
     { label: 'Plus tard', value: false, cls: 'link' },
   ]);
-  if (r !== 'code' || session !== ouverte) return;
-  if (erreur) toast(erreur, 5000);
-  else if (telAVerifier()) fenetreCodeTel();
-  else toast('Numéro vérifié'); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
+  if (r === 'code' && session === ouverte) fenetreCodeTel();
 }
 
 // Ce que la page « Configurer votre téléphone » (configurer.js) doit savoir de la famille et de ce compte.
@@ -13442,31 +13390,32 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     const gardes = session ? (await mesEnvoisGardes()).length : 0;
     const reste = !gardes ? '' : gardes > 1 ? `\n${gardes} envois ne sont pas encore partis. Ils partiront quand vous vous reconnecterez ici.`
       : '\n1 envoi n\'est pas encore parti. Il partira quand vous vous reconnecterez ici.';
-    if (!await askConfirm(`Se déconnecter de Papote sur ce téléphone ?${reste}`)) return;
-    const uid = session?.uid || authUser?.uid;
-    const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
-    // Pas encore de famille et arrivé par un lien d'invitation (mauvaise adresse, on se déconnecte pour en changer) :
-    // l'invitation est celle du téléphone, pas du compte ; elle reste pour la connexion suivante (14/12). Avant, elle
-    // était oubliée avec le compte, et le nouveau compte arrivait sur « Entrez le code famille ».
-    const invitation = !session && inviteCode() ? [inviteCode(), invitePour(), invitePar()] : null;
-    stopSession();
-    // Un bandeau du compte qui part (« Photo envoyée à Mamie Emma », 4 s) ne reste pas sous les yeux du suivant.
-    clearTimeout(toast.timer);
-    $('toast').hidden = true;
-    show('loading');
-    // Une seconde au plus (Tanguy, 09/12 : « On y est presque… » s'affichait, la déconnexion attendait jusqu'à 3 s le
-    // retrait des sonneries, puis l'effacement de la copie locale de la base, plusieurs secondes sur un téléphone).
-    // Le retrait des sonneries a 0,8 s (le serveur rattrape, functions/jeton-unique.js) ; la page de connexion
-    // s'affiche dès que le compte est sorti, et le ménage de la copie locale se finit derrière elle : la prochaine
-    // entrée dans l'appli l'attend (enterApp).
-    await forgetThisPhone(fids, uid, 800);
-    await logOut();
-    myFamilies = [];
-    // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
-    oublierCompte();
-    if (invitation) rememberInviteCode(...invitation);
-    menageEnCours = viderCacheLocal().then(() => true, () => true);
-    showLogin(false);
+    await questionFaire(`Se déconnecter de Papote sur ce téléphone ?${reste}`, async () => {
+      const uid = session?.uid || authUser?.uid;
+      const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
+      // Pas encore de famille et arrivé par un lien d'invitation (mauvaise adresse, on se déconnecte pour en changer) :
+      // l'invitation est celle du téléphone, pas du compte ; elle reste pour la connexion suivante (14/12). Avant, elle
+      // était oubliée avec le compte, et le nouveau compte arrivait sur « Entrez le code famille ».
+      const invitation = !session && inviteCode() ? [inviteCode(), invitePour(), invitePar()] : null;
+      stopSession();
+      // Un bandeau du compte qui part (« Photo envoyée à Mamie Emma », 4 s) ne reste pas sous les yeux du suivant.
+      clearTimeout(toast.timer);
+      $('toast').hidden = true;
+      show('loading');
+      // Une seconde au plus (Tanguy, 09/12 : « On y est presque… » s'affichait, la déconnexion attendait jusqu'à 3 s le
+      // retrait des sonneries, puis l'effacement de la copie locale de la base, plusieurs secondes sur un téléphone).
+      // Le retrait des sonneries a 0,8 s (le serveur rattrape, functions/jeton-unique.js) ; la page de connexion
+      // s'affiche dès que le compte est sorti, et le ménage de la copie locale se finit derrière elle : la prochaine
+      // entrée dans l'appli l'attend (enterApp).
+      await forgetThisPhone(fids, uid, 800);
+      await logOut();
+      myFamilies = [];
+      // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
+      oublierCompte();
+      if (invitation) rememberInviteCode(...invitation);
+      menageEnCours = viderCacheLocal().then(() => true, () => true);
+      showLogin(false);
+    });
   } finally {
     deconnexionEnCours = false;
   }
@@ -13864,7 +13813,7 @@ async function annoncerSepa() {
   const ouverte = session;
   for (let i = 0; i < 40 && session === ouverte; i++) {
     if (session.family?.paiement?.moyen === 'sepa') {
-      notice('C\'est noté : les prochains mois seront prélevés sur votre compte. Merci !');
+      fenetreFaite('C\'est fait', 'Les prochains mois seront prélevés sur votre compte. Merci !');
       return;
     }
     await new Promise((ok) => setTimeout(ok, 500));
@@ -13878,7 +13827,7 @@ async function annoncerPayeur() {
   const ouverte = session;
   for (let i = 0; i < 40 && session === ouverte; i++) {
     if ((session.family?.payeurUid || session.family?.createdBy) === session.uid) {
-      notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
+      fenetreFaite('C\'est fait', 'Vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
       return;
     }
     await new Promise((ok) => setTimeout(ok, 500));
@@ -13918,9 +13867,8 @@ function annoncerDemande() {
   demandeEnvoyee = null;
   if (!demande || demande.fid === session?.fid) return;
   const famille = demande.pour ? `la famille ${deOuD(demande.pour)}${demande.pour}` : 'cette famille';
-  notice(demande.deja
-    ? `Vous avez déjà demandé à rejoindre ${famille} : un responsable doit accepter votre arrivée.`
-    : `Demande envoyée pour rejoindre ${famille} : un responsable va accepter votre arrivée. Elle apparaîtra ici, avec vos autres familles.`);
+  if (demande.deja) notice(`Vous avez déjà demandé à rejoindre ${famille} : un responsable doit accepter votre arrivée.`);
+  else fenetreFaite('Demande envoyée', `Un responsable de ${famille} va accepter votre arrivée. Elle apparaîtra ici, avec vos autres familles.`);
 }
 
 function renderFamilySwitch(current) {

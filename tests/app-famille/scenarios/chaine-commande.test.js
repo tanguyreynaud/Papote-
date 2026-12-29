@@ -419,8 +419,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await p.locator('#invite-email-card').waitFor({ state: 'visible' });
   await p.fill('#invite-email', 'paul@exemple.fr');
   await p.click('#form-invite button[type=submit]');
-  await g.repondre(marie, 'Inviter');
-  await g.toast(marie, 'Invitation envoyée à');
+  await g.repondre(marie, 'Inviter', { fait: 'Invitation envoyée' });
   const invit = g.dernierMail('paul@exemple.fr');
   assert.ok(invit, 'e-mail d\'invitation parti');
   const codes = await g.codesEmail('paul@exemple.fr');

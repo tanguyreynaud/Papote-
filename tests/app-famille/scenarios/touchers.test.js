@@ -56,21 +56,20 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   // et « Galerie » ouvre le choix d'une photo.
   await p.click('#tface-empty');
   await p.locator('#form-family-name').waitFor();
-  await p.click('#tface-empty');
   assert.match(await g.texteFenetre(julie), /Appareil photo[\s\S]*Galerie/);
   assert.doesNotMatch(await g.texteFenetre(julie), /Retirer/, 'rien à retirer sans photo');
   await p.waitForTimeout(600);
   const choisi = p.waitForEvent('filechooser');
-  await g.repondre(julie, 'Galerie');
+  await p.click('#tface-galerie');
   await (await choisi).setFiles([]).catch(() => {});
-  await p.click('#family-name-card .setting-cancel');
+  await p.click('[data-reglage="family-name-card"] .setting-cancel');
   // Le titre et la valeur d'un réglage : comme « Modifier ».
   await p.click('#sleep-value');
   await p.locator('#form-sleep').waitFor();
-  await p.click('#sleep-card .setting-cancel');
+  await p.click('[data-reglage="sleep-card"] .setting-cancel');
   await p.click('#family-name-card h2');
   await p.locator('#form-family-name').waitFor();
-  await p.click('#family-name-card .setting-cancel');
+  await p.click('[data-reglage="family-name-card"] .setting-cancel');
   await p.click('#wifi-current');
   await p.locator('#sheet-wifi').waitFor();
   await p.click('#wifi-close');
@@ -94,12 +93,10 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   } else await p.click('#face-empty');
   await p.locator('#form-my-name').waitFor();
   // Ouverte, la fenêtre photo (Tanguy, 23/11) : Appareil photo et Galerie, une croix pour fermer.
-  await p.click('#face-changer');
   assert.match(await g.texteFenetre(julie), /Appareil photo[\s\S]*Galerie/);
   await p.waitForTimeout(600);
   await p.click('.dialog-back:not(.closing) .dialog-croix'); // la croix ferme la fenêtre (Tanguy, 23/11)
   await p.locator('.dialog-back').first().waitFor({ state: 'detached' });
-  await p.click('#my-name-card .setting-cancel');
 
   // Photos : « Envoyé, pas vu » dit que Mamie ne l'a pas encore vue.
   await g.retourAccueil(julie);
@@ -238,12 +235,12 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   for (const carte of ['family-name-card', 'meteo-card', 'sos-ordre-card', 'alerte-pas-vue-card', 'sleep-card']) {
     for (const cible of carte === 'family-name-card' ? ['h2', '.setting-modify'] : ['h2', '.setting-value', '.setting-modify']) {
       await verifier([`#${carte} ${cible}`]);
-      await p.click(`#${carte} .setting-cancel`);
+      await p.locator('.dialog-back').waitFor({ state: 'detached' });
     }
   }
   await p.click('#family-name-card .setting-modify');
-  await verifier(['#tface-changer']);
-  await p.click('#family-name-card .setting-cancel');
+  await verifier(['#tface-galerie']);
+  await p.locator('.dialog-back').waitFor({ state: 'detached' });
   await verifier(['#remote-card summary', '#remote-card [data-cmd="status"]']);
   // La tablette du banc ne répond pas : au bout de 15 s, « La tablette ne répond pas » s'ouvre. On l'attend et on la
   // ferme ici, sinon elle arrive au milieu de la suite (selon le temps des fenêtres de Volumes, 14/12).
@@ -255,14 +252,14 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   // Volumes : toute la ligne ouvre la fenêtre ; les essais se passent sur leur ligne, dans cette même fenêtre (29/12).
   await verifier(['#volume-card h2', '#volume-card .setting-value', '#volume-card .setting-modify']);
   await p.click('#volume-card .setting-modify');
-  await p.locator('.dialog-volumes').waitFor();
+  await p.locator('.dialog-reglage').waitFor();
   for (const quoi of ['voix', 'appel', 'sonnerie']) {
-    const b = p.locator(`.dialog-volumes [data-essai="${quoi}"]`);
+    const b = p.locator(`.dialog-reglage [data-essai="${quoi}"]`);
     await b.click();
-    await p.locator('.dialog-volumes .volume-aide', { hasText: 'On attend la tablette…' }).waitFor();
+    await p.locator('.dialog-reglage .volume-aide', { hasText: 'On attend la tablette…' }).waitFor();
     await p.waitForTimeout(700);
     await b.click();
-    await p.locator('.dialog-volumes .volume-aide.dit', { hasText: 'Arrêté.' }).waitFor();
+    await p.locator('.dialog-reglage .volume-aide.dit', { hasText: 'Arrêté.' }).waitFor();
   }
   await g.repondre(julie, 'Annuler');
   // Profil.
@@ -273,12 +270,12 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   for (const carte of ['my-name-card', 'my-genre-card']) {
     for (const cible of carte === 'my-name-card' ? ['h2', '.setting-modify'] : ['h2', '.setting-value']) {
       await verifier([`#${carte} ${cible}`]);
-      await p.click(`#${carte} .setting-cancel`);
+      await p.locator('.dialog-back').waitFor({ state: 'detached' });
     }
   }
   await verifier(['#apparence-card summary', '#view-profile [data-theme-choice]:not(.active)']);
   await p.click('#my-name-card .setting-modify');
-  await verifier(['#face-changer']);
+  await verifier(['#face-galerie']);
 });
 
 // V14 (testeur, 17/11) : « Tout télécharger » sur une page Photos vide ne servait à rien. Caché tant qu'il n'y a
