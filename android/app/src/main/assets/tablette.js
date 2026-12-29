@@ -507,7 +507,7 @@
     show($('frame-caption'), has);
     show($('frame-empty'), !has);
     if (!has) { cadreAffiche = null; renderInvite(); bootPret('photo'); return; }
-    frameIndex = frameIndex % Math.min(photos.length, 20);
+    frameIndex = frameIndex % photos.length;
     var p = photos[frameIndex];
     crossfadeFrame(p, function () {
       setCaption(p);
@@ -991,7 +991,7 @@
   function nonVuesEnPremier() {
     if (asleep || window.papotePaused) return;
     var file = [], ids = {};
-    for (var i = 0; i < Math.min(photos.length, 20) && file.length < NON_VUES_MAX; i++) {
+    for (var i = 0; i < photos.length && file.length < NON_VUES_MAX; i++) {
       var p = photos[i];
       if (p.seen || ids[p.id] || attendSonTour(p)) continue;
       ids[p.id] = true;
@@ -1004,7 +1004,7 @@
   function montrerNonVue() {
     while (nonVues && nonVues.file.length) {
       var voulu = nonVues.file[0], idx = -1;
-      for (var i = 0; i < Math.min(photos.length, 20) && idx < 0; i++) if (memePhoto(photos[i], voulu)) idx = i;
+      for (var i = 0; i < photos.length && idx < 0; i++) if (memePhoto(photos[i], voulu)) idx = i;
       if (idx < 0 || photos[idx].seen) { nonVues.file.shift(); continue; } // effacée ou vue entre-temps
       frameIndex = idx;
       nonVues.debut = Date.now();
@@ -5136,7 +5136,7 @@
         },
         photos: function () {
           var out = [], vus = {};
-          for (var i = 0; i < photos.length; i++) {
+          for (var i = 0; i < photos.length && i < 300; i++) {
             var u = photos[i] && photos[i].image;
             if (!u || photos[i].garder === false) continue; // pas dans son diaporama : jamais dans les jeux
             var cle = empreintes[u] ? 'e:' + empreintes[u] : 'u:' + u;
@@ -5863,6 +5863,63 @@
 
   // Photo suivante sur l'accueil, au rythme choisi par la famille (frameMs) : relu à chaque photo, et repris tout de
   // suite quand la famille change la vitesse (setOptions).
+  // ---------- Le tour de l'accueil : environ 30 minutes, quelle que soit la vitesse (Tanguy, 29/12) ----------
+  // Avant : les 20 dernières photos en boucle, 4 minutes. Chaque photo déjà vue passe une fois par tour, les plus
+  // récentes d'abord choisies : 150 à la vitesse normale, 75 en lent, 250 en rapide. Une photo pas encore vue, même
+  // très ancienne, passe 3 fois jusqu'à être vue, puis comme les autres. Les pas vues ne prennent jamais plus de la
+  // moitié du tour : au-delà d'une place sur dix en triple, elles passent une fois, à tour de rôle d'un tour à l'autre.
+  // C'est la seule règle pour les pas vues (elle remplace le retour chaque jour pendant 7 jours du 26/12) ; juste après un
+  // appel ou un envoi, elles passent en plus tout de suite (nonVuesEnPremier).
+  // 20 photos ou moins : la simple boucle (4 minutes), où tout revient déjà souvent.
+  var TOUR_MS = 30 * 60000, TOUR_FOIS = 3;
+  function tourAccueil(liste, rythme, numero) {
+    var i, k, places = Math.round(TOUR_MS / rythme), vues = [], pasVues = [];
+    if (liste.length <= 20) return liste.slice();
+    for (i = 0; i < liste.length; i++) (liste[i].seen ? vues : pasVues).push(liste[i]);
+    var triples = pasVues.splice(0, Math.floor(places / 10));
+    var simples = [], n = Math.min(pasVues.length, Math.floor(places / 5));
+    for (i = 0; i < n; i++) simples.push(pasVues[(numero * n + i) % pasVues.length]);
+    vues = vues.slice(0, places - triples.length * TOUR_FOIS - n);
+    var tour = [];
+    for (k = 0; k < TOUR_FOIS; k++) {
+      // Trois parties : dans chacune, toutes les pas vues en triple, et un tiers des autres, des récentes aux anciennes.
+      var devant = triples.slice(), fond = [];
+      for (i = k; i < simples.length; i += TOUR_FOIS) devant.push(simples[i]);
+      for (i = k; i < vues.length; i += TOUR_FOIS) fond.push(vues[i]);
+      var f = 0;
+      for (i = 0; i < devant.length; i++) {
+        tour.push(devant[i]);
+        while (f < Math.round((i + 1) * fond.length / devant.length)) tour.push(fond[f++]);
+      }
+      while (f < fond.length) tour.push(fond[f++]);
+    }
+    return tour;
+  }
+  var tour = null; // { suite: [photos], pos, numero, tete, rythme, total, passees }
+  function clePhoto(p) { return p.id + '|' + p.image; }
+  // La photo suivante de l'accueil (son rang dans « photos »).
+  function photoSuivanteAccueil() {
+    var rangs = {}, i, tete = photos[0].id, rythme = frameMs();
+    for (i = 0; i < photos.length; i++) rangs[clePhoto(photos[i])] = i;
+    for (var essai = 0; essai < 2; essai++) {
+      // Nouvelle photo, vitesse changée, ou bien plus de photos (reprises en Wi-Fi) : un tour neuf.
+      if (!tour || tour.tete !== tete || tour.rythme !== rythme || photos.length > tour.total + 20 || tour.pos >= tour.suite.length) {
+        var numero = tour ? tour.numero + 1 : 0;
+        tour = { suite: tourAccueil(photos, rythme, numero), pos: 0, numero: numero, tete: tete, rythme: rythme, total: photos.length, passees: {} };
+        if (photos[frameIndex]) tour.passees[clePhoto(photos[frameIndex])] = true; // à l'écran en ce moment
+      }
+      while (tour.pos < tour.suite.length) {
+        var cle = clePhoto(tour.suite[tour.pos++]), rang = rangs[cle];
+        if (rang === undefined) continue; // effacée par la famille
+        if (tour.passees[cle] && photos[rang].seen) continue; // vue depuis : plus de répétition
+        if (rang === frameIndex && photos.length > 1) continue; // déjà à l'écran
+        tour.passees[cle] = true;
+        return rang;
+      }
+    }
+    return (frameIndex + 1) % photos.length;
+  }
+
   var cadreTimer = null, cadreRythme = 0;
   function planifierCadre() {
     clearTimeout(cadreTimer);
@@ -5872,7 +5929,7 @@
       // La nuit, sous l'écran noir, la photo de l'accueil ne change plus : chaque changement relançait
       // un fondu et un zoom de 12 s (FRAME_MS = 12 s, donc une animation sans fin) que personne ne voit.
       if (!photos.length || !isShown('view-home') || asleep || nonVues) return; // photos pas vues d'abord : leur propre rythme (ap08)
-      frameIndex = (frameIndex + 1) % Math.min(photos.length, 20);
+      frameIndex = photoSuivanteAccueil();
       renderFrame();
     }, cadreRythme);
   }
