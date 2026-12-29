@@ -392,7 +392,7 @@ test('Déconnecté pendant l\'attente : à la reconnexion, « Demande envoyée �
   assert.deepStrictEqual({ day: fiche.moi.day, month: fiche.moi.month, year: fiche.moi.year }, { day: 12, month: 5, year: 1985 });
   assert.ok(fiche.moi.tel, 'numéro gardé');
   assert.strictEqual(fiche.telephone, undefined, 'le numéro n\'entre dans « telephone » qu\'à l\'arrivée dans la famille');
-  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' }).locator('.af-scene img.cs-visage').waitFor();
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' }).locator('.af-scene img.cs-visage').waitFor({ state: 'attached' }); // sa carte attend derrière « Installer »
 
   const deconnecter = async () => {
     await marc.page.click('#view-pending [data-action="other-family"]');
