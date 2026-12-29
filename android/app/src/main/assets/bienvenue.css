@@ -329,3 +329,14 @@
 @media (prefers-reduced-motion: no-preference) {
   .bonjour.welcome-entre { animation: welcome-fondu .6s ease-out; }
 }
+
+/* Mot de passe du Wi-Fi (29/12) : tout ce qui sert à taper reste au-dessus du clavier, dans la moitié haute. */
+.welcome-mdp .welcome-head + * { margin-top: 1vmin; }
+.welcome-mdp .welcome-title { max-width: 100%; font-size: 6.4vmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome-mdp .welcome-sub { max-width: none; margin-bottom: 1.5vmin; }
+.welcome-mdp .welcome-error { min-height: 6vmin; margin: 1vmin 0; }
+.welcome-mdp-ligne { display: flex; align-items: center; justify-content: center; }
+.welcome-mdp-ligne .welcome-input { flex: 1; min-width: 0; max-width: 88vmin; margin: 0 2.5vmin 0 0; }
+.welcome-mdp-ligne .welcome-btn { flex: none; min-width: 0; margin: 0; padding: 0 5.5vmin; }
+.welcome-reussi .welcome-rond { background: #dcf3e3; }
+.welcome-cherche { text-align: center; }

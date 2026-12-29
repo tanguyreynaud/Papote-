@@ -36,9 +36,26 @@ test('mot de passe refusé par la box : dit en quelques secondes, et gardé pour
     await b.page.fill('.welcome-input', 'k7Xq-29fa-TTmz-0b41-zz');
     await reseau(b, { wifi: BOX, internet: true });
     await b.toucher('.welcome-btn.primary'); await b.avancer(2000);
-    assert.match(await b.texte('.welcome-ok'), /a internet/);
+    assert.strictEqual(await b.texte('.welcome-title'), 'C’est connecté !');
+    assert.match(await b.texte('.welcome-sub'), /a internet/);
     await b.avancer(2000);
     assert.strictEqual((await b.appels('wifiDone')).length, 1);
+  } finally { await b.fermer(); }
+});
+
+test('au clavier : tout tient au-dessus de lui, « Entrée » connecte, un mot de passe trop court est dit tout de suite', async () => {
+  const b = await essayer('court');
+  try {
+    await b.avancer(300);
+    assert.strictEqual(await b.texte('.welcome-error'), 'Le mot de passe a au moins 8 caractères.');
+    assert.strictEqual((await b.appels('wifiConnect')).length, 0);
+    // Papote est en plein écran : le clavier couvre la moitié basse, la page ne rétrécit pas.
+    const bas = await b.page.evaluate(() => Math.max(...[...document.querySelectorAll('.welcome-mdp-ligne, .welcome-error')].map((e) => e.getBoundingClientRect().bottom)) / innerHeight);
+    assert.ok(bas <= 0.53, `au-dessus du clavier (${bas})`);
+    await b.page.fill('.welcome-input', 'k7Xq-29fa');
+    await b.page.press('.welcome-input', 'Enter'); await b.avancer(300);
+    assert.deepStrictEqual((await b.appels('wifiConnect')).map((a) => a.args), [[BOX, 'k7Xq-29fa']]);
+    assert.strictEqual(await b.texte('.welcome-title'), 'Connexion…');
   } finally { await b.fermer(); }
 });
 
@@ -59,7 +76,7 @@ test('box sans internet : on n’accuse pas le mot de passe, et la suite vient s
 });
 
 test('réseau perdu de vue, sans réponse : message d’avant, au bout de 30 s', async () => {
-  const b = await essayer('peut-etre');
+  const b = await essayer('peut-etre-pas');
   try {
     await b.avancer(36000);
     assert.strictEqual(await b.texte('.welcome-error'), 'La connexion n\'a pas marché.');

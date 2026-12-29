@@ -40,8 +40,17 @@ public class ChezPapoteTest {
         assertTrue(ChezPapote.auDiaporama("video", 1000, 2000));
         assertFalse(ChezPapote.auDiaporama("photo", 3000, 2000));
         assertFalse("tablette d'avant le statut", ChezPapote.auDiaporama("photo", 1000, 0));
-        // Pas de place pour eux dans le diaporama : en grand après « Bonjour » (relecture du 24/12, B3).
+        // Pas de place pour eux dans le diaporama : l'appli n'en envoie plus avant l'arrivée (29/12) ; s'il en reste un, il est montré.
         for (String type : new String[]{"message", "text", "voice", null}) assertFalse("" + type, ChezPapote.auDiaporama(type, 1000, 2000));
+    }
+
+    @Test
+    public void photoEnvoyeePendantBonjour() {
+        long a = 1_800_000_000_000L;
+        assertEquals("l'accueil apparaît à la fin de « Bonjour »", a + 8_000, ChezPapote.arriveeApresBonjour(a, a + 8_000));
+        assertEquals("« Redire Bonjour » le lendemain", a, ChezPapote.arriveeApresBonjour(a, a + 86_400_000L));
+        assertEquals("pas d'arrivée connue", 0, ChezPapote.arriveeApresBonjour(0, a));
+        assertEquals("horloge reculée", a, ChezPapote.arriveeApresBonjour(a, a - 1));
     }
 
     @Test

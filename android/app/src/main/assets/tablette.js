@@ -1815,6 +1815,35 @@
     if (pret.photo && pret.meteo && pret.proches) hideBoot();
   }
 
+  // Arrivée propre (Tanguy, 29/12) : « Bonjour », puis l'accueil, et rien en grand. Ce qui attendait déjà quand l'accueil
+  // apparaît ne s'ouvre pas : rappel dont l'heure est passée (ou dont l'annonce « Dans 15 minutes » aurait déjà dû venir),
+  // carte d'anniversaire du matin (le bandeau de l'accueil reste). Les photos et vidéos vont au diaporama (Sync.java,
+  // ChezPapote.auDiaporama). Tout ce qui vient APRÈS s'affiche comme d'habitude ; les appels et le SOS ne changent pas.
+  // Heure gardée : la page peut se recharger juste après. 0 : pas d'arrivée connue ; -1 : horloge pas encore sûre.
+  var arriveeLe = 0;
+  try { arriveeLe = Number(localStorage.getItem('papote.arriveeLe')) || 0; } catch (e) { }
+  function noterArrivee() {
+    arriveeLe = heureSure() ? Date.now() : -1;
+    try { localStorage.setItem('papote.arriveeLe', String(arriveeLe)); } catch (e) { }
+  }
+  function arrivee() {
+    if (arriveeLe === -1 && heureSure()) noterArrivee();
+    return arriveeLe;
+  }
+  // « Bonjour » vient de finir : l'accueil n'apparaît que maintenant. Pas pour un « Redire Bonjour » des jours d'après.
+  function finArrivee() {
+    var a = arrivee();
+    if (a > 0 && Date.now() - a < 10 * 60000) noterArrivee();
+  }
+  // Ce moment d'aujourd'hui (minutes depuis minuit) était-il déjà passé quand l'accueil est apparu ?
+  function avantArrivee(minutes) {
+    var a = arrivee();
+    if (a <= 0) return false;
+    var d = new Date();
+    d.setHours(0, minutes, 0, 0);
+    return d.getTime() <= a;
+  }
+
   var etatAvant = '';
   function onStatus(status) {
     if (status.state !== 'ok') hideBoot(); // accueil normal : on attend qu'il soit prêt (bootPret)
@@ -1823,6 +1852,7 @@
     if (status.state === 'ok' && etatAvant && etatAvant !== 'ok' && window.papoteAppelsRejoindre) {
       try { window.papoteAppelsRejoindre(); } catch (e) { }
     }
+    if (status.state === 'ok' && etatAvant === 'welcome') noterArrivee();
     etatAvant = status.state;
     // Première installation chez le client : nom, wifi, puis appairage (bienvenue.js).
     if (window.PapoteBienvenue) {
@@ -1940,6 +1970,7 @@
   }
   // Ce qui attendait la fin de Bonjour vient tout de suite : le rappel, puis l'envoi, puis la carte d'anniversaire.
   function apresBonjour() {
+    finArrivee();
     checkReminders();
     if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
     checkBirthdays();
@@ -2289,6 +2320,9 @@
       var r = items[j];
       var delta = minutesOf(r.time) - nowMin;
       if (isDone(r, key)) continue;
+      // Son heure était passée avant l'arrivée : il ne s'ouvre pas. Un rappel de plus tard sonne à son heure, sans l'annonce
+      // si elle aurait déjà dû venir (il est écrit sous la météo).
+      if (avantArrivee(minutesOf(r.time))) continue;
       if (delta <= 0 && -delta <= REMINDER_WINDOW_MIN + callMinutesSince(key, minutesOf(r.time))) {
         // Déjà montré sans être vu : il revient 15 minutes après, une seule fois (ESSAIS_MAX).
         var e = essais[r.id + '|' + key];
@@ -2299,7 +2333,7 @@
         openReminder(r, key, nowMin, false, coupe);
         return;
       }
-      if (delta > 0 && delta <= earlyMin(r) && !announced[r.id + '|' + key]) { openReminder(r, key, nowMin, true); return; }
+      if (delta > 0 && delta <= earlyMin(r) && !announced[r.id + '|' + key] && !avantArrivee(minutesOf(r.time) - earlyMin(r))) { openReminder(r, key, nowMin, true); return; }
     }
   }
 
@@ -2509,6 +2543,8 @@
     if (isShown('bday-alert') || asleep || !heureSure() || window.papotePaused) return;
     // Le grand écran d'anniversaire attend 9 h (pas au réveil de la tablette, à 7 h).
     if (new Date().getHours() < 9) return;
+    // Arrivée ce jour-là après 9 h : pas de grand écran, le bandeau de l'accueil le dit (et l'ouvre si on le touche).
+    if (avantArrivee(9 * 60) && dateKey(new Date(arrivee())) === dateKey(new Date())) return;
     // Tout écran d'appel (« Qui voulez-vous appeler ? », décompte du SOS, appel par la carte SIM) : elle attend sa fermeture
     // (avant, seuls les appels vidéo étaient vus, et elle s'ouvrait cachée dessous : 3e passe, 10/12).
     if (isShown('overlay') || isShown('reminder-alert') || ecranAppelOuvert() || redemarrerOuvert() || bonjourOuvert()) return;

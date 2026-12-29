@@ -281,7 +281,8 @@
   function fillNetworks(list, pages) {
     list.innerHTML = '';
     pages.premiers.hidden = pages.autres.hidden = true;
-    list.appendChild(el('p', 'welcome-sub', 'Recherche des réseaux…'));
+    list.appendChild(el('p', 'welcome-sub welcome-cherche', 'Recherche des réseaux…'));
+    list.appendChild(el('span', 'boot-spin welcome-spin', ''));
     setTimeout(function () {
       var nets = [];
       try { nets = JSON.parse(android().wifiScan()); } catch (e) { nets = []; }
@@ -317,6 +318,10 @@
     chosen = net;
     if (!net.secure) { connect(''); return; }
     var box = screen('«\u00a0' + net.ssid + '\u00a0»', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
+    // Le clavier d'Android couvre la moitié basse de l'écran (Papote est en plein écran, la page ne rétrécit pas) : le
+    // champ et « Se connecter » côte à côte, en haut, et la touche « Entrée » du clavier vaut « Se connecter » (29/12).
+    box.className += ' welcome-chez welcome-mdp';
+    var ligne = el('div', 'welcome-mdp-ligne');
     var input = el('input', 'welcome-input');
     input.type = 'text';
     input.setAttribute('aria-label', 'Mot de passe du Wi-Fi');
@@ -324,14 +329,34 @@
     input.autocapitalize = 'off';
     input.spellcheck = false;
     input.value = dejaTape || ''; // « Réessayer » : on corrige une lettre, on ne retape pas tout
-    box.appendChild(input);
-    box.appendChild(button('Se connecter', 'primary', function () { connect(input.value); }));
+    input.setAttribute('enterkeyhint', 'go');
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); envoyer(); }
+    }, false);
+    // Une clé Wi-Fi a toujours 8 caractères au moins : Android refuse les plus courtes sans rien dire, et l'écran
+    // attendait 30 s avant « La connexion n'a pas marché ».
+    var court = el('p', 'welcome-error', '');
+    function envoyer() {
+      if (input.value.length < 8) {
+        court.textContent = 'Le mot de passe a au moins 8 caractères.';
+        input.focus();
+        return;
+      }
+      input.blur(); // le clavier se ferme
+      connect(input.value);
+    }
+    ligne.appendChild(input);
+    ligne.appendChild(button('Se connecter', 'primary', envoyer));
+    box.appendChild(ligne);
+    box.appendChild(court);
     box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
     setTimeout(function () { input.focus(); }, 300);
   }
 
   function connect(password) {
     var box = screen('Connexion…', 'La tablette se connecte à «\u00a0' + chosen.ssid + '\u00a0».');
+    box.className += ' welcome-prepare welcome-chez';
+    box.appendChild(el('span', 'boot-spin welcome-spin', ''));
     android().wifiConnect(chosen.ssid, password);
     var tries = 0;
     var rate = false;
@@ -341,22 +366,25 @@
       tries++;
       if (st.wifi === chosen.ssid && st.internet) {
         clearInterval(wifiTimer);
-        // Box lente (plus de 30 s pour donner internet) : la connexion a fini par marcher après le message
-        // d'échec ; l'écran le dit au lieu de rester sur « Vérifiez le mot de passe ».
-        if (rate) box = screen('Connexion…', 'La tablette se connecte à «\u00a0' + chosen.ssid + '\u00a0».');
-        box.appendChild(el('p', 'welcome-ok', 'C\'est bon, la tablette a internet\u00a0!'));
+        // Un écran à lui, même quand une box lente a fini par marcher après le message d'échec.
+        box = screen('C’est connecté\u00a0!', 'La tablette a internet, par «\u00a0' + chosen.ssid + '\u00a0».');
+        box.className += ' welcome-prepare welcome-chez welcome-reussi';
+        var coche = el('span', 'wifi-icon welcome-rond');
+        coche.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="#166534" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5l5 5L19.5 7"/></svg>';
+        box.insertBefore(coche, box.querySelector('.welcome-title'));
         setTimeout(function () {
           var suite = repair ? null : attenteEnCours;
           finishWifi();
           // Sans attendre la réponse d'Android, qui peut prendre plusieurs secondes sur une box lente.
           if (suite && attenteEnCours === suite) showWaiting(suite);
-        }, 1500);
+        }, 2000);
       } else if ((tries > 20 || st.refus === chosen.ssid) && !rate) {
         rate = true;
         // Reliée à la box mais sans internet : le mot de passe est bon, c'est la box (25/12). L'écran attend et passe
         // à la suite tout seul dès qu'internet revient.
         var boxSansInternet = st.wifi === chosen.ssid && st.refus !== chosen.ssid;
         box = screen('«\u00a0' + chosen.ssid + '\u00a0»', ''); // plus « Connexion… » au-dessus du refus
+        box.className += ' welcome-chez';
         box.appendChild(el('p', 'welcome-error', boxSansInternet ? 'La box n\'a pas internet.'
           : st.refus === chosen.ssid ? 'Ce n\'est pas le bon mot de passe.' : 'La connexion n\'a pas marché.'));
         box.appendChild(el('p', 'welcome-sub welcome-suite', boxSansInternet

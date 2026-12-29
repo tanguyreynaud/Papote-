@@ -4167,7 +4167,9 @@ final class Sync {
                         .putString("installPar", nz(Firebase.str(f, "claimedName")))
                         .putLong("installDepuis", reservedAt > 0 ? reservedAt : System.currentTimeMillis())
                         // « Bonjour Emma » : dit une fois, à l'arrivée sur l'accueil (bienvenue.js).
-                        .putBoolean("bonjourADire", true).apply();
+                        .putBoolean("bonjourADire", true)
+                        // Entrée directe, sans passer par « chez Papote » : la même arrivée propre.
+                        .putLong(ChezPapote.ARRIVEE, heureSigne() > 0 ? heureSigne() : System.currentTimeMillis()).apply();
                 Journal.log(context, "Tablette reliée à « " + famille + " »");
                 welcome(installScreen());
                 poke();
@@ -4260,7 +4262,7 @@ final class Sync {
         // Réparée : Mamie connaît sa tablette, les derniers envois s'affichent en grand comme après quelques jours d'absence
         // (24/12) ; pas d'heure d'arrivée, donc rien d'envoyé d'office au diaporama.
         prefs.edit().putLong(ChezPapote.ARRIVEE, revient ? 0 : maintenant).putBoolean("bonjourADire", !dit).apply();
-        if (!revient) for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, maintenant)) p.diaporama = true;
+        if (!revient) envoisDAvant(maintenant);
         lastPostsJson = null;
         lastStatusJson = null;
         lastRemindersJson = null;
@@ -4294,6 +4296,19 @@ final class Sync {
     /** « Bonjour » vu jusqu'au bout : plus jamais redit (jusqu'à une prochaine entrée dans une famille). */
     void bonjourDit() {
         prefs.edit().remove("bonjourADire").putBoolean(ChezPapote.BONJOUR, true).apply();
+        handler.post(() -> {
+            long avant = prefs.getLong(ChezPapote.ARRIVEE, 0);
+            long apres = ChezPapote.arriveeApresBonjour(avant, heureSigne() > 0 ? heureSigne() : System.currentTimeMillis());
+            if (apres == avant) return;
+            prefs.edit().putLong(ChezPapote.ARRIVEE, apres).apply();
+            envoisDAvant(apres);
+            publishPosts();
+        });
+    }
+
+    /** Photos et vidéos d'avant l'arrivée : dans le diaporama, jamais en grand. */
+    private void envoisDAvant(long arrivee) {
+        for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, arrivee)) p.diaporama = true;
     }
 
     /** Ancien bouton « Commencer » (retiré le 09/12), gardé pour une page d'avant la mise à jour. */
