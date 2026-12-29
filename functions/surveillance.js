@@ -53,7 +53,7 @@ const RETARDS = { alertesTablettes: 20 * MINUTE, tachesHoraires: 2 * HEURE + 30 
 const NOMS_TACHES = { alertesTablettes: 'la surveillance des tablettes (toutes les 5 min)', tachesHoraires: 'les tâches de chaque heure' };
 const ECHECS_DE_SUITE = 2; // une seule erreur : taches.js relance l'heure d'après, rien à dire
 const NOMS_TACHES_HORAIRES = {
-  relancesPaniers: 'les relances de panier', finDeGrace: 'la fin du délai de paiement', suivreChezPapote: 'le suivi des tablettes chez Papote',
+  relancesPaniers: 'les relances de panier', prevenirListeAttente: 'les e-mails à la liste d\'attente', finDeGrace: 'la fin du délai de paiement', suivreChezPapote: 'le suivi des tablettes chez Papote',
   gestionCourrier: 'la lecture des factures reçues par e-mail', gestionAutomatique: 'les automatismes de gestion de la nuit',
   gestionCopieVentes: 'la copie des factures de vente', restitutions: 'les rappels de retour et les prélèvements du matin',
   alerteSauvegarde: 'le contrôle de la sauvegarde', relancesSepa: 'l\'e-mail « passer au prélèvement »', rappelsJumelage: 'les rappels d\'installation et le ménage',
