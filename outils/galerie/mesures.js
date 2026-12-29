@@ -124,6 +124,27 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
     if (Math.max(...hs) - Math.min(...hs) > 1) out.push({ type: 'boutons', sig: chemin(p) + '|' + bs.map((b) => chiffres(txt(b, 24))).join('|'), detail: bs.map((b, i) => `« ${txt(b, 30)} » ${hs[i]} px`).join(' ; '), r: union(...bs) });
   }
 
+  // 1 quater. Même carte ou même fenêtre, parents différents (Tanguy 29/12 : « Choisir » et « Copier » de tailles
+  // différentes, « ça arrive souvent ») : les boutons d'action (primary, secondary) d'une carte ont la même hauteur.
+  const carteDe = (b) => b.closest('dialog, .card, .carte-a-faire, .feuille-saisie');
+  const parCarte = new Map();
+  for (const b of boutons) {
+    if (!b.matches('.primary, .secondary') || b.matches('.small-btn, .link, .crayon')) continue;
+    const c = carteDe(b); if (!c) continue;
+    if (!parCarte.has(c)) parCarte.set(c, []);
+    parCarte.get(c).push(b);
+  }
+  for (const [c, bs] of parCarte) {
+    if (new Set(bs.map((b) => b.parentElement)).size < 2) continue; // même parent : contrôle 1
+    const qs = bs.map((b) => b.getBoundingClientRect());
+    const hs = qs.map((q) => Math.round(q.height));
+    // Largeur : un bouton pleine largeur et, plus bas ou plus haut dans la même carte, un bouton à la largeur de son mot.
+    const large = Math.max(...qs.map((q) => q.width));
+    const etroits = bs.filter((b, i) => qs[i].width < large * 0.6 && !qs.some((q, j) => j !== i && Math.abs(q.top - qs[i].top) < 4));
+    if (Math.max(...hs) - Math.min(...hs) <= 2 && !(large > 200 && etroits.length)) continue;
+    out.push({ type: 'boutons', sig: chemin(c) + '|carte|' + bs.map((b) => chiffres(txt(b, 24))).join('|'), detail: `même carte : ${bs.map((b, i) => `« ${txt(b, 30)} » ${Math.round(qs[i].width)} × ${hs[i]} px`).join(' ; ')}`, r: union(...bs) });
+  }
+
   // 1 ter. Boutons côte à côte (même parent, même ligne) de largeurs différentes (Tanguy, 3/12 : « les boutons ne font
   // pas la même taille »). Deux boutons voisins se partagent la ligne à parts égales ; un écart voulu s'accepte à la main.
   for (const p of largeursLibres ? [] : new Set(boutons.map((b) => b.parentElement))) {

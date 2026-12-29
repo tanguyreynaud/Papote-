@@ -112,20 +112,21 @@ const ETATS = {
   perdue: 'Perdue',
   'hors-service': 'Hors service',
 };
-// Les clés déjà enregistrées ne changent pas (materiel = accessoires). « autre » reste en dernier.
+// Les clés déjà enregistrées ne changent pas (materiel = accessoires). « autre » reste en dernier. Noms assez larges
+// pour tout ce qu'ils rangent (29/12 : le compte Apple rangé sous « Google Play »).
 const CATEGORIES = {
   tablettes: 'Achat de tablettes',
   sim: 'Cartes SIM et forfaits',
   materiel: 'Accessoires (support, câble…)',
   reparations: 'Réparations et remplacements',
-  expedition: 'Envoi des colis (Mondial Relay, Sendcloud)',
+  expedition: 'Envoi des colis (Mondial Relay, Sendcloud…)',
   emballage: 'Emballage et impression',
-  deplacements: 'Déplacements (remise en main propre)',
+  deplacements: 'Déplacements',
   hebergement: 'Hébergement, serveurs et nom de domaine',
   logiciels: 'Logiciels et abonnements (Brevo, IA…)',
-  stores: 'Comptes développeur (Google Play)',
+  stores: 'Comptes développeur (Apple, Google)',
   publicite: 'Publicité',
-  assurance: 'Assurance (RC Pro)',
+  assurance: 'Assurances (RC Pro…)',
   mediateur: 'Médiateur de la consommation',
   juridique: 'Création de société et juridique',
   comptabilite: 'Comptabilité',
