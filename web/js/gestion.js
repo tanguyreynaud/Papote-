@@ -1145,6 +1145,8 @@ function afficherAccueil() {
       .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
     // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
     ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
+    // Panne finie : jours sans tablette à rembourser, oui ou non (functions/panne-prorata.js).
+    ...cmd.flatMap((c) => (c.pannesProposees || []).map((p) => [2, p.texte, versCommande(c)])),
     // Contrôle de nuit Stripe ↔ base (functions/abonnement.js, ecartsStripe), mêmes textes que le récap du lundi. Seul le
     // récap les montrait. Réglé dans la journée (commande offerte ou annulée depuis) : la ligne part sans attendre la nuit.
     ...((donnees.automatique && donnees.automatique.rapprochement) || []).filter((l) => l.texte).map((l) => ({ ...l, c: donnees.commandes.find((x) => x.id === l.commande) }))
@@ -1654,7 +1656,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions], c.carteAttendue || null, c.pannesProposees || null]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -1781,7 +1783,7 @@ async function remplirCommande(id) {
           ligne('Remboursement', c.remboursement ? `${euros(c.remboursement.montant)} ${REMBOURSEMENTS[c.remboursement.statut] || c.remboursement.statut}` : null),
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
           ligne('Pause', c.pause && c.pause.jusqua > Date.now() ? `hospitalisation jusqu'au ${jour(c.pause.jusqua)} (mois offert au-delà de 2 semaines)` : null),
-          ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}${m.motif === 'hospitalisation' ? ' (hospitalisation)' : ''}`).join(', ') : null),
+          ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}${m.motif === 'hospitalisation' ? ' (hospitalisation)' : m.motif === 'panne' ? ` (panne, ${m.jours} jour${m.jours > 1 ? 's' : ''})` : ''}`).join(', ') : null),
           ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Mois impayés', c.dette && c.dette.montant ? `${euros(c.dette.montant)} ${DETTES[c.dette.statut] || c.dette.statut}${c.dette.statut === 'due' ? ` (${c.dette.relances || 0} rappel${(c.dette.relances || 0) > 1 ? 's' : ''} sur 2)` : ''}` : null),
@@ -2630,8 +2632,33 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
 
 // La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
 function cartesAFaire(c, carte) {
-  if (!c.carteAttendue) return [carte];
-  return !carte || carte.classList.contains('a-faire-rien') ? [carteDuPayeur(c)] : [carte, carteDuPayeur(c)];
+  const autres = [c.carteAttendue ? carteDuPayeur(c) : null, ...(c.pannesProposees || []).map((p) => cartePanne(c, p))].filter(Boolean);
+  if (!autres.length) return [carte];
+  return !carte || carte.classList.contains('a-faire-rien') ? autres : [carte, ...autres];
+}
+// Panne finie : les jours sans tablette, au prorata du mois payé (Tanguy, 29/12). Rien n'est remboursé sans son oui.
+function cartePanne(c, p) {
+  const duree = (n) => `${n} jour${n > 1 ? 's' : ''}`;
+  const geste = (libelle, action, donnees) => patienter(libelle, () => appeler('gestionCommande', { commande: c.id, action, debut: p.debut, ...donnees }));
+  // Un mois entier rendu à la main depuis la panne : à Tanguy de voir s'il ajoute ces jours.
+  const mois = (c.moisRembourses || []).find((m) => !m.motif && m.le >= p.debut);
+  return carteAFaire({ titre: `Rembourser ${duree(p.jours)} sans tablette ?`,
+    texte: `Panne signalée le ${jour(p.debut)}, ${p.arret ? 'abonnement arrêté' : 'tablette de nouveau chez le client'} le ${jour(p.fin)}.`,
+    corps: [
+      ...p.lignes.map((l) => h('p', { class: 'a-faire-texte' }, `${duree(l.jours)} sur ${l.sur} d'un mois payé ${euros(l.paye)} : ${euros(l.montant)}.`)),
+      mois ? h('p', { class: 'a-faire-texte' }, `Vous avez déjà remboursé un mois le ${jour(mois.le)} (${euros(mois.montant)}).`) : null,
+    ],
+    actions: [
+      h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(async () => {
+        if (!await demander(`Rembourser ${euros(p.montant)} à ${c.nom || c.email || 'ce client'} ?\n\nLa somme revient sur son moyen de paiement. ${c.email ? 'Le client reçoit un e-mail.' : ''}`, { oui: 'Rembourser' })) throw 'non';
+        await geste('Remboursement en cours…', 'rembourserPanne', { montant: p.montant });
+        return `${euros(p.montant)} remboursés.`;
+      }) }, `Rembourser ${euros(p.montant)}`),
+      h('button', { type: 'button', class: 'secondary', onclick: () => lancerActionCommande(async () => {
+        await geste('Enregistrement…', 'panneNon');
+        return 'Noté : ces jours ne sont pas remboursés.';
+      }) }, 'Ne pas rembourser'),
+    ] });
 }
 function carteDuPayeur(c) {
   const n = c.carteAttendue;
