@@ -296,7 +296,7 @@ test('Puzzle de 100 pièces : « Agrandir » montre le groupe en cours en plus g
   } finally { await b.fermer(); }
 });
 
-test('Puzzle : « Enlever » demande d\'abord, puis le puzzle commencé laisse sa place à une autre photo', async () => {
+test('Puzzle : « Annuler » demande d\'abord, puis le puzzle commencé laisse sa place à une autre photo', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await ouvrirJeu(b, 'puzzle');
@@ -308,15 +308,15 @@ test('Puzzle : « Enlever » demande d\'abord, puis le puzzle commencé laisse s
     }
     const gardes = async () => (await garde(b, 'puzzle')).gardes.map((j) => j.photo);
     const [recent, ancien] = await gardes();
-    await b.toucher('.jx-pz-enlever');
-    assert.strictEqual(await b.texte('.jx-question h2'), 'Enlever ce puzzle ?');
+    await b.toucher('.jx-pz-annuler');
+    assert.strictEqual(await b.texte('.jx-question h2'), 'Effacer ce puzzle ?');
     await b.toucher('.jx-garder');
     assert.deepStrictEqual(await gardes(), [recent, ancien]);
-    await b.toucher('.jx-pz-enlever');
+    await b.toucher('.jx-pz-annuler');
     await b.toucher('.jx-oui');
     assert.deepStrictEqual(await gardes(), [ancien]);
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-photo').length), 6);
-    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-enlever').length), 1);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-annuler').length), 1);
     await b.toucher('.jx-pz-photo span');
     await b.page.waitForSelector('.jx-pz-piece');
     assert.strictEqual((await garde(b, 'puzzle')).jeu.photo, ancien);

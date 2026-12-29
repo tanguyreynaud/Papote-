@@ -772,7 +772,7 @@ body.night .jx-fleche path { stroke: #c7c2f0; }
 /* Dames : « Recommencer » dans la colonne de gauche, au-dessus de « Retour », jamais sur le damier (29/12). */
 .jeux.jx-dames .jx-bas .jx-recommencer { position: absolute; left: 0; bottom: 12.5vmin; margin: 0; width: 33vmin; font-size: 4.1vmin; }
 
-/* ---------- Puzzle : vu de près, pas la bonne place, « Enlever » (29/12) ---------- */
+/* ---------- Puzzle : vu de près, pas la bonne place, « Annuler » (29/12) ---------- */
 .jx-pz-vue { position: absolute; }
 .jx-pz-cadre { overflow: hidden; }
 .jx-pz-rouge { position: absolute; z-index: 4; pointer-events: none; -webkit-animation: jx-rougir .9s ease-out both; animation: jx-rougir .9s ease-out both; }
@@ -783,6 +783,7 @@ body.night .jx-fleche path { stroke: #c7c2f0; }
 @keyframes jx-rougir { 0% { opacity: 0; } 20%, 55% { opacity: 1; } 100% { opacity: 0; } }
 .jeux.jx-puzzle .jx-bas .jx-recommencer { width: 37vmin; }
 .jeux.jx-puzzle .jx-bas .jx-pz-loupe, .jeux.jx-puzzle .jx-bas .jx-aide-moi { width: 33vmin; margin-left: 3vmin; }
-.jx-pz-photo .jx-pz-enlever { position: absolute; right: 1vmin; top: 1vmin; padding: 1.6vmin 3.4vmin; border-radius: 99vmin; background: #fff; color: #3730a3; box-shadow: 0 .4vmin 1.4vmin rgba(34, 32, 29, .35); font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 800; line-height: 1.1; }
-.jx-pz-photo .jx-pz-avance { top: auto; bottom: 11.5vmin; }
-body.night .jx-pz-photo .jx-pz-enlever { background: #252238; color: #e6e3f0; }
+/* Deux boutons jumeaux en bas de la photo commencée (Tanguy, 29/12). */
+.jx-pz-photo span, .jx-pz-photo .jx-pz-annuler { left: 1.4vmin; right: auto; bottom: 1.4vmin; width: 23.4vmin; box-sizing: border-box; padding: 0; border-radius: 99vmin; -webkit-transform: none; transform: none; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 3.9vmin; font-weight: 800; line-height: 8.4vmin; text-align: center; }
+.jx-pz-photo .jx-pz-annuler { position: absolute; left: auto; right: 1.4vmin; width: 18.4vmin; background: #fff; color: #3730a3; }
+body.night .jx-pz-photo .jx-pz-annuler { background: #252238; color: #e6e3f0; }

@@ -2085,11 +2085,11 @@
       function tuile(photo, jeu, n) {
         // Un puzzle commencé montre jusqu'où on en est.
         var fait = jeu ? Math.max(4, Math.round(jeu.poses.length * 100 / jeu.nb)) : 0;
-        var b = el('button', 'jx-pz-photo', jeu ? '<b class="jx-pz-enlever" role="button">Enlever</b><span>Continuer</span><i class="jx-pz-avance"><i style="width:' + fait + '%"></i></i>' : '');
+        var b = el('button', 'jx-pz-photo', jeu ? '<span>Continuer</span><b class="jx-pz-annuler" role="button">Annuler</b><i class="jx-pz-avance"><i style="width:' + fait + '%"></i></i>' : '');
         b.setAttribute('aria-label', jeu ? 'Continuer ce puzzle' : 'Photo ' + n);
         b.style.backgroundImage = 'url("' + photo + '")';
         on(b, 'click', function (e) {
-          if (jeu && e.target.className === 'jx-pz-enlever') { Puzzle.enlever(p, jeu); return; }
+          if (jeu && e.target.className === 'jx-pz-annuler') { Puzzle.enlever(p, jeu); return; }
           p.neuf = !jeu;
           if (p.neuf) p.loupe = false;
           p.jeu = jeu || { photo: photo, nb: p.nb, format: 0, graine: 1 + alea(1e6), poses: [] };
@@ -2120,10 +2120,10 @@
       }
       bas.appendChild(groupe);
     },
-    // « Enlever » un puzzle commencé (Tanguy, 29/12) : après une question, une autre photo prend sa place.
+    // « Annuler » un puzzle commencé (Tanguy, 29/12) : après une question, une autre photo prend sa place.
     enlever: function (p, jeu) {
       if (question) return;
-      poserQuestion('Enlever ce puzzle ?', 'Les pièces déjà posées seront effacées. La photo reste dans la tablette.', 'Garder ce puzzle', 'Enlever', function () {
+      poserQuestion('Effacer ce puzzle ?', 'Les pièces déjà posées seront effacées. La photo reste dans la tablette.', 'Garder ce puzzle', 'Effacer', function () {
         Puzzle.oublier(p, jeu);
         if (p.jeu && p.jeu.photo === jeu.photo) p.jeu = null;
         p.liste = Puzzle.photos(p.gardes, jeu.photo);
