@@ -6,6 +6,7 @@ import './retour.js';
 import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
+import { garderLesNomsEntiers } from './ui.js';
 import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
@@ -34,6 +35,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 const noterGeste = (fid, geste, extra = {}) => appeler('gestionHistorique', { fid, geste, ...extra }).catch(() => null);
 
 // Listes, dates et mois au style Papote, comme dans l'app (listes.js).
+garderLesNomsEntiers();
 habillerLesListes();
 
 // Version en ligne, écrite à la publication : « Version du 02/11 à 21 h 05 · d1e42b0 » (rien si absente).

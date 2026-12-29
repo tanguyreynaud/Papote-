@@ -164,3 +164,6 @@
 .zone-remplacement label.case { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 4px 0; }
 .zone-remplacement label.case input { width: auto; margin: 0; }
 .choix-genre { flex-wrap: wrap; }
+
+/* « T-004 », « Marie-Claude », « Wi-Fi » : jamais coupés après le tiret (garderLesNomsEntiers, ui.js, 29/12). */
+mot-entier { white-space: nowrap; }
