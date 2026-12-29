@@ -143,8 +143,11 @@ function lecturesPar(db) {
       const snaps = await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['name', 'abonnement', 'createdBy', 'admins'] });
       return new Map(snaps.filter((s) => s.exists).map((s) => [s.id, s.data()]));
     },
-    // Nombre de tablettes du parc (une agrégation, 1 lecture par 1 000) : pour les seuils proportionnels.
-    tablettesTotal: async () => (await db.collectionGroup('members').where('role', '==', 'tablette').count().get()).data().count,
+    // Nombre de tablettes du parc (une agrégation, 1 lecture par 1 000) : pour les seuils proportionnels. Chaque tablette
+    // a deux comptes (affichage et appels) et seul l'affichage donne signe de vie : sans ce filtre, le parc comptait
+    // double et « 10 % » voulait dire 20 % (29/12).
+    tablettesTotal: async () => (await db.collectionGroup('members').where('role', '==', 'tablette')
+      .where('lastOnline', '>', new Date(0)).count().get()).data().count,
     impayes: async () => (await db.collection('families').where('abonnement.statut', 'in', ['impaye', 'suspendu']).get()).docs
       .map((d) => ({ fid: d.id, nom: d.get('name') || null, statut: d.get('abonnement.statut'), depuis: ms(d.get('abonnement.majLe')) || ms(d.get('abonnement.impayeLe')) })),
     alertes: async (depuis) => (await db.collection('alertes').where('le', '>', Timestamp.fromMillis(depuis)).get()).docs
@@ -435,7 +438,7 @@ const ATTENTE_COURRIEL_FAMILLE = { debranchee: 3 * 3600e3, silence: 80 * 60e3 };
 // d'e-mails partis. Rend { nouveaux, secours, sante }.
 // releveMaj : ce que releverMaj vient de rendre (index.js). Le relevé et le nombre de tablettes ne sont pas relus.
 async function bilanSurveillance({ db, prevenir, secourir, responsables, messageTablette, maintenant = Date.now(), lectures, releveMaj = null, estActif, logger = console }) {
-  if (releveMaj) lectures = { ...(lectures || lecturesPar(db)), majTablettes: async () => releveMaj, tablettesTotal: async () => releveMaj.compte.total };
+  if (releveMaj) lectures = { ...(lectures || lecturesPar(db)), majTablettes: async () => releveMaj, tablettesTotal: async () => releveMaj.compte.enService ?? releveMaj.compte.total };
   const c = await constat(db, { maintenant, lectures, estActif });
   const doc = c.doc || {};
   const avant = doc.signales || {};
