@@ -21,7 +21,9 @@
 .dialog-vivant .phrase-numero { font-weight: 700; white-space: nowrap; }
 
 /* Le titre arrive mot à mot, le texte ensuite ; les boutons sont là tout de suite. */
-.dialog-vivant .mot-titre { display: inline-block; animation: sc-monte .8s calc(.05s + var(--n) * .08s) cubic-bezier(.16, 1, .3, 1) both; }
+/* Mots laissés dans le fil du texte (pas de bloc) : Safari mangeait l'espace au retour à la ligne pour qui se fait lire l'écran. */
+.dialog-vivant .mot-titre { animation: sc-mot .8s calc(.05s + var(--n) * .08s) ease-out both; }
+@keyframes sc-mot { from { opacity: 0; } }
 
 .sce { position: relative; height: calc(var(--h) * var(--z, 1)); margin: 8px -18px 0; overflow: hidden; pointer-events: none; background: radial-gradient(230px 48% at 0 50%, var(--peche, rgba(255, 206, 188, .55)), transparent); }
 .sce::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: 5; background: linear-gradient(to bottom, transparent, var(--surface)); }
