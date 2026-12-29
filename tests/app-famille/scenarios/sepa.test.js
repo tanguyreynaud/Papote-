@@ -217,3 +217,53 @@ test('Payé en SEPA dès la commande : jamais d\'encart', async () => {
   await julie.page.waitForTimeout(500);
   assert.strictEqual(await encart(julie).isVisible(), false);
 });
+
+test('Carte refusée puis réglée : proposé tout de suite, même après « Plus tard » ; carte qui expire : prélèvement ou autre carte', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await famillePayee(julie);
+  const maintenant = await julie.page.evaluate(() => Date.now());
+  const ts = (ms) => s.Timestamp.fromMillis(ms);
+  const images = process.env.IMAGES;
+  const photo = async (nom) => { if (images) { await julie.page.waitForTimeout(600); await julie.page.screenshot({ path: `${images}/${nom}.png` }); } };
+  await julie.page.evaluate((f) => localStorage.setItem('papote.sepaPlusTard', JSON.stringify({ [f]: Date.now() + 3 * 24 * 3600e3 })), fid);
+  // Refusée : d'abord régler, pas de prélèvement proposé.
+  await s.db.doc(`families/${fid}`).update({ 'paiement.refusLe': ts(maintenant - 3600e3), 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': ts(maintenant + 7 * JOUR) });
+  await recharger(julie);
+  await julie.page.locator('#abo-banner', { hasText: 'Le dernier paiement a échoué' }).waitFor();
+  assert.strictEqual(await encart(julie).isVisible(), false, 'on règle d\'abord');
+  await photo('1-retard');
+  // Réglé : la carte arrive sans recharger, malgré le « Plus tard » d'avant le refus.
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif', 'abonnement.graceJusqua': null });
+  await encart(julie).waitFor({ state: 'visible' });
+  assert.match(await encart(julie).innerText(), /Passer au prélèvement[\s\S]*Un RIB n'expire pas/);
+  await julie.page.evaluate(() => document.getElementById('sepa-encart').scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' }));
+  await photo('2-regle-carte');
+  await ouvrir(julie);
+  assert.match(await g.texteFenetre(julie), /Votre paiement est réglé, merci/);
+  await photo('3-regle-fenetre');
+  await g.repondre(julie, 'Plus tard');
+  assert.strictEqual(await encart(julie).isVisible(), false, '« Plus tard » après le refus : respecté');
+
+  // La carte finit ce mois-ci.
+  const d = new Date(maintenant);
+  const fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+  const mois = d.toISOString().slice(0, 7);
+  if (fin - maintenant < 30 * JOUR) {
+    await julie.page.evaluate(() => localStorage.removeItem('papote.sepaPlusTard'));
+    await s.db.doc(`families/${fid}`).update({ 'paiement.carteExpire': mois });
+    await recharger(julie);
+    await encart(julie).waitFor({ state: 'visible' });
+    assert.match(await encart(julie).innerText(), /Votre carte expire[\s\S]*Fin \S+ : à changer/);
+    await julie.page.evaluate(() => document.getElementById('sepa-encart').scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' }));
+    await photo('4-expire-carte');
+    await ouvrir(julie);
+    await photo('5-expire-fenetre');
+    const [r] = await Promise.all([
+      julie.page.waitForRequest((x) => /stripe\.test/.test(x.url())),
+      g.repondre(julie, 'Changer de carte'),
+    ]);
+    assert.ok(r);
+    assert.strictEqual(g.nbAppels('portailClient'), 1);
+    assert.strictEqual(g.nbAppels('passerAuSepa'), 0);
+  }
+});

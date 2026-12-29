@@ -37,7 +37,7 @@ habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import { listeParMorceaux, guetterBout, garderPlace } from './suite.js';
 import {
-  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
+  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, raisonSepa, finDeCarte, refusDeCarte, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, attestationsFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
@@ -8447,14 +8447,24 @@ function renderSepa() {
   badgeDu('carte-encart', !!fid && amFamilyAdmin() && maCarteAttendue());
   // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
   // Seulement à celui qui paie (10/12) : le compte bancaire devient celui de l'abonnement (le serveur le vérifie aussi).
-  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause && !carteAttendue();
+  const raison = raisonSepa(fam);
+  const du = !!fid && amFamilyAdmin() && jePaie() && !!raison && !finInfo?.pause && !carteAttendue();
   // SEPA actif : on oublie les petits mots gardés sur ce téléphone.
   if (fid && fam?.paiement?.moyen === 'sepa') ecrireSepa(SEPA_ENVOYE_KEY, fid, null);
   const masqueJusqua = Number(lireSepa(SEPA_PLUS_TARD_KEY)[fid]) || 0;
   const envoyeLe = Number(lireSepa(SEPA_ENVOYE_KEY)[fid]) || 0;
   // Mandat signé il y a moins d'une heure : le serveur le note dans quelques secondes.
   const enCours = envoyeLe && Date.now() - envoyeLe < 3600e3;
-  const voir = du && Date.now() >= masqueJusqua && !enCours;
+  // « Plus tard » touché avant un refus de la carte : la proposition revient une fois le retard réglé (Tanguy, 29/12).
+  const masque = Date.now() < masqueJusqua && !(raison === 'refus' && refusDeCarte(fam) > masqueJusqua - SEPA_PLUS_TARD_MS);
+  const voir = du && !masque && !enCours;
+  if (voir) {
+    const carte = raison === 'expire' ? finDeCarte(fam) : null;
+    const [titre, phrase] = carte ? [carte.passe ? 'Votre carte a expiré' : 'Votre carte expire', `${carte.passe ? 'Depuis fin' : 'Fin'} ${carte.mois} : à changer`]
+      : ['Passer au prélèvement', raison === 'refus' ? 'Un RIB n\'expire pas' : 'Plus jamais de souci de carte'];
+    if ($('sepa-titre').textContent !== titre) $('sepa-titre').textContent = titre;
+    if ($('sepa-phrase').textContent !== phrase) $('sepa-phrase').textContent = phrase;
+  }
   badgeDu('sepa-encart', voir);
 }
 $('carte-encart').addEventListener('click', () => { ouvrirReglages('profil'); $('btn-abo-page').click(); });
@@ -8465,8 +8475,13 @@ $('sepa-encart').addEventListener('click', async () => {
   err.className = 'error';
   err.setAttribute('role', 'alert');
   err.hidden = true;
-  const r = await fenetreChamp('Plus jamais de souci de carte',
-    'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.', err, [
+  const raison = raisonSepa(session?.family);
+  const carte = raison === 'expire' ? finDeCarte(session.family) : null;
+  const [titre, phrase] = carte ? [carte.passe ? `Votre carte a expiré fin ${carte.mois}` : `Votre carte expire fin ${carte.mois}`,
+    'Le plus simple : le prélèvement sur votre compte. Un RIB n\'expire pas. Même montant, même date.']
+    : raison === 'refus' ? ['Votre paiement est réglé, merci', 'Pour les prochains mois, choisissez le prélèvement sur votre compte : un RIB n\'expire pas. Même montant, même date.']
+      : ['Plus jamais de souci de carte', 'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.'];
+  const r = await fenetreChamp(titre, phrase, err, [
       { label: 'Passer au prélèvement', cls: 'primary', action: (b) => occupe(b, 'Un instant…', async () => {
         showError(err, '');
         try {
@@ -8477,6 +8492,15 @@ $('sepa-encart').addEventListener('click', async () => {
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
         }
       }) },
+      ...(carte ? [{ label: 'Changer de carte', cls: 'secondary', action: (b) => occupe(b, 'Un instant…', async () => {
+        showError(err, '');
+        try {
+          await ouvrirPortail(fid);
+        } catch (e) {
+          console.error(e);
+          showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
+        }
+      }) }] : []),
       { label: 'Plus tard', value: 'plus-tard', cls: 'secondary' },
     ], 'carte');
   if (r !== 'plus-tard' || session?.fid !== fid) return;

@@ -41,13 +41,29 @@ export async function ouvrirPortail(fid) {
 // 15 jours après le premier prélèvement mensuel réussi par carte, tant que l'abonnement est actif sans arrêt prévu.
 export const SEPA_APRES_JOURS = 15;
 const enMs = (t) => (t == null ? null : typeof t === 'number' ? t : typeof t.toMillis === 'function' ? t.toMillis() : (t.seconds != null ? t.seconds * 1000 : null));
-export function inciterSepa(family, maintenant = Date.now()) {
+// Sans attendre (Tanguy, 29/12) : 'expire' = la carte finit bientôt (paiement.carteExpire, « AAAA-MM », posé par le
+// serveur) ; 'refus' = carte refusée il y a moins de 45 jours, retard réglé depuis. Sinon 'mois', ou null.
+const JOUR_MS = 24 * 3600 * 1000;
+export function raisonSepa(family, maintenant = Date.now()) {
   const p = family?.paiement;
   const abo = family?.abonnement;
-  if (!p || p.moyen !== 'carte' || !abo || abo.statut !== 'actif' || abo.resiliationLe) return false;
+  if (!p || p.moyen !== 'carte' || !abo || abo.statut !== 'actif' || abo.resiliationLe) return null;
+  const mois = /^(\d{4})-(\d{2})$/.exec(p.carteExpire || '');
+  const fin = mois ? Date.UTC(Number(mois[1]), Number(mois[2]), 1) : null;
+  if (fin != null && maintenant >= fin - 30 * JOUR_MS && maintenant < fin + 35 * JOUR_MS) return 'expire';
+  const refus = enMs(p.refusLe);
+  if (refus != null && maintenant < refus + 45 * JOUR_MS) return 'refus';
   const premier = enMs(p.premierLe);
-  return premier != null && maintenant >= premier + SEPA_APRES_JOURS * 24 * 3600 * 1000;
+  return premier != null && maintenant >= premier + SEPA_APRES_JOURS * JOUR_MS ? 'mois' : null;
 }
+/** « janvier » pour la carte qui finit en « 2027-01 » ; passe : elle a déjà expiré. */
+export function finDeCarte(family, maintenant = Date.now()) {
+  const [a, m] = family.paiement.carteExpire.split('-').map(Number);
+  const mois = new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(a, m - 1, 15)));
+  return { mois, passe: maintenant >= Date.UTC(a, m, 1) };
+}
+/** Date du dernier refus de carte (ms), ou 0. */
+export const refusDeCarte = (family) => enMs(family?.paiement?.refusLe) || 0;
 
 /** Page Stripe du mandat SEPA (aucun paiement) : au retour, l'appli s'ouvre avec ?sepa=ok. */
 export async function passerAuSepa(fid) {
