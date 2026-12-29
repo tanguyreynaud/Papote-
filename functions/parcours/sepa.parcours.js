@@ -120,3 +120,48 @@ test('déjà en SEPA, ou paiement en retard : jamais d\'e-mail « passer au pré
   await relances();
   assert.deepStrictEqual(mailsSepa(paul.email), [], 'en retard ou en pause : on règle d\'abord le paiement');
 });
+
+test('carte refusée : l\'e-mail dit de régler d\'abord ; une fois réglé, le prélèvement est proposé par un seul e-mail (Tanguy, 29/12)', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid } = await famillePayee(paul, { carte: true });
+  s.stripe.banqueRefusePrelevement(id);
+  await s.calme();
+  const refus = s.boite.find((m) => m.a === paul.email && /n'a pas abouti/.test(m.sujet));
+  assert.match(refus.texte, /Et pour la suite[\s\S]*Régler : https:\/\/mapapote\.fr\/regler/);
+  await relances();
+  assert.ok(!mailsA(paul.email).includes('Paiement Papote réglé, merci'), 'rien tant que ce n\'est pas réglé');
+  s.avancer(2);
+  s.stripe.banqueAccepteEnRetard(id);
+  await s.calme();
+  assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');
+  await relances();
+  await relances();
+  s.avancer(20);
+  await relances();
+  assert.strictEqual(mailsA(paul.email).filter((m) => m === 'Paiement Papote réglé, merci').length, 1);
+  assert.deepStrictEqual(mailsSepa(paul.email), [], 'pas de deuxième e-mail sur le même sujet');
+});
+
+test('carte qui expire : notée sur la famille 30 jours avant, un e-mail ; carte changée : plus rien', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid } = await famillePayee(paul, { carte: true });
+  const abo = s.stripe.etat.abonnements.get(id);
+  const client = s.stripe.etat.clients.get(abo.customer);
+  const d = new Date(Date.now() + 65 * s.JOUR);
+  client.moyen.card = { ...client.moyen.card, exp_month: d.getUTCMonth() + 1, exp_year: d.getUTCFullYear() };
+  const mois = d.toISOString().slice(0, 7);
+  s.stripe.prelevementMensuel(id);
+  await s.calme();
+  assert.strictEqual((await s.lire(`commandes/${id}`)).carteExpire, mois);
+  assert.strictEqual((await famille(fid)).paiement.carteExpire, undefined, 'encore loin : rien sur la famille');
+  // 10 jours avant la fin du mois de la carte.
+  s.avancer((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - Date.now()) / s.JOUR - 10);
+  await relances();
+  await relances();
+  assert.strictEqual((await famille(fid)).paiement.carteExpire, mois);
+  assert.strictEqual(mailsA(paul.email).filter((m) => /Votre carte bancaire expire fin/.test(m)).length, 1);
+  client.moyen.card = { ...client.moyen.card, exp_year: d.getUTCFullYear() + 3 };
+  s.avancer(1);
+  await relances();
+  assert.strictEqual((await famille(fid)).paiement.carteExpire, undefined, 'nouvelle carte : l\'appli n\'en parle plus');
+});

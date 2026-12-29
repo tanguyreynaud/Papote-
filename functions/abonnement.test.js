@@ -302,6 +302,33 @@ test('SEPA : encart et e-mails 15 jours après le premier prélèvement par cart
   assert.strictEqual(a.mailSepaDu(fam({ moyen: 'carte', premierLe: { toMillis: () => T0 } }), T0 + 15 * JOUR), 'mail');
 });
 
+test('SEPA sans attendre (Tanguy, 29/12) : carte refusée puis réglée, carte qui expire', () => {
+  const fam = (paiement, statut = 'actif') => ({ paiement: { moyen: 'carte', ...paiement }, abonnement: { statut } });
+  // Refus : rien tant que le retard n'est pas réglé, puis un seul e-mail, sans attendre les 15 jours.
+  const refus = { premierLe: T0, refusLe: T0 };
+  assert.strictEqual(a.sepaRaison(fam(refus, 'impaye'), T0 + JOUR), null);
+  assert.strictEqual(a.mailSepaDu(fam(refus), T0 + JOUR), 'refus');
+  const envoye = { ...refus, sepaRefusMailLe: T0 + JOUR, sepaMailLe: T0 + JOUR };
+  assert.strictEqual(a.sepaRaison(fam(envoye), T0 + 2 * JOUR), 'refus');
+  assert.strictEqual(a.mailSepaDu(fam(envoye), T0 + 20 * JOUR), null);
+  assert.strictEqual(a.mailSepaDu(fam(envoye), T0 + 31 * JOUR), 'relance');
+  assert.strictEqual(a.mailSepaDu(fam({ ...envoye, refusLe: T0 + 60 * JOUR }), T0 + 61 * JOUR), 'refus', 'un nouveau refus');
+  // Relance déjà due : pas le lendemain de l'e-mail « réglé ».
+  assert.strictEqual(a.mailSepaDu(fam({ premierLe: T0, sepaMailLe: T0 + 15 * JOUR, refusLe: T0 + 60 * JOUR, sepaRefusMailLe: T0 + 61 * JOUR }), T0 + 62 * JOUR), null);
+  // Carte valable jusqu'à fin janvier 2027.
+  const le = (m, j) => Date.UTC(2027, m - 1, j);
+  const exp = { premierLe: Date.UTC(2026, 11, 28), carteExpire: '2027-01' };
+  assert.strictEqual(a.sepaRaison(fam(exp), le(1, 1)), null);
+  assert.strictEqual(a.mailSepaDu(fam(exp), le(1, 3)), 'expire');
+  assert.strictEqual(a.mailSepaDu(fam({ ...exp, sepaExpireMail: '2027-01', sepaExpireMailLe: le(1, 3), sepaMailLe: le(1, 3) }), le(1, 13)), null);
+  assert.strictEqual(a.sepaRaison(fam({ ...exp }), le(2, 10)), 'expire');
+  assert.strictEqual(a.sepaRaison(fam({ ...exp }), le(3, 20)), 'mois');
+  assert.strictEqual(a.sepaRaison({ paiement: { moyen: 'sepa', refusLe: T0, carteExpire: '2027-01' }, abonnement: { statut: 'actif' } }, le(1, 20)), null);
+  assert.deepStrictEqual(a.moisAVerifier(le(1, 31)), ['2026-11', '2026-12', '2027-01', '2027-02']);
+  assert.strictEqual(a.expirationDe({ type: 'card', card: { exp_month: 3, exp_year: 2028 } }), '2028-03');
+  assert.strictEqual(a.expirationDe({ type: 'sepa_debit', sepa_debit: {} }), null);
+});
+
 test('SEPA : rien pour le SEPA, sans premier prélèvement, en retard, en pause, arrêt prévu ou offerte', () => {
   const tard = T0 + 100 * JOUR;
   const carte = { moyen: 'carte', premierLe: T0 };

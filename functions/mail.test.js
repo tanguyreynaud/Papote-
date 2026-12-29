@@ -162,6 +162,20 @@ test('passer au SEPA : premier e-mail et relance, sans promesse impossible (10/1
   }
 });
 
+test('prélèvement proposé après un refus ou avant la fin de la carte : régler d\'abord, le RIB pour la suite (29/12)', () => {
+  const refuse = mail.paiementEchoue({ nom: 'Julie', famille: 'Mamie Jeanne', pauseLe: Date.now(), carte: true }).text;
+  assert.ok(refuse.indexOf('Pour régler') < refuse.indexOf('Et pour la suite'), 'régler d\'abord');
+  assert.match(refuse, /Une fois ce paiement réglé/);
+  assert.match(mail.papoteEnPause({ nom: 'Julie', carte: true }).text, /Et pour la suite/);
+  // Payé par prélèvement, ou en deuil : jamais.
+  assert.doesNotMatch(mail.paiementEchoue({ nom: 'Julie', pauseLe: Date.now() }).text, /RIB/);
+  assert.doesNotMatch(mail.paiementEchoue({ nom: 'Julie', deces: true, carte: true }).text, /RIB/);
+  const expire = mail.passerAuSepa({ nom: 'Julie', famille: 'Mamie Jeanne', raison: 'expire', expire: '2027-01' });
+  assert.match(expire.subject, /expire fin janvier/);
+  assert.match(expire.text, /Changer de carte/);
+  assert.match(mail.passerAuSepa({ nom: 'Julie', raison: 'refus' }).text, /bien passé/);
+});
+
 test('e-mails de confort marqués (sans que la marque parte avec le contenu), les autres urgents', async () => {
   const confort = [
     mail.listeAttenteConfirmee({ prenom: 'Léa' }), mail.demandeAcceptee({ prenom: 'Léa', famille: 'Mamie' }),

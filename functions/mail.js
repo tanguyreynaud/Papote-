@@ -823,7 +823,10 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
 const LIEN_ABONNEMENT = `${APPLI}/?abonnement=1`;
 // deces : un prélèvement refusé après un décès déclaré (5e passe « états de transition », 10/12) : jamais « la tablette
 // se mettra en pause » à une famille en deuil, rien ne presse ; Papote ne met rien en pause de lui-même (prevenirPaiement).
-function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT, deces = false }) {
+// carte : payé par carte. Le RIB est proposé pour la suite, après le règlement : il met des jours à passer et ne règle pas
+// à temps la somme refusée (Tanguy, 29/12).
+const SUITE_RIB = '<b>Et pour la suite ?</b> Une fois ce paiement réglé, l\'appli vous proposera le prélèvement sur votre compte bancaire : un RIB n\'expire pas, contrairement à une carte.';
+function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT, deces = false, carte = false }) {
   if (deces) {
     return message('Un prélèvement Papote n\'a pas abouti', [
       bonjour(nom),
@@ -837,15 +840,17 @@ function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT, deces =
     `<b>La banque a refusé le prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.</b>`,
     { encadre: `Tout continue de fonctionner pour l'instant. Sans règlement, la tablette se mettra en pause le <b>${dateEnClair(pauseLe)}</b>.` },
     'Prenez la carte de votre choix : elle servira aussi pour les prochains mois.',
+    carte ? SUITE_RIB : null,
   ], { texte: 'Régler', lien });
 }
 
 // Papote en pause (délai de grâce dépassé) : la tablette affiche « Papote est en pause, la famille a été prévenue ».
-function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
+function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT, carte = false }) {
   return message('Papote est en pause', [
     bonjour(nom),
     `<b>La tablette${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est en pause : plus de photos, de messages ni d'appels.</b> Seul le bouton SOS fonctionne. Le prélèvement de l'abonnement est refusé depuis 7 jours.`,
     { encadre: 'Dès que le paiement est réglé, tout revient tout seul, sans toucher à la tablette, et l\'abonnement continue. Les jours de pause ne sont pas comptés.' },
+    carte ? SUITE_RIB : null,
   ], { texte: 'Régler', lien });
 }
 
@@ -921,8 +926,33 @@ function reprisePrelevements({ nom, famille, prochain = null, montant = null }) 
 // Passer de la carte au prélèvement SEPA (Tanguy, 10/11) : 15 jours après le premier prélèvement mensuel par carte,
 // puis une seule relance 30 jours plus tard (relance: true). Le geste se fait dans l'appli : la carte « Plus jamais de
 // souci de carte » des cartes « à faire » en haut de l'accueil (plus dorée depuis le 03/12, relecture des e-mails 10/12).
-function passerAuSepa({ nom, famille, relance, lien }) {
+// raison (Tanguy, 29/12) : 'expire' (carte qui finit bientôt, expire : « AAAA-MM ») ou 'refus' (carte refusée, réglé depuis).
+function passerAuSepa({ nom, famille, relance, raison, expire, lien }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  if (raison === 'expire' && expire) {
+    const fin = `fin ${new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' }).format(new Date(`${expire}-15T12:00:00Z`))}`;
+    return message(`Votre carte bancaire expire ${fin}`, [
+      bonjour(nom),
+      `L'abonnement Papote${de} est réglé avec une carte qui expire <b>${fin}</b>. Aujourd'hui, tout fonctionne : c'est juste à prévoir.`,
+      { encadre: '<b>Le plus simple : passer au prélèvement sur votre compte bancaire.</b> Un RIB n\'expire pas, vous n\'aurez plus de carte à mettre à jour. Même montant, même date, toujours sans engagement.' },
+      { etapes: [
+        'Ouvrez l\'appli Papote : la carte « Votre carte expire » est en haut de l\'accueil (faites glisser les cartes s\'il y en a plusieurs).',
+        'Touchez « Passer au prélèvement » et entrez votre IBAN (il est sur votre RIB).',
+      ] },
+      'Vous préférez payer par carte ? Au même endroit, touchez « Changer de carte ».',
+    ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+  }
+  if (raison === 'refus') {
+    return message('Paiement Papote réglé, merci', [
+      bonjour(nom),
+      `<b>Le paiement de l'abonnement Papote${de} est bien passé.</b> Tout continue normalement.`,
+      { encadre: '<b>Pour les prochains mois, passez au prélèvement sur votre compte bancaire.</b> Un RIB n\'expire pas, contrairement à une carte. Même montant, même date, toujours sans engagement.' },
+      { etapes: [
+        'Ouvrez l\'appli Papote : la carte « Passer au prélèvement » est en haut de l\'accueil (faites glisser les cartes s\'il y en a plusieurs).',
+        'Touchez-la, puis entrez votre IBAN (il est sur votre RIB).',
+      ] },
+    ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+  }
   return message(relance ? 'Un petit rappel : le prélèvement pour Papote' : 'Plus jamais de souci de carte pour Papote', [
     bonjour(nom),
     relance
