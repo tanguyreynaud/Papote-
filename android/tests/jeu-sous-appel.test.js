@@ -84,8 +84,11 @@ for (const [id, coup] of [['rami', 'Rami'], ['jetons', 'Jetons']]) {
       await jeu(b, id);
       await b.toucher('[data-niveau=classique]');
       // Mamie pioche (et jette, au rami) : c'est à l'ordinateur.
-      if (id === 'jetons') await b.toucher('.jx-finir');
-      else { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); await b.toucher('.jx-jeter'); }
+      // Aux jetons, un jeton pioché qui se pose laisse la main à Mamie : « J'ai fini » la passe.
+      if (id === 'jetons') {
+        await b.toucher('.jx-finir');
+        if (/"tour":0/.test(await partie(b, id))) await b.toucher('.jx-finir');
+      } else { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); await b.toucher('.jx-jeter'); }
       await b.avancer(200);
       const avant = await partie(b, id);
       assert.match(avant, /"tour":1/, 'c’est à l’ordinateur');
