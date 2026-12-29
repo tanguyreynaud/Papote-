@@ -2700,7 +2700,7 @@ function showIntroTablette() {
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Loisirs</strong><span>Un bouton « Loisirs » sur son accueil : jeux, quiz, défi, journal du jour et météo</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
@@ -10361,7 +10361,7 @@ async function ouvrirAccueil() {
 }
 document.querySelectorAll('#accueil-card .setting-head, #accueil-value').forEach((el) => el.addEventListener('click', ouvrirAccueil));
 
-// Jeux de la tablette (07/12) : éteints au départ ; dès qu'ils sont allumés, le bouton « Jeux » apparaît sur l'accueil
+// Loisirs de la tablette (« Jeux » jusqu'au 29/12, Tanguy ; toujours options.jeux dans la base) : éteints au départ ; dès qu'ils sont allumés, le bouton « Loisirs » apparaît sur l'accueil
 // de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait. Un seul interrupteur pour les deux jeux (Tanguy,
 // 14/12 : plus de choix jeu par jeu). Comme les autres interrupteurs : un toucher, c'est envoyé ; enlever demande
 // d'abord une confirmation.
@@ -10369,12 +10369,12 @@ $('opt-jeux').addEventListener('change', async () => {
   const el = $('opt-jeux');
   const on = el.checked;
   el.disabled = true;
-  if (!on && !await askConfirm('Enlever les jeux de la tablette ? Le bouton « Jeux » disparaîtra de son accueil.')) {
+  if (!on && !await askConfirm('Enlever les loisirs de la tablette ? Le bouton « Loisirs » disparaîtra de son accueil.')) {
     el.checked = true;
     el.disabled = false;
     return;
   }
-  if (!await enregistrerOuReessayer(() => saveOptions({ jeux: Object.fromEntries(JEUX.map(([id]) => [id, on])) }, on ? 'Jeux ajoutés sur la tablette' : 'Jeux enlevés de la tablette'))) el.checked = !on;
+  if (!await enregistrerOuReessayer(() => saveOptions({ jeux: Object.fromEntries(JEUX.map(([id]) => [id, on])) }, on ? 'Loisirs ajoutés sur la tablette' : 'Loisirs enlevés de la tablette'))) el.checked = !on;
   el.disabled = false;
 });
 // Durée d'un envoi à l'écran et luminosité du jour : plus réglables (Tanguy, 14/12). La tablette garde 5 minutes

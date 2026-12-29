@@ -83,13 +83,13 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual(await julie.page.isChecked('#opt-jeux'), false, 'jeux éteints au départ');
   assert.strictEqual(await julie.page.locator('#opt-jeu-paires, #opt-jeu-mots, #opt-jeu-solitaire').count(), 0, 'plus de choix jeu par jeu');
   await julie.page.click('#opt-jeux-ligne .toggle-text');
-  await g.toast(julie, 'Jeux ajoutés sur la tablette');
+  await g.toast(julie, 'Loisirs ajoutés sur la tablette');
   assert.strictEqual(await julie.page.locator('.dialog-back').count(), 0, 'allumer : aucune fenêtre');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).options.jeux?.mots === true, 'jeux allumés');
   // Les enlever demande d'abord une confirmation ; Annuler laisse tout comme avant.
   await julie.page.waitForTimeout(2800);
   await julie.page.click('#opt-jeux-ligne .toggle-text');
-  assert.match(await g.texteFenetre(julie), /Enlever les jeux de la tablette \?/);
+  assert.match(await g.texteFenetre(julie), /Enlever les loisirs de la tablette\s\?/);
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(await julie.page.isChecked('#opt-jeux'), true, 'Annuler : les jeux restent');
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
