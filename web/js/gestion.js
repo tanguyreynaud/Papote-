@@ -5558,7 +5558,8 @@ function afficherBilan() {
   const commandes = donnees.commandes.filter((c) => dansPeriode(c.creeLe));
   // Quatre chiffres en haut (ce qui compte), le reste en lignes sur le côté.
   $('kpi-argent').replaceChildren(
-    stat(euros(t.encaisse), 'encaissé', pluriel(stripe.mouvements.filter((m) => ENCAISSEMENTS.includes(m.nature)).length, 'paiement')),
+    // « Reçu » = après remboursements et frais Stripe, pour que reçu − dépenses = résultat (28/12, comme au téléphone).
+    stat(euros(t.net), 'reçu', `${pluriel(stripe.mouvements.filter((m) => ENCAISSEMENTS.includes(m.nature)).length, 'paiement')}${t.rembourse || t.frais ? `, frais et remboursements ôtés` : ''}`),
     stat(euros(t.depenses), 'dépenses'),
     stat(euros(t.resultat), 'résultat', null, t.resultat < 0 ? 'neg' : null),
     stat(euros(mrr), 'revenu mensuel', 'abonnements payants'),
@@ -5566,9 +5567,9 @@ function afficherBilan() {
   const detail = (texte, valeur, precision) => h('div', { class: 'ligne-kv' },
     h('span', {}, texte, precision ? h('small', {}, precision) : null), h('span', { class: 'n' }, valeur));
   $('kpi-activite').replaceChildren(
+    detail('Payé par les clients', euros(t.encaisse)),
     detail('Remboursé', euros(t.rembourse)),
     detail('Frais Stripe', euros(t.frais)),
-    detail('Net encaissé', euros(t.net)),
     detail('Abonnements en cours', String(enCours.length),
       `${enCours.filter((a) => a.statut === 'trialing').length} au premier mois · ${((n) => `${n} impayé${n > 1 ? 's' : ''}`)(enCours.filter((a) => a.statut === 'past_due').length)}`),
     detail('Commandes', String(commandes.length), `${commandes.filter((c) => c.formule === 'sim').length} tout compris`),
