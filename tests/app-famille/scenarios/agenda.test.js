@@ -90,7 +90,8 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   assert.strictEqual(rappels.find((r) => r.title === 'Coiffeur').date, jour(1));
 
   // Modifier : le Doliprane passe à 10 h 30.
-  await doliprane.locator('button', { hasText: 'Modifier' }).click();
+  const menu = async (ligne, choix) => { await ligne.locator('.member-more').click(); await g.repondre(julie, choix); };
+  await menu(doliprane, 'Modifier');
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await julie.page.inputValue('#rem-title'), 'Prendre le Doliprane');
   await julie.page.fill('#rem-time', '10:30');
@@ -99,7 +100,6 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await doliprane.filter({ hasText: 'Tous les jours à 10 h 30' }).waitFor();
 
   // Pause d'une semaine, puis reprise.
-  const menu = async (ligne, choix) => { await ligne.locator('.member-more').click(); await g.repondre(julie, choix); };
   await menu(doliprane, 'Mettre en pause');
   await g.repondre(julie, '1 semaine');
   await g.toast(julie, 'Rappel en pause');

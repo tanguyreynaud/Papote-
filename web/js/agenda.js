@@ -289,6 +289,7 @@ function inchangee(ul, lignes) {
 async function menuRappel(r, li, gere, copiable) {
   const options = [];
   if (gere && !document.body.classList.contains('abo-arrete')) { // abonnement arrêté : rien ne part vers la tablette
+    options.push({ label: 'Modifier', value: 'modifier', icone: 'crayon' });
     options.push(enPause(r)
       ? { label: unJourSaute(r) && !dejaPasse(r) ? `Le laisser sonner ${jourLong(r.enPauseJusquau).split(' ')[0]}` : 'Reprendre', value: 'pause', icone: 'play' }
       : { label: 'Mettre en pause', value: 'pause', icone: 'chrono' });
@@ -299,7 +300,8 @@ async function menuRappel(r, li, gere, copiable) {
   }
   if (gere) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
   const choix = await chooseAction(r.title, options);
-  if (choix === 'pause') pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); });
+  if (choix === 'modifier') openEdit('reminders', r);
+  else if (choix === 'pause') pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); });
   else if (choix === 'agenda' && !noteAgenda(r)) ajouterAMonAgenda(r, session.family.name);
   else if (choix === 'supprimer' && await askConfirm(`Supprimer le rappel « ${r.title} » ?`)) {
     const depart = partir(li);
@@ -345,10 +347,9 @@ function renderReminders() {
       seen.textContent = `${session.family.name} a vu le rappel à ${heureFr(r.lastSeen.slice(11))}`;
       body.append(seen);
     }
-    // « Modifier » et un menu « ⋮ » (29/12), comme pour un membre de la famille. « Ajouter à mon agenda » est pour tous
-    // les proches, même ceux qui ne peuvent pas modifier le rappel ; rien à copier d'un rappel terminé, passé, ou en
-    // pause sans date de fin.
-    if (gere) body.append(editButton(`Modifier le rappel « ${r.title} »`, () => openEdit('reminders', r)));
+    // Tout est dans le menu « ⋮ » (Tanguy, 29/12), comme pour un membre de la famille ; toucher la carte modifie aussi.
+    // « Ajouter à mon agenda » est pour tous les proches, même ceux qui ne peuvent pas modifier le rappel ; rien à
+    // copier d'un rappel terminé, passé, ou en pause sans date de fin.
     const copiable = !!premierJour(r);
     if (gere || copiable) {
       const plus = document.createElement('button');
