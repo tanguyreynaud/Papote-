@@ -229,7 +229,7 @@ test('Carte refusée puis réglée : proposé tout de suite, même après « Plu
   // Refusée : d'abord régler, pas de prélèvement proposé.
   await s.db.doc(`families/${fid}`).update({ 'paiement.refusLe': ts(maintenant - 3600e3), 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': ts(maintenant + 7 * JOUR) });
   await recharger(julie);
-  await julie.page.locator('#abo-banner', { hasText: 'Le dernier paiement a échoué' }).waitFor();
+  await julie.page.locator('#abo-banner', { hasText: 'Paiement refusé' }).waitFor();
   assert.strictEqual(await encart(julie).isVisible(), false, 'on règle d\'abord');
   await photo('1-retard');
   // Réglé : la carte arrive sans recharger, malgré le « Plus tard » d'avant le refus.
