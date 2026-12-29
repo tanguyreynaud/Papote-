@@ -6618,6 +6618,8 @@ $('tile-call').addEventListener('click', async () => {
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
   const dejaConfirme = appelConfirme;
   appelConfirme = false;
+  // Appli ouverte depuis plus de 30 min : le relais de l'appel est redemandé pendant qu'on lit « Appeler ? », pas après.
+  warmUpCalls();
   const minutes = ligneMinutesAppel(); // ap04 : seulement quand il reste peu (Tanguy 19/12)
   if (!dejaConfirme && !await askConfirm(`Appeler ${session.family.name} en vidéo ?${minutes ? `\n${minutes}` : ''}`, 'Appeler')) { callStarting = false; return; }
   if (appelDansApp(`/?appeler=video&famille=${session.fid}`)) { callStarting = false; return; }

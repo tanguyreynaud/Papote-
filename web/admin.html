@@ -152,20 +152,7 @@
           <input type="search" id="recherche" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off">
           <ul id="resultats" class="resultats" hidden></ul>
         </div>
-        <div class="periode no-print" id="periode" hidden>
-          <select id="p-choix" aria-label="Période">
-            <option value="mois">Ce mois-ci</option>
-            <option value="mois-1">Mois dernier</option>
-            <option value="trimestre">Ce trimestre</option>
-            <option value="annee" selected>Cette année</option>
-            <option value="annee-1">Année dernière</option>
-            <option value="perso">Autre période…</option>
-          </select>
-          <label id="p-du-l" hidden>du <input type="date" id="p-du"></label>
-          <label id="p-au-l" hidden>au <input type="date" id="p-au"></label>
-        </div>
       </header>
-      <p id="p-etat" class="muted small etat-periode" hidden></p>
       <p id="erreur" class="bandeau-erreur" hidden></p>
 
       <!-- ---------- Accueil ---------- -->
@@ -428,6 +415,21 @@
           <button type="button" data-onglet="depenses">Dépenses</button>
           <button type="button" data-onglet="impots">Déclarations</button>
         </div>
+        <!-- Période des chiffres (Tanguy 28/12 : « pas au bon endroit au-dessus d'À faire ») : sous les onglets, pour
+             Bilan, Recettes et Dépenses ; cachée sur Déclarations, qui a ses propres trimestres. -->
+        <div class="periode periode-compta no-print" id="periode" hidden>
+          <select id="p-choix" aria-label="Période">
+            <option value="mois">Ce mois-ci</option>
+            <option value="mois-1">Mois dernier</option>
+            <option value="trimestre">Ce trimestre</option>
+            <option value="annee" selected>Cette année</option>
+            <option value="annee-1">Année dernière</option>
+            <option value="perso">Autre période…</option>
+          </select>
+          <label id="p-du-l" hidden>du <input type="date" id="p-du"></label>
+          <label id="p-au-l" hidden>au <input type="date" id="p-au"></label>
+        </div>
+        <p id="p-etat" class="muted small etat-periode" hidden></p>
         <div data-onglet="bilan" id="bilan-zone">
           <!-- Téléphone (25/12) : le mois en 3 chiffres ; le reste du bilan sous « Voir le détail ». -->
           <div class="card compta-mois" id="compta-mois"></div>

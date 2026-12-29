@@ -26,8 +26,10 @@ export function appeler(nom, data) {
 
 // Fonctions qui enregistrent les modifications : chacune démarre à froid (2 à 4 s) quand elle n'a pas servi depuis
 // un quart d'heure. Réveillées en avance à l'ouverture de la page puis toutes les 10 min tant qu'elle est affichée,
-// la première modification n'attend plus ce démarrage. { action: 'reveil' } ne lit ni n'écrit rien (gestion.js).
-const A_REVEILLER = ['gestionStock', 'gestionSim', 'gestionAccessoire', 'gestionDepense', 'gestionParcours', 'gestionPiece', 'gestionCommande'];
+// la première modification n'attend plus ce démarrage. Pas gestionLireFacture : sa lecture dure bien plus longtemps, et
+// admin-saisie.test.js vérifie que rien ne lui est envoyé avant « Ranger ». { action: 'reveil' } ne lit ni n'écrit rien (gestion.js).
+const A_REVEILLER = ['gestionStock', 'gestionSim', 'gestionAccessoire', 'gestionDepense', 'gestionParcours', 'gestionPiece', 'gestionCommande',
+  'gestionEtiquette'];
 let reveilLance = false;
 export function reveiller() {
   if (!fonctions) fonctions = getFunctions(getApp('admin'), 'europe-west1');
