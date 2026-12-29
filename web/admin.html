@@ -645,20 +645,8 @@
           <!-- Maintenance et Validation (jamais au quotidien, 25/12) : ouvrables par leur adresse seulement. -->
           <button type="button" data-onglet="maintenance" hidden>Maintenance</button>
         </div>
-        <!-- Automatique « en gros » (30/12) : ce qui a été fait au dernier passage, quand ça tourne, deux boutons. -->
-        <div class="fiche-gros reglages-gros" data-onglet="automatique">
-          <h3 class="fg-titre">Dernier passage</h3>
-          <div id="automatique"></div>
-          <h3 class="fg-titre">Quand ça tourne</h3>
-          <div class="fg-lignes">
-            <div class="fg-ligne"><span class="fg-libelle">Chaque nuit</span><b class="fg-valeur">Factures, avoirs, dépenses mensuelles</b></div>
-            <div class="fg-ligne"><span class="fg-libelle">Chaque lundi, 8 h</span><b class="fg-valeur">Récap de la semaine par e-mail</b></div>
-          </div>
-          <div class="fg-boutons no-print">
-            <button type="button" id="btn-automatiser" class="secondary fg-bouton">Lancer maintenant</button>
-            <button type="button" id="btn-recap" class="secondary fg-bouton">Envoyer le récap</button>
-          </div>
-        </div>
+        <!-- Une ligne par tâche, un interrupteur (29/12) : web/js/taches-admin.js. -->
+        <div class="taches-auto" data-onglet="automatique" id="automatique"></div>
         <!-- Personnes de l'admin (21/12) : qui a accès, à quels espaces (web/js/personnes-admin.js). -->
         <div class="card" data-onglet="personnes">
           <div class="tete-fiche">

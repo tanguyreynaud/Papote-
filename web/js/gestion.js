@@ -15,6 +15,7 @@ import { modifierCarte, confirmerEtFaire, choisirReponse, proposerAnnuler, retir
 // Ordinateur (au-delà de 860 px, comme couperAuTelephone) : style « Lecture d'abord » (29/12).
 const surOrdinateur = matchMedia('(min-width: 861px)');
 import { voirDocument } from './visionneuse.js';
+import { creerTachesAdmin } from './taches-admin.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -1111,6 +1112,7 @@ function afficherAccueil() {
   const dispo = tablettesPretes().length;
   const manque = Math.max(0, aEnvoyer - dispo);
   const aVerifier = donnees.stock.filter((t) => t.etat === 'revenue').length;
+  const tachesCoupees = ((donnees.taches && donnees.taches.taches) || []).filter((t) => t.argent && t.coupee);
   const problemes = donnees.automatique ? (donnees.automatique.erreurs || []).length : 0;
   const simsAResilier = lignesSim().filter((l) => l.aResilier).length;
   const simsARegarder = donnees.sims.filter((l) => alertesSim(l).length).length;
@@ -1211,7 +1213,8 @@ function afficherAccueil() {
     // à 30 jours se font seuls. La page de la famille garde son bloc « Impayé ».
     // Seul cas gardé (relecture du 08/12, même texte que aFaire de functions/gestion.js) : l'arrêt automatique à
     // 30 jours de pause n'a pas marché depuis 2 jours. Sans cette ligne, la famille resterait en pause sans fin.
-    ...donnees.familles.filter((f) => f.statut === 'suspendu' && !f.resiliationLe && (f.suspenduLe || f.majLe) && Date.now() - (f.suspenduLe || f.majLe) >= 32 * 864e5).map((f) => {
+    // Arrêt des impayés coupé (Réglages > Automatique) : la ligne « Tâche coupée » suffit.
+    ...(tachesCoupees.some((t) => t.id === 'impayes') ? [] : donnees.familles).filter((f) => f.statut === 'suspendu' && !f.resiliationLe && (f.suspenduLe || f.majLe) && Date.now() - (f.suspenduLe || f.majLe) >= 32 * 864e5).map((f) => {
       const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee');
       return [1, `Famille ${f.nom || 'sans nom'} en pause pour impayé depuis ${Math.floor((Date.now() - (f.suspenduLe || f.majLe)) / 864e5)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`,
         c ? versCommande(c) : `#clients/familles/${encodeURIComponent(f.id)}`, 'ko'];
@@ -1304,6 +1307,8 @@ function afficherAccueil() {
     [tva && tva.alerte ? 1 : 0, tva ? tva.alerte : '', '#compta/impots', 'ko'],
     // Nouveau PC d'installation (functions/postes.js) : rien ne marche dessus avant l'accord d'un responsable.
     ...(donnees.postesAAutoriser || []).map((p) => [1, `Nouveau PC à autoriser : « ${p.nom} », demandé par ${p.qui}`, '#outils/personnes', 'ko', { poste: p }]),
+    // Une tâche d'argent coupée reste rappelée jusqu'au rallumage (functions/interrupteurs.js, lignesAFaire).
+    ...tachesCoupees.map((t) => [1, `Tâche coupée : ${t.nom}`, '#outils/automatique', '']),
     [problemes, `${pluriel(problemes, 'problème')} lors du dernier passage automatique`, '#outils/automatique', 'ko'],
     // Contrôle des factures de vente à la clôture (Tanguy, 10/11) : une ligne par point, du mois le plus récent.
     ...controleVentes().map((t) => [1, t, '#compta/impots/registres', 'ko']),
@@ -7160,52 +7165,9 @@ document.addEventListener('drop', (e) => {
 
 // ---------- Automatismes ----------
 
-function afficherAutomatique() {
-  const a = donnees && donnees.automatique;
-  if (!a) {
-    $('automatique').replaceChildren(h('p', { class: 'fg-note' }, 'Premier passage cette nuit.'));
-    return;
-  }
-  const fait = [
-    a.factures.length ? `${pluriel(a.factures.length, 'facture')} créée${a.factures.length > 1 ? 's' : ''} (${a.factures.join(', ')})` : null,
-    a.avoirs.length ? `${pluriel(a.avoirs.length, 'avoir')} (${a.avoirs.join(', ')})` : null,
-    a.depenses ? `${pluriel(a.depenses, 'dépense mensuelle')} ajoutée${a.depenses > 1 ? 's' : ''}` : null,
-    (a.stock || []).length ? `stock mis à jour (${a.stock.join(', ')})` : null,
-    (a.etiquettes || []).length ? `étiquette de retour envoyée à ${a.etiquettes.join(', ')}` : null,
-    (a.livres || []).length ? `colis reçu par ${a.livres.join(', ')}` : null,
-  ].filter(Boolean);
-  // En lignes (30/12) : la date, puis une ligne par chose faite ; un souci en rouge.
-  const quandCourt = new Date(a.le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  const lignes = [
-    ['Le', quandCourt],
-    a.factures.length ? ['Factures créées', a.factures.join(', ')] : null,
-    a.avoirs.length ? ['Avoirs', a.avoirs.join(', ')] : null,
-    a.depenses ? ['Dépenses mensuelles', `${a.depenses} ajoutée${a.depenses > 1 ? 's' : ''}`] : null,
-    (a.stock || []).length ? ['Stock mis à jour', a.stock.join(', ')] : null,
-    (a.etiquettes || []).length ? ['Étiquette de retour', a.etiquettes.join(', ')] : null,
-    (a.livres || []).length ? ['Colis reçu', a.livres.join(', ')] : null,
-    fait.length ? null : ['Fait', 'rien à faire'],
-  ];
-  const bloc = grossesLignes(lignes);
-  for (const x of a.erreurs || []) bloc.append(h('div', { class: 'fg-ligne fg-ko' }, h('span', { class: 'fg-libelle' }, 'Souci'), h('b', { class: classeValeur(x) }, x)));
-  $('automatique').replaceChildren(bloc);
-}
-
-$('btn-automatiser').addEventListener('click', async () => {
-  const b = $('btn-automatiser');
-  if (b.disabled) return;
-  if (!await demander('Lancer les tâches de la nuit maintenant ?\n\nFactures, avoirs et colis reçus sont traités tout de suite, comme chaque nuit.', { oui: 'Lancer maintenant' })) return;
-  b.disabled = true;
-  $('automatique').textContent = 'En cours…';
-  try {
-    await appeler('gestionAutomatiser');
-    signalerChangement();
-  } catch (e) {
-    $('automatique').replaceChildren(h('span', { class: 'error' }, messageErreur(e)));
-  } finally {
-    b.disabled = false;
-  }
-});
+// Page Réglages > Automatique : liste, interrupteurs et « Lancer » (taches-admin.js).
+const tachesAdmin = creerTachesAdmin({ racine: $('automatique'), relire: async () => { donnees = await lireDonnees(true); afficherTout(); } });
+function afficherAutomatique() { tachesAdmin.afficher(donnees); }
 
 // ---------- Recherche ----------
 
@@ -7861,21 +7823,6 @@ function afficherExpediteur() {
       h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-expediteur': '', onclick: () => modifierCarte('Modifier l\'adresse des colis', champs.map((c) => c[1])) }, 'Modifier')),
   );
 }
-
-// ---------- Récap du lundi ----------
-
-$('btn-recap').addEventListener('click', async () => {
-  const b = $('btn-recap');
-  b.disabled = true;
-  try {
-    const r = await appeler('gestionRecapMaintenant');
-    prevenir(`Récap envoyé.\n\nÀ contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` **${pluriel(r.aFaire, 'point')} à faire.**` : ''}`);
-  } catch (e) {
-    prevenir(messageErreur(e), { lien: lienErreur(e) });
-  } finally {
-    b.disabled = false;
-  }
-});
 
 // ---------- Factures reçues par e-mail ----------
 
