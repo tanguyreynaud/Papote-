@@ -496,7 +496,9 @@ test('admin : « problème au dernier relevé de factures@ » ouvre Dépenses su
     return r.top >= 0 && r.bottom <= window.innerHeight;
   }, null, { timeout: 5_000 });
   // Liste des dépenses : la plus récente d'abord.
-  const lignes = await p.locator('#t-achats tbody tr').allInnerTexts();
+  // Sur ordinateur, la liste en gros rangée par mois (29/12) ; ouverte en entier pour lire l'ordre.
+  for (const plus of await p.locator('#l-depenses .gl-plus').all()) await plus.click().catch(() => {});
+  const lignes = await p.locator('#l-depenses .gl-ligne:not(.gl-plus)').allInnerTexts();
   const ordre = ['Dépense la plus récente', 'Dépense du milieu', 'Dépense la plus vieille'].map((x) => lignes.findIndex((l) => l.includes(x)));
   assert.ok(ordre.every((i) => i >= 0), `les trois dépenses sont listées : ${lignes.join(' | ')}`);
   assert.deepStrictEqual([...ordre].sort((a, b) => a - b), ordre, `plus récente en haut : ${lignes.join(' | ')}`);

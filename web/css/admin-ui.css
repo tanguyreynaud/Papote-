@@ -1817,27 +1817,7 @@ dialog.visionneuse::backdrop { background: rgba(36, 33, 47, .55); }
   .admin-body .petit-inventaire + * { margin-left: 8px; }
 }
 .admin-body .sous-nom { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 1px; }
-/* Dépenses sur ordinateur, rangées par mois (29/12) */
-.admin-body table.par-mois { table-layout: fixed; }
-.admin-body table.par-mois thead.cache-visuel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.admin-body table.par-mois td { padding: 9px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.admin-body table.par-mois .dep-vendeur { width: 190px; font-weight: 700; }
-.admin-body table.par-mois .dep-libelle { width: auto; }
-.admin-body table.par-mois .dep-etat { width: 170px; }
-.admin-body table.par-mois .dep-date { width: 70px; color: var(--muted); }
-.admin-body table.par-mois td.n { width: 100px; }
-.admin-body table.par-mois .dep-fleche { width: 28px; color: var(--chevron); text-align: center; }
-.admin-body table.par-mois tr.dep-ligne { cursor: pointer; }
-.admin-body table.par-mois tr.dep-ligne:hover td { background: #f5f2ec; }
-.admin-body table.par-mois tr.dep-groupe td { background: var(--bg); font-size: 14px; }
-.admin-body table.par-mois tr.dep-mois { cursor: pointer; }
-.admin-body table.par-mois .dep-chevron { display: inline-block; width: 18px; color: var(--muted); transition: transform .15s; }
-.admin-body table.par-mois tr.dep-mois.ouvert .dep-chevron { transform: rotate(90deg); }
 
-.admin-body table.par-mois col.dep-c-vendeur { width: 190px; }
-.admin-body table.par-mois col.dep-c-etat { width: 170px; }
-.admin-body table.par-mois col.dep-c-date { width: 70px; }
-.admin-body table.par-mois col.dep-c-montant { width: 130px; }
 /* Bilan sur ordinateur, « Lecture d'abord » (29/12) : 3 chiffres qui se suivent, tableau simple, abonnements en une ligne. */
 @media (min-width: 861px) {
   .admin-body #bilan-zone .graphiques { display: none; }
@@ -1857,4 +1837,71 @@ dialog.visionneuse::backdrop { background: rgba(36, 33, 47, .55); }
   .admin-body #t-bilan td:last-child small { display: inline; }
   .admin-body #bilan-zone .bilan-detail.pc-seul { position: relative; }
   .admin-body #bilan-zone .bilan-detail.pc-seul > .tete-fiche { position: absolute; top: 12px; right: 14px; margin: 0; }
+}
+/* Étapes d'une tablette ou d'une carte SIM : une couleur chacune, partout (29/12). Commandée gris, en stock bleu,
+   préparée violet, envoyée orange, chez le client / active vert, en retour cyan, revenue jaune, à réparer et
+   suspendue rouge, perdue / hors service / résiliée gris foncé. */
+html .admin-body .badge.badge.etat-commandee { background: #f1f0ee; color: #57534e; }
+html .admin-body .badge.badge.etat-en-stock { background: #e6f0ff; color: #1d4ed8; }
+html .admin-body .badge.badge.etat-preparee { background: #f3e8ff; color: #7e22ce; }
+html .admin-body .badge.badge.etat-envoyee { background: #ffedd5; color: #c2410c; }
+html .admin-body .badge.badge.etat-chez-client, html .admin-body .badge.badge.etat-active { background: var(--vert-fond); color: #166534; }
+html .admin-body .badge.badge.etat-en-retour { background: #dff7f7; color: #0e7490; }
+html .admin-body .badge.badge.etat-revenue { background: #fef9c3; color: #854d0e; }
+html .admin-body .badge.badge.etat-a-reparer, html .admin-body .badge.badge.etat-suspendue { background: var(--rouge-fond); color: #b91c1c; }
+html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-hors-service, html .admin-body .badge.badge.etat-resiliee { background: #e7e5e4; color: #292524; }
+
+/* Dépenses sur ordinateur, « plus gros, moins de choses » (Tanguy 29/12, images 16 et 19) : texte 17-18 px,
+   total 56 px, lignes de 64 px au moins, colonne de 860 px. Le téléphone garde son tableau. */
+#l-depenses { display: none; }
+@media (min-width: 861px) {
+  .admin-body .depenses-en-gros #l-depenses { display: block; max-width: 860px; font-size: 17px; }
+  .admin-body .depenses-en-gros [data-onglet="depenses"] > .table:has(#t-achats),
+  .admin-body .depenses-en-gros [data-onglet="depenses"] > .card:has(#kpi-depenses) { display: none; }
+  .grosse-liste .gl-total b { display: block; font: 700 56px/1.05 var(--display); margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+  .grosse-liste .gl-total span { color: var(--muted); font-size: 18px; }
+  .grosse-liste .gl-barre { display: flex; gap: 12px; margin: 20px 0 6px; }
+  .grosse-liste .gl-champ { flex: 1; position: relative; display: block; }
+  .grosse-liste .gl-loupe { position: absolute; left: 18px; top: 50%; width: 15px; height: 15px; margin-top: -10px; border: 2.2px solid #6b6458; border-radius: 50%; pointer-events: none; }
+  .grosse-liste .gl-loupe::after { content: ''; position: absolute; width: 8px; height: 2.2px; background: #6b6458; right: -7px; bottom: -3px; transform: rotate(45deg); border-radius: 2px; }
+  .admin-body .grosse-liste input.gl-cherche { width: 100%; box-sizing: border-box; height: 52px; border: 1.5px solid #d9d2c5; border-radius: 14px; background: #fff; padding: 0 18px 0 50px; font-size: 18px; }
+  .admin-body .grosse-liste input.gl-cherche:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px #e4e2ff; }
+  .grosse-liste .gl-tete { display: flex; align-items: center; gap: 12px; margin: 26px 0 12px; }
+  .grosse-liste .gl-tete h2 { font: 700 22px/1.1 var(--display); margin: 0; }
+  .grosse-liste .gl-compte { background: #d92d20; color: #fff; border-radius: 99px; font-weight: 700; font-size: 14px; line-height: 1; padding: 5px 10px; }
+  .admin-body .grosse-liste button.gl-mois { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 22px 0 12px; border-top: 1px solid var(--line); cursor: pointer; }
+  .admin-body .grosse-liste button.gl-mois:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grosse-liste .gl-mois .gl-nb { color: #8a8478; font-size: 16px; }
+  .grosse-liste .gl-mois .gl-somme { margin-left: auto; font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .grosse-liste .gl-mois .gl-chevron { width: 20px; text-align: center; color: #8a8478; font-size: 24px; transition: transform .15s; }
+  .grosse-liste .gl-mois.ouvert .gl-chevron { transform: rotate(90deg); }
+  .grosse-liste .gl-bloc { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 8px; }
+  .admin-body .grosse-liste .gl-ligne { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 14px 24px;
+    border-top: 1px solid #f1ece3; color: inherit; text-decoration: none; cursor: pointer; }
+  .admin-body .grosse-liste .gl-bloc > :first-child { border-top: 0; }
+  .admin-body .grosse-liste .gl-ligne:hover { background: #faf8f4; }
+  .admin-body .grosse-liste .gl-ligne:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .grosse-liste .gl-nom { flex: 1; min-width: 0; }
+  .grosse-liste .gl-nom b { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grosse-liste .gl-nom small { display: block; margin-top: 3px; font-size: 15px; color: #6b6458; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grosse-liste .gl-etat { flex: none; font-size: 15px; font-weight: 600; color: #b4690e; }
+  .grosse-liste .gl-etat.rouge { color: #b42318; }
+  .grosse-liste .gl-date { flex: none; width: 56px; color: #8a8478; text-align: right; }
+  .grosse-liste .gl-montant { flex: none; min-width: 100px; text-align: right; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .grosse-liste .gl-fleche { flex: none; color: #b9b2a5; font-size: 22px; }
+  .admin-body .grosse-liste .gl-plus { min-height: 60px; color: #6b6458; font-weight: 600; }
+  .admin-body .grosse-liste .gl-plus .gl-fleche { margin-left: auto; }
+  .grosse-liste .gl-vide { color: var(--muted); margin: 20px 0; }
+}
+@media (min-width: 861px) {
+  html .admin-body .grosse-liste a.gl-ligne, html .admin-body .grosse-liste a.gl-ligne:hover { color: var(--text); font-weight: 400; text-decoration: none; }
+  html .admin-body .grosse-liste a.gl-ligne .gl-montant { color: var(--text); }
+  html .admin-body .grosse-liste .gl-nom small { font-weight: 400; }
+  html .admin-body .grosse-liste button.gl-mois, html .admin-body .grosse-liste button.gl-mois:hover { background: none; border-radius: 0; box-shadow: none; padding: 22px 0 12px; min-height: 0; color: var(--text); }
+  html .admin-body .grosse-liste button.gl-ligne.gl-plus, html .admin-body .grosse-liste button.gl-ligne.gl-plus:hover { padding: 14px 24px; min-height: 60px; border-radius: 0; box-shadow: none; font-size: 17px; color: #6b6458; }
+}
+@media (min-width: 861px) {
+  /* Les boutons de l'admin ont une règle très forte (.contenu button:not(…)) : ces deux-là sont des lignes, pas des boutons. */
+  html .admin-body .grosse-liste button.gl-mois { padding: 22px 0 12px !important; border: 0 !important; border-top: 1px solid var(--line) !important; background: none !important; border-radius: 0 !important; box-shadow: none !important; height: auto !important; font-size: 17px !important; }
+  html .admin-body .grosse-liste button.gl-ligne.gl-plus { padding: 14px 24px !important; border: 0 !important; border-top: 1px solid #f1ece3 !important; background: none !important; border-radius: 0 !important; box-shadow: none !important; height: auto !important; font-size: 17px !important; font-weight: 600 !important; }
 }

@@ -990,7 +990,9 @@ function etatTablette(t) {
 }
 const ETATS_OK = ['chez-client'];
 const ETATS_KO = ['perdue', 'hors-service', 'a-reparer', 'revenue'];
-const classeEtat = (e) => (ETATS_OK.includes(e) ? 'ok' : ETATS_KO.includes(e) ? 'ko' : e === 'en-stock' ? 'info' : '');
+// Une couleur par étape, la même partout (Tanguy 29/12 : « préparée est de la même couleur que pas encore reçue ») :
+// classe etat-… (admin-ui.css), en plus de ok/ko gardés pour le reste de la page.
+const classeEtat = (e) => `${ETATS_OK.includes(e) ? 'ok' : ETATS_KO.includes(e) ? 'ko' : e === 'en-stock' ? 'info' : 'neutre'} etat-${e}`;
 
 // Pièces d'une tablette : les siennes et celles de son achat.
 function piecesTablette(t) {
@@ -3226,7 +3228,7 @@ function alerteRecharge(l) {
   if (j === 0) return 'à recharger aujourd\'hui';
   return j <= 3 ? `à recharger dans ${j} j` : null;
 }
-const STATUT_CLASSE = { commandee: '', active: 'ok', stock: 'info', suspendue: 'ko', resiliee: '' };
+const STATUT_CLASSE = { commandee: 'neutre etat-commandee', active: 'ok etat-active', stock: 'info etat-en-stock', suspendue: 'ko etat-suspendue', resiliee: 'neutre etat-resiliee' };
 const fin4 = (iccid) => (iccid ? `…${String(iccid).slice(-4)}` : '');
 
 function afficherSim() {
@@ -5845,8 +5847,9 @@ function afficherCompta() {
     if (!(d.pieces || []).length && !d.justificatif) return badge('sans justificatif', 'warn');
     return null;
   };
-  $('t-achats').classList.toggle('par-mois', surOrdinateur.matches);
-  if (surOrdinateur.matches) depensesParMois(deps, etat);
+  // Ordinateur : la liste en gros, rangée par mois (depensesParMois) ; le téléphone garde son tableau.
+  document.querySelector('[data-panneau="compta"]')?.classList.toggle('depenses-en-gros', surOrdinateur.matches && !mensuel);
+  if (surOrdinateur.matches) depensesParMois(deps);
   else remplirTable($('t-achats'), [
     { titre: 'Dépense' }, { titre: 'État' }, { titre: 'Date', classe: 'pc' }, { titre: 'Catégorie', classe: 'pc' },
     { titre: 'TTC', n: 1 }, { titre: '', classe: 'pc' },
@@ -5898,30 +5901,62 @@ function afficherCompta() {
     { vide: 'Aucun virement sur cette période.' });
 }
 
-// Ordinateur, « Lecture d'abord » (choix de Tanguy 29/12, image 5) : « À traiter » en haut, puis une ligne par dépense
-// rangée par mois avec son total ; le mois le plus récent ouvert, les autres repliés ; une année passée en une ligne.
-// Rien ne change dans les chiffres ni l'export : seulement la façon de lire la liste.
+// Ordinateur, « plus gros, moins de choses » (Tanguy 29/12, images 16 et 19 de admin-calme-29-12) : le total en très
+// gros, un grand champ de recherche avec « + Ajouter », « À traiter » avec l'état en couleur, puis les mois. Un mois
+// fermé est un titre (nom, nombre, total, flèche), jamais une ligne qui ressemble à une dépense. Chaque dépense : le
+// vendeur en gros, ce qui a été acheté dessous, la date, le montant. 3 lignes par bloc, puis « Voir les N autres ».
+// Rien ne change dans les chiffres ni l'export.
 const moisOuverts = new Set();
-function depensesParMois(deps, etat) {
-  const table = $('t-achats');
-  const aTraiter = (d) => d.aVerifier || d.confirmation || (!(d.pieces || []).length && !d.justificatif && !d.sansFactureVendeur);
-  const ligne = (d, sansEtat) => {
-    const e = sansEtat ? null : etat(d);
-    const tr = h('tr', { tabIndex: 0, class: 'dep-ligne', onclick: ouvrirDepense(d), onkeydown: (ev) => ev.key === 'Enter' && ouvrirDepense(d)() },
-      h('td', { class: 'dep-vendeur' }, d.fournisseur || ''),
-      h('td', { class: 'dep-libelle' }, h('span', {}, d.libelle || 'Dépense')),
-      h('td', { class: 'dep-etat' }, e || h('span', { class: 'muted' }, donnees.categories[d.categorie] || d.categorie || '')),
-      h('td', { class: 'dep-date' }, d.date ? new Date(d.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''),
-      h('td', { class: 'n' }, euros(d.montant)));
-    return tr;
-  };
-  const corps = [];
-  const urgent = deps.filter(aTraiter);
-  if (urgent.length && !filtreDepenses) {
-    corps.push(h('tr', { class: 'dep-groupe dep-a-traiter' }, h('td', { colSpan: 5 }, h('strong', {}, 'À traiter'), h('span', { class: 'muted' }, ` ${urgent.length}`))));
-    corps.push(...urgent.map((d) => ligne(d)));
+const blocsEnEntier = new Set();
+let chercheDepenses = '';
+const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function depensesParMois(deps) {
+  let zone = $('l-depenses');
+  if (!zone) {
+    zone = h('div', { id: 'l-depenses', class: 'grosse-liste' });
+    $('t-achats').closest('.table').after(zone);
   }
-  const reste = !filtreDepenses ? deps.filter((d) => !aTraiter(d)) : deps;
+  const aTraiter = (d) => d.aVerifier || d.confirmation || (!(d.pieces || []).length && !d.justificatif && !d.sansFactureVendeur);
+  const etatEnCouleur = (d) => (d.aVerifier ? h('span', { class: 'gl-etat rouge' }, 'À vérifier')
+    : d.confirmation ? h('span', { class: 'gl-etat' }, 'Facture à ajouter')
+      : !(d.pieces || []).length && !d.justificatif && !d.sansFactureVendeur ? h('span', { class: 'gl-etat' }, 'Sans justificatif') : null);
+  const q = sansAccents(chercheDepenses.trim());
+  const trouve = (d) => !q || [d.fournisseur, d.libelle, donnees.categories[d.categorie], euros(d.montant), String((d.montant || 0) / 100).replace('.', ',')]
+    .some((x) => sansAccents(x).includes(q));
+  const liste = deps.filter(trouve);
+  const ligne = (d, avecEtat) => h('a', { class: 'gl-ligne', href: `#depense/${encodeURIComponent(d.id)}`, 'data-titre': d.libelle || '' },
+    h('span', { class: 'gl-nom' }, h('b', {}, d.fournisseur || d.libelle || 'Dépense'), d.fournisseur && d.libelle ? h('small', {}, d.libelle) : null),
+    avecEtat ? etatEnCouleur(d) : null,
+    h('span', { class: 'gl-date' }, d.date ? new Date(d.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''),
+    h('span', { class: 'gl-montant' }, euros(d.montant)),
+    h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›'));
+  const bloc = (cle, lignes, avecEtat) => {
+    const tout = q || blocsEnEntier.has(cle) || lignes.length <= 4;
+    const montrees = tout ? lignes : lignes.slice(0, 3);
+    return h('div', { class: 'gl-bloc' }, montrees.map((d) => ligne(d, avecEtat)),
+      tout ? null : h('button', { type: 'button', class: 'gl-ligne gl-plus', onclick: () => { blocsEnEntier.add(cle); afficherCompta(); } },
+        `Voir les ${lignes.length - 3} autres`, h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›')));
+  };
+  const total = deps.reduce((t, d) => t + (d.montant || 0), 0);
+  const nomPeriode = $('p-choix') ? ($('p-choix').selectedOptions[0]?.textContent || '').toLowerCase() : '';
+  const champ = h('input', { type: 'search', class: 'gl-cherche', placeholder: 'Chercher un vendeur, un montant…', 'aria-label': 'Chercher une dépense', value: chercheDepenses });
+  champ.addEventListener('input', () => {
+    chercheDepenses = champ.value;
+    const pos = champ.selectionStart;
+    afficherCompta();
+    const nouveau = $('l-depenses')?.querySelector('.gl-cherche');
+    if (nouveau) { nouveau.focus(); nouveau.setSelectionRange(pos, pos); }
+  });
+  const corps = [
+    h('div', { class: 'gl-total' }, h('b', {}, euros(total)), h('span', {}, `dépensés ${nomPeriode || 'sur la période'}`)),
+    h('div', { class: 'gl-barre' }, h('label', { class: 'gl-champ' }, h('span', { class: 'gl-loupe', 'aria-hidden': 'true' }), champ)),
+  ];
+  const urgent = filtreDepenses ? [] : liste.filter(aTraiter);
+  if (urgent.length) {
+    corps.push(h('div', { class: 'gl-tete' }, h('h2', {}, 'À traiter'), h('span', { class: 'gl-compte' }, String(urgent.length))));
+    corps.push(bloc('a-traiter', urgent, true));
+  }
+  const reste = filtreDepenses ? liste : liste.filter((d) => !aTraiter(d));
   const annee = new Date().getFullYear();
   const groupes = new Map();
   for (const d of reste) {
@@ -5931,28 +5966,20 @@ function depensesParMois(deps, etat) {
     groupes.get(cle).push(d);
   }
   let premier = true;
-  for (const [cle, liste] of groupes) {
-    const ouvert = moisOuverts.has(cle) || (premier && !moisOuverts.has(`-${cle}`));
+  for (const [cle, l] of groupes) {
+    const ouvert = !!q || moisOuverts.has(cle) || (premier && !moisOuverts.has(`-${cle}`));
     premier = false;
-    const nom = /^\d{4}$/.test(cle) ? cle : moisNom(cle);
-    const tete = h('tr', { class: `dep-groupe dep-mois${ouvert ? ' ouvert' : ''}`, tabIndex: 0, 'aria-expanded': String(ouvert) },
-      h('td', { colSpan: 4 }, h('span', { class: 'dep-chevron', 'aria-hidden': 'true' }, '›'), h('strong', {}, nom.charAt(0).toUpperCase() + nom.slice(1)),
-        h('span', { class: 'muted' }, ` ${pluriel(liste.length, 'dépense')}`)),
-      h('td', { class: 'n' }, h('strong', {}, euros(liste.reduce((t, d) => t + (d.montant || 0), 0)))));
-    const basculer = () => {
-      const o = !tete.classList.contains('ouvert');
-      if (o) { moisOuverts.add(cle); moisOuverts.delete(`-${cle}`); } else { moisOuverts.delete(cle); moisOuverts.add(`-${cle}`); }
+    const nom = /^\d{4}$/.test(cle) ? cle : new Date(`${cle}-15`).toLocaleDateString('fr-FR', { month: 'long', ...(cle.slice(0, 4) !== String(annee) ? { year: 'numeric' } : {}) });
+    const tete = h('button', { type: 'button', class: `gl-tete gl-mois${ouvert ? ' ouvert' : ''}`, 'aria-expanded': String(ouvert), onclick: () => {
+      if (ouvert) { moisOuverts.delete(cle); moisOuverts.add(`-${cle}`); } else { moisOuverts.add(cle); moisOuverts.delete(`-${cle}`); }
       afficherCompta();
-    };
-    tete.addEventListener('click', basculer);
-    tete.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') basculer(); });
+    } }, h('h2', {}, nom.charAt(0).toUpperCase() + nom.slice(1)), h('span', { class: 'gl-nb' }, pluriel(l.length, 'dépense')),
+      h('span', { class: 'gl-somme' }, euros(l.reduce((t, d) => t + (d.montant || 0), 0))), h('span', { class: 'gl-chevron', 'aria-hidden': 'true' }, '›'));
     corps.push(tete);
-    if (ouvert) corps.push(...liste.map((d) => ligne(d, !filtreDepenses)));
+    if (ouvert) corps.push(bloc(cle, l, !!filtreDepenses));
   }
-  table.replaceChildren(
-    h('colgroup', {}, ['dep-c-vendeur', 'dep-c-libelle', 'dep-c-etat', 'dep-c-date', 'dep-c-montant'].map((c) => h('col', { class: c }))),
-    h('thead', { class: 'cache-visuel' }, h('tr', {}, ['Vendeur', 'Dépense', 'État', 'Date', 'Montant'].map((t) => h('th', {}, t)))),
-    h('tbody', {}, corps.length ? corps : h('tr', {}, h('td', { class: 'vide', colSpan: 5 }, filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.'))));
+  if (!liste.length) corps.push(h('p', { class: 'gl-vide' }, q ? 'Aucune dépense ne correspond.' : filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.'));
+  zone.replaceChildren(...corps);
 }
 
 // ---------- Dépenses « chaque mois » (Tanguy 21/12) ----------
