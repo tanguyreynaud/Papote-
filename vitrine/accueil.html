@@ -219,6 +219,14 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .moment.essai { background: var(--accent); border-color: var(--accent); }
 .moment.essai, .moment.essai .quand, .moment.essai .combien small, .moment.essai p { color: var(--accent-text); }
 .payer-note { margin-top: 1.25rem; color: var(--muted); font-size: 1rem; }
+/* Un peu de dessin (Tanguy, 29/12) : mots soulignés à la main, flèches, icônes en couleur. */
+.trait { white-space: nowrap; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 14%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M3 9.500C40 3.500 95 3 197 6.500M30 12c45-3.500 90-4 140-2.500%22 fill=%22none%22 stroke=%22%23ff5c7f%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3C/svg%3E") 0 100% / 100% .26em no-repeat; padding-bottom: .16em; }
+.pastille { width: 3.2rem; height: 3.2rem; border-radius: 16px; color: #fff; display: grid; place-items: center; }
+.pastille svg { width: 1.7rem; height: 1.7rem; }
+/* Une flèche entre deux moments : à droite, ou vers le bas sur téléphone. */
+.moment { position: relative; }
+.moment + .moment::before { content: ""; position: absolute; z-index: 1; left: calc(-.5rem - 1px); top: 50%; width: 2.3rem; height: 2.3rem; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid var(--bg, #fdfaf5); background: #ff5c7f url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12h14M13 6l6 6-6 6%22/%3E%3C/svg%3E") 50% / 1.15rem no-repeat; }
+@media (max-width: 760px) { .moment + .moment::before { left: 50%; top: calc(-.5rem - 1px); transform: translate(-50%, -50%) rotate(90deg); } }
 /* Comment ça marche : trois usages, chacun avec la tablette et le téléphone ensemble (Tanguy, 29/12). */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
 @media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 2.75rem; } }
@@ -234,7 +242,12 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 /* Fonds en alternance ; sans « Être prévenu », les questions prennent le crème pour rester séparées des tarifs. */
 #prevenir[hidden] + #questions { background: var(--band); }
 .tous-deux { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem); align-items: center; }
-.tous-deux img { display: block; width: 100%; height: auto; }
+.tous-image { position: relative; }
+.tous-image img { display: block; width: 100%; height: auto; }
+.fleches { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: #ff5c7f; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+@media (max-width: 760px) { .fleches { display: none; } }
+.usage { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); column-gap: 1rem; }
+.usage .pastille { grid-row: span 2; }
 .tous-textes { display: grid; gap: 1.5rem; }
 .tous-textes h3 { font-size: 1.5rem; margin-bottom: .3rem; }
 .tous-textes p { color: var(--muted); }
@@ -246,8 +259,11 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .side { display: grid; gap: 1.1rem; align-content: start; min-width: 0; }
 .side h2 { font-size: clamp(1.5rem, 3.2vw, 2rem); }
 .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
-.feats li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: .8rem; align-items: start; }
-.feats .ic { width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--accent-soft); color: var(--accent-strong); display: grid; place-items: center; }
+.feats li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .8rem; align-items: start; }
+.feats .ic { width: 2.6rem; height: 2.6rem; border-radius: 13px; background: linear-gradient(140deg, #6366f1, #4338ca); color: #fff; display: grid; place-items: center; }
+.feats li:nth-child(1) .ic, .p-rose { background: linear-gradient(140deg, #f43f6e, #be123c); }
+.feats li:nth-child(2) .ic, .p-vert { background: linear-gradient(140deg, #22a35a, #166534); }
+.feats li:nth-child(3) .ic { background: linear-gradient(140deg, #1d8fd6, #075985); }
 .feats .ic svg { width: 1.3rem; height: 1.3rem; }
 .feats b { display: block; }
 .feats span { color: var(--muted); font-size: 1rem; }
@@ -256,6 +272,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 @media (max-width: 640px) { .qui-carte { grid-template-columns: minmax(0, 1fr); } }
 .portrait { width: 9rem; height: 9rem; border-radius: 0; object-fit: cover; display: block; box-shadow: 0 6px 18px rgba(31, 27, 22, .14); }
 .qui-texte { display: grid; gap: .9rem; }
+.qui-texte::before { content: "“"; display: block; height: 2.6rem; font: 800 6rem/1 var(--display); color: #ff5c7f; }
 .qui-texte blockquote { margin: 0; font: 600 clamp(1.15rem, 2.2vw, 1.4rem)/1.4 var(--display); }
 .faits { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; color: var(--muted); font-size: 1rem; }
 /* Tarifs */
@@ -409,6 +426,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+    <symbol id="i-jeux" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
     <symbol id="i-call" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="4"/><path d="M4.5 20c1.2-3.5 4-5 7.5-5s6.3 1.5 7.5 5"/><path d="M18 3.5a6 6 0 0 1 2 4.5M6 3.5A6 6 0 0 0 4 8"/></symbol>
     <symbol id="i-agenda" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/><path d="M9 13.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5M9.5 10h.01M14.5 10h.01"/></symbol>
@@ -465,16 +483,21 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Pour qui&nbsp;?</p>
-        <h2>À l'aise ou pas, c'est fait pour tout le monde.</h2>
+        <h2>À l'aise ou pas, c'est fait <span class="trait">pour tout le monde.</span></h2>
       </div>
       <div class="tous-deux">
-        <img src="defile-pour-tous.webp?v=2dfb51e2" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy">
+        <div class="tous-image">
+          <img src="defile-pour-tous.webp?v=2dfb51e2" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy">
+          <svg class="fleches" viewBox="0 0 1400 1000" aria-hidden="true"><path d="M1455 178C1330 70 1130 60 945 172"/><path d="M1002 96 938 178l100 12"/><path d="M1462 500c-26 26-44 44-62 74"/><path d="M1396 512l-2 72 66-28"/></svg>
+        </div>
         <div class="tous-textes">
-          <div>
+          <div class="usage">
+            <span class="pastille p-rose" aria-hidden="true"><svg><use href="#i-photo"/></svg></span>
             <h3>Profiter, tout simplement</h3>
             <p>Les photos et les appels vidéo arrivent tout seuls. Il n'y a rien à apprendre.</p>
           </div>
-          <div>
+          <div class="usage">
+            <span class="pastille p-vert" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span>
             <h3>Ou jouer et découvrir</h3>
             <p>Un défi chaque jour, des jeux, un quiz, un journal et la météo de la semaine.</p>
           </div>
@@ -488,7 +511,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Comment ça marche</p>
-        <h2>Tout se fait depuis votre téléphone.</h2>
+        <h2>Tout se fait depuis <span class="trait">votre téléphone.</span></h2>
         <p class="lead">Avec l'appli Papote, sur Android comme sur iPhone, sans passer par un magasin d'applis.</p>
       </div>
       <div class="steps">
@@ -540,12 +563,12 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">L'histoire de Papote</p>
-        <h2>Une histoire de famille.</h2>
+        <h2>Une histoire <span class="trait">de famille.</span></h2>
       </div>
       <div class="qui-carte">
         <picture><source srcset="tanguy-300.webp?v=1e974ee3 300w, tanguy-400.webp?v=3e473738 400w, tanguy.webp?v=f32d783d 600w" sizes="144px" type="image/webp"><img class="portrait" src="tanguy.jpg?v=5ee12189" alt="Tanguy Reynaud" width="600" height="600"></picture>
         <div class="qui-texte">
-          <blockquote>« Ma grand-mère a 93 ans et n'a jamais touché un ordinateur. Je voulais qu'elle voie les photos de la famille et nos visages, sans rien avoir à apprendre. Papote, c'est la tablette que j'ai faite pour elle. Aujourd'hui, je la propose à d'autres familles. »</blockquote>
+          <blockquote>Ma grand-mère a 93 ans et n'a jamais touché un ordinateur. Je voulais qu'elle voie les photos de la famille et nos visages, sans rien avoir à apprendre. Papote, c'est la tablette que j'ai faite pour elle. Aujourd'hui, je la propose à d'autres familles.</blockquote>
           <p><b>Tanguy Reynaud</b>, fondateur de Papote, à Lyon</p>
           <ul class="faits">
             <li class="coche">Chaque tablette est préparée et vérifiée à la main, une par une.</li>
@@ -561,7 +584,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Tarifs</p>
-        <h2>Un seul abonnement, tablette comprise.</h2>
+        <h2>Un seul abonnement, <span class="trait">tablette comprise.</span></h2>
       </div>
       <form class="offre" id="offre" action="commande.html">
         <div class="offre-base">
@@ -600,7 +623,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Sans risque</p>
-        <h2>Essayez 30&nbsp;jours.<br>Satisfait ou remboursé.</h2>
+        <h2>Essayez 30&nbsp;jours.<br>Satisfait ou <span class="trait">remboursé.</span></h2>
       </div>
       <div class="payer">
         <div class="moment">
