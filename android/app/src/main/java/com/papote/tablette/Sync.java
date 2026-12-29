@@ -857,6 +857,7 @@ final class Sync {
                 if (Meteo.applyFamily(context, http, ff) || !meteoReported) {
                     lastWeather = 0; // nouvelle ville : la météo est relue tout de suite
                     reportMeteo(fid);
+                    ecrireVilleFamille(fid); // choix de la tablette pas encore passé (sans internet)
                     meteoReported = true;
                 }
                 rev = Firebase.integer(ff, "rev");
@@ -3742,6 +3743,38 @@ final class Sync {
         return Meteo.search(http, query).toString();
     }
 
+    /** Communes d'un code postal (écran Météo de « Loisirs ») ; null si internet n'a pas répondu. */
+    JSONArray villesDuCode(String code) {
+        return Meteo.villesDuCode(http, code);
+    }
+
+    /**
+     * Ville choisie par elle, écrite comme réglage de la famille (families/{fid}.meteoVille) : l'appli des proches
+     * montre alors la même, et un proche peut toujours la changer. Refusé tant que la règle « la tablette écrit sa
+     * ville » n'est pas en ligne : sa ville reste bonne ici, on réessaiera au prochain démarrage.
+     */
+    private void ecrireVilleFamille(String fid) {
+        if (!Meteo.hasCity(context) || !Meteo.resteAEcrire(context)) return;
+        String nom = Meteo.name(context);
+        double lat = Meteo.lat(context);
+        double lon = Meteo.lon(context);
+        try {
+            JSONObject ville = new JSONObject().put("mapValue", new JSONObject().put("fields", new JSONObject()
+                    .put("nom", Firebase.string(nom))
+                    .put("lat", new JSONObject().put("doubleValue", lat))
+                    .put("lon", new JSONObject().put("doubleValue", lon))));
+            firebase.commit(new JSONArray().put(new JSONObject()
+                    .put("update", new JSONObject()
+                            .put("name", Firebase.docName("families/" + fid))
+                            .put("fields", new JSONObject().put("meteoVille", ville)))
+                    .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("meteoVille")))
+                    .put("currentDocument", new JSONObject().put("exists", true))));
+            Meteo.familleVue(context, Meteo.signature(nom, lat, lon));
+        } catch (Exception e) {
+            Log.w(TAG, "Ville de la météo pour la famille", e);
+        }
+    }
+
     /** Ville choisie sur la tablette ; null = étape passée (pas de météo tant que la famille n'en choisit pas). */
     void setMeteo(String name, double lat, double lon) {
         handler.post(() -> {
@@ -3750,7 +3783,11 @@ final class Sync {
                 lastWeather = 0;
                 refreshWeather();
                 String fid = prefs.getString("fid", null);
-                if (fid != null) reportMeteo(fid);
+                if (fid != null) {
+                    reportMeteo(fid);
+                    Meteo.aEcrire(context);
+                    ecrireVilleFamille(fid);
+                }
             }
             poke();
         });

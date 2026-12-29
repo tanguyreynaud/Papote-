@@ -41,6 +41,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -682,6 +683,26 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public void meteoChoose(String name, double lat, double lon) {
             if (name != null && !name.trim().isEmpty()) sync.setMeteo(name.trim(), lat, lon);
+        }
+
+        /** Ville en cours, choisie par elle ou par la famille ("" sans ville). */
+        @JavascriptInterface
+        public String meteoVille() {
+            return Meteo.hasCity(getApplicationContext()) ? Meteo.name(getApplicationContext()) : "";
+        }
+
+        /** Écran Météo de « Loisirs » : les communes d'un code postal, rendues par Papote.onVilles sans arrêter la page. */
+        @JavascriptInterface
+        public void meteoChercher(String code, int n) {
+            new Thread(() -> {
+                JSONObject r = new JSONObject();
+                try {
+                    r.put("n", n);
+                    JSONArray villes = sync.villesDuCode(code);
+                    if (villes != null) r.put("villes", villes); // absent : internet n'a pas répondu
+                } catch (JSONException ignored) { }
+                callPage("onVilles", r);
+            }, "papote-villes").start();
         }
 
         @JavascriptInterface

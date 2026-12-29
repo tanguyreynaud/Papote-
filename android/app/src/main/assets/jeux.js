@@ -685,6 +685,15 @@
     surPlace: function () { return !fonduBas; }, // l'écran se redessine sans qu'on y arrive
     bas: function (b) { if (fonduBas) b.className += ' jx-entre'; bas.appendChild(b); },
     titre: function (t) { titreEl.textContent = t; },
+    // Une liste en pages : « Précédent » et « Suivant », toujours à la même place (Tanguy, 24/12 et 29/12).
+    tourner: function (place, dernier, vers) {
+      if (!dernier) return;
+      var b = bouton('Précédent', 'df-avantpage', function () { vers(place - 1); }), c = bouton('Suivant', 'plein lz-fort df-aprespage', function () { vers(place + 1); });
+      // Au bout, le bouton laisse sa place vide : l'autre ne vient pas sous le doigt.
+      if (!place) b.style.visibility = 'hidden';
+      if (place === dernier) c.style.visibility = 'hidden';
+      CADRE.bas(b); CADRE.bas(c);
+    },
     enHaut: function (e) { enHaut = e; accueilBtn.parentNode.insertBefore(e, accueilBtn); },
     meteo: function () { return hote.meteo ? hote.meteo() : { data: null, dessin: function () { return ''; } }; },
     autorise: function (quoi) { return quoi === 'jeux' ? listePermis().length > 0 : !!hote.meteo && hote.meteo().permise; }

@@ -32,7 +32,7 @@
 .df-ex.colonne > .df-salle { width: 100%; margin-top: 2.5vmin; } .df-ex.colonne > .df-commandes { width: 100%; margin-top: 2.5vmin; } .dp-commande.colonne h2 { margin-top: 0; }
 .df-tete { margin-left: auto; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-shrink: 0; flex-shrink: 0; } .df-tete .df-combien { margin-right: 0; }
 .df-combien { margin-left: auto; margin-right: 4vmin; font-size: 5vmin; font-weight: 700; white-space: nowrap; } body.night .df-legende, body.night .df-combien { color: #e6e3f0; }
-.jeux.jx-defi .jx-bas .df-avantpage { width: 40vmin; } .jeux.jx-defi .jx-bas .df-avantpage + .lz-fort { width: 40vmin; margin-left: 3vmin; }
+.jeux .jx-bas .jx-btn.df-avantpage { width: 40vmin; margin-left: auto; } .jeux .jx-bas .df-avantpage + .jx-btn.lz-fort { width: 40vmin; margin-left: 3vmin; }
 .df-grand { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .df-peintre { -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 5vmin; font-size: 7vmin; font-weight: 700; line-height: 1.15; } .df-peintre b { display: block; font-size: 8.4vmin; font-weight: 800; } .df-peintre em { display: block; margin-top: 6vmin; font-size: 6vmin; font-style: normal; line-height: 1.25; }
 

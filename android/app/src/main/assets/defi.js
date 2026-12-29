@@ -665,14 +665,6 @@
 
   // Les tableaux finis, et celui en cours : trois par page, jamais de défilement au doigt. Un toucher l'ouvre en grand.
   var PAR_PAGE = 3;
-  function tourner(place, dernier, vers) {
-    if (!dernier) return;
-    var b = C.bouton('Précédent', 'df-avantpage', function () { vers(place - 1); }), c = C.bouton('Suivant', 'plein lz-fort df-aprespage', function () { vers(place + 1); });
-    // Au bout, le bouton laisse sa place vide : l'autre ne vient pas sous le doigt.
-    if (!place) b.style.visibility = 'hidden';
-    if (place === dernier) c.style.visibility = 'hidden';
-    C.bas(b); C.bas(c);
-  }
   function tableaux() {
     var n = Math.floor(finis / MORCEAUX), reste = finis % MORCEAUX, l = [];
     if (reste || !n) l.push(n);
@@ -684,7 +676,7 @@
       g.appendChild(el('span', 'df-peintre', q === MORCEAUX ? '<b>' + t.peintre + '</b>' + t.date + '<em>' + t.mot + '</em>' : '<b>' + morceaux(q) + '</b>sur ' + MORCEAUX));
       C.corps(g);
       C.bas(retour(function () { feuille = Math.floor(place / PAR_PAGE); montre = -1; aller('tableaux'); }));
-      tourner(place, l.length - 1, function (p) { montre = l[p]; aller('tableaux'); });
+      C.tourner(place, l.length - 1, function (p) { montre = l[p]; aller('tableaux'); });
       return;
     }
     C.titre('Mes tableaux');
@@ -701,7 +693,7 @@
     arriver(s, '.df-cadre', 70);
     C.bas(retour(versJour));
     if (derniere) C.enHaut(el('span', 'df-combien', (feuille + 1) + ' sur ' + (derniere + 1)));
-    tourner(feuille, derniere, function (p) { feuille = p; aller('tableaux'); });
+    C.tourner(feuille, derniere, function (p) { feuille = p; aller('tableaux'); });
   }
   function morceaux(q) { return q + (q > 1 ? ' morceaux' : ' morceau'); }
   function mesTableaux() { montre = -1; feuille = 0; aller('tableaux'); }
