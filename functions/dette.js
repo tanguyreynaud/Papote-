@@ -55,13 +55,13 @@ const resume = (factures) => ({
   liens: factures.map((f) => f.hosted_invoice_url).filter(Boolean),
 });
 
-// À l'arrêt : note la dette s'il en reste une, et la renvoie ({ montant, liens }) pour l'e-mail d'arrêt ; sinon null.
+// À l'arrêt : note la dette s'il en reste une, et la renvoie ({ montant, lien }) pour l'e-mail d'arrêt ; sinon null.
 async function noter({ stripe, ref, abonnementId, maintenant = Date.now() }) {
   const factures = await facturesOuvertes(stripe, abonnementId);
   if (!factures.length) return null;
   const r = resume(factures);
   await ref.set({ dette: { statut: 'due', montant: r.montant, factures: r.factures, liens: r.liens, le: maintenant, relances: 0 } }, { merge: true });
-  return r;
+  return { montant: r.montant, lien: await require('./regler').lienPour(ref) };
 }
 
 // Chaque matin (restitutions, 9 h) : chaque dette « due » est relue chez Stripe, réessayée et rappelée à son heure.
@@ -98,7 +98,7 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
           const fam = c.fid ? await db.doc(`families/${c.fid}`).get() : null;
           await envoyerMail(c.email, mail.detteRappel({
             nom: c.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam) : null,
-            montant: r.montant, liens: r.liens, dernier: n >= RELANCES_JOURS.length,
+            montant: r.montant, lien: await require('./regler').lienPour(snap.ref), dernier: n >= RELANCES_JOURS.length,
             finLe: c.arretAnnulable && ms(c.resiliationLe) > maintenant ? ms(c.resiliationLe) : null,
           }));
         }
@@ -128,4 +128,7 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
 // Une dette encore ouverte (pour les e-mails : jamais « plus rien ne sera prélevé » tant qu'elle reste).
 const enCours = (c) => !!(c && c.dette && ['due', 'a-voir'].includes(c.dette.statut) && c.dette.montant > 0);
 
-module.exports = { etape, noter, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };
+// Pour un e-mail : { montant, lien } de la dette encore ouverte, ou null.
+const pourMail = async (ref, c) => (enCours(c) ? { montant: c.dette.montant, lien: await require('./regler').lienPour(ref) } : null);
+
+module.exports = { pourMail, etape, noter, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };

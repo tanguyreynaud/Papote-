@@ -145,7 +145,7 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   const ab = (await famille(fid)).abonnement;
   assert.ok(ab.resiliationLe, 'arrêt prévu');
   assert.strictEqual(ab.arretPar, 'papote');
-  const arrets = mailsA(paul.email).filter((m) => /Papote arrête votre abonnement/.test(m));
+  const arrets = mailsA(paul.email).filter((m) => /Papote s'arrête le /.test(m));
   assert.strictEqual(arrets.length, 1);
   assert.match(arrets[0], /aucun nouveau mois ne sera prélevé[\s\S]*200 €/);
 
@@ -219,8 +219,8 @@ test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel �
   const d = (await commande(id)).dette;
   assert.strictEqual(d.statut, 'due');
   assert.strictEqual(d.montant, 2990);
-  const arret = mailsA(paul.email).find((m) => /Papote arrête votre abonnement/.test(m));
-  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés, sans compter les jours de pause\. Réglez avant .* l'abonnement continue.*Nous réessaierons le prélèvement dans 7 jours/);
+  const arret = mailsA(paul.email).find((m) => /Papote s'arrête le /.test(m));
+  assert.match(arret, /29,90 € à régler avant le [\s\S]*Tout revient dès que c'est réglé, et l'abonnement[\s\S]*continue\. Les jours de pause ne sont pas comptés/);
 
   // J+7 : nouvel essai refusé, un rappel ; la tâche qui repasse le même jour n'en refait pas.
   s.avancer(7);

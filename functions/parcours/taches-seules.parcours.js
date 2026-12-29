@@ -62,8 +62,8 @@ const CONTINUE = 'Merci, votre retard est réglé : Papote continue';
 test('retard réglé avant la date d\'arrêt : l\'arrêt est annulé, un seul e-mail, les mois suivants sont prélevés', async () => {
   const { qui, id, fid } = await arreteePourImpaye('Paul');
   assert.deepStrictEqual(sujets(qui.email).filter((x) => /en pause/.test(x)), ['Papote est en pause'], 'un seul e-mail, tâche lancée deux fois');
-  const arret = s.boite.find((m) => m.a === qui.email && m.sujet === 'Papote arrête votre abonnement');
-  assert.match(arret.texte, /Réglez avant le .* et l'abonnement continue/);
+  const arret = s.boite.find((m) => m.a === qui.email && /^Papote s'arrête le /.test(m.sujet));
+  assert.match(arret.texte, /à régler avant le [\s\S]*Tout revient dès que c'est réglé, et l'abonnement Papote.* continue/);
   assert.strictEqual((await abonnement(fid)).arretImpaye, true, 'l\'appli peut le dire');
   toutRegler(id);
   await s.calme();
@@ -220,7 +220,7 @@ test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se 
     if (j === 30) { s.stripe.moisEnBrouillon(f.id); await s.calme(); }
     for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t);
   }
-  const arret = s.boite.find((m) => m.a === f.qui.email && m.sujet === 'Papote arrête votre abonnement');
+  const arret = s.boite.find((m) => m.a === f.qui.email && /^Papote s'arrête le /.test(m.sujet));
   // Le mois refusé en entier, et le suivant sans ses jours de pause (Tanguy, 29/12 : « il faut qu'il paie au prorata »).
   const [plein, partiel] = ouvertes(f.id);
   assert.strictEqual(plein.amount_due, 2990);
@@ -228,7 +228,7 @@ test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se 
   assert.strictEqual(sur - jours, 7, 'les 7 jours avant la pause sont dus');
   assert.strictEqual(partiel.amount_due, Math.round((2990 * 7) / sur));
   const du = euros(plein.amount_due + partiel.amount_due);
-  assert.ok(arret.texte.includes(`Il reste ${du} à régler`), `${du} dans l'e-mail`);
+  assert.ok(arret.texte.includes(`${du} à régler avant le`), `${du} dans l'e-mail`);
   assert.strictEqual((await commande(f.id)).dette.montant, plein.amount_due + partiel.amount_due);
   assert.strictEqual(ouvertes(f.id).length, 2);
   for (const x of ouvertes(f.id)) s.stripe.payerFacture(x.id);
@@ -266,7 +266,7 @@ test('second impayé après une reprise : pause, nouvel arrêt annoncé, réglé
   s.boite.length = 0;
   for (let j = 0; j < 38; j += 1) { s.avancer(1); for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t); }
   assert.ok(abo(id).cancel_at);
-  assert.strictEqual(sujets(qui.email).filter((x) => x === 'Papote arrête votre abonnement').length, 1);
+  assert.strictEqual(sujets(qui.email).filter((x) => /^Papote s'arrête le /.test(x)).length, 1);
   toutRegler(id);
   await s.calme();
   assert.strictEqual((await abonnement(fid)).resiliationLe, null);
@@ -329,4 +329,84 @@ test('jours de pause pas retirés (message de Stripe manqué) : Papote est prév
   const alertes = s.boite.filter((m) => /Jours de pause prélevés en trop/.test(m.sujet));
   assert.strictEqual(alertes.length, 1);
   assert.match(alertes[0].texte, /11 jours sur (28|30|31)/);
+});
+
+// « Régler » (regler.js) : la carte une seule fois, puis toutes les factures.
+const lienRegler = (m) => { const l = /https:\/\/mapapote\.fr\/regler\?c=(\w+)&j=([0-9a-f]{32})/.exec(m.texte); return { c: l[1], j: l[2] }; };
+const derniereSession = () => [...s.stripe.etat.sessions.values()].at(-1);
+
+test('« Régler » dans l\'e-mail : une carte refusée, puis une bonne ; les deux mois sont réglés en une fois', async () => {
+  const f = await arreteePourImpaye('Rose');
+  const du = ouvertes(f.id).reduce((t, x) => t + x.amount_due, 0);
+  assert.strictEqual(ouvertes(f.id).length, 2);
+  const arret = s.boite.find((m) => m.a === f.qui.email && /^Papote s'arrête le /.test(m.sujet));
+  const l = lienRegler(arret);
+  assert.match(arret.texte, new RegExp(`Régler ${euros(du)} : https`));
+  assert.strictEqual((await s.requete('regler', { query: { c: l.c, j: '0'.repeat(32) } })).statut, 404);
+  assert.strictEqual((await s.requete('regler', { query: { c: l.c } })).statut, 404);
+
+  s.boite.length = 0;
+  let r = await s.requete('regler', { query: l });
+  assert.strictEqual(r.statut, 303);
+  let page = derniereSession();
+  assert.strictEqual(r.redirection, page.url);
+  assert.deepStrictEqual(page.params.payment_method_types, ['card']);
+  assert.ok(page.params.custom_text.submit.message.startsWith(`${(du / 100).toFixed(2).replace('.', ',')} € seront prélevés`));
+  s.stripe.mettreSaCarte(page.id, { numero: '0341' });
+  await s.calme();
+  assert.deepStrictEqual(sujets(f.qui.email), ['Votre paiement Papote n\'est pas passé']);
+  assert.strictEqual(ouvertes(f.id).length, 2, 'rien payé, un seul essai');
+  assert.ok(abo(f.id).cancel_at);
+  assert.deepStrictEqual(lienRegler(s.boite.at(-1)), l, 'le même lien');
+
+  s.boite.length = 0;
+  r = await s.requete('regler', { query: l });
+  page = derniereSession();
+  const avant = encaisse().reduce((t, x) => t + x, 0);
+  s.stripe.mettreSaCarte(page.id);
+  await s.calme();
+  assert.strictEqual(encaisse().reduce((t, x) => t + x, 0) - avant, du, 'toute la somme, une seule fois');
+  assert.strictEqual(ouvertes(f.id).length, 0);
+  assert.strictEqual((await abonnement(f.fid)).statut, 'actif');
+  assert.ok(!abo(f.id).cancel_at);
+  assert.deepStrictEqual(sujets(f.qui.email), [CONTINUE]);
+  r = await s.requete('regler', { query: l });
+  assert.strictEqual(r.statut, 200);
+  assert.match(r.texte, /Tout est réglé/);
+});
+
+test('« Régler » dans l\'appli : la somme due est dite au responsable, au payeur seul la page de paiement', async () => {
+  const f = await abonnee('Lise');
+  assert.strictEqual((await s.appeler('finDeContrat', { fid: f.fid }, f.qui)).retard, null);
+  assert.strictEqual((await s.appeler('payerRetard', { fid: f.fid }, f.qui)).url, null, 'rien à régler');
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(f.id);
+  await s.calme();
+  const { retard } = await s.appeler('finDeContrat', { fid: f.fid }, f.qui);
+  assert.strictEqual(retard.montant, 2990);
+  assert.ok(Math.abs(retard.depuis - Date.now()) < 86400e3);
+  const autre = await s.compte('Marc', 'marc.seule@exemple.fr');
+  await assert.rejects(s.appeler('payerRetard', { fid: f.fid }, autre));
+  const { url } = await s.appeler('payerRetard', { fid: f.fid }, f.qui);
+  const page = derniereSession();
+  assert.strictEqual(url, page.url);
+  s.stripe.mettreSaCarte(page.id);
+  await s.calme();
+  assert.strictEqual((await abonnement(f.fid)).statut, 'actif');
+  assert.strictEqual((await s.appeler('finDeContrat', { fid: f.fid }, f.qui)).retard, null);
+});
+
+test('« Régler » après l\'arrêt : le mois dû est réglé, l\'abonnement ne repart pas', async () => {
+  const f = await arreteePourImpaye('Omar');
+  const l = lienRegler(s.boite.find((m) => m.a === f.qui.email && /^Papote s'arrête le /.test(m.sujet)));
+  await finir(f.id);
+  await s.requete('regler', { query: l });
+  const page = derniereSession();
+  assert.doesNotMatch(page.params.custom_text.submit.message, /prochains mois/);
+  s.stripe.mettreSaCarte(page.id);
+  await s.calme();
+  assert.strictEqual(ouvertes(f.id).length, 0);
+  assert.strictEqual((await abonnement(f.fid)).statut, 'resilie');
+  await deuxFois('restitutions');
+  assert.strictEqual((await commande(f.id)).dette.statut, 'reglee');
 });
