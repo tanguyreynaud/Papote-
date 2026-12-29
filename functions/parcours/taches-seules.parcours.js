@@ -9,61 +9,14 @@ const { brancher, commande } = require('./commun');
 
 brancher();
 
-const famille = (fid) => s.lire(`families/${fid}`);
-const abo = (id) => s.stripe.etat.abonnements.get(id);
-const encaisse = () => [...s.stripe.etat.paiements.values()].filter((p) => p.status === 'succeeded').map((p) => p.amount);
-const sujets = (email) => s.boite.filter((m) => m.a === email).map((m) => m.sujet);
-const deuxFois = async (t) => { await Promise.all([s.tache(t), s.tache(t)]); await s.calme(); };
-
-async function abonnee(prenom) {
-  const qui = await s.compte(prenom, `${prenom.toLowerCase()}.seule@exemple.fr`);
-  const t = await a.tablettePreparee();
-  const { abonnement: id } = await a.commanderEtPayer({ email: qui.email, nom: `${prenom} Test` });
-  await a.preparerEtEnvoyer(id, t);
-  s.avancer(2);
-  await a.afficherCode(t);
-  const fid = await a.installer(qui, t);
-  s.avancer(31);
-  s.stripe.finirEssai(id);
-  await s.calme();
-  return { qui, id, fid };
-}
-// Refus de la banque, pause à 7 jours, arrêt automatique 30 jours après.
-async function arreteePourImpaye(prenom) {
-  const f = await abonnee(prenom);
-  s.avancer(30);
-  s.stripe.banqueRefusePrelevement(f.id);
-  await s.calme();
-  s.boite.length = 0;
-  for (let j = 0; j < 38; j += 1) {
-    s.avancer(1);
-    // Un mois plus tard, Stripe présente aussi le mois suivant : deux mois dus, le second sans les jours de pause.
-    if (j === 30) { s.stripe.moisEnBrouillon(f.id, 'past_due'); await s.calme(); }
-    for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t);
-  }
-  assert.ok(abo(f.id).cancel_at, 'arrêt automatique demandé');
-  return f;
-}
-const ouvertes = (id) => [...s.stripe.etat.factures.values()].filter((f) => f.subscription === id && f.status === 'open');
-function toutRegler(id) {
-  for (const f of ouvertes(id).slice(1)) s.stripe.payerFacture(f.id);
-  s.stripe.banqueAccepteEnRetard(id);
-}
-const finir = async (id) => {
-  s.avancer((abo(id).cancel_at * 1000 - Date.now()) / s.JOUR + 0.1);
-  s.stripe.arreterALaDate(id);
-  await s.calme();
-};
-
-const abonnement = async (fid) => (await famille(fid)).abonnement;
+const { abo, encaisse, sujets, deuxFois, abonnee, arreteePourImpaye, ouvertes, toutRegler, finir, abonnement, CONTINUE } = require('./impaye-commun');
 const { euros } = require('../mail');
-const CONTINUE = 'Merci, votre retard est réglé : Papote continue';
 
 test('retard réglé avant la date d\'arrêt : l\'arrêt est annulé, un seul e-mail, les mois suivants sont prélevés', async () => {
   const { qui, id, fid } = await arreteePourImpaye('Paul');
   assert.deepStrictEqual(sujets(qui.email).filter((x) => /en pause/.test(x)), ['Papote est en pause'], 'un seul e-mail, tâche lancée deux fois');
-  const arret = s.boite.find((m) => m.a === qui.email && m.sujet === 'Papote arrête votre abonnement');
-  assert.match(arret.texte, /Réglez avant le .* et l'abonnement continue/);
+  const arret = s.boite.find((m) => m.a === qui.email && /^Papote s'arrête le /.test(m.sujet));
+  assert.match(arret.texte, /à régler avant le [\s\S]*Tout revient dès que c'est réglé, et l'abonnement Papote.* continue/);
   assert.strictEqual((await abonnement(fid)).arretImpaye, true, 'l\'appli peut le dire');
   toutRegler(id);
   await s.calme();
@@ -220,7 +173,7 @@ test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se 
     if (j === 30) { s.stripe.moisEnBrouillon(f.id); await s.calme(); }
     for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t);
   }
-  const arret = s.boite.find((m) => m.a === f.qui.email && m.sujet === 'Papote arrête votre abonnement');
+  const arret = s.boite.find((m) => m.a === f.qui.email && /^Papote s'arrête le /.test(m.sujet));
   // Le mois refusé en entier, et le suivant sans ses jours de pause (Tanguy, 29/12 : « il faut qu'il paie au prorata »).
   const [plein, partiel] = ouvertes(f.id);
   assert.strictEqual(plein.amount_due, 2990);
@@ -228,7 +181,7 @@ test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se 
   assert.strictEqual(sur - jours, 7, 'les 7 jours avant la pause sont dus');
   assert.strictEqual(partiel.amount_due, Math.round((2990 * 7) / sur));
   const du = euros(plein.amount_due + partiel.amount_due);
-  assert.ok(arret.texte.includes(`Il reste ${du} à régler`), `${du} dans l'e-mail`);
+  assert.ok(arret.texte.includes(`${du} à régler avant le`), `${du} dans l'e-mail`);
   assert.strictEqual((await commande(f.id)).dette.montant, plein.amount_due + partiel.amount_due);
   assert.strictEqual(ouvertes(f.id).length, 2);
   for (const x of ouvertes(f.id)) s.stripe.payerFacture(x.id);
@@ -266,7 +219,7 @@ test('second impayé après une reprise : pause, nouvel arrêt annoncé, réglé
   s.boite.length = 0;
   for (let j = 0; j < 38; j += 1) { s.avancer(1); for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t); }
   assert.ok(abo(id).cancel_at);
-  assert.strictEqual(sujets(qui.email).filter((x) => x === 'Papote arrête votre abonnement').length, 1);
+  assert.strictEqual(sujets(qui.email).filter((x) => /^Papote s'arrête le /.test(x)).length, 1);
   toutRegler(id);
   await s.calme();
   assert.strictEqual((await abonnement(fid)).resiliationLe, null);
@@ -302,6 +255,9 @@ test('réglé en cours de mois : les jours de pause sont retirés du prélèveme
       const x = s.stripe.etat.factures.get(facture);
       assert.strictEqual(x.status, 'draft', 'Stripe la prélève lui-même ensuite');
       assert.ok([28, 29, 30, 31].some((n) => Math.round(2990 * (n - jours) / n) === x.amount_due), `${x.amount_due}`);
+      s.stripe.payerFacture(facture);
+      await s.calme();
+      assert.ok(!s.boite.some((m) => /Jours de pause prélevés en trop/.test(m.sujet)));
       // Le mois d'après, sans pause : plein tarif.
       s.avancer(30);
       const suivante = s.stripe.moisEnBrouillon(f.id, 'active');
@@ -309,4 +265,21 @@ test('réglé en cours de mois : les jours de pause sont retirés du prélèveme
       assert.strictEqual(s.stripe.etat.factures.get(suivante).amount_due, 2990);
     }
   }
+});
+
+test('jours de pause pas retirés (message de Stripe manqué) : Papote est prévenu, avec la somme à rendre', async () => {
+  const f = await abonnee('Zack');
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(f.id);
+  await s.calme();
+  for (let j = 0; j < 8; j += 1) { s.avancer(1); await deuxFois('finDeGrace'); }
+  s.avancer(10);
+  s.stripe.banqueAccepteEnRetard(f.id);
+  await s.calme();
+  s.avancer(12);
+  s.stripe.prelevementMensuel(f.id); // sans « invoice.created »
+  await s.calme();
+  const alertes = s.boite.filter((m) => /Jours de pause prélevés en trop/.test(m.sujet));
+  assert.strictEqual(alertes.length, 1);
+  assert.match(alertes[0].texte, /11 jours sur (28|30|31)/);
 });

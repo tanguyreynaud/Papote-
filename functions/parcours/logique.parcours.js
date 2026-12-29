@@ -80,8 +80,8 @@ test('prélèvement refusé : responsables prévenus, pause 7 jours plus tard, p
   assert.deepStrictEqual(avis.uids, [julie.uid], 'aux responsables de la famille');
   assert.strictEqual(avis.fid, fid, 'l\'appli ouvre la bonne famille');
   assert.deepStrictEqual(mailsA(paul.email), ['Le paiement de Papote n\'a pas abouti'], 'e-mail à l\'adresse de la commande');
-  // A4 (12/11) : le bouton ouvre la page Abonnement de l'appli, là où se trouve « Régler le paiement ».
-  assert.match(s.boite.find((m) => m.a === paul.email).texte, /Régler le paiement : https:\/\/app\.mapapote\.fr\/\?abonnement=1/);
+  // Le bouton mène droit au paiement (Tanguy, 29/12), sans connexion.
+  assert.match(s.boite.find((m) => m.a === paul.email).texte, /Régler : https:\/\/mapapote\.fr\/regler\?c=/);
 
   s.avancer(8);
   await s.tache('finDeGrace');
@@ -251,7 +251,7 @@ test('abonnement résilié, tablette encore là : reprise sans les 60 €, retou
   assert.strictEqual(fiche.fid, fid);
   assert.ok(!regles.retractationPossible(nouvelle, Date.now()), 'rien à annuler : pas de mise en service payée');
 
-  // 30 jours plus tard : la tâche des restitutions ne prélève pas les 150 € de l'ancienne commande.
+  // 30 jours plus tard : la tâche des restitutions ne prélève pas les 200 € de l'ancienne commande.
   s.avancer(31);
   await s.tache('restitutions');
   const apres = (await commande(id)).restitution;

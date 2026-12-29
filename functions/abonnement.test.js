@@ -80,6 +80,19 @@ test('offre unique : tout compris avec la carte SIM, même depuis un ancien lien
   assert.strictEqual(a.formuleVendue('4g', 'incluse'), null);
 });
 
+test('offre sur la box : vendue seulement quand le site l\'ouvre, jamais par un simple lien', () => {
+  assert.strictEqual(a.formuleVendue('wifi', 'incluse', { box: true }), 'wifi');
+  assert.strictEqual(a.formuleVendue('wifi', 'incluse', { box: false }), 'sim');
+  assert.strictEqual(a.formuleVendue('sim', 'incluse', { box: true }), 'sim');
+  assert.strictEqual(a.formuleVendue(undefined, 'incluse', { box: true }), 'sim');
+  assert.strictEqual(a.formuleVendue('wifi', 'achetee', { box: true }), null);
+  assert.strictEqual(a.payeurAnnonce('proche'), 'proche');
+  assert.strictEqual(a.payeurAnnonce('aidant'), 'aidant');
+  assert.strictEqual(a.payeurAnnonce('moi'), 'moi');
+  assert.strictEqual(a.payeurAnnonce('<script>'), null);
+  assert.strictEqual(a.payeurAnnonce(undefined), null);
+});
+
 test('résiliation sans engagement : à la fin du mois payé', () => {
   const periode = T0 + 10 * JOUR;
   assert.strictEqual(a.dateResiliation(periode, T0), periode);
@@ -193,7 +206,6 @@ test('matériel non rendu : prix par élément, plafonné au matériel prêté',
   assert.strictEqual(a.montantManquants({}, ['chargeur', 'cable']), 1000, 'les deux : 10 €, comme avant');
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, ['enceinte']), 0);
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, []), 0);
-  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
 });
 
 test('reprise d\'un abonnement résilié : rien à annuler (pas de mise en service)', () => {
@@ -314,10 +326,11 @@ test('arrêt automatique (Tanguy, 11/11) : suspendue depuis 30 jours, pas encore
   assert.strictEqual(a.arretAutomatiqueDu({ ...base, statut: 'offert' }, T0), false);
 });
 
-test('remplacement de la tablette (Tanguy, 11/11) : panne gratuite, casse 130 €, perte 150 € (carte SIM comprise), offerte jamais', () => {
+test('remplacement de la tablette (Tanguy, 11/11) : panne gratuite, casse 130 €, perte ou vol 150 € avant le barème 2, offerte jamais', () => {
   assert.strictEqual(a.montantRemplacement('panne', {}), 0);
   assert.strictEqual(a.montantRemplacement('casse', {}), 13000);
   assert.strictEqual(a.montantRemplacement('perte', {}), 15000);
+  assert.strictEqual(a.montantRemplacement('vol', {}), 15000);
   assert.strictEqual(a.montantRemplacement('perte', { enceinteFournie: true }), 15000);
   assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
   assert.strictEqual(a.montantRemplacement('autre', {}), null);
@@ -555,13 +568,13 @@ test('code promo 100 % pour toujours : casse, perte, non rendu et carte SIM jama
   assert.strictEqual(a.montantManquants(famille, ['tablette', 'sim']), 0);
   assert.strictEqual(a.montantRemplacement('casse', famille), 0);
   assert.strictEqual(a.montantRemplacement('perte', famille), 0);
+  assert.strictEqual(a.montantRemplacement('vol', famille), 0);
   for (const autre of [{ pourcent: 100, duree: 'repeating', mois: 3 }, { pourcent: 50, duree: 'forever' }, { pourcent: 100, duree: 'once' }]) {
     const c = { codePromo: { code: 'AMI', ...autre } };
     assert.strictEqual(a.materielOffert(c), false, JSON.stringify(autre));
     assert.strictEqual(a.penaliteRestitution(c), 15000);
     assert.strictEqual(a.montantRemplacement('casse', c), 13000);
   }
-  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
   assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
 });
 
@@ -597,4 +610,48 @@ test('hospitalisation : chaque prélèvement annoncé suit la règle des 2 semai
   assert.deepStrictEqual(dates(p(c(u(2027, 7, 1), u(2027, 9, 15)), u(2027, 7, 10), { arretMs: u(2027, 7, 10) })), ['2027-07-10']);
   assert.deepStrictEqual(p({}, u(2027, 7, 10)), []);
   assert.deepStrictEqual(p(c(1, 2 * J), null), []);
+});
+
+test('reprise dans l\'appli : une famille sur la box reprend sur la box (19,90 €), les autres sur l\'offre demandée', () => {
+  assert.strictEqual(a.formuleDeReprise('sim', 'wifi'), 'wifi');
+  assert.strictEqual(a.formuleDeReprise('sim', 'sim'), 'sim');
+  assert.strictEqual(a.formuleDeReprise('sim', undefined), 'sim');
+  assert.strictEqual(a.formuleDeReprise('sim', null), 'sim');
+});
+
+test('tablette jamais rendue (Tanguy, 29/12) : 200 €, 160 € sur la box ; une commande d\'avant garde 150 € et 140 €', () => {
+  const sim = { formule: 'sim', bareme: a.BAREME };
+  const box = { formule: 'wifi', bareme: a.BAREME };
+  assert.strictEqual(a.penaliteRestitution(sim), 20000);
+  assert.strictEqual(a.penaliteRestitution(box), 16000);
+  assert.strictEqual(a.penaliteRestitution({ formule: 'sim' }), 15000, 'commande signée avant : son ancien prix');
+  assert.strictEqual(a.penaliteRestitution({ formule: 'wifi' }), 14000);
+  assert.strictEqual(a.penaliteRestitution({ ...sim, offerte: true }), 0);
+  // Colis incomplet : un accessoire oublié ne change pas de prix ; la tablette qui manque, si.
+  assert.strictEqual(a.montantManquants(sim, ['chargeur', 'cable', 'sim']), 2000);
+  assert.strictEqual(a.montantManquants(sim, ['tablette', 'sim']), 19000);
+  assert.strictEqual(a.montantManquants(sim, ['tablette']), 15000, 'sa carte SIM est revenue');
+  // Volée, dépôt de plainte reçu : 150 €. Perdue : comme jamais rendue, sinon il suffirait de le dire pour payer moins.
+  assert.strictEqual(a.montantManquants(sim, ['tablette', 'chargeur', 'cable', 'sim'], { vol: true }), 15000);
+  assert.strictEqual(a.montantRemplacement('vol', sim), 15000);
+  assert.strictEqual(a.montantRemplacement('perte', sim), 20000);
+  assert.strictEqual(a.montantRemplacement('vol', box), 14000);
+  assert.strictEqual(a.montantRemplacement('perte', box), 16000);
+  assert.strictEqual(a.montantRemplacement('casse', sim), 13000);
+  // Le détail écrit dans l'e-mail fait bien le total prélevé.
+  for (const c of [sim, box, { formule: 'sim' }, { formule: 'wifi' }]) {
+    const somme = [...a.detailNonRendu(c).matchAll(/(\d+) €/g)].reduce((t, m) => t + Number(m[1]), 0);
+    assert.strictEqual(somme * 100, a.penaliteRestitution(c), a.detailNonRendu(c));
+  }
+});
+
+test('les conditions de vente disent les mêmes montants que le code', () => {
+  const cgv = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'vitrine', 'cgv.html'), 'utf8').replace(/[\u00a0\u202f]/g, ' ');
+  const euros = (n) => `${n / 100} €`;
+  const sim = { formule: 'sim', bareme: a.BAREME };
+  const box = { formule: 'wifi', bareme: a.BAREME };
+  assert.ok(cgv.includes(`${euros(a.penaliteRestitution(sim))} sont prélevés sur le moyen de paiement enregistré : ${a.detailNonRendu(sim)}`));
+  assert.ok(cgv.includes(`${euros(a.penaliteRestitution(box))} sont prélevés`));
+  assert.ok(cgv.includes(`Perte : facturée ${euros(a.montantRemplacement('perte', sim))} avec la carte SIM, ou ${euros(a.montantRemplacement('perte', box))} sur la box`));
+  assert.ok(cgv.includes(`Vol : facturé ${euros(a.montantRemplacement('vol', sim))} avec la carte SIM, ou ${euros(a.montantRemplacement('vol', box))} sur la box, si vous nous envoyez une copie de votre dépôt de plainte`));
 });
