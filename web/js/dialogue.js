@@ -300,6 +300,7 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
   // Sauf la fenêtre d'attente (« Noté… ») et la fenêtre « Modifier » du téléphone, qui se ferment : la bulle y disparaîtrait avec son « Annuler ».
   const ouverte = document.querySelector('dialog[open]:not(.attente-papote):not(.feuille-saisie)');
   const parent = ouverte || document.body;
+  const dejaLa = bulle.classList.contains('visible') && bulle.parentNode === parent;
   if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');
   mot.className = 'bulle-texte';
@@ -310,6 +311,8 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
   // (Tanguy 29/12 : « le toast noir en bas, ça devrait se faire dans la popup, c'est bien plus visible »).
   bulle.classList.toggle('centre', !annuler && !ouverte);
   if (annuler) bulle.append(boutonAnnuler(annuler));
+  // Bulle neuve ou déplacée : un premier dessin invisible, pour qu'elle arrive en fondu (balayage fluide, 29/12).
+  if (!dejaLa) { bulle.classList.remove('visible'); void bulle.offsetWidth; }
   bulle.classList.add('visible');
   clearTimeout(minuterie);
   minuterie = setTimeout(() => bulle.classList.remove('visible', 'avec-annuler'), annuler ? DUREE_ANNULER : bulle.classList.contains('centre') ? 1600 : 2200);
@@ -443,9 +446,17 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
   liste.hidden = true;
   const elements = actions.filter(Boolean);
   elements.forEach((a, i) => {
-    if (a.section) {
-      // Un titre de groupe seulement s'il est suivi d'au moins une action.
-      if (!elements[i + 1] || elements[i + 1].section) return;
+    if (a.section != null) {
+      // Un titre de groupe seulement s'il est suivi d'au moins une action (et jamais en tête du menu).
+      if (!elements[i + 1] || elements[i + 1].section != null || (!a.section && !liste.children.length)) return;
+      if (!a.section) {
+        // Section sans titre : un simple trait entre deux groupes d'actions.
+        const trait = document.createElement('div');
+        trait.className = 'menu-points-trait';
+        trait.setAttribute('role', 'separator');
+        liste.append(trait);
+        return;
+      }
       const titreGroupe = document.createElement('p');
       titreGroupe.className = 'menu-points-section';
       titreGroupe.setAttribute('role', 'presentation');

@@ -133,14 +133,18 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
     if (l.classe) tr.className = l.classe;
     return tr;
   };
-  table.replaceChildren(
-    h('thead', {}, h('tr', {}, colonnes.map((c) => h('th', { class: [c.n ? 'n' : '', c.classe || ''].join(' ').trim() || null }, c.titre)))),
-    h('tbody', {},
+  const tete = h('thead', {}, h('tr', {}, colonnes.map((c) => h('th', { class: [c.n ? 'n' : '', c.classe || ''].join(' ').trim() || null }, c.titre))));
+  const corps = h('tbody', {},
       lignes.length ? lignes.map(ligne) : h('tr', {}, premier
         ? h('td', { class: 'vide premier', colSpan: colonnes.length }, h('strong', {}, premier[0]), premier[1] ? h('span', {}, premier[1]) : null)
         : h('td', { class: 'vide', colSpan: colonnes.length }, vide)),
-      total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null),
-  );
+      total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null);
+  // Même tableau qu'à l'instant (un mois ouvert dans la liste d'à côté redessine toute la page) : on garde celui à
+  // l'écran, sinon il est remplacé par un double exact qui « surgit » (balayage fluide, 29/12).
+  const signature = `${matchMedia('(max-width: 860px)').matches}|${tete.outerHTML}${corps.outerHTML}`;
+  if (table.signature === signature && table.tBodies[0]) return;
+  table.signature = signature;
+  table.replaceChildren(tete, corps);
   fonduNouveaux(table, [...table.querySelectorAll('tbody > tr:not(.total)')].filter((tr) => !tr.querySelector('td.vide')));
   couperAuTelephone(table);
 }
@@ -2725,6 +2729,13 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
 // ---------- Une famille = une fiche (25/12, admin « la plus simple possible ») ----------
 // Bloc qui se replie au téléphone : le titre et une ligne de résumé ; le détail au toucher. L'ordinateur montre tout.
 // Carte déjà construite (titre h2 en tête) rendue repliable au téléphone, avec son résumé sous le titre.
+// Carte repliable qu'on ouvre : son contenu arrive en fondu (balayage fluide), une seule fois, au toucher.
+function ouvreEnFondu(carte) {
+  carte.classList.remove('vient-ouvrir');
+  void carte.offsetWidth;
+  carte.classList.add('vient-ouvrir');
+  setTimeout(() => carte.classList.remove('vient-ouvrir'), 400);
+}
 function replierCarte(carte, resume, ouvert = false) {
   const titre = carte && carte.querySelector(':scope > h2');
   if (!titre) return carte;
@@ -2733,6 +2744,7 @@ function replierCarte(carte, resume, ouvert = false) {
   const tete = h('button', { type: 'button', class: 'repliable-tete', 'aria-expanded': String(ouvert), onclick: () => {
     const o = carte.classList.toggle('ouvert');
     tete.setAttribute('aria-expanded', String(o));
+    if (o) ouvreEnFondu(carte);
   } }, h('span', {}, titre.cloneNode(true), resume ? h('small', {}, resume) : null), h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
   titre.replaceWith(tete);
   return carte;
@@ -2745,6 +2757,7 @@ function blocFicheReplie(titre, resume, ...lignes) {
   carte.append(h('button', { type: 'button', class: 'repliable-tete', 'aria-expanded': 'false', onclick: (e) => {
     const ouvert = carte.classList.toggle('ouvert');
     e.currentTarget.setAttribute('aria-expanded', String(ouvert));
+    if (ouvert) ouvreEnFondu(carte);
   } }, h('span', {}, h('h2', {}, titre), resume ? h('small', {}, resume) : null), h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›')),
   l.every((x) => x && ['DT', 'DD'].includes(x.tagName)) ? h('dl', { class: 'fiche kv' }, l) : h('div', {}, ...l));
   return carte;
@@ -2799,7 +2812,7 @@ function ficheGrosCommande(c, t, relais, liv) {
   return [
     chiffres.length ? h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))) : null,
     h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
-      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
     reliee ? h('div', { class: 'fg-boutons carte-tablette-client no-print' },
       h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir('restart') }, 'Redémarrer la tablette'),
       h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir(null) }, 'Dépanner')) : null,
@@ -3401,7 +3414,8 @@ function remplirPageSim(id) {
     ...(l.statut === 'stock' ? [modif('À activer avant', null, 'activerAvant', { valeur: dateChamp(l.activerAvant), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) })] : []),
     modif('Achat', null, 'depense', { valeur: l.depense || '', liste: listeAchats(), convertir: (v) => v || null }),
     ...facultatives.filter(([, x]) => x[1]._modif.libelle !== 'Fin de la promo').map(([, x]) => x),
-  ] : [...champsForfait, ...(l.cb || l.cbExp ? [champ('Carte bancaire'), champ('Expiration de la carte')] : [])].filter(Boolean);
+  ] : [...champsForfait, ...(pass ? champsPass(l, modif) : []),
+    ...(l.cb || l.cbExp ? [champ('Carte bancaire'), champ('Expiration de la carte')] : [])].filter(Boolean);
   const ddDe = (champs) => champs.map((c) => c[1]);
   const ouvrirModif = (titreFenetre, champs) => () => modifierCarte(titreFenetre, ddDe(champs));
   const fin = FINS_FORFAIT.find(([v]) => v === (l.finForfait === 'bloque' ? 'bloque' : 'reduit'))[1];
@@ -3418,11 +3432,14 @@ function remplirPageSim(id) {
     ['Tablette', lienTab || h('span', { class: 'muted' }, 'aucune'), t ? `#tablette/${encodeURIComponent(t.id)}` : null],
     lienClient ? ['Client', lienClient, `#client/${encodeURIComponent(c.email.toLowerCase())}`] : null,
     ['Forfait', `${String(go).replace('.', ',')} Go par mois`],
-    pass ? null : ['Go épuisé', fin],
+    ['Go épuisé', fin],
     vue && vue.sim.reseau ? ['Réseau', `${vue.sim.reseau}${vue.sim.signal >= 0 ? `, signal ${vue.sim.signal} sur 4` : ''}`] : null,
     l.statut === 'stock' && l.activerAvant ? ['À activer avant', jour(l.activerAvant)] : null,
+    ...(pass ? lignesPass(l) : []),
   ].filter(Boolean);
-  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle));
+  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle))
+    // Ancien pass rechargé à la main : « J'ai rechargé » est l'action du jour (fiche en gros, plus de carte à part).
+    || (pass && l.statut === 'active' ? { libelle: 'J\'ai rechargé', faire: () => noterRecharge(l) } : null);
   const boutons = h('div', { class: 'fg-boutons no-print' },
     principal ? h('button', { type: 'button', class: 'primary fg-bouton', onclick: principal.faire }, principal.libelle.replace('…', '')) : null,
     l.statut !== 'resiliee' ? h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-forfait': '',
@@ -3441,9 +3458,8 @@ function remplirPageSim(id) {
     alertes.length ? h('div', { class: 'bandeau rouge' }, h('ul', { class: 'bandeau-liste' }, ...alertes.map((a) => h('li', {}, a.charAt(0).toUpperCase() + a.slice(1))))) : null,
     chiffres.length ? h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))) : null,
     h('div', { class: 'fg-lignes' }, ...lignesFiche.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
-      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v instanceof Node && v.tagName === 'A' ? v.textContent : v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v instanceof Node && v.tagName === 'A' ? v.textContent : v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
     boutons,
-    pass ? carteRecharges(l, modif) : null,
     carteBlocages(l),
   ].filter(Boolean);
   zone.replaceChildren(...pageSim);
@@ -3458,30 +3474,25 @@ function convertirEuros(v) {
 
 // Ancien pass prépayé (Lyca, abandonné) rechargé à la main : fin du pass, « J'ai rechargé » et les recharges payées.
 // Seulement pour une ligne déjà notée ainsi ; « Automatique, par l'opérateur » la passe en forfait mensuel.
-function carteRecharges(l, modif) {
-  const recharges = donnees.depenses.filter((d) => d.sim === l.id).sort((a, b) => (b.date || 0) - (a.date || 0));
-  if (l.statut === 'resiliee' && !recharges.length) return null;
-  const duree = l.dureeForfait || 30;
-  const j = l.prochaineRecharge ? Math.ceil((l.prochaineRecharge - Date.now()) / JOUR_MS) : null;
-  const fin = l.prochaineRecharge ? `${jour(l.prochaineRecharge)} (${dansJ(j)})` : null;
+function lignesPass(l) {
   const annee = new Date().getFullYear();
-  const cetteAnnee = recharges.filter((d) => new Date(d.date).getFullYear() === annee).reduce((t, d) => t + (d.montant || 0), 0);
-  const bouton = l.statut === 'active'
-    ? h('button', { type: 'button', class: 'primary small-btn no-print', onclick: () => noterRecharge(l) }, 'J\'ai rechargé') : null;
-  return h('div', { class: 'card' },
-    h('div', { class: 'tete-fiche' }, h('h2', {}, 'Pass rechargé à la main'), h('div', { class: 'tete-actions' }, bouton)),
-    h('dl', { class: 'fiche' },
-      ...modif('Fin du pass', fin, 'prochaineRecharge', { valeur: dateChamp(l.prochaineRecharge), type: 'date', vide: 'pas notée',
-        convertir: (v) => (v ? dateSaisie(v) : null) }),
-      ...modif('Durée du pass', `${duree} jours`, 'dureeForfait', { valeur: String(duree), mode: 'numeric', suffixe: 'jours',
-        convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 366) throw new Error('Un nombre de jours, ex. 30.'); return n; } }),
-      ...modif('Renouvellement', 'à la main', 'renouvellementAuto', {
-        valeur: '', options: [['', 'À la main'], ['oui', 'Automatique, par l\'opérateur (forfait mensuel)']], convertir: (v) => v === 'oui' }),
-      ...ligneFinForfait(l),
-      ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
-    h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment ça marche ?'), h('p', {},
-      'Rappel 3 jours avant la fin du pass. Une facture envoyée à factures@mapapote.fr se range aussi ici toute seule.')),
-    recharges.length ? h('div', { class: 'table cartes' }, tableRecharges(recharges)) : h('p', { class: 'muted small' }, 'Aucune recharge notée.'));
+  const cetteAnnee = donnees.depenses.filter((d) => d.sim === l.id && new Date(d.date).getFullYear() === annee).reduce((t, d) => t + (d.montant || 0), 0);
+  return [
+    ['Durée du pass', `${l.dureeForfait || 30} jours, rechargé à la main`],
+    cetteAnnee ? [`Payé en ${annee}`, euros(cetteAnnee)] : null,
+  ];
+}
+// Champs du pass dans « Modifier le forfait » : fin, durée, et le passage en forfait mensuel automatique.
+function champsPass(l, modif) {
+  const duree = l.dureeForfait || 30;
+  return [
+    modif('Fin du pass', null, 'prochaineRecharge', { valeur: dateChamp(l.prochaineRecharge), type: 'date', vide: 'pas notée',
+      convertir: (v) => (v ? dateSaisie(v) : null) }),
+    modif('Durée du pass', null, 'dureeForfait', { valeur: String(duree), mode: 'numeric', suffixe: 'jours',
+      convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 366) throw new Error('Un nombre de jours, ex. 30.'); return n; } }),
+    modif('Renouvellement', null, 'renouvellementAuto', {
+      valeur: '', options: [['', 'À la main'], ['oui', 'Automatique, par l\'opérateur (forfait mensuel)']], convertir: (v) => v === 'oui' }),
+  ];
 }
 // Blocages demandés à l'opérateur (Tanguy, 11/11 et 19/11) : le hors-forfait, obligatoire, puis les quatre autres.
 // Notés une fois sur la carte : « Préparer l'envoi » ne les redemande plus, et le serveur refuse l'étiquette et
@@ -3549,37 +3560,10 @@ function carteBlocages(l) {
   resteBloquer ? `${cases.length - resteBloquer} sur ${cases.length} · encore ${resteBloquer} à cocher` : 'Tout est bloqué', !!resteBloquer && !dejaPartie);
 }
 
+
 // Ce que fait l'opérateur au bout du forfait (Tanguy, 5/11) : débit réduit (Lyca, Bouygues) ou internet coupé
 // (Sosh 1 Go bloqué). Recopié sur la famille : l'alerte de fin de forfait et l'app famille adaptent leur message.
-// Deux boutons de même taille, sans confirmation : le choix s'affiche tout de suite, une roue pendant l'envoi,
-// un seul envoi même en touchant deux fois.
 const FINS_FORFAIT = [['reduit', 'Débit réduit'], ['bloque', 'Internet coupé']];
-function ligneFinForfait(l) {
-  const actuel = l.finForfait === 'bloque' ? 'bloque' : 'reduit';
-  let envoi = false;
-  const boutons = FINS_FORFAIT.map(([v, texte]) => h('button', {
-    type: 'button', class: 'choix-fin-forfait no-print', 'data-fin': v, 'aria-pressed': String(v === actuel),
-  }, texte));
-  const marquer = (choisi) => boutons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fin === choisi)));
-  for (const b of boutons) {
-    b.addEventListener('click', async () => {
-      if (envoi || b.getAttribute('aria-pressed') === 'true') return;
-      envoi = true;
-      marquer(b.dataset.fin);
-      b.classList.add('charge');
-      const fait = b.dataset.fin === 'bloque' ? 'Noté : internet coupé quand le Go est épuisé' : 'Noté : débit réduit quand le Go est épuisé';
-      const ok = await modifierChampsSim(l.id, { finForfait: b.dataset.fin }, fait);
-      b.classList.remove('charge');
-      if (!ok) marquer(actuel);
-      envoi = false;
-    });
-  }
-  return [h('dt', { class: 'ligne-large' }, 'Quand le Go est épuisé'), h('dd', { class: 'ligne-large' },
-    h('div', { class: 'fins-forfait', role: 'group', 'aria-label': 'Quand le Go du mois est épuisé' }, ...boutons),
-    h('p', { class: 'muted small aide-fin-forfait' }, actuel === 'bloque'
-      ? 'Internet coupé jusqu\'au renouvellement : la famille est prévenue à 95 %.'
-      : 'Débit réduit jusqu\'au renouvellement : la famille est prévenue à 95 %.'))];
-}
 
 // Paliers du garde-fou de la tablette (Forfait.java : 65, 70, 80 et 95 % du forfait), montrés sous la data utilisée.
 const PALIERS = ['normal', 'visio Éco', 'visio très réduite', 'appels sans image', 'appels sans image, vidéos en attente du Wi-Fi'];
@@ -5326,7 +5310,7 @@ function remplirTablette(id) {
     const installation = ligneInstallation(t);
     infos.replaceChildren(...[
       h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
-        h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+        h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
       vente || installation ? h('div', { class: 'card' }, vente, installation) : null,
       h('div', { class: 'fg-boutons no-print' }, h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-tablette': '',
         onclick: () => modifierCarte(partie ? 'Modifier' : 'Modifier la tablette', champsModifier.map((x) => x[1])) }, 'Modifier')),
@@ -6122,6 +6106,11 @@ function depensesParMois(deps) {
     if (ouvert) corps.push(bloc(cle, l, !!filtreDepenses));
   }
   if (!liste.length) corps.push(h('p', { class: 'gl-vide' }, q ? 'Aucune dépense ne correspond.' : filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.'));
+  // Rien n'a changé (la page est redessinée après « Ranger les factures », une donnée lue…) : la liste à l'écran
+  // reste, au lieu d'être remplacée par un double exact qui « surgit » (balayage fluide, 29/12).
+  const signature = corps.map((e) => e.outerHTML).join('');
+  if (zone.signature === signature && zone.childElementCount) return;
+  zone.signature = signature;
   zone.replaceChildren(...corps);
 }
 
@@ -6289,7 +6278,7 @@ function remplirPageDepense(id) {
     aFaire,
     h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))),
     h('div', { class: 'fg-lignes' }, ...lignesFiche.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
-      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
     h('div', { class: 'fg-boutons no-print' },
       h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-depense': '', onclick: () => modifierCarte(achat ? 'Modifier l\'achat' : 'Modifier la dépense', champsModifier.map((x) => x[1])) }, 'Modifier'),
       !aFaire && pieces.length ? h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => { const p = (d.pieces || [])[0]; if (p) lienPiece(p).click(); } }, 'Voir la facture') : null),
@@ -6313,15 +6302,20 @@ function boutonAjouterFacture(d, libelle, classe) {
   return b;
 }
 
+// Fiche « en gros » : une valeur longue (notes, libellé) en texte normal, pas un pavé en gras.
+function classeValeur(v) {
+  const t = v instanceof Node ? v.textContent : String(v ?? '');
+  return t.length > 48 ? 'fg-valeur long' : 'fg-valeur';
+}
+
 // À faire : vérifier la dépense lue dans un e-mail. Le résumé, le document, puis « Tout est juste » ou « Corriger ».
 function carteVerifierDepense(d, carteDepense) {
   const pieces = [...(d.pieces || []).map(lienPiece),
     d.justificatif ? h('a', { href: d.justificatif, target: '_blank', rel: 'noopener' }, 'Lien') : null].filter(Boolean);
   const corriger = h('button', { type: 'button', class: 'secondary', onclick: () => {
-    carteDepense.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    // La première ligne s'ouvre en saisie : on corrige tout de suite (la suite avec les autres crayons).
-    const crayon = carteDepense.querySelector('dd.modifiable:not([hidden]) button.crayon');
-    if (crayon) crayon.click();
+    // La fenêtre « Modifier » de la fiche, avec tous les champs de la dépense.
+    const modifier = carteDepense.querySelector('[data-modifier-depense]') || document.querySelector('#dd-corps [data-modifier-depense]');
+    if (modifier) modifier.click();
   } }, 'Corriger');
   return carteAFaire({
     titre: 'Vérifier cette facture',
@@ -7902,7 +7896,7 @@ async function remplirClient(email) {
       h('div', { class: 'fg-chiffre' }, h('b', {}, c.depuis ? jourCourt(c.depuis) : '—'), h('span', {}, 'client depuis')),
       h('div', { class: 'fg-chiffre' }, h('b', {}, String(commandes.length)), h('span', {}, commandes.length > 1 ? 'commandes' : 'commande'))),
     h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
-      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
     h('div', { hidden: true }, paiements),
   );
   zone.classList.add('fiche-gros');
@@ -8234,7 +8228,7 @@ function afficherReponseAide(zone, r, { question = '', suite = 0, nouvelle = nul
 // toute seule (données du serveur, heure qui avance) ne fait jamais clignoter la page. L'état ne change pas : seul le
 // dessin est adouci, rien n'attend la fin du fondu. Un bloc redessiné pendant son fondu le reprend là où il en était.
 {
-  const ZONE = 'table, #a-faire, #orders, #shipped, [id$="-corps"], #dt-releves, #dt-infos, #familles-liste, #stats-tunnel, #kpi-mois, #alertes-accueil, .v-grille, #v-parcours, #v-ecrans, .pc-contenu, .pc-cases, #f-installer';
+  const ZONE = 'table, #a-faire, #orders, #shipped, [id$="-corps"], #dt-releves, #dt-infos, #familles-liste, #stats-tunnel, #kpi-mois, #alertes-accueil, .v-grille, #v-parcours, #v-ecrans, .pc-contenu, .pc-cases, #f-installer, #l-depenses, #liste-attente';
   const DUREE = 250;
   let geste = -1e9;
   addEventListener('pointerdown', () => { geste = performance.now(); }, true);
