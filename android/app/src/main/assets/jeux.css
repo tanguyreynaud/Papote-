@@ -1,6 +1,6 @@
 /*
  * Jeux de la tablette (jeux.js). Comme tablette.css : tout en vmin, pas de grid.
- * Même style que l'accueil : fond blanc à lueur, boutons blancs à bord lavande, bleu indigo pour ce qui se touche.
+ * Même style que l'accueil : fond crème à lueur, boutons blancs à bord lavande, bleu indigo pour ce qui se touche.
  */
 
 .view.jeux { padding: 3vmin 5vmin 3.5vmin; background: var(--fond); }

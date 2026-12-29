@@ -150,7 +150,7 @@
 
 /* ---------- Comme le site Papote : fond crème, bandeau chaud, titres Bricolage, boutons en pilule ---------- */
 
-.welcome { background: #fdfaf5; }
+.welcome { background: #fcf7ee; }
 .welcome-card { border: .3vmin solid #e9e1d4; box-shadow: 0 1.5vmin 5vmin rgba(36, 33, 47, .08); }
 .welcome-art { background: #f6efe4; }
 .welcome-art img { filter: drop-shadow(0 1vmin 2vmin rgba(36, 33, 47, .12)); }
@@ -338,12 +338,12 @@
 .welcome-cherche { text-align: center; }
 
 /* ---------- Couleurs du site (Tanguy, 29/12 : « ça manque de couleur de fond ») ----------
-   Fond blanc avec une lueur lavande en haut et pêche en bas (son choix, plutôt qu'un dégradé sur tout l'écran). Le même
+   Fond crème (29/12 au soir, avant : blanc) avec une lueur lavande en haut et pêche en bas (son choix, plutôt qu'un dégradé sur tout l'écran). Le même
    pour toute l'arrivée ; la lueur est verte seulement quand c'est connecté. */
 .welcome, .welcome-depart {
-  background: #fff;
+  background: #fcf7ee;
   background: radial-gradient(100vmin 85vmin at 100% 0, rgba(206, 193, 255, .62), rgba(206, 193, 255, 0)),
-    radial-gradient(110vmin 80vmin at 0 100%, rgba(255, 206, 188, .6), rgba(255, 206, 188, 0)), #fff;
+    radial-gradient(110vmin 80vmin at 0 100%, rgba(255, 200, 178, .55), rgba(255, 200, 178, 0)), #fcf7ee;
 }
 .welcome-card, .bonjour { background: transparent; }
 .welcome-sub, .bonjour-sub, .bonjour-noms { color: #423d50; }
@@ -358,7 +358,7 @@
 .welcome-ok { color: #14532d; }
 .welcome-reussi {
   background: radial-gradient(100vmin 85vmin at 100% 0, rgba(167, 232, 190, .6), rgba(167, 232, 190, 0)),
-    radial-gradient(110vmin 80vmin at 0 100%, rgba(178, 232, 226, .55), rgba(178, 232, 226, 0)), #fff;
+    radial-gradient(110vmin 80vmin at 0 100%, rgba(178, 232, 226, .55), rgba(178, 232, 226, 0)), #fcf7ee;
 }
 
 .welcome-trait { display: block; box-sizing: border-box; width: 13vmin; height: 13vmin; margin: 0 auto 2.5vmin; color: #4f46e5; }
@@ -398,7 +398,7 @@
 .bonjour { z-index: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .bonjour.welcome-entre { animation: none; }
-  .bonjour.welcome-entre::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: #fff; opacity: 0; pointer-events: none; animation: welcome-depart 1.6s ease-out; }
+  .bonjour.welcome-entre::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: #fcf7ee; opacity: 0; pointer-events: none; animation: welcome-depart 1.6s ease-out; }
   .bonjour.welcome-entre > * { animation: welcome-monte .7s ease-out backwards; }
   .bonjour.welcome-entre > .bonjour-marque { animation-name: welcome-fondu; }
   .bonjour.welcome-entre > .bonjour-titre { animation-delay: .25s; }

@@ -1010,18 +1010,19 @@ html .perdue-screen .perdue-sos[hidden] { display: none; }
 @font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; src: url(fonts/atkinson-700.ttf); }
 @font-face { font-family: 'Bricolage Grotesque'; font-weight: 200 800; src: url(fonts/bricolage.ttf); }
 
-/* Fond de tous les écrans de jour (Tanguy, 29/12 : « Oui, partout ») : blanc, avec une lueur lavande en haut à droite et
-   pêche en bas à gauche, comme l'arrivée (bienvenue.css), à la place du crème. Les cartes sont blanches. Le soir (body.night) ne change pas.
-   L'accueil a les siens, plus légers : pour lui rendre son crème, --fond-accueil: #fdfaf5 et --fond-cadre: #f6efe4 suffisent. */
+/* Fond de tous les écrans de jour (Tanguy, 29/12 : « crème avec la lueur ») : crème, avec une lueur lavande en haut à droite
+   et pêche en bas à gauche, comme l'arrivée (bienvenue.css). Les cartes sont blanches. Le soir (body.night) ne change pas.
+   L'accueil a les siens, plus légers : pour lui retirer la lueur, --fond-accueil: #fdfaf5 et --fond-cadre: #f6efe4 suffisent. */
 :root {
+  --creme: #fcf7ee;
   --fond: radial-gradient(80vmin 75vmin at 100% 0, rgba(206, 193, 255, .55), rgba(206, 193, 255, 0)),
-    radial-gradient(80vmin 70vmin at 0 100%, rgba(255, 206, 188, .5), rgba(255, 206, 188, 0)), #fff;
-  --fond-accueil: radial-gradient(75vmin 65vmin at 0 0, rgba(206, 193, 255, .32), rgba(206, 193, 255, 0)),
-    radial-gradient(75vmin 60vmin at 0 100%, rgba(255, 206, 188, .3), rgba(255, 206, 188, 0)), #fff;
+    radial-gradient(80vmin 70vmin at 0 100%, rgba(255, 200, 178, .55), rgba(255, 200, 178, 0)), #fcf7ee;
+  --fond-accueil: radial-gradient(75vmin 65vmin at 0 0, rgba(206, 193, 255, .38), rgba(206, 193, 255, 0)),
+    radial-gradient(75vmin 60vmin at 0 100%, rgba(255, 200, 178, .38), rgba(255, 200, 178, 0)), #fcf7ee;
   --fond-cadre: var(--fond);
 }
 html, body {
-  background: #fff;
+  background: var(--creme);
   color: #24212f;
   font-family: 'Atkinson Hyperlegible', Roboto, sans-serif;
 }
@@ -2396,8 +2397,8 @@ html .photos .photo-text { font-size: calc(4.4vmin * var(--ts, 1)); margin-top: 
 #home-visages .hv-points i { width: 1.5vmin; height: 1.5vmin; border-radius: 50%; background: #d6d3d1; margin: 0 .8vmin; }
 #home-visages .hv-points i.ici { background: #4f46e5; }
 
-/* Le bandeau du bas : blanc comme l'accueil, pas de barre de couleur. */
-#home-bande { position: absolute; left: 0; right: 0; bottom: 0; height: 14vmin; background: #fff; }
+/* Le bandeau du bas : crème comme l'accueil, pas de barre de couleur. */
+#home-bande { position: absolute; left: 0; right: 0; bottom: 0; height: 14vmin; background: var(--creme); }
 #view-home.visages .home-time { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 14vmin; padding: 0 4vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; white-space: nowrap; }
 #view-home.visages.sans-jeux .home-time { -webkit-justify-content: flex-end; justify-content: flex-end; }
 #view-home.visages .clock { -webkit-order: 1; order: 1; margin: 0; font-size: 9vmin; line-height: 1; letter-spacing: -0.02em; color: #24212f; }
