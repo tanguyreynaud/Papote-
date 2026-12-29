@@ -133,14 +133,18 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
     if (l.classe) tr.className = l.classe;
     return tr;
   };
-  table.replaceChildren(
-    h('thead', {}, h('tr', {}, colonnes.map((c) => h('th', { class: [c.n ? 'n' : '', c.classe || ''].join(' ').trim() || null }, c.titre)))),
-    h('tbody', {},
+  const tete = h('thead', {}, h('tr', {}, colonnes.map((c) => h('th', { class: [c.n ? 'n' : '', c.classe || ''].join(' ').trim() || null }, c.titre))));
+  const corps = h('tbody', {},
       lignes.length ? lignes.map(ligne) : h('tr', {}, premier
         ? h('td', { class: 'vide premier', colSpan: colonnes.length }, h('strong', {}, premier[0]), premier[1] ? h('span', {}, premier[1]) : null)
         : h('td', { class: 'vide', colSpan: colonnes.length }, vide)),
-      total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null),
-  );
+      total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null);
+  // Même tableau qu'à l'instant (un mois ouvert dans la liste d'à côté redessine toute la page) : on garde celui à
+  // l'écran, sinon il est remplacé par un double exact qui « surgit » (balayage fluide, 29/12).
+  const signature = `${matchMedia('(max-width: 860px)').matches}|${tete.outerHTML}${corps.outerHTML}`;
+  if (table.signature === signature && table.tBodies[0]) return;
+  table.signature = signature;
+  table.replaceChildren(tete, corps);
   fonduNouveaux(table, [...table.querySelectorAll('tbody > tr:not(.total)')].filter((tr) => !tr.querySelector('td.vide')));
   couperAuTelephone(table);
 }

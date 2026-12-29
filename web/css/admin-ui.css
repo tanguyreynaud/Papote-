@@ -1027,7 +1027,6 @@ dialog.dialogue-choix .actions { margin-top: 12px; }
   .admin-body .filtres::-webkit-scrollbar, .admin-body .onglets::-webkit-scrollbar { display: none; }
   .admin-body .filtres > *, .admin-body .onglets > * { flex: none; }
 }
-}
 
 /* Tanguy 27/11 : recherche masquée sur les pages de chiffres ; e-mail d'information en trois cartes. */
 .admin-body .contenu-tete .recherche[hidden] { display: none; }
@@ -1993,6 +1992,7 @@ html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .etat-reseau {
 @media (max-width: 860px) {
   .admin-body .gf .mv button.mv-mois { min-height: 54px !important; padding: 10px 16px !important; font-size: 17px !important; }
   .admin-body .page-fiche .contenu-tete:has(> .recherche[hidden]) { min-height: 0; }
+}
 /* Liste d'attente (Site internet), « plus gros, moins de choses » (Tanguy 29/12), ordinateur et téléphone. */
 .admin-body #liste-attente { max-width: 860px; font-size: 17px; }
 #liste-attente .at-total { margin: 4px 0 0; }
