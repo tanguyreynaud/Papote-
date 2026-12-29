@@ -1144,6 +1144,8 @@ button.action-directe.discret:hover { color: var(--text); }
 .admin-body .carte-a-faire .a-faire-resume { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 10px; }
 .admin-body .carte-a-faire .a-faire-resume strong.montant { font-size: 20px; white-space: nowrap; }
 .admin-body .carte-a-faire .a-faire-adresse { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--indigo-fond); }
+.admin-body .carte-a-faire .a-faire-adresse-seule { margin: 0 0 8px; text-align: center; overflow-wrap: anywhere; }
+.admin-body .carte-a-faire .a-faire-copier { width: 100%; min-height: 44px; margin: 0; box-sizing: border-box; }
 .admin-body .carte-a-faire .a-faire-sans-facture { display: block; margin: 10px auto 0; }
 .admin-body .carte-a-faire .a-faire-adresse button { width: auto; min-height: 0; padding: 6px 12px; }
 .admin-body .carte-a-faire .a-faire-ou { text-align: center; margin: 10px 0 6px; }
@@ -1670,6 +1672,7 @@ html.clavier-dessus dialog.feuille-saisie { bottom: auto; top: calc(var(--vue-de
   border: 1.5px solid #cfc6e6; border-radius: 12px; background: #fff; color: inherit; resize: none;
 }
 .feuille-saisie input.feuille-champ { height: 56px; }
+.feuille-saisie textarea.feuille-champ-long { min-height: 170px; resize: vertical; }
 .feuille-saisie .feuille-champ:focus { outline: none; border-color: var(--accent, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
 .feuille-saisie .feuille-suffixe { font-size: 18px; font-weight: 700; color: var(--muted); }
 .feuille-saisie .feuille-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
@@ -1734,3 +1737,33 @@ dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none
 /* Ligne « À faire » avec deux boutons dessous (document à trier, PC à autoriser) : le texte reste à gauche sur ordinateur. */
 .admin-body .a-faire li.ligne-tache.a-trier > a { justify-content: flex-start; width: 100%; box-sizing: border-box; }
 .admin-body .a-faire li.ligne-tache.a-trier > a .tache { flex: 1 1 auto; }
+
+/* Visionneuse de documents (29/12) : factures, étiquettes, photos ouvertes dans l'admin. Plein écran au téléphone,
+   grande fenêtre sur ordinateur ; la tête (nom, Télécharger, Imprimer, ×) reste en haut. */
+dialog.visionneuse { width: min(960px, calc(100vw - 32px)); height: calc(100vh - 32px); max-width: none; max-height: none; padding: 0;
+  border: 0; border-radius: 18px; background: #f3f0ea; display: flex; flex-direction: column; overflow: hidden; }
+dialog.visionneuse:not([open]) { display: none; }
+dialog.visionneuse::backdrop { background: rgba(36, 33, 47, .55); }
+.visionneuse-tete { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; background: #fff; border-bottom: 1px solid var(--line, #e7e2d8); }
+.visionneuse-nom { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.visionneuse-tete .visionneuse-bouton { flex: none; margin: 0; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; text-decoration: none; }
+.visionneuse-fermer { flex: none; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #f3f0ea; font-size: 26px; line-height: 1; cursor: pointer; color: var(--text, #24212f); }
+.visionneuse-corps { flex: 1 1 auto; overflow: auto; padding: 12px; -webkit-overflow-scrolling: touch; }
+.visionneuse-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.visionneuse-page { display: block; width: 100%; max-width: 900px; height: auto; background: #fff; box-shadow: 0 2px 10px rgba(36, 33, 47, .12); }
+.visionneuse-image { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; object-fit: contain; }
+.visionneuse-attente { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 40px 0; }
+.visionneuse-ailleurs { display: inline-flex; margin-top: 8px; }
+@media (max-width: 860px) {
+  dialog.visionneuse { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; inset: 0; }
+  .visionneuse-tete { padding-top: max(10px, env(safe-area-inset-top)); }
+  .visionneuse-corps { padding: 8px; }
+}
+.visionneuse-impression-cadre { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+.visionneuse-impression { display: none; }
+@media print {
+  html.impression-document body > *:not(.visionneuse-impression) { display: none !important; }
+  html.impression-document .visionneuse-impression { display: block; }
+  html.impression-document .visionneuse-impression img { display: block; width: 100%; page-break-after: always; break-after: page; }
+  html.impression-document .visionneuse-impression img:last-child { page-break-after: auto; break-after: auto; }
+}

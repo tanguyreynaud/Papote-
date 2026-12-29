@@ -178,6 +178,46 @@ export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette
   return fin;
 }
 
+// Toute l'action dans la même fenêtre (Tanguy 29/12 : « le chargement, la suppression de la carte etc., ça devrait rester
+// dans la même popup, et ça pour tout ») : la question, puis « Suppression… » sur place (boutons retirés, même taille),
+// puis « Carte supprimée » qui se ferme seule, ou l'erreur avec « Réessayer ». travail() fait l'action ; erreur(e) rend
+// le texte à montrer. Rend true si l'action est faite, false si annulée ou abandonnée après une erreur.
+export function confirmerEtFaire(texte, { oui = 'Confirmer', danger = false, enCours = 'Un instant…', fait = 'C\'est fait', travail, erreur = (e) => (e && e.message) || 'Ça n\'a pas marché. Réessayez.' }) {
+  let api = null;
+  let reussi = false;
+  let occupe = false;
+  const lancer = async () => {
+    if (occupe) return;
+    occupe = true;
+    api.classe('mal', false);
+    api.classe('en-cours', true);
+    api.texte(enCours);
+    api.boutons([]);
+    try {
+      await travail();
+      reussi = true;
+      api.classe('en-cours', false);
+      api.classe('bien', true);
+      api.texte(fait);
+      api.boutons([{ label: 'OK', value: true, cls: 'primary' }]);
+      setTimeout(() => { if (api.ouverte()) api.fermer(true); }, 1400);
+    } catch (e) {
+      api.classe('en-cours', false);
+      api.classe('mal', true);
+      api.texte(erreur(e));
+      api.boutons([{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', cls: 'primary', action: lancer }]);
+    }
+    occupe = false;
+  };
+  const fin = dialog(texte, [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: oui, cls: danger ? 'primary danger-btn' : 'primary', action: () => lancer() },
+  ], { icone: iconeAdmin(texte, { danger }), danger, cls: 'dialog-admin dialog-suivi', api: (a) => { api = a; } }).then(() => reussi);
+  mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
 // Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
 // Pendant l'attente : le dessin tourne, « Fermer » laisse l'action continuer. maj({ titre, texte }, 'ok'|'ko') montre
 // la réponse avec « OK » ; une réponse arrivée après « Fermer » rouvre une fenêtre (le code qui appelle s'en charge).
@@ -552,8 +592,10 @@ export function ligneModifiable(libelle, affiche, opts) {
       corps = h('div', { class: 'feuille-liste', role: 'radiogroup', 'aria-label': libelle }, boutons.map(([, b]) => b));
     } else {
       const texte = !opts.type && !opts.mode && !opts.court;
-      champ = texte && (opts.long || brut.length > 24)
-        ? h('textarea', { rows: opts.long ? 5 : 3, class: 'feuille-champ' })
+      // Commentaire, remarque, note : toujours une grande zone de texte (Tanguy 29/12 : « la popup commentaire est trop petite »).
+      const long = opts.long || /commentaire|remarque|note|message/i.test(libelle);
+      champ = texte && (long || brut.length > 24)
+        ? h('textarea', { rows: long ? 6 : 3, class: 'feuille-champ' + (long ? ' feuille-champ-long' : '') })
         : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
       champ.value = brut;
       champ.setAttribute('aria-label', libelle);
@@ -595,9 +637,14 @@ export function ligneModifiable(libelle, affiche, opts) {
     };
     ok.addEventListener('click', valider);
     non.addEventListener('click', fermer);
-    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
-    // Toucher le fond sombre ferme, comme les autres fenêtres.
-    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    // Un toucher à côté ne ferme plus (Tanguy 29/12 : « quand on clique à côté d'une popup ça ne devrait pas nous faire
+    // quitter ») : Annuler, Échap ou le bouton retour. Une saisie changée demande d'abord si on l'abandonne.
+    const change = () => (choix ? choisi : champ.value) !== (choix && opts.liste ? (opts.valeur || '') : brut);
+    feuille.addEventListener('cancel', async (e) => {
+      e.preventDefault();
+      if (ok.disabled) return;
+      if (!change() || await demander('Abandonner la modification ?', { oui: 'Abandonner', non: 'Continuer' })) fermer();
+    });
     feuille.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'BUTTON' && !e.target.classList.contains('feuille-choix'))) return;
       e.preventDefault();
@@ -645,8 +692,13 @@ export function modifierDansFenetre(titre, champs, enregistrer) {
     };
     ok.addEventListener('click', valider);
     non.addEventListener('click', fermer);
-    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
-    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    // Pas de fermeture par un toucher à côté (29/12) ; Échap demande si des champs ont changé.
+    const change = () => entrees.some(([n, i]) => i.value !== String(champs.find((c) => c.nom === n).valeur ?? ''));
+    feuille.addEventListener('cancel', async (e) => {
+      e.preventDefault();
+      if (ok.disabled) return;
+      if (!change() || await demander('Abandonner la modification ?', { oui: 'Abandonner', non: 'Continuer' })) fermer();
+    });
     feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
     document.body.append(feuille);
     feuille.showModal();

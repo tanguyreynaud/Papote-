@@ -155,7 +155,8 @@ test('admin : « Dépenses Google » au plafond, « Relancer » sort du mode éc
 
   await releve({ cout: 301, palier: 'urgence', economie: { depuis: Date.now() - 9 * HEURE, cout: 152 }, urgence: { depuis: Date.now() - HEURE, vu: null, rappelJour: null, coupeeLe: null } });
   await t.page.reload();
-  await ligne.waitFor({ state: 'visible' });
+  // Au rechargement, les dernières données connues s'affichent d'abord, puis les nouvelles en silence (29/12).
+  await t.page.locator('#etat-papote-tel .etat-ligne', { hasText: 'le double du plafond' }).waitFor({ state: 'visible', timeout: 20_000 });
   assert.match(await ligne.innerText(), /le double du plafond\. Sans réponse de votre part, tout sera coupé le/);
   await capture(t, 'depenses-urgence');
   await ligne.getByRole('button', { name: 'J\'ai vu, ne coupe pas' }).click();

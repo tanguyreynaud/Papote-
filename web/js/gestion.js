@@ -9,11 +9,12 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
+import { confirmerEtFaire, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
+import { voirDocument } from './visionneuse.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
-  appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
+  appeler, donnees as lireDonnees, donneesConnues, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
 import { carteHistorique } from './historique.js';
 import { installerDepot, ajouterFactures, rangerATrier } from './factures-deposees.js';
@@ -314,21 +315,23 @@ async function ecarterDocument(d) {
   }
 }
 
+// Le document s'ouvre dans l'admin (visionneuse : Télécharger, Imprimer, Fermer), plus dans un autre onglet (29/12).
 async function ouvrirPiece(piece) {
-  // Fenêtre ouverte tout de suite, sinon le navigateur la bloque après l'attente.
-  const fenetre = window.open('', '_blank');
   try {
-    const { contenu, type } = await appeler('gestionPiece', { action: 'lire', chemin: piece.chemin });
+    const { contenu, type } = await patienter('Ouverture…', () => appeler('gestionPiece', { action: 'lire', chemin: piece.chemin }));
     const octets = Uint8Array.from(atob(contenu), (c) => c.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([octets], { type }));
-    if (fenetre) fenetre.location = url;
-    else h('a', { href: url, download: piece.nom }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    await voirDocument({ nom: piece.nom, type, octets });
   } catch (e) {
-    if (fenetre) fenetre.close();
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
+// Étiquettes et autres documents rangés chez Firebase (lien direct) : ouverts dans la visionneuse aussi.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="https://firebasestorage.googleapis.com/"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  voirDocument({ nom: (a.textContent || 'Document').trim(), url: a.href });
+});
 
 const GENRES_PIECE = { photo: 'Photo', garantie: 'Bon de garantie', facture: 'Facture d\'achat', autre: 'Autre document' };
 
@@ -670,19 +673,47 @@ onAuthStateChanged(getAuth(getApp('admin')), async (user) => {
 // Relevés des tablettes lus après les données de gestion : l'accueil reprend leurs alertes de réseau mobile.
 document.addEventListener('papote:sim', () => { if (donnees) afficherAccueil(); });
 
+// Toutes les 2 minutes quand la page est à l'écran : commandes, dépenses, À faire relus en silence (une lecture de
+// gestionDonnees, quelques centaines de documents).
+setInterval(async () => {
+  if (!connecte || document.hidden || !donnees) return;
+  try { donnees = await lireDonnees(true, { discret: true }); redessiner(); } catch (e) { /* réseau coupé : la prochaine fois */ }
+}, 120_000);
 document.addEventListener('papote:maj', () => {
   chargerDonnees();
   chargerMois();
   changerPeriode();
 });
 
+// Une saisie en cours (champ touché, fenêtre ouverte) : la page ne se redessine pas sous les doigts ; les nouvelles
+// données attendent la fin de la saisie (29/12 : relire souvent, sans que ça se voie).
+const pageEnSaisie = () => !!document.querySelector('dialog[open]')
+  || (document.activeElement && document.activeElement.matches('input:not([type=checkbox]):not([type=radio]), textarea, select'));
+let redessinAttendu = false;
+function redessiner() {
+  if (pageEnSaisie()) { redessinAttendu = true; return; }
+  redessinAttendu = false;
+  const y = window.scrollY;
+  preparerFormulaires();
+  afficherTout();
+  // Même endroit de la page, même si une liste a changé de hauteur pendant le dessin.
+  if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (redessinAttendu) redessiner(); }, 300));
+document.addEventListener('close', () => setTimeout(() => { if (redessinAttendu) redessiner(); }, 300), true);
+
 async function chargerDonnees() {
   chargementRate = false;
+  // Rechargement de la page : les dernières données connues de cet onglet tout de suite, les nouvelles derrière.
+  if (!donnees) {
+    const connues = donneesConnues();
+    if (connues) { donnees = connues; preparerFormulaires(); afficherTout(); fermerChargement(); }
+  }
   try {
+    const premiere = !donnees;
     donnees = await lireDonnees();
     $('erreur').hidden = true;
-    preparerFormulaires();
-    afficherTout();
+    if (premiere) { preparerFormulaires(); afficherTout(); } else redessiner();
   } catch (e) {
     erreur(e);
   }
@@ -3623,19 +3654,15 @@ async function modifierChampsSim(id, champs, fait, attente) {
 // Un champ en cours de saisie dans cette zone : ne pas la redessiner à la relecture des données.
 const saisieEnCours = (zone) => !!zone.querySelector('.saisie-champ:not([data-envoi])');
 
+// Toute la suppression dans la même fenêtre (29/12) : question, « Suppression… », « Carte supprimée » ou « Réessayer ».
 async function supprimerSim(id) {
-  if (!await demander('Supprimer cette carte SIM ?\n\nSeulement si elle a été ajoutée par erreur. Pour une ligne arrêtée, choisissez plutôt « Résiliée ».', { oui: 'Supprimer', danger: true })) return;
-  try {
-    await patienter('Suppression de la carte…', async () => {
-      await appeler('gestionSim', { action: 'supprimer', id });
-      donnees = await lireDonnees(true);
-    });
-    annoncer('Carte supprimée');
-    location.hash = '#stock/sim';
-    afficherTout();
-  } catch (e) {
-    prevenir(messageErreur(e), { lien: lienErreur(e) });
-  }
+  const fait = await confirmerEtFaire('Supprimer cette carte SIM ?\n\nSeulement si elle a été ajoutée par erreur. Pour une ligne arrêtée, choisissez plutôt « Résiliée ».', {
+    oui: 'Supprimer', danger: true, enCours: 'Suppression de la carte…', fait: 'Carte supprimée', erreur: messageErreur,
+    travail: async () => { await appeler('gestionSim', { action: 'supprimer', id }); donnees = await lireDonnees(true); },
+  });
+  if (!fait) return;
+  location.hash = '#stock/sim';
+  afficherTout();
 }
 
 function modifierSim(id) {
@@ -5974,13 +6001,19 @@ function ligneFacture(d, pieces) {
 const remplirCarte = (carte, ...enfants) => { carte.append(...enfants.filter(Boolean)); return carte; };
 
 // « + Ajouter : n° de commande, commentaire » : un toucher montre les lignes vides rangées.
+// Un lien par ligne (29/12, Tanguy : « ajouter un commentaire devrait afficher la popup au lieu d'ajouter une petite
+// ligne qu'il faut cliquer ensuite ») : il ouvre tout de suite la fenêtre « Modifier » de cette ligne.
 function ajouterRepliees(repliees) {
   if (!repliees.length) return null;
-  const p = h('p', { class: 'small ajouter-replie no-print' });
-  p.append(h('button', { type: 'button', class: 'link', onclick: () => {
-    repliees.forEach(([, l]) => l.forEach((x) => { x.hidden = false; }));
-    p.remove();
-  } }, `+ Ajouter : ${repliees.map(([n]) => n.charAt(0).toLowerCase() + n.slice(1)).join(', ')}`));
+  const p = h('p', { class: 'small ajouter-replie no-print' }, '+ Ajouter : ');
+  repliees.forEach(([n, l], i) => {
+    if (i) p.append(' · ');
+    p.append(h('button', { type: 'button', class: 'link', onclick: () => {
+      l.forEach((x) => { x.hidden = false; });
+      const dd = l.find((x) => x.tagName === 'DD');
+      if (dd) dd.click();
+    } }, n.charAt(0).toLowerCase() + n.slice(1)));
+  });
   return p;
 }
 
@@ -6028,15 +6061,22 @@ function carteVerifierDepense(d, carteDepense) {
 // À faire : la facture manque. Le fichier (PDF ou photo), ou le mail du vendeur transféré à factures@.
 const ADRESSE_FACTURES = 'factures@mapapote.fr';
 function carteAjouterFacture(d) {
-  const copier = h('button', { type: 'button', class: 'secondary', onclick: async () => {
+  // Même taille que « Choisir le PDF » (Tanguy 29/12 : boutons de tailles différentes) : pleine largeur, sous l'adresse.
+  const copier = h('button', { type: 'button', class: 'secondary a-faire-copier', onclick: async () => {
     try { await navigator.clipboard.writeText(ADRESSE_FACTURES); annoncer('Adresse copiée'); } catch { prevenir(`Adresse : ${ADRESSE_FACTURES}`); }
-  } }, 'Copier');
+  } }, 'Copier l\'adresse');
+  // Document déjà joint (confirmation de commande, mail du vendeur) : dit ce qu'il est et se montre ici (29/12, Tanguy :
+  // « ça ne m'a pas joint le moindre txt », alors que le PDF Temu était bien là, mais caché).
+  const joints = (d.pieces || []).map(lienPiece);
   return carteAFaire({
     titre: 'Ajouter la facture',
-    texte: `${d.confirmation ? 'Pas encore reçue. ' : ''}Téléchargez-la ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`,
+    texte: joints.length && d.confirmation
+      ? `Reçu : la confirmation de commande, pas la facture. Téléchargez la facture ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`
+      : `${d.confirmation ? 'Pas encore reçue. ' : ''}Téléchargez-la ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`,
+    corps: joints.length ? [h('div', { class: 'pieces-liste a-faire-doc' }, ...joints)] : undefined,
     actions: boutonAjouterFacture(d, '📄 Choisir le PDF ou une photo', 'primary'),
     apres: [h('p', { class: 'small muted a-faire-ou' }, 'ou transférez le mail du vendeur à'),
-      h('div', { class: 'a-faire-adresse' }, h('strong', {}, ADRESSE_FACTURES), copier),
+      h('p', { class: 'a-faire-adresse-seule' }, h('strong', {}, ADRESSE_FACTURES)), copier,
       boutonSansFactureVendeur(d)],
   });
 }
@@ -6221,7 +6261,10 @@ $('x-tout').addEventListener('click', async () => {
 
 document.querySelectorAll('dialog .fermer:not(.fermer-pc)').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 // Clic sur le fond : ferme la fenêtre, sauf « Installer une tablette » (28/12 : un clic à côté l'a coupée en plein contrôle).
-document.querySelectorAll('dialog:not(.installer-pc)').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+// Fenêtre où l'on saisit quelque chose (champ, liste) : plus de fermeture d'un clic à côté (Tanguy 29/12), Annuler ou Échap.
+document.querySelectorAll('dialog:not(.installer-pc)').forEach((d) => d.addEventListener('click', (e) => {
+  if (e.target === d && !d.querySelector('input:not([type=hidden]), textarea, select')) d.close();
+}));
 
 // Vendeurs déjà utilisés (dépenses et services), du plus fréquent au moins fréquent : proposés sous le champ « Vendeur ».
 function vendeursConnus() {

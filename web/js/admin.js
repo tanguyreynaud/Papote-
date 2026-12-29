@@ -125,12 +125,12 @@ $('btn-signout').addEventListener('click', async () => {
   }
   signOut(auth);
 });
-// Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
-// après plus d'une minute ailleurs (commande arrivée entre-temps).
+// Plus de bouton « Actualiser » : les données se relisent après chaque action, quand on revient sur l'onglet après
+// plus de 15 secondes ailleurs, et toutes les 2 minutes quand la page est à l'écran (gestion.js), sans rien montrer.
 let quitteLe = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { quitteLe = Date.now(); return; }
-  if (auth.currentUser && quitteLe && Date.now() - quitteLe > 60_000) {
+  if (auth.currentUser && quitteLe && Date.now() - quitteLe > 15_000) {
     load();
     signalerChangement();
   }
@@ -155,6 +155,14 @@ async function badgeAdmin(user) {
 }
 onAuthStateChanged(auth, async (user) => {
   const claims = user ? await badgeAdmin(user) : {};
+  // Écran d'ouverture sauté au prochain rechargement seulement pour un compte admin connecté ; sinon tout est oublié
+  // (données gardées pour la session comprises : jamais vues par un autre compte).
+  const oublier = () => {
+    try { localStorage.removeItem('papote-admin-deja'); sessionStorage.removeItem('papote-admin-donnees'); } catch (e) { /* privé */ }
+    document.documentElement.classList.remove('deja');
+  };
+  if (!user || claims.admin !== true) oublier();
+  else try { localStorage.setItem('papote-admin-deja', '1'); } catch (e) { /* privé */ }
   if (user && claims.admin !== true) {
     $('dashboard').hidden = true;
     $('signin').hidden = false;
@@ -924,15 +932,13 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           maj();
         };
         bouton.addEventListener('click', async () => {
-          const fenetre = window.open('', '_blank');
           bouton.disabled = true;
           boutonCharge(bouton, true);
           try {
             const r = await appeler('gestionEtiquette', { commande: c.id, sens: 'aller' });
             c.etiquettes = { ...(c.etiquettes || {}), aller: r };
-            if (fenetre) fenetre.location = r.url;
+            // Plus d'onglet ouvert tout seul (29/12) : le lien « Étiquette » de la carte l'ouvre dans l'admin.
           } catch (err) {
-            if (fenetre) fenetre.close();
             prevenir(`L'étiquette n'a pas pu être créée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
           }
           bouton.disabled = false;
