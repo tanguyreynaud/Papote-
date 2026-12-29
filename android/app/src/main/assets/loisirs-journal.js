@@ -254,6 +254,15 @@
     bas([retour('Retour', function () { C.montrer('loisirs'); })]);
   }
 
+  // Selon la tablette, un titre peut passer sur deux lignes et pousser le texte sur « Page 1 sur 2 » : on réduit alors
+  // le titre, puis le texte, juste ce qu'il faut (offset… : les animations d'arrivée ne comptent pas).
+  function tenir(tx) {
+    var h = tx.children[0], p = tx.children[1], n = tx.children[2], v = Math.min(window.innerWidth, window.innerHeight) / 100;
+    if (!p.offsetHeight) return;
+    if (h.offsetHeight > 12 * v) h.className = 'long';
+    for (var t = 5.4; t > 4.7 && n.offsetTop - p.offsetTop - p.offsetHeight < 4 * v; t -= 0.2) p.style.fontSize = t.toFixed(1) + 'vmin';
+  }
+
   function histoire() {
     if (!lues || !lues[rang]) { C.montrer('journal'); return; }
     var x = lues[rang], p = x.pages[page];
@@ -266,6 +275,7 @@
     tx.appendChild(C.el('p', 'lz-page-num', 'Page ' + (page + 1) + ' sur ' + x.pages.length));
     tout.appendChild(tx);
     C.corps(tout);
+    tenir(tx);
     if (!page) arriver(tout, '.lz-image svg', 0); // le dessin ne bouge plus quand on tourne la page
     arriver(tout, '.lz-texte > *', 90, 60);
     var boutons = [retour('Retour', function () { if (page) { page--; C.montrer('histoire'); } else C.montrer('journal'); })];
