@@ -898,13 +898,14 @@
     de.classList.remove('coeur');
     signer(p);
     if (!mis) return;
-    de.style.height = de.offsetHeight + 'px'; // même place : le mot au-dessus ne bouge pas
+    var place = de.offsetHeight;
     de.classList.add('coeur');
     de.innerHTML = ICONS.heart;
-    de.appendChild(document.createTextNode(' pour ' + (p.authorName || '')));
-    // Prénom long : la ligne rapetisse, elle ne passe jamais sur deux.
-    var taille = parseFloat(getComputedStyle(de).fontSize);
-    for (var i = 0; i < 10 && de.scrollWidth > de.clientWidth + 1; i++) { taille *= 0.92; de.style.fontSize = taille + 'px'; }
+    var pour = document.createTextNode(' pour ' + (p.authorName || ''));
+    de.appendChild(pour);
+    // Prénom long : même taille que la signature ; si la ligne prend plus de place, sans « pour » (« ♥ Marie-Christine »).
+    if (de.offsetHeight > place) pour.nodeValue = '\u00a0' + (p.authorName || '');
+    de.style.height = place + 'px'; // même place : le mot au-dessus ne bouge pas
   }
   function toucherCoeur() {
     var p = overlayPost, b = $('overlay-coeur');

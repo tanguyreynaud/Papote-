@@ -2527,5 +2527,5 @@ html .overlay.papier.wide #overlay-actions .ln-btn.coeur, html .overlay.papier.w
   20% { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--cx, 0), -26vmin) scale(1); }
 }
-html .overlay.papier .ln-sign.coeur { color: #be123c; white-space: nowrap; }
+html .overlay.papier .ln-sign.coeur { color: #be123c; }
 .ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }

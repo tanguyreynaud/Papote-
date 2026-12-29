@@ -194,3 +194,24 @@ essai('place : les trois boutons tiennent dans la carte, le mot ne bouge pas qua
     await b.toucher(COEUR);
   }
 });
+
+// Tanguy, 29/12 : « si le nom est long ça donne quoi ? »
+for (const nom of ['Marie-Christine', 'Marie-Christine et Jean-Pierre']) {
+  essai(`prénom long (${nom}) : même taille que la signature, en entier, rien ne bouge`, () => [envoi({ text: 'On a volé au-dessus du lac !', authorName: nom })], async (b) => {
+    await b.page.evaluate(() => { document.getElementById('overlay').className = 'overlay ln mode-photo papier wide'; });
+    await b.avancer(1100);
+    const lire = () => b.page.evaluate(() => {
+      const de = document.getElementById('overlay-from'), r = de.getBoundingClientRect(), t = document.createRange();
+      t.selectNodeContents(de);
+      const x = t.getBoundingClientRect();
+      return { taille: getComputedStyle(de).fontSize, haut: Math.round(r.top), h: Math.round(r.height), dedans: x.bottom <= r.bottom + 4 && x.right <= r.right + 1, texte: de.textContent };
+    });
+    const avant = await lire();
+    await b.toucher(COEUR);
+    await b.avancer(300);
+    const apres = await lire();
+    assert.ok(apres.texte.endsWith(nom), apres.texte);
+    assert.ok(apres.dedans, JSON.stringify(apres));
+    assert.deepStrictEqual([apres.taille, apres.haut, apres.h], [avant.taille, avant.haut, avant.h]);
+  });
+}
