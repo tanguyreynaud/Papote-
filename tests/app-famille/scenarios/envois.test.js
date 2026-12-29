@@ -467,7 +467,7 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
 // 1. La croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation continuait : son anneau
 //    revenait dans « Envoyer une photo ». La croix annule tout, et rien ne passe d'une feuille à l'autre.
 // 2. Vidéo en plein écran : aucun bouton pour en sortir. Le plein écran porte sur la boîte, avec « Fermer ».
-test('Vidéo : la croix pendant la préparation la garde, prête à la réouverture ; « Annuler » ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
+test('Vidéo : le Retour pendant la préparation la garde, prête à la réouverture ; « Annuler » ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -477,7 +477,7 @@ test('Vidéo : la croix pendant la préparation la garde, prête à la réouvert
   await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 6 }));
   await p.locator('#video-prep').waitFor({ state: 'visible' });
   await p.waitForTimeout(700); // en pleine préparation
-  await p.click('#post-close');
+  await p.goBack();
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   // « Envoyer une photo », tout de suite puis bien après la fin de la préparation : rien de la vidéo n'y arrive.
   await p.click('#view-videos .back');
@@ -502,8 +502,8 @@ test('Vidéo : la croix pendant la préparation la garde, prête à la réouvert
   assert.strictEqual(await p.locator('#video-review').isVisible(), true, 'l\'aperçu de la vidéo gardée');
   // « Annuler », puis une autre vidéo, qui part normalement.
   await p.click('#post-retirer');
-  await p.getByText('Effacer cette vidéo ?').waitFor();
-  await g.repondre(julie, 'Effacer');
+  await p.getByText('Ne pas envoyer cette vidéo ?').waitFor();
+  await g.repondre(julie, 'Ne pas envoyer');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.click('.fab[data-add="video"]');
   await p.locator('#video-hint').waitFor({ state: 'visible' });
@@ -533,7 +533,7 @@ test('Vidéo : la croix pendant la préparation la garde, prête à la réouvert
   await p.waitForFunction(() => !document.fullscreenElement);
 });
 
-test('Photo : la croix pendant la préparation la garde ; elle est là dans la feuille rouverte', async () => {
+test('Photo : le Retour pendant la préparation la garde ; elle est là dans la feuille rouverte', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -541,8 +541,8 @@ test('Photo : la croix pendant la préparation la garde ; elle est là dans la f
   await p.locator('#pickers').waitFor({ state: 'visible' });
   // Grande photo : sa préparation laisse le temps de fermer.
   const grande = await g.photo({ largeur: 6000, hauteur: 4500, texte: 'Grande' });
-  // Pendant la préparation, une case qui respire tient la place de la photo (19/12) : la croix est touchée à ce moment.
-  await p.evaluate(() => { window.__fermeTot = new MutationObserver(() => { if (document.querySelector('#previews .preview-attente')) { window.__fermeTot.disconnect(); document.getElementById('post-close').click(); } }); window.__fermeTot.observe(document.getElementById('previews'), { childList: true, subtree: true }); });
+  // Pendant la préparation, une case qui respire tient la place de la photo (19/12) : le Retour est touché à ce moment.
+  await p.evaluate(() => { window.__fermeTot = new MutationObserver(() => { if (document.querySelector('#previews .preview-attente')) { window.__fermeTot.disconnect(); history.back(); } }); window.__fermeTot.observe(document.getElementById('previews'), { childList: true, subtree: true }); });
   await p.setInputFiles('#in-photo-gallery', grande);
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.click('#photo-nudge');

@@ -108,12 +108,12 @@ test('Deux photos choisies et légende écrite, appli fermée : la feuille revie
   })), 0, 'plus aucune photo gardée sur le téléphone');
 });
 
-test('Feuille d\'envoi refermée par la croix : elle ne se rouvre pas seule, mais tout est là en rouvrant « Envoyer une photo » ; « Annuler » efface, après confirmation', async () => {
+test('Feuille d\'envoi refermée par le Retour du téléphone : elle ne se rouvre pas seule, mais tout est là en rouvrant « Envoyer une photo » ; « Annuler » et la croix demandent « Ne pas envoyer ces photos ? »', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await choisirPhotos(julie, 'Finalement plus tard', 2);
   await laisserEcrire();
-  await julie.page.click('#post-close');
+  await julie.page.goBack();
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   await pause(500);
   await fermerPuisRouvrir(julie);
@@ -126,8 +126,8 @@ test('Feuille d\'envoi refermée par la croix : elle ne se rouvre pas seule, mai
   assert.strictEqual(await julie.page.locator('#previews img').count(), 2, 'les deux photos attendent');
   assert.strictEqual(await julie.page.inputValue('#post-text'), 'Finalement plus tard', 'la légende aussi');
   await julie.page.click('#post-retirer');
-  await julie.page.getByText('Effacer ces 2 photos ?').waitFor();
-  await g.repondre(julie, 'Effacer');
+  await julie.page.getByText('Ne pas envoyer ces photos ?').waitFor();
+  await g.repondre(julie, 'Ne pas envoyer');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   await pause(500);
   await fermerPuisRouvrir(julie);

@@ -436,7 +436,7 @@ function actionLabel(message) {
   return /^[A-ZÉ][a-zéèêàç]+er$/.test(word) ? word : 'Confirmer';
 }
 
-const DANGER = /^(Supprimer|Effacer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/;
+const DANGER = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/;
 
 // Le dessin de la fenêtre dit de quoi parle la phrase, le même que la ligne ou la tuile du même sujet (passe de tous les
 // logos, Tanguy, 25/12 : « T'as bien fait une passe, que tous les logos sont les bons ? »). La première règle qui va
@@ -492,7 +492,7 @@ export function fenetreContinuerSans(message) {
 }
 
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
-  const danger = /^(Supprimer|Effacer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
+  const danger = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
   return dialog(message, [
     { label: nonLabel, value: false, cls: 'secondary' },
     { label: okLabel, value: true, cls: danger ? 'primary danger-btn' : 'primary' },

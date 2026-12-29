@@ -3518,7 +3518,7 @@ function syncAddSheet() {
   renderPreviews();
   // Photos encore en préparation : « Envoyer » attend qu'elles soient toutes prêtes.
   if (!$('form-post').classList.contains('busy')) $('btn-send').disabled = addMode === 'photo' && photosAPreparer > 0;
-  $('post-retirer').hidden = !aDuContenu(commence) || $('form-post').classList.contains('busy');
+  $('post-retirer').hidden = !aUnMedia(commence) || $('form-post').classList.contains('busy');
   garderBrouillonEnvoi(true);
 }
 
@@ -3531,9 +3531,9 @@ function closeSheets() {
     // Fermée pendant « Envoi… » : l'envoi continue derrière ; la feuille, elle, se rouvrira neuve.
     feuilleNo++;
     if ($('form-post').classList.contains('busy')) setBusy('');
-    // Refermée par la personne (croix, Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
+    // Refermée par la personne (Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
     // vidéo prête ou qui se prépare encore, légende : tout est gardé 24 h et revient en rouvrant « Envoyer une
-    // photo » ou « Envoyer une vidéo ». « Annuler » dans la fenêtre, lui, efface. Envoi parti : plus rien à garder.
+    // photo » ou « Envoyer une vidéo ». « Annuler » et la croix, eux, demandent puis oublient tout. Envoi parti : plus rien à garder.
     const b = commence;
     commence = null;
     if (b && !b.fini && aDuContenu(b)) {
@@ -3565,8 +3565,7 @@ document.querySelectorAll('.fab[data-add]').forEach((fab) => {
   fab.addEventListener('click', () => openAdd(fab.dataset.add));
 });
 $('photo-nudge').addEventListener('click', () => openAdd('photo'));
-$('post-close').addEventListener('click', () => history.back());
-// Un toucher à côté (ou un glissement vers le bas) ferme la fenêtre, comme la croix : ce qui est commencé est gardé
+// Un toucher à côté (ou un glissement vers le bas) ferme la fenêtre, comme le Retour : ce qui est commencé est gardé
 // (Tanguy, 22/12, à la place de « Pour fermer sans envoyer, touchez la croix »). Une vidéo qui se prépare continue
 // derrière, tant que Papote est à l'écran.
 const gardesFeuille = new Map();
@@ -3579,23 +3578,30 @@ $('sheet-post').addEventListener('click', (e) => {
   if (!e.target.isConnected || !aCoteDeLaFeuille(e)) return;
   history.back();
 });
-// « Annuler » (Tanguy, 29/12, à la place de « Tout retirer ») : après confirmation, photos, vidéo (même en préparation)
-// et légende sont effacés et la fenêtre se ferme. La croix et le Retour, eux, gardent tout 24 h.
-function questionAnnuler(b) {
-  if (b.kind === 'video' && (b.video || b.enCours || b.prep || b.toucher)) return 'Effacer cette vidéo ?';
-  const n = b.photos.length + b.aPreparer;
-  if (n > 1) return `Effacer ces ${n} photos ?`;
-  return n ? 'Effacer cette photo ?' : 'Effacer votre texte ?';
+// « Annuler » et la croix (Tanguy, 29/12) : la même question avant de renoncer, « Ne pas envoyer cette photo ? ». Oui :
+// photos, vidéo (même en préparation) et légende sont oubliées, la fenêtre se ferme. Rien de choisi, ou un envoi déjà
+// parti (il continue derrière) : la croix ferme sans question. Pas le mot « effacer » : on croyait que la photo
+// allait disparaître de la tablette. Le Retour, un toucher à côté et le glissement ferment en gardant tout 24 h.
+function aUnMedia(b) {
+  return !!b && (b.photos.length > 0 || b.aPreparer > 0 || !!(b.video || b.enCours || b.prep || b.toucher));
 }
-$('post-retirer').addEventListener('click', async () => {
+function questionNePasEnvoyer(b) {
+  if (b.kind === 'video') return 'Ne pas envoyer cette vidéo ?';
+  return b.photos.length + b.aPreparer > 1 ? 'Ne pas envoyer ces photos ?' : 'Ne pas envoyer cette photo ?';
+}
+async function renoncerEnvoi() {
   const b = commence;
   const feuille = feuilleNo;
   const libre = () => b && commence === b && !b.fini && feuilleNo === feuille && !$('form-post').classList.contains('busy');
   if (!libre()) return;
-  if (!await askConfirm(questionAnnuler(b), 'Effacer', 'Garder') || !libre()) return;
-  notePhoto('annulé');
+  if (!await askConfirm(questionNePasEnvoyer(b), 'Ne pas envoyer', 'Continuer') || !libre()) return;
+  notePhoto('pas envoyée');
   oublierCommence(b); // marqué fini : la fermeture qui suit ne garde rien
   history.back();
+}
+$('post-retirer').addEventListener('click', renoncerEnvoi);
+$('post-close').addEventListener('click', () => {
+  if (aUnMedia(commence) && !$('form-post').classList.contains('busy')) renoncerEnvoi(); else history.back();
 });
 
 function oublierApercuVideo() {
@@ -14062,7 +14068,8 @@ document.querySelectorAll('.sheet-body').forEach((el) => {
     if (gardesFeuille.get(feuille.id)?.()) { poser(0, doux() ? 'transform .25s ease-out' : 'none'); toast('Pour fermer sans envoyer, touchez la croix.', 3000); return; }
     poser(bloc.offsetHeight + 20, doux() ? 'transform .22s ease-out' : 'none');
     // La croix, pas un raccourci : tout ce qu'elle fait (brouillon oublié, Retour du téléphone remis d'accord) se fait.
-    setTimeout(() => croix.click(), doux() ? 150 : 0);
+    // Photo ou vidéo : la croix demande « Ne pas envoyer… ? » (29/12) ; le glissement, lui, ferme en gardant tout.
+    setTimeout(() => { if (feuille.id === 'sheet-post') history.back(); else croix.click(); }, doux() ? 150 : 0);
     setTimeout(() => poser(0), 600); // la fenêtre est cachée depuis longtemps : prête pour la prochaine fois
   };
   el.addEventListener('touchend', () => lacher(false));
