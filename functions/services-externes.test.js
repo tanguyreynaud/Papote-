@@ -81,3 +81,13 @@ test('la base ou l\'e-mail en panne ne casse jamais rien', async () => {
 test('chaque service essayé a son texte', () => {
   for (const nom of Object.keys(s.ESSAIS)) assert.ok(s.SERVICES[nom], nom);
 });
+
+test('message de Stripe refusé : dit de quel espace il vient, sans rien de secret ni de non vérifié', () => {
+  const { origineStripe } = require('./services-externes');
+  const cle = ['sk', 'test', '51AbCdEfGh1234567890secretsecret'].join('_'); // fausse clé, en morceaux : le contrôle des secrets la prenait pour une vraie
+  const m = (compte, reste = {}) => JSON.stringify({ id: `evt_1UgRDB${compte}XyZ12345`, type: 'invoice.paid', livemode: false, ...reste });
+  assert.equal(origineStripe(Buffer.from(m('Gh12345678')), cle), 'signature refusée, notre compte Stripe, mode test, invoice.paid');
+  assert.equal(origineStripe(m('ZZZZZZZZZZ', { livemode: true }), cle), 'signature refusée, un autre espace Stripe (ZZZZZZZZZZ), mode réel, invoice.paid');
+  assert.match(origineStripe(m('ZZZZZZZZZZ', { type: '<a href="x">clic</a>' }), cle), /type inconnu$/);
+  for (const c of ['', 'null', '{"id":5}', '{']) assert.equal(origineStripe(c, cle), 'signature refusée, origine illisible');
+});

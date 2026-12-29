@@ -28,7 +28,7 @@ const SERVICES = {
   meteo: { nom: 'La météo', seuil: 2, retour: 3,
     effet: 'Les tablettes gardent la dernière prévision reçue.', geste: 'Rien à faire : c\'est un service gratuit (MET Norway).' },
   'stripe-signature': { nom: 'Stripe : la clé de signature', seuil: 1, retour: 1, debut: 'Stripe : ses messages sont refusés',
-    effet: 'Les paiements reçus chez Stripe ne sont plus notés chez Papote. Stripe renvoie ses messages pendant quelques jours.', geste: 'La clé de signature de Stripe ne correspond plus à la nôtre : prévenir Claude dans le projet Papote.' },
+    effet: 'Si ces messages viennent de notre compte Stripe, les paiements ne sont plus notés chez Papote. Stripe renvoie ses messages pendant quelques jours.', geste: 'Prévenir Claude dans le projet Papote.' },
   'stripe-traitement': { nom: 'Stripe : le traitement des messages', seuil: 1, retour: 1, debut: 'Stripe : un message n\'a pas pu être traité',
     effet: 'Un paiement ou un abonnement n\'est peut-être pas à jour chez Papote. Stripe renvoie le message pendant quelques jours.', geste: 'Prévenir Claude dans le projet Papote : il regarde les journaux.' },
   paiement: { nom: 'La page de paiement', seuil: 1, retour: 1, debut: 'La page de paiement ne s\'ouvre plus',
@@ -118,6 +118,19 @@ function causeEssai(e) {
   return /^réponse /.test((e && e.message) || '') ? e.message : 'connexion impossible';
 }
 
+// D'où vient un message de Stripe refusé. Le contenu n'est PAS vérifié (la signature est fausse) : on n'en garde que le type,
+// le mode et le morceau d'identifiant que Stripe met dans tous les objets d'un même compte (evt_1UgRDB + 6JxsvZYhgL + …),
+// et seulement s'ils ont la bonne forme. La clé secrète contient le même morceau : on la compare, on ne l'écrit jamais.
+function origineStripe(corps, cle) {
+  let e = {};
+  try { e = JSON.parse(String(corps)) || {}; } catch { /* illisible */ }
+  const compte = (/^evt_[A-Za-z0-9]{6}([A-Za-z0-9]{10})/.exec(typeof e.id === 'string' ? e.id : '') || [])[1];
+  const type = typeof e.type === 'string' && /^[a-z_.0-9]{3,60}$/.test(e.type) ? e.type : 'type inconnu';
+  if (!compte) return 'signature refusée, origine illisible';
+  const lieu = String(cle || '').includes(compte) ? 'notre compte Stripe' : `un autre espace Stripe (${compte})`;
+  return `signature refusée, ${lieu}, mode ${e.livemode === true ? 'réel' : 'test'}, ${type}`;
+}
+
 // Une question à chaque service (alertesTablettes, toutes les 5 minutes). Toutes ratées à la fois : c'est notre propre
 // connexion, pas quatre pannes ; rien n'est noté.
 async function essayer(db, { appel = fetch, enLigne = !!process.env.K_SERVICE && !process.env.FIRESTORE_EMULATOR_HOST, ...options } = {}) {
@@ -144,4 +157,4 @@ function ligne(doc) {
       : 'Villes, adresses, points relais, météo et Stripe répondent.' };
 }
 
-module.exports = { DOCUMENT, SERVICES, ESSAIS, suivre, noter, essayer, ligne, resumeFin };
+module.exports = { DOCUMENT, SERVICES, ESSAIS, suivre, noter, essayer, ligne, resumeFin, origineStripe };
