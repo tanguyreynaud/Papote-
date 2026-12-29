@@ -250,6 +250,20 @@ const CLIENTS = {
   envoisMax: 300,
 };
 
+// Liste d'attente du site (gestionListeAttente, functions/liste-attente.js) : 1 tablette encore en vente, les 4 premiers
+// prévenus hier, l'un d'eux a commandé.
+const attend = (email, jours, o = {}) => ({ email, prenom: '', telephone: '', inscritLe: il(jours), prevenuLe: null, etat: 'attend', ...o });
+const LISTE_ATTENTE = {
+  ouvert: true, arrete: false, libres: 1, prochainLe: il(-1),
+  personnes: [
+    attend('odile.faure@exemple.fr', 14, { etat: 'commande', prevenuLe: il(1) }), attend('jean.morin@exemple.fr', 12, { etat: 'prevenu', prevenuLe: il(1), telephone: '0612345678' }),
+    attend('sylvie.colin@exemple.fr', 11, { etat: 'prevenu', prevenuLe: il(1) }), attend('marc.vidal@exemple.fr', 9, { etat: 'prevenu', prevenuLe: il(1) }),
+    attend('helene.brun@exemple.fr', 7, { telephone: '0781224590' }), attend('paul.giraud@exemple.fr', 4), attend('anne.roche@exemple.fr', 3, { telephone: '0698765432' }),
+    attend('famille.perrin@exemple.fr', 2), attend('luc.masson@exemple.fr', 1),
+  ],
+};
+const avantOuverture = (l) => ({ ...l, ouvert: false, prochainLe: null, personnes: l.personnes.map((p) => ({ ...p, etat: 'attend', prevenuLe: null })) });
+
 // Commande ouverte : factures et paiements Stripe (gestionCommande).
 const COMMANDE = {
   factures: [STRIPE.factures[2]],
@@ -346,6 +360,7 @@ function donnees(o = {}) {
       gestionDonnees: o.donnees || gestionDonnees(o),
       gestionStripe: o.vide ? { factures: [], mouvements: [], abonnements: [] } : STRIPE,
       gestionClients: o.vide ? { contacts: [], campagnes: [], envoisMax: 300 } : CLIENTS,
+      gestionListeAttente: o.vide ? { ouvert: true, arrete: false, libres: 0, prochainLe: null, personnes: [] } : LISTE_ATTENTE,
       gestionCommande: COMMANDE,
       gestionReglages: { ok: true, masquees: [] },
       stockDisponible: { disponible: 2 },
@@ -629,6 +644,10 @@ const SCENES = [
   { groupe: 'Clients', titre: 'Un client', page: '#client/julie%40exemple.fr', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Clients', titre: 'Un panier abandonné', page: '#client/gerard%40exemple.fr', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Clients', titre: 'Un contact venu du chat (sans commande)', page: '#client/marie%40exemple.fr', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Clients', titre: 'Liste d’attente', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Clients', titre: 'Liste d’attente, déjà prévenus', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#liste-attente .at-titre') },
+  { groupe: 'Clients', titre: 'Liste d’attente avant l’ouverture', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: avantOuverture(LISTE_ATTENTE) } }) },
+  { groupe: 'Clients', titre: 'Liste d’attente, envoi arrêté', page: '#clients/attente', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: { ...LISTE_ATTENTE, arrete: true } } }) },
   { groupe: 'Clients', titre: 'E-mail d’information', page: '#clients/email', tailles: ['pc'], plein: true, donnees: () => donnees() },
 
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },

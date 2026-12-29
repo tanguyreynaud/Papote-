@@ -31,6 +31,7 @@ const TOUTES_LES_HEURES = 'toutes les heures';
 //   qu'elle a déjà envoyé, elle l'enverrait une 2e fois).
 const PLANNING = {
   relancesPaniers: TOUTES_LES_HEURES, //       (every 60 minutes)
+  prevenirListeAttente: TOUTES_LES_HEURES, //  (nouvelle, 29/12 : liste-attente.js ; ne fait rien hors 9 h-20 h)
   finDeGrace: TOUTES_LES_HEURES, //            (every 1 hours)
   suivreChezPapote: TOUTES_LES_HEURES, //      (nouvelle, 23/12 : tablettes chez Papote, chez-papote.js)
   gestionCourrier: TOUTES_LES_HEURES, //       (every 60 minutes)
