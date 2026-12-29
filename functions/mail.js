@@ -963,7 +963,7 @@ function sepaRefuse({ nom, email, papote, commande, installee = false }) {
 const CARTON = 'Mettez la tablette (sa carte SIM reste dedans), son support, son chargeur et son câble dans un carton';
 const CARTON_ETAPE = `${CARTON}. Inutile d'effacer la tablette : nous nous en chargeons.`;
 const ETAPES_RETOUR_QR = [
-  'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code de retour s\'affiche : le retour est offert. Vous préférez un papier ? Vous pouvez aussi imprimer un bon de retour.',
+  'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Affichez le QR code, ou imprimez le bon de retour : le retour est offert.',
   CARTON_ETAPE,
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code, ou avec le bon de retour collé dessus. Rien à payer.',
 ];
@@ -1129,10 +1129,10 @@ const numeroDuPayeur = (code) => (code
 // panne : tablette en panne à renvoyer d'abord, la nouvelle part à sa réception (A9).
 // deces : arrêt après un décès (2e passe « états de transition », 09/12) : comme retourTablette, pas de « merci de
 // votre confiance » ni de « Date limite » sèche.
-// demande : bon à imprimer demandé par la famille dans l'appli. echange : 'qr' ou 'bon', le retour que la famille avait avant et qui vient d'être annulé (Tanguy, 29/12).
+// demande : bon à imprimer demandé par la famille dans l'appli.
 // cassee : tablette cassée déjà remplacée (remplacement.raison « casse ») : c'est l'ancienne tablette qui revient, pas
 // « l'élément à remplacer » avec « Gardez la tablette : elle continue de fonctionner » (4e relecture, 10/12).
-function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false, echange = null, demande = false }) {
+function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false, demande = false }) {
   const rembourse = fin && preleve
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
@@ -1141,12 +1141,11 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
     return message('Votre QR code pour nous rendre la tablette', [
       bonjour(nom),
       '<b>Voici le QR code de retour : le retour est offert, rien à imprimer.</b> Il est aussi dans l\'appli Papote, Réglages, « Mon profil », Abonnement.',
-      echange === 'bon' ? '<b>Le bon de retour reçu avant ne sert plus.</b>' : null,
       { etapes: [
         CARTON_ETAPE,
         'Déposez le colis dans un point relais Mondial Relay en montrant ce QR code sur votre téléphone.',
       ] },
-      'Vous préférez un papier ? Au même endroit de l\'appli, touchez « Imprimer un bon de retour ».',
+      'Vous préférez un papier ? Au même endroit de l\'appli, touchez « Imprimer le bon de retour ».',
       avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
         : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
     ], { texte: 'Afficher le QR code', lien });
@@ -1155,7 +1154,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
     // La famille l'a demandé dans l'appli : pas de nouveau « Votre abonnement est terminé ».
     return message('Votre bon de retour à imprimer', [
       bonjour(nom),
-      `<b>Voici le bon de retour : le retour est offert, rien à payer.</b>${echange === 'qr' ? ' Le QR code reçu avant ne sert plus.' : ''}`,
+      '<b>Voici le bon de retour : le retour est offert, rien à payer.</b>',
       { etapes: [
         CARTON_ETAPE,
         'Imprimez le bon de retour avec le bouton ci-dessous et collez-le sur le carton.',
