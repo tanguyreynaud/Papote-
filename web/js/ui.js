@@ -693,6 +693,18 @@ export function chooseAction(title, options, tete = null, icone = '', note = '')
 }
 
 /**
+ * Sans photo : le dessin d'une grand-mère ou d'un grand-père, seulement quand le nom le dit en toutes lettres (Tanguy,
+ * 29/12 : « pas sûr de la fiabilité »). Mot entier, jamais deviné d'après un prénom ; les deux à la fois (« Papi et
+ * Mamie ») ou aucun : '' (l'initiale).
+ */
+export function dessinDuNom(nom) {
+  const mots = ` ${String(nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ')} `;
+  const elle = / (mamie|mamy|mami|meme|memere|grand mere) /.test(mots);
+  const lui = / (papi|papy|pepe|pepere|grand pere) /.test(mots);
+  return elle === lui ? '' : elle ? 'grand-mere' : 'grand-pere';
+}
+
+/**
  * « Changer de famille » (Tanguy, 29/12) : une carte par famille, celle qui est ouverte comprise (cochée). Dans chaque
  * carte, la photo de la personne ou son initiale, son nom, l'état de sa tablette. La fenêtre s'ouvre tout de suite ;
  * maj(fid, { photo, etat }) complète une carte quand sa réponse arrive, sans que rien ne bouge.
@@ -708,11 +720,12 @@ export function fenetreFamilles(lignes) {
   repere.remove();
   const poser = (carte, { photo, etat }) => {
     const rond = carte.querySelector('.famille-photo');
-    if (photo && !rond.querySelector('img')) {
+    if (photo && !rond.querySelector('img.photo')) {
       const img = document.createElement('img');
+      img.className = 'photo';
       img.alt = '';
       img.src = photo;
-      rond.append(img);
+      rond.append(img); // par-dessus l'initiale ou le dessin
     }
     if (!etat) return;
     const e = carte.querySelector('.famille-etat');
@@ -727,6 +740,14 @@ export function fenetreFamilles(lignes) {
       + (l.ouverte ? '<span class="famille-coche" aria-hidden="true"><svg><use href="#i-check"/></svg></span>' : '');
     carte.querySelector('.famille-initiale').textContent = l.initiale;
     carte.querySelector('.famille-nom').textContent = l.nom;
+    const dessine = dessinDuNom(l.nom);
+    if (dessine) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = `icons/${dessine}.svg`;
+      img.addEventListener('error', () => img.remove()); // l'initiale reste dessous
+      carte.querySelector('.famille-photo').append(img);
+    }
     if (l.ouverte) { carte.classList.add('ouverte'); carte.setAttribute('aria-current', 'true'); }
     poser(carte, l);
   });

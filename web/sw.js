@@ -8,7 +8,7 @@
 const CACHE = 'papote-app-1';
 const FIREBASE = 'https://www.gstatic.com/firebasejs/12.19.0/';
 const PRECACHE = [
-  '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/icon-192.png',
+  '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/grand-mere.svg', 'icons/grand-pere.svg', 'icons/icon-192.png',
   // Petite icône de la barre du haut d'Android (16/12) : une silhouette blanche sur fond transparent, comme Android
   // l'exige. Avec l'icône en couleur, il n'affichait qu'un carré blanc à la place du logo.
   'icons/badge-96.png',
