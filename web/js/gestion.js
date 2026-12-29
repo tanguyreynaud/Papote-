@@ -1750,6 +1750,27 @@ async function remplirCommande(id) {
     stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null,
     arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
   }) : null;
+  // Le rare de la fiche (Tanguy 29/12) : dans les trois points, ouvert dans une fenêtre.
+  const detailLivraison = [
+    ...(relais ? [ligne('Point relais', `${liv.nom || ''} (n° ${liv.id || '?'})`),
+      ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
+      ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
+    ligne('Chez le proche', c.proche && c.proche.adresse),
+    ligne('4G chez le proche', reseauxTexte(c)),
+    ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
+    ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
+    ligne('Étiquettes', etiquettesDe(c)),
+    ligne('Accessoires', t && (t.accessoires || []).length ? t.accessoires.join(', ') : null),
+  ].flat();
+  const raresCommande = [
+    { libelle: c.offerte ? 'Paiements (commande offerte)' : 'Paiements et factures', faire: async () => {
+      const place = factures.parentNode;
+      await montrerListe('Paiements et factures', factures);
+      if (place) place.append(factures);
+    } },
+    { libelle: 'Livraison et colis', faire: () => montrerListe('Livraison et colis', h('dl', { class: 'fiche kv' }, ...detailLivraison)) },
+    { libelle: 'Historique des changements', faire: () => { const d = carteHistorique('commande', c.id, { traduire: traduireHistorique }); montrerListe('Historique des changements', d); d.open = true; } },
+  ];
   $('dc-corps').replaceChildren(...[
     annonce ? h('p', { class: `annonce${rouge ? ' annonce-ko' : ''}`, role: 'status' }, annonce) : null,
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
@@ -1758,12 +1779,12 @@ async function remplirCommande(id) {
       // est dans la carte « À faire » juste dessous ; l'étiquette de retour (secours : le client la crée dans l'appli) est dans le ⋮.
       h('div', { class: 'tete-actions' },
         menuCommande(c, t && partie && ['active', 'en-route'].includes(etatCommande(c)) ? zoneRemplacement : null,
-          partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour'))))),
+          partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour')), raresCommande))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
     ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
-    // Une famille = une fiche (25/12) : la tablette tout de suite sous ce qu'il y a à faire.
-    carteTabletteClient(t),
+    // Fiche « en gros » (Tanguy 29/12) : la tablette en grands chiffres, les lignes utiles, le rare dans les trois points.
+    ...ficheGrosCommande(c, t, relais, liv),
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? blocMailErreur(c) : null,
@@ -1793,46 +1814,8 @@ async function remplirCommande(id) {
       afficherTout();
       signalerChangement();
     }),
-    h('div', { class: 'deux-colonnes' },
-      // À gauche ce qui avance (parcours, paiements) ; à droite ce qui ne bouge pas (client, livraison, matériel).
-      h('div', {},
-        // Échanges (25/12) : le parcours, les appels notés, les remarques et demandes de la famille, en une liste.
-        carteEchanges(c, { sansBoutons: !!impaye }),
-        blocFicheReplie('Paiements', c.offerte ? 'commande offerte' : 'factures et prélèvements', factures)),
-      h('div', {},
-        blocFicheReplie('Client', [telLisible(c.telephone), c.email].filter(Boolean).join(' · '),
-          // Le nom ouvre la fiche du client (ses autres commandes, sa famille, ses paiements).
-          ligne('Nom', c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : c.nom),
-          ligne('E-mail', c.nom ? c.email : null),
-          ligne('Téléphone', telLisible(c.telephone)),
-          // Souvent un proche (compte joint, gendre…) : à regarder avant l'envoi, sans rien bloquer.
-          ligne('Titulaire de l\'IBAN', c.titulaire),
-          // Famille : un lien vers sa page (proches, code, photos), pour tout avoir depuis le client.
-          ligne('Famille', c.famille ? (c.fid
-            ? h('a', { href: `#clients/familles/${encodeURIComponent(c.fid)}` }, `${c.famille}${c.abonnement ? ` (${ABONNEMENTS[c.abonnement] || c.abonnement})` : ''}`)
-            : `${c.famille}${c.abonnement ? ` (${ABONNEMENTS[c.abonnement] || c.abonnement})` : ''}`) : null)),
-        blocFicheReplie('Livraison', [relais ? liv.nom : null, c.preparation && c.preparation.recuLe ? `reçue le ${jour(c.preparation.recuLe)}` : c.suivi ? `suivi ${c.suivi}` : null].filter(Boolean).join(' · '),
-          ...(relais ? [ligne('Point relais', `${liv.nom || ''} (n° ${liv.id || '?'})`),
-            ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
-            ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
-          ligne('Chez le proche', c.proche && c.proche.adresse),
-          ligne('4G chez le proche', reseauxTexte(c)),
-          ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
-          ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
-          ligne('Étiquettes', etiquettesDe(c))),
-        blocFicheReplie('Matériel', [t && t.ref, t && t.sim, t && (t.accessoires || []).length ? pluriel(t.accessoires.length, 'accessoire') : null].filter(Boolean).join(' · '),
-          ligne('Tablette', t ? h('button', { type: 'button', class: 'link', onclick: () => ouvrirTablette(t.id) },
-            (t.ref ? [t.ref, donnees.etats[etatTablette(t)]] : [t.numero || 'sans n° de série', t.modele, donnees.etats[etatTablette(t)]]).filter(Boolean).join(' · ')) : null),
-          // La carte SIM se lit déjà dans « La tablette », en haut de la fiche (une seule fois, mesures 26/12).
-          carteTabletteClient(t) ? [] : ligne('Carte SIM', simDuKit(t)),
-          ligne('Accessoires', t && (t.accessoires || []).length ? t.accessoires.join(', ') : null),
-          ligne('Remplacement', c.remplacement && c.remplacement.statut === 'attente-retour'
-            ? (c.motif === 'deces' || (c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee')
-              // Arrêt demandé depuis la panne (4e passe, 10/12) : aucune nouvelle tablette ne part (refusé par le serveur).
-              ? `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : abonnement arrêté, pas de nouvelle tablette ; à sa réception, « Matériel reçu »`
-              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, deux choix en haut de la page ; si elle remarche, ⋮ « La tablette remarche »`)
-            : c.remplacement && c.remplacement.statut === 'reparation' ? `tablette en réparation chez Papote (reçue le ${jour(c.remplacement.recueLe)})`
-            : c.remplacement && c.remplacement.annulePar === 'la tablette remarche' ? `panne annulée le ${jour(c.remplacement.annuleLe)} : la tablette remarchait` : null)),
+    carteEchanges(c, { sansBoutons: !!impaye }),
+    h('div', {},
         blocFicheReplie('Retour et remboursements', c.restitution ? retourTexte(c.restitution) : c.remboursement ? 'remboursement' : null,
           ligne('Retour', c.restitution ? `${retourTexte(c.restitution)}${c.restitution.avant && c.restitution.statut === 'attendue' ? ` avant le ${jour(c.restitution.avant)}${c.restitution.prolongations ? ' (délai prolongé)' : ''}` : ''}` : null),
           ligne('Suivi du retour', suiviRetourDe(c)),
@@ -1844,9 +1827,9 @@ async function remplirCommande(id) {
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Mois impayés', c.dette && c.dette.montant ? `${euros(c.dette.montant)} ${DETTES[c.dette.statut] || c.dette.statut}${c.dette.statut === 'due' ? ` (${c.dette.relances || 0} rappel${(c.dette.relances || 0) > 1 ? 's' : ''} sur 2)` : ''}` : null),
           ligne('Prélèvement non autorisé', c.restitution && c.restitution.statut === 'echec' ? `matériel non rendu${c.restitutionErreur ? ` : ${c.restitutionErreur}` : ''}` : null),
-          ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
+          ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null))),
   ].filter(Boolean));
-  $('dc-corps').append(carteHistorique('commande', c.id, { traduire: traduireHistorique }));
+  $('dc-corps').classList.add('fiche-gros');
   if (c.offerte) {
     factures.replaceChildren(h('p', { class: 'muted small' }, 'Commande offerte : aucun paiement.'));
     return;
@@ -1923,7 +1906,7 @@ async function lancerActionCommande(faire) {
     }
   }
 }
-function menuCommande(c, zoneRemplacement, etiquette) {
+function menuCommande(c, zoneRemplacement, etiquette, rares = []) {
   const lancer = lancerActionCommande;
   // Tablette entrée dans la famille : avant, le colis est en route (« Colis revenu » s'il revient jamais retiré).
   const enCours = c.fid && tabletteDansLaFamille(c) && !c.offerte && !c.resiliationLe && ['actif', 'impaye', 'suspendu', 'active', 'trialing', 'past_due'].includes(c.abonnement);
@@ -1994,7 +1977,8 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     }) } : null,
   ].filter(Boolean);
   // Toujours le ⋮ en tête de fiche, même pour une seule action (« Annuler la commande » ne doit pas être le bouton qu'on voit).
-  return items.length ? menuPoints(items, `Actions pour la commande ${codeCommande(c.code)}`, { menu: true }) : null;
+  const tous = rares.length ? [...rares, ...(items.length ? [{ section: '' }, ...items] : [])] : items;
+  return tous.length ? menuPoints(tous, `Actions pour la commande ${codeCommande(c.code)}`, { menu: true }) : null;
 }
 
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
@@ -2805,13 +2789,42 @@ function blocFicheReplie(titre, resume, ...lignes) {
   return carte;
 }
 
-// La tablette de la famille, sur la fiche du client : en ligne ou pas, batterie, carte SIM, et les deux gestes à
-// distance qui servent quand on appelle (« ça ne marche pas ») ; ils s'ouvrent sur la page de la tablette.
-function carteTabletteClient(t) {
-  if (!t || !relieeAUneFamille(t)) return null;
-  const b = t.batterie || {};
+// Fiche d'une commande « en gros » (Tanguy 29/12) : la tablette en trois grands chiffres, puis une seule liste de
+// lignes utiles (client, téléphone, famille, tablette, carte SIM, livraison) ; Redémarrer / Dépanner juste dessous.
+function ficheGrosCommande(c, t, relais, liv) {
+  const reliee = t && relieeAUneFamille(t);
+  const b = (t && t.batterie) || {};
   const enLigne = b.enLigneLe || null;
   const retard = enLigne && Date.now() - enLigne > silenceTolereMs();
+  const chiffres = reliee ? [
+    { valeur: enLigne ? ilYA(enLigne).replace(/^il y a /, '') : '—', texte: enLigne ? (retard ? 'sans nouvelles de la tablette' : 'depuis le dernier signe de vie') : 'pas encore de nouvelles', rouge: retard },
+    { valeur: b.niveau != null ? `${b.niveau} %` : '—', texte: b.enCharge ? 'batterie, en charge' : 'batterie', rouge: b.niveau != null && b.niveau <= 15 && !b.enCharge },
+    { valeur: jourCourt(c.creeLe), texte: 'commandée le' },
+  ] : [];
+  const sim = t && t.simId && donnees.sims.find((x) => x.id === t.simId);
+  const famille = c.famille ? `${c.famille}${c.abonnement ? ` (${ABONNEMENTS[c.abonnement] || c.abonnement})` : ''}` : null;
+  const lignes = [
+    ['Client', c.nom || c.email || '—', c.email ? `#client/${encodeURIComponent(c.email.toLowerCase())}` : null],
+    c.telephone ? ['Téléphone', telLisible(c.telephone)] : null,
+    c.email && c.nom ? ['E-mail', c.email] : null,
+    c.titulaire && c.nom && c.titulaire.trim().toLowerCase() !== c.nom.trim().toLowerCase() ? ['Titulaire de l\'IBAN', c.titulaire] : null,
+    famille ? ['Famille', famille, c.fid ? `#clients/familles/${encodeURIComponent(c.fid)}` : null] : null,
+    t ? ['Tablette', [t.ref || t.numero || 'tablette', donnees.etats[etatTablette(t)]].filter(Boolean).join(', '), `#tablette/${encodeURIComponent(t.id)}`] : null,
+    sim ? ['Carte SIM', [sim.numero || `ICCID\u00a0${fin4(sim.iccid)}`, sim.operateur].filter(Boolean).join(', '), `#sim/${encodeURIComponent(sim.id)}`] : t && t.sim ? ['Carte SIM', t.sim] : null,
+    ['Livraison', relais ? (liv.nom || 'point relais') : livraisonTexte(c)],
+    c.suivi && !(c.preparation && c.preparation.recuLe) ? ['Suivi', c.suivi] : null,
+    (() => {
+      const r = c.remplacement;
+      const v = r && r.statut === 'attente-retour'
+        ? (c.motif === 'deces' || (c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee')
+          // Arrêt demandé depuis la panne (4e passe, 10/12) : aucune nouvelle tablette ne part (refusé par le serveur).
+          ? `tablette en panne attendue en retour (depuis le ${jour(r.le)}) : abonnement arrêté, pas de nouvelle tablette ; à sa réception, « Matériel reçu »`
+          : `tablette en panne attendue en retour (depuis le ${jour(r.le)}) : à sa réception, deux choix en haut de la page ; si elle remarche, ⋮ « La tablette remarche »`)
+        : r && r.statut === 'reparation' ? `tablette en réparation chez Papote (reçue le ${jour(r.recueLe)})`
+        : r && r.annulePar === 'la tablette remarche' ? `panne annulée le ${jour(r.annuleLe)} : la tablette remarchait` : null;
+      return v ? ['Remplacement', v] : null;
+    })(),
+  ].filter(Boolean);
   const agir = (type) => {
     ouvrirTablette(t.id);
     if (!type) return;
@@ -2822,14 +2835,14 @@ function carteTabletteClient(t) {
     };
     essai();
   };
-  return h('div', { class: 'card carte-tablette-client' }, h('h2', {}, 'La tablette'),
-    h('dl', { class: 'fiche kv' },
-      h('dt', {}, t.ref || 'Tablette'), h('dd', {}, enLigne ? badge(retard ? `pas de nouvelles depuis ${ilYA(enLigne).replace(/^il y a /, '')}` : `vue ${ilYA(enLigne)}`, retard ? 'ko' : 'ok') : badge('pas encore de nouvelles', '')),
-      ...(b.niveau != null ? [h('dt', {}, 'Batterie'), h('dd', {}, `${b.niveau} %${b.enCharge ? ', en charge' : ''}`)] : []),
-      ...(t.sim ? [h('dt', {}, 'Carte SIM'), h('dd', {}, simDuKit(t))] : [])),
-    h('div', { class: 'boutons-fiche' },
-      h('button', { type: 'button', class: 'secondary', onclick: () => agir('restart') }, 'Redémarrer'),
-      h('button', { type: 'button', class: 'secondary', onclick: () => agir(null) }, 'Dépanner')));
+  return [
+    chiffres.length ? h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))) : null,
+    h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+    reliee ? h('div', { class: 'fg-boutons carte-tablette-client no-print' },
+      h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir('restart') }, 'Redémarrer la tablette'),
+      h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir(null) }, 'Dépanner')) : null,
+  ];
 }
 
 // Échanges avec la famille, du plus récent au plus ancien : ce qui s'est passé (parcours), les appels et relances
