@@ -1322,11 +1322,11 @@ async function arreterAbonnement({ fid, fam, id, parPapote, admin = false, deces
     return { le: maintenant };
   }
   const sansMois = !impaye && (sansNouveauMois(abo, maintenant) || Boolean(abo.cancel_at && abo.metadata.arretImpaye));
-  // Seul l'arrêt automatique s'annule quand le retard est réglé (continuerSiRegle). Un arrêt décidé par Papote, ou un
-  // décès, le remplace pour de bon ; et la tâche automatique ne prend jamais la place d'un arrêt déjà demandé.
+  // Seul l'arrêt automatique s'annule quand le retard est réglé (continuerSiRegle). Un arrêt demandé par le client ou
+  // par Papote, ou un décès, le remplace pour de bon ; et la tâche automatique ne prend jamais la place d'un arrêt déjà demandé.
   const etaitAuto = Boolean(abo.cancel_at && abo.metadata.arretAuto);
-  const auto = impaye ? !abo.cancel_at || etaitAuto : etaitAuto && !admin && !deces;
-  const remplaceAuto = etaitAuto && admin && !deces;
+  const auto = impaye && (!abo.cancel_at || etaitAuto);
+  const remplaceAuto = etaitAuto && !impaye && !deces;
   await stripe().subscriptions.update(id, {
     cancel_at: Math.ceil(le / 1000),
     proration_behavior: 'none',
@@ -1338,8 +1338,8 @@ async function arreterAbonnement({ fid, fam, id, parPapote, admin = false, deces
   if (deces) await noterDeces(id);
   await appliquer(fid, id);
   // Deux responsables (ou deux onglets) qui demandent l'arrêt en même temps : un seul e-mail.
-  // Papote confirme un arrêt déjà annoncé (même date) : l'e-mail repart, car régler ne fait plus continuer l'abonnement.
-  if (await premiereDemande(id, `arret-${Math.ceil(le / 1000)}${remplaceAuto ? '-papote' : ''}`)) {
+  // Arrêt demandé alors que l'automatique était annoncé (même date) : l'e-mail repart, car régler ne fait plus continuer l'abonnement.
+  if (await premiereDemande(id, `arret-${Math.ceil(le / 1000)}${impaye ? '-auto' : ''}`)) {
     const montant = impaye ? regles.penaliteRestitution((await db.doc(`commandes/${id}`).get()).data() || {}) : null;
     // Mois restés impayés : notés pour être réclamés (dette.js, Tanguy 10/12), et dits dans l'e-mail avec le lien pour régler.
     const dette = impaye ? await noterDette(id) : null;

@@ -129,6 +129,9 @@ test('deux mois dus : l\'abonnement continue seulement quand les deux sont régl
 test('arrêt décidé par Tanguy, ou décès déclaré : régler ne relance rien', async () => {
   const x = await arreteePourImpaye('Marc');
   await s.appeler('resilierAbonnement', { fid: x.fid, motif: 'deces' }, x.qui);
+  const deuil = s.boite.filter((m) => m.a === x.qui.email).at(-1);
+  assert.strictEqual(deuil.sujet, 'Nous pensons bien à vous');
+  assert.match(deuil.texte, /Aucun nouveau mois ne sera prélevé/);
   toutRegler(x.id);
   await s.calme();
   assert.ok(abo(x.id).cancel_at);
@@ -188,6 +191,22 @@ test('Tanguy arrête : juste après un retard réglé, ou par-dessus l\'arrêt a
   await s.calme();
   assert.ok(abo(y.id).cancel_at, 'régler ne relance rien');
   assert.ok(!sujets(y.qui.email).includes(CONTINUE));
+});
+
+test('arrêt automatique annoncé, le client demande lui-même l\'arrêt puis règle : sa demande tient', async () => {
+  const f = await arreteePourImpaye('Cleo');
+  s.boite.length = 0;
+  await s.appeler('resilierAbonnement', { fid: f.fid }, f.qui);
+  await s.appeler('resilierAbonnement', { fid: f.fid }, f.qui);
+  await s.calme();
+  const recus = s.boite.filter((m) => m.a === f.qui.email);
+  assert.deepStrictEqual(recus.map((m) => m.sujet), ['Votre résiliation Papote est enregistrée']);
+  assert.match(recus[0].texte, /ne le fait plus continuer/);
+  assert.doesNotMatch(recus[0].texte, /Garder mon abonnement/);
+  toutRegler(f.id);
+  await s.calme();
+  assert.ok(abo(f.id).cancel_at);
+  assert.ok(!sujets(f.qui.email).includes(CONTINUE));
 });
 
 test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se paie aussi, puis l\'abonnement continue', async () => {

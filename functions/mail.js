@@ -1021,7 +1021,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
       bonjour(nom),
       `Nous avons appris avec beaucoup de tristesse le décès${famille ? ` ${deOuD(famille)}<b>${echapper(famille)}</b>` : ' de votre proche'}. Toute l'équipe de Papote vous adresse ses sincères condoléances, à vous et à toute la famille.`,
       // Plus « Vous n'avez rien d'autre à faire » (Tanguy, 10/12 : faux, la tablette est à renvoyer) : rien à faire pour l'ABONNEMENT.
-      `Pour l'abonnement, aucune démarche ni justificatif : il s'arrête le <b>${dateEnClair(le)}</b>. Le mois en cours est le dernier mois prélevé.`,
+      `Pour l'abonnement, aucune démarche ni justificatif : il s'arrête le <b>${dateEnClair(le)}</b>. ${sansMois ? 'Aucun nouveau mois ne sera prélevé.' : 'Le mois en cours est le dernier mois prélevé.'}`,
       { encadre: 'Les photos, les vidéos et les messages de la famille restent dans l\'appli Papote pendant trois mois après l\'arrêt. Pour tout garder : onglet Photos, « Tout télécharger ».' },
       tablettePretee
         ? `La tablette prêtée est à nous renvoyer sans frais : vous aurez deux mois après l'arrêt, et nous enverrons le mode d'emploi ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}. ${RETOUR_DECES}`
@@ -1041,7 +1041,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
     tablettePretee
       ? `La tablette est à nous renvoyer, sans frais. Dès maintenant si vous voulez : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sinon, nous enverrons le mode d'emploi par e-mail ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}.`
       : 'La tablette est à vous : vous n\'avez rien à renvoyer.',
-    parPapote ? '' : 'Vous changez d\'avis d\'ici là ? Dans l\'appli, sous Abonnement, touchez « Garder mon abonnement ».',
+    parPapote || enPause ? '' : 'Vous changez d\'avis d\'ici là ? Dans l\'appli, sous Abonnement, touchez « Garder mon abonnement ».',
   ].filter(Boolean), APPLI_RETOUR);
 }
 
