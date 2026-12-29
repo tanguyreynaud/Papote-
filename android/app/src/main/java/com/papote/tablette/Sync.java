@@ -3700,6 +3700,22 @@ final class Sync {
         return cree + intervalleCode(depuisJumelageVif()) - System.currentTimeMillis();
     }
 
+    /**
+     * Le serveur cherche la famille quand la tablette écrit un code : l'ancien ne dit rien de plus. Un code neuf à chaque
+     * allumage et à chaque « Recommencer » (Tanguy, 29/12) ; avant, T-004 rallumée gardait son code un quart d'heure.
+     */
+    private volatile boolean codeNeuf = true;
+
+    /** « Recommencer », ou écran rallumé après une recherche sans résultat. */
+    void chercherEncore() {
+        handler.post(() -> {
+            if (!pairingActive()) return;
+            codeNeuf = true;
+            jumelageVif();
+            poke();
+        });
+    }
+
     private void jumelageVif() {
         jumelageVifDepuis = android.os.SystemClock.elapsedRealtime();
     }
@@ -3884,7 +3900,7 @@ final class Sync {
         String state = f == null ? "gone" : Firebase.str(f, "status");
         // Un code que personne n'a pris expire ; un code réservé, jamais.
         // En sommeil après 24 h sans geste, un code par heure seulement (intervalleCode).
-        if ("waiting".equals(state) && avantNouveauCode() < 0) state = "gone";
+        if ("waiting".equals(state) && (codeNeuf || avantNouveauCode() < 0)) state = "gone";
         if ("waiting".equals(state) || "reserved".equals(state) || "claimed".equals(state)) {
             welcome(new JSONObject().put("step", "pair").put("code", code));
         } else if ("confirmed".equals(state) && Firebase.str(f, "fid") != null) {
@@ -3902,6 +3918,7 @@ final class Sync {
                     jumelageVif();
                 }
             } else {
+                MainActivity.finirRepos(); // écran éteint faute de famille : il se rallume
                 // Entrée pendant la préparation du colis : « Bonjour » attend l'allumage chez le client.
                 if (chez) {
                     entrerChezPapote("preparation");
@@ -3928,6 +3945,7 @@ final class Sync {
             // Jamais de code avant d'avoir lu config/base : il doit être créé dans la bonne base.
             if (lastDatabaseCheck == 0) checkDatabase();
             code = lastDatabaseCheck == 0 ? null : newPairing(name);
+            if (code != null) codeNeuf = false;
             // Pas de code (pas encore d'internet) : le même écran d'attente, qui le dit sans alarmer.
             if (code == null) welcome(new JSONObject().put("step", "pair").put("sansInternet", true));
             else welcome(new JSONObject().put("step", "pair").put("code", code));
@@ -4077,6 +4095,7 @@ final class Sync {
             if (id == null || id.isEmpty() || id.equals(prefs.getString("simOrdreFait", ""))) return;
             prefs.edit().putString("simOrdreFait", id).apply();
             jumelageVif(); // quelqu'un prépare la tablette depuis l'admin : réponses rapides
+            MainActivity.finirRepos();
             Journal.log(context, "Installer la carte SIM : ordre " + type + " (" + id + ")");
             if ("simPin".equals(type)) {
                 prefs.edit().putString("simPinOrdre", id).putString("simPinCode", code)

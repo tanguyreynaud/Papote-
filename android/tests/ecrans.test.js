@@ -469,19 +469,6 @@ test('SOS : pas de bouton tant qu\'aucun proche n\'est dans la famille, il appar
   } finally { await b.fermer(); }
 });
 
-test('installation : pas reliée au bout de 2 min, l\'écran le dit sans rien demander', async () => {
-  const b = await ouvrir();
-  try {
-    await b.page.evaluate(() => window.PapoteBienvenue.show({ step: 'pair', code: 'ABCDEFGH' }));
-    await b.avancer(1000);
-    assert.match(await b.texte('.welcome-sub'), /retrouve sa famille.*quelques minutes/);
-    await b.avancer(125000);
-    assert.match(await b.texte('.welcome-sub'), /pas encore reliée.*Papote est prévenu/);
-    assert.ok((await b.appels('logError')).some((a) => /pas reliée/.test(a.args[0])), 'noté dans le journal pour Papote');
-    await sansErreur(b, [/^Installation : tablette pas reliée à une famille après 2 min$/]);
-  } finally { await b.fermer(); }
-});
-
 // Audit mise en route M0 (12/11) : la 4G arrive souvent 30 s à 2 min après l'allumage. Premier allumage chez le
 // client (Tanguy, 09/12) : rien à toucher, le réseau mobile d'abord, la fenêtre pour seul conseil.
 test('premier allumage sans réseau : « Je cherche le réseau… », à 90 s le niveau du réseau et la fenêtre, puis la suite toute seule', async () => {

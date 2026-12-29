@@ -1,21 +1,22 @@
 package com.papote.tablette;
 
 /**
- * Tablette allumée sans famille (Tanguy, 28/12 : « sinon on utilise la batterie pour rien ») : après une demi-heure à
- * chercher sa famille sur batterie, elle éteint son écran et s'endort. Un appui sur le bouton marche/arrêt, ou le
- * chargeur, la rallume, et elle cherche de nouveau une demi-heure.
+ * Tablette allumée sans famille (Tanguy, 28/12 : « sinon on utilise la batterie pour rien »). Elle cherche une minute,
+ * puis propose « Recommencer » et « Éteindre » (bienvenue.js, 29/12). Sans un geste, sur batterie, son écran s'éteint
+ * tout seul au bout de 5 min. Le bouton marche/arrêt ou le chargeur la rallume, et elle cherche de nouveau. Reliée à une
+ * famille pendant ce temps, le serveur la réveille (Push, « jumelage »).
  *
  * Android ne laisse aucune appli couper vraiment la tablette (seulement la redémarrer) : c'est l'écran, de loin le plus
- * gourmand, qui s'éteint, et la tablette dort. La vraie extinction de fin d'installation est faite par le câble
- * (installer-tablette.ps1).
+ * gourmand, qui s'éteint, et la tablette dort. La vraie extinction : le câble en fin d'installation
+ * (installer-tablette.ps1), ou « Éteindre pour le colis ».
  *
  * Les décisions sans Android, essayées par ReposTest. Le reste est dans MainActivity.
  */
 final class Repos {
     /** Sans famille et sans un geste pendant ce temps, sur batterie. */
-    static final long DELAI_MS = 30 * 60_000;
-    /** L'écran le dit pendant ce temps avant de s'éteindre ; un toucher annule. */
-    static final long ANNONCE_MS = 60_000;
+    static final long DELAI_MS = 5 * 60_000;
+    /** L'écran dit comment la rallumer pendant ce temps, avant de s'éteindre ; un toucher annule. */
+    static final long ANNONCE_MS = 5_000;
 
     private Repos() { }
 
