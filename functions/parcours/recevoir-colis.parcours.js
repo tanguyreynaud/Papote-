@@ -208,3 +208,15 @@ test('Commande pas arrivée ou abîmée : signalée, puis remboursée, plus rien
   assert.deepStrictEqual([a.quantite, a.attendus[0].quantite], [3, 3]);
   assert.strictEqual((await s.lire(`depenses/${achat}`)).problemes[0].fin, 'rembourse');
 });
+
+test('Commande pas encore arrivée : « Attendre encore 7 jours » se garde sur l\'achat, rien d\'autre ne bouge', async () => {
+  const achat = (await s.db.collection('depenses').add({ fournisseur: 'Amazon', montant: 1000, date: new Date() })).id;
+  const avant = await s.lire(`depenses/${achat}`);
+  const r = await s.appeler('gestionParcours', { type: 'attendre', depense: achat }, TANGUY);
+  const apres = await s.lire(`depenses/${achat}`);
+  assert.strictEqual(apres.attendreJusqua, r.attendreJusqua);
+  assert.ok(Math.abs(r.attendreJusqua - Date.now() - 7 * 864e5) < 864e5);
+  delete apres.attendreJusqua;
+  assert.deepStrictEqual(apres, avant);
+  await assert.rejects(s.appeler('gestionParcours', { type: 'attendre', depense: 'inconnue' }, TANGUY), /introuvable/);
+});

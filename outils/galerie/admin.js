@@ -217,6 +217,24 @@ function colisDuJour(recu = false, probleme = false) {
   return donnees({ donnees: d });
 }
 
+// Amazon promis il y a 4 jours, Cdiscount acheté il y a 12 jours sans date annoncée : deux lignes « toujours pas reçue ».
+function colisEnRetard() {
+  const d = colisDuJour();
+  // Le reste est rangé : ces lignes se voient sans dérouler « À faire ».
+  const x = d.fonctions.gestionDonnees;
+  Object.assign(x, { reglages: { ...x.reglages, seuilTablettes: null, seuilSim: null }, commandes: [], familles: [], services: [], stock: x.stock.filter((t) => t.etat === 'commandee' && /^D-C/.test(t.depense || '')), sims: x.sims.filter((l) => l.id === 'SIM-C'),
+    accessoires: x.accessoires.slice(0, 1).map((a) => ({ ...a, quantite: 20, seuil: null })), depenses: x.depenses.filter((e) => /^D-C/.test(e.id)) });
+  const { depenses, stock } = x;
+  const dater = (id, champs, le) => {
+    Object.assign(depenses.find((x) => x.id === id), { date: il(le), ...champs });
+    for (const t of stock) if (t.depense === id) t.acheteeLe = il(le);
+  };
+  dater('D-C3', { livraisonPrevue: il(4) }, 9);
+  dater('D-C1', {}, 12);
+  d.fonctions.gestionParcours = { ok: true, attendreJusqua: il(-7) };
+  return d;
+}
+
 const STRIPE = {
   factures: [
     { id: 'in_1', numero: 'PAP-0004', le: il(3), client: 'Julie Martin', email: 'julie@exemple.fr', abonnement: 'sub_1', statut: 'paid', total: 2500, ht: 2500, tva: 0, paye: 2500, du: 0, lignes: 'Papote tout compris', lienPdf: 'https://exemple.invalid/f.pdf' },
@@ -833,6 +851,14 @@ const SCENES = [
   { groupe: 'Colis', titre: 'Problème : pas arrivé ou abîmé', page: '#colis/probleme/D-C3', tailles: ['tel'], donnees: () => colisDuJour(), faire: toucher('.colis-compte button >> nth=1', '.colis-compte button >> nth=7') },
   { groupe: 'Colis', titre: 'Problème : signalé, message pour le vendeur', page: '#colis/probleme/D-C1', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
   { groupe: 'Colis', titre: 'Problème : rappelé à l’accueil des colis', page: '#colis', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : dans « À faire »', page: '#accueil', tailles: ['pc'], donnees: () => colisEnRetard() },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : au téléphone', page: '#colis', tailles: ['tel'], plein: true, donnees: () => colisEnRetard() },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : les trois réponses', page: '#colis', tailles: ['tel'], donnees: () => colisEnRetard(), faire: toucher('li.ligne-tache:visible a:has-text("toujours pas reçue")') },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : attendre encore', page: '#colis', tailles: ['tel'], donnees: () => colisEnRetard(), async faire(p) {
+    await toucher('li.ligne-tache:visible a:has-text("toujours pas reçue")', '.dialog button:has-text("Attendre")')(p);
+    await p.locator('.dialog-suivi.bien').waitFor();
+  } },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : pas arrivé', page: '#colis/probleme/D-C3/pas-arrive', tailles: ['tel'], donnees: () => colisEnRetard() },
   { groupe: 'Colis', titre: 'Colis reçu : commande à joindre', page: '#colis/commande', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis reçu : numéros à écrire', page: '#colis/boites/T-020,T-021,T-022,T-023,T-024', tailles: ['tel'], donnees: () => colisDuJour(true) },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle famille', page: '#colis/envoi', tailles: ['tel'], donnees: () => colisDuJour() },

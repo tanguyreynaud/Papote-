@@ -997,6 +997,13 @@ test('lireDocument : cause exacte dans le message ; 400 sans reprise, 529/délai
   }
 });
 
+test('date de livraison annoncée : gardée si elle est plausible, sinon rien (rappel compté depuis l\'achat)', () => {
+  const lue = (livraisonPrevue, date = '2026-12-19') => g.lectureVersFormulaire({ date, livraisonPrevue }).livraisonPrevue;
+  assert.strictEqual(lue('2026-12-24'), Date.UTC(2026, 11, 24, 12));
+  assert.strictEqual(lue('2026-12-19'), Date.UTC(2026, 11, 19, 12));
+  for (const v of ['', null, 'jeudi', '2026-10-01', '2028-01-01']) assert.strictEqual(lue(v), null);
+});
+
 // Incident du 20/11 : avec 22 champs à deux types (« anyOf »), l'API refusait le schéma (erreur 400) et plus aucune
 // facture n'était lue. Les tests simulent l'API : seul ce compte protège de la limite.
 test('schéma de lecture des factures : peu de champs à deux types, textes absents remis à null', () => {

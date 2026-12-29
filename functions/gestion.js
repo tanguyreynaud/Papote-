@@ -702,6 +702,7 @@ function lectureVersFormulaire(o) {
     numero: estUneDate(o.numero) ? null : texte(o.numero, 80),
     numeroCommande: texte(o.numeroCommande, 80),
     date: Number.isFinite(date) ? date : null,
+    livraisonPrevue: livraisonLue(o.livraisonPrevue, date),
     montant: euros(o.totalTTC),
     tva: euros(o.tva),
     devise: codeDevise(o.devise),
@@ -720,6 +721,15 @@ function lectureVersFormulaire(o) {
     remarque: texte(o.remarque, 300),
   };
   return lecture.devise && lecture.devise !== 'EUR' ? enEuros(lecture, euros(o.montantDebiteEuros)) : lecture;
+}
+
+// Date de livraison annoncée par le vendeur (Tanguy, 29/12 : rappel quand une commande n'arrive pas). Une date d'avant
+// l'achat ou à plus de six mois est mal lue : mieux vaut ne rien savoir (le rappel compte alors depuis l'achat).
+function livraisonLue(v, achat) {
+  const le = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00Z`) : NaN;
+  if (!Number.isFinite(le)) return null;
+  const depuis = Number.isFinite(achat) && achat ? achat : Date.now();
+  return le >= depuis - 864e5 && le <= depuis + 180 * 864e5 ? le : null;
 }
 
 function codeDevise(v) {
@@ -813,7 +823,7 @@ function champsDeuxTypes(schema) {
 const SCHEMA_FACTURE = {
   type: 'object',
   additionalProperties: false,
-  required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'numeroCommande', 'date', 'totalTTC', 'tva', 'devise', 'montantDebiteEuros', 'categorie',
+  required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'numeroCommande', 'date', 'livraisonPrevue', 'totalTTC', 'tva', 'devise', 'montantDebiteEuros', 'categorie',
     'libelle', 'tablettes', 'cartesSim', 'ligneMobile', 'accessoires', 'pourPapote', 'factures', 'remarque'],
   properties: {
     estUneFacture: { type: 'boolean', description: 'Faux si le document n\'est ni une facture, ni un ticket de caisse, ni une confirmation de commande avec le montant payé.' },
@@ -822,6 +832,7 @@ const SCHEMA_FACTURE = {
     numero: texteOuVide('Numéro de la facture.'),
     numeroCommande: texteOuVide('Numéro de la commande s\'il est écrit à part (facture d\'un site marchand : Cdiscount, Amazon…), tel qu\'imprimé ; sinon celui du nom du fichier s\'il en contient un (ex. « 2610201554N6KT7-SP-10.30.pdf » → 2610201554N6KT7).'),
     date: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }], description: 'Date de la facture (AAAA-MM-JJ).' },
+    livraisonPrevue: texteOuVide('Date de livraison annoncée par le vendeur (AAAA-MM-JJ) ; la dernière si c\'est une période (« entre le 5 et le 12 janvier » → le 12).'),
     totalTTC: { ...nul('number'), description: 'Total payé, toutes taxes comprises, tel qu\'imprimé, dans la devise du document (jamais converti).' },
     tva: { ...nul('number'), description: 'Montant total de la TVA, dans la même devise, null si aucune.' },
     devise: texteOuVide('Code ISO de la devise des montants du document, EUR le plus souvent, USD pour des dollars.'),
@@ -5422,7 +5433,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
       const p = trouvee.depense;
       Object.assign(suivi, { id: p.id, avant: p.brut });
       await p.ref.update({
-        confirmation: false, numero: r.numero || p.numero || null, ...(deLaBoite(source) ? { factureDe: source } : {}),
+        confirmation: false, numero: r.numero || p.numero || null, ...(r.livraisonPrevue ? { livraisonPrevue: r.livraisonPrevue } : {}), ...(deLaBoite(source) ? { factureDe: source } : {}),
         ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero }
           : r.numeroCommande && !p.brut.numeroCommande && r.numeroCommande !== (r.numero || p.numero) ? { numeroCommande: r.numeroCommande } : {}),
         ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
@@ -5485,7 +5496,9 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
   }
   suivi.id = id;
   if (autreMonnaie(r)) await noterDevise(id, r);
-  if (r.confirmation) await db().doc(`depenses/${id}`).update({ confirmation: true });
+  if (r.confirmation || r.livraisonPrevue) {
+    await db().doc(`depenses/${id}`).update({ ...(r.confirmation ? { confirmation: true } : {}), ...(r.livraisonPrevue ? { livraisonPrevue: r.livraisonPrevue } : {}) });
+  }
   await enregistrerPiece('depenses', id, piece.filename || 'facture', piece.contentType, piece.content);
   const materiel = await entrerMateriel(r, { depense: id, numeroFacture: r.numero, source }, qui);
   if (ligneSim) return { materiel, sim: ligneSim.numero || ligneSim.operateur || 'SIM' };
@@ -6362,6 +6375,16 @@ async function signalerProbleme(d, qui) {
   });
 }
 
+// Commande pas encore arrivée, « Attendre encore 7 jours » (Tanguy, 29/12) : la ligne « À faire » de l'admin revient après.
+// Quand la montrer : commandesEnRetard (web/js/colis.js).
+async function attendreEncore(d) {
+  const ref = db().doc(`depenses/${texte(d.depense, 100) || '-'}`);
+  if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Commande introuvable.');
+  const attendreJusqua = Date.now() + 7 * 864e5;
+  await ref.update({ attendreJusqua });
+  return { ok: true, attendreJusqua };
+}
+
 // Fournis dans la boîte de chaque tablette (Tanguy, 24/12) : en stock avec elle, sans achat à part (compris dans son prix).
 // Fiches créées à la première réception, sous un identifiant fixe : renommées ou réglées ensuite comme les autres.
 const DANS_LA_BOITE = { chargeur: 'Chargeur', cable: 'Câble USB-C de la boîte' };
@@ -6479,6 +6502,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
     return { ok: true };
   }
   if (d.type === 'probleme') return signalerProbleme(d, qui);
+  if (d.type === 'attendre') return attendreEncore(d);
   if (d.type === 'reception') {
     const ref = db().doc(`stock/${texte(d.id, 100) || '-'}`);
     const snap = await ref.get();
