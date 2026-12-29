@@ -126,8 +126,10 @@ const commandePermise = (req) => commandesOuvertes()
 const APPLI_FAMILLE = 'https://app.mapapote.fr/';
 // Famille préparée dès la commande (famille-preparee.js) : créée au paiement, la tablette y entre seule.
 // Tablette qui a internet mais ne trouve pas sa famille : Papote prévenu tout de suite, une fois (M0).
+const { regles: reglesFamille } = require('./famille-preparee');
 const famillePreparee = require('./famille-preparee').brancher({
   db, logger, prevenirPapote: (titre, commande, detail) => prevenirPapote(titre, commande ? { id: commande } : null, detail),
+  reveiller: (code, jumelage) => require('./jumelage-push').prevenir(code, jumelage, { logger }),
 });
 // E-mails : MAIL_SMTP (« hote:port:utilisateur ») et MAIL_EXPEDITEUR dans .env, mot de passe en secret.
 const MAIL_SMTP = defineString('MAIL_SMTP', { default: 'smtp.gmail.com:465:' });
@@ -4230,6 +4232,7 @@ exports.commandeModifiee = onDocumentUpdated(
     await mailEnvoi(event, avant, apres);
     await tabletteRepartie(event, avant.remplacement || {}, apres);
     await tabletteAuDepart(event, avant, apres);
+    if (reglesFamille.commandeRelie(avant, apres)) await relierTablette(event.params.id, null, event);
     await adresseCorrigee(event, avant, apres);
     await debutApresReception(event, avant, apres);
     await suiviRetour(event, avant.restitution || {}, apres.restitution || {}, apres);
@@ -4778,6 +4781,25 @@ exports.jumelageAutomatique = onDocumentCreated(
     // Réveil de la tablette (jumelage-push.js) : elle relit son code tout de suite, et sait que les réveils arrivent.
     await jumelagePush.prevenir(event.params.code, event.data.data(), { logger });
   });
+
+// Fiche du stock reliée à une commande (admin, remplaçante, famille d'essai) : la tablette allumée entre dans sa famille
+// tout de suite, sans attendre d'écrire son code suivant (Tanguy, 29/12).
+exports.stockRelie = onDocumentUpdated(
+  { document: 'stock/{id}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE], maxInstances: 3 },
+  async (event) => {
+    const apres = event.data.after.data();
+    if (reglesFamille.ficheRelie(event.data.before.data(), apres)) await relierTablette(apres.commande, event.params.id, event);
+  });
+
+// Âge du code compté à l'heure du serveur, celle de l'écriture qui a déclenché (comme tabletteAuDepart).
+async function relierTablette(commandeId, stock, event) {
+  const ecrite = event.data.after.updateTime;
+  try {
+    await famillePreparee.tabletteARelier(commandeId, { stock, maintenant: ecrite && ecrite.toMillis ? ecrite.toMillis() : Date.now() });
+  } catch (e) {
+    logger.error(`Commande ${commandeId} : tablette non reliée tout de suite (elle le sera à son prochain code)`, e.message);
+  }
+}
 
 // Modification du code d'une tablette : réveil de la tablette si ça la concerne (jumelage-push.js), puis
 // résultat du test de la carte SIM écrit par la tablette dans son code (pairings/{code}.simTest) : recopié sur sa
