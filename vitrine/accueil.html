@@ -195,13 +195,13 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
    Depuis le 28/12, une image composée (la mamie, la tablette, le téléphone) : elle garde ses proportions, jamais rognée,
    une version carrée sur ordinateur (« haut »), une plus large sur téléphone (« haut-tel »).
    Fond crème tant que l'image n'est pas là. */
-.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band) url(data:image/webp;base64,UklGRmIBAABXRUJQVlA4IFYBAABQCACdASogAB8APlEijkQjoiEYBAA4BQSxAE6ZQjzP2bem2wzgQYDbjXbBKAfSHeYDxx62/gXvSrkqqfwRrMzlWEqrfDjD6MftHgAA/vZqKKtgQbUur6bGxmJpbxhcf9PXSVzBYWo+7JsRLYnUCmOHUqRu7E3HSGLNW/+/ysZ58dXeAasc5y0IR90IrVBEUBiidrOsE37wFSkUdtk8LZLmO6g98SPWlsHeJv93gY4ctbSx2tbaPvjR+dpYzkPsk0OuH/ppBDLt/1rScMJ95P9Uti/nTixNhLnthpBZ5F39J8BKh7R/iNykbS7f92VYd8rc93l+tgjHlro3d8ONljqDJnij7adn4AWaD5ZIydRLJgbk1E5eQsr7iPfdbE3dtQoPtLg92EEjqBFl3KMbt7F5excfqCwEUe4dc18lXLndTWuNePJaA2V6wvTPCRnMK7B+X6WpgAA=) center / 100% 100%; box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
+.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: linear-gradient(140deg, #fbe8d8, #ece4f7); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
 .hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .prix-detail { color: var(--muted); margin-top: -1rem; }
 @media (max-width: 900px) {
   .hero { padding-top: 1rem; }
   .hero .wrap { gap: .9rem; }
-  .hero-photo { grid-column: 1; justify-self: center; margin: 0 auto .2rem; width: min(100%, 34rem, 73vh); aspect-ratio: 350 / 250; border-radius: 20px; box-shadow: none; background-image: url(data:image/webp;base64,UklGRh4BAABXRUJQVlA4IBIBAAAQBwCdASogABcAPlEejEQjoaEYDAYAOAUEoAnTKEddaDORRntsAxk5EAFATbfUaWkPEJub7gOqbH9iVf/t3cemgAD+9SAa/NmmMK4McLuNzplY53eDFocwHlIHVF76Btt992Sqc9zOAdHpBSawzgnNThNE5yAyeUJ3ZwNoGlvrB/a69Yadugmw/iFtAlW5M90TP7UBm2+GWL3YGUAmVc0wdjKt47m6opyC7k1T/s47s3ihxvBRA86DmR3Sz7jaSOALEc7J6ba3i7qUAPdFld9yPRP0Ou7zs2qTgx+UzJjCCuKe82M+yYwZ9LrxN6Xe9WUEQ1uWOE9l3k/Wl2xkG6ikdAln/l9vKXF/OxvN3QYGgAAA); }
+  .hero-photo { grid-column: 1; justify-self: center; margin: 0 auto .2rem; width: min(100%, 34rem, 73vh); aspect-ratio: 350 / 250; border-radius: 20px; box-shadow: none; }
   .hero-text { gap: .9rem; }
   .hero-text .lead { order: 3; }
   .hero-text .prix-detail { margin-top: -.7rem; font-size: .98rem; }
@@ -262,7 +262,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .im { display: contents; }
 .attente-donnees { font-size: .95rem; margin: 0; }
 /* Chargement doux : la place est déjà prise, l'image apparaît en fondu quand elle est arrivée. Sans script, elle est visible d'office. */
-.fondu { transition: opacity .4s ease; }
+.fondu { transition: opacity .3s ease; }
 .fondu.attend { opacity: 0; transition: none; }
 @media (prefers-reduced-motion: reduce) { .fondu { transition: none; } }
 .side img { display: block; width: 100%; height: auto; aspect-ratio: 7 / 5; object-fit: contain; background: linear-gradient(140deg, #ffe9a8, #ffd0c4); }
@@ -469,6 +469,18 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <figure class="hero-photo">
         <picture><source media="(max-width: 900px)" type="image/avif" srcset="haut-tel-700.avif?v=66b88b0d 700w, haut-tel.avif?v=d315cf3e 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/avif" srcset="haut-1088.avif?v=466353d5 1088w, haut.avif?v=f1f23bd1 1360w" sizes="544px"><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
       </figure>
+<script>
+  // Fondu des images qui ne sont pas encore arrivées (style « fondu »).
+  function fondu(images) {
+    images.forEach(function (i) {
+      if (i.complete) return;
+      function montre() { i.classList.remove('attend'); }
+      i.classList.add('fondu', 'attend');
+      i.addEventListener('load', montre); i.addEventListener('error', montre);
+    });
+  }
+  fondu([document.querySelector('.hero-photo img')]);
+</script>
       <div class="hero-text">
         <h1>Toute la famille réunie <span>pour papoter.</span></h1>
         <p class="lead">Photos, messages et appels vidéo, sur une belle tablette prête à l'emploi.</p>
@@ -771,15 +783,6 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 <script>
-  // Fondu des images qui ne sont pas encore arrivées (style « fondu »).
-  function fondu(images) {
-    images.forEach(function (i) {
-      if (i.complete) return;
-      function montre() { i.classList.remove('attend'); }
-      i.classList.add('fondu', 'attend');
-      i.addEventListener('load', montre); i.addEventListener('error', montre);
-    });
-  }
   fondu([].slice.call(document.querySelectorAll('main img[loading=lazy]')));</script>
 </main>
 <footer>
