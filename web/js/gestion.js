@@ -7838,44 +7838,33 @@ async function remplirClient(email) {
   const familles = commandes.filter((x) => x.fid);
   const tablettes = commandes.map((x) => donnees.stock.find((t) => t.commande === x.id)).filter(Boolean);
   const paiements = h('div', {}, h('p', { class: 'muted small' }, commandes.length ? 'Lecture des paiements…' : 'Aucune commande, donc aucun paiement.'));
+  // Fiche « en gros » (Tanguy 29/12) : trois grands chiffres, une seule liste de lignes, le rare dans les trois points.
+  const chiffrePaye = h('b', {}, commandes.some((x) => !x.offerte) ? '…' : '0 €');
+  const lignes = [
+    ['Situation', [TYPES_CLIENT[c.type] || '', c.statut && c.type !== 'panier' ? ` (${STATUTS_CLIENT[c.statut] || c.statut})` : ''].join('') || '—'],
+    ['E-mail', c.email],
+    c.telephone ? ['Téléphone', telLisible(c.telephone)] : null,
+    c.formule ? ['Formule', c.formule === 'sim' ? 'Tout compris (carte SIM)' : 'Sur la box (sans carte SIM)'] : null,
+    ...commandes.map((x) => ['Commande', `${codeCommande(x.code)}, ${ETATS_COMMANDE[etatCommande(x)][0].toLowerCase()}`, `#commande/${encodeURIComponent(x.id)}`]),
+    ...familles.map((x) => ['Famille', `${x.famille || 'Famille sans nom'}${x.abonnement ? ` (${ABONNEMENTS[x.abonnement] || x.abonnement})` : ''}`, `#clients/familles/${encodeURIComponent(x.fid)}`]),
+    ...tablettes.map((t) => ['Tablette', [t.ref || t.numero || t.modele || 'tablette', donnees.etats[etatTablette(t)] || t.etat].filter(Boolean).join(', '), `#tablette/${encodeURIComponent(t.id)}`]),
+    ['E-mails d\'information', accepte ? 'oui, avec son accord' : c.desinscrit ? 'non, désinscrit' : 'non'],
+  ].filter(Boolean);
   zone.replaceChildren(
-    h('div', { class: 'card' },
-      h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email)),
-      h('dl', { class: 'fiche' },
-        ligne('Situation', [TYPES_CLIENT[c.type] || '', c.statut && c.type !== 'panier' ? ` (${STATUTS_CLIENT[c.statut] || c.statut})` : ''].join('')),
-        ligne('E-mail', h('a', { href: `mailto:${c.email}` }, c.email)),
-        ligne('Téléphone', c.telephone ? h('a', { href: `tel:${c.telephone.replace(/\s/g, '')}` }, telLisible(c.telephone)) : null),
-        ligne('Formule', c.formule ? (c.formule === 'sim' ? 'Tout compris (carte SIM)' : 'Sur la box (sans carte SIM)') : null),
-        ligne('Client depuis', jour(c.depuis)),
-        // Fenêtres claires (29/11) : l'état en clair et un lien qui dit ce qu'il fait (il demande confirmation), à la
-        // place d'un interrupteur qui ne basculait qu'après une fenêtre.
-        // Interrupteur : il ne bascule qu'après la confirmation (changerAccord relit la liste).
-        ligne('E-mails d\'information', h('label', { class: 'interrupteur' },
-          h('input', { type: 'checkbox', class: 'toggle', checked: accepte, 'aria-label': 'Reçoit les e-mails d\'information',
-            onchange: (e) => { e.target.checked = accepte; changerAccord(c); } }),
-          h('span', {}, accepte ? 'Oui, il ou elle a donné son accord' : c.desinscrit ? 'Non, désinscrit' : 'Non'))))),
-    h('div', { class: 'card' }, h('h2', {}, 'Commandes'),
-      commandes.length ? h('ul', { class: 'liste-liens' }, commandes.map((x) => {
-        const [texte, classe] = ETATS_COMMANDE[etatCommande(x)];
-        // Lien et détail dans un même bloc : au téléphone, la ligne se coupe après « · », jamais avant (09/12).
-        return h('li', {}, h('span', {}, h('a', { href: `#commande/${encodeURIComponent(x.id)}` }, `Commande ${codeCommande(x.code)}`),
-          `\u00a0· ${jour(x.creeLe)} · ${formuleTexte(x)}`), badge(texte, classe));
-      })) : h('p', { class: 'muted small' }, c.type === 'panier' ? 'Panier abandonné : pas de commande.' : 'Aucune commande.')),
-    h('div', { class: 'card' }, h('h2', {}, familles.length > 1 ? 'Familles' : 'Famille'),
-      familles.length ? h('ul', { class: 'liste-liens' }, familles.map((x) => h('li', {},
-        h('span', {}, h('a', { href: `#clients/familles/${encodeURIComponent(x.fid)}` }, x.famille || 'Famille sans nom'),
-          x.abonnement ? `\u00a0· abonnement ${ABONNEMENTS[x.abonnement] || x.abonnement}` : '')))) :
-        h('p', { class: 'muted small' }, commandes.length ? 'Pas encore de famille : la tablette n\'a pas été jumelée.' : 'Aucune famille.')),
-    h('div', { class: 'card' }, h('h2', {}, tablettes.length > 1 ? 'Tablettes' : 'Tablette'),
-      tablettes.length ? h('ul', { class: 'liste-liens' }, tablettes.map((t) => h('li', {},
-        h('span', {}, h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'tablette'),
-          `\u00a0· ${donnees.etats[etatTablette(t)] || t.etat}`)))) :
-        h('p', { class: 'muted small' }, 'Aucune tablette rattachée.')),
-    h('div', { class: 'card' }, h('h2', {}, 'Paiements'), paiements),
+    h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email), h('span', { class: 'espace' }),
+      h('div', { class: 'tete-actions no-print' }, menuPoints([
+        commandes.length ? { libelle: 'Paiements', faire: async () => { const place = paiements.parentNode; await montrerListe('Paiements', paiements); if (place) place.append(paiements); } } : null,
+        { libelle: accepte ? 'Retirer son accord pour les e-mails' : 'Noter son accord pour les e-mails', faire: () => changerAccord(c) },
+      ], `Actions pour ${c.nom || c.email}`, { menu: true }))),
+    h('div', { class: 'fg-chiffres' },
+      h('div', { class: 'fg-chiffre' }, chiffrePaye, h('span', {}, 'payés au total')),
+      h('div', { class: 'fg-chiffre' }, h('b', {}, c.depuis ? jourCourt(c.depuis) : '—'), h('span', {}, 'client depuis')),
+      h('div', { class: 'fg-chiffre' }, h('b', {}, String(commandes.length)), h('span', {}, commandes.length > 1 ? 'commandes' : 'commande'))),
+    h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+    h('div', { hidden: true }, paiements),
   );
-  // Coordonnées et paiements à gauche ; commandes, famille et tablette à droite.
-  zone.insertBefore(zone.lastElementChild, zone.children[1]);
-  miseEnFiche(zone, 'Coordonnées', 2);
+  zone.classList.add('fiche-gros');
   const payantes = commandes.filter((x) => !x.offerte);
   if (!payantes.length) {
     if (commandes.length) paiements.replaceChildren(h('p', { class: 'muted small' }, 'Commande offerte : aucun paiement.'));
@@ -7899,6 +7888,7 @@ async function remplirClient(email) {
       voir.remove();
     } }, `Voir les ${suite.length} paiement${suite.length > 1 ? 's' : ''} plus ancien${suite.length > 1 ? 's' : ''}`) : null;
     const nPayes = lignes.filter((p) => p.statut === 'succeeded').length;
+    chiffrePaye.textContent = euros(total);
     paiements.replaceChildren(h('p', { class: 'total-paiements' }, h('strong', {}, `${pluriel(nPayes, 'prélèvement')} · ${euros(total)} payés au total`)),
       h('div', { class: 'table cartes paiements-courts' }, table), ...(voir ? [voir] : []));
   } catch (e) {
