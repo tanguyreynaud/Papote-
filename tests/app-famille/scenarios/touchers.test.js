@@ -235,7 +235,7 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   await verifier(['#tablet-chip']);
   // Réglages : les réglages de la tablette (titre, valeur, Modifier), la ligne d'un membre, « Vérifier la tablette ».
   await g.ouvrirTuile(julie, 'settings');
-  for (const carte of ['family-name-card', 'meteo-card', 'sos-ordre-card', 'alerte-pas-vue-card', 'volume-card', 'sleep-card']) {
+  for (const carte of ['family-name-card', 'meteo-card', 'sos-ordre-card', 'alerte-pas-vue-card', 'sleep-card']) {
     for (const cible of carte === 'family-name-card' ? ['h2', '.setting-modify'] : ['h2', '.setting-value', '.setting-modify']) {
       await verifier([`#${carte} ${cible}`]);
       await p.click(`#${carte} .setting-cancel`);
@@ -252,19 +252,19 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   await g.panneau(julie, 'famille');
   await verifier(['#members li:has-text("Paul") .member-name']);
   await g.panneau(julie, 'tablette');
-  // Volumes : chaque « Sur la tablette » (sonnerie, vidéos et messages, appels) demande d'abord, puis suit la
-  // tablette dans la même fenêtre (29/12) ; plus de récapitulatif.
+  // Volumes : toute la ligne ouvre la fenêtre ; les essais se passent sur leur ligne, dans cette même fenêtre (29/12).
+  await verifier(['#volume-card h2', '#volume-card .setting-value', '#volume-card .setting-modify']);
   await p.click('#volume-card .setting-modify');
-  await verifier(['#volume-card .volume-essai[data-essai="voix"]']); // la question, refermée par sa croix : rien ne part
-  for (const [quoi, oui] of [['voix', 'Faire parler'], ['appel', 'Faire parler'], ['sonnerie', 'Faire sonner']]) {
-    await p.click(`#volume-card .volume-essai[data-essai="${quoi}"]`);
-    await p.waitForTimeout(600);
-    await p.locator('.dialog-camera button', { hasText: oui }).click();
-    await p.locator('.dialog-camera .dialog-title', { hasText: 'On attend la tablette…' }).waitFor();
-    await p.waitForTimeout(600);
-    await g.repondre(julie, 'Annuler');
+  await p.locator('.dialog-volumes').waitFor();
+  for (const quoi of ['voix', 'appel', 'sonnerie']) {
+    const b = p.locator(`.dialog-volumes [data-essai="${quoi}"]`);
+    await b.click();
+    await p.locator('.dialog-volumes .volume-aide', { hasText: 'On attend la tablette…' }).waitFor();
+    await p.waitForTimeout(700);
+    await b.click();
+    await p.locator('.dialog-volumes .volume-aide.dit', { hasText: 'Arrêté.' }).waitFor();
   }
-  await p.click('#volume-card .setting-cancel');
+  await g.repondre(julie, 'Annuler');
   // Profil.
   await g.retourAccueil(julie); // Réglages : plus de flèche, la barre du bas (23/11)
   await g.attendreVue(julie, 'view-home');

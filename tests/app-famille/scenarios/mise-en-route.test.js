@@ -379,7 +379,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await g.introSuivant(julie);
   await intro.locator('[data-step="3"]').waitFor();
   await centree('le son');
-  assert.deepStrictEqual(await intro.locator('.volume-essai').allInnerTexts(), ['Sur la tablette', 'Sur la tablette', 'Sur la tablette']);
+  assert.deepStrictEqual(await intro.locator('.volume-essai').allInnerTexts(), ['Faire sonner', 'Faire parler', 'Faire parler']);
   const essais = async () => (await g.liste(`families/${fid}/commands`)).filter((c) => c.type === 'son');
   // Tablette hors ligne : c'est dit, rien ne part, « Suivant » reste possible.
   const tabs = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette');
@@ -387,38 +387,27 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await vueLe(Date.now() - 24 * 3600_000);
   await julie.page.waitForTimeout(1000);
   await intro.locator('.volume-essai[data-essai="sonnerie"]').click();
-  // L'essai a sa fenêtre à lui, par-dessus le guide, qui suit la tablette (essai-son.test.js).
-  const essaiSon = julie.page.locator('.dialog-back:not(.closing) .dialog-camera');
-  await julie.page.waitForTimeout(600);
-  await essaiSon.locator('button', { hasText: 'Faire sonner' }).click();
-  await essaiSon.locator('.dialog-title', { hasText: 'La tablette est hors ligne' }).waitFor();
-  assert.strictEqual((await essais()).length, 0, 'hors ligne : rien n\'est envoyé');
-  await julie.page.waitForTimeout(600);
-  await essaiSon.locator('button', { hasText: 'Fermer' }).click();
-  await essaiSon.waitFor({ state: 'detached' });
+  // L'essai se passe sur la ligne, sans fenêtre par-dessus le guide (essai-son.test.js).
+  await intro.locator('.volume-aide', { hasText: 'La tablette est hors ligne.' }).waitFor();
+  assert.strictEqual((await essais()).length, 0);
   assert.ok(await intro.locator('.intro-next').isEnabled(), '« Suivant » pas bloqué');
-  // En ligne : la question, puis l'essai au volume de la barre.
+  // En ligne : l'essai au volume de la barre, « Arrêter » à la même place.
   await vueLe(Date.now());
   await julie.page.waitForTimeout(1000);
   await intro.locator('#intro-volume').fill('60');
-  await intro.locator('.volume-essai[data-essai="voix"]').click();
-  await julie.page.waitForTimeout(600);
-  await essaiSon.locator('button', { hasText: 'Faire parler' }).click();
+  const parler = intro.locator('.volume-essai[data-essai="voix"]');
+  await parler.click();
   await g.attendreBase(async () => (await essais()).length > 0, 'essai envoyé à la tablette');
-  const demande = (await essais())[0];
-  assert.deepStrictEqual([demande.quoi, demande.volume], ['voix', 60]);
-  await s.db.doc(`families/${fid}/commands/${demande.id}`).update({ state: 'running' });
-  await essaiSon.locator('.dialog-title', { hasText: 'La tablette parle' }).waitFor();
-  await julie.page.waitForTimeout(600);
-  await essaiSon.locator('button', { hasText: 'Arrêter' }).click();
-  await essaiSon.locator('.dialog-title', { hasText: 'C\'est bon, le volume ?' }).waitFor();
-  await julie.page.waitForTimeout(600);
-  await essaiSon.locator('button', { hasText: 'Non' }).click();
-  await essaiSon.locator('input[type=range]').fill('55');
-  assert.strictEqual(await intro.locator('#intro-volume').inputValue(), '55', 'la barre du guide suit');
-  await julie.page.waitForTimeout(600);
-  await essaiSon.locator('button', { hasText: 'Fermer' }).click();
-  await essaiSon.waitFor({ state: 'detached' });
+  const demandes = await essais();
+  assert.deepStrictEqual([demandes[0].quoi, demandes[0].volume], ['voix', 60]);
+  await s.db.doc(`families/${fid}/commands/${demandes[0].id}`).update({ state: 'running' });
+  await intro.locator('.volume-aide', { hasText: 'La tablette parle à 60 %.' }).waitFor();
+  if (process.env.CAPTURES) await julie.page.screenshot({ path: `${process.env.CAPTURES}/volumes-7-guide.png` });
+  await julie.page.waitForTimeout(700);
+  await parler.click();
+  await intro.locator('.volume-aide', { hasText: 'Arrêté.' }).waitFor();
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'pas de fenêtre par-dessus le guide');
+  await intro.locator('#intro-volume').fill('55');
   assert.ok(await intro.isVisible(), 'le guide est toujours là après l\'essai');
   await g.introSuivant(julie);
   await intro.locator('[data-step="4"]').waitFor();

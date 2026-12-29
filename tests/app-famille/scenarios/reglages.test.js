@@ -147,18 +147,15 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // joue un son que sur « Écouter », une seule demande même au double appui (Tanguy, 19/11). Pas de
   // récapitulatif « La tablette sonne à 70 % » au-dessus d'Enregistrer (Tanguy, 17/11 : inutile).
   const essaisSon = async () => (await g.liste(`families/${fid}/commands`)).filter((d) => d.type === 'son');
-  await modifier(julie, 'volume-card');
+  await julie.page.click('#volume-card .setting-modify');
+  await julie.page.locator('.dialog-volumes').waitFor();
   assert.strictEqual(await julie.page.inputValue('#volume-appel'), '100', 'appels au plus fort par défaut');
-  // Le bouton dit où ça sonne : « Sur la tablette » (Tanguy, 14/12 : le petit texte n'est jamais lu, il est retiré).
-  assert.deepStrictEqual(await julie.page.locator('#form-volume .volume-essai').allInnerTexts(), ['Sur la tablette', 'Sur la tablette', 'Sur la tablette'], 'plus de « Écouter » dans Volumes');
-  // Tablette hors ligne : dit dans la fenêtre, sans demande envoyée (09/12). Puis elle revient en ligne.
-  await julie.page.locator('#volume-card .volume-essai[data-essai="sonnerie"]').click();
-  await g.texteFenetre(julie);
-  await julie.page.waitForTimeout(600);
-  await julie.page.locator('.dialog-camera button', { hasText: 'Faire sonner' }).click();
-  await julie.page.locator('.dialog-camera .dialog-title', { hasText: 'La tablette est hors ligne' }).waitFor();
-  await julie.page.waitForTimeout(600);
-  await g.repondre(julie, 'Fermer');
+  // Le bouton dit ce qui va se passer ; les essais se passent sur la ligne, dans la même fenêtre (29/12).
+  assert.deepStrictEqual(await julie.page.locator('.dialog-volumes .volume-essai').allInnerTexts(), ['Faire sonner', 'Faire parler', 'Faire parler']);
+  assert.match(await g.texteFenetre(julie), /Les essais s'entendent chez Mamie Jeanne\./);
+  // Tablette hors ligne : dit sur la ligne, sans demande envoyée (09/12). Puis elle revient en ligne.
+  await julie.page.click('.dialog-volumes [data-essai="sonnerie"]');
+  await julie.page.locator('.dialog-volumes .volume-aide', { hasText: 'La tablette est hors ligne.' }).waitFor();
   assert.strictEqual((await essaisSon()).length, 0, 'aucune demande partie');
   for (const m of (await g.liste(`families/${fid}/members`)).filter((x) => x.role === 'tablette')) {
     await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.FieldValue.serverTimestamp() });
@@ -175,33 +172,22 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#volume-sonnerie-val', { hasText: '70 %' }).waitFor();
   await julie.page.waitForTimeout(1500);
   assert.strictEqual((await essaisSon()).length, 0, 'aucun son demandé en changeant un réglage');
-  assert.strictEqual(await julie.page.locator('#volume-card').getByText(/La tablette (sonne|parle) à/).count(), 0, 'plus de récapitulatif');
-  // Chaque essai, touché deux fois de suite : une seule question, une seule demande (la suite : essai-son.test.js).
+  // Chaque essai, touché deux fois de suite : une seule demande (la suite : essai-son.test.js).
   const tablettes = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette').length;
   assert.ok(tablettes >= 1, 'une tablette dans la famille');
-  // Chaque essai prévient d'abord, en gros, que ça sonne chez la personne (Tanguy, 14/12).
-  // Annuler : rien ne part.
-  await julie.page.click('#volume-card .volume-essai[data-essai="sonnerie"]');
-  assert.match(await g.texteFenetre(julie), /La tablette de .+ va sonner chez elle, au volume choisi : 70 %\./);
-  await g.repondre(julie, 'Annuler');
-  await julie.page.waitForTimeout(800);
-  assert.strictEqual((await essaisSon()).length, 0, 'Annuler : rien ne sonne');
   for (const [quoi, volume] of [['sonnerie', 70], ['voix', 50], ['appel', 80]]) {
-    await g.doubleAppui(julie, `#volume-card .volume-essai[data-essai="${quoi}"]`);
-    await g.texteFenetre(julie);
-    await julie.page.waitForTimeout(600);
-    assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'double appui : une seule question');
-    await julie.page.locator('.dialog-camera button', { hasText: quoi === 'sonnerie' ? 'Faire sonner' : 'Faire parler' }).click();
+    await g.doubleAppui(julie, `.dialog-volumes [data-essai="${quoi}"]`);
     await g.attendreBase(async () => (await essaisSon()).length >= tablettes, `essai ${quoi}`);
     await julie.page.waitForTimeout(800);
     const demandes = await essaisSon();
     assert.strictEqual(demandes.length, tablettes, `${quoi} : une seule demande`);
     assert.ok(demandes.every((d) => d.quoi === quoi && d.volume === volume), `${quoi} au niveau de la barre`);
     if (quoi !== 'sonnerie') assert.match(demandes[0].parle, /Vous m'entendez bien \?/);
-    await g.repondre(julie, 'Annuler');
-    await g.attendreBase(async () => (await essaisSon()).length === 0, 'Annuler retire la demande');
+    assert.strictEqual(await julie.page.locator(`.dialog-volumes [data-essai="${quoi}"]`).innerText(), 'Arrêter');
+    await julie.page.click(`.dialog-volumes [data-essai="${quoi}"]`);
+    await g.attendreBase(async () => (await essaisSon()).length === 0, '« Arrêter » retire la demande');
   }
-  await enregistrer(julie, 'volume-card');
+  await g.repondre(julie, 'Enregistrer');
   await surLigne(julie, 'volume-card', 'Volumes enregistrés');
   // La tablette repart hors ligne pour la suite (dépannage : « ne redémarrera qu'une fois reconnectée »).
   for (const m of (await g.liste(`families/${fid}/members`)).filter((x) => x.role === 'tablette')) {
@@ -559,7 +545,7 @@ test('Réglage envoyé à la tablette : roue jusqu\'à sa réponse, mot calme si
   await julie.page.waitForTimeout(600);
   await julie.page.click('#volume-card .setting-modify');
   await julie.page.locator('#volume-sonnerie').fill('60');
-  await julie.page.click('#volume-card .setting-edit button[type=submit]');
+  await g.repondre(julie, 'Enregistrer');
   await surLigne(julie, 'volume-card', 'La tablette applique le réglage…');
   await julie.page.waitForTimeout(3200); // la roue reste tant que la tablette n'a pas répondu (un toast partait en 2,5 s)
   assert.strictEqual(await julie.page.locator('#volume-card .reglage-etat.attente').isVisible(), true);
@@ -569,7 +555,7 @@ test('Réglage envoyé à la tablette : roue jusqu\'à sa réponse, mot calme si
   // Tablette muette (éteinte, sans réseau) : un mot calme au bout de 30 s, le réglage est gardé.
   await julie.page.click('#volume-card .setting-modify');
   await julie.page.locator('#volume-sonnerie').fill('90');
-  await julie.page.click('#volume-card .setting-edit button[type=submit]');
+  await g.repondre(julie, 'Enregistrer');
   await surLigne(julie, 'volume-card', 'La tablette applique le réglage…');
   // Les vraies 30 s, sans horloge imitée : avec page.clock, Firestore voyait parfois l'heure de la page en 1970
   // (« update time in the future », CI du lot u 10/12, 2 fois sur 4, Chromium et WebKit).

@@ -120,6 +120,7 @@
     <symbol id="i-points" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></symbol>
     <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-haut" viewBox="0 0 24 24"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></symbol>
@@ -727,28 +728,29 @@
           <div id="volume-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes de la tablette</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="volume-text" class="setting-value"></p>
-            <form id="form-volume" class="setting-edit" hidden>
+            <!-- Les trois volumes : posés dans la fenêtre « Volumes de la tablette » et dans le guide (famille.js, lignesVolumes). -->
+            <template id="volumes-lignes">
               <p class="muted small ecouter-plus-tard" hidden>Vous pourrez faire sonner la tablette dès qu'elle sera branchée.</p>
-                            <div class="setup-son-ligne">
+              <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Sonnerie</strong>
                   <span id="volume-sonnerie-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Quand la tablette sonne pour un appel</p>
+                <p class="muted small volume-aide" role="status">Quand un proche appelle</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
-                  <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Sur la tablette : la faire sonner"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Faire sonner la tablette"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire sonner</span></button>
                 </div>
               </div>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
-                  <strong>Vidéos et messages lus à voix haute</strong>
+                  <strong>Vidéos et messages lus</strong>
                   <span id="volume-value" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Le son des vidéos et la voix qui lit les messages, sur la tablette</p>
+                <p class="muted small volume-aide" role="status">Vidéos et lecture à voix haute</p>
                 <div class="setup-son-ctrl">
-                  <input id="volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages">
-                  <button type="button" class="setup-essai volume-essai" data-essai="voix" aria-label="Sur la tablette : la faire parler"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
+                  <input id="volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages lus">
+                  <button type="button" class="setup-essai volume-essai" data-essai="voix" aria-label="Faire parler la tablette"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire parler</span></button>
                 </div>
               </div>
               <div class="setup-son-ligne">
@@ -756,17 +758,13 @@
                   <strong>Appels</strong>
                   <span id="volume-appel-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Votre voix sur la tablette, pendant un appel</p>
+                <p class="muted small volume-aide" role="status">Votre voix pendant un appel</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
-                  <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Sur la tablette : la faire parler comme pendant un appel"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Faire parler la tablette comme pendant un appel"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire parler</span></button>
                 </div>
               </div>
-              <div class="setting-actions">
-                <button type="button" class="secondary setting-cancel">Annuler</button>
-                <button type="submit" class="primary">Enregistrer</button>
-              </div>
-            </form>
+            </template>
           </div>
           <div id="sons-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><h2>Sonnerie</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
@@ -1247,7 +1245,7 @@
           </details>
           <details>
             <summary>La tablette ne sonne pas quand j'appelle</summary>
-            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Sur la tablette » pour la faire sonner chez <span class="grand-name">votre proche</span>. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
+            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Faire sonner » pour la faire sonner chez <span class="grand-name">votre proche</span>. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
           </details>
           <details>
             <summary>L'appel vidéo ne fonctionne pas</summary>

@@ -40,6 +40,9 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   // l'appli dit pourquoi. Ceux des sonneries jouent le son sur le téléphone (09/12) : ils restent actifs.
   await g.fermerAccueil(nadia).catch(() => {});
   if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-2.png` });
+  await g.ouvrirTuile(nadia, 'settings');
+  await nadia.page.click('#volume-card .setting-modify');
+  await nadia.page.locator('.dialog-volumes').waitFor();
   const etat = await nadia.page.evaluate(() => ({
     boutons: [...document.querySelectorAll('.volume-essai')].map((b) => b.disabled),
     lignes: [...document.querySelectorAll('.ecouter-plus-tard')].map((p) => [p.hidden, p.textContent]),

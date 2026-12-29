@@ -1785,8 +1785,16 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
    grisé et une ligne dit pourquoi (09/12). */
 .setup-essai:disabled { background: var(--surface); color: var(--muted); border-color: var(--line); opacity: .6; }
 .setup-essai:disabled svg { fill: var(--muted); }
-/* Volumes : « Sur la tablette » (Tanguy, 14/12 : « Écouter » ne disait pas que ça sonne chez Mamie), sur une ligne. */
-.volume-essai { width: auto; white-space: nowrap; }
+/* Volumes : « Faire sonner » devient « Arrêter » à la même place, même largeur : rien ne bouge (29/12). */
+.volume-essai { width: 154px; white-space: nowrap; }
+/* Ce que fait la tablette, écrit sur la ligne essayée. */
+.volume-aide.dit { color: var(--accent); font-weight: 600; }
+.volume-aide.attente::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.dialog.dialog-volumes { max-width: 400px; text-align: left; }
+.dialog.dialog-volumes > p { font-size: 16px; color: var(--muted); margin: 0; text-align: left; }
+.dialog.dialog-volumes > .dialog-title { padding: 0 36px 0 0; text-align: left; }
+.dialog-volumes .volumes { margin-bottom: 18px; }
+.dialog-volumes .volumes p { margin: -4px 0 2px; font-size: 16px; line-height: 1.4; }
 /* Ce que devient un réglage du son, écrit sur sa ligne à la place de sa valeur (29/12). */
 .reglage-etat { display: none; }
 .dit > .reglage-etat, .dit .toggle-text > .reglage-etat { display: block; color: var(--accent); }
@@ -1798,7 +1806,6 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
   border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite;
 }
 .son-mot { color: var(--accent); }
-.volume-aide.enregistre { color: var(--accent); font-weight: 700; }
 .ecouter-plus-tard { margin: 0 0 10px; }
 .volume-aide { margin: -4px 0 2px; }
 
@@ -2257,15 +2264,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-camera.attente .dialog-icone::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent); animation: spin 1s linear infinite; }
 .dialog-camera.bien .dialog-icone { background: #16a34a; color: #fff; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
-/* Essai du son fini : la barre du volume, pour l'ajuster sans quitter la fenêtre (Tanguy, 29/12). */
-.dialog-camera .essai-reglage { display: none; margin: 0 0 14px; text-align: left; }
-.dialog-camera.regler .essai-reglage { display: block; }
-.essai-reglage .setup-son-tete { margin-bottom: 0; }
-.essai-reglage input[type=range] { width: 100%; }
-/* Essai du son : le dessin bat doucement tant que la tablette joue vraiment (29/12). */
-.dialog-camera.joue .dialog-icone { animation: son-joue 1s ease-in-out infinite; }
-@keyframes son-joue { 50% { transform: scale(1.12); } }
-@media (prefers-reduced-motion: reduce) { .dialog-camera.joue .dialog-icone { animation: none; } }
 .dialog-camera .dialog-buttons:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule

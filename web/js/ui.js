@@ -270,7 +270,8 @@ export function dialog(message, buttons, extra = null) {
       }
     };
     poserBoutons(buttons);
-    back.addEventListener('click', (e) => { if (e.target === back && !doublon(e)) close(false); });
+    // fondInerte : une fenêtre où l'on règle quelque chose ne se ferme pas d'un toucher à côté (barre lâchée dehors).
+    back.addEventListener('click', (e) => { if (e.target === back && !extra?.fondInerte && !doublon(e)) close(false); });
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -562,23 +563,20 @@ export function direReponseTablette(texte) {
 /**
  * « Vérifier la caméra » (Réglages) : une seule fenêtre, qui change en restant ouverte (on prévient, on attend la
  * tablette, ce que sa caméra voit en direct, comment ça s'est fini).
- * Aussi l'essai du son (29/12) : icone 'son', joue (le son passe en ce moment).
- * corps : ce qu'on règle dans la fenêtre (la barre du volume), montré seulement par un état regler.
- * etat : { titre, texte, boutons, attente, bien, joue, regler, icone, corps } ; boutons : [{ label, value, cls, action }] (action : ne ferme pas).
- * Renvoie { fin: Promise (croix, fond ou bouton qui ferme), maj(etat), ouverte(), fermer() }.
+ * etat : { titre, texte, boutons, attente, bien } ; boutons : [{ label, value, cls, action }] (action : ne ferme pas).
+ * Renvoie { fin: Promise (croix, fond ou bouton qui ferme), maj(etat), ouverte() }.
  */
 export function fenetreCamera(etat) {
   let api = null;
   let boutons = etat.boutons.map((b) => b.label).join('|');
-  const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); api.classe('joue', e.joue); api.classe('regler', e.regler); };
+  const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); };
   const fin = dialog(etat.texte, etat.boutons, {
-    title: etat.titre, icone: etat.icone || 'camera', stack: true, croix: true, cls: 'dialog-camera', corps: etat.corps, api: (a) => { api = a; },
+    title: etat.titre, icone: 'camera', stack: true, croix: true, cls: 'dialog-camera', api: (a) => { api = a; },
   });
   poser(etat);
   return {
     fin,
     ouverte: () => !!api?.ouverte(),
-    fermer: () => api?.fermer(true),
     maj(e) {
       if (!api?.ouverte()) return;
       api.titre(e.titre);
@@ -590,6 +588,18 @@ export function fenetreCamera(etat) {
       poser(e);
     },
   };
+}
+
+/**
+ * « Volumes de la tablette » (Réglages) : les trois barres, leurs essais et « Enregistrer » dans une seule fenêtre
+ * (Tanguy, 29/12 : « on est dans une fenêtre qui ouvre une fenêtre »). enregistrer(bouton, fenetre) : { fermer(), texte(t) }.
+ */
+export function fenetreVolumes(phrase, corps, enregistrer) {
+  let api = null;
+  return dialog(phrase, [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: 'Enregistrer', cls: 'primary', action: (b) => enregistrer(b, api) },
+  ], { title: 'Volumes de la tablette', corps, croix: true, fondInerte: true, cls: 'dialog-volumes', api: (a) => { api = a; } });
 }
 
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */

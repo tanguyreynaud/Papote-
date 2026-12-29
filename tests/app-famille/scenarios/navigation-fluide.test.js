@@ -72,16 +72,16 @@ test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout
   await julie.page.locator('#form-family-name').waitFor();
   await julie.page.waitForTimeout(500);
   assert.strictEqual(await champActif(julie), '', 'aucun champ ne prend la main (pas de clavier)');
-  // Volumes ouvert (grand), puis la Nuit, plus bas : la Nuit arrive par son titre, juste sous l'en-tête.
-  await julie.page.click('#volume-card h2');
-  await julie.page.locator('#volume-card .setting-edit').waitFor();
+  // Ordre d'appel ouvert (grand), puis la Nuit, plus bas : la Nuit arrive par son titre, juste sous l'en-tête.
+  await julie.page.click('#sos-ordre-card h2');
+  await julie.page.locator('#sos-ordre-card .setting-edit').waitFor();
   await julie.page.waitForTimeout(700);
   await julie.page.click('#sleep-card h2');
   await julie.page.locator('#sleep-card .setting-edit').waitFor();
   await julie.page.waitForTimeout(900);
   const ecart = await titreSousEntete('sleep-card');
   assert.ok(ecart >= 0 && ecart <= 24, `titre de « Nuit » juste sous l'en-tête (écart ${ecart} px)`);
-  assert.strictEqual(await julie.page.locator('#volume-card .setting-edit').isVisible(), false, 'un seul réglage ouvert à la fois');
+  assert.strictEqual(await julie.page.locator('#sos-ordre-card .setting-edit').isVisible(), false, 'un seul réglage ouvert à la fois');
   // Retour du téléphone : le réglage se referme, on reste sur Réglages.
   await julie.page.goBack();
   await julie.page.waitForTimeout(700);
