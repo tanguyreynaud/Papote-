@@ -2602,6 +2602,9 @@
         e.style.zIndex = 5;
         Anime.jouer(e, images, { duration: Dames.duree(c), easing: c.pris.length ? 'linear' : 'ease-in-out' });
         setTimeout(function () { e.style.zIndex = ''; }, Dames.duree(c));
+        // Un pion qui devient dame : la couronne arrive avec lui, pas dès le départ.
+        var couronne = p.s.dernier && p.s.dernier.dame && e.querySelector('svg');
+        if (couronne) Anime.jouer(couronne, [{ opacity: 0 }, { opacity: 0 }], { duration: Dames.duree(c) });
       }
       if (p.s.dernier && p.s.dernier.dame && e) Anime.sauter(e, sansVol ? 0 : Dames.duree(c));
       var pile = p.zone.querySelector(p.s.dernier.joueur === 0 ? '.moi .jx-da-pris' : '.lui .jx-da-pris');
