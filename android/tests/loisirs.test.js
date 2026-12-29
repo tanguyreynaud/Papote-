@@ -332,7 +332,7 @@ for (const n of ['facile', 'moyen', 'difficile']) test(`quiz ${n} : les 300 ques
     await clic(`[data-niveau=${n}]`);
     const mauvais = [];
     for (let k = 1; k <= 30; k++) {
-      if (k === 11 || k === 21) await clic('.lz-page');
+      if (k === 11 || k === 21) await clic('.df-aprespage');
       await clic(`[data-partie="${k}"]`);
       if (k === 1) {
         await clic('.lz-reponse');
