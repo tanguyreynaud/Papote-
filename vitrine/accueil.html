@@ -74,8 +74,8 @@
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
      dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
      pour prendre la même place : rien ne saute quand la vraie police arrive. -->
-<link rel="preload" as="image" type="image/avif" media="(max-width: 900px)" imagesrcset="haut-tel-700.avif?v=4e3faa81 700w, haut-tel.avif?v=95c500ec 1050w" imagesizes="min(calc(100vw - 40px), 544px, 73vh)" fetchpriority="high">
-<link rel="preload" as="image" type="image/avif" media="(min-width: 900.1px)" imagesrcset="haut-1088.avif?v=2256bff5 1088w, haut.avif?v=92452397 1360w" imagesizes="544px" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" media="(max-width: 900px)" imagesrcset="haut-tel-700.avif?v=66b88b0d 700w, haut-tel.avif?v=d315cf3e 1050w" imagesizes="min(calc(100vw - 40px), 544px, 73vh)" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" media="(min-width: 900.1px)" imagesrcset="haut-1088.avif?v=466353d5 1088w, haut.avif?v=f1f23bd1 1360w" imagesizes="544px" fetchpriority="high">
 <link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -195,13 +195,13 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
    Depuis le 28/12, une image composée (la mamie, la tablette, le téléphone) : elle garde ses proportions, jamais rognée,
    une version carrée sur ordinateur (« haut »), une plus large sur téléphone (« haut-tel »).
    Fond crème tant que l'image n'est pas là. */
-.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
+.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band) url(data:image/webp;base64,UklGRmIBAABXRUJQVlA4IFYBAABQCACdASogAB8APlEijkQjoiEYBAA4BQSxAE6ZQjzP2bem2wzgQYDbjXbBKAfSHeYDxx62/gXvSrkqqfwRrMzlWEqrfDjD6MftHgAA/vZqKKtgQbUur6bGxmJpbxhcf9PXSVzBYWo+7JsRLYnUCmOHUqRu7E3HSGLNW/+/ysZ58dXeAasc5y0IR90IrVBEUBiidrOsE37wFSkUdtk8LZLmO6g98SPWlsHeJv93gY4ctbSx2tbaPvjR+dpYzkPsk0OuH/ppBDLt/1rScMJ95P9Uti/nTixNhLnthpBZ5F39J8BKh7R/iNykbS7f92VYd8rc93l+tgjHlro3d8ONljqDJnij7adn4AWaD5ZIydRLJgbk1E5eQsr7iPfdbE3dtQoPtLg92EEjqBFl3KMbt7F5excfqCwEUe4dc18lXLndTWuNePJaA2V6wvTPCRnMK7B+X6WpgAA=) center / 100% 100%; box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
 .hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .prix-detail { color: var(--muted); margin-top: -1rem; }
 @media (max-width: 900px) {
   .hero { padding-top: 1rem; }
   .hero .wrap { gap: .9rem; }
-  .hero-photo { grid-column: 1; justify-self: center; margin: 0 auto .2rem; width: min(100%, 34rem, 73vh); aspect-ratio: 350 / 250; border-radius: 20px; box-shadow: none; }
+  .hero-photo { grid-column: 1; justify-self: center; margin: 0 auto .2rem; width: min(100%, 34rem, 73vh); aspect-ratio: 350 / 250; border-radius: 20px; box-shadow: none; background-image: url(data:image/webp;base64,UklGRh4BAABXRUJQVlA4IBIBAAAQBwCdASogABcAPlEejEQjoaEYDAYAOAUEoAnTKEddaDORRntsAxk5EAFATbfUaWkPEJub7gOqbH9iVf/t3cemgAD+9SAa/NmmMK4McLuNzplY53eDFocwHlIHVF76Btt992Sqc9zOAdHpBSawzgnNThNE5yAyeUJ3ZwNoGlvrB/a69Yadugmw/iFtAlW5M90TP7UBm2+GWL3YGUAmVc0wdjKt47m6opyC7k1T/s47s3ihxvBRA86DmR3Sz7jaSOALEc7J6ba3i7qUAPdFld9yPRP0Ou7zs2qTgx+UzJjCCuKe82M+yYwZ9LrxN6Xe9WUEQ1uWOE9l3k/Wl2xkG6ikdAln/l9vKXF/OxvN3QYGgAAA); }
   .hero-text { gap: .9rem; }
   .hero-text .lead { order: 3; }
   .hero-text .prix-detail { margin-top: -.7rem; font-size: .98rem; }
@@ -260,8 +260,12 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .side h2 { margin-bottom: 1rem; font-size: clamp(1.5rem, 3.2vw, 2rem); }
 .side { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; overflow: hidden; }
 .im { display: contents; }
+/* Chargement doux : la place est déjà prise, l'image apparaît en fondu quand elle est arrivée. Sans script, elle est visible d'office. */
+.fondu { transition: opacity .4s ease; }
+.fondu.attend { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .fondu { transition: none; } }
 .side img { display: block; width: 100%; height: auto; aspect-ratio: 7 / 5; object-fit: contain; background: linear-gradient(140deg, #ffe9a8, #ffd0c4); }
-.s-famille img { padding: 3% 5%; background: linear-gradient(140deg, #cfe0ff, #ecd2fb); }
+.s-famille img { background: linear-gradient(140deg, #cfe0ff, #ecd2fb); }
 .side-texte { display: grid; gap: .5rem; padding: clamp(1.3rem, 3vw, 2rem); }
 .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
 .feats li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .8rem; align-items: start; }
@@ -462,7 +466,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="hero">
     <div class="wrap">
       <figure class="hero-photo">
-        <picture><source media="(max-width: 900px)" type="image/avif" srcset="haut-tel-700.avif?v=4e3faa81 700w, haut-tel.avif?v=95c500ec 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/avif" srcset="haut-1088.avif?v=2256bff5 1088w, haut.avif?v=92452397 1360w" sizes="544px"><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
+        <picture><source media="(max-width: 900px)" type="image/avif" srcset="haut-tel-700.avif?v=66b88b0d 700w, haut-tel.avif?v=d315cf3e 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/avif" srcset="haut-1088.avif?v=466353d5 1088w, haut.avif?v=f1f23bd1 1360w" sizes="544px"><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
       </figure>
       <div class="hero-text">
         <h1>Toute la famille réunie <span>pour papoter.</span></h1>
@@ -493,7 +497,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <div class="tous-deux">
         <div class="tous-image">
-          <picture class="im"><source type="image/avif" srcset="defile-pour-tous-800.avif?v=1908185e 800w, defile-pour-tous.avif?v=7914f299 1600w" sizes="(max-width: 760px) 92vw, 580px"><img src="defile-pour-tous.webp?v=e4384473" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy"></picture>
+          <picture class="im"><source type="image/avif" srcset="defile-pour-tous-1158.avif?v=123746b2 1158w, defile-pour-tous.avif?v=7914f299 1600w" sizes="(max-width: 760px) 92vw, 580px"><img src="defile-pour-tous.webp?v=e4384473" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy"></picture>
           <svg class="fleches" viewBox="0 0 1400 1000" aria-hidden="true"><path d="M1455 178C1330 70 1130 60 945 172"/><path d="M1002 96 938 178l100 12"/><path d="M1462 500c-26 26-44 44-62 74"/><path d="M1396 512l-2 72 66-28"/></svg>
         </div>
         <div class="tous-textes">
@@ -522,17 +526,17 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <div class="steps">
         <div class="step">
-          <figure class="visuel v1"><picture class="im"><source type="image/avif" srcset="bas-photos-640.avif?v=c9db5970 640w, bas-photos.avif?v=e1840912 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-photos.webp?v=97ca0a14" alt="La photo d'un bébé choisie sur le téléphone s'affiche en grand sur la tablette, avec le mot de Julie. Une bulle dit : Mamie a vu votre photo" width="900" height="643" loading="lazy"></picture></figure>
+          <figure class="visuel v1"><picture class="im"><source type="image/avif" srcset="bas-photos-618.avif?v=e15064b0 618w, bas-photos.avif?v=e1840912 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-photos.webp?v=97ca0a14" alt="La photo d'un bébé choisie sur le téléphone s'affiche en grand sur la tablette, avec le mot de Julie. Une bulle dit : Mamie a vu votre photo" width="900" height="643" loading="lazy"></picture></figure>
           <h3>Partagez des photos</h3>
           <p>Une photo, un petit mot : c'est en grand sur la tablette dans la minute. Le reste du temps, les photos de la famille défilent, comme dans un cadre.</p>
         </div>
         <div class="step">
-          <figure class="visuel v3"><picture class="im"><source type="image/avif" srcset="bas-appel-640.avif?v=1423da41 640w, bas-appel.avif?v=8bb717b1 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-appel.webp?v=af5f1f5b" alt="Un appel vidéo : une maman et sa fille en grand sur la tablette, sa grand-mère sur le téléphone de la famille" width="900" height="643" loading="lazy"></picture></figure>
+          <figure class="visuel v3"><picture class="im"><source type="image/avif" srcset="bas-appel-618.avif?v=d1a1d959 618w, bas-appel.avif?v=8bb717b1 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-appel.webp?v=af5f1f5b" alt="Un appel vidéo : une maman et sa fille en grand sur la tablette, sa grand-mère sur le téléphone de la famille" width="900" height="643" loading="lazy"></picture></figure>
           <h3>Appelez en vidéo</h3>
           <p>La tablette sonne, et l'appel démarre dès qu'on regarde l'écran. Dans l'autre sens, un toucher sur votre photo fait sonner votre portable.</p>
         </div>
         <div class="step">
-          <figure class="visuel v2"><picture class="im"><source type="image/avif" srcset="bas-reglages-640.avif?v=300d9f5b 640w, bas-reglages.avif?v=c1a22b04 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-reglages.webp?v=3e5ad4f7" alt="Dans les réglages de l'appli, Loisirs est activé : le bouton Loisirs est sur l'accueil de la tablette" width="900" height="643" loading="lazy"></picture></figure>
+          <figure class="visuel v2"><picture class="im"><source type="image/avif" srcset="bas-reglages-618.avif?v=a18d96fb 618w, bas-reglages.avif?v=c1a22b04 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-reglages.webp?v=3e5ad4f7" alt="Dans les réglages de l'appli, Loisirs est activé : le bouton Loisirs est sur l'accueil de la tablette" width="900" height="643" loading="lazy"></picture></figure>
           <h3>Gérez ses réglages</h3>
           <p>Volume, météo, loisirs, heures de nuit : vous changez tout à distance, sans vous déplacer.</p>
         </div>
@@ -543,7 +547,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="band">
     <div class="wrap split">
       <article class="side s-proche">
-        <picture class="im"><source type="image/avif" srcset="carte-proche-800.avif?v=0e117585 800w, carte-proche.avif?v=9b8486e7 1400w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-proche.webp?v=8c18d3b2" alt="Une grand-mère sourit à côté de sa tablette Papote, branchée à une prise, qui montre l'heure, la météo et une photo de la famille" width="1120" height="800" loading="lazy"></picture>
+        <picture class="im"><source type="image/avif" srcset="carte-proche-1012.avif?v=b2867277 1012w, carte-proche.avif?v=4c7fb862 1518w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-proche.webp?v=1301dc63" alt="Une grand-mère sourit à côté de sa tablette Papote, branchée à une prise, qui montre l'heure, la météo et une photo de la famille" width="1120" height="800" loading="lazy"></picture>
         <div class="side-texte">
         <p class="eyebrow">Pour votre proche</p>
         <h2>On la branche, <span class="trait">et c'est parti.</span></h2>
@@ -556,7 +560,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </div>
       </article>
       <article class="side s-famille">
-        <picture class="im"><source type="image/avif" srcset="carte-famille-800.avif?v=b68b0379 800w, carte-famille.avif?v=8dfc693c 1400w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-famille.webp?v=ca84535a" alt="L'appli Papote sur trois téléphones, celui de Julie, de Thomas et d'Anne : les messages, l'accueil et les rappels" width="1120" height="800" loading="lazy"></picture>
+        <picture class="im"><source type="image/avif" srcset="carte-famille-1012.avif?v=c68b5987 1012w, carte-famille.avif?v=bfcb3315 1518w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-famille.webp?v=e07af14e" alt="L'appli Papote sur trois téléphones, celui de Julie, de Thomas et d'Anne : les messages, l'accueil et les rappels" width="1120" height="800" loading="lazy"></picture>
         <div class="side-texte">
         <p class="eyebrow">Pour la famille</p>
         <h2>Toute la famille <span class="trait">papote.</span></h2>
@@ -764,6 +768,17 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
     </div>
   </section>
+<script>
+  // Fondu des images qui ne sont pas encore arrivées (style « fondu »).
+  function fondu(images) {
+    images.forEach(function (i) {
+      if (i.complete) return;
+      function montre() { i.classList.remove('attend'); }
+      i.classList.add('fondu', 'attend');
+      i.addEventListener('load', montre); i.addEventListener('error', montre);
+    });
+  }
+  fondu([].slice.call(document.querySelectorAll('main img[loading=lazy]')));</script>
 </main>
 <footer>
   <!-- Pied de page (Tanguy, 17/11 : « on s'y perd ») : trois blocs nommés, un lien par ligne. -->

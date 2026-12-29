@@ -243,6 +243,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 /* « Appels vidéo » et « Simplicité » : une seule image composée. La tablette branchée et déjà allumée (Tanguy, 28/12 ; avant, l'écran d'attente disait le contraire du titre). */
 .branchee { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 .im { display: contents; }
+/* Chargement doux : la place est déjà prise, l'image apparaît en fondu quand elle est arrivée. Sans script, elle est visible d'office. */
+.fondu { transition: opacity .4s ease; }
+.fondu.attend { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .fondu { transition: none; } }
 </style>
 </head>
 <body>
@@ -637,6 +641,18 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   }).catch(function () {});
   compter(premier === 'tour' ? 'decouvrir' : premier === 'e1' ? 'prix-ouvert' : 'connexion');
 })();
+</script>
+<script>
+  // Fondu des images qui ne sont pas encore arrivées (style « fondu »).
+  function fondu(images) {
+    images.forEach(function (i) {
+      if (i.complete) return;
+      function montre() { i.classList.remove('attend'); }
+      i.classList.add('fondu', 'attend');
+      i.addEventListener('load', montre); i.addEventListener('error', montre);
+    });
+  }
+  fondu([].slice.call(document.querySelectorAll('.cadre img[loading=lazy]')));
 </script>
 <script src="chat-support.js" defer></script>
 </body>
