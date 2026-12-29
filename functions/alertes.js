@@ -175,7 +175,7 @@ async function tablettesARegarder(db, maintenant) {
 // Tablettes sans doute muettes à cause d'une panne de Papote (panne-tablettes.js) : ensemble de leurs chemins. Lu
 // seulement quand une alerte « ne répond plus » va partir ou est retenue : rien de plus à lire quand tout va bien.
 async function tablettesEnPanne(db, maintenant, enPause, enRetour) {
-  const { tombeesEnsemble, TOUR_MANQUE_MS } = require('./panne-tablettes');
+  const { tombeesEnsemble, FAMILLES_MIN, TOUR_MANQUE_MS } = require('./panne-tablettes');
   const membres = db.collectionGroup('members').where('role', '==', 'tablette');
   const [manquantes, parc] = await Promise.all([
     membres.where('lastOnline', '<', new Date(maintenant - TOUR_MANQUE_MS)).get(),
@@ -184,7 +184,7 @@ async function tablettesEnPanne(db, maintenant, enPause, enRetour) {
   // Déjà signalées avant (muettes depuis longtemps) : elles ne disent rien de ce qui arrive maintenant.
   const docs = manquantes.docs.filter((d) => !(d.get('alerteType') === 'silence' && !d.get('alerteRetenue')) && !enRetour.has(d.id));
   const fids = [...new Set(docs.map((d) => d.ref.parent.parent.id))];
-  if (fids.length < 2) return new Set();
+  if (fids.length < FAMILLES_MIN) return new Set();
   const familles = new Map((await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['abonnement', 'veille', 'chezPapote'] }))
     .filter((f) => f.exists).map((f) => [f.id, f.data()]));
   const muettes = docs.filter((d) => {
