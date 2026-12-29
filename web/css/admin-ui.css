@@ -1483,7 +1483,8 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .pc-choix input { width: 32px; height: 32px; flex: none; margin: 0; accent-color: var(--accent); }
 .admin-body .pc-choix:has(input:checked) { border-color: var(--accent); background: var(--indigo-fond); font-weight: 700; }
 .admin-body .quantite-ligne.avec-coche { padding-left: 10px; cursor: pointer; }
-.admin-body .quantite-ligne .pc-coche { width: 32px; height: 32px; margin: 0; flex: none; accent-color: var(--ok); font: inherit; margin-top: calc((1lh - 32px) / 2); }
+.admin-body .quantite-ligne .pc-coche { width: 32px; height: 32px; margin: 0; flex: none; accent-color: var(--ok); }
+.admin-body .quantite-ligne .quantite-nom > .pc-coche { font: inherit; margin-top: calc((1lh - 32px) / 2); }
 .admin-body .quantite-ligne:has(.pc-coche:checked) { border-color: var(--ok); background: var(--vert-fond); }
 /* Ligne qu'on ne peut pas cocher : seule la case pâlit, le texte reste lisible (contraste). */
 .admin-body .quantite-ligne .pc-coche:disabled { opacity: .5; }
