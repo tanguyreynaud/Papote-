@@ -22,6 +22,10 @@ async function ouvrirAjout(t) {
 }
 
 test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablette, suppression', async () => {
+  // Dans l'heure qui suit la sonnerie, l'appli ne propose pas « Seulement … » (le rappel est encore affiché) : l'essai était
+  // rouge le mardi et le vendredi entre 14 h 30 et 15 h 30 (vu le 29/12). Une autre heure est prise à ce moment-là.
+  const heureParis = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date());
+  const heureKine = heureParis >= '14:20' && heureParis < '15:35' ? '18:30' : '14:30';
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   // L'anniversaire donné à l'inscription est déjà là, dans l'onglet Anniversaires (21/12).
@@ -58,7 +62,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await julie.page.fill('#rem-title', 'Kiné');
   await julie.page.check('input[name="rem-kind"][value="rdv"]');
   await julie.page.selectOption('#rem-repeat', 'weekly');
-  await julie.page.fill('#rem-time', '14:30');
+  await julie.page.fill('#rem-time', heureKine);
   await julie.page.click('#btn-reminder');
   await julie.page.locator('#rem-error', { hasText: 'Choisissez au moins un jour' }).waitFor();
   await julie.page.locator('#rem-days label', { hasText: 'Mar' }).locator('input').check();
@@ -71,7 +75,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await julie.page.click('#btn-reminder');
   const kine = julie.page.locator('#reminders li', { hasText: 'Kiné' });
   await kine.waitFor();
-  assert.match(await kine.innerText(), /Le mar, ven à 14 h 30/);
+  assert.match(await kine.innerText(), new RegExp(`Le mar, ven à ${heureKine.replace(':', ' h ')}`));
   assert.match(await kine.innerText(), /La tablette prévient 1 h avant · jusqu'au/);
 
   // Une seule fois, demain.
@@ -86,7 +90,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const rappels = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/reminders`); return l.length === 3 && l; }, '3 rappels enregistrés');
   const k = rappels.find((r) => r.title === 'Kiné');
   assert.deepStrictEqual({ kind: k.kind, repeat: k.repeat, days: k.days.sort(), time: k.time, avanceMin: k.avanceMin, finLe: k.finLe },
-    { kind: 'rdv', repeat: 'weekly', days: [2, 5], time: '14:30', avanceMin: 60, finLe: jour(60) });
+    { kind: 'rdv', repeat: 'weekly', days: [2, 5], time: heureKine, avanceMin: 60, finLe: jour(60) });
   assert.strictEqual(rappels.find((r) => r.title === 'Coiffeur').date, jour(1));
 
   // Modifier : le Doliprane passe à 10 h 30.
@@ -115,7 +119,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
       .formatToParts(new Date()).map((x) => [x.type, x.value]));
     for (let i = 0; i < 8; i++) {
       const d = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + i));
-      if (i === 0 && `${p.hour}:${p.minute}` >= '14:30') continue;
+      if (i === 0 && `${p.hour}:${p.minute}` >= heureKine) continue;
       if ([2, 5].includes(d.getUTCDay())) return d.toISOString().slice(0, 10);
     }
     return null;
