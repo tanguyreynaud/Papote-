@@ -3533,7 +3533,7 @@ function closeSheets() {
     if ($('form-post').classList.contains('busy')) setBusy('');
     // Refermée par la personne (croix, Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
     // vidéo prête ou qui se prépare encore, légende : tout est gardé 24 h et revient en rouvrant « Envoyer une
-    // photo » ou « Envoyer une vidéo ». « Tout retirer » dans la fenêtre, lui, efface. Envoi parti : plus rien à garder.
+    // photo » ou « Envoyer une vidéo ». « Annuler » dans la fenêtre, lui, efface. Envoi parti : plus rien à garder.
     const b = commence;
     commence = null;
     if (b && !b.fini && aDuContenu(b)) {
@@ -3579,29 +3579,23 @@ $('sheet-post').addEventListener('click', (e) => {
   if (!e.target.isConnected || !aCoteDeLaFeuille(e)) return;
   history.back();
 });
-// « Tout retirer » : photos, vidéo (même en préparation) et légende sont effacés, la fenêtre redevient neuve.
-$('post-retirer').addEventListener('click', () => {
+// « Annuler » (Tanguy, 29/12, à la place de « Tout retirer ») : après confirmation, photos, vidéo (même en préparation)
+// et légende sont effacés et la fenêtre se ferme. La croix et le Retour, eux, gardent tout 24 h.
+function questionAnnuler(b) {
+  if (b.kind === 'video' && (b.video || b.enCours || b.prep || b.toucher)) return 'Effacer cette vidéo ?';
+  const n = b.photos.length + b.aPreparer;
+  if (n > 1) return `Effacer ces ${n} photos ?`;
+  return n ? 'Effacer cette photo ?' : 'Effacer votre texte ?';
+}
+$('post-retirer').addEventListener('click', async () => {
   const b = commence;
-  if (!b || $('form-post').classList.contains('busy')) return;
-  notePhoto('tout retiré');
-  oublierCommence(b);
-  const neuf = commenceDe(b.kind);
-  neuf.titre = b.titre;
-  commence = neuf;
-  brouillonPid = neuf.pid;
-  pendingPhotos = neuf.photos;
-  photosAPreparer = 0;
-  pendingVideo = null;
-  oublierApercuVideo();
-  preparationVideo(null);
-  $('video-go').hidden = true;
-  $('form-post').classList.remove('video-attend');
-  $('post-text').value = '';
-  compterLegende();
-  textesGarder(b.kind, true);
-  setStatus('');
-  syncAddSheet();
-  toast('Tout est retiré', 2500);
+  const feuille = feuilleNo;
+  const libre = () => b && commence === b && !b.fini && feuilleNo === feuille && !$('form-post').classList.contains('busy');
+  if (!libre()) return;
+  if (!await askConfirm(questionAnnuler(b), 'Effacer', 'Garder') || !libre()) return;
+  notePhoto('annulé');
+  oublierCommence(b); // marqué fini : la fermeture qui suit ne garde rien
+  history.back();
 });
 
 function oublierApercuVideo() {
@@ -3944,7 +3938,7 @@ async function addVideoFile(file) {
   if (!file) return;
   if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   // Fenêtre refermée pendant « Votre vidéo se prépare » : la préparation continue tant que Papote est à l'écran, et
-  // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Tout retirer » ou un envoi parti l'arrêtent.
+  // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Annuler » ou un envoi parti l'arrêtent.
   // Elle n'arrive jamais dans « Envoyer une photo » (vrai essai de Tanguy du 10/12).
   const b = commence;
   const { ici, vivant } = suiviCommence(b);
@@ -4162,7 +4156,7 @@ $('form-post').addEventListener('submit', async (e) => {
 // prête »). Une vidéo ou des photos qui se préparent continuent derrière, tant que Papote est à l'écran. Il est aussi
 // écrit dans la mémoire du téléphone (papote-brouillons) : l'appli fermée, rechargée par le téléphone ou tuée derrière
 // une autre, il revient pareil ; si la fenêtre était ouverte à ce moment-là, elle se rouvre toute seule (Tanguy, 04/12).
-// Effacé par « Tout retirer », par l'envoi, à la déconnexion, et après 24 h. Deux lignes par sorte : la légende
+// Effacé par « Annuler », par l'envoi, à la déconnexion, et après 24 h. Deux lignes par sorte : la légende
 // (réécrite à chaque lettre) et les images (seulement quand elles changent, elles sont lourdes). pid : l'identifiant du
 // futur envoi ; s'il est déjà dans papote-envois, c'est que « Envoyer » a été touché juste avant la fermeture : l'envoi
 // part tout seul et rien ne revient (pas de doublon).

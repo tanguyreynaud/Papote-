@@ -467,7 +467,7 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
 // 1. La croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation continuait : son anneau
 //    revenait dans « Envoyer une photo ». La croix annule tout, et rien ne passe d'une feuille à l'autre.
 // 2. Vidéo en plein écran : aucun bouton pour en sortir. Le plein écran porte sur la boîte, avec « Fermer ».
-test('Vidéo : la croix pendant la préparation la garde, prête à la réouverture ; « Tout retirer » ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
+test('Vidéo : la croix pendant la préparation la garde, prête à la réouverture ; « Annuler » ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -500,8 +500,12 @@ test('Vidéo : la croix pendant la préparation la garde, prête à la réouvert
   await p.click('.fab[data-add="video"]');
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   assert.strictEqual(await p.locator('#video-review').isVisible(), true, 'l\'aperçu de la vidéo gardée');
-  // « Tout retirer », puis une autre vidéo, qui part normalement.
+  // « Annuler », puis une autre vidéo, qui part normalement.
   await p.click('#post-retirer');
+  await p.getByText('Effacer cette vidéo ?').waitFor();
+  await g.repondre(julie, 'Effacer');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.click('.fab[data-add="video"]');
   await p.locator('#video-hint').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#video-review').isVisible(), false);
   await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));

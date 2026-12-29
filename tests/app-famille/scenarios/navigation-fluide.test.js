@@ -302,3 +302,17 @@ test('Barre du bas : un toucher qui glisse un peu agit au premier coup, une seul
   await julie.page.waitForTimeout(600);
   assert.strictEqual(await g.vue(julie), 'view-support', 'un vrai glissement n\'ouvre rien');
 });
+
+test('« Envoyer une photo » ne colle pas à la barre du bas : au moins 16 px entre les deux (Tanguy, 29/12)', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 412, hauteur: 818 });
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await p.locator('.nav .nav-item', { hasText: 'Photos' }).click();
+  const bouton = p.locator('.fab[data-add="photo"]');
+  await bouton.waitFor({ state: 'visible' });
+  await p.waitForTimeout(500);
+  const b = await bouton.boundingBox();
+  const barre = await p.locator('.nav').boundingBox();
+  const ecart = barre.y - (b.y + b.height);
+  assert.ok(ecart >= 16, `écart avec la barre : ${ecart} px`);
+});

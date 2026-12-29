@@ -91,13 +91,27 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   await p.click('.fab[data-add="photo"]');
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#previews img').count(), 1, 'toujours là');
-  // « Tout retirer » : la fenêtre redevient neuve.
+  // « Annuler » (Tanguy, 29/12) : une question d'abord ; « Garder » et le Retour du téléphone n'effacent rien.
   await p.click('#post-retirer');
-  await g.toast(julie, 'Tout est retiré');
+  await p.getByText('Effacer cette photo ?').waitFor();
+  await g.repondre(julie, 'Garder');
+  assert.ok(await p.locator('#sheet-post').isVisible(), '« Garder » : la fenêtre reste');
+  await p.click('#post-retirer');
+  await p.getByText('Effacer cette photo ?').waitFor();
+  await p.goBack();
+  await p.getByText('Effacer cette photo ?').waitFor({ state: 'detached' });
+  assert.ok(await p.locator('#sheet-post').isVisible(), 'Retour du téléphone : la question se ferme, pas la fenêtre');
+  assert.strictEqual(await p.locator('#previews img').count(), 1, 'la photo est toujours là');
+  assert.strictEqual(await p.inputValue('#post-text'), 'Pour plus tard', 'la légende aussi');
+  // « Effacer » : tout est effacé et la fenêtre se ferme ; rouverte, elle est neuve.
+  await p.click('#post-retirer');
+  await g.repondre(julie, 'Effacer');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.click('.fab[data-add="photo"]');
   await p.locator('#pickers').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#previews img').count(), 0, 'plus de photo');
   assert.strictEqual(await p.inputValue('#post-text'), '', 'plus de légende');
-  assert.ok(await p.locator('#post-retirer').isHidden(), '« Tout retirer » caché quand il n\'y a rien');
+  assert.ok(await p.locator('#post-retirer').isHidden(), '« Annuler » caché quand il n\'y a rien');
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
