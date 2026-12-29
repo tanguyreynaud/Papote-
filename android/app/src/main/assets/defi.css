@@ -183,3 +183,18 @@ body.night .df-croix, body.night .df-gauche span { background: #252238; border-c
 .jx-defi .df-niveaux .lz-carte:nth-child(2) { background: #c2410c; background: -webkit-linear-gradient(-45deg, #9f1239, #c2410c); background: linear-gradient(135deg, #9f1239, #c2410c); background-origin: border-box; }
 .jx-defi .df-niveaux .lz-carte:nth-child(3) { background: #a3260f; background: -webkit-linear-gradient(-45deg, #6b0f2b, #a3260f); background: linear-gradient(135deg, #6b0f2b, #a3260f); background-origin: border-box; }
 .df-niveaux .lz-carte.lz-suite { border-color: #fcd34d; }
+/* L'écran de fin, refait le 29/12 : une carte claire, les quatre étoiles sur une ligne qui tient, une idée par ligne. */
+.df-fin { background: #fff; border-color: #ddd8fb; color: #44403c; -webkit-justify-content: center; justify-content: center; }
+.df-fin .g { font-size: 7.6vmin; color: #3730a3; }
+.df-fin .e { margin: 2vmin 0 2.6vmin; } .df-fin .e .lz-etoile { width: 9.6vmin; height: 9.6vmin; margin: 0 .7vmin; }
+.df-fin .p { padding: 0 2vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 700; line-height: 1.25; }
+.df-fin .p b { margin-bottom: .6vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 5.4vmin; line-height: 1.1; color: #22201d; }
+.df-fin .d { width: 48vmin; margin-top: 3vmin; padding-top: 2.4vmin; border-top: .5vmin solid #e8e6fd; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; font-weight: 700; }
+body.night .df-fin { background: #252238; border-color: #4b4670; color: #cfc9e2; } body.night .df-fin .g { color: #c7c2f0; } body.night .df-fin .p b { color: #f1eefb; } body.night .df-fin .d { border-color: #4b4670; }
+.jeux.jx-defi .jx-bas .df-passer { width: 30vmin; }
+.df-definition small { display: block; margin-top: .8vmin; font-size: .74em; font-weight: 700; color: #57534e; }
+body.night .df-definition small { color: #cfc9e2; }
+/* La réponse touchée à côté : en rouge, comme au quiz (Tanguy, 29/12). */
+.df-ex .lz-reponse.touchee, .df-lot.touchee { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; }
+.df-prise.touchee > .df-carte, .df-vignette.touchee { border-color: #dc2626; }
+body.night .df-ex .lz-reponse.touchee, body.night .df-lot.touchee { background: #4c1d1d; border-color: #f87171; color: #fecaca; }

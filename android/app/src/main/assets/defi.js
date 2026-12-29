@@ -174,10 +174,18 @@
     tete.appendChild(r); C.enHaut(tete);
     page = el('div', 'df-ex dp-' + d.id);
     C.bas(retour(versJour));
+    if (!e.fait) C.bas(C.bouton('Passer', 'df-passer', function () { if (tropTot()) C.signe(this); else passer(); }));
     ECRANS[d.id]();
     C.corps(page);
     if (e.fait) C.bas(C.bouton(!derniere() ? 'Suivant' : faits() < PAR_JOUR ? 'Exercice suivant' : 'Voir le résultat', 'plein lz-fort df-suivant', function () { if (tropTot()) { C.signe(this); return; } if (derniere()) apres(); else manche(); }));
     if (!C.surPlace()) { arriver(page, 'h2', 0); arriver(page, '.df-arrive, .lz-reponse', 60, 120); }
+  }
+  // Un exercice qui ne plaît pas : un autre prend sa place, rien n'est compté (Tanguy, 29/12). Tout a été passé : on refait le tour.
+  function passer() {
+    var p = defi.passes = (defi.passes || []).concat(defi.exos[rang].id), autre = X.remplacer(serie(), defi.exos, p);
+    if (!autre) { defi.passes = [defi.exos[rang].id]; autre = X.remplacer(serie(), defi.exos, defi.passes); }
+    defi.exos[rang] = autre; defi.ex[rang] = null;
+    ouvrirExercice(rang);
   }
   function aide(texte, fn) { if (!e.fait) C.bas(C.bouton(texte, 'lz-aide', function () { if (tropTot()) C.signe(this); else fn(this); })); }
 
@@ -187,7 +195,7 @@
     aller('fin');
   }
 
-  var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !', 'Tout à fait !', 'Bien joué !', 'Parfait !', 'Voilà !', 'Excellent !'];
+  var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !', 'Tout à fait !', 'Bien joué !', 'Parfait !', 'Trouvé !', 'Excellent !'];
   function finir(bon, depuis) {
     if (e.fait) return;
     var x = defi.ex[rang];
@@ -446,7 +454,7 @@
         dr.appendChild(el('p', 'df-definition', d.mots.length + ' mots trouvés'));
         page.appendChild(dr); return;
       }
-      dr.appendChild(el('p', 'df-definition', m.def));
+      dr.appendChild(el('p', 'df-definition', m.def.replace(/ (\([^)]*\))$/, '<small>$1</small>')));
       var t = el('div', 'df-tas lettres croix' + (m.lettres.length > 10 ? ' serre' : ''));
       m.tirage.forEach(function (k) {
         if (k < m.mot.length && vides.indexOf(k) < 0) return;
@@ -626,19 +634,19 @@
 
   // ---------- La fin ----------
 
-  // Un exercice du défi suivant, celui où l'on pose ou cherche. Un défi fini en retard : le suivant est déjà là.
-  function demain() {
-    return X.journee(PREMIER + finis).filter(function (x) { return X.poser.indexOf(x.id) >= 0; })[0].nom;
-  }
-  var COMPLET = ['Superbe !', 'Quatre étoiles !', 'Magnifique !', 'Épatant !'], REUSSI = ['Joli défi !', 'Défi réussi !', 'Belle partie !'];
+  var COMPLET = ['Superbe !', 'Formidable !', 'Magnifique !', 'Épatant !'], REUSSI = ['Joli défi !', 'Défi réussi !', 'Belle partie !'];
   function fin() {
     var n = etoiles(), k = Math.floor((finis - 1) / MORCEAUX), m = finis % MORCEAUX || MORCEAUX, t = TABLEAUX[k % TABLEAUX.length], neuf = !!defi.neuf;
     C.titre(defi.date);
     var p = el('div', 'df-jour'), h = '';
     p.appendChild(tableau(k, m, neuf));
-    // Seulement les étoiles gagnées, et ce qui attend demain.
+    // Refait le 29/12 (Tanguy : « moche », « je comprends rien ») : les étoiles gagnées, ce que le défi a dévoilé, quand
+    // le tableau sera entier, et le prochain défi. Une idée par ligne.
     for (var i = 0; i < n; i++) h += etoile(true);
-    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? COMPLET[finis % COMPLET.length] : n ? REUSSI[finis % REUSSI.length] : 'Défi terminé !') + '</span>' + (h ? '<span class="e">' + h + '</span>' : '') + '<span class="p">' + (m === MORCEAUX ? '<b>' + t.titre + '</b>' + t.peintre : m === 1 ? 'Un nouveau tableau<br>commence' : m === MORCEAUX - 1 ? 'Plus qu’un morceau<br>à découvrir' : 'Encore ' + (MORCEAUX - m) + ' morceaux<br>à découvrir') + '</span><span class="d">' + (defi.jour < X.jour(new Date()) ? 'À suivre :' : 'Demain :') + '<b>' + demain() + '</b></span>');
+    var reste = MORCEAUX - m;
+    var c = el('div', 'df-fin', '<span class="lz-confettis"></span><span class="g">' + (n === PAR_JOUR ? COMPLET[finis % COMPLET.length] : n ? REUSSI[finis % REUSSI.length] : 'Défi terminé !') + '</span>' + (h ? '<span class="e">' + h + '</span>' : '') +
+      '<span class="p">' + (!reste ? 'Tableau entier\u00a0!<b>' + t.titre + '</b>' + t.peintre : '<b>Un morceau de plus</b>' + (reste > 1 ? 'Encore ' + reste + ' défis' : 'Encore un défi') + ' pour voir le tableau entier') + '</span>' +
+      '<span class="d">' + (defi.jour < X.jour(new Date()) ? 'Un autre défi vous attend' : 'À demain\u00a0!') + '</span>');
     p.appendChild(c);
     C.corps(p);
     var cache = p.querySelector('i.neuf');
@@ -647,9 +655,7 @@
       cache.style.opacity = 0;
     }
     if (Anime && neuf) {
-      Anime.confettis(c.querySelector('.lz-confettis'), n === PAR_JOUR || m === MORCEAUX ? 30 : 12, true);
-      // La carte est étroite : les confettis se posent sur les bords, jamais sur le texte.
-      [].forEach.call(c.querySelectorAll('.an-confetti'), function (x, i) { x.style.left = (i * 7) % 4 + (i % 2 ? 94 : 0.5) + '%'; });
+      Anime.confettis(c.querySelector('.lz-confettis'), n === PAR_JOUR || !reste ? 30 : 12); // ils tombent et s'en vont
       Anime.arriver(c.querySelectorAll('.lz-etoile'), 110, 300);
     }
     defi.neuf = false;

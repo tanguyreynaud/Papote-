@@ -304,7 +304,7 @@
         if (pris.some(function (q) { return cite(q, ordre[i]) || cite({ mot: ordre[i][0], def: ordre[i][1] }, [q.mot]); })) continue;
         var p = i ? croiser(r, g, pris, ordre[i][0]) : { x: 0, y: 0, bas: false };
         if (!p) continue;
-        p.mot = ordre[i][0]; p.def = ordre[i][1]; pris.push(p);
+        p.mot = ordre[i][0]; p.def = niv < 2 ? ordre[i][1] : ordre[i][1].replace(/ \([^)]*\)$/, ''); pris.push(p);
         for (var c = 0; c < p.mot.length; c++) g[(p.x + (p.bas ? 0 : c)) + ',' + (p.y + (p.bas ? c : 0))] = p.mot.charAt(c);
       }
       if (pris.length > mieux.length) mieux = pris;
@@ -313,10 +313,10 @@
     mieux.forEach(function (p) { p.x -= b.x0; p.y -= b.y0; });
     mieux.sort(function (p, q) { return p.y - q.y || p.x - q.x; });
     mieux.forEach(function (p) {
-      // tirage : rangs des lettres du mot, puis deux ou trois lettres en trop : il faut lire la définition.
+      // tirage : rangs des lettres du mot, puis des lettres en trop, sauf au Classique (Tanguy, 29/12).
       var rangs = [], trop = [];
       for (var c = 0; c < p.mot.length; c++) rangs.push(c);
-      for (c = 0; c < [2, 2, 3][niv]; c++) { trop.push(r.un('AEIOLNRSTU'.split(''))); rangs.push(p.mot.length + c); }
+      for (c = 0; c < [0, 2, 3][niv]; c++) { trop.push(r.un('AEIOLNRSTU'.split(''))); rangs.push(p.mot.length + c); }
       p.lettres = p.mot.split('').concat(trop); p.tirage = r.melange(rangs);
     });
     return { mots: mieux, large: b.x1 - b.x0 + 1, haut: b.y1 - b.y0 + 1 };
@@ -609,6 +609,21 @@
     }
     return out;
   }
+  // « Passer » (Tanguy, 29/12) : un autre exercice à la place, d'une famille ni dans le défi, ni déjà passée, ni dans les
+  // défis d'à côté ; d'abord d'un genre qui se repose ce jour-là.
+  function remplacer(jour, exos, passes) {
+    var pris = exos.map(function (x) { return x.id; }), genres = GENRES.filter(function (g) { return g.some(function (id) { return pris.indexOf(id) >= 0; }); });
+    var pres = journee(jour - 1).concat(journee(jour + 1)).map(function (x) { return x.id; }), r = Hasard(Math.imul(jour + 3, 7919) ^ passes.length * 104729);
+    function libres(tri) { return Object.keys(FAMILLES).filter(function (id) { return pris.indexOf(id) < 0 && passes.indexOf(id) < 0 && tri(id); }); }
+    var repos = function (id) { return !genres.some(function (g) { return g.indexOf(id) >= 0; }); }, loin = function (id) { return pres.indexOf(id) < 0; };
+    var l = libres(function (id) { return repos(id) && loin(id); });
+    if (!l.length) l = libres(loin);
+    if (!l.length) l = libres(repos);
+    if (!l.length) l = libres(function () { return true; });
+    if (!l.length) return null;
+    var id = r.un(l);
+    return { id: id, nom: FAMILLES[id][0], n: 120 + jour % 97 };
+  }
   // m : la manche, à partir de 0.
   function creer(jour, id, n, niv, m, sauf) {
     m = m || 0;
@@ -619,7 +634,7 @@
   }
 
   window.PapoteDefiExercices = {
-    parJour: PAR_JOUR, poser: POSER, manches: function (id) { return MANCHES[id] || 1; }, journee: journee, creer: creer, scenes: SCENES, familles: Object.keys(FAMILLES),
+    parJour: PAR_JOUR, poser: POSER, manches: function (id) { return MANCHES[id] || 1; }, journee: journee, remplacer: remplacer, creer: creer, scenes: SCENES, familles: Object.keys(FAMILLES),
     niveaux: ['Classique', 'Relevé', 'Expert'], euros: euros, permisCase: permisCase, solutions: solutions, majuscules: majuscules,
     jour: function (d) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 86400000); }
   };
