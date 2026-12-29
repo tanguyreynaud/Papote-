@@ -97,18 +97,16 @@ test('essai du son : la fenêtre dit « La tablette sonne » quand elle sonne vr
   await capture(julie, 'essai-6-fini');
   await plusDOrdre(fid);
   assert.strictEqual(await julie.page.locator('#toast').isVisible(), false, 'rien en bas de l\'écran');
-  // « Oui » : enregistré tout de suite, dit dans la fenêtre ; les autres barres attendent toujours « Enregistrer ».
+  // « Oui » : enregistré tout de suite, dit sur sa ligne ; les autres barres attendent toujours « Enregistrer ».
   await julie.page.locator('#volume').fill('35');
   await toucher(julie, 'Oui');
-  await titre(julie, 'Volume enregistré');
-  assert.match(await g.texteFenetre(julie), /Sonnerie : 60 %\./);
+  await fenetre(julie).waitFor({ state: 'detached' }); // elle se ferme, sans une fenêtre de plus
+  await julie.page.locator('#form-volume .volume-aide', { hasText: 'Enregistré : 60 %.' }).waitFor();
   await capture(julie, 'essai-6b-enregistre');
   const fam = await g.lire(`families/${fid}`);
   assert.strictEqual(fam.volumeSonnerie, 60);
   assert.notStrictEqual(fam.volume, 35);
-  await julie.page.waitForTimeout(600);
-  await g.repondre(julie, 'OK');
-  await fenetre(julie).waitFor({ state: 'detached' });
+  await julie.page.locator('#form-volume .volume-aide', { hasText: 'Quand la tablette sonne pour un appel' }).waitFor();
   assert.strictEqual(await julie.page.locator('#volume-card .volume-essai[data-essai="sonnerie"]').innerText(), 'Sur la tablette');
   // Fermée par sa croix pendant le son : la tablette se tait aussi.
   await essai(julie, 'voix');

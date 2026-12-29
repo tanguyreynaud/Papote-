@@ -10661,6 +10661,16 @@ $('volume-appel').addEventListener('input', syncVolumes);
 const ESSAI_ANCIEN_MS = { sonnerie: 3000, voix: 4500, appel: 4500 };
 const ESSAI_SILENCE_MS = 40_000; // plus de nouvelles d'elle après le début du son
 let essaiOuvert = false;
+// « Enregistré : 60 %. » à la place du petit texte de la ligne, le temps de le lire.
+function direEnregistre(barre, volume) {
+  const aide = barre.closest('.setup-son-ligne').querySelector('.volume-aide');
+  aide.dataset.texte ||= aide.textContent;
+  aide.setAttribute('role', 'status');
+  aide.textContent = `Enregistré : ${volume} %.`;
+  aide.classList.add('enregistre');
+  clearTimeout(TIMERS_LIGNE.get(aide));
+  TIMERS_LIGNE.set(aide, setTimeout(() => { aide.textContent = aide.dataset.texte; aide.classList.remove('enregistre'); }, 4000));
+}
 async function essayerSon(quoi, barre) {
   if (essaiOuvert) return;
   essaiOuvert = true;
@@ -10700,33 +10710,37 @@ async function essayerSon(quoi, barre) {
   const demander = (texte) => ({
     titre: 'C\'est bon, le volume ?',
     texte,
-    boutons: [{ label: 'Oui', cls: 'primary', action: () => garder() }, { label: 'Non', cls: 'secondary', action: () => ajuster() }],
+    boutons: [{ label: 'Oui', cls: 'primary', action: (b) => garder(b) }, { label: 'Non', cls: 'secondary', action: () => ajuster() }],
   });
   const fini = () => demander(`La tablette a ${sonne ? 'sonné' : 'parlé'} à ${volume} %.`);
   const ajuster = () => f.maj({ titre: 'Réglez le volume', texte: 'Puis réessayez sur la tablette.', regler: true, boutons: encore(`${agir} à nouveau`) });
   // « Oui » : ce volume seul est enregistré, les autres barres de la carte attendent toujours « Enregistrer ».
-  async function garder() {
-    const [champ, nom, actuel] = {
-      sonnerie: ['volumeSonnerie', 'Sonnerie', sonnerieActuelle], voix: ['volume', 'Vidéos et messages lus', volumeActuel], appel: ['volumeAppel', 'Appels', appelActuel],
-    }[quoi];
-    const enregistre = { titre: 'Volume enregistré', texte: `${nom} : ${volume} %.`, bien: true, boutons: [{ label: 'OK', value: true, cls: 'primary' }] };
-    const rate = { titre: 'Volume pas enregistré', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.', boutons: [{ label: 'Réessayer', cls: 'primary', action: () => garder() }, fermer] };
+  // Puis la fenêtre se ferme, et c'est dit sur la ligne de ce volume (Tanguy, 29/12 : pas de fenêtre de plus).
+  async function garder(bouton) {
+    const [champ, actuel] = { sonnerie: ['volumeSonnerie', sonnerieActuelle], voix: ['volume', volumeActuel], appel: ['volumeAppel', appelActuel] }[quoi];
+    const rate = { titre: 'Volume pas enregistré', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.', boutons: [{ label: 'Réessayer', cls: 'primary', action: (b) => garder(b) }, fermer] };
     if (volume !== actuel()) {
       if (horsReseau()) { f.maj(rate); return; }
-      f.maj({ titre: 'On enregistre…', texte: '', attente: true, boutons: [] });
+      const boutons = [...bouton.parentElement.children];
+      const mot = bouton.textContent;
+      boutons.forEach((b) => { b.disabled = true; });
+      bouton.textContent = 'Un instant…';
       try {
         if (!await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { [champ]: volume, rev: increment(1) }))) {
-          f.maj({ ...enregistre, titre: 'Volume gardé', texte: 'Il sera enregistré dès le retour du réseau.', bien: false });
+          f.maj({ titre: 'Pas de réseau', texte: 'Ce volume sera enregistré dès son retour.', boutons: [fermer] });
           return;
         }
       } catch (err) {
         console.error(err);
+        boutons.forEach((b) => { b.disabled = false; });
+        bouton.textContent = mot;
         f.maj(rate);
         return;
       }
     }
     dejaEnregistre(barre);
-    f.maj(enregistre);
+    f.fermer();
+    direEnregistre(barre, volume);
   }
   const RATES = {
     occupee: ['La tablette est occupée', 'Un appel est en cours. Réessayez juste après.'],

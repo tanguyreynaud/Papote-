@@ -565,7 +565,7 @@ export function direReponseTablette(texte) {
  * Aussi l'essai du son (29/12) : icone 'son', joue (le son passe en ce moment).
  * corps : ce qu'on règle dans la fenêtre (la barre du volume), montré seulement par un état regler.
  * etat : { titre, texte, boutons, attente, bien, joue, regler, icone, corps } ; boutons : [{ label, value, cls, action }] (action : ne ferme pas).
- * Renvoie { fin: Promise (croix, fond ou bouton qui ferme), maj(etat), ouverte() }.
+ * Renvoie { fin: Promise (croix, fond ou bouton qui ferme), maj(etat), ouverte(), fermer() }.
  */
 export function fenetreCamera(etat) {
   let api = null;
@@ -578,6 +578,7 @@ export function fenetreCamera(etat) {
   return {
     fin,
     ouverte: () => !!api?.ouverte(),
+    fermer: () => api?.fermer(true),
     maj(e) {
       if (!api?.ouverte()) return;
       api.titre(e.titre);
