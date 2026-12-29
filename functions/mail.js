@@ -1309,7 +1309,7 @@ function miseEnDemeure({ nom, montant, impaye }) {
       ['Somme due', `${euros(montant)}${impaye ? ', et les mois d\'abonnement restés impayés' : ''}`],
     ] },
     `Malgré nos e-mails, la tablette Papote prêtée ne nous a pas été rendue, et le prélèvement de <b>${euros(montant)}</b> pour le matériel a été refusé par votre banque.`,
-    { encadre: `Nous vous mettons en demeure, <b>sous 8 jours</b> à compter de cet e-mail :<br>• soit de nous renvoyer la tablette : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette » (QR code prépayé, rien à imprimer) ;<br>• soit de régler <b>${euros(montant)}</b>${impaye ? ', ainsi que les mois d\'abonnement restés impayés' : ''}.` },
+    { encadre: `Nous vous mettons en demeure, <b>sous 8 jours</b> à compter de cet e-mail :<br>• soit de nous renvoyer la tablette : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette » (retour offert, avec un QR code ou un bon à imprimer) ;<br>• soit de régler <b>${euros(montant)}</b>${impaye ? ', ainsi que les mois d\'abonnement restés impayés' : ''}.` },
     'Sans retour ni règlement dans ce délai, nous engagerons le recouvrement de ces sommes.',
     'Si le colis est déjà en route ou si vous pensez qu\'il y a une erreur, répondez à cet e-mail : nous regardons tout de suite.',
     'Pour régler : touchez le bouton ci-dessous (appli Papote, partie Abonnement), puis « Factures et résiliation » et « Changer de moyen de paiement ». Répondez ensuite à cet e-mail : nous refaisons le prélèvement.',
