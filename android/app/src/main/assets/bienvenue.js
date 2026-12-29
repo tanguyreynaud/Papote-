@@ -83,7 +83,7 @@
   function button(text, cls, onClick) {
     var b = el('button', 'welcome-btn ' + (cls || ''), text);
     var dernier = 0;
-    // Une touche double n'agit qu'une fois (1,5 s), sauf « Voir d'autres réseaux » : on peut en passer plusieurs pages de suite.
+    // Une touche double n'agit qu'une fois (1,5 s), sauf les flèches de la liste : on peut en passer plusieurs pages de suite.
     var repete = /(^| )page( |$)/.test(cls || '');
     b.addEventListener('click', function (e) {
       var t = Date.now();
@@ -137,16 +137,37 @@
     return n >= 3 ? 'bon' : n === 2 ? 'moyen' : n === 1 ? 'faible' : 'aucun';
   }
 
+  // Qualité du Wi-Fi en un mot (Android : 0 à 3), dans la liste et une fois connectée (Tanguy, 29/12). Inconnue : rien.
+  var QUALITES = [['Faible', 'faible'], ['Moyen', 'moyen'], ['Bon', 'bon'], ['Très bon', 'bon']];
+  function qualite(niveau) { return typeof niveau === 'number' && niveau >= 0 ? QUALITES[Math.min(3, niveau)] : null; }
+  function pastille(q) { return el('span', 'wifi-qualite ' + q[1], 'Signal ' + q[0].toLowerCase()); }
+
+  // Grande icône de l'étape : carré arrondi en dégradé, comme sur le site.
+  var TUILES = {
+    wifi: '<path d="M2.6 9.2a14 14 0 0 1 18.8 0M5.9 12.9a9 9 0 0 1 12.2 0M9.2 16.5a4.2 4.2 0 0 1 5.6 0"/><circle cx="12" cy="19.6" r=".7" fill="#fff"/>',
+    ok: '<path d="M4.5 12.5l5 5L19.5 7"/>'
+  };
+  function tuile(box, nom) {
+    var t = el('span', 'welcome-tuile ' + nom);
+    t.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + TUILES[nom] + '</svg>';
+    box.insertBefore(t, box.querySelector('.welcome-title'));
+  }
+
   // Écran du Wi-Fi ouvert depuis l'accueil (« Pas d'internet » touché) : le seul qui garde des boutons.
   function showWifi() {
     clearInterval(wifiTimer);
+    connexionEnCours = false;
     if (!repair) { showSearch(); return; }
-    art = 'wifi';
+    art = '';
     var st = wifiState();
     var connected = st.wifi && st.internet;
     var box = screen('Connexion à internet', connected ? '' : 'Choisissez le Wi-Fi de votre box.');
+    box.className += ' welcome-chez';
+    tuile(box, 'wifi');
     if (connected) {
       box.appendChild(el('p', 'welcome-ok', 'Connectée à « ' + st.wifi + ' »'));
+      var q = qualite(st.niveau);
+      if (q) box.appendChild(pastille(q));
       box.appendChild(button('Continuer', 'primary', finishWifi));
       box.appendChild(button('Choisir un autre réseau', '', openNetworks));
     } else {
@@ -196,12 +217,14 @@
       if (surBox(attenteEnCours)) {
         var chezElle = screen('Le Wi-Fi de votre box', 'Son nom et son mot de passe sont écrits sur l’étiquette, sous la box.');
         chezElle.className += ' welcome-prepare welcome-chez';
-        chezElle.insertBefore(wifiIcon(3, false), chezElle.querySelector('.welcome-title')).className += ' welcome-rond';
+        tuile(chezElle, 'wifi');
         chezElle.appendChild(button('Choisir mon Wi-Fi', 'primary', openNetworks));
         return;
       }
       // Pas de carte SIM (chez Papote, avant de la poser) : il ne reste que le Wi-Fi, proposé tout de suite. Un Wi-Fi connu qui répond fait passer à la suite tout seul, comme la carte SIM.
       var sans = screen('Connexion à internet', 'Choisissez le Wi-Fi de votre box.');
+      sans.className += ' welcome-chez';
+      tuile(sans, 'wifi');
       sans.appendChild(button('Choisir un réseau', 'primary', openNetworks));
       return;
     }
@@ -250,17 +273,19 @@
     var veil = el('div', 'welcome-modal');
     veil.addEventListener('click', function (e) { if (e.target === veil) closeNetworks(); }, false);
     var sheet = el('div', 'welcome-sheet');
-    var tete = el('div', 'welcome-sheet-tete');
-    tete.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
-    var premiers = button('Revenir aux premiers', 'page page-premiers');
-    tete.appendChild(premiers);
-    sheet.appendChild(tete);
+    sheet.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
+    var corps = el('div', 'welcome-sheet-corps');
     var list = el('div', 'welcome-list');
-    sheet.appendChild(list);
+    corps.appendChild(list);
+    var rail = el('div', 'welcome-rail');
+    var haut = fleche('haut', 'Réseaux du dessus', 'M5 15.5l7-7 7 7');
+    var bas = fleche('bas', 'Réseaux du dessous', 'M5 8.5l7 7 7-7');
+    rail.appendChild(haut);
+    rail.appendChild(bas);
+    corps.appendChild(rail);
+    sheet.appendChild(corps);
     var row = el('div', 'welcome-sheet-actions');
-    var autres = button('Voir d’autres réseaux', 'page page-autres');
-    row.appendChild(autres);
-    var pages = { premiers: premiers, autres: autres };
+    var pages = { rail: rail, haut: haut, bas: bas };
     row.appendChild(button('Actualiser', '', function () { fillNetworks(list, pages); }));
     row.appendChild(button('Fermer', 'no', closeNetworks));
     sheet.appendChild(row);
@@ -269,9 +294,25 @@
     fillNetworks(list, pages);
   }
 
+  // De la couleur à l'accueil crème sans coupure : le fond s'efface tout seul, il ne prend aucun toucher.
+  function partirEnFondu() {
+    var fond = el('div', 'welcome-depart');
+    document.body.appendChild(fond);
+    setTimeout(function () { if (fond.parentNode) fond.parentNode.removeChild(fond); }, 500);
+  }
+
   function closeNetworks() {
     var old = root && root.querySelector('.welcome-modal');
     if (old) old.parentNode.removeChild(old);
+  }
+
+  // Deux flèches, haut et bas (Tanguy, 29/12 ; avant : « Voir d'autres réseaux » et « Revenir aux premiers »).
+  // Au bout de la liste, la flèche reste à sa place, pâle.
+  function fleche(sens, dit, trait) {
+    var b = button('', 'page page-' + sens);
+    b.setAttribute('aria-label', dit);
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" d="' + trait + '"/></svg>';
+    return b;
   }
 
   // Jamais de défilement au doigt (Tanguy, 24/12) : quatre réseaux par page. Pas de « Suivant » ni de « 1 sur 4 » ici :
@@ -280,7 +321,7 @@
   var PAR_PAGE = 4;
   function fillNetworks(list, pages) {
     list.innerHTML = '';
-    pages.premiers.hidden = pages.autres.hidden = true;
+    pages.rail.hidden = true;
     list.appendChild(el('p', 'welcome-sub welcome-cherche', 'Recherche des réseaux…'));
     list.appendChild(el('span', 'boot-spin welcome-spin', ''));
     setTimeout(function () {
@@ -301,25 +342,33 @@
     nets.slice(page * PAR_PAGE, (page + 1) * PAR_PAGE).forEach(function (n) {
       var b = button('', 'network', function () { closeNetworks(); askPassword(n); });
       b.appendChild(wifiIcon(n.level, n.secure));
-      var text = el('span', 'network-text');
-      text.appendChild(el('span', 'network-name', n.ssid));
-      if (n.ssid === connecte) text.appendChild(el('span', 'network-state', 'Connecté'));
-      b.appendChild(text);
+      b.appendChild(el('span', 'network-name', n.ssid));
+      if (n.ssid === connecte) b.appendChild(el('span', 'network-state', 'Connecté'));
+      var q = qualite(n.level);
+      if (q) b.appendChild(el('span', 'wifi-qualite ' + q[1], q[0]));
       list.appendChild(b);
     });
-    pages.premiers.hidden = page === 0;
-    pages.autres.hidden = (page + 1) * PAR_PAGE >= nets.length;
-    pages.premiers.onclick = function () { showNetworks(list, pages, nets, 0); };
-    pages.autres.onclick = function () { showNetworks(list, pages, nets, page + 1); };
+    pages.rail.hidden = nets.length <= PAR_PAGE;
+    pages.haut.disabled = page === 0;
+    pages.bas.disabled = (page + 1) * PAR_PAGE >= nets.length;
+    pages.haut.onclick = function () { showNetworks(list, pages, nets, page - 1); };
+    pages.bas.onclick = function () { showNetworks(list, pages, nets, page + 1); };
+  }
+
+  // Part de l'écran couverte par le clavier, en % (MainActivity) : le mot de passe se recentre dans le reste.
+  function clavier(pourCent) {
+    var box = root && root.querySelector('.welcome-mdp');
+    if (box) box.style.paddingBottom = pourCent + 'vh';
   }
 
   function askPassword(net, dejaTape) {
+    connexionEnCours = false;
     clearInterval(wifiTimer); // mot de passe en cours : la carte SIM ne coupe pas la saisie
     chosen = net;
     if (!net.secure) { connect(''); return; }
     var box = screen('«\u00a0' + net.ssid + '\u00a0»', 'Tapez le mot de passe du Wi-Fi. Il est souvent écrit sous la box.');
     // Le clavier d'Android couvre la moitié basse de l'écran (Papote est en plein écran, la page ne rétrécit pas) : le
-    // champ et « Se connecter » côte à côte, en haut, et la touche « Entrée » du clavier vaut « Se connecter » (29/12).
+    // champ et « Se connecter » côte à côte, centrés dans ce qui reste, et la touche « Entrée » du clavier vaut « Se connecter » (29/12).
     box.className += ' welcome-chez welcome-mdp';
     var ligne = el('div', 'welcome-mdp-ligne');
     var input = el('input', 'welcome-input');
@@ -349,7 +398,8 @@
     ligne.appendChild(button('Se connecter', 'primary', envoyer));
     box.appendChild(ligne);
     box.appendChild(court);
-    box.appendChild(button('Choisir un autre réseau', '', function () { showWifi(); openNetworks(); }));
+    box.querySelector('.welcome-head').appendChild(button('Choisir un autre réseau', 'small', function () { showWifi(); openNetworks(); }));
+    clavier(50); // Android dit ensuite la vraie hauteur
     setTimeout(function () { input.focus(); }, 300);
   }
 
@@ -358,6 +408,7 @@
     box.className += ' welcome-prepare welcome-chez';
     box.appendChild(el('span', 'boot-spin welcome-spin', ''));
     android().wifiConnect(chosen.ssid, password);
+    connexionEnCours = true;
     var tries = 0;
     var rate = false;
     clearInterval(wifiTimer);
@@ -369,17 +420,20 @@
         // Un écran à lui, même quand une box lente a fini par marcher après le message d'échec.
         box = screen('C’est connecté\u00a0!', 'La tablette a internet, par «\u00a0' + chosen.ssid + '\u00a0».');
         box.className += ' welcome-prepare welcome-chez welcome-reussi';
-        var coche = el('span', 'wifi-icon welcome-rond');
-        coche.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="#166534" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5l5 5L19.5 7"/></svg>';
-        box.insertBefore(coche, box.querySelector('.welcome-title'));
+        tuile(box, 'ok');
+        var force = typeof st.niveau === 'number' && st.niveau >= 0 ? st.niveau : chosen.level;
+        var q = qualite(force);
+        if (q) box.appendChild(pastille(q));
+        if (force === 0) box.appendChild(el('p', 'welcome-sub welcome-suite', 'Rapprochez la tablette de la box : les appels seront plus nets.'));
         setTimeout(function () {
           var suite = repair ? null : attenteEnCours;
           finishWifi();
           // Sans attendre la réponse d'Android, qui peut prendre plusieurs secondes sur une box lente.
           if (suite && attenteEnCours === suite) showWaiting(suite);
-        }, 2000);
+        }, force === 0 ? 6000 : 3000); // le temps de lire
       } else if ((tries > 20 || st.refus === chosen.ssid) && !rate) {
         rate = true;
+        connexionEnCours = false;
         // Reliée à la box mais sans internet : le mot de passe est bon, c'est la box (25/12). L'écran attend et passe
         // à la suite tout seul dès qu'internet revient.
         var boxSansInternet = st.wifi === chosen.ssid && st.refus !== chosen.ssid;
@@ -399,6 +453,9 @@
   // ---------- Wifi plus tard : bouton « Wifi » de l'accueil quand internet manque ----------
 
   var repair = false;
+  // Mot de passe envoyé, réponse attendue : « C'est connecté ! » ferme l'écran lui-même (29/12 : l'accueil revenait
+  // avant qu'on l'ait vu).
+  var connexionEnCours = false;
 
   function finishWifi() {
     if (repair) closeRepair();
@@ -407,9 +464,13 @@
 
   function closeRepair() {
     repair = false;
+    connexionEnCours = false;
     clearInterval(wifiTimer);
     clearInterval(repairWatch);
-    if (root) root.setAttribute('hidden', '');
+    if (root) {
+      partirEnFondu();
+      root.setAttribute('hidden', '');
+    }
     current = '';
   }
 
@@ -426,7 +487,7 @@
     root.removeAttribute('hidden');
     clearInterval(repairWatch);
     repairWatch = setInterval(function () {
-      if (repair && wifiState().internet) closeRepair();
+      if (repair && !connexionEnCours && wifiState().internet) closeRepair();
     }, 5000);
     // Pas de code : le bouton n'apparaît que lorsqu'internet est déjà coupé, il n'y a rien à casser.
     showWifi();
@@ -617,12 +678,14 @@
       else if (attente) showWaiting(s);
       else if (s.step === 'atelier') showAtelier(s);
     },
+    clavier: clavier,
     openWifi: openRepair,
     bonjour: showBonjour,
     attendSuivant: attendSuivant,
     hide: function () {
       if (repair) return; // le réglage du wifi en cours reste affiché
       if (!root) return;
+      if (!root.hasAttribute('hidden')) partirEnFondu();
       root.setAttribute('hidden', '');
       current = '';
       clearInterval(wifiTimer);

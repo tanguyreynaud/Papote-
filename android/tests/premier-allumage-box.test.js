@@ -60,7 +60,7 @@ test('du premier allumage à l’accueil : Bonjour, Suivant, Wi-Fi, famille, et 
     await b.toucher('.welcome-btn.primary');
     await reseau(b, { wifi: BOX, internet: true });
     await b.avancer(1600); await image(b, '5-connectee');
-    await b.avancer(2000);
+    await b.avancer(3000);
     // Android n'a encore rien répondu : l'écran suivant est déjà là.
     assert.strictEqual((await b.appels('wifiDone')).length, 1);
     assert.strictEqual(await titre(b), 'Nous chargeons votre famille…');
