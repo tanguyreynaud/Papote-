@@ -1079,3 +1079,31 @@ test('Offre changée en route : la ville reste, la 4G est vérifiée pour la car
   assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
   await ctx.close();
 });
+
+test('Menu du haut sur la commande et « Comprendre Papote » : pas de « Commander », Retour du téléphone le ferme, rien de tapé n\'est perdu', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html?formule=sim');
+  const nom = page.getByPlaceholder('Ex. : Mamie Emma');
+  await nom.fill('Mamie Lou');
+  const ouvert = () => page.evaluate(() => document.getElementById('haut').classList.contains('ouvert'));
+  await page.locator('#menu-bouton').click();
+  assert.strictEqual(await ouvert(), true);
+  assert.doesNotMatch(await page.locator('#menu').innerText(), /Commander/);
+  await page.goBack();
+  assert.strictEqual(await ouvert(), false);
+  assert.strictEqual(await nom.inputValue(), 'Mamie Lou');
+  await page.goto(page.url().replace(/commande\.html.*/, 'decouvrir.html'));
+  await page.locator('#suivant').click();
+  await page.waitForTimeout(700);
+  const etape = () => page.locator('#barres i.on').count();
+  assert.strictEqual(await etape(), 2);
+  await page.locator('#menu-bouton').click();
+  assert.doesNotMatch(await page.locator('#menu').innerText(), /Commander/);
+  await page.goBack();
+  assert.strictEqual(await ouvert(), false);
+  assert.strictEqual(await etape(), 2, 'le menu refermé laisse sur la même étape');
+  await page.locator('#tour-retour').click();
+  await page.waitForTimeout(700);
+  assert.strictEqual(await etape(), 1);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
