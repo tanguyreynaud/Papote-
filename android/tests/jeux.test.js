@@ -372,9 +372,9 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
     await b.avancer(400);
     const barre = () => b.page.evaluate(() => {
       document.getAnimations().forEach((x) => { try { x.finish(); } catch (_) { /* sans fin */ } });
-      const l = [...document.querySelectorAll('.jx-bas .jx-btn:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, g: Math.round(r.left), d: Math.round(r.right), icone: !!e.querySelector('svg') }; }).sort((x, y) => x.g - y.g);
+      const l = [...document.querySelectorAll('.jx-bas .jx-btn:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, g: Math.round(r.left), d: Math.round(r.right), h: Math.round(r.top), icone: !!e.querySelector('svg') }; }).sort((x, y) => x.g - y.g);
       const a = document.querySelector('.jx-accueil').getBoundingClientRect(), r = document.querySelector('.jeux').getBoundingClientRect();
-      return { retour: l[0], accueil: { h: Math.round(a.top), g: Math.round(a.left), d: Math.round(r.right - a.right) }, colles: l.some((x, i) => i && x.g - l[i - 1].d < 8) };
+      return { retour: l[0], accueil: { h: Math.round(a.top), g: Math.round(a.left), d: Math.round(r.right - a.right) }, colles: l.some((x, i) => l.some((y, k) => k < i && Math.abs(x.h - y.h) < 60 && x.g - y.d < 8)) }; // côte à côte ; aux dames, « Recommencer » est au-dessus
     });
     const menu = await barre();
     assert.strictEqual(menu.retour.t, 'Retour');

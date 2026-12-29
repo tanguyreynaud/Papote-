@@ -771,3 +771,18 @@ body.night .jx-fleche path { stroke: #c7c2f0; }
 .jeux.jx-dominos .jx-bas .jx-but[data-but="50"] { margin-left: auto; }
 /* Dames : « Recommencer » dans la colonne de gauche, au-dessus de « Retour », jamais sur le damier (29/12). */
 .jeux.jx-dames .jx-bas .jx-recommencer { position: absolute; left: 0; bottom: 12.5vmin; margin: 0; width: 33vmin; font-size: 4.1vmin; }
+
+/* ---------- Puzzle : vu de près, pas la bonne place, « Enlever » (29/12) ---------- */
+.jx-pz-vue { position: absolute; }
+.jx-pz-cadre { overflow: hidden; }
+.jx-pz-rouge { position: absolute; z-index: 4; pointer-events: none; -webkit-animation: jx-rougir .9s ease-out both; animation: jx-rougir .9s ease-out both; }
+.jx-pz-rouge svg { display: block; }
+.jx-pz-rouge path { fill: rgba(220, 38, 38, .38); stroke: #dc2626; stroke-width: 5; stroke-linejoin: round; }
+.jx-pz-piece.ratee canvas { -webkit-filter: drop-shadow(0 0 .6vmin #dc2626) drop-shadow(0 0 1.1vmin #dc2626); filter: drop-shadow(0 0 .6vmin #dc2626) drop-shadow(0 0 1.1vmin #dc2626); }
+@-webkit-keyframes jx-rougir { 0% { opacity: 0; } 20%, 55% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes jx-rougir { 0% { opacity: 0; } 20%, 55% { opacity: 1; } 100% { opacity: 0; } }
+.jeux.jx-puzzle .jx-bas .jx-recommencer { width: 37vmin; }
+.jeux.jx-puzzle .jx-bas .jx-pz-loupe, .jeux.jx-puzzle .jx-bas .jx-aide-moi { width: 33vmin; margin-left: 3vmin; }
+.jx-pz-photo .jx-pz-enlever { position: absolute; right: 1vmin; top: 1vmin; padding: 1.6vmin 3.4vmin; border-radius: 99vmin; background: #fff; color: #3730a3; box-shadow: 0 .4vmin 1.4vmin rgba(34, 32, 29, .35); font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 800; line-height: 1.1; }
+.jx-pz-photo .jx-pz-avance { top: auto; bottom: 11.5vmin; }
+body.night .jx-pz-photo .jx-pz-enlever { background: #252238; color: #e6e3f0; }

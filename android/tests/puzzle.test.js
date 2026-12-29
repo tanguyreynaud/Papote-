@@ -133,7 +133,7 @@ test('Puzzle : commencer une autre photo ne perd pas le puzzle commencé', async
     const premiere = (await garde(b, 'puzzle')).jeu.photo;
     for (const i of (await pieces(b)).slice(0, 3)) await poserPiece(b, i);
     await retour(b);
-    assert.strictEqual(await b.texte('.jx-pz-photo'), 'Continuer');
+    assert.strictEqual(await b.texte('.jx-pz-photo span'), 'Continuer');
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-photo').length), 6);
     await b.toucher('[data-nb="24"]');
     await b.toucher('.jx-pz-photo:nth-child(2)');
@@ -157,7 +157,7 @@ test('Puzzle : « Retour » mène aux photos, puis aux jeux ; six puzzles commen
       await b.page.waitForSelector('.jx-pz-piece');
       await poserPiece(b, (await pieces(b))[0]);
       await retour(b);
-      assert.strictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-pz-photo')].filter((e) => e.textContent === 'Continuer').length), n);
+      assert.strictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-pz-photo')].filter((e) => /Continuer/.test(e.textContent)).length), n);
     }
     const gardes = async () => JSON.stringify((await garde(b, 'puzzle')).gardes);
     const avant = await gardes();
@@ -244,6 +244,82 @@ test('Puzzle : une photo supprimée par la famille ne se propose plus, et son pu
     assert.strictEqual((await vues()).length, 6, 'le choix d\'une photo');
     assert.ok(!(await vues()).some((v) => v.includes(photo)));
     assert.ok(!JSON.stringify(await garde(b, 'puzzle')).includes(photo));
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+// Tanguy, 29/12 : du rouge quand ce n'est pas la bonne place, pouvoir agrandir les 100 pièces, pouvoir enlever un puzzle commencé.
+test('Puzzle de 100 pièces : « Agrandir » montre le groupe en cours en plus grand, on y pose et on finit pareil ; mauvaise place en rouge', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await ouvrirJeu(b, 'puzzle');
+    await b.toucher('[data-nb="100"]');
+    await b.toucher('.jx-pz-photo');
+    await b.page.waitForSelector('.jx-pz-piece');
+    await b.avancer(3000);
+    // Les animations vont en vrai temps : on mesure une fois tout en place.
+    const cadre = () => b.page.evaluate(() => { document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }); const r = document.querySelector('.jx-pz-cadre').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); });
+    const large = () => b.page.evaluate(() => { document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* sans fin */ } }); return document.querySelector('.jx-pz-cadre canvas').getBoundingClientRect().width; });
+    const c0 = await cadre(), l0 = await large();
+    const [choisie] = await pieces(b);
+    await b.toucher(`[data-piece="${choisie}"]`);
+    assert.strictEqual(await b.texte('.jx-pz-loupe'), 'Agrandir');
+    await b.toucher('.jx-pz-loupe');
+    assert.strictEqual(await b.texte('.jx-pz-loupe'), 'Voir tout');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Touchez sa place', 'la pièce choisie le reste');
+    const [px] = await placeDe(b, choisie); // une case du cadre, à l'autre bout
+    await b.page.evaluate(([x, y]) => document.querySelector('.jx-pz-cadre').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y })), [px < (c0[0] + c0[2]) / 2 ? c0[2] - 30 : c0[0] + 30, c0[1] + 60]);
+    assert.ok(await b.visible('.jx-pz-rouge'));
+    assert.ok(await b.visible('.jx-pz-piece.ratee'));
+    assert.strictEqual(await b.texte('.jx-aide'), 'Essayez une autre place');
+    await b.avancer(1000);
+    assert.ok(!(await b.visible('.jx-pz-rouge')));
+    // Tout le puzzle, de près : le cadre ne bouge pas, chaque place est dans le cadre, rien ne dépasse.
+    for (let tour = 0; tour < 30; tour++) {
+      const l = await pieces(b);
+      if (!l.length) break;
+      assert.deepStrictEqual(await cadre(), c0);
+      assert.ok(await large() > l0 * 1.25, `agrandi : ${await large()} / ${l0}`);
+      for (const i of l) {
+        const [x, y] = await placeDe(b, i);
+        assert.ok(x > c0[0] + 25 && x < c0[2] - 25 && y > c0[1] + 25 && y < c0[3] - 25, `la place de la pièce ${i} se voit`);
+        await poserPiece(b, i);
+      }
+      await b.avancer(900);
+      if (tour === 3) { await b.toucher('.jx-pz-loupe'); assert.strictEqual(Math.round(await large()), Math.round(l0)); await b.toucher('.jx-pz-loupe'); }
+    }
+    await b.avancer(1500);
+    assert.strictEqual((await garde(b, 'puzzle')).fini, true);
+    assert.strictEqual(Math.round(await large()), Math.round(l0), 'fini : la photo entière');
+    assert.ok(!(await b.visible('.jx-pz-loupe')));
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Puzzle : « Enlever » demande d\'abord, puis le puzzle commencé laisse sa place à une autre photo', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await ouvrirJeu(b, 'puzzle');
+    for (const n of [1, 2]) {
+      await b.toucher(`.jx-pz-photo:nth-child(${n})`);
+      await b.page.waitForSelector('.jx-pz-piece');
+      await poserPiece(b, (await pieces(b))[0]);
+      await retour(b);
+    }
+    const gardes = async () => (await garde(b, 'puzzle')).gardes.map((j) => j.photo);
+    const [recent, ancien] = await gardes();
+    await b.toucher('.jx-pz-enlever');
+    assert.strictEqual(await b.texte('.jx-question h2'), 'Enlever ce puzzle ?');
+    await b.toucher('.jx-garder');
+    assert.deepStrictEqual(await gardes(), [recent, ancien]);
+    await b.toucher('.jx-pz-enlever');
+    await b.toucher('.jx-oui');
+    assert.deepStrictEqual(await gardes(), [ancien]);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-photo').length), 6);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-pz-enlever').length), 1);
+    await b.toucher('.jx-pz-photo span');
+    await b.page.waitForSelector('.jx-pz-piece');
+    assert.strictEqual((await garde(b, 'puzzle')).jeu.photo, ancien);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });

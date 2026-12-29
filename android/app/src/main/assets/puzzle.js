@@ -43,7 +43,8 @@
     for (r = 1; r < R; r++) tour.push(r * C + C - 1);
     for (c = C - 2; c >= 0; c--) tour.push((R - 1) * C + c);
     for (r = R - 2; r > 0; r--) tour.push(r * C);
-    var n = Math.ceil(tour.length / PAR_VAGUE);
+    // À 100 pièces, un peu moins à la fois au bord : le morceau en cours tient dans la vue agrandie (Tanguy, 29/12).
+    var n = Math.ceil(tour.length / (C * R > 48 ? 6 : PAR_VAGUE));
     for (i = 0; i < n; i++) out.push(tour.slice(Math.round(i * tour.length / n), Math.round((i + 1) * tour.length / n)));
     d.bords = n;
     // Blocs de 4 sur 2 quand ils tombent juste, sinon de 2 sur 4 ; un sens sur deux, pour rester à côté du bloc d'avant.
