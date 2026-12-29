@@ -668,7 +668,7 @@ function registreDesAchats(depenses) {
     csv: csvTexte(
       ['Date', 'Fournisseur', 'N° de facture', 'Libellé', 'Catégorie', 'Montant TTC', 'dont TVA', 'Justificatifs'],
       [...lignes.map((d) => [jourParis(ms(d.date)), d.fournisseur, d.numero, d.libelle, CATEGORIES[d.categorie] || d.categorie,
-        montantCsv(d.montant), montantCsv(d.tva), [...(d.pieces || []).map((p) => p.nom), d.justificatif].filter(Boolean).join(', ')]),
+        montantCsv(d.montant), montantCsv(d.tva), [d.sansFactureVendeur ? 'Sans facture du vendeur' : null, ...(d.pieces || []).map((p) => p.nom), d.justificatif].filter(Boolean).join(', ')]),
       ['', '', '', 'Total', '', montantCsv(total), '', '']]),
   };
 }
@@ -2598,7 +2598,19 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
   if (d.action === 'attendreFacture') {
     const ref = db().doc(`depenses/${d.id || '-'}`);
     if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Dépense introuvable.');
-    await ref.update({ confirmation: true, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
+    await ref.update({ confirmation: true, sansFactureVendeur: FieldValue.delete(), majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
+    return { ok: true };
+  }
+  // Vendeur qui ne fait pas de facture (Temu, Tanguy 29/12) : la confirmation de commande jointe sert de justificatif,
+  // l'achat sort de « À faire » et reste marqué « sans facture du vendeur » pour le comptable. Sans document, refusé.
+  if (d.action === 'sansFactureVendeur') {
+    const ref = db().doc(`depenses/${d.id || '-'}`);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    if (!(snap.get('pieces') || []).length && !snap.get('justificatif')) {
+      throw new HttpsError('failed-precondition', 'Ajoutez d\'abord la confirmation de commande ou une capture de la commande.');
+    }
+    await ref.update({ confirmation: false, sansFactureVendeur: true, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
     return { ok: true };
   }
   if (d.action === 'arreter') {
