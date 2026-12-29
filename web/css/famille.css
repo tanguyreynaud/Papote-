@@ -1801,11 +1801,9 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .dialog-reglage .setting-actions { margin-top: 18px; }
 .dialog-reglage .setting-edit .quitter-mot { margin: 18px 0 -6px; font-weight: 700; }
 .dialog-reglage .setting-edit .reglage-rate { margin: 14px 0 0; }
-.dialog-reglage .sos-ordre-ligne { gap: 6px; padding: 6px 4px 6px 6px; }
+.dialog-reglage .sos-ordre-ligne { gap: 8px; padding: 6px 8px; }
 .dialog-reglage .sos-ordre-rang { width: 28px; height: 28px; }
-.dialog-reglage .sos-ordre-tete { width: 32px; height: 32px; }
-.dialog-reglage .sos-ordre-fleches { gap: 4px; }
-.dialog-reglage .sos-ordre-btn { width: 48px; }
+.dialog-reglage .sos-ordre-tete { width: 42px; height: 42px; }
 .dialog-reglage .sos-ordre-role { font-size: 14px; }
 @media (max-width: 389px) { .dialog-reglage .sos-ordre-role { white-space: normal; } }
 .dialog-reglage .setting-edit #volumes .volume-aide { margin: -4px 0 2px; }
@@ -2095,7 +2093,7 @@ a { text-decoration: none; }
 .sos-ordre-resume { margin: 8px 0 4px; padding-left: 26px; font-size: 16px; }
 .sos-ordre-resume li { padding: 3px 0; overflow-wrap: anywhere; }
 .sos-ordre-liste { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 68px; padding: 6px 6px 6px 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
+.sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
 .sos-ordre-ligne.vient-de-bouger { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sos-ordre-rang { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent-text); background: var(--accent-fond); }
 .sos-ordre-tete { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font: 700 16px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -2104,16 +2102,18 @@ a { text-decoration: none; }
 /* Flèches de 50 px de large (au lieu de 54) : avec la marge de page de 20 px, un numéro entier tient sous le prénom. */
 .sos-ordre-apres { font-size: 15px; font-weight: 400; color: var(--muted); }
 .sos-ordre-role { font-size: 15px; font-weight: 400; color: var(--muted); }
-.sos-ordre-fleches { flex: none; display: flex; gap: 6px; }
-.sos-ordre-btn { width: 50px; height: 54px; padding: 0; border-radius: 12px; border: 2px solid var(--accent); color: var(--accent); background: var(--surface); touch-action: manipulation; }
+/* Une seule flèche par ligne, qui fait monter ; 48 px au moins pour le doigt. Le premier est mis en avant (Tanguy, 29/12). */
+.sos-ordre-btn { flex: none; width: 48px; height: 48px; padding: 0; border-radius: 12px; border: 0; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); touch-action: manipulation; }
+.sos-ordre-ligne:first-child:not(:only-child) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.sos-ordre-ligne:focus { outline: none; }
+.sos-ordre-ligne.vient-de-bouger .sos-ordre-btn { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.sos-ordre-premier { font-size: 14px; font-weight: 700; color: var(--accent); }
+.dialog-reglage .setting-edit .sos-ordre-fin { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; font-size: 15px; color: var(--muted); }
+.sos-ordre-fin svg { flex: none; width: 22px; height: 22px; color: var(--accent); stroke: var(--accent); }
 .sos-ordre-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .sos-ordre-btn:active:not(:disabled) { background: var(--accent-fond); color: var(--accent-text); }
-.sos-ordre-btn:disabled { border-color: var(--line); color: var(--muted); opacity: .5; }
 .sos-ordre-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
 /* « Paul passe en n° 2 » sur la ligne du titre : aucune place gardée vide en bas de la fenêtre (Tanguy, 29/12). */
-.sos-ordre-haut { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.sos-ordre-haut .choice-titre { flex: none; }
-.dialog-reglage .sos-ordre-annonce { min-width: 0; font-size: 15px; font-weight: 600; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sos-ordre-defaut { display: block; min-height: 40px; margin: 8px 0 -8px; font-size: 15px; touch-action: manipulation; }
 
 /* Téléphone tenu à l'horizontale (banc d'utilisateurs du 19/11) : la fenêtre « Réglons la tablette » était si basse
@@ -2911,14 +2911,11 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
    Flèches, pastilles et espaces un peu plus serrés ; sous 360 px, le numéro passe sur deux lignes plutôt que d'être coupé. */
 @media (max-width: 399px) { /* iPhone 390 px : avec les chiffres sans zéro barré, un peu plus larges, le numéro était coupé */
   .sos-ordre-ligne { gap: 6px; }
-  .sos-ordre-fleches { gap: 4px; }
 }
 @media (max-width: 389px) {
   .sos-ordre-ligne { gap: 6px; padding-left: 6px; padding-right: 4px; }
   .sos-ordre-rang { width: 28px; height: 28px; }
   .sos-ordre-tete { width: 32px; height: 32px; }
-  .sos-ordre-fleches { gap: 4px; }
-  .sos-ordre-btn { width: 48px; } /* 48 px au moins pour le doigt */
   .sos-ordre-role { font-size: 14px; }
 }
 @media (max-width: 359px) {
@@ -2991,7 +2988,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Ordre d'appel du SOS : le prénom en entier (« J… »), les flèches passent dessous à droite. */
 @media (max-width: 300px) { :root .sos-ordre-ligne { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .sos-ordre-nom { flex: 1 1 4.5em; } }
-@media (max-width: 300px) { :root .sos-ordre-fleches { margin-left: auto; } }
+@media (max-width: 300px) { :root .sos-ordre-btn { margin-left: auto; } }
 @media (max-width: 300px) { :root :is(.sos-ordre-prenom, .sos-ordre-role) { white-space: normal; overflow-wrap: anywhere; } }
 /* Listes Papote : le choix affiché passe à la ligne au lieu d'être coupé (« Certains jours de la s… »). */
 @media (max-width: 300px) { :root .liste-papote-texte { white-space: normal; overflow-wrap: anywhere; } }

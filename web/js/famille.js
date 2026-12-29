@@ -10453,7 +10453,7 @@ let sosOrdreTouche = false; // une flèche a été touchée depuis l'ouverture
 let sosOrdreDernierAppui = 0;
 let sosOrdreBouge = null; // uid du proche qui vient de changer de place (mis en valeur)
 
-const FLECHE = (haut) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${haut ? 'M12 19V5M5 12l7-7 7 7' : 'M12 5v14M5 12l7 7 7-7'}"/></svg>`;
+const FLECHE_MONTER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 
 function dessinerSosOrdre(focus) {
   const parUid = new Map(prochesAppelables().map((m) => [m.id, m]));
@@ -10486,43 +10486,53 @@ function dessinerSosOrdre(focus) {
       fin.textContent = tel;
       nom.append(fin);
     }
+    if (i === 0 && sosOrdreEdit.length > 1) {
+      const premier = document.createElement('span');
+      premier.className = 'sos-ordre-premier';
+      premier.textContent = 'En premier';
+      nom.append(premier);
+    }
     if (i >= SOS_APPELS_MAX) {
       const apres = document.createElement('span');
       apres.className = 'sos-ordre-apres';
       apres.textContent = 'Dernier recours';
       nom.append(apres);
     }
-    const fleches = document.createElement('span');
-    fleches.className = 'sos-ordre-fleches';
-    for (const [sens, haut] of [[-1, true], [1, false]]) {
+    li.append(rang, tete, nom);
+    // Une seule flèche, pour faire monter (Tanguy, 29/12 : beaucoup de flèches) ; le premier n'en a pas.
+    if (i > 0) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `sos-ordre-btn ${haut ? 'monter' : 'descendre'}`;
-      b.innerHTML = FLECHE(haut);
-      b.setAttribute('aria-label', `${haut ? 'Monter' : 'Descendre'} ${m.name || 'ce proche'}`);
-      b.disabled = haut ? i === 0 : i === sosOrdreEdit.length - 1;
-      b.addEventListener('click', () => deplacerSos(uid, sens));
-      fleches.append(b);
+      b.className = 'sos-ordre-btn monter';
+      b.innerHTML = FLECHE_MONTER;
+      b.setAttribute('aria-label', `Faire monter ${m.name || 'ce proche'}`);
+      b.addEventListener('click', () => monterSos(uid));
+      li.append(b);
     }
-    li.append(rang, tete, nom, fleches);
     return li;
   }));
   glisser();
-  if (focus) liste.querySelector(`li[data-uid="${CSS.escape(focus.uid)}"] .${focus.haut ? 'monter' : 'descendre'}:not(:disabled)`)?.focus({ preventScroll: true });
+  if (focus) {
+    // Arrivé en premier, il n'a plus de flèche : la ligne elle-même garde le repère (lecteur d'écran, clavier).
+    const ligne = liste.querySelector(`li[data-uid="${CSS.escape(focus)}"]`);
+    const cible = ligne?.querySelector('.monter') || ligne;
+    if (cible === ligne && ligne) ligne.tabIndex = -1;
+    cible?.focus({ preventScroll: true });
+  }
 }
 
-function deplacerSos(uid, sens) {
+function monterSos(uid) {
   // Double appui : la ligne a déjà bougé, le 2e appui tomberait sur le proche d'à côté. Ignoré.
   if (Date.now() - sosOrdreDernierAppui < SOS_ORDRE_PAUSE_MS) return;
   const i = sosOrdreEdit.indexOf(uid);
-  const j = i + sens;
-  if (i < 0 || j < 0 || j >= sosOrdreEdit.length) return;
+  const j = i - 1;
+  if (j < 0) return;
   sosOrdreDernierAppui = Date.now();
   [sosOrdreEdit[i], sosOrdreEdit[j]] = [sosOrdreEdit[j], sosOrdreEdit[i]];
   sosOrdreDefautDemande = false;
   sosOrdreTouche = true;
   sosOrdreBouge = uid;
-  dessinerSosOrdre({ uid, haut: sens < 0 });
+  dessinerSosOrdre(uid);
   const m = allMembers.find((x) => x.id === uid);
   $('sos-ordre-annonce').textContent = `${m?.name || 'Ce proche'} passe en n° ${j + 1}`;
 }

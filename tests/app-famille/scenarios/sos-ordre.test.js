@@ -41,7 +41,7 @@ async function attendreResume(t, attendu, message) {
   assert.deepStrictEqual(vu, attendu, message);
 }
 
-test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actualisation, nouveau proche en dernier, ordre par défaut ; caché pour un proche', async () => {
+test('Ordre d\'appel SOS : monter, double appui, enregistré, relu après actualisation, nouveau proche en dernier, ordre par défaut ; caché pour un proche', async () => {
   const julie = await banc.telephone('Julie');
   const paul = await banc.telephone('Paul');
   const lea = await banc.telephone('Léa');
@@ -62,15 +62,16 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   assert.deepStrictEqual(await lignes(julie), ['Julie', 'Léa', 'Paul']);
   // SMS et appels aux 5 premiers seulement (Tanguy, 22/12) : dit sur l'écran ; à 3 proches, personne n'est
   // « Dernier recours », et plus aucun « SMS seulement ».
-  await julie.page.locator('#sos-ordre-zone', { hasText: 'Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un.' }).waitFor();
+  await julie.page.locator('#sos-ordre-zone', { hasText: 'un SMS part aux 5 premiers, puis la tablette les appelle un par un.' }).waitFor();
   assert.strictEqual(await julie.page.locator('#sos-ordre-liste .sos-ordre-apres').count(), 0);
   assert.strictEqual(await julie.page.locator('#sos-ordre-zone', { hasText: 'SMS seulement' }).count(), 0);
-  // Même taille pour toutes les flèches ; la première ne monte pas, la dernière ne descend pas.
+  // Une seule flèche par personne, pour monter (Tanguy, 29/12) ; le premier n'en a pas, il est marqué « En premier ».
   const tailles = await julie.page.locator('#sos-ordre-liste .sos-ordre-btn').evaluateAll((bs) => bs.map((b) => `${b.offsetWidth}x${b.offsetHeight}`));
   assert.strictEqual(new Set(tailles).size, 1, `flèches de tailles différentes : ${tailles}`);
   assert.ok(parseInt(tailles[0], 10) >= 48, `flèches trop petites : ${tailles[0]}`);
-  assert.strictEqual(await julie.page.locator(fleche(julie, 'Julie', 'monter')).isDisabled(), true);
-  assert.strictEqual(await julie.page.locator(fleche(julie, 'Paul', 'descendre')).isDisabled(), true);
+  assert.strictEqual(tailles.length, 2, 'une flèche par personne, sauf la première');
+  assert.strictEqual(await julie.page.locator(fleche(julie, 'Julie', 'monter')).count(), 0);
+  assert.strictEqual(await julie.page.locator('#sos-ordre-liste li:has(.sos-ordre-premier) .sos-ordre-prenom').innerText(), 'Julie');
 
   // Rien ne bouge sous le doigt : les boutons du bas restent à leur place quand le mot apparaît.
   await julie.page.waitForTimeout(400); // la fenêtre a fini de s'ouvrir
@@ -102,7 +103,8 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await julie.page.click(fleche(julie, 'Paul', 'monter'));
   assert.deepStrictEqual(await lignes(julie), ['Paul', 'Julie', 'Léa']);
   await julie.page.locator('#sos-ordre-annonce', { hasText: 'Paul passe en n° 1' }).waitFor();
-  assert.strictEqual(await julie.page.locator(fleche(julie, 'Paul', 'monter')).isDisabled(), true);
+  assert.strictEqual(await julie.page.locator(fleche(julie, 'Paul', 'monter')).count(), 0);
+  assert.strictEqual(await julie.page.locator('#sos-ordre-liste li:has(.sos-ordre-premier) .sos-ordre-prenom').innerText(), 'Paul');
 
   // Enregistrer en double appui : une seule écriture (rev + 1), l'ordre des uid.
   const rev = (await g.lire(`families/${fid}`)).rev || 0;
