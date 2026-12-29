@@ -793,6 +793,10 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
       await require('./journal-alertes').noter(db, { genre: avis === 'impaye' ? 'impaye' : 'pause', fid });
       return;
     }
+    // Payé par carte : l'e-mail annonce le prélèvement pour la suite, l'appli le propose une fois le retard réglé (Tanguy, 29/12).
+    const { moyen } = await lireMoyen(commandeId).catch(() => ({ moyen: null }));
+    const carte = moyen === 'carte' && !carteAttendue.deLaFamille(fam.data());
+    if (carte && avis === 'impaye') await fam.ref.update({ 'paiement.moyen': 'carte', 'paiement.refusLe': Timestamp.fromMillis(Date.now()) });
     const responsables = await responsablesActifs(db, fid, fam.data(), { logger });
     const pauseLe = graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3;
     const notification = avis === 'impaye'
@@ -804,7 +808,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
       : db.doc(`avisAuMatin/${fid}`).set({ avis, commandeId: commandeId || null, graceJusqua: graceJusqua || null, le: FieldValue.serverTimestamp() })];
     const email = commande.exists && commande.get('email');
     if (email) {
-      const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
+      const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, carte, lien: `${APPLI_FAMILLE}?abonnement=1` };
       envois.push(envoyerMail(email, avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos)));
     }
     (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
@@ -2427,12 +2431,40 @@ async function paiementSepaRefuse(session) {
 // Moyen de paiement de la famille (families/{fid}.paiement, encart « Passer au prélèvement ») : noté à chaque
 // prélèvement mensuel réussi (pas la mise en service payée à la commande), d'après le moyen que Stripe prélèvera
 // le mois suivant (celui de l'abonnement, sinon celui du client). premierLe : le premier, jamais déplacé.
-async function moyenStripe(abonnementId) {
+// → { moyen, expire } : 'carte', 'sepa'… et le mois de fin de la carte (« AAAA-MM »).
+async function lireMoyen(abonnementId) {
   const abo = await stripe().subscriptions.retrieve(abonnementId, { expand: ['default_payment_method', 'customer.invoice_settings.default_payment_method'] });
   const pm = (abo.default_payment_method && typeof abo.default_payment_method === 'object' ? abo.default_payment_method : null)
     || (abo.customer && typeof abo.customer === 'object' && abo.customer.invoice_settings
       && typeof abo.customer.invoice_settings.default_payment_method === 'object' ? abo.customer.invoice_settings.default_payment_method : null);
-  return regles.moyenDe(pm && pm.type);
+  return { moyen: regles.moyenDe(pm && pm.type), expire: regles.expirationDe(pm) };
+}
+// Fin de carte : notée sur la commande ; sur la famille (l'appli prévient) seulement quand elle est proche.
+async function noterFinDeCarte(fid, id, { moyen, expire }) {
+  await db.doc(`commandes/${id}`).set({ carteExpire: expire }, { merge: true });
+  const ref = db.doc(`families/${fid}`);
+  const fam = await ref.get();
+  if (!fam.exists || fam.get('abonnement.stripeSubscriptionId') !== id) return;
+  const proche = moyen === 'carte' && regles.carteBientotFinie(expire, Date.now()) ? expire : null;
+  const champs = {};
+  if ((fam.get('paiement.carteExpire') || null) !== proche) champs['paiement.carteExpire'] = proche || FieldValue.delete();
+  if (fam.get('paiement.moyen') && fam.get('paiement.moyen') !== moyen) champs['paiement.moyen'] = moyen;
+  if (Object.keys(champs).length) await ref.update({ ...champs, 'paiement.majLe': FieldValue.serverTimestamp() });
+}
+// Chaque matin, les cartes qui finissent bientôt sont relues chez Stripe : la banque ou le client a pu la changer.
+async function cartesQuiExpirent() {
+  const maintenant = Date.now();
+  const cmds = await db.collection('commandes').where('carteExpire', 'in', regles.moisAVerifier(maintenant)).get();
+  for (const c of cmds.docs) {
+    if (!c.get('fid') || !regles.carteBientotFinie(c.get('carteExpire'), maintenant)) continue;
+    try {
+      const fam = await db.doc(`families/${c.get('fid')}`).get();
+      if (!fam.exists || fam.get('abonnement.stripeSubscriptionId') !== c.id || fam.get('abonnement.statut') !== 'actif') continue;
+      await noterFinDeCarte(c.get('fid'), c.id, await lireMoyen(c.id));
+    } catch (e) {
+      logger.error(`Commande ${c.id} : fin de carte illisible`, e.message);
+    }
+  }
 }
 async function noterMoyenPaiement(facture) {
   // Version d'API récente : l'abonnement est sous parent.subscription_details.
@@ -2443,7 +2475,8 @@ async function noterMoyenPaiement(facture) {
   const commande = await db.doc(`commandes/${id}`).get();
   const fid = commande.exists && commande.get('fid');
   if (!fid) return;
-  const moyen = await moyenStripe(id);
+  const lu = await lireMoyen(id);
+  const { moyen } = lu;
   const ref = db.doc(`families/${fid}`);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -2454,6 +2487,7 @@ async function noterMoyenPaiement(facture) {
       'paiement.majLe': FieldValue.serverTimestamp(),
     });
   });
+  await noterFinDeCarte(fid, id, lu);
 }
 
 // Dernière facture en retard payée : si l'arrêt automatique était prévu, l'abonnement continue. Quand il restait deux mois,
@@ -2536,7 +2570,9 @@ async function payeurEnregistre(session) {
   } catch (e) {
     logger.error(`Famille ${meta.fid} : ancien moyen de paiement pas retiré du client ${session.customer}`, e && e.message);
   }
-  await ref.update({ 'paiement.moyen': regles.moyenDe(moyen && moyen.type), 'paiement.majLe': FieldValue.serverTimestamp() });
+  // Le refus d'avant était celui de l'autre payeur.
+  await ref.update({ 'paiement.moyen': regles.moyenDe(moyen && moyen.type), 'paiement.refusLe': FieldValue.delete(), 'paiement.majLe': FieldValue.serverTimestamp() });
+  await noterFinDeCarte(meta.fid, abo.id, { moyen: regles.moyenDe(moyen && moyen.type), expire: regles.expirationDe(moyen) });
   if (note) await carteAttendue.effacer(db, abo.id, meta.fid);
   if (!r.ancien && !note) return; // déjà fait (événement rejoué) : pas de 2e e-mail
   const famille = require('./nom-famille').nomDonne(fam.data());
@@ -2944,6 +2980,10 @@ async function abonnementModifie(abo) {
   const fid = (commande.exists && commande.get('fid')) || (abo.metadata && abo.metadata.fid);
   if (fid) await appliquer(fid, abo.id);
   else if (commande.exists) await commande.ref.update({ statutStripe: abo.status });
+  // L'appli dit « Votre carte expire » : relue tout de suite, le client vient peut-être de la changer (page Stripe).
+  if (fid && (await db.doc(`families/${fid}`).get()).get('paiement.carteExpire')) {
+    await lireMoyen(abo.id).then((lu) => noterFinDeCarte(fid, abo.id, lu)).catch((e) => logger.warn(`Famille ${fid} : fin de carte illisible`, e.message));
+  }
   await prelevementDernierMois(abo);
 }
 
@@ -3186,30 +3226,41 @@ async function finDeGrace() {
 
 // E-mail « Passer au prélèvement » (abonnement.mailSepaDu) : 15 jours après le premier prélèvement mensuel par carte,
 // puis une seule relance 30 jours après. Le moyen est relu chez Stripe avant d'écrire (changé dans le portail ?).
+// Sans attendre ces dates (Tanguy, 29/12) : carte qui expire bientôt, ou carte refusée puis retard réglé.
 async function relancesSepa() {
+  await cartesQuiExpirent();
   const maintenant = Date.now();
   const cartes = await db.collection('families').where('paiement.moyen', '==', 'carte').get();
   for (const snap of cartes.docs) {
     const quoi = regles.mailSepaDu(snap.data(), maintenant);
     if (!quoi) continue;
     const id = snap.get('abonnement.stripeSubscriptionId');
+    // Carte d'un nouveau payeur attendue : on lui demande d'abord la sienne (carte-attendue.js).
+    if (carteAttendue.deLaFamille(snap.data())) continue;
     try {
       const commande = await db.doc(`commandes/${id}`).get();
       // Prélèvements en pause (hospitalisation), ou pause finie depuis moins de 7 jours : pas de « Plus jamais de souci
       // de carte » à ce moment-là (3e passe « états de transition » et relectures des e-mails, 10/12). Rien n'est noté :
       // l'e-mail part plus tard.
       if (commande.exists && regles.sepaAttendPause(commande.data(), maintenant)) continue;
-      const moyen = await moyenStripe(id);
+      const { moyen } = await lireMoyen(id);
       if (moyen !== 'carte') {
         await snap.ref.update({ 'paiement.moyen': moyen, 'paiement.majLe': FieldValue.serverTimestamp() });
         continue;
       }
       const email = commande.exists && commande.get('email');
       if (email) {
-        await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', lien: APPLI_FAMILLE }));
+        await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', raison: quoi, expire: snap.get('paiement.carteExpire') || null, lien: APPLI_FAMILLE }));
       }
       // Noté même sans adresse : l'encart de l'accueil reste là.
-      await snap.ref.update({ [quoi === 'relance' ? 'paiement.sepaRelanceLe' : 'paiement.sepaMailLe']: Timestamp.fromMillis(Date.now()) });
+      const le = Timestamp.fromMillis(Date.now());
+      await snap.ref.update({
+        relance: { 'paiement.sepaRelanceLe': le },
+        mail: { 'paiement.sepaMailLe': le },
+        // Tient lieu de premier e-mail : la relance unique suit 30 jours après.
+        refus: { 'paiement.sepaRefusMailLe': le, 'paiement.sepaMailLe': snap.get('paiement.sepaMailLe') || le },
+        expire: { 'paiement.sepaExpireMail': snap.get('paiement.carteExpire') || null, 'paiement.sepaExpireMailLe': le, 'paiement.sepaMailLe': snap.get('paiement.sepaMailLe') || le },
+      }[quoi]);
     } catch (e) {
       logger.error(`Famille ${snap.id} : e-mail « passer au prélèvement » non parti`, e.message);
     }
