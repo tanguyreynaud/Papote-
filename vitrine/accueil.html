@@ -68,13 +68,14 @@
 <meta property="og:url" content="https://mapapote.fr/">
 <meta property="og:title" content="Papote · Toute la famille réunie pour papoter">
 <meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, connexion 4G comprise. 29,90 € par mois tout compris, sans engagement.">
-<meta property="og:image" content="https://mapapote.fr/mamie.jpg">
+<meta property="og:image" content="https://mapapote.fr/partage.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
      dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
      pour prendre la même place : rien ne saute quand la vraie police arrive. -->
-<link rel="preload" as="image" type="image/webp" imagesrcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" imagesizes="(max-width: 900px) calc(100vw - 40px), 560px" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" media="(max-width: 900px)" imagesrcset="haut-tel-700.avif?v=4e3faa81 700w, haut-tel.avif?v=95c500ec 1050w" imagesizes="min(calc(100vw - 40px), 544px, 73vh)" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" media="(min-width: 900.1px)" imagesrcset="haut-1088.avif?v=2256bff5 1088w, haut.avif?v=92452397 1360w" imagesizes="544px" fetchpriority="high">
 <link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -153,8 +154,9 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .top nav .btn-ghost:hover { background: var(--accent-soft); }
 .top nav .btn + .btn { margin-left: -.5rem; }
 /* Téléphone : menu ☰ (Tanguy, 29/10). Le bouton Commander reste visible, les autres liens s'ouvrent en dessous. */
+/* Jusqu'à 900 px : « Être prévenu », plus long que « Commander », débordait sur les petites tablettes. */
 .menu-bouton { display: none; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .top .wrap { position: relative; gap: .6rem; }
   .top nav { gap: .6rem; }
   .top nav .btn { min-height: 2.5rem; padding: .35rem .9rem; font-size: .92rem; } /* plus petit à côté du logo (Tanguy, 01/12) */
@@ -189,18 +191,17 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 /* Téléphone : deux promesses sur une seule ligne ; les 30 jours restent dits plus bas (tarifs, questions). */
 @media (max-width: 600px) { .bandeau-large { display: none; } }
 /* Photo du hero (Tanguy, 01/12) : à droite du texte sur ordinateur ; sur téléphone, en bandeau au-dessus du titre,
-   et le bouton Commander remonte juste sous le prix pour tenir dans le premier écran. Jamais de texte sur la photo.
-   Sur ordinateur elle prend un peu plus de la moitié de la largeur et va du haut de « Zéro clic » au bas du bouton
-   Commander : ce qui suit le bouton (.hero-suite) est sur une seconde ligne de la grille.
+   et le bouton Commander remonte juste sous le prix pour tenir dans le premier écran.
+   Depuis le 28/12, une image composée (la mamie, la tablette, le téléphone) : elle garde ses proportions, jamais rognée,
+   une version carrée sur ordinateur (« haut »), une plus large sur téléphone (« haut-tel »).
    Fond crème tant que l'image n'est pas là. */
-.hero-photo { position: relative; align-self: stretch; min-height: 22rem; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
-.hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
+.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
+.hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .prix-detail { color: var(--muted); margin-top: -1rem; }
 @media (max-width: 900px) {
   .hero { padding-top: 1rem; }
   .hero .wrap { gap: .9rem; }
-  .hero-photo { grid-column: 1; margin-bottom: .2rem; min-height: 0; height: clamp(8rem, 21vh, 16rem); border-radius: 20px; box-shadow: none; }
-  .hero-photo img { object-position: 60% 22%; }
+  .hero-photo { grid-column: 1; justify-self: center; margin: 0 auto .2rem; width: min(100%, 34rem, 73vh); aspect-ratio: 350 / 250; border-radius: 20px; box-shadow: none; }
   .hero-text { gap: .9rem; }
   .hero-text .lead { order: 3; }
   .hero-text .prix-detail { margin-top: -.7rem; font-size: .98rem; }
@@ -215,30 +216,59 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .moment .combien { font: 800 2.2rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .moment .combien small { font: 400 1rem/1.2 var(--body); color: var(--muted); }
 .moment p { color: var(--muted); font-size: 1rem; }
+.moment.essai { background: var(--accent); border-color: var(--accent); }
+.moment.essai, .moment.essai .quand, .moment.essai .combien small, .moment.essai p { color: var(--accent-text); }
 .payer-note { margin-top: 1.25rem; color: var(--muted); font-size: 1rem; }
-/* Comment ça marche : trois étapes, chacune avec son écran dessiné. */
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; counter-reset: step; }
-@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 3.5rem; } }
-/* Numéro, titre et phrase centrés au-dessus de leur écran ; sur téléphone, un vrai blanc entre deux étapes pour
-   qu'on voie où l'une finit et où l'autre commence (Tanguy, 07/12). */
+/* Un peu de dessin (Tanguy, 29/12) : mots soulignés à la main, flèches, icônes en couleur. */
+.trait { white-space: nowrap; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 14%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M3 9.500C40 3.500 95 3 197 6.500M30 12c45-3.500 90-4 140-2.500%22 fill=%22none%22 stroke=%22%23ff5c7f%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3C/svg%3E") 0 100% / 100% .26em no-repeat; padding-bottom: .16em; }
+.pastille { width: 3.2rem; height: 3.2rem; border-radius: 16px; color: #fff; display: grid; place-items: center; }
+.pastille svg { width: 1.7rem; height: 1.7rem; }
+/* Une flèche entre deux moments : à droite, ou vers le bas sur téléphone. */
+.moment { position: relative; }
+.moment + .moment::before { content: ""; position: absolute; z-index: 1; left: calc(-.5rem - 1px); top: 50%; width: 2.3rem; height: 2.3rem; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid var(--bg, #fdfaf5); background: #ff5c7f url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12h14M13 6l6 6-6 6%22/%3E%3C/svg%3E") 50% / 1.15rem no-repeat; }
+@media (max-width: 760px) { .moment + .moment::before { left: 50%; top: calc(-.5rem - 1px); transform: translate(-50%, -50%) rotate(90deg); } }
+/* Comment ça marche : trois usages, chacun avec la tablette et le téléphone ensemble (Tanguy, 29/12). */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 2.75rem; } }
 .step { display: grid; gap: .6rem; align-content: start; justify-items: center; text-align: center; }
-.step::before { counter-increment: step; content: counter(step); width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font: 800 1.2rem/1 var(--display); }
 .step p { color: var(--muted); }
-.step { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.step .visuel { justify-self: stretch; margin: .5rem 0 0; background: var(--band); border-radius: 18px; padding: 1.25rem 1rem; display: grid; place-items: center; min-height: 19rem; overflow: hidden; }
-/* Vrais écrans de l'appli et de la tablette (captures de outils/galerie avec de vraies photos), dans un cadre. */
-.tel { width: 10.5rem; background: var(--device); border-radius: 1.6rem; padding: .38rem; box-shadow: 0 16px 30px -16px rgba(36, 33, 47, .55); }
-.tel img { display: block; width: 100%; height: auto; border-radius: 1.25rem; }
-.tab { width: 100%; max-width: 22rem; background: var(--device); border-radius: 12px; padding: 5px; box-shadow: 0 16px 30px -16px rgba(36, 33, 47, .55); }
-.tab img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.step .visuel { justify-self: stretch; margin: 0 0 .5rem; border-radius: 22px; padding: 1rem .75rem; display: grid; place-items: center; overflow: hidden; }
+/* Vrais écrans de l'appli et de la tablette, sur les fonds de couleur de « Comprendre Papote ». */
+.step .visuel img { display: block; width: 100%; max-width: 25rem; height: auto; }
+.visuel.v1 { background: linear-gradient(140deg, #fde68a, #fecaca); }
+.visuel.v2 { background: linear-gradient(140deg, #a5f3fc, #c7d2fe); }
+.visuel.v3 { background: linear-gradient(140deg, #c7d2fe, #f5d0fe); }
+/* Pour tout le monde : de la personne qui regarde à celle qui joue (Tanguy, 28 et 29/12). */
+/* Fonds en alternance ; sans « Être prévenu », les questions prennent le crème pour rester séparées des tarifs. */
+#prevenir[hidden] + #questions { background: var(--band); }
+.tous-deux { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem); align-items: center; }
+.tous-image { position: relative; }
+.tous-image img { display: block; width: 100%; height: auto; }
+.fleches { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: #ff5c7f; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+@media (max-width: 760px) { .fleches { display: none; } }
+.usage { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); column-gap: 1rem; }
+.usage .pastille { grid-row: span 2; }
+.tous-textes { display: grid; gap: 1.5rem; }
+.tous-textes h3 { font-size: 1.5rem; margin-bottom: .3rem; }
+.tous-textes p { color: var(--muted); }
+.tous-textes .tous-note { color: var(--text); font-weight: 700; }
+@media (max-width: 760px) { .tous-deux { grid-template-columns: minmax(0, 1fr); } }
 /* Pour elle, pour vous */
-.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 5vw, 4rem); }
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.2rem, 2.5vw, 2rem); }
 @media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
-.side { display: grid; gap: 1.1rem; align-content: start; min-width: 0; }
-.side h2 { font-size: clamp(1.5rem, 3.2vw, 2rem); }
+.side { min-width: 0; }
+.side h2 { margin-bottom: 1rem; font-size: clamp(1.5rem, 3.2vw, 2rem); }
+.side { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; overflow: hidden; }
+.im { display: contents; }
+.side img { display: block; width: 100%; height: auto; aspect-ratio: 7 / 5; object-fit: contain; background: linear-gradient(140deg, #ffe9a8, #ffd0c4); }
+.s-famille img { padding: 3% 5%; background: linear-gradient(140deg, #cfe0ff, #ecd2fb); }
+.side-texte { display: grid; gap: .5rem; padding: clamp(1.3rem, 3vw, 2rem); }
 .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
-.feats li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: .8rem; align-items: start; }
-.feats .ic { width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--accent-soft); color: var(--accent-strong); display: grid; place-items: center; }
+.feats li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .8rem; align-items: start; }
+.feats .ic { width: 2.6rem; height: 2.6rem; border-radius: 13px; background: linear-gradient(140deg, #6366f1, #4338ca); color: #fff; display: grid; place-items: center; }
+.feats li:nth-child(1) .ic, .p-rose { background: linear-gradient(140deg, #f43f6e, #be123c); }
+.feats li:nth-child(2) .ic, .p-vert { background: linear-gradient(140deg, #22a35a, #166534); }
+.feats li:nth-child(3) .ic { background: linear-gradient(140deg, #1d8fd6, #075985); }
 .feats .ic svg { width: 1.3rem; height: 1.3rem; }
 .feats b { display: block; }
 .feats span { color: var(--muted); font-size: 1rem; }
@@ -247,6 +277,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 @media (max-width: 640px) { .qui-carte { grid-template-columns: minmax(0, 1fr); } }
 .portrait { width: 9rem; height: 9rem; border-radius: 0; object-fit: cover; display: block; box-shadow: 0 6px 18px rgba(31, 27, 22, .14); }
 .qui-texte { display: grid; gap: .9rem; }
+.qui-texte::before { content: "“"; display: block; height: 2.6rem; font: 800 6rem/1 var(--display); color: #ff5c7f; }
 .qui-texte blockquote { margin: 0; font: 600 clamp(1.15rem, 2.2vw, 1.4rem)/1.4 var(--display); }
 .faits { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; color: var(--muted); font-size: 1rem; }
 /* Tarifs */
@@ -400,13 +431,15 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+    <symbol id="i-jeux" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
     <symbol id="i-call" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="4"/><path d="M4.5 20c1.2-3.5 4-5 7.5-5s6.3 1.5 7.5 5"/><path d="M18 3.5a6 6 0 0 1 2 4.5M6 3.5A6 6 0 0 0 4 8"/></symbol>
     <symbol id="i-agenda" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/><path d="M9 13.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5M9.5 10h.01M14.5 10h.01"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
     <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 9 6l5 13M5.8 15h6.4M15 19l3-8 3 8M15.8 17h4.4"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
-    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.500" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-raccrocher" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.5 0-6.6 1-9 2.8-.6.5-.8 1.3-.4 2l1.2 2c.4.6 1.1.8 1.8.5l2.6-1.2c.5-.2.8-.8.8-1.3v-1.6c1-.3 2-.5 3-.5s2 .2 3 .5v1.6c0 .5.3 1.1.8 1.3l2.6 1.2c.7.3 1.4.1 1.8-.5l1.2-2c.4-.7.2-1.5-.4-2C18.6 10 15.5 9 12 9z"/></symbol>
   </defs>
 </svg>
@@ -429,7 +462,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="hero">
     <div class="wrap">
       <figure class="hero-photo">
-        <picture><source type="image/webp" srcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" sizes="(max-width: 900px) calc(100vw - 40px), 560px"><img src="mamie.jpg?v=fd327507" alt="Une grand-mère sourit en regardant sa tablette" width="1365" height="768" fetchpriority="high"></picture>
+        <picture><source media="(max-width: 900px)" type="image/avif" srcset="haut-tel-700.avif?v=4e3faa81 700w, haut-tel.avif?v=95c500ec 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/avif" srcset="haut-1088.avif?v=2256bff5 1088w, haut.avif?v=92452397 1360w" sizes="544px"><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
       </figure>
       <div class="hero-text">
         <h1>Toute la famille réunie <span>pour papoter.</span></h1>
@@ -452,31 +485,31 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 
   </section>
 
-  <section class="band" id="payer">
+  <section class="band" id="pour-tous">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">Ce que vous payez</p>
-        <h2>Trois moments, rien de caché.</h2>
+        <p class="eyebrow">Pour qui&nbsp;?</p>
+        <h2>À l'aise ou pas, c'est fait <span class="trait">pour tout le monde.</span></h2>
       </div>
-      <div class="payer">
-        <div class="moment">
-          <span class="quand">À la commande</span>
-          <span class="combien">60 € <small>une seule fois</small></span>
-          <p class="sans-nova">La mise en service&nbsp;: la tablette arrive prête, reliée à votre famille, avec la livraison offerte.</p>
-          <p class="avec-nova" data-nosnippet>La mise en service&nbsp;: on ouvre votre service, on crée la famille et on règle la tablette pour elle. Livraison offerte. Dont 30&nbsp;€ remboursés après crédit d'impôt*.</p>
+      <div class="tous-deux">
+        <div class="tous-image">
+          <picture class="im"><source type="image/avif" srcset="defile-pour-tous-800.avif?v=1908185e 800w, defile-pour-tous.avif?v=7914f299 1600w" sizes="(max-width: 760px) 92vw, 580px"><img src="defile-pour-tous.webp?v=e4384473" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy"></picture>
+          <svg class="fleches" viewBox="0 0 1400 1000" aria-hidden="true"><path d="M1455 178C1330 70 1130 60 945 172"/><path d="M1002 96 938 178l100 12"/><path d="M1462 500c-26 26-44 44-62 74"/><path d="M1396 512l-2 72 66-28"/></svg>
         </div>
-        <div class="moment">
-          <span class="quand">À la réception</span>
-          <span class="combien">0 €</span>
-          <p>Vous avez 30 jours pour changer d'avis : vous renvoyez la tablette avec le retour offert et les 60 € vous sont remboursés.</p>
-        </div>
-        <div class="moment">
-          <span class="quand">Chaque mois, une fois écoulé</span>
-          <span class="combien">29,90 € <small>tout compris</small></span>
-          <p>Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
+        <div class="tous-textes">
+          <div class="usage">
+            <span class="pastille p-rose" aria-hidden="true"><svg><use href="#i-photo"/></svg></span>
+            <h3>Profiter, tout simplement</h3>
+            <p>Les photos et les appels vidéo arrivent tout seuls. Il n'y a rien à apprendre.</p>
+          </div>
+          <div class="usage">
+            <span class="pastille p-vert" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span>
+            <h3>Ou jouer et découvrir</h3>
+            <p>Un défi chaque jour, des jeux, un quiz, un journal et la météo de la semaine.</p>
+          </div>
+          <p class="tous-note">Vous choisissez dans l'appli, et vous changez quand vous voulez.</p>
         </div>
       </div>
-      <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
     </div>
   </section>
 
@@ -484,23 +517,24 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Comment ça marche</p>
-        <h2>Vous partagez depuis votre téléphone, ça s'affiche chez elle.</h2>
+        <h2>Tout se fait depuis <span class="trait">votre téléphone.</span></h2>
+        <p class="lead">Avec l'appli Papote, sur Android comme sur iPhone, sans passer par un magasin d'applis.</p>
       </div>
       <div class="steps">
         <div class="step">
-          <h3>Vous envoyez une photo</h3>
-          <p>Depuis l'appli Papote sur votre téléphone, Android ou iPhone, sans rien installer depuis un magasin d'applis.</p>
-          <figure class="visuel"><div class="tel"><picture><source type="image/webp" srcset="ecran-envoi-340.webp?v=6a16a854 340w, ecran-envoi-450.webp?v=02eaf3b9 450w, ecran-envoi.webp?v=63dcfbb4 600w" sizes="168px"><img src="ecran-envoi.jpg?v=4aa40bec" alt="L'appli famille : deux photos choisies, une légende, le bouton Envoyer" width="600" height="1298" loading="lazy"></picture></div></figure>
+          <figure class="visuel v1"><picture class="im"><source type="image/avif" srcset="bas-photos-640.avif?v=c9db5970 640w, bas-photos.avif?v=e1840912 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-photos.webp?v=97ca0a14" alt="La photo d'un bébé choisie sur le téléphone s'affiche en grand sur la tablette, avec le mot de Julie. Une bulle dit : Mamie a vu votre photo" width="900" height="643" loading="lazy"></picture></figure>
+          <h3>Partagez des photos</h3>
+          <p>Une photo, un petit mot : c'est en grand sur la tablette dans la minute. Le reste du temps, les photos de la famille défilent, comme dans un cadre.</p>
         </div>
         <div class="step">
-          <h3>Elle apparaît en grand sur la tablette</h3>
-          <p>Avec votre prénom et votre mot. Le reste du temps, la tablette fait défiler les photos de la famille comme un cadre.</p>
-          <figure class="visuel"><div class="tab"><picture><source type="image/webp" srcset="ecran-reception-500.webp?v=ffb97e24 500w, ecran-reception-720.webp?v=20d478ab 720w, ecran-reception-900.webp?v=04269f4f 900w, ecran-reception.webp?v=62f3d486 1000w" sizes="(max-width: 420px) calc(100vw - 4.5rem), 22rem"><img src="ecran-reception.jpg?v=799a54fd" alt="La tablette affiche la photo et le mot reçus, avec un bouton OK" width="1000" height="625" loading="lazy"></picture></div></figure>
+          <figure class="visuel v3"><picture class="im"><source type="image/avif" srcset="bas-appel-640.avif?v=1423da41 640w, bas-appel.avif?v=8bb717b1 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-appel.webp?v=af5f1f5b" alt="Un appel vidéo : une maman et sa fille en grand sur la tablette, sa grand-mère sur le téléphone de la famille" width="900" height="643" loading="lazy"></picture></figure>
+          <h3>Appelez en vidéo</h3>
+          <p>La tablette sonne, et l'appel démarre dès qu'on regarde l'écran. Dans l'autre sens, un toucher sur votre photo fait sonner votre portable.</p>
         </div>
         <div class="step">
-          <h3>Vous l'appelez en vidéo</h3>
-          <p>La tablette sonne, et l'appel démarre dès qu'elle regarde l'écran. Et elle peut vous appeler en touchant votre photo.</p>
-          <figure class="visuel"><div class="tab"><picture><source type="image/webp" srcset="ecran-appel-500.webp?v=fe661cbc 500w, ecran-appel-720.webp?v=27921918 720w, ecran-appel-900.webp?v=5dd426b7 900w, ecran-appel.webp?v=c0317f51 1000w" sizes="(max-width: 420px) calc(100vw - 4.5rem), 22rem"><img src="ecran-appel.jpg?v=c17b78f5" alt="La tablette en appel vidéo avec un proche, bouton Raccrocher" width="1000" height="625" loading="lazy"></picture></div></figure>
+          <figure class="visuel v2"><picture class="im"><source type="image/avif" srcset="bas-reglages-640.avif?v=300d9f5b 640w, bas-reglages.avif?v=c1a22b04 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-reglages.webp?v=3e5ad4f7" alt="Dans les réglages de l'appli, Loisirs est activé : le bouton Loisirs est sur l'accueil de la tablette" width="900" height="643" loading="lazy"></picture></figure>
+          <h3>Gérez ses réglages</h3>
+          <p>Volume, météo, loisirs, heures de nuit : vous changez tout à distance, sans vous déplacer.</p>
         </div>
       </div>
     </div>
@@ -508,26 +542,32 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 
   <section class="band">
     <div class="wrap split">
-      <div class="side">
+      <article class="side s-proche">
+        <picture class="im"><source type="image/avif" srcset="carte-proche-800.avif?v=0e117585 800w, carte-proche.avif?v=9b8486e7 1400w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-proche.webp?v=8c18d3b2" alt="Une grand-mère sourit à côté de sa tablette Papote, branchée à une prise, qui montre l'heure, la météo et une photo de la famille" width="1120" height="800" loading="lazy"></picture>
+        <div class="side-texte">
         <p class="eyebrow">Pour votre proche</p>
-        <h2>On la branche, et c'est parti</h2>
+        <h2>On la branche, <span class="trait">et c'est parti.</span></h2>
         <ul class="feats">
-          <li><span class="ic"><svg><use href="#i-hand"/></svg></span><p><b>Prête en une minute</b><span>Elle retrouve la famille toute seule. Pas de mot de passe, pas de publicité.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-call"/></svg></span><p><b>Un toucher pour vous appeler</b><span>On touche votre photo et votre portable sonne. En option, un bouton SOS prévient la famille.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-text"/></svg></span><p><b>Un bel écran, lisible de partout</b><span>L'heure, la météo et vos photos en grand. Les messages s'écoutent aussi.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-moon"/></svg></span><p><b>Discrète la nuit</b><span>L'écran s'assombrit le soir, puis s'éteint aux heures que vous choisissez.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-hand"/></svg></span><p><b>Prête en une minute</b><span>Elle retrouve la famille toute seule, sans mot de passe ni publicité.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-call"/></svg></span><p><b>Un toucher pour vous appeler</b><span>Votre portable sonne. En option, un bouton SOS prévient la famille.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-text"/></svg></span><p><b>Tout en grand</b><span>L'heure, la météo, vos photos. Et les messages s'écoutent aussi.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-moon"/></svg></span><p><b>Discrète la nuit</b><span>L'écran s'éteint aux heures que vous choisissez.</span></p></li>
         </ul>
-      </div>
-      <div class="side">
+        </div>
+      </article>
+      <article class="side s-famille">
+        <picture class="im"><source type="image/avif" srcset="carte-famille-800.avif?v=b68b0379 800w, carte-famille.avif?v=8dfc693c 1400w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-famille.webp?v=ca84535a" alt="L'appli Papote sur trois téléphones, celui de Julie, de Thomas et d'Anne : les messages, l'accueil et les rappels" width="1120" height="800" loading="lazy"></picture>
+        <div class="side-texte">
         <p class="eyebrow">Pour la famille</p>
-        <h2>Une appli sur chaque téléphone</h2>
+        <h2>Toute la famille <span class="trait">papote.</span></h2>
         <ul class="feats">
-          <li><span class="ic"><svg><use href="#i-photo"/></svg></span><p><b>Photos, vidéos, messages</b><span>Jusqu'à cinq photos d'un coup, ou une vidéo d'une minute.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-agenda"/></svg></span><p><b>Agenda partagé</b><span>Un déjeuner, un rendez-vous, un anniversaire : la tablette l'affiche au bon moment.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-sliders"/></svg></span><p><b>Tout se règle à distance</b><span>Wi-Fi, volume, ville de la météo : depuis votre téléphone, sans vous déplacer.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-bell"/></svg></span><p><b>L'esprit tranquille</b><span>Tablette débranchée ou envois pas encore vus : l'appli vous le dit. Seuls les proches acceptés peuvent écrire.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-photo"/></svg></span><p><b>Une appli pour chacun</b><span>Chaque proche envoie ses photos, ses vidéos et ses messages.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-agenda"/></svg></span><p><b>Un agenda partagé</b><span>Un repas, un rendez-vous : la tablette l'affiche au bon moment.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-bell"/></svg></span><p><b>L'esprit tranquille</b><span>Tablette débranchée ou envois pas encore vus : l'appli vous le dit.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-lock"/></svg></span><p><b>Rien qu'entre vous</b><span>Seuls les proches acceptés peuvent écrire et appeler.</span></p></li>
         </ul>
-      </div>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -535,12 +575,12 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">L'histoire de Papote</p>
-        <h2>Une histoire de famille.</h2>
+        <h2>Une histoire <span class="trait">de famille.</span></h2>
       </div>
       <div class="qui-carte">
-        <picture><source srcset="tanguy-300.webp?v=1e974ee3 300w, tanguy-400.webp?v=3e473738 400w, tanguy.webp?v=f32d783d 600w" sizes="144px" type="image/webp"><img class="portrait" src="tanguy.jpg?v=5ee12189" alt="Tanguy Reynaud" width="600" height="600"></picture>
+        <picture><source srcset="tanguy-300.webp?v=1e974ee3 300w, tanguy-400.webp?v=3e473738 400w, tanguy.webp?v=f32d783d 600w" sizes="144px" type="image/webp"><img class="portrait" src="tanguy.jpg?v=5ee12189" alt="Tanguy Reynaud" width="600" height="600" loading="lazy"></picture>
         <div class="qui-texte">
-          <blockquote>« Ma grand-mère a 93 ans et n'a jamais touché un ordinateur. Je voulais qu'elle voie les photos de la famille et nos visages, sans rien avoir à apprendre. Papote, c'est la tablette que j'ai faite pour elle. Aujourd'hui, je la propose à d'autres familles. »</blockquote>
+          <blockquote>Ma grand-mère a 93 ans et n'a jamais touché un ordinateur. Je voulais qu'elle voie les photos de la famille et nos visages, sans rien avoir à apprendre. Papote, c'est la tablette que j'ai faite pour elle. Aujourd'hui, je la propose à d'autres familles.</blockquote>
           <p><b>Tanguy Reynaud</b>, fondateur de Papote, à Lyon</p>
           <ul class="faits">
             <li class="coche">Chaque tablette est préparée et vérifiée à la main, une par une.</li>
@@ -556,7 +596,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Tarifs</p>
-        <h2>Un seul abonnement, tablette comprise.</h2>
+        <h2>Un seul abonnement, <span class="trait">tablette comprise.</span></h2>
       </div>
       <form class="offre" id="offre" action="commande.html">
         <div class="offre-base">
@@ -568,7 +608,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <ul class="included">
             <li class="coche">Tablette prêtée avec sa carte SIM 4G, livrée prête à l'emploi, livraison offerte</li>
             <li class="coche">Appli famille pour tous vos proches, sans supplément</li>
-            <li class="coche">Photos, vidéos, messages, agenda, appels vidéo</li>
+            <li class="coche">Photos, vidéos, messages, agenda, appels vidéo et loisirs</li>
             <li class="coche">30 jours pour changer d'avis, les 60 € remboursés</li>
           </ul>
         </div>
@@ -590,8 +630,37 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
+  <!-- Après les tarifs (Tanguy, 29/12) : l'essai de 30 jours en avant, plutôt que la liste de ce qu'on paie. -->
+  <section id="payer">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Sans risque</p>
+        <h2>Essayez 30&nbsp;jours.<br>Satisfait ou <span class="trait">remboursé.</span></h2>
+      </div>
+      <div class="payer">
+        <div class="moment">
+          <span class="quand">À la commande</span>
+          <span class="combien">60&nbsp;€ <small>une seule fois</small></span>
+          <p class="sans-nova">La tablette arrive prête, déjà reliée à votre famille. La livraison est offerte.</p>
+          <p class="avec-nova" data-nosnippet>La tablette arrive prête, déjà reliée à votre famille. La livraison est offerte. Dont 30&nbsp;€ remboursés après crédit d'impôt*.</p>
+        </div>
+        <div class="moment essai">
+          <span class="quand">Pendant 30 jours</span>
+          <span class="combien">0&nbsp;€ <small>vous essayez</small></span>
+          <p>Vous changez d'avis&nbsp;? Le retour est offert et vos 60&nbsp;€ sont remboursés.</p>
+        </div>
+        <div class="moment">
+          <span class="quand">Ensuite</span>
+          <span class="combien">29,90&nbsp;€ <small>par mois</small></span>
+          <p>Soit <b>moins d'1&nbsp;€ par jour</b>, carte SIM comprise. Vous arrêtez quand vous voulez.</p>
+        </div>
+      </div>
+      <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
+    </div>
+  </section>
+
   <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Commander » devient « Être prévenu » et mène ici. -->
-  <section id="prevenir" class="prevenir" hidden>
+  <section id="prevenir" class="prevenir band" hidden>
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Être prévenu</p>

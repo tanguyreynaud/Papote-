@@ -2,6 +2,8 @@
 // Décision de Tanguy (05/12) : le proche quitte toutes ses familles et son compte est effacé ; ses photos, vidéos et
 // messages déjà envoyés RESTENT dans l'album de la tablette (ils appartiennent à la famille). Non autorisé tant qu'il
 // paie un abonnement en cours (il résilie d'abord, sinon la tablette n'aurait plus de payeur).
+// 25/12, règle d'Apple (« offering account deletion ») : la personne doit pouvoir faire effacer aussi ce qu'elle a
+// partagé. L'appli demande donc : laisser ses envois à la famille (comme avant) ou les effacer (effacerEnvois).
 //
 // Ce qui part : sa fiche dans chaque famille (members/{uid} et tout ce qu'elle contient : jetons de notification,
 // sonnerie choisie), son journal d'appli, puis son compte de connexion. Le déclencheur procheRetire n'écrit pas au
@@ -108,11 +110,23 @@ async function effacerNumeroDuCompte(db, uid, logger = console) {
     .catch((e) => logger.warn(`Compte ${uid} : ${chemin} non effacé`, e && e.message))));
 }
 
+// Tous les envois de ce proche dans une famille : le document et ses médias. Les fichiers (photos, vidéos) suivent :
+// menage-fichiers.js les efface quand le document part. « rev » : la tablette relit son album (comme deletePost).
+async function effacerEnvoisDe(db, famille, uid) {
+  const miens = (await famille.collection('posts').where('authorUid', '==', uid).select().get()).docs;
+  for (let i = 0; i < miens.length; i += 20) {
+    await Promise.all(miens.slice(i, i + 20).map((d) => db.recursiveDelete(d.ref)));
+  }
+  if (miens.length) await famille.update({ rev: FieldValue.increment(1) });
+  return miens.length;
+}
+
 /**
- * Supprime le compte `uid`. db : Firestore (admin) ; auth : { deleteUser(uid) } ; email : adresse du compte.
- * Renvoie { familles: n } ou { refus: texte } sans rien effacer.
+ * Supprime le compte `uid`. db : Firestore (admin) ; auth : { deleteUser(uid) } ; email : adresse du compte ;
+ * effacerEnvois : ses photos, vidéos et messages partent aussi (sinon ils restent à la famille).
+ * Renvoie { familles: n } (et envois: n s'ils sont effacés) ou { refus: texte } sans rien effacer.
  */
-async function supprimer({ db, auth, uid, email, logger = console }) {
+async function supprimer({ db, auth, uid, email, effacerEnvois = false, logger = console }) {
   const adresse = minuscules(email);
   const fiches = await fichesDe(db, uid);
   if (fiches.some((d) => d.get('role') === 'tablette')) {
@@ -155,6 +169,9 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
     : [];
   const pourquoi = refus(familles, adresse, commandes);
   if (pourquoi) return { refus: pourquoi };
+  // Les envois d'abord : une coupure en route laisse le compte et ses fiches, et « Réessayer » reprend où c'en était.
+  let envois = 0;
+  if (effacerEnvois) for (const f of familles) if (f.existe) envois += await effacerEnvoisDe(db, f.ref, uid);
   for (const [i, d] of fiches.entries()) {
     const f = familles[i];
     // Jetons d'abord : plus aucun téléphone ne sonne pour ce compte, même si la suite échoue.
@@ -182,8 +199,8 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
   } catch (e) {
     if (e && e.code !== 'auth/user-not-found') throw e;
   }
-  logger.info(`Compte ${uid} supprimé à sa demande (${fiches.length} famille(s) quittée(s))`);
-  return { familles: fiches.length };
+  logger.info(`Compte ${uid} supprimé à sa demande (${fiches.length} famille(s) quittée(s), ${effacerEnvois ? `${envois} envoi(s) effacé(s)` : 'envois gardés'})`);
+  return { familles: fiches.length, ...(effacerEnvois ? { envois } : {}) };
 }
 
 module.exports = { refus, supprimer, commandePayee, effacerNumeroDuCompte, STATUTS_EN_COURS };

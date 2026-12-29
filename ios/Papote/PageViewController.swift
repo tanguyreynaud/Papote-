@@ -1,6 +1,8 @@
 import UIKit
 import WebKit
 import AVFoundation
+import Contacts
+import ContactsUI
 import Network
 
 /// L'appli des proches (https://app.mapapote.fr) dans une vue web, plein écran, comme l'appli Android. Tout le
@@ -14,7 +16,8 @@ import Network
 ///   (comme la tablette et l'appli Android, setTextZoom(100)), et les textes de l'appli elle-même sont en points fixes ;
 /// - les fichiers de la page (fiche contact, zip « Vos données », photo à garder) remis à iOS (Telechargements) ;
 /// - un écran calme quand il n'y a pas de réseau au lancement (HorsLigneView), qui se rouvre seul.
-final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler,
+    CNContactViewControllerDelegate {
     private let depart: URL
     private var page: WKWebView!
     private let horsLigne = HorsLigneView()
@@ -116,7 +119,13 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     @objc private func ouvrirDemande(_ note: Notification) {
         guard let url = note.object as? URL, Liens.dansAppli(url) else { return }
         Notifications.shared.aOuvrir = nil
-        page.load(URLRequest(url: url))
+        // Relecture 24/12 (A8) : la page déjà affichée fait elle-même ce que dit la notification, sans se recharger
+        // (un rechargement coupait l'appel vidéo ou l'envoi en cours). Elle répond non (connexion par lien, adresse
+        // qu'elle ne connaît pas, ancienne page sans papoteOuvrir) : rechargement, comme avant.
+        guard dejaAffichee, let texte = Liens.texteJS(url.absoluteString) else { page.load(URLRequest(url: url)); return }
+        page.evaluateJavaScript("typeof window.papoteOuvrir === 'function' && window.papoteOuvrir(\(texte)) === true") { [weak self] r, _ in
+            if (r as? Bool) != true { self?.page.load(URLRequest(url: url)) }
+        }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -128,7 +137,25 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
         case .reglages:
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         case .pret: etatChange()
+        case .camera:
+            Autorisations.demander([.video, .audio]) { [weak self] _ in self?.etatChange() }
+        case let .contact(nom, tel):
+            let c = CNMutableContact()
+            c.givenName = nom
+            c.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: tel))]
+            c.note = "Tablette Papote"
+            let fiche = CNContactViewController(forNewContact: c)
+            fiche.delegate = self
+            present(UINavigationController(rootViewController: fiche), animated: true)
         }
+    }
+
+    /// « Enregistrer » (contact non nil) ou « Annuler » : la page le sait (évènement « papote-contact »).
+    func contactViewController(_ viewController: CNContactViewController, didCompleteWith contact: CNContact?) {
+        viewController.dismiss(animated: true)
+        let ok = contact != nil ? "true" : "false"
+        page.evaluateJavaScript("window.dispatchEvent(new CustomEvent('papote-contact',{detail:{ok:\(ok)}}))",
+                                completionHandler: nil)
     }
 
     // MARK: Navigation
@@ -144,7 +171,13 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
             decisionHandler(.allow)
             return
         }
-        // Tout le reste (site vitrine, paiement, mailto:, tel:, sms:) s'ouvre hors de l'appli, une fois touché.
+        // Paiement (Stripe) : fenêtre posée sur l'appli, qui rend la main au retour (A7, relecture 24/12).
+        if Liens.paiement(url), navigationAction.targetFrame?.isMainFrame != false {
+            decisionHandler(.cancel)
+            ouvrirPaiement(url)
+            return
+        }
+        // Tout le reste (site vitrine, mailto:, tel:, sms:) s'ouvre hors de l'appli, une fois touché.
         decisionHandler(.cancel)
         if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false {
             UIApplication.shared.open(url)
@@ -175,9 +208,21 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url {
-            if Liens.dansAppli(url) { webView.load(URLRequest(url: url)) } else if !Liens.interne(url) { UIApplication.shared.open(url) }
+            if Liens.dansAppli(url) { webView.load(URLRequest(url: url)) } else if Liens.paiement(url) { ouvrirPaiement(url) } else if !Liens.interne(url) { UIApplication.shared.open(url) }
         }
         return nil
+    }
+
+    /// La page de paiement, par-dessus l'appli ; au retour de Stripe, l'appli ouvre l'adresse de retour (« Merci »).
+    private func ouvrirPaiement(_ url: URL) {
+        guard presentedViewController == nil else { return }
+        let paiement = PaiementViewController(url: url) { [weak self] retour in
+            guard let self = self, let retour = retour else { return }
+            self.page.load(URLRequest(url: retour))
+        }
+        let fenetre = UINavigationController(rootViewController: paiement)
+        fenetre.modalPresentationStyle = .fullScreen
+        present(fenetre, animated: true)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -282,6 +327,14 @@ private final class Pont: NSObject, WKScriptMessageHandler {
 
 /// Autorisations caméra et micro d'iOS, demandées dans l'ordre, une à une.
 enum Autorisations {
+    /// « autorisees » si tout est permis, « refusees » si iOS ne demandera plus (réglages), sinon « a-demander ».
+    static func etat(_ medias: [AVMediaType]) -> String {
+        let statuts = medias.map { AVCaptureDevice.authorizationStatus(for: $0) }
+        if statuts.allSatisfy({ $0 == .authorized }) { return "autorisees" }
+        if statuts.contains(where: { $0 == .denied || $0 == .restricted }) { return "refusees" }
+        return "a-demander"
+    }
+
     static func demander(_ medias: [AVMediaType], fin: @escaping (Bool) -> Void) {
         guard let premier = medias.first else { fin(true); return }
         let reste = Array(medias.dropFirst())

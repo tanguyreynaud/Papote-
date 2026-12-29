@@ -128,7 +128,7 @@ test('site : chaque lien d\'image porte l\'empreinte du fichier (sinon : node ou
   const outil = require('../outils/empreintes-images');
   assert.deepStrictEqual(outil.pagesEnRetard(), [], 'pages dont un lien d\'image n\'est pas à jour');
   const accueil = fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'accueil.html'), 'utf8');
-  assert.ok((accueil.match(/\.webp\?v=[0-9a-f]{8}/g) || []).length >= 15, 'les images de l\'accueil sont bien vues par l\'outil');
+  assert.ok((accueil.match(/\.(?:webp|avif)\?v=[0-9a-f]{8}/g) || []).length >= 15, 'les images de l\'accueil sont bien vues par l\'outil');
   // Image changée → lien changé ; adresse complète et nom inconnu laissés tels quels ; relancer ne change rien.
   const d = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'empreintes-'));
   try {

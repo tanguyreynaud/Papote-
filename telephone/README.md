@@ -3,8 +3,10 @@
 Petite app Android pour que le téléphone d'un proche **sonne comme un vrai appel** quand la
 tablette appelle : sonnerie en boucle, écran plein « Mamie vous appelle » même en veille et
 verrouillé, boutons Répondre / Refuser. Tout le reste est l'app famille habituelle
-(https://app.mapapote.fr), ouverte dans Chrome en plein écran (Trusted Web Activity) : connexion
-Google, caméra, micro et nouveautés du site marchent sans republier l'app.
+(https://app.mapapote.fr), ouverte depuis le 23/12 dans la fenêtre de l'app elle-même (WebView,
+`Ouverture.java`), et non plus dans Chrome : galerie limitée à 5 photos, envois qui continuent
+hors de l'app, autorisations d'Android, vidéos allégées par le téléphone. Les nouveautés du site
+arrivent sans republier l'app.
 
 ## Comment ça marche
 
@@ -43,12 +45,16 @@ Google, caméra, micro et nouveautés du site marchent sans republier l'app.
    keyPassword=...
    ```
 
-3. **Lien de confiance avec le site** : sans lui, Chrome affiche une barre d'adresse en haut.
+3. **Lien de confiance avec le site** : sans lui, un lien Papote touché dans un e-mail
+   s'ouvre dans le navigateur, pas dans l'app.
    Le site doit publier `https://app.mapapote.fr/.well-known/assetlinks.json` avec l'empreinte
    SHA-256 de la clé de signature (celle de `keytool -list -v -keystore ...`) **et** celle de la
    clé de signature Google Play (Play Console → *Intégrité de l'appli*).
 
 ## Construire
+
+Sur GitHub : Actions > « APK téléphone » donne l'APK et le fichier `.aab` du Play Store, signés
+(`.github/workflows/apk-telephone.yml`). Sur le PC :
 
 Depuis `telephone\` (une commande par ligne) :
 
@@ -63,6 +69,7 @@ Depuis `telephone\` (une commande par ligne) :
 
 ## Play Store
 
+- Fiche, réponses et marche à suivre : dossier `stores/sortie-25-12/` du projet Papote.
 - Paquet `fr.mapapote.famille` (définitif une fois publié).
 - Commencer par le **test interne** (jusqu'à 100 testeurs, disponible tout de suite).
 - Déclaration demandée pour `USE_FULL_SCREEN_INTENT` : catégorie « appels » (l'app reçoit des

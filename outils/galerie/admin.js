@@ -192,6 +192,14 @@ function gestionDonnees(o = {}) {
 
 // Deux commandes Cdiscount attendues (5 boîtes) et une Amazon ; recu : les cinq boîtes numérotées, une abîmée.
 // probleme : une boîte Cdiscount signalée pas arrivée.
+function installationsEnCours() {
+  const d = colisDuJour();
+  d.fonctions.gestionDonnees.installations = [
+    { serie: 'TAB600123451', modele: 'Blackview Tab 60 Pro', etat: 'en-cours', etape: 3, essai: false, raisons: [], pc: 'PC de Julie', qui: 'Julie', debutLe: il(0), vuLe: il(0) },
+    { serie: 'BV60P-0019', modele: 'Blackview Tab 60 Pro', etat: 'arretee', etape: 4, essai: false, raisons: ['La fenêtre a été fermée.'], pc: 'PC de Julie', qui: 'Julie', debutLe: il(0), vuLe: il(0) },
+  ];
+  return d;
+}
 function colisDuJour(recu = false, probleme = false) {
   const d = gestionDonnees({});
   const boite = (i, depense, fournisseur, le) => ({ id: `N-${i}`, numero: null, modele: 'Blackview Tab 60 Pro', fournisseur, etat: 'commandee', commande: null, prixAchat: 12999, acheteeLe: il(le), depense, creeLe: il(le), enVente: false });
@@ -806,6 +814,9 @@ const SCENES = [
   } },
   // « Stocks et envois » de Papote Admin (23/12) : recevoir et envoyer un colis au téléphone (web/js/colis.js).
   { groupe: 'Colis', titre: 'Colis : les deux boutons', page: '#colis', tailles: ['pc', 'tel'], donnees: () => colisDuJour() },
+  // Tablettes en cours d'installation (28/12) : « Reprendre » sur un PC Windows seulement.
+  { groupe: 'Colis', titre: 'Installations : une en cours, une arrêtée, sur le PC', page: '#colis', tailles: ['pc'], windows: true, plein: true, donnees: () => installationsEnCours() },
+  { groupe: 'Colis', titre: 'Installations : les mêmes, au téléphone', page: '#colis', tailles: ['tel'], plein: true, donnees: () => installationsEnCours() },
   { groupe: 'Colis', titre: 'Colis reçu : quelles commandes', page: '#colis/recu', tailles: ['tel'], donnees: () => colisDuJour(), async faire(p) {
     await p.locator('.colis-ligne label', { hasText: 'n° 4471' }).click();
     await p.locator('.colis-ligne label', { hasText: 'n° 4472' }).click();

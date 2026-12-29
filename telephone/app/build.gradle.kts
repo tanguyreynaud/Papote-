@@ -45,8 +45,9 @@ android {
         applicationId = "fr.mapapote.famille"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        // -PversionCode=… : numéro donné par le workflow « APK téléphone » (monte à chaque essai installé à la main).
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 2
+        versionName = "1.2"
         firebaseValues.forEach { (k, v) -> resValue("string", k, v) }
     }
 
@@ -92,11 +93,13 @@ gradle.taskGraph.whenReady {
 }
 
 dependencies {
-    // Ouvre app.mapapote.fr dans Chrome, plein écran (Trusted Web Activity)
-    implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.5.0")
     // Reçoit « Mamie vous appelle » même téléphone en veille
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     implementation("androidx.core:core:1.13.1")
+    // Vidéo rendue légère par l'encodeur du téléphone, même appli quittée (VideoPrete, 23/12)
+    implementation("androidx.media3:media3-transformer:1.6.1")
+    implementation("androidx.media3:media3-effect:1.6.1")
+    implementation("androidx.media3:media3-common:1.6.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")

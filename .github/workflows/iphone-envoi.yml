@@ -1,0 +1,131 @@
+# Appli iPhone des proches : compilée, signée et envoyée dans TestFlight (l'essai d'Apple), sans Mac (Tanguy, 28/12).
+# Rien n'arrive chez les proches ni sur l'App Store tout seul : l'envoi range la version dans App Store Connect, et c'est
+# là-bas qu'on choisit qui la reçoit.
+#
+# Lancé en changeant ios/ENVOI (une ligne par envoi) sur la branche du fil, ou à la main une fois dans main.
+# Clés, collées par Tanguy sur la page des secrets de GitHub, jamais dans le dépôt (public) ni dans le journal :
+#   APPLE_ENVOI     le texte de la clé App Store Connect (.p8), le Key ID et l'Issuer ID, l'un sous l'autre
+#   APPLE_FIREBASE  le texte de GoogleService-Info.plist (sans lui, l'appli part, mais sans notifications)
+# Certificat fabriqué pour cet envoi et retiré ensuite (outils/ios/apple.js).
+name: Envoi iPhone
+
+on:
+  push:
+    branches: ['claude/project-thread-g74e49']
+    paths: ['ios/ENVOI']
+  workflow_dispatch:
+
+concurrency:
+  group: envoi-iphone
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # D'abord sans Mac (la file des Mac est longue) : clés lisibles, identifiant créé, fiche de l'appli présente.
+  fiche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clés et fiche de l'appli chez Apple
+        env:
+          APPLE_ENVOI: ${{ secrets.APPLE_ENVOI }}
+        run: |
+          [ -n "$APPLE_ENVOI" ] || { echo "::error::Le secret APPLE_ENVOI manque (réglages du dépôt sur GitHub, Secrets and variables > Actions)."; exit 1; }
+          dossier=$(mktemp -d)
+          trap 'rm -rf "$dossier"' EXIT
+          node outils/ios/apple.js cles "$dossier"
+          node outils/ios/apple.js fiche "$dossier"
+
+  envoi:
+    needs: fiche
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DOSSIER: ${{ github.workspace }}/../signature-apple
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Clés d'Apple (secrets)
+        env:
+          APPLE_ENVOI: ${{ secrets.APPLE_ENVOI }}
+          APPLE_FIREBASE: ${{ secrets.APPLE_FIREBASE }}
+        run: |
+          [ -n "$APPLE_ENVOI" ] || { echo "::error::Le secret APPLE_ENVOI manque (réglages du dépôt sur GitHub, Secrets and variables > Actions)."; exit 1; }
+          rm -rf "$DOSSIER" && mkdir -p "$DOSSIER" && chmod 700 "$DOSSIER"
+          node outils/ios/apple.js cles "$DOSSIER"
+          if [ -n "$APPLE_FIREBASE" ]; then
+            plist=ios/Papote/GoogleService-Info.plist
+            printf '%s' "$APPLE_FIREBASE" > "$plist"
+            [ "$(plutil -extract BUNDLE_ID raw "$plist")" = fr.mapapote.famille ] \
+              || { echo "::error::Le secret APPLE_FIREBASE n'est pas le fichier GoogleService-Info.plist de fr.mapapote.famille."; exit 1; }
+          else
+            echo "::warning::Secret APPLE_FIREBASE absent : cette version n'aura pas de notifications."
+          fi
+
+      - name: Certificat et profil
+        run: |
+          node outils/ios/apple.js preparer "$DOSSIER"
+          trousseau="$DOSSIER/papote.keychain-db"
+          mdp=$(openssl rand -hex 24)
+          security create-keychain -p "$mdp" "$trousseau"
+          security set-keychain-settings -lut 3600 "$trousseau"
+          security unlock-keychain -p "$mdp" "$trousseau"
+          security import "$DOSSIER/signature.p12" -k "$trousseau" -P "$(cat "$DOSSIER/signature.mdp")" -T /usr/bin/codesign -T /usr/bin/security > /dev/null
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$mdp" "$trousseau" > /dev/null
+          security list-keychains -d user -s "$trousseau" login.keychain-db
+          uuid=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['profilUuid'])" "$DOSSIER/infos.json")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d" && cp "$DOSSIER/papote.mobileprovision" "$d/$uuid.mobileprovision"
+          done
+
+      - name: Projet Xcode signé
+        run: |
+          brew install xcodegen
+          python3 outils/ios/projet-signe.py ios/project.yml "$DOSSIER/infos.json" "${{ github.run_number }}"
+          cd ios && xcodegen generate
+
+      - name: Compiler
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive -project Papote.xcodeproj -scheme Papote -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Papote.xcarchive -derivedDataPath build/derive \
+            > build/archive.log 2>&1 || { grep -E "error:|\*\* " build/archive.log | head -40; exit 1; }
+          droits=$(codesign -d --entitlements - --xml build/Papote.xcarchive/Products/Applications/Papote.app 2>/dev/null)
+          grep -q usernotifications.time-sensitive <<< "$droits" || echo "::warning::Version sans notifications urgentes : case « Time Sensitive Notifications » pas cochée chez Apple."
+          for attendu in production applinks:app.mapapote.fr; do
+            grep -q "$attendu" <<< "$droits" || { echo "::error::Droit absent de l'appli signée : $attendu"; exit 1; }
+          done
+
+      - name: Envoyer à TestFlight
+        working-directory: ios
+        run: |
+          python3 - "$DOSSIER/infos.json" <<'PY'
+          import json, plistlib, sys
+          i = json.load(open(sys.argv[1]))
+          plistlib.dump({
+              'method': 'app-store-connect', 'destination': 'upload', 'signingStyle': 'manual', 'teamID': i['equipe'],
+              'signingCertificate': 'Apple Distribution', 'provisioningProfiles': {'fr.mapapote.famille': i['profilNom']},
+              'manageAppVersionAndBuildNumber': False, 'uploadSymbols': True,
+          }, open('build/export.plist', 'wb'))
+          PY
+          lire() { python3 -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8'))[sys.argv[2]])" "$DOSSIER/compte.json" "$1"; }
+          xcodebuild -exportArchive -archivePath build/Papote.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export \
+            -authenticationKeyPath "$DOSSIER/cle.p8" -authenticationKeyID "$(lire keyId)" -authenticationKeyIssuerID "$(lire issuerId)" \
+            > build/export.log 2>&1 || { grep -E "error:|Error|\*\* " build/export.log | head -40; exit 1; }
+          echo "## Appli iPhone envoyée : version 1.0 (${{ github.run_number }}). Apple la prépare, puis elle apparaît dans TestFlight." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retirer le certificat et effacer les clés
+        if: always()
+        run: |
+          [ ! -s "$DOSSIER/infos.json" ] || node outils/ios/apple.js nettoyer "$DOSSIER" || echo "::warning::Certificat de cet envoi encore chez Apple : le retirer au prochain."
+          security delete-keychain "$DOSSIER/papote.keychain-db" 2>/dev/null || true
+          rm -rf "$DOSSIER" ios/Papote/GoogleService-Info.plist

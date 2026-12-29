@@ -24,8 +24,7 @@
 <meta name="theme-color" content="#fdfaf5">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
-<link rel="preload" href="defile-appel.webp?v=81891b23" as="image" fetchpriority="high">
-<link rel="preload" href="ecran-visio.webp?v=befffe15" as="image" fetchpriority="high">
+<link rel="preload" href="ecran-visio.avif?v=8bb717b1" as="image" type="image/avif" fetchpriority="high">
 <link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -241,8 +240,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 }
 /* Grand écran : le contenu remonte un peu au-dessus du milieu, il paraissait posé trop bas. */
 @media (min-width: 900px) and (min-height: 860px) { .ecran:not(#tour) { padding-bottom: 14vh; } }
-/* « Simplicité » : la tablette branchée et déjà allumée (Tanguy, 28/12 ; avant, l'écran d'attente disait le contraire du titre). */
+/* « Appels vidéo » et « Simplicité » : une seule image composée. La tablette branchée et déjà allumée (Tanguy, 28/12 ; avant, l'écran d'attente disait le contraire du titre). */
 .branchee { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
+.im { display: contents; }
 </style>
 </head>
 <body>
@@ -256,16 +256,19 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   <div class="barres" id="barres" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
   <div class="defile" id="defile">
-    <div class="dia"><div class="cadre duo c1"><div class="tab"><img src="defile-appel.webp?v=81891b23" fetchpriority="high" alt="La tablette pendant un appel vidéo, avec le bouton Raccrocher" width="1000" height="625"></div><div class="tel"><img src="ecran-visio.webp?v=befffe15" fetchpriority="high" alt="Sur le téléphone d'un proche : l'appel vidéo en cours avec la tablette" width="780" height="1688"></div></div>
-      <div class="tx"><p class="sur">Appels vidéo</p><h2>Se voir, comme si on y&nbsp;était</h2><p>Vous appelez depuis votre téléphone. Sur la tablette, l'appel démarre d'un simple regard vers l'écran.</p></div></div>
+    <div class="dia"><div class="cadre c1"><picture class="im"><source type="image/avif" srcset="ecran-visio.avif?v=8bb717b1"><img class="branchee" src="ecran-visio.webp?v=360db930" fetchpriority="high" alt="Un appel vidéo : la tablette montre une maman et sa fille qui sourient en grand, et la grand-mère en petit. Sur le téléphone de la famille, on voit la grand-mère dans son salon." width="1400" height="1000"></picture></div>
+      <div class="tx"><p class="sur">Appels vidéo</p><h2>Se voir, comme si on y&nbsp;était</h2>
+        <ul class="coches"><li>Vous appelez depuis votre téléphone.</li><li>Un simple regard vers la tablette, et l'appel démarre.</li><li>Toute la famille peut appeler.</li></ul></div></div>
     <div class="dia"><div class="cadre duo c2"><div class="tab"><img src="ecran-reception-900.webp?v=04269f4f" loading="lazy" alt="Sur la tablette, la photo qui vient d'arriver s'affiche en grand, avec le mot « Je pense fort à toi » et un bouton OK" width="900" height="563"></div><div class="tel"><img src="ecran-envoi-legende.webp?v=a59e72f2" loading="lazy" alt="Sur le téléphone d'un proche : la photo choisie et le mot « Je pense fort à toi », prêts à être envoyés" width="520" height="1125"></div></div>
-      <div class="tx"><p class="sur">Photos</p><h2>Partagez vos photos en&nbsp;un&nbsp;instant</h2><p>Vous envoyez une photo depuis votre téléphone&nbsp;: elle s'affiche en grand dans la minute. Ensuite, la tablette fait défiler les photos de la famille toute la journée, comme un cadre photo.</p></div></div>
-    <div class="dia si-loisirs"><div class="cadre c4"><div class="tab"><img src="defile-loisirs.webp?v=c3f34f60" loading="lazy" alt="Le menu Loisirs de la tablette : défi du jour, jeux, météo, quiz" width="1000" height="625"></div></div>
-      <div class="tx"><p class="sur">Loisirs</p><h2>Et de quoi s'amuser</h2><p>Belote, rami, quiz, mots mêlés, météo de la semaine. Chacun son niveau, du plus simple au plus corsé.</p></div></div>
-    <div class="dia"><div class="cadre c3 duo"><div class="tab"><img src="ecran-accueil-900.webp?v=ef924959" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, le bouton Appeler et une photo de la famille" width="900" height="563"></div><div class="tel"><img src="ecran-reglages.webp?v=22f8fd3a" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></div></div>
-      <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, pour tout le monde</h2>
+      <div class="tx"><p class="sur">Photos</p><h2>Partagez vos photos en&nbsp;un&nbsp;instant</h2>
+        <ul class="coches"><li>Votre photo s'affiche en grand dans la minute.</li><li>Ajoutez un petit mot si vous voulez.</li><li>Toute la journée, les photos de la famille défilent, comme dans un cadre photo.</li></ul></div></div>
+    <div class="dia"><div class="cadre c4"><picture class="im"><source type="image/avif" srcset="defile-pour-tous.avif?v=7914f299"><img class="branchee" src="defile-pour-tous.webp?v=e4384473" loading="lazy" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000"></picture></div>
+      <div class="tx"><p class="sur">Pour qui&nbsp;?</p><h2>À l'aise ou pas, c'est fait pour tout le monde</h2>
+        <ul class="coches"><li>Profiter, tout simplement&nbsp;: photos et appels arrivent tout seuls.</li><li>Ou jouer et découvrir&nbsp;: jeux, quiz, journal, défi du jour.</li><li>Vous choisissez dans l'appli.</li></ul></div></div>
+    <div class="dia"><div class="cadre c3 duo"><div class="tab"><img src="ecran-accueil-900.webp?v=c0b081bd" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, les boutons Appeler et Loisirs, et une photo de la famille" width="900" height="563"></div><div class="tel"><img src="ecran-reglages.webp?v=22f8fd3a" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></div></div>
+      <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, même de loin</h2>
         <ul class="coches"><li>Un bouton SOS prévient la famille.</li><li>Tout se règle depuis votre téléphone.</li><li>Le chat répond jour et nuit.</li></ul></div></div>
-    <div class="dia"><div class="cadre c5"><img class="branchee" src="ecran-branchee.webp?v=74b58bb2" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></div>
+    <div class="dia"><div class="cadre c5"><img class="branchee" src="ecran-branchee.webp?v=3f33402f" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></div>
       <div class="tx"><p class="sur">Simplicité</p><h2>On la branche, et&nbsp;c'est&nbsp;prêt</h2>
         <ul class="coches"><li>Elle arrive déjà réglée et reliée à votre famille.</li><li class="avec-nova">Avec ou sans box internet&nbsp;: au plus, un code Wi‑Fi à taper.</li><li class="sans-nova">Pas besoin de box internet&nbsp;: sa carte SIM est comprise.</li><li>Votre proche n'a rien à apprendre.</li><li class="avec-nova">S'il est à l'aise, il peut aussi appeler et jouer.</li><li class="sans-nova">S'il est à l'aise, il peut aussi appeler la famille.</li></ul></div></div>
   </div>
@@ -396,10 +399,6 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
   function $(id) { return document.getElementById(id); }
   var defile = $('defile');
-  // Loisirs (jeux, quiz, météo de la semaine) : l'étape du défilé n'est montrée que lorsqu'ils sont sur les tablettes
-  // des clients. Passer LOISIRS à true ce jour-là ; d'ici là le défilé a quatre étapes et ne promet rien de plus.
-  var LOISIRS = false;
-  if (!LOISIRS) { document.querySelectorAll('.si-loisirs').forEach(function (e) { e.remove(); }); var bar = $('barres').lastElementChild; if (bar) bar.remove(); }
   var NB = defile.children.length;
 
   // ---------- Écrans et retour : chaque pas est une entrée de l'historique, le retour du téléphone recule d'un pas.
