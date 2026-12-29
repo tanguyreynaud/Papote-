@@ -51,7 +51,7 @@ test('e-mail un mois après : bouton « Donner mon avis » vers l\'appli, répon
   assert.match(m.html, /Donner mon avis/);
   assert.match(m.html, /https:\/\/app\.mapapote\.fr\/\?avis=1/);
   assert.match(m.text, /Cela fait un mois que Mamie Jeanne a sa tablette/);
-  assert.match(m.text, /répondez simplement à cet e-mail/);
+  assert.match(m.text, /répondre à cet e-mail/);
   assert.match(mail.avisUnMois({ prenom: 'Julie' }).text, /Cela fait un mois que votre proche/);
 });
 

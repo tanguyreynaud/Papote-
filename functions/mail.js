@@ -21,7 +21,7 @@ const SITE = 'https://mapapote.fr';
 // l'assistant, plus vers une réponse par e-mail ; un e-mail qui demande déjà de répondre (deuil, hospitalisation,
 // somme contestée) n'a pas ce pied (inviteARepondre).
 const AIDE = `${SITE}/#aide`;
-const inviteARepondre = (blocs) => /[Rr]épondez (simplement )?à cet e-mail/.test(JSON.stringify(blocs));
+const inviteARepondre = (blocs) => /[Rr]épond(ez|re) à cet e-mail/.test(JSON.stringify(blocs));
 const ADMIN = 'https://app.mapapote.fr/admin.html';
 // Lien vers l'appli qui garde le code de commande : la famille créée s'y rattache toute seule.
 const lienAppli = (code) => (code ? `${APPLI}/?commande=${encodeURIComponent(code)}` : APPLI);
@@ -762,7 +762,7 @@ function avisUnMois({ prenom, famille, lien }) {
     bonjour(prenom),
     `<b>Cela fait un mois que ${echapper(qui)} a sa tablette Papote. Comment ça se passe ?</b>`,
     'Ce qui vous plaît, ce qui vous gêne, ce qui manque : tout m\'aide à améliorer Papote. Je lis chaque message moi-même.',
-    'Touchez « Donner mon avis » : l\'appli Papote s\'ouvre, il n\'y a plus qu\'à écrire. Ou répondez simplement à cet e-mail.',
+    'Touchez « Donner mon avis » : l\'appli Papote s\'ouvre, il n\'y a plus qu\'à écrire. Vous pouvez aussi répondre à cet e-mail.',
     'Merci,<br>Tanguy, de Papote',
   ], { texte: 'Donner mon avis', lien: lien || `${APPLI}/?avis=1` });
 }
@@ -1031,7 +1031,10 @@ const surRendu = (compte) => (compte.change ? 'sur le moyen de paiement qui a se
 const surAVenir = (compte) => (compte.chez ? 'sur le moyen de paiement enregistré' : 'sur votre compte');
 const surPris = (compte) => (compte.chez ? `chez ${echapper(compte.chez)}` : 'sur votre compte');
 
-const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, répondez simplement à cet e-mail : nous trouverons une solution ensemble.';
+// La banque met parfois quelques jours : « ont été prélevés » faisait chercher une somme absente du compte (24/12).
+const BIENTOT = 'Il peut mettre quelques jours à apparaître.';
+// « Merci de répondre » plutôt que « Répondez simplement » (Tanguy, 29/12), dans tous les e-mails.
+const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, merci de répondre à cet e-mail : nous trouverons une solution ensemble.';
 function retourTablette({ nom, formule, avant, retractation, montant, deces, compte = {} }) {
   if (deces) {
     // « à votre rythme » et plus « quand vous serez prêt » (3e relecture, 10/12) : on ne sait pas si l'on écrit à un homme
@@ -1284,7 +1287,7 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
       'Ouvrez l\'appli Papote avec le bouton ci-dessous, page Photos.',
       'Touchez « Tout télécharger » : tout s\'enregistre sur votre téléphone ou votre ordinateur.',
     ] },
-    deces ? 'Si vous avez besoin de plus de temps, répondez simplement à cet e-mail : nous attendrons.'
+    deces ? 'Si vous avez besoin de plus de temps, merci de répondre à cet e-mail : nous attendrons.'
       : 'Besoin de plus de temps ? Demandez à notre assistant : il nous transmet votre demande.',
   // lien : l'appli ouverte sur les photos, là où se trouve « Tout télécharger » (lien direct, Tanguy 07/12).
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
@@ -1309,11 +1312,11 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
       : deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${deduit}${retenue && !preleve ? '' : echec
-        ? ` Le prélèvement de ${euros(preleve)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
+        ? ` Le prélèvement de ${euros(preleve)} prévu pour cela n'a pas abouti. Merci de répondre à cet e-mail : nous trouvons une solution ensemble.`
         // Deuil (3e relecture, 10/12) : pas de « Comme prévu » sec, la même tournure que le prélèvement refusé.
-        : deces ? ` Le prélèvement de <b>${euros(preleve)}</b> prévu pour cela a été fait.`
-          : retenue ? ` Le reste (<b>${euros(preleve)}</b>) a été prélevé ${surPris(compte)}.`
-            : ` Comme prévu, <b>${euros(preleve)}</b> ont été prélevés ${surPris(compte)}.`}` }
+        : deces ? ` Le prélèvement de <b>${euros(preleve)}</b> prévu pour cela est lancé.`
+          : retenue ? ` Le prélèvement du reste (<b>${euros(preleve)}</b>) est lancé ${surPris(compte)}. ${BIENTOT}`
+            : ` Comme prévu, le prélèvement de <b>${euros(preleve)}</b> est lancé ${surPris(compte)}. ${BIENTOT}`}` }
       : null,
     rembourse ? `Nous venons de ${compte.change ? '' : 'vous '}rembourser <b>${euros(rembourse)}</b> : la somme ${compte.change ? 'revient' : 'apparaît'} ${surRendu(compte)} sous 5 à 10 jours.` : null,
     reste ? `Il reste seulement <b>${euros(dette.montant)}</b> d'abonnement à régler, pour les mois passés : touchez le bouton ci-dessous pour régler par carte.`
@@ -1365,9 +1368,9 @@ function reglementRefuse({ nom, famille, paye, reste, lien, refuse = true }) {
 
 // Tablette jamais rendue dans les 30 jours (restitutions) : le matériel prêté est prélevé.
 function materielNonRendu({ nom, montant, detail, avant, compte = {} }) {
-  return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
+  return message(`Tablette non rendue : prélèvement de ${euros(montant)}`, [
     bonjour(nom),
-    { encadre: `<b>${euros(montant)} ont été prélevés ${surPris(compte)}</b> pour le matériel prêté (${detail || 'tablette, carte SIM, chargeur, câble'}) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
+    { encadre: `<b>Le prélèvement de ${euros(montant)} est lancé ${surPris(compte)}</b> pour le matériel prêté (${detail || 'tablette, carte SIM, chargeur, câble'}) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}. ${BIENTOT}` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }
@@ -1652,7 +1655,7 @@ function declarationRecue({ prenom, motif, photos = 0, delai }) {
   return message('Bien reçu : votre demande à Papote', [
     bonjour(prenom),
     `<b>Votre demande « ${echapper(motif)} » est bien arrivée</b>${photos ? `, avec ${photos > 1 ? `vos ${photos} photos` : 'votre photo'}` : ''}.`,
-    `Nous vous répondons ${delai}. Si vous avez quelque chose à ajouter, répondez simplement à cet e-mail.`,
+    `Nous vous répondons ${delai}. Si vous avez quelque chose à ajouter, merci de répondre à cet e-mail.`,
   ], null);
 }
 
