@@ -470,20 +470,35 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await p.locator('#compta-mois .cm-chiffre').first().waitFor();
   assert.strictEqual(await p.locator('#compta-mois .cm-chiffre').count(), 3);
   assert.ok(await p.locator('#p-choix').isVisible(), 'le choix de la période est là au téléphone');
-  assert.strictEqual(await p.locator('#compta-mois h2').innerText(), 'Cette année');
+  // La période est sous « À faire » et sous les onglets (Tanguy 28/12), pas répétée en titre de la carte.
+  const y = async (sel) => (await p.locator(sel).first().boundingBox()).y;
+  assert.ok(await y('#p-choix') > await y('[data-panneau="compta"] .onglets'), 'la période est sous les onglets');
+  assert.strictEqual(await p.locator('#compta-mois h2').count(), 0);
+  const etat = () => p.locator('#p-etat').innerText();
+  const an = await p.evaluate(() => new Date().getFullYear()); // horloge de la page
+  assert.strictEqual(await etat(), `Du 01/01/${an} au 31/12/${an}`);
   const annee = await p.locator('#compta-mois .cm-chiffres').innerText();
   await p.locator('#p-choix').selectOption('mois-1');
-  await p.waitForFunction(() => document.querySelector('#compta-mois h2')?.textContent === 'Mois dernier');
+  await p.waitForFunction((a) => !(document.querySelector('#p-etat')?.textContent || '').endsWith(`31/12/${a}`), an);
+  await p.waitForFunction(() => /^Du /.test(document.querySelector('#p-etat')?.textContent || ''));
   assert.notStrictEqual(await p.locator('#compta-mois .cm-chiffres').innerText(), annee, 'les chiffres suivent la période');
   await p.locator('#p-choix').selectOption('perso');
   await p.locator('#p-du').fill('2027-01-15');
   await p.locator('#p-au').fill('2027-02-28');
   await p.locator('#p-au').dispatchEvent('change');
-  await p.waitForFunction(() => /^Du /.test(document.querySelector('#compta-mois h2')?.textContent || ''));
+  await p.waitForFunction(() => document.querySelector('#p-etat')?.textContent === 'Du 15/01/2027 au 28/02/2027');
   await p.waitForTimeout(1500);
   await capture('compta-dates');
   await p.locator('#p-choix').selectOption('annee');
-  await p.waitForFunction(() => document.querySelector('#compta-mois h2')?.textContent === 'Cette année');
+  await p.waitForFunction((a) => document.querySelector('#p-etat')?.textContent === `Du 01/01/${a} au 31/12/${a}`, an);
+  // Les trois chiffres se suivent : reçus − dépensés = résultat, à l'euro près.
+  const [recus, depenses, resultat] = (await p.locator('#compta-mois .cm-chiffre strong').allInnerTexts()).map((x) => Number(x.replace(/[^\d-−]/g, '').replace('−', '-')));
+  assert.strictEqual(recus - depenses, resultat, `${recus} − ${depenses} ≠ ${resultat}`);
+  // Déclarations : ses trimestres à elle, la période des chiffres se cache.
+  await p.locator('[data-panneau="compta"] .onglets [data-onglet="impots"]').click();
+  assert.strictEqual(await p.locator('#p-choix').isVisible(), false, 'la période est cachée sur Déclarations');
+  await p.locator('[data-panneau="compta"] .onglets [data-onglet="bilan"]').click();
+  await p.locator('#compta-mois .cm-chiffre').first().waitFor();
   assert.strictEqual(await p.locator('#t-bilan').isVisible(), false);
   await p.waitForTimeout(2500); // fondu de la page et bulle de l'appel noté, avant la capture
   await capture('compta');

@@ -1555,6 +1555,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body #bilan-zone:not(.detail-ouvert) .bilan-detail { display: none; }
   .admin-body .compta-mois h2 { margin: 0 0 10px; }
   .admin-body .cm-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .admin-body .cm-note { margin: 8px 0 0; }
   .admin-body .cm-chiffre { min-width: 0; padding: 10px 8px; border-radius: 12px; background: var(--neutre-fond, #f6f1e8); }
   .admin-body .cm-chiffre strong { display: block; font: 700 16px var(--display); white-space: nowrap; letter-spacing: -.02em; }
   .admin-body .cm-chiffre strong.neg { color: var(--danger, #c62828); }
