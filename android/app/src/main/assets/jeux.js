@@ -1738,7 +1738,7 @@
       if (s.aPose[0]) {
         if (n > 2 && Jetons.decouper(Jetons.choisis(p))) return 'Touchez « Poser »';
         if (window.PapoteJetons.places(s, 0, p.sel).length) return n > 1 ? 'Posez-les sur ce qui s’allume' : 'Posez-le sur ce qui s’allume';
-        return n > 2 ? 'Choisissez des jetons qui vont ensemble' : 'Prenez-en d’autres, de votre main ou de la table';
+        return n > 2 ? 'Choisissez des jetons qui vont ensemble' : 'Prenez-en d’autres';
       }
       if (n === 1 && window.PapoteJetons.places(s, 0, p.sel).length) {
         return 'Il va sur la table, après vos 30 points';

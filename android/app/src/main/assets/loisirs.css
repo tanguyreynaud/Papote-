@@ -257,3 +257,5 @@ body.night .lz-cases i { background: #252238; border-color: #5b5490; }
 body.night .lz-chiffre { background: #2b2f5e; border-color: #4a4f8c; color: #e6e3f0; }
 body.night .lz-chiffre.effacer { background: #252238; }
 body.night .lz-commune small { color: #cfc9e2; }
+.lz-semaine .lz-sans-ville, .lz-semaine .lz-attente { width: 100%; height: 100%; margin: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.lz-semaine .lz-choisir-ville { -webkit-flex: none; flex: none; }

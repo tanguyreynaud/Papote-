@@ -185,6 +185,8 @@ test('écran : une rafle se fait un saut à la fois, avec un arrêt sur chaque c
     if (await b.visible('[data-loisir=jeux]')) { await b.toucher('[data-loisir=jeux]'); await b.toucher('[data-jeu=dames]'); }
     for (let i = 0; i < 60 && (await etat(b)).s.tour === 1; i++) await b.avancer(100);
     assert.strictEqual(await b.texte('.jx-aide'), 'Basile prend 2 pièces…');
+    // « Recommencer » ne couvre pas le damier (vu sur le film du 29/12).
+    assert.ok(await b.page.evaluate(() => { const r = document.querySelector('.jx-recommencer').getBoundingClientRect(), d = document.querySelector('.jx-damier').getBoundingClientRect(); return r.width > 0 && r.right <= d.left; }), 'à côté du damier');
     const vols = await b.page.evaluate(() => window.vols), envols = vols.filter((v) => /envol/.test(v.classe)), saut = vols.find((v) => v.k.length === 6);
     assert.ok(saut, 'deux sauts et un arrêt : ' + JSON.stringify(vols));
     assert.strictEqual(saut.k[2].t, saut.k[3].t, 'il s\'arrête sur la case du milieu');

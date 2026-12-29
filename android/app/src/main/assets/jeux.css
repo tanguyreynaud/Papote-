@@ -769,3 +769,5 @@ body.night .jx-fleche path { stroke: #c7c2f0; }
 .jx-do-fin .jx-bilan-l span { width: 36vmin; }
 .jeux.jx-dominos .jx-bas .jx-but { width: 40vmin; }
 .jeux.jx-dominos .jx-bas .jx-but[data-but="50"] { margin-left: auto; }
+/* Dames : « Recommencer » dans la colonne de gauche, au-dessus de « Retour », jamais sur le damier (29/12). */
+.jeux.jx-dames .jx-bas .jx-recommencer { position: absolute; left: 0; bottom: 12.5vmin; margin: 0; width: 33vmin; font-size: 4.1vmin; }
