@@ -80,7 +80,7 @@ const colle = (v) => simple(v).replace(/[^a-z0-9]/g, '');
 const estPayant = (s) => PAYANTS.includes(s.paiement || 'mois');
 // Matériel : sa dépense est reliée à la tablette, à la carte SIM ou à l'accessoire, jamais à un service. Les comptes des
 // magasins d'applis non plus (« Google » sur une facture Google Play n'est pas le serveur).
-const CATEGORIES_MATERIEL = ['tablettes', 'sim', 'materiel', 'reparations', 'emballage', 'stores'];
+const CATEGORIES_MATERIEL = ['tablettes', 'sim', 'materiel', 'reparations', 'emballage', 'bureau', 'stores'];
 
 // Même vendeur : l'un contient l'autre (« OVH » et « OVH SAS »), sans la parenthèse de « Google Cloud (Firebase) ».
 function memeVendeur(s, vendeur) {

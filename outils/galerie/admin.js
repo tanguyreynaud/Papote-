@@ -214,6 +214,47 @@ function colisDuJour(recu = false, probleme = false) {
   return donnees({ donnees: d });
 }
 
+// Amazon promis il y a 4 jours, Cdiscount acheté il y a 12 jours sans date annoncée : deux lignes « toujours pas reçue ».
+// Article acheté mais laissé hors des colis (verre trempé avant son réglage).
+// Un chargeur après trois ans : 1 500 entrées et sorties (Tanguy, 29/12).
+function tresRempli() {
+  const clients = ['CMD-EF56', ...gestionDonnees().commandes.map((c) => c.id)];
+  const lignes = Array.from({ length: 1500 }, (_, i) => ({ le: il(i * 0.73 + 0.2), n: -1, motif: 'Envoi', commande: clients[i % clients.length],
+    ...(i % 60 === 5 ? { n: 50, motif: 'Colis reçu', commande: null } : i % 11 === 3 ? { n: 1, motif: 'Retour' } : i % 47 === 9 ? { motif: 'Casse', commande: null, note: 'Prise abîmée' } : {}) }));
+  const g = gestionDonnees();
+  g.accessoires[0].mouvements = lignes.slice(0, 100).reverse();
+  return donnees({ donnees: g, fonctions: { gestionAccessoire: { ok: true, lignes } } });
+}
+function articleJamais() {
+  const g = gestionDonnees({});
+  Object.assign(g.accessoires.find((x) => x.id === 'X7'), { quantite: 2, prixAchat: 425, parEnvoi: '' });
+  for (const t of g.stock) if (t.articlesPartis) t.articlesPartis = t.articlesPartis.filter((x) => x.id !== 'X7');
+  return donnees({ donnees: g });
+}
+function bureau() {
+  const g = gestionDonnees({});
+  const achat = g.depenses.find((x) => x.categorie === 'materiel') || g.depenses[0];
+  g.accessoires.push(...[['B1', 'Souris', 1, 4494], ['B2', 'Pile AAA', 12, 83], ['B3', 'Multiprise', 1, 795], ['B4', 'Écran 27 pouces', 1, 15900]]
+    .map(([id, nom, quantite, prixAchat]) => ({ id, nom, quantite, prixAchat, rayon: 'bureau', parEnvoi: '', depenses: [achat.id] })));
+  return donnees({ donnees: g });
+}
+function colisEnRetard() {
+  const d = colisDuJour();
+  // Le reste est rangé : ces lignes se voient sans dérouler « À faire ».
+  const x = d.fonctions.gestionDonnees;
+  Object.assign(x, { reglages: { ...x.reglages, seuilTablettes: null, seuilSim: null }, commandes: [], familles: [], services: [], stock: x.stock.filter((t) => t.etat === 'commandee' && /^D-C/.test(t.depense || '')), sims: x.sims.filter((l) => l.id === 'SIM-C'),
+    accessoires: x.accessoires.slice(0, 1).map((a) => ({ ...a, quantite: 20, seuil: null })), depenses: x.depenses.filter((e) => /^D-C/.test(e.id)) });
+  const { depenses, stock } = x;
+  const dater = (id, champs, le) => {
+    Object.assign(depenses.find((x) => x.id === id), { date: il(le), ...champs });
+    for (const t of stock) if (t.depense === id) t.acheteeLe = il(le);
+  };
+  dater('D-C3', { livraisonPrevue: il(4) }, 9);
+  dater('D-C1', {}, 12);
+  d.fonctions.gestionParcours = { ok: true, attendreJusqua: il(-7) };
+  return d;
+}
+
 const STRIPE = {
   factures: [
     { id: 'in_1', numero: 'PAP-0004', le: il(3), client: 'Julie Martin', email: 'julie@exemple.fr', abonnement: 'sub_1', statut: 'paid', total: 2500, ht: 2500, tva: 0, paye: 2500, du: 0, lignes: 'Papote tout compris', lienPdf: 'https://exemple.invalid/f.pdf' },
@@ -702,6 +743,17 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Inventaire : ceux déjà faits', page: '#inventaire', tailles: ['tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), inventaires: [{ id: 'inv-1', le: il(20), valeur: 84320, ecarts: 2, sansPrix: 1, articles: [], tablettes: [], sims: [], clients: { nombre: 1, valeur: 9900 } }] } }) },
   { groupe: 'Stock', titre: 'Stock : emballage', page: '#stock/emballage', tailles: ['pc', 'tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Article qui ne part jamais dans un colis', page: '#accessoire/X7', tailles: ['pc', 'tel'], donnees: () => articleJamais() },
+  { groupe: 'Stock', titre: 'Article : modifier', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
+  { groupe: 'Stock', titre: 'Article : cassé ou perdu', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('button:has-text("Cassé ou perdu")') },
+  { groupe: 'Stock', titre: 'Entrées et sorties : 1 500 lignes', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli() },
+  { groupe: 'Stock', titre: 'Entrées et sorties : recherche', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli(), faire: async (p) => { await p.fill('.mv-recherche', 'casse'); } },
+  { groupe: 'Stock', titre: 'Entrées et sorties : trois lignes', page: '#accessoire/X1/mouvements', tailles: ['tel'], donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Stock : bureau', page: '#stock/bureau', tailles: ['pc', 'tel'], donnees: () => bureau() },
+  { groupe: 'Stock', titre: 'Bureau : modifier', page: '#accessoire/B1', tailles: ['tel'], donnees: () => bureau(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
+  { groupe: 'Stock', titre: 'Bureau : devient un accessoire', page: '#accessoire/B1', tailles: ['tel'], donnees: () => bureau(), faire: async (p) => { await p.click('.gf-boutons button:has-text("Modifier")'); await p.selectOption('select[aria-label="Catégorie"]', 'tablette'); await p.selectOption('select[aria-label="Dans les colis"]', 'option'); } },
+  { groupe: 'Stock', titre: 'Entrées et sorties : un mois ouvert', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli(), faire: async (p) => { await p.click('button.mv-mois >> nth=1'); } },
+  { groupe: 'Stock', titre: 'Bureau : une souris', page: '#accessoire/B1', tailles: ['pc', 'tel'], donnees: () => bureau() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
   { groupe: 'Stock', titre: 'Services : une fiche et ses dépenses', page: '#service/postmark', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
@@ -858,6 +910,14 @@ const SCENES = [
   { groupe: 'Colis', titre: 'Problème : pas arrivé ou abîmé', page: '#colis/probleme/D-C3', tailles: ['tel'], donnees: () => colisDuJour(), faire: toucher('.colis-compte button >> nth=1', '.colis-compte button >> nth=7') },
   { groupe: 'Colis', titre: 'Problème : signalé, message pour le vendeur', page: '#colis/probleme/D-C1', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
   { groupe: 'Colis', titre: 'Problème : rappelé à l’accueil des colis', page: '#colis', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : dans « À faire »', page: '#accueil', tailles: ['pc'], donnees: () => colisEnRetard() },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : au téléphone', page: '#colis', tailles: ['tel'], plein: true, donnees: () => colisEnRetard() },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : les trois réponses', page: '#colis', tailles: ['tel'], donnees: () => colisEnRetard(), faire: toucher('li.ligne-tache:visible a:has-text("toujours pas reçue")') },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : attendre encore', page: '#colis', tailles: ['tel'], donnees: () => colisEnRetard(), async faire(p) {
+    await toucher('li.ligne-tache:visible a:has-text("toujours pas reçue")', '.dialog button:has-text("Attendre")')(p);
+    await p.locator('.dialog-suivi.bien').waitFor();
+  } },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : pas arrivé', page: '#colis/probleme/D-C3/pas-arrive', tailles: ['tel'], donnees: () => colisEnRetard() },
   { groupe: 'Colis', titre: 'Colis reçu : commande à joindre', page: '#colis/commande', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis reçu : numéros à écrire', page: '#colis/boites/T-020,T-021,T-022,T-023,T-024', tailles: ['tel'], donnees: () => colisDuJour(true) },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle famille', page: '#colis/envoi', tailles: ['tel'], donnees: () => colisDuJour() },

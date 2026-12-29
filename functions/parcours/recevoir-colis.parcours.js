@@ -159,6 +159,57 @@ test('Chargeur et câble de la boîte : en stock avec chaque tablette, une seule
   assert.strictEqual((await lire('cable')).mouvements.at(-1).perdus, 1);
 });
 
+test('Verre trempé : reste collé sur sa tablette au retour, et ne sort pas une 2e fois avec elle (29/12)', async () => {
+  const a = require('./acteurs');
+  const verre = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Verre trempé', quantite: 3, parEnvoi: 'tous', colle: true, retour: true } }, TANGUY)).id;
+  assert.deepStrictEqual([(await s.lire(`accessoires/${verre}`)).colle, (await s.lire(`accessoires/${verre}`)).retour], [true, false]);
+  const n = async () => (await s.lire(`accessoires/${verre}`)).quantite;
+  const t = await a.tablettePreparee();
+  const modifier = (champs) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs }, TANGUY);
+  const fiche = () => s.lire(`stock/${t.fiche}`);
+  const partir = async (code) => {
+    await s.db.doc(`commandes/${code}`).set({ nom: 'Julie', formule: 'wifi', expedition: 'a-preparer' });
+    await s.db.doc(`stock/${t.fiche}`).update({ commande: code, etat: 'preparee' });
+    await modifier({ etat: 'envoyee', commande: code });
+  };
+  await partir('CMD-VERRE1');
+  assert.strictEqual(await n(), 2);
+  await modifier({ etat: 'revenue' });
+  assert.deepStrictEqual([await n(), (await fiche()).poses], [2, { [verre]: { nom: 'Verre trempé', n: 1 } }]);
+  await partir('CMD-VERRE2');
+  assert.strictEqual(await n(), 2, 'déjà collé : rien ne sort du stock');
+  assert.deepStrictEqual([(await fiche()).articlesPartis.find((x) => x.id === verre).n, (await fiche()).poses], [1, undefined]);
+  // Abîmé : un neuf est choisi, il sort du stock.
+  await modifier({ etat: 'revenue' });
+  await s.db.doc('commandes/CMD-VERRE3').set({ nom: 'Julie', formule: 'wifi', expedition: 'a-preparer' });
+  await s.db.doc(`stock/${t.fiche}`).update({ commande: 'CMD-VERRE3', etat: 'preparee' });
+  await modifier({ etat: 'envoyee', commande: 'CMD-VERRE3', articles: { [verre]: 1 } });
+  assert.deepStrictEqual([await n(), (await fiche()).articlesPartis], [1, [{ id: verre, nom: 'Verre trempé', n: 1 }]]);
+  // En panne : son verre reste collé dessus, la remplaçante part avec le sien.
+  const f = await fiche();
+  const neuve = (await s.db.collection('stock').add({ ref: 'T-778', etat: 'preparee', simId: f.simId || null, simTest: f.simTest || null })).id;
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-VERRE3', element: 'tablette', raison: 'panne' }, TANGUY);
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-VERRE3', element: 'tablette', raison: 'panne', ancienneRecue: true, nouveau: neuve, articles: { [verre]: 1 } }, TANGUY);
+  assert.deepStrictEqual([await n(), (await s.lire(`stock/${neuve}`)).articlesPartis.find((x) => x.id === verre).n, (await fiche()).poses], [0, 1, { [verre]: { nom: 'Verre trempé', n: 1 } }]);
+  await s.db.doc(`accessoires/${verre}`).delete();
+});
+
+test('Articles d\'avant le 29/12 remis à la pièce une seule fois ; matériel de bureau jamais dans un colis', async () => {
+  const { rangerArticles } = require('../gestion');
+  const piles = s.db.doc('accessoires/XXL3es1naKm8fTMT3HfR');
+  const cable = s.db.doc('accessoires/pdz0s6gPoBeKPPYCw0nG');
+  await s.db.doc('gestion/articlesRanges').delete();
+  await piles.set({ nom: 'Piles Duracell LR03 AAA x12', quantite: 1, prixAchat: 993, parEnvoi: '' });
+  await cable.set({ nom: 'Déjà renommé', quantite: 5, prixAchat: 127, parEnvoi: '' });
+  await rangerArticles();
+  await rangerArticles();
+  assert.deepStrictEqual([(await piles.get()).get('nom'), (await piles.get()).get('quantite'), (await piles.get()).get('prixAchat'), (await piles.get()).get('rayon')], ['Pile AAA', 12, 83, 'bureau']);
+  assert.strictEqual((await cable.get()).get('nom'), 'Déjà renommé');
+  const souris = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Souris', quantite: 1, parEnvoi: 'tous', rayon: 'bureau' } }, TANGUY)).id;
+  assert.strictEqual((await s.lire(`accessoires/${souris}`)).parEnvoi, '');
+  for (const id of [piles.id, cable.id, souris]) await s.db.doc(`accessoires/${id}`).delete();
+});
+
 test('Inventaire : corrige les écarts, note ce qui est introuvable, ne se fait pas deux fois', async () => {
   const id = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Sachet zip', quantite: 10, prixAchat: 20 } }, TANGUY)).id;
   // Racheter en un clic (Tanguy, 28/12) : seule une adresse https est gardée ; vide = lien retiré.
@@ -207,4 +258,52 @@ test('Commande pas arrivée ou abîmée : signalée, puis remboursée, plus rien
   const a = await s.lire(`accessoires/${cable}`);
   assert.deepStrictEqual([a.quantite, a.attendus[0].quantite], [3, 3]);
   assert.strictEqual((await s.lire(`depenses/${achat}`)).problemes[0].fin, 'rembourse');
+});
+
+test('Commande pas encore arrivée : « Attendre encore 7 jours » se garde sur l\'achat, rien d\'autre ne bouge', async () => {
+  const achat = (await s.db.collection('depenses').add({ fournisseur: 'Amazon', montant: 1000, date: new Date() })).id;
+  const avant = await s.lire(`depenses/${achat}`);
+  const r = await s.appeler('gestionParcours', { type: 'attendre', depense: achat }, TANGUY);
+  const apres = await s.lire(`depenses/${achat}`);
+  assert.strictEqual(apres.attendreJusqua, r.attendreJusqua);
+  assert.ok(Math.abs(r.attendreJusqua - Date.now() - 7 * 864e5) < 864e5);
+  delete apres.attendreJusqua;
+  assert.deepStrictEqual(apres, avant);
+  await assert.rejects(s.appeler('gestionParcours', { type: 'attendre', depense: 'inconnue' }, TANGUY), /introuvable/);
+});
+
+test('Catégorie : un article encore chez un client ne passe pas au bureau ; sinon il sort des colis (29/12)', async () => {
+  const ref = s.db.doc('accessoires/lampe');
+  await ref.set({ nom: 'Lampe', rayon: 'tablette', quantite: 3, parEnvoi: 'tous', retour: true });
+  await s.db.doc('stock/chez-un-client').set({ etat: 'chez-client', articlesPartis: [{ id: 'lampe', nom: 'Lampe', n: 1 }] });
+  const vers = (rayon) => s.appeler('gestionAccessoire', { action: 'modifier', id: 'lampe', champs: { rayon } }, TANGUY);
+  await assert.rejects(vers('bureau'), /chez des clients/);
+  await s.db.doc('stock/chez-un-client').delete();
+  await vers('bureau');
+  assert.deepStrictEqual([(await ref.get()).get('rayon'), (await ref.get()).get('parEnvoi')], ['bureau', '']);
+  await vers('tablette');
+  assert.deepStrictEqual([(await ref.get()).get('rayon'), (await ref.get()).get('parEnvoi')], ['tablette', '']);
+  await ref.delete();
+});
+
+test('Entrées et sorties : 1 500 lignes, la fiche reste légère et rien ne se perd (29/12)', async () => {
+  const g = require('../gestion');
+  const ref = s.db.doc('accessoires/chargeur-1500');
+  const ligne = (i) => ({ le: 1_700_000_000_000 + i * 60_000, n: i % 50 ? -1 : 50, motif: i % 50 ? 'Envoi' : 'Colis reçu' });
+  const toutes = Array.from({ length: 1500 }, (_, i) => ligne(i));
+  await ref.set({ nom: 'Chargeur', quantite: 30, mouvements: toutes.slice(0, 800) });
+  await g.archiverMouvements();
+  assert.strictEqual((await ref.get()).get('mouvements').length, 100);
+  await ref.update({ mouvements: [...(await ref.get()).get('mouvements'), ...toutes.slice(800)] });
+  await g.archiverMouvements();
+  await g.archiverMouvements(); // rien de plus à ranger
+  assert.strictEqual((await ref.collection('anciens').get()).size, 2);
+  const lire = async () => (await s.appeler('gestionAccessoire', { action: 'mouvements', id: ref.id }, TANGUY)).lignes;
+  assert.deepStrictEqual(await lire(), [...toutes].reverse());
+  // Une ligne remise sur la fiche pendant l'archivage ne compte pas deux fois.
+  await ref.update({ mouvements: [toutes[3], ...(await ref.get()).get('mouvements')] });
+  assert.strictEqual((await lire()).length, 1500);
+  await assert.rejects(s.appeler('gestionAccessoire', { action: 'mouvements', id: ref.id }, null), /administrateur/);
+  await s.appeler('gestionAccessoire', { action: 'supprimer', id: ref.id }, TANGUY);
+  assert.strictEqual((await ref.collection('anciens').get()).size, 0);
 });
