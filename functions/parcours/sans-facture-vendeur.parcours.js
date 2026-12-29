@@ -26,3 +26,15 @@ test('confirmation jointe : sort de « À faire », reste « sans facture du ven
   assert.strictEqual(d.confirmation, true);
   assert.strictEqual(d.sansFactureVendeur, undefined);
 });
+
+test('« Ce n\'est pas la facture » : plus « à vérifier », et la dépense née de ce seul document peut être supprimée', async () => {
+  await s.db.doc('depenses/k1').set({ date: s.Timestamp.fromMillis(Date.now()), categorie: 'sim', fournisseur: 'Bouygues Telecom Pro (Keyyo)', libelle: 'Forfait mobile 5 Go',
+    montant: 1200, aVerifier: true, confirmation: false, source: 'e-mail de keyyo', pieces: [{ nom: 'devis.pdf', chemin: 'gestion/depenses/k1/devis.pdf' }] });
+  const r = await s.appeler('gestionDepense', { action: 'attendreFacture', id: 'k1' }, TANGUY);
+  assert.strictEqual(r.seulDocument, true);
+  const d = (await s.db.doc('depenses/k1').get()).data();
+  assert.strictEqual(d.aVerifier, false);
+  assert.strictEqual(d.confirmation, true);
+  await achat('t3', { pieces: [] });
+  assert.strictEqual((await s.appeler('gestionDepense', { action: 'attendreFacture', id: 't3' }, TANGUY)).seulDocument, true);
+});
