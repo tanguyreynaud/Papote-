@@ -45,8 +45,59 @@ function photographier(vue) {
   return copie.outerHTML;
 }
 
+/**
+ * Les polices voyagent avec l'image : redemandées, même au téléphone, elles arrivaient une image trop tard, et le texte déjà
+ * à l'écran changeait de forme un instant (Tanguy, 29/12). Lues une fois, au calme, dans la copie du téléphone.
+ */
+let polices = null; // { fichiers: { adresse: octets }, faces: [{ nom, graisse, lettres, fichier }] }
+async function lirePolices() {
+  const faces = [];
+  for (const feuille of document.styleSheets) {
+    let regles;
+    try { regles = feuille.cssRules; } catch (e) { continue; /* feuille d'un autre site */ }
+    for (const r of regles) {
+      const url = r instanceof CSSFontFaceRule && /url\(["']?([^"')]+)/.exec(r.style.getPropertyValue('src'))?.[1];
+      if (!url) continue;
+      const v = (n) => r.style.getPropertyValue(n);
+      faces.push({ nom: v('font-family').replace(/["']/g, ''), graisse: v('font-weight') || 'normal', lettres: v('unicode-range') || 'U+0-10FFFF',
+        fichier: new URL(url, feuille.href || document.baseURI).href });
+    }
+  }
+  const fichiers = {};
+  await Promise.all([...new Set(faces.map((f) => f.fichier))].map(async (url) => {
+    const rep = await fetch(url);
+    if (!rep.ok) throw new Error(`police ${rep.status}`);
+    const octets = new Uint8Array(await rep.arrayBuffer());
+    let texte = '';
+    for (let i = 0; i < octets.length; i += 8192) texte += String.fromCharCode(...octets.subarray(i, i + 8192));
+    fichiers[url] = btoa(texte);
+  }));
+  polices = { fichiers, faces };
+}
+
+const envois = (vue) => [...vue.querySelectorAll('li[data-post]')].map((li) => li.dataset.post);
+
+/**
+ * Photo ou vidéo arrivée pendant le rechargement : elle vient en fondu et les autres descendent, comme quand elle arrive
+ * en direct. Sans ça, l'ancienne se mélangeait un instant à la nouvelle. Rend false s'il n'y a rien de nouveau en haut.
+ */
+function faireDeLaPlace(vue, avant) {
+  if (!avant?.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  const lignes = [...vue.querySelectorAll('li[data-post]')];
+  const n = lignes.findIndex((li) => avant.includes(li.dataset.post));
+  if (n < 1 || !lignes[0].animate) return false;
+  const dy = lignes[0].getBoundingClientRect().top - lignes[n].getBoundingClientRect().top;
+  lignes.forEach((li, i) => {
+    if (i < n) li.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    else li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+  });
+  return true;
+}
+
 /** À la fermeture de la page. vue() : la page à retrouver, ou null (connexion, appel, rien à garder). */
 export function garderEcran(vue) {
+  polices = ecranGarde()?.polices || null;
+  if (!polices) setTimeout(() => { lirePolices().catch(() => { /* sans elles : le texte change un instant de forme, rien de plus */ }); }, 1000);
   addEventListener('pagehide', () => {
     if (ecranGarde()) return; // pas encore démarrée : index.html garde la même image
     try {
@@ -54,7 +105,7 @@ export function garderEcran(vue) {
       const v = vue();
       if (!v) return;
       const nav = document.getElementById('nav');
-      const note = { le: Date.now(), vue: v.id, y: Math.round(scrollY), corps: document.body.className, html: photographier(v) + (nav.hidden ? '' : nav.outerHTML) };
+      const note = { le: Date.now(), vue: v.id, y: Math.round(scrollY), corps: document.body.className, polices, envois: envois(v), html: photographier(v) + (nav.hidden ? '' : nav.outerHTML) };
       if (note.html.length > TAILLE_MAX) note.html = '';
       sessionStorage.setItem(CLE, JSON.stringify(note));
     } catch (e) { /* mémoire pleine ou refusée : l'écran de démarrage habituel */ }
@@ -80,5 +131,5 @@ export async function rendreEcran(vue) {
   // La vraie page n'arrive pas en fondu cette fois : elle est déjà à l'écran, à l'œil. Pareil pour la barre du bas.
   if (meme) for (const el of [vue, document.getElementById('nav')]) el.classList.remove('entre');
   if (meme && !vue.hidden && e.y) scrollTo(0, e.y);
-  window.__papoteFinEcran?.();
+  window.__papoteFinEcran?.(() => meme && faireDeLaPlace(vue, e.envois));
 }

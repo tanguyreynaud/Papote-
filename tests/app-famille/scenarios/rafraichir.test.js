@@ -14,7 +14,12 @@ const TEMOIN = () => {
   const voir = () => {
     const copie = document.getElementById('rafraichir');
     const v = copie ? 'copie' : [...document.querySelectorAll('main > [id]')].filter((x) => !x.hidden && getComputedStyle(x).visibility !== 'hidden').map((x) => x.id).join('+');
-    if (copie) window.__barre = copie.dataset.barre;
+    if (copie) {
+      window.__barre = copie.dataset.barre;
+      // Dès la première image : les bonnes polices ; dessous, les lignes déjà connues ne refont pas leur arrivée.
+      window.__polices ??= [...document.fonts].filter((f) => f.status === 'loaded').length;
+      if (document.querySelector('main .arrive')) window.__rejoue = true;
+    }
     if (v && window.__vues.at(-1) !== v) window.__vues.push(v);
     requestAnimationFrame(voir);
   };
@@ -45,8 +50,11 @@ test('Rechargée : la même page, sans l\'écran à l\'icône ; ouverture : l\'i
   await recharger(julie, 'view-home');
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.locator('#view-messages').getByText('Message 0', { exact: true }).waitFor();
+  await julie.page.waitForTimeout(1500); // les polices sont mises de côté, au calme
   await recharger(julie, 'view-messages');
   await julie.page.locator('#view-messages').getByText('Message 0', { exact: true }).waitFor();
+  assert.ok(await julie.page.evaluate(() => window.__polices >= 5), 'polices prêtes dès la première image : le texte ne change pas de forme');
+  assert.ok(!(await julie.page.evaluate(() => window.__rejoue)), 'les anciens messages ne refont pas leur fondu (Tanguy, 29/12)');
   assert.strictEqual(await julie.page.evaluate(() => window.__barre), 'oui', 'rafraîchie par la personne : la barre se voit');
   // Rechargée par Papote (nouvelle version) : la page reste, sans barre.
   await julie.page.evaluate(() => sessionStorage.setItem('papote.discret', '1'));
@@ -101,4 +109,18 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
   await julie.page.reload();
   await julie.page.locator('#rafraichir-coupe').click();
   await julie.page.locator('#hors-ligne-reessayer').click({ trial: true });
+});
+
+test('Photo arrivée pendant le rechargement : en premier, sur la même page', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'photos');
+  await julie.page.locator('#photos li.shot').first().waitFor();
+  const parti = julie.page.reload();
+  const image = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  await s.db.collection(`families/${fid}/posts`).add({ type: 'photo', text: 'Le lac', image: null, thumb: image, authorUid: 'autre', authorName: 'Paul', createdAt: new Date(), seenAt: null, hearts: 0 });
+  await parti;
+  await julie.page.locator('#photos li.shot').first().getByText('Le lac').waitFor();
+  await julie.page.waitForFunction(() => !document.getElementById('rafraichir'));
+  await g.attendreVue(julie, 'view-photos');
 });

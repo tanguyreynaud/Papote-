@@ -77,7 +77,18 @@
   </script>
   <!-- Page rechargée : l'écran à l'icône ne s'aperçoit pas, même une image, avant la copie de la page (plus bas). -->
   <style>.rafraichit #loading { visibility: hidden; }</style>
-  <script>try { if (sessionStorage.getItem('papote.ecran') && performance.getEntriesByType('navigation')[0].type === 'reload') document.documentElement.classList.add('rafraichit'); } catch (e) {}</script>
+  <script>
+    // Rien n'est dessiné avant la copie de la page (link « expect ») : sinon un éclair vide, et tout ce qui était à l'écran
+    // clignotait une fois (Tanguy, 29/12 : « c'est l'ancien message qui a un effet »).
+    try {
+      if (sessionStorage.getItem('papote.ecran') && performance.getEntriesByType('navigation')[0].type === 'reload') {
+        document.documentElement.classList.add('rafraichit');
+        var attente = document.createElement('link');
+        attente.rel = 'expect'; attente.href = '#rafraichir-pret'; attente.setAttribute('blocking', 'render');
+        document.head.appendChild(attente);
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <!-- Icônes au trait, réutilisées partout avec <use href="#i-…"> -->
@@ -1299,6 +1310,16 @@
         sessionStorage.removeItem('papote.discret');
         var ouverture = performance.getEntriesByType('navigation')[0];
         if (!note || !note.html || !ouverture || ouverture.type !== 'reload' || Math.abs(Date.now() - note.le) > 30000) return;
+        // Les polices de la page d'avant, prêtes dès la première image : le texte ne change pas de forme.
+        var polices = note.polices || { faces: [] };
+        polices.faces.forEach(function (p) {
+          try {
+            var t = atob(polices.fichiers[p.fichier]);
+            var o = new Uint8Array(t.length);
+            for (var i = 0; i < t.length; i++) o[i] = t.charCodeAt(i);
+            document.fonts.add(new FontFace(p.nom, o, { weight: p.graisse, unicodeRange: p.lettres }));
+          } catch (e) {}
+        });
         var hote = document.createElement('div');
         hote.id = 'rafraichir';
         hote.dataset.barre = discret ? 'non' : 'oui';
@@ -1335,7 +1356,7 @@
         hote.style.cssText = 'position:fixed;z-index:900;top:0;right:0;bottom:0;left:0;overflow-x:hidden;overflow-y:auto;background:var(--bg);transition:opacity .14s';
         document.body.appendChild(hote);
         hote.scrollTop = note.y;
-        window.__papoteEcran = { vue: note.vue, y: note.y };
+        window.__papoteEcran = { vue: note.vue, y: note.y, polices: note.polices, envois: note.envois };
         var debut = Date.now();
         var coupe = null;
         // Rechargée encore avant d'avoir fini (réseau revenu) : la même image resservira.
@@ -1363,7 +1384,7 @@
           coupe.addEventListener('click', function () { window.__papoteFinEcran(); });
           document.body.appendChild(coupe);
         };
-        window.__papoteFinEcran = function () {
+        window.__papoteFinEcran = function (arrivee) {
           clearTimeout(secours);
           removeEventListener('pagehide', garder);
           window.__papoteEcranCoupe = null;
@@ -1374,6 +1395,8 @@
           setTimeout(function () {
             // La vraie page est déjà posée : ses fondus d'arrivée ne se voient pas une deuxième fois.
             document.getAnimations().forEach(function (a) { try { if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); } catch (e) {} });
+            // Une nouveauté en haut de la liste : elle arrive d'elle-même (rafraichir.js), sans se mélanger à l'ancienne page.
+            if (arrivee && arrivee()) { hote.remove(); return; }
             hote.style.opacity = '0';
             setTimeout(function () { hote.remove(); }, 160);
           }, discret || coupe ? 0 : Math.max(0, 600 - (Date.now() - debut)));
@@ -1382,6 +1405,7 @@
       finally { document.documentElement.classList.remove('rafraichit'); }
     })();
   </script>
+  <i id="rafraichir-pret" hidden></i>
 
   <!-- Barre de navigation -->
   <nav id="nav" class="nav" hidden>
