@@ -218,6 +218,20 @@ function colisDuJour(recu = false, probleme = false) {
 }
 
 // Amazon promis il y a 4 jours, Cdiscount acheté il y a 12 jours sans date annoncée : deux lignes « toujours pas reçue ».
+// Article acheté mais laissé hors des colis (verre trempé avant son réglage).
+function articleJamais() {
+  const g = gestionDonnees({});
+  Object.assign(g.accessoires.find((x) => x.id === 'X7'), { quantite: 2, prixAchat: 425, parEnvoi: '' });
+  for (const t of g.stock) if (t.articlesPartis) t.articlesPartis = t.articlesPartis.filter((x) => x.id !== 'X7');
+  return donnees({ donnees: g });
+}
+function bureau() {
+  const g = gestionDonnees({});
+  const achat = g.depenses.find((x) => x.categorie === 'materiel') || g.depenses[0];
+  g.accessoires.push(...[['B1', 'Souris', 1, 4494], ['B2', 'Pile AAA', 12, 83], ['B3', 'Multiprise', 1, 795], ['B4', 'Écran 27 pouces', 1, 15900]]
+    .map(([id, nom, quantite, prixAchat]) => ({ id, nom, quantite, prixAchat, rayon: 'bureau', parEnvoi: '', depenses: [achat.id] })));
+  return donnees({ donnees: g });
+}
 function colisEnRetard() {
   const d = colisDuJour();
   // Le reste est rangé : ces lignes se voient sans dérouler « À faire ».
@@ -695,6 +709,12 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Inventaire : ceux déjà faits', page: '#inventaire', tailles: ['tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), inventaires: [{ id: 'inv-1', le: il(20), valeur: 84320, ecarts: 2, sansPrix: 1, articles: [], tablettes: [], sims: [], clients: { nombre: 1, valeur: 9900 } }] } }) },
   { groupe: 'Stock', titre: 'Stock : emballage', page: '#stock/emballage', tailles: ['pc', 'tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Article qui ne part jamais dans un colis', page: '#accessoire/X7', tailles: ['pc', 'tel'], donnees: () => articleJamais() },
+  { groupe: 'Stock', titre: 'Article : modifier', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
+  { groupe: 'Stock', titre: 'Article : cassé ou perdu', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('button:has-text("Cassé ou perdu")') },
+  { groupe: 'Stock', titre: 'Article : entrées et sorties, dans la fenêtre', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('.gf .menu-points-bouton', '[role="menuitem"]:has-text("Entrées et sorties")') },
+  { groupe: 'Stock', titre: 'Stock : bureau', page: '#stock/bureau', tailles: ['pc', 'tel'], donnees: () => bureau() },
+  { groupe: 'Stock', titre: 'Bureau : une souris', page: '#accessoire/B1', tailles: ['pc', 'tel'], donnees: () => bureau() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
   { groupe: 'Stock', titre: 'Services : une fiche et ses dépenses', page: '#service/postmark', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },

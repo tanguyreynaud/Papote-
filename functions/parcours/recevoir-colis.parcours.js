@@ -159,6 +159,57 @@ test('Chargeur et câble de la boîte : en stock avec chaque tablette, une seule
   assert.strictEqual((await lire('cable')).mouvements.at(-1).perdus, 1);
 });
 
+test('Verre trempé : reste collé sur sa tablette au retour, et ne sort pas une 2e fois avec elle (29/12)', async () => {
+  const a = require('./acteurs');
+  const verre = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Verre trempé', quantite: 3, parEnvoi: 'tous', colle: true, retour: true } }, TANGUY)).id;
+  assert.deepStrictEqual([(await s.lire(`accessoires/${verre}`)).colle, (await s.lire(`accessoires/${verre}`)).retour], [true, false]);
+  const n = async () => (await s.lire(`accessoires/${verre}`)).quantite;
+  const t = await a.tablettePreparee();
+  const modifier = (champs) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs }, TANGUY);
+  const fiche = () => s.lire(`stock/${t.fiche}`);
+  const partir = async (code) => {
+    await s.db.doc(`commandes/${code}`).set({ nom: 'Julie', formule: 'wifi', expedition: 'a-preparer' });
+    await s.db.doc(`stock/${t.fiche}`).update({ commande: code, etat: 'preparee' });
+    await modifier({ etat: 'envoyee', commande: code });
+  };
+  await partir('CMD-VERRE1');
+  assert.strictEqual(await n(), 2);
+  await modifier({ etat: 'revenue' });
+  assert.deepStrictEqual([await n(), (await fiche()).poses], [2, { [verre]: { nom: 'Verre trempé', n: 1 } }]);
+  await partir('CMD-VERRE2');
+  assert.strictEqual(await n(), 2, 'déjà collé : rien ne sort du stock');
+  assert.deepStrictEqual([(await fiche()).articlesPartis.find((x) => x.id === verre).n, (await fiche()).poses], [1, undefined]);
+  // Abîmé : un neuf est choisi, il sort du stock.
+  await modifier({ etat: 'revenue' });
+  await s.db.doc('commandes/CMD-VERRE3').set({ nom: 'Julie', formule: 'wifi', expedition: 'a-preparer' });
+  await s.db.doc(`stock/${t.fiche}`).update({ commande: 'CMD-VERRE3', etat: 'preparee' });
+  await modifier({ etat: 'envoyee', commande: 'CMD-VERRE3', articles: { [verre]: 1 } });
+  assert.deepStrictEqual([await n(), (await fiche()).articlesPartis], [1, [{ id: verre, nom: 'Verre trempé', n: 1 }]]);
+  // En panne : son verre reste collé dessus, la remplaçante part avec le sien.
+  const f = await fiche();
+  const neuve = (await s.db.collection('stock').add({ ref: 'T-778', etat: 'preparee', simId: f.simId || null, simTest: f.simTest || null })).id;
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-VERRE3', element: 'tablette', raison: 'panne' }, TANGUY);
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-VERRE3', element: 'tablette', raison: 'panne', ancienneRecue: true, nouveau: neuve, articles: { [verre]: 1 } }, TANGUY);
+  assert.deepStrictEqual([await n(), (await s.lire(`stock/${neuve}`)).articlesPartis.find((x) => x.id === verre).n, (await fiche()).poses], [0, 1, { [verre]: { nom: 'Verre trempé', n: 1 } }]);
+  await s.db.doc(`accessoires/${verre}`).delete();
+});
+
+test('Articles d\'avant le 29/12 remis à la pièce une seule fois ; matériel de bureau jamais dans un colis', async () => {
+  const { rangerArticles } = require('../gestion');
+  const piles = s.db.doc('accessoires/XXL3es1naKm8fTMT3HfR');
+  const cable = s.db.doc('accessoires/pdz0s6gPoBeKPPYCw0nG');
+  await s.db.doc('gestion/articlesRanges').delete();
+  await piles.set({ nom: 'Piles Duracell LR03 AAA x12', quantite: 1, prixAchat: 993, parEnvoi: '' });
+  await cable.set({ nom: 'Déjà renommé', quantite: 5, prixAchat: 127, parEnvoi: '' });
+  await rangerArticles();
+  await rangerArticles();
+  assert.deepStrictEqual([(await piles.get()).get('nom'), (await piles.get()).get('quantite'), (await piles.get()).get('prixAchat'), (await piles.get()).get('rayon')], ['Pile AAA', 12, 83, 'bureau']);
+  assert.strictEqual((await cable.get()).get('nom'), 'Déjà renommé');
+  const souris = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Souris', quantite: 1, parEnvoi: 'tous', rayon: 'bureau' } }, TANGUY)).id;
+  assert.strictEqual((await s.lire(`accessoires/${souris}`)).parEnvoi, '');
+  for (const id of [piles.id, cable.id, souris]) await s.db.doc(`accessoires/${id}`).delete();
+});
+
 test('Inventaire : corrige les écarts, note ce qui est introuvable, ne se fait pas deux fois', async () => {
   const id = (await s.appeler('gestionAccessoire', { action: 'ajouter', champs: { nom: 'Sachet zip', quantite: 10, prixAchat: 20 } }, TANGUY)).id;
   // Racheter en un clic (Tanguy, 28/12) : seule une adresse https est gardée ; vide = lien retiré.
