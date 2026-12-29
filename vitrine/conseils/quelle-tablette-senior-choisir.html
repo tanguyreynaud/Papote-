@@ -91,6 +91,8 @@ main a:not([class]) { font-weight: 700; }
 footer { border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1.2rem; font-size: .95rem; color: var(--muted); }
 footer a { display: inline-block; white-space: nowrap; color: var(--muted); font-weight: 700; margin: 0 1.1rem .4rem 0; }
 .bref ul { padding-left: 1.2rem; }
+/* Au téléphone, le bouton du chat se réduit à un rond : il cachait le texte. */
+@media (max-width: 760px) { body .ps-bouton span { display: none; } body .ps-bouton { padding: .9rem; } }
 </style>
 </head>
 <body>
@@ -139,9 +141,9 @@ footer a { display: inline-block; white-space: nowrap; color: var(--muted); font
     <p>Pour quelqu'un qui débute, elle coche toutes les cases. Conçue pour une grand-mère de 93 ans qui n'avait jamais touché un écran. Aujourd'hui, elle voit les photos et les visages de sa famille tous les jours.</p>
     <ul>
       <li><b>Vos photos arrivent seules</b>, en grand, avec votre prénom.</li>
-      <li><b>L'appel vidéo démarre quand elle regarde l'écran</b>, sans rien toucher.</li>
+      <li><b>L'appel vidéo démarre quand elle regarde l'écran</b>. Sinon, un toucher sur « Décrocher » suffit.</li>
       <li><b>Vous réglez tout depuis votre téléphone</b>&nbsp;: volume, Wi-Fi, rappels.</li>
-      <li><b>4G comprise</b>, pas besoin de box. 29,90&nbsp;€ par mois, tout compris.</li>
+      <li><b>4G comprise</b>, pas besoin de box. 29,90&nbsp;€ par mois, tout compris, et 60&nbsp;€ une seule fois à la mise en service.</li>
     </ul>
     <a class="btn" href="/">Découvrir Papote</a>
     <p class="rassure">Sans engagement · 30 jours pour changer d'avis · livraison offerte</p>

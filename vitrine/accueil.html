@@ -260,6 +260,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .side h2 { margin-bottom: 1rem; font-size: clamp(1.5rem, 3.2vw, 2rem); }
 .side { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; overflow: hidden; }
 .im { display: contents; }
+.attente-donnees { font-size: .95rem; margin: 0; }
 /* Chargement doux : la place est déjà prise, l'image apparaît en fondu quand elle est arrivée. Sans script, elle est visible d'office. */
 .fondu { transition: opacity .4s ease; }
 .fondu.attend { opacity: 0; transition: none; }
@@ -681,6 +682,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <label class="attente-accord"><input type="checkbox" name="accord">
           <span>Recevoir aussi les nouvelles de Papote <span class="muted">(facultatif)</span></span></label>
         <button class="btn btn-primary" type="submit">Me prévenir</button>
+        <p class="muted attente-donnees">Vos coordonnées servent seulement à vous prévenir. <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
         <p class="attente-msg" id="attente-msg" role="status" hidden></p>
       </form>
     </div>
@@ -754,7 +756,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           </details>
           <details>
             <summary>Quelles garanties sur la tablette&nbsp;?</summary>
-            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une perte ou un vol est facturé 140 €.</p>
+            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une perte ou un vol est facturé 150 €.</p>
           </details>
           <details>
             <summary>Et si un paiement échoue&nbsp;?</summary>
@@ -921,7 +923,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       e.preventDefault();
       var email = form.email.value.replace(/\s+/g, '').toLowerCase();
       var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Vérifiez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
       if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
       var bouton = form.querySelector('button[type="submit"]');
       // Le bouton dit qu'il travaille (08/12 : il pâlissait seulement, sans un mot).
