@@ -998,7 +998,7 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
 // que reçoit ce responsable (nom = son prénom, payeur = le nom de la commande).
 // dette (impayé) : { montant, liens } des mois restés impayés (dette.js) : la somme est dite et le bouton ouvre la page
 // Stripe pour régler (Tanguy, 10/12 : « il faut les réclamer »). Sans dette : seulement « aucun nouveau mois ».
-function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null, dette = null, sansMois = false }) {
+function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null, dette = null, sansMois = false, enPause = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   // Arrêt automatique après 30 jours de pause pour impayé (Tanguy, 11/11) : plus rien ne marche déjà, pas de
   // dernier mois, et le retour de la tablette est à faire.
@@ -1036,7 +1036,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
   return message(parPapote ? 'Papote arrête votre abonnement' : 'Votre résiliation Papote est enregistrée', [
     bonjour(nom),
     par && !parPapote ? `<b>${echapper(par)}</b>, responsable de la famille, a demandé dans l'appli la résiliation de l'abonnement Papote${de}.` : null,
-    `<b>L'abonnement Papote${de} s'arrête le ${dateEnClair(le)}.</b> Tout fonctionne jusque-là ; ${sansMois ? 'plus rien ne sera prélevé' : 'ce dernier mois est prélevé à l\'arrêt, puis plus rien'}.`,
+    `<b>L'abonnement Papote${de} s'arrête le ${dateEnClair(le)}.</b> ${enPause ? 'Régler les mois passés ne le fait plus continuer, et aucun nouveau mois ne sera prélevé.' : `Tout fonctionne jusque-là ; ${sansMois ? 'plus rien ne sera prélevé' : 'ce dernier mois est prélevé à l\'arrêt, puis plus rien'}.`}`,
     copie && !parPapote ? copieAuPayeur(payeur) : null,
     tablettePretee
       ? `La tablette est à nous renvoyer, sans frais. Dès maintenant si vous voulez : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sinon, nous enverrons le mode d'emploi par e-mail ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}.`
@@ -1047,13 +1047,16 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
 
 // Retard réglé alors que l'arrêt automatique était annoncé (Tanguy, 29/12) : l'abonnement continue. avant : la date qui
 // était prévue pour l'arrêt ; jusque-là, arrêter ne coûte aucun mois. lien : la page « Abonnement et paiement » de l'appli.
-function retardRegle({ nom, famille, avant, lien }) {
+function retardRegle({ nom, famille, avant, lien, annule = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
-  return message('Merci, votre retard est réglé : Papote continue', [
+  return message(annule ? 'Plus rien à régler : Papote continue' : 'Merci, votre retard est réglé : Papote continue', [
     bonjour(nom),
-    `<b>Merci, votre retard est réglé.</b> L'abonnement Papote${de} continue comme avant : la tablette remarche, gardez-la.`,
-    { encadre: `Vous préférez arrêter ? Touchez le bouton ci-dessous, puis « Résilier l'abonnement », avant le <b>${dateEnClair(avant)}</b> : plus rien ne sera prélevé.` },
-  ], { texte: 'Arrêter l\'abonnement', lien });
+    `<b>${annule ? 'Vous n\'avez plus rien à régler.' : 'Merci, votre retard est réglé.'}</b> L'abonnement Papote${de} continue comme avant : la tablette remarche, gardez-la.`,
+    {
+      html: `<p style="${P}">Vous pouvez aussi ${lienHtml(lien, 'arrêter l\'abonnement')} avant le <b>${dateEnClair(avant)}</b> : plus rien ne sera prélevé.</p>`,
+      texte: `Vous pouvez aussi arrêter l'abonnement avant le ${dateEnClair(avant)} (${lien}) : plus rien ne sera prélevé.`,
+    },
+  ], { texte: 'Ouvrir Papote', lien: APPLI });
 }
 
 // La copie envoyée au responsable qui a fait le geste sans payer : le payeur est prévenu lui aussi.

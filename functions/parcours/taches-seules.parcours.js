@@ -159,3 +159,88 @@ test('jamais réglé : arrêté à la date, aucun nouveau mois, un seul rappel d
   assert.ok(!sujets(qui.email).includes(CONTINUE));
 });
 
+
+test('Tanguy arrête : juste après un retard réglé, ou par-dessus l\'arrêt automatique, son arrêt tient', async () => {
+  const x = await arreteePourImpaye('Luc');
+  toutRegler(x.id);
+  await s.calme();
+  s.avancer(2);
+  const avant = encaisse();
+  await s.appeler('resilierAbonnement', { fid: x.fid, par: 'papote' }, a.TANGUY);
+  await s.calme();
+  await deuxFois('restitutions');
+  assert.ok(abo(x.id).cancel_at);
+  assert.strictEqual((await abonnement(x.fid)).arretImpaye, null);
+  assert.match(s.boite.filter((m) => m.a === x.qui.email).at(-1).texte, /plus rien ne sera prélevé/);
+  await finir(x.id);
+  assert.deepStrictEqual(encaisse(), avant);
+
+  const y = await arreteePourImpaye('Lea');
+  s.boite.length = 0;
+  await s.appeler('resilierAbonnement', { fid: y.fid, par: 'papote' }, a.TANGUY);
+  await s.calme();
+  assert.match(s.boite.find((m) => m.a === y.qui.email).texte, /ne le fait plus continuer/);
+  assert.strictEqual((await abonnement(y.fid)).arretImpaye, null, 'l\'appli ne promet plus rien');
+  s.boite.length = 0;
+  for (let j = 0; j < 8; j += 1) { s.avancer(1); await deuxFois('restitutions'); }
+  assert.ok(!s.boite.some((m) => /l'abonnement continue/.test(m.texte)), 'le rappel ne promet plus rien');
+  toutRegler(y.id);
+  await s.calme();
+  assert.ok(abo(y.id).cancel_at, 'régler ne relance rien');
+  assert.ok(!sujets(y.qui.email).includes(CONTINUE));
+});
+
+test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se paie aussi, puis l\'abonnement continue', async () => {
+  const f = await abonnee('Nina');
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(f.id);
+  await s.calme();
+  for (let j = 0; j < 38; j += 1) {
+    s.avancer(1);
+    if (j === 30) { s.stripe.moisEnBrouillon(f.id); await s.calme(); }
+    for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t);
+  }
+  const arret = s.boite.find((m) => m.a === f.qui.email && m.sujet === 'Papote arrête votre abonnement');
+  assert.match(arret.texte, /59,80 € à régler/, 'les deux mois sont dits');
+  assert.strictEqual(ouvertes(f.id).length, 2);
+  for (const x of ouvertes(f.id)) s.stripe.payerFacture(x.id);
+  await s.calme();
+  assert.ok(!abo(f.id).cancel_at);
+  assert.strictEqual((await abonnement(f.fid)).statut, 'actif');
+  assert.strictEqual(sujets(f.qui.email).filter((x) => x === CONTINUE).length, 1);
+});
+
+test('mois dû annulé pour une hospitalisation : l\'abonnement continue, sans remercier d\'un paiement', async () => {
+  const f = await abonnee('Hugo');
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(f.id);
+  await s.calme();
+  for (let j = 0; j < 38; j += 1) { s.avancer(1); for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t); }
+  assert.ok(abo(f.id).cancel_at);
+  await s.appeler('pauseHospitalisation', { commande: f.id, depuis: Date.now() - 65 * 86400e3, jusqua: Date.now() - 40 * 86400e3 }, a.TANGUY);
+  await s.calme();
+  assert.ok(!abo(f.id).cancel_at);
+  assert.ok(!sujets(f.qui.email).includes(CONTINUE));
+  assert.ok(sujets(f.qui.email).includes('Plus rien à régler : Papote continue'));
+});
+
+test('second impayé après une reprise : pause, nouvel arrêt annoncé, réglé de nouveau, l\'abonnement continue', async () => {
+  const { qui, id, fid } = await arreteePourImpaye('Yann');
+  toutRegler(id);
+  await s.calme();
+  await deuxFois('restitutions');
+  s.avancer(25);
+  s.stripe.prelevementMensuel(id);
+  await s.calme();
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(id);
+  await s.calme();
+  s.boite.length = 0;
+  for (let j = 0; j < 38; j += 1) { s.avancer(1); for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t); }
+  assert.ok(abo(id).cancel_at);
+  assert.strictEqual(sujets(qui.email).filter((x) => x === 'Papote arrête votre abonnement').length, 1);
+  toutRegler(id);
+  await s.calme();
+  assert.strictEqual((await abonnement(fid)).resiliationLe, null);
+  assert.strictEqual(sujets(qui.email).filter((x) => x === CONTINUE).length, 1);
+});

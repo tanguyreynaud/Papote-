@@ -550,6 +550,24 @@ function creerFauxStripe(horloge) {
     if (f.status !== 'open') throw new Error(`Facture ${factureId} : pas ouverte (${f.status})`);
     payer(f, lire('clients', 'customer', f.customer));
     evenement('invoice.paid', f);
+    // « unpaid » redevient « active » quand la plus récente facture non annulée (brouillon compris) est payée.
+    const a = f.subscription && etat.abonnements.get(f.subscription);
+    const recente = [...etat.factures.values()].filter((x) => x.subscription === f.subscription && x.status !== 'void').at(-1);
+    if (a && a.status === 'unpaid' && recente && recente.id === f.id) {
+      a.status = 'active';
+      evenement('customer.subscription.updated', a);
+    }
+  }
+
+  // Relances finies : l'abonnement est « unpaid ». Comme Stripe, le mois suivant reste en brouillon, sans prélèvement.
+  function moisEnBrouillon(abonnementId) {
+    const a = lire('abonnements', 'subscription', abonnementId);
+    a.status = 'unpaid';
+    a.current_period_end = Math.max(a.current_period_end || 0, secondes()) + 30 * 86400;
+    a.items.data[0].current_period_end = a.current_period_end;
+    const mensuel = a.items.data[0].price;
+    nouvelleFacture(lire('clients', 'customer', a.customer), { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
+    evenement('customer.subscription.updated', a);
   }
 
   // Date d'arrêt demandée (cancel_at) atteinte : Stripe arrête l'abonnement.
@@ -582,7 +600,7 @@ function creerFauxStripe(horloge) {
     evenement('refund.failed', r);
   }
 
-  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };
