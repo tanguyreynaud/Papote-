@@ -6043,6 +6043,8 @@ function depensesParMois(deps) {
     zone = h('div', { id: 'l-depenses', class: 'grosse-liste' });
     $('t-achats').closest('.table').after(zone);
   }
+  // Liste qui arrive (vide ou cachée jusque-là, ex. après « Ranger les factures ») : en fondu, une fois.
+  if (!zone.childElementCount || zone.offsetParent === null) zone.classList.add('arrive-tout');
   const aTraiter = (d) => d.aVerifier || d.confirmation || (!(d.pieces || []).length && !d.justificatif && !d.sansFactureVendeur);
   const etatEnCouleur = (d) => (d.aVerifier ? h('span', { class: 'gl-etat rouge' }, 'À vérifier')
     : d.confirmation ? h('span', { class: 'gl-etat' }, 'Facture à ajouter')
