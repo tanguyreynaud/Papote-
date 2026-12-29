@@ -212,7 +212,7 @@ async function demander({ db, uid, email, fid, codeFamille, tel, envoyerSms, ale
   try {
     const parti = await envoyerSms(t, texteSms(code, nomFamille));
     if (parti && parti.credits > 1) await prevenir('Codes SMS : un SMS coûte plus d\'un crédit', `Un SMS de code a pris ${parti.credits} crédits OVH au lieu de 1.`);
-    await db.doc(DOCUMENT_PANNE).set({ dernierSuccesLe: Timestamp.fromMillis(maintenant) }, { merge: true }).catch(() => {});
+    await noterRetourSms(db, { maintenant, prevenir });
   } catch (e) {
     // SMS pas parti (Tanguy 23/12) : il ne compte pas. La minute d'attente, le code du jour, le compteur du numéro et
     // celui de tout Papote sont rendus ; le code tiré est rendu inutilisable (personne ne l'a reçu).
@@ -248,7 +248,7 @@ async function noterPanneSms(db, { cause, maintenant = Date.now(), prevenir }) {
     const r = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const avant = snap.exists ? snap.get('alerteLe') : null;
-      const echec = { dernierEchecLe: Timestamp.fromMillis(maintenant), cause };
+      const echec = { dernierEchecLe: Timestamp.fromMillis(maintenant), cause, echecs: FieldValue.increment(1), ...(avant ? {} : { debut: maintenant }) };
       if (avant && maintenant - avant.toMillis() < DELAI_ALERTE) { tx.set(ref, echec, { merge: true }); return null; }
       tx.set(ref, { ...echec, alerteLe: Timestamp.fromMillis(maintenant) }, { merge: true });
       return { avant };
@@ -261,6 +261,20 @@ async function noterPanneSms(db, { cause, maintenant = Date.now(), prevenir }) {
   } catch (e) {
     return null;
   }
+}
+
+// Un SMS est parti : fin de la panne si Papote avait été prévenu (Tanguy, 29/12 : « au début et à la fin »).
+async function noterRetourSms(db, { maintenant = Date.now(), prevenir }) {
+  try {
+    const ref = db.doc(DOCUMENT_PANNE);
+    const fin = await db.runTransaction(async (tx) => {
+      const d = (await tx.get(ref)).data() || {};
+      tx.set(ref, { dernierSuccesLe: Timestamp.fromMillis(maintenant), alerteLe: FieldValue.delete(), echecs: FieldValue.delete(), debut: FieldValue.delete() }, { merge: true });
+      // Alerte d'avant cette version : pas de début noté, donc rien à raconter.
+      return d.alerteLe && d.debut ? { echecs: d.echecs || 1, debut: d.debut, dernier: d.dernierEchecLe ? d.dernierEchecLe.toMillis() : maintenant } : null;
+    });
+    if (fin) await prevenir('C\'est revenu : les codes SMS', `Rien à faire. ${require('./services-externes').resumeFin(fin.echecs, fin.debut, fin.dernier)}`);
+  } catch (e) { /* le SMS est parti : rien ne doit le faire passer pour un échec */ }
 }
 
 async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {

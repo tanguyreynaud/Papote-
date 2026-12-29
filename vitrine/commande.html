@@ -657,6 +657,43 @@ body .ps-bouton { bottom: 6.5rem; }
   // Aucune attente sans fin (passe réseau du 04/12) : sur une connexion qui ne répond plus, la demande est abandonnée
   // au bout de `ms` et l'écran passe à son message habituel (« Réessayer »), au lieu de tourner jusqu'à la limite du navigateur.
   function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
+  // Les villes ont deux services de l'État qui se remplacent (Tanguy, 29/12) : le deuxième part si le premier rate, ou n'a
+  // rien dit au bout de 2,5 s ; la première bonne réponse gagne. Avant, un seul en panne et plus personne ne pouvait
+  // commander. (Même règle dans l'appli : web/js/villes.js.) La rue, elle, n'est que chez l'IGN.
+  function premierQuiRepond(premier, secours) {
+    return new Promise(function (ok, ko) {
+      var rates = 0, lance = false, erreur = null, minuterie = 0;
+      function rate(e) { erreur = erreur || e; rates += 1; if (rates === 2) ko(erreur); }
+      function lancer() { if (lance) return; lance = true; clearTimeout(minuterie); secours().then(ok, rate); }
+      minuterie = setTimeout(lancer, 2500);
+      premier().then(function (v) { clearTimeout(minuterie); lance = true; ok(v); }, function (e) { rate(e); lancer(); });
+    });
+  }
+  function lireJson(url) {
+    return fetch(url, { signal: limite(12000) }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  // Communes de l'annuaire de l'État, sous la même forme que les réponses de l'IGN (cp : celui tapé, sinon le premier).
+  function parAnnuaire(filtre, cpTape) {
+    return lireJson('https://geo.api.gouv.fr/communes?' + filtre + '&fields=nom,code,codesPostaux,centre,departement&format=json').then(function (communes) {
+      return communes.filter(function (c) { return c && c.nom && c.code && c.centre && c.centre.coordinates; }).map(function (c) {
+        var dep = c.departement || {};
+        return { geometry: { coordinates: c.centre.coordinates },
+          properties: { type: 'municipality', name: c.nom, label: c.nom, city: c.nom, postcode: cpTape || (c.codesPostaux || [])[0] || '', citycode: c.code,
+            context: [dep.code, dep.nom].filter(Boolean).join(', ') } };
+      });
+    });
+  }
+  function parAdresses(q, reste) {
+    return lireJson(GEOCODAGE + '/search?index=address&autocomplete=1&limit=' + (reste.limite || 5) + '&q=' + encodeURIComponent(q) + (reste.filtre || ''))
+      .then(function (d) { return d.features || []; });
+  }
+  // Toutes les communes d'un code postal, par ordre alphabétique.
+  function villesDuCodePostal(code) {
+    return premierQuiRepond(function () { return parAnnuaire('codePostal=' + encodeURIComponent(code), code); }, function () {
+      return parAdresses(code, { limite: 50, filtre: '&type=municipality' })
+        .then(function (l) { return l.filter(function (f) { return f.properties && f.properties.postcode === code; }); });
+    }).then(function (l) { return l.sort(function (a, b) { return a.properties.name.localeCompare(b.properties.name, 'fr'); }); });
+  }
   var COUVERTURE = 'https://europe-west1-papote-famille.cloudfunctions.net/couverture';
 
   // Étape 1 : l'adresse du proche. Papote vérifie que la 4G de la carte SIM (Bouygues, sinon Free) y passe bien,
@@ -722,19 +759,8 @@ body .ps-bouton { bottom: 6.5rem; }
     if (!villeProche && /^\d{5}$/.test(q)) {
       setTimeout(function () {
         if (ici !== tapeLe) return;
-        fetch('https://geo.api.gouv.fr/communes?codePostal=' + q + '&fields=nom,code,centre,departement&format=json', { signal: limite(12000) })
-          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-          .then(function (communes) {
-            if (ici !== tapeLe) return;
-            proposer(communes.filter(function (c) { return c && c.nom && c.code && c.centre && c.centre.coordinates; })
-              .sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); })
-              .map(function (c) {
-                var dep = c.departement || {};
-                return { geometry: { coordinates: c.centre.coordinates },
-                  properties: { type: 'municipality', name: c.nom, label: c.nom, city: c.nom, postcode: q, citycode: c.code,
-                    context: [dep.code, dep.nom].filter(Boolean).join(', ') } };
-              }), true);
-          })
+        villesDuCodePostal(q)
+          .then(function (villes) { if (ici === tapeLe) proposer(villes, true); })
           .catch(function () {
             if (ici !== tapeLe) return;
             suggestions.hidden = true;
@@ -749,12 +775,13 @@ body .ps-bouton { bottom: 6.5rem; }
     var adresseEntiere = !villeProche && ressembleAdresse(q);
     setTimeout(function () {
       if (ici !== tapeLe) return;
-      fetch(GEOCODAGE + '/search?index=address&autocomplete=1&limit=5&q=' + encodeURIComponent(q)
-        + (villeProche ? '&citycode=' + encodeURIComponent(villeProche.insee) : adresseEntiere ? '' : '&type=municipality'), { signal: limite(12000) })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function (d) {
+      var parIgn = function () {
+        return parAdresses(q, { filtre: villeProche ? '&citycode=' + encodeURIComponent(villeProche.insee) : adresseEntiere ? '' : '&type=municipality' });
+      };
+      (villeProche || adresseEntiere ? parIgn()
+        : premierQuiRepond(parIgn, function () { return parAnnuaire('nom=' + encodeURIComponent(q) + '&boost=population&limit=5'); }))
+        .then(function (trouvees) {
           if (ici !== tapeLe) return;
-          var trouvees = d.features || [];
           var codePostal = q.match(/\b\d{5}\b/);
           if (adresseEntiere && !trouvees.length && codePostal) {
             champAdresse.value = codePostal[0];
@@ -1132,10 +1159,9 @@ body .ps-bouton { bottom: 6.5rem; }
       paysVille.hidden = false;
       return Promise.resolve();
     }
-    return fetch('https://geo.api.gouv.fr/communes?codePostal=' + encodeURIComponent(code) + '&fields=nom', { signal: limite(12000) })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (communes) {
-        var noms = (communes || []).map(function (c) { return c.nom; }).filter(Boolean)
+    return villesDuCodePostal(code)
+      .then(function (villes) {
+        var noms = villes.map(function (f) { return f.properties.name; })
           .filter(function (n, i, t) { return t.indexOf(n) === i; }).sort();
         if (!noms.length) throw new Error('aucune ville');
         ville.textContent = '';

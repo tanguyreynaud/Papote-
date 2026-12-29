@@ -20,7 +20,7 @@ const DECLENCHEURS = ['reveilAppel', 'appelsSonnerie'];
 const TOUJOURS = ['sosJeMenOccupe'];
 // Le reste : de 6 h à minuit (heure de Paris).
 const LE_JOUR = [
-  'accueil', 'temoignages', 'stockDisponible', 'commander', // site
+  'accueil', 'temoignages', 'stockDisponible', 'commander', 'couverture', // site
   'lienConnexion', 'connexionParCode', 'demanderCodeTelephone', 'verifierCodeTelephone', // entrer dans l'appli
   'inviterParEmail', 'finDeContrat', 'supportChat', // appli et chat d'aide
 ];

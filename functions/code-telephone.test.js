@@ -349,9 +349,14 @@ test('SMS refusé par OVH : rien n\'est compté, Papote prévenu une seule fois 
   const envoyerSms = boite();
   for (let i = 0; i < ct.CODES_PAR_JOUR; i++) await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + (i + 1) * M, envoyerSms, alerter });
   assert.strictEqual(envoyerSms.sms.length, ct.CODES_PAR_JOUR);
+  // … et Papote l'apprend, une seule fois, avec le nombre d'échecs (29/12).
+  assert.strictEqual(alertes.length, 2);
+  assert.match(alertes[1].titre, /C'est revenu : les codes SMS/);
+  assert.match(alertes[1].detail, /7 échecs entre /);
   // 25 h plus tard, OVH refuse encore : un nouvel e-mail.
   await assert.rejects(dem(db, { uid: 'U2', tel: '0698765432', maintenant: T0 + 25 * 3600_000, envoyerSms: panne, alerter }), /sms/);
-  assert.strictEqual(alertes.length, 2);
+  assert.strictEqual(alertes.length, 3);
+  assert.match(alertes[2].titre, /OVH refuse/);
 });
 
 test('numéro refusé par OVH (pas un portable) : message « numéro » au proche, aucune alerte, rien compté', async () => {

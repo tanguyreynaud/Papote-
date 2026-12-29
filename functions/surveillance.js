@@ -165,6 +165,8 @@ function lecturesPar(db) {
       const s = await db.doc(require('./code-telephone').DOCUMENT_PANNE).get();
       return s.exists ? { echec: ms(s.get('dernierEchecLe')), succes: ms(s.get('dernierSuccesLe')), cause: s.get('cause') || null } : {};
     },
+    // Services extérieurs en panne (services-externes.js), avec leur propre alerte de début et de fin.
+    services: async () => (await db.doc(require('./services-externes').DOCUMENT).get()).data() || {},
     sauvegarde: async () => { const s = await db.doc(require('./sauvegarde-alerte').DOCUMENT).get(); return s.exists ? s.data() : null; },
     // Coupe-circuit des dépenses Google (budget.js) : son document, écrit à chaque relevé de Google.
     budget: async () => { const s = await db.doc(require('./budget').DOCUMENT).get(); return s.exists ? s.data() : null; },
@@ -194,6 +196,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     lire(lectures.tablettesTotal || (async () => null)),
     lectures.smsOvh ? lire(lectures.smsOvh) : null,
   ]);
+  const services = lectures.services ? await lire(lectures.services) : null;
   const budget = lectures.budget ? await lire(lectures.budget) : null;
   // Parc inconnu (lecture ratée) : seuls les minimums jouent.
   const nbTablettes = parc.ok && Number.isFinite(parc.v) ? parc.v : 0;
@@ -343,6 +346,12 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
       lignes.push({ sujet: 'sms', titre: 'Codes SMS', etat: enPanne ? 'panne' : 'ok',
         texte: enPanne ? `OVH refuse l'envoi${cause ? ` (${cause})` : ''} : les codes de confirmation du numéro ne partent plus.` : 'Rien à signaler.' });
     }
+  }
+
+  // 6 ter. Services extérieurs (29/12).
+  if (services) {
+    if (!services.ok) illisible('services', 'Services extérieurs');
+    else lignes.push(require('./services-externes').ligne(services.v));
   }
 
   // 7. Erreurs de l'appli des proches (boîte noire) : à regarder, jamais un e-mail (trop bavard).

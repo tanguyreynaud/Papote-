@@ -867,6 +867,7 @@ exports.supportChat = onRequest(
         reponse = await client.messages.create(corps, { signal: abandon.signal });
       }
       await noterUsage(reponse.usage);
+      await require('./cle-ia').signalerRetourIA({ db: base });
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const derniere = messages.length && messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content.replace(MENTION_IMAGE, '').trim().slice(0, 600) : '';
