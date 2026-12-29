@@ -5,6 +5,7 @@
 //
 //   node magasins.js [--famille=<branche|ici|dossier>] [--photo=<image.jpg> ...] [--visages=<dossier>]
 //                       →  sortie/magasins/
+//   --appel : ce que filme la tablette (4:3) ; --selfie : la vignette de l'appel.
 //   --visages : julie.jpg, thomas.jpg, anne.jpg, à la place des ronds de profil dessinés.
 'use strict';
 
@@ -59,8 +60,8 @@ const tuile = (nom) => async (p) => { await p.locator(`.tile[data-page="${nom}"]
 const ECRANS = [
   { nom: '1-accueil', faire: async () => {} },
   { nom: '2-photos', faire: tuile('photos') },
-  { nom: '3-appel-video', sombre: true, faire: async (p, photos) => {
-    await p.evaluate(({ mamie, bebe }) => {
+  { nom: '3-appel-video', faire: async (p, photos) => {
+    await p.evaluate(({ mamie, bebe, appel, selfie }) => {
       const $ = (id) => document.getElementById(id);
       const c = $('call');
       c.classList.remove('audio', 'sonne');
@@ -68,8 +69,18 @@ const ECRANS = [
       $('call-timer').textContent = '';
       $('call-status').hidden = true;
       $('call-hangup').hidden = false;
-      for (const [id, image] of [['call-remote', mamie], ['call-remote-fond', mamie], ['call-local', bebe]]) { const v = $(id); if (v) { v.poster = image; v.style.objectFit = 'cover'; v.style.objectPosition = id === 'call-local' ? '50% 12%' : '68% 50%'; } }
       c.hidden = false;
+      const [loin, moi] = [$('call-remote'), $('call-local')];
+      loin.poster = appel || mamie;
+      moi.poster = selfie || bebe;
+      moi.style.objectFit = 'cover';
+      moi.style.objectPosition = selfie ? '62% 41%' : '50% 12%';
+      moi.style.transform = 'none';
+      // Même cadre qu'un vrai appel (famille.js, cadrerImage) : la tablette, couchée, envoie du 4:3 ; le téléphone debout
+      // en garde les 60 % du milieu, au centre, sur fond crème.
+      const largeur = c.clientWidth / 0.6;
+      const hauteur = largeur * 3 / 4;
+      Object.assign(loin.style, { objectFit: 'cover', objectPosition: appel ? '50% 50%' : '68% 50%', width: `${largeur}px`, height: `${hauteur}px`, left: `${(c.clientWidth - largeur) / 2}px`, top: `${(c.clientHeight - hauteur) / 2}px` });
     }, photos);
     await pause(p, 1200);
   } },
@@ -116,7 +127,8 @@ async function main() {
   const autres = args.filter((a) => a.startsWith('--photo=')).map((a) => { const [f, texte] = a.slice(8).split('|'); return { image: jpeg(f), texte: texte || '' }; });
   const dossierVisages = (args.find((a) => a.startsWith('--visages=')) || '').slice(10);
   const visages = dossierVisages ? Object.fromEntries(['Julie', 'Thomas', 'Anne'].map((n) => [n, jpeg(path.join(dossierVisages, `${n.toLowerCase()}.jpg`))])) : {};
-  const photos = { visages, bebe: jpeg(path.join(VITRINE, 'bebe.jpg')), mamie: jpeg(path.join(VITRINE, 'mamie.jpg')), autres, fichier: path.join(VITRINE, 'bebe.jpg') };
+  const une = (nom) => { const a = args.find((x) => x.startsWith(`--${nom}=`)); return a ? jpeg(a.slice(nom.length + 3)) : ''; };
+  const photos = { visages, appel: une('appel'), selfie: une('selfie'), bebe: jpeg(path.join(VITRINE, 'bebe.jpg')), mamie: jpeg(path.join(VITRINE, 'mamie.jpg')), autres, fichier: path.join(VITRINE, 'bebe.jpg') };
   const browser = await chromium.launch({ args: ['--lang=fr-FR', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const serveur = await servir(dir);
   let soucis = 0;
