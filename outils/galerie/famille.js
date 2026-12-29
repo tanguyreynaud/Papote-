@@ -407,7 +407,7 @@ const SCENES = [
   { groupe: 'Messages et agenda', titre: 'Nouveau rappel : sans titre', plein: true, donnees: () => connecte(), faire: async (p) => {
     await toucher(page('agenda'), '#add-reminder', '#btn-reminder')(p);
   } },
-  { groupe: 'Messages et agenda', titre: 'Modifier un rappel', donnees: () => connecte(), faire: toucher(page('agenda'), '#reminders .agenda-edit') },
+  { groupe: 'Messages et agenda', titre: 'Modifier un rappel', donnees: () => connecte(), faire: toucher(page('agenda'), '#reminders li.reminder') },  // toucher le rappel l'ouvre en « Modifier » (29/12)
   { groupe: 'Messages et agenda', titre: 'Anniversaires', plein: true, donnees: () => connecte(), faire: async (p) => { await ouvrirAnniversaires(p); } },
   { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire', donnees: () => connecte(), faire: ajoutAnniversaire },
   { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire : déjà dans l’agenda', plein: true, donnees: () => connecte(), faire: async (p) => {
