@@ -374,7 +374,6 @@
         </div>
         <div data-onglet="accessoires">
           <div class="barre-liste">
-            <p class="muted small" style="margin:0">Ce qui reste chez la personne : chargeur, support, notice…</p>
             <span class="espace"></span>
             <a class="petit-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
             <button type="button" class="primary small-btn no-print" id="btn-accessoire">+ Ajouter</button>
@@ -383,7 +382,6 @@
         </div>
         <div data-onglet="emballage">
           <div class="barre-liste">
-            <p class="muted small" style="margin:0">Ce qui sert au colis : cartons, pochettes, étiquettes…</p>
             <span class="espace"></span>
             <a class="petit-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
             <button type="button" class="primary small-btn no-print" id="btn-emballage">+ Ajouter</button>
@@ -392,7 +390,6 @@
         </div>
         <div data-onglet="bureau">
           <div class="barre-liste">
-            <p class="muted small" style="margin:0">Ce qui sert à travailler : souris, écran, chaise…</p>
             <span class="espace"></span>
             <button type="button" class="primary small-btn no-print" id="btn-bureau">+ Ajouter</button>
           </div>
@@ -1001,7 +998,7 @@
   <div id="d-accessoire" hidden>
     <form id="f-accessoire" class="grille">
       <label>Nom <input name="nom" required placeholder="Ex. : Chargeur"></label>
-      <label>Rayon <select name="rayon"><option value="tablette">Accessoires</option><option value="emballage">Emballage</option><option value="bureau">Bureau</option></select></label>
+      <label>Catégorie <select name="rayon"><option value="tablette">Accessoires</option><option value="emballage">Emballage</option><option value="bureau">Bureau</option></select></label>
       <label>Dans les colis <select name="parEnvoi"></select></label>
       <label>En stock <input name="quantite" inputmode="numeric" required></label>
       <label>Alerte sous (quantité) (facultatif) <input name="seuil" inputmode="numeric"></label>
