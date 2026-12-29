@@ -139,6 +139,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .temps span { flex: 1 1 8.5rem; }
 .temps i { flex: none; font-style: normal; background: var(--accent); color: #fff; font-weight: 700; font-size: .78rem; border-radius: 999px; padding: .3rem 0; width: 5.6rem; text-align: center; }
 .note { font-size: .82rem; color: var(--muted); line-height: 1.4; margin: .7rem 0 0; }
+.note a { display: inline-block; padding: .3rem 0; color: var(--accent-strong); font-weight: 700; }
 .votre-prix { background: var(--surface); border: 2px solid var(--accent); border-radius: 24px; padding: 1.15rem 1rem 1rem; text-align: center; margin: .3rem 0 1rem; }
 .votre-prix small { display: block; color: var(--muted); font-size: .95rem; }
 .votre-prix .gros { font: 800 min(3.9rem, 19vw)/1.05 var(--display); letter-spacing: -.03em; }
@@ -378,7 +379,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   </div>
   <div class="agir">
     <ul class="compris"><li>Tablette prêtée, prête à l'emploi</li><li id="compris-reseau"></li><li>30 jours pour essayer, sinon on vous rembourse</li></ul>
-    <p class="note" id="pied" hidden></p>
+    <p class="note avec-nova" id="pied" hidden><span id="pied-texte"></span> <a href="credit-impot.html" target="_blank" rel="noopener">En savoir plus</a></p>
     <div class="bas"><a class="btn" id="commander" href="commande.html">Commander</a></div>
   </div>
 </section>
@@ -444,7 +445,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
       $('credit').hidden = !credit;
       $('compris-reseau').textContent = st.formule === 'box' ? 'Appels et SOS par internet' : 'Carte SIM comprise : pas besoin de box';
       $('pied').hidden = !credit;
-      $('pied').textContent = st.paie === 'aidant' ? '* La moitié vous est remboursée par les impôts l\'année suivante.'
+      $('pied-texte').textContent = st.paie === 'aidant' ? '* La moitié vous est remboursée par les impôts l\'année suivante.'
         : '* La moitié est remboursée à votre proche par les impôts l\'année suivante, même s\'il ne paie pas d\'impôts.';
       $('commander').href = 'commande.html?formule=' + (st.formule === 'box' ? 'wifi' : 'sim') + '&paie=' + st.paie; // « wifi » : le nom de l'offre sur la box dans le code du serveur
       compter('prix-vu');
