@@ -174,6 +174,7 @@ function gestionDonnees(o = {}) {
     alertesJours: 90,
     genresGardeFou: { ecran: 'écran bloqué', page: 'page rechargée', appli: 'appli relancée', redemarrage: 'tablette redémarrée', autre: 'autre' },
     reglages: { seuilTva: 3750000, seuilTvaMajore: 4125000, debutActivite: 0, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, lienTablette: 'https://www.exemple.fr/tablette-4g', lienSim: '', masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
+    taches: tachesAuto(),
     automatique: { le: il(0.2), factures: ['PAP-0004'], avoirs: [], depenses: 1, stock: ['T-001 chez le client'], etiquettes: [], livres: ['Sophie Bernard'],
       erreurs: ['Relance du colis CMD-RT22 : Sendcloud n’a pas répondu'] },
     courrier: { le: il(0.1), boite: 'factures@mapapote.fr', recus: 5, pourFactures: 2, rangees: ['Lyca, recharge 4,99 €'], ignorees: ['Publicité Cdiscount'], erreurs: [], precedent: null },
@@ -518,6 +519,26 @@ const deposerFactures = (p, noms) => p.evaluate((liste) => {
 }, noms);
 const rangerDeposees = async (p) => { await p.waitForSelector('#df-ranger', { state: 'visible', timeout: 5000 }); await p.click('#df-ranger'); };
 
+// Réglages > Automatique : même forme que functions/interrupteurs.js (pourAdmin).
+function tachesAuto({ coupees = ['factures'], erreur = null, alarme = false } = {}) {
+  const { TACHES } = require('../../functions/interrupteurs');
+  const faits = { courrier: [1, 0.8], depenses: [1, 0.2], impayes: [1, 1], livres: [1, 25], recap: [1, 0.3], photos: [2, 1], demarrage: [1, 0.05] };
+  const maintenant = il(0);
+  return {
+    taches: Object.entries(TACHES).map(([id, t]) => ({ id, nom: t.nom, argent: !!t.argent, lancer: !!t.lancer,
+      coupee: coupees.includes(id) ? { le: il(1), par: 'tanguy@mapapote.fr' } : null,
+      resultat: { le: il(0.1), erreur: id === erreur ? 'mot de passe refusé' : null, ...(faits[id] ? { dernier: { le: il(faits[id][1]), n: faits[id][0] } } : {}) } })),
+    securite: [
+      { id: 'tablettes', nom: 'Alerter si la tablette s\'éteint', le: maintenant - 3 * 60e3, ok: true },
+      { id: 'nouvelles', nom: 'Alerter si Mamie ne répond plus', jour: new Date(maintenant).toISOString().slice(0, 10), ok: true },
+      { id: 'colis', nom: 'Suivre les colis', le: il(0.2), ok: !alarme, lancer: true },
+      { id: 'paiements', nom: 'Vérifier les paiements', le: il(0.2), ok: true },
+      { id: 'pannes', nom: 'Surveiller les pannes', le: maintenant - 12 * 60e3, ok: true },
+      { id: 'sauvegarde', nom: 'Vérifier la sauvegarde', le: il(2), ok: true },
+    ],
+  };
+}
+
 const SCENES = [
   { groupe: 'Connexion', titre: 'Se connecter', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ user: null }) },
   { groupe: 'Connexion', titre: 'Compte sans droit d’admin', page: '#accueil', tailles: ['pc'], donnees: () => ({ ...donnees({ fonctions: Object.fromEntries(['gestionDonnees', 'gestionStripe', 'gestionClients'].map((f) => [f, { erreur: 'Réservé à l’administrateur.', code: 'functions/permission-denied' }])) }), user: { ...ADMIN, claims: {} } }) },
@@ -804,7 +825,15 @@ const SCENES = [
   { groupe: 'Que faire si…', titre: 'Aide : serveur en panne', page: '#aide', tailles: ['pc', 'tel'],
     donnees: () => donnees({ fonctions: { iaAdmin: { erreur: 'internal', code: 'functions/internal' } } }), faire: demanderAide() },
 
-  { groupe: 'Outils', titre: 'Outils : automatique', page: '#outils/automatique', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Outils', titre: 'Tâches automatiques : argent, une coupée', page: '#outils/automatique', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Outils', titre: 'Tâches automatiques : messages', page: '#outils/automatique', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('.ta-partie:nth-child(2)') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : sécurité, colis en erreur', page: '#outils/automatique', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: { ...gestionDonnees(), taches: tachesAuto({ alarme: true }) } }) },
+  { groupe: 'Outils', titre: 'Tâches automatiques : en couper une', page: '#outils/automatique', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-tache="depenses"] .ta-inter') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : en rallumer une', page: '#outils/automatique', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-tache="factures"] .ta-inter') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : rallumer les prélèvements, montants montrés avant', page: '#outils/automatique', tailles: ['pc', 'tel'],
+    donnees: () => donnees({ donnees: { ...gestionDonnees(), taches: tachesAuto({ coupees: ['materiel'] }) }, fonctions: { gestionTache: { ok: true, demain: true, lignes: [{ nom: 'Mme Martin', montant: 14000 }, { nom: 'M. Petit', montant: 4500 }] } } }),
+    faire: toucher('[data-tache="materiel"] .ta-inter') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : toucher une ligne', page: '#outils/automatique', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-tache="depenses"] .ta-nom') },
   { groupe: 'Outils', titre: 'Outils : personnes de l\u2019admin', page: '#outils/personnes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Outils', titre: 'Outils : ajouter une personne', page: '#outils/personnes', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('#btn-ajouter-personne') },
   { groupe: 'Outils', titre: 'Outils : modifier les accès d\u2019une personne', page: '#outils/personnes', tailles: ['pc'], donnees: () => donnees(), faire: async (p) => {
