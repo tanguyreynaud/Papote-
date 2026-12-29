@@ -230,6 +230,7 @@
       function () { return t.statut({ state: 'welcome', step: 'wifi' }); }, function () { return attendre(1600); })],
     ['Démarrage et installation', 'Je cherche le réseau (elle attend internet pour retrouver sa famille)', function () { return t.statut({ state: 'welcome', step: 'pair', sansInternet: true }).then(function () { return attendre(1600); }); }],
     ['Démarrage et installation', 'On prépare votre tablette (elle retrouve sa famille)', function () { return t.statut({ state: 'welcome', step: 'pair', code: 'K7PM2Q' }).then(function () { return attendre(1600); }); }],
+    ['Démarrage et installation', 'L’écran s’éteint (aucune famille trouvée)', function () { return t.statut({ state: 'welcome', step: 'pair', code: 'K7PM2Q' }).then(function () { window.Papote.repos({ on: true }); return attendre(1600); }); }],
     ['Démarrage et installation', 'On prépare votre tablette (un proche termine les réglages)', function () { return t.statut({ state: 'welcome', step: 'prepare', etape: 'son' }).then(function () { return attendre(1600); }); }],
     ['Démarrage et installation', 'Tablette pas encore reliée', function () { return t.statut({ state: 'setup', message: 'Code tablette : K7PM-2Q' }).then(function () { return attendre(1600); }); }],
 

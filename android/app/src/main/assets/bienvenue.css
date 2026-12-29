@@ -415,3 +415,11 @@
 }
 @keyframes welcome-monte { from { opacity: 0; transform: translateY(2.4vmin); } }
 @keyframes welcome-coche { from { stroke-dashoffset: 14; } }
+
+/* « Aucune famille trouvée » (29/12) : deux boutons de même taille, puis l'écran qui s'éteint. */
+.welcome-choix { display: flex; justify-content: center; margin-top: 4vmin; }
+.welcome-chez .welcome-choix .welcome-btn { min-width: 48vmin; }
+.repos { z-index: 901; }
+.repos .welcome-title { margin-top: auto; }
+.repos.repos-noir { background: #000; }
+.repos-noir .welcome-card { visibility: hidden; }

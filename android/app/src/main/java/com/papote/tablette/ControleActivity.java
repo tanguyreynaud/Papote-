@@ -455,8 +455,10 @@ public class ControleActivity extends Activity {
             int i = ligne.lastIndexOf('=');
             if (i > 0 && !"ok".equals(ligne.substring(i + 1).trim())) ko.append("• ").append(ligne.substring(0, i)).append('\n');
         }
-        TextView sub = message(ko.length() == 0 ? "Tout est prêt ✓" : "À vérifier",
-                ko.length() == 0 ? "La tablette peut partir." : ko.toString().trim());
+        // Fin de l'installation (28/12) : « Installation réussie », puis le câble l'éteint. Une version d'avant montre « Tout est prêt ».
+        boolean finie = getIntent().getBooleanExtra("finie", false);
+        TextView sub = message(ko.length() > 0 ? "À vérifier" : finie ? "Installation réussie ✓" : "Tout est prêt ✓",
+                ko.length() > 0 ? ko.toString().trim() : finie ? "La tablette s'éteint toute seule." : "La tablette peut partir.");
         if (ko.length() > 0) sub.setTextColor(Color.parseColor("#B42318"));
         sub.setGravity(ko.length() == 0 ? Gravity.CENTER : Gravity.START);
         root.setOnClickListener(v -> finish()); // un toucher rend la main à Papote

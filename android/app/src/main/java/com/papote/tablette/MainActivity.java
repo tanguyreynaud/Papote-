@@ -290,6 +290,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         power.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(powerChange, power);
         registerReceiver(arretTablette, new IntentFilter(Intent.ACTION_SHUTDOWN));
+        registerReceiver(ecranRallume, new IntentFilter(Intent.ACTION_SCREEN_ON));
         handler.postDelayed(daytimeWatch, 60_000);
         Gardien.nouvellePage();
         web.loadUrl(LocalContent.PAGE);
@@ -872,6 +873,18 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public void wifiDone() {
             sync.wifiDone();
+        }
+
+        /** « Recommencer » (écran « Aucune famille trouvée ») : une minute de recherche, avec un code neuf. */
+        @JavascriptInterface
+        public void chercherFamille() {
+            sync.chercherEncore();
+        }
+
+        /** « Éteindre » (même écran) : aucune appli ne peut arrêter Android, c'est l'écran qui s'éteint. */
+        @JavascriptInterface
+        public void eteindreEcran() {
+            handler.post(() -> debutRepos("bouton Éteindre"));
         }
 
         /** « Retour » : écran d'installation précédent. */
@@ -1723,6 +1736,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             boolean plugged = Intent.ACTION_POWER_CONNECTED.equals(intent.getAction());
             Journal.log(MainActivity.this, plugged ? "Chargeur branché" : "Chargeur débranché");
             if (sync != null) sync.powerChanged(plugged);
+            finRepos(true); // branchée ou débranchée : quelqu'un est là, elle se rallume et cherche
             // Le bandeau « Tablette débranchée » de l'accueil suit tout de suite (avant : au tour suivant, jusqu'à 15 s).
             try { callPage("onPower", new JSONObject().put("plugged", plugged)); } catch (Exception e) { /* le tour de 15 s s'en charge */ }
         }
@@ -1733,7 +1747,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         @Override
         public void onReceive(Context context, Intent intent) {
             Journal.log(MainActivity.this, "Écran éteint (bouton marche/arrêt ou système)");
-            if (kioskPaused() || Veille.isNight(MainActivity.this)) return;
+            if (enRepos || kioskPaused() || Veille.isNight(MainActivity.this)) return;
             handler.post(() -> {
                 try {
                     PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -1747,6 +1761,107 @@ public class MainActivity extends Activity implements Sync.Listener {
             });
         }
     };
+
+    // ---------- Sans famille, l'écran s'éteint (Tanguy, 28 et 29/12) : Repos.java ----------
+    private volatile boolean enRepos;
+    private volatile long dernierGeste = SystemClock.elapsedRealtime();
+    private long reposDepuis;
+    private String delaiEcran; // réglage d'Android remis à la fin du repos
+
+    /** Bouton marche/arrêt pendant le repos : l'écran reste allumé et la recherche de la famille repart. */
+    private final android.content.BroadcastReceiver ecranRallume = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            finRepos(true);
+        }
+    };
+
+    /** « Éteindre » (écran « Aucune famille trouvée »), ou personne n'a rien touché : la page passe au noir, puis Android éteint l'écran. */
+    private void debutRepos(String pourquoi) {
+        if (enRepos || sync == null || !sync.pairingActive()) return;
+        enRepos = true;
+        reposDepuis = SystemClock.elapsedRealtime();
+        Journal.log(this, "Aucune famille trouvée : écran éteint (" + pourquoi + ")");
+        annoncerRepos(true);
+        handler.postDelayed(eteindreEcran, Repos.ANNONCE_MS);
+    }
+
+    private final Runnable eteindreEcran = () -> {
+        if (!enRepos) return;
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = 0.01f;
+        getWindow().setAttributes(lp);
+        // Sans ce drapeau, Android éteint l'écran tout seul (10 s au plus court), et la tablette dort. Sur le chargeur, il
+        // reste allumé (STAY_ON_WHILE_PLUGGED_IN) : page noire, au plus sombre, comme la nuit.
+        delaiEcran(true);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    };
+
+    private void delaiEcran(boolean court) {
+        try {
+            if (!isDeviceOwner()) return;
+            if (court && delaiEcran == null) {
+                delaiEcran = Settings.System.getString(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT);
+                dpm().setSystemSetting(admin(), Settings.System.SCREEN_OFF_TIMEOUT, "10000");
+            } else if (!court && delaiEcran != null) {
+                dpm().setSystemSetting(admin(), Settings.System.SCREEN_OFF_TIMEOUT, delaiEcran);
+                delaiEcran = null;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Délai de l'écran", e);
+        }
+    }
+
+    /** Vu chaque minute : vrai pendant le repos (personne ne rallume l'écran). */
+    private boolean repos() {
+        if (enRepos && (sync == null || !sync.pairingActive() || occupee())) finRepos(false);
+        else if (aLEcran && sync != null && Repos.faut(sync.pairingActive(), branchee(), occupee(), SystemClock.elapsedRealtime() - dernierGeste)) {
+            debutRepos("personne n'a touché l'écran");
+        }
+        return enRepos;
+    }
+
+    /** @param chercher un geste sur la tablette : la recherche de la famille repart du début */
+    private void finRepos(boolean chercher) {
+        dernierGeste = SystemClock.elapsedRealtime();
+        if (!enRepos) return;
+        enRepos = false;
+        handler.removeCallbacks(eteindreEcran);
+        delaiEcran(false);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = Veille.isNight(this) ? 0.01f : Luminosite.voulue(Luminosite.reglage(this), dimmed, apercuLuminosite);
+        getWindow().setAttributes(lp);
+        annoncerRepos(false);
+        if (chercher && sync != null) sync.chercherEncore();
+    }
+
+    /** Sa famille est trouvée, ou l'admin a besoin d'elle (carte SIM) : l'écran se rallume tout de suite (Sync). */
+    @SuppressWarnings("deprecation")
+    static void finirRepos() {
+        MainActivity a = courante;
+        if (a == null || !a.enRepos) return;
+        a.handler.post(() -> {
+            if (!a.enRepos) return;
+            a.finRepos(false);
+            try {
+                PowerManager pm = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
+                pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "papote:famille").acquire(10_000);
+            } catch (Exception e) {
+                Log.w(TAG, "Rallumer l'écran", e);
+            }
+        });
+    }
+
+    private void annoncerRepos(boolean on) {
+        try { callPage("repos", new JSONObject().put("on", on)); } catch (Exception e) { Log.w(TAG, "Repos", e); }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        // Écran encore allumé, page noire : un toucher la rallume. Pas le 2e toucher d'un double appui sur « Éteindre ».
+        if (!enRepos || SystemClock.elapsedRealtime() - reposDepuis > 1_500) finRepos(true);
+        return super.dispatchTouchEvent(event);
+    }
 
     /** Chien de garde : la page de l'activité à l'écran (elle change si l'écran est refait). */
     private static final Gardien.Page GARDIEN_PAGE = new Gardien.Page() {
@@ -2188,6 +2303,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                     enterKiosk();
                 }
             }
+            if (repos()) return;
             if (Veille.isNight(MainActivity.this)) return;
             try {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -2251,6 +2367,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         stopVoixEssai();
         if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
         try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
+        try { unregisterReceiver(ecranRallume); } catch (Exception ignored) { }
+        handler.removeCallbacks(eteindreEcran);
+        delaiEcran(false);
         try { unregisterReceiver(powerChange); } catch (Exception ignored) { }
         try { unregisterReceiver(arretTablette); } catch (Exception ignored) { }
         callAudio.release();

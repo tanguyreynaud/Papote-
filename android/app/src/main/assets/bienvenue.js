@@ -6,6 +6,8 @@
  *    qu'un lien discret pour qui a une box. La tablette cherche sans fin et passe à la suite toute seule.
  * 2. « On prépare votre tablette… » jusqu'à ce que le serveur la relie à sa famille. Rien à scanner, aucun code
  *    à taper : seul Papote relie une tablette (décision de Tanguy du 12/11).
+ *    Rien trouvé en une minute : « Recommencer » ou « Éteindre » (Tanguy, 29/12). Vu par Papote seulement : une
+ *    tablette de client est reliée avant l'envoi.
  * 3. « Bonjour Emma » : une fois, quand la tablette entre dans sa famille, 6 s, puis l'accueil.
  * Tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » d'abord, avec « Commencer » (le prénom est déjà
  * dans la tablette, posé pendant la préparation du colis), puis « Le Wi-Fi de votre box », puis « Nous chargeons votre
@@ -121,15 +123,13 @@
   function attendSuivant(s) { return surBox(s) && s.motif !== 'reparation' && !wifiState().internet; }
 
   // Internet est arrivé, la famille pas encore : le même écran, que ce soit la page ou Android qui le montre.
-  function ecranAttente(box, longtemps) {
+  function ecranAttente(box) {
     if (box) {
       var famille = screen('Nous chargeons votre famille…', 'Les photos et les visages arrivent. Cela peut prendre quelques minutes.');
       famille.className += ' welcome-chez';
       return famille;
     }
-    return screen('On prépare votre tablette…', longtemps
-      ? 'La tablette retrouve sa famille. Elle n’est pas encore reliée : laissez-la allumée, Papote est prévenu et s’en occupe.'
-      : 'La tablette retrouve sa famille. Cela peut prendre quelques minutes.');
+    return screen('On prépare votre tablette…', 'La tablette retrouve sa famille. Cela peut prendre une minute.');
   }
 
   // Niveau du réseau mobile dit en un mot (Android : 0 à 4 ; -1 ou absent : inconnu, dit « aucun »).
@@ -201,7 +201,7 @@
         // Le temps qu'Android réponde (quelques secondes sur un réseau lent) : déjà l'écran d'attente qui suit,
         // jamais un écran vide.
         muet = true;
-        var suite = ecranAttente(false, false);
+        var suite = ecranAttente(false);
         suite.className += ' welcome-prepare';
         suite.appendChild(el('span', 'boot-spin welcome-spin', ''));
       }
@@ -508,10 +508,10 @@
   // et la relie à sa famille. Rien à scanner ni à taper, et rien de lu à voix haute (décision de Tanguy, 12/11).
   // sansInternet : le code n'a pas pu être écrit (internet pas encore là) ; on le dit sans alarmer, avec le
   // wifi à portée de main.
-  // Si personne ne la relie au bout de 2 minutes, l'écran le dit, sans rien demander au proche, et c'est noté
-  // dans le journal pour Papote (Tanguy, 12/11).
+  // Pas reliée au bout d'une minute : « Aucune famille trouvée », et c'est noté dans le journal pour Papote. Reliée
+  // pendant ce temps, elle s'ouvre toute seule (le serveur la réveille).
 
-  var ATTENTE_MS = 2 * 60000;
+  var ATTENTE_MS = 60000;
   var pairSince = 0;
   var pairTimer = null;
   var pairLogged = false;
@@ -528,6 +528,7 @@
     // réseau » avant l'accueil, Tanguy 09/12). Internet revenu : Android est réveillé et l'attente reprend.
     var horsLigne = sansReseau(s);
     attenteEnCours = horsLigne ? s : null;
+    if (horsLigne) pairSince = 0; // la minute compte à partir d'internet
     if (horsLigne && !aInternet(wifiState())) { showSearch(); return; }
     // Internet là mais Android n'a pas encore pu écrire : on surveille, pour revenir à la recherche s'il repart.
     if (horsLigne) {
@@ -535,23 +536,59 @@
       wifiTimer = setInterval(function () { if (!aInternet(wifiState())) showWaiting(s); }, 3000);
     }
     muet = true;
-    // Code écrit, la famille ne l'a pas encore pris : au bout de 2 min, on le dit (et Papote est prévenu).
+    // Code écrit, la famille ne l'a pas encore pris : au bout d'une minute, on le dit (et Papote est prévenu).
     var attendFamille = s.step === 'pair' && !horsLigne;
     if (attendFamille && !pairSince) pairSince = Date.now();
     var longtemps = attendFamille && Date.now() - pairSince >= ATTENTE_MS;
-    var box = ecranAttente(surBox(s), longtemps);
+    if (longtemps) { showSansFamille(); return; }
+    var box = ecranAttente(surBox(s));
     box.className += ' welcome-prepare';
     box.appendChild(el('span', 'boot-spin welcome-spin', ''));
     if (attendFamille) {
-      if (!longtemps) {
-        var cle = current;
-        pairTimer = setTimeout(function () { if (current === cle) showWaiting(s); }, ATTENTE_MS - (Date.now() - pairSince) + 100);
-      } else if (!pairLogged) {
-        pairLogged = true;
-        // Gardé dans le journal de la tablette : il part vers Papote.
-        try { android().logError('Installation : tablette pas reliée à une famille après 2 min'); } catch (e) { }
-      }
+      derniereAttente = s;
+      var cle = current;
+      pairTimer = setTimeout(function () { if (current === cle) showWaiting(s); }, ATTENTE_MS - (Date.now() - pairSince) + 100);
     }
+  }
+
+  var derniereAttente = null;
+  function showSansFamille() {
+    var box = screen('Aucune famille trouvée', 'Cette tablette n’est pas encore reliée à une famille. Dès qu’elle le sera, elle s’ouvrira toute seule.');
+    box.className += ' welcome-prepare welcome-chez';
+    var choix = el('div', 'welcome-choix');
+    choix.appendChild(button('Recommencer', 'primary', function () { try { android().chercherFamille(); } catch (e) { } recommencer(); }));
+    choix.appendChild(button('Éteindre', '', function () { try { android().eteindreEcran(); } catch (e) { } }));
+    box.appendChild(choix);
+    if (!pairLogged) {
+      pairLogged = true;
+      // Gardé dans le journal de la tablette : il part vers Papote.
+      try { android().logError('Installation : tablette pas reliée à une famille après 1 min'); } catch (e) { }
+    }
+  }
+
+  function recommencer() {
+    if (current !== 'attente|0|pair' || !derniereAttente) return;
+    pairSince = 0;
+    showWaiting(derniereAttente);
+  }
+
+  // Écran éteint (Repos.java) : comment la rallumer, puis la page au noir. Android l'annonce, et le retire au réveil.
+  var reposTimer = null;
+  function repos(p) {
+    var vu = document.getElementById('repos');
+    clearTimeout(reposTimer);
+    if (vu) vu.parentNode.removeChild(vu);
+    if (!p || !p.on) { if (vu) recommencer(); return; }
+    var fond = el('div', 'welcome repos');
+    fond.id = 'repos';
+    var carte = el('div', 'welcome-card welcome-entre');
+    var box = el('div', 'welcome-box welcome-prepare');
+    box.appendChild(el('h1', 'welcome-title', 'L’écran s’éteint'));
+    box.appendChild(el('p', 'welcome-sub', 'Pour le rallumer, appuyez sur le bouton marche/arrêt, sur le côté.'));
+    carte.appendChild(box);
+    fond.appendChild(carte);
+    document.body.appendChild(fond);
+    reposTimer = setTimeout(function () { fond.className += ' repos-noir'; }, 4000);
   }
 
   // ---------- Chez Papote (Tanguy, 23/12) ----------
@@ -724,6 +761,7 @@
       else if (attente) showWaiting(s);
       else if (s.step === 'atelier') showAtelier(s);
     },
+    repos: repos,
     clavier: clavier,
     openWifi: openRepair,
     bonjour: showBonjour,
@@ -734,6 +772,7 @@
       if (!root.hasAttribute('hidden')) partirEnFondu();
       root.setAttribute('hidden', '');
       current = '';
+      pairSince = 0;
       clearInterval(wifiTimer);
       clearTimeout(pairTimer);
       clearTimeout(bonjourTimer);

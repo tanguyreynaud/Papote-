@@ -5792,7 +5792,8 @@
     demanderRedemarrage: demanderRedemarrage,
     fermerRedemarrage: function () { if (redemarrerEl && !redemarrerLance) cacherRedemarrer(); },
     redemarrageImpossible: redemarrageImpossible,
-    extinctionFinie: extinctionFinie
+    extinctionFinie: extinctionFinie,
+    repos: function (p) { if (window.PapoteBienvenue) window.PapoteBienvenue.repos(p); }
   };
 
   // ---------- La nuit, l'écran se met en veille ----------
