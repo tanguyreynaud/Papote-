@@ -35,7 +35,7 @@ function fauxApple({ etat = 'PREPARE_FOR_SUBMISSION', image = 'COMPLETE' } = {})
     if (chemin.startsWith('/appAssetLibraryRefData')) {
       return [{ attributes: {
         features: [{ placementPolicies: ['PRODUCT_PAGE_HEADER_ASSET', 'APP_STORE_SEARCH_RESULTS_ASSET'].map((placementType) => ({ placementType, groupLimits: [{ groupIds: ['TELEPHONE', 'MAC'], maxCount: 1 }] })) }],
-        placementProfileGroups: [{ placementProfileGroupId: 'TELEPHONE', platform: 'IPHONE_APP_STORE' }, { placementProfileGroupId: 'MAC', platform: 'MAC_APP_STORE' }],
+        placementProfileGroups: [{ placementProfileGroupId: 'TELEPHONE', platform: 'ANY' }, { placementProfileGroupId: 'MAC', platform: 'MAC_APP_STORE' }],
       } }];
     }
     if (chemin.endsWith('/assetLibrary')) return { id: 'b1' };
@@ -55,7 +55,7 @@ test('App Store : la page est remplie en brouillon, sans jamais demander l\'exam
   const recu = {};
   const envoyer = async (url, o) => { recu[url] = (recu[url] || 0) + o.body.length; return { ok: true }; };
   const fiche = lireFiche();
-  assert.strictEqual(await remplir(api, fiche, { envoyer }), fiche.images.length);
+  assert.strictEqual(await remplir(api, fiche, { envoyer, source: 'aucune' }), fiche.images.length);
   assert.deepStrictEqual(Object.values(recu), fiche.images.map((i) => i.contenu.length), 'chaque image part en entier');
   assert.ok(demandes.some((d) => d.methode === 'DELETE' && d.chemin === '/appScreenshots/vieille'));
   assert.strictEqual(demandes.find((d) => d.chemin === '/appStoreVersions/v1').data.attributes.releaseType, 'MANUAL');
