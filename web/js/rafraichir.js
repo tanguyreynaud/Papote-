@@ -63,15 +63,20 @@ async function lirePolices() {
         fichier: new URL(url, feuille.href || document.baseURI).href });
     }
   }
+  // Page quittée au milieu : la lecture est arrêtée par nous. Coupée par Safari (juste après beforeunload, avant pagehide),
+  // elle était notée comme une erreur.
+  const arret = new AbortController();
+  for (const depart of ['beforeunload', 'pagehide']) addEventListener(depart, () => arret.abort(), { once: true, signal: arret.signal });
   const fichiers = {};
   await Promise.all([...new Set(faces.map((f) => f.fichier))].map(async (url) => {
-    const rep = await fetch(url);
+    const rep = await fetch(url, { signal: arret.signal });
     if (!rep.ok) throw new Error(`police ${rep.status}`);
     const octets = new Uint8Array(await rep.arrayBuffer());
     let texte = '';
     for (let i = 0; i < octets.length; i += 8192) texte += String.fromCharCode(...octets.subarray(i, i + 8192));
     fichiers[url] = btoa(texte);
   }));
+  arret.abort(); // fini : plus rien à surveiller
   polices = { fichiers, faces };
 }
 

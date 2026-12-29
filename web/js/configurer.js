@@ -187,8 +187,9 @@ export function ouvrirConfigurer(d) {
     points[ici].className = 'fait';
     if (bouger) rond.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
     await new Promise((r) => setTimeout(r, bouger ? 650 : 300));
-    enRelais = false;
-    await aller(prochaine());
+    // Libre seulement une fois l'étape suivante à l'écran : une relecture pendant le fondu comptait celle-ci deux fois et
+    // sautait la suivante (29/12).
+    try { await aller(prochaine()); } finally { enRelais = false; }
   }
 
   // Relit ce que le téléphone et la fiche disent maintenant (retour des réglages, code SMS validé…).

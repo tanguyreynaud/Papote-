@@ -48,6 +48,12 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   // Notifications : la question du téléphone tout de suite, la coche verte, puis l'étape suivante toute seule.
   await page.locator('.configurer-action').click();
   await page.locator('.configurer-rond.ok').waitFor({ timeout: 5_000 });
+  // La page se relit pendant que l'étape s'efface : l'étape faite n'est pas comptée deux fois (29/12, la caméra était
+  // sautée et son bouton ne répondait pas, une fois sur dix environ).
+  await julie.page.evaluate(() => {
+    const m = setInterval(() => document.dispatchEvent(new Event('visibilitychange')), 20);
+    setTimeout(() => clearInterval(m), 1500);
+  });
   await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape === 'camera', null, { timeout: 5_000 });
   assert.deepStrictEqual(await julie.page.evaluate(() => window.__appli.demandes), ['notifications']);
   assert.strictEqual(await page.locator('.configurer-points i.fait').count(), 1);
