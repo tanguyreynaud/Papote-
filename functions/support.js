@@ -378,7 +378,7 @@ const ACTIONS = {
     // la météo plutôt que tous les réglages de la tablette). Un bouton par réglage ; « options » en dernier recours.
     redemarrer: 'redémarrer la tablette à distance : le bouton ouvre Réglages, « La tablette », « Dépanner » et la fenêtre « Redémarrer la tablette ? », c\u2019est la personne qui confirme',
     depanner: 'Réglages, « La tablette », « Dépanner » (vérifier la tablette, voir son écran)',
-    abonnement: 'Réglages, « Mon profil », partie « Abonnement » (« Régler le paiement », « Factures et résiliation », renvoi de la tablette)',
+    abonnement: 'Réglages, « Mon profil », partie « Abonnement » (« Régler », « Factures et résiliation », renvoi de la tablette)',
     wifi: 'Réglages, « La tablette », « Wi-Fi »',
     inviter: 'page « Inviter »',
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
@@ -556,7 +556,7 @@ const LIBELLES_ECRANS = [
   [/«\s*Défilement des photos\s*»/i, 'defilement'], [/«\s*Météo\s*»/i, 'meteo'], [/«\s*Jeux\s*»/i, 'jeux'],
   [/«\s*Ordre d[’']appel et SOS\s*»/i, 'sos'], [/«\s*Alerte d[’']inactivité\s*»/i, 'alerte'],
   [/Options de la tablette|Sur l[’']accueil de la tablette/i, 'options'],
-  [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
+  [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|«\s*Régler\s*»|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
   [/«\s*Ajouter\s*»[^.]{0,60}contacts|contacts[^.]{0,80}«\s*Ajouter\s*»|«\s*La famille\s*»[^.]{0,80}«\s*Ajouter\s*»/i, 'numero'],
   [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'], [/onglet\s*«?\s*Anniversaires/i, 'anniversaires'],
 ];

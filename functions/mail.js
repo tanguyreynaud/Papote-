@@ -800,7 +800,7 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
 
 // Paiement de l'abonnement échoué (C1) : la famille est prévenue par Papote, pas seulement par Stripe.
 // pauseLe : date de la pause si rien n'est réglé (ms). Le bouton ouvre l'appli sur la page Abonnement (?abonnement=1,
-// A4, Tanguy 12/11/2026), là où se trouve « Régler le paiement ».
+// A4, Tanguy 12/11/2026), là où se trouve « Régler ».
 const LIEN_ABONNEMENT = `${APPLI}/?abonnement=1`;
 // deces : un prélèvement refusé après un décès déclaré (5e passe « états de transition », 10/12) : jamais « la tablette
 // se mettra en pause » à une famille en deuil, rien ne presse ; Papote ne met rien en pause de lui-même (prevenirPaiement).
@@ -809,21 +809,16 @@ function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT, deces =
     return message('Un prélèvement Papote n\'a pas abouti', [
       bonjour(nom),
       `La banque n'a pas accepté le dernier prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.`,
-      { encadre: 'Rien ne presse. Quand vous le pourrez : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler le paiement ».' },
+      { encadre: 'Rien ne presse. Quand vous le pourrez : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler ».' },
       'Nous pensons bien à vous et à votre famille.',
-    ], { texte: 'Régler le paiement', lien });
+    ], { texte: 'Régler', lien });
   }
   return message('Le paiement de Papote n\'a pas abouti', [
     bonjour(nom),
     `<b>La banque a refusé le prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.</b>`,
     { encadre: `Tout continue de fonctionner pour l'instant. Sans règlement, la tablette se mettra en pause le <b>${dateEnClair(pauseLe)}</b>.` },
-    'Pour régler :',
-    { etapes: [
-      'Dans l\'appli Papote : Réglages, « Mon profil ».',
-      'Sous Abonnement, touchez « Régler le paiement ».',
-      'Changez de carte ou de compte si besoin : le prélèvement est refait tout seul.',
-    ] },
-  ], { texte: 'Régler le paiement', lien });
+    'Prenez la carte de votre choix : elle servira aussi pour les prochains mois.',
+  ], { texte: 'Régler', lien });
 }
 
 // Papote en pause (délai de grâce dépassé) : la tablette affiche « Papote est en pause, la famille a été prévenue ».
@@ -832,8 +827,7 @@ function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
     bonjour(nom),
     `<b>La tablette${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est en pause : plus de photos, de messages ni d'appels.</b> Seul le bouton SOS fonctionne. Le prélèvement de l'abonnement est refusé depuis 7 jours.`,
     { encadre: 'Dès que le paiement est réglé, tout revient tout seul, sans toucher à la tablette, et l\'abonnement continue. Les jours de pause ne sont pas comptés.' },
-    'Pour régler : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler le paiement ».',
-  ], { texte: 'Régler le paiement', lien });
+  ], { texte: 'Régler', lien });
 }
 
 // Hospitalisation du proche (pauseHospitalisation) : la date de sortie prévue et chaque prélèvement qu'elle touche. Avant
@@ -1274,7 +1268,15 @@ function detteRappel({ nom, famille, montant, lien = null, dernier = false, finL
 }
 
 // Carte donnée sur la page « Régler », refusée par la banque (index.js reglementEnregistre). paye : déjà passé (centimes).
-function reglementRefuse({ nom, famille, paye, reste, lien }) {
+// refuse false : tout ce que la page annonçait est payé, mais un autre mois est devenu dû entre-temps.
+function reglementRefuse({ nom, famille, paye, reste, lien, refuse = true }) {
+  if (!refuse) {
+    return message(`Il reste ${euros(reste)} à régler pour Papote`, [
+      bonjour(nom),
+      `<b>Merci, ${euros(paye)} sont réglés</b> pour l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}. Un autre mois est arrivé pendant votre paiement.`,
+      sommeDue(reste, 'restent à régler'),
+    ], boutonDette(reste, lien));
+  }
   return message('Votre paiement Papote n\'est pas passé', [
     bonjour(nom),
     `<b>La banque a refusé votre carte</b> pour l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.${paye ? ` ${euros(paye)} ont bien été réglés.` : ' Rien n\'a été prélevé.'}`,
@@ -1310,7 +1312,7 @@ function miseEnDemeure({ nom, montant, impaye }) {
     'Sans retour ni règlement dans ce délai, nous engagerons le recouvrement de ces sommes.',
     'Si le colis est déjà en route ou si vous pensez qu\'il y a une erreur, répondez à cet e-mail : nous regardons tout de suite.',
     'Pour régler : touchez le bouton ci-dessous (appli Papote, partie Abonnement), puis « Factures et résiliation » et « Changer de moyen de paiement ». Répondez ensuite à cet e-mail : nous refaisons le prélèvement.',
-  ], { texte: 'Régler le paiement', lien: LIEN_ABONNEMENT }, {
+  ], { texte: 'Régler', lien: LIEN_ABONNEMENT }, {
     formel: true,
     apercu: `Tablette non rendue et prélèvement refusé : merci de la renvoyer ou de régler ${euros(montant)} sous 8 jours.`,
     apres: ['Veuillez agréer nos salutations distinguées.', '<b>Papote</b>'],

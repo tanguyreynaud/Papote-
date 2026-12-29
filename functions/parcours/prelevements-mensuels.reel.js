@@ -431,15 +431,20 @@ if (!CLE) {
     const page = (await api.checkout.sessions.list({ customer: cmd.client, limit: 5 })).data.find((x) => (x.metadata || {}).regler === '1');
     noter(`regler : page ${page.mode}, « ${page.custom_text.submit.message} »`);
     assert.deepStrictEqual([page.mode, page.metadata.abonnement], ['setup', cmd.id]);
-    assert.match(page.custom_text.submit.message, /^29,90 €/);
+    assert.match(page.custom_text.submit.message, /^29,90 € en retard/);
+    // Une carte qui demande l'accord du client (3D Secure) : comptée comme un refus, jamais une erreur qui relance le webhook.
+    const accord = await carte(cmd.client, 'pm_card_authenticationRequired');
+    const refus = await regler.payer({ stripe: api, id: cmd.id, pm: accord, session: { id: `${page.id}-3ds`, metadata: page.metadata }, logger: console });
+    noter(`regler : carte à accord ${JSON.stringify(refus)}`);
+    assert.deepStrictEqual(refus, { paye: 0, reste: 2990, refuse: true });
     // La page elle-même se remplit à la main : ici, la même carte enregistrée, puis ce que fait le webhook.
     const bonne = await carte(cmd.client, 'pm_card_visa');
     const si = await api.setupIntents.create({ customer: cmd.client, payment_method: bonne, payment_method_types: ['card'], confirm: true, usage: 'off_session' });
     const session = { ...page, setup_intent: si.id };
     const fait = await regler.encaisser({ stripe: api, session, logger: console });
     noter(`regler : ${JSON.stringify(fait)}`);
-    assert.deepStrictEqual(fait, { paye: 2990, reste: 0 });
-    assert.deepStrictEqual(await regler.encaisser({ stripe: api, session, logger: console }), { paye: 0, reste: 0 }, 'reçu deux fois : rien de plus');
+    assert.deepStrictEqual(fait, { paye: 2990, reste: 0, refuse: false });
+    assert.deepStrictEqual(await regler.encaisser({ stripe: api, session, logger: console }), { paye: 0, reste: 0, refuse: false }, 'reçu deux fois : rien de plus');
     await s.calme();
     await s.calme();
     assert.strictEqual((await api.invoices.retrieve(f.id)).status, 'paid');

@@ -18,27 +18,49 @@ async function lienPour(ref) {
 }
 const euros = (centimes) => `${(centimes / 100).toFixed(2).replace('.', ',')} €`;
 
-// Ce qui est dû maintenant : { montant (centimes), depuis (ms) } ou null.
+// Factures ouvertes à payer maintenant, et celles dont un prélèvement SEPA est déjà parti (quelques jours chez la banque) :
+// Stripe les garde « open », mais les redemander ferait payer deux fois.
+async function trier(stripe, id) {
+  const aPayer = [];
+  const enRoute = [];
+  for (const f of await dette.facturesOuvertes(stripe, id)) {
+    const pi = f.payment_intent && (typeof f.payment_intent === 'string' ? await stripe.paymentIntents.retrieve(f.payment_intent) : f.payment_intent);
+    (pi && pi.status === 'processing' ? enRoute : aPayer).push(f);
+  }
+  return { aPayer, enRoute };
+}
+const somme = (factures) => factures.reduce((t, f) => t + f.amount_due, 0);
+
+// Ce qui est dû maintenant : { montant (centimes), depuis (ms) }, ou { montant: 0, enRoute: true } quand tout ce qui reste est
+// déjà en cours de prélèvement ; null : rien.
 async function du(stripe, id) {
-  const factures = await dette.facturesOuvertes(stripe, id);
-  if (!factures.length) return null;
-  return { montant: factures.reduce((s, f) => s + f.amount_due, 0), depuis: (factures[0].created || 0) * 1000 };
+  const { aPayer, enRoute } = await trier(stripe, id);
+  if (!aPayer.length) return enRoute.length ? { montant: 0, enRoute: true } : null;
+  return { montant: somme(aPayer), depuis: (aPayer[0].created || 0) * 1000 };
+}
+// Pour une page Stripe : la somme dite au client et ses factures, gardées avec la page (metadata.factures). Au retour, seules
+// celles-là sont payées : une facture arrivée entre-temps n'a pas été annoncée (relecture du 29/12). null : rien à payer.
+async function annonce(stripe, id) {
+  const aPayer = (await trier(stripe, id)).aPayer.slice(0, 15); // 500 caractères par valeur chez Stripe
+  return aPayer.length ? { texte: `${euros(somme(aPayer))} en retard seront prélevés dès que vous validez.`, factures: aPayer.map((f) => f.id).join(',') } : null;
 }
 
 // La page Stripe où mettre sa carte, ou null s'il n'y a plus rien à régler.
 async function page({ stripe, id, retour, annule }) {
-  const reste = await du(stripe, id);
-  if (!reste) return null;
+  const dit = await annonce(stripe, id);
+  if (!dit) return null;
   const abo = await stripe.subscriptions.retrieve(id);
-  const continu = abo.status !== 'canceled';
+  // Arrêt demandé par le client ou décidé par Papote : régler ne fait pas continuer, il n'y a pas de prochains mois.
+  const m = abo.metadata || {};
+  const continu = abo.status !== 'canceled' && (!abo.cancel_at || !!(m.arretAuto && m.arretPar === 'papote' && m.motif !== 'deces'));
   const session = await stripe.checkout.sessions.create({
     mode: 'setup',
     currency: 'eur',
     payment_method_types: ['card'],
     customer: abo.customer,
     locale: 'fr',
-    custom_text: { submit: { message: `${euros(reste.montant)} seront prélevés sur cette carte dès que vous validez.${continu ? ' Elle servira aussi pour les prochains mois.' : ''}` } },
-    metadata: { regler: '1', abonnement: id },
+custom_text: { submit: { message: `${dit.texte}${continu ? ' Cette carte servira aussi pour les prochains mois.' : ''}` } },
+    metadata: { regler: '1', abonnement: id, factures: dit.factures },
     success_url: retour,
     cancel_url: annule || retour,
   });
@@ -46,7 +68,7 @@ async function page({ stripe, id, retour, annule }) {
 }
 
 // Page validée : la carte devient celle de l'abonnement, puis chaque mois dû est réglé. Rejouable (une clé par facture).
-// → { paye, reste } (centimes) ; reste > 0 : la banque a refusé, on s'arrête au premier refus.
+// → { paye, reste, refuse } (centimes) ; refuse : la banque a dit non, on s'arrête au premier refus.
 async function encaisser({ stripe, session, logger }) {
   const id = (session.metadata || {}).abonnement;
   if (!id || !session.setup_intent) return null;
@@ -59,20 +81,33 @@ async function encaisser({ stripe, session, logger }) {
   }
   await stripe.customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
   if (abo.status !== 'canceled') await stripe.subscriptions.update(id, { default_payment_method: pm });
-  const factures = await dette.facturesOuvertes(stripe, id);
+  return payer({ stripe, id, pm, session, logger });
+}
+
+// Règle les factures annoncées sur la page avec ce moyen de paiement, la plus ancienne d'abord, et s'arrête au premier refus.
+// → reste : ce qui est encore dû (jamais un prélèvement SEPA accepté mais pas encore arrivé) ; refuse : la banque a dit non.
+async function payer({ stripe, id, pm, session, logger }) {
+  const annoncees = String((session.metadata || {}).factures || '').split(',');
+  const { aPayer } = await trier(stripe, id);
   let paye = 0;
-  for (const f of factures) {
+  let refuse = false;
+  for (const f of aPayer.filter((x) => annoncees.includes(x.id))) {
     try {
       const r = await stripe.invoices.pay(f.id, { payment_method: pm }, { idempotencyKey: `regler-${session.id}-${f.id}` });
-      if (r.status !== 'paid') break;
-      paye += f.amount_due;
+      if (r.status === 'paid') paye += f.amount_due;
     } catch (e) {
-      if (e.type && e.type !== 'StripeCardError') throw e; // Stripe injoignable : l'événement sera rejoué
-      logger.info(`Commande ${id} : ${f.id} refusée avec la nouvelle carte`, e.message);
-      break;
+      // Refus de la banque, ou accord demandé au client (3D Secure) : 402 chez Stripe.
+      if (e.type === 'StripeCardError' || e.statusCode === 402) {
+        logger.info(`Commande ${id} : ${f.id} refusée avec la nouvelle carte`, e.message);
+        refuse = true;
+        break;
+      }
+      // Réglée ou annulée entre-temps, prélèvement déjà en cours : rien à refaire. Stripe injoignable : l'événement sera rejoué.
+      if (e.type !== 'StripeInvalidRequestError') throw e;
+      logger.warn(`Commande ${id} : ${f.id} pas payable maintenant`, e.message);
     }
   }
-  return { paye, reste: factures.reduce((s, f) => s + f.amount_due, 0) - paye };
+  return { paye, reste: somme((await trier(stripe, id)).aPayer), refuse };
 }
 
 // Petite page de Papote : après la page Stripe, ou quand il n'y a rien à payer. Textes écrits dans le code, jamais une saisie.
@@ -80,4 +115,4 @@ const petitePage = (titre, texte) => `<!DOCTYPE html><html lang="fr"><head><meta
 body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#24212f;text-align:center;background:radial-gradient(420px 380px at 100% 0,rgba(206,193,255,.6),transparent),radial-gradient(420px 380px at 0 100%,rgba(255,206,188,.6),transparent),#fff}
 main{padding:24px;max-width:380px}h1{font-size:34px;line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}p{margin:0 0 28px;color:#4b4658}a{display:block;padding:16px;border-radius:14px;background:#4f46e5;color:#fff;font-weight:700;text-decoration:none}</style></head><body><main><h1>${titre}</h1><p>${texte}</p><a href="https://app.mapapote.fr/">Ouvrir Papote</a></main></body></html>`;
 
-module.exports = { petitePage, lien, lienPour, du, page, encaisser };
+module.exports = { petitePage, lien, lienPour, du, annonce, page, encaisser, payer };

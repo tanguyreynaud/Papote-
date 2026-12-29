@@ -274,8 +274,8 @@ test('colis revenu : son propre e-mail, plus « la tablette ne partira pas »', 
 });
 
 test('paiement échoué et pause : le bouton ouvre la page Abonnement de l\'appli', () => {
-  assert.match(mail.paiementEchoue({ nom: 'Paul', pauseLe: Date.now() }).text, /Régler le paiement : https:\/\/app\.mapapote\.fr\/\?abonnement=1/);
-  assert.match(mail.papoteEnPause({ nom: 'Paul' }).text, /Régler le paiement : https:\/\/app\.mapapote\.fr\/\?abonnement=1/);
+  assert.match(mail.paiementEchoue({ nom: 'Paul', pauseLe: Date.now() }).text, /Régler : https:\/\/app\.mapapote\.fr\/\?abonnement=1/);
+  assert.match(mail.papoteEnPause({ nom: 'Paul' }).text, /Régler : https:\/\/app\.mapapote\.fr\/\?abonnement=1/);
 });
 
 test('installer : rien pour le proche âgé, l\'appli Papote pour la famille, jamais l\'un contre l\'autre', () => {

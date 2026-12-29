@@ -804,7 +804,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
       : db.doc(`avisAuMatin/${fid}`).set({ avis, commandeId: commandeId || null, graceJusqua: graceJusqua || null, le: FieldValue.serverTimestamp() })];
     const email = commande.exists && commande.get('email');
     if (email) {
-      const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
+      const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, lien: await require('./regler').lienPour(commande.ref).catch(() => undefined) };
       envois.push(envoyerMail(email, avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos)));
     }
     (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
@@ -1006,7 +1006,7 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   // Famille suspendue pour impayé : pas de deuxième abonnement (60 € de plus, dette oubliée) ; le paiement en
   // retard se règle dans le portail Stripe (C3, Tanguy 2026-10-27).
   if (fam.abonnement && fam.abonnement.statut === 'suspendu' && fam.abonnement.stripeSubscriptionId) {
-    throw new HttpsError('failed-precondition', 'Réglez d\'abord le paiement en retard (« Régler le paiement ») : tout reviendra automatiquement.');
+    throw new HttpsError('failed-precondition', 'Réglez d\'abord le paiement en retard (« Régler ») : tout reviendra automatiquement.');
   }
   // Abonnement fini : pas de reprise seule s'il a été arrêté par Papote ou s'il reste des mois impayés.
   const refusReprise = await repriseRefusee(fid, fam.abonnement);
@@ -1085,7 +1085,8 @@ exports.payerRetard = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asyn
   verifierSaCarte(fam);
   const id = fam.abonnement && fam.abonnement.stripeSubscriptionId;
   if (!id) throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement.");
-  return { url: await require('./regler').page({ stripe: stripe(), id, retour: `${APPLI_FAMILLE}?regle=ok`, annule: APPLI_FAMILLE }) };
+  const url = await require('./regler').page({ stripe: stripe(), id, retour: `${APPLI_FAMILLE}?regle=ok`, annule: APPLI_FAMILLE });
+  return { url, enRoute: !url && !!(await require('./regler').du(stripe(), id)) };
 });
 
 // Le bouton « Régler » des e-mails (mapapote.fr/regler, firebase.vitrine.json) : la même page, sans connexion.
@@ -1106,6 +1107,7 @@ exports.regler = onRequest({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async 
   try {
     const url = await require('./regler').page({ stripe: stripe(), id: c, retour: 'https://mapapote.fr/regler?fait=1', annule: lien(c, j) });
     if (url) res.redirect(303, url);
+    else if (await require('./regler').du(stripe(), c)) res.status(200).type('html').send(petitePage('C\'est en cours', 'Votre banque traite déjà le prélèvement : comptez quelques jours. Rien d\'autre à faire.'));
     else res.status(200).type('html').send(petitePage('Tout est réglé', 'Vous n\'avez plus rien à payer. Merci !'));
   } catch (e) {
     logger.error(`Commande ${c} : page « Régler » impossible`, e.message);
@@ -1167,13 +1169,16 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
   if (!abo.stripeCustomerId || !abo.stripeSubscriptionId || !['actif', 'impaye', 'suspendu'].includes(abo.statut)) {
     throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement en cours.");
   }
+  // Un retard en cours : il est réglé avec ce nouveau moyen de paiement (payeurEnregistre), et la page le dit avant.
+  const retard = abo.statut === 'actif' ? null : await require('./regler').annonce(stripe(), abo.stripeSubscriptionId);
   const session = await stripe().checkout.sessions.create({
     mode: 'setup',
     currency: 'eur',
     payment_method_types: ['card', 'sepa_debit'],
     customer: abo.stripeCustomerId,
     locale: 'fr',
-    metadata: { payeur: '1', fid, uid, abonnement: abo.stripeSubscriptionId },
+    ...(retard ? { custom_text: { submit: { message: retard.texte } } } : {}),
+    metadata: { payeur: '1', ...(retard ? { factures: retard.factures } : {}), fid, uid, abonnement: abo.stripeSubscriptionId },
     success_url: `${APPLI_FAMILLE}?payeur=ok`,
     cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
   });
@@ -2596,6 +2601,8 @@ async function payeurEnregistre(session) {
   }
   await ref.update({ 'paiement.moyen': regles.moyenDe(moyen && moyen.type), 'paiement.majLe': FieldValue.serverTimestamp() });
   if (note) await carteAttendue.effacer(db, abo.id, meta.fid);
+  // La page annonçait le retard : réglé tout de suite, sinon la famille resterait en pause avec une bonne carte.
+  if (meta.factures) await direReglement(abo.id, await require('./regler').payer({ stripe: stripe(), id: abo.id, pm, session, logger }));
   if (!r.ancien && !note) return; // déjà fait (événement rejoué) : pas de 2e e-mail
   const famille = require('./nom-famille').nomDonne(fam.data());
   const prenom = (membre.exists && membre.get('name')) || null;
@@ -2622,11 +2629,13 @@ async function payeurEnregistre(session) {
 // la somme qui reste et le même bouton ; réglé, l'appli et la tablette reviennent toutes seules (abonnementModifie).
 async function reglementEnregistre(session) {
   const r = await require('./regler').encaisser({ stripe: stripe(), session, logger });
-  if (!r) return;
-  const ref = db.doc(`commandes/${session.metadata.abonnement}`);
+  if (r) await direReglement(session.metadata.abonnement, r);
+}
+async function direReglement(id, r) {
+  const ref = db.doc(`commandes/${id}`);
   const c = (await ref.get()).data() || {};
   logger.info(`Commande ${ref.id} : retard, ${r.paye} centimes réglés, reste ${r.reste}.`);
-  if (!r.reste || !c.email) return;
+  if (!r.reste || !(r.refuse || r.paye) || !c.email) return;
   const fam = c.fid ? await db.doc(`families/${c.fid}`).get() : null;
   await envoyerMail(c.email, mail.reglementRefuse({
     nom: c.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam) : null, ...r, lien: await require('./regler').lienPour(ref),
