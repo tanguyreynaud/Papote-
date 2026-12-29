@@ -2627,11 +2627,17 @@ function serveurMuet(promesse) {
 }
 
 // ---------- Première ouverture : régler la tablette pas à pas (responsable) ----------
-// La nuit (23 h – 5 h), le son, le SOS : proposé une fois à chaque responsable, sur ce téléphone, tant qu'il ne
+// La nuit (22 h – 7 h), le son, le SOS : proposé une fois à chaque responsable, sur ce téléphone, tant qu'il ne
 // l'a jamais vu. Famille préparée à la commande : toujours (elle naît avec ses options, M4 du 12/11) ; famille d'avant
 // toute neuve (ni veille, ni options) aussi. Tout reste modifiable ensuite dans Réglages > La tablette.
 const INTRO_KEY = 'papote.introTablette.';
 const UN_JOUR_MS = 24 * 3600 * 1000;
+// Heures proposées à une nouvelle famille (Tanguy, 29/12) ; le serveur les pose à la création (functions/installation.js,
+// VEILLE_NOUVELLE_FAMILLE). Une famille d'avant sans réglage garde 23 h – 5 h (VEILLE_DEFAUT).
+const NUIT_PROPOSEE = { active: true, de: 22, a: 7 };
+// La fenêtre est centrée, ses boutons bougent d'une page à l'autre : après un changement de page, le 2e appui d'un
+// double appui ne compte pas (il toucherait autre chose, ou sauterait une page).
+const INTRO_PAUSE_MS = 400;
 // Le souvenir n'était gardé que sur l'appareil : sur un nouveau PC, « Réglons la tablette » revenait à un responsable
 // d'une famille réglée depuis des jours (vrai essai de Tanguy, 10/12). Deux souvenirs qui suivent la famille partout :
 // families/{fid}.reglee, écrit dès qu'un responsable a fini ou passé ce guide (plus personne ne le revoit), et, pour
@@ -2667,7 +2673,7 @@ function showIntroTablette() {
   const nom = session.family.name;
   // Les réglages déjà en place (famille préparée : SOS allumé, lecture…) ; sinon ceux de départ.
   const o = session.family.options || {};
-  const choix = { veille: veilleActuelle(), volume: volumeActuel(),
+  const choix = { veille: session.family.veille ? veilleActuelle() : NUIT_PROPOSEE,
     options: { lecture: o.lecture !== false, sos: o.sos !== false } };
   const back = document.createElement('div');
   back.className = 'guide-back intro-back';
@@ -2688,28 +2694,13 @@ function showIntroTablette() {
       </div>
       <div class="intro-step" data-step="3" hidden>
         <h2>Le son</h2>
-        <div class="intro-son">
-          <div class="intro-son-tete"><strong>Sonnerie</strong><span id="intro-sonnerie-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">Quand la tablette sonne pour un appel</p>
-          <input id="intro-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
-        </div>
-        <div class="intro-son">
-          <div class="intro-son-tete"><strong>Vidéos et messages lus à voix haute</strong><span id="intro-volume-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">Le son des vidéos et la voix qui lit les messages, sur la tablette</p>
-          <input id="intro-volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages">
-        </div>
-        <div class="intro-son">
-          <div class="intro-son-tete"><strong>Appels</strong><span id="intro-appel-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">Votre voix sur la tablette, pendant un appel</p>
-          <input id="intro-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
-        </div>
       </div>
       <div class="intro-step" data-step="4" hidden>
         <h2>Les options</h2>
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
@@ -2730,22 +2721,23 @@ function showIntroTablette() {
   back.querySelectorAll('.intro-nom').forEach((e) => { e.textContent = nom; });
   $i('#intro-de').value = valeurHeure(choix.veille.de, choix.veille.deMin);
   $i('#intro-a').value = valeurHeure(choix.veille.a, choix.veille.aMin);
-  // Les trois volumes de Réglages (Tanguy, 21/11 : un seul curseur faisait croire que tout le son était réglé).
-  const sons = [['#intro-sonnerie', sonnerieActuelle()], ['#intro-volume', choix.volume], ['#intro-appel', appelActuel()]];
-  for (const [id, v] of sons) {
-    $i(id).value = String(v);
-    $i(`${id}-val`).textContent = `${v} %`;
-    $i(id).addEventListener('input', () => { $i(`${id}-val`).textContent = `${$i(id).value} %`; });
-  }
+  // « Le son » : les mêmes lignes que Réglages > Volumes de la tablette, essai « Sur la tablette » compris (Tanguy,
+  // 29/12 : « ça sert à rien vu qu'aucun bruit n'est testé »). Seul un volume changé ici est enregistré.
+  const sons = lignesVolumes($i('[data-step="3"]'));
   $i('#intro-lecture').checked = choix.options.lecture;
   $i('#intro-sos').checked = choix.options.sos;
+  // Le vrai réglage (29/12) : montré éteint à chaque fois, « Suivant » coupait les jeux d'une famille qui les avait.
+  const jeuxAvant = JEUX.some(([j]) => o.jeux?.[j]);
+  $i('#intro-jeux').checked = jeuxAvant;
 
   // Étape plus haute que la fenêtre (téléphone couché) : un fondu en bas montre qu'il y a une suite à faire défiler.
   const suite = () => steps.forEach((s) => s.classList.toggle('suite', !s.hidden && s.scrollTop + s.clientHeight < s.scrollHeight - 4));
   steps.forEach((s) => s.addEventListener('scroll', suite, { passive: true }));
   addEventListener('resize', suite);
   let i = 0;
+  let changeeLe = -Infinity;
   const render = () => {
+    changeeLe = performance.now();
     steps.forEach((s, k) => { s.hidden = k !== i; });
     requestAnimationFrame(suite);
     back.querySelectorAll('.guide-dots span').forEach((d, k) => d.classList.toggle('on', k === i));
@@ -2763,23 +2755,27 @@ function showIntroTablette() {
         : `La tablette ${deOuD(nom)}${nom} prendra ces réglages dès son arrivée. Invitez la famille pour qu'elle envoie des photos.`;
     }
   };
+  back.addEventListener('click', (e) => {
+    if (performance.now() - changeeLe < INTRO_PAUSE_MS) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   // Une seule fenêtre au démarrage (testeur, V8 du 17/11 : 5 écrans de réglages puis 3 de guide) : après les
   // réglages, pas de petit guide ; l'accueil le remplace (« Envoyer une photo », les tuiles).
   const close = () => { introVue(); guideVu(); back.remove(); removeEventListener('resize', suite); };
 
   async function enregistrer() {
     choix.veille = veilleChoisie($i('#intro-de'), $i('#intro-a'));
-    choix.volume = Number($i('#intro-volume').value);
     choix.options = {
       ...sansVocal(session.family.options),
       lecture: $i('#intro-lecture').checked,
       sos: $i('#intro-sos').checked,
-      jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked },
     };
+    const jeux = $i('#intro-jeux').checked;
+    if (jeux !== jeuxAvant) choix.options.jeux = Object.fromEntries(JEUX.map(([id]) => [id, jeux]));
+    const volumes = sons.changes();
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
     await ecrire({ veille: choix.veille });
-    await ecrire({ volume: choix.volume, volumeSonnerie: Number($i('#intro-sonnerie').value), volumeAppel: Number($i('#intro-appel').value) });
+    if (Object.keys(volumes).length) await ecrire(volumes);
     await ecrire({ options: choix.options });
   }
 
@@ -2811,7 +2807,9 @@ function showIntroTablette() {
     render();
   });
   render();
+  changeeLe = -Infinity; // la première page répond tout de suite
   document.body.append(back);
+  majEcouter();
   return true;
 }
 
@@ -10010,7 +10008,8 @@ SETTINGS['my-genre-card'] = {
 };
 
 // Mise en veille : families/{fid}.veille = { active, de, a } en heures, plus deMin / aMin (30) pour les demi-heures
-// (absents = pile). Par défaut, l'écran s'éteint de 23 h à 5 h (Tanguy, 17/11 ; avant : 21 h à 6 h 30). Le coucher (De) se choisit le soir, de 19 h à
+// (absents = pile). Sans réglage, l'écran s'éteint de 23 h à 5 h (Tanguy, 17/11 ; avant : 21 h à 6 h 30) ; une famille
+// créée depuis le 29/12 naît avec 22 h – 7 h écrit dans sa fiche (serveur, et NUIT_PROPOSEE plus haut). Le coucher (De) se choisit le soir, de 19 h à
 // minuit (de: 0), et le réveil (à) le matin, de 5 h à 10 h, par demi-heure (Tanguy, 17/11 : de 0 h 30 à 23 h 30 pour les
 // deux n'avait pas de sens ; une famille réglée de 21 h à 20 h 30 laissait la tablette en nuit 23 h 30 sur 24).
 // La nuit est TOUJOURS active (Tanguy, 15/12 : plus d'interrupteur, seule l'heure se règle) : « active » est toujours
@@ -10595,9 +10594,9 @@ function syncVolumes() {
 // et la tablette coupe le son d'avant (un seul son à la fois). « appel » : une phrase au volume des appels ;
 // une tablette d'avant la dit au même niveau, comme « voix ».
 const ESSAIS = {
-  sonnerie: { barre: 'volume-sonnerie', mot: 'Écoutez la tablette : elle sonne.' },
-  voix: { barre: 'volume', mot: 'Écoutez la tablette : elle parle.' },
-  appel: { barre: 'volume-appel', mot: 'Écoutez la tablette : elle parle comme pendant un appel.' },
+  sonnerie: { mot: 'Écoutez la tablette : elle sonne.' },
+  voix: { mot: 'Écoutez la tablette : elle parle.' },
+  appel: { mot: 'Écoutez la tablette : elle parle comme pendant un appel.' },
 };
 const ESSAI_MS = 3000; // le temps du son : un deuxième appui ne renvoie rien
 // Pas encore de tablette dans la famille (elle est en route) : rien ne peut sonner. Les boutons « Écouter » sont
@@ -10608,9 +10607,8 @@ function majEcouter() {
   document.querySelectorAll('.volume-essai').forEach((b) => { b.disabled = sans; });
   document.querySelectorAll('.ecouter-plus-tard').forEach((p) => { p.hidden = !sans; });
 }
-async function ecouterVolume(quoi) {
+async function ecouterVolume(quoi, volume) {
   if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
-  const volume = Number($(ESSAIS[quoi].barre).value);
   const data = {
     type: 'son', quoi, volume, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
   };
@@ -10637,7 +10635,8 @@ $('volume-appel').addEventListener('input', syncVolumes);
 // « Julie essaie le son. Ce n'est pas un appel. » (appels.js de la tablette, nouvel APK).
 let essaiQuestion = false;
 const LIBELLE_ESSAI = 'Sur la tablette';
-document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('click', async () => {
+// `b` : le bouton « Sur la tablette » d'une ligne (Réglages ou guide) ; le volume essayé est celui de la barre à côté.
+const brancherEssai = (b) => b.addEventListener('click', async () => {
   if (b.classList.contains('en-cours') || essaiQuestion) return;
   // Tablette hors ligne (fil « parcours d'un proche », 09/12) : rien ne peut sonner là-bas. On le dit avant, sans
   // « Écoute… » ni demande envoyée (elle aurait sonné toute seule, plus tard, au retour du réseau).
@@ -10659,8 +10658,33 @@ document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('cl
   const libelle = b.querySelector('span');
   libelle.textContent = sonne ? 'Elle sonne…' : 'Elle parle…';
   setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = LIBELLE_ESSAI; }, ESSAI_MS);
-  return ecouterVolume(b.dataset.essai);
-}));
+  return ecouterVolume(b.dataset.essai, Number(b.closest('.setup-son-ctrl').querySelector('input').value));
+});
+document.querySelectorAll('.volume-essai').forEach(brancherEssai);
+// Les trois lignes de la carte Volumes, recopiées dans le guide « Réglons la tablette » : mêmes textes, mêmes essais.
+// changes() : seulement les volumes touchés, prêts à enregistrer.
+function lignesVolumes(dans) {
+  const depart = { volumeSonnerie: sonnerieActuelle(), volume: volumeActuel(), volumeAppel: appelActuel() };
+  const champs = { sonnerie: 'volumeSonnerie', voix: 'volume', appel: 'volumeAppel' };
+  const barres = {};
+  for (const modele of $('form-volume').querySelectorAll('.ecouter-plus-tard, .setup-son-ligne')) {
+    const copie = modele.cloneNode(true);
+    copie.querySelectorAll('[id]').forEach((e) => { e.id = `intro-${e.id}`; });
+    dans.append(copie);
+    const b = copie.querySelector('.volume-essai');
+    if (!b) continue;
+    b.classList.remove('en-cours');
+    b.querySelector('span').textContent = LIBELLE_ESSAI;
+    brancherEssai(b);
+    const barre = copie.querySelector('input');
+    const montrer = () => { copie.querySelector('.setup-son-val').textContent = `${barre.value} %`; };
+    barre.value = String(depart[champs[b.dataset.essai]]);
+    barre.addEventListener('input', montrer);
+    montrer();
+    barres[champs[b.dataset.essai]] = barre;
+  }
+  return { changes: () => Object.fromEntries(Object.entries(barres).map(([c, e]) => [c, Number(e.value)]).filter(([c, v]) => v !== depart[c])) };
+}
 SETTINGS['volume-card'] = {
   fill() {
     $('volume').value = String(volumeActuel());
