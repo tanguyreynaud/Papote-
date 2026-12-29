@@ -35,6 +35,7 @@ import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
+import { messagesRapides } from './messages-rapides.js';
 import { listeParMorceaux, guetterBout, garderPlace } from './suite.js';
 import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
@@ -662,7 +663,7 @@ function watchMessages(render) {
 const PAGES = {
   photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
-  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
+  messages: () => { poserMessagesRapides(); verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
@@ -3256,6 +3257,15 @@ function zipOublier() {
 // sans passer par un « submit » du formulaire (retour.js ignorait ce submit tant que le message
 // précédent partait : message perdu, vu par le test « Messages » le 31/10, corrigé aussi dans retour.js).
 // Un double appui sur le même bouton n'en envoie qu'un.
+// Les phrases suivent le moment de la journée (messages-rapides.js). Posées à l'ouverture de la page et au retour sur
+// l'appli, jamais pendant qu'on regarde : un bouton ne change pas de texte sous le doigt.
+function poserMessagesRapides() {
+  const phrases = messagesRapides(session?.family?.veille);
+  document.querySelectorAll('.quick-msg').forEach((b, i) => { b.textContent = phrases[i]; });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && page === 'messages') poserMessagesRapides();
+});
 document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click', () => {
   if (Date.now() - (b.dernier || 0) < 2000) return;
   b.dernier = Date.now();
