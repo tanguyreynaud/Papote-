@@ -4256,13 +4256,11 @@ final class Sync {
         }
         if (!chezPapote()) return;
         boolean dit = prefs.getBoolean(ChezPapote.BONJOUR, false);
-        boolean revient = "reparation".equals(prefs.getString(ChezPapote.MOTIF, null));
         long maintenant = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
         oublierChezPapote();
-        // Réparée : Mamie connaît sa tablette, les derniers envois s'affichent en grand comme après quelques jours d'absence
-        // (24/12) ; pas d'heure d'arrivée, donc rien d'envoyé d'office au diaporama.
-        prefs.edit().putLong(ChezPapote.ARRIVEE, revient ? 0 : maintenant).putBoolean("bonjourADire", !dit).apply();
-        if (!revient) envoisDAvant(maintenant);
+        // Même arrivée propre au retour d'une réparation (Tanguy, 29/12 ; avant : derniers envois en grand).
+        prefs.edit().putLong(ChezPapote.ARRIVEE, maintenant).putBoolean("bonjourADire", !dit).apply();
+        envoisDAvant(maintenant);
         lastPostsJson = null;
         lastStatusJson = null;
         lastRemindersJson = null;
