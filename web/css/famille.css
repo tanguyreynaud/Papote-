@@ -4012,3 +4012,73 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
 .case-effacer strong { display: block; font-size: 17px; line-height: 1.3; }
 .case-effacer small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--muted); }
 .case-effacer:has(input:checked) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+
+/* ---------- Paiement en retard (js/retard.js, Tanguy 29/12) ----------
+   Une lueur violette et pêche, un dessin penché, une somme en grand, un seul bouton. */
+:root { --lueur-fond: #fff; --lueur-a: rgba(206, 193, 255, .6); --lueur-b: rgba(255, 206, 188, .5); --lueur-texte: #4b4658; }
+:root[data-theme="dark"] { --lueur-fond: #1e1c1a; --lueur-a: rgba(91, 84, 238, .34); --lueur-b: rgba(196, 104, 72, .2); --lueur-texte: #cdc7d4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lueur-fond: #1e1c1a; --lueur-a: rgba(91, 84, 238, .34); --lueur-b: rgba(196, 104, 72, .2); --lueur-texte: #cdc7d4; } }
+.abo-banner.retard-carte, .rg-abo.a-regler, #abo-page-resume.a-regler {
+  background: radial-gradient(320px 240px at 100% 0, var(--lueur-a), transparent), radial-gradient(320px 220px at 0 100%, var(--lueur-b), transparent), var(--lueur-fond);
+}
+.abo-banner.retard-carte { display: block; padding: 18px; border-radius: 22px; color: var(--text); font-weight: 400; box-shadow: var(--shadow); overflow: hidden; }
+.retard-carte .retard, .rg-abo .retard, #abo-page-resume .retard { position: relative; text-align: left; }
+.retard-textes { position: relative; }
+.abo-banner .retard p { flex: none; }
+.retard .retard-titre { margin: 0; padding-right: 150px; font-weight: 700; font-size: 17px; line-height: 1.25; }
+.retard .retard-somme { margin: 8px 0 0; padding-right: 150px; font: 800 36px/1.05 var(--display); letter-spacing: -.02em; white-space: nowrap; }
+.retard .retard-quand { margin: 14px 0 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.retard .retard-phrase { margin: 2px 0 0; color: var(--lueur-texte); font-size: 16px; line-height: 1.4; }
+.retard-carte #abo-banner-btn { width: 100%; min-height: 54px; margin-top: 16px; justify-content: center; font-size: 17px; font-weight: 700; }
+/* La carte bancaire refusée : tout est en « em », la taille se règle ici. */
+.retard-cb { position: absolute; top: -2px; right: -6px; width: 8.4em; height: 6em; font-size: 16px; }
+.rg-abo .retard-cb { top: 16px; right: 12px; }
+.retard-cb .cb { position: absolute; inset: 0 0 auto auto; width: 8em; height: 5.05em; border-radius: .65em; background: linear-gradient(135deg, #312e81, #4f46e5 55%, #8b83ff); box-shadow: 0 .6em 1.2em rgba(50, 35, 90, .32); color: #fff; transform: rotate(9deg); }
+.retard-cb i { position: absolute; font-style: normal; }
+.cb-puce { left: .75em; top: 1.3em; width: 1.35em; height: 1em; border-radius: .25em; background: linear-gradient(135deg, #fde68a, #d9a93b); }
+.cb-numero { left: .85em; bottom: .95em; font-size: .85em; letter-spacing: .06em; opacity: .9; }
+.cb-trait { right: .75em; top: .7em; width: 1.7em; height: .3em; border-radius: 1em; background: rgba(255, 255, 255, .55); }
+.cb-croix { position: absolute; right: 1.9em; top: .4em; width: 4.2em; height: 4.2em; border-radius: 50%; display: grid; place-items: center; background: #dc2626; color: #fff; border: .24em solid var(--lueur-fond); box-shadow: 0 .4em 1em rgba(120, 20, 30, .35); }
+.cb-croix svg { width: 62%; height: 62%; }
+.retard-tablette { aspect-ratio: 1.6; box-sizing: border-box; background: #1c1a20; box-shadow: inset 0 0 0 1px #57525f, 0 16px 30px rgba(50, 35, 90, .28); transform: rotate(var(--r)); overflow: hidden; }
+.retard-tablette img { display: block; width: 100%; height: 100%; object-fit: cover; }
+:is(.rg-abo, #abo-page-resume) .retard-tablette { --r: 7deg; position: absolute; top: 4px; right: -2px; width: 124px; padding: 4px; border-radius: 11px; }
+.rg-abo .retard-tablette { top: 20px !important; right: 16px !important; }
+:is(.rg-abo, #abo-page-resume) .retard-tablette img { border-radius: 7px; }
+/* Réglages : la carte à la place de l'en-tête « Paiement en retard », puis « Factures et résiliation ». */
+.rg-abo.a-regler { overflow: hidden; }
+.rg-abo.a-regler .rg-abo-tete, #abo-page-resume.a-regler :is(h2, .abo-page-etat, #abo-page-details), .rg-abo.a-regler #abo-readonly { display: none; }
+.rg-abo .retard { padding: 18px 18px 16px; }
+.rg-abo #btn-portail { width: calc(100% - 36px); margin: 0 18px 18px; }
+#abo-page-resume.a-regler #btn-portail-retard { margin-top: 16px; }
+#abo-page-resume.a-regler { overflow: hidden; }
+/* En pause : l'accueil n'est plus que cet écran (Tanguy, 29/12). Rien à envoyer ni à appeler ; la barre du bas reste. */
+body.abo-pause #view-home > :not(#abo-banner, #pending-banner, #outbox, .home-head),
+body.abo-pause .home-head > :not(#family-switch) { display: none !important; }
+body.abo-pause #view-home:not([hidden]) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding-bottom: calc(var(--barre-bas) + 28px + env(safe-area-inset-bottom)); }
+body.abo-pause #view-home::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(460px 400px at 100% 0, var(--lueur-a), transparent), radial-gradient(460px 400px at 0 100%, var(--lueur-b), transparent), var(--lueur-fond); }
+body.abo-pause #view-home > * { position: relative; z-index: 1; }
+body.abo-pause #view-home > .home-head { margin: 0; padding: 0; min-height: 0; }
+body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
+.abo-banner.retard-scene { flex: 1; flex-flow: column nowrap; align-items: stretch; margin: 0; padding: 0 6px; background: none; color: var(--text); font-weight: 400; text-align: center; }
+.retard-scene .retard:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; }
+.retard-grand { margin: clamp(12px, 6.5vh, 58px) 0 0; font: 800 clamp(30px, 9.8vw, 40px)/1.08 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+.retard-grand em { font-style: normal; color: var(--accent); }
+.retard-scene .retard .retard-phrase { max-width: 21em; margin: 12px 0 0; flex: none; font-size: 18px; text-wrap: balance; }
+.retard-scene .retard-tablette { --r: -5deg; flex: none; width: min(100% - 6px, 400px, 54vh); margin: auto; padding: 9px; border-radius: 22px; }
+.retard-scene .retard-tablette img { border-radius: 14px; }
+.retard-scene #abo-banner-btn { width: 100%; max-width: 440px; min-height: 58px; margin: 12px auto 0; justify-content: center; font-size: 18px; font-weight: 700; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
+/* Une seule fois, à l'arrivée. */
+@media (prefers-reduced-motion: no-preference) {
+  .retard-anime .cb { animation: cb-entre .7s cubic-bezier(.16, 1, .3, 1) both, cb-secoue .38s .95s ease-in-out; }
+  .retard-anime .cb-croix { animation: cb-croix .5s .75s cubic-bezier(.2, 1.6, .4, 1) both; }
+  .retard-anime .retard-tablette { animation: retard-pose .9s cubic-bezier(.16, 1, .3, 1) both; }
+  .retard-anime .retard-grand { animation: retard-monte .6s cubic-bezier(.16, 1, .3, 1) both; }
+  .retard-scene .retard-anime .retard-phrase { animation: retard-monte .6s .12s cubic-bezier(.16, 1, .3, 1) both; }
+  .retard-scene .retard-anime .retard-tablette { animation-delay: .2s; }
+}
+@keyframes cb-entre { from { opacity: 0; transform: translate(60px, 20px) rotate(26deg); } }
+@keyframes cb-secoue { 25% { transform: rotate(5deg) translateX(-3px); } 60% { transform: rotate(12deg) translateX(3px); } }
+@keyframes cb-croix { from { opacity: 0; transform: scale(.2) rotate(-40deg); } }
+@keyframes retard-pose { from { opacity: 0; transform: translateY(50px) rotate(4deg); } }
+@keyframes retard-monte { from { opacity: 0; transform: translateY(14px); } }

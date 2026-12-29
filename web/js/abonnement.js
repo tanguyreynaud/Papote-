@@ -37,6 +37,14 @@ export async function ouvrirPortail(fid) {
   location.href = url;
 }
 
+/** Page Stripe qui règle toute la somme en retard en une fois ; au retour, l'appli s'ouvre avec ?regle=ok. false : rien à régler. */
+export async function payerRetard(fid) {
+  const { url } = await call('payerRetard', { fid });
+  if (!url) return false;
+  location.href = url;
+  return true;
+}
+
 // « Passer au prélèvement » (Tanguy, 10/11) : même règle que le serveur (functions/abonnement.js sepaPropose).
 // 15 jours après le premier prélèvement mensuel réussi par carte, tant que l'abonnement est actif sans arrêt prévu.
 export const SEPA_APRES_JOURS = 15;
