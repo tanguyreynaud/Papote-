@@ -10643,7 +10643,7 @@ $('volume-appel').addEventListener('input', syncVolumes);
 // Tanguy (29/12) : « il y a un décalage », « ça met ça sonne alors que ce n'est même pas en même temps », « il y a pas de
 // stop ». Tout l'essai tient dans UNE fenêtre, qui suit ce que la tablette fait vraiment :
 //   on prévient (« va sonner chez elle », Tanguy 14/12) → « On attend la tablette… » → « La tablette sonne » + « Arrêter »
-//   → « C'est fini ». La tablette répond sur l'ordre : 'running' quand le son commence, puis 'done' + result 'fini' ; ou
+//   → « C'est le bon volume ? » avec la barre. La tablette répond sur l'ordre : 'running' quand le son commence, puis 'done' + result 'fini' ; ou
 //   'failed' + 'occupee', 'ancienne', 'son' (appels.js de la tablette).
 // « Arrêter », la croix ou le Retour : l'ordre est effacé, la tablette se tait. Sans réponse en 15 s, il est effacé aussi :
 // rien ne sonnera plus tard, à l'improviste.
@@ -10652,9 +10652,10 @@ $('volume-appel').addEventListener('input', syncVolumes);
 const ESSAI_ANCIEN_MS = { sonnerie: 3000, voix: 4500, appel: 4500 };
 const ESSAI_SILENCE_MS = 40_000; // plus de nouvelles d'elle après le début du son
 let essaiOuvert = false;
-async function essayerSon(quoi, volume) {
+async function essayerSon(quoi, barre) {
   if (essaiOuvert) return;
   essaiOuvert = true;
+  let volume = Number(barre.value);
   const sonne = quoi === 'sonnerie';
   const verbe = sonne ? 'sonner' : 'parler';
   const agir = sonne ? 'Faire sonner' : 'Faire parler';
@@ -10670,7 +10671,25 @@ async function essayerSon(quoi, volume) {
     joue: true,
     boutons: arretable ? [{ label: 'Arrêter', cls: 'primary', action: () => arreter() }] : [fermer],
   });
-  const fini = () => ({ titre: 'C\'est fini', texte: `La tablette a ${sonne ? 'sonné' : 'parlé'} à ${volume} %.`, bien: true, boutons: encore('Recommencer') });
+  // Le son fini ou arrêté : la barre du volume est là, on l'ajuste et on réessaie sans quitter la fenêtre (Tanguy,
+  // 29/12). La barre de la ligne derrière suit : « Enregistrer » garde ce qu'on a choisi ici.
+  const reglage = document.createElement('div');
+  reglage.className = 'essai-reglage';
+  reglage.innerHTML = '<div class="setup-son-tete"><strong>Volume</strong><span class="setup-son-val"></span></div><div class="setup-son-ctrl"><input type="range" min="10" max="100" step="5" aria-label="Volume à essayer"></div>';
+  const curseur = reglage.querySelector('input');
+  const suivre = () => {
+    volume = Number(curseur.value);
+    reglage.querySelector('.setup-son-val').textContent = `${volume} %`;
+  };
+  curseur.value = String(volume);
+  suivre();
+  curseur.addEventListener('input', () => {
+    suivre();
+    barre.value = curseur.value;
+    barre.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const regler = (texte) => ({ titre: 'C\'est le bon volume ?', texte, regler: true, boutons: encore(`${agir} à nouveau`) });
+  const fini = () => regler(`La tablette a ${sonne ? 'sonné' : 'parlé'} à ${volume} %.`);
   const RATES = {
     occupee: ['La tablette est occupée', 'Un appel est en cours. Réessayez juste après.'],
     ancienne: ['La demande est arrivée trop tard', 'La tablette vient seulement de la recevoir. Réessayez.'],
@@ -10686,7 +10705,7 @@ async function essayerSon(quoi, volume) {
   };
   function arreter() {
     oublier();
-    f.maj({ titre: 'Son arrêté', texte: horsReseau() ? 'Ce téléphone n\'a plus de réseau : la tablette va se taire d\'elle-même.' : 'La tablette se tait.', boutons: encore('Recommencer') });
+    f.maj(regler(horsReseau() ? 'Ce téléphone n\'a plus de réseau : la tablette va se taire d\'elle-même.' : 'Son arrêté sur la tablette.'));
   }
   async function lancer() {
     oublier();
@@ -10736,6 +10755,7 @@ async function essayerSon(quoi, volume) {
       titre: `${agir} la tablette ?`,
       texte: `La tablette ${deQuiRaccrocher()} va ${verbe} chez elle, au volume choisi : ${volume} %.`,
       icone: 'son',
+      corps: reglage,
       boutons: [{ label: agir, cls: 'primary', action: () => lancer() }, { label: 'Annuler', value: false, cls: 'secondary' }],
     });
     await f.fin;
@@ -10747,7 +10767,7 @@ async function essayerSon(quoi, volume) {
 // Un bouton « Sur la tablette » : le volume est celui de la barre à côté de lui. Appelée aussi par le guide « Réglons la
 // tablette », sur ses copies de ces lignes.
 function brancherEssai(b) {
-  b.addEventListener('click', () => essayerSon(b.dataset.essai, Number(b.closest('.setup-son-ctrl').querySelector('input').value)));
+  b.addEventListener('click', () => essayerSon(b.dataset.essai, b.closest('.setup-son-ctrl').querySelector('input')));
 }
 document.querySelectorAll('.volume-essai').forEach(brancherEssai);
 // Les trois lignes de la carte Volumes, recopiées dans le guide « Réglons la tablette » : mêmes textes, mêmes essais.

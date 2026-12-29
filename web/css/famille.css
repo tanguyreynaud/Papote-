@@ -2256,6 +2256,12 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-camera.attente .dialog-icone::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent); animation: spin 1s linear infinite; }
 .dialog-camera.bien .dialog-icone { background: #16a34a; color: #fff; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
+/* Essai du son fini : la barre du volume, pour l'ajuster sans quitter la fenêtre (Tanguy, 29/12). */
+.dialog-camera .essai-reglage { display: none; margin: 0 0 14px; text-align: left; }
+.dialog-camera.regler .essai-reglage { display: block; }
+.dialog-camera.regler > p { min-height: 0; margin-bottom: 12px; }
+.essai-reglage .setup-son-tete { margin-bottom: 0; }
+.essai-reglage input[type=range] { width: 100%; }
 /* Essai du son : le dessin bat doucement tant que la tablette joue vraiment (29/12). */
 .dialog-camera.joue .dialog-icone { animation: son-joue 1s ease-in-out infinite; }
 @keyframes son-joue { 50% { transform: scale(1.12); } }

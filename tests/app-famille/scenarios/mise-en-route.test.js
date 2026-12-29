@@ -411,7 +411,9 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await essaiSon.locator('.dialog-title', { hasText: 'La tablette parle' }).waitFor();
   await julie.page.waitForTimeout(600);
   await essaiSon.locator('button', { hasText: 'Arrêter' }).click();
-  await essaiSon.locator('.dialog-title', { hasText: 'Son arrêté' }).waitFor();
+  await essaiSon.locator('.dialog-title', { hasText: 'C\'est le bon volume ?' }).waitFor();
+  await essaiSon.locator('input[type=range]').fill('55');
+  assert.strictEqual(await intro.locator('#intro-volume').inputValue(), '55', 'la barre du guide suit');
   await julie.page.waitForTimeout(600);
   await essaiSon.locator('button', { hasText: 'Fermer' }).click();
   await essaiSon.waitFor({ state: 'detached' });
@@ -427,7 +429,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   const reglee = await g.lire(`families/${fid}`);
   assert.deepStrictEqual(reglee.veille, { active: true, de: 22, a: 7 });
   assert.deepStrictEqual(reglee.options.jeux, { paires: true, mots: true }, 'jeux allumés dans le guide');
-  assert.strictEqual(reglee.volume, 60, 'volume choisi dans le guide');
+  assert.strictEqual(reglee.volume, 55, 'volume choisi dans le guide');
   for (const v of ['volumeSonnerie', 'volumeAppel']) assert.strictEqual(reglee[v], volumes[v], `${v} : pas touché par le guide`);
   assert.strictEqual(reglee.options.sos, true);
   assert.strictEqual(reglee.options.meteo, true, 'les autres options de départ sont gardées');

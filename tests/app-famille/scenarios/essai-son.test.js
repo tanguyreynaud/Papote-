@@ -72,15 +72,25 @@ test('essai du son : la fenêtre dit « La tablette sonne » quand elle sonne vr
   await julie.page.waitForTimeout(4000);
   await titre(julie, 'La tablette sonne'); // tant qu'elle n'a pas dit que c'est fini
   await toucher(julie, 'Arrêter');
-  await titre(julie, 'Son arrêté');
+  await titre(julie, 'C\'est le bon volume ?');
+  assert.match(await g.texteFenetre(julie), /Son arrêté sur la tablette\./);
   await capture(julie, 'essai-5-arrete');
   await plusDOrdre(fid);
-  await toucher(julie, 'Recommencer');
+  // On ajuste ici même ; la barre de la ligne derrière suit.
+  assert.strictEqual(await fenetre(julie).locator('input[type=range]').inputValue(), '90');
+  await fenetre(julie).locator('input[type=range]').fill('60');
+  await fenetre(julie).locator('.setup-son-val', { hasText: '60 %' }).waitFor();
+  assert.strictEqual(await julie.page.inputValue('#volume-sonnerie'), '60');
+  assert.strictEqual(await julie.page.locator('#volume-sonnerie-val').innerText(), '60 %');
+  await capture(julie, 'essai-5b-regle');
+  await toucher(julie, 'Faire sonner à nouveau');
   o = await ordre(fid);
+  assert.strictEqual(o.volume, 60, 'le nouveau volume');
+  assert.strictEqual(await fenetre(julie).locator('input[type=range]').isVisible(), false, 'pas de barre pendant le son');
   await repondre(fid, o.id, { state: 'running' });
   await titre(julie, 'La tablette sonne');
   await repondre(fid, o.id, { state: 'done', result: 'fini' });
-  await titre(julie, 'C\'est fini');
+  await titre(julie, 'C\'est le bon volume ?');
   await capture(julie, 'essai-6-fini');
   await plusDOrdre(fid);
   assert.strictEqual(await julie.page.locator('#toast').isVisible(), false, 'rien en bas de l\'écran');
@@ -120,8 +130,8 @@ test('essai du son : tablette occupée, trop tard, appel, muette, hors ligne, t�
   await repondre(fid, o.id, { state: 'done' });
   await titre(julie, 'La tablette sonne');
   assert.strictEqual(await fenetre(julie).locator('button', { hasText: 'Arrêter' }).count(), 0);
-  await titre(julie, 'C\'est fini');
-  await toucher(julie, 'Recommencer');
+  await titre(julie, 'C\'est le bon volume ?');
+  await toucher(julie, 'Faire sonner à nouveau');
   await ordre(fid);
   await titre(julie, 'La tablette ne répond pas');
   await capture(julie, 'essai-7-ne-repond-pas');
