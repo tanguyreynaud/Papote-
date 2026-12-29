@@ -1,10 +1,9 @@
 // Couverture 4G chez la personne équipée (Tanguy, 2026-10-29) : la commande n'est possible que si la carte SIM
 // fournie capte bien à son adresse. C'est Papote qui vérifie, pas la famille.
 //
-// Deux réseaux (Tanguy, 09/12) : les cartes sont des Sosh (réseau Orange) par défaut, et Tanguy met une carte
-// Bouygues ou RED (réseau SFR) pour la famille où Orange capte moins bien (Accons, par exemple). La commande est donc
-// possible si l'un des trois capte bien, et
-// la commande garde le niveau de chacun et la carte conseillée (reseauxA, simConseillee).
+// Trois réseaux (09/12, revu le 29/12) : les cartes des familles sont des Bouygues Pro ; Tanguy commande une carte
+// Orange ou SFR seulement pour la famille où Bouygues capte mal. La commande est possible si l'un des trois capte bien,
+// et elle garde le niveau de chacun et la carte conseillée (reseauxA, simConseillee).
 //
 // Source : cartes de couverture théorique 4G Bouygues, Orange et SFR de l'ARCEP (« Mon réseau mobile », licence ouverte),
 // réduites en carreaux de 100 m par outils/couverture/construire.py (couverture/<bouygues|orange>-4g.*), mises à jour
@@ -20,8 +19,9 @@ const zlib = require('zlib');
 
 const NIVEAUX = [null, 'CL', 'BC', 'TBC'];
 const ELIGIBLES = ['TBC', 'BC'];
-// Réseaux lus, du réseau par défaut (cartes Sosh) au réseau de secours ; carte SIM à mettre pour chacun.
-const RESEAUX = ['orange', 'bouygues', 'sfr'];
+// Réseaux lus, du réseau par défaut (Bouygues) aux réseaux de secours ; carte SIM de chacun. « Sosh » et « RED » sont
+// les noms gardés dans la base et compris par l'admin (reseauDeCarte) ; l'écran et l'e-mail disent Orange et SFR.
+const RESEAUX = ['bouygues', 'orange', 'sfr'];
 const CARTE_SIM = { orange: 'Sosh', bouygues: 'Bouygues', sfr: 'RED' };
 const DOSSIER = path.join(__dirname, 'couverture');
 
@@ -77,11 +77,11 @@ function reseauxA(lat, lon) {
   return Object.fromEntries(RESEAUX.map((r) => [r, niveauA(lat, lon, r)]));
 }
 
-// Carte SIM à mettre dans la tablette (Tanguy, 09/12) : Sosh si Orange est très bon ; sinon Bouygues s'il est très
-// bon ; sinon RED (SFR) s'il l'est ; sinon le meilleur des trois (dans ce même ordre à égalité). { reseau, carte, tresBonne } ; tresBonne faux = à regarder.
+// Carte SIM à mettre dans la tablette (29/12) : Bouygues dès qu'il est bon ou très bon ; sinon le meilleur des trois
+// (Orange avant SFR à égalité). { reseau, carte, tresBonne } ; tresBonne faux = à regarder.
 function simConseillee(reseaux) {
   const r = reseaux || {};
-  const choix = RESEAUX.find((x) => r[x] === 'TBC') || RESEAUX.reduce((m, x) => (rang(r[x]) > rang(r[m]) ? x : m), RESEAUX[0]);
+  const choix = ELIGIBLES.includes(r.bouygues) ? 'bouygues' : RESEAUX.reduce((m, x) => (rang(r[x]) > rang(r[m]) ? x : m), RESEAUX[0]);
   return { reseau: choix, carte: CARTE_SIM[choix], tresBonne: r[choix] === 'TBC' };
 }
 
@@ -186,6 +186,9 @@ async function procheDepuisRequete(q, options) {
 // travail inutile) : Tanguy regarde la carte « Mon réseau mobile » de l'ARCEP avant d'envoyer la tablette, puis coche
 // « Vu », seulement quand :
 //   commune-seule  : la commande a été acceptée sur la ville seule (≥ 95 % couverte), sans la rue ;
+//   autre-carte    : Bouygues capte mal à l'adresse, une carte Orange ou SFR est à commander (29/12) ;
+//   aucun-reseau   : aucun des trois ne capte bien au point donné (ville acceptée seule) : il faudra la box (29/12) ;
+//   mieux-ailleurs : Bouygues n'est que bon, Orange ou SFR est très bon (29/12) ;
 //   pas-tres-bonne : à l'adresse, ni Orange, ni Bouygues, ni SFR n'est en très bonne couverture (la seule qui promet internet
 //                    dans la plupart des maisons, murs en pierre compris).
 // Avant le 09/12 : aussi toute commune de moins de 2 000 habitants et toute adresse à moins de 200 m d'un carreau mal
@@ -231,7 +234,11 @@ function raisonsAVerifier(proche) {
   if (!c) return [];
   const raisons = [];
   if (String(proche.couverture4g || '').startsWith('commune:')) raisons.push('commune-seule');
-  if (!c.sim.tresBonne) raisons.push('pas-tres-bonne');
+  const niveaux = Object.values(c.reseaux);
+  if (!niveaux.some((n) => ELIGIBLES.includes(n))) return [...raisons, 'aucun-reseau'];
+  if (c.sim.reseau !== 'bouygues') raisons.push('autre-carte');
+  if (!niveaux.includes('TBC')) raisons.push('pas-tres-bonne');
+  else if (!c.sim.tresBonne) raisons.push('mieux-ailleurs');
   return raisons;
 }
 

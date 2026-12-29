@@ -39,16 +39,18 @@ test('couverture 4G Orange (cartes Sosh) et SFR (cartes RED) : niveaux relevés 
   assert.deepStrictEqual(c.reseauxA(...ARDECHE.sfrSeul), { orange: 'CL', bouygues: 'CL', sfr: 'BC' });
 });
 
-test('carte SIM conseillée : Sosh si Orange est très bon, sinon Bouygues, sinon RED s\'il l\'est, sinon le meilleur (dans cet ordre à égalité)', () => {
-  assert.deepStrictEqual(c.simConseillee({ orange: 'TBC', bouygues: 'TBC' }), { reseau: 'orange', carte: 'Sosh', tresBonne: true });
-  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'TBC' }), { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true });
-  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'BC' }), { reseau: 'orange', carte: 'Sosh', tresBonne: false });
-  assert.deepStrictEqual(c.simConseillee({ orange: null, bouygues: 'BC' }), { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false });
-  assert.deepStrictEqual(c.simConseillee({ orange: 'CL', bouygues: null }), { reseau: 'orange', carte: 'Sosh', tresBonne: false });
-  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'BC', sfr: 'TBC' }), { reseau: 'sfr', carte: 'RED', tresBonne: true });
-  assert.deepStrictEqual(c.simConseillee({ orange: 'CL', bouygues: 'CL', sfr: 'BC' }), { reseau: 'sfr', carte: 'RED', tresBonne: false });
-  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'TBC', sfr: 'TBC' }), { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true }, 'Accons');
-  assert.deepStrictEqual(c.simConseillee(null), { reseau: 'orange', carte: 'Sosh', tresBonne: false });
+test('carte SIM conseillée (29/12) : Bouygues dès qu\'il est bon, sinon le meilleur (Orange avant SFR à égalité)', () => {
+  const B = { reseau: 'bouygues', carte: 'Bouygues' };
+  const O = { reseau: 'orange', carte: 'Sosh' };
+  const S = { reseau: 'sfr', carte: 'RED' };
+  assert.deepStrictEqual(c.simConseillee({ orange: 'TBC', bouygues: 'TBC' }), { ...B, tresBonne: true });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'TBC', bouygues: 'BC', sfr: 'TBC' }), { ...B, tresBonne: false }, 'Bouygues bon suffit');
+  assert.deepStrictEqual(c.simConseillee({ orange: null, bouygues: 'BC' }), { ...B, tresBonne: false });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'TBC', bouygues: 'CL', sfr: 'TBC' }), { ...O, tresBonne: true });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'CL', sfr: 'TBC' }), { ...S, tresBonne: true });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'CL', bouygues: 'CL', sfr: 'BC' }), { ...S, tresBonne: false });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'CL', bouygues: 'CL', sfr: 'CL' }), { ...B, tresBonne: false });
+  assert.deepStrictEqual(c.simConseillee(null), { ...B, tresBonne: false });
 });
 
 test('le proche de la commande garde le niveau des trois réseaux et la carte à mettre', () => {
@@ -115,10 +117,12 @@ test('raisonsAVerifier : commune seule, ou aucun réseau en très bonne couvertu
   assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'TBC' }), []);
   assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'commune:97' }), ['commune-seule']);
   assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.saintMartin, 'TBC')), [], 'Bouygues très bon : carte Bouygues, rien à regarder');
-  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.orangeMieux, 'TBC')), [], 'Orange très bon : carte Sosh, rien à regarder');
-  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.sfrMieux, 'TBC')), [], 'SFR très bon : carte RED, rien à regarder');
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.orangeMieux, 'TBC')), ['autre-carte'], 'Bouygues limité, Orange très bon : carte Orange à commander');
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.sfrMieux, 'TBC')), ['mieux-ailleurs'], 'Bouygues bon, SFR très bon');
   assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.bonsTousDeux, 'BC')), ['pas-tres-bonne']);
   assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.bouyguesSeul, 'commune:96')), ['commune-seule', 'pas-tres-bonne']);
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.sfrSeul, 'BC')), ['autre-carte', 'pas-tres-bonne'], 'SFR seul, juste bon');
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.rien, 'commune:96')), ['commune-seule', 'aucun-reseau'], 'rien au centre de la ville : la box');
   assert.deepStrictEqual(c.raisonsAVerifier(null), []);
   assert.deepStrictEqual(c.raisonsAVerifier({ lat: NaN, lon: 2 }), []);
 });

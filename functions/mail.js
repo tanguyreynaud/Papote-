@@ -498,15 +498,21 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
 }
 
 // Couverture à l'adresse du proche dans l'e-mail « Nouvelle commande » : le niveau d'Orange, de Bouygues et de SFR et la
-// carte SIM à mettre (Sosh, Bouygues ou RED ; Tanguy, 09/12). Commandes d'avant (sans proche.reseaux) : l'ancienne ligne Bouygues.
+// carte SIM à mettre (Bouygues, sinon Orange ou SFR ; 29/12). Commandes d'avant (sans proche.reseaux) : l'ancienne ligne Bouygues.
 function reseauxEnTexte(proche, couverture) {
   const r = proche.reseaux;
   if (!r || !proche.sim) return `4G Bouygues ${couverture} (carte ARCEP)`;
   const mot = (n) => ({ TBC: 'très bonne', BC: 'bonne', CL: 'limitée' }[n] || 'aucune');
   const commune = /^commune:/.test(proche.couverture4g || '');
+  // « Sosh » et « RED » : noms gardés dans la base (couverture.js).
+  const carte = { Bouygues: 'Bouygues', RED: 'SFR' }[proche.sim.carte] || 'Orange';
+  const bon = (n) => n === 'BC' || n === 'TBC';
+  const aucun = ![r.orange, r.bouygues, r.sfr].some(bon);
+  const conseil = aucun ? '<br><b>Aucun réseau ne capte bien : prévoir la box</b>'
+    : `<br><b>Carte SIM à mettre : ${carte}</b>${carte === 'Bouygues' || bon(r.bouygues) ? '' : ' (à commander : Bouygues capte mal à cette adresse)'}`;
   return `4G${commune ? ' au centre de la commune' : ''} : Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${'sfr' in r ? `, SFR ${mot(r.sfr)}` : ''}`
     + (commune ? `<br>Commune : ${couverture}` : '')
-    + `<br><b>Carte SIM à mettre : ${['Bouygues', 'RED'].includes(proche.sim.carte) ? proche.sim.carte : 'Sosh'}</b>`
+    + conseil
     + (proche.sim.tresBonne ? '' : ' (à regarder sur la carte de l\'ARCEP avant l\'envoi)');
 }
 

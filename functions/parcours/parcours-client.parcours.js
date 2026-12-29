@@ -50,10 +50,10 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.ok(c.fid, 'famille créée au paiement');
   assert.strictEqual(c.famillePreparee, true);
   // Badge « Couverture à vérifier » (12/11, resserré le 09/12) : ni Orange ni Bouygues en très bonne couverture ; la
-  // carte conseillée reste Sosh (égalité).
+  // carte conseillée est Bouygues (29/12).
   assert.deepStrictEqual(c.couvertureAVerifier.raisons, ['pas-tres-bonne']);
   assert.deepStrictEqual(c.proche.reseaux, { orange: 'BC', bouygues: 'BC', sfr: 'BC' });
-  assert.deepStrictEqual(c.proche.sim, { reseau: 'orange', carte: 'Sosh', tresBonne: false });
+  assert.deepStrictEqual(c.proche.sim, { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false });
   assert.strictEqual(c.couvertureAVerifier.commune, 'Saint-Martin-de-Valamas');
   assert.strictEqual(c.couvertureAVerifier.carte, 'https://monreseaumobile.arcep.fr/');
   await assert.rejects(s.appeler('gestionCommande', { commande: id, action: 'couvertureVue' }, paul), /admin|Papote|permission/i, 'réservé à Tanguy');
@@ -66,7 +66,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   const vue = (await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((x) => x.id === id);
   assert.deepStrictEqual(vue.couvertureAVerifier.raisons, ['pas-tres-bonne'], 'l\'admin reçoit le badge');
   assert.ok(vue.couvertureVueLe && vue.proche && vue.proche.adresse, 'et la coche, avec l\'adresse du proche');
-  assert.strictEqual(vue.proche.sim.carte, 'Sosh', 'et la carte SIM à mettre');
+  assert.strictEqual(vue.proche.sim.carte, 'Bouygues', 'et la carte SIM à mettre');
   const fid = c.fid;
   let fam = await s.lire(`families/${fid}`);
   assert.strictEqual(fam.nomAChoisir, true);

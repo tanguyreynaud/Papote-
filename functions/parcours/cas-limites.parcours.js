@@ -476,8 +476,8 @@ test('couverture 4G vérifiée par Papote : pas de paiement là où la carte SIM
   const c = await commande(abonnement);
   // Avec le niveau d'Orange et de Bouygues et la carte SIM à mettre (Tanguy, 09/12).
   assert.deepStrictEqual(c.proche, { adresse: '2 place de l\'Église 07310 Saint-Martin-de-Valamas', lat: 44.9369, lon: 4.3683, couverture4g: 'TBC',
-    reseaux: { orange: 'TBC', bouygues: 'TBC', sfr: 'TBC' }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: true } });
-  assert.ok(s.boite.some((m) => m.a === 'contact@mapapote.fr' && /Chez le proche.*Saint-Martin-de-Valamas[\s\S]*Orange très bonne[\s\S]*Carte SIM à mettre : Sosh/.test(m.texte)));
+    reseaux: { orange: 'TBC', bouygues: 'TBC', sfr: 'TBC' }, sim: { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true } });
+  assert.ok(s.boite.some((m) => m.a === 'contact@mapapote.fr' && /Chez le proche.*Saint-Martin-de-Valamas[\s\S]*Orange très bonne[\s\S]*Carte SIM à mettre : Bouygues/.test(m.texte)));
 });
 
 test('installation commencée mais jamais finie : pas gratuite pour toujours, « aucun » 72 h après le début ; finie ensuite, 48 h de plus', async () => {
