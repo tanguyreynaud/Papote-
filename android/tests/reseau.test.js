@@ -345,8 +345,7 @@ test('installation : box lente, internet n\'arrive qu\'après le message d\'éch
     // La box finit par donner internet, 45 s après.
     await b.etat({ reseau: { wifi: 'Livebox-1234', internet: true, mobile: false, sim: false, via: 'wifi' } });
     await b.avancer(2000);
-    assert.match(await b.texte('.welcome-reussi'), /La tablette a internet/);
-    assert.strictEqual(await b.texte('.wifi-qualite'), 'Signal très bon');
+    assert.match(await b.texte('.welcome-reussi'), /C’est connecté.*Livebox-1234.*signal très bon/);
     assert.ok(!(await b.page.locator('.welcome-error').count()), 'plus de message d\'échec');
     await b.avancer(3000);
     assert.strictEqual((await b.appels('wifiDone')).length, 1, 'étape suivante sans retaper le mot de passe');

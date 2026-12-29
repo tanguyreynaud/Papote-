@@ -37,7 +37,7 @@ test('mot de passe refusé par la box : dit en quelques secondes, et gardé pour
     await reseau(b, { wifi: BOX, internet: true });
     await b.toucher('.welcome-btn.primary'); await b.avancer(2000);
     assert.strictEqual(await b.texte('.welcome-title'), 'C’est connecté !');
-    assert.match(await b.texte('.welcome-sub'), /a internet/);
+    assert.match(await b.texte('.welcome-sub'), /Livebox-A1B2.*signal très bon/);
     await b.avancer(3000);
     assert.strictEqual((await b.appels('wifiDone')).length, 1);
   } finally { await b.fermer(); }
@@ -74,7 +74,7 @@ test('box sans internet : on n’accuse pas le mot de passe, et la suite vient s
     await b.avancer(36000);
     assert.strictEqual(await b.texte('.welcome-error'), 'La box n\'a pas internet.');
     assert.match(await b.texte('.welcome-suite'), /Le mot de passe est bon/);
-    assert.deepStrictEqual(await boutons(b), ['Choisir un autre réseau']);
+    assert.deepStrictEqual(await boutons(b), ['Retour']);
     const deborde = await b.page.evaluate(() => [...document.querySelectorAll('.welcome *')].some((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }));
     assert.ok(!deborde, 'tout tient à l’écran');
     await reseau(b, { wifi: BOX, internet: true });
@@ -88,7 +88,7 @@ test('réseau perdu de vue, sans réponse : message d’avant, au bout de 30 s',
   try {
     await b.avancer(36000);
     assert.strictEqual(await b.texte('.welcome-error'), 'La connexion n\'a pas marché.');
-    assert.deepStrictEqual(await boutons(b), ['Réessayer', 'Choisir un autre réseau']);
+    assert.deepStrictEqual(await boutons(b), ['Réessayer', 'Retour']);
   } finally { await b.fermer(); }
 });
 
@@ -119,8 +119,8 @@ test('qualité du Wi-Fi : un mot par réseau dans la liste, puis une fois connec
     await b.toucher('.network:last-child'); await b.avancer(500);
     await b.page.fill('.welcome-input', 'motdepasse'); await b.toucher('.welcome-mdp-ligne .primary');
     await reseau(b, { wifi: 'Box-0', internet: true, niveau: 0 }); await b.avancer(2000);
-    assert.strictEqual(await b.texte('.wifi-qualite'), 'Signal faible');
-    assert.match(await b.texte('.welcome-suite'), /Rapprochez la tablette de la box/);
+    assert.strictEqual((await b.texte('.welcome-sub')).replace(/\s/g, ' '), '« Box-0 », signal faible.');
+    assert.match(await b.texte('.welcome'), /Rapprochez la tablette de la box/);
     await b.avancer(6500);
     assert.ok(!(await b.visible('.welcome')), 'retour à l\'accueil tout seul');
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.welcome-depart').length), 0);
