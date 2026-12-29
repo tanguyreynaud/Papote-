@@ -4017,7 +4017,7 @@ async function remplirPageMouvements(id) {
   };
   if (!meme) {
     champ.hidden = true;
-    zone.replaceChildren(h('div', { class: 'gf' }, h('div', { class: 'gf-tete' }, h('h2', {}, 'Entrées et sorties')), champ, corps,
+    zone.replaceChildren(h('div', { class: 'gf' }, h('div', { class: 'gf-tete' }, h('h2', {}, `Entrées et sorties : ${a.nom}`)), champ, corps,
       carteHistorique('accessoire', a.id, { traduire: traduireHistorique })));
   } else zone.querySelector('.gf').replaceChildren(zone.querySelector('.gf-tete'), champ, corps, zone.querySelector('.historique-fiche'));
   // Moins de 100 lignes sur la fiche : il n'y en a pas d'autres (archiverMouvements en laisse toujours 100).
