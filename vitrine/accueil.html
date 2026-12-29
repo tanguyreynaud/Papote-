@@ -229,7 +229,8 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .visuel.v2 { background: linear-gradient(140deg, #a5f3fc, #c7d2fe); }
 .visuel.v3 { background: linear-gradient(140deg, #c7d2fe, #f5d0fe); }
 /* Pour tout le monde : de la personne qui regarde à celle qui joue (Tanguy, 28 et 29/12). */
-.tous { padding-top: 0; }
+/* Fonds en alternance ; sans « Être prévenu », les questions prennent le crème pour rester séparées des tarifs. */
+#prevenir[hidden] + #questions { background: var(--band); }
 .tous-deux { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1.25rem; text-align: center; }
 .tous-deux > div { display: grid; gap: .35rem; justify-items: center; align-content: start; }
 .tous-deux img { display: block; width: 100%; max-width: 27rem; height: auto; }
@@ -460,7 +461,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 
   </section>
 
-  <section class="tous" id="pour-tous">
+  <section class="band" id="pour-tous">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Pour qui&nbsp;?</p>
@@ -483,7 +484,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section class="band" id="payer">
+  <section id="payer">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Ce que vous payez</p>
@@ -511,7 +512,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="fonctionnement">
+  <section id="fonctionnement" class="band">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Comment ça marche</p>
@@ -538,7 +539,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section class="band">
+  <section>
     <div class="wrap split">
       <div class="side">
         <p class="eyebrow">Pour votre proche</p>
@@ -563,7 +564,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="qui">
+  <section id="qui" class="band">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">L'histoire de Papote</p>
@@ -584,7 +585,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="tarifs" class="band">
+  <section id="tarifs">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Tarifs</p>
@@ -623,7 +624,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   </section>
 
   <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Commander » devient « Être prévenu » et mène ici. -->
-  <section id="prevenir" class="prevenir" hidden>
+  <section id="prevenir" class="prevenir band" hidden>
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Être prévenu</p>
