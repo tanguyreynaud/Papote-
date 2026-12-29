@@ -32,18 +32,22 @@ function lireFiche(source = SOURCE) {
 const brouillon = (liste) => liste.find((x) => BROUILLON.includes(x.attributes.appVersionState || x.attributes.appStoreState || x.attributes.state));
 const enFrancais = (liste) => liste.find((x) => /^fr/.test(x.attributes.locale));
 
-async function poserImage(api, ensemble, { nom, contenu }, envoyer) {
-  const image = await api('POST', '/appScreenshots', {
-    type: 'appScreenshots', attributes: { fileName: nom, fileSize: contenu.length },
-    relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: ensemble } } },
-  });
-  for (const o of image.attributes.uploadOperations) {
+async function envoyerMorceaux(nom, contenu, operations, envoyer) {
+  for (const o of operations) {
     const r = await envoyer(o.url, {
       method: o.method, headers: Object.fromEntries(o.requestHeaders.map((h) => [h.name, h.value])),
       body: contenu.subarray(o.offset, o.offset + o.length), signal: AbortSignal.timeout(120_000),
     });
     if (!r.ok) throw new Error(`Image ${nom} : envoi refusé (${r.status}).`);
   }
+}
+
+async function poserImage(api, ensemble, { nom, contenu }, envoyer) {
+  const image = await api('POST', '/appScreenshots', {
+    type: 'appScreenshots', attributes: { fileName: nom, fileSize: contenu.length },
+    relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: ensemble } } },
+  });
+  await envoyerMorceaux(nom, contenu, image.attributes.uploadOperations, envoyer);
   await api('PATCH', `/appScreenshots/${image.id}`, {
     type: 'appScreenshots', id: image.id, attributes: { uploaded: true, sourceFileChecksum: crypto.createHash('md5').update(contenu).digest('hex') },
   });
@@ -84,7 +88,57 @@ async function completer(api, fiche, appli, infos) {
   return { vides };
 }
 
-async function remplir(api, fiche, { envoyer = fetch, attente } = {}) {
+// Grandes images facultatives (iOS 27) : ios/magasin/grandes/<nom>.png. Elles passent par la « bibliothèque » d'Apple :
+// envoyer l'image, puis la poser sur la page.
+const GRANDES = { 'en-tete.png': 'PRODUCT_PAGE_HEADER_ASSET', 'recherche.png': 'APP_STORE_SEARCH_RESULTS_ASSET' };
+
+async function poserGrandes(api, appli, texteVersion, source, envoyer = fetch, { essais = 30, pause = 6000 } = {}) {
+  const dossier = path.join(source, 'grandes');
+  const noms = fs.existsSync(dossier) ? Object.keys(GRANDES).filter((n) => fs.existsSync(path.join(dossier, n))) : [];
+  if (!noms.length) return [];
+  const { features, placementProfileGroups } = (await api('GET', '/appAssetLibraryRefData?filter[features]=APP_STORE_VERSIONS'))[0].attributes;
+  const iphone = new Set(placementProfileGroups.filter((g) => g.platform === 'IPHONE_APP_STORE').map((g) => g.placementProfileGroupId));
+  const bibliotheque = await api('GET', `/apps/${appli.id}/assetLibrary`);
+  const posees = await api('GET', `/appStoreVersionLocalizations/${texteVersion.id}/placements?limit=200`);
+  for (const nom of noms) {
+    const type = GRANDES[nom];
+    const regle = features.flatMap((f) => f.placementPolicies).find((r) => r.placementType === type);
+    const groupes = regle ? [...new Set(regle.groupLimits.flatMap((g) => g.groupIds))].filter((g) => iphone.has(g)) : [];
+    if (!groupes.length) throw new Error(`${nom} : Apple ne propose pas cette place par l'API.`);
+    const contenu = fs.readFileSync(path.join(dossier, nom));
+    const reference = `${nom} ${crypto.createHash('md5').update(contenu).digest('hex')}`;
+    let image = (await api('GET', `/appAssetLibraries/${bibliotheque.id}/images?limit=200`))
+      .find((i) => i.attributes.referenceName === reference && !['AWAITING_UPLOAD', 'FAILED'].includes(i.attributes.state));
+    if (!image) {
+      image = await api('POST', '/appAssetLibraryImages', {
+        type: 'appAssetLibraryImages', attributes: { fileName: nom, fileSize: contenu.length, category: 'CREATIVE_ASSETS', referenceName: reference },
+        relationships: { assetLibrary: { data: { type: 'appAssetLibraries', id: bibliotheque.id } } },
+      });
+      await envoyerMorceaux(nom, contenu, image.attributes.uploadOperations, envoyer);
+      await api('PATCH', `/appAssetLibraryImages/${image.id}`, { type: 'appAssetLibraryImages', id: image.id, attributes: { uploaded: true } });
+    }
+    for (let i = 0; ; i++) {
+      const { state, stateDetails } = (await api('GET', `/appAssetLibraryImages/${image.id}`)).attributes;
+      if (state === 'FAILED') throw new Error(`Image ${nom} refusée par Apple : ${JSON.stringify(stateDetails)}`);
+      if (!['AWAITING_UPLOAD', 'UPLOAD_COMPLETE'].includes(state)) break;
+      if (i >= essais) throw new Error(`Image ${nom} envoyée, mais Apple ne l'a pas encore validée.`);
+      await new Promise((r) => setTimeout(r, pause));
+    }
+    for (const p of posees.filter((x) => x.attributes.placementType === type)) await api('DELETE', `/appAssetLibraryPlacements/${p.id}`);
+    for (const placementGroup of groupes) {
+      await api('POST', '/appAssetLibraryPlacements', {
+        type: 'appAssetLibraryPlacements', attributes: { placementType: type, placementGroup },
+        relationships: {
+          image: { data: { type: 'appAssetLibraryImages', id: image.id } },
+          appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: texteVersion.id } },
+        },
+      });
+    }
+  }
+  return noms;
+}
+
+async function remplir(api, fiche, { envoyer = fetch, attente, source = SOURCE } = {}) {
   const appli = (await api('GET', `/apps?filter[bundleId]=${APPLI}&limit=50`)).find((a) => a.attributes.bundleId === APPLI);
   if (!appli) throw new Error('Appli introuvable chez Apple.');
   const version = brouillon(await api('GET', `/apps/${appli.id}/appStoreVersions?filter[platform]=IOS&limit=10`));
@@ -120,7 +174,10 @@ async function remplir(api, fiche, { envoyer = fetch, attente } = {}) {
   const ids = [];
   for (const image of fiche.images) ids.push(await poserImage(api, ensemble.id, image, envoyer));
   await api('PATCH', `/appScreenshotSets/${ensemble.id}/relationships/appScreenshots`, ids.map((id) => ({ type: 'appScreenshots', id })));
-  return verifierImages(api, ensemble.id, attente);
+  const nombre = await verifierImages(api, ensemble.id, attente);
+  const grandes = await poserGrandes(api, appli, texteVersion, source, envoyer, attente);
+  if (grandes.length) console.log(`Grandes images posées : ${grandes.join(', ')}`);
+  return nombre;
 }
 
 module.exports = { lireFiche, remplir };

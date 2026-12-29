@@ -1,6 +1,9 @@
 // Page de l'App Store (outils/ios/magasin.js) : faux Apple, rien ne part.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { lireFiche, remplir } = require('../outils/ios/magasin');
 const { APPLI } = require('../outils/ios/apple');
 
@@ -18,6 +21,7 @@ function fauxApple({ etat = 'PREPARE_FOR_SUBMISSION', image = 'COMPLETE' } = {})
       return { id, attributes: { uploadOperations: [[0, moitie], [moitie, data.attributes.fileSize - moitie]].map(([offset, length]) => ({ url: `https://envoi/${id}`, method: 'PUT', offset, length, requestHeaders: [{ name: 'Content-Type', value: 'image/jpeg' }] })) } };
     }
     if (methode === 'PATCH' && chemin.startsWith('/ageRatingDeclarations/')) return { id: 'g1', attributes: { ...data.attributes, kidsAgeBand: null } };
+    if (methode === 'POST' && chemin === '/appAssetLibraryImages') return { id: `g${++n}`, attributes: { uploadOperations: [{ url: 'https://envoi/grande', method: 'PUT', offset: 0, length: data.attributes.fileSize, requestHeaders: [] }] } };
     if (methode === 'POST') return { id: 'ensemble', attributes: {} };
     if (methode === 'DELETE') { posees.splice(posees.findIndex((p) => chemin.endsWith(p.id)), 1); return undefined; }
     if (methode !== 'GET') return undefined;
@@ -28,6 +32,16 @@ function fauxApple({ etat = 'PREPARE_FOR_SUBMISSION', image = 'COMPLETE' } = {})
     if (chemin.endsWith('/appPriceSchedule')) return { id: 'a1' };
     if (chemin.includes('/manualPrices?')) return [];
     if (chemin.includes('/appPricePoints?')) return [{ id: 'payant', attributes: { customerPrice: '0.99' } }, { id: 'gratuit', attributes: { customerPrice: '0.0' } }];
+    if (chemin.startsWith('/appAssetLibraryRefData')) {
+      return [{ attributes: {
+        features: [{ placementPolicies: ['PRODUCT_PAGE_HEADER_ASSET', 'APP_STORE_SEARCH_RESULTS_ASSET'].map((placementType) => ({ placementType, groupLimits: [{ groupIds: ['TELEPHONE', 'MAC'], maxCount: 1 }] })) }],
+        placementProfileGroups: [{ placementProfileGroupId: 'TELEPHONE', platform: 'IPHONE_APP_STORE' }, { placementProfileGroupId: 'MAC', platform: 'MAC_APP_STORE' }],
+      } }];
+    }
+    if (chemin.endsWith('/assetLibrary')) return { id: 'b1' };
+    if (chemin.includes('/placements?')) return [{ id: 'p0', attributes: { placementType: 'PRODUCT_PAGE_HEADER_ASSET' } }, { id: 'p1', attributes: { placementType: 'APP_SCREENSHOT' } }];
+    if (chemin.includes('/images?')) return [];
+    if (chemin.startsWith('/appAssetLibraryImages/')) return { id: 'g', attributes: { state: 'PREPARE_FOR_SUBMISSION' } };
     if (/Localizations\?/.test(chemin)) return [{ id: 'en', attributes: { locale: 'en-US' } }, { id: 'fr', attributes: { locale: 'fr-FR' } }];
     if (chemin.includes('/appScreenshotSets?')) return [];
     if (chemin.includes('/appScreenshots?')) return [...posees];
@@ -62,4 +76,18 @@ test('App Store : page déjà à l\'examen ou publiée, rien n\'est touché', as
 test('App Store : une image refusée par Apple est dite', async () => {
   const { api } = fauxApple({ image: 'FAILED' });
   await assert.rejects(remplir(api, lireFiche(), { envoyer: async () => ({ ok: true }) }), /mauvaise taille/);
+});
+
+test('App Store : les grandes images vont chacune à leur place, sur iPhone seulement', async () => {
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'grandes-'));
+  fs.mkdirSync(path.join(source, 'grandes'));
+  for (const n of ['en-tete.png', 'recherche.png']) fs.writeFileSync(path.join(source, 'grandes', n), n);
+  const { api, demandes } = fauxApple();
+  await remplir(api, lireFiche(), { envoyer: async () => ({ ok: true }), source });
+  const poses = demandes.filter((d) => d.methode === 'POST' && d.chemin === '/appAssetLibraryPlacements').map((d) => d.data.attributes);
+  assert.deepStrictEqual(poses, [
+    { placementType: 'PRODUCT_PAGE_HEADER_ASSET', placementGroup: 'TELEPHONE' },
+    { placementType: 'APP_STORE_SEARCH_RESULTS_ASSET', placementGroup: 'TELEPHONE' },
+  ]);
+  assert.deepStrictEqual(demandes.filter((d) => d.methode === 'DELETE' && /Placements/.test(d.chemin)).map((d) => d.chemin), ['/appAssetLibraryPlacements/p0']);
 });
