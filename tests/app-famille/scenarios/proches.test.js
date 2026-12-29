@@ -188,12 +188,12 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   assert.strictEqual(g.dernierMail(adresse), null, 'aucun e-mail parti');
   assert.strictEqual(await julie.page.inputValue('#invite-email'), adresse);
 
-  // « Inviter » : l'e-mail part, la ligne arrive avec « Envoyée à l'instant », l'adresse sur une seule ligne.
+  // « Inviter » : l'e-mail part, la ligne dit tout de suite « Envoyée aujourd'hui » (29/12), l'adresse sur une seule ligne.
   await julie.page.click('#form-invite button[type=submit]');
   await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
   const ligne = julie.page.locator('#invitations-sent li', { hasText: adresse });
   await ligne.waitFor();
-  assert.match(await ligne.innerText(), /Envoyée à l’instant/);
+  assert.match(await ligne.innerText(), /Envoyée aujourd’hui/);
   const h = await ligne.locator('.invitation-email').evaluate((el) => ({ h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
   assert.ok(h.h < h.lh * 1.5, `adresse sur une ligne (${h.h} px pour une ligne de ${h.lh} px)`);
   await g.verifierLargeur(julie, 'invitation en attente');
@@ -210,7 +210,7 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   await g.repondre(julie, 'OK');
   assert.strictEqual(g.dernierMail(adresse), premier, 'pas de 2e e-mail en rafale');
 
-  // 15 minutes plus tard : l'e-mail repart, la ligne dit « Renvoyée à l'instant », la date de l'invitation suit.
+  // 15 minutes plus tard : l'e-mail repart, la date de l'invitation suit.
   const invitation = banc.s.db.doc(`families/${fid}/invitations/${adresse}`);
   await invitation.update({ createdAt: new Date(Date.now() - 15 * 60 * 1000) });
   // Fenêtre de confirmation (Tanguy, 16/12) : « Annuler » ne renvoie rien, « Renvoyer » renvoie.
@@ -220,7 +220,7 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
   await renvoyer();
   await g.repondre(julie, 'Renvoyer', { fait: 'E-mail renvoyé' });
-  await ligne.filter({ hasText: 'Renvoyée à l’instant' }).waitFor();
+  await ligne.filter({ hasText: 'Envoyée aujourd’hui' }).waitFor();
   assert.notStrictEqual(g.dernierMail(adresse), premier, 'un nouvel e-mail d\'invitation est parti');
   await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date du dernier envoi');
   await g.verifierLargeur(julie, 'invitation renvoyée');

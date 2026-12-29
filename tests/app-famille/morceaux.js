@@ -71,6 +71,7 @@ const MORCEAUX = [
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [
+    'actions-fenetre.test.js', // 29/12 (attente, échec, réponse dans la fenêtre)
     'chaine-commande.test.js', 'roles-etats.test.js', 'roles-etats-7e.test.js', 'clavier-7e.test.js',
     'vieux-telephones-3.test.js', // iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
     // Venus du morceau 2 (iPhone 15 coupé à 25 min le 10/12, le 6e finissait en 5 min).

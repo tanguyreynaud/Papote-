@@ -209,7 +209,8 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   await g.repondre(julie, 'Accepter', { fait: 'Ana a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(ana, 'view-home');
   await g.repondre(paul, 'Refuser');
-  await g.toast(paul, 'déjà été acceptée');
+  await g.rate(paul, 'Demande déjà acceptée');
+  await g.repondre(paul, 'Fermer');
   await new Promise((r) => setTimeout(r, 1500));
   const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'ana@exemple.fr');
   assert.strictEqual(fiche && fiche.status, 'active', 'Ana toujours dans la famille');
@@ -226,7 +227,7 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   await julie.page.evaluate(() => { const c = window.__carteZoe; if (c) c.click(); });
   await julie.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Accepter' }).click({ timeout: 2000 }).catch(() => {});
   await new Promise((r) => setTimeout(r, 1500));
-  assert.strictEqual(await julie.page.locator('.dialog-back', { hasText: 'acceptation a échoué' }).count(), 0);
+  assert.strictEqual(await julie.page.locator('.dialog-back', { hasText: 'pas encore dans la famille' }).count(), 0);
   assert.ok(!(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'zoe@exemple.fr'), 'Zoé pas entrée');
 });
 
@@ -323,7 +324,7 @@ test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au dép
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'Annuler : reste allumé');
   await julie.page.click('#rappels-photos-row');
   await g.repondre(julie, 'Couper');
-  await g.toast(julie, 'Rappels d\'envoi coupés');
+  await g.faitBref(julie, 'Rappels d\'envoi coupés');
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'famille').id;
   await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}/private/push`))?.rappelsPhotos === false, 'rappelsPhotos: false');
   await julie.page.reload();

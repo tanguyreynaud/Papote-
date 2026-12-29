@@ -54,7 +54,22 @@ async function repondre(t, libelle, { fait: titre = null } = {}) {
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await bouton.click();
   if (titre) { await fait(t, titre); return; }
-  await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
+  // Fermée, ou l'action est en route dans la fenêtre, ou sa réponse y est (29/12).
+  await t.page.waitForFunction(() => {
+    const d = document.querySelector('.dialog-back');
+    return !d || document.querySelector('.dialog-back:not(.closing) :is(.dialog[aria-busy=true], .dialog-fait, .dialog-sobre, .dialog-rate)');
+  }).catch(() => {});
+}
+/** La réponse courte qui se referme seule (« Photo supprimée », réglage coupé) ; tablette hors ligne : « OK » à toucher. */
+async function faitBref(t, titre) {
+  const f = t.page.locator('.dialog-back:not(.closing) .dialog-fait', { hasText: titre });
+  await f.waitFor({ timeout: 15_000 });
+  if (!await f.evaluate((e) => e.classList.contains('bref'))) await repondre(t, 'OK');
+  await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' });
+}
+/** L'échec dans la fenêtre de l'action : « Réessayer » et « Fermer ». */
+async function rate(t, motif) {
+  await t.page.locator('.dialog-back:not(.closing) .dialog-rate', { hasText: motif }).waitFor({ timeout: 25_000 });
 }
 /** La réponse d'une action dans la fenêtre elle-même (24/12) : coche verte et titre, puis « OK ». */
 async function fait(t, titre) {
@@ -81,7 +96,8 @@ const boutonFenetre = (libelle) => `.dialog-back:not(.closing) .dialog button:ha
 
 /** Texte de la fenêtre ouverte (notice, confirmation). */
 async function texteFenetre(t) {
-  const d = t.page.locator('.dialog-back:not(.closing) .dialog').first();
+  // Action en route dans la fenêtre (29/12) : sa réponse d'abord.
+  const d = t.page.locator('.dialog-back:not(.closing) .dialog:not([aria-busy=true])').first();
   await d.waitFor();
   // Safari (WebKit) perd, dans innerText, l'espace entre la question et sa suite (deux blocs en ligne, chacun sur sa
   // ligne) : « moment.Lui ». L'espace est bien dans la page ; on le remet pour lire la phrase telle qu'elle est écrite.
@@ -1138,7 +1154,7 @@ module.exports = {
   clavierHaut, clavierRange, CAPTURES_CLAVIER,
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
-  vue, attendreVue, visible, repondre, texteFenetre, photo, video,
+  vue, attendreVue, visible, repondre, faitBref, rate, texteFenetre, photo, video,
   ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };
