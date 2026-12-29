@@ -49,6 +49,15 @@ test('refusé, en pause, arrêt annoncé : « Régler » règle les deux mois en
   await relire(paul);
   assert.strictEqual(await paul.page.locator('#abo-banner').isVisible(), false, 'un proche n\'est pas inquiété');
   await capture(julie, 'refuse-accueil.png');
+  // Somme pas encore connue (Stripe n'a pas répondu) : la date passe quand même sous le dessin de la carte.
+  await julie.page.evaluate(async () => {
+    const { dessinerRetard } = await import('/js/retard.js');
+    dessinerRetard(document.querySelector('#abo-banner .retard'), { type: 'refuse', avant: '5 janvier' });
+  });
+  await julie.page.waitForTimeout(1900);
+  const [dessin, date] = await Promise.all(['.retard-cb .cb', '.retard-quand'].map((x) => bandeau.locator(x).boundingBox()));
+  assert.ok(date.y >= dessin.y + dessin.height, `date ${JSON.stringify(date)}, dessin ${JSON.stringify(dessin)}`);
+  await capture(julie, 'refuse-sans-somme.png');
   await reglages(julie, 'refuse-reglages.png');
 
   const jours = async (de, a, chaque) => {

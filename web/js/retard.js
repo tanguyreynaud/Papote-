@@ -48,7 +48,7 @@ const phrase = (e) => (e.enRoute ? 'Votre banque traite le prélèvement. Rien d
     : e.fin ? `Tout revient dès que c'est réglé, jusqu'au ${e.fin}.` : 'Tout revient dès que c\'est réglé.');
 
 function carte(e) {
-  const textes = el('div', 'retard-textes');
+  const textes = el('div', `retard-textes${e.montant ? '' : ' sans-somme'}`);
   textes.append(el('p', 'retard-titre', e.enRoute && e.type === 'refuse' ? 'Paiement en cours' : e.type === 'refuse' ? 'Paiement refusé' : 'Papote est en pause'));
   if (e.montant) textes.append(el('p', 'retard-somme', sommeRetard(e.montant)));
   if (!e.qui && quand(e)) textes.append(el('p', 'retard-quand', quand(e)));

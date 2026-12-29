@@ -1645,7 +1645,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .incoming-actions { margin-top: auto; margin-bottom: 14vh; display: flex; flex-wrap: wrap; gap: 14px; width: 100%; }
 .round-btn {
   flex: 1 1 140px; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
-  min-height: 68px; border-radius: 999px; padding: 0 16px;
+  min-height: 78px; border-radius: 999px; padding: 0 16px;
   font-family: var(--display); font-size: 20px; font-weight: 800; color: #fff;
 }
 .round-btn svg { width: 30px; height: 30px; }
@@ -2009,7 +2009,7 @@ a { text-decoration: none; }
 .ligne-touchable:active .facture-pdf { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .facture-regler { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--accent-fond); color: var(--accent-text); font-size: 16px; }
 /* Factures qui chargent : la forme des lignes, en gris qui respire doucement. */
-.factures-squelette li { min-height: 68px; }
+.factures-squelette li { min-height: 78px; }
 .factures-squelette .sq { display: block; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 16%, transparent); }
 .factures-squelette .sq-date { flex: 0 1 150px; height: 16px; margin-right: auto; box-shadow: 0 22px 0 -3px color-mix(in srgb, var(--muted) 10%, transparent); transform: translateY(-9px); }
 .factures-squelette .sq-montant { width: 44px; }
@@ -2062,7 +2062,7 @@ a { text-decoration: none; }
 .sos-ordre-resume { margin: 8px 0 4px; padding-left: 26px; font-size: 16px; }
 .sos-ordre-resume li { padding: 3px 0; overflow-wrap: anywhere; }
 .sos-ordre-liste { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 68px; padding: 6px 6px 6px 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
+.sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 78px; padding: 6px 6px 6px 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
 .sos-ordre-ligne.vient-de-bouger { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sos-ordre-rang { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent-text); background: var(--accent-fond); }
 .sos-ordre-tete { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font: 700 16px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -4026,6 +4026,8 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
 .retard-textes { position: relative; }
 .abo-banner .retard p { flex: none; }
 .retard .retard-titre { margin: 0; padding-right: 150px; font-weight: 700; font-size: 17px; line-height: 1.25; }
+/* Somme pas encore connue : la suite passe quand même sous le dessin. */
+.retard .sans-somme .retard-titre { min-height: 78px; }
 .retard .retard-somme { margin: 8px 0 0; padding-right: 150px; font: 800 36px/1.05 var(--display); letter-spacing: -.02em; white-space: nowrap; }
 .retard .retard-quand { margin: 14px 0 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .retard .retard-phrase { margin: 2px 0 0; color: var(--lueur-texte); font-size: 16px; line-height: 1.4; }
