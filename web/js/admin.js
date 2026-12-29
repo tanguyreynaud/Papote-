@@ -125,12 +125,12 @@ $('btn-signout').addEventListener('click', async () => {
   }
   signOut(auth);
 });
-// Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
-// après plus d'une minute ailleurs (commande arrivée entre-temps).
+// Plus de bouton « Actualiser » : les données se relisent après chaque action, quand on revient sur l'onglet après
+// plus de 15 secondes ailleurs, et toutes les 2 minutes quand la page est à l'écran (gestion.js), sans rien montrer.
 let quitteLe = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { quitteLe = Date.now(); return; }
-  if (auth.currentUser && quitteLe && Date.now() - quitteLe > 60_000) {
+  if (auth.currentUser && quitteLe && Date.now() - quitteLe > 15_000) {
     load();
     signalerChangement();
   }
@@ -155,6 +155,14 @@ async function badgeAdmin(user) {
 }
 onAuthStateChanged(auth, async (user) => {
   const claims = user ? await badgeAdmin(user) : {};
+  // Écran d'ouverture sauté au prochain rechargement seulement pour un compte admin connecté ; sinon tout est oublié
+  // (données gardées pour la session comprises : jamais vues par un autre compte).
+  const oublier = () => {
+    try { localStorage.removeItem('papote-admin-deja'); sessionStorage.removeItem('papote-admin-donnees'); } catch (e) { /* privé */ }
+    document.documentElement.classList.remove('deja');
+  };
+  if (!user || claims.admin !== true) oublier();
+  else try { localStorage.setItem('papote-admin-deja', '1'); } catch (e) { /* privé */ }
   if (user && claims.admin !== true) {
     $('dashboard').hidden = true;
     $('signin').hidden = false;
@@ -356,17 +364,22 @@ function etapeDeReprise(etapes, etat) {
 }
 
 // Étapes de l'envoi d'une commande. ctx : { stock, sims, accessoires } (vide pour seulement compter les étapes).
-function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
+function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
+  // Le matériel de bureau ne part jamais (Tanguy, 29/12).
+  const accessoires = tous.filter((a) => a.rayon !== 'bureau');
   // Carte SIM dans chaque tablette, sauf la tablette sur la box du client (formule « wifi », 25/12) : sans carte,
   // l'étape « La carte SIM » disparaît d'elle-même.
   const internet = c.formule !== 'wifi';
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
+  // Resté collé sur la tablette depuis le client d'avant (verre trempé).
+  const poses = (e) => (tablette(e) || {}).poses || {};
+  const avecPoses = (e) => accessoires.map((a) => (poses(e)[a.id] ? { ...a, pose: true } : a));
   // Ce qui part vraiment : les quantités choisies à « Ce qui part », sinon celles des fiches.
-  const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule);
+  const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule, poses(e));
   // Chargeur et câble sont des articles du stock depuis le 24/12 ; pas encore dans la liste : rappelés comme avant.
-  const connu = (mot) => accessoires.some((a) => mot.test(a.nom || ''));
+  const connu = (mot) => accessoires.some((a) => a.parEnvoi && mot.test(a.nom || ''));
   const fixes = () => [...(connu(/chargeur/i) ? [] : [['chargeur', 'Le chargeur']]), ...(connu(/c[âa]ble/i) ? [] : [['cable', 'Le câble']])];
   const articles = (e) => {
     const noms = quantitesEnClair(accessoires, choisis(e));
@@ -837,17 +850,17 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Combien de chaque ? Ces quantités sortent du stock. En option : 0 si vous n\'en donnez pas.',
       saute: (e) => !accessoires.length || !enMain(e),
       contenu(zone, e, maj) {
-        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        e.articles = e.articles || prevusParColis(accessoires, c.formule, poses(e));
         const manque = creer('p', { className: 'small texte-ko', role: 'status' });
         const verifier = () => {
-          const noms = oublies(accessoires, e.articles, c.formule);
+          const noms = oublies(accessoires, e.articles, c.formule, poses(e));
           manque.textContent = noms.length ? `Obligatoire : ${noms.join(', ')}.` : '';
           manque.hidden = !noms.length;
         };
         verifier();
-        zone.append(listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }), manque);
+        zone.append(listeQuantites(avecPoses(e), e.articles, () => { verifier(); maj(); }), manque);
       },
-      pret: (e) => !oublies(accessoires, choisis(e), c.formule).length,
+      pret: (e) => !oublies(accessoires, choisis(e), c.formule, poses(e)).length,
     },
     {
       // « Le colis » (Tanguy, 24/12 ; avant : Ce qui part, La tablette dans le carton, Fermer le colis, Le numéro au
@@ -859,7 +872,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: null,
       saute: enMain,
       contenu(zone, e, maj) {
-        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        e.articles = e.articles || prevusParColis(accessoires, c.formule, poses(e));
         e.coches = e.coches || {};
         const ligneFixe = (cle, texte) => {
           const coche = creer('input', { type: 'checkbox', className: 'pc-coche pc-requis', checked: !!e.coches[cle], ariaLabel: `${texte} : dans le carton` });
@@ -874,12 +887,12 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           ...fixes().map(([cle, texte]) => ligneFixe(cle, texte)));
         const manque = creer('p', { className: 'small texte-ko', role: 'status' });
         const verifier = () => {
-          const noms = oublies(accessoires, e.articles, c.formule);
+          const noms = oublies(accessoires, e.articles, c.formule, poses(e));
           manque.textContent = noms.length ? `Obligatoire dans le colis : ${noms.join(', ')}.` : '';
           manque.hidden = !noms.length;
         };
         verifier();
-        const qtes = listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }, { coches: e.coches });
+        const qtes = listeQuantites(avecPoses(e), e.articles, () => { verifier(); maj(); }, { coches: e.coches });
         liste.append(...qtes.childNodes);
         const lu = creer('input', { placeholder: 'T-003', autocomplete: 'off', value: e.tabletteLue || '', ariaLabel: 'Numéro collé sur la tablette du carton' });
         lu.addEventListener('input', () => { e.tabletteLue = lu.value.trim() || null; maj(); });
@@ -891,7 +904,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       pret: (e) => {
         const k = e.coches || {};
         const q = choisis(e);
-        return !!e.tabletteLue && !oublies(accessoires, q, c.formule).length && !!k.tablette
+        return !!e.tabletteLue && !oublies(accessoires, q, c.formule, poses(e)).length && !!k.tablette
           && fixes().every(([cle]) => k[cle]) && accessoires.every((a) => !(q[a.id] > 0) || k[a.id]);
       },
       pourquoi: (e) => (!e.tabletteLue ? 'Notez le numéro collé sur la tablette du carton.' : 'Cochez chaque chose mise dans le carton.'),
@@ -924,15 +937,13 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           maj();
         };
         bouton.addEventListener('click', async () => {
-          const fenetre = window.open('', '_blank');
           bouton.disabled = true;
           boutonCharge(bouton, true);
           try {
             const r = await appeler('gestionEtiquette', { commande: c.id, sens: 'aller' });
             c.etiquettes = { ...(c.etiquettes || {}), aller: r };
-            if (fenetre) fenetre.location = r.url;
+            // Plus d'onglet ouvert tout seul (29/12) : le lien « Étiquette » de la carte l'ouvre dans l'admin.
           } catch (err) {
-            if (fenetre) fenetre.close();
             prevenir(`L'étiquette n'a pas pu être créée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
           }
           bouton.disabled = false;

@@ -270,7 +270,12 @@ export function dialog(message, buttons, extra = null) {
       }
     };
     poserBoutons(buttons);
-    back.addEventListener('click', (e) => { if (e.target === back && !doublon(e)) close(false); });
+    // Admin (29/12) : une fenêtre où l'on écrit ne se ferme pas d'un toucher à côté (croix ou Annuler).
+    back.addEventListener('click', (e) => {
+      if (e.target !== back || doublon(e)) return;
+      if (document.body.classList.contains('admin-body') && box.querySelector('input:not([type=hidden]), textarea, select')) return;
+      close(false);
+    });
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
