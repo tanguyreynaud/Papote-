@@ -666,7 +666,7 @@ const PAGES = {
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
-  invite: () => { renderSettings(); return null; },
+  invite: () => { renderSettings(); ouvrirInviter(); return null; },
   abonnement: () => { renderFactures(); return null; },
   donnees: () => { majSupprimerCompte(); return null; },
 };
@@ -7317,6 +7317,7 @@ function renderMembers(all) {
   // Vraiment désactivés (pas seulement estompés) : rien à toucher, et le bouton n'est plus pris pour un bouton illisible.
   $('invite-email').disabled = familyFull;
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
+  dessinerVisages();
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette' && !chezPapote(m));
   majEcouter();
@@ -7709,6 +7710,12 @@ function invitationQuand(inv) {
   return jours <= 0 ? 'Envoyée aujourd’hui' : jours === 1 ? 'Envoyée hier' : `Envoyée il y a ${jours} jours`;
 }
 
+// Sur la ligne : le jour seul, la carte dit déjà « en attente » (« Hier », « Il y a 3 jours »).
+function invitationJour(inv) {
+  const jour = invitationQuand(inv).replace('Envoyée ', '');
+  return jour.charAt(0).toUpperCase() + jour.slice(1);
+}
+
 // Dans la fenêtre de l'invitation : le jour ET l'heure du dernier envoi (« Envoyée aujourd'hui à 19 h 37 »).
 function invitationQuandPrecis(inv) {
   const t = inv.createdAt?.toMillis?.();
@@ -7774,7 +7781,7 @@ function ligneInvitation(inv) {
   const rond = document.createElement('span');
   rond.className = 'avatar invitation-rond';
   rond.setAttribute('aria-hidden', 'true');
-  rond.textContent = (inv.email || '?').charAt(0).toUpperCase();
+  rond.append(initialeDe(inv.email), icon('mail'));
   const name = document.createElement('span');
   name.className = 'invitation-email';
   name.textContent = inv.email;
@@ -7782,10 +7789,10 @@ function ligneInvitation(inv) {
   const etat = document.createElement('span');
   etat.className = 'invitation-etat';
   const expiree = invitationExpiree(inv);
-  etat.textContent = expiree ? 'Invitation expirée' : invitationQuand(inv);
+  etat.textContent = expiree ? 'Invitation expirée' : invitationJour(inv);
   const actions = document.createElement('span');
   actions.className = 'invitation-actions';
-  // Deux boutons distincts sur la ligne, « Renvoyer l'e-mail » et « Annuler » (Tanguy, 16/12 : un seul bouton
+  // Deux boutons distincts sur la ligne, « Renvoyer » et « Annuler » (Tanguy, 16/12 : un seul bouton
   // « Renvoyer ou annuler » qui ouvre une fenêtre, c'est perturbant). Annuler demande une confirmation.
   if (expiree) li.classList.add('invitation-expiree');
   if (envoisEnCours.has(email)) {
@@ -7794,19 +7801,22 @@ function ligneInvitation(inv) {
   } else {
     const renvoyer = document.createElement('button');
     renvoyer.type = 'button';
-    renvoyer.className = 'link small invitation-renvoyer';
-    renvoyer.textContent = 'Renvoyer l’e-mail';
+    renvoyer.className = 'invitation-renvoyer';
+    renvoyer.textContent = 'Renvoyer';
     renvoyer.setAttribute('aria-label', `Renvoyer l’e-mail d’invitation à ${inv.email}`);
     renvoyer.addEventListener('click', () => renvoyerInvitation(inv));
     const annuler = document.createElement('button');
     annuler.type = 'button';
-    annuler.className = 'link small invitation-annuler';
+    annuler.className = 'invitation-annuler';
     annuler.textContent = 'Annuler';
     annuler.setAttribute('aria-label', `Annuler l’invitation de ${inv.email}`);
     annuler.addEventListener('click', () => annulerInvitation(inv, li));
     actions.append(renvoyer, annuler);
   }
-  li.append(rond, name, etat, actions);
+  const bas = document.createElement('span');
+  bas.className = 'invitation-bas';
+  bas.append(etat, actions);
+  li.append(rond, name, bas);
   return li;
 }
 
@@ -7815,20 +7825,142 @@ function dessinerInvitations() {
   // Une adresse dont l'e-mail part encore n'est pas montrée (sauf si elle y était déjà : renvoi).
   const visibles = invitationsRecues.filter((inv) => {
     const email = (inv.email || '').toLowerCase();
+    if (email === inviteEnVol && !invitationsAffichees?.has(email)) return false; // l'enveloppe n'est pas encore arrivée
     return !envoisEnCours.has(email) || invitationsAffichees?.has(email);
   });
   const avant = invitationsAffichees;
-  const titreCache = $('invitations-titre').hidden;
-  $('invitations-titre').hidden = !visibles.length;
-  $('invitations-sent').replaceChildren(...visibles.map((inv) => {
+  const n = visibles.length;
+  const carteCachee = $('invitations-carte').hidden;
+  $('invitations-carte').hidden = !n;
+  const expirees = n > 0 && visibles.every((inv) => invitationExpiree(inv));
+  const etat = expirees ? (n > 1 ? 'expirées' : 'expirée') : 'en attente';
+  $('invitations-titre').textContent = n > 1 ? `${n} invitations ${etat}` : `Invitation ${etat}`;
+  $('invitations-phrase').textContent = expirees ? `Renvoyez l’e-mail pour ${n > 1 ? 'les' : 'la'} relancer.`
+    : n > 1 ? 'Ils entrent dans la famille dès leur première connexion.' : 'Cette personne entre dans la famille dès sa première connexion.';
+  // Trois lignes, puis « Voir les N autres » : une longue liste ne repousse pas le bas de la page.
+  const montrees = invitationsToutes || n <= INVITATIONS_MONTREES ? n : INVITATIONS_MONTREES;
+  $('invitations-toutes').hidden = montrees === n;
+  $('invitations-toutes').textContent = n - montrees > 1 ? `Voir les ${n - montrees} autres` : 'Voir la dernière';
+  $('invitations-sent').replaceChildren(...visibles.map((inv, k) => {
     const li = ligneInvitation(inv);
+    li.hidden = k >= montrees;
     // Nouvelle depuis le dernier dessin (pas à l'ouverture de la page) : elle glisse et s'éclaire un instant.
-    if (avant && !avant.has(li.dataset.email)) li.classList.add('invitation-arrive');
+    if (avant && !avant.has(li.dataset.email)) { if (!carteCachee) li.classList.add('invitation-arrive'); }
     else if (invitationsFraiches.has(li.dataset.email)) li.classList.add('invitation-eclaire');
     return li;
   }));
-  $('invitations-titre').classList.toggle('invitation-arrive', !!avant && titreCache && visibles.length > 0);
+  if (carteCachee) $('invitations-carte').classList.toggle('invitation-arrive', !!avant && n > 0);
   invitationsAffichees = new Set(visibles.map((inv) => (inv.email || '').toLowerCase()));
+  dessinerPlaceVide();
+}
+$('invitations-toutes').addEventListener('click', () => {
+  const premiere = $('invitations-sent').querySelector('li[hidden]');
+  invitationsToutes = true;
+  const email = premiere?.dataset.email;
+  dessinerInvitations();
+  // Le bouton touché disparaît : le lecteur d'écran et le clavier continuent sur la première ligne révélée.
+  [...$('invitations-sent').children].find((li) => li.dataset.email === email)?.querySelector('button')?.focus({ preventScroll: true });
+});
+
+// ---------- Haut de la page « Inviter la famille » (Tanguy, 29/12) ----------
+// La tablette, les vrais visages de la famille autour, et une place vide que prend la personne invitée.
+const INVITATIONS_MONTREES = 3;
+let invitationsToutes = false; // « Voir les N autres » touché
+let inviteEnVol = null; // adresse dont l'enveloppe vole vers la place vide
+let inviteArrivee = null; // dernière adresse invitée depuis l'ouverture de la page : elle garde la place, avec sa coche
+let visagesDessines = '';
+const initialeDe = (texte) => ([...(texte || '').trim()][0] || '?').toUpperCase();
+
+function ouvrirInviter() {
+  invitationsToutes = false;
+  inviteArrivee = null;
+  dessinerVisages();
+  dessinerInvitations();
+}
+
+function dessinerVisages() {
+  if (!session?.family) return;
+  const deuil = enDeuil();
+  const nom = session.family.nomAChoisir ? 'votre proche' : session.family.name;
+  $('invite-accroche').textContent = deuil ? 'Invitez la famille à retrouver les photos et les messages.'
+    : `Plus vous êtes nombreux, plus ${nom} ${/ et /.test(nom) ? 'reçoivent' : 'reçoit'} de photos.`;
+  $('invite-accroche').hidden = familyFull;
+  // Après un décès : ni tablette qui s'anime, ni cœurs.
+  $('invite-scene').hidden = deuil;
+  // Les autres d'abord, ceux qui ont une photo devant ; soi-même en dernier.
+  const rang = (m) => (m.id === session.uid ? 2 : m.face ? 0 : 1);
+  const proches = allMembers.filter((m) => m.role === 'famille' && m.status !== 'pending').sort((a, b) => rang(a) - rang(b))
+    .slice(0, familyFull ? 4 : 3);
+  const cle = JSON.stringify([familyFull, proches.map((m) => [m.id, m.name, m.face])]);
+  if (cle === visagesDessines) return; // rien n'a changé : les visages ne rejouent pas leur arrivée
+  visagesDessines = cle;
+  const ronds = [];
+  for (let k = 0; k < 4; k += 1) {
+    const m = proches[k];
+    if (!m && k < 3) continue; // une seule place vide, celle de la prochaine personne
+    const rond = document.createElement('span');
+    rond.className = `inv-rond p${k + 1}`;
+    if (m?.face) rond.append(avatar(m.face));
+    else if (m) rond.append(initialeDe(m.name));
+    else rond.classList.add('vide');
+    if (k === 3 && !m) rond.id = 'invite-place';
+    ronds.push(rond);
+  }
+  $('invite-visages').replaceChildren(...ronds);
+  dessinerPlaceVide();
+}
+
+// La place vide : « + », l'initiale de la personne invitée, ou « +3 » quand trois invitations attendent.
+function dessinerPlaceVide() {
+  const place = $('invite-place');
+  if (!place) return;
+  const emails = (invitationsRecues || []).map((inv) => inv.email)
+    .filter((email) => (email || '').toLowerCase() !== inviteEnVol);
+  const texte = inviteArrivee ? initialeDe(inviteArrivee) : !emails.length ? '+' : emails.length === 1 ? initialeDe(emails[0]) : `+${emails.length}`;
+  place.classList.toggle('prise', texte !== '+');
+  if (place.dataset.texte === texte + !!inviteArrivee) return;
+  place.dataset.texte = texte + !!inviteArrivee;
+  place.replaceChildren(texte);
+  if (inviteArrivee) {
+    const coche = document.createElement('span');
+    coche.className = 'inv-coche';
+    coche.append(icon('check'));
+    place.append(coche);
+  }
+}
+
+// L'enveloppe part du bouton « Inviter » et rejoint la place vide. Seulement une fois l'e-mail vraiment parti ;
+// déplacement, taille et transparence seulement, une fois. Rien n'attend la fin : la page reste utilisable.
+async function envolerInvitation(email) {
+  const place = $('invite-place');
+  const visible = !$('view-invite').hidden && !$('invite-scene').hidden && place;
+  if (visible && !SANS_ANIMATION() && place.animate) {
+    const depart = $('form-invite').querySelector('button[type=submit]').getBoundingClientRect();
+    if (window.scrollY) window.scrollTo({ top: 0, behavior: 'smooth' });
+    const arrivee = place.getBoundingClientRect();
+    const dx = arrivee.left + arrivee.width / 2 - (depart.left + depart.width / 2);
+    const dy = arrivee.top + window.scrollY + arrivee.height / 2 - (depart.top + depart.height / 2);
+    const lettre = document.createElement('span');
+    lettre.className = 'inv-lettre';
+    lettre.setAttribute('aria-hidden', 'true');
+    lettre.style.left = `${depart.left + depart.width / 2 - 37}px`;
+    lettre.style.top = `${depart.top + depart.height / 2 - 26}px`;
+    lettre.innerHTML = '<svg viewBox="0 0 64 44"><rect width="64" height="44" rx="8" fill="#db2777" stroke="none"/><path d="M4 6l22 19q6 5 12 0L60 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>';
+    document.body.append(lettre);
+    try {
+      await lettre.animate([
+        { opacity: 0, transform: 'translate(0, 0) scale(.4)' },
+        { opacity: 1, transform: 'translate(-10px, -26px) scale(1.05) rotate(-8deg)', offset: 0.2 },
+        { opacity: 1, transform: `translate(${dx * 0.85}px, ${dy * 0.85}px) scale(.62) rotate(7deg)`, offset: 0.85 },
+        { opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(.45) rotate(9deg)` },
+      ], { duration: 1200, easing: 'cubic-bezier(.45, .05, .3, 1)' }).finished;
+    } catch { /* animation interrompue : on montre le résultat */ }
+    lettre.remove();
+  }
+  if (visible) inviteArrivee = email;
+  inviteEnVol = null;
+  dessinerInvitations();
+  dessinerPlaceVide(); // aussi quand la liste n'est pas encore lue
 }
 
 function watchInvitations() {
@@ -7883,17 +8015,22 @@ $('form-invite').addEventListener('submit', async (e) => {
   if (bouton.disabled) return;
   // On demande avant d'écrire à quelqu'un : une faute de frappe se voit ici (Tanguy, 23/11).
   // L'attente et « Invitation envoyée » dans cette même fenêtre (24/12) ; la page derrière est figée pendant l'envoi.
-  await questionFaire('Inviter cette personne ? Elle reçoit un e-mail avec un lien.', async () => {
+  let partie = false;
+  const faite = await questionFaire('Inviter cette personne ? Elle reçoit un e-mail avec un lien.', async () => {
     bouton.disabled = true;
     $('invite-email').disabled = true;
     try {
-      return await envoyerInvitation(email) ? ['Invitation envoyée', `À ${email}`]
+      inviteEnVol = email.toLowerCase();
+      partie = await envoyerInvitation(email);
+      return partie ? ['Invitation envoyée', `À ${email}`]
         : ['Invitation prête', `${email} peut se connecter à Papote.`];
     } finally {
       bouton.disabled = familyFull;
       $('invite-email').disabled = familyFull;
     }
   }, 'Inviter', 'Annuler', email);
+  if (faite && partie) envolerInvitation(email); // sans l'attendre : le bouton « Inviter » resservira tout de suite
+  else if (inviteEnVol) { inviteEnVol = null; dessinerInvitations(); }
 });
 
 async function envoyerInvitation(email) {
@@ -10964,6 +11101,7 @@ function applyFamily() {
   renderMeteo();
   $('delete-family-info').hidden = !amOwner();
   $('invite-email-card').hidden = !admin;
+  if (!admin) $('invitations-carte').hidden = true;
   $('btn-new-code').hidden = !admin || !CHANGE_CODE_READY;
   if (admin && !stopInvitations) watchInvitations();
   if (!$('view-settings').hidden) renderSettings();

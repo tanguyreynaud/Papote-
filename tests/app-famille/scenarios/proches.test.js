@@ -161,7 +161,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
 
 // Tanguy, 20/11 : une invitation par e-mail vaut 30 jours. Passé ce délai, le responsable la voit « expirée »
 // et peut la renvoyer ; le proche ne la voit plus, et ne peut plus entrer avec.
-test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « Renvoyer l’e-mail » et « Annuler » sur la ligne (renvoi limité, annulation confirmée), l\'adresse tient sur une ligne', async () => {
+test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « Renvoyer » et « Annuler » sur la ligne (renvoi limité, annulation confirmée), l\'adresse tient sur une ligne', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await julie.page.click('#btn-invite');
@@ -188,20 +188,25 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   assert.strictEqual(g.dernierMail(adresse), null, 'aucun e-mail parti');
   assert.strictEqual(await julie.page.inputValue('#invite-email'), adresse);
 
-  // « Inviter » : l'e-mail part, la ligne dit tout de suite « Envoyée aujourd'hui » (29/12), l'adresse sur une seule ligne.
+  // « Inviter » : l'e-mail part, la ligne dit tout de suite « Aujourd'hui » (29/12), l'adresse sur une seule ligne.
   await julie.page.click('#form-invite button[type=submit]');
   await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
   const ligne = julie.page.locator('#invitations-sent li', { hasText: adresse });
   await ligne.waitFor();
-  assert.match(await ligne.innerText(), /Envoyée aujourd’hui/);
+  assert.match(await ligne.innerText(), /Aujourd’hui/);
   const h = await ligne.locator('.invitation-email').evaluate((el) => ({ h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
   assert.ok(h.h < h.lh * 1.5, `adresse sur une ligne (${h.h} px pour une ligne de ${h.lh} px)`);
   await g.verifierLargeur(julie, 'invitation en attente');
+  // La personne invitée a pris la place vide autour de la tablette, et l'attente a sa propre carte en bas (29/12).
+  await julie.page.locator('#invite-place.prise .inv-coche').waitFor();
+  assert.match(await julie.page.innerText('#invite-place'), /^C/);
+  assert.strictEqual(await julie.page.innerText('#invitations-titre'), 'Invitation en attente');
+  assert.strictEqual(await julie.page.locator('.inv-lettre').count(), 0, "l'enveloppe a disparu");
 
-  // Deux boutons distincts sur la ligne (Tanguy, 16/12) : « Renvoyer l'e-mail » et « Annuler ».
+  // Deux boutons distincts sur la ligne (Tanguy, 16/12) : « Renvoyer » et « Annuler ».
   const renvoyer = () => ligne.locator('button.invitation-renvoyer').click();
   const annuler = () => ligne.locator('button.invitation-annuler').click();
-  assert.match(await ligne.innerText(), /Renvoyer l’e-mail[\s\S]*Annuler/);
+  assert.match(await ligne.innerText(), /Renvoyer[\s\S]*Annuler/);
 
   // Renvoyer juste après l'envoi : rien ne part, on dit calmement quand ce sera possible.
   const premier = g.dernierMail(adresse);
@@ -220,7 +225,7 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
   await renvoyer();
   await g.repondre(julie, 'Renvoyer', { fait: 'E-mail renvoyé' });
-  await ligne.filter({ hasText: 'Envoyée aujourd’hui' }).waitFor();
+  await ligne.filter({ hasText: 'Aujourd’hui' }).waitFor();
   assert.notStrictEqual(g.dernierMail(adresse), premier, 'un nouvel e-mail d\'invitation est parti');
   await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date du dernier envoi');
   await g.verifierLargeur(julie, 'invitation renvoyée');
@@ -247,7 +252,7 @@ test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessa
   await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
   await banc.s.db.doc(`families/${fid}/invitations/paul@exemple.fr`).update({ createdAt: new Date(Date.now() - 2 * 24 * 3600 * 1000) });
   const ligne = julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' });
-  await ligne.filter({ hasText: 'Envoyée il y a 2 jours' }).waitFor();
+  await ligne.filter({ hasText: 'Il y a 2 jours' }).waitFor();
   const avant = g.dernierMail('paul@exemple.fr');
   banc.pannes.set('inviterParEmail', { status: 'UNAVAILABLE' });
   await ligne.locator('button.invitation-renvoyer').click();

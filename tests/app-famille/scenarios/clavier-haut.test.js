@@ -125,7 +125,9 @@ for (const tel of TELEPHONES) {
     await p.click('#btn-invite');
     await g.attendreVue(julie, 'view-invite');
     await p.locator('#invite-email-card').waitFor({ state: 'visible' });
-    defauts.push(...await clavierHaut(julie, 'Inviter par e-mail', '#invite-email', '#view-invite'));
+    // Les visages arrivent des bords à l'ouverture (29/12) : on mesure le clavier, pas leur arrivée.
+    await p.evaluate(() => Promise.all(document.getElementById('invite-scene').getAnimations({ subtree: true }).map((a) => a.finished)));
+    defauts.push(...await clavierHaut(julie, 'Inviter, par e-mail', '#invite-email', '#view-invite'));
     await ranger(julie);
 
     await p.click('#view-invite .back');
