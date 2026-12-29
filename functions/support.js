@@ -540,6 +540,7 @@ async function noterUsage(usage, db = base()) {
   logger.info('supportChat jetons', { lu: n(usage.cache_read_input_tokens), ecrit: n(usage.cache_creation_input_tokens),
     entree: n(usage.input_tokens), sortie: n(usage.output_tokens) });
   await db.doc(`supportQuota/${jour}`).set({ ia }, { merge: true }).catch((e) => logger.warn('Compteur de jetons du chat', e.message));
+  await require('./credits').compter(db, usage);
 }
 
 // Prix Claude Sonnet 5.5 en dollars par million de jetons (vérifiés le 06/12/2026 sur platform.claude.com).

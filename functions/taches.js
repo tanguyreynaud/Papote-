@@ -178,7 +178,7 @@ async function lancer(taches, ms, memoire = suiviDuProcessus) {
 }
 
 // Toutes les clés dont une des tâches a besoin.
-const SECRETS = ['STRIPE_SECRET', 'SENDCLOUD_API', 'MAIL_MOT_DE_PASSE', 'ANTHROPIC_API_KEY', 'FACTURES_MOT_DE_PASSE'].map((n) => defineSecret(n));
+const SECRETS = ['STRIPE_SECRET', 'SENDCLOUD_API', 'MAIL_MOT_DE_PASSE', 'ANTHROPIC_API_KEY', 'FACTURES_MOT_DE_PASSE', 'OVH_SMS'].map((n) => defineSecret(n));
 
 // La fonction planifiée, avec les tâches (nom → fonction async) branchées par index.js.
 // Durée : le pire est le 1er du mois à 4 h (gestionAutomatique ≤ 300 s, purgeMensuelle et gestionCourrier ≤ 540 s,

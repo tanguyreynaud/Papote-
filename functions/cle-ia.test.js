@@ -146,7 +146,7 @@ test('creditEpuise / erreurDefinitive : 400 crédit ≠ 400 document ; 402 ; pan
   assert.strictEqual(erreurDefinitive(new Anthropic.APIConnectionTimeoutError()), false);
 });
 
-test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule par 24 h, distincte de la clé refusée', async () => {
+test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule jusqu\'à la recharge, distincte de la clé refusée', async () => {
   const db = fausseBase();
   const { envoyes, prevenir } = temoin();
   const credit = erreurMsg(400, 'invalid_request_error', MSG_CREDIT);
@@ -161,8 +161,8 @@ test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule par 
   assert.ok(db.docs.has(DOCUMENT_CREDIT) && !db.docs.has(DOCUMENT), 'document à part');
   // La clé refusée a son propre anti-doublon : une alerte malgré celle du crédit.
   assert.strictEqual(await signalerCleIA(erreurApi(401, 'authentication_error'), { db, prevenir, maintenant: T0 + 2 * HEURE }), 'alerte');
-  assert.strictEqual(await signalerCleIA(credit, { db, prevenir, maintenant: T0 + 25 * HEURE }), 'alerte');
-  assert.strictEqual(envoyes.length, 3);
+  assert.strictEqual(await signalerCleIA(credit, { db, prevenir, maintenant: T0 + 25 * HEURE }), 'deja');
+  assert.strictEqual(envoyes.length, 2);
   // Un 400 ordinaire n'alerte pas.
   assert.strictEqual(await signalerCleIA(erreurMsg(400, 'invalid_request_error', 'document: bad'), { db, prevenir, maintenant: T0 + 26 * HEURE }), null);
 });

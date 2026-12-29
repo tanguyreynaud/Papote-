@@ -13,7 +13,7 @@
 // précédent date de plus de 24 h. La clé elle-même n'est jamais lue ici, ni journalisée, ni enregistrée (pas même
 // le message d'erreur d'Anthropic : seulement le code HTTP et le type d'erreur).
 //
-// Crédit Anthropic épuisé (19/11) : même alerte, même rythme (au plus une par 24 h), document interne/creditIa,
+// Crédit Anthropic épuisé (19/11) : une seule alerte jusqu'à ce que ce soit rechargé (29/12), document interne/creditIa,
 // texte « crédit Anthropic épuisé ». Anthropic répond 400 invalid_request_error « Your credit balance is too low… »
 // (ou 402 billing_error) : sans cette alerte, la lecture des factures disait seulement « ne répond pas ».
 //
@@ -40,7 +40,7 @@ const TEXTE = 'La clé IA (Anthropic) est refusée : chat du site, IA de l\'admi
   + 'Créer une nouvelle clé dans la console Anthropic (rubrique API keys), puis prévenir Claude dans le projet Papote : il dit où la coller.';
 // L'e-mail (épuration du 27/11) : ce qu'il faut faire en gras, puis ce qui est en panne.
 const GESTE = 'Créer une nouvelle clé dans la console Anthropic (rubrique API keys), puis prévenir Claude dans le projet Papote : il dit où la coller.';
-const GESTE_CREDIT = 'Recharger le crédit dans la console Anthropic, rubrique Billing. Rien à republier.';
+const GESTE_CREDIT = 'Recharger le crédit dans la console Anthropic, rubrique Billing, puis noter le nouveau solde dans l\'admin, page Services.';
 const EFFET = 'En attendant, le chat du site, l\'IA de l\'admin et la lecture des factures sont en panne.';
 
 const TITRE_CREDIT = 'Crédit Anthropic épuisé';
@@ -139,7 +139,8 @@ async function signalerCleIA(erreur, { source = null, db = null, prevenir = prev
       const snap = await t.get(ref);
       const d = snap.exists ? snap.data() : {};
       const derniere = ms(d.alerteLe);
-      if (derniere && maintenant - derniere < DELAI) {
+      // Crédit épuisé : un seul message, jusqu'à ce qu'une réponse repasse (credits.js le dit et efface alerteLe, 29/12).
+      if (derniere && (motif.document === DOCUMENT_CREDIT || maintenant - derniere < DELAI)) {
         t.set(ref, refus, { merge: true });
         return { deja: true };
       }

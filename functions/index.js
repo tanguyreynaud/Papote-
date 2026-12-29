@@ -4842,6 +4842,11 @@ exports.tachesHoraires = require('./taches').planifier({
       logger.error('Relevé des mises à jour des tablettes', e.message);
       await require('./maj-tablettes').noterEchec({ db, erreur: e.message }).catch(() => {});
     }
+    // Crédits payés d'avance, SMS et Claude (credits.js) : un message avant la fin, un quand c'est rechargé.
+    await require('./credits').verifier(db, {
+      lireSms: process.env.FIRESTORE_EMULATOR_HOST ? null : () => require('./code-telephone').soldeOvh(OVH_SMS.value()),
+      prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
+    }).catch((e) => logger.error('Crédits SMS et Claude', e.message));
     return require('./surveillance').bilanSurveillance({
       db, logger, releveMaj,
       // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
