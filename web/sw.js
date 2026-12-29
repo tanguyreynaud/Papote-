@@ -19,6 +19,9 @@ const PRECACHE = [
   'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
   // Applis Papote (23/12) : pont Android et page « Configurer votre téléphone ».
   'js/appli-android.js', 'js/configurer.js', 'js/moderation.js',
+  // Fenêtres « À faire » illustrées (29/12) : leurs images aussi, pour qu'elles s'ouvrent d'un coup, même sans réseau.
+  'js/scenes.js', 'css/scenes.css',
+  ...['accueil', 'plage', 'pluie', 'qui-0', 'qui-1', 'visage'].map((n) => `scenes/${n}.jpg`),
   // Sonneries à écouter sur le téléphone (Réglages, Sonneries) : gardées, pour un « Écouter » sans attente.
   ...['sonnerie_autrefois', 'sonnerie_classique', 'sonnerie_titania', 'sonnerie_defaut'].map((n) => `sons/${n}.mp3`),
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',
@@ -110,6 +113,8 @@ self.addEventListener('fetch', (event) => {
     // /__/ : connexion Google et réglages Firebase ; ?verif= : test de connexion de l'app.
     if (url.pathname.startsWith('/__/') || url.searchParams.has('verif')) return;
     const nav = event.request.mode === 'navigate';
+    // Images des scènes : elles ne changent pas (un nouveau dessin prend un nouveau nom), la copie du téléphone suffit.
+    if (url.pathname.startsWith('/scenes/')) { event.respondWith(copieDabord(event.request)); return; }
     const cle = url.origin + (url.pathname === '/index.html' ? '/' : url.pathname);
     event.respondWith(reseauDabord(event.request, cle, nav ? 6000 : 0));
   } else if (url.href.startsWith(FIREBASE)) {

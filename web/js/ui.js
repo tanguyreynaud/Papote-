@@ -136,6 +136,29 @@ function adresseTouchable(el) {
   }
 }
 
+// Titre d'une fenêtre illustrée : chaque mot arrive à son tour (css/scenes.css). Le texte lu ne change pas.
+function motAMot(h) {
+  h.replaceChildren(...h.textContent.split(' ').flatMap((m, n) => {
+    const s = document.createElement('span');
+    s.className = 'mot-titre';
+    s.style.setProperty('--n', n);
+    s.textContent = m;
+    return n ? [' ', s] : [s];
+  }));
+}
+// Un numéro dans une phrase : en gras et d'un seul tenant.
+function enGras(p, mot) {
+  for (const n of [...p.childNodes]) {
+    const i = n.nodeType === 3 ? n.data.indexOf(mot) : -1;
+    if (i < 0) continue;
+    const fort = document.createElement('strong');
+    fort.className = 'phrase-numero';
+    fort.textContent = mot;
+    n.replaceWith(n.data.slice(0, i), fort, n.data.slice(i + mot.length));
+    return;
+  }
+}
+
 // Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
 export function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
@@ -379,6 +402,17 @@ export function dialog(message, buttons, extra = null) {
     }
     // Contenu fait sur mesure (choix de l'écran d'accueil de la tablette) : posé entre le titre et les boutons.
     if (extra?.corps) box.append(extra.corps);
+    // Fenêtre illustrée (« À faire », 29/12) : l'image sous la phrase, et sous le champ ou l'adresse s'il y en a.
+    // corpsApres : le contenu (un message d'erreur) reste juste au-dessus des boutons.
+    if (extra?.scene) {
+      const dessus = extra.corps && !extra.corpsApres ? extra.corps : text;
+      if (dessus !== text) text.after(dessus);
+      dessus.after(extra.scene);
+      box.classList.add('dialog-vivant');
+      back.classList.add('vivant');
+      motAMot(h);
+    }
+    if (extra?.gras) enGras(text, extra.gras);
     box.append(row);
     back.append(box);
     // Admin : une question posée pendant un parcours (<dialog> ouverte par showModal, au premier plan, le reste de la
@@ -773,18 +807,19 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
 /**
  * Fenêtre avec un champ à remplir (numéro de portable, code reçu par SMS, 17/12) : corps posé entre le texte et les
  * boutons. boutons : comme dialog ({ label, cls, value } ou { label, cls, action(b, api) }). Rend la valeur de fermeture.
+ * plus.scene : l'image (js/scenes.js) à la place du petit dessin rond.
  */
-export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone') {
+export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone', plus = {}) {
   let api = null;
   return dialog(texte, boutons.map((b) => (b.action ? { ...b, action: (bouton) => b.action(bouton, api) } : b)), {
-    title: titre, stack: true, icone, corps, cls: 'dialog-champ', api: (a) => { api = a; },
+    title: titre, stack: true, icone: plus.scene ? null : icone, corps, cls: 'dialog-champ', ...plus, api: (a) => { api = a; },
   });
 }
 
 /** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */
 export function fenetreEtapes(v) {
   return dialog(v.texte, [{ label: 'Compris', value: true, cls: 'primary' }], {
-    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes,
+    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes, scene: v.scene,
   });
 }
 
@@ -798,7 +833,7 @@ export function fenetreReessayer(v, reessayer) {
   dialog(v.texte, [
     { label: 'Réessayer', cls: 'primary', action: () => { api.fermer(false); reessayer(); } },
     { label: 'Fermer', value: false, cls: 'link' },
-  ], { title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire' : '', etapes: v.etapes, api: (a) => { api = a; } });
+  ], { title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire' : '', etapes: v.etapes, scene: v.scene, api: (a) => { api = a; } });
   return { fermer: () => { if (api?.ouverte()) api.fermer(false); } };
 }
 
@@ -836,7 +871,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
  * dépend du navigateur (Chrome, Samsung Internet, Safari ; les autres passent par Chrome ou Safari). Un seul message « Dans Chrome » envoyait
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
-export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer Papote') {
+export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer Papote', scene = null) {
   // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
   // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
   // copier === 'secours' (Chrome et Firefox sur iPhone) : les étapes d'abord, et de quoi passer par Safari si
@@ -845,7 +880,7 @@ export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer P
   if (copier === 'secours') boutons.push({ label: 'Introuvable ? Copier le lien pour Safari', value: 'copier', cls: 'link' });
   else if (copier) boutons = [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }];
   return dialog(ou, boutons, {
-    title: titre, stack: true, cls: 'dialog-que-faire', etapes,
+    title: titre, stack: true, cls: 'dialog-que-faire', etapes, scene,
   });
 }
 

@@ -82,17 +82,16 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
   // Carte compacte (23/12) : le numéro et les deux boutons sont dans la petite fenêtre qu'ouvre la carte.
   assert.match(await julie.page.locator('#contact-encart').innerText(), /Enregistrez son numéro/);
   const fenetre = await g.ouvrirCarte(julie, '#contact-encart');
-  assert.strictEqual((await fenetre.locator('.dialog-title').innerText()).replace(/\u00a0/g, ' '), 'Mamie Emma vous appelle du 06 98 76 54 32');
+  // Fenêtre illustrée (29/12) : le numéro est dans la phrase, en gras.
+  assert.strictEqual((await fenetre.locator('.dialog-title').innerText()).replace(/\s+/g, ' '), 'Reconnaissez ses appels');
+  assert.match((await fenetre.locator(':scope > p').first().innerText()).replace(/\s+/g, ' '), /^Mamie Emma vous appelle du 06 98 76 54 32\. Enregistrez-le dans vos contacts\.$/);
   // V13 (testeur, 17/11) : le numéro n'est jamais coupé en fin de ligne, même sur un petit écran.
   const taille = julie.page.viewportSize();
   for (const largeur of [320, 360, 390]) {
     await julie.page.setViewportSize({ width: largeur, height: taille.height });
-    const coupe = await fenetre.locator('.dialog-title').evaluate((h) => {
+    const coupe = await fenetre.locator('.phrase-numero').evaluate((h) => {
       const r = document.createRange();
-      const t = h.firstChild;
-      const i = t.textContent.indexOf('06');
-      r.setStart(t, i);
-      r.setEnd(t, t.textContent.length);
+      r.selectNodeContents(h);
       return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
     });
     assert.strictEqual(coupe, 1, `numéro sur une seule ligne à ${largeur} px`);

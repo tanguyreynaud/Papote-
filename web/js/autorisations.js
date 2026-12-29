@@ -291,6 +291,14 @@ export function messageNotifications(nom, a = appareil()) {
   return { titre: 'Notifications non autorisées', texte: `Pour que votre téléphone sonne quand ${nom} appelle :`, etapes: pas };
 }
 
+/** Les mêmes étapes en moins de mots, sous l'image de la fenêtre « Activez les notifications » (29/12). */
+export const etapesCourtes = (pas) => pas.map((e) => {
+  if (/^Touchez le petit symbole/.test(e.titre)) return { ...e, titre: 'Touchez le symbole devant l\'adresse', texte: e.texte.replace(/^Dans [^:]+: (.)/, (m, c) => c.toUpperCase()) };
+  if (e.titre === 'Revenez dans Papote') return { ...e, titre: 'Fermez Papote, puis rouvrez-la', texte: '' };
+  if (e.titre === 'Notifications' && /^Activez l'interrupteur/.test(e.texte)) return { ...e, titre: 'Activez « Notifications »', texte: /OK/.test(e.texte) ? 'Puis touchez « OK ».' : '' };
+  return e;
+});
+
 // Le téléphone (Android) bloque la caméra ou le micro au navigateur qui porte Papote : le réglage est dans les
 // Paramètres du téléphone, à la ligne de ce navigateur (une appli installée depuis Chrome ou Samsung Internet suit
 // les autorisations de ce navigateur). Mots d'Android : « Appareil photo » et « Micro ».

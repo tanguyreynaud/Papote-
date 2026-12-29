@@ -1,0 +1,234 @@
+/* Fenêtres « À faire » illustrées (Tanguy, 29/12) et leurs petites scènes (js/scenes.js).
+   Règle : chaque élément est écrit ici dans son état FINAL ; les animations ne donnent que le départ (« from »). Ainsi,
+   sans animation (réglage du téléphone, téléphone qui peine), l'image est simplement finie. On n'anime que transform et
+   opacity (le téléphone les fait sans redessiner la page) : ni flou, ni filtre, ni ombre animés. */
+
+.dialog-back.vivant { padding: 14px; }
+.dialog.dialog-vivant { max-width: 362px; padding: 28px 18px 16px; border-radius: 28px; text-align: center; overflow-x: hidden;
+  background:
+    radial-gradient(330px 300px at 100% 0, rgba(206, 193, 255, .6), rgba(206, 193, 255, 0)),
+    var(--surface); }
+:root .dialog.dialog-vivant:has(> .dialog-croix.ajoutee):not(.dialog-menu) > .dialog-title,
+.dialog-vivant > .dialog-title { margin: 0; padding: 0 34px; font-size: 27px; font-weight: 800; line-height: 1.1; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
+.dialog.dialog-vivant > p { margin: 10px 4px 0; font-size: 17px; line-height: 1.38; color: var(--text); text-wrap: balance; }
+.dialog-vivant > p.dialog-adresse { display: inline-block; margin: 10px 0 0; font-size: 16px; font-weight: 700; }
+.dialog-vivant > .tel-code { margin: 14px 0 0; }
+.dialog-vivant > .tel-code .error { margin: 0 0 6px; }
+.dialog-vivant > .tel-code input { margin-bottom: 8px; }
+.dialog-vivant > p.error { margin: 0 4px 12px; color: var(--danger); font-size: 15px; }
+.dialog-vivant > .dialog-buttons { position: relative; z-index: 6; gap: 8px; }
+.dialog-vivant > .dialog-buttons .primary { min-height: 52px; font-size: 17px; }
+.dialog-vivant .phrase-numero { font-weight: 700; white-space: nowrap; }
+
+/* Le titre arrive mot à mot, le texte ensuite ; les boutons sont là tout de suite. */
+.dialog-vivant .mot-titre { display: inline-block; animation: sc-monte .8s calc(.05s + var(--n) * .08s) cubic-bezier(.16, 1, .3, 1) both; }
+
+.sce { position: relative; height: calc(var(--h) * var(--z, 1)); margin: 8px -18px 0; overflow: hidden; pointer-events: none; background: radial-gradient(230px 48% at 0 50%, var(--peche, rgba(255, 206, 188, .55)), transparent); }
+.sce::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: 5; background: linear-gradient(to bottom, transparent, var(--surface)); }
+/* Bas du téléphone (Safari, Samsung Internet, Edge) : le haut se fond aussi. */
+.sce.par-le-bas::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 26px; z-index: 5; background: linear-gradient(to top, transparent, var(--surface)); }
+.sce-cadre { position: absolute; left: 50%; top: 0; width: 362px; height: var(--h); margin-left: -181px; transform: scale(var(--z, 1)); transform-origin: 50% 0; text-align: left; font-size: 15px; line-height: 1.2; color: #24212f; }
+.sce-cadre [class^="sc-"] { position: absolute; box-sizing: border-box; left: var(--x, 0); top: var(--y, 0); }
+.sce svg { display: block; }
+
+.sc-tel, .sc-tab { background: #1c1a20; transform: rotate(var(--r)); box-shadow: inset 0 0 0 1.5px #57525f, 0 18px 30px rgba(50, 35, 90, .26); animation: sc-entre 1.4s var(--t, .1s) cubic-bezier(.16, 1, .3, 1) both; }
+.sce-cadre .sc-tel { width: var(--w); height: calc(var(--w) * 2.1); padding: 8px; border-radius: 40px; }
+.sce-cadre .sc-tab { width: var(--w); height: calc((var(--w) - 18px) / 1.6 + 18px); padding: 9px; border-radius: 22px; }
+.sce-cadre .sc-ecran { position: relative; left: 0; top: 0; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 33px; background: #fdfaf5; }
+.sce-cadre .sc-tab > .sc-ecran { border-radius: 14px; }
+.sce-cadre .sc-verrou { inset: 0; padding-top: 24px; background: linear-gradient(160deg, #c7d2fe, #e9d5ff 45%, #fecdd3); color: #fff; font: 800 76px/1 var(--display); text-align: center; text-shadow: 0 2px 10px rgba(50, 35, 90, .28); }
+.sc-ecran img { display: block; width: 100%; }
+.sce-cadre .sc-fond { inset: 0 auto auto 0; }
+.sce-cadre .sc-fond.sous-barre { top: 62px; }
+.sce-cadre .sc-suite { inset: 0; animation: sc-parait .9s var(--t) ease-in-out both; }
+.sc-suite em { position: absolute; left: 47%; right: 8px; bottom: 9px; overflow: hidden; font-size: 13px; font-style: normal; font-weight: 700; color: #fff; text-shadow: 0 1px 4px #000; white-space: nowrap; text-overflow: ellipsis; }
+
+.sce-cadre .sc-visage { display: grid; place-items: center; overflow: hidden; border: 4px solid #fff; border-radius: 50%; object-fit: cover; background: #4f46e5; color: #fff; font: 800 38px/1 var(--display); box-shadow: 0 8px 18px rgba(50, 35, 90, .26); }
+.sce-cadre .sc-visage.rond { width: 92px; height: 92px; z-index: 3; animation: sc-saute .9s var(--t) cubic-bezier(.2, 1.4, .4, 1) both; }
+.sce-cadre .sc-visage.grand { position: relative; left: auto; top: auto; width: 86px; height: 86px; margin-top: 10px; background: rgba(255, 255, 255, .2); box-shadow: none; }
+.sc-visage svg { width: 54%; height: 54%; }
+.sce-cadre .sc-visage.portrait { width: 106px; height: 106px; border-width: 6px; z-index: 3; animation: sc-saute .9s var(--t) cubic-bezier(.2, 1.4, .4, 1) both; }
+.sc-visage.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: sc-saute .7s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
+
+.sce-cadre .sc-appel { inset: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 10px 0; color: #fff; text-align: center; background: linear-gradient(165deg, #5b52ee, #312e81 75%); }
+.sc-appel.dessus { animation: sc-parait .8s var(--t) ease-in-out both; }
+.sc-appel small { font-size: 14px; }
+.sc-appel b { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font: 800 25px/1.15 var(--display); overflow-wrap: anywhere; }
+.sce-cadre .sc-touches { position: relative; left: auto; top: auto; display: flex; gap: 42px; margin-top: 14px; }
+.sc-touches i { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #dc2626; }
+.sc-touches i + i { background: #16a34a; }
+.sc-touches svg { width: 26px; height: 26px; }
+.sc-touches i:first-child svg { transform: rotate(135deg); }
+
+.sce-cadre .sc-coeur { width: var(--w); color: var(--c); z-index: 4; transform: rotate(var(--r)); animation: sc-saute .8s var(--t) cubic-bezier(.2, 1.6, .4, 1) both; }
+.sc-coeur svg { width: 100%; height: auto; }
+.sce-cadre .sc-past { display: grid; place-items: center; width: var(--w); height: var(--w); border: 4px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 6px 14px rgba(50, 35, 90, .26); z-index: 4; animation: sc-saute .6s var(--t) cubic-bezier(.2, 1.6, .4, 1) both; }
+.sc-past svg { width: 54%; height: 54%; }
+.sce-cadre .sc-doigt { width: 46px; height: 46px; margin: -23px; border: 3px solid rgba(255, 255, 255, .9); border-radius: 50%; background: rgba(79, 70, 229, .3); opacity: 0; z-index: 4; animation: sc-touche .8s var(--t) both; }
+
+.sce-cadre .sc-mot { display: flex; align-items: center; gap: 7px; padding: 7px 12px 7px 8px; border-radius: 16px; background: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 6px 16px rgba(50, 35, 90, .2); z-index: 4; animation: sc-saute .55s var(--t) cubic-bezier(.2, 1.5, .4, 1) both; }
+.sc-mot i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #15803d; }
+.sc-mot svg { width: 14px; height: 14px; }
+.sce-cadre .sc-mot.gros { padding: 9px 14px 9px 10px; font-size: 17px; }
+.sce-cadre .sc-notif { left: 22px; right: 22px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 20px; background: #fff; box-shadow: 0 10px 24px rgba(50, 35, 90, .22); transform: rotate(var(--r)); z-index: 4; animation: sc-tombe .9s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.sc-notif > svg { width: 44px; height: 44px; flex: none; }
+.sc-notif > span { min-width: 0; line-height: 1.25; }
+.sc-notif b { display: block; overflow: hidden; font-size: 16px; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Navigateur : sa barre, son menu, puis Papote parmi les autres applis. */
+.sce-cadre .sc-barre { left: 0; right: 0; top: 0; height: 62px; display: flex; align-items: center; gap: 8px; padding: 12px 8px 6px 12px; background: #fff; box-shadow: inset 0 -1px #ebe6f3; }
+.sc-barre em { flex: 1; height: 36px; padding: 0 12px; border-radius: 18px; background: #f0eef5; font-size: 15px; font-style: normal; line-height: 36px; }
+.sc-barre > svg { width: 18px; height: 18px; margin: 0 -34px 0 8px; z-index: 1; }
+.sc-barre > svg + em { padding-left: 32px; }
+.sc-barre b { display: grid; place-items: center; min-width: 36px; font-size: 24px; line-height: 1; }
+.sc-barre b svg { width: 24px; height: 24px; }
+.sce-cadre .sc-barre.bas { top: auto; bottom: 0; height: 56px; justify-content: flex-end; padding: 0 18px 12px; box-shadow: inset 0 1px #ebe6f3; }
+.sce-cadre .sc-barre.bas.milieu { justify-content: center; }
+.sce-cadre .sc-menu { left: auto; right: 8px; top: 50px; width: 236px; display: grid; gap: 4px; padding: 12px 8px; border-radius: 16px; background: #fff; box-shadow: 0 10px 24px rgba(30, 20, 60, .28); transform-origin: 100% 0; animation: sc-ouvre .45s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.sc-menu em, .sc-rib em, .sc-reglages em { display: block; height: 9px; margin: 8px 10px; border-radius: 5px; background: #e6e2ef; }
+.sc-menu strong { display: flex; align-items: center; gap: 9px; padding: 11px 9px; border-radius: 11px; background: #efedfe; color: #4338ca; font-size: 15px; line-height: 1.15; }
+.sc-menu svg { width: 22px; height: 22px; }
+.par-le-bas .sc-menu { top: auto; bottom: 60px; right: 23px; transform-origin: 50% 100%; }
+.sce-cadre .sc-bureau { inset: 0; background: linear-gradient(160deg, #c7d2fe, #e9d5ff 45%, #fecdd3); animation: sc-parait .5s var(--t) both; }
+.sc-bureau.la { animation: none; }
+.sc-bureau > span { position: absolute; left: 24px; right: 24px; top: 50px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px 16px; }
+.par-le-bas .sc-bureau > span { top: auto; bottom: 34px; }
+.sc-bureau i { position: relative; height: 0; padding-bottom: 100%; border-radius: 15px; background: rgba(255, 255, 255, .6); font-style: normal; }
+.sce-cadre .sc-bureau .sc-papote { position: relative; left: auto; top: auto; background: none; }
+.sc-papote img { position: absolute; inset: 0; border-radius: 15px; box-shadow: 0 6px 14px rgba(60, 40, 160, .35); animation: sc-pose .8s calc(var(--t) + .4s) cubic-bezier(.2, 1.5, .4, 1) both; }
+.sc-bureau.la .sc-papote img { animation: none; }
+.sc-papote small { position: absolute; left: -10px; right: -10px; top: 104%; font-size: 14px; font-weight: 700; text-align: center; }
+
+.sce-cadre .sc-panneau { left: 14px; right: 14px; top: 56px; padding: 14px; border-radius: 18px; background: #fff; box-shadow: 0 10px 24px rgba(30, 20, 60, .28); transform-origin: 10% 0; animation: sc-ouvre .45s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.icone .sc-panneau, .reglages .sc-panneau { top: 96px; }
+.sc-panneau > b { display: block; margin-bottom: 8px; font-size: 15px; color: #5f5a6b; }
+.sce .sc-panneau p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 700; }
+.sc-panneau svg { width: 26px; height: 26px; }
+.sce-cadre .sc-inter { position: relative; left: auto; top: auto; width: 52px; height: 31px; margin-left: auto; overflow: hidden; border-radius: 16px; background: #cfcadc; }
+.sc-inter::before { content: ""; position: absolute; inset: 0; background: #4f46e5; animation: sc-parait .3s var(--t) both; }
+.sc-inter::after { content: ""; position: absolute; right: 3px; top: 3px; width: 25px; height: 25px; border-radius: 50%; background: #fff; animation: sc-glisse .3s var(--t) cubic-bezier(.3, .7, .2, 1) both; }
+.sce-cadre .sc-reglages { inset: 0; padding: 34px 20px; background: #f4f2f8; }
+.sc-reglages b { font: 800 26px/1 var(--display); }
+.sc-reglages em { height: 44px; margin: 14px 0 0; border-radius: 14px; background: #fff; }
+
+/* Carte bancaire et RIB. */
+.sce-cadre .sc-cb { width: 236px; height: 148px; border-radius: 18px; background: linear-gradient(135deg, #312e81, #4f46e5 55%, #8b83ff); color: #fff; box-shadow: 0 14px 26px rgba(50, 35, 90, .3); transform: rotate(var(--r)); animation: sc-recule 2.6s var(--t) both; }
+.sc-cb b { position: absolute; right: 18px; top: 16px; font: 800 17px/1 var(--display); }
+.sc-cb i { position: absolute; left: 20px; top: 44px; width: 38px; height: 28px; border-radius: 7px; background: linear-gradient(135deg, #fde68a, #d9a93b); }
+.sc-cb em { position: absolute; left: 20px; top: 84px; font-size: 18px; font-style: normal; font-weight: 700; letter-spacing: .09em; }
+.sc-cb strong { position: absolute; left: 20px; bottom: 15px; font-size: 16px; }
+.sce-cadre .sc-cercle { left: 8px; top: auto; bottom: 4px; width: 112px; height: 40px; overflow: visible; animation: sc-saute .6s 1.3s cubic-bezier(.2, 1.5, .4, 1) both; }
+.sc-cercle path { fill: none; stroke: #ff5a5a; stroke-width: 4; }
+.sce-cadre .sc-rib { width: var(--w, 236px); height: 158px; padding: 15px 17px; overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 14px 26px rgba(50, 35, 90, .26); transform: rotate(var(--r)); animation: sc-arrive 1.1s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.sc-rib b { display: flex; align-items: center; gap: 9px; font: 800 23px/1 var(--display); color: #4338ca; }
+.sc-rib b svg { width: 27px; height: 27px; }
+.sc-rib em { height: 8px; margin: 9px 0 0; background: #ebe7f5; }
+.sc-rib small { display: block; margin-top: 13px; font-size: 13px; font-weight: 700; color: #5f5a6b; }
+.sc-rib strong { font-size: 16px; letter-spacing: .03em; white-space: nowrap; }
+
+/* Étapes : numéros pleins, dans l'ordre de l'image. */
+.dialog-vivant > .dialog-etapes { position: relative; z-index: 6; display: grid; gap: 10px; margin: 6px 4px 14px; text-align: left; }
+.dialog-vivant > .dialog-etapes li { grid-template-columns: 34px 1fr; align-items: center; gap: 12px; padding: 0; }
+.dialog-vivant > .dialog-etapes li::before, .dialog-vivant > .dialog-etapes .etape-icone { display: none; }
+.dialog-vivant > .dialog-etapes .etape-num { display: grid; width: 34px; height: 34px; font: 800 17px/1 var(--display); }
+.dialog-vivant > .dialog-etapes .etape-texte { padding: 0; font-size: 15px; line-height: 1.25; }
+.dialog-vivant > .dialog-etapes .etape-texte strong { font-size: 17px; }
+.dialog-vivant > .dialog-etapes .etape-detail:empty { display: none; }
+
+@keyframes sc-monte { from { opacity: 0; transform: translateY(18px); } }
+@keyframes sc-parait { from { opacity: 0; } }
+@keyframes sc-entre { from { opacity: 0; transform: translateY(220px) rotate(calc(var(--r) * 2.4)); } }
+@keyframes sc-saute { from { opacity: 0; transform: scale(.3) rotate(var(--r, 0deg)); } }
+@keyframes sc-tombe { from { opacity: 0; transform: translateY(-60px) rotate(0deg); } }
+@keyframes sc-touche { 0% { opacity: 0; transform: scale(1.7); } 40% { opacity: 1; transform: scale(1); } 65% { opacity: 1; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.2); } }
+@keyframes sc-ouvre { from { opacity: 0; transform: scale(.6); } }
+@keyframes sc-pose { from { opacity: 0; transform: translateY(-70px) scale(1.7); } }
+@keyframes sc-glisse { from { transform: translateX(-21px); } }
+@keyframes sc-arrive { from { opacity: 0; transform: translate(260px, 50px) rotate(calc(var(--r) * 3)); } }
+/* La carte arrive, se laisse regarder, puis recule pour laisser la place au RIB. */
+@keyframes sc-recule {
+  0% { opacity: 0; transform: translate(var(--rx), 220px) rotate(0deg); animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+  40%, 60% { opacity: 1; transform: translate(var(--rx), var(--ry)) rotate(calc(var(--r) + var(--rr))); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+}
+
+/* ---------- Les cartes « À faire » de l'accueil (Tanguy, 29/12 : « les trucs avant qu'on clique dessus ») ----------
+   Même taille et mêmes mots qu'avant ; à droite, une petite scène à la place du rond et de la flèche. */
+#badges-liste > .af { position: relative; overflow: hidden; justify-content: center; gap: 4px; min-height: 95px; padding: 5px 108px 5px 16px;
+  background:
+    radial-gradient(150px 120px at 100% 0, rgba(196, 181, 253, .75), rgba(196, 181, 253, 0)),
+    radial-gradient(170px 110px at 62% 100%, rgba(255, 206, 188, .8), rgba(255, 206, 188, 0)), #f4f1ff; }
+#badges-liste > .af[hidden] { display: none; }
+#badges-liste .af-titre { font-size: 14px; }
+#badges-liste .af-texte strong { font-family: var(--display); font-size: 16.5px; font-weight: 800; line-height: 1.15; color: var(--text); overflow-wrap: anywhere; }
+#badges-liste .af-texte .small { margin-top: 2px; color: var(--text); opacity: .82; }
+#badges-liste :is(.af-icone, .af-chev) { display: none; }
+.af-scene { position: absolute; right: 0; bottom: 0; width: 132px; height: 95px; pointer-events: none; transform: scale(var(--zc, .95)); transform-origin: 100% 100%; }
+.af-scene [class^="cs-"] { position: absolute; box-sizing: border-box; left: var(--x, 0); top: var(--y, 0); }
+.af-scene svg { display: block; width: 58%; height: 58%; }
+.cs-tel, .cs-tab { background: #1c1a20; transform: rotate(var(--r)); box-shadow: 0 6px 12px rgba(50, 35, 90, .28); animation: cs-monte .9s .15s cubic-bezier(.16, 1, .3, 1) both; }
+.cs-tel { width: 74px; height: 148px; padding: 3px; border-radius: 15px; }
+.cs-tab { width: 112px; height: 74px; padding: 4px; border-radius: 10px; }
+.af-scene .cs-ecran { position: relative; left: 0; top: 0; display: block; height: 100%; overflow: hidden; border-radius: 12px; background: linear-gradient(160deg, #c7d2fe, #e9d5ff 45%, #fecdd3); }
+.cs-tab img { display: block; width: 100%; height: 100%; border-radius: 6px; object-fit: cover; }
+.af-scene .cs-grille { left: 7px; right: 7px; top: 13px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 5px; }
+.cs-grille i { position: relative; height: 0; padding-bottom: 100%; border-radius: 5px; background: rgba(255, 255, 255, .65); }
+.cs-grille img { position: absolute; left: -4px; top: -4px; width: calc(100% + 8px); height: calc(100% + 8px); border-radius: 7px; box-shadow: 0 3px 7px rgba(60, 40, 160, .45); animation: cs-pose .8s .8s cubic-bezier(.2, 1.5, .4, 1) both; }
+.af-scene .cs-appel { inset: 0; padding-top: 11px; background: linear-gradient(165deg, #5b52ee, #312e81 80%); }
+.cs-appel b, .cs-fiche b { display: block; overflow: hidden; margin-top: 5px; font: 800 9px/1.2 var(--display); color: #fff; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.af-scene .cs-visage { display: grid; place-items: center; overflow: hidden; border: 2.5px solid #fff; border-radius: 50%; object-fit: cover; background: #4f46e5; color: #fff; font: 800 18px/1 var(--display); }
+.af-scene .cs-visage.centre { position: relative; left: auto; top: auto; width: 38px; height: 38px; margin: 0 auto; }
+.af-scene .cs-visage.rond { width: 46px; height: 46px; animation: cs-saute .6s .6s cubic-bezier(.2, 1.5, .4, 1) both; }
+.af-scene .cs-past { display: grid; place-items: center; width: var(--w); height: var(--w); border: 2.5px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 3px 7px rgba(50, 35, 90, .28); animation: cs-saute .55s var(--t) cubic-bezier(.2, 1.6, .4, 1) both; }
+.af-scene .cs-coeur { width: 18px; color: #ff4d74; transform: rotate(var(--r)); animation: cs-saute .6s 1.2s cubic-bezier(.2, 1.6, .4, 1) both; }
+.af-scene .cs-coeur svg { width: 100%; height: auto; }
+.cs-fiche { width: 92px; height: 88px; padding-top: 8px; border-radius: 13px; background: #fff; transform: rotate(var(--r)); box-shadow: 0 6px 12px rgba(50, 35, 90, .26); animation: cs-monte .9s .15s cubic-bezier(.16, 1, .3, 1) both; }
+.cs-fiche b { font-size: 12px; color: #24212f; }
+.af-scene .cs-sms { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 11px; background: #fff; color: #24212f; font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; transform: rotate(var(--r)); box-shadow: 0 5px 10px rgba(50, 35, 90, .24); animation: cs-saute .55s .8s cubic-bezier(.2, 1.5, .4, 1) both; }
+.af-scene .cs-sms svg { width: 20px; height: 20px; }
+.cs-cb { width: 98px; height: 62px; border-radius: 9px; background: linear-gradient(135deg, #312e81, #4f46e5 55%, #8b83ff); color: #fff; transform: rotate(var(--r)); box-shadow: 0 6px 12px rgba(50, 35, 90, .28); animation: cs-monte .9s .15s cubic-bezier(.16, 1, .3, 1) both; }
+.cs-cb b { position: absolute; right: 9px; top: 6px; font: 800 10px/1.3 var(--display); }
+.cs-cb i { position: absolute; left: 10px; top: 17px; width: 16px; height: 12px; border-radius: 3px; background: linear-gradient(135deg, #fde68a, #d9a93b); }
+.cs-cb em { position: absolute; left: 32px; right: 10px; top: 21px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .4); }
+.cs-cb strong { position: absolute; left: 10px; bottom: 7px; font: 700 13px/1.2 var(--display); color: #fff; }
+.af-scene .cs-cercle { left: 3px; top: auto; bottom: 0; width: 58px; height: 27px; overflow: visible; animation: cs-saute .5s 1s cubic-bezier(.2, 1.5, .4, 1) both; }
+.cs-cercle path { fill: none; stroke: #ff5a5a; stroke-width: 6; }
+.cs-rib { width: 92px; height: 62px; padding: 8px 10px; border-radius: 9px; background: #fff; transform: rotate(var(--r)); box-shadow: 0 6px 12px rgba(50, 35, 90, .26); animation: cs-cote .9s .5s cubic-bezier(.16, 1, .3, 1) both; }
+.cs-rib b { display: block; font: 800 16px/1 var(--display); color: #4338ca; }
+.cs-rib em { display: block; height: 5px; margin-top: 7px; border-radius: 3px; background: #e2ddf1; }
+/* Pas encore à l'écran (la carte d'après) : elle attend d'être vue pour jouer. */
+.af-scene.attend { visibility: hidden; }
+.af-scene.attend *, .af-scene.fixe * { animation: none !important; }
+@keyframes cs-monte { from { opacity: 0; transform: translateY(60px) rotate(calc(var(--r) + 10deg)); } }
+@keyframes cs-saute { from { opacity: 0; transform: scale(.2); } }
+@keyframes cs-pose { from { opacity: 0; transform: translateY(-34px) scale(1.6); } }
+@keyframes cs-cote { from { opacity: 0; transform: translateX(70px) rotate(calc(var(--r) + 14deg)); } }
+@media (max-width: 345px) { .af-scene { --zc: .78; } #badges-liste > .af { padding-right: 90px; } }
+
+.sce.fixe *, .sce.fixe *::before, .sce.fixe *::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sce *, .sce *::before, .sce *::after, .af-scene *, .dialog-vivant .mot-titre { animation: none !important; }
+}
+
+/* Petits écrans et texte agrandi : l'image se réduit, jamais le texte ni les boutons. */
+@media (max-width: 375px) { .sce { --z: .93; } .dialog-vivant > .dialog-title { font-size: 25px !important; } }
+@media (max-width: 345px) { .sce { --z: .8; } .dialog-vivant > .dialog-title { font-size: 23px !important; padding: 0 30px !important; } }
+@media (max-height: 760px) { .sce { --z: .82; } }
+@media (max-height: 700px) {
+  .sce { --z: .76; }
+  .dialog-que-faire .sce { --z: .64; }
+  /* Les boutons restent en bas, comme dans toutes les fenêtres sur petit écran. */
+  .dialog-vivant > .dialog-buttons { position: sticky; bottom: -16px; margin-bottom: -16px; padding: 4px 0 16px; }
+  .dialog-vivant.dialog-que-faire > .dialog-buttons { background: var(--surface); }
+}
+@media (max-height: 600px) { .sce { --z: .56; } .dialog-que-faire .sce { --z: .44; } }
+@media (max-height: 520px) { .sce { display: none; } .dialog-vivant > .dialog-buttons, .dialog-vivant > .dialog-etapes { margin-top: 14px; } }
+.clavier-dessus .sce { display: none; }
+.clavier-dessus .dialog-vivant > .dialog-buttons { margin-top: 14px; }
+
+/* Thème sombre : mêmes lueurs, plus douces. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dialog.dialog-vivant { background: radial-gradient(330px 300px at 100% 0, rgba(129, 120, 248, .26), rgba(129, 120, 248, 0)), var(--surface); --peche: rgba(251, 146, 120, .16); }
+}
+:root[data-theme="dark"] .dialog.dialog-vivant { background: radial-gradient(330px 300px at 100% 0, rgba(129, 120, 248, .26), rgba(129, 120, 248, 0)), var(--surface); --peche: rgba(251, 146, 120, .16); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #badges-liste > .af { background: radial-gradient(150px 120px at 100% 0, rgba(129, 120, 248, .34), rgba(129, 120, 248, 0)), radial-gradient(170px 110px at 62% 100%, rgba(251, 146, 120, .18), rgba(251, 146, 120, 0)), #2a2740; } }
+:root[data-theme="dark"] #badges-liste > .af { background: radial-gradient(150px 120px at 100% 0, rgba(129, 120, 248, .34), rgba(129, 120, 248, 0)), radial-gradient(170px 110px at 62% 100%, rgba(251, 146, 120, .18), rgba(251, 146, 120, 0)), #2a2740; }
