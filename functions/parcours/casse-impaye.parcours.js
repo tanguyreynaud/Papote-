@@ -220,7 +220,7 @@ test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel �
   assert.strictEqual(d.statut, 'due');
   assert.strictEqual(d.montant, 2990);
   const arret = mailsA(paul.email).find((m) => /Papote arrête votre abonnement/.test(m));
-  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés\. Réglez avant .* l'abonnement continue.*Nous réessaierons le prélèvement dans 7 jours/);
+  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés, sans compter les jours de pause\. Réglez avant .* l'abonnement continue.*Nous réessaierons le prélèvement dans 7 jours/);
 
   // J+7 : nouvel essai refusé, un rappel ; la tâche qui repasse le même jour n'en refait pas.
   s.avancer(7);

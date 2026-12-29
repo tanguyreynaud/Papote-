@@ -37,8 +37,8 @@ async function arreteePourImpaye(prenom) {
   s.boite.length = 0;
   for (let j = 0; j < 38; j += 1) {
     s.avancer(1);
-    // Un mois plus tard, Stripe présente aussi le mois suivant, refusé lui aussi : deux mois dus.
-    if (j === 30) { s.stripe.banqueRefusePrelevement(f.id); await s.calme(); }
+    // Un mois plus tard, Stripe présente aussi le mois suivant : deux mois dus, le second sans les jours de pause.
+    if (j === 30) { s.stripe.moisEnBrouillon(f.id, 'past_due'); await s.calme(); }
     for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t);
   }
   assert.ok(abo(f.id).cancel_at, 'arrêt automatique demandé');
@@ -56,6 +56,7 @@ const finir = async (id) => {
 };
 
 const abonnement = async (fid) => (await famille(fid)).abonnement;
+const { euros } = require('../mail');
 const CONTINUE = 'Merci, votre retard est réglé : Papote continue';
 
 test('retard réglé avant la date d\'arrêt : l\'arrêt est annulé, un seul e-mail, les mois suivants sont prélevés', async () => {
@@ -220,7 +221,15 @@ test('relances de Stripe finies (« unpaid ») : le mois resté en brouillon se 
     for (const t of ['finDeGrace', 'restitutions']) await deuxFois(t);
   }
   const arret = s.boite.find((m) => m.a === f.qui.email && m.sujet === 'Papote arrête votre abonnement');
-  assert.match(arret.texte, /59,80 € à régler/, 'les deux mois sont dits');
+  // Le mois refusé en entier, et le suivant sans ses jours de pause (Tanguy, 29/12 : « il faut qu'il paie au prorata »).
+  const [plein, partiel] = ouvertes(f.id);
+  assert.strictEqual(plein.amount_due, 2990);
+  const [, jours, sur] = partiel.lines.data[1].description.match(/^Jours de pause non comptés : (\d+) sur (\d+)$/).map(Number);
+  assert.strictEqual(sur - jours, 7, 'les 7 jours avant la pause sont dus');
+  assert.strictEqual(partiel.amount_due, Math.round((2990 * 7) / sur));
+  const du = euros(plein.amount_due + partiel.amount_due);
+  assert.ok(arret.texte.includes(`Il reste ${du} à régler`), `${du} dans l'e-mail`);
+  assert.strictEqual((await commande(f.id)).dette.montant, plein.amount_due + partiel.amount_due);
   assert.strictEqual(ouvertes(f.id).length, 2);
   for (const x of ouvertes(f.id)) s.stripe.payerFacture(x.id);
   await s.calme();
@@ -262,4 +271,42 @@ test('second impayé après une reprise : pause, nouvel arrêt annoncé, réglé
   await s.calme();
   assert.strictEqual((await abonnement(fid)).resiliationLe, null);
   assert.strictEqual(sujets(qui.email).filter((x) => x === CONTINUE).length, 1);
+});
+
+test('réglé en cours de mois : les jours de pause sont retirés du prélèvement suivant, et du dernier mois à l\'arrêt', async () => {
+  for (const arrete of [false, true]) {
+    const f = await abonnee(arrete ? 'Iris' : 'Jade');
+    s.avancer(30);
+    s.stripe.banqueRefusePrelevement(f.id);
+    await s.calme();
+    // En pause au bout de 7 jours, réglé 11 jours après.
+    for (let j = 0; j < 8; j += 1) { s.avancer(1); await deuxFois('finDeGrace'); }
+    assert.strictEqual((await abonnement(f.fid)).statut, 'suspendu');
+    s.avancer(10);
+    s.stripe.banqueAccepteEnRetard(f.id);
+    await s.calme();
+    assert.strictEqual((await abonnement(f.fid)).statut, 'actif');
+    assert.strictEqual((await commande(f.id)).pausesImpaye.length, 1);
+    const jours = 11;
+    if (arrete) {
+      await s.appeler('resilierAbonnement', { fid: f.fid }, f.qui);
+      await finir(f.id);
+      const m = (await commande(f.id)).dernierMois;
+      assert.strictEqual(m.statut, 'fait');
+      assert.ok([28, 29, 30, 31].some((n) => Math.round(2990 * (n - jours) / n) === m.montant), `${m.montant}`);
+      assert.strictEqual(encaisse().at(-1), m.montant);
+    } else {
+      s.avancer(12);
+      const facture = s.stripe.moisEnBrouillon(f.id, 'active');
+      await s.calme();
+      const x = s.stripe.etat.factures.get(facture);
+      assert.strictEqual(x.status, 'draft', 'Stripe la prélève lui-même ensuite');
+      assert.ok([28, 29, 30, 31].some((n) => Math.round(2990 * (n - jours) / n) === x.amount_due), `${x.amount_due}`);
+      // Le mois d'après, sans pause : plein tarif.
+      s.avancer(30);
+      const suivante = s.stripe.moisEnBrouillon(f.id, 'active');
+      await s.calme();
+      assert.strictEqual(s.stripe.etat.factures.get(suivante).amount_due, 2990);
+    }
+  }
 });

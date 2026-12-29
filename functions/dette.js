@@ -39,10 +39,13 @@ async function facturesOuvertes(stripe, abonnementId) {
 // et l'abonnement ne redevient « active » qu'une fois la plus récente payée. Sans cela, un client qui règle tout ce qu'on
 // lui montre resterait en pause. Un brouillon de plus de 3 h (Stripe finalise les autres en une heure environ) devient
 // une facture ouverte, sans prélèvement tout seul : elle entre dans la somme à régler, comme les autres mois dus.
-async function rendrePayables(stripe, abonnementId, maintenant = Date.now()) {
+// ajuster(facture) : retire d'abord les jours de pause (pause-impaye.js) ; 'annulee' : tout le mois était en pause.
+async function rendrePayables(stripe, abonnementId, { ajuster, maintenant = Date.now() }) {
   const { data } = await stripe.invoices.list({ subscription: abonnementId, status: 'draft', limit: 20 });
   const anciens = data.filter((f) => f.amount_due > 0 && (f.created || 0) * 1000 < maintenant - 3 * 3600e3);
-  for (const f of anciens) await stripe.invoices.finalizeInvoice(f.id, { auto_advance: false });
+  for (const f of anciens) {
+    if (await ajuster(f.id) !== 'annulee') await stripe.invoices.finalizeInvoice(f.id, { auto_advance: false });
+  }
   return anciens.length;
 }
 

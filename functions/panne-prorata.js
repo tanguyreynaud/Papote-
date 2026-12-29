@@ -16,9 +16,7 @@ const JOUR = 24 * 3600e3;
 const idDe = (x) => (typeof x === 'string' ? x : x && x.id) || null;
 const ms = regles.enMillis;
 
-// Numéro du jour à Paris (jours entiers, sans souci d'heure d'été).
-const FORMAT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
-const numeroJour = (t) => Math.round(Date.parse(`${FORMAT.format(new Date(t))}T00:00:00Z`) / JOUR);
+const { numeroJour, joursEnPause } = require('./pause-impaye');
 
 // La panne notée dans « remplacement ». → { debut, fin (ms, ou null : pas finie) }, ou null (pas une panne, ou annulée).
 function panneEnCours(c, finLe = null) {
@@ -81,7 +79,8 @@ async function* pages(stripe, params) {
 }
 
 // Partage les jours de la panne entre les mois prélevés (pur). Un jour ne compte que dans un seul mois.
-function partager(panne, mois) {
+// pauses : jours en pause pour impayé, déjà retirés du mois payé (pause-impaye.js) : ni rendus, ni comptés dans le mois.
+function partager(panne, mois, pauses = new Set()) {
   const a = numeroJour(panne.debut);
   const b = Math.max(numeroJour(panne.fin), a + 1);
   const pris = new Set();
@@ -89,8 +88,10 @@ function partager(panne, mois) {
   for (const m of mois) {
     const [d, f] = [numeroJour(m.debut), numeroJour(m.fin)];
     let n = 0;
-    for (let j = Math.max(a, d); j < Math.min(b, f); j++) if (!pris.has(j)) { pris.add(j); n++; }
-    if (n) lignes.push({ ...m, jours: n, sur: f - d });
+    for (let j = Math.max(a, d); j < Math.min(b, f); j++) if (!pris.has(j) && !pauses.has(j)) { pris.add(j); n++; }
+    let sur = 0;
+    for (let j = d; j < f; j++) if (!pauses.has(j)) sur++;
+    if (n) lignes.push({ ...m, jours: n, sur });
   }
   return { jours: b - a, dernierJour: b - 1, lignes };
 }
@@ -100,7 +101,7 @@ function partager(panne, mois) {
 async function calculer({ stripe, id, c, panne, finLe = null, finie = false }) {
   if (panne.fin == null) return { attendre: 'tablette' };
   const mois = await moisPreleves({ stripe, id, c, depuis: panne.debut, finLe });
-  const p = partager(panne, mois);
+  const p = partager(panne, mois, joursEnPause(c));
   if (!finie && !mois.some((m) => numeroJour(m.fin) > p.dernierJour)) return { attendre: 'prelevement' };
   if (p.lignes.some((l) => ['open', 'draft'].includes(l.statut))) return { attendre: 'paiement' };
   const lignes = [];
