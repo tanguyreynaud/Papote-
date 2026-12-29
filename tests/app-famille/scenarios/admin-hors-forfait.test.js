@@ -31,6 +31,15 @@ async function ouvrirAdmin(nom, hash) {
 const ecrituresCase = () => banc.appels.filter((x) => x.nom === 'gestionSim' && x.data && x.data.action === 'modifier'
   && x.data.champs && 'horsForfaitBloque' in x.data.champs);
 
+// Carte déjà partie : les blocages tiennent en une ligne (29/12) ; on l'ouvre comme on le ferait à la main.
+async function ouvrirBlocages(p) {
+  const carte = p.locator('.card:has(input[data-hors-forfait])');
+  await carte.waitFor({ state: 'attached', timeout: 20_000 });
+  if (await carte.evaluate((c) => c.classList.contains('repliable') && !c.classList.contains('ouvert') && getComputedStyle(c.querySelector('input[data-hors-forfait]')).display !== 'none' && !c.querySelector('input[data-hors-forfait]').offsetParent)) {
+    await carte.locator('.repliable-tete').click();
+  }
+}
+
 test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur » : envoi arrêté avec la phrase, double toucher = une écriture, cochée après actualisation', async () => {
   await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
   const tablette = await a.tablettePreparee();
@@ -46,6 +55,7 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
   const t = await ouvrirAdmin('ordinateur', `#sim/${simId}`);
   const p = t.page;
   const laCase = p.locator('input[data-hors-forfait]');
+  await ouvrirBlocages(p);
   await laCase.waitFor({ state: 'visible', timeout: 20_000 });
   assert.strictEqual(await p.locator('label.case-hors-forfait').innerText(), 'Hors-forfait bloqué chez l\'opérateur');
   assert.strictEqual(await laCase.isChecked(), false, 'ligne d\'avant : non cochée');
@@ -70,6 +80,7 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
 
   // Cochée sur la fiche puis enregistrée : une seule écriture.
   await p.goto(`${banc.origine}/admin.html#sim/${simId}`);
+  await ouvrirBlocages(p);
   await laCase.waitFor({ state: 'visible', timeout: 20_000 });
   const avant = ecrituresCase().length;
   // Tanguy 27/11 : rien n'est envoyé à la coche, tout part avec « Enregistrer » (touché deux fois : un seul envoi).
@@ -88,6 +99,7 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
   // Page actualisée : toujours cochée, avec la date et l'auteur.
   await p.reload();
   await p.locator('#dashboard').waitFor({ state: 'visible' });
+  await ouvrirBlocages(p);
   await laCase.waitFor({ state: 'visible', timeout: 20_000 });
   assert.strictEqual(await laCase.isChecked(), true, 'cochée après actualisation');
   assert.match(await p.locator('[data-hors-forfait-aide]').innerText(), new RegExp(`^Noté le .+ par ${a.TANGUY.email.replace(/\./g, '\\.')} : aucun hors-forfait possible sur cette ligne\\.$`));

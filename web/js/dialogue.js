@@ -198,6 +198,9 @@ export function confirmerEtFaire(texte, { oui = 'Confirmer', danger = false, enC
       reussi = true;
       api.classe('en-cours', false);
       api.classe('bien', true);
+      // Le dessin du haut devient une coche : la corbeille verte se lisait « en train de supprimer ».
+      const use = document.querySelector('.dialog-back:not(.closing) .dialog-suivi .dialog-icone use');
+      if (use) use.setAttribute('href', '#i-check');
       api.texte(fait);
       api.boutons([{ label: 'OK', value: true, cls: 'primary' }]);
       setTimeout(() => { if (api.ouverte()) api.fermer(true); }, 1400);
@@ -590,6 +593,8 @@ export function ligneModifiable(libelle, affiche, opts) {
     proposerAnnuler(() => opts.enregistrer(a));
   };
   const dt = h('dt', { class: 'modifiable' }, libelle);
+  // Sur ordinateur, « Modifier » de la carte (modifierCarte) relit chaque ligne par ici.
+  dd._modif = { libelle, opts, ancienne, confirmerChangement };
   const lecture = () => {
     dd.classList.remove('en-saisie');
     dt.classList.remove('en-saisie');
@@ -677,7 +682,8 @@ export function ligneModifiable(libelle, affiche, opts) {
     feuille.addEventListener('cancel', async (e) => {
       e.preventDefault();
       if (ok.disabled) return;
-      if (!change() || await demander('Abandonner la modification ?', { oui: 'Abandonner', non: 'Continuer' })) fermer();
+      // Échap est un geste voulu : il annule tout de suite. Seul un long texte changé demande avant d'être perdu.
+      if (!change() || !(champ && champ.tagName === 'TEXTAREA') || await demander('Abandonner la modification ?', { oui: 'Abandonner', non: 'Continuer' })) fermer();
     });
     feuille.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'BUTTON' && !e.target.classList.contains('feuille-choix'))) return;
@@ -726,12 +732,11 @@ export function modifierDansFenetre(titre, champs, enregistrer) {
     };
     ok.addEventListener('click', valider);
     non.addEventListener('click', fermer);
-    // Pas de fermeture par un toucher à côté (29/12) ; Échap demande si des champs ont changé.
-    const change = () => entrees.some(([n, i]) => i.value !== String(champs.find((c) => c.nom === n).valeur ?? ''));
+    // Pas de fermeture par un toucher à côté (29/12) ; Échap annule.
     feuille.addEventListener('cancel', async (e) => {
       e.preventDefault();
       if (ok.disabled) return;
-      if (!change() || await demander('Abandonner la modification ?', { oui: 'Abandonner', non: 'Continuer' })) fermer();
+      fermer();
     });
     feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
     document.body.append(feuille);
@@ -837,4 +842,85 @@ export function faitEnGras(el, texte) {
   const fort = document.createElement('strong');
   fort.textContent = m ? m[1] : t;
   el.replaceChildren(fort, m ? ' ' + m[3] : '');
+}
+
+// Sur ordinateur (style « Lecture d'abord », choix de Tanguy 29/12) : les fiches se lisent, sans crayon ni survol, et un
+// petit « Modifier » par carte ouvre une fenêtre avec toutes ses lignes modifiables. Chaque ligne changée part par son
+// propre enregistrement (celui de ligneModifiable), l'une après l'autre ; une erreur reste dans la fenêtre.
+export function modifierCarte(titre, dds) {
+  const lignes = dds.map((dd) => dd._modif).filter(Boolean);
+  if (!lignes.length) return Promise.resolve(false);
+  return new Promise((fini) => {
+    const entrees = lignes.map((m) => {
+      const { libelle, opts } = m;
+      const choix = opts.liste || (opts.options ? opts.options.map(([valeur, t]) => ({ valeur, titre: t })) : null);
+      const brut = opts.liste ? (opts.valeur || '') : (opts.valeur == null ? '' : String(opts.valeur));
+      let champ;
+      if (choix) {
+        champ = h('select', { class: 'feuille-champ' }, choix.map((c) => h('option', { value: c.valeur }, c.titre)));
+        champ.value = brut;
+      } else {
+        const long = opts.long || /commentaire|remarque|note|message/i.test(libelle);
+        champ = long || (!opts.type && !opts.mode && !opts.court && brut.length > 40)
+          ? h('textarea', { rows: long ? 4 : 2, class: 'feuille-champ' })
+          : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
+        champ.value = brut;
+        if (opts.aide) champ.placeholder = opts.aide;
+        if (opts.propositions) {
+          const liste = typeof opts.propositions === 'function' ? opts.propositions() : opts.propositions;
+          const id = `prop-${Math.random().toString(36).slice(2, 8)}`;
+          champ.setAttribute('list', id);
+          m.datalist = h('datalist', { id }, (liste || []).map((x) => h('option', { value: typeof x === 'string' ? x : (x.valeur || x.titre || '') })));
+        }
+      }
+      champ.setAttribute('aria-label', libelle);
+      const etiquette = h('label', { class: 'feuille-etiquette' }, h('span', {}, libelle),
+        h('span', { class: 'feuille-ligne' }, champ, opts.suffixe ? h('span', { class: 'feuille-suffixe' }, opts.suffixe) : null), m.datalist || null);
+      return { m, champ, brut, etiquette };
+    });
+    const msg = h('p', { class: 'feuille-erreur error', hidden: true });
+    const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
+    const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
+    const feuille = h('dialog', { class: 'feuille-saisie feuille-carte', 'aria-label': `Modifier : ${titre}` }, h('h2', { class: 'feuille-titre' }, titre),
+      h('div', { class: 'feuille-champs' }, entrees.map((e) => e.etiquette)), msg, h('div', { class: 'feuille-boutons' }, non, ok));
+    let fait = false;
+    feuille.addEventListener('close', () => { feuille.remove(); fini(fait); });
+    const fermer = () => { if (feuille.open) feuille.close(); };
+    const valider = async () => {
+      if (ok.disabled) return;
+      msg.hidden = true;
+      // D'abord tout lire : une valeur illisible arrête avant le moindre envoi.
+      const changes = [];
+      for (const e of entrees) {
+        const saisi = e.champ.value;
+        if (saisi === e.brut) continue;
+        let v;
+        try { v = e.m.opts.convertir ? e.m.opts.convertir(saisi) : saisi; } catch (err) { msg.textContent = `${e.m.libelle} : ${err.message}`; msg.hidden = false; e.champ.focus(); return; }
+        if (memeValeur(v, e.m.ancienne())) continue;
+        changes.push([e, v]);
+      }
+      if (!changes.length) { fermer(); return; }
+      for (const [e, v] of changes) if (!await e.m.confirmerChangement(v)) return;
+      retirerAnnuler();
+      ok.disabled = true;
+      boutonCharge(ok, true);
+      for (const [e, v] of changes) {
+        if (!await e.m.opts.enregistrer(v)) {
+          ok.disabled = false; boutonCharge(ok, false);
+          msg.textContent = `${e.m.libelle} : pas enregistré. Réessayez.`; msg.hidden = false;
+          return;
+        }
+        e.brut = e.champ.value;
+        fait = true;
+      }
+      fermer();
+    };
+    ok.addEventListener('click', valider);
+    non.addEventListener('click', fermer);
+    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
+    feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
+    document.body.append(feuille);
+    feuille.showModal();
+    entrees[0].champ.focus();
+  });
 }
