@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const s = require('./simulation');
 const a = require('./acteurs');
-const { brancher } = require('./commun');
+const { brancher, mailsA } = require('./commun');
 
 brancher();
 
@@ -84,4 +84,22 @@ test('clé Stripe de test, commandes fermées : le visiteur voit « bientôt »,
   } finally {
     process.env.COMMANDES_OUVERTES = 'oui';
   }
+});
+
+// Le bouton « Prévenir la liste d'attente » ne regardait que le stock (29/12) : avec une tablette en vente mais des commandes
+// fermées, chacun aurait reçu « Vous pouvez commander dès maintenant » sans pouvoir le faire, et plus rien à l'ouverture.
+test('commandes fermées : la liste d\'attente n\'est pas prévenue, même avec une tablette en vente', async () => {
+  await a.tablettePreparee();
+  await s.requete('listeAttente', { corps: { email: 'tot@exemple.fr', accord: false } });
+  await s.calme();
+  const prevenus = () => mailsA('tot@exemple.fr').filter((m) => /est disponible/.test(m)).length;
+  process.env.COMMANDES_OUVERTES = 'non';
+  try {
+    await assert.rejects(s.appeler('lancementListeAttente', {}, a.TANGUY), /pas encore ouvertes/);
+    assert.strictEqual(prevenus(), 0);
+  } finally {
+    process.env.COMMANDES_OUVERTES = 'oui';
+  }
+  await s.appeler('lancementListeAttente', {}, a.TANGUY);
+  assert.strictEqual(prevenus(), 1);
 });

@@ -2808,6 +2808,10 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
     await envoyerMail(email, mail.lancement({ prenom: 'Tanguy', desinscription: `${mail.DESINSCRIPTION}?test=1` }));
     return { envoyes: 1, test: true };
   }
+  // Commandes fermées : le bouton « Commander » de l'e-mail mènerait à « Être prévenu », et l'unique e-mail serait perdu.
+  if (!commandesOuvertes()) {
+    throw new HttpsError('failed-precondition', 'Les commandes ne sont pas encore ouvertes : la liste d\'attente sera à prévenir à l\'ouverture. Rien n\'est parti.');
+  }
   // « Une tablette est disponible » alors qu'aucune n'est en vente : la personne arriverait sur « Être prévenu » (10/12).
   if (!stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) {
     throw new HttpsError('failed-precondition', 'Aucune tablette n\'est en vente : mettez-en une « en vente » dans Stock avant de prévenir la liste d\'attente.');
