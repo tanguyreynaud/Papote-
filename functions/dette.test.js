@@ -24,7 +24,7 @@ test('dette : étapes J+7 et J+21 (nouvel essai + e-mail), Papote prévenu à J+
 function monde({ ouvertes, payable = false, relances = 0, le = T0, statut = 'due' }) {
   const doc = { email: 'julie@exemple.fr', nom: 'Julie', fid: 'F1', dette: { statut, montant: 2500, factures: ['in_1'], le, relances } };
   const maj = [];
-  const ref = { update: async (m) => { maj.push(m); for (const [k, v] of Object.entries(m)) { const [a, b] = k.split('.'); if (b) doc[a][b] = v; else doc[a] = v; } } };
+  const ref = { id: 'sub_1', get: async () => ({ get: (k) => doc[k] }), set: async (m) => Object.assign(doc, m), update: async (m) => { maj.push(m); for (const [k, v] of Object.entries(m)) { const [a, b] = k.split('.'); if (b) doc[a][b] = v; else doc[a] = v; } } };
   const db = {
     collection: () => ({ where: (_c, _o, v) => ({ get: async () => ({ docs: doc.dette.statut === v ? [{ id: 'sub_1', data: () => doc, ref }] : [] }) }) }),
     doc: () => ({ get: async () => ({ exists: true, get: () => 'Mamie Jeanne', data: () => ({ name: 'Mamie Jeanne' }) }) }),
@@ -42,13 +42,13 @@ function monde({ ouvertes, payable = false, relances = 0, le = T0, statut = 'due
   return { doc, maj, essais, envois, alertes, lancer };
 }
 
-test('dette : J+7, essai refusé → e-mail avec le lien Stripe ; essai réussi → réglée, aucun e-mail', async () => {
+test('dette : J+7, essai refusé → e-mail avec le lien pour régler ; essai réussi → réglée, aucun e-mail', async () => {
   const m = monde({ ouvertes: ['in_1'] });
   await m.lancer(T0 + 7 * J);
   assert.deepStrictEqual(m.essais, ['in_1']);
   assert.strictEqual(m.envois.length, 1);
   assert.strictEqual(m.envois[0].c.subject, 'Il reste 25 € à régler pour Papote');
-  assert.match(m.envois[0].c.text, /Régler 25 € : https:\/\/invoice\.stripe\.com\/in_1/);
+  assert.match(m.envois[0].c.text, /Régler 25 € : https:\/\/mapapote\.fr\/regler\?c=sub_1&j=[0-9a-f]{32}/);
   assert.strictEqual(m.doc.dette.relances, 1);
   await m.lancer(T0 + 8 * J);
   assert.strictEqual(m.envois.length, 1, 'pas deux rappels');
@@ -74,17 +74,16 @@ test('dette : réglée par le client entre deux rappels → plus rien ; J+30 san
 });
 
 test('dette : les e-mails ne disent plus « plus rien ne sera prélevé » tant qu\'une somme reste due', () => {
-  const d = { statut: 'due', montant: 5000, liens: ['https://invoice.stripe.com/a', 'https://invoice.stripe.com/b'] };
+  const d = { statut: 'due', montant: 5000, lien: 'https://mapapote.fr/regler?c=sub_1&j=0' };
   const recue = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, dette: d }).text;
   assert.doesNotMatch(recue, /plus rien ne sera prélevé/);
   assert.match(recue, /Il reste seulement 50 € d'abonnement à régler/);
-  assert.match(recue, /Régler le premier mois : https:\/\/invoice\.stripe\.com\/a/);
-  assert.match(recue, /invoice\.stripe\.com\/b/);
+  assert.match(recue, /Régler 50 € : https:\/\/mapapote\.fr\/regler/);
   assert.match(mail.tabletteRecue({ nom: 'Julie', rembourse: 0 }).text, /plus rien ne sera prélevé/, 'sans dette : inchangé');
   const arret = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: T0, tablettePretee: true, parPapote: true, impaye: true, montant: 15000, dette: d }).text;
   assert.doesNotMatch(arret, /restent à régler\./);
-  assert.match(arret, /Il reste 50 € à régler pour les mois passés, sans compter les jours de pause\. Réglez avant le .* et l'abonnement continue.*Nous réessaierons le prélèvement dans 7 jours/);
-  assert.match(arret, /Régler le premier mois : https:\/\/invoice\.stripe\.com\/a/);
+  assert.match(arret, /50 € à régler avant le [\s\S]*l'abonnement Papote de Mamie Jeanne continue[\s\S]*Sans règlement, aucun nouveau mois ne sera prélevé[\s\S]*150 €/);
+  assert.match(arret, /Régler 50 € : https:\/\/mapapote\.fr\/regler/);
   assert.strictEqual(dette.enCours({ dette: d }), true);
   assert.strictEqual(dette.enCours({ dette: { ...d, statut: 'reglee' } }), false);
 });

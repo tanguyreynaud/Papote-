@@ -133,7 +133,7 @@ function creerFauxStripe(horloge) {
         const c = lire('clients', 'customer', x);
         // Moyen de paiement par défaut changé (mandat SEPA signé, passerAuSepa) : c'est lui qui sera prélevé.
         const pm = maj.invoice_settings && maj.invoice_settings.default_payment_method;
-        if (pm && etat.mandats.has(pm)) c.moyen = copie(etat.mandats.get(pm).moyen);
+        if (pm && etat.mandats.has(pm)) { c.moyen = copie(etat.mandats.get(pm).moyen); c.carteExpiree = !!c.moyen.card && c.moyen.card.last4 === '0341'; }
         return Object.assign(c, copie(maj));
       },
       retrieve: async (x) => copie(lire('clients', 'customer', x)),
@@ -218,16 +218,18 @@ function creerFauxStripe(horloge) {
         }
         return copie(f);
       },
-      pay: async (x) => {
+      pay: async (x, { payment_method: avec } = {}) => {
         const f = lire('factures', 'invoice', x);
         const client = lire('clients', 'customer', f.customer);
+        const refusee = avec && etat.mandats.has(avec) && (etat.mandats.get(avec).moyen.card || {}).last4 === '0341';
         // Comme Stripe : carte expirée, la facture reste ouverte (payable depuis sa page) et le refus part au webhook.
-        if (client.carteExpiree) {
+        if (avec ? refusee : client.carteExpiree) {
           evenement('invoice.payment_failed', f);
           throw Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
         }
         payer(f, client);
         evenement('invoice.paid', f);
+        revenirActif(f);
         return copie(f);
       },
     },
@@ -555,13 +557,17 @@ function creerFauxStripe(horloge) {
   // Le client paie une facture ouverte depuis sa page Stripe (lien « Payer » de « Abonnement et paiement »).
   function payerFacture(factureId) {
     const f = lire('factures', 'invoice', factureId);
-    if (f.status !== 'open') throw new Error(`Facture ${factureId} : pas ouverte (${f.status})`);
+    if (!['open', 'draft'].includes(f.status)) throw new Error(`Facture ${factureId} : pas à payer (${f.status})`);
     payer(f, lire('clients', 'customer', f.customer));
     evenement('invoice.paid', f);
-    // « unpaid » redevient « active » quand la plus récente facture non annulée (brouillon compris) est payée.
+    revenirActif(f);
+  }
+
+  // « unpaid » ou « past_due » redevient « active » quand la plus récente facture non annulée (brouillon compris) est payée.
+  function revenirActif(f) {
     const a = f.subscription && etat.abonnements.get(f.subscription);
     const recente = [...etat.factures.values()].filter((x) => x.subscription === f.subscription && x.status !== 'void').at(-1);
-    if (a && a.status === 'unpaid' && recente && recente.id === f.id) {
+    if (a && ['unpaid', 'past_due'].includes(a.status) && recente && recente.id === f.id) {
       a.status = 'active';
       evenement('customer.subscription.updated', a);
     }
