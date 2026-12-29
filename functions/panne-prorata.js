@@ -64,7 +64,7 @@ async function moisPreleves({ stripe, id, c, depuis, finLe }) {
     const dernier = (f.metadata || {}).dernierMois === '1' && f.metadata.commande === id;
     if (!dernier && !(idDe(f.subscription) === id && f.billing_reason === 'subscription_cycle')) continue;
     const fin = dernier && finLe ? finLe : f.created * 1000; // prélevé à la fin du mois
-    mois.push({ debut: regles.moisAvant(fin), fin, facture: f.id, statut: f.status, paye: f.amount_paid || 0, paiement: idDe(f.payment_intent) });
+    mois.push({ debut: regles.debutDuMois(fin, dernier ? null : f.period_start), fin, facture: f.id, statut: f.status, paye: f.amount_paid || 0, paiement: idDe(f.payment_intent) });
   }
   return mois.sort((x, y) => x.fin - y.fin);
 }
