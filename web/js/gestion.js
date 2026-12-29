@@ -400,7 +400,13 @@ function alerteEnGras(texte, bouton) {
   return p;
 }
 
+// Page qu'on quitte ou recharge : Safari coupe les appels en cours (« internal »), ce n'est pas une panne à afficher.
+let pageQuittee = false;
+addEventListener('pagehide', () => { pageQuittee = true; });
+addEventListener('beforeunload', () => { pageQuittee = true; });
+addEventListener('pageshow', () => { pageQuittee = false; });
 function erreur(e) {
+  if (pageQuittee) return;
   console.error(e);
   if (!donnees || !stripe) { chargementRate = true; majAttente(); }
   faitEnGras($('erreur'), messageErreur(e));
