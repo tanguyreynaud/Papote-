@@ -137,7 +137,7 @@ test('mise en demeure non partie deux fois : un seul nouvel essai, puis ligne «
   const mail = require('../mail');
   s.reglages.mailsEnPanne = 1;
   await assert.rejects(mail.envoyer({ smtp: 'x:465:x', expediteur: 'contact@mapapote.fr', motDePasse: 'x', a: 'marc@exemple.fr',
-    contenu: mail.miseEnDemeure({ nom: 'Marc Blanc', montant: 15000 }) }), /SMTP injoignable/);
+    contenu: mail.miseEnDemeure({ nom: 'Marc Blanc', montant: 20000 }) }), /SMTP injoignable/);
   await s.calme();
   const [note] = await perdus();
   assert.strictEqual(note.statut, 'a-reessayer');
@@ -188,7 +188,7 @@ test('bandeau « e-mail pas arrivé » : effacé dès qu\'un e-mail suivant part
   const { abonnement: id } = await a.commanderEtPayer({ email: 'anne@exemple.fr', nom: 'Anne Roux' });
   // Panne du service d'envoi, deux fois : ligne « À faire » et bandeau sur la commande.
   s.reglages.mailsEnPanne = 1;
-  await assert.rejects(envoi('anne@exemple.fr', mail.miseEnDemeure({ nom: 'Anne Roux', montant: 15000 })), /SMTP injoignable/);
+  await assert.rejects(envoi('anne@exemple.fr', mail.miseEnDemeure({ nom: 'Anne Roux', montant: 20000 })), /SMTP injoignable/);
   s.avancer(HEURE);
   s.reglages.mailsEnPanne = 1;
   await s.tache('courrielsAReessayer');

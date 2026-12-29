@@ -6,13 +6,13 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 ## Tablette perdue ou volée
 
 1. Verrouillez-la à distance. Ouvrez la tablette dans le stock, puis « Verrouiller (perdue ou volée) » (il faut retaper son n° de série). Plus rien ne répond dessus ; les photos et données de la famille restent gardées. Si elle est éteinte, elle se verrouille dès qu'elle se reconnecte. Lien : [Ouvrir les tablettes](#stock/tablettes)
-2. Envoyez-en une autre. Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… » : d'abord la tablette, puis la carte SIM (l'ancienne carte passe « suspendue » : résiliez-la aussi chez l'opérateur). Prévenez la famille par téléphone : l'étiquette de retour qu'elle reçoit par e-mail ne sert pas si la tablette a disparu. Lien : [Ouvrir les commandes](#commandes)
+2. Envoyez-en une autre. Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… » : d'abord la tablette, puis la carte SIM (l'ancienne carte passe « suspendue » : résiliez-la aussi chez l'opérateur). Prévenez la famille par téléphone : l'étiquette de retour qu'elle reçoit par e-mail ne sert pas si la tablette a disparu. Perdue, ou volée sans plainte : raison « Perdue » (200 €, 160 € sur la box). Volée, et vous avez la photo du dépôt de plainte (Clients, Demandes) : raison « Volée, plainte reçue » (150 €, 140 € sur la box). Lien : [Ouvrir les commandes](#commandes)
 3. Rayez l'ancienne du stock. Sur sa page, menu ⋮ « Déclarer perdue ». Si elle réapparaît : ⋮ « Retrouvée », puis « Déverrouiller ». Lien : [Ouvrir les tablettes](#stock/tablettes)
 
 ## Paiement refusé (prélèvement SEPA ou carte)
 
 1. Repérez la famille. L'accueil l'affiche dans « À faire » : « en retard de paiement », avec la date de mise en pause. Pendant 7 jours, tout marche encore ; ensuite la tablette affiche « Papote se repose un moment ». Lien : [Ouvrir l'accueil](#accueil)
-2. Appelez la famille. Elle règle dans l'appli famille : Réglages, « Mon profil », partie « Abonnement », « Régler le paiement » (ou change de carte ou de compte dans « Factures et résiliation », « Changer de moyen de paiement »). Tout repart dès que le paiement passe. Son numéro est dans la liste des clients. Lien : [Ouvrir les clients](#clients/liste)
+2. Appelez la famille. Elle règle dans l'appli famille : Réglages, « Mon profil », partie « Abonnement », « Régler » (ou change de carte ou de compte dans « Factures et résiliation », « Changer de moyen de paiement »). Tout repart dès que le paiement passe. Son numéro est dans la liste des clients. Lien : [Ouvrir les clients](#clients/liste)
 3. Toujours rien ? Regardez le paiement dans Stripe (refus, contestation). Après 30 jours de pause, l'accueil vous propose de demander le retour de la tablette (« Arrêter l'abonnement » sur la commande). Liens : [Ouvrir Stripe](https://dashboard.stripe.com), [Voir les factures](#compta/factures)
 
 ## Mamie à l'hôpital (absence longue)

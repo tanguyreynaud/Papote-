@@ -36,8 +36,31 @@
   // NOVA (Tanguy 21/12) : le même numéro que dans accueil.html, le même jour. Vide : rien sur le crédit d'impôt.
   var NOVA = '';
   if (NOVA) document.documentElement.classList.add('nova');
+  // Deux offres (Tanguy, 29/12 : la box n'a rien à voir avec NOVA) : carte SIM (29,90 €), ou sur la box du proche
+  // (?formule=wifi, 19,90 €, sans carte). Choisie sur l'accueil, elle se change en haut de l'étape 1. Avec NOVA seulement :
+  // les réponses de « Voir mon prix » (decouvrir.html), qui disent en plus qui paiera.
+  var CHOIX = { box: false, paie: '', lieu: null };
+  (function () {
+    var q = new URLSearchParams(location.search), vu = null;
+    if (NOVA) { try { vu = JSON.parse(sessionStorage.getItem('papote-prix') || 'null'); } catch (_) {} }
+    CHOIX.box = (q.get('formule') || (vu && vu.formule === 'box' ? 'wifi' : '')) === 'wifi';
+    document.documentElement.classList.toggle('box', CHOIX.box);
+    if (!NOVA) return;
+    var p = q.get('paie') || (vu && vu.paie) || '';
+    CHOIX.lieu = (vu && vu.ville && vu.ville.lieu) || null; // ville déjà donnée dans « Voir mon prix » : jamais redemandée
+    CHOIX.paie = ['proche', 'aidant', 'moi'].indexOf(p) >= 0 ? p : '';
+    // Page ouverte sans passer par « Voir mon prix » : on ne sait pas qui paiera, le crédit d'impôt n'est pas promis.
+    document.documentElement.classList.add('paie-' + (CHOIX.paie || 'inconnu'));
+  })();
 </script>
-<style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }</style>
+<style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }
+html:not(.box) .avec-box, html.box .sans-box { display: none !important; }
+html.paie-moi .credit, html:not(.paie-proche) .rib-plus-tard { display: none !important; }
+/* Le proche paie l'abonnement : les 60 € sont payés aujourd'hui par la carte de celui qui commande, la moitié ne revient
+   à personne. Réponses déjà données dans « Voir mon prix » : « Suis-je éligible ? » (prix de l'offre SIM) ne s'affiche plus. */
+html.paie-inconnu .credit-sur, html:not(.paie-inconnu) .credit-peut-etre { display: none !important; }
+html.paie-proche .sauf-proche, html.paie-proche .sans-choix, html.paie-aidant .sans-choix { display: none !important; }
+.rassure .credit b { color: #15803d; }</style>
 <script>
   // Statistiques sans cookie ni donnée personnelle (functions/statistiques.js, page « Statistiques » de l'admin) :
   // chaque étape une seule fois par visite (sessionStorage « papote-compte-… », oublié à la fermeture de l'onglet ;
@@ -96,6 +119,21 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem max(16px, env(safe-area-i
 .top { display: inline-flex; align-items: center; gap: .5rem; font: 800 1.3rem "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
 .top { min-height: 2.75rem; }
 .top img { width: 2rem; height: 2rem; }
+/* Le même menu qu'à l'accueil (Tanguy, 29/12), sans « Commander » : on y est déjà. Ce qui est tapé reste gardé si on part. */
+.haut { position: relative; z-index: 6; max-width: 67.5rem; margin: 0 auto; min-height: 3.75rem; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+.haut nav { display: flex; align-items: center; gap: 1.4rem; margin-left: auto; }
+.haut nav a { color: var(--muted); font-weight: 700; font-size: 1rem; white-space: nowrap; text-decoration: none; }
+.haut nav a:hover { color: var(--text); }
+.menu-bouton { display: none; }
+@media (max-width: 900px) {
+  .haut { gap: .6rem; }
+  .haut .retour { margin-left: auto; }
+  .haut nav { display: none; }
+  .menu-bouton { display: inline-grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+  .haut.ouvert nav { display: flex; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: .4rem 16px 1rem; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px rgba(0, 0, 0, .06); }
+  .haut.ouvert nav a { display: flex; align-items: center; min-height: 3rem; font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 330px) { .menu-bouton { display: none; } }
 /* Le même bouton « Retour » que sur les autres pages du site (07/12). */
 .retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; white-space: nowrap; }
 /* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
@@ -117,7 +155,12 @@ p { margin: 0; }
 .opt input { width: 1.3rem; height: 1.3rem; accent-color: var(--accent); margin: 0; flex: none; }
 .opt > span { display: grid; min-width: 0; }
 .opt small { color: var(--muted); }
-.opt .prix { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.formules { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .5rem; }
+.formules .opt { align-items: start; }
+.formules .opt input { margin-top: 2px; }
+.formules legend { font-weight: 700; padding: 0; margin-bottom: .3rem; }
+.opt .prix small { font-weight: 400; }
+.opt .prix { text-align: right; margin-left: auto; font-weight: 700; white-space: nowrap; }
 .insecable { white-space: nowrap; }
 .cherche { display: flex; gap: .6rem; }
 .cherche input, .cherche select { font: inherit; color: var(--text); min-height: 3.25rem; padding: .5rem .9rem; border: 2px solid var(--line); border-radius: 14px; background: var(--bg); min-width: 0; }
@@ -245,7 +288,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
    « Votre commande », « Payer 60 € » en bas). La page ne montre que la vérification ; « Commander la tablette »
    n'apparaît qu'après un oui et rouvre la commande entière, la ville gardée. */
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .promo-info, body.verif-4g .rassure, body.verif-4g .barre,
-body.verif-4g #reprise, body.verif-4g #paye, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
+body.verif-4g #formules, body.verif-4g #reprise, body.verif-4g #paye, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
 /* Plus de tablette (Tanguy, 10/12) : la page devient « Être prévenu », sans passer par l'accueil. */
 .stock-complet main > .etape, .stock-complet #reprise, .stock-complet #paye, .stock-complet #avis, .stock-complet .rassure, .stock-complet .barre { display: none; }
@@ -344,11 +387,37 @@ body .ps-bouton { bottom: 6.5rem; }
 </style>
 </head>
 <body>
+<header class="haut" id="haut">
+  <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
+  <nav aria-label="Menu" id="menu">
+    <a href="/#fonctionnement">Comment ça marche</a>
+    <a href="/#tarifs">Tarifs</a>
+    <a href="/#qui">L'histoire de Papote</a>
+    <a href="/#questions">Questions</a>
+    <a href="https://app.mapapote.fr">Espace client</a>
+  </nav>
+  <a class="retour" href="./" data-retour><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour</a>
+  <button class="menu-bouton" type="button" id="menu-bouton" aria-label="Menu" aria-expanded="false" aria-controls="menu">☰</button>
+</header>
+<script>
+  // Menu ☰ du téléphone : un lien, un toucher ailleurs, Échap ou le Retour du téléphone le ferment (comme à l'accueil).
+  (function () {
+    var haut = document.getElementById('haut'), bouton = document.getElementById('menu-bouton');
+    function ouvert() { return haut.classList.contains('ouvert'); }
+    function mettre(oui) { haut.classList.toggle('ouvert', oui); bouton.setAttribute('aria-expanded', oui ? 'true' : 'false'); bouton.textContent = oui ? '✕' : '☰'; }
+    function fermer() { if (!ouvert()) return; mettre(false); if (history.state && history.state.menu) history.back(); }
+    bouton.addEventListener('click', function () {
+      if (ouvert()) { fermer(); return; }
+      mettre(true);
+      try { history.pushState(Object.assign({}, history.state, { menu: true }), ''); } catch (_) {}
+    });
+    document.getElementById('menu').addEventListener('click', function (e) { if (e.target.closest('a')) mettre(false); });
+    addEventListener('popstate', function () { mettre(false); });
+    document.addEventListener('pointerdown', function (e) { if (ouvert() && !haut.contains(e.target)) fermer(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ouvert()) { fermer(); bouton.focus(); } });
+  })();
+</script>
 <main>
-  <div class="haut">
-    <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
-    <a class="retour" href="./" data-retour><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour</a>
-  </div>
   <div>
     <h1 id="titre-page">Votre commande</h1>
     <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
@@ -374,6 +443,11 @@ body .ps-bouton { bottom: 6.5rem; }
 
   <section class="etape" id="etape-proche">
     <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
+    <fieldset class="formules" id="formules">
+      <legend>A-t-il une box internet&nbsp;?</legend>
+      <label class="opt"><input type="radio" name="formule" value="sim" checked><span><b>Non, ou je ne sais pas</b><small>La tablette a sa carte SIM.</small></span><span class="prix">29,90&nbsp;€<small>par mois</small></span></label>
+      <label class="opt"><input type="radio" name="formule" value="wifi"><span><b>Oui</b><small>La tablette passe par sa box.</small></span><span class="prix">19,90&nbsp;€<small>par mois</small></span></label>
+    </fieldset>
     <label class="champ"><span id="adresse-titre">Sa ville</span>
       <input id="adresse" autocomplete="section-proche address-level2" maxlength="200" placeholder="Nom de la ville, ou code postal" aria-describedby="adresse-aide">
       <small id="adresse-aide" hidden></small>
@@ -440,7 +514,10 @@ body .ps-bouton { bottom: 6.5rem; }
     <li><b>30&nbsp;jours pour changer d'avis.</b> La tablette revient, les 60&nbsp;€ vous sont remboursés.</li>
     <li><b>Rien d'autre à payer avant.</b> Le premier mois n'est prélevé qu'après ces 30&nbsp;jours.</li>
     <li><b>Tablette prêtée, sans engagement.</b> Vous arrêtez quand vous voulez, depuis l'appli.</li>
-    <li class="avec-nova" data-nosnippet><b>Crédit d'impôt de 50&nbsp;%.</b> Soit 14,95&nbsp;€ par mois au lieu de 29,90&nbsp;€, et 30&nbsp;€ remboursés sur les 60&nbsp;€ de mise en service. <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></li>
+    <!-- Avec NOVA. Le prix payé reste celui de la barre du bas ; le crédit d'impôt est dit ici, à part et en petit
+         (arrêté du 17 mars 2015, art. 5). Rien si la personne a dit qu'elle paierait elle-même sans y avoir droit. -->
+    <li class="avec-nova credit" data-nosnippet><b><span class="credit-sur">Crédit d'impôt de 50&nbsp;%.</span><span class="credit-peut-etre">Crédit d'impôt de 50&nbsp;%, selon qui paie.</span></b> <span class="credit-peut-etre">Si vous y avez droit&nbsp;: </span><span class="sans-box">Soit 14,95&nbsp;€ par mois après crédit d'impôt</span><span class="avec-box">Soit 9,95&nbsp;€ par mois après crédit d'impôt</span><span class="sauf-proche">, et 30&nbsp;€ qui reviennent sur les 60&nbsp;€ de mise en service</span>.<span class="sans-choix"> <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></span></li>
+    <li class="avec-nova rib-plus-tard" data-nosnippet><b>Pas besoin du RIB de votre proche aujourd'hui.</b> Vous payez la mise en service par carte. L'abonnement se met sur son compte ensuite, dans l'appli.</li>
   </ul>
   <p class="promo-info" id="promo-info" hidden>Un code promo&nbsp;? Vous le saisirez à l'étape suivante, sur la page de paiement.</p>
 </main>
@@ -457,7 +534,7 @@ body .ps-bouton { bottom: 6.5rem; }
 
 <div class="barre">
   <div class="barre-in">
-    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 29,90&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 29,90&nbsp;€ par mois</span></small></div>
+    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis <span class="sans-box">29,90</span><span class="avec-box">19,90</span>&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis <span class="sans-box">29,90</span><span class="avec-box">19,90</span>&nbsp;€ par mois</span></small></div>
     <a class="btn" id="payer" href="#" aria-disabled="true"><span class="long">Passer au paiement</span><span class="court">Payer</span></a>
   </div>
   <p class="manque" id="manque" hidden></p>
@@ -726,7 +803,8 @@ body .ps-bouton { bottom: 6.5rem; }
     suggestions.hidden = false;
   }
   var derniereAdresse = null;
-  function choisirAdresse(f) {
+  // discret : ville reprise toute seule à l'arrivée sur la page, qui reste en haut.
+  function choisirAdresse(f, discret) {
     var p = f.properties || {};
     derniereAdresse = f;
     compter('adresse');
@@ -737,13 +815,22 @@ body .ps-bouton { bottom: 6.5rem; }
     var commune = p.type === 'municipality' && p.citycode;
     var c = f.geometry && f.geometry.coordinates;
     verdict.hidden = true;
-    verification.hidden = false;
+    verification.hidden = CHOIX.box;
     // Les points relais se cherchent tout de suite, en même temps que la 4G (Tanguy, 2/11) : on ne les attend
     // plus l'un après l'autre. S'ils sont inutiles (4G trop faible), la liste est retirée au verdict.
     if (!relais && c) {
       cp.value = p.postcode || '';
       villesDe = pays.value + cp.value;
       chercher({ latitude: c[1], longitude: c[0] });
+    }
+    // Sur la box du proche, pas de carte SIM : la ville suffit (pour les points relais), aucune 4G à vérifier.
+    if (CHOIX.box) {
+      proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: 'box', eligible: true };
+      montrerVerdict();
+      if (!discret && !champNomProche.value.trim()) viser(champNomProche);
+      lienPaiement();
+      retenir();
+      return;
     }
     fetch(COUVERTURE + (commune ? '?insee=' + encodeURIComponent(p.citycode) : '?lat=' + c[1] + '&lon=' + c[0]), { signal: limite(20000) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -752,7 +839,7 @@ body .ps-bouton { bottom: 6.5rem; }
         if (commune && !d.eligible) {
           demanderRue({ insee: p.citycode, nom: p.name || p.label });
           lienPaiement(); // la barre dit « la rue », plus « la ville »
-          viser(champAdresse);
+          if (!discret) viser(champAdresse);
           return;
         }
         proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: commune ? 'commune' : d.niveau, eligible: !!d.eligible };
@@ -760,7 +847,7 @@ body .ps-bouton { bottom: 6.5rem; }
         compter(proche.eligible ? 'couverture-ok' : 'couverture-non');
         montrerVerdict();
         // La 4G passe : la question suivante est juste dessous (3e passe, 10/12), montrée sans ouvrir le clavier.
-        if (proche.eligible && !champNomProche.value.trim() && !document.body.classList.contains('verif-4g')) viser(champNomProche);
+        if (!discret && proche.eligible && !champNomProche.value.trim() && !document.body.classList.contains('verif-4g')) viser(champNomProche);
         if (!proche.eligible && !relais) {
           // Pas de livraison ici : la liste des relais n'a plus de sens.
           liste.hidden = true;
@@ -773,7 +860,7 @@ body .ps-bouton { bottom: 6.5rem; }
       })
       .catch(function () {
         verification.hidden = true;
-        dire(false, 'La vérification ne répond pas.', null, function () { choisirAdresse(derniereAdresse); });
+        dire(false, 'La vérification ne répond pas.', null, function () { choisirAdresse(derniereAdresse, discret); });
       });
   }
   // reessayer : une fonction à relancer, montrée comme un bouton « Réessayer » (Tanguy, 2/11 : un bouton, jamais « rechargez la page »).
@@ -791,14 +878,46 @@ body .ps-bouton { bottom: 6.5rem; }
     }
     verdict.hidden = false;
   }
+  // Changer d'offre en route : la ville déjà donnée est gardée. Vers la carte SIM, la 4G est vérifiée ; vers la box, plus rien à vérifier.
+  var optsFormule = [].slice.call(document.querySelectorAll('#formules input'));
+  function montrerFormule() {
+    document.documentElement.classList.toggle('box', CHOIX.box);
+    optsFormule.forEach(function (o) { o.checked = (o.value === 'wifi') === CHOIX.box; });
+  }
+  function choisirFormule(box) {
+    CHOIX.box = box;
+    montrerFormule();
+    if (box && villeProche) demanderRue(null);
+    if (derniereAdresse) choisirAdresse(derniereAdresse, true);
+    else if (proche && box) { proche.niveau = 'box'; proche.eligible = true; montrerVerdict(); }
+    else if (proche) { proche = null; champAdresse.value = ''; verdict.hidden = true; }
+    lienPaiement();
+    retenir();
+  }
+  optsFormule.forEach(function (o) { o.addEventListener('change', function () { choisirFormule(o.value === 'wifi'); }); });
+  montrerFormule();
+  addEventListener('pageshow', montrerFormule); // le navigateur remet parfois l'ancien rond coché au retour
   function montrerVerdict() {
-    if (proche.eligible) {
+    if (CHOIX.box) {
+      // Honnête : la tablette arrive prête, mais c'est le code de la box qui la relie à internet.
+      dire(true, 'La tablette passera par sa box.', 'Au premier allumage, elle demandera le code Wi-Fi de la box.');
+    } else if (proche.eligible) {
       // Carte ARCEP : « bonne » = dehors, et seulement parfois dans la maison (couverture.js) : on le dit sans promettre.
       // Une seule phrase (Tanguy, 24/11 : « ARCEP et tout ça perd plus qu'autre chose »). La prudence reste dans la 2e ligne.
       dire(true, 'La 4G passe bien chez votre proche.', 'Si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.');
     } else {
       dire(false, 'Désolé, la 4G ne passe pas assez bien à cette adresse.',
-        'La tablette risquerait de rester sans internet : nous préférons ne pas vous la livrer.');
+        'La tablette risquerait de rester sans internet. Votre proche a une box ? Elle marche très bien dessus, pour 19,90\u00a0€ par mois.',
+        null);
+      var parBox = document.createElement('button');
+      parBox.type = 'button';
+      parBox.className = 'reessayer';
+      parBox.textContent = 'Il a une box';
+      parBox.addEventListener('click', function () {
+        if (document.body.classList.contains('verif-4g')) { location.href = 'commande.html?formule=wifi' + (window.papoteEssai ? '&essai=1' : ''); return; }
+        choisirFormule(true);
+      });
+      verdict.append(parBox);
     }
   }
   var q = new URLSearchParams(location.search);
@@ -840,7 +959,7 @@ body .ps-bouton { bottom: 6.5rem; }
   var CODES_PROMO = false;
   document.getElementById('promo-info').hidden = !CODES_PROMO;
 
-  // Prix : offre unique, 29,90 € par mois tout compris (carte SIM incluse) ; 60 € de mise en service à la commande.
+  // Prix : 29,90 € par mois tout compris avec la carte SIM, 19,90 € sur la box du proche ; 60 € de mise en service dans les deux cas.
 
   // Payer : point relais choisi ET prénom + nom de la personne qui retire le colis ET e-mail.
   // La barre reste visible : quand il manque quelque chose, elle le dit, et le bouton y mène.
@@ -878,13 +997,14 @@ body .ps-bouton { bottom: 6.5rem; }
     cible = null;
     var params = new URLSearchParams({
       rdest: nom, email: mel, accord: accord.checked ? '1' : '0',
-      formule: 'sim', tablette: 'incluse',
+      formule: CHOIX.box ? 'wifi' : 'sim', tablette: 'incluse',
       padr: proche.adresse, plat: String(proche.lat), plon: String(proche.lon), pnom: nomProche,
       relais: String(relais.id), rnom: relais.name, radr: relais.adresse,
       rcp: relais.postal_code, rville: relais.city, rpays: (relais.country || 'FR').toUpperCase()
     });
     if (proche.insee) params.set('pinsee', proche.insee);
     if (window.papoteEssai) params.set('essai', '1');
+    if (CHOIX.paie) params.set('paie', CHOIX.paie);
     payer.href = COMMANDER + '?' + params.toString();
     payer.setAttribute('aria-disabled', 'false');
   }
@@ -1254,7 +1374,10 @@ body .ps-bouton { bottom: 6.5rem; }
     var perime = d.p ? Date.now() - d.p > 3600000 : Date.now() - d.t > 24 * 3600000;
     if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} viderRestes(); return; }
     paiementOuvertLe = d.p || 0;
-    if (d.ville && d.ville.insee) demanderRue(d.ville);
+    if (d.ville && d.ville.insee && !CHOIX.box) demanderRue(d.ville);
+    // Ville gardée pour l'offre sur la box (aucune 4G vérifiée) : pas reprise pour l'offre avec carte SIM.
+    if (d.proche && d.proche.niveau === 'box' && !CHOIX.box) d.proche = null;
+    if (d.proche && CHOIX.box) { d.proche.niveau = 'box'; d.proche.eligible = true; }
     if (d.proche && d.proche.adresse) { proche = d.proche; champAdresse.value = proche.adresse; montrerVerdict(); }
     if (d.cp) cp.value = d.cp;
     destinataire.value = d.nom || '';
@@ -1317,6 +1440,12 @@ body .ps-bouton { bottom: 6.5rem; }
   // au-dessus d'un « Payer » gris qui disait l'inverse.
   var repriseComplete = false;
   reprendre();
+  // Ville déjà donnée dans « Voir mon prix » (passe « vrai client », 24/12) : reprise ici, avec ses points relais. Après
+  // « pageshow », où une page sans commande gardée vide ses champs. Jamais par-dessus une commande gardée ou déjà payée.
+  if (CHOIX.lieu) addEventListener('pageshow', function (e) {
+    if (e.persisted || proche || villeProche || champAdresse.value || payeeRecemment()) return;
+    choisirAdresse(CHOIX.lieu, true);
+  });
 
   // Renvoi par le serveur (functions/index.js, commander) : le motif est dit en haut de la page, APRÈS la remise en
   // place de la commande. Avant, le message « trop de paiements » était aussitôt recouvert par le verdict de la 4G,

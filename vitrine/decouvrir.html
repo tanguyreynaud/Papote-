@@ -7,7 +7,7 @@
 <script>
   // « Comprendre Papote » et « Voir mon prix » (Tanguy, 24/12). NOVA : le même numéro que dans accueil.html et
   // commande.html, le même jour. Vide (28/12, site ouvert sans attendre NOVA) : seul le défilé « Comprendre Papote » est
-  // montré, sans prix, sans crédit d'impôt ni offre sur la box ; il finit par « Être prévenu » ou « Commander ».
+  // montré, sans prix, sans crédit d'impôt ni offre sur la box ; il finit par « Voir les prix » ou « Commander ».
   var NOVA = '';
   document.documentElement.classList.add(NOVA ? 'nova' : 'sans-prix');
 </script>
@@ -83,7 +83,41 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 .barres i { flex: 1; height: 4px; border-radius: 9px; background: #e3ded3; }
 .barres i.on { background: var(--accent); }
 #tour { padding-inline: 0; }
-#tour .tete, #tour .barres, #tour .bas { margin-inline: 20px; }
+#tour .barres, #tour .bas { margin-inline: 20px; }
+#tour .barres { margin-block: .15rem .5rem; }
+/* « Retour » à côté de « Suivant », là où est déjà le doigt ; absent à la première étape. */
+#tour .bas { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
+#tour .bas .btn { flex: 1 1 0; width: auto; }
+#tour .bas .retour { flex: none; min-height: 3.6rem; padding-inline: 1.1rem; font-size: 1.05rem; }
+#tour .bas .lien-prix, #tour .bas .deux { flex: 1 0 100%; }
+/* --- Le même menu qu'à l'accueil (Tanguy, 29/12 : sans lui, « c'est un peu stressant »), sans « Commander » : en bas de
+   l'écran, « Suivant » reste le seul gros bouton. Écrans de prix (NOVA) : pas de menu. --- */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top .wrap { position: relative; max-width: 67.5rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; }
+.top .brand { gap: .55rem; font-size: 1.4rem; } .top .brand img { width: 1.9rem; height: 1.9rem; }
+.top nav { display: flex; align-items: center; gap: 1.4rem; }
+.top nav a { color: var(--muted); font-weight: 700; font-size: 1rem; white-space: nowrap; text-decoration: none; }
+.top nav a:hover { color: var(--text); }
+.top nav .btn, .top nav .btn:hover { width: auto; min-height: 2.6rem; padding: .5rem 1.1rem; font-size: .95rem; color: var(--accent-text); }
+.top nav .btn-ghost, .top nav .btn-ghost:hover { border: 2px solid var(--accent); background: var(--surface); color: var(--accent-strong); }
+.top nav .btn-ghost:hover { background: var(--accent-soft); }
+.menu-bouton { display: none; }
+.app:has(#tour.on) { min-height: calc(100vh - 5.8rem); min-height: calc(100dvh - 5.8rem); }
+@media (max-width: 960px) { .top nav { gap: .9rem; } .top nav a { font-size: .92rem; } }
+@media (max-width: 900px) {
+  .top nav { display: none; }
+  .menu-bouton { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 1.35rem; line-height: 1; }
+  .top.ouvert nav { display: flex; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0; padding: .4rem 16px 1rem; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px rgba(0, 0, 0, .06); }
+  .top.ouvert nav a:not(.btn) { display: flex; align-items: center; min-height: 3rem; font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--line); }
+  .top.ouvert nav .btn { margin: .8rem 0 0; min-height: 3rem; font-size: 1.05rem; }
+}
+/* Petits téléphones : tout tient encore sans défiler. */
+@media (max-width: 899px) and (max-height: 660px) { .top .wrap { min-height: 3.1rem; } .menu-bouton { height: 2.6rem; } .app:has(#tour.on) { min-height: calc(100dvh - 5.1rem); } #tour { padding-bottom: .8rem; } }
+@media (max-width: 899px) and (max-height: 600px) { #tour .bas { padding-top: .5rem; } #tour .bas .retour { min-height: 3.1rem; } }
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .top.ouvert nav { animation: deroule .3s cubic-bezier(.4, 0, .2, 1); }
+  @keyframes deroule { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -2rem 0); } }
+}
 .defile { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; flex: 1; cursor: grab; }
 .defile::-webkit-scrollbar { display: none; }
 .dia { flex: none; width: 100%; scroll-snap-align: center; display: flex; flex-direction: column; padding: 0 20px; }
@@ -111,7 +145,7 @@ h1 { font: 800 1.7rem/1.15 var(--display); letter-spacing: -.02em; margin: .25re
 @media (max-width: 899px) and (max-height: 790px) { .cadre { height: 210px; } }
 @media (max-width: 899px) and (max-height: 700px) { .cadre { height: 150px; } .tx h2 { font-size: 1.45rem; } }
 @media (max-width: 899px) and (max-height: 660px) { .cadre { height: 118px; } }
-@media (max-width: 899px) and (max-height: 600px) { .cadre { height: 96px; } .tab { border-width: 4px; border-radius: 10px; } .tx h2 { font-size: 1.3rem; } .tx p, .coches li { font-size: .95rem; } }
+@media (max-width: 899px) and (max-height: 600px) { .cadre { height: 84px; } .tab { border-width: 4px; border-radius: 10px; } .tx h2 { font-size: 1.3rem; } .tx p, .coches li { font-size: .95rem; } }
 
 /* --- « Voir mon prix » : le prix vraiment payé est toujours le plus gros ; le crédit d'impôt est à part, plus petit
    (arrêté du 17 mars 2015, art. 5 ; fiche DGCCRF des services à domicile). --- */
@@ -227,7 +261,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   #cx-res .reponse { margin-top: .9rem; }
   #cx1 .cote, #cx1 .agir { padding-bottom: 0; } #cx1 .cote .q { margin: 0; }
   #cx1 .tete { margin-top: .4rem; } #cx1 .champ { padding: .85rem 1.1rem; font-size: 1.1rem; } #cx1 { padding-bottom: 1rem; }
-  #tour .tete, #tour .barres { margin-inline: 40px; }
+  #tour .barres { margin-inline: 40px; } .top .wrap { padding-inline: 40px; }
   #tour .bas { margin: 0 40px 2.2rem; max-width: 25rem; padding-top: .5rem; }
   .defile { flex: none; }
   .dia { flex-direction: row-reverse; align-items: center; gap: 3.5rem; padding: 2.2rem 40px 1rem; }
@@ -238,6 +272,8 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   .tx h2 { font-size: 2.6rem; }
   .tx p { font-size: 1.25rem; } .coches li { font-size: 1.15rem; }
 }
+/* Ordinateur portable peu haut : l'image se réduit pour garder les boutons à l'écran. */
+@media (min-width: 900px) and (max-height: 760px) { .cadre { height: 300px; } .dia { padding-top: 1.2rem; padding-bottom: .5rem; } #tour .bas { margin-bottom: 1rem; } .tx h2 { font-size: 2.1rem; } #tour .tab { width: 66%; } #tour .cadre.duo .tab { width: 48%; } }
 /* Grand écran : le contenu remonte un peu au-dessus du milieu, il paraissait posé trop bas. */
 @media (min-width: 900px) and (min-height: 860px) { .ecran:not(#tour) { padding-bottom: 14vh; } }
 /* « Appels vidéo » et « Simplicité » : une seule image composée. La tablette branchée et déjà allumée (Tanguy, 28/12 ; avant, l'écran d'attente disait le contraire du titre). */
@@ -246,9 +282,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 /* Téléphone couché : l'image à gauche, le texte à droite, « Suivant » toujours à l'écran. */
 @media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) {
   .bandeau { display: none; }
-  .app:has(#tour.on) { max-width: 47rem; min-height: 100dvh; }
-  #tour { padding-bottom: .4rem; } #tour .tete { min-height: 2.6rem; } #tour .tete .retour { min-height: 0; padding-block: .3rem; }
-  #tour .bas { display: flex; gap: .6rem; align-items: center; padding-top: .3rem; } #tour .bas > * { flex: 1; margin: 0; } #tour .bas .btn { min-height: 2.75rem; } #tour .bas [hidden] { display: none; }
+  .app:has(#tour.on) { max-width: 47rem; min-height: calc(100dvh - 3rem); } .top.ouvert nav { max-height: calc(100dvh - 3rem); overflow-y: auto; }
+  #tour { padding-bottom: .4rem; } .top .wrap { min-height: 2.9rem; } .menu-bouton { height: 2.4rem; } #tour .bas .retour { min-height: 2.75rem; }
+  #tour .bas { display: flex; gap: .6rem; align-items: center; padding-top: .3rem; } #tour .bas > :not(.retour) { flex: 1; margin: 0; } #tour .bas .btn { min-height: 2.75rem; } #tour .bas [hidden] { display: none; }
   #tour .dia { flex-direction: row; align-items: center; gap: 1.2rem; }
   #tour .cadre { flex: 0 0 42%; height: min(168px, 50vh); margin: 0; }
   #tour .tx { flex: 1; padding: 0; } #tour .tx .sur { margin: 0; } #tour .tx h2 { font-size: 1.2rem; margin: .1rem 0 .35rem; }
@@ -263,6 +299,19 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 </head>
 <body>
 <p class="bandeau"><span class="coche">30&nbsp;jours d'essai</span><span class="coche">Sans engagement</span></p>
+<header class="top" id="haut">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a>
+    <button class="menu-bouton" type="button" id="menu-bouton" aria-label="Menu" aria-expanded="false" aria-controls="menu">☰</button>
+    <nav aria-label="Menu" id="menu">
+      <a href="/#fonctionnement">Comment ça marche</a>
+      <a href="/#tarifs">Tarifs</a>
+      <a href="/#qui">L'histoire de Papote</a>
+      <a href="/#questions">Questions</a>
+      <a class="btn btn-ghost" href="https://app.mapapote.fr">Espace client</a>
+    </nav>
+  </div>
+</header>
 <main class="app">
 <p class="dit" id="dit" role="status"></p>
 
@@ -270,27 +319,27 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 <section class="ecran" id="tour" aria-label="Comprendre Papote">
   <h1 class="dit">Comprendre Papote</h1>
   <div class="barres" id="barres" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
-  <div class="tete"><a class="brand" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a><button type="button" class="retour" data-retour>← Retour</button></div>
   <div class="defile" id="defile">
     <div class="dia"><div class="cadre c1"><picture class="im"><source type="image/avif" srcset="ecran-visio.avif?v=8bb717b1"><img class="branchee" src="ecran-visio.webp?v=360db930" fetchpriority="high" alt="Un appel vidéo : la tablette montre une maman et sa fille qui sourient en grand, et la grand-mère en petit. Sur le téléphone de la famille, on voit la grand-mère dans son salon." width="1400" height="1000"></picture></div>
       <div class="tx"><p class="sur">Appels vidéo</p><h2>Se voir, comme si on y&nbsp;était</h2>
         <ul class="coches"><li>Vous appelez depuis votre téléphone.</li><li>Un simple regard vers la tablette, et l'appel démarre.</li><li>Toute la famille peut appeler.</li></ul></div></div>
-    <div class="dia"><div class="cadre duo c2"><div class="tab"><img src="ecran-reception-900.webp?v=04269f4f" loading="lazy" alt="Sur la tablette, la photo qui vient d'arriver s'affiche en grand, avec le mot « Je pense fort à toi » et un bouton OK" width="900" height="563"></div><div class="tel"><img src="ecran-envoi-legende.webp?v=a59e72f2" loading="lazy" alt="Sur le téléphone d'un proche : la photo choisie et le mot « Je pense fort à toi », prêts à être envoyés" width="520" height="1125"></div></div>
+    <div class="dia"><div class="cadre duo c2"><div class="tab"><picture class="im"><source type="image/avif" srcset="ecran-reception-900.avif?v=e51cc1ce"><img src="ecran-reception-900.webp?v=04269f4f" loading="lazy" alt="Sur la tablette, la photo qui vient d'arriver s'affiche en grand, avec le mot « Je pense fort à toi » et un bouton OK" width="900" height="563"></picture></div><div class="tel"><picture class="im"><source type="image/avif" srcset="ecran-envoi-legende.avif?v=5eb0307b"><img src="ecran-envoi-legende.webp?v=a59e72f2" loading="lazy" alt="Sur le téléphone d'un proche : la photo choisie et le mot « Je pense fort à toi », prêts à être envoyés" width="520" height="1125"></picture></div></div>
       <div class="tx"><p class="sur">Photos</p><h2>Partagez vos photos en&nbsp;un&nbsp;instant</h2>
         <ul class="coches"><li>Votre photo s'affiche en grand dans la minute.</li><li>Ajoutez un petit mot si vous voulez.</li><li>Toute la journée, les photos de la famille défilent, comme dans un cadre photo.</li></ul></div></div>
     <div class="dia"><div class="cadre c4"><picture class="im"><source type="image/avif" srcset="defile-pour-tous.avif?v=7914f299"><img class="branchee" src="defile-pour-tous.webp?v=e4384473" loading="lazy" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000"></picture></div>
       <div class="tx"><p class="sur">Pour qui&nbsp;?</p><h2>À l'aise ou pas, c'est fait pour tout le monde</h2>
         <ul class="coches"><li>Profiter, tout simplement&nbsp;: photos et appels arrivent tout seuls.</li><li>Ou jouer et découvrir&nbsp;: jeux, quiz, journal, défi du jour.</li><li>Vous choisissez dans l'appli.</li></ul></div></div>
-    <div class="dia"><div class="cadre c3 duo"><div class="tab"><img src="ecran-accueil-900.webp?v=c0b081bd" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, les boutons Appeler et Loisirs, et une photo de la famille" width="900" height="563"></div><div class="tel"><img src="ecran-reglages.webp?v=22f8fd3a" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></div></div>
+    <div class="dia"><div class="cadre c3 duo"><div class="tab"><picture class="im"><source type="image/avif" srcset="ecran-accueil-900.avif?v=064b8a6f"><img src="ecran-accueil-900.webp?v=c0b081bd" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, les boutons Appeler et Loisirs, et une photo de la famille" width="900" height="563"></picture></div><div class="tel"><picture class="im"><source type="image/avif" srcset="ecran-reglages.avif?v=0cb73fb9"><img src="ecran-reglages.webp?v=22f8fd3a" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></picture></div></div>
       <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, même de loin</h2>
         <ul class="coches"><li>Un bouton SOS prévient la famille.</li><li>Tout se règle depuis votre téléphone.</li><li>Le chat répond jour et nuit.</li></ul></div></div>
-    <div class="dia"><div class="cadre c5"><img class="branchee" src="ecran-branchee.webp?v=3f33402f" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></div>
+    <div class="dia"><div class="cadre c5"><picture class="im"><source type="image/avif" srcset="ecran-branchee.avif?v=fb22dce0"><img class="branchee" src="ecran-branchee.webp?v=3f33402f" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></picture></div>
       <div class="tx"><p class="sur">Simplicité</p><h2>On la branche, et&nbsp;c'est&nbsp;prêt</h2>
-        <ul class="coches"><li>Elle arrive déjà réglée et reliée à votre famille.</li><li class="avec-nova">Avec ou sans box internet&nbsp;: au plus, un code Wi‑Fi à taper.</li><li class="sans-nova">Pas besoin de box internet&nbsp;: sa carte SIM est comprise.</li><li>Votre proche n'a rien à apprendre.</li><li class="avec-nova">S'il est à l'aise, il peut aussi appeler et jouer.</li><li class="sans-nova">S'il est à l'aise, il peut aussi appeler la famille.</li></ul></div></div>
+        <ul class="coches"><li>Elle arrive déjà réglée et reliée à votre famille.</li><li>Avec ou sans box internet&nbsp;: au plus, un code Wi‑Fi à taper.</li><li>Votre proche n'a rien à apprendre.</li><li class="avec-nova">S'il est à l'aise, il peut aussi appeler et jouer.</li><li class="sans-nova">S'il est à l'aise, il peut aussi appeler la famille.</li></ul></div></div>
   </div>
   <div class="bas">
+    <button type="button" class="retour" id="tour-retour" data-retour hidden>← Retour</button>
     <button type="button" class="btn" id="suivant">Suivant</button>
-    <a class="btn" id="fin-suite" href="/#prevenir" hidden>Être prévenu</a>
+    <a class="btn" id="fin-suite" href="/#tarifs" hidden>Voir les prix</a>
     <button type="button" class="btn" id="fin-prix" data-aller="e1" hidden>Voir mon prix</button>
     <button type="button" class="lien-prix avec-nova" id="lien-prix" data-aller="e1">Voir mon prix</button>
     <div class="deux" id="fin-liens" hidden><button type="button" class="avec-nova" data-aller="cx1">Vérifier la connexion</button><button type="button" data-ouvrir-chat>J'ai une question</button></div>
@@ -434,6 +483,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
     var change = courant && courant.e !== etat.e;
     courant = etat;
     document.querySelectorAll('.ecran').forEach(function (e) { e.classList.toggle('on', e.id === etat.e); });
+    $('haut').hidden = etat.e !== 'tour';
     preparer(etat.e);
     if (etat.e === 'tour') { defile.style.scrollBehavior = 'auto'; defile.scrollLeft = (etat.n || 0) * defile.clientWidth; defile.style.scrollBehavior = ''; vu = etat.n || 0; majTour(); }
     else scrollTo(0, 0);
@@ -446,7 +496,23 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
     else if (document.referrer && history.length > 1) history.back();
     else location.href = '/';
   }
-  addEventListener('popstate', function (ev) { montrer(ev.state && ev.state.e ? ev.state : { e: premier, n: 0, p: 0 }); });
+  // Menu ☰ du téléphone, comme à l'accueil : un toucher ailleurs, Échap ou le Retour du téléphone le ferment, sans changer d'étape.
+  function menuOuvert() { return $('haut').classList.contains('ouvert'); }
+  function ouvrirMenu(oui) {
+    $('haut').classList.toggle('ouvert', oui);
+    $('menu-bouton').setAttribute('aria-expanded', oui ? 'true' : 'false');
+    $('menu-bouton').textContent = oui ? '✕' : '☰';
+  }
+  function fermerMenu() { if (!menuOuvert()) return; ouvrirMenu(false); if (history.state && history.state.menu) history.back(); }
+  $('menu-bouton').addEventListener('click', function () {
+    if (menuOuvert()) { fermerMenu(); return; }
+    ouvrirMenu(true);
+    history.pushState(Object.assign({}, history.state, { menu: true }), '');
+  });
+  $('menu').addEventListener('click', function (ev) { if (ev.target.closest('a')) ouvrirMenu(false); });
+  document.addEventListener('pointerdown', function (ev) { if (menuOuvert() && !$('haut').contains(ev.target)) fermerMenu(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && menuOuvert()) { fermerMenu(); $('menu-bouton').focus(); } });
+  addEventListener('popstate', function (ev) { ouvrirMenu(false); montrer(ev.state && ev.state.e ? ev.state : { e: premier, n: 0, p: 0 }); });
 
   function preparer(id) {
     var prix = PRIX[st.formule] || PRIX.sim;
@@ -472,6 +538,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   function etape() { return Math.round(defile.scrollLeft / defile.clientWidth); }
   var lue = -1;
   function majTour() {
+    $('tour-retour').hidden = etape() === 0;
     var n = etape(), fin = n >= NB - 1, surSuivant = document.activeElement === $('suivant');
     $('barres').querySelectorAll('i').forEach(function (b, i) { b.classList.toggle('on', i <= n); });
     $('suivant').hidden = fin; $('lien-prix').hidden = fin; $('fin-prix').hidden = !fin || !NOVA; $('fin-suite').hidden = !fin || !!NOVA; $('fin-liens').hidden = !fin;
@@ -665,6 +732,11 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
     });
   }
   fondu([].slice.call(document.querySelectorAll('.cadre img[loading=lazy]')));
+  // Comme sur l'accueil : la première étape affichée, les images des suivantes se chargent toutes seules.
+  addEventListener('load', function () {
+    if (navigator.connection && navigator.connection.saveData) return;
+    document.querySelectorAll('.cadre img[loading=lazy]').forEach(function (i) { i.loading = 'eager'; });
+  });
 </script>
 <script src="chat-support.js" defer></script>
 </body>

@@ -40,12 +40,20 @@ function premierPrelevementDe(abo, maintenant) {
 }
 // Tablette incluse : à rendre dans les 30 jours après la fin de l'abonnement, sinon facturée
 // (Tanguy, 2026-10-20, comme les conditions de vente) : tablette 130 €, chargeur 5 €, câble 5 € (Tanguy,
-// 24/12 : deux éléments séparés, 10 € les deux comme avant), carte SIM 10 € (09/12), soit 150 € au plus. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
+// 24/12 : deux éléments séparés, 10 € les deux comme avant), carte SIM 10 € (09/12). Tablette jamais rendue : plus, voir PRIX_NON_RENDU. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
 const RESTITUTION_JOURS = 30;
 // Après le décès du proche (resilierAbonnement { motif: 'deces' }) : 60 jours pour rendre la tablette (Tanguy, 5/11).
 const RESTITUTION_DECES_JOURS = 60;
 // Prix de chaque élément prêté, en centimes : un élément manquant au retour est facturé seul.
 const PRIX_MATERIEL = { tablette: 13000, chargeur: 500, cable: 500, sim: 1000 };
+// Tablette jamais rendue (Tanguy, 29/12/2026) : 200 €, au plus près de la vraie perte. Une tablette neuve coûte 130 à
+// 170 €, et la ligne de la carte SIM doit être résiliée (40 €, carte comprise). Sur la box, sans carte SIM : 160 €.
+// Seulement pour les commandes passées depuis : bareme 2, noté au paiement avec les conditions acceptées ce jour-là
+// (index.js, sessionPaiement). Sans lui, une commande garde les prix d'avant (150 €, 140 € sans carte SIM).
+// Perdue : le même prix, sinon il suffirait de « signaler une perte » pour payer 50 € de moins (Tanguy, 29/12). Volée,
+// avec le dépôt de plainte : 150 € (140 € sur la box). Un chargeur, un câble ou une carte SIM oublié garde son prix.
+const BAREME = 2;
+const PRIX_NON_RENDU = { ...PRIX_MATERIEL, tablette: 15000, sim: 4000 };
 const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur', cable: 'câble', sim: 'carte SIM' };
 // Le même matériel pour toutes les commandes : plus d'enceinte envoyée (Tanguy, 27/11). Une ancienne commande
 // marquée enceinteFournie n'est plus facturée pour elle. La carte SIM (dans la tablette) est prêtée avec toute
@@ -55,31 +63,46 @@ const materielPrete = (commande) => (commande && commande.formule === 'wifi'
 // Matériel jamais facturé (casse, perte, non rendu, carte SIM) : commande offerte, ou code promo à 100 % sans date
 // de fin, ceux que Tanguy donne à sa famille (Tanguy, 23/12/2026 : « seulement pour ces codes-là »).
 const materielOffert = (commande) => Boolean(commande && (commande.offerte || abonnementOffertParCode(commande.codePromo)));
-// Montant des éléments manquants (seulement ceux prêtés avec cette commande).
-function montantManquants(commande, manquants) {
+// Prix appliqués : ceux de la tablette jamais rendue si elle manque sans dépôt de plainte, sinon les prix par élément.
+const prixManquants = (commande, manquants, vol) => (!vol && (manquants || []).includes('tablette')
+  && Number(commande && commande.bareme) >= BAREME ? PRIX_NON_RENDU : PRIX_MATERIEL);
+// Montant des éléments manquants (seulement ceux prêtés avec cette commande). vol : volée, dépôt de plainte reçu.
+function montantManquants(commande, manquants, { vol = false } = {}) {
   if (materielOffert(commande)) return 0;
   const pretes = materielPrete(commande);
+  const prix = prixManquants(commande, manquants, vol);
   return [...new Set(manquants || [])].filter((m) => pretes.includes(m))
-    .reduce((total, m) => total + PRIX_MATERIEL[m], 0);
+    .reduce((total, m) => total + prix[m], 0);
 }
-// Rien de rendu : tout le matériel prêté (150 €, carte SIM comprise).
+// Rien de rendu : tout le matériel prêté (200 € avec la carte SIM, 160 € sur la box ; 150 € et 140 € avant le barème 2).
 const penaliteRestitution = (commande) => montantManquants(commande, materielPrete(commande));
-const PENALITE_NON_RESTITUTION = penaliteRestitution({});
+// Le même montant, élément par élément, pour l'e-mail du prélèvement.
+function detailNonRendu(commande) {
+  const pretes = materielPrete(commande);
+  const prix = prixManquants(commande, pretes, false);
+  const euros = (centimes) => `${centimes / 100} €`;
+  return [`tablette ${euros(prix.tablette)}`, `chargeur et câble ${euros(prix.chargeur + prix.cable)}`,
+    ...(pretes.includes('sim') ? [`carte SIM${prix === PRIX_NON_RENDU ? ' et arrêt de sa ligne' : ''} ${euros(prix.sim)}`] : [])].join(', ');
+}
 
 // Remplacement de la tablette chez un client (Tanguy, 11/11) : selon la raison, ce qui est prélevé avant l'envoi.
 //   panne : rien (défaut du matériel) ; casse : la tablette (130 €, la carte SIM revient
-//   dedans) ; perte ou vol : tout le matériel prêté (150 €, carte SIM comprise). Commande offerte ou code promo à
+//   dedans) ; perdue, ou volée sans plainte : tout le matériel prêté (200 €, comme jamais rendue) ;
+//   volée avec le dépôt de plainte : 150 €. Commande offerte ou code promo à
 //   100 % pour toujours (materielOffert) : jamais rien.
 const RAISONS_REMPLACEMENT = {
   panne: 'panne',
   casse: 'tablette cassée',
-  perte: 'tablette perdue ou volée',
+  perte: 'tablette perdue',
+  vol: 'tablette volée',
 };
 function montantRemplacement(raison, commande) {
   if (!RAISONS_REMPLACEMENT[raison]) return null;
   if (materielOffert(commande) || raison === 'panne') return 0;
-  return raison === 'casse' ? PRIX_MATERIEL.tablette : penaliteRestitution(commande);
+  return raison === 'casse' ? PRIX_MATERIEL.tablette : montantManquants(commande, materielPrete(commande), { vol: raison === 'vol' });
 }
+// Perdue ou volée : l'ancienne tablette et sa carte SIM ne reviendront pas.
+const sansRetour = (raison) => raison === 'perte' || raison === 'vol';
 // Libellé du prélèvement chez Stripe (et de sa facture, gestion.js natureMouvement : « remplac »).
 const descriptionRemplacement = (raison) => `Papote : ${RAISONS_REMPLACEMENT[raison]}, remplacée`;
 
@@ -135,13 +158,26 @@ function formuleValide(formule, tablette) {
   return tablette === 'incluse' && Boolean(TARIFS[formule] && TARIFS[formule][tablette]);
 }
 // Offre unique depuis le 29/10/2026 (Tanguy), 29,90 € par mois tout compris depuis le 21/12/2026 (25 € avant), carte SIM toujours fournie.
-// Plus de formule Wi-Fi : un ancien lien (formule=wifi, ou sans formule) donne aussi l'offre unique.
 const FORMULE = 'sim';
-// → 'sim', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).
-function formuleVendue(formule, tablette = 'incluse') {
+// Deuxième offre (Tanguy, 24/12/2026) : « sur la box » du proche, 19,90 € par mois, tablette envoyée sans carte SIM.
+// Dans le code elle garde le nom de l'ancienne formule « wifi » (tarif papote_wifi_incluse, commandes sans carte).
+// Elle ne se vend que si l'appelant le dit ({ box: true }) : la page de commande le fait depuis le 29/12 (Tanguy : « aucun
+// rapport avec NOVA »). L'appli (creerPaiement) garde l'offre avec carte SIM.
+const FORMULE_BOX = 'wifi';
+// → 'sim' ou 'wifi', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).
+function formuleVendue(formule, tablette = 'incluse', { box = false } = {}) {
   if (formule != null && formule !== '' && !TARIFS[formule]) return null;
-  return formuleValide(FORMULE, tablette) ? FORMULE : null;
+  const voulue = box && formule === FORMULE_BOX ? FORMULE_BOX : FORMULE;
+  return formuleValide(voulue, tablette) ? voulue : null;
 }
+// Qui paiera l'abonnement, dit sur le site avant la commande (decouvrir.html) : « proche » (son compte, ajouté plus
+// tard dans l'appli si ce n'est pas lui qui commande), « aidant » (aidant d'un proche qui touche l'APA ou la PCH),
+// « moi » (quelqu'un d'autre, sans crédit d'impôt). Autre chose : rien de noté.
+// Abonnement repris dans l'appli (tablette restée chez le proche) : la formule de l'ancien abonnement est gardée.
+// Une famille sur la box qui reprend ne passe pas, sans le savoir, à 29,90 € avec une commande « sim » sans carte.
+const formuleDeReprise = (demandee, ancienne) => (ancienne === FORMULE_BOX && formuleValide(FORMULE_BOX, 'incluse') ? FORMULE_BOX : demandee);
+const PAYEURS = ['proche', 'aidant', 'moi'];
+const payeurAnnonce = (v) => (PAYEURS.includes(v) ? v : null);
 
 // La tablette fonctionne et la famille peut envoyer.
 function estActif(abonnement) {
@@ -669,7 +705,7 @@ function codePromoResume(promo, coupon, produitAbonnement = null) {
 }
 
 // Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »). Fonction (pas const) : lue au
-// chargement du fichier par PENALITE_NON_RESTITUTION, plus haut.
+// chargement du fichier, plus haut.
 function abonnementOffertParCode(p) {
   return Boolean(p && p.pourcent === 100 && p.duree === 'forever' && !p.horsAbonnement);
 }
@@ -711,12 +747,14 @@ module.exports = {
   premierPrelevementDe,
   RESTITUTION_JOURS,
   RESTITUTION_DECES_JOURS,
-  PENALITE_NON_RESTITUTION,
+  BAREME,
+  detailNonRendu,
   penaliteRestitution,
   PRIX_MATERIEL,
   NOMS_MATERIEL,
   RAISONS_REMPLACEMENT,
   montantRemplacement,
+  sansRetour,
   descriptionRemplacement,
   arretAutomatiqueDu,
   materielPrete,
@@ -744,6 +782,9 @@ module.exports = {
   TARIF_MISE_EN_SERVICE,
   formuleValide,
   formuleVendue,
+  FORMULE_BOX,
+  formuleDeReprise,
+  payeurAnnonce,
   FORMULE,
   estActif,
   statutDepuisStripe,
