@@ -1912,7 +1912,7 @@ html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-ho
 .fiche-gros .tete-fiche h2 { font-size: 30px; }
 html .admin-body .fg-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
 html .admin-body .fg-chiffre { background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-html .admin-body .fg-chiffre b { font-size: 34px; line-height: 1.1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .admin-body .fg-chiffre b { font-size: 40px; line-height: 1.1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html .admin-body .fg-chiffre span { font-size: 15px; color: var(--muted, #78716c); }
 html .admin-body .fg-chiffre.rouge b { color: #b91c1c; }
 html .admin-body .fg-lignes { background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; overflow: hidden; margin: 0 0 14px; }
