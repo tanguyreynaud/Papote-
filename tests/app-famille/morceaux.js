@@ -116,6 +116,7 @@ const MORCEAUX = [
     'hors-reseau.test.js',
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
+    'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
   ],
 ];
 
