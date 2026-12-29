@@ -24,8 +24,7 @@ test('Numéro pas confirmé : la fenêtre à l\'ouverture, « Plus tard » une f
   await s.db.doc(`families/${fid}/members/${uid}`).update({ telephoneVerifieLe: s.FieldValue.delete() });
   await s.db.doc(`telVerifies/${uid}`).delete();
   await julie.page.evaluate(() => localStorage.removeItem('papote.fenetreTel'));
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   const smsAvant = g.nbAppels('demanderCodeTelephone'); // celui de l'inscription
 
   // La fenêtre arrive seule, par-dessus l'accueil : un titre, une phrase, « Recevoir le code » et « Plus tard ».
@@ -44,16 +43,14 @@ test('Numéro pas confirmé : la fenêtre à l\'ouverture, « Plus tard » une f
   assert.strictEqual(g.nbAppels('demanderCodeTelephone'), smsAvant, 'aucun SMS demandé');
 
   // Rouverte le même jour : pas de fenêtre, la carte est toujours là.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2500);
   assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'une fois par jour au plus');
   await julie.page.locator('#tel-encart').waitFor({ state: 'visible' });
 
   // Le lendemain : la fenêtre revient ; « Recevoir le code » envoie le SMS et ouvre la fenêtre du code.
   await julie.page.evaluate(() => localStorage.setItem('papote.fenetreTel', 'hier'));
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await fenetre(julie).waitFor({ timeout: 10_000 });
   const smsDeja = new Set((await s.db.collection('smsSimules').get()).docs.map((d) => d.id));
   await g.repondre(julie, 'Recevoir le code');
@@ -70,8 +67,7 @@ test('Numéro pas confirmé : la fenêtre à l\'ouverture, « Plus tard » une f
 
   // Numéro confirmé : plus jamais de fenêtre.
   await julie.page.evaluate(() => localStorage.removeItem('papote.fenetreTel'));
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2500);
   assert.strictEqual(await g.fenetresOuvertes(julie), 0);
 });

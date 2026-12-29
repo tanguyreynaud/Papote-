@@ -138,8 +138,7 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
     });
   }
   await julie.page.locator('#contact-encart').waitFor({ state: 'hidden' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(1500);
   assert.ok(await julie.page.locator('#contact-encart').isHidden(), 'fermée une fois pour toutes sur ce téléphone');
   // Nouvelle carte SIM, nouveau numéro : la carte revient ; « C'est déjà fait » la ferme.
@@ -335,8 +334,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await guide.locator('.guide-skip').click();
   await guide.waitFor({ state: 'detached' });
   // Rouverte avant l'arrivée : toujours rien.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2000);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'rien tant que la tablette n\'est pas là');
   // 3. La tablette est allumée chez Mamie : elle entre dans la famille. Appli ouverte : rien ne surgit.
@@ -345,8 +343,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas en plein milieu de ce qu\'elle fait');
   // Julie revient sur l'appli : « Réglons la tablette ».
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 15_000 });
   assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'une seule fenêtre');
@@ -400,8 +397,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de petit guide après les réglages');
   await julie.page.locator('#photo-nudge').waitFor({ state: 'visible' });
   // Rouverte : ni réglages ni guide une deuxième fois.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0);
 
@@ -412,8 +408,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
     await julie.page.evaluate(() => {
       for (const cle of Object.keys(localStorage)) if (cle.startsWith('papote.introTablette.') || cle === 'papote.guideVu') localStorage.removeItem(cle);
     });
-    await julie.page.reload();
-    await g.attendreVue(julie, 'view-home', 30_000);
+    await g.rechargerAccueil(julie, 30_000);
     await julie.page.waitForTimeout(2500);
   };
   await nouvelAppareil();

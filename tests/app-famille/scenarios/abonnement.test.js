@@ -77,8 +77,7 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await profil(julie);
   await pageAbonnement(julie);
   await julie.page.locator('#btn-resilier').waitFor({ state: 'visible' });

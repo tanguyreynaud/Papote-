@@ -39,8 +39,7 @@ test('Appli iPhone : ni Google ni « Installer Papote » ; notifications par l\'
   const uid = await uidDe(fid, 'julie.ios@exemple.fr');
 
   await dansLAppli(julie);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   assert.ok(await julie.page.evaluate(() => window.__demandesAppli.includes('pret')), 'la page demande son état à l\'appli');
   assert.strictEqual(await julie.page.locator('#btn-google').isVisible(), false);
 

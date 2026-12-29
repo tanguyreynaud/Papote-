@@ -96,8 +96,11 @@ test('Changer de compte dans le même onglet : l\'accueil de Marc, sans page vid
   assert.ok(duree < 15_000, `accueil de Marc en ${duree} ms`);
   await g.fermerAccueil(julie);
   await accueilDeMarc(julie, julie.page);
-  // Rouvrir l'app : toujours Marc.
+  // Rouvrir l'app : toujours Marc. Rechargée, elle reste d'abord sur la même page (29/12).
   await julie.page.reload();
+  await g.attendreVue(julie, 'view-profile');
+  assert.match(await julie.page.locator('#account-email').innerText(), /marc@exemple\.fr/);
+  await julie.page.locator('#nav [data-tab="home"]').click();
   await g.attendreVue(julie, 'view-home');
   await julie.page.locator('#family-title, #family-switch').filter({ visible: true, hasText: 'Pour Papi Jean' }).first().waitFor();
   await rienDeJulie(julie.page);
@@ -136,8 +139,7 @@ test('Changer de compte : le lien de l\'e-mail s\'ouvre dans un nouvel onglet, l
   await accueilDeMarc(julie, onglet);
   // Puis l'ancien onglet, retrouvé et rechargé : Marc aussi.
   await julie.page.bringToFront();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await rienDeJulie(julie.page);
 });
 
@@ -254,8 +256,7 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   assert.strictEqual(julieApres.telephone, ficheJulie.telephone, 'Julie garde son numéro');
   assert.strictEqual(julieApres.face, ficheJulie.face, 'Julie garde sa photo');
   // Après actualisation : Profil de Marc.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await g.ouvrirProfil(julie);
   await g.attendreVue(julie, 'view-profile');
   assert.strictEqual(await julie.page.locator('#my-name-value').innerText(), 'Marc');

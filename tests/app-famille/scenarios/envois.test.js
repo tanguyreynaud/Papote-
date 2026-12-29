@@ -420,8 +420,7 @@ test('Emojis : un message avec emojis (famille, teinte, drapeau, cœur) gardé e
   assert.strictEqual(m.text, texte, 'texte enregistré à l\'identique');
   assert.ok(!/\uFFFD/.test(m.text), 'aucun caractère cassé');
   // Après rechargement, toujours entier.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await g.ouvrirTuile(julie, 'messages');
   const apres = julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous' });
   await apres.waitFor();

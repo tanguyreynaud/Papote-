@@ -95,8 +95,7 @@ test('avant l\'arrivée : « Appel vidéo » tient dans sa case, pas de question
   assert.strictEqual((await g.liste(`families/${fid}/posts`))[0].garder, undefined);
   await arriver();
   await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`))[0].seenAt, 'photo comptée comme vue');
-  await p.reload();
-  await g.attendreVue(marie, 'view-home', 30_000);
+  await g.rechargerAccueil(marie, 30_000);
   await g.fermerAccueil(marie).catch(() => {});
   await p.click('#btn-bell');
   await g.attendreVue(marie, 'view-notifs');

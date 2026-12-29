@@ -46,8 +46,7 @@ async function apres30Jours(t) {
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await t.page.reload();
-  await g.attendreVue(t, 'view-home');
+  await g.rechargerAccueil(t);
   await profil(t);
   await pageAbonnement(t);
   await t.page.locator('#btn-resilier').waitFor({ state: 'visible' });

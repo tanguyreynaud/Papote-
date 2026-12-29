@@ -422,8 +422,7 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   await paul.page.click('#apparence-card summary');
   await paul.page.click('[data-theme-choice="dark"]');
   assert.strictEqual(await paul.page.evaluate(() => document.documentElement.dataset.theme), 'dark');
-  await paul.page.reload();
-  await g.attendreVue(paul, 'view-home');
+  await g.rechargerAccueil(paul);
   assert.strictEqual(await paul.page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'thème gardé');
   // Le nouveau prénom apparaît chez Julie.
   await g.ouvrirFamille(julie);
@@ -468,8 +467,7 @@ test('Deux familles : changer de famille depuis l\'accueil ; déconnexion puis r
   await g.attendreVue(julie, 'view-home');
 
   // Fermer et rouvrir l'app : on retrouve la dernière famille choisie.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await julie.page.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
 
   // Déconnexion, puis reconnexion : pas de nouvelles questions, retour direct à l'accueil.

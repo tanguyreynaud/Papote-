@@ -120,8 +120,7 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await profil(julie);
   await julie.page.click('#btn-abo-page');
   await g.attendreVue(julie, 'view-abonnement');

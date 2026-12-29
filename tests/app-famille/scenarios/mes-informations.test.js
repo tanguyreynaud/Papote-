@@ -54,8 +54,7 @@ test('Inscription : prénom, genre, photo, numéro et anniversaire écrits sur l
   }, 'prénom, genre, photo et numéro sur la fiche');
   const anniv = await g.attendreBase(() => g.lire(`families/${fid}/birthdays/membre-${uid}`), 'anniversaire dans l\'agenda');
   assert.deepStrictEqual([anniv.day, anniv.month, anniv.year], [12, 5, 1985]);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await profil(julie);
   assert.strictEqual(await julie.page.locator('#my-name-value').innerText(), 'Julie');
   assert.strictEqual(await julie.page.locator('#my-genre-value').innerText(), 'Une femme');
@@ -107,8 +106,7 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
     return m.name === 'Paulo' && m.genre === 'femme' && m.telephone === '07 11 22 33 44' && m.face === photo;
   }, 'prénom, genre, numéro et photo sur la fiche');
 
-  await paul.page.reload();
-  await g.attendreVue(paul, 'view-home');
+  await g.rechargerAccueil(paul);
   await profil(paul);
   assert.strictEqual(await paul.page.locator('#my-name-value').innerText(), 'Paulo');
   assert.strictEqual(await paul.page.locator('#my-genre-value').innerText(), 'Une femme');
@@ -151,8 +149,7 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await g.toast(paul, 'Photo retirée');
   await paul.page.locator('#face-img').waitFor({ state: 'hidden' });
   await g.attendreBase(async () => !(await fiche()).face, 'photo retirée de la fiche');
-  await paul.page.reload();
-  await g.attendreVue(paul, 'view-home');
+  await g.rechargerAccueil(paul);
   await profil(paul);
   assert.ok(await paul.page.locator('#face-img').isHidden(), 'toujours retirée après actualisation');
 });
@@ -399,8 +396,7 @@ test('Photo retirée (V2) : ne revient pas après actualisation ni à la réouve
   await enregistrer(julie, 'my-name-card');
   await g.attendreBase(async () => !(await g.lire(`families/${fid}/members/${uid}`)).face, 'photo retirée');
   for (let i = 0; i < 2; i++) {
-    await julie.page.reload();
-    await g.attendreVue(julie, 'view-home');
+    await g.rechargerAccueil(julie);
     await julie.page.waitForTimeout(1500);
     assert.ok(!(await g.lire(`families/${fid}/members/${uid}`)).face, 'la photo n\'est pas revenue sur la fiche');
   }

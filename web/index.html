@@ -75,6 +75,9 @@
     // Thème choisi dans Réglages, appliqué avant l'affichage pour éviter un flash.
     try { const t = localStorage.getItem('papote.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* rien */ }
   </script>
+  <!-- Page rechargée : l'écran à l'icône ne s'aperçoit pas, même une image, avant la copie de la page (plus bas). -->
+  <style>.rafraichit #loading { visibility: hidden; }</style>
+  <script>try { if (sessionStorage.getItem('papote.ecran') && performance.getEntriesByType('navigation')[0].type === 'reload') document.documentElement.classList.add('rafraichit'); } catch (e) {}</script>
 </head>
 <body>
   <!-- Icônes au trait, réutilisées partout avec <use href="#i-…"> -->
@@ -181,7 +184,7 @@
             if (repondu || document.getElementById('loading').hidden) return;
             var deja = null;
             try { deja = sessionStorage.getItem('papote.idb'); sessionStorage.setItem('papote.idb', '1'); } catch (e) { deja = '1'; }
-            if (!deja) { location.reload(); return; }
+            if (!deja) { try { sessionStorage.setItem('papote.discret', '1'); } catch (e) {} location.reload(); return; }
             var n = document.getElementById('splash-note');
             if (n) n.textContent = 'Papote n\'arrive pas à s\'ouvrir. Fermez cette page, puis rouvrez Papote.';
             var d = document.querySelector('#loading .splash-dots'); if (d) d.hidden = true;
@@ -1282,6 +1285,103 @@
       </div>
     </section>
   </main>
+  <!-- Page rechargée (js/rafraichir.js) : l'écran d'avant reste affiché, inerte, sous une fine barre, à la place de l'écran
+       de démarrage. Dans un « shadow root » fermé : ses copies d'identifiants ne gênent pas l'appli qui démarre dessous.
+       La barre se voit au moins 0,6 s : on sait que ça s'est rafraîchi. Rechargement décidé par Papote seule (nouvelle
+       version, papote.discret) : pas de barre. Sans réseau : la page reste, et le dit. Trop long (10 s) ou appli
+       bloquée : l'écran de démarrage habituel reprend la main. -->
+  <script>
+    (function () {
+      try {
+        var note = JSON.parse(sessionStorage.getItem('papote.ecran') || 'null');
+        var discret = sessionStorage.getItem('papote.discret') === '1';
+        sessionStorage.removeItem('papote.ecran');
+        sessionStorage.removeItem('papote.discret');
+        var ouverture = performance.getEntriesByType('navigation')[0];
+        if (!note || !note.html || !ouverture || ouverture.type !== 'reload' || Math.abs(Date.now() - note.le) > 30000) return;
+        var hote = document.createElement('div');
+        hote.id = 'rafraichir';
+        hote.dataset.barre = discret ? 'non' : 'oui';
+        hote.setAttribute('aria-hidden', 'true');
+        hote.inert = true;
+        var dedans = hote.attachShadow({ mode: 'closed' });
+        // Le style de l'appli, avec la racine et le corps de la page remplacés par ceux de la copie.
+        var css = [].slice.call(document.styleSheets).map(function (f) {
+          try { return [].slice.call(f.cssRules).map(function (r) { return r.cssText; }).join('\n'); } catch (e) { return ''; }
+        }).join('\n').replace(/:root/g, '.racine')
+          .replace(/(^|[\s,{}(>+~])body(?=[\s.:#[>,{)])/g, '$1papote-corps').replace(/(^|[\s,{}(>+~])html(?=[\s.:#[>,{)])/g, '$1papote-racine');
+        dedans.innerHTML = '<style></style><style>papote-racine, papote-corps { display: block; } papote-corps { min-height: 100%; }'
+          + ' papote-corps, papote-corps * { animation: none !important; transition: none !important; }'
+          + ' .rafraichir-barre { position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: 4px; overflow: hidden; }'
+          + ' .rafraichir-barre::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--accent); opacity: .2; }'
+          + ' .rafraichir-barre::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 4px; background: var(--accent); animation: rb-va .9s ease-in-out infinite; }'
+          + ' @keyframes rb-va { from { transform: translateX(-100%); } to { transform: translateX(250%); } }'
+          + ' @media (prefers-reduced-motion: reduce) { .rafraichir-barre::after { width: 100%; animation: none; } }</style>'
+          + '<papote-racine><papote-corps></papote-corps>' + (discret ? '' : '<div class="rafraichir-barre"></div>') + '</papote-racine>';
+        dedans.firstChild.textContent = css;
+        var racine = dedans.querySelector('papote-racine');
+        racine.className = 'racine ' + document.documentElement.className;
+        var theme = document.documentElement.getAttribute('data-theme');
+        if (theme) racine.setAttribute('data-theme', theme);
+        var corps = racine.firstChild;
+        corps.className = note.corps;
+        var icones = document.querySelector('svg symbol');
+        if (icones) corps.appendChild(icones.closest('svg').cloneNode(true));
+        var main = document.createElement('main');
+        main.innerHTML = note.html;
+        corps.appendChild(main);
+        var nav = main.querySelector('#nav');
+        if (nav) corps.appendChild(nav);
+        hote.style.cssText = 'position:fixed;z-index:900;top:0;right:0;bottom:0;left:0;overflow-x:hidden;overflow-y:auto;background:var(--bg);transition:opacity .14s';
+        document.body.appendChild(hote);
+        hote.scrollTop = note.y;
+        window.__papoteEcran = { vue: note.vue, y: note.y };
+        var debut = Date.now();
+        var coupe = null;
+        // Rechargée encore avant d'avoir fini (réseau revenu) : la même image resservira.
+        var garder = function () { try { note.le = Date.now(); sessionStorage.setItem('papote.ecran', JSON.stringify(note)); } catch (e) {} };
+        addEventListener('pagehide', garder);
+        var secours = setTimeout(function () { window.__papoteFinEcran(); }, 10000);
+        // Pas de réseau : la page d'avant reste, avec un mot. Un toucher mène à l'écran « Pas de connexion internet ».
+        window.__papoteEcranCoupe = function () {
+          if (coupe) return;
+          clearTimeout(secours);
+          var barre = dedans.querySelector('.rafraichir-barre');
+          if (barre) barre.remove();
+          coupe = document.createElement('div');
+          coupe.id = 'rafraichir-coupe';
+          coupe.setAttribute('role', 'status');
+          // Au-dessus de l'écran « Pas de connexion internet » (1000), prêt dessous. L'appli gardée sur le téléphone peut
+          // démarrer : rien ne bouge avant le retour du réseau ou un toucher (rafraichir.js).
+          window.__papoteCoupe = true;
+          hote.style.zIndex = '1001';
+          coupe.style.cssText = 'position:fixed;z-index:1002;top:0;right:0;bottom:0;left:0';
+          var mot = document.createElement('p');
+          mot.className = 'hors-ligne-bandeau';
+          mot.textContent = 'Pas de connexion. La page se mettra à jour dès son retour.';
+          coupe.appendChild(mot);
+          coupe.addEventListener('click', function () { window.__papoteFinEcran(); });
+          document.body.appendChild(coupe);
+        };
+        window.__papoteFinEcran = function () {
+          clearTimeout(secours);
+          removeEventListener('pagehide', garder);
+          window.__papoteEcranCoupe = null;
+          window.__papoteCoupe = false;
+          if (coupe) coupe.remove();
+          window.__papoteEcran = null;
+          window.__papoteFinEcran = null;
+          setTimeout(function () {
+            // La vraie page est déjà posée : ses fondus d'arrivée ne se voient pas une deuxième fois.
+            document.getAnimations().forEach(function (a) { try { if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); } catch (e) {} });
+            hote.style.opacity = '0';
+            setTimeout(function () { hote.remove(); }, 160);
+          }, discret || coupe ? 0 : Math.max(0, 600 - (Date.now() - debut)));
+        };
+      } catch (e) { /* l'écran de démarrage habituel */ }
+      finally { document.documentElement.classList.remove('rafraichit'); }
+    })();
+  </script>
 
   <!-- Barre de navigation -->
   <nav id="nav" class="nav" hidden>
@@ -1631,6 +1731,7 @@
         if (!ecran.hidden) return;
         montrerBandeau(false);
         ecran.hidden = false;
+        window.__papoteEcranCoupe?.(); // page rechargée : elle reste affichée par-dessus, avec « Pas de connexion »
         clearInterval(minuterie);
         minuterie = setInterval(() => verifier(true), 5000);
       }

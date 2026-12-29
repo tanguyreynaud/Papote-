@@ -68,8 +68,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), jean);
   assert.strictEqual(await codeGarde(paul), null);
   assert.strictEqual((await g.liste(`families/${emma}/members`)).some((m) => m.email === 'paul@exemple.fr'), false);
-  await paul.page.reload();
-  await g.attendreVue(paul, 'view-home');
+  await g.rechargerAccueil(paul);
 
   // Le lien rouvert : « Rejoindre » (double appui = une demande). L'accueil reste sur Papi Jean et dit que c'est parti.
   await g.ouvrir(paul, lienDe(code));

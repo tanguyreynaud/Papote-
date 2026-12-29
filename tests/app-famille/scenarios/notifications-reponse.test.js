@@ -52,8 +52,7 @@ test('Question jamais affichée par le téléphone : au bout de quelques seconde
   const julie = await banc.telephone('Julie');
   await navigateur(julie, 'muet');
   await g.familleInstallee(julie, { email: 'julie-rep1@exemple.fr', prenom: 'Julie' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await ligneReglages(julie);
   await toucherLigne(julie);
   assert.strictEqual(await ligneOccupee(julie), 'true', 'la ligne pâlit tout de suite');
@@ -80,8 +79,7 @@ test('Fenêtre du téléphone fermée sans choisir : la marche à suivre s\'affi
   const julie = await banc.telephone('Julie');
   await navigateur(julie, 'ferme');
   await g.familleInstallee(julie, { email: 'julie-rep2@exemple.fr', prenom: 'Julie' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await ligneReglages(julie);
   await toucherLigne(julie);
   await fenetre(julie).waitFor({ state: 'visible', timeout: 3000 });
@@ -93,8 +91,7 @@ test('Autorisées mais inscription ratée : « Presque fini » + Réessayer, pas
   const julie = await banc.telephone('Julie');
   await navigateur(julie, 'oui', true);
   await g.familleInstallee(julie, { email: 'julie-rep3@exemple.fr', prenom: 'Julie' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await ligneReglages(julie);
   await toucherLigne(julie);
   await fenetre(julie).waitFor({ state: 'visible', timeout: 10000 });

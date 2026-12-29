@@ -37,8 +37,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await g.familleInstallee(julie, { email: 'julie.config@exemple.fr', prenom: 'Julie' });
 
   await dansLAppliAndroid(julie);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   const page = julie.page.locator('#configurer');
   await page.waitFor({ timeout: 15_000 });
   // Numéro déjà vérifié (familleInstallee) : pas d'étape pour lui. Une étape par écran, la première = notifications.
@@ -79,8 +78,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await page.waitFor({ state: 'detached', timeout: 5_000 });
 
   // Pas deux fois le même jour.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2_000);
   assert.strictEqual(await page.count(), 0, 'la page ne revient pas le même jour');
 
@@ -103,8 +101,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
     await page.waitFor({ state: 'detached', timeout: 5_000 });
   }
   await vieillir();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2_000);
   assert.strictEqual(await page.count(), 0, 'plus après la 3e fois');
 });
@@ -112,8 +109,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
 test('Navigateur : pas de page « Configurer votre téléphone »', async () => {
   const leo = await banc.telephone('Léo');
   await g.familleInstallee(leo, { email: 'leo.config@exemple.fr', prenom: 'Léo' });
-  await leo.page.reload();
-  await g.attendreVue(leo, 'view-home', 30_000);
+  await g.rechargerAccueil(leo, 30_000);
   await leo.page.waitForTimeout(2_000);
   assert.strictEqual(await leo.page.locator('#configurer').count(), 0);
 });

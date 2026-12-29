@@ -115,8 +115,7 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await attendreResume(julie, ['Paul', 'Julie', 'Léa'], 'résumé après Enregistrer');
 
   // Page rechargée : l'ordre enregistré revient, dans le résumé et dans la liste à modifier.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await g.ouvrirTuile(julie, 'settings');
   await attendreResume(julie, ['Paul', 'Julie', 'Léa'], 'ordre relu après actualisation');
   await modifier(julie);

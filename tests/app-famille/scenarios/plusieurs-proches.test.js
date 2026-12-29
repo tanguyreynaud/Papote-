@@ -192,8 +192,7 @@ test('Même adresse invitée deux fois (renvoi, ou deux responsables au même in
 test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la famille ; refusée puis acceptée : rien ne casse', async () => {
   const { julie, paul, fid } = await trois();
   await s.db.doc(`families/${fid}`).update({ admins: s.FieldValue.arrayUnion(paul.uid) });
-  await paul.page.reload();
-  await g.attendreVue(paul, 'view-home', 30_000);
+  await g.rechargerAccueil(paul, 30_000);
   await g.fermerAccueil(paul);
   const { code } = await g.lire(`families/${fid}`);
   const demande = async (tel, email, prenom) => {

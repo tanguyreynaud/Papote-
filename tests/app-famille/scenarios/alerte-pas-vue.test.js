@@ -54,8 +54,7 @@ test('Alerte « pas vue » : 5 jours par défaut, 3 jours choisis (double appui 
   assert.strictEqual(await julie.page.locator(`#${CARTE} .setting-edit`).isVisible(), false, 'refermée après l\'enregistrement');
 
   // Page rechargée : toujours 3 jours, coché à la réouverture.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await g.ouvrirTuile(julie, 'settings');
   await valeur(julie).filter({ hasText: 'pendant 3 jours' }).waitFor();
   await modifier(julie);
