@@ -61,8 +61,11 @@ test('Proche dans deux familles : un message écrit sans réseau pour Mamie Emma
   const chezJean = (await g.liste(`families/${jean}/posts`)).some((p) => p.text === 'Bonne fête Mamie');
   assert.strictEqual(chezJean, false, 'jamais chez Papi Jean');
   // Retour sur Mamie Emma : le message doit partir.
+  // « Changer de famille » (29/12) : une carte par famille, celle qui est ouverte cochée, l'autre avec l'état de sa tablette.
   await paul.page.click('#family-switch');
-  await g.repondre(paul, 'Famille de Mamie Emma');
+  assert.match(await fenetre(paul).locator('.famille-carte.ouverte[aria-current=true]').innerText(), /Papi Jean/);
+  await fenetre(paul).locator('.famille-carte:not(.ouverte)', { hasText: 'Mamie Emma' }).locator('.famille-etat.su', { hasText: /Tablette (en|hors) ligne/ }).waitFor();
+  await g.repondre(paul, 'Mamie Emma');
   await paul.page.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
   await paul.page.waitForTimeout(6000);
   const arrive = (await g.liste(`families/${emma}/posts`)).some((p) => p.text === 'Bonne fête Mamie');

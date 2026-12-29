@@ -28,7 +28,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
@@ -47,7 +47,7 @@ import { prepareVideo, unlockVideo, apercuVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
-  myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
+  myMemberships, familyBrief, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
 import {
@@ -795,8 +795,8 @@ function tabletteEnRoute() {
 }
 // Tablette encore chez Papote (préparation du colis, réparation ; Tanguy, 23/12) : dans la famille, mais pour les proches
 // elle n'est pas arrivée (jamais « en ligne », pas d'appel). Statut écrit par le serveur (functions/chez-papote.js).
-function chezPapote(m) {
-  return Object.entries(session?.family?.chezPapote || {}).some(([cle, e]) => cle === m.pairing || cle === m.id || (e.uids || []).includes(m.id));
+function chezPapote(m, liste = session?.family?.chezPapote) {
+  return Object.entries(liste || {}).some(([cle, e]) => cle === m.pairing || cle === m.id || (e.uids || []).includes(m.id));
 }
 
 function renderSansAbo() {
@@ -12775,7 +12775,7 @@ for (const input of [$('join-code'), ...document.querySelectorAll('.order-code')
 // ---------- Connexion et choix de la famille ----------
 
 const INVITE_CODE_KEY = 'papote.codeInvite';
-let myFamilies = []; // [{ fid, name }]
+let myFamilies = []; // [{ fid, name, veille, chezPapote, photo, etat }] (photo et etat : voir lireTablettesDesFamilles)
 let skipInvites = false;
 let parInvitationDirecte = false; // connecté à l'instant par le bouton de l'e-mail d'invitation (lien direct)
 // Demande pour rejoindre une famille faite alors qu'on est déjà dans une autre : dite une fois sur l'accueil.
@@ -13363,11 +13363,46 @@ $('btn-join-back').addEventListener('click', revenirDeRejoindre);
 $('join-later').addEventListener('click', revenirDeRejoindre);
 $('btn-skip-invites').addEventListener('click', () => { skipInvites = true; return enterApp(); });
 
-// Plusieurs familles : le nom en haut de l'accueil ouvre la liste, dans la page.
+// Plusieurs familles : le nom en haut de l'accueil ouvre la liste, dans la page. Chaque famille y a la photo de la
+// personne et l'état de sa tablette (Tanguy, 29/12 : une seule ligne de texte, « on peut faire mieux que ça »).
+const SANS_ETAT = { texte: 'État de la tablette inconnu', ok: false };
+const initialeDe = (nom) => ((nom || '').trim().split(/\s+/).pop()[0] || '?').toUpperCase(); // « Mamie Emma » : E
+/** Ce que la carte d'une famille montre de sa tablette, d'après ses fiches (role 'tablette'). */
+function carteTablette(tablettes, veille) {
+  const vue = Math.max(0, ...tablettes.map((t) => (t.lastOnline ? toDate(t.lastOnline).getTime() : 0)));
+  const ok = !!vue && heureServeur() - vue < silenceTolereMs(veille);
+  return {
+    photo: tablettes.map((t) => t.face).find(Boolean) || null,
+    etat: { ok, texte: !tablettes.length ? 'Pas encore de tablette' : ok ? 'Tablette en ligne' : 'Tablette hors ligne' },
+  };
+}
+/** Lit la tablette de chaque autre famille et la garde dans myFamilies ; pret(f) à chaque réponse. */
+function lireTablettesDesFamilles(pret = () => {}) {
+  for (const f of myFamilies.filter((x) => x.fid !== session?.fid)) {
+    getDocs(query(collection(db, 'families', f.fid, 'members'), where('role', '==', 'tablette'))).then((snap) => {
+      // Réponse de la copie du téléphone (sans réseau) : la photo sert, l'état serait périmé.
+      const c = carteTablette(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !chezPapote(t, f.chezPapote || {})), f.veille);
+      f.photo = c.photo || (snap.metadata?.fromCache ? f.photo : null);
+      f.etat = snap.metadata?.fromCache ? null : c.etat;
+      pret(f);
+    }).catch(() => { f.etat = null; pret(f); });
+  }
+}
 $('family-switch').addEventListener('click', async () => {
-  const autres = myFamilies.filter((f) => f.fid !== session?.fid);
-  const choix = await chooseAction('Changer de famille', autres.map((f) => ({ label: `Famille ${deOuD(f.name)}${f.name}`, value: f.fid })));
-  if (!choix) return;
+  const ici = session?.fid;
+  const sansNom = !!session?.family?.nomAChoisir;
+  const actuelle = carteTablette(tabletMembers, session?.family?.veille);
+  // Celle qui est ouverte en premier, puis les autres dans leur ordre habituel.
+  const lignes = [...myFamilies].sort((a, b) => (b.fid === ici) - (a.fid === ici)).map((f) => (f.fid === ici
+    ? { fid: f.fid, nom: sansNom ? 'Votre espace famille' : f.name, initiale: initialeDe(sansNom ? 'Famille' : f.name), ouverte: true, photo: actuelle.photo, etat: membresDuCache ? SANS_ETAT : actuelle.etat }
+    : { fid: f.fid, nom: f.name, initiale: initialeDe(f.name), photo: f.photo, etat: f.etat }));
+  const fenetre = fenetreFamilles(lignes);
+  // Sans réponse (pas de réseau) : jamais un état deviné, seulement ce que fait la carte.
+  const attente = setTimeout(() => lignes.forEach((l) => { if (!l.ouverte && !myFamilies.find((f) => f.fid === l.fid)?.etat) fenetre.maj(l.fid, { etat: SANS_ETAT }); }), 4000);
+  lireTablettesDesFamilles((f) => fenetre.maj(f.fid, { photo: f.photo, etat: f.etat || SANS_ETAT }));
+  const choix = await fenetre.fin;
+  clearTimeout(attente);
+  if (!choix || choix === ici) return;
   saveFamilyId(choix);
   enterApp();
 });
@@ -13626,7 +13661,7 @@ async function entrerDansLAppli() {
     saveFamilyId(chosen.fid);
     lectureSession = loadMembership();
     lectureSession.catch(() => {}); // attendue plus bas : son erreur y est traitée
-    myFamilies = await Promise.all(active.map(async (m) => ({ fid: m.fid, name: await familyName(m.fid) || 'Famille' })));
+    myFamilies = await Promise.all(active.map(async (m) => { const f = await familyBrief(m.fid); return { fid: m.fid, name: f.name || 'Famille', veille: f.veille, chezPapote: f.chezPapote }; }));
     renderFamilySwitch(chosen.fid);
   } catch (err) {
     console.error('Familles illisibles', err);
@@ -13669,6 +13704,7 @@ async function entrerDansLAppli() {
   if (session !== ouverte) return;
   goHome();
   prechargerQr();
+  if (myFamilies.length > 1) lireTablettesDesFamilles(); // photos prêtes avant d'ouvrir « Changer de famille »
   const messageRecent = reprendreBrouillonMessage();
   renderOutbox();
   flushOutbox();

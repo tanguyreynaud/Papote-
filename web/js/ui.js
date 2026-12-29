@@ -693,6 +693,48 @@ export function chooseAction(title, options, tete = null, icone = '', note = '')
 }
 
 /**
+ * « Changer de famille » (Tanguy, 29/12) : une carte par famille, celle qui est ouverte comprise (cochée). Dans chaque
+ * carte, la photo de la personne ou son initiale, son nom, l'état de sa tablette. La fenêtre s'ouvre tout de suite ;
+ * maj(fid, { photo, etat }) complète une carte quand sa réponse arrive, sans que rien ne bouge.
+ * lignes : [{ fid, nom, ouverte, photo, etat }] ; etat : { texte, ok } ou null (pas encore su).
+ * Rend { fin, maj } ; fin : le fid touché, ou false.
+ */
+export function fenetreFamilles(lignes) {
+  const repere = document.createElement('span'); // retrouve la fenêtre que dialog() vient d'ouvrir
+  const fin = dialog('', lignes.map((l) => ({ label: '', value: l.fid, cls: 'secondary famille-carte' })), {
+    title: 'Changer de famille', stack: true, cls: 'dialog-menu dialog-menu-croix dialog-familles', croix: true, corps: repere,
+  });
+  const cartes = [...repere.closest('.dialog').querySelectorAll('.famille-carte')];
+  repere.remove();
+  const poser = (carte, { photo, etat }) => {
+    const rond = carte.querySelector('.famille-photo');
+    if (photo && !rond.querySelector('img')) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = photo;
+      rond.append(img);
+    }
+    if (!etat) return;
+    const e = carte.querySelector('.famille-etat');
+    e.textContent = etat.texte;
+    e.classList.toggle('ok', !!etat.ok);
+    e.classList.add('su');
+  };
+  lignes.forEach((l, i) => {
+    const carte = cartes[i];
+    carte.innerHTML = '<span class="famille-photo"><span class="famille-initiale" aria-hidden="true"></span></span>'
+      + '<span class="famille-qui"><span class="famille-nom"></span><span class="famille-etat"></span></span>'
+      + (l.ouverte ? '<span class="famille-coche" aria-hidden="true"><svg><use href="#i-check"/></svg></span>' : '');
+    carte.querySelector('.famille-initiale').textContent = l.initiale;
+    carte.querySelector('.famille-nom').textContent = l.nom;
+    if (l.ouverte) { carte.classList.add('ouverte'); carte.setAttribute('aria-current', 'true'); }
+    poser(carte, l);
+  });
+  cartes[0].closest('.dialog').scrollTop = 0; // cartes remplies après l'ouverture : petit écran, toujours sur le titre
+  return { fin, maj: (fid, infos) => { const i = lignes.findIndex((l) => l.fid === fid); if (i >= 0) poser(cartes[i], infos); } };
+}
+
+/**
  * Changer une photo (Tanguy, 23/11) : deux grandes cases « Appareil photo » et « Galerie », une croix en haut à
  * droite pour fermer. Renvoie 'camera', 'gallery', ou false si fermé.
  */

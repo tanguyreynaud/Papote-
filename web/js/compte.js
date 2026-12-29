@@ -264,12 +264,14 @@ export async function myMemberships() {
   });
 }
 
-export async function familyName(fid) {
+/** Le nom d'une de mes familles et ce qu'il faut pour dire si sa tablette est en ligne dans « Changer de famille »
+ *  (heures de nuit, tablette encore chez Papote). Vide si la fiche ne se lit pas. */
+export async function familyBrief(fid) {
   try {
     const snap = await getDoc(doc(db, 'families', fid));
-    return snap.exists() ? snap.data().name : null;
+    return snap.exists() ? { name: snap.data().name, veille: snap.data().veille, chezPapote: snap.data().chezPapote } : {};
   } catch (e) {
-    return null;
+    return {};
   }
 }
 
