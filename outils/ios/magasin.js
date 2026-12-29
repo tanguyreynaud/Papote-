@@ -104,7 +104,7 @@ async function poserGrandes(api, appli, texteVersion, source, envoyer = fetch, {
     const type = GRANDES[nom];
     const regle = features.flatMap((f) => f.placementPolicies).find((r) => r.placementType === type);
     const groupes = regle ? [...new Set(regle.groupLimits.flatMap((g) => g.groupIds))].filter((g) => iphone.has(g)) : [];
-    if (!groupes.length) throw new Error(`${nom} : Apple ne propose pas cette place par l'API.`);
+    if (!groupes.length) throw new Error(`${nom} : Apple ne propose pas cette place par l'API. Règle : ${JSON.stringify(regle)} ; places : ${JSON.stringify(placementProfileGroups.map((g) => [g.placementProfileGroupId, g.platform]))} ; types : ${features.flatMap((f) => f.placementPolicies.map((r) => r.placementType))}`);
     const contenu = fs.readFileSync(path.join(dossier, nom));
     const reference = `${nom} ${crypto.createHash('md5').update(contenu).digest('hex')}`;
     let image = (await api('GET', `/appAssetLibraries/${bibliotheque.id}/images?limit=200`))
