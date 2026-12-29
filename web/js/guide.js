@@ -55,6 +55,12 @@ export function showGuideOnce(name, { enRoute = false } = {}) {
     else { i++; render(); }
   });
   back.querySelector('.guide-skip').addEventListener('click', close);
-  render();
   document.body.append(back);
+  // Le texte garde la hauteur du plus long des trois : la fenêtre suit son contenu, et « Suivant » ne bouge pas sous le doigt.
+  const texte = back.querySelector('p');
+  let haut = 0;
+  for (i = 0; i < STEPS.length; i++) { render(); haut = Math.max(haut, texte.offsetHeight); }
+  texte.style.minHeight = `${haut}px`;
+  i = 0;
+  render();
 }
