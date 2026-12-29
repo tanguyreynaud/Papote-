@@ -750,3 +750,22 @@ body.night .jx-regle p { color: #cfc9e2; }
 body.night .jx-regle p b { color: #f1eefb; }
 body.night .jx-regle-i > em, body.night .jx-regle-i > i { color: #c7c2f0; }
 body.night .jx-fleche path { stroke: #c7c2f0; }
+/* Rami à jetons : la table se défait et se refait (29/12). */
+.jx-combi .jx-j.leve { border-color: #4f46e5; box-shadow: 0 0 0 .6vmin #818cf8, 0 1vmin 2vmin rgba(40, 20, 0, .35); -webkit-transform: translateY(-1vmin); transform: translateY(-1vmin); }
+.jeux .jx-combi.bancale { border: .5vmin dashed #ea580c; background: #ffedd5; }
+.jeux .jx-combi.bancale.va { border-color: #fbbf24; border-style: solid; }
+.jeux.jx-jetons .jx-bas .jx-btn + .jx-btn.jx-remettre:not(.jx-recommencer):not(.jx-autre) { width: 35vmin; }
+.jeux.jx-jetons .jx-bas .jx-finir { margin-left: auto !important; }
+.jeux.jx-jetons .jx-bas .jx-poser:not([hidden]) ~ .jx-finir { margin-left: 2vmin !important; }
+.jeux.jx-jetons .jx-bas .jx-aide-moi[hidden] ~ .jx-poser { margin-left: auto !important; }
+.jeux.jx-jetons .jx-bas .jx-btn + .jx-btn[hidden] + .jx-btn { margin-left: 2vmin; }
+/* Dominos en plusieurs manches, jusqu'à 50 ou 100 points (29/12). */
+.jx-do-ardoise { white-space: nowrap; }
+.jx-do-ardoise b { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; margin-top: .6vmin; }
+.jx-do-ardoise i { min-width: 9vmin; padding: 0 1vmin; border-radius: 1.4vmin; background: #134a4e; color: #fff; text-align: center; font-style: normal; }
+.jx-main.jx-do-fin { display: block; position: relative; padding: 0 4vmin; border-radius: 3vmin; background: #1d666b; }
+.jx-do-fin .jx-bilan { padding: 0 4vmin; }
+.jx-do-fin .jx-bilan-l { height: 9.6vmin; }
+.jx-do-fin .jx-bilan-l span { width: 36vmin; }
+.jeux.jx-dominos .jx-bas .jx-but { width: 40vmin; }
+.jeux.jx-dominos .jx-bas .jx-but[data-but="50"] { margin-left: auto; }

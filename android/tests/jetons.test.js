@@ -116,3 +116,77 @@ test('parties entières ordinateur contre ordinateur : elles finissent, aucun je
     assert.ok(s.gagnant >= 0, 'partie ' + g + ' finie');
   }
 });
+
+// ---------- Défaire et refaire la table (Tanguy, 29/12) ----------
+const table = (s, ...combis) => { s.aPose = [true, true]; s.table = combis.map((jetons) => ({ jetons, places: J.combinaison(jetons).places, joueur: 1 })); return s; };
+const lue = (s) => s.table.map((t) => t.jetons.map((j) => j.v + j.c).join(' '));
+
+test('un nombre que la suite a déjà la coupe en deux ; une combinaison trop courte refuse', () => {
+  const cinq = T(5, 'V'), quatre = T(4, 'V');
+  const s = table(partie([cinq, quatre, T(1, 'N')]), [3, 4, 5, 6, 7].map((v) => T(v, 'V')));
+  assert.deepStrictEqual(J.places(s, 0, [quatre.id]), []);
+  assert.deepStrictEqual(J.places(s, 0, [cinq.id]), [0]);
+  assert.ok(J.deplacer(s, [cinq.id], 0).ok);
+  assert.deepStrictEqual(lue(s), ['3V 4V 5V', '5V 6V 7V']);
+  assert.ok(J.finirTour(s, 0).ok);
+  assert.strictEqual(s.debut, null);
+});
+
+test('prendre au milieu : la suite se coupe, ce qui est bancal empêche de finir ; « Tout remettre » rend tout', () => {
+  const a = T(5, 'B'), b = T(5, 'R'), milieu = T(5, 'V');
+  const s = table(partie([a, b, T(8, 'V')]), [T(3, 'V'), T(4, 'V'), milieu, T(6, 'V'), T(7, 'V')]);
+  const avant = JSON.stringify([s.mains[0], s.table]);
+  assert.ok(J.deplacer(s, [a.id, b.id, milieu.id], -1).ok);
+  assert.deepStrictEqual(lue(s), ['3V 4V', '6V 7V', '5B 5R 5V']);
+  assert.deepStrictEqual(J.bancales(s), [0, 1]);
+  assert.match(J.finirTour(s, 0).raison, /orange/);
+  assert.strictEqual(s.tour, 0);
+  assert.ok(J.deplacer(s, [s.mains[0][0].id], 1).ok, 'le 8 va sur 6-7');
+  assert.strictEqual(s.gagnant, -1, 'main vide mais table bancale : pas gagné');
+  assert.ok(J.toutRemettre(s).ok);
+  assert.strictEqual(JSON.stringify([s.mains[0], s.table]), avant);
+  assert.strictEqual(s.posesDuTour, 0);
+});
+
+test('table remuée sans rien poser : piocher la remet comme avant ; avant ses 30 points, on ne touche pas à la table', () => {
+  const x = T(8, 'N');
+  const s = table(partie([T(1, 'N')]), [T(8, 'B'), T(8, 'R'), T(8, 'V'), x], [T(5, 'N'), T(6, 'N'), T(7, 'N')]);
+  const avant = JSON.stringify(s.table);
+  assert.ok(J.deplacer(s, [x.id], 1).ok);
+  assert.deepStrictEqual(lue(s), ['8B 8R 8V', '5N 6N 7N 8N']);
+  assert.strictEqual(s.posesDuTour, 0);
+  assert.ok(J.finirTour(s, 0).pioche);
+  assert.strictEqual(JSON.stringify(s.table), avant);
+  s.tour = 0; s.aPose[0] = false;
+  assert.match(J.deplacer(s, [x.id], 1).raison, /30 points/);
+});
+
+test('« Aide-moi » propose un jeton de la table qui se prend sans rien casser', () => {
+  const x = T(8, 'V');
+  const s = table(partie([T(8, 'B'), T(8, 'R'), T(1, 'N')]), [T(5, 'V'), T(6, 'V'), T(7, 'V'), x]);
+  const c = J.conseil(s, 0);
+  assert.strictEqual(c.quoi, 'emprunter');
+  assert.ok(J.deplacer(s, c.ids, -1).ok);
+  assert.deepStrictEqual(J.bancales(s), []);
+});
+
+test('mille coups au hasard sur la table : jamais un jeton perdu ni en double, « Tout remettre » exact', () => {
+  let x = 31; const h = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+  for (let g = 0; g < 40; g++) {
+    const s = J.nouvellePartie(h); s.aPose = [true, true];
+    for (let n = 0; n < 12 && s.gagnant < 0; n++) { s.tour = 1; J.ordiJoue(s, h, 'normal'); }
+    if (s.gagnant >= 0) continue;
+    s.tour = 0;
+    const avant = JSON.stringify([s.mains[0], s.table]);
+    const tous = () => s.mains[0].concat(...s.table.map((t) => t.jetons)).map((j) => j.id).sort((a, b) => a - b).join();
+    const debut = tous();
+    let faits = 0;
+    for (let k = 0; k < 200 && s.gagnant < 0; k++) {
+      const l = tous().split(',').map(Number), ids = [...new Set([0, 1, 2].slice(0, 1 + Math.floor(h() * 3)).map(() => l[Math.floor(h() * l.length)]))];
+      if (J.deplacer(s, ids, Math.floor(h() * (s.table.length + 1)) - 1).ok) faits++;
+      assert.strictEqual(tous(), debut);
+      assert.ok(s.table.every((t) => t.jetons.length && t.places.length === t.jetons.length));
+    }
+    if (faits && s.gagnant < 0) { assert.ok(J.toutRemettre(s).ok); assert.strictEqual(JSON.stringify([s.mains[0], s.table]), avant); }
+  }
+});

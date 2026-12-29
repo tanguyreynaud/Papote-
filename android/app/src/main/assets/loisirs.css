@@ -104,7 +104,8 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-reponse.bonne { background: #15803d; border-color: #15803d; color: #fff; }
 .lz-coche { width: 9vmin; height: 9vmin; }
 /* Quiz, pas la bonne : la réponse touchée porte une croix et « Votre réponse », la bonne le dit aussi, la troisième s'efface. */
-.lz-reponses .lz-reponse.touchee { background: #ffedd5; border-color: #c2410c; color: #7c2d12; }
+/* Rouge : demandé par Tanguy, 29/12. */
+.lz-reponses .lz-reponse.touchee { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; }
 /* Un peu plus petit, pour la ligne « Votre réponse » au-dessus de deux lignes de texte. */
 .lz-reponses.acote .lz-reponse { font-size: 7.6vmin; padding-top: .4vmin; padding-bottom: .4vmin; }
 .lz-reponses.acote .lz-reponse.long { font-size: 6.6vmin; }
@@ -112,7 +113,7 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-reponses .lz-reponse.passee { opacity: .45; }
 .lz-dit { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: .6vmin; white-space: nowrap; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.3vmin; font-weight: 700; line-height: 1.1; }
 .lz-dit .lz-coche { width: 5.6vmin; height: 5.6vmin; margin-right: .8vmin; }
-.lz-theme.lz-acote { background: #ffedd5; color: #7c2d12; }
+.lz-theme.lz-acote { background: #fee2e2; color: #7f1d1d; }
 .lz-plus { -webkit-flex-shrink: 0; flex-shrink: 0; max-width: 146vmin; margin: 2.4vmin 0 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 700; line-height: 1.2; text-align: center; color: #22201d; }
 
 .lz-fin { position: relative; -webkit-flex: 1; flex: 1; overflow: hidden; background: #fef3c7; border-color: #fcd34d; border-radius: 5vmin; color: #78350f; }
@@ -137,8 +138,8 @@ body.night .lz-etoile:not(.pleine) path { fill: #252238; stroke: #6b6494; }
 body.night .lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
 body.night .lz-reponse { background: #22304d; border-color: #3b5788; color: #cfe0ff; }
 body.night .lz-reponse.touchee { border-color: #cfe0ff; }
-body.night .lz-reponses .lz-reponse.touchee { background: #43291a; border-color: #fb923c; color: #fed7aa; }
-body.night .lz-theme.lz-acote { background: #43291a; color: #fed7aa; }
+body.night .lz-reponses .lz-reponse.touchee { background: #4c1d1d; border-color: #f87171; color: #fecaca; }
+body.night .lz-theme.lz-acote { background: #4c1d1d; color: #fecaca; }
 body.night .lz-reponse.bonne { background: #166534; border-color: #166534; color: #fff; }
 body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0; }
 

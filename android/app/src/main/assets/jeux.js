@@ -70,6 +70,7 @@
     } else if (id === 'puzzle') {
       o.etape = p.etape; o.nb = p.nb; o.liste = p.liste; o.jeu = p.jeu; o.gardes = p.gardes;
     } else if (id === 'belote') { o.s = p.s; o.ardoise = p.ardoise; o.compte = p.compte;
+    } else if (id === 'dominos') { o.s = p.s; o.ardoise = p.ardoise; o.compte = p.compte; o.but = p.but;
     } else if (p.vrai) { o.s = p.vrai; o.fini = p.vrai.gagnant >= 0; } else o.s = p.s;
     return o;
   }
@@ -100,12 +101,13 @@
       if (id === 'dominos' && (!g.s.chaine || !g.s.manque)) return null;
       p.s = g.s; p.sel = []; p.vuPli = 0;
       if (id === 'belote') { p.ardoise = g.ardoise || [0, 0]; p.compte = !!g.compte; if (g.s.etape === 'fini') Belote.finirDonne(p); }
+      if (id === 'dominos') { p.ardoise = g.ardoise || [0, 0]; p.but = g.but || BUTS_DOMINOS[0]; p.compte = !!g.compte; p.fini = false; Dominos.finir(p); }
     }
     return p;
   }
   function garder() {
     try {
-      var out = { ecran: ecran, parties: {}, attente: {}, scores: scores, themes: themes };
+      var out = { ecran: ecran, parties: {}, attente: {}, scores: scores, themes: themes, butDominos: butDominos };
       for (var id in parties) if (parties[id]) out.parties[id] = figer(id, parties[id]);
       for (id in attente) {
         out.attente[id] = {};
@@ -118,6 +120,7 @@
     try {
       var g = JSON.parse(localStorage.getItem(CLE) || 'null');
       if (!g || !g.parties) return;
+      if (BUTS_DOMINOS.indexOf(g.butDominos) >= 0) butDominos = g.butDominos;
       scores = g.scores || {};
       themes = (g.themes || []).filter(function (t) { return t < THEMES.length; });
       for (var i = 0; i < JEUX.length; i++) {
@@ -157,8 +160,10 @@
     return null;
   }
   // À la belote, une donne finie n'est pas la partie finie : l'ardoise continue jusqu'à 501.
-  function terminee(id, p) { return p.fini && !(id === 'belote' && Belote.vainqueur(p) < 0); }
-  function aReprendre(id, p) { return !!p && !terminee(id, p) && (p.commence || id === 'belote' && p.ardoise[0] + p.ardoise[1] > 0); }
+  // Aux dominos non plus : une manche finie, et l'ardoise continue jusqu'à 50 ou 100 (Tanguy, 29/12).
+  var BUTS_DOMINOS = [50, 100], butDominos = 50;
+  function terminee(id, p) { return p.fini && !(p.ardoise && MOTEURS[id].vainqueur(p) < 0); }
+  function aReprendre(id, p) { return !!p && !terminee(id, p) && (p.commence || !!p.ardoise && p.ardoise[0] + p.ardoise[1] > 0); }
   // La partie en cours est mise de côté : on la retrouve en retouchant son niveau.
   function mettreDeCote(id) {
     var p = parties[id];
@@ -233,6 +238,15 @@
       })(l[i]);
     }
     corps.appendChild(rang);
+    if (id === 'dominos') BUTS_DOMINOS.forEach(function (n) {
+      var b = bouton('En ' + n + ' points', 'jx-but' + (n === butDominos ? ' plein' : ''), function () {
+        butDominos = n;
+        [].forEach.call(bas.querySelectorAll('.jx-but'), function (x) { x.classList[x === b ? 'add' : 'remove']('plein'); });
+        garder();
+      });
+      b.setAttribute('data-but', String(n));
+      bas.appendChild(b);
+    });
     if (Anime) Anime.arriver(rang.querySelectorAll('.lz-carte'), 90);
   }
 
@@ -537,7 +551,7 @@
     jetons: ['Les règles', function () { return [
       [jetonsHtml([[8, 'B'], [8, 'R'], [8, 'N']]) + '<u></u>' + jetonsHtml([[5, 'V'], [6, 'V'], [7, 'V']]), '<b>Posez, si vous pouvez</b> : trois nombres pareils, ou trois qui se suivent.'],
       [jetonsHtml([[9, 'R'], [10, 'R'], [11, 'R']]) + '<u></u><em>30</em>', 'La première fois, il faut <b>30 points</b> : les nombres s’additionnent.'],
-      [jetonsHtml([[5, 'V'], [6, 'V'], [7, 'V']]) + '<i>+</i>' + jetonsHtml([[8, 'V']]), 'Ensuite, <b>ajoutez vos jetons</b> à ce qui est sur la table.'],
+      [jetonsHtml([[5, 'V'], [6, 'V'], [7, 'V']]) + '<i>+</i>' + jetonsHtml([[8, 'V']]), 'Ensuite, <b>servez-vous de la table</b> : ajoutez, prenez, déplacez ses jetons.'],
       [jetonsHtml([[4, 'B'], [0, 'J'], [6, 'B']]), '<b>Le joker</b> remplace le jeton qui manque.'],
       ['<span class="jx-j p an-dos"></span>' + FLECHE, '<b>Rien à poser ?</b> Piochez, et c’est à Anatole.'],
       [jetonsHtml([[3, 'N']]) + FLECHE, '<b>Le premier sans jeton gagne.</b> Pioche vide : le moins de points gagne.']
@@ -561,8 +575,8 @@
     dominos: ['Les règles', function () { return [
       [Dominos.dominoHtml(6, 4) + Dominos.dominoHtml(4, 1), '<b>Posez un domino</b> qui a le même nombre qu’un des deux bouts.'],
       ['<span class="jx-regle-pioche"></span>' + FLECHE, '<b>Rien à poser ?</b> Piochez jusqu’à pouvoir jouer.'],
-      [Dominos.dominoHtml(3, 3) , '<b>Un double</b> se pose comme les autres.'],
-      [Dominos.dominoHtml(0, 1), '<b>Le premier sans domino gagne.</b> Si tout est bloqué, le moins de points gagne.']
+      [Dominos.dominoHtml(0, 1), '<b>Le premier sans domino gagne la manche.</b> Jeu bloqué : le moins de points.'],
+      ['<em>' + (parties.dominos ? parties.dominos.but : butDominos) + '</em>', 'Il marque <b>les points qui restent</b> chez l’autre. On gagne à ' + (parties.dominos ? parties.dominos.but : butDominos) + '.']
     ]; }]
   };
   function montrerRegles() {
@@ -590,7 +604,7 @@
     if (id === 'puzzle' ? !p.jeu.poses.length : !aReprendre(id, p)) { recommencer(id); return; }
     question = el('div', 'jx-question');
     question.setAttribute('role', 'dialog');
-    var boite = el('div', 'jx-question-boite', '<h2>Recommencer à zéro ?</h2><p>' + (id === 'belote' ? 'Les points de la partie seront effacés.' : 'La partie en cours sera effacée.') + '</p>');
+    var boite = el('div', 'jx-question-boite', '<h2>Recommencer à zéro ?</h2><p>' + (p.ardoise ? 'Les points de la partie seront effacés.' : 'La partie en cours sera effacée.') + '</p>');
     var choix = el('div', 'jx-question-choix');
     choix.appendChild(bouton('Garder ma partie', 'jx-garder plein', fermerQuestion));
     choix.appendChild(bouton('Recommencer', 'jx-oui', function () { recommencer(id); }));
@@ -603,6 +617,7 @@
     var p = parties[id];
     clearTimeout(p.timer);
     if (id === 'puzzle') { Puzzle.recommencer(p); return; }
+    if (p.but) butDominos = p.but;
     var neuve = MOTEURS[id].creer(p.niveau);
     neuve.niveau = p.niveau;
     neuve.neuve = true;
@@ -689,9 +704,10 @@
     var b = bas.querySelector('.jx-autre'), r = bas.querySelector('.jx-recommencer');
     if (!b) return;
     // Partie finie : « Autre partie » suffit.
-    if (r) { if (p && terminee(ecran, p)) r.setAttribute('hidden', ''); else r.removeAttribute('hidden'); }
+    if (r) { if (p && (terminee(ecran, p) || p.s && p.s.remaniee && p.s.gagnant < 0)) r.setAttribute('hidden', ''); else r.removeAttribute('hidden'); }
     if (p && p.fini) {
       if (ecran === 'belote') b.innerHTML = Belote.vainqueur(p) < 0 ? 'Donne suivante' : 'Autre partie';
+      if (ecran === 'dominos') b.innerHTML = Dominos.vainqueur(p) < 0 ? 'Manche suivante' : 'Autre partie';
       if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); }
       // Gagné à l'instant (pas une vieille partie rouverte) : la fête, une seule fois.
       var gagnee = p.fete !== true && jeuCourant() && jeuCourant().gagne(p);
@@ -1697,7 +1713,7 @@
     },
     // Pioche vide et rien à poser : le tour de Mamie passe tout seul, comme après avoir pioché (25/12).
     bloque: function (s) {
-      return s.tour === 0 && s.gagnant < 0 && !s.pioche.length && !s.posesDuTour && !s.aPioche && !window.PapoteJetons.peutPoser(s, 0);
+      return s.tour === 0 && s.gagnant < 0 && !s.pioche.length && !s.posesDuTour && !s.aPioche && !(s.aPose[0] && s.table.length) && !window.PapoteJetons.peutPoser(s, 0);
     },
     aide: function () {
       var p = parties.jetons;
@@ -1707,10 +1723,16 @@
       if (s.tour === 1) return 'Anatole joue…';
       var n = p.sel.length;
       if (Jetons.bloque(s)) return 'Rien à poser : vous passez';
+      if (!n && window.PapoteJetons.bancales(s).length) return 'Complétez ce qui est en orange';
+      if (!n && s.remaniee && !s.posesDuTour) return 'Posez un de vos jetons, ou remettez tout';
       if (!n) return s.posesDuTour || s.aPioche ? 'Posez, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Pioche vide : posez, ou passez';
-      if (n > 1 && s.aPose[0] && window.PapoteJetons.places(s, 0, p.sel).length) return 'Posez-les sur ce qui s’allume';
+      if (s.aPose[0]) {
+        if (n > 2 && Jetons.decouper(Jetons.choisis(p))) return 'Touchez « Poser »';
+        if (window.PapoteJetons.places(s, 0, p.sel).length) return n > 1 ? 'Posez-les sur ce qui s’allume' : 'Posez-le sur ce qui s’allume';
+        return n > 2 ? 'Choisissez des jetons qui vont ensemble' : 'Prenez-en d’autres, de votre main ou de la table';
+      }
       if (n === 1 && window.PapoteJetons.places(s, 0, p.sel).length) {
-        return s.aPose[0] ? 'Posez-le sur ce qui s’allume' : 'Il va sur la table, après vos 30 points';
+        return 'Il va sur la table, après vos 30 points';
       }
       if (n === 1) return 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
@@ -1743,9 +1765,15 @@
           var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : '') + (p.neuves && p.neuves.indexOf(n) >= 0 ? ' neuve' : ''));
           b.setAttribute('data-combi', String(n));
           var h = '';
-          for (var k = 0; k < t.jetons.length; k++) h += Jetons.jetonHtml(t.jetons[k], 'p');
+          for (var k = 0; k < t.jetons.length; k++) h += Jetons.jetonHtml(t.jetons[k], 'p' + (p.sel.indexOf(t.jetons[k].id) >= 0 ? ' leve' : ''));
           b.innerHTML = h;
-          on(b, 'click', function () { Jetons.completer(p, n); });
+          if (!p.vrai && s.tour === 0 && !window.PapoteJetons.combinaison(t.jetons).ok) b.className += ' bancale';
+          // Un jeton de la table se touche comme ceux de la main.
+          on(b, 'click', function (e) {
+            var j = e.target;
+            while (j && j !== b && !j.hasAttribute('data-id')) j = j.parentNode;
+            Jetons.toucherTable(p, n, j && j !== b ? +j.getAttribute('data-id') : null);
+          });
           combis.appendChild(b);
         })(n);
       }
@@ -1794,6 +1822,7 @@
         aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Jetons.aideMoi(parties.jetons); });
         poser = bouton('Poser', 'jx-poser plein', function () { Jetons.poser(parties.jetons); });
         fin = bouton('Piocher', 'jx-finir plein', function () { Jetons.finir(parties.jetons); });
+        bas.appendChild(bouton('Tout remettre', 'jx-remettre', function () { Jetons.remettre(parties.jetons); }));
         bas.appendChild(aideMoi); bas.appendChild(poser); bas.appendChild(fin);
       }
       // Un seul bouton bleu à la fois : « Poser » quand 3 jetons sont levés, sinon « Piocher » / « J'ai fini ».
@@ -1802,7 +1831,12 @@
       fin.classList[n < 3 ? 'add' : 'remove']('plein'); // rien n'oblige à poser (Tanguy, 29/12)
       fin.innerHTML = s.posesDuTour || s.aPioche ? 'J’ai fini' : s.pioche.length ? 'Piocher' : 'Passer';
       fin.classList.remove('jx-conseil');
-      if (aMoi) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+      // Table remuée : « Tout remettre » prend la place de « Recommencer » (la barre du bas ne se charge pas) ; bancale, pas d'« Aide-moi ».
+      var remettre = bas.querySelector('.jx-remettre'), remuee = aMoi && !!s.remaniee;
+      if (aMoi && !window.PapoteJetons.bancales(s).length) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+      if (remuee) remettre.removeAttribute('hidden'); else remettre.setAttribute('hidden', '');
+      var rec = bas.querySelector('.jx-recommencer');
+      if (rec && s.gagnant < 0) { if (remuee) rec.setAttribute('hidden', ''); else rec.removeAttribute('hidden'); }
       allumer(p, aMoi && s.aPose[0] ? window.PapoteJetons : null);
       montrerEtapes('jetons', p);
     },
@@ -1813,12 +1847,14 @@
       if (s.tour === 1) return [[p.geste || 'Anatole joue…', 'lui']];
       if (Jetons.bloque(s)) return [['Vous passez', 'fait']];
       var poser = p.sel.length >= 3;
+      if (window.PapoteJetons.bancales(s).length) return [['Complétez ce qui est en orange', 'ici'], ['ou « Tout remettre »', 'libre']];
       return [[encore ? 'Posez encore, si vous voulez' : 'Posez, si vous pouvez', poser ? 'ici' : 'libre'],
         [encore ? 'Touchez « J’ai fini »' : s.pioche.length ? 'Sinon, piochez' : 'Sinon, passez', poser ? 'libre' : 'ici']];
     },
     rappel: function (p) {
       var s = p.s;
       if (p.sel.length >= 3) return 'Touchez « Poser »';
+      if (window.PapoteJetons.bancales(s).length) return 'Complétez l’orange, ou « Tout remettre »';
       return s.posesDuTour || s.aPioche ? 'Pour finir, touchez « J’ai fini »' : s.pioche.length ? 'À vous : posez, ou piochez' : 'À vous : posez, ou passez';
     },
     erreur: function (p, raison) { aide(raison, true); if (p.mainEl) signe(p.mainEl, 'jx-non'); },
@@ -1835,20 +1871,50 @@
       garder();
     },
     poser: function (p) {
-      var s = p.s, jetons = s.mains[0].filter(function (j) { return p.sel.indexOf(j.id) >= 0; });
+      var s = p.s, jetons = Jetons.choisis(p), deLaTable = jetons.some(function (j) { return s.mains[0].indexOf(j) < 0; });
       var groupes = Jetons.decouper(jetons);
       if (!groupes) { Jetons.erreur(p, window.PapoteJetons.combinaison(jetons).raison || 'Ces jetons ne vont pas ensemble'); return; }
-      var r = window.PapoteJetons.poser(s, 0, groupes.map(function (g) { return g.map(function (j) { return j.id; }); }));
+      var r = null;
+      if (deLaTable) groupes.forEach(function (g) { if (!r || r.ok) r = window.PapoteJetons.deplacer(s, g.map(function (j) { return j.id; }), -1); });
+      else r = window.PapoteJetons.poser(s, 0, groupes.map(function (g) { return g.map(function (j) { return j.id; }); }));
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
       p.sel = []; p.commence = true; p.neuves = null;
       if (s.gagnant === 0) p.fini = true;
       Jetons.redessiner(p);
     },
+    // Les jetons levés, de la main et de la table.
+    choisis: function (p) {
+      var l = p.s.mains[0].slice();
+      p.s.table.forEach(function (t) { l = l.concat(t.jetons); });
+      return l.filter(function (j) { return p.sel.indexOf(j.id) >= 0; });
+    },
+    /*
+     * La table se touche comme la main (Tanguy, 29/12). Une combinaison allumée prend les jetons levés ; sinon, le jeton
+     * touché se lève à son tour, pour aller ailleurs ou former une nouvelle combinaison avec « Poser ».
+     */
+    toucherTable: function (p, n, id) {
+      var s = p.s;
+      if (s.gagnant >= 0 || s.tour !== 0 || !s.aPose[0] || id === null || (p.sel.indexOf(id) < 0 && window.PapoteJetons.places(s, 0, p.sel).indexOf(n) >= 0)) { Jetons.completer(p, n); return; }
+      var i = p.sel.indexOf(id);
+      if (i >= 0) p.sel.splice(i, 1); else p.sel.push(id);
+      var e = corps.querySelector('.jx-combi [data-id="' + id + '"]');
+      if (e) e.classList[i >= 0 ? 'remove' : 'add']('leve');
+      Jetons.boutons(p);
+      aide(Jetons.aide());
+      garder();
+    },
+    remettre: function (p) {
+      var r = window.PapoteJetons.toutRemettre(p.s);
+      if (!r.ok) return;
+      p.sel = []; p.neuves = null;
+      Jetons.redessiner(p);
+      aide('La table est comme avant', true);
+    },
     completer: function (p, n) {
       var s = p.s;
       if (s.gagnant >= 0 || s.tour !== 0) { signe(corps.querySelector('[data-combi="' + n + '"]')); return; }
       if (!p.sel.length || !s.aPose[0]) { aide(!s.aPose[0] ? 'D’abord, posez 30 points à vous' : 'Touchez d’abord votre jeton', true); return; }
-      var r = window.PapoteJetons.completerAvec(s, 0, p.sel, n);
+      var r = window.PapoteJetons.deplacer(s, p.sel, n);
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
       p.sel = []; p.commence = true; p.neuves = null;
       if (s.gagnant === 0) p.fini = true;
@@ -1894,10 +1960,12 @@
         aide(p.s.posesDuTour || p.s.aPioche ? 'Plus rien à poser : « J’ai fini »' : p.s.pioche.length ? 'Rien à poser : piochez' : 'Rien à poser : passez', true);
         return;
       }
-      p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];
+      p.sel = c.ids ? c.ids.slice() : [c.id];
       if (c.quoi === 'completer') p.montrer = c.combinaison; // la bonne page de la table
+      if (c.quoi === 'emprunter') p.s.table.forEach(function (t, n) { if (t.jetons.some(function (j) { return j.id === c.ids[0]; })) p.montrer = n; });
       Jetons.redessiner(p);
-      if (c.quoi === 'poser') aide('Ces jetons se posent : touchez « Poser »', true);
+      if (c.quoi === 'emprunter') aide('Avec celui de la table : « Poser »');
+      else if (c.quoi === 'poser') aide('Ces jetons se posent : touchez « Poser »', true);
       else {
         var e = corps.querySelector('[data-combi="' + c.combinaison + '"]');
         if (e) { e.classList.add('jx-conseil'); signe(e); }
@@ -2638,12 +2706,12 @@
       var p = parties.dominos, D = window.PapoteDominos;
       if (!p) return '';
       var s = p.s;
-      if (s.bloque) {
-        var moi = D.points(s.mains[0]), lui = D.points(s.mains[1]);
-        return s.gagnant === 2 ? 'Jeu bloqué : égalité, ' + moi + ' points partout' : 'Jeu bloqué : ' + (s.gagnant === 0 ? 'vous gagnez, ' + moi + ' points contre ' + lui : 'Philomène gagne, ' + lui + ' points contre ' + moi);
+      if (s.gagnant >= 0) {
+        var v = Dominos.vainqueur(p), m = Dominos.marque(s);
+        if (v >= 0) return v ? 'Philomène gagne la partie' : 'Vous gagnez la partie, bravo !';
+        if (s.gagnant === 2) return 'Jeu bloqué : égalité, personne ne marque';
+        return (s.bloque ? 'Jeu bloqué : ' : s.gagnant ? '' : 'Domino ! ') + (s.gagnant ? 'Philomène marque ' : s.bloque ? 'vous marquez ' : 'Vous marquez ') + m + (m > 1 ? ' points' : ' point');
       }
-      if (s.gagnant === 0) return 'Domino ! Vous avez gagné';
-      if (s.gagnant === 1) return 'Philomène a posé son dernier domino';
       if (s.tour === 1) return 'Philomène joue…';
       if (p.sel >= 0) return 'De quel côté ? Touchez la place';
       if (!s.chaine.length) return 'Vous commencez : touchez le domino levé';
@@ -2651,10 +2719,23 @@
       return 'À vous : touchez un domino';
     },
     perime: function () { return false; },
-    gagne: function (p) { return p.s.gagnant === 0; },
+    // L'ardoise, comme à la belote : p.ardoise = [vous, Philomène], p.compte : la manche finie y est déjà écrite.
+    vainqueur: function (p) { return Math.max(p.ardoise[0], p.ardoise[1]) < p.but ? -1 : p.ardoise[0] > p.ardoise[1] ? 0 : 1; },
+    marque: function (s) { return s.gagnant === 0 || s.gagnant === 1 ? window.PapoteDominos.points(s.mains[1 - s.gagnant]) : 0; },
+    finir: function (p) {
+      if (p.s.gagnant < 0) return;
+      p.fini = true;
+      if (p.compte) return;
+      p.compte = true;
+      if (p.s.gagnant < 2) p.ardoise[p.s.gagnant] += Dominos.marque(p.s);
+    },
+    gagne: function (p) { return Dominos.vainqueur(p) === 0; }, // la fête à la fin de la partie, pas à chaque manche
     entrer: function () { distribuer(corps.querySelector('.jx-do-pioche')); },
     origine: function (e) { return corps.querySelector(dansMaMain(e) ? '.jx-do-pioche' : '.jx-do-ordi'); },
-    creer: function () { return { s: window.PapoteDominos.nouvellePartie(), sel: -1, commence: false, fini: false, timer: null }; },
+    creer: function (niv, avant) {
+      var suite = avant && Dominos.vainqueur(avant) < 0;
+      return { s: window.PapoteDominos.nouvellePartie(), ardoise: suite ? avant.ardoise : [0, 0], but: suite ? avant.but : butDominos, compte: false, sel: -1, commence: false, fini: false, timer: null };
+    },
     dessiner: function (p) {
       var s = p.s, D = window.PapoteDominos, zone = el('div', 'jx-rami-jeu jx-dominos-jeu'), haut = el('div', 'jx-rami-haut'), gauche = el('div', 'jx-gauche'), i;
       var nb = s.mains[1].length, dos = '';
@@ -2667,6 +2748,7 @@
       }
       gauche.appendChild(el('div', 'jx-do-ordi' + (nb > 10 ? ' serre' : ''), dos));
       gauche.appendChild(el('p', 'jx-lab jx-do-pioche', 'Pioche : ' + s.pioche.length));
+      gauche.appendChild(el('p', 'jx-lab jx-do-ardoise', 'Partie en ' + p.but + '<b>Vous <i>' + p.ardoise[0] + '</i></b><b>Elle <i>' + p.ardoise[1] + '</i></b>'));
       haut.appendChild(gauche);
       var table = el('div', 'jx-zone jx-table jx-do-table');
       haut.appendChild(table);
@@ -2686,12 +2768,22 @@
           main.appendChild(b);
         })(s.mains[0][i]);
       }
+      if (s.gagnant >= 0) { main = el('div', 'jx-main jx-do-main jx-do-fin'); main.appendChild(Dominos.bilan(p)); }
       zone.appendChild(main);
       corps.appendChild(zone);
       p.mainEl = main; p.table = table;
       Dominos.chaine(p, table);
       Dominos.boutons(p);
       if (s.tour === 1 && s.gagnant < 0 && !p.timer) Dominos.tourOrdi(p);
+    },
+    bilan: function (p) {
+      var t = p.ardoise, m = Dominos.marque(p.s), box = el('div', 'jx-bilan');
+      ['Vous', 'Philomène'].forEach(function (nom, i) {
+        var l = el('div', 'jx-bilan-l' + (t[i] > t[1 - i] ? ' mieux' : ''), '<span>' + nom + '</span><i><u></u></i><em>' + (p.s.gagnant === i ? '+ ' + m : '') + '</em><b>' + t[i] + '</b>');
+        l.querySelector('u').style.width = Math.min(100, t[i] * 100 / p.but) + '%';
+        box.appendChild(l);
+      });
+      return box;
     },
     chaine: function (p, table) {
       var s = p.s, vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
@@ -2755,14 +2847,14 @@
     poser: function (p, id, bout) {
       if (!window.PapoteDominos.poser(p.s, 0, id, bout)) return;
       p.sel = -1; p.conseil = null; p.dernier = id; p.commence = true;
-      if (p.s.gagnant >= 0) p.fini = true;
+      Dominos.finir(p);
       Dominos.redessiner(p);
     },
     piocher: function (p) {
       var pris = window.PapoteDominos.piocher(p.s, 0);
       if (!pris) return;
       p.commence = true;
-      if (p.s.gagnant >= 0) p.fini = true;
+      Dominos.finir(p);
       Dominos.redessiner(p);
       if (pris.length > 1 && p.s.tour === 0) aide('Vous avez pioché ' + pris.length + ' dominos. À vous', true);
     },
@@ -2771,7 +2863,7 @@
         var s = p.s, r = window.PapoteDominos.ordiJoue(s, p.niveau);
         if (!r) return;
         if (r.coup) p.dernier = r.coup.id;
-        if (s.gagnant >= 0) p.fini = true;
+        Dominos.finir(p);
         Dominos.redessiner(p);
         if (p.fini || ecran !== 'dominos' || parties.dominos !== p) return;
         var n = r.pris.length, suite = window.PapoteDominos.coups(s, 0).length ? '. À vous' : '. Rien à poser';

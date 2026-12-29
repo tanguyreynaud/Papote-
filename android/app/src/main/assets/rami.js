@@ -71,7 +71,7 @@
     }
     var v = vraies[0].v, places = [];
     for (var k = 0; k < cartes.length; k++) places.push(v);
-    return { ok: true, type: 'groupe', places: places, completerAvec: completerAvec, points: points(v, false) * cartes.length };
+    return { ok: true, type: 'groupe', places: places, points: points(v, false) * cartes.length };
   }
 
   // Suite : les vraies cartes sont rangées par valeur ; le joker bouche le trou s'il y en a un, sinon il prolonge
@@ -106,7 +106,7 @@
         places.push(p);
         total += p === 14 ? 11 : points(p, true);
       }
-      return { ok: true, type: 'suite', places: places, completerAvec: completerAvec, points: total, bas: bas, haut: fin, couleur: vraies[0].c };
+      return { ok: true, type: 'suite', places: places, points: total, bas: bas, haut: fin, couleur: vraies[0].c };
     }
     return { ok: false, raison: 'Ces cartes ne se suivent pas' };
   }

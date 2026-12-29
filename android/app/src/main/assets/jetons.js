@@ -6,7 +6,7 @@
  * Première pose : au moins 30 points avec ses propres jetons. Celui qui n'a plus de jeton a fini.
  * Groupe : 3 ou 4 jetons du même nombre, de couleurs différentes. Suite : 3 jetons ou plus qui se suivent dans la même
  * couleur (1 toujours en bas, jamais après 13). Les jokers remplacent n'importe quel jeton.
- * Version simple (pour l'instant) : on ne défait pas les combinaisons de la table.
+ * Mamie peut déplacer et couper les combinaisons de la table (29/12) ; l'ordinateur ne fait que compléter.
  * Écrit comme tablette.js (ES5) ; dans la page : window.PapoteJetons, dans node : require.
  */
 (function (racine) {
@@ -77,7 +77,7 @@
       var p = estJoker(jetons[i]) ? libres.shift() : jetons[i].v;
       places.push(p); total += p;
     }
-    return { ok: true, type: 'suite', places: places, completerAvec: completerAvec, points: total };
+    return { ok: true, type: 'suite', places: places, points: total };
   }
   function ranger(jetons, c) {
     var idx = jetons.map(function (_, i) { return i; });
@@ -115,11 +115,12 @@
       combis.push(ranger(jetons, c)); total += c.points;
     }
     if (!s.aPose[joueur] && total < PREMIERE_POSE) return erreur('Il faut ' + PREMIERE_POSE + ' points (vous en avez ' + total + ')');
+    noter(s, joueur);
     for (var id2 in pris) if (pris.hasOwnProperty(id2)) main.splice(trouver(main, +id2), 1);
     for (g = 0; g < combis.length; g++) s.table.push({ jetons: combis[g].jetons, places: combis[g].places, joueur: joueur });
     s.aPose[joueur] = true;
     s.posesDuTour++;
-    if (!main.length) s.gagnant = joueur;
+    if (!main.length && !bancales(s).length) s.gagnant = joueur;
     return { ok: true, points: total };
   }
 
@@ -133,6 +134,7 @@
     if (!combi) return erreur('Cette combinaison n’existe pas');
     var essai = combi.jetons.concat([main[at]]), c = combinaison(essai);
     if (!c.ok) return erreur('Ce jeton ne va pas ici');
+    noter(s, joueur);
     var r = ranger(essai, c);
     combi.jetons = r.jetons; combi.places = r.places;
     main.splice(at, 1);
@@ -175,6 +177,12 @@
     var e = verifier(s, joueur);
     if (e) return e;
     var pioche = null;
+    // Table remuée sans rien poser : elle reprend sa forme du début du tour. Encore bancale : le tour ne finit pas.
+    if (joueur === 0 && s.debut) {
+      if (!s.posesDuTour) toutRemettre(s);
+      else if (bancales(s).length) return erreur('Complétez ce qui est en orange');
+      s.debut = null; s.remaniee = false;
+    }
     if (s.posesDuTour || s.aPioche) s.passes = 0;
     else if (s.pioche.length) { pioche = s.pioche.pop(); s.mains[joueur].push(pioche); s.passes = 0; }
     else s.passes = (s.passes || 0) + 1;
@@ -226,32 +234,116 @@
   }
   function totalPoints(gs) { var t = 0; for (var i = 0; i < gs.length; i++) t += combinaison(gs[i]).points; return t; }
   function ids(l) { return l.map(function (j) { return j.id; }); }
-  // Plusieurs jetons à la fois sur la même combinaison (Tanguy, 29/12) : tous, dans l'ordre qui marche, ou aucun.
-  function ordrePour(s, joueur, ids, n) {
-    var t = JSON.parse(JSON.stringify({ mains: s.mains, table: s.table })), reste = ids.slice(), ordre = [], avance = true;
-    t.aPose = [true, true]; t.tour = joueur; t.etape = 'jouer'; t.gagnant = -1; t.posesDuTour = 0;
-    while (reste.length && avance) {
-      avance = false;
-      for (var i = 0; i < reste.length; i++) {
-        if (!completer(t, joueur, reste[i], n).ok) continue;
-        ordre.push(reste.splice(i, 1)[0]); avance = true; break;
+  // ---------- Défaire et refaire la table (Tanguy, 29/12 : « je peux rien déplacer ni splitter ») ----------
+  // deplacer : des jetons, de sa main ou de la table, vont sur la combinaison n, ou en forment une nouvelle (n = -1).
+  // Ce qui reste peut être bancal un moment (moins de 3 jetons, une suite trouée se coupe en deux) ; à la fin du tour,
+  // toute la table doit être juste, sinon finirTour refuse. s.debut garde la table du début du tour : toutRemettre.
+
+  function noter(s, joueur) {
+    if (joueur === 0 && !s.debut) s.debut = JSON.parse(JSON.stringify({ main: s.mains[0], table: s.table, aPose: s.aPose[0] }));
+  }
+  function toutRemettre(s) {
+    if (!s.debut || s.tour !== 0 || s.gagnant >= 0) return erreur('Rien à remettre');
+    s.mains[0] = s.debut.main; s.table = s.debut.table; s.aPose[0] = s.debut.aPose;
+    s.debut = null; s.remaniee = false; s.posesDuTour = 0;
+    return { ok: true };
+  }
+  function bancales(s) {
+    var out = [];
+    for (var n = 0; n < s.table.length; n++) if (!combinaison(s.table[n].jetons).ok) out.push(n);
+    return out;
+  }
+  // Une combinaison à laquelle on a pris des jetons : une suite trouée se coupe au trou.
+  function morceaux(t, pris) {
+    var out = [], bout = null, avant = 0, suite = false;
+    for (var i = 1; i < t.places.length; i++) if (t.places[i] !== t.places[0]) suite = true;
+    for (i = 0; i < t.jetons.length; i++) {
+      if (pris[t.jetons[i].id]) continue;
+      if (!bout || suite && t.places[i] !== avant + 1) { bout = { jetons: [], places: [], joueur: t.joueur }; out.push(bout); }
+      bout.jetons.push(t.jetons[i]); bout.places.push(t.places[i]); avant = t.places[i];
+    }
+    return out;
+  }
+  // Où ces jetons iraient sur t : la combinaison agrandie ; une suite coupée en deux par un nombre qu'elle a déjà
+  // (5 sur 3-4-5-6-7 : 3-4-5 et 5-6-7) ; un reste bancal complété en partie ; sinon null.
+  function accueille(t, jetons) {
+    var tout = t.jetons.concat(jetons), c = combinaison(tout), r;
+    if (c.ok) { r = ranger(tout, c); return [{ jetons: r.jetons, places: r.places, joueur: t.joueur }]; }
+    if (jetons.length === 1 && !estJoker(jetons[0])) {
+      for (var i = 2; i <= t.jetons.length - 3; i++) {
+        if (t.places[i] !== jetons[0].v || t.places[i - 1] === t.places[i]) continue;
+        var a = t.jetons.slice(0, i).concat(jetons), b = t.jetons.slice(i), ca = combinaison(a), cb = combinaison(b);
+        if (!ca.ok || !cb.ok) continue;
+        a = ranger(a, ca); b = ranger(b, cb);
+        return [{ jetons: a.jetons, places: a.places, joueur: t.joueur }, { jetons: b.jetons, places: b.places, joueur: t.joueur }];
       }
     }
-    return reste.length ? null : ordre;
+    if (tout.length > 2 || combinaison(t.jetons).ok) return null;
+    // Un jeton seul et un autre : la paire se garde si un troisième peut la finir.
+    var x = tout[0], y = tout[1], gr = x.v === y.v && x.c !== y.c, su = x.c === y.c && Math.abs(x.v - y.v) === 1;
+    if (!gr && !su && !estJoker(x) && !estJoker(y)) return null;
+    if (su && x.v > y.v) tout.reverse();
+    return [{ jetons: tout, places: tout.map(function (j) { return estJoker(j) ? (x.v || y.v) : j.v; }), joueur: t.joueur }];
   }
-  function completerAvec(s, joueur, ids, n) {
-    if (ids.length === 1 || !s.aPose[joueur]) return completer(s, joueur, ids[0], n);
-    var ordre = ordrePour(s, joueur, ids, n), r = null, joker = false;
-    if (!ordre) return erreur('Ces jetons ne vont pas tous ici');
-    for (var i = 0; i < ordre.length; i++) { r = completer(s, joueur, ordre[i], n); if (!r.ok) return r; joker = joker || !!r.joker; }
-    if (joker) r.joker = true;
-    return r;
+  function sansEux(s, ids) {
+    var pris = {}, trouves = [], table = [], i;
+    for (i = 0; i < ids.length; i++) pris[ids[i]] = true;
+    s.mains[0].forEach(function (j) { if (pris[j.id]) trouves.push(j); });
+    s.table.forEach(function (t, n) {
+      var touchee = false;
+      t.jetons.forEach(function (j) { if (pris[j.id]) { trouves.push(j); touchee = true; } });
+      if (!touchee) table.push({ n: n, l: [t] });
+      else table.push({ n: n, source: true, l: morceaux(t, pris) });
+    });
+    return trouves.length === ids.length ? { jetons: trouves, table: table, pris: pris } : null;
+  }
+  function deplacer(s, ids, n) {
+    var e = verifier(s, 0);
+    if (e) return e;
+    if (!s.aPose[0]) return erreur('Posez d’abord vos ' + PREMIERE_POSE + ' points');
+    var d = sansEux(s, ids), neuf = null, c;
+    if (!d) return erreur('Ce jeton n’est pas à vous');
+    if (n < 0) {
+      c = combinaison(d.jetons);
+      if (!c.ok) return c;
+      neuf = [ranger(d.jetons, c)]; neuf[0].joueur = 0;
+    } else {
+      if (!s.table[n] || d.table[n].source) return erreur('Ces jetons y sont déjà');
+      neuf = accueille(s.table[n], d.jetons);
+      if (!neuf) return erreur(ids.length > 1 ? 'Ces jetons ne vont pas tous ici' : 'Ce jeton ne va pas ici');
+    }
+    noter(s, 0);
+    var table = [], deLaTable = d.table.some(function (t) { return t.source; });
+    d.table.forEach(function (t) { table = table.concat(t.n === n ? neuf : t.l); });
+    if (n < 0) table = table.concat(neuf);
+    s.table = table;
+    if (deLaTable || neuf.length > 1) s.remaniee = true;
+    s.mains[0] = s.mains[0].filter(function (j) { return !d.pris[j.id]; });
+    s.posesDuTour = s.debut.main.length - s.mains[0].length;
+    if (!s.mains[0].length && !bancales(s).length) s.gagnant = 0;
+    return { ok: true };
   }
   // Pour l'écran : toutes les combinaisons de la table où ces jetons vont ensemble (celles qui s'allument).
   function places(s, joueur, ids) {
-    var out = [];
-    for (var n = 0; n < s.table.length; n++) if (ordrePour(s, joueur, ids, n)) out.push(n);
+    var out = [], d = ids.length ? sansEux(s, ids) : null;
+    if (d) for (var n = 0; n < s.table.length; n++) if (!d.table[n].source && accueille(s.table[n], d.jetons)) out.push(n);
     return out;
+  }
+  // « Aide-moi » : un jeton de la table qu'on peut emprunter sans rien casser, avec deux de la main.
+  function emprunt(s) {
+    var main = s.mains[0];
+    for (var n = 0; n < s.table.length; n++) {
+      var t = s.table[n];
+      for (var i = 0; i < t.jetons.length; i++) {
+        var pris = {}; pris[t.jetons[i].id] = true;
+        if (!morceaux(t, pris).every(function (m) { return combinaison(m.jetons).ok; })) continue;
+        for (var a = 0; a < main.length; a++) for (var b = a + 1; b < main.length; b++) {
+          if (estJoker(main[a]) || estJoker(main[b])) continue; // un joker se garde
+          if (combinaison([t.jetons[i], main[a], main[b]]).ok) return { quoi: 'emprunter', ids: [t.jetons[i].id, main[a].id, main[b].id] };
+        }
+      }
+    }
+    return null;
   }
   function vaSurLaTable(s, jeton) {
     for (var n = 0; n < s.table.length; n++) if (combinaison(s.table[n].jetons.concat([jeton])).ok) return n;
@@ -272,6 +364,14 @@
         var n = vaSurLaTable(s, main[i]);
         if (n >= 0) return { quoi: 'completer', id: main[i].id, combinaison: n };
       }
+    }
+    if (s.aPose[joueur] && joueur === 0) {
+      for (i = 0; i < main.length; i++) { // une suite qui se coupe en deux
+        var ou = places(s, 0, [main[i].id]);
+        if (ou.length) return { quoi: 'completer', id: main[i].id, combinaison: ou[0] };
+      }
+      var em = emprunt(s);
+      if (em) return em;
     }
     return { quoi: 'piocher' };
   }
@@ -313,7 +413,7 @@
   var api = {
     PREMIERE_POSE: PREMIERE_POSE, sac: sac, combinaison: combinaison, nouvellePartie: nouvellePartie, poser: poser,
     completer: completer, piocher: piocher, peutPoser: peutPoser, finirTour: finirTour, conseil: conseil, ordiJoue: ordiJoue, trierMain: trierMain,
-    chercherCombinaisons: chercherCombinaisons, pointsEnMain: pointsEnMain, places: places, completerAvec: completerAvec
+    chercherCombinaisons: chercherCombinaisons, pointsEnMain: pointsEnMain, places: places, deplacer: deplacer, toutRemettre: toutRemettre, bancales: bancales
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.PapoteJetons = api;

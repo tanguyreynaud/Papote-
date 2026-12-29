@@ -835,6 +835,48 @@ test('« Règles » : à côté du titre pour les jeux qui en ont, tout tient, �
   } finally { await b.fermer(); }
 });
 
+// Tanguy, 29/12 : « je peux rien déplacer ni splitter ».
+test('Rami à jetons : prendre un jeton de la table, la couper, « Tout remettre » ; bancale, le tour ne finit pas ; reprise après redémarrage', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await preparerJetons(b, [[8, 'B'], [8, 'R'], [5, 'V']]);
+    const relancer = async () => { await b.page.evaluate(() => { window.onbeforeunload = null; }); await b.page.reload(); await demarrer(b, vues(8)); await b.toucher('.jeux-btn'); await b.avancer(400); };
+    await b.page.evaluate(() => {
+      const g = JSON.parse(localStorage.getItem('papote.jeux')), s = g.parties.jetons.s;
+      s.aPose = [true, true];
+      s.table = [{ jetons: [3, 4, 5, 6, 7, 8, 9].map((v, i) => ({ id: 800 + i, v, c: 'V' })), places: [3, 4, 5, 6, 7, 8, 9], joueur: 1 }];
+      localStorage.setItem('papote.jeux', JSON.stringify(g));
+    });
+    await relancer();
+    const lue = async () => (await etatJetons(b)).table.map((t) => t.jetons.map((j) => j.v + j.c).join(' '));
+    const debut = await lue();
+    await b.toucher('[data-jeton="900"]');
+    await b.toucher('[data-jeton="901"]');
+    await b.page.evaluate(() => document.querySelector('.jx-combi [data-id="805"]').click());
+    assert.strictEqual(await b.texte('.jx-aide'), 'Touchez « Poser »');
+    await b.toucher('.jx-poser');
+    assert.deepStrictEqual(await lue(), ['3V 4V 5V 6V 7V', '9V', '8B 8R 8V']);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-combi.bancale').length), 1);
+    await b.toucher('.jx-finir');
+    assert.strictEqual((await etatJetons(b)).tour, 0, 'la table bancale ne part pas');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Complétez ce qui est en orange');
+    await relancer();
+    assert.ok((await b.visible('.jx-remettre')) && !(await b.visible('.jx-recommencer')) && !(await b.visible('.jx-aide-moi')));
+    await b.toucher('.jx-remettre');
+    assert.deepStrictEqual(await lue(), debut);
+    assert.strictEqual((await mainJetons(b)).length, 11);
+    assert.ok(!(await b.visible('.jx-remettre')) && (await b.visible('.jx-recommencer')));
+    // Un 5 vert sur 3 à 9 : elle s'allume et se coupe en deux.
+    await b.toucher('[data-jeton="902"]');
+    assert.ok(await b.visible('.jx-combi.va'));
+    await b.toucher('[data-combi="0"]');
+    assert.deepStrictEqual(await lue(), ['3V 4V 5V', '5V 6V 7V 8V 9V']);
+    await b.toucher('.jx-finir');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Anatole joue…');
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
 test('Rami à jetons : une partie entière en suivant « Aide-moi », jusqu\'à « Autre partie », sans erreur', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
