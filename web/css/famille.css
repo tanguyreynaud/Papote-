@@ -1756,6 +1756,9 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .dialog-sos .dialog-buttons.stack .en-cours { opacity: 1; background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .action-danger { color: var(--danger) !important; }
 .agenda-edit + .agenda-edit { margin-left: 18px; }
+/* « Ajouter à mon agenda » (29/12) : sur sa ligne, sous « Modifier » et « Mettre en pause ». */
+.agenda-edit.agenda-copie { display: block; margin: -8px 0 0; }
+.dialog-mon-agenda > p:last-of-type { margin-bottom: 10px; }
 
 /* Réglages > Ce téléphone */
 .toggle:disabled { opacity: .45; cursor: default; }

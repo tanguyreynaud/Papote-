@@ -693,6 +693,21 @@ export function chooseAction(title, options, tete = null, icone = '', note = '')
 }
 
 /**
+ * « Ajouter à mon agenda » sur un rappel (Tanguy, 29/12, mon-agenda.js) : où le copier, et que c'est une copie.
+ * ouvrir(ou) part pendant le toucher même : c'est ce qui permet au téléphone d'ouvrir l'agenda.
+ */
+export function fenetreMonAgenda(choix, verifierRepetition, ouvrir) {
+  const NOMS = { telephone: 'Ouvrir mon agenda', google: 'Google Agenda', iphone: 'Agenda de l\'iPhone', fichier: 'Outlook ou un autre agenda' };
+  let api = null;
+  return dialog('C\'est une copie : si le rappel change dans Papote, votre agenda ne changera pas.', choix.map((ou) => ({
+    label: NOMS[ou], cls: 'secondary', action: () => { ouvrir(ou); api.fermer(ou); },
+  })), {
+    title: 'Ajouter à mon agenda', stack: true, croix: true, cls: 'dialog-menu dialog-menu-croix dialog-menu-boutons dialog-menu-note dialog-mon-agenda',
+    after: verifierRepetition ? ['Dans Google Agenda, vérifiez la répétition avant d\'enregistrer.'] : null, api: (a) => { api = a; },
+  });
+}
+
+/**
  * Changer une photo (Tanguy, 23/11) : deux grandes cases « Appareil photo » et « Galerie », une croix en haut à
  * droite pour fermer. Renvoie 'camera', 'gallery', ou false si fermé.
  */

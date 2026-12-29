@@ -331,3 +331,57 @@ test('Son anniversaire à elle (21/12) : la carte de l\'onglet, la date sur la f
   assert.strictEqual(await p.locator('#reminder-title').innerText(), 'Nouvel anniversaire');
   assert.strictEqual(await p.locator('#bday-name').isVisible(), true);
 });
+
+// « Ajouter à mon agenda » (Tanguy, 29/12) : une copie du rappel dans l'agenda du proche, même s'il ne peut pas le modifier.
+test('Ajouter à mon agenda : Google rempli à l\'heure de Paris, répétition reprise, pont Android, rien pour un rappel en pause', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.agenda@exemple.fr', prenom: 'Julie' });
+  const base = { kind: 'rdv', days: [], avanceMin: 15, finLe: null, createdBy: 'Paul', auteur: 'paul', createdAt: s.FieldValue.serverTimestamp(), lastAck: null };
+  const col = s.db.collection(`families/${fid}/reminders`);
+  await col.add({ ...base, title: 'Cardiologue', repeat: 'once', date: '2099-07-01', time: '14:30' });
+  await col.add({ ...base, title: 'Kiné', repeat: 'weekly', days: [2, 5], date: null, time: '09:00' });
+  await col.add({ ...base, title: 'Gouttes', repeat: 'daily', date: null, time: '08:00', enPauseJusquau: '9999-12-31' });
+  // Les liens ouverts sont notés, jamais suivis.
+  await julie.page.evaluate(() => {
+    window.__liens = [];
+    const clic = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (/calendar\.google|^blob:/.test(this.href)) window.__liens.push({ href: this.href, cible: this.target, fichier: this.download }); else clic.call(this); };
+  });
+  await g.ouvrirTuile(julie, 'agenda');
+  const ligne = (titre) => julie.page.locator('#reminders li', { hasText: titre });
+  const ajouter = (titre) => ligne(titre).locator('.agenda-copie').click();
+  await ligne('Gouttes').waitFor();
+  assert.strictEqual(await ligne('Gouttes').locator('.agenda-copie').count(), 0, 'en pause sans fin : rien à copier');
+
+  await ajouter('Cardiologue');
+  const dit = await g.texteFenetre(julie);
+  assert.match(dit, /C'est une copie : si le rappel change dans Papote, votre agenda ne changera pas/);
+  assert.doesNotMatch(dit, /répétition/);
+  await g.repondre(julie, 'Google Agenda');
+  const [lien] = await julie.page.evaluate(() => window.__liens);
+  const q = new URL(lien.href).searchParams;
+  assert.strictEqual(lien.cible, '_blank');
+  assert.strictEqual(q.get('text'), 'Cardiologue (Mamie Emma)');
+  assert.strictEqual(q.get('dates'), '20990701T123000Z/20990701T133000Z');
+
+  // Répété : la règle est dans le lien, et la fenêtre demande de la vérifier (l'appli Google Agenda peut l'oublier).
+  await ajouter('Kiné');
+  assert.match(await g.texteFenetre(julie), /vérifiez la répétition avant d'enregistrer/);
+  await g.repondre(julie, 'Google Agenda');
+  const liens = await julie.page.evaluate(() => window.__liens);
+  assert.strictEqual(liens.length, 2, 'un toucher, un lien');
+  assert.strictEqual(new URL(liens[1].href).searchParams.get('recur'), 'RRULE:FREQ=WEEKLY;BYDAY=TU,FR');
+
+  // Appli Android Papote qui connaît agenda() : l'agenda du téléphone, répétition comprise, sans lien.
+  await julie.page.evaluate(() => {
+    const ua = `${navigator.userAgent} PapoteAndroid/1.3`;
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ua });
+    window.PapoteAndroid = { agenda: (...a) => { window.__pont = a; } };
+  });
+  await ajouter('Kiné');
+  await g.repondre(julie, 'Ouvrir mon agenda');
+  const pont = await julie.page.evaluate(() => window.__pont);
+  assert.strictEqual(pont[0], 'Kiné (Mamie Emma)');
+  assert.strictEqual(pont[3] - pont[2], 3600_000);
+  assert.strictEqual(pont[4], 'FREQ=WEEKLY;BYDAY=TU,FR');
+});
