@@ -32,9 +32,16 @@ export const LIBELLES = {
   aucun: 'Pas encore d\'abonnement',
 };
 
+// La page Stripe met un moment à remplacer la nôtre : le bouton reste occupé jusque-là. Rendu tout de suite, un 2e toucher
+// demandait une deuxième page. Libéré au retour (page gardée par le téléphone) ou après 10 s si elle n'est jamais venue.
+function ouvrirPage(url) {
+  location.href = url;
+  return new Promise((ok) => { addEventListener('pageshow', ok, { once: true }); setTimeout(ok, 10_000); });
+}
+
 export async function ouvrirPortail(fid) {
   const { url } = await call('portailClient', { fid });
-  location.href = url;
+  await ouvrirPage(url);
 }
 
 // « Passer au prélèvement » (Tanguy, 10/11) : même règle que le serveur (functions/abonnement.js sepaPropose).
@@ -52,18 +59,18 @@ export function inciterSepa(family, maintenant = Date.now()) {
 /** Page Stripe du mandat SEPA (aucun paiement) : au retour, l'appli s'ouvre avec ?sepa=ok. */
 export async function passerAuSepa(fid) {
   const { url } = await call('passerAuSepa', { fid });
-  location.href = url;
+  await ouvrirPage(url);
 }
 
 // « Payer à la place de… » : page Stripe où un responsable met son moyen de paiement (functions payerALaPlace).
 export async function payerALaPlace(fid) {
   const { url } = await call('payerALaPlace', { fid });
-  location.href = url;
+  await ouvrirPage(url);
 }
 
 export async function payer(fid, formule, tablette) {
   const { url } = await call('creerPaiement', { fid, formule, tablette });
-  location.href = url;
+  await ouvrirPage(url);
 }
 
 /** Relier une commande payée sur le site : par son code (« ABCD-EFGH »), sinon par l'e-mail du compte. */

@@ -7205,6 +7205,7 @@ $('call-retourner').addEventListener('click', async () => {
   if (!currentCall || !currentCall.retourner) { b.hidden = true; return; }
   if (retournement) return;
   retournement = true;
+  const touche = Date.now();
   b.setAttribute('aria-busy', 'true');
   const appel = currentCall;
   try {
@@ -7225,7 +7226,8 @@ $('call-retourner').addEventListener('click', async () => {
       setTimeout(() => { if (/pas pu changer/.test($('call-status').textContent)) setCallStatus(''); }, 3000);
     }
   } finally {
-    retournement = false;
+    // Double appui sur un téléphone rapide : le 2e toucher arrivait après le changement et remettait la première caméra.
+    setTimeout(() => { retournement = false; }, Math.max(0, 600 - (Date.now() - touche)));
     b.removeAttribute('aria-busy');
   }
 });
