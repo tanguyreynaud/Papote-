@@ -134,6 +134,10 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem max(16px, env(safe-area-i
   .haut.ouvert nav a { display: flex; align-items: center; min-height: 3rem; font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 330px) { .menu-bouton { display: none; } }
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .haut.ouvert nav { animation: deroule .3s cubic-bezier(.4, 0, .2, 1); }
+  @keyframes deroule { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -2rem 0); } }
+}
 /* Le même bouton « Retour » que sur les autres pages du site (07/12). */
 .retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; white-space: nowrap; }
 /* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
