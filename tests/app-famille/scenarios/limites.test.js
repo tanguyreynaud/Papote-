@@ -136,7 +136,9 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
 
   // Un rappel supprimé : place libre. Le compteur du jour en est à 9 rappels ajoutés.
   const premier = julie.page.locator('#reminders li').first();
-  await premier.locator('.del').click();
+  await premier.locator('.member-more').click();
+  await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog', { hasText: 'Supprimer le rappel' }).waitFor();
   await g.repondre(julie, 'Supprimer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).length === 29, '29 rappels');
   await compteur(fid).set({ jour: jourParis(), messages: 0, parAuteur: {}, rappels: 9 });
