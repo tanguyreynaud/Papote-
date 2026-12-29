@@ -239,8 +239,8 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 /* Chaque carte du pli devant celui qui l'a jouée : en croix, sans se cacher. */
 .jx-pli.j0 { margin: -6vmin 0 0 .8vmin; }
 .jx-pli.j2 { margin: -13vmin 0 0 -14.2vmin; }
-.jx-pli.j1 { margin: -9.5vmin 0 0 15.8vmin; }
-.jx-pli.j3 { margin: -9.5vmin 0 0 -29.2vmin; }
+.jx-pli.j3 { margin: -9.5vmin 0 0 15.8vmin; }
+.jx-pli.j1 { margin: -9.5vmin 0 0 -29.2vmin; }
 .jx-bel-enchere { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .jx-bel-choix { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-left: 4vmin; }
 .jx-bel-choix .jx-btn { min-height: 9vmin; width: 34vmin; font-size: 4.6vmin; margin-bottom: 1.6vmin; }
@@ -659,3 +659,32 @@ body.night .jx-bel-info .jx-rouge, body.night .jx-prendre .jx-rouge { color: #ff
 body.night .jx-bel-info .jx-noir, body.night .jx-prendre .jx-noir { color: #fff; }
 /* « Sur la table », posé sur le tapis ou sur le bois : blanc sur un fond assombri. */
 .jx-rami .jx-table .jx-lab, .jeux.jx-jetons .jx-table .jx-lab { -webkit-align-self: flex-start; align-self: flex-start; padding: 0 1.8vmin; border-radius: 99vmin; background: rgba(0, 0, 0, .42); color: #fff; }
+
+/* ---------- Belote : qui passe, qui prend ; « Recommencer » (29/12) ---------- */
+.jx-bel-info .jx-rouge, .jx-bel-info .jx-noir { font-size: 5.4vmin; line-height: .8; vertical-align: -.5vmin; }
+.jx-bel-joueur { position: relative; }
+.jx-bulle { position: absolute; z-index: 6; padding: 1vmin 2.2vmin; border-radius: 2.8vmin; background: #fff; box-shadow: 0 .5vmin 2vmin rgba(0, 0, 0, .3); font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4vmin; font-weight: 800; line-height: 1.15; text-align: center; white-space: nowrap; color: #22201d; }
+.jx-bulle:before { content: ''; position: absolute; width: 2.6vmin; height: 2.6vmin; background: #fff; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+.jx-bulle .jx-rouge { color: #c81e1e; }
+.jx-bulle br { display: none; }
+.j1 .jx-bulle br, .j3 .jx-bulle br { display: inline; }
+.j1 .jx-bulle { left: 22.5vmin; top: 4.5vmin; }
+.j1 .jx-bulle:before { left: -1vmin; top: 2.4vmin; }
+.j3 .jx-bulle { right: 22.5vmin; top: 4.5vmin; }
+.j3 .jx-bulle:before { right: -1vmin; top: 2.4vmin; }
+.j2 .jx-bulle { left: 3vmin; top: 13vmin; }
+.j2 .jx-bulle:before { left: 3.4vmin; top: -1vmin; }
+.jx-bulle.neuve { -webkit-animation: jx-parle .32s cubic-bezier(.3, 1.5, .6, 1) both; animation: jx-parle .32s cubic-bezier(.3, 1.5, .6, 1) both; }
+@-webkit-keyframes jx-parle { from { -webkit-transform: scale(.6); opacity: 0; } to { -webkit-transform: none; opacity: 1; } }
+@keyframes jx-parle { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+/* La barre du bas a une place de plus : « Retour » garde la sienne, les autres se serrent. */
+.jeux .jx-bas .jx-recommencer, .jeux.jx-puzzle .jx-bas .jx-recommencer { width: 35vmin; padding: 0 1vmin; font-size: 4.3vmin; }
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn { margin-left: 2vmin; }
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn:not(.jx-recommencer):not(.jx-autre), .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn:not(.jx-recommencer):not(.jx-autre) { width: 24.6vmin; }
+.jx-question { position: absolute; z-index: 40; left: 0; top: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; background: rgba(34, 32, 29, .55); }
+.jx-question-boite { width: 116vmin; padding: 6vmin; border-radius: 5vmin; background: #fcf6ee; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; color: #22201d; }
+.jx-question-boite h2 { margin: 0 0 2vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 8vmin; font-weight: 800; line-height: 1.1; }
+.jx-question-boite p { margin: 0 0 5vmin; font-size: 5.4vmin; font-weight: 700; }
+.jx-question-choix { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-question-choix .jx-btn { width: 50vmin; min-height: 13vmin; font-size: 5.2vmin; }
+body.night .jx-question-boite { background: #252238; color: #e6e3f0; }

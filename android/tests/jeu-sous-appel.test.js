@@ -41,6 +41,7 @@ const table = (b) => b.page.evaluate(() => {
 // Belote : Mamie prend, puis joue une carte ; c'est alors aux autres.
 async function belotePresqueJouee(b) {
   await jeu(b, 'belote');
+  await b.toucher('[data-niveau=classique]'); await b.avancer(600);
   await b.page.evaluate(() => { const p = [...document.querySelectorAll('#view-jeux button')].find((e) => /Prendre/.test(e.innerText)); if (p) p.click(); });
   await b.avancer(6000);
   await b.page.evaluate(() => { for (const c of document.querySelectorAll('#view-jeux .jx-carte-main')) c.click(); });

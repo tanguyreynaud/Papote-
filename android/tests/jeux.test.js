@@ -157,9 +157,10 @@ test('regard neuf (24/12) : les noms des jeux alignés, aucun choix poussé à l
     const noms = await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile .jx-nom')].map((e) => Math.round(e.getBoundingClientRect().top)));
     assert.strictEqual(new Set(noms.slice(0, 4)).size, 1, noms.join(' '));
     assert.strictEqual(new Set(noms.slice(4)).size, 1, noms.join(' '));
-    await b.toucher('[data-jeu=belote]');
+    await ouvrirNiveau(b, 'belote');
     for (let i = 0; i < 20 && !(await b.visible('[data-prendre]')); i++) await b.avancer(500);
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-bel-choix .plein').length), 0, '« Prendre » et « Passer » se valent');
+    await retour(b);
     await retour(b);
     await ouvrirNiveau(b, 'jetons');
     await b.avancer(3000);
@@ -382,13 +383,11 @@ test('« Retour » : même bouton à la même place dans tous les jeux, il remon
     for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
       await b.toucher(`[data-jeu=${jeu}]`);
       assert.deepStrictEqual(await barre(), menu, jeu);
-      if (jeu !== 'belote') {
-        await b.toucher('[data-niveau=classique]');
-        if (jeu === 'rami') { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); } // « Jeter » en plus
-        assert.deepStrictEqual(await barre(), menu, jeu + ' : dans la partie');
-        await retour();
-        assert.ok(await b.visible('[data-niveau=classique]'), jeu + ' : retour aux niveaux');
-      }
+      await b.toucher('[data-niveau=classique]');
+      if (jeu === 'rami') { await b.toucher('[data-rami=pioche]'); await b.toucher('.jx-carte-main'); } // « Jeter » en plus
+      assert.deepStrictEqual(await barre(), menu, jeu + ' : dans la partie');
+      await retour();
+      assert.ok(await b.visible('[data-niveau=classique]'), jeu + ' : retour aux niveaux');
       await retour();
       assert.ok(await b.visible('.jx-tuile'), jeu + ' : retour aux jeux');
     }
@@ -404,13 +403,13 @@ for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'domin
     try {
       await demarrer(b, photos);
       await ouvrirJeux(b);
-      const niveau = jeu === 'belote' ? '' : jeu === 'rami' || jeu === 'jetons' ? 'releve' : 'expert';
-      const ouvre = async () => { await b.toucher(`[data-jeu=${jeu}]`); if (niveau) await b.toucher(`[data-niveau=${niveau}]`); };
+      const niveau = ['belote', 'rami', 'jetons'].includes(jeu) ? 'releve' : 'expert';
+      const ouvre = async () => { await b.toucher(`[data-jeu=${jeu}]`); await b.toucher(`[data-niveau=${niveau}]`); };
       await ouvre();
       // Un vrai coup dans chaque jeu.
       if (jeu === 'rami') await b.toucher('[data-rami=pioche]');
       if (jeu === 'jetons') { await b.toucher('.jx-finir'); await b.avancer(3000); }
-      if (jeu === 'belote') { await b.page.evaluate(() => (document.querySelector('[data-prendre]') || document.querySelector('.jx-carte-main')).click()); await b.avancer(8000); }
+      if (jeu === 'belote') { await b.page.evaluate(() => (document.querySelector('[data-prendre]') || document.querySelector('.jx-carte-main')).click()); await b.avancer(14000); }
       if (jeu === 'paires') await b.page.evaluate(() => { const l = [...document.querySelectorAll('.jx-carte')]; const g = l.map((c) => c.querySelector('.jx-face').style.backgroundImage); l[0].click(); l[g.indexOf(g[0], 1)].click(); });
       if (jeu === 'mots') await b.page.evaluate(() => { const x = JSON.parse(localStorage.getItem('papote.jeux')).parties.mots.places[0].cases; const l = document.querySelectorAll('.jx-case'); l[x[0]].click(); l[x[x.length - 1]].click(); });
       if (jeu === 'dames') { await b.toucher('.jx-aide-moi'); await b.toucher('.jx-da-but.conseil'); await b.avancer(8000); }
@@ -419,7 +418,8 @@ for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'domin
       const avant = await partie();
       assert.ok(JSON.parse(avant).commence, 'partie commencée');
       await retour(b);
-      if (niveau) { assert.strictEqual(await b.texte(`[data-niveau=${niveau}] .lz-compte`), 'Reprendre'); await retour(b); }
+      assert.strictEqual(await b.texte(`[data-niveau=${niveau}] .lz-compte`), 'Reprendre');
+      await retour(b);
       await ouvre();
       assert.strictEqual(await partie(), avant, 'après « Retour »');
       await b.toucher('.jx-accueil');
@@ -427,7 +427,7 @@ for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'domin
       assert.strictEqual((await etat(b)).ecran, jeu, 'rouvert directement');
       assert.strictEqual(await partie(), avant, 'après « Accueil »');
       await retour(b);
-      if (niveau) await retour(b);
+      await retour(b);
       await b.page.reload();
       await demarrer(b, photos);
       await ouvrirJeux(b);
@@ -805,7 +805,7 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
   try {
     await demarrer(b, vues(8));
     await ouvrirJeux(b);
-    await b.toucher('[data-jeu=belote]');
+    await ouvrirNiveau(b, 'belote');
     await b.avancer(400);
     let refusVu = false, fin = '';
     for (let i = 0; i < 300 && !fin; i++) {
@@ -849,13 +849,104 @@ test('Belote : choisir l\'atout, jouer une donne entière jusqu\'au résultat ; 
   } finally { await b.fermer(); }
 });
 
+// Tanguy, 29/12 : « ça ne dit pas assez si quelqu'un refuse, c'est trop instantané » ; dans le sens des aiguilles d'une montre.
+test('Belote : chacun dit s\'il passe ou prend, un joueur à la fois, dans le sens des aiguilles d\'une montre', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  const voir = () => b.page.evaluate(() => {
+    const x = (j) => document.querySelector('.jx-bel-joueur.j' + j).getBoundingClientRect(), f = document.querySelector('.jeux').getBoundingClientRect();
+    return {
+      places: { gauche: x(1).left < f.width / 4, haut: x(2).bottom < f.height / 3, droite: x(3).right > f.width * 3 / 4 },
+      bulles: [1, 2, 3].filter((j) => document.querySelector('.j' + j + ' .jx-bulle')),
+      mots: [...document.querySelectorAll('.jx-bulle')].map((e) => e.textContent),
+      dehors: [...document.querySelectorAll('.jx-bulle')].some((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > f.width || r.bottom > f.height; }),
+      cartes: document.querySelectorAll('.jx-bel-main .jx-carte-main').length, info: document.querySelector('.jx-bel-info').textContent,
+      passer: !!document.querySelector('.jx-passer'), aide: document.querySelector('.jx-aide').textContent,
+    };
+  });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await ouvrirNiveau(b, 'belote');
+    await b.avancer(400);
+    let pris = false, passes = 0;
+    for (let donne = 0; donne < 12 && !(pris && passes > 2); donne++) {
+      await b.toucher('.jx-passer');
+      let avant = await voir(), depuis = 0;
+      assert.deepStrictEqual(avant.places, { gauche: true, haut: true, droite: true });
+      for (let i = 0; i < 40; i++) {
+        await b.avancer(200); depuis += 200;
+        const v = await voir();
+        assert.ok(!v.dehors, 'bulle hors de l\'écran');
+        if (v.passer) break;
+        if (v.cartes > 5) {
+          assert.ok(avant.mots.some((m) => /^Je prends/.test(m)), 'il l\'a dit avant : ' + avant.mots);
+          assert.ok(depuis >= 2400, 'le temps de lire qui prend : ' + depuis);
+          assert.match(v.info, /^Atout (pique|cœur|carreau|trèfle) [♠♥♦♣]Pris par/);
+          pris = true; break;
+        }
+        if (v.mots.join() !== avant.mots.join()) {
+          assert.strictEqual(v.bulles.length, avant.bulles.length + 1, 'une bulle à la fois');
+          assert.strictEqual(v.bulles[v.bulles.length - 1], v.bulles.length, 'gauche, en face, droite : ' + v.bulles);
+          assert.ok(depuis >= 1400, 'pas instantané : ' + depuis);
+          if (v.mots.includes('Je passe')) passes++;
+          avant = v; depuis = 0;
+        }
+      }
+      if (pris && passes > 2) break;
+      await b.toucher('.jx-recommencer');
+      if (await b.visible('.jx-question')) await b.toucher('.jx-oui');
+      await b.avancer(400);
+    }
+    assert.ok(pris && passes > 2, 'vu passer et prendre');
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+// Tanguy, 29/12 : « ça propose pas de recommencer à zéro ».
+for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
+  test(`${jeu} : « Recommencer » demande avant d'effacer, « Garder ma partie » ne change rien`, async () => {
+    const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+    try {
+      await demarrer(b, vues(3));
+      await ouvrirJeux(b);
+      await ouvrirNiveau(b, jeu, 'releve');
+      const lire = () => b.page.evaluate((j) => JSON.parse(localStorage.getItem('papote.jeux')).parties[j], jeu);
+      const neuve = await lire();
+      // Rien de joué : une autre partie tout de suite, sans question.
+      await b.toucher('.jx-recommencer');
+      assert.ok(!(await b.visible('.jx-question')));
+      assert.notDeepStrictEqual(await lire(), neuve);
+      await b.page.evaluate((j) => { const g = JSON.parse(localStorage.getItem('papote.jeux')); g.parties[j].commence = true; if (j === 'belote') g.parties[j].ardoise = [120, 80]; window.onbeforeunload = null; localStorage.setItem('papote.jeux', JSON.stringify(g)); }, jeu);
+      await b.page.reload();
+      await demarrer(b, vues(3));
+      await b.toucher('.jeux-btn');
+      if (await b.visible('[data-loisir=jeux]')) { await b.toucher('[data-loisir=jeux]'); await b.toucher(`[data-jeu=${jeu}]`); }
+      const avant = await lire();
+      assert.ok(avant.commence, 'commencée');
+      await b.toucher('.jx-recommencer');
+      assert.ok(await b.visible('.jx-question'));
+      await b.avancer(5000);
+      await b.toucher('.jx-garder');
+      assert.ok(!(await b.visible('.jx-question')));
+      assert.deepStrictEqual(await lire(), avant, 'gardée telle quelle');
+      await b.toucher('.jx-recommencer');
+      await b.toucher('.jx-oui');
+      const apres = await lire();
+      assert.ok(!apres.commence);
+      assert.strictEqual(apres.niveau, 'releve', 'même niveau');
+      if (jeu === 'belote') assert.deepStrictEqual(apres.ardoise, [0, 0]);
+      assert.deepStrictEqual(await erreurs(b), []);
+    } finally { await b.fermer(); }
+  });
+}
+
 test('Belote en 501 : la partie s\'arrête à la bonne donne, la fête une seule fois, puis l\'ardoise repart de zéro', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     await demarrer(b, vues(8));
     await ouvrirJeux(b);
-    await b.toucher('[data-jeu=belote]');
-    for (let i = 0; i < 9 && !(await etat(b)).commence; i++) {
+    await ouvrirNiveau(b, 'belote');
+    for (let i = 0; i < 20 && !(await etat(b)).commence; i++) {
       await b.page.evaluate(() => { const e = document.querySelector('[data-prendre], .jx-bel-main .jx-carte-main:not(.interdite)'); if (e) e.click(); });
       await b.avancer(950);
     }

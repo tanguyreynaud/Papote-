@@ -341,7 +341,8 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       await b.toucher('.jx-bas .jx-btn');
       // Une donne de belote entière : aucune copie de carte oubliée, chaque carte visible une seule fois.
       await b.toucher('[data-jeu=belote]');
-      for (let i = 0; i < 200 && !(await b.visible('.jx-autre')); i++) {
+      await b.toucher('[data-niveau=classique]');
+      for (let i = 0; i < 260 && !(await b.visible('.jx-autre')); i++) {
         await b.page.evaluate(() => { const e = document.querySelector('[data-prendre], .jx-bel-main .jx-carte-main:not(.interdite)'); if (e && /^(À vous|Prenez|Choisissez)/.test(document.querySelector('.jx-aide').textContent)) e.click(); });
         await b.avancer(950);
         const ids = await b.page.evaluate(() => [...document.querySelectorAll('.jx-corps [data-id]')].map((e) => e.getAttribute('data-id')));
