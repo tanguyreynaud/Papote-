@@ -498,7 +498,8 @@ function toast(text, duree = 2500) {
   const fab = document.documentElement.classList.contains('clavier-ouvert') ? null
     : [...document.querySelectorAll('.page:not([hidden]) > .fab')].find((f) => f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden');
   const haut = fab?.getBoundingClientRect().top;
-  $('toast').style.bottom = fab && haut > innerHeight / 2 ? `${Math.round(innerHeight - haut + 12)}px` : '';
+  // Une variable, pas « bottom » : le clavier ouvert ensuite garde le dernier mot (famille.css, .clavier-dessus .toast).
+  $('toast').style.setProperty('--toast-bas', fab && haut > innerHeight / 2 ? `${Math.round(innerHeight - haut + 12)}px` : '');
   $('toast').hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { $('toast').hidden = true; }, duree);

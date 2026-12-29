@@ -692,7 +692,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(104px + env(safe-area-inset-bottom));
+  bottom: var(--toast-bas, calc(104px + env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   /* Toujours devant : fenêtres (40), feuilles du bas (15), photo en grand (25), écran d'appel (36), voile de l'appui
      long (950). À 18, « Nouveau code envoyé par SMS. » passait derrière la fenêtre du code, sous son voile (Tanguy,
