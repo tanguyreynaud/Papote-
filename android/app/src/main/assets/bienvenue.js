@@ -10,6 +10,7 @@
  * Tablette sur box, sans carte SIM (Tanguy, 23/12) : « Bonjour Emma » d'abord, avec « Commencer » (le prénom est déjà
  * dans la tablette, posé pendant la préparation du colis), puis « Le Wi-Fi de votre box », puis « Nous chargeons votre
  * famille… », puis l'accueil, sans deuxième « Bonjour ».
+ * Pas branchée à la fin de « Bonjour » : « Branchez la tablette » avant la suite, box ou carte SIM (Tanguy, 29/12).
  * Les étapes viennent d'Android (Sync.java, état « welcome »).
  */
 (function () {
@@ -641,7 +642,7 @@
         if (a) page.appendChild(suivant);
         else if (suivant.parentNode) page.removeChild(suivant);
         page.className = page.className.replace(' sur-box', '') + (a ? ' sur-box' : '');
-        sous.textContent = a ? 'Votre famille vous attend. Il reste une seule chose\u00a0: relier la tablette à votre box.'
+        sous.textContent = a ? 'Votre famille vous attend. Il reste à relier la tablette à votre box.'
           : 'Votre famille vous souhaite la bienvenue.';
       }
       if (!a && Date.now() - debut >= BONJOUR_MS) { terminer(); return; }
@@ -651,6 +652,10 @@
       if (fini) return;
       fini = true;
       clearTimeout(bonjourTimer);
+      if (info.brancher && !branchee()) { showBrancher(attend ? BRANCHER_BOX_MS : BRANCHER_MS, suite); return; }
+      suite();
+    }
+    function suite() {
       if (current === 'bonjour') current = '';
       try { fin(); } catch (e) { }
     }
@@ -659,6 +664,46 @@
     regarde();
     // Rien de dit à voix haute (Tanguy, 23/12 : au premier allumage, une voix « fait plus peur qu'autre chose ») :
     // le prénom en bleu, les visages et l'arrivée en fondu suffisent.
+  }
+
+  // ---------- « Branchez la tablette » ----------
+  // Avant le Wi-Fi, pour que rien ne s'arrête faute de batterie (Tanguy, 29/12). Branchée : la suite vient toute seule.
+  // Jamais bloquant : « Continuer sans brancher », et au bout d'un moment sans personne la suite vient quand même ; avec
+  // une carte SIM, vite, parce que SOS et les appels attendent derrière. Android ne sait pas si elle est sur son support.
+  var BRANCHER_BOX_MS = 10 * 60000;
+  var BRANCHER_MS = 2 * 60000;
+  var PRISE = '<svg viewBox="0 0 240 158" width="100%" height="100%" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="24" y="14" width="150" height="98" rx="12" fill="#fff"/><path d="M58 112l-10 18h102l-10-18" fill="#fff"/>' +
+    '<path d="M99 75s-19-11-19-24a10 10 0 0 1 19-5 10 10 0 0 1 19 5c0 13-19 24-19 24z" fill="currentColor" stroke="none"/>' +
+    '<path d="M174 78h14c16 0 26 8 26 24v14"/><path d="M200 116h28v10a14 14 0 0 1-28 0zM207 140v9M221 140v9"/></svg>';
+
+  function branchee() {
+    try { return android().isCharging() !== false; } catch (e) { return true; }
+  }
+
+  function showBrancher(auPlus, suite) {
+    art = '';
+    var box = screen('Branchez la tablette', 'Posez-la sur son support, puis branchez le câble.');
+    box.className += ' welcome-prepare welcome-chez a-brancher';
+    var dessin = el('span', 'welcome-prise');
+    dessin.innerHTML = PRISE;
+    box.insertBefore(dessin, box.querySelector('.welcome-title'));
+    var debut = Date.now();
+    var fini = false;
+    function finir() {
+      if (fini) return;
+      fini = true;
+      clearTimeout(bonjourTimer);
+      suite();
+    }
+    var lien = el('button', 'welcome-lien', 'Continuer sans brancher');
+    // Pas avant 1 s : un doigt posé sur « Commencer » deux fois de suite ne saute pas l'étape.
+    lien.addEventListener('click', function () { if (Date.now() - debut >= 1000) finir(); }, false);
+    box.appendChild(lien);
+    (function regarde() {
+      if (branchee() || Date.now() - debut >= auPlus) { finir(); return; }
+      bonjourTimer = setTimeout(regarde, 500);
+    })();
   }
 
   window.PapoteBienvenue = {

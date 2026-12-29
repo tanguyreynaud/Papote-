@@ -363,6 +363,7 @@
 
 .welcome-trait { display: block; box-sizing: border-box; width: 13vmin; height: 13vmin; margin: 0 auto 2.5vmin; color: #4f46e5; }
 .welcome-trait.ok { color: #15803d; }
+.welcome-prise { display: block; width: 44vmin; height: 29vmin; margin: 0 auto 4vmin; color: #4f46e5; }
 
 /* Qualité du Wi-Fi */
 .wifi-qualite { flex: none; font-size: 3.8vmin; font-weight: 400; color: #524d5f; white-space: nowrap; }
@@ -389,7 +390,7 @@
 @keyframes welcome-depart { from { opacity: 1; } }
 
 /* L'étape entière au milieu de l'écran, icône comprise. */
-.welcome-box > .welcome-trait { margin-top: auto; }
+.welcome-box > .welcome-trait, .welcome-box > .welcome-prise { margin-top: auto; }
 
 /* Ouverture (Tanguy, 29/12) : une seule fois, jamais en boucle, opacité et déplacement seuls (rien à recalculer pour la
    tablette), et rien du tout si l'appareil demande moins d'animations. La lueur se lève, « Bonjour », puis les visages

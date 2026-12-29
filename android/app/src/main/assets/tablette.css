@@ -2529,22 +2529,3 @@ html .overlay.papier.wide #overlay-actions .ln-btn.coeur, html .overlay.papier.w
 }
 html .overlay.papier .ln-sign.coeur { color: #be123c; }
 .ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }
-
-/* Fin de l'arrivée, pas encore branchée (29/12) : à la place des photos, SOS et Appeler restent libres à gauche. */
-.a-brancher {
-  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 4;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 5vmin; text-align: center; color: #4f46e5; opacity: 1; transition: opacity .4s ease-out;
-  background: #fff;
-  background: radial-gradient(80vmin 75vmin at 100% 0, rgba(206, 193, 255, .62), rgba(206, 193, 255, 0)),
-    radial-gradient(80vmin 70vmin at 0 100%, rgba(255, 206, 188, .6), rgba(255, 206, 188, 0)), #fff;
-}
-.a-brancher.part { opacity: 0; }
-.a-brancher svg { width: 46vmin; height: 33vmin; margin-bottom: 4vmin; }
-.a-brancher p { margin: 0; }
-.a-brancher-titre { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', Roboto, sans-serif; font-size: 7.4vmin; font-weight: 800; line-height: 1.1; color: #24212f; }
-.a-brancher .a-brancher-suite { margin-top: 1.6vmin; font-size: 4.8vmin; color: #423d50; }
-@media (prefers-reduced-motion: no-preference) {
-  .a-brancher { animation: a-brancher .6s ease-out; }
-}
-@keyframes a-brancher { from { opacity: 0; } }

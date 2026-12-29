@@ -104,46 +104,14 @@ test('« Redire Bonjour » un autre jour ne cache pas le rappel en cours', async
   } finally { await b.fermer(); }
 });
 
-// Tanguy, 29/12 : vérifier qu'elle est branchée, sinon le demander.
-test('pas branchée à la fin de l’arrivée : « Branchez la tablette », SOS reste libre, et tout part au branchement', async () => {
+test('pas branchée à l’arrivée : « Branchez la tablette » avant l’accueil', async () => {
   const b = await arriver('10:00:20', { posts: [envoi({ diaporama: true })], secteur: false });
   try {
-    await b.avancer(500);
-    assert.ok(!(await b.visible('.a-brancher')), 'pas pendant « Bonjour »');
     await b.avancer(8000);
-    assert.match(await b.texte('.a-brancher'), /Branchez la tablette.*support/);
-    assert.ok(!(await b.visible('.power-banner')), 'dit une seule fois');
-    await image(b, 'a-brancher');
-    const libre = await b.page.evaluate(() => {
-      const c = document.querySelector('.a-brancher').getBoundingClientRect();
-      return ['#clock', '.sos-btn, .home-sos, [id*=sos]'].every((s) => [...document.querySelectorAll('#view-home ' + s.split(', ').join(', #view-home '))].filter((e) => e.offsetWidth).every((e) => e.getBoundingClientRect().right <= c.left + 1));
-    });
-    assert.ok(libre, 'heure et SOS jamais couverts');
-    await b.etat({ secteur: true }); await b.android('onPower', { plugged: true }); await b.avancer(700);
+    assert.match(await b.texte('.a-brancher'), /Branchez la tablette/);
+    await b.etat({ secteur: true }); await b.avancer(700);
     assert.ok(!(await b.visible('.a-brancher')));
-    // Débranchée ensuite : l'étiquette habituelle, pas le grand écran.
-    await b.etat({ secteur: false }); await b.android('onPower', { plugged: false }); await b.avancer(700);
-    assert.ok(!(await b.visible('.a-brancher')));
-    assert.ok(await b.visible('.power-banner'));
+    assert.ok(await b.visible('#view-home'));
     assert.deepStrictEqual(await b.appels('erreurJS'), []);
-  } finally { await b.fermer(); }
-});
-
-test('jamais branchée (câble perdu) : au bout de 10 minutes les photos reviennent, l’étiquette reste', async () => {
-  const b = await arriver('10:00:20', { posts: [envoi({ diaporama: true })], secteur: false });
-  try {
-    await b.avancer(9000);
-    assert.ok(await b.visible('.a-brancher'));
-    await b.avancer(11 * 60000);
-    assert.ok(!(await b.visible('.a-brancher')));
-    assert.match(await b.texte('.power-banner'), /rebrancher/);
-  } finally { await b.fermer(); }
-});
-
-test('déjà branchée à l’arrivée : rien de plus', async () => {
-  const b = await arriver('10:00:20', { posts: [envoi({ diaporama: true })] });
-  try {
-    await b.avancer(9000);
-    assert.ok(!(await b.visible('.a-brancher')));
   } finally { await b.fermer(); }
 });

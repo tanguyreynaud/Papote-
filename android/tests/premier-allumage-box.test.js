@@ -146,3 +146,55 @@ test('allumée à 23 h 30 : « Bonjour » passe quand même avant le Wi-Fi', asy
     await propre(b);
   } finally { await b.fermer(); }
 });
+
+// Tanguy, 29/12 : la brancher est une étape avant le Wi-Fi.
+const pasBranchee = async (b) => { await b.etat({ secteur: false }); };
+test('box, pas branchée : Bonjour, « Branchez la tablette », et le Wi-Fi tout seul au branchement', async () => {
+  const b = await depart();
+  try {
+    await pasBranchee(b);
+    await b.android('onStatus', VOYAGE); await b.avancer(2500);
+    await b.toucher('.bonjour-suivant'); await b.avancer(300);
+    assert.strictEqual(await titre(b), 'Branchez la tablette');
+    await tient(b); await image(b, '1b-brancher');
+    // Le 2e toucher d'un double toucher ne saute pas l'étape ; Android qui redit son état non plus ; elle tient.
+    await b.page.evaluate(() => document.querySelector('.welcome-lien').click()); await b.avancer(500);
+    await b.android('onStatus', { ...VOYAGE, sansInternet: false }); await b.avancer(3 * 60000);
+    assert.strictEqual(await titre(b), 'Branchez la tablette');
+    await b.etat({ secteur: true }); await b.android('onPower', { plugged: true }); await b.avancer(700);
+    assert.strictEqual(await titre(b), 'Le Wi-Fi de votre box');
+    // Débranchée ensuite : on ne revient pas en arrière.
+    await pasBranchee(b); await b.android('onPower', { plugged: false }); await b.avancer(2000);
+    assert.strictEqual(await titre(b), 'Le Wi-Fi de votre box');
+    assert.strictEqual((await b.appels('bonjourDit')).length, 1);
+    await propre(b);
+  } finally { await b.fermer(); }
+});
+
+test('câble perdu : « Continuer sans brancher », ou la suite toute seule au bout de 10 minutes', async () => {
+  for (const toucher of [true, false]) {
+    const b = await depart();
+    try {
+      await pasBranchee(b);
+      await b.android('onStatus', VOYAGE); await b.avancer(2500);
+      await b.toucher('.bonjour-suivant'); await b.avancer(1500);
+      if (toucher) { await b.toucher('.welcome-lien'); await b.avancer(300); } else await b.avancer(10 * 60000);
+      assert.strictEqual(await titre(b), 'Le Wi-Fi de votre box');
+      await propre(b);
+    } finally { await b.fermer(); }
+  }
+});
+
+test('carte SIM, pas branchée : Bonjour, « Branchez la tablette », puis la suite, au plus tard après 2 minutes', async () => {
+  for (const branche of [true, false]) {
+    const b = await depart({ reseau: { ...SANS, sim: true, simAbsente: false, mobile: true, internet: true } });
+    try {
+      await pasBranchee(b);
+      await b.android('onStatus', { ...VOYAGE, sansInternet: false }); await b.avancer(9000);
+      assert.strictEqual(await titre(b), 'Branchez la tablette');
+      if (branche) { await b.etat({ secteur: true }); await b.avancer(700); } else await b.avancer(2 * 60000);
+      assert.strictEqual(await titre(b), 'On prépare votre tablette…');
+      await propre(b);
+    } finally { await b.fermer(); }
+  }
+});
