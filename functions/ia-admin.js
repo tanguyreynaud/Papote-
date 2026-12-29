@@ -237,7 +237,7 @@ function etapeCommande(c, maintenant) {
   return morceaux.join(', ');
 }
 
-// Une commande en cours : client (prénom + initiale), famille, étape, retour attendu, couverture, impayés.
+// Une commande en cours : client (prénom + initiale), famille, étape, retour attendu, impayés.
 function ligneCommande(c, maintenant, liens) {
   const id = idSur(c.id);
   if (!id) return null;
@@ -258,7 +258,6 @@ function ligneCommande(c, maintenant, liens) {
     morceaux.push(r.statut === 'attendue' ? `tablette à récupérer${avant ? ` avant le ${date(avant)}` : ''}` : `retour : ${court(r.statut, 20)}`);
   }
   if (c.remplacement && c.remplacement.statut) morceaux.push(`remplacement ${court(c.remplacement.statut, 20)}${c.remplacement.raison ? ` (${court(c.remplacement.raison, 40)})` : ''}`);
-  if (c.couvertureAVerifier && !c.couvertureVueLe) morceaux.push('couverture 4G à vérifier');
   const pause = enMillis(c.pauseJusqua);
   if (pause && pause > maintenant) morceaux.push(`pause hospitalisation jusqu'au ${date(pause)}`);
   if (c.dernierMois && c.dernierMois.statut === 'echec') morceaux.push('dernier mois refusé par la banque');
@@ -458,7 +457,6 @@ function commandeVue(id, c, familles) {
     annulation: c.annulation ? { le: c.annulation.le || null } : null,
     dernierMois: c.dernierMois ? { statut: c.dernierMois.statut || null } : null,
     contestations: Array.isArray(c.contestations) ? c.contestations.map(() => ({})) : null,
-    couvertureAVerifier: c.couvertureAVerifier ? true : null, couvertureVueLe: c.couvertureVueLe || null,
     pauseJusqua: (c.pause && c.pause.jusqua) || null, offerte: c.offerte === true,
     // Pour la liste « À faire » (gestion.aFaire) seulement.
     alerteConnexion: c.alerteConnexion || null, premierRepousseLe: c.premierRepousseLe || null,

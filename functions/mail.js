@@ -478,9 +478,6 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
         : '<b>Rien à envoyer.</b> Abonnement pris dans l\'appli, tablette déjà installée chez le proche. Premier prélèvement dans 30 jours.',
     ], bouton, { interne: true });
   }
-  const couverture = proche ? (/^commune:/.test(proche.couverture4g || '')
-    ? `bonne ou très bonne sur ${echapper(proche.couverture4g.slice(8))} % de la commune (adresse exacte inconnue)`
-    : { TBC: 'très bonne', BC: 'bonne', CL: 'limitée' }[proche.couverture4g] || 'inconnue') : null;
   return message(`Nouvelle commande ${code || ''}`.trim(), [
     { fiche: [
       ...client,
@@ -490,30 +487,11 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
         : ['Livraison', relaisEnTexte(relais) || 'adresse non trouvée, voir Stripe'],
       relais && relais.transporteur ? ['Retrait par', echapper(relais.destinataire || nom || '?')] : null,
-      proche ? ['Chez le proche', `${echapper(proche.adresse)}<br>${reseauxEnTexte(proche, couverture)}`] : null,
+      proche ? ['Chez le proche', `${echapper(proche.adresse)}<br><b>${proche.sim && ['Bouygues', 'Free'].includes(proche.sim.carte) ? `Carte SIM à mettre : ${proche.sim.carte}` : 'Réseau à vérifier'}</b>`] : null,
       ['Stock', { stock: 'tablette en stock', precommande: 'plus de tablette en stock, à préparer vite (expédition promise sous 3 à 5 jours ouvrés)', long: 'plus de 10 commandes au-delà du stock, à préparer vite (expédition promise sous 3 à 5 jours ouvrés)' }[delai] || 'tablette en stock'],
     ] },
     '<b>Tablette à préparer</b>, puis à marquer « envoyée » dans l\'admin.',
   ], bouton, { interne: true });
-}
-
-// Couverture à l'adresse du proche dans l'e-mail « Nouvelle commande » : le niveau d'Orange, de Bouygues et de SFR et la
-// carte SIM à mettre (Bouygues, sinon Orange ou SFR ; 29/12). Commandes d'avant (sans proche.reseaux) : l'ancienne ligne Bouygues.
-function reseauxEnTexte(proche, couverture) {
-  const r = proche.reseaux;
-  if (!r || !proche.sim) return `4G Bouygues ${couverture} (carte ARCEP)`;
-  const mot = (n) => ({ TBC: 'très bonne', BC: 'bonne', CL: 'limitée' }[n] || 'aucune');
-  const commune = /^commune:/.test(proche.couverture4g || '');
-  // « Sosh » et « RED » : noms gardés dans la base (couverture.js).
-  const carte = { Bouygues: 'Bouygues', RED: 'SFR' }[proche.sim.carte] || 'Orange';
-  const bon = (n) => n === 'BC' || n === 'TBC';
-  const aucun = ![r.orange, r.bouygues, r.sfr].some(bon);
-  const conseil = aucun ? '<br><b>Aucun réseau ne capte bien : prévoir la box</b>'
-    : `<br><b>Carte SIM à mettre : ${carte}</b>${carte === 'Bouygues' || bon(r.bouygues) ? '' : ' (à commander : Bouygues capte mal à cette adresse)'}`;
-  return `4G${commune ? ' au centre de la commune' : ''} : Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${'sfr' in r ? `, SFR ${mot(r.sfr)}` : ''}`
-    + (commune ? `<br>Commune : ${couverture}` : '')
-    + conseil
-    + (proche.sim.tresBonne ? '' : ' (à regarder sur la carte de l\'ARCEP avant l\'envoi)');
 }
 
 // recue : colis déjà retiré au point relais, ou tablette remise en main propre (2e passe du 09/12) : on ne dit plus

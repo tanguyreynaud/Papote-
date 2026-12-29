@@ -31,16 +31,13 @@ const cmd = (id, o) => ({
 // Toutes les situations à la fois : chaque ligne « À faire » et chaque état de commande, de tablette et de carte SIM.
 function gestionDonnees(o = {}) {
   const commandes = [
-    // Badge « Couverture à vérifier » (12/11, resserré le 09/12) : ni Orange ni Bouygues en très bonne couverture, pas
-    // encore vu ; 4G des deux réseaux et carte SIM à mettre (Bouygues).
+    // Carte SIM à mettre, choisie à la commande (29/12) : Bouygues.
     cmd('CMD-AB12', { nom: 'Claire Dupont', email: 'claire@exemple.fr', creeLe: il(1), extra: {
       proche: { adresse: 'Le Village 07160 Jaunac', lat: 44.93, lon: 4.39, couverture4g: 'BC',
-        reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'BC' }, sim: { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false } },
-      couvertureAVerifier: { raisons: ['pas-tres-bonne'], commune: 'Jaunac', population: 125, carte: 'https://monreseaumobile.arcep.fr/' } } }),
+        reseaux: { bouygues: 'BC', free: 'BC' }, sim: { reseau: 'bouygues', carte: 'Bouygues' } } } }),
     cmd('CMD-CD34', { nom: 'Marc Petit', email: 'marc@exemple.fr', creeLe: il(0.1), extra: { alerteDoublon: { mauvaisPayeur: false, raisons: ['même adresse'], commandes: [{ id: 'CMD-RB10', code: 'PAPO-RB10', nom: 'Chantal Blanc' }] } } }),
     cmd('CMD-SE01', { nom: 'Hélène Roux', email: 'helene@exemple.fr', expedition: 'paiement-en-attente', creeLe: il(12), extra: {
-      proche: { adresse: 'Brousse', lat: 45.7578, lon: 4.832, couverture4g: 'commune:96' }, couvertureVueLe: il(0.5),
-      couvertureAVerifier: { raisons: ['commune-seule', 'population-inconnue'], commune: null, population: null, carte: 'https://monreseaumobile.arcep.fr/' } } }),
+      proche: { adresse: 'Brousse', lat: 45.7578, lon: 4.832, couverture4g: 'commune:96' } } }),
     // Famille préparée (05/11) : la commande a sa famille dès le paiement ; la tablette n'y entre qu'à tabletteRelieeLe.
     // Colis partis, tablettes pas encore entrées : « En route » (audit de l'admin du 11/11, point 1).
     cmd('CMD-EF56', { nom: 'Sophie Bernard', email: 'sophie@exemple.fr', expedition: 'envoyee', envoyeeLe: il(3), suivi: '12345678', creeLe: il(5),
@@ -261,14 +258,11 @@ const COMMANDE = {
   paiements: [{ id: 'ch_1', le: il(1), montant: 6000, rembourse: 0, statut: 'succeeded', description: 'Mise en service', recu: 'https://exemple.invalid/r', facture: 'in_galerie' }],
 };
 
-// Commande de Claire avec cette 4G chez le proche (29/12) : carte et raisons calculées comme functions/couverture.js.
-function donnees4G(reseaux, couverture4g = 'TBC') {
+// Commande de Claire avec cette carte SIM à mettre (null : aucun réseau au point donné, « réseau à vérifier »).
+function donneesSim(sim) {
   const g = gestionDonnees({});
-  const aucun = !Object.values(reseaux).some((n) => n === 'BC' || n === 'TBC');
-  const sim = aucun ? { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false } : { reseau: 'orange', carte: 'Sosh', tresBonne: true };
-  const raisons = aucun ? ['commune-seule', 'aucun-reseau'] : ['autre-carte'];
   return donnees({ donnees: { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-AB12'
-    ? { ...c, proche: { ...c.proche, couverture4g, reseaux, sim }, couvertureAVerifier: { ...c.couvertureAVerifier, raisons } } : c)) } });
+    ? { ...c, proche: { ...c.proche, reseaux: { bouygues: 'CL', free: sim ? 'BC' : null }, sim } } : c)) } });
 }
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
@@ -550,10 +544,10 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commandes : à récupérer', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('à récupérer') },
   { groupe: 'Commandes', titre: 'Commandes : toutes', page: '#commandes', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande à envoyer (2e commande du même client)', page: '#commande/CMD-CD34', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Commandes', titre: 'Commande à envoyer, tablette préparée, couverture 4G à vérifier', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Commandes', titre: 'Commande à envoyer : Bouygues capte mal, carte SIM Orange à commander', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees4G({ orange: 'TBC', bouygues: 'CL', sfr: 'BC' }) },
-  { groupe: 'Commandes', titre: 'Commande à envoyer : aucun réseau, prévoir la box', page: '#commande/CMD-AB12', tailles: ['tel'], plein: true, donnees: () => donnees4G({ orange: null, bouygues: 'CL', sfr: 'CL' }, 'commune:96') },
-  { groupe: 'Commandes', titre: 'Commande : paiement SEPA en attente, couverture déjà vue', page: '#commande/CMD-SE01', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Commandes', titre: 'Commande à envoyer, tablette préparée, carte SIM Bouygues', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Commandes', titre: 'Commande à envoyer : carte SIM Free', page: '#commande/CMD-AB12', tailles: ['tel'], plein: true, donnees: () => donneesSim({ reseau: 'free', carte: 'Free' }) },
+  { groupe: 'Commandes', titre: 'Commande à envoyer : réseau à vérifier', page: '#commande/CMD-AB12', tailles: ['tel'], plein: true, donnees: () => donneesSim(null) },
+  { groupe: 'Commandes', titre: 'Commande : paiement SEPA en attente, ville seule', page: '#commande/CMD-SE01', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en route', page: '#commande/CMD-EF56', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Tanguy, 09/12 : bandeau « e-mail pas arrivé » ancien (message technique du 08/12) ; texte simple, bon conseil, « Réglé ».
   { groupe: 'Commandes', titre: 'Commande : e-mail pas arrivé (panne du service d\'envoi), « Réglé »', page: '#commande/CMD-EF56', tailles: ['pc'], donnees: () => {

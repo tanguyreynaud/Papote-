@@ -20,7 +20,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.deepStrictEqual(stock.json, { disponible: true, ouvert: true, precommande: false, attenteLongue: false });
 
   // 2. Paul commande sur le site et paie (carte en premier, SEPA en second, pas de TVA : 26/10).
-  // Proche dans un hameau de Saint-Martin-de-Valamas : bonne 4G Orange, Bouygues et SFR, aucune très bonne (carte 2026_T2).
+  // Proche dans un hameau de Saint-Martin-de-Valamas : bonne 4G Bouygues et Free (carte 2026_T2).
   const session = await a.commanderSurLeSite({ email: paul.email, proche: { padr: 'Hameau du Bouchet 07310 Saint-Martin-de-Valamas', plat: '44.92', plon: '4.35' } });
   const params = s.stripe.etat.sessions.get(session).params;
   assert.deepStrictEqual(params.payment_method_types, ['card', 'sepa_debit']);
@@ -49,24 +49,13 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   // Famille préparée tout de suite (05/11) : nom d'attente, aucun responsable, Paul invité à son e-mail.
   assert.ok(c.fid, 'famille créée au paiement');
   assert.strictEqual(c.famillePreparee, true);
-  // Badge « Couverture à vérifier » (12/11, resserré le 09/12) : ni Orange ni Bouygues en très bonne couverture ; la
-  // carte conseillée est Bouygues (29/12).
-  assert.deepStrictEqual(c.couvertureAVerifier.raisons, ['pas-tres-bonne']);
-  assert.deepStrictEqual(c.proche.reseaux, { orange: 'BC', bouygues: 'BC', sfr: 'BC' });
-  assert.deepStrictEqual(c.proche.sim, { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false });
-  assert.strictEqual(c.couvertureAVerifier.commune, 'Saint-Martin-de-Valamas');
-  assert.strictEqual(c.couvertureAVerifier.carte, 'https://monreseaumobile.arcep.fr/');
-  await assert.rejects(s.appeler('gestionCommande', { commande: id, action: 'couvertureVue' }, paul), /admin|Papote|permission/i, 'réservé à Tanguy');
-  // « Vu » coché deux fois (double clic) : une seule date ; décoché, puis recoché.
-  await Promise.all([1, 2].map(() => s.appeler('gestionCommande', { commande: id, action: 'couvertureVue', vu: true }, a.TANGUY)));
-  assert.ok((await commande(id)).couvertureVueLe, 'vu noté');
-  assert.deepStrictEqual(await s.appeler('gestionCommande', { commande: id, action: 'couvertureVue', vu: false }, a.TANGUY), { ok: true, vu: false });
-  assert.strictEqual((await commande(id)).couvertureVueLe, undefined, 'coche retirée');
-  await s.appeler('gestionCommande', { commande: id, action: 'couvertureVue' }, a.TANGUY);
+  // Carte SIM à mettre, choisie à la commande (29/12) : Bouygues d'abord ; l'admin la reçoit, rien d'autre à vérifier.
+  assert.deepStrictEqual(c.proche.reseaux, { bouygues: 'BC', free: 'BC' });
+  assert.deepStrictEqual(c.proche.sim, { reseau: 'bouygues', carte: 'Bouygues' });
+  assert.strictEqual(c.couvertureAVerifier, undefined);
   const vue = (await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((x) => x.id === id);
-  assert.deepStrictEqual(vue.couvertureAVerifier.raisons, ['pas-tres-bonne'], 'l\'admin reçoit le badge');
-  assert.ok(vue.couvertureVueLe && vue.proche && vue.proche.adresse, 'et la coche, avec l\'adresse du proche');
-  assert.strictEqual(vue.proche.sim.carte, 'Bouygues', 'et la carte SIM à mettre');
+  assert.strictEqual(vue.proche.sim.carte, 'Bouygues');
+  assert.ok(vue.proche.adresse);
   const fid = c.fid;
   let fam = await s.lire(`families/${fid}`);
   assert.strictEqual(fam.nomAChoisir, true);

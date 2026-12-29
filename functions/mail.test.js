@@ -401,26 +401,14 @@ test('boutons qui parlent d\'un écran précis : le lien donné ouvre cet écran
 });
 
 // Couverture chez le proche dans l'e-mail « Nouvelle commande » (Tanguy, 09/12) : Orange et Bouygues, carte à mettre.
-test('nouvelleCommande : niveau d\'Orange et de Bouygues chez le proche et carte SIM à mettre', () => {
+test('nouvelleCommande : l\'adresse du proche et la carte SIM à mettre, rien d\'autre sur la 4G (Tanguy, 29/12)', () => {
   const base = { nom: 'Julie', email: 'j@x.fr', code: 'AB', commande: 'sub_1' };
-  const html = (proche) => mail.nouvelleCommande({ ...base, proche }).text;
-  const p = { adresse: '1 place de l\'Église, Saint-Martin-de-Valamas', couverture4g: 'TBC' };
-  const bouygues = html({ ...p, reseaux: { orange: 'BC', bouygues: 'TBC' }, sim: { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true } });
-  assert.match(bouygues, /4G : Orange bonne, Bouygues très bonne\nCarte SIM à mettre : Bouygues\n/);
-  assert.doesNotMatch(bouygues, /à regarder/);
-  const douteux = html({ ...p, couverture4g: 'commune:96', reseaux: { orange: 'BC', bouygues: null }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: false } });
-  assert.match(douteux, /4G au centre de la commune : Orange bonne, Bouygues aucune\nCommune : bonne ou très bonne sur 96 % de la commune/);
-  assert.match(douteux, /Carte SIM à mettre : Orange \(à commander : Bouygues capte mal à cette adresse\) \(à regarder sur la carte de l'ARCEP avant l'envoi\)/);
-  const rien = html({ ...p, couverture4g: 'commune:96', reseaux: { orange: null, bouygues: 'CL', sfr: null }, sim: { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false } });
-  assert.match(rien, /Aucun réseau ne capte bien : prévoir la box/);
-  assert.doesNotMatch(rien, /Carte SIM à mettre/);
-  assert.match(html(p), /4G Bouygues très bonne \(carte ARCEP\)/, 'commande d\'avant : l\'ancienne ligne');
-});
-
-test('nouvelleCommande : SFR (« RED » dans la base)', () => {
-  const t = mail.nouvelleCommande({ nom: 'J', email: 'j@x.fr', code: 'AB', commande: 'sub_1',
-    proche: { adresse: 'Accons', couverture4g: 'TBC', reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'TBC' }, sim: { reseau: 'sfr', carte: 'RED', tresBonne: true } } }).text;
-  assert.match(t, /4G : Orange bonne, Bouygues bonne, SFR très bonne\nCarte SIM à mettre : SFR\n/);
+  const html = (sim) => mail.nouvelleCommande({ ...base, proche: { adresse: 'Le Bourg, Accons', couverture4g: 'TBC', ...(sim === undefined ? {} : { sim }) } }).text;
+  assert.match(html({ reseau: 'bouygues', carte: 'Bouygues' }), /Le Bourg, Accons\nCarte SIM à mettre : Bouygues\n/);
+  assert.match(html({ reseau: 'free', carte: 'Free' }), /Carte SIM à mettre : Free\n/);
+  assert.match(html(null), /Le Bourg, Accons\nRéseau à vérifier\n/);
+  assert.match(html(undefined), /Réseau à vérifier/);
+  assert.doesNotMatch(html(null), /ARCEP|Orange|Sosh/);
 });
 
 // Relecture de tous les e-mails comme un vrai proche (10/12) : un essai par type de défaut trouvé.

@@ -1070,12 +1070,9 @@ exports.gestionDonnees = onCall(async (request) => {
         contestations: c.contestations || null,
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
-        // Adresse du proche (vérification 4G) et badge « Couverture à vérifier » (Tanguy, 12/11).
-        // reseaux { orange, bouygues, sfr } et sim { reseau, carte, tresBonne } : commandes depuis le 09/12 (couverture.js).
+        // Adresse du proche (4G vérifiée à la commande), niveau des réseaux et sim { reseau, carte } à mettre (couverture.js).
         proche: c.proche ? { adresse: c.proche.adresse || null, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null,
           reseaux: c.proche.reseaux || null, sim: c.proche.sim || null } : null,
-        couvertureAVerifier: c.couvertureAVerifier || null,
-        couvertureVueLe: c.couvertureVueLe || null,
         titulaire: (c.empreinte && c.empreinte.titulaire) || null,
         etiquettes: c.etiquettes || null,
         preparation: c.preparation || null,
@@ -3022,14 +3019,6 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   // facture : clé d'idempotence Stripe et note sur la commande, le double clic ne rembourse pas deux fois.
   if (request.data.action === 'rembourserMois') {
     return rembourserMois(snap, request.auth.token.email || request.auth.uid);
-  }
-  // { action: 'couvertureVue', vu } : Tanguy a regardé la carte de l'ARCEP à l'adresse du proche (badge
-  // « Couverture à vérifier », 12/11). vu: false retire la coche.
-  if (request.data.action === 'couvertureVue') {
-    if (!snap.get('couvertureAVerifier')) throw new HttpsError('failed-precondition', 'Rien à vérifier pour cette commande.');
-    const vu = request.data.vu !== false;
-    await snap.ref.update({ couvertureVueLe: vu ? FieldValue.serverTimestamp() : FieldValue.delete() });
-    return { ok: true, vu };
   }
   // Commande offerte : ni facture ni paiement.
   if (snap.get('offerte')) return { factures: [], paiements: [] };
