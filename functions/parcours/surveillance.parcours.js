@@ -338,6 +338,7 @@ test('panne de Papote (10 familles muettes ensemble) : la première n\'est pas a
   assert.strictEqual((await familles[9].ref.get()).get('alerteType'), 'silence', 'Tanguy, lui, la voit');
   await s.tache('bilanSurveillance');
   assert.strictEqual(mailsA(PAPOTE).filter((m) => /en même temps/.test(JSON.stringify(m))).length, 1, 'Tanguy est prévenu : panne');
+  assert.match(s.boite.map((m) => m.texte).join(' '), /tablettes sur 10, dans/, 'une tablette compte une fois, pas deux (compte des appels)');
   assert.deepStrictEqual(Object.entries(await jouer(75)).map(([t, l]) => [t, l.length]), [[PANNE, 10]]);
   // Fin de panne : neuf reviennent ; la dernière reste muette, sa famille reçoit l'alerte habituelle une heure après.
   const r = await jouer(90, familles.slice(1));

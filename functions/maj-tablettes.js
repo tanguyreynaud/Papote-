@@ -106,7 +106,8 @@ function releve({ tablettes, flux, avant = {}, maintenant }) {
   const illisible = !flux.stable || !flux.test;
   const fluxEchecs = illisible ? (avant.fluxEchecs || 0) + 1 : 0;
   const suivis = {};
-  const compte = { total: tablettes.length, aJour: 0, test: 0, inconnu: 0, prisTest: 0 };
+  // enService : comptes qui ont donné signe de vie. total compte aussi le compte des appels de chaque tablette (deux par tablette).
+  const compte = { total: tablettes.length, enService: tablettes.filter((t) => t.lastOnline).length, aJour: 0, test: 0, inconnu: 0, prisTest: 0 };
   for (const t of tablettes) {
     const maj = t.maj && typeof t.maj === 'object' ? t.maj : null;
     const canalConnu = !!(maj && (maj.canal === 'test' || maj.canal === 'stable'));
