@@ -2193,7 +2193,7 @@ exports.stripeWebhook = onRequest(
         }
       } else if (event.type === 'invoice.created') {
         const f = event.data.object;
-        const id = typeof f.subscription === 'object' && f.subscription ? f.subscription.id : f.subscription;
+        const id = abonnementDe(f);
         if (id && f.billing_reason === 'subscription_cycle') await retirerJoursDePause(f.id, id);
       } else if (event.type === 'charge.dispute.created') {
         await contestation(event.data.object);
@@ -2513,9 +2513,13 @@ async function noterMoyenPaiement(facture) {
 
 // Dernière facture en retard payée : si l'arrêt automatique était prévu, l'abonnement continue. Quand il restait deux mois,
 // Stripe ne dit rien d'autre au second paiement (l'abonnement est déjà « active »).
-async function retardRegle(facture) {
+// Abonnement d'une facture reçue de Stripe : selon la version d'API du compte, il est sous parent.subscription_details.
+function abonnementDe(facture) {
   const s = facture.subscription || (facture.parent && facture.parent.subscription_details && facture.parent.subscription_details.subscription);
-  const id = typeof s === 'object' && s ? s.id : s;
+  return (typeof s === 'object' && s ? s.id : s) || null;
+}
+async function retardRegle(facture) {
+  const id = abonnementDe(facture);
   if (!id) return;
   const fid = (await db.doc(`commandes/${id}`).get()).get('fid');
   if (!fid) return;
@@ -2536,7 +2540,7 @@ async function retirerJoursDePause(facture, id) {
 
 // Mois prélevé sans retirer les jours de pause : Papote est prévenu, avec la somme à rendre.
 async function verifierJoursDePause(facture) {
-  const id = facture.subscription && typeof facture.subscription === 'object' ? facture.subscription.id : facture.subscription;
+  const id = abonnementDe(facture);
   if (!id || facture.billing_reason !== 'subscription_cycle') return;
   const snap = await db.doc(`commandes/${id}`).get();
   if (!snap.exists || !(snap.get('pausesImpaye') || []).length) return;

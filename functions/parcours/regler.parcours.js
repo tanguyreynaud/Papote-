@@ -155,3 +155,20 @@ test('arrêt demandé par le client : la page ne parle pas de prochains mois', a
   await s.appeler('payerRetard', { fid: f.fid }, f.qui);
   assert.doesNotMatch(derniereSession().params.custom_text.submit.message, /prochains mois/);
 });
+
+// Vu chez Stripe (29/12) : un compte récent envoie ses factures sans `subscription`, l'abonnement est sous `parent`.
+test('facture du mois reçue au nouveau format de Stripe : les jours de pause sont retirés quand même', async () => {
+  const f = await arreteePourImpaye('Elsa');
+  const facture = ouvertes(f.id).at(-1);
+  const brouillon = s.stripe.etat.factures.get(facture.id);
+  brouillon.status = 'draft';
+  const avant = brouillon.amount_due;
+  // Comme si Papote ne l'avait pas encore vue : un mois plein, en brouillon.
+  brouillon.lines.data = brouillon.lines.data.filter((l) => !/^Jours de pause/.test(l.description || ''));
+  brouillon.amount_due = 2990;
+  brouillon.total = 2990;
+  const { subscription, ...reste } = brouillon;
+  s.stripe.etat.evenements.push({ id: 'evt_nouveau_format', type: 'invoice.created', data: { object: { ...reste, parent: { subscription_details: { subscription } } } } });
+  await s.calme();
+  assert.strictEqual(s.stripe.etat.factures.get(facture.id).amount_due, avant);
+});
