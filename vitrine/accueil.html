@@ -67,15 +67,15 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:url" content="https://mapapote.fr/">
 <meta property="og:title" content="Papote · Toute la famille réunie pour papoter">
-<meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, connexion 4G comprise. 29,90 € par mois tout compris, sans engagement.">
+<meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, avec ou sans box internet. Dès 19,90 € par mois, sans engagement.">
 <meta property="og:image" content="https://mapapote.fr/partage.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
      dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
      pour prendre la même place : rien ne saute quand la vraie police arrive. -->
-<link rel="preload" as="image" type="image/avif" media="(max-width: 900px)" imagesrcset="haut-tel-700.avif?v=4e3faa81 700w, haut-tel.avif?v=95c500ec 1050w" imagesizes="min(calc(100vw - 40px), 544px, 73vh)" fetchpriority="high">
-<link rel="preload" as="image" type="image/avif" media="(min-width: 900.1px)" imagesrcset="haut-1088.avif?v=2256bff5 1088w, haut.avif?v=92452397 1360w" imagesizes="544px" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" media="(max-width: 900px)" imagesrcset="haut-tel-700.avif?v=66b88b0d 700w, haut-tel.avif?v=d315cf3e 1050w" imagesizes="min(calc(100vw - 40px), 544px, 73vh)" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" media="(min-width: 900.1px)" imagesrcset="haut-1088.avif?v=466353d5 1088w, haut.avif?v=f1f23bd1 1360w" imagesizes="544px" fetchpriority="high">
 <link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -195,7 +195,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
    Depuis le 28/12, une image composée (la mamie, la tablette, le téléphone) : elle garde ses proportions, jamais rognée,
    une version carrée sur ordinateur (« haut »), une plus large sur téléphone (« haut-tel »).
    Fond crème tant que l'image n'est pas là. */
-.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
+.hero-photo { position: relative; align-self: center; width: 100%; aspect-ratio: 544 / 523; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: linear-gradient(140deg, #fbe8d8, #ece4f7); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
 .hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .prix-detail { color: var(--muted); margin-top: -1rem; }
 @media (max-width: 900px) {
@@ -260,8 +260,13 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .side h2 { margin-bottom: 1rem; font-size: clamp(1.5rem, 3.2vw, 2rem); }
 .side { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; overflow: hidden; }
 .im { display: contents; }
+.attente-donnees { font-size: .95rem; margin: 0; }
+/* Chargement doux : la place est déjà prise, l'image apparaît en fondu quand elle est arrivée. Sans script, elle est visible d'office. */
+.fondu { transition: opacity .3s ease; }
+.fondu.attend { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .fondu { transition: none; } }
 .side img { display: block; width: 100%; height: auto; aspect-ratio: 7 / 5; object-fit: contain; background: linear-gradient(140deg, #ffe9a8, #ffd0c4); }
-.s-famille img { padding: 3% 5%; background: linear-gradient(140deg, #cfe0ff, #ecd2fb); }
+.s-famille img { background: linear-gradient(140deg, #cfe0ff, #ecd2fb); }
 .side-texte { display: grid; gap: .5rem; padding: clamp(1.3rem, 3vw, 2rem); }
 .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
 .feats li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .8rem; align-items: start; }
@@ -281,31 +286,26 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .qui-texte blockquote { margin: 0; font: 600 clamp(1.15rem, 2.2vw, 1.4rem)/1.4 var(--display); }
 .faits { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; color: var(--muted); font-size: 1rem; }
 /* Tarifs */
-.offre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.5rem, 3vw, 2.5rem); background: var(--surface); border: 2px solid var(--accent); border-radius: 20px; padding: clamp(1.5rem, 3vw, 2.25rem); }
-@media (max-width: 760px) { .offre { grid-template-columns: minmax(0, 1fr); } }
-.offre-base { display: grid; gap: 1rem; align-content: start; }
+.offres { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }
+.offre { display: grid; gap: 1rem; align-content: start; grid-template-rows: auto auto; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: clamp(1.25rem, 3vw, 2rem); }
+.offre h3 { font-size: 1.25rem; }
+.offre .price span { flex-basis: 100%; }
+.offre .btn { align-self: end; justify-self: stretch; margin-top: .25rem; }
+.credit { margin: 0; color: #15803d; font-size: .95rem; }
+.offre-commun { margin-top: 1.5rem; display: grid; gap: .75rem; }
+.offre-commun h3 { font-size: 1.1rem; }
+.offre-commun .included { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
+@media (max-width: 760px) { .offres, .offre-commun .included { grid-template-columns: minmax(0, 1fr); } }
 .price { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem; font-family: var(--display); }
 .price strong { font-size: clamp(3rem, 7vw, 4rem); font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price span { font-family: var(--body); color: var(--muted); font-size: 1.05rem; }
-.mes { color: var(--muted); font-size: 1rem; }
-.mes b { color: var(--text); }
 /* NOVA (caché tant que NOVA est vide, voir la tête de la page) : prix après crédit d'impôt, « Suis-je éligible ? ». */
-.apd { flex-basis: 100%; font-family: var(--body); font-weight: 700; color: var(--text) !important; font-size: 1.1rem !important; }
 .impot { display: grid; gap: .35rem; background: var(--accent-soft); border-radius: 14px; padding: .8rem 1rem; }
 .impot p { margin: 0; font-size: .95rem; color: var(--text); }
 .elig-btn { justify-self: start; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent-strong); font-size: 1rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .elig-hero { font-size: inherit; display: inline; }
 .included { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
 .included li { font-size: 1.02rem; }
-.offre-options { display: grid; gap: .75rem; align-content: start; }
-.offre-options h3 { font-size: 1.05rem; color: var(--muted); font-weight: 700; }
-.option { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem .8rem; align-items: start; padding: .9rem 1rem; border: 2px solid var(--line); border-radius: 16px; }
-.option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.option input { width: 1.4rem; height: 1.4rem; margin: .15rem 0 0; accent-color: var(--accent); }
-.option b { display: block; font-size: 1.05rem; }
-.option small { display: block; color: var(--muted); font-size: .95rem; }
-.option-prix { font: 800 1.25rem/1.1 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.offre-btn { justify-self: stretch; margin-top: .5rem; }
 .prevenir[hidden] { display: none; }
 /* Lien du menu ou bouton qui mène à une partie de la page : son surtitre arrive juste sous la barre du haut, avec un
    peu d'air, au lieu de passer dessous (Tanguy, 07/12). Hauteur de la barre + 1,25rem, moins le blanc du haut de la partie. */
@@ -462,16 +462,28 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="hero">
     <div class="wrap">
       <figure class="hero-photo">
-        <picture><source media="(max-width: 900px)" type="image/avif" srcset="haut-tel-700.avif?v=4e3faa81 700w, haut-tel.avif?v=95c500ec 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/avif" srcset="haut-1088.avif?v=2256bff5 1088w, haut.avif?v=92452397 1360w" sizes="544px"><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
+        <picture><source media="(max-width: 900px)" type="image/avif" srcset="haut-tel-700.avif?v=66b88b0d 700w, haut-tel.avif?v=d315cf3e 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/avif" srcset="haut-1088.avif?v=466353d5 1088w, haut.avif?v=f1f23bd1 1360w" sizes="544px"><source media="(max-width: 900px)" type="image/webp" srcset="haut-tel-700.webp?v=e0a9ed82 700w, haut-tel.webp?v=a90d878d 1050w" sizes="min(calc(100vw - 40px), 544px, 73vh)"><source type="image/webp" srcset="haut-1088.webp?v=11e03d0c 1088w, haut.webp?v=cf0f2160 1360w" sizes="544px"><img src="haut.jpg?v=964a00b5" alt="Une grand-mère sourit chez elle, derrière sa tablette Papote où s'affiche une photo de la famille. À côté, le téléphone qui vient de l'envoyer." width="1088" height="1046" fetchpriority="high"></picture>
       </figure>
+<script>
+  // Fondu des images qui ne sont pas encore arrivées (style « fondu »).
+  function fondu(images) {
+    images.forEach(function (i) {
+      if (i.complete) return;
+      function montre() { i.classList.remove('attend'); }
+      i.classList.add('fondu', 'attend');
+      i.addEventListener('load', montre); i.addEventListener('error', montre);
+    });
+  }
+  fondu([document.querySelector('.hero-photo img')]);
+</script>
       <div class="hero-text">
         <h1>Toute la famille réunie <span>pour papoter.</span></h1>
         <p class="lead">Photos, messages et appels vidéo, sur une belle tablette prête à l'emploi.</p>
-        <p class="prix-ligne sans-nova"><b>29,90&nbsp;€</b> par mois, tout compris</p>
+        <p class="prix-ligne sans-nova">Entre <b>19,90&nbsp;€</b> et <b>29,90&nbsp;€</b> par mois</p>
         <p class="prix-detail sans-nova">+ 60&nbsp;€ une seule fois à la mise en service</p>
         <p class="prix-ligne avec-nova" data-nosnippet>À partir de <b>14,95&nbsp;€</b> par mois*, tout compris</p>
         <p class="prix-detail avec-nova" data-nosnippet>+ 60&nbsp;€ de mise en service, dont&nbsp;30&nbsp;€&nbsp;remboursés*<br>* Après crédit d'impôt de 50&nbsp;%. <button type="button" class="elig-btn elig-hero">Suis-je éligible&nbsp;?</button></p>
-        <p class="hero-complet" id="hero-complet" hidden><b>Plus de tablette pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
+        <p class="hero-complet" id="hero-complet" hidden><b>Plus de tablette pour l'instant.</b> Nous préparons les suivantes.</p>
         <!-- « Comprendre Papote » (Tanguy, 24/12) : le défilé, ouvert sans attendre NOVA depuis le 28/12. -->
         <div class="hero-actions deux-boutons">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
@@ -493,7 +505,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <div class="tous-deux">
         <div class="tous-image">
-          <picture class="im"><source type="image/avif" srcset="defile-pour-tous-800.avif?v=1908185e 800w, defile-pour-tous.avif?v=7914f299 1600w" sizes="(max-width: 760px) 92vw, 580px"><img src="defile-pour-tous.webp?v=e4384473" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy"></picture>
+          <picture class="im"><source type="image/avif" srcset="defile-pour-tous-1158.avif?v=795035da 1158w, defile-pour-tous.avif?v=7914f299 1600w" sizes="(max-width: 760px) 92vw, 580px"><img src="defile-pour-tous.webp?v=e4384473" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000" loading="lazy"></picture>
           <svg class="fleches" viewBox="0 0 1400 1000" aria-hidden="true"><path d="M1455 178C1330 70 1130 60 945 172"/><path d="M1002 96 938 178l100 12"/><path d="M1462 500c-26 26-44 44-62 74"/><path d="M1396 512l-2 72 66-28"/></svg>
         </div>
         <div class="tous-textes">
@@ -522,19 +534,19 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <div class="steps">
         <div class="step">
-          <figure class="visuel v1"><picture class="im"><source type="image/avif" srcset="bas-photos-640.avif?v=c9db5970 640w, bas-photos.avif?v=e1840912 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-photos.webp?v=97ca0a14" alt="La photo d'un bébé choisie sur le téléphone s'affiche en grand sur la tablette, avec le mot de Julie. Une bulle dit : Mamie a vu votre photo" width="900" height="643" loading="lazy"></picture></figure>
+          <figure class="visuel v1"><picture class="im"><source type="image/avif" srcset="bas-photos-618.avif?v=e15064b0 618w, bas-photos.avif?v=e1840912 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-photos.webp?v=97ca0a14" alt="La photo d'un bébé choisie sur le téléphone s'affiche en grand sur la tablette, avec le mot de Julie. Une bulle dit : Mamie a vu votre photo" width="900" height="643" loading="lazy"></picture></figure>
           <h3>Partagez des photos</h3>
-          <p>Une photo, un petit mot : c'est en grand sur la tablette dans la minute. Le reste du temps, les photos de la famille défilent, comme dans un cadre.</p>
+          <p>Votre photo s'affiche en grand dans la minute. Le reste du temps, toutes vos photos défilent, comme dans un cadre.</p>
         </div>
         <div class="step">
-          <figure class="visuel v3"><picture class="im"><source type="image/avif" srcset="bas-appel-640.avif?v=1423da41 640w, bas-appel.avif?v=8bb717b1 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-appel.webp?v=af5f1f5b" alt="Un appel vidéo : une maman et sa fille en grand sur la tablette, sa grand-mère sur le téléphone de la famille" width="900" height="643" loading="lazy"></picture></figure>
+          <figure class="visuel v3"><picture class="im"><source type="image/avif" srcset="bas-appel-618.avif?v=d1a1d959 618w, bas-appel.avif?v=8bb717b1 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-appel.webp?v=af5f1f5b" alt="Un appel vidéo : une maman et sa fille en grand sur la tablette, sa grand-mère sur le téléphone de la famille" width="900" height="643" loading="lazy"></picture></figure>
           <h3>Appelez en vidéo</h3>
           <p>La tablette sonne, et l'appel démarre dès qu'on regarde l'écran. Dans l'autre sens, un toucher sur votre photo fait sonner votre portable.</p>
         </div>
         <div class="step">
-          <figure class="visuel v2"><picture class="im"><source type="image/avif" srcset="bas-reglages-640.avif?v=300d9f5b 640w, bas-reglages.avif?v=c1a22b04 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-reglages.webp?v=3e5ad4f7" alt="Dans les réglages de l'appli, Loisirs est activé : le bouton Loisirs est sur l'accueil de la tablette" width="900" height="643" loading="lazy"></picture></figure>
+          <figure class="visuel v2"><picture class="im"><source type="image/avif" srcset="bas-reglages-618.avif?v=a18d96fb 618w, bas-reglages.avif?v=c1a22b04 1200w" sizes="(max-width: 760px) 90vw, 320px"><img src="bas-reglages.webp?v=3e5ad4f7" alt="Dans les réglages de l'appli, Loisirs est activé : le bouton Loisirs est sur l'accueil de la tablette" width="900" height="643" loading="lazy"></picture></figure>
           <h3>Gérez ses réglages</h3>
-          <p>Volume, météo, loisirs, heures de nuit : vous changez tout à distance, sans vous déplacer.</p>
+          <p>Volume, météo, loisirs, heures de nuit&nbsp;: vous changez tout à distance, sans vous déplacer.</p>
         </div>
       </div>
     </div>
@@ -543,7 +555,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="band">
     <div class="wrap split">
       <article class="side s-proche">
-        <picture class="im"><source type="image/avif" srcset="carte-proche-800.avif?v=0e117585 800w, carte-proche.avif?v=9b8486e7 1400w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-proche.webp?v=8c18d3b2" alt="Une grand-mère sourit à côté de sa tablette Papote, branchée à une prise, qui montre l'heure, la météo et une photo de la famille" width="1120" height="800" loading="lazy"></picture>
+        <picture class="im"><source type="image/avif" srcset="carte-proche-1012.avif?v=b2867277 1012w, carte-proche.avif?v=4c7fb862 1518w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-proche.webp?v=1301dc63" alt="Une grand-mère sourit à côté de sa tablette Papote, branchée à une prise, qui montre l'heure, la météo et une photo de la famille" width="1120" height="800" loading="lazy"></picture>
         <div class="side-texte">
         <p class="eyebrow">Pour votre proche</p>
         <h2>On la branche, <span class="trait">et c'est parti.</span></h2>
@@ -556,14 +568,14 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </div>
       </article>
       <article class="side s-famille">
-        <picture class="im"><source type="image/avif" srcset="carte-famille-800.avif?v=b68b0379 800w, carte-famille.avif?v=8dfc693c 1400w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-famille.webp?v=ca84535a" alt="L'appli Papote sur trois téléphones, celui de Julie, de Thomas et d'Anne : les messages, l'accueil et les rappels" width="1120" height="800" loading="lazy"></picture>
+        <picture class="im"><source type="image/avif" srcset="carte-famille-1012.avif?v=c68b5987 1012w, carte-famille.avif?v=bfcb3315 1518w" sizes="(max-width: 860px) 92vw, 510px"><img src="carte-famille.webp?v=e07af14e" alt="L'appli Papote sur trois téléphones, celui de Julie, de Thomas et d'Anne : les messages, l'accueil et les rappels" width="1120" height="800" loading="lazy"></picture>
         <div class="side-texte">
         <p class="eyebrow">Pour la famille</p>
         <h2>Toute la famille <span class="trait">papote.</span></h2>
         <ul class="feats">
           <li><span class="ic"><svg><use href="#i-photo"/></svg></span><p><b>Une appli pour chacun</b><span>Chaque proche envoie ses photos, ses vidéos et ses messages.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-agenda"/></svg></span><p><b>Un agenda partagé</b><span>Un repas, un rendez-vous : la tablette l'affiche au bon moment.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-bell"/></svg></span><p><b>L'esprit tranquille</b><span>Tablette débranchée ou envois pas encore vus : l'appli vous le dit.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-agenda"/></svg></span><p><b>Un agenda partagé</b><span>Un repas, un rendez-vous&nbsp;: la tablette l'affiche au bon moment.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-bell"/></svg></span><p><b>L'esprit tranquille</b><span>Tablette débranchée ou envois pas encore vus&nbsp;: l'appli vous le dit.</span></p></li>
           <li><span class="ic"><svg><use href="#i-lock"/></svg></span><p><b>Rien qu'entre vous</b><span>Seuls les proches acceptés peuvent écrire et appeler.</span></p></li>
         </ul>
         </div>
@@ -596,36 +608,44 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Tarifs</p>
-        <h2>Un seul abonnement, <span class="trait">tablette comprise.</span></h2>
+        <h2>Avec ou sans box, <span class="trait">tablette comprise.</span></h2>
       </div>
-      <form class="offre" id="offre" action="commande.html">
-        <div class="offre-base">
-          <div class="price sans-nova"><strong id="offre-prix">29,90&nbsp;€</strong><span>par mois tout compris, sans engagement</span></div>
-          <p class="mes sans-nova"><b>+ 60&nbsp;€</b> une seule fois à la commande, pour la mise en service.</p>
-          <div class="price avec-nova" data-nosnippet><span class="apd">À partir de</span><strong>14,95&nbsp;€</strong><span>par mois*, tout compris, sans engagement</span></div>
-          <p class="mes avec-nova" data-nosnippet><b>+ 60&nbsp;€</b> de mise en service, une seule fois, <b>dont 30&nbsp;€ remboursés</b> après crédit d'impôt*.</p>
-          <div class="impot avec-nova" data-nosnippet><p>* Après crédit d'impôt de 50&nbsp;%. Sans crédit d'impôt&nbsp;: <b>29,90&nbsp;€ par mois</b> et 60&nbsp;€ de mise en service.</p><button type="button" class="elig-btn">Suis-je éligible&nbsp;? <span aria-hidden="true">→</span></button></div>
+      <!-- Deux offres (Tanguy, 29/12 : l'offre sur la box n'attend pas NOVA). Le prix payé en gros ; avec NOVA, l'avantage
+           fiscal est dit à part et en petit (arrêté du 17 mars 2015, art. 5). -->
+      <div class="offres" id="offre">
+        <div class="offre">
+          <h3>Sans box</h3>
+          <div class="price"><strong>29,90&nbsp;€</strong><span>par mois, carte SIM comprise</span></div>
+          <p class="credit avec-nova" data-nosnippet>soit 14,95&nbsp;€ après crédit d'impôt*</p>
           <ul class="included">
-            <li class="coche">Tablette prêtée avec sa carte SIM 4G, livrée prête à l'emploi, livraison offerte</li>
-            <li class="coche">Appli famille pour tous vos proches, sans supplément</li>
-            <li class="coche">Photos, vidéos, messages, agenda, appels vidéo et loisirs</li>
-            <li class="coche">30 jours pour changer d'avis, les 60 € remboursés</li>
+            <li class="coche">Elle se connecte toute seule, en 4G</li>
+            <li class="coche">1&nbsp;Go par mois, soit environ 3&nbsp;h d'appels vidéo</li>
+            <li class="coche">SOS par l'appli, par SMS et par téléphone</li>
           </ul>
+          <a class="btn btn-primary js-commander" href="commande.html?formule=sim">Commander</a>
         </div>
-        <div class="offre-options">
-          <h3>Pas besoin de box internet</h3>
-          <div class="option">
-            <span><b>Connexion 4G comprise</b><small>La tablette a sa propre carte SIM : elle se connecte toute seule, rien à régler.</small></span>
-          </div>
-          <div class="option">
-            <span><b>Chaque mois sur la carte SIM</b><small>1 Go d'internet, partagé entre appels vidéo, photos et vidéos. S'il ne sert qu'aux appels vidéo : environ 3 h par mois.</small></span>
-          </div>
-          <div class="option">
-            <span><b>Une box chez votre proche&nbsp;?</b><small>Ajoutez son <span class="insecable">Wi-Fi</span> quand vous voulez depuis l'appli : tout devient illimité, au même prix.</small></span>
-          </div>
-          <button class="btn btn-primary offre-btn js-commander" type="submit">Commander</button>
+        <div class="offre">
+          <h3>Sur la box de votre proche</h3>
+          <div class="price"><strong>19,90&nbsp;€</strong><span>par mois, sans carte SIM</span></div>
+          <p class="credit avec-nova" data-nosnippet>soit 9,95&nbsp;€ après crédit d'impôt*</p>
+          <ul class="included">
+            <li class="coche">Le code de sa box à entrer, une seule fois</li>
+            <li class="coche">Photos et appels vidéo sans limite</li>
+            <li class="coche">Appels et SOS par l'appli, tant que la box marche</li>
+          </ul>
+          <a class="btn btn-primary js-commander" href="commande.html?formule=wifi">Commander</a>
         </div>
-      </form>
+      </div>
+      <div class="offre-commun">
+        <h3>Dans les deux cas</h3>
+        <ul class="included">
+          <li class="coche"><b>60&nbsp;€ une seule fois</b> à la commande, pour la mise en service</li>
+          <li class="coche">Tablette prêtée, prête à l'emploi, livraison offerte</li>
+          <li class="coche">Appli famille pour tous vos proches, sans supplément</li>
+          <li class="coche">30&nbsp;jours pour changer d'avis, les 60&nbsp;€ remboursés</li>
+        </ul>
+        <div class="impot avec-nova" data-nosnippet><p>* Crédit d'impôt de 50&nbsp;%, selon votre situation. Il vaut aussi pour la mise en service&nbsp;: 30&nbsp;€ remboursés sur 60&nbsp;€.</p><button type="button" class="elig-btn">Suis-je éligible&nbsp;? <span aria-hidden="true">→</span></button></div>
+      </div>
       <p class="plans-note">Prix par tablette. Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
     </div>
   </section>
@@ -645,26 +665,26 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <p class="avec-nova" data-nosnippet>La tablette arrive prête, déjà reliée à votre famille. La livraison est offerte. Dont 30&nbsp;€ remboursés après crédit d'impôt*.</p>
         </div>
         <div class="moment essai">
-          <span class="quand">Pendant 30 jours</span>
+          <span class="quand">Pendant 30&nbsp;jours</span>
           <span class="combien">0&nbsp;€ <small>vous essayez</small></span>
           <p>Vous changez d'avis&nbsp;? Le retour est offert et vos 60&nbsp;€ sont remboursés.</p>
         </div>
         <div class="moment">
           <span class="quand">Ensuite</span>
-          <span class="combien">29,90&nbsp;€ <small>par mois</small></span>
-          <p>Soit <b>moins d'1&nbsp;€ par jour</b>, carte SIM comprise. Vous arrêtez quand vous voulez.</p>
+          <span class="combien"><small>dès</small> 19,90&nbsp;€ <small>par mois</small></span>
+          <p>Sur sa box, ou 29,90&nbsp;€ avec la carte SIM&nbsp;: <b>moins d'1&nbsp;€ par jour</b>. Vous arrêtez quand vous voulez.</p>
         </div>
       </div>
       <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
     </div>
   </section>
 
-  <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Commander » devient « Être prévenu » et mène ici. -->
+  <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Être prévenu », sous chaque prix, mène ici. -->
   <section id="prevenir" class="prevenir band" hidden>
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Être prévenu</p>
-        <h2>Plus de tablette pour l'instant.</h2>
+        <h2>Soyez prévenu dès leur retour.</h2>
         <p class="lead">Nous préparons les suivantes à Lyon. Laissez votre e-mail : vous serez prévenu dès qu'elles sont prêtes.</p>
       </div>
       <form class="attente" id="attente" novalidate>
@@ -677,6 +697,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <label class="attente-accord"><input type="checkbox" name="accord">
           <span>Recevoir aussi les nouvelles de Papote <span class="muted">(facultatif)</span></span></label>
         <button class="btn btn-primary" type="submit">Me prévenir</button>
+        <p class="muted attente-donnees">Vos coordonnées servent seulement à vous prévenir. <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
         <p class="attente-msg" id="attente-msg" role="status" hidden></p>
       </form>
     </div>
@@ -696,11 +717,12 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </details>
         <details>
           <summary>Comment se passe l'installation&nbsp;?</summary>
-          <p>Votre espace famille est créé dès la commande : dans l'appli, vous choisissez le nom affiché, vous envoyez les premières photos et vous invitez vos proches, avant même l'arrivée de la tablette. Elle arrive prête et déjà reliée à votre famille : vous la branchez, elle se connecte toute seule grâce à sa carte SIM et retrouve votre famille, sans code à scanner. C'est fait en une minute.</p>
+          <p>Votre espace famille est créé dès la commande : dans l'appli, vous choisissez le nom affiché, vous envoyez les premières photos et vous invitez vos proches, avant même l'arrivée de la tablette. Elle arrive prête et déjà reliée à votre famille : vous la branchez, elle se connecte toute seule grâce à sa carte SIM, ou vous tapez une fois le code de la box, et elle retrouve votre famille. C'est fait en une minute.</p>
         </details>
         <details>
           <summary>Faut-il une box internet chez mon proche&nbsp;?</summary>
-          <p>Non. La tablette a sa propre carte SIM 4G, comprise dans le prix : elle se connecte toute seule. Chaque mois, la carte a 1 Go d'internet, partagé entre appels vidéo, photos et vidéos : s'il ne sert qu'aux appels vidéo, environ 3 h par mois. Près de la limite, l'image des appels baisse, puis seul le son reste ; une vidéo en trop n'est pas perdue, elle s'affiche le mois suivant ou dès qu'un Wi-Fi est là. Une fois le volume épuisé, internet continue au ralenti jusqu'au mois suivant (messages et photos passent encore, plus lentement), sans rien à payer, et le bouton SOS prévient toujours la famille par SMS et appel. Si votre proche a une box, ajoutez son <span class="insecable">Wi-Fi</span> depuis l'appli : tout devient illimité, au même prix. À la commande, nous vérifions que la 4G passe bien chez votre proche ; si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.</p>
+          <p>Non, les deux marchent. S'il en a une, la tablette passe par son <span class="insecable">Wi-Fi</span>, à 19,90 € par mois : le code de la box se tape une fois, et tout est illimité. Les appels et le bouton SOS passent alors par l'appli de la famille : si la box est en panne, ils ne partent pas.</p>
+          <p>Sans box, la tablette a sa propre carte SIM 4G, à 29,90 € par mois : elle se connecte toute seule. Chaque mois, la carte a 1 Go d'internet, partagé entre appels vidéo, photos et vidéos : s'il ne sert qu'aux appels vidéo, environ 3 h par mois. Près de la limite, l'image des appels baisse, puis seul le son reste ; une vidéo en trop n'est pas perdue, elle s'affiche le mois suivant ou dès qu'un Wi-Fi est là. Une fois le volume épuisé, internet continue au ralenti jusqu'au mois suivant (messages et photos passent encore, plus lentement), sans rien à payer, et le bouton SOS prévient toujours la famille par SMS et appel. À la commande, nous vérifions que la 4G passe bien chez votre proche ; si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.</p>
         </details>
         <details>
           <summary>Je veux l'offrir, comment faire&nbsp;?</summary>
@@ -746,11 +768,11 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           </details>
           <details>
             <summary>Que se passe-t-il à la fin de l'abonnement&nbsp;?</summary>
-            <p>La tablette est prêtée : vous nous la renvoyez dans les 30 jours qui suivent la fin de l'abonnement, avec sa carte SIM, son support, son chargeur et son câble. Tout élément non rendu est facturé : tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €, soit 150 € si rien ne revient. Le support n'est jamais facturé et le retour est offert.</p>
+            <p>La tablette est prêtée : vous nous la renvoyez dans les 30 jours qui suivent la fin de l'abonnement, avec sa carte SIM si elle en a une, son support, son chargeur et son câble. Tout élément non rendu est facturé : tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €, soit 150 € si rien ne revient (140 € sur la box). Le support n'est jamais facturé et le retour est offert.</p>
           </details>
           <details>
             <summary>Quelles garanties sur la tablette&nbsp;?</summary>
-            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une perte ou un vol est facturé 140 €.</p>
+            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une perte ou un vol est facturé 150 €.</p>
           </details>
           <details>
             <summary>Et si un paiement échoue&nbsp;?</summary>
@@ -764,6 +786,22 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
     </div>
   </section>
+<script>
+  fondu([].slice.call(document.querySelectorAll('main img[loading=lazy]')));
+  // Une fois le haut de page affiché, les autres images se chargent une par une, sans attendre qu'on défile (Tanguy, 29/12) :
+  // celui qui lit 20 secondes puis descend trouve tout prêt. Économiseur de données du téléphone : seulement en défilant.
+  addEventListener('load', function () {
+    if (navigator.connection && navigator.connection.saveData) return;
+    var reste = [].slice.call(document.querySelectorAll('main img[loading=lazy]'));
+    (function suivante() {
+      var i = reste.shift();
+      if (!i) return;
+      if (i.complete) { suivante(); return; }
+      i.addEventListener('load', suivante, { once: true }); i.addEventListener('error', suivante, { once: true });
+      i.loading = 'eager';
+    })();
+  });
+</script>
 </main>
 <footer>
   <!-- Pied de page (Tanguy, 17/11 : « on s'y perd ») : trois blocs nommés, un lien par ligne. -->
@@ -781,7 +819,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <a class="avec-nova" href="credit-impot.html" data-nosnippet>Le crédit d'impôt expliqué</a>
       <a href="/conseils/">Conseils aux familles</a>
       <a href="/temoignages">Témoignages</a>
-      <!-- Suit le stock comme les autres boutons : « Être prévenu » quand il n'y a plus de tablette. -->
+      <!-- Suit le stock comme les autres boutons : « Voir les prix » quand on ne peut pas commander. -->
       <a class="js-commander" href="commande.html">Commander</a>
     </nav>
     <nav class="pied-groupe" aria-label="Déjà client">
@@ -806,18 +844,6 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   });
 </script>
 <script>
-  // Tarif unique (29/10/2026, 29,90 € depuis le 21/12/2026) : 29,90 € par mois tout compris, carte SIM incluse.
-  (function () {
-    var offre = document.getElementById('offre');
-    if (!offre) return;
-    offre.addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (complet) document.getElementById('prevenir').scrollIntoView({ behavior: 'smooth' });
-      else location.href = 'commande.html';
-    });
-  })();
-</script>
-<script>
   // Lancement (Tanguy, 2026-10-30) : on ne vend que le stock réel. Plus de tablette : « Commander » devient
   // « Être prévenu » (liste d'attente : contacts/, onglet Clients de l'admin). Sans réponse, on garde « Commander » :
   // la page de commande vérifie aussi, et le serveur refuse le paiement.
@@ -839,19 +865,21 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         hero.textContent = '';
         var gras = document.createElement('b');
         gras.textContent = 'Papote arrive très bientôt.';
-        hero.append(gras, ' Laissez votre e-mail, vous serez parmi les premiers prévenus.');
+        hero.append(gras);
         section.querySelector('h2').textContent = 'Papote arrive très bientôt.';
         section.querySelector('.lead').textContent = 'Laissez votre e-mail, vous serez parmi les premiers prévenus.';
       }
       if (succes) {
         document.querySelector('#hero-complet b').textContent = 'Papote est victime de son succès !';
-        section.querySelector('h2').textContent = 'Papote est victime de son succès !';
       }
       document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = true; });
       document.querySelectorAll('.js-commander').forEach(function (b) {
         if (!b.dataset.texte) { b.dataset.texte = b.textContent; b.dataset.lien = b.getAttribute('href') || ''; }
-        b.textContent = 'Être prévenu';
-        if (b.tagName === 'A') b.setAttribute('href', '#prevenir');
+        // Les prix d'abord (Tanguy, 29/12) : en haut, au menu et en bas de page, « Voir les prix » ; « Être prévenu » seulement
+        // sous chaque prix, et l'e-mail n'est demandé qu'à un seul endroit.
+        var sousUnPrix = !!b.closest('#tarifs');
+        b.textContent = sousUnPrix ? 'Être prévenu' : 'Voir les prix';
+        b.setAttribute('href', sousUnPrix ? '#prevenir' : '#tarifs');
       });
     }
     // Adresse « ?complet=1 » (renvoi de la page de commande) rouverte plus tard, tablettes revenues entre-temps (onglet
@@ -908,7 +936,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       e.preventDefault();
       var email = form.email.value.replace(/\s+/g, '').toLowerCase();
       var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Vérifiez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
       if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
       var bouton = form.querySelector('button[type="submit"]');
       // Le bouton dit qu'il travaille (08/12 : il pâlissait seulement, sans un mot).

@@ -655,13 +655,16 @@ test('Accueil, une tablette au stock : « Commander » visible dès le premier d
   await ctx.close();
 });
 
-test('Accueil, plus de tablette : « Être prévenu » directement, jamais « Commander » d\'abord', async () => {
+test('Accueil, plus de tablette : « Voir les prix » directement, jamais « Commander » d\'abord ; « Être prévenu » sous les prix', async () => {
   const { ctx, page, erreurs, demandes, premier } = await accueilAvecStock('complet', { lenteur: 5000 });
   await page.waitForLoadState('domcontentloaded');
   const b = page.locator('.hero .js-commander');
-  assert.strictEqual((await b.innerText()).trim(), 'Être prévenu');
+  assert.strictEqual((await b.innerText()).trim(), 'Voir les prix');
+  assert.strictEqual(await b.getAttribute('href'), '#tarifs');
+  const sousPrix = await page.$$eval('#tarifs .js-commander', (l) => l.map((x) => `${x.textContent.trim()} ${x.getAttribute('href')}`));
+  assert.deepStrictEqual(sousPrix, ['Être prévenu #prevenir', 'Être prévenu #prevenir']);
   assert.ok(await b.isVisible());
-  assert.ok(premier.texte === 'Être prévenu' || !premier.visible, `« ${premier.texte} » affiché avant « Être prévenu »`);
+  assert.ok(premier.texte === 'Voir les prix' || !premier.visible, `« ${premier.texte} » affiché avant « Voir les prix »`);
   assert.deepStrictEqual(demandes, [], 'le stock n\'est pas redemandé : il est dans la page');
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
@@ -1047,5 +1050,32 @@ test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « C
   await page.locator('.hero .js-commander').tap();
   await page.waitForURL(/commande\.html/);
   assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Offre sur la box (29/12), sans NOVA : 19,90 €, ville acceptée sans vérifier la 4G, « Payer » demande la formule wifi', async () => {
+  const { ctx, page, erreurs, appels } = await ouvrir('commande.html?formule=wifi', { commander: 'attend' });
+  assert.ok(await page.locator('#formules input[value=wifi]').isChecked());
+  assert.match(await page.locator('#barre-mensuel').innerText(), /19,90/);
+  await remplir(page);
+  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  await page.locator('#payer').click();
+  await page.waitForTimeout(300);
+  assert.match(appels[0], /formule=wifi/);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Offre changée en route : la ville reste, la 4G est vérifiée pour la carte SIM, plus pour la box', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  assert.ok(await page.locator('#formules input[value=sim]').isChecked());
+  await remplir(page);
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
+  await page.locator('#formules input[value=wifi]').check();
+  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=wifi/);
+  await page.locator('#formules input[value=sim]').check();
+  await page.getByText('La 4G passe bien chez votre proche.').waitFor();
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
   await ctx.close();
 });

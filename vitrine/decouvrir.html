@@ -7,7 +7,7 @@
 <script>
   // « Comprendre Papote » et « Voir mon prix » (Tanguy, 24/12). NOVA : le même numéro que dans accueil.html et
   // commande.html, le même jour. Vide (28/12, site ouvert sans attendre NOVA) : seul le défilé « Comprendre Papote » est
-  // montré, sans prix, sans crédit d'impôt ni offre sur la box ; il finit par « Être prévenu » ou « Commander ».
+  // montré, sans prix, sans crédit d'impôt ni offre sur la box ; il finit par « Voir les prix » ou « Commander ».
   var NOVA = '';
   document.documentElement.classList.add(NOVA ? 'nova' : 'sans-prix');
 </script>
@@ -244,6 +244,22 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 /* « Appels vidéo » et « Simplicité » : une seule image composée. La tablette branchée et déjà allumée (Tanguy, 28/12 ; avant, l'écran d'attente disait le contraire du titre). */
 .branchee { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 .im { display: contents; }
+/* Téléphone couché : l'image à gauche, le texte à droite, « Suivant » toujours à l'écran. */
+@media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) {
+  .bandeau { display: none; }
+  .app:has(#tour.on) { max-width: 47rem; min-height: 100dvh; }
+  #tour { padding-bottom: .4rem; } #tour .tete { min-height: 2.6rem; } #tour .tete .retour { min-height: 0; padding-block: .3rem; }
+  #tour .bas { display: flex; gap: .6rem; align-items: center; padding-top: .3rem; } #tour .bas > * { flex: 1; margin: 0; } #tour .bas .btn { min-height: 2.75rem; } #tour .bas [hidden] { display: none; }
+  #tour .dia { flex-direction: row; align-items: center; gap: 1.2rem; }
+  #tour .cadre { flex: 0 0 42%; height: min(168px, 50vh); margin: 0; }
+  #tour .tx { flex: 1; padding: 0; } #tour .tx .sur { margin: 0; } #tour .tx h2 { font-size: 1.2rem; margin: .1rem 0 .35rem; }
+  #tour .coches li { font-size: .92rem; margin-bottom: .2rem; }
+  body .ps-bouton span { display: none; } body .ps-bouton { padding: .8rem; }
+}
+/* Chargement doux : la place est déjà prise, l'image apparaît en fondu quand elle est arrivée. Sans script, elle est visible d'office. */
+.fondu { transition: opacity .4s ease; }
+.fondu.attend { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .fondu { transition: none; } }
 </style>
 </head>
 <body>
@@ -260,22 +276,22 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
     <div class="dia"><div class="cadre c1"><picture class="im"><source type="image/avif" srcset="ecran-visio.avif?v=8bb717b1"><img class="branchee" src="ecran-visio.webp?v=360db930" fetchpriority="high" alt="Un appel vidéo : la tablette montre une maman et sa fille qui sourient en grand, et la grand-mère en petit. Sur le téléphone de la famille, on voit la grand-mère dans son salon." width="1400" height="1000"></picture></div>
       <div class="tx"><p class="sur">Appels vidéo</p><h2>Se voir, comme si on y&nbsp;était</h2>
         <ul class="coches"><li>Vous appelez depuis votre téléphone.</li><li>Un simple regard vers la tablette, et l'appel démarre.</li><li>Toute la famille peut appeler.</li></ul></div></div>
-    <div class="dia"><div class="cadre duo c2"><div class="tab"><img src="ecran-reception-900.webp?v=04269f4f" loading="lazy" alt="Sur la tablette, la photo qui vient d'arriver s'affiche en grand, avec le mot « Je pense fort à toi » et un bouton OK" width="900" height="563"></div><div class="tel"><img src="ecran-envoi-legende.webp?v=a59e72f2" loading="lazy" alt="Sur le téléphone d'un proche : la photo choisie et le mot « Je pense fort à toi », prêts à être envoyés" width="520" height="1125"></div></div>
+    <div class="dia"><div class="cadre duo c2"><div class="tab"><picture class="im"><source type="image/avif" srcset="ecran-reception-900.avif?v=e51cc1ce"><img src="ecran-reception-900.webp?v=04269f4f" loading="lazy" alt="Sur la tablette, la photo qui vient d'arriver s'affiche en grand, avec le mot « Je pense fort à toi » et un bouton OK" width="900" height="563"></picture></div><div class="tel"><picture class="im"><source type="image/avif" srcset="ecran-envoi-legende.avif?v=5eb0307b"><img src="ecran-envoi-legende.webp?v=a59e72f2" loading="lazy" alt="Sur le téléphone d'un proche : la photo choisie et le mot « Je pense fort à toi », prêts à être envoyés" width="520" height="1125"></picture></div></div>
       <div class="tx"><p class="sur">Photos</p><h2>Partagez vos photos en&nbsp;un&nbsp;instant</h2>
         <ul class="coches"><li>Votre photo s'affiche en grand dans la minute.</li><li>Ajoutez un petit mot si vous voulez.</li><li>Toute la journée, les photos de la famille défilent, comme dans un cadre photo.</li></ul></div></div>
     <div class="dia"><div class="cadre c4"><picture class="im"><source type="image/avif" srcset="defile-pour-tous.avif?v=7914f299"><img class="branchee" src="defile-pour-tous.webp?v=e4384473" loading="lazy" alt="Deux tablettes, avec « ou » entre les deux : l'accueil tout simple avec un seul bouton, Appeler, ou le menu Loisirs avec le défi du jour, les jeux, le journal, la météo et le quiz" width="1400" height="1000"></picture></div>
       <div class="tx"><p class="sur">Pour qui&nbsp;?</p><h2>À l'aise ou pas, c'est fait pour tout le monde</h2>
         <ul class="coches"><li>Profiter, tout simplement&nbsp;: photos et appels arrivent tout seuls.</li><li>Ou jouer et découvrir&nbsp;: jeux, quiz, journal, défi du jour.</li><li>Vous choisissez dans l'appli.</li></ul></div></div>
-    <div class="dia"><div class="cadre c3 duo"><div class="tab"><img src="ecran-accueil-900.webp?v=c0b081bd" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, les boutons Appeler et Loisirs, et une photo de la famille" width="900" height="563"></div><div class="tel"><img src="ecran-reglages.webp?v=22f8fd3a" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></div></div>
+    <div class="dia"><div class="cadre c3 duo"><div class="tab"><picture class="im"><source type="image/avif" srcset="ecran-accueil-900.avif?v=064b8a6f"><img src="ecran-accueil-900.webp?v=c0b081bd" loading="lazy" alt="L'écran d'accueil de la tablette : le bouton SOS, l'heure, la météo, les boutons Appeler et Loisirs, et une photo de la famille" width="900" height="563"></picture></div><div class="tel"><picture class="im"><source type="image/avif" srcset="ecran-reglages.avif?v=0cb73fb9"><img src="ecran-reglages.webp?v=22f8fd3a" loading="lazy" alt="Sur le téléphone d'un proche, les réglages de la tablette : volumes, sonnerie, lecture à voix haute, nuit" width="520" height="1125"></picture></div></div>
       <div class="tx"><p class="sur">Tranquillité</p><h2>L'esprit tranquille, même de loin</h2>
         <ul class="coches"><li>Un bouton SOS prévient la famille.</li><li>Tout se règle depuis votre téléphone.</li><li>Le chat répond jour et nuit.</li></ul></div></div>
-    <div class="dia"><div class="cadre c5"><img class="branchee" src="ecran-branchee.webp?v=3f33402f" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></div>
+    <div class="dia"><div class="cadre c5"><picture class="im"><source type="image/avif" srcset="ecran-branchee.avif?v=fb22dce0"><img class="branchee" src="ecran-branchee.webp?v=3f33402f" loading="lazy" alt="La tablette branchée à une prise : elle est allumée sur son écran d'accueil, avec l'heure, la météo et une photo de la famille" width="1400" height="1000"></picture></div>
       <div class="tx"><p class="sur">Simplicité</p><h2>On la branche, et&nbsp;c'est&nbsp;prêt</h2>
-        <ul class="coches"><li>Elle arrive déjà réglée et reliée à votre famille.</li><li class="avec-nova">Avec ou sans box internet&nbsp;: au plus, un code Wi‑Fi à taper.</li><li class="sans-nova">Pas besoin de box internet&nbsp;: sa carte SIM est comprise.</li><li>Votre proche n'a rien à apprendre.</li><li class="avec-nova">S'il est à l'aise, il peut aussi appeler et jouer.</li><li class="sans-nova">S'il est à l'aise, il peut aussi appeler la famille.</li></ul></div></div>
+        <ul class="coches"><li>Elle arrive déjà réglée et reliée à votre famille.</li><li>Avec ou sans box internet&nbsp;: au plus, un code Wi‑Fi à taper.</li><li>Votre proche n'a rien à apprendre.</li><li class="avec-nova">S'il est à l'aise, il peut aussi appeler et jouer.</li><li class="sans-nova">S'il est à l'aise, il peut aussi appeler la famille.</li></ul></div></div>
   </div>
   <div class="bas">
     <button type="button" class="btn" id="suivant">Suivant</button>
-    <a class="btn" id="fin-suite" href="/#prevenir" hidden>Être prévenu</a>
+    <a class="btn" id="fin-suite" href="/#tarifs" hidden>Voir les prix</a>
     <button type="button" class="btn" id="fin-prix" data-aller="e1" hidden>Voir mon prix</button>
     <button type="button" class="lien-prix avec-nova" id="lien-prix" data-aller="e1">Voir mon prix</button>
     <div class="deux" id="fin-liens" hidden><button type="button" class="avec-nova" data-aller="cx1">Vérifier la connexion</button><button type="button" data-ouvrir-chat>J'ai une question</button></div>
@@ -638,6 +654,23 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   }).catch(function () {});
   compter(premier === 'tour' ? 'decouvrir' : premier === 'e1' ? 'prix-ouvert' : 'connexion');
 })();
+</script>
+<script>
+  // Fondu des images qui ne sont pas encore arrivées (style « fondu »).
+  function fondu(images) {
+    images.forEach(function (i) {
+      if (i.complete) return;
+      function montre() { i.classList.remove('attend'); }
+      i.classList.add('fondu', 'attend');
+      i.addEventListener('load', montre); i.addEventListener('error', montre);
+    });
+  }
+  fondu([].slice.call(document.querySelectorAll('.cadre img[loading=lazy]')));
+  // Comme sur l'accueil : la première étape affichée, les images des suivantes se chargent toutes seules.
+  addEventListener('load', function () {
+    if (navigator.connection && navigator.connection.saveData) return;
+    document.querySelectorAll('.cadre img[loading=lazy]').forEach(function (i) { i.loading = 'eager'; });
+  });
 </script>
 <script src="chat-support.js" defer></script>
 </body>

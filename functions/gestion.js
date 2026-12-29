@@ -3523,6 +3523,7 @@ exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
     verifierAdmin(request, 'gestionLireFacture');
+    if (reveil(request)) return { ok: true };
     const d = request.data || {};
     const qui = request.auth.token.email || request.auth.uid;
     if (d.trier !== undefined) return trierDocument(d, request, qui);
@@ -4200,6 +4201,7 @@ exports.etiquetteRetourClient = (commande, qui) => creerEtiquette(commande, 'ret
 // Aller : renvoie le n° de suivi pour le formulaire d'envoi. Retour : le client la reçoit par e-mail.
 exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, avecHistorique('gestionEtiquette', async (request) => {
   verifierAdmin(request, 'gestionEtiquette');
+  if (reveil(request)) return { ok: true };
   const qui = request.auth.token.email || request.auth.uid;
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande || !['aller', 'retour'].includes(d.sens)) {
@@ -4321,7 +4323,7 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHisto
   const code = `${c.code.slice(0, 4)}-${c.code.slice(4)}`;
   await mail.envoyer({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-    a, contenu: mail.rappelJumelage({ nom: c.nom, numero: c.expedition === 'envoyee' ? 1 : 2, code, ou: require('./livraison').ouLivree(c) }),
+    a, contenu: mail.rappelJumelage({ nom: c.nom, numero: c.expedition === 'envoyee' ? 1 : 2, code, ou: require('./livraison').ouLivree(c), formule: c.formule }),
   });
   await snap.ref.update({ codeRenvoye: FieldValue.arrayUnion({ a, le: Date.now() }) });
   return { ok: true, a };

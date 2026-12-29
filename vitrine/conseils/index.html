@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Conseils aux familles pour garder le lien avec un proche âgé · Papote</title>
-<meta name="description" content="Des conseils simples et vérifiés pour les familles : choisir une tablette, appeler un parent qui ne sait pas décrocher, garder le lien avec un proche malade.">
+<meta name="description" content="Des conseils simples et vérifiés pour les familles : choisir une tablette, garder le lien avec un proche malade.">
 <meta name="theme-color" content="#fdfaf5">
 <link rel="icon" href="/icon.svg?v=271e067f" type="image/svg+xml">
 <link rel="canonical" href="https://mapapote.fr/conseils/">
@@ -13,7 +13,7 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:url" content="https://mapapote.fr/conseils/">
 <meta property="og:title" content="Conseils aux familles pour garder le lien avec un proche âgé · Papote">
-<meta property="og:description" content="Des conseils simples et vérifiés pour les familles : choisir une tablette, appeler un parent qui ne sait pas décrocher, garder le lien avec un proche malade.">
+<meta property="og:description" content="Des conseils simples et vérifiés pour les familles : choisir une tablette, garder le lien avec un proche malade.">
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
      dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
      pour prendre la même place : rien ne saute quand la vraie police arrive. -->
@@ -88,6 +88,8 @@ main a:not([class]) { font-weight: 700; }
 footer { border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1.2rem; font-size: .95rem; color: var(--muted); }
 footer a { display: inline-block; white-space: nowrap; color: var(--muted); font-weight: 700; margin: 0 1.1rem .4rem 0; }
 .bref ul { padding-left: 1.2rem; }
+/* Au téléphone, le bouton du chat se réduit à un rond : il cachait le texte. */
+@media (max-width: 760px) { body .ps-bouton span { display: none; } body .ps-bouton { padding: .9rem; } }
 </style>
 </head>
 <body>

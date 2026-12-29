@@ -91,6 +91,8 @@ main a:not([class]) { font-weight: 700; }
 footer { border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1.2rem; font-size: .95rem; color: var(--muted); }
 footer a { display: inline-block; white-space: nowrap; color: var(--muted); font-weight: 700; margin: 0 1.1rem .4rem 0; }
 .bref ul { padding-left: 1.2rem; }
+/* Au téléphone, le bouton du chat se réduit à un rond : il cachait le texte. */
+@media (max-width: 760px) { body .ps-bouton span { display: none; } body .ps-bouton { padding: .9rem; } }
 </style>
 </head>
 <body>
@@ -103,7 +105,7 @@ footer a { display: inline-block; white-space: nowrap; color: var(--muted); font
   <h1>Alzheimer&nbsp;: comment garder le lien avec une tablette, même à distance&nbsp;?</h1>
   <p class="chapo">Une tablette peut aider un proche malade à <b>voir sa famille chaque jour</b>. À une condition&nbsp;: qu'elle ne lui demande rien.</p>
   <p class="signe"><span>Conseils aux familles · décembre 2026</span></p>
-  <div class="reponse"><p class="titre">La réponse</p><p><b>Avec une tablette qui ne demande aucun geste, comme Papote.</b> Les photos s'affichent seules, l'appel démarre sans rien toucher, et la famille règle tout à distance.</p></div>
+  <div class="reponse"><p class="titre">La réponse</p><p><b>Avec une tablette qui ne demande aucun geste, comme Papote.</b> Les photos s'affichent seules, l'appel démarre quand elle regarde l'écran, et la famille règle tout à distance.</p></div>
 
   <h2>Pourquoi une tablette aide</h2>
   <ul>
@@ -118,7 +120,7 @@ footer a { display: inline-block; white-space: nowrap; color: var(--muted); font
   <h2>Ce qu'il faut à la tablette</h2>
   <ul>
     <li><b>Les photos s'affichent seules</b>, avec le prénom de qui les envoie.</li>
-    <li><b>L'appel démarre sans rien toucher.</b></li>
+    <li><b>L'appel démarre d'un simple regard vers l'écran.</b></li>
     <li><b>L'heure et la date en gros</b>, toujours visibles.</li>
     <li><b>Les rappels au bon moment</b>&nbsp;: rendez-vous, anniversaires.</li>
     <li><b>Tout se règle à distance</b> par la famille.</li>
@@ -146,9 +148,9 @@ footer a { display: inline-block; white-space: nowrap; color: var(--muted); font
     <p>Une tablette qui reste allumée chez votre proche et ne lui demande aucun geste. Vous, vous êtes là chaque jour, même de loin.</p>
     <ul>
       <li><b>Vos photos arrivent seules</b>, en grand, avec votre prénom.</li>
-      <li><b>L'appel vidéo démarre quand elle regarde l'écran</b>, sans rien toucher.</li>
+      <li><b>L'appel vidéo démarre quand elle regarde l'écran</b>. Sinon, un toucher sur « Décrocher » suffit.</li>
       <li><b>Vous réglez tout depuis votre téléphone</b>&nbsp;: volume, Wi-Fi, rappels.</li>
-      <li><b>4G comprise</b>, pas besoin de box. 29,90&nbsp;€ par mois, tout compris.</li>
+      <li><b>Avec ou sans box</b>. 29,90&nbsp;€ par mois avec la carte SIM 4G, 19,90&nbsp;€ sur la box de votre proche, et 60&nbsp;€ une seule fois à la mise en service.</li>
     </ul>
     <a class="btn" href="/">Découvrir Papote</a>
     <p class="rassure">Sans engagement · 30 jours pour changer d'avis · livraison offerte</p>

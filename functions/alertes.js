@@ -211,6 +211,8 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
     .catch((e) => logger.error('Envois vus regroupés en erreur', e && e.message));
   // Battement : le bilan de chaque heure et la page santé voient si cette surveillance s'arrête (surveillance.js).
   await require('./surveillance').battre(db, 'alertesTablettes', { maintenant, logger });
+  // Les fonctions que quelqu'un attend (appels, SOS, connexion, site) ne s'endorment pas (garde-au-chaud.js, 27/12).
+  await require('./garde-au-chaud').garder({ maintenant });
   const [enPause, parFamille, enRetour] = await Promise.all([
     famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); }),
     tablettesARegarder(db, maintenant),

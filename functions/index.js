@@ -168,7 +168,7 @@ async function tarifs(formule, tablette, { reprise = false } = {}) {
 // (« trial » Stripe), ni pendant les 30 jours pour changer d'avis qui suivent la réception (debutApresReception),
 // puis un prélèvement par mois ; le mois en cours est prélevé à l'arrêt (prelevementDernierMois).
 // Chaque mois utilisé est donc payé une fois, à terme échu.
-async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise }) {
+async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise, paie }) {
   const metadata = { formule, tablette, ...(relais ? livraison.relaisVersMeta(relais) : {}), ...(proche ? couverture.procheVersMeta(proche) : {}) };
   if (dejaInstallee) metadata.dejaInstallee = '1';
   // Reprise après une résiliation, tablette encore chez le proche : pas de 60 €, rien à annuler (C3).
@@ -179,6 +179,8 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
   if (reservation && reservation.delai) metadata.delai = reservation.delai;
   // Case « nouvelles de Papote par e-mail » cochée sur commande.html : reportée sur la commande.
   if (accord) metadata.accord = '1';
+  // Qui paiera l'abonnement, dit sur le site (abonnement.js payeurAnnonce) : gardé sur la commande.
+  if (paie) metadata.paie = paie;
   if (fid) metadata.fid = fid;
   // Plus d'essai gratuit affiché (Tanguy, 2026-10-27) : une date de premier prélèvement, estimée d'après le délai
   // annoncé puis recalée à l'envoi (debutApresReception), et une phrase sous le bouton qui dit la règle.
@@ -846,6 +848,7 @@ async function fermerPaiement(r) {
 }
 
 exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   if (!commandePermise(req)) {
     // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
     // « Être prévenu » (avant 07/12 : une ancre #lancement qui n'existait plus, retour à l'accueil sans un mot).
@@ -853,7 +856,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     return;
   }
   const tablette = 'incluse';
-  const formule = regles.formuleVendue(req.query.formule, req.query.tablette || tablette);
+  // L'offre sur la box (19,90 €, sans carte SIM) est ouverte sans attendre NOVA (Tanguy, 29/12) : seul le crédit d'impôt en dépend.
+  const formule = regles.formuleVendue(req.query.formule, req.query.tablette || tablette, { box: true });
   if (!formule) {
     res.redirect(303, `${SITE_VITRINE.value()}/#tarifs`);
     return;
@@ -862,7 +866,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
   // laisse payer que si elle passe, mais un lien ancien ou modifié ne doit pas ouvrir le paiement.
   const proche = await couverture.procheDepuisRequete(req.query);
   // Chaque refus dit son motif à la page de commande (audit du 11/11) : avant, elle revenait remplie sans un mot.
-  if (!proche || !proche.eligible) {
+  // Sur la box du proche, pas de carte SIM : la 4G n'entre pas en compte, seule sa ville est demandée.
+  if (!proche || (formule !== regles.FORMULE_BOX && !proche.eligible)) {
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?refus=4g`);
     return;
   }
@@ -903,7 +908,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1${await stock.victimeDeSonSucces(db) ? '&succes=1' : ''}`);
       return;
     }
-    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation });
+    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation, paie: regles.payeurAnnonce(req.query.paie) });
     await stock.noterSession(db, reservation.doc, { session: session.id, url: session.url, cle })
       .catch((e) => logger.error('Page de paiement non notée sur la réservation', e.message));
     // Lien d'une relance : le panier d'origine est déjà noté.
@@ -969,13 +974,13 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
     if (await colisRetourParti(fid)) {
       throw new HttpsError('failed-precondition', 'Votre tablette est déjà en route vers Papote : attendez qu\'elle arrive, puis vous pourrez recommander.');
     }
-    const session = await sessionPaiement({ formule, tablette, fid, email, client, dejaInstallee: true, reprise: true });
+    const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true, reprise: true });
     return { url: session.url };
   }
   // Tablette déjà installée chez le proche (la famille naît au jumelage) : rien à envoyer, le premier
   // mois court dès aujourd'hui et le premier prélèvement tombe 30 jours plus tard.
   if (await tabletteInstallee(fid)) {
-    const session = await sessionPaiement({ formule, tablette, fid, email, client, dejaInstallee: true });
+    const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
     return { url: session.url };
   }
   const reservation = await reserverTablette();
@@ -2128,6 +2133,7 @@ async function paiementTermine(session) {
       nom: details.name || null,
       telephone: details.phone || null,
       formule: meta.formule || null,
+      ...(regles.payeurAnnonce(meta.paie) ? { paie: meta.paie } : {}),
       tablette: meta.tablette || null,
       livraison: livraison.relaisDepuisMeta(meta)
         || (adresse ? { nom: adresse.name || null, adresse: adresse.address || null } : null),
@@ -2942,22 +2948,24 @@ async function prelevementDernierMois(abo) {
 // firebase.vitrine.json envoie « /temoignages » ici ; le gabarit vitrine/temoignages.html (non indexé) est relu toutes
 // les 5 minutes. Seuls les avis visibles, datés et avec l'accord de la famille y paraissent ; sinon la page garde son
 // message « Papote vient de démarrer ». Gardée 10 minutes, comme l'accueil.
-let gabaritTemoignages = { html: '', lu: 0 };
+async function relireGabarit(g, fichier) {
+  if (g.html && Date.now() - g.lu <= 300e3) return;
+  const r = await fetch(`${SITE_VITRINE.value()}/${fichier}`);
+  if (!r.ok) throw new Error(`${fichier} : ${r.status}`);
+  g.html = await r.text();
+  g.lu = Date.now();
+}
+const gabaritTemoignages = { html: '', lu: 0 };
 exports.temoignages = onRequest({ maxInstances: 3, memory: '256MiB' }, async (req, res) => {
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   try {
-    if (!gabaritTemoignages.html || Date.now() - gabaritTemoignages.lu > 300e3) {
-      const r = await fetch(`${SITE_VITRINE.value()}/temoignages.html`);
-      if (!r.ok) throw new Error(`temoignages.html : ${r.status}`);
-      gabaritTemoignages = { html: await r.text(), lu: Date.now() };
-    }
-    let liste = [];
-    try {
-      // Tous les avis (pas seulement les visibles) : la moyenne compte aussi les notes non publiées.
-      const snap = await db.collection('avis').limit(1000).get();
-      liste = snap.docs.map((d) => d.data());
-    } catch (e) {
-      logger.warn('Témoignages illisibles', e.message);
-    }
+    // Gabarit et avis lus en même temps (27/12) : la page n'attend que le plus lent des deux.
+    // Tous les avis (pas seulement les visibles) : la moyenne compte aussi les notes non publiées.
+    const [, liste] = await Promise.all([
+      relireGabarit(gabaritTemoignages, 'temoignages.html'),
+      db.collection('avis').limit(1000).get().then((snap) => snap.docs.map((d) => d.data()))
+        .catch((e) => { logger.warn('Témoignages illisibles', e.message); return []; }),
+    ]);
     res.set('Cache-Control', 'public, max-age=600, s-maxage=600');
     res.type('html').send(avis.pageAvecTemoignages(gabaritTemoignages.html, liste));
   } catch (e) {
@@ -2971,32 +2979,24 @@ exports.temoignages = onRequest({ maxInstances: 3, memory: '256MiB' }, async (re
 // firebase.vitrine.json envoie « / » ici. Le gabarit vitrine/accueil.html est relu toutes les 5 minutes ;
 // la page est gardée 10 minutes par le navigateur et le CDN (Tanguy, 20/11) : un avis modifié dans l'admin apparaît
 // en 10 à 15 minutes, et le bouton « Commander » / « Être prévenu » peut avoir jusqu'à 10 minutes de retard.
-let gabaritAccueil = { html: '', lu: 0 };
+const gabaritAccueil = { html: '', lu: 0 };
 exports.accueil = onRequest({ maxInstances: 5, memory: '256MiB', secrets: [STRIPE_SECRET] }, async (req, res) => {
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   try {
-    if (!gabaritAccueil.html || Date.now() - gabaritAccueil.lu > 300e3) {
-      const r = await fetch(`${SITE_VITRINE.value()}/accueil.html`);
-      if (!r.ok) throw new Error(`accueil.html : ${r.status}`);
-      gabaritAccueil = { html: await r.text(), lu: Date.now() };
-    }
-    let liste = [];
-    try {
-      const snap = await db.collection('avis').where('visible', '==', true).limit(avis.MAX_AVIS * 2).get();
-      liste = snap.docs.map((d) => d.data());
-    } catch (e) {
-      logger.warn('Avis illisibles', e.message);
-    }
+    // Gabarit, avis et stock lus en même temps (27/12) : avant, l'un après l'autre, le visiteur attendait la somme.
     // Stock écrit dans la page : « Commander » ou « Être prévenu » dès le premier dessin (Tanguy, 17/11). Gardée
     // 10 minutes (Tanguy, 20/11 ; /api/stock reste à 60 s) : la page de commande et le paiement revérifient le stock.
-    let etat = null;
-    try {
+    const [, liste, etat] = await Promise.all([
+      relireGabarit(gabaritAccueil, 'accueil.html'),
+      db.collection('avis').where('visible', '==', true).limit(avis.MAX_AVIS * 2).get().then((snap) => snap.docs.map((d) => d.data()))
+        .catch((e) => { logger.warn('Avis illisibles', e.message); return []; }),
       // Commandes pas encore ouvertes : « bientot » (Être prévenu, « Les commandes ouvrent très bientôt »).
-      if (!commandesOuvertes()) etat = 'bientot';
-      else if (stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) etat = true;
-      else etat = await stock.victimeDeSonSucces(db) ? 'succes' : false;
-    } catch (e) {
-      logger.warn('Accueil : stock illisible, la page le demandera', e.message);
-    }
+      (async () => {
+        if (!commandesOuvertes()) return 'bientot';
+        if (stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) return true;
+        return await stock.victimeDeSonSucces(db) ? 'succes' : false;
+      })().catch((e) => { logger.warn('Accueil : stock illisible, la page le demandera', e.message); return null; }),
+    ]);
     res.set('Cache-Control', 'public, max-age=600, s-maxage=600');
     res.type('html').send(stock.pageAvecStock(avis.pageAvecAvis(gabaritAccueil.html, liste), etat));
   } catch (e) {
@@ -3792,7 +3792,7 @@ async function mailEnvoi(event, avant, apres) {
   if (apres.remise === 'main-propre') {
     if (avant.remise === 'main-propre' || apres.mailEnvoiLe) return;
     try {
-      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, preparee: apres.famillePreparee === true, lien: await lienDirectPayeur(apres).catch(() => null) }));
+      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, formule: apres.formule, lien: await lienDirectPayeur(apres).catch(() => null) }));
       await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
     } catch (e) {
       logger.error(`Commande ${event.params.id} : e-mail de remise non parti`, e.message);
@@ -3806,10 +3806,9 @@ async function mailEnvoi(event, avant, apres) {
   // la fin de ce délai, ici côté serveur (même si l'admin est fermé), puis ne part que si le colis est toujours déposé.
   if (!(await toujoursDepose(event.data.after.ref, apres))) return;
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
-  const code = apres.code ? regles.afficherCode(apres.code) : null;
   try {
     await envoyerMail(apres.email, mail.colisParti({
-      nom: apres.nom, suivi: apres.suivi, relais, code, preparee: apres.famillePreparee === true,
+      nom: apres.nom, suivi: apres.suivi, relais, formule: apres.formule,
       lien: livraison.lienSuivi(apres.suivi, relais && relais.cp),
     }));
     await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
@@ -3842,7 +3841,7 @@ async function tabletteRepartie(event, avant, apres) {
   const relais = apres.livraison && apres.livraison.transporteur ? apres.livraison : null;
   try {
     await envoyerMail(apres.email, mail.tabletteRepartie({
-      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
+      nom: apres.nom, reparee: r.statut === 'reparation', suivi, relais, formule: apres.formule, lien: suivi ? livraison.lienSuivi(suivi, relais && relais.cp) : null,
     }));
     await event.data.after.ref.update({ 'remplacement.mailDepart': suivi || 'sans-suivi' });
   } catch (e) {
@@ -4058,7 +4057,7 @@ async function rappelsJumelage() {
     if (!numero || !c.email) continue;
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
-        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
+        nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, formule: c.formule,
         lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
