@@ -107,6 +107,7 @@ test('entrées et sorties : leur propre page, un mois par ligne, et la recherche
   await p.locator('#dx-corps .gf .menu-points-bouton').click({ timeout: 20_000 });
   await p.getByRole('menuitem', { name: 'Entrées et sorties' }).click();
   const page = p.locator('#dx-corps');
+  await page.getByRole('heading', { name: 'Entrées et sorties : Chargeur' }).waitFor();
   await page.locator('button[data-mois="2026-10"]').click(); // tout est replié
   await page.getByText('Prise abîmée').waitFor();
   const septembre = page.locator('button[data-mois="2026-09"]');
