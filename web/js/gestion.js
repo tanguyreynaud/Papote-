@@ -6043,8 +6043,6 @@ function depensesParMois(deps) {
     zone = h('div', { id: 'l-depenses', class: 'grosse-liste' });
     $('t-achats').closest('.table').after(zone);
   }
-  // Liste qui arrive (vide ou cachée jusque-là, ex. après « Ranger les factures ») : en fondu, une fois.
-  if (!zone.childElementCount || zone.offsetParent === null) zone.classList.add('arrive-tout');
   const aTraiter = (d) => d.aVerifier || d.confirmation || (!(d.pieces || []).length && !d.justificatif && !d.sansFactureVendeur);
   const etatEnCouleur = (d) => (d.aVerifier ? h('span', { class: 'gl-etat rouge' }, 'À vérifier')
     : d.confirmation ? h('span', { class: 'gl-etat' }, 'Facture à ajouter')
@@ -6108,6 +6106,11 @@ function depensesParMois(deps) {
     if (ouvert) corps.push(bloc(cle, l, !!filtreDepenses));
   }
   if (!liste.length) corps.push(h('p', { class: 'gl-vide' }, q ? 'Aucune dépense ne correspond.' : filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.'));
+  // Rien n'a changé (la page est redessinée après « Ranger les factures », une donnée lue…) : la liste à l'écran
+  // reste, au lieu d'être remplacée par un double exact qui « surgit » (balayage fluide, 29/12).
+  const signature = corps.map((e) => e.outerHTML).join('');
+  if (zone.signature === signature && zone.childElementCount) return;
+  zone.signature = signature;
   zone.replaceChildren(...corps);
 }
 
