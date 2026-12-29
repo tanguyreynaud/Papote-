@@ -977,14 +977,15 @@ const ETAPES_RETOUR_QR = [
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
 ];
 const APPLI_RETOUR = { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT };
-const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur 5 €, câble 5 €, carte SIM 10 €.';
+// Colis revenu avec la tablette mais incomplet. Sur la box (formule « wifi »), pas de carte SIM.
+const manquantsDits = (formule) => `S'il manque seulement un accessoire dans le colis, vous ne payez que lui : chargeur 5 €, câble 5 €${formule === 'wifi' ? '' : ', carte SIM 10 €'}.`;
 
 // Abonnement terminé ou commande annulée après l'envoi : la tablette prêtée est attendue.
 // retractation : montant remboursé au retour (centimes), sinon null.
 // deces : arrêt après le décès du proche (resilierAbonnement { motif: 'deces' }) : pas de « Merci de nous avoir fait
-// confiance ! », pas de somme en gras ; la règle des 150 € reste écrite, en petit, avec une porte ouverte.
+// confiance ! », pas de somme en gras ; la règle du matériel facturé reste écrite, en petit, avec une porte ouverte.
 const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, répondez simplement à cet e-mail : nous trouverons une solution ensemble.';
-function retourTablette({ nom, avant, retractation, montant, deces }) {
+function retourTablette({ nom, formule, avant, retractation, montant, deces }) {
   if (deces) {
     // « à votre rythme » et plus « quand vous serez prêt » (3e relecture, 10/12) : on ne sait pas si l'on écrit à un homme
     // ou à une femme, et le titre ne doit rien supposer, surtout dans un deuil.
@@ -995,7 +996,7 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
       { etapes: ETAPES_RETOUR_QR },
       { encadre: `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>.${retractation > 0
         ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b>.` : ''} ${RETOUR_DECES}` },
-      montant ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : null,
+      montant ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${manquantsDits(formule)}` } : null,
     ], APPLI_RETOUR);
   }
   return message('Comment nous rendre la tablette Papote', [
@@ -1007,7 +1008,7 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
       ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
       : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : ''}` },
-    (retractation != null && retractation > 0) || !montant ? null : MANQUANTS,
+    (retractation != null && retractation > 0) || !montant ? null : manquantsDits(formule),
   ], APPLI_RETOUR);
 }
 
@@ -1154,7 +1155,7 @@ const numeroDuPayeur = (code) => (code
 // votre confiance » ni de « Date limite » sèche.
 // cassee : tablette cassée déjà remplacée (remplacement.raison « casse ») : c'est l'ancienne tablette qui revient, pas
 // « l'élément à remplacer » avec « Gardez la tablette : elle continue de fonctionner » (4e relecture, 10/12).
-function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false }) {
+function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false }) {
   const rembourse = fin && preleve
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
@@ -1194,7 +1195,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       'Gardez la tablette : elle continue de fonctionner.',
     ] },
     fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : '')}` } : (rembourse || null),
-    fin && !rembourse && montant ? (deces ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : MANQUANTS) : null,
+    fin && !rembourse && montant ? (deces ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${manquantsDits(formule)}` } : manquantsDits(formule)) : null,
   ], { texte: 'Imprimer le bon de retour', lien });
 }
 
@@ -1298,10 +1299,10 @@ function detteRappel({ nom, famille, montant, liens = [], dernier = false, finLe
 }
 
 // Tablette jamais rendue dans les 30 jours (restitutions) : le matériel prêté est prélevé.
-function materielNonRendu({ nom, montant, avant }) {
+function materielNonRendu({ nom, montant, detail, avant }) {
   return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
     bonjour(nom),
-    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, carte SIM, chargeur, câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
+    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (${detail || 'tablette, carte SIM, chargeur, câble'}) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }
@@ -1333,14 +1334,15 @@ function miseEnDemeure({ nom, montant, impaye }) {
 
 // Tablette remplacée chez le client (casse, perte ou vol) : ce qui a été prélevé et pourquoi (Tanguy, 11/11).
 function remplacementPreleve({ nom, montant, raison }) {
+  const sansRetour = raison === 'perte' || raison === 'vol';
   return message('Votre tablette Papote est remplacée', [
     bonjour(nom),
-    raison === 'perte'
-      ? '<b>Une nouvelle tablette part chez vous</b> pour remplacer celle qui a été perdue ou volée.'
+    sansRetour
+      ? `<b>Une nouvelle tablette part chez vous</b> pour remplacer celle qui a été ${raison === 'vol' ? 'volée' : 'perdue'}.`
       : '<b>Une nouvelle tablette part chez vous</b> pour remplacer celle qui est cassée.',
     // Vrai que la banque ait déjà payé ou non (prélèvement SEPA « en attente de la banque ») : jamais « ont été prélevés ».
-    { encadre: `Comme prévu dans nos conditions, le prélèvement de <b>${euros(montant)}</b> pour ${raison === 'perte' ? 'le matériel prêté' : 'la tablette cassée'} est lancé sur votre compte. Il peut mettre quelques jours à apparaître.` },
-    raison === 'perte' ? null : 'Vous recevrez aussi un e-mail pour nous renvoyer l\'ancienne tablette, sans frais.',
+    { encadre: `Comme prévu dans nos conditions, le prélèvement de <b>${euros(montant)}</b> pour ${raison === 'vol' ? 'le matériel prêté (prix réduit, grâce à votre dépôt de plainte)' : sansRetour ? 'le matériel prêté' : 'la tablette cassée'} est lancé sur votre compte. Il peut mettre quelques jours à apparaître.` },
+    sansRetour ? null : 'Vous recevrez aussi un e-mail pour nous renvoyer l\'ancienne tablette, sans frais.',
   ].filter(Boolean));
 }
 

@@ -131,7 +131,7 @@ if (!CLE) {
     // Le sujet ne dit pas le montant (« Votre tablette Papote est remplacée ») : on lit le texte de l'e-mail.
     assert.ok(s.boite.some((m) => m.a === email && /130/.test(m.texte || '') && /cassée/i.test(m.texte || '')), 'e-mail du prélèvement de la casse');
 
-    // 7. Perte ou vol (150 €, carte SIM comprise) par prélèvement SEPA : le client a remplacé sa carte par un mandat SEPA (IBAN de test de
+    // 7. Perte (200 €, carte SIM comprise) par prélèvement SEPA : le client a remplacé sa carte par un mandat SEPA (IBAN de test de
     //    Stripe qui accepte). Le prélèvement part « en cours » (la banque répond plus tard) et n'est jamais refusé.
     const mandat = await api.setupIntents.create({
       customer: session.customer, payment_method_types: ['sepa_debit'], confirm: true, usage: 'off_session',
@@ -144,19 +144,19 @@ if (!CLE) {
     const neuve2 = await a.tablettePreparee();
     await a.simSurTablette(neuve2);
     const perte = await remplacer(neuve2, 'perte', 'perdue');
-    assert.strictEqual(perte.montant, 15000, 'perte : 150 €');
+    assert.strictEqual(perte.montant, 20000, 'perte : 200 €');
     await s.calme();
     c = await commande(id);
     assert.strictEqual(c.remplacement.statut, 'preleve', `perte : ${JSON.stringify(c.remplacement)}`);
-    let pi150 = await api.paymentIntents.retrieve(c.remplacement.paiement, { expand: ['payment_method'] });
-    assert.deepStrictEqual([pi150.amount, pi150.currency, pi150.payment_method.type], [15000, 'eur', 'sepa_debit'], 'perte : 150 € par prélèvement SEPA');
+    let piPerte = await api.paymentIntents.retrieve(c.remplacement.paiement, { expand: ['payment_method'] });
+    assert.deepStrictEqual([piPerte.amount, piPerte.currency, piPerte.payment_method.type], [20000, 'eur', 'sepa_debit'], 'perte : 200 € par prélèvement SEPA');
     // La banque de test répond en quelques secondes ou minutes : on attend 30 secondes au plus, seul un refus compte.
-    for (let i = 0; i < 6 && pi150.status === 'processing'; i += 1) {
+    for (let i = 0; i < 6 && piPerte.status === 'processing'; i += 1) {
       await new Promise((ok) => setTimeout(ok, 5000));
-      pi150 = await api.paymentIntents.retrieve(pi150.id);
+      piPerte = await api.paymentIntents.retrieve(piPerte.id);
     }
-    assert.ok(['processing', 'succeeded'].includes(pi150.status), `perte : prélèvement SEPA ${pi150.status} (${(pi150.last_payment_error || {}).message || ''})`);
-    console.log(`Prélèvements après coup : 130 € carte ${pi130.status}, 140 € SEPA ${pi150.status}`);
+    assert.ok(['processing', 'succeeded'].includes(piPerte.status), `perte : prélèvement SEPA ${piPerte.status} (${(piPerte.last_payment_error || {}).message || ''})`);
+    console.log(`Prélèvements après coup : 130 € carte ${pi130.status}, 140 € SEPA ${piPerte.status}`);
 
     // [accroc 7] et toute autre erreur des fonctions (webhook refusé, logger.error, secret non déclaré).
     await s.calme();

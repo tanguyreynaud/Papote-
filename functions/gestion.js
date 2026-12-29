@@ -1013,6 +1013,8 @@ exports.gestionDonnees = onCall(async (request) => {
         nom: c.nom || null,
         telephone: c.telephone || null,
         formule: c.formule || null,
+        // Prix du matériel jamais rendu acceptés à la commande (abonnement.js, BAREME) : « Matériel reçu » les affiche.
+        bareme: Number(c.bareme) || null,
         tablette: c.tablette || null,
         livraison: c.livraison || null,
         expedition: c.expedition || null,
@@ -1039,7 +1041,7 @@ exports.gestionDonnees = onCall(async (request) => {
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         relances: (c.relances || []).map((x) => ({ le: x.le || null, moyen: x.moyen || null, resultat: x.resultat || null })),
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
-          retenue: c.restitution.retenue || 0,
+          retenue: c.restitution.retenue || 0, vol: c.restitution.vol === true,
           // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
           recueLe: ms(c.restitution.recueLe) || null, manquants: c.restitution.recueLe ? (c.restitution.manquants || []) : [], montant: c.restitution.recueLe ? c.restitution.montant || 0 : null, erreur: c.restitution.recueLe ? c.restitution.erreur || null : null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
@@ -1432,7 +1434,7 @@ async function annulerPanne(commande, qui) {
 
 // Tablette en panne (Tanguy, 12/11, A9) : la nouvelle ne part qu'une fois l'ancienne REÇUE chez Papote.
 //   1er temps (sans ancienneRecue) : la panne est notée (remplacement « attente-retour »), l'ancienne passe « en retour »
-//     mais reste la tablette prêtée de la commande : jamais reçue, elle compte dans les 150 € à l'arrêt, comme avant.
+//     mais reste la tablette prêtée de la commande : jamais reçue, elle compte dans les 200 € à l'arrêt, comme avant.
 //     L'étiquette de retour se fait ensuite (gestionEtiquette). Rejoué (double clic) : rien de plus.
 //   2e temps ({ ancienneRecue: true, nouveau }) : l'ancienne est notée « revenue » (à vérifier) et quitte la commande,
 //     la nouvelle part avec la carte SIM de l'ancienne. Rejoué juste après : la même réponse, rien ne bouge deux fois.
@@ -1442,7 +1444,7 @@ async function annulerPanne(commande, qui) {
 async function articlesRemplacement(d, qui, kit, neuve, commande) {
   const partis = await bougerArticles(quantitesPropres(d.articles) || {}, -1, { motif: 'Remplacement', par: qui, commande });
   // Perte ou vol : tout le matériel prêté est facturé perdu, rien ne reviendra avec la nouvelle.
-  const perte = d.raison === 'perte';
+  const perte = regles.sansRetour(d.raison);
   if (perte) await noterPerdus(kit.get('articlesPartis') || [], { motif: 'Perdu avec la tablette', par: qui, commande });
   const total = new Map((perte ? [] : kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
   for (const a of partis) total.set(a.id, { ...a, n: a.n + ((total.get(a.id) || {}).n || 0) });
@@ -1488,7 +1490,7 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
     if (refus) throw new HttpsError('failed-precondition', refus);
     const r = c.get('remplacement') || {};
     // L'étiquette de retour de la tablette en panne a servi : rangée à part (2e passe, 10/12). Restée en place, la fin
-    // de contrat d'après la prenait pour son colis de retour (« en route », jamais de 150 €, pas de nouveau QR code).
+    // de contrat d'après la prenait pour son colis de retour (« en route », jamais de 200 €, pas de nouveau QR code).
     const etiquette = c.get('etiquettes.retour');
     // Déclarée d'avant, réparation ratée comprise : les jours sans tablette partent de là (panne-prorata.js).
     const enCours = ['attente-retour', 'reparation'].includes(r.statut);
@@ -1637,12 +1639,12 @@ async function remplacer(d, qui) {
       throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
     }
     if (neuve.get('fid')) throw new HttpsError('failed-precondition', 'Cette tablette est dans une famille : pas à vendre. Choisissez-en une autre.');
-    // Raison (Tanguy, 11/11) : panne (gratuit), casse (130 €) ou perte/vol (150 €).
+    // Raison (Tanguy, 11/11) : panne (gratuit), casse (130 €), perte (200 €) ou vol avec dépôt de plainte (150 €).
     const raison = d.raison;
     const cmd = (await db().doc(`commandes/${commande}`).get()).data() || {};
     const montant = regles.montantRemplacement(raison, cmd);
-    if (montant == null) throw new HttpsError('invalid-argument', 'Choisissez la raison du remplacement : panne, casse, ou perte et vol.');
-    const perdue = raison === 'perte';
+    if (montant == null) throw new HttpsError('invalid-argument', 'Choisissez la raison du remplacement : panne, casse, perte ou vol.');
+    const perdue = regles.sansRetour(raison);
     // La remplaçante part avec sa propre carte SIM, sinon avec celle de l'ancienne : avec un numéro, toujours.
     // Perte ou vol : la carte SIM est partie avec l'ancienne tablette, la remplaçante doit avoir la sienne.
     const avecSim = neuve.get('simId') || perdue ? neuve.data() : { ...neuve.data(), simId: kit.get('simId') || null };
@@ -4496,7 +4498,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // « Colis perdu » (perdu: true, passe chaîne commande du 10/12) : Mondial Relay a perdu le colis, une AUTRE tablette doit
 // partir. Avant, le seul chemin était « Reprendre le colis » : le parcours se rouvrait sur « Déposer au relais » avec la
 // tablette perdue et l'étiquette déjà servie, et « Colis déposé » répondait « Reliez d'abord la tablette… » sans dire
-// quoi faire ; « Remplacer un élément » (perte) prélevait 150 € au client pour une faute du transporteur. Ici : la
+// quoi faire ; « Remplacer un élément » (perte) prélevait le matériel au client pour une faute du transporteur. Ici : la
 // tablette partie passe « Perdue » (elle n'entrera jamais dans une famille), sa carte SIM « suspendue », toutes deux
 // détachées de la commande ; le parcours d'envoi repart de « Choisir la tablette », sans étiquette ni suivi (une nouvelle
 // étiquette est payée, et le nouveau numéro part par e-mail au client : colisRepris.mailSuivi garde l'ancien).

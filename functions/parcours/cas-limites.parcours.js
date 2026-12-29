@@ -284,7 +284,7 @@ test('client qui recommande pour une autre grand-mère : la commande suit la nou
   assert.strictEqual((await s.lire(`families/${f2}`)).abonnement.statut, 'actif', 'pas de pause 48 h plus tard');
 });
 
-test('résiliation après le premier mois : dernier mois prélevé, rappel de retour, 150 € si la tablette ne revient pas', async () => {
+test('résiliation après le premier mois : dernier mois prélevé, rappel de retour, 200 € si la tablette ne revient pas', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const julie = await s.compte('Julie', 'julie@exemple.fr');
   const t = await a.tablettePreparee();
@@ -323,7 +323,7 @@ test('résiliation après le premier mois : dernier mois prélevé, rappel de re
   c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
   const pi = s.stripe.etat.paiements.get(c.restitution.paiement);
-  assert.strictEqual(pi.amount, 15000, 'tablette, chargeur, câble et carte SIM (pas d\'enceinte dans le colis)');
+  assert.strictEqual(pi.amount, 20000, 'tablette, chargeur, câble et carte SIM (pas d\'enceinte dans le colis)');
 });
 
 test('installation abandonnée en route : un autre proche la reprend 30 minutes après', async () => {
@@ -553,7 +553,7 @@ test('code promo à 100 % pour toujours (mamie de la famille) : tablette pas ren
   c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'attendue', 'rien facturé');
   assert.ok(c.restitution.sansFraisLe, 'noté sans frais');
-  assert.ok(![...s.stripe.etat.paiements.values()].some((p) => p.amount === 15000), 'pas de 150 € chez Stripe');
+  assert.ok(![...s.stripe.etat.paiements.values()].some((p) => p.amount === 20000), 'pas de 200 € chez Stripe');
   assert.strictEqual(mailsA('contact@mapapote.fr').filter((m) => /rien prélevé \(code promo\)/.test(m)).length, 1, 'Papote prévenu une seule fois');
   assert.ok(!s.boite.some((m) => m.a === paul.email && /prélevés|mise en demeure/i.test(`${m.sujet} ${m.texte}`) && /150/.test(m.texte || '')), 'aucun e-mail de prélèvement au client');
 });
