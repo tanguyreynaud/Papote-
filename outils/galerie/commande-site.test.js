@@ -655,13 +655,16 @@ test('Accueil, une tablette au stock : « Commander » visible dès le premier d
   await ctx.close();
 });
 
-test('Accueil, plus de tablette : « Être prévenu » directement, jamais « Commander » d\'abord', async () => {
+test('Accueil, plus de tablette : « Voir les prix » directement, jamais « Commander » d\'abord ; « Être prévenu » sous les prix', async () => {
   const { ctx, page, erreurs, demandes, premier } = await accueilAvecStock('complet', { lenteur: 5000 });
   await page.waitForLoadState('domcontentloaded');
   const b = page.locator('.hero .js-commander');
-  assert.strictEqual((await b.innerText()).trim(), 'Être prévenu');
+  assert.strictEqual((await b.innerText()).trim(), 'Voir les prix');
+  assert.strictEqual(await b.getAttribute('href'), '#tarifs');
+  const sousPrix = await page.$$eval('#tarifs .js-commander', (l) => l.map((x) => `${x.textContent.trim()} ${x.getAttribute('href')}`));
+  assert.deepStrictEqual(sousPrix, ['Être prévenu #prevenir', 'Être prévenu #prevenir']);
   assert.ok(await b.isVisible());
-  assert.ok(premier.texte === 'Être prévenu' || !premier.visible, `« ${premier.texte} » affiché avant « Être prévenu »`);
+  assert.ok(premier.texte === 'Voir les prix' || !premier.visible, `« ${premier.texte} » affiché avant « Voir les prix »`);
   assert.deepStrictEqual(demandes, [], 'le stock n\'est pas redemandé : il est dans la page');
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
@@ -1046,6 +1049,61 @@ test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « C
   assert.doesNotMatch(page.url(), /complet/);
   await page.locator('.hero .js-commander').tap();
   await page.waitForURL(/commande\.html/);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Offre sur la box (29/12), sans NOVA : 19,90 €, ville acceptée sans vérifier la 4G, « Payer » demande la formule wifi', async () => {
+  const { ctx, page, erreurs, appels } = await ouvrir('commande.html?formule=wifi', { commander: 'attend' });
+  assert.ok(await page.locator('#formules input[value=wifi]').isChecked());
+  assert.match(await page.locator('#barre-mensuel').innerText(), /19,90/);
+  await remplir(page);
+  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  await page.locator('#payer').click();
+  await page.waitForTimeout(300);
+  assert.match(appels[0], /formule=wifi/);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Offre changée en route : la ville reste, la 4G est vérifiée pour la carte SIM, plus pour la box', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  assert.ok(await page.locator('#formules input[value=sim]').isChecked());
+  await remplir(page);
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
+  await page.locator('#formules input[value=wifi]').check();
+  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=wifi/);
+  await page.locator('#formules input[value=sim]').check();
+  await page.getByText('La 4G passe bien chez votre proche.').waitFor();
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
+  await ctx.close();
+});
+
+test('Menu du haut sur la commande et « Comprendre Papote » : pas de « Commander », Retour du téléphone le ferme, rien de tapé n\'est perdu', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html?formule=sim');
+  const nom = page.getByPlaceholder('Ex. : Mamie Emma');
+  await nom.fill('Mamie Lou');
+  const ouvert = () => page.evaluate(() => document.getElementById('haut').classList.contains('ouvert'));
+  await page.locator('#menu-bouton').click();
+  assert.strictEqual(await ouvert(), true);
+  assert.doesNotMatch(await page.locator('#menu').innerText(), /Commander/);
+  await page.goBack();
+  assert.strictEqual(await ouvert(), false);
+  assert.strictEqual(await nom.inputValue(), 'Mamie Lou');
+  await page.goto(page.url().replace(/commande\.html.*/, 'decouvrir.html'));
+  await page.locator('#suivant').click();
+  await page.waitForTimeout(700);
+  const etape = () => page.locator('#barres i.on').count();
+  assert.strictEqual(await etape(), 2);
+  await page.locator('#menu-bouton').click();
+  assert.doesNotMatch(await page.locator('#menu').innerText(), /Commander/);
+  await page.goBack();
+  assert.strictEqual(await ouvert(), false);
+  assert.strictEqual(await etape(), 2, 'le menu refermé laisse sur la même étape');
+  await page.locator('#tour-retour').click();
+  await page.waitForTimeout(700);
+  assert.strictEqual(await etape(), 1);
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
 });
