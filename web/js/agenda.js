@@ -4,7 +4,7 @@ import {
   db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
 import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD } from './ui.js';
-import { ajouterAMonAgenda, premierJour } from './mon-agenda.js';
+import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
 
 const $ = (id) => document.getElementById(id);
 const JOURS_COURTS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
@@ -285,6 +285,29 @@ function inchangee(ul, lignes) {
   return false;
 }
 
+/** Le menu « ⋮ » d'un rappel. */
+async function menuRappel(r, li, gere, copiable) {
+  const options = [];
+  if (gere && !document.body.classList.contains('abo-arrete')) { // abonnement arrêté : rien ne part vers la tablette
+    options.push(enPause(r)
+      ? { label: unJourSaute(r) && !dejaPasse(r) ? `Le laisser sonner ${jourLong(r.enPauseJusquau).split(' ')[0]}` : 'Reprendre', value: 'pause', icone: 'play' }
+      : { label: 'Mettre en pause', value: 'pause', icone: 'chrono' });
+  }
+  if (copiable) {
+    const sous = noteAgenda(r); // un seul agenda possible : il s'ouvre pendant ce toucher
+    options.push({ label: 'Ajouter à mon agenda', value: 'agenda', icone: 'plus', sous, faire: sous ? () => ajouterAMonAgenda(r, session.family.name) : null });
+  }
+  if (gere) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+  const choix = await chooseAction(r.title, options);
+  if (choix === 'pause') pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); });
+  else if (choix === 'agenda' && !noteAgenda(r)) ajouterAMonAgenda(r, session.family.name);
+  else if (choix === 'supprimer' && await askConfirm(`Supprimer le rappel « ${r.title} » ?`)) {
+    const depart = partir(li);
+    await depart.fini;
+    await remove('reminders', r.id).catch((e) => { depart.revenir(); throw e; });
+  }
+}
+
 function renderReminders() {
   const ul = $('reminders');
   reminders.sort((a, b) => String(a.time || '').localeCompare(String(b.time || ''))); // un rappel sans heure ne casse plus la liste
@@ -322,28 +345,20 @@ function renderReminders() {
       seen.textContent = `${session.family.name} a vu le rappel à ${heureFr(r.lastSeen.slice(11))}`;
       body.append(seen);
     }
-    // « Ajouter à mon agenda » (Tanguy, 29/12) : pour tous les proches, même ceux qui ne peuvent pas modifier le rappel.
-    // Rien à copier d'un rappel terminé, passé, ou en pause sans date de fin.
-    const copier = premierJour(r) ? document.createElement('button') : null;
-    if (copier) {
-      copier.type = 'button';
-      copier.className = 'link small agenda-edit agenda-copie';
-      copier.textContent = 'Ajouter à mon agenda';
-      copier.setAttribute('aria-label', `Ajouter à mon agenda le rappel « ${r.title} »`);
-      copier.addEventListener('click', () => ajouterAMonAgenda(r, session.family.name));
+    // « Modifier » et un menu « ⋮ » (29/12), comme pour un membre de la famille. « Ajouter à mon agenda » est pour tous
+    // les proches, même ceux qui ne peuvent pas modifier le rappel ; rien à copier d'un rappel terminé, passé, ou en
+    // pause sans date de fin.
+    if (gere) body.append(editButton(`Modifier le rappel « ${r.title} »`, () => openEdit('reminders', r)));
+    const copiable = !!premierJour(r);
+    if (gere || copiable) {
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.className = 'icon-btn member-more';
+      plus.setAttribute('aria-label', `Actions pour le rappel « ${r.title} »`);
+      plus.textContent = '⋮';
+      plus.addEventListener('click', () => menuRappel(r, li, gere, copiable));
+      li.append(plus);
     }
-    if (!gere) { if (copier) body.append(copier); ul.append(li); continue; }
-    body.append(editButton(`Modifier le rappel « ${r.title} »`, () => openEdit('reminders', r)));
-    const bPause = document.createElement('button');
-    bPause.type = 'button';
-    bPause.className = 'link small agenda-edit';
-    bPause.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'Reprendre' : `Le laisser sonner ${jourLong(r.enPauseJusquau).split(' ')[0]}`) : enPause(r) ? 'Reprendre' : 'Mettre en pause';
-    bPause.addEventListener('click', () => pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); }));
-    body.append(bPause);
-    if (copier) body.append(copier);
-    li.append(deleteButton('Supprimer ce rappel', async () => {
-      if (await askConfirm(`Supprimer le rappel « ${r.title} » ?`)) { const depart = partir(li); await depart.fini; await remove('reminders', r.id).catch((e) => { depart.revenir(); throw e; }); }
-    }));
     ul.append(li);
   }
   });

@@ -142,18 +142,28 @@ function ouvrir(ou, e) {
   else ouvrirLien(url, `${e.titre.replace(/[^\p{L}\p{N} -]/gu, '').trim().slice(0, 60) || 'Rappel'}.ics`);
 }
 
-/** La fenêtre « Ajouter à mon agenda » d'un rappel. */
+// L'appli Google Agenda d'un téléphone ouvre bien l'évènement, mais peut oublier « tous les jours » (son lien n'a pas de
+// répétition) : le dire avant, plutôt que de laisser croire que c'est fait.
+const repetitionAVerifier = (r, choix) => r.repeat !== 'once' && choix[0] === 'google' && !choix.includes('fichier');
+
+/** Un seul agenda possible (Android) : le toucher l'ouvre tout de suite, et la phrase à lire avant est sous le bouton. */
+export function noteAgenda(r) {
+  const choix = agendasPossibles();
+  if (choix.length > 1) return '';
+  return repetitionAVerifier(r, choix) ? 'Une copie. Vérifiez la répétition avant d\'enregistrer.' : 'Une copie : elle ne suivra pas les changements.';
+}
+
+/** « Ajouter à mon agenda » : ouvre l'agenda, ou demande lequel quand il y en a deux. À appeler pendant le toucher. */
 export function ajouterAMonAgenda(r, nom) {
   const e = evenement(r, nom);
   if (!e) { notice('Ce rappel est déjà passé.'); return; }
   const choix = agendasPossibles();
-  // L'appli Google Agenda d'un téléphone ouvre bien l'évènement, mais peut oublier « tous les jours » (son lien n'a
-  // pas de répétition) : le dire avant, plutôt que de laisser croire que c'est fait.
-  const verifier = !!e.regle && choix[0] === 'google' && !choix.includes('fichier');
-  fenetreMonAgenda(choix, verifier, (ou) => {
+  const aller = (ou) => {
     try { ouvrir(ou, evenement(r, nom) || e); } catch (err) {
       console.error('Agenda non ouvert', err);
       notice("L'agenda n'a pas pu s'ouvrir. Réessayez dans un instant.");
     }
-  });
+  };
+  if (choix.length === 1) aller(choix[0]);
+  else fenetreMonAgenda(choix, repetitionAVerifier(r, choix), aller);
 }
