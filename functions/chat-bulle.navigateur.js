@@ -452,6 +452,45 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // Tanguy 29/12 : le chat ne peut pas répondre et la personne parle d'un danger : ce qui se passe, puis le 15.
+    test('danger et chat coupé ou en panne : la panne d\'abord, puis le 15 ou le 112 ; jamais quand c\'est la tablette qui est tombée', async () => {
+      let panne = false;
+      const { p, contexte } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => (panne ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, body: 'erreur' }) : route.abort('internetdisconnected')),
+      });
+      const derniere = () => p.locator('.ps-ia').last().innerText();
+      await envoyerQuestion(p, 'La tablette est tombée');
+      await p.getByText(/la connexion semble coupée/).waitFor();
+      assert.match(await derniere(), /Réessayez dans un instant/);
+      assert.strictEqual(await p.getByText(/le 15 ou le 112/).count(), 0, 'la tablette est tombée : pas de 15');
+      await p.evaluate(() => localStorage.clear());
+      await p.reload();
+      await bulle(p);
+      await envoyerQuestion(p, 'Papa est tombé, il a très mal');
+      await p.getByText(/le 15 ou le 112/).waitFor();
+      assert.match(await derniere(), /^Je n'arrive pas à vous répondre, la connexion semble coupée\.\s+Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite\.$/);
+      panne = true;
+      await p.locator('.ps-reessayer').click();
+      await p.getByText(/indisponible pour le moment/).waitFor();
+      assert.match(await derniere(), /^Je suis indisponible pour le moment\.\s+Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite\.$/);
+      await contexte.close();
+    });
+
+    test('message trop long : la bulle dit que la fin est coupée, puis la mention normale revient', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      const zone = p.locator('.ps-saisie textarea');
+      const max = await zone.evaluate((z) => z.maxLength);
+      await zone.fill('x'.repeat(max - 1));
+      assert.strictEqual(await p.getByText(/Message trop long/).count(), 0);
+      await zone.fill('x'.repeat(max));
+      await p.getByText('Message trop long : la fin a été coupée. Envoyez-le en deux fois.').waitFor();
+      await zone.press('Enter');
+      await p.getByText('Réponse 1').waitFor();
+      assert.strictEqual(await p.getByText(/Message trop long/).count(), 0, 'message envoyé : la mention normale revient');
+      await contexte.close();
+    });
+
     // Tanguy 23/12 : chat en panne (réponse illisible du serveur), pas la connexion : « Réessayer » ET « Nous écrire »,
     // qui ouvre un e-mail avec la question déjà écrite. Une simple coupure n'a que « Réessayer ».
     test('chat en panne : « Réessayer » et « Nous écrire » (e-mail avec la question) ; coupure : « Réessayer » seul', async () => {

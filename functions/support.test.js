@@ -522,3 +522,13 @@ test('nombre de tablettes du chat : relu au plus une fois par heure, panne = der
   assert.strictEqual(await tablettesDuParc(db, t0 + 61 * 60e3), 42);
   assert.strictEqual(lectures, 2);
 });
+
+// ---------- Danger, quand le chat ne peut pas répondre (Tanguy, 29/12) ----------
+test('limite du jour ou panne : la panne d\'abord, puis le 15 si la personne parle d\'un danger', () => {
+  const { avecLe15 } = require('./support')._test;
+  const texte = 'Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.';
+  const dit = (content) => avecLe15(texte, [{ role: 'user', content: 'Bonjour' }, { role: 'assistant', content: 'Bonjour !' }, { role: 'user', content }]);
+  assert.strictEqual(dit('Papa est tombé, il a très mal'), 'Je suis indisponible pour le moment.\n\nSi quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.');
+  assert.strictEqual(dit('La tablette est tombée'), texte);
+  assert.strictEqual(dit('Combien ça coûte ?'), texte);
+});

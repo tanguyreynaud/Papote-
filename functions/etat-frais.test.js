@@ -76,3 +76,18 @@ test('état frais : écriture impossible → null (le chat répond avec la fiche
   assert.strictEqual(await ef.demander({ db, horodatage: () => 'H' }, 'F3', 'TAB'), null);
   assert.strictEqual(await ef.demander({ db, horodatage: () => 'H' }, 'F3', null), null);
 });
+
+test('danger : une personne, jamais la tablette', () => {
+  for (const q of ['Papa est tombé, il a très mal', 'Maman est tombée, elle ne répond plus', 'elle respire mal', 'au secours']) assert.ok(ef.danger(q), q);
+  for (const q of ['La tablette est tombée', 'écran noir après une chute', 'elle ne sonne pas', 'Comment envoyer une photo ?']) assert.ok(!ef.danger(q), q);
+});
+
+test('danger : même règle dans la bulle du chat (sans connexion) et sur le serveur', () => {
+  const lire = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8');
+  const serveur = lire('etat-frais.js');
+  const bulle = lire('../vitrine/chat-support.js');
+  for (const nom of ['DANGER', 'NOMME_LA_TABLETTE']) {
+    const regle = serveur.match(new RegExp(`const ${nom} = (/.*/i);`))[1];
+    assert.ok(bulle.includes(`${regle}.test(q)`), nom);
+  }
+});

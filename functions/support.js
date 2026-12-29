@@ -727,6 +727,13 @@ async function inscrire(ip, d) {
   return { status: 200, corps: { ok: true } };
 }
 
+// Réponse toute faite (panne, limite du jour) à quelqu'un qui parle peut-être d'un danger : la première phrase, puis le 15.
+const LE_15 = 'Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.';
+function avecLe15(reponse, messages) {
+  const question = [...messages].reverse().find((m) => m.role === 'user');
+  return question && etatFrais.danger(question.content) ? `${reponse.split('. ')[0]}.\n\n${LE_15}` : reponse;
+}
+
 exports.supportChat = onRequest(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], cors: ORIGINES, maxInstances: 3, timeoutSeconds: 60 },
   async (req, res) => {
@@ -763,7 +770,8 @@ exports.supportChat = onRequest(
     };
 
     // Plus de questions possibles aujourd'hui, IA en panne ou refus : on propose d'être recontacté.
-    const passerLaMain = (reponse) => envoyer({ reponse, contact: true });
+    // La personne parle peut-être d'un danger : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy, 29/12).
+    const passerLaMain = (reponse) => envoyer({ reponse: avecLe15(reponse, messages), contact: true });
     if (!(await quotaOk(ip))) {
       return passerLaMain('Je ne peux plus répondre aujourd’hui. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
     }
@@ -839,4 +847,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
+exports._test = { avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
