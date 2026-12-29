@@ -1129,7 +1129,7 @@ async function rechargerAccueil(t, delai = 20_000) {
     const v = [...document.querySelectorAll('main > section, main > #loading')].filter((e) => !e.hidden).map((e) => e.id).join('+');
     return !document.getElementById('rafraichir') && ok.includes(v);
   }, [avant, 'view-home'].filter((v) => v && v !== 'loading'), { timeout: delai }).catch(() => {});
-  if (avant !== 'view-home' && await t.page.evaluate(visible) === avant) await t.page.locator('#nav [data-tab="home"]').click();
+  if (avant !== 'view-home' && await t.page.evaluate(visible) === avant) await retourAccueil(t);
   await attendreVue(t, 'view-home', delai);
 }
 
