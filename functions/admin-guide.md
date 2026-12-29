@@ -6,7 +6,7 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 ## Tablette perdue ou volée
 
 1. Verrouillez-la à distance. Ouvrez la tablette dans le stock, puis « Verrouiller (perdue ou volée) » (il faut retaper son n° de série). Plus rien ne répond dessus ; les photos et données de la famille restent gardées. Si elle est éteinte, elle se verrouille dès qu'elle se reconnecte. Lien : [Ouvrir les tablettes](#stock/tablettes)
-2. Envoyez-en une autre. Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… » : d'abord la tablette, puis la carte SIM (l'ancienne carte passe « suspendue » : résiliez-la aussi chez l'opérateur). Prévenez la famille par téléphone : l'étiquette de retour qu'elle reçoit par e-mail ne sert pas si la tablette a disparu. Lien : [Ouvrir les commandes](#commandes)
+2. Envoyez-en une autre. Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… » : d'abord la tablette, puis la carte SIM (l'ancienne carte passe « suspendue » : résiliez-la aussi chez l'opérateur). Prévenez la famille par téléphone : l'étiquette de retour qu'elle reçoit par e-mail ne sert pas si la tablette a disparu. Perdue, ou volée sans plainte : raison « Perdue » (200 €, 160 € sur la box). Volée, et vous avez la photo du dépôt de plainte (Clients, Demandes) : raison « Volée, plainte reçue » (150 €, 140 € sur la box). Lien : [Ouvrir les commandes](#commandes)
 3. Rayez l'ancienne du stock. Sur sa page, menu ⋮ « Déclarer perdue ». Si elle réapparaît : ⋮ « Retrouvée », puis « Déverrouiller ». Lien : [Ouvrir les tablettes](#stock/tablettes)
 
 ## Paiement refusé (prélèvement SEPA ou carte)
