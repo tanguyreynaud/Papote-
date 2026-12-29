@@ -56,4 +56,13 @@ async function ajuster({ stripe, facture, commande, c, abonnement = null, mainte
   return 'ajustee';
 }
 
-module.exports = { numeroJour, joursEnPause, auProrata, ajuster };
+// Filet : mois prélevé en entier alors qu'il comptait des jours de pause (message invoice.created de Stripe absent ou en
+// retard). f : la facture payée. → { trop (centimes), jours, sur } ou null.
+function prelevesEnTrop(f, c) {
+  if (f.billing_reason !== 'subscription_cycle' || !(f.amount_paid > 0)) return null;
+  if (((f.lines && f.lines.data) || []).some((l) => l.metadata && l.metadata.pauseImpaye)) return null;
+  const r = auProrata(f.amount_paid, f.created * 1000, joursEnPause(c));
+  return r.jours ? { trop: f.amount_paid - r.montant, jours: r.jours, sur: r.sur } : null;
+}
+
+module.exports = { numeroJour, joursEnPause, auProrata, ajuster, prelevesEnTrop };

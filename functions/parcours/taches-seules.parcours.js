@@ -302,6 +302,9 @@ test('réglé en cours de mois : les jours de pause sont retirés du prélèveme
       const x = s.stripe.etat.factures.get(facture);
       assert.strictEqual(x.status, 'draft', 'Stripe la prélève lui-même ensuite');
       assert.ok([28, 29, 30, 31].some((n) => Math.round(2990 * (n - jours) / n) === x.amount_due), `${x.amount_due}`);
+      s.stripe.payerFacture(facture);
+      await s.calme();
+      assert.ok(!s.boite.some((m) => /Jours de pause prélevés en trop/.test(m.sujet)));
       // Le mois d'après, sans pause : plein tarif.
       s.avancer(30);
       const suivante = s.stripe.moisEnBrouillon(f.id, 'active');
@@ -309,4 +312,21 @@ test('réglé en cours de mois : les jours de pause sont retirés du prélèveme
       assert.strictEqual(s.stripe.etat.factures.get(suivante).amount_due, 2990);
     }
   }
+});
+
+test('jours de pause pas retirés (message de Stripe manqué) : Papote est prévenu, avec la somme à rendre', async () => {
+  const f = await abonnee('Zack');
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(f.id);
+  await s.calme();
+  for (let j = 0; j < 8; j += 1) { s.avancer(1); await deuxFois('finDeGrace'); }
+  s.avancer(10);
+  s.stripe.banqueAccepteEnRetard(f.id);
+  await s.calme();
+  s.avancer(12);
+  s.stripe.prelevementMensuel(f.id); // sans « invoice.created »
+  await s.calme();
+  const alertes = s.boite.filter((m) => /Jours de pause prélevés en trop/.test(m.sujet));
+  assert.strictEqual(alertes.length, 1);
+  assert.match(alertes[0].texte, /11 jours sur (28|30|31)/);
 });

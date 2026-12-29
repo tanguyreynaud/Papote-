@@ -555,7 +555,7 @@ function creerFauxStripe(horloge) {
   // Le client paie une facture ouverte depuis sa page Stripe (lien « Payer » de « Abonnement et paiement »).
   function payerFacture(factureId) {
     const f = lire('factures', 'invoice', factureId);
-    if (f.status !== 'open') throw new Error(`Facture ${factureId} : pas ouverte (${f.status})`);
+    if (!['open', 'draft'].includes(f.status)) throw new Error(`Facture ${factureId} : pas à payer (${f.status})`);
     payer(f, lire('clients', 'customer', f.customer));
     evenement('invoice.paid', f);
     // « unpaid » redevient « active » quand la plus récente facture non annulée (brouillon compris) est payée.
