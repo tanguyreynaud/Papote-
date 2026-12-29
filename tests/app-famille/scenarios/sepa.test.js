@@ -198,9 +198,9 @@ test('Autres proches, famille en SEPA, retard de paiement : jamais d\'encart ; p
   assert.ok(contraste >= 4.5, `contraste ${contraste}`);
   await julie.page.emulateMedia({ colorScheme: 'light' });
 
-  // Retard de paiement : l'encart laisse la place au bandeau « Le dernier paiement a échoué ».
+  // Retard de paiement : l'encart laisse la place au bandeau « Paiement refusé ».
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': s.Timestamp.fromMillis(Date.now() + 7 * s.JOUR) });
-  await julie.page.locator('#abo-banner', { hasText: 'Le dernier paiement a échoué' }).waitFor();
+  await julie.page.locator('#abo-banner', { hasText: 'Paiement refusé' }).waitFor();
   assert.strictEqual(await encart(julie).isVisible(), false);
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif' });
   await encart(julie).waitFor({ state: 'visible' });
