@@ -41,19 +41,34 @@ test("L'heure d'été est comptée", () => {
 });
 
 test('Lundi, samedi, dimanche : le jour en premier, sauf le soir', () => {
-  const le = (jour, hm) => messagesRapides(undefined, Date.parse(`2027-01-${jour}T${hm}:00+01:00`));
-  assert.deepStrictEqual(le('04', '09:00'), ['Bonne semaine', 'Bonne journée', 'Je pense à toi', "Je t'appelle ce soir"]);
-  assert.deepStrictEqual(le('02', '12:00'), ['Bon week-end', 'Bon appétit', 'Je pense à toi', "Je t'appelle ce soir"]);
-  assert.deepStrictEqual(le('03', '15:00'), ['Bon dimanche', 'Bon après-midi', 'Je pense à toi', "Je t'appelle ce soir"]);
-  for (const j of ['02', '03', '04']) assert.strictEqual(le(j, '20:00')[0], 'Bonne soirée', j);
-  for (const j of ['05', '06', '07', '08']) assert.strictEqual(le(j, '09:00')[0], 'Bonne journée', j);
+  const le = (jour, hm) => messagesRapides(undefined, Date.parse(`2027-02-${jour}T${hm}:00+01:00`));
+  assert.deepStrictEqual(le('08', '09:00'), ['Bonne semaine', 'Bonne journée', 'Je pense à toi', "Je t'appelle ce soir"]);
+  assert.deepStrictEqual(le('06', '12:00'), ['Bon week-end', 'Bon appétit', 'Je pense à toi', "Je t'appelle ce soir"]);
+  assert.deepStrictEqual(le('07', '15:00'), ['Bon dimanche', 'Bon après-midi', 'Je pense à toi', "Je t'appelle ce soir"]);
+  for (const j of ['06', '07', '08']) assert.strictEqual(le(j, '20:00')[0], 'Bonne soirée', j);
+  for (const j of ['09', '10', '11', '12']) assert.strictEqual(le(j, '09:00')[0], 'Bonne journée', j);
 });
 
 test('La nuit, le jour est celui du réveil', () => {
-  const le = (jour, hm) => messagesRapides(undefined, Date.parse(`2027-01-${jour}T${hm}:00+01:00`))[0];
-  assert.strictEqual(le('01', '23:30'), 'Bon week-end'); // vendredi soir
-  assert.strictEqual(le('02', '03:00'), 'Bon week-end');
-  assert.strictEqual(le('02', '23:30'), 'Bon dimanche');
-  assert.strictEqual(le('03', '23:30'), 'Bonne semaine');
-  assert.strictEqual(le('04', '23:30'), 'Bonne journée');
+  const le = (jour, hm) => messagesRapides(undefined, Date.parse(`2027-02-${jour}T${hm}:00+01:00`))[0];
+  assert.strictEqual(le('05', '23:30'), 'Bon week-end'); // vendredi soir
+  assert.strictEqual(le('06', '03:00'), 'Bon week-end');
+  assert.strictEqual(le('06', '23:30'), 'Bon dimanche');
+  assert.strictEqual(le('07', '23:30'), 'Bonne semaine');
+  assert.strictEqual(le('08', '23:30'), 'Bonne journée');
+});
+
+test('Noël et la nouvelle année : en premier, le soir aussi, avant le jour de la semaine', () => {
+  const le = (iso) => messagesRapides(undefined, Date.parse(`${iso}:00+01:00`));
+  assert.deepStrictEqual(le('2026-12-24T20:00'), ['Joyeux Noël', 'Bonne nuit', 'Je pense à toi', "Je t'appelle demain"]);
+  assert.deepStrictEqual(le('2026-12-25T09:00'), ['Joyeux Noël', 'Bonne journée', 'Je pense à toi', "Je t'appelle ce soir"]);
+  assert.strictEqual(le('2026-12-23T20:00')[0], 'Bonne soirée');
+  assert.strictEqual(le('2026-12-23T23:30')[0], 'Joyeux Noël'); // lu le 24 au réveil
+  assert.strictEqual(le('2026-12-25T23:30')[0], 'Bon week-end'); // lu samedi 26
+  assert.strictEqual(le('2026-12-31T20:00')[0], 'Bonne soirée');
+  assert.strictEqual(le('2026-12-31T23:30')[0], 'Bonne année');
+  assert.strictEqual(le('2027-01-02T09:00')[0], 'Bonne année'); // un samedi
+  assert.strictEqual(le('2027-01-07T20:00')[0], 'Bonne année');
+  assert.strictEqual(le('2027-01-07T23:30')[0], 'Bonne journée');
+  assert.strictEqual(le('2027-01-08T09:00')[0], 'Bonne journée');
 });
