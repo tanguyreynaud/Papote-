@@ -254,10 +254,14 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .tous-textes .tous-note { color: var(--text); font-weight: 700; }
 @media (max-width: 760px) { .tous-deux { grid-template-columns: minmax(0, 1fr); } }
 /* Pour elle, pour vous */
-.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 5vw, 4rem); }
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.2rem, 2.5vw, 2rem); }
 @media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
-.side { display: grid; gap: 1.1rem; align-content: start; min-width: 0; }
-.side h2 { font-size: clamp(1.5rem, 3.2vw, 2rem); }
+.side { min-width: 0; }
+.side h2 { margin-bottom: 1rem; font-size: clamp(1.5rem, 3.2vw, 2rem); }
+.side { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; overflow: hidden; }
+.side > img { display: block; width: 100%; height: auto; padding: 5% 7% 3%; background: linear-gradient(140deg, #ffe9a8, #ffd0c4); }
+.s-famille > img { background: linear-gradient(140deg, #cfe0ff, #ecd2fb); }
+.side-texte { display: grid; gap: .5rem; padding: clamp(1.3rem, 3vw, 2rem); }
 .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
 .feats li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .8rem; align-items: start; }
 .feats .ic { width: 2.6rem; height: 2.6rem; border-radius: 13px; background: linear-gradient(140deg, #6366f1, #4338ca); color: #fff; display: grid; place-items: center; }
@@ -433,7 +437,8 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
     <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 9 6l5 13M5.8 15h6.4M15 19l3-8 3 8M15.8 17h4.4"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
-    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.500" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-raccrocher" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.5 0-6.6 1-9 2.8-.6.5-.8 1.3-.4 2l1.2 2c.4.6 1.1.8 1.8.5l2.6-1.2c.5-.2.8-.8.8-1.3v-1.6c1-.3 2-.5 3-.5s2 .2 3 .5v1.6c0 .5.3 1.1.8 1.3l2.6 1.2c.7.3 1.4.1 1.8-.5l1.2-2c.4-.7.2-1.5-.4-2C18.6 10 15.5 9 12 9z"/></symbol>
   </defs>
 </svg>
@@ -536,26 +541,32 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 
   <section class="band">
     <div class="wrap split">
-      <div class="side">
+      <article class="side s-proche">
+        <img src="carte-proche.webp?v=9de6e680" alt="La tablette Papote branchée à une prise, avec l'heure, la météo et une photo de la famille" width="1120" height="800" loading="lazy">
+        <div class="side-texte">
         <p class="eyebrow">Pour votre proche</p>
-        <h2>On la branche, et c'est parti</h2>
+        <h2>On la branche, <span class="trait">et c'est parti.</span></h2>
         <ul class="feats">
-          <li><span class="ic"><svg><use href="#i-hand"/></svg></span><p><b>Prête en une minute</b><span>Elle retrouve la famille toute seule. Pas de mot de passe, pas de publicité.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-call"/></svg></span><p><b>Un toucher pour vous appeler</b><span>On touche votre photo et votre portable sonne. En option, un bouton SOS prévient la famille.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-text"/></svg></span><p><b>Un bel écran, lisible de partout</b><span>L'heure, la météo et vos photos en grand. Les messages s'écoutent aussi.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-moon"/></svg></span><p><b>Discrète la nuit</b><span>L'écran s'assombrit le soir, puis s'éteint aux heures que vous choisissez.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-hand"/></svg></span><p><b>Prête en une minute</b><span>Elle retrouve la famille toute seule, sans mot de passe ni publicité.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-call"/></svg></span><p><b>Un toucher pour vous appeler</b><span>Votre portable sonne. En option, un bouton SOS prévient la famille.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-text"/></svg></span><p><b>Tout en grand</b><span>L'heure, la météo, vos photos. Et les messages s'écoutent aussi.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-moon"/></svg></span><p><b>Discrète la nuit</b><span>L'écran s'éteint aux heures que vous choisissez.</span></p></li>
         </ul>
-      </div>
-      <div class="side">
+        </div>
+      </article>
+      <article class="side s-famille">
+        <img src="carte-famille.webp?v=4f128c4a" alt="L'appli Papote sur trois téléphones, celui de Julie, de Thomas et d'Anne : les messages, l'accueil et les rappels" width="1120" height="800" loading="lazy">
+        <div class="side-texte">
         <p class="eyebrow">Pour la famille</p>
-        <h2>Une appli sur chaque téléphone</h2>
+        <h2>Toute la famille <span class="trait">participe.</span></h2>
         <ul class="feats">
-          <li><span class="ic"><svg><use href="#i-photo"/></svg></span><p><b>Photos, vidéos, messages</b><span>Jusqu'à cinq photos d'un coup, ou une vidéo d'une minute.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-agenda"/></svg></span><p><b>Agenda partagé</b><span>Un déjeuner, un rendez-vous, un anniversaire : la tablette l'affiche au bon moment.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-sliders"/></svg></span><p><b>Tout se règle à distance</b><span>Wi-Fi, volume, ville de la météo : depuis votre téléphone, sans vous déplacer.</span></p></li>
-          <li><span class="ic"><svg><use href="#i-bell"/></svg></span><p><b>L'esprit tranquille</b><span>Tablette débranchée ou envois pas encore vus : l'appli vous le dit. Seuls les proches acceptés peuvent écrire.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-photo"/></svg></span><p><b>Une appli pour chacun</b><span>Chaque proche envoie ses photos, ses vidéos et ses messages.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-agenda"/></svg></span><p><b>Un agenda partagé</b><span>Un repas, un rendez-vous : la tablette l'affiche au bon moment.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-bell"/></svg></span><p><b>L'esprit tranquille</b><span>Tablette débranchée ou envois pas encore vus : l'appli vous le dit.</span></p></li>
+          <li><span class="ic"><svg><use href="#i-lock"/></svg></span><p><b>Rien qu'entre vous</b><span>Seuls les proches acceptés peuvent écrire et appeler.</span></p></li>
         </ul>
-      </div>
+        </div>
+      </article>
     </div>
   </section>
 
