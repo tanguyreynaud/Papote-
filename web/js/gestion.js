@@ -9,7 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { confirmerEtFaire, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
+import { confirmerEtFaire, choisirReponse, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
 import { voirDocument } from './visionneuse.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -23,7 +23,7 @@ import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
-import { creerPageColis, problemesOuverts, problemeEnClair } from './colis.js';
+import { creerPageColis, problemesOuverts, problemeEnClair, commandesEnRetard, titreRetard, detailRetard } from './colis.js';
 import { creerInstallationPc, surPc } from './installer-pc.js';
 import { lieux, listeQuantites } from './quantites.js';
 import { creerPageInventaire, inventaireAFaire } from './inventaire.js';
@@ -296,6 +296,21 @@ async function repondrePoste(p, oui, bouton) {
     boutonCharge(bouton, false);
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
+}
+// Commande toujours pas reçue (Tanguy, 29/12) : les trois réponses dans une fenêtre.
+async function repondreRetard(g) {
+  const id = encodeURIComponent(g.cle);
+  const r = await choisirReponse(titreRetard(g), `${detailRetard(g)}.`, [
+    { libelle: 'J\'ai reçu', valeur: 'recu', principal: true },
+    ...(g.achat ? [
+      { libelle: 'Attendre encore 7 jours', valeur: 'attendre', enCours: 'Un instant…', fait: 'C\'est noté', suite: 'Le rappel revient dans 7 jours si rien n\'est arrivé.', erreur: messageErreur,
+        travail: async () => { g.achat.attendreJusqua = (await appeler('gestionParcours', { type: 'attendre', depense: g.achat.id })).attendreJusqua; } },
+      { libelle: 'Pas arrivé', valeur: 'pas-arrive' },
+    ] : []),
+  ]);
+  if (r === 'recu') location.hash = `#colis/recu/${id}`;
+  else if (r === 'pas-arrive') location.hash = `#colis/probleme/${id}/pas-arrive`;
+  else if (r === 'attendre') afficherAccueil();
 }
 async function ecarterDocument(d) {
   const trier = (action) => appeler('gestionLireFacture', { trier: d.id, action });
@@ -1218,6 +1233,8 @@ function afficherAccueil() {
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
     // Plus sortis que comptés en stock (24/12) : le stock s'est arrêté à 0, à recompter.
     ...(donnees.accessoires || []).filter((x) => x.aRecompter).map((x) => [1, `${x.nom || 'Article'} : plus sortis que le stock n'en comptait, à recompter`, `#accessoire/${encodeURIComponent(x.id)}`, '']),
+    // Commandée depuis trop longtemps et toujours pas reçue (Tanguy, 29/12) : une ligne par commande.
+    ...commandesEnRetard(donnees).map((g) => [1, `${titreRetard(g)} : ${detailRetard(g)}`, `#colis/recu/${encodeURIComponent(g.cle)}`, '', { retard: g }]),
     // Commande pas arrivée ou abîmée : à réclamer au vendeur jusqu'à ce que ce soit réglé.
     ...problemesOuverts(donnees.depenses).map((x) => [1, `${problemeEnClair(x)} : à réclamer au vendeur`, `#colis/probleme/${encodeURIComponent(x.achat.id)}`, '']),
     [inventaireAFaire(donnees.inventaires) ? 1 : 0, inventaireAFaire(donnees.inventaires), '#inventaire', ''],
@@ -1307,7 +1324,7 @@ function afficherAccueil() {
   // Chaque ligne : un titre court, le détail en dessous, un point rouge si c'est urgent, sa rubrique à droite.
   // Un envoi va dans « Envois » (espace Stock et envois, 23/12), comme dans le menu.
   const groupe = (lien, tache) => (tache && tache[5] === 'envoi' ? 'Envois' : /^#(commande|client)/.test(lien) ? 'Clients'
-    : (tache && tache[4] && tache[4].poste) || /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
+    : (tache && tache[4] && tache[4].poste) || /^#(tablette|stock|sim|colis\/recu)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
   const urgentes = [...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi')];
@@ -1353,7 +1370,8 @@ function afficherAccueil() {
         h('button', { type: 'button', class: 'secondary small-btn', onclick: (e) => repondrePoste(poste, false, e.currentTarget) }, 'Ne pas autoriser')));
     }
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
-    return h('li', { class: 'ligne-tache' }, h('a', { href: lien, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
+    const retard = tache[4] && tache[4].retard;
+    return h('li', { class: 'ligne-tache' }, h('a', { href: lien, onclick: retard ? (e) => { e.preventDefault(); repondreRetard(retard); } : null, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),

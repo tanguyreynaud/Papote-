@@ -218,6 +218,40 @@ export function confirmerEtFaire(texte, { oui = 'Confirmer', danger = false, enC
   return fin;
 }
 
+// Plusieurs réponses possibles dans une fenêtre, l'une sous l'autre : [{ libelle, valeur, principal }]. Celle qui a un travail
+// (enCours, travail, puis fait et suite : titre et texte de la fin, erreur) le fait dans la même fenêtre. Rend la valeur touchée, sinon null.
+export function choisirReponse(titre, texte, reponses) {
+  let api = null;
+  let occupe = false;
+  const faire = async (r) => {
+    if (occupe) return;
+    occupe = true;
+    api.classe('mal', false);
+    api.classe('en-cours', true);
+    api.texte(r.enCours);
+    api.boutons([]);
+    try {
+      await r.travail();
+      api.classe('en-cours', false);
+      api.classe('bien', true);
+      api.titre(r.fait);
+      api.texte(r.suite || '');
+      api.boutons([{ label: 'OK', value: r.valeur, cls: 'primary' }]);
+      setTimeout(() => { if (api.ouverte()) api.fermer(r.valeur); }, 1800);
+    } catch (e) {
+      api.classe('en-cours', false);
+      api.classe('mal', true);
+      api.texte(r.erreur(e));
+      api.boutons([{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', cls: 'primary', action: () => faire(r) }]);
+    }
+    occupe = false;
+  };
+  const fin = dialog(texte, reponses.map((r) => ({ label: r.libelle, cls: r.principal ? 'primary' : 'secondary', ...(r.travail ? { action: () => faire(r) } : { value: r.valeur }) })),
+    { title: titre, icone: 'help', cls: 'dialog-admin dialog-suivi', stack: true, croix: true, api: (a) => { api = a; } }).then((v) => v || null);
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
 // Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
 // Pendant l'attente : le dessin tourne, « Fermer » laisse l'action continuer. maj({ titre, texte }, 'ok'|'ko') montre
 // la réponse avec « OK » ; une réponse arrivée après « Fermer » rouvre une fenêtre (le code qui appelle s'en charge).
