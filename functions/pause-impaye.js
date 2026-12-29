@@ -25,9 +25,9 @@ function joursEnPause(c, abonnement = null, maintenant = Date.now()) {
   return jours;
 }
 
-// Le mois qui finit à finMs. → { montant (à payer, centimes), jours (de pause), sur (jours du mois) }.
-function auProrata(plein, finMs, pauses) {
-  const [a, b] = [numeroJour(regles.moisAvant(finMs)), numeroJour(finMs)];
+// Le mois qui finit à finMs (debutS : son début chez Stripe, en secondes). → { montant (à payer, centimes), jours (de pause), sur (jours du mois) }.
+function auProrata(plein, finMs, pauses, debutS = null) {
+  const [a, b] = [numeroJour(regles.debutDuMois(finMs, debutS)), numeroJour(finMs)];
   let jours = 0;
   for (let j = a; j < b; j++) if (pauses.has(j)) jours++;
   const montant = Math.round((plein * (b - a - jours)) / (b - a));
@@ -41,7 +41,7 @@ async function ajuster({ stripe, facture, commande, c, abonnement = null, mainte
   const total = f.total != null ? f.total : f.amount_due;
   if (f.status !== 'draft' || f.billing_reason !== 'subscription_cycle' || !(total > 0)) return null;
   if (((f.lines && f.lines.data) || []).some((l) => l.metadata && l.metadata.pauseImpaye)) return null;
-  const r = auProrata(total, f.created * 1000, joursEnPause(c, abonnement, maintenant));
+  const r = auProrata(total, f.created * 1000, joursEnPause(c, abonnement, maintenant), f.period_start);
   if (!r.jours) return null;
   if (!r.montant) {
     // Jamais une facture à 0 € : Stripe la dirait payée, et l'abonnement reviendrait avec un mois encore dû.
@@ -61,7 +61,7 @@ async function ajuster({ stripe, facture, commande, c, abonnement = null, mainte
 function prelevesEnTrop(f, c) {
   if (f.billing_reason !== 'subscription_cycle' || !(f.amount_paid > 0)) return null;
   if (((f.lines && f.lines.data) || []).some((l) => l.metadata && l.metadata.pauseImpaye)) return null;
-  const r = auProrata(f.amount_paid, f.created * 1000, joursEnPause(c));
+  const r = auProrata(f.amount_paid, f.created * 1000, joursEnPause(c), f.period_start);
   return r.jours ? { trop: f.amount_paid - r.montant, jours: r.jours, sur: r.sur } : null;
 }
 

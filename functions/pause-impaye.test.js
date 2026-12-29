@@ -44,3 +44,11 @@ test('panne pendant un mois en partie en pause : un jour de pause, déjà retir�
   const r = partager({ debut: t('2027-04-16'), fin: t('2027-04-26') }, [{ debut: t('2027-04-01'), fin: t('2027-05-01') }], pauses);
   assert.deepStrictEqual([r.lignes[0].jours, r.lignes[0].sur], [5, 20]);
 });
+
+test('abonnement du 30 : le mois prélevé le 28 février va du 30 janvier au 28 février (29 jours), pas du 28 au 28', () => {
+  const pauses = p.joursEnPause({ pausesImpaye: [{ debut: t('2027-02-07'), fin: t('2027-03-10') }] });
+  const fin = t('2027-02-28');
+  assert.deepStrictEqual(p.auProrata(2990, fin, pauses, t('2027-01-30') / 1000), { montant: 825, jours: 21, sur: 29 });
+  // Date de Stripe absente ou sans rapport avec un mois : le même jour du mois d'avant.
+  for (const debut of [null, t('2027-02-10') / 1000, t('2026-12-20') / 1000]) assert.strictEqual(p.auProrata(2990, fin, pauses, debut).sur, 31);
+});

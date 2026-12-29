@@ -431,6 +431,13 @@ function moisAvant(finMs) {
   d.setUTCDate(Math.min(jour, dernier));
   return d.getTime();
 }
+// Début du mois qui finit à finMs, d'après Stripe (debutS, en secondes : period_start de la facture, ou début de la période de
+// l'abonnement). Un abonnement du 30 est prélevé le 28 février : ce mois-là va du 30 janvier au 28 février, pas du 28 au 28.
+// Date absente ou trop loin d'un mois (premier mois, arrêt en cours de mois) : moisAvant.
+function debutDuMois(finMs, debutS) {
+  const jours = debutS ? (finMs - debutS * 1000) / JOUR : 0;
+  return jours > 27.5 && jours < 31.5 ? debutS * 1000 : moisAvant(finMs);
+}
 // Le mois qui finit à finMs (prélevé à cette date) est-il offert pour hospitalisation ?
 function moisOffertHospitalisation(c, finMs) {
   if (finMs == null) return false;
@@ -725,6 +732,7 @@ module.exports = {
   periodesHospitalisation,
   dureeHospitalisation,
   moisAvant,
+  debutDuMois,
   moisOffertHospitalisation,
   prelevementsHospitalisation,
   premierARepousser,
