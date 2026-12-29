@@ -127,7 +127,7 @@ test('carte refusée : l\'e-mail dit de régler d\'abord ; une fois réglé, le 
   s.stripe.banqueRefusePrelevement(id);
   await s.calme();
   const refus = s.boite.find((m) => m.a === paul.email && /n'a pas abouti/.test(m.sujet));
-  assert.match(refus.texte, /Pour régler[\s\S]*Et pour la suite/);
+  assert.match(refus.texte, /Et pour la suite[\s\S]*Régler : https:\/\/mapapote\.fr\/regler/);
   await relances();
   assert.ok(!mailsA(paul.email).includes('Paiement Papote réglé, merci'), 'rien tant que ce n\'est pas réglé');
   s.avancer(2);
