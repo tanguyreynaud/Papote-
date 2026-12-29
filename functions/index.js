@@ -2045,7 +2045,9 @@ exports.stripeWebhook = onRequest(
       // Seulement un message qui se présente comme Stripe : un robot qui passe n'est pas une panne. Le 28/12, trois ont été
       // refusés et personne ne l'a su.
       if (req.get('stripe-signature') && /^Stripe\//.test(req.get('user-agent') || '')) {
-        await servicesExternes.noter(db, { 'stripe-signature': { ok: false, cause: 'signature refusée' } });
+        const cause = servicesExternes.origineStripe(req.rawBody, STRIPE_SECRET.value());
+        logger.warn(`Message de Stripe refusé : ${cause}`);
+        await servicesExternes.noter(db, { 'stripe-signature': { ok: false, cause } });
       }
       res.status(400).send('Signature invalide');
       return;

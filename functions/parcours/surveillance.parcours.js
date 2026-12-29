@@ -45,7 +45,7 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   assert.ok(b.alertesTablettes && b.tachesHoraires, JSON.stringify(b));
   assert.deepStrictEqual(await pageSante().then((r) => [r.code, r.corps]), [200, 'ok']);
   const e = await etat();
-  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'sms', 'incidents', 'sauvegarde', 'maj', 'depenses']);
+  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'sms', 'services', 'incidents', 'sauvegarde', 'maj', 'depenses']);
   assert.strictEqual(e.depenses.etat, 'ok', e.depenses.texte);
   assert.strictEqual(e.maj.etat, 'ok', e.maj.texte);
   for (const sujet of ['taches', 'tablettes', 'notifications', 'paiements', 'ia']) assert.strictEqual(e[sujet].etat, 'ok', `${sujet} : ${e[sujet].texte}`);
