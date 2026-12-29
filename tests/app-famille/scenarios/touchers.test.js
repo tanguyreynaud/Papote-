@@ -252,14 +252,17 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   await g.panneau(julie, 'famille');
   await verifier(['#members li:has-text("Paul") .member-name']);
   await g.panneau(julie, 'tablette');
-  // Volumes : chaque « Sur la tablette » (sonnerie, vidéos et messages, appels) dit en bas que la tablette joue ;
-  // chacun demande d'abord (fenêtre « va parler chez elle ») ; plus de récapitulatif.
+  // Volumes : chaque « Sur la tablette » (sonnerie, vidéos et messages, appels) demande d'abord, puis suit la
+  // tablette dans la même fenêtre (29/12) ; plus de récapitulatif.
   await p.click('#volume-card .setting-modify');
   await verifier(['#volume-card .volume-essai[data-essai="voix"]']); // la question, refermée par sa croix : rien ne part
-  for (const [quoi, oui, mot] of [['voix', 'Faire parler', 'elle parle.'], ['appel', 'Faire parler', 'elle parle comme pendant un appel.'], ['sonnerie', 'Faire sonner', 'elle sonne.']]) {
+  for (const [quoi, oui] of [['voix', 'Faire parler'], ['appel', 'Faire parler'], ['sonnerie', 'Faire sonner']]) {
     await p.click(`#volume-card .volume-essai[data-essai="${quoi}"]`);
-    await g.repondre(julie, oui);
-    await g.toast(julie, `Écoutez la tablette : ${mot}`);
+    await p.waitForTimeout(600);
+    await p.locator('.dialog-camera button', { hasText: oui }).click();
+    await p.locator('.dialog-camera .dialog-title', { hasText: 'On attend la tablette…' }).waitFor();
+    await p.waitForTimeout(600);
+    await g.repondre(julie, 'Annuler');
   }
   await p.click('#volume-card .setting-cancel');
   // Profil.

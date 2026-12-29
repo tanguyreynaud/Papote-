@@ -9033,24 +9033,30 @@ function noterReponse(repond) {
  * Rend { etat: 'pas-partie' | 'muette' | 'repondu' | 'arrete', cmd }. « suite » reçoit chaque réponse de la tablette
  * (y compris une réponse arrivée après les 15 s, tant que l'ordre est gardé : tardifMs) ; « arret » reçoit de quoi
  * tout arrêter (ordre retiré s'il n'a pas eu de réponse finale).
+ * « page » : un ordre que la page de la tablette exécute (son, caméra). La tablette a deux comptes, Android et sa page,
+ * et rien ne dit d'ici lequel est lequel (seul Android écrit lastOnline, donc targetTablet le choisit toujours) : un
+ * exemplaire part à chacun, le premier qui répond compte, et tous sont effacés ensemble (29/12 : l'exemplaire resté sans
+ * lecteur attendait pour toujours).
  */
-async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}, tardifMs = 0, arret = () => {} } = {}) {
+async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}, tardifMs = 0, arret = () => {}, page = false } = {}) {
   const tablet = targetTablet();
   if (!tablet) return { etat: 'sans-tablette' };
-  const ref2 = doc(collection(db, 'families', session.fid, 'commands'));
+  const exemplaires = (page ? tabletMembers : [tablet]).map((t) => [doc(collection(db, 'families', session.fid, 'commands')), t.id]);
+  const ref2 = exemplaires[0][0];
   const { fid, uid } = session;
   const secretRef = secret ? doc(db, 'families', session.fid, 'commands', ref2.id, 'secret', 'wifi') : null;
   const effacer = () => {
-    deleteDoc(ref2).catch(() => {});
+    exemplaires.forEach(([x]) => deleteDoc(x).catch(() => {}));
     if (secretRef) deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
   };
   // Un ordre part maintenant ou jamais (24/12) : touché sans réseau, il restait gardé par l'appli et la tablette
   // redémarrait à l'improviste à sa réouverture. La tablette ne peut pas le reconnaître : createdAt est l'heure du serveur.
   try {
     await ecrireMaintenant((tx) => {
-      tx.set(ref2, { type, target: tablet.id, createdBy: uid, createdAt: serverTimestamp(), state: 'pending', ...extra });
+      exemplaires.forEach(([x, target]) => tx.set(x, { type, target, createdBy: uid, createdAt: serverTimestamp(), state: 'pending', ...extra }));
       if (secretRef) tx.set(secretRef, secret);
-      bumpRev(tx, fid);
+      // Un ordre pour la page la réveille par lui-même (functions/reveil.js, reveilOrdre) : pas de tour de synchronisation.
+      if (!page) bumpRev(tx, fid);
     }, { repere: ref2, siTard: effacer });
   } catch (err) {
     console.warn('Ordre pas parti', err);
@@ -9070,14 +9076,13 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
       if (retirer) effacer();
       resolve({ etat: 'arrete' });
     };
-    arret((retirer = true) => stop(retirer));
     const delai = setTimeout(() => {
       noterReponse(false);
       resolve({ etat: 'muette' });
       if (tardifMs) tard = setTimeout(() => stop(true), tardifMs);
       else stop(true);
     }, REPONSE_MS);
-    unsub = onSnapshot(ref2, (snap) => {
+    const ecoutes = exemplaires.map(([x]) => onSnapshot(x, (snap) => {
       const cmd = snap.data();
       if (fini || !cmd || cmd.state === 'pending') return;
       clearTimeout(delai);
@@ -9089,7 +9094,10 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
       suite(cmd, { tardive });
       // Réponse finale affichée : l'ordre n'a plus besoin d'être gardé.
       if (cmd.state !== 'running') stop(true);
-    }, (err) => console.warn('Ordre illisible', err));
+    }, (err) => console.warn('Ordre illisible', err)));
+    unsub = () => ecoutes.forEach((f) => f());
+    // En dernier : une fenêtre fermée pendant l'envoi arrête et efface l'ordre tout de suite.
+    arret((retirer = true) => stop(retirer));
   });
 }
 
@@ -9148,6 +9156,7 @@ async function verifierCamera() {
     clearTimeout(garde);
     f.maj({ titre: 'Vérifier la caméra', texte: 'On attend la réponse de la tablette…', attente: true, boutons: [] });
     const r = await ordreTablette('camera', {
+      page: true,
       tardifMs: CAMERA_TARDIF_MS,
       arret: (s) => { if (moi === tour && f.ouverte()) stop = s; else s(true); },
       suite: (cmd) => {
@@ -9824,31 +9833,58 @@ document.querySelectorAll('.setting').forEach((card) => {
 // ne répond jamais (pas de reglagesVus sur sa fiche) : le message d'avant, sans roue.
 const REGLAGES_TABLETTE = ['luminosite', 'volume', 'volumeSonnerie', 'volumeAppel', 'sonAppel', 'sonArrivee', 'textSize', 'veille', 'options', 'meteoVille', 'reglagesAppel', 'sansRaccrocher'];
 const ATTENTE_TABLETTE_MS = 30_000;
-let attenteTablette = null; // { avant, timer }
+let attenteTablette = null; // { avant, timer, ligne }
+// Réglages du son (Tanguy, 29/12 : « on respecte pas la règle de tout dans la popup ») : ce que devient un réglage
+// s'écrit sur SA ligne, à la place de sa valeur, pas en bas de l'écran. ligne : la carte ou la ligne à interrupteur ;
+// sans elle, le petit message du bas, comme pour les autres réglages.
+const TIMERS_LIGNE = new WeakMap();
+function direSurLigne(ligne, texte, duree = 2500, attente = false) {
+  if (!ligne) { toast(texte, duree); return; }
+  let mot = ligne.querySelector('.reglage-etat');
+  if (!mot) {
+    const valeur = ligne.querySelector('.setting-value, .toggle-text > span');
+    mot = document.createElement(valeur.tagName);
+    mot.className = 'reglage-etat';
+    mot.setAttribute('role', 'status');
+    valeur.after(mot);
+  }
+  clearTimeout(TIMERS_LIGNE.get(ligne));
+  mot.textContent = texte;
+  mot.classList.toggle('attente', attente);
+  ligne.classList.add('dit');
+  if (!attente) TIMERS_LIGNE.set(ligne, setTimeout(() => { ligne.classList.remove('dit'); mot.textContent = ''; }, duree));
+}
 const reglagesVus = () => Math.max(0, ...tabletMembers.map((m) => (m.reglagesVus ? toDate(m.reglagesVus).getTime() : 0)));
-function attendreTablette(avant) {
+function attendreTablette(avant, ligne = null) {
   clearTimeout(attenteTablette?.timer);
+  // Un autre réglage attendait encore sur sa ligne : la même réponse vaudra pour les deux, sa ligne reprend sa valeur.
+  if (attenteTablette?.ligne && attenteTablette.ligne !== ligne) attenteTablette.ligne.classList.remove('dit');
   attenteTablette = {
     avant,
+    ligne,
     timer: setTimeout(() => {
       attenteTablette = null;
-      toast('La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.', 7000);
+      direSurLigne(ligne, 'La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.', 7000);
     }, ATTENTE_TABLETTE_MS),
   };
-  clearTimeout(toast.timer);
-  $('toast').textContent = 'La tablette applique le réglage…';
-  $('toast').classList.add('attente');
-  $('toast').hidden = false;
+  if (ligne) direSurLigne(ligne, 'La tablette applique le réglage…', 0, true);
+  else {
+    clearTimeout(toast.timer);
+    $('toast').textContent = 'La tablette applique le réglage…';
+    $('toast').classList.add('attente');
+    $('toast').hidden = false;
+  }
   tabletteAPris(); // déjà répondu pendant l'enregistrement
 }
 // À chaque lecture des fiches de la famille : la tablette a-t-elle répondu depuis le réglage ?
 function tabletteAPris() {
   if (!attenteTablette || reglagesVus() <= attenteTablette.avant) return;
   clearTimeout(attenteTablette.timer);
+  const { ligne } = attenteTablette;
   attenteTablette = null;
-  toast('C\'est fait : la tablette a pris le réglage.', 3500);
+  direSurLigne(ligne, 'C\'est fait : la tablette a pris le réglage.', 3500);
 }
-const saveFamily = (data, message) => {
+const saveFamily = (data, message, ligne = null) => {
   const avant = reglagesVus();
   // Seulement si un réglage change vraiment : la tablette ne répond pas à un réglage identique.
   const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
@@ -9860,9 +9896,9 @@ const saveFamily = (data, message) => {
   const horsLigne = change && tabletMembers.length > 0 && !membresDuCache && !tabletteEnLigne();
   return ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })).then((parti) => {
     if (!parti) return; // gardé : enregistrerOuReessayer le dit
-    if (horsLigne) toast(`${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
-    else if (pourLaTablette) attendreTablette(avant);
-    else toast(message);
+    if (horsLigne) direSurLigne(ligne, `${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
+    else if (pourLaTablette) attendreTablette(avant, ligne);
+    else direSurLigne(ligne, message);
   });
 };
 
@@ -10300,7 +10336,7 @@ SETTINGS['diaporama-card'] = {
     return true;
   },
 };
-const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
+const saveOptions = (patch, message, ligne = null) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message, ligne);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.
 // Couper demande d'abord une confirmation, allumer non (Tanguy, 12/12) : « Annuler » ou la croix remet
@@ -10320,7 +10356,7 @@ for (const [id, champ, oui, non, question] of [
       el.disabled = false;
       return;
     }
-    if (!await enregistrerOuReessayer(() => saveOptions({ [champ]: on }, on ? oui : non))) el.checked = !on;
+    if (!await enregistrerOuReessayer(() => saveOptions({ [champ]: on }, on ? oui : non, champ === 'lecture' ? $('opt-lecture-ligne') : null))) el.checked = !on;
     el.disabled = false;
   });
 }
@@ -10591,78 +10627,130 @@ function syncVolumes() {
   $('volume-appel-val').textContent = `${$('volume-appel').value} %`;
 }
 
-// Écouter : la tablette sonne ou parle au niveau de la barre (commande « son »), puis reprend d'elle-même
-// le niveau enregistré si on n'enregistre pas. Envoyée à chaque compte de la tablette : seul celui des
-// appels l'écoute. Seulement sur « Écouter » (Tanguy, 19/11) : glisser une barre ne fait plus rien sonner,
-// et la tablette coupe le son d'avant (un seul son à la fois). « appel » : une phrase au volume des appels ;
-// une tablette d'avant la dit au même niveau, comme « voix ».
-const ESSAIS = {
-  sonnerie: { barre: 'volume-sonnerie', mot: 'Écoutez la tablette : elle sonne.' },
-  voix: { barre: 'volume', mot: 'Écoutez la tablette : elle parle.' },
-  appel: { barre: 'volume-appel', mot: 'Écoutez la tablette : elle parle comme pendant un appel.' },
-};
-const ESSAI_MS = 3000; // le temps du son : un deuxième appui ne renvoie rien
-// Pas encore de tablette dans la famille (elle est en route) : rien ne peut sonner. Les boutons « Écouter » sont
-// grisés, avec une ligne qui dit pourquoi, au lieu d'un message après coup (Tanguy, 09/12).
+// « Sur la tablette » : la tablette sonne ou parle au niveau de la barre (commande « son »), puis reprend d'elle-même le
+// niveau enregistré si on n'enregistre pas. Seulement en touchant le bouton (Tanguy, 19/11) : glisser une barre ne fait
+// rien sonner. « appel » : une phrase au volume des appels.
+// Pas encore de tablette dans la famille (elle est en route) : rien ne peut sonner. Les boutons sont grisés, avec une
+// ligne qui dit pourquoi, au lieu d'un message après coup (Tanguy, 09/12).
 function majEcouter() {
   const sans = !tabletMembers.length;
   // Les sonneries s'écoutent sur le téléphone (09/12) : seuls les essais de volume attendent la tablette.
   document.querySelectorAll('.volume-essai').forEach((b) => { b.disabled = sans; });
   document.querySelectorAll('.ecouter-plus-tard').forEach((p) => { p.hidden = !sans; });
 }
-async function ecouterVolume(quoi) {
-  if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
-  const volume = Number($(ESSAIS[quoi].barre).value);
-  const data = {
-    type: 'son', quoi, volume, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
-  };
-  if (quoi !== 'sonnerie') data.parle = `Bonjour ${session.family.name}, c'est ${session.member.name}. Vous m'entendez bien ?`.slice(0, 200);
-  toast(ESSAIS[quoi].mot);
-  try {
-    const ordres = tabletMembers.map((t) => [doc(collection(db, 'families', session.fid, 'commands')), { ...data, target: t.id }]);
-    // Maintenant ou jamais (24/12) : gardé sans réseau, le son partait plus tard, tout seul, chez la personne.
-    await ecrireMaintenant((tx) => ordres.forEach(([r, d]) => tx.set(r, d)),
-      { repere: ordres[0][0], siTard: () => ordres.forEach(([r]) => deleteDoc(r).catch(() => {})) });
-  } catch (err) {
-    console.error(err);
-    toast('La tablette n\'a pas pu être prévenue. Vérifiez la connexion internet.');
-  }
-}
 $('volume-sonnerie').addEventListener('input', syncVolumes);
 $('volume').addEventListener('input', syncVolumes);
 $('volume-appel').addEventListener('input', syncVolumes);
-// Un appui = une demande : le bouton passe tout de suite à « Écoute… » (plein indigo) le temps du son,
-// et les appuis suivants pendant ce temps ne renvoient rien.
-// Tanguy (14/12) : « Écouter » ne disait pas assez que ça sonne CHEZ MAMIE (le petit texte n'est jamais lu). Le bouton
-// dit « Sur la tablette », et CHAQUE essai demande d'abord, en gros : « La tablette de Mamie Emma va sonner chez
-// elle » (Tanguy, 14/12 : « je veux quand même la popup »). Pendant l'essai, la tablette affiche elle-même
-// « Julie essaie le son. Ce n'est pas un appel. » (appels.js de la tablette, nouvel APK).
-let essaiQuestion = false;
-const LIBELLE_ESSAI = 'Sur la tablette';
-document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('click', async () => {
-  if (b.classList.contains('en-cours') || essaiQuestion) return;
-  // Tablette hors ligne (fil « parcours d'un proche », 09/12) : rien ne peut sonner là-bas. On le dit avant, sans
-  // « Écoute… » ni demande envoyée (elle aurait sonné toute seule, plus tard, au retour du réseau).
-  if (tabletMembers.length && !membresDuCache && !tabletteEnLigne()) {
-    toast('La tablette est hors ligne : elle ne peut pas sonner pour le moment. Réessayez quand elle sera en ligne.', 5000);
-    return;
+// Tanguy (29/12) : « il y a un décalage », « ça met ça sonne alors que ce n'est même pas en même temps », « il y a pas de
+// stop ». Tout l'essai tient dans UNE fenêtre, qui suit ce que la tablette fait vraiment :
+//   on prévient (« va sonner chez elle », Tanguy 14/12) → « On attend la tablette… » → « La tablette sonne » + « Arrêter »
+//   → « C'est fini ». La tablette répond sur l'ordre : 'running' quand le son commence, puis 'done' + result 'fini' ; ou
+//   'failed' + 'occupee', 'ancienne', 'son' (appels.js de la tablette).
+// « Arrêter », la croix ou le Retour : l'ordre est effacé, la tablette se tait. Sans réponse en 15 s, il est effacé aussi :
+// rien ne sonnera plus tard, à l'improviste.
+// Tablette d'avant (APK sans cette réponse) : elle écrit 'done' sans result au moment où le son commence, ne dit pas quand
+// il finit et ne sait pas se taire : « La tablette sonne » le temps du son, sans « Arrêter ».
+const ESSAI_ANCIEN_MS = { sonnerie: 3000, voix: 4500, appel: 4500 };
+const ESSAI_SILENCE_MS = 40_000; // plus de nouvelles d'elle après le début du son
+let essaiOuvert = false;
+async function essayerSon(quoi, volume) {
+  if (essaiOuvert) return;
+  essaiOuvert = true;
+  const sonne = quoi === 'sonnerie';
+  const verbe = sonne ? 'sonner' : 'parler';
+  const agir = sonne ? 'Faire sonner' : 'Faire parler';
+  const fermer = { label: 'Fermer', value: false, cls: 'secondary' };
+  const encore = (label = 'Réessayer') => [{ label, cls: 'primary', action: () => lancer() }, fermer];
+  let f = null;
+  let tour = 0;
+  let stop = null;
+  let garde = null;
+  const joue = (arretable) => ({
+    titre: sonne ? 'La tablette sonne' : 'La tablette parle',
+    texte: `Au volume choisi : ${volume} %.`,
+    joue: true,
+    boutons: arretable ? [{ label: 'Arrêter', cls: 'primary', action: () => arreter() }] : [fermer],
+  });
+  const fini = () => ({ titre: 'C\'est fini', texte: `La tablette a ${sonne ? 'sonné' : 'parlé'} à ${volume} %.`, bien: true, boutons: encore('Recommencer') });
+  const RATES = {
+    occupee: ['La tablette est occupée', 'Un appel est en cours. Réessayez juste après.'],
+    ancienne: ['La demande est arrivée trop tard', 'La tablette vient seulement de la recevoir. Réessayez.'],
+    son: ['Le son n\'a pas pu être joué', 'Réessayez dans un instant.'],
+    appel: ['Essai arrêté', 'Un appel arrive sur la tablette.'],
+    remplace: ['Essai arrêté', 'Un autre proche essaie le son en ce moment.'],
+  };
+  const oublier = () => {
+    tour += 1;
+    clearTimeout(garde);
+    stop?.();
+    stop = null;
+  };
+  function arreter() {
+    oublier();
+    f.maj({ titre: 'Son arrêté', texte: horsReseau() ? 'Ce téléphone n\'a plus de réseau : la tablette va se taire d\'elle-même.' : 'La tablette se tait.', boutons: encore('Recommencer') });
   }
-  const sonne = b.dataset.essai === 'sonnerie';
-  essaiQuestion = true;
+  async function lancer() {
+    oublier();
+    const moi = tour;
+    const ici = () => moi === tour && f.ouverte();
+    if (horsReseau()) {
+      f.maj({ titre: 'Pas de réseau sur ce téléphone', texte: `La tablette ne peut pas ${verbe} pour le moment.`, boutons: encore() });
+      return;
+    }
+    // Hors ligne (09/12) : on le dit avant, sans rien demander à la tablette.
+    if (!membresDuCache && !tabletteEnLigne()) {
+      f.maj({ titre: 'La tablette est hors ligne', texte: `Elle ne peut pas ${verbe} pour le moment. ${SANS_REPONSE}`, boutons: encore() });
+      return;
+    }
+    f.maj({ titre: 'On attend la tablette…', texte: `Elle va ${verbe} dans un instant.`, attente: true, boutons: [{ label: 'Annuler', value: false, cls: 'secondary' }] });
+    const extra = { quoi, volume };
+    if (!sonne) extra.parle = `Bonjour ${session.family.name}, c'est ${session.member.name}. Vous m'entendez bien ?`.slice(0, 200);
+    const r = await ordreTablette('son', {
+      extra,
+      page: true,
+      arret: (s2) => { if (ici()) stop = s2; else s2(true); },
+      suite: (cmd) => {
+        if (!ici()) return;
+        clearTimeout(garde);
+        if (cmd.state === 'running') {
+          f.maj(joue(true));
+          garde = setTimeout(() => { oublier(); f.maj({ titre: 'La tablette ne répond plus', texte: SANS_REPONSE, boutons: encore() }); }, ESSAI_SILENCE_MS);
+          return;
+        }
+        stop = null;
+        if (cmd.state === 'done' && !cmd.result) {
+          f.maj(joue(false));
+          garde = setTimeout(() => { if (ici()) f.maj(fini()); }, ESSAI_ANCIEN_MS[quoi]);
+          return;
+        }
+        const rate = RATES[cmd.result] || (cmd.state === 'failed' ? RATES.son : null);
+        f.maj(rate ? { titre: rate[0], texte: rate[1], boutons: encore() } : fini());
+      },
+    });
+    if (!ici()) return;
+    if (r.etat === 'pas-partie') f.maj({ titre: 'La demande n\'est pas partie', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.', boutons: encore() });
+    else if (r.etat === 'muette') f.maj({ titre: 'La tablette ne répond pas', texte: SANS_REPONSE, boutons: encore() });
+    else if (r.etat === 'sans-tablette') f.maj({ titre: 'Aucune tablette', texte: 'Aucune tablette n\'est reliée à cette famille.', boutons: [fermer] });
+  }
   try {
-    while (horsReseau()) if (!await fenetrePasDeReseau(`La tablette ne peut pas ${sonne ? 'sonner' : 'parler'} pour le moment.`)) return;
-    const ok = await askConfirm(`La tablette ${deQuiRaccrocher()} va ${sonne ? 'sonner' : 'parler'} chez elle, au volume choisi.`, sonne ? 'Faire sonner' : 'Faire parler');
-    if (!ok) return;
+    f = fenetreCamera({
+      titre: `${agir} la tablette ?`,
+      texte: `La tablette ${deQuiRaccrocher()} va ${verbe} chez elle, au volume choisi : ${volume} %.`,
+      icone: 'son',
+      boutons: [{ label: agir, cls: 'primary', action: () => lancer() }, { label: 'Annuler', value: false, cls: 'secondary' }],
+    });
+    await f.fin;
   } finally {
-    essaiQuestion = false;
+    oublier(); // fenêtre fermée : la tablette se tait, plus rien n'attend
+    essaiOuvert = false;
   }
-  // Pas d'aria-busy : c'est un son qui joue là-bas, pas un chargement ; Annuler et Enregistrer restent utilisables.
-  b.classList.add('en-cours');
-  const libelle = b.querySelector('span');
-  libelle.textContent = sonne ? 'Elle sonne…' : 'Elle parle…';
-  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = LIBELLE_ESSAI; }, ESSAI_MS);
-  return ecouterVolume(b.dataset.essai);
-}));
+}
+// Un bouton « Sur la tablette » : le volume est celui de la barre à côté de lui. Appelée aussi par le guide « Réglons la
+// tablette », sur ses copies de ces lignes.
+function brancherEssai(b) {
+  b.addEventListener('click', () => essayerSon(b.dataset.essai, Number(b.closest('.setup-son-ctrl').querySelector('input').value)));
+}
+document.querySelectorAll('.volume-essai').forEach(brancherEssai);
 SETTINGS['volume-card'] = {
   fill() {
     $('volume').value = String(volumeActuel());
@@ -10671,7 +10759,7 @@ SETTINGS['volume-card'] = {
     syncVolumes();
   },
   async save() {
-    await saveFamily({ volume: Number($('volume').value), volumeSonnerie: Number($('volume-sonnerie').value), volumeAppel: Number($('volume-appel').value) }, 'Volumes enregistrés');
+    await saveFamily({ volume: Number($('volume').value), volumeSonnerie: Number($('volume-sonnerie').value), volumeAppel: Number($('volume-appel').value) }, 'Volumes enregistrés', $('volume-card'));
     return true;
   },
 };
@@ -10712,10 +10800,25 @@ function arreterEcoute() {
   bouton.classList.remove('en-cours');
   bouton.removeAttribute('aria-pressed');
   bouton.querySelector('span').textContent = 'Écouter';
+  motEcoute(bouton, '');
+}
+// Un mot sous le nom du son, à la place de son petit texte (Tanguy, 29/12). Une page web ne peut pas lire le volume du
+// téléphone : pendant l'écoute, elle rappelle seulement de le monter.
+const MONTER_LE_SON = 'Vous n\'entendez rien ? Montez le son de votre téléphone.';
+function motEcoute(bouton, texte) {
+  const ligne = bouton.closest('.son-ligne');
+  const mot = ligne?.querySelector('.son-mot');
+  if (!mot || mot.textContent === texte) return;
+  hauteurDouce(ligne, () => {
+    mot.textContent = texte;
+    mot.hidden = !texte;
+    ligne.querySelector('.son-aide').hidden = !!texte;
+  });
 }
 function ecouterSon(bouton, fichier) {
   const memeBouton = ecoute?.bouton === bouton;
   arreterEcoute(); // un seul son à la fois
+  document.querySelectorAll('.son-essai').forEach((b) => motEcoute(b, '')); // l'échec d'avant s'efface
   if (memeBouton) return; // « Arrêter »
   const audio = new Audio(fichier);
   const veille = setInterval(() => { if (!bouton.offsetParent) arreterEcoute(); }, 250); // carte fermée, écran quitté
@@ -10723,6 +10826,7 @@ function ecouterSon(bouton, fichier) {
   bouton.classList.add('en-cours');
   bouton.setAttribute('aria-pressed', 'true');
   bouton.querySelector('span').textContent = 'Arrêter';
+  motEcoute(bouton, MONTER_LE_SON);
   let passes = 1;
   const fini = () => {
     if (ecoute?.audio !== audio) return;
@@ -10735,7 +10839,7 @@ function ecouterSon(bouton, fichier) {
   const rate = () => {
     if (ecoute?.audio !== audio) return;
     arreterEcoute();
-    toast('Le son n\'a pas pu être joué. Vérifiez la connexion internet, puis touchez « Écouter » à nouveau.', 5000);
+    motEcoute(bouton, 'Le son n\'a pas pu être joué. Vérifiez la connexion internet, puis réessayez.');
   };
   audio.addEventListener('error', rate);
   audio.play().catch((err) => { if (err?.name !== 'AbortError') rate(); });
@@ -10757,9 +10861,13 @@ $('sons-appel').replaceChildren(...SONS_APPEL.map((x) => {
   const nom = document.createElement('strong');
   nom.textContent = x.nom;
   const aide = document.createElement('span');
-  aide.className = 'muted small';
+  aide.className = 'muted small son-aide';
   aide.textContent = x.aide;
-  texte.append(nom, aide);
+  const mot = document.createElement('span');
+  mot.className = 'small son-mot';
+  mot.setAttribute('role', 'status');
+  mot.hidden = true;
+  texte.append(nom, aide, mot);
   label.append(radio, texte);
   // Écouter le son n'est pas le choisir (Tanguy, 09/12 : « choisir ou écouter ») : la coche ne bouge pas.
   if (!x.fichier) { ligne.append(label); return ligne; }
@@ -10775,12 +10883,13 @@ $('sons-appel').replaceChildren(...SONS_APPEL.map((x) => {
 SETTINGS['sons-card'] = {
   fill() {
     const id = sonChoisi();
+    document.querySelectorAll('.son-essai').forEach((b) => motEcoute(b, ''));
     document.querySelectorAll('#sons-appel input').forEach((r) => { r.checked = r.value === id; });
   },
   async save() {
     const sonAppel = document.querySelector('#sons-appel input:checked')?.value || SONS_APPEL[0].id;
-    if (sonAppel === sonChoisi()) { toast('Sonnerie enregistrée'); return true; }
-    await saveFamily({ sonAppel }, 'Sonnerie enregistrée');
+    if (sonAppel === sonChoisi()) { direSurLigne($('sons-card'), 'Sonnerie enregistrée'); return true; }
+    await saveFamily({ sonAppel }, 'Sonnerie enregistrée', $('sons-card'));
     return true;
   },
 };

@@ -562,15 +562,16 @@ export function direReponseTablette(texte) {
 /**
  * « Vérifier la caméra » (Réglages) : une seule fenêtre, qui change en restant ouverte (on prévient, on attend la
  * tablette, ce que sa caméra voit en direct, comment ça s'est fini).
- * etat : { titre, texte, boutons, attente, bien } ; boutons : [{ label, value, cls, action }] (action : ne ferme pas).
+ * Aussi l'essai du son (29/12) : icone 'son', joue (le son passe en ce moment).
+ * etat : { titre, texte, boutons, attente, bien, joue, icone } ; boutons : [{ label, value, cls, action }] (action : ne ferme pas).
  * Renvoie { fin: Promise (croix, fond ou bouton qui ferme), maj(etat), ouverte() }.
  */
 export function fenetreCamera(etat) {
   let api = null;
   let boutons = etat.boutons.map((b) => b.label).join('|');
-  const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); };
+  const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); api.classe('joue', e.joue); };
   const fin = dialog(etat.texte, etat.boutons, {
-    title: etat.titre, icone: 'camera', stack: true, croix: true, cls: 'dialog-camera', api: (a) => { api = a; },
+    title: etat.titre, icone: etat.icone || 'camera', stack: true, croix: true, cls: 'dialog-camera', api: (a) => { api = a; },
   });
   poser(etat);
   return {
