@@ -771,7 +771,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .bandeau-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .admin-body .bandeau-liste li { margin: 0; }
 @media (min-width: 761px) {
-  .admin-body #t-achats th:nth-child(4), .admin-body #t-achats td:nth-child(4) { display: none; }
+  .admin-body #t-achats:not(.par-mois) th:nth-child(4), .admin-body #t-achats:not(.par-mois) td:nth-child(4) { display: none; }
   .admin-body #t-achats td:first-child small.categorie { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
 }
 @media (max-width: 760px) { .admin-body #t-achats small.categorie { display: none; } }
@@ -1766,4 +1766,95 @@ dialog.visionneuse::backdrop { background: rgba(36, 33, 47, .55); }
   html.impression-document .visionneuse-impression { display: block; }
   html.impression-document .visionneuse-impression img { display: block; width: 100%; page-break-after: always; break-after: page; }
   html.impression-document .visionneuse-impression img:last-child { page-break-after: auto; break-after: auto; }
+}
+
+/* ---------- Ordinateur, « Lecture d'abord » (choix de Tanguy 29/12, maquettes admin-calme-29-12, image B) ----------
+   Fiches qui se lisent : valeurs alignées à gauche près de leur libellé, plus de survol ni de crayon ; un petit
+   « Modifier » par carte ouvre une fenêtre avec toutes ses lignes (modifierCarte). Tuiles sans cadres. */
+@media (min-width: 861px) {
+  .admin-body dl.fiche.kv { grid-template-columns: 160px minmax(0, 1fr); }
+  .admin-body dl.fiche.kv > dt, .admin-body dl.fiche.kv > dd,
+  .admin-body dl.fiche.kv dt.modifiable, .admin-body dl.fiche.kv dd.modifiable { border-top: 0; border-bottom: 0; padding-top: 7px; padding-bottom: 7px; }
+  .admin-body dl.fiche.kv > dd, .admin-body dl.fiche.kv dd.modifiable { justify-content: flex-start; text-align: left; }
+  .admin-body dl.fiche.kv dd.modifiable .valeur { text-align: left; }
+  .admin-body dl.fiche.kv dd.modifiable:not(.en-saisie) { cursor: default; }
+  .admin-body dl.fiche.kv dd.modifiable:not(.en-saisie):hover,
+  .admin-body dl.fiche.kv dt.modifiable:has(+ dd.modifiable:not(.en-saisie):hover) { background: none; }
+  .admin-body dl.fiche.kv dd.modifiable:not(.en-saisie):hover > button.crayon { opacity: 0; }
+  .admin-body dl.fiche.kv dd.modifiable > button.crayon:focus-visible { opacity: 1; }
+  .admin-body .card-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+  .admin-body .card-tete > h2 { margin: 0; }
+  .admin-body button.btn-modifier { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 30px; height: 30px; padding: 4px 10px;
+    border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); box-shadow: none; font-size: 13px; font-weight: 600; flex: none; }
+  .admin-body button.btn-modifier:hover { border-color: var(--accent); color: var(--accent); }
+  .admin-body button.btn-modifier svg { width: 13px; height: 13px; }
+  .admin-body .tuiles { display: flex; gap: 0; }
+  .admin-body .tuiles .stat { background: none; border-radius: 0; padding: 2px 28px 2px 0; margin-right: 28px; border-right: 1px solid var(--line); flex: 0 1 auto; }
+  .admin-body .tuiles .stat:last-child { border-right: 0; margin-right: 0; }
+  .admin-body .tuiles .stat > span { font-size: 20px; }
+  .feuille-carte .feuille-champs { display: grid; gap: 10px; }
+  .feuille-carte select.feuille-champ { width: 100%; }
+  .feuille-carte .feuille-erreur { margin: 10px 0 0; }
+}
+@media (min-width: 861px) {
+  /* Blocs rarement utiles (classe .rare) : en une ligne sur ordinateur aussi, comme au téléphone (titre, résumé, ›). */
+  .admin-body .repliable.rare .repliable-tete { cursor: pointer; }
+  .admin-body .repliable.rare .repliable-tete > span:first-child { display: flex; align-items: baseline; gap: 10px; }
+  .admin-body .repliable.rare .repliable-tete small, .admin-body .repliable.rare .repliable-tete .fleche { display: block; }
+  .admin-body .repliable.rare:not(.ouvert) > :not(.repliable-tete):not(.btn-modifier) { display: none; }
+  .admin-body .repliable.rare.ouvert .repliable-tete .fleche { transform: rotate(90deg); }
+  /* « Modifier » d'une carte repliable : en haut à droite (le titre est déjà un bouton). */
+  .admin-body .card.repliable { position: relative; }
+  .admin-body .card.repliable > .btn-modifier { position: absolute; top: 12px; right: 14px; }
+  .admin-body .card.repliable.rare > .btn-modifier { right: 44px; }
+}
+/* « Faire l'inventaire » : petit bouton à côté de « + Ajouter » sur ordinateur (Tanguy 29/12) ; en bas au téléphone. */
+.admin-body .petit-inventaire { display: none; }
+@media (min-width: 861px) {
+  .admin-body .lien-inventaire { display: none; }
+  .admin-body .petit-inventaire { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 12px; margin-left: auto; border: 1px solid var(--line);
+    border-radius: 9px; background: var(--surface); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .admin-body .petit-inventaire + * { margin-left: 8px; }
+}
+.admin-body .sous-nom { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 1px; }
+/* Dépenses sur ordinateur, rangées par mois (29/12) */
+.admin-body table.par-mois { table-layout: fixed; }
+.admin-body table.par-mois thead.cache-visuel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.admin-body table.par-mois td { padding: 9px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-body table.par-mois .dep-vendeur { width: 190px; font-weight: 700; }
+.admin-body table.par-mois .dep-libelle { width: auto; }
+.admin-body table.par-mois .dep-etat { width: 170px; }
+.admin-body table.par-mois .dep-date { width: 70px; color: var(--muted); }
+.admin-body table.par-mois td.n { width: 100px; }
+.admin-body table.par-mois .dep-fleche { width: 28px; color: var(--chevron); text-align: center; }
+.admin-body table.par-mois tr.dep-ligne { cursor: pointer; }
+.admin-body table.par-mois tr.dep-ligne:hover td { background: #f5f2ec; }
+.admin-body table.par-mois tr.dep-groupe td { background: var(--bg); font-size: 14px; }
+.admin-body table.par-mois tr.dep-mois { cursor: pointer; }
+.admin-body table.par-mois .dep-chevron { display: inline-block; width: 18px; color: var(--muted); transition: transform .15s; }
+.admin-body table.par-mois tr.dep-mois.ouvert .dep-chevron { transform: rotate(90deg); }
+
+.admin-body table.par-mois col.dep-c-vendeur { width: 190px; }
+.admin-body table.par-mois col.dep-c-etat { width: 170px; }
+.admin-body table.par-mois col.dep-c-date { width: 70px; }
+.admin-body table.par-mois col.dep-c-montant { width: 130px; }
+/* Bilan sur ordinateur, « Lecture d'abord » (29/12) : 3 chiffres qui se suivent, tableau simple, abonnements en une ligne. */
+@media (min-width: 861px) {
+  .admin-body #bilan-zone .graphiques { display: none; }
+  .admin-body #bilan-zone .card:has(> .graphiques) { display: none; }
+  .admin-body #bilan-zone .deux-colonnes.bilan-detail { grid-template-columns: minmax(0, 1fr); }
+  .admin-body #bilan-zone .card:has(> #kpi-activite) > h2 { display: none; }
+  .admin-body #bilan-zone .bilan-detail.pc-seul .tete-fiche h2 { display: none; }
+  .admin-body #kpi-argent { align-items: flex-start; }
+  .admin-body #kpi-argent .stat { border-right: 0; margin-right: 0; padding-right: 0; }
+  .admin-body #kpi-argent .bilan-signe { align-self: flex-start; padding: 4px 26px 0; font-size: 20px; color: var(--muted); }
+  .admin-body #bilan-zone .compta-mois { display: none; }
+  .bilan-abonnements { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; margin: 0; font-size: 14px; }
+  .bilan-abonnements strong { font-size: 15px; margin-right: 8px; }
+}
+@media (min-width: 861px) {
+  .admin-body #t-bilan td:last-child { white-space: nowrap; }
+  .admin-body #t-bilan td:last-child small { display: inline; }
+  .admin-body #bilan-zone .bilan-detail.pc-seul { position: relative; }
+  .admin-body #bilan-zone .bilan-detail.pc-seul > .tete-fiche { position: absolute; top: 12px; right: 14px; margin: 0; }
 }

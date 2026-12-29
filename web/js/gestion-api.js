@@ -16,11 +16,11 @@ function chargement(delta) {
     barre.setAttribute('aria-hidden', 'true');
     document.body.append(barre);
   }
-  // Visible au moins une demi-seconde (29/12 : on doit voir que ça se met à jour), jamais un clignotement.
+  // Visible au moins 0,6 s, comme l'appli des proches (29/12 : on doit voir que ça se met à jour), jamais un clignotement.
   clearTimeout(barre.fin);
   if (enCours > 0) { barre.classList.add('active'); barre.depuis = barre.depuis || Date.now(); }
   else {
-    barre.fin = setTimeout(() => { barre.classList.remove('active'); barre.depuis = 0; }, Math.max(0, 500 - (Date.now() - (barre.depuis || 0))));
+    barre.fin = setTimeout(() => { barre.classList.remove('active'); barre.depuis = 0; }, Math.max(0, 600 - (Date.now() - (barre.depuis || 0))));
   }
 }
 // discret : relecture automatique (toutes les 2 minutes), sans barre.

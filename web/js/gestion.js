@@ -9,7 +9,9 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
-import { confirmerEtFaire, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
+import { modifierCarte, confirmerEtFaire, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
+// Ordinateur (au-delà de 860 px, comme couperAuTelephone) : style « Lecture d'abord » (29/12).
+const surOrdinateur = matchMedia('(min-width: 861px)');
 import { voirDocument } from './visionneuse.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -145,15 +147,18 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
 // Au téléphone, une longue liste montre 10 lignes, puis « Voir les N suivants » (Tanguy 25/12 : pages trop longues).
 // La liste reste ouverte en entier une fois dépliée, jusqu'au changement de page.
 const LIGNES_TELEPHONE = 10;
+const LIGNES_ORDINATEUR = 25;
 const listesOuvertes = new Set();
 addEventListener('hashchange', () => listesOuvertes.clear());
 function couperAuTelephone(table) {
   // Toutes les listes, celles d'une fiche comprises (les factures d'une famille après 4 ans : 50 lignes, Tanguy 25/12).
-  if (!matchMedia('(max-width: 860px)').matches) return;
+  // Sur ordinateur aussi, à 25 lignes (29/12, « Lecture d'abord ») ; les dépenses rangées par mois ne se coupent pas.
+  const parPage = matchMedia('(max-width: 860px)').matches ? LIGNES_TELEPHONE : LIGNES_ORDINATEUR;
+  if (table.classList.contains('par-mois')) return;
   const corps = table.tBodies[0];
   if (!corps) return;
   const lignes = [...corps.rows].filter((tr) => !tr.classList.contains('total') && !tr.classList.contains('voir-suite') && !tr.querySelector('td.vide'));
-  const montrees = (table.id ? listesOuvertes.has(table.id) : table.ouverteEnEntier) ? lignes.length : LIGNES_TELEPHONE;
+  const montrees = (table.id ? listesOuvertes.has(table.id) : table.ouverteEnEntier) ? lignes.length : parPage;
   lignes.forEach((tr, i) => { tr.hidden = i >= montrees; });
   const reste = lignes.length - montrees;
   if (reste <= 0) return;
@@ -679,6 +684,11 @@ setInterval(async () => {
   if (!connecte || document.hidden || !donnees) return;
   try { donnees = await lireDonnees(true, { discret: true }); redessiner(); } catch (e) { /* réseau coupé : la prochaine fois */ }
 }, 120_000);
+// Connexion revenue : relecture, et le bandeau « Pas de connexion » s'en va.
+window.addEventListener('online', async () => {
+  if (!donnees) return;
+  try { donnees = await lireDonnees(true); $('erreur').hidden = true; redessiner(); } catch (e) { /* encore coupé */ }
+});
 document.addEventListener('papote:maj', () => {
   chargerDonnees();
   chargerMois();
@@ -715,7 +725,9 @@ async function chargerDonnees() {
     $('erreur').hidden = true;
     if (premiere) { preparerFormulaires(); afficherTout(); } else redessiner();
   } catch (e) {
-    erreur(e);
+    // Données déjà affichées (celles de la dernière visite) : on le dit simplement, sans laisser croire que c'est à jour.
+    if (donnees && !navigator.onLine) { faitEnGras($('erreur'), 'Pas de connexion. La page se mettra à jour dès son retour.'); $('erreur').hidden = false; }
+    else erreur(e);
   }
   // Premier chargement terminé (ou en erreur) : l'indicateur d'ouverture disparaît.
   fermerChargement();
@@ -3390,7 +3402,7 @@ function remplirPageSim(id) {
   })();
   const recharges = pass ? carteRecharges(l, modif) : carteForfait(l, modif, conso);
   const blocages = carteBlocages(l);
-  zone.replaceChildren(...[
+  const pageSim = [
     tete,
     h('p', { class: 'sous-fiche muted' }, [l.operateur, `${String(go).replace('.', ',')} Go par mois`, cout != null ? `${euros(cout)} par mois` : null].filter(Boolean).join(' · ')),
     alertes.length ? h('div', { class: 'bandeau rouge' }, h('ul', { class: 'bandeau-liste' }, ...alertes.map((a) => h('li', {}, a.charAt(0).toUpperCase() + a.slice(1))))) : null,
@@ -3438,7 +3450,22 @@ function remplirPageSim(id) {
         ...ligne('Carte vue le', vue.vuLe ? vue.vuLe.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : null),
         ...ligne('Tablette en ligne le', vue.vue ? vue.vue.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : null),
         ...ligne('ICCID lu', vue.sim.iccid && l.iccid && !String(vue.sim.iccid).endsWith(String(l.iccid).replace(/\D/g, '').slice(-6))
-          ? h('span', { class: 'error' }, `…${String(vue.sim.iccid).slice(-6)} : ce n'est pas cette carte`) : null))) : null].filter(Boolean));
+          ? h('span', { class: 'error' }, `…${String(vue.sim.iccid).slice(-6)} : ce n'est pas cette carte`) : null))) : null].filter(Boolean);
+  zone.replaceChildren(...pageSim);
+  // Ordinateur, « Lecture d'abord » (29/12) : « Chez qui » rejoint « La ligne » (3 cartes au lieu de 4) ; Forfait à gauche.
+  if (surOrdinateur.matches) {
+    const carteDe = (nom) => [...zone.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent.trim() === nom);
+    const chez = carteDe('Chez qui');
+    const laLigne = carteDe('La ligne');
+    const dlLigne = laLigne && laLigne.querySelector(':scope > dl.fiche');
+    if (chez && dlLigne) {
+      dlLigne.prepend(...chez.querySelector('dl.fiche').children);
+      const colonneGauche = chez.parentElement;
+      chez.remove();
+      if (colonneGauche && !colonneGauche.children.length) colonneGauche.remove();
+    }
+  }
+
   zone.querySelectorAll('dl.fiche').forEach((d) => d.classList.add('kv'));
   zone.append(carteHistorique('sim', l.id, { traduire: traduireHistorique }));
 }
@@ -3462,7 +3489,8 @@ function carteForfait(l, modif, conso) {
     h('h2', {}, 'Forfait'),
     h('dl', { class: 'fiche' },
       ...modif('Renouvelé le', jourN ? `${leN(jourN)} de chaque mois` : null, 'jourRenouvellement', { valeur: jourN ? String(jourN) : '', mode: 'numeric',
-        vide: 'à noter', aide: 'ex. 13', court: 2,
+        // Pas encore activée : le jour viendra de l'activation (le forfait repart à sa date anniversaire), rien à chercher.
+        vide: l.activation || !['commandee', 'stock'].includes(l.statut) ? 'à noter' : 'connu à l\'activation', aide: 'ex. 13', court: 2,
         convertir: (v) => { if (!v.trim()) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 31) throw new Error('Un jour du mois, de 1 à 31.'); return n; } }),
       ...ligneFinForfait(l),
       ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
@@ -3551,7 +3579,8 @@ function carteBlocages(l) {
   });
   afficher();
   const resteBloquer = cases.filter((c) => !enregistre[c.cle]).length;
-  return replierCarte(h('div', { class: 'card' },
+  // Sur ordinateur aussi en une ligne quand tout est bloqué (.rare, style « Lecture d'abord » 29/12).
+  return replierCarte(h('div', { class: 'card rare' },
     h('h2', {}, 'Blocages chez l\'opérateur'),
     h('div', { class: 'liste-blocages', role: 'group', 'aria-label': 'Blocages chez l\'opérateur' },
       h('div', { class: 'bloc-hors-forfait' }, horsForfait.ligne, aide),
@@ -3561,7 +3590,7 @@ function carteBlocages(l) {
     h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment faire ?'),
       h('p', {}, 'Activez chaque blocage dans l\'espace client de la ligne (ou au service client), cochez-le ici, puis touchez « Enregistrer ». C\'est la seule protection qui tient si quelqu\'un sort de l\'appli de la tablette.'))),
   // Tout bloqué : replié au téléphone ; il en manque : ouvert, c'est ce qui empêche la tablette de partir.
-  resteBloquer ? `Encore ${resteBloquer} à cocher` : 'Tout est bloqué', !!resteBloquer);
+  resteBloquer ? `${cases.length - resteBloquer} sur ${cases.length} · encore ${resteBloquer} à cocher` : 'Tout est bloqué', !!resteBloquer && !dejaPartie);
 }
 
 // Ce que fait l'opérateur au bout du forfait (Tanguy, 5/11) : débit réduit (Lyca, Bouygues) ou internet coupé
@@ -3687,12 +3716,16 @@ function modifierSim(id) {
   for (const k of ['finPromo', 'activation', 'activerAvant']) f.elements[k].value = dateChamp(l[k]);
   // Nouvelle carte : opérateur, forfait, prix, compte client et carte bancaire repris de la dernière carte rangée
   // (les cartes arrivent par lots du même opérateur). « Plus de détails » ouvert pour une carte existante.
+  // 29/12 (Tanguy : « la carte SIM ne connaît pas elle-même ces infos ? ») : un autre opérateur tapé reprend la dernière
+  // carte de CET opérateur ; « Quand le Go est épuisé » suit aussi le modèle à l'enregistrement (simModele).
+  simModele = null;
   if (!id) {
     const derniere = [...donnees.sims].sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0))[0];
     if (derniere) {
       for (const k of ['operateur', 'client', 'cb', 'cbExp']) f.elements[k].value = derniere[k] || '';
       f.go.value = derniere.go != null ? derniere.go : '';
       f.prix.value = enEuros(derniere.prix);
+      simModele = derniere;
     }
   }
   f.querySelector('.plus-sim').open = !!id;
@@ -3711,6 +3744,18 @@ $('ds-annuler').addEventListener('click', () => {
   else remplirPageSim(id);
 });
 $('btn-sim').addEventListener('click', () => ouvrirSim(null));
+let simModele = null;
+const memeOperateur = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+$('f-sim').operateur.addEventListener('change', () => {
+  const f = $('f-sim');
+  if (simOuverte || simEdition !== 'nouvelle') return;
+  const modele = [...donnees.sims].filter((x) => memeOperateur(x.operateur, f.operateur.value)).sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0))[0];
+  simModele = modele || null;
+  if (!modele) return;
+  for (const k of ['client', 'cb', 'cbExp']) f.elements[k].value = modele[k] || '';
+  f.go.value = modele.go != null ? modele.go : '';
+  f.prix.value = enEuros(modele.prix);
+});
 
 $('f-sim').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -3728,6 +3773,9 @@ $('f-sim').addEventListener('submit', async (e) => {
     iccid: f.iccid.value, client: f.client.value, go, jourRenouvellement: jourN, prix, prixApres, finPromo: date(f.finPromo.value),
     activation: date(f.activation.value), activerAvant: date(f.activerAvant.value), cb: f.cb.value, cbExp: f.cbExp.value,
     note: f.note.value,
+    // Nouvelle carte du même opérateur et du même forfait : ce que fait l'opérateur au bout du Go est le même.
+    ...(!simOuverte && simModele && memeOperateur(simModele.operateur, f.operateur.value) && simModele.go === go && simModele.finForfait
+      ? { finForfait: simModele.finForfait } : {}),
   };
   await enregistrer(f, async () => {
     const r = await appeler('gestionSim', simOuverte ? { action: 'modifier', id: simOuverte, champs } : { action: 'ajouter', champs });
@@ -3779,8 +3827,8 @@ function afficherRayon(rayon) {
   const nombre = (n) => (n ? String(n) : h('span', { class: 'muted' }, '0'));
   remplirTable($(rayon === 'emballage' ? 't-emballage' : 't-accessoires'), [
     { titre: 'Article' }, { titre: suivi ? 'Chez nous' : 'En stock', n: 1 },
-    ...(suivi ? [{ titre: 'En transit', classe: 'pc', n: 1 }, { titre: 'Chez les clients', classe: 'pc', n: 1 }, { titre: 'Jetés ou perdus', classe: 'pc', n: 1 }] : []),
-    { titre: 'Dans un colis', classe: 'pc' }, { titre: 'À savoir', classe: 'pc' },
+    // « Lecture d'abord » (29/12) : 4 colonnes ; « Dans un colis · À savoir » sous le nom, jetés ou perdus dans la fiche.
+    ...(suivi ? [{ titre: 'En transit', classe: 'pc', n: 1 }, { titre: 'Chez les clients', classe: 'pc', n: 1 }] : []),
   ], accessoiresAPrevoir().filter((a) => rayonDe(a) === rayon).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((a) => {
     const alerte = a.manque ? `il en manque ${a.manque} pour les envois` : a.bas ? 'stock bas' : null;
     const l = lieux(a, donnees);
@@ -3788,9 +3836,10 @@ function afficherRayon(rayon) {
     const enRoute = a.commandes ? h('span', { class: 'muted' }, `${a.commandes} commandé${a.commandes > 1 ? 's' : ''}`) : null;
     return {
       onclick: () => ouvrirAccessoire(a.id),
-      cellules: [h('div', { class: 'avec-racheter' }, nomEtDetail(a.nom, suivi && ailleurs ? `Ailleurs : ${ailleurs}` : null, alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute), racheter(a.lien)),
-        h('strong', {}, String(a.quantite || 0)), ...(suivi ? [l.transit, l.clients, l.jetes].map(nombre) : []), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
-        alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
+      cellules: [h('div', { class: 'avec-racheter' }, h('div', {}, h('strong', {}, a.nom),
+        h('small', { class: 'sous-nom' }, ...[[donnees.envoisAccessoire[a.parEnvoi || ''], a.retour ? 'revient avec la tablette' : 'consommé'].filter(Boolean).join(' · '),
+          alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])))), racheter(a.lien)),
+        h('strong', {}, String(a.quantite || 0)), ...(suivi ? [l.transit, l.clients].map(nombre) : [])],
     };
   }), { aucun: ['Rien ici pour l\'instant.', 'Une commande reçue l\'ajoute toute seule. Sinon : « + Ajouter ».'] });
 }
@@ -5621,8 +5670,42 @@ function afficherBilan() {
   $('bilan-vides').hidden = !vides || vides === mois.length;
   $('btn-bilan-vides').textContent = montrer ? 'Cacher les mois sans mouvement' : `Voir ${vides > 1 ? `les ${vides} mois` : 'le mois'} sans mouvement`;
   afficherMoisCompta();
+  if (surOrdinateur.matches) bilanOrdinateur(t, abos, enCours, mrr, commandes);
 }
 let bilanVidesOuverts = false;
+
+// Ordinateur, « Lecture d'abord » (29/12, image 7-bilan) : chaque chiffre une seule fois. reçu − dépensé = résultat
+// en haut, un tableau Mois / Reçu / Dépensé / Résultat / Abonnés (le plus récent en haut), les abonnements en une ligne ;
+// plus de graphiques ni de « En détail » (mêmes chiffres une 3e fois).
+function bilanOrdinateur(t, abos, enCours, mrr, commandes) {
+  const montant = (c) => h('span', { class: c < 0 ? 'neg' : null }, euros(c));
+  const signe = (x) => h('div', { class: 'bilan-signe', 'aria-hidden': 'true' }, x);
+  const recu = stat(euros(t.net), 'reçu', [`${euros(t.encaisse)} payés`, t.rembourse ? `${euros(t.rembourse)} remboursés` : null, t.frais ? `${euros(t.frais)} de frais Stripe` : null].filter(Boolean).join(', '));
+  $('kpi-argent').replaceChildren(recu, signe('−'), stat(euros(t.depenses), 'dépensé'), signe('='), stat(euros(t.resultat), 'résultat', null, t.resultat < 0 ? 'neg' : null));
+  const valides = abos.filter((a) => !['incomplete', 'incomplete_expired'].includes(a.statut));
+  const finDuMois = (cle) => { const [a, m] = cle.split('-').map(Number); return Math.min(new Date(a, m, 1).getTime(), Date.now()); };
+  const mois = bilanMensuel();
+  const sansMouvement = (l) => !l.encaisse && !l.rembourse && !l.frais && !l.depenses;
+  const zero = (c) => (c ? euros(c) : h('span', { class: 'muted' }, euros(0)));
+  remplirTable($('t-bilan'), [{ titre: 'Mois' }, { titre: 'Reçu', n: 1 }, { titre: 'Dépensé', n: 1 }, { titre: 'Résultat', n: 1 }, { titre: 'Abonnés', n: 1 }],
+    mois.slice().reverse().map((l) => {
+      const n = valides.filter((a) => a.debut < finDuMois(l.cle) && (!a.finLe || a.finLe >= finDuMois(l.cle))).length;
+      const arrivees = valides.filter((a) => moisCle(a.debut) === l.cle).length;
+      const departs = valides.filter((a) => a.finLe && moisCle(a.finLe) === l.cle).length;
+      return { classe: sansMouvement(l) ? 'mois-vide' : null, cellules: [moisNom(l.cle).replace(/^./, (c) => c.toUpperCase()), zero(l.net), zero(l.depenses), montant(l.resultat),
+        h('span', {}, String(n), arrivees ? h('small', { class: 'muted' }, ` +${arrivees}`) : null, departs ? h('small', { class: 'muted' }, ` −${departs}`) : null)] };
+    }),
+  { total: ['Total', euros(t.net), euros(t.depenses), montant(t.resultat), ''] });
+  const impayes = enCours.filter((a) => a.statut === 'past_due').length;
+  const premierMois = enCours.filter((a) => a.statut === 'trialing').length;
+  const fin = abos.filter((a) => dansPeriode(a.finLe)).length;
+  $('kpi-activite').replaceChildren(h('p', { class: 'bilan-abonnements' },
+    h('strong', {}, 'Abonnements'),
+    h('span', {}, h('b', {}, String(enCours.length)), ' en cours', premierMois || impayes ? `, dont ${[premierMois ? `${premierMois} au premier mois` : null, impayes ? `${impayes} impayé${impayes > 1 ? 's' : ''}` : null].filter(Boolean).join(' et ')}` : ''),
+    h('span', {}, h('b', {}, euros(mrr)), ' par mois'),
+    h('span', {}, h('b', {}, String(commandes.length)), ` commande${commandes.length > 1 ? 's' : ''}`),
+    h('span', {}, h('b', {}, String(fin)), ` terminé${fin > 1 ? 's' : ''}`)));
+}
 
 // Comptabilité au téléphone (25/12) : la période choisie en 3 chiffres, les abonnés et les impayés, le dossier du
 // comptable ; graphiques, tableaux et rentabilité sous « Voir le détail » (l'ordinateur montre tout, comme avant).
@@ -5762,7 +5845,9 @@ function afficherCompta() {
     if (!(d.pieces || []).length && !d.justificatif) return badge('sans justificatif', 'warn');
     return null;
   };
-  remplirTable($('t-achats'), [
+  $('t-achats').classList.toggle('par-mois', surOrdinateur.matches);
+  if (surOrdinateur.matches) depensesParMois(deps, etat);
+  else remplirTable($('t-achats'), [
     { titre: 'Dépense' }, { titre: 'État' }, { titre: 'Date', classe: 'pc' }, { titre: 'Catégorie', classe: 'pc' },
     { titre: 'TTC', n: 1 }, { titre: '', classe: 'pc' },
   ], deps.map((d) => {
@@ -5811,6 +5896,63 @@ function afficherCompta() {
   remplirTable($('t-virements'), [{ titre: 'Date' }, { titre: 'Arrivée prévue' }, { titre: 'Montant', n: 1 }],
     virements.map((m) => [jour(m.le), jour(m.disponibleLe), euros(-m.montant)]),
     { vide: 'Aucun virement sur cette période.' });
+}
+
+// Ordinateur, « Lecture d'abord » (choix de Tanguy 29/12, image 5) : « À traiter » en haut, puis une ligne par dépense
+// rangée par mois avec son total ; le mois le plus récent ouvert, les autres repliés ; une année passée en une ligne.
+// Rien ne change dans les chiffres ni l'export : seulement la façon de lire la liste.
+const moisOuverts = new Set();
+function depensesParMois(deps, etat) {
+  const table = $('t-achats');
+  const aTraiter = (d) => d.aVerifier || d.confirmation || (!(d.pieces || []).length && !d.justificatif && !d.sansFactureVendeur);
+  const ligne = (d, sansEtat) => {
+    const e = sansEtat ? null : etat(d);
+    const tr = h('tr', { tabIndex: 0, class: 'dep-ligne', onclick: ouvrirDepense(d), onkeydown: (ev) => ev.key === 'Enter' && ouvrirDepense(d)() },
+      h('td', { class: 'dep-vendeur' }, d.fournisseur || ''),
+      h('td', { class: 'dep-libelle' }, h('span', {}, d.libelle || 'Dépense')),
+      h('td', { class: 'dep-etat' }, e || h('span', { class: 'muted' }, donnees.categories[d.categorie] || d.categorie || '')),
+      h('td', { class: 'dep-date' }, d.date ? new Date(d.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''),
+      h('td', { class: 'n' }, euros(d.montant)));
+    return tr;
+  };
+  const corps = [];
+  const urgent = deps.filter(aTraiter);
+  if (urgent.length && !filtreDepenses) {
+    corps.push(h('tr', { class: 'dep-groupe dep-a-traiter' }, h('td', { colSpan: 5 }, h('strong', {}, 'À traiter'), h('span', { class: 'muted' }, ` ${urgent.length}`))));
+    corps.push(...urgent.map((d) => ligne(d)));
+  }
+  const reste = !filtreDepenses ? deps.filter((d) => !aTraiter(d)) : deps;
+  const annee = new Date().getFullYear();
+  const groupes = new Map();
+  for (const d of reste) {
+    const quand = new Date(d.date || 0);
+    const cle = quand.getFullYear() < annee ? String(quand.getFullYear()) : moisCle(d.date || 0);
+    if (!groupes.has(cle)) groupes.set(cle, []);
+    groupes.get(cle).push(d);
+  }
+  let premier = true;
+  for (const [cle, liste] of groupes) {
+    const ouvert = moisOuverts.has(cle) || (premier && !moisOuverts.has(`-${cle}`));
+    premier = false;
+    const nom = /^\d{4}$/.test(cle) ? cle : moisNom(cle);
+    const tete = h('tr', { class: `dep-groupe dep-mois${ouvert ? ' ouvert' : ''}`, tabIndex: 0, 'aria-expanded': String(ouvert) },
+      h('td', { colSpan: 4 }, h('span', { class: 'dep-chevron', 'aria-hidden': 'true' }, '›'), h('strong', {}, nom.charAt(0).toUpperCase() + nom.slice(1)),
+        h('span', { class: 'muted' }, ` ${pluriel(liste.length, 'dépense')}`)),
+      h('td', { class: 'n' }, h('strong', {}, euros(liste.reduce((t, d) => t + (d.montant || 0), 0)))));
+    const basculer = () => {
+      const o = !tete.classList.contains('ouvert');
+      if (o) { moisOuverts.add(cle); moisOuverts.delete(`-${cle}`); } else { moisOuverts.delete(cle); moisOuverts.add(`-${cle}`); }
+      afficherCompta();
+    };
+    tete.addEventListener('click', basculer);
+    tete.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') basculer(); });
+    corps.push(tete);
+    if (ouvert) corps.push(...liste.map((d) => ligne(d, !filtreDepenses)));
+  }
+  table.replaceChildren(
+    h('colgroup', {}, ['dep-c-vendeur', 'dep-c-libelle', 'dep-c-etat', 'dep-c-date', 'dep-c-montant'].map((c) => h('col', { class: c }))),
+    h('thead', { class: 'cache-visuel' }, h('tr', {}, ['Vendeur', 'Dépense', 'État', 'Date', 'Montant'].map((t) => h('th', {}, t)))),
+    h('tbody', {}, corps.length ? corps : h('tr', {}, h('td', { class: 'vide', colSpan: 5 }, filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.'))));
 }
 
 // ---------- Dépenses « chaque mois » (Tanguy 21/12) ----------
@@ -6872,6 +7014,7 @@ window.addEventListener('resize', () => {
 });
 
 function afficherGraphiques() {
+  if (surOrdinateur.matches) return; // plus de graphiques sur ordinateur (29/12)
   const lignes = bilanMensuel();
   const mois = lignes.map((l) => l.cle);
   graphique($('g-argent'), mois, [
@@ -8038,3 +8181,35 @@ function afficherReponseAide(zone, r, { question = '', suite = 0, nouvelle = nul
     }
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
+
+// ---------- Ordinateur : « Lecture d'abord » (choix de Tanguy 29/12) ----------
+// Chaque carte qui a des lignes modifiables reçoit un petit « Modifier » à côté de son titre : une fenêtre avec toutes
+// ses lignes. Passe après chaque dessin de la page (observateur), sans rien changer au téléphone.
+function cartesEnLecture() {
+  if (!surOrdinateur.matches) return;
+  for (const carte of document.querySelectorAll('.admin-body .card')) {
+    const dds = [...carte.querySelectorAll('dl.fiche dd.modifiable')].filter((dd) => dd.closest('.card') === carte && dd._modif);
+    const deja = carte.querySelector(':scope > .card-tete > .btn-modifier, :scope .btn-modifier[data-carte]');
+    if (!dds.length) { if (deja) deja.remove(); continue; }
+    if (deja) { deja._dds = dds; continue; }
+    const titre = carte.querySelector(':scope > h2, :scope > summary h2, :scope > .tete-fiche h2, :scope > details > summary h2, :scope > .repliable-tete h2');
+    const nom = titre ? titre.textContent.trim() : 'la carte';
+    const b = h('button', { type: 'button', class: 'btn-modifier no-print', 'data-carte': '1', 'aria-label': `Modifier : ${nom}` }, iconeCrayon(), 'Modifier');
+    b._dds = dds;
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); modifierCarte(nom, b._dds.filter((dd) => dd.isConnected)); });
+    if (carte.querySelector(':scope > .repliable-tete')) carte.append(b);
+    else if (titre && titre.parentElement === carte) {
+      const tete = h('div', { class: 'card-tete' });
+      titre.before(tete);
+      tete.append(titre, b);
+    } else if (titre) titre.after(b);
+    else carte.prepend(h('div', { class: 'card-tete' }, h('span'), b));
+  }
+}
+let lecturePrevue = false;
+new MutationObserver(() => {
+  if (lecturePrevue) return;
+  lecturePrevue = true;
+  requestAnimationFrame(() => { lecturePrevue = false; cartesEnLecture(); });
+}).observe(document.body, { childList: true, subtree: true });
+surOrdinateur.addEventListener('change', cartesEnLecture);
