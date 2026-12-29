@@ -6126,6 +6126,10 @@ function sourceDepense(d) {
 async function verifierDepense(d) {
   try {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'verifier', id: d.id }));
+    // La page suit tout de suite (29/12 : la carte « Vérifier » restait le temps de tout relire) ; la relecture complète
+    // se fait derrière.
+    d.aVerifier = false;
+    afficherTout();
     signalerChangement();
     // Passe « moins de touchers » (24/12) : la facture suivante à vérifier s'ouvre tout de suite.
     const suite = donnees.depenses.find((x) => x.aVerifier && x.id !== d.id);

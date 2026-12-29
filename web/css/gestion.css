@@ -674,6 +674,15 @@ button.secondary.charge::after, button.link.charge::after { border-color: rgba(7
 /* « Enregistré ✓ » sur une ligne : la coche ne tombe jamais seule dessous. */
 .bulle-annonce.avec-annuler .bulle-texte { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
+/* Confirmation sans « Annuler » (29/12) : une carte au milieu, comme la fenêtre d'attente qu'elle remplace, coche verte. */
+.bulle-annonce.centre { top: 50%; bottom: auto; transform: translate(-50%, -50%) scale(.96); background: #fff; color: var(--text);
+  border-radius: 20px; padding: 22px 26px; font-size: 17px; max-width: min(340px, calc(100vw - 48px)); text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; box-shadow: 0 18px 48px rgba(36, 33, 47, .28); }
+.bulle-annonce.centre.visible { transform: translate(-50%, -50%) scale(1); }
+.bulle-annonce.centre::before { content: '✓'; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+  background: #dcfce7; color: #15803d; font-size: 26px; font-weight: 800; }
+.bulle-annonce.centre .bulle-texte { font-weight: 700; }
+
 /* Message d'erreur d'un formulaire : un encadré lisible plutôt qu'une ligne de texte. */
 /* Rouge foncé : contraste 4,5 sur le fond rosé (axe, 05/11). */
 .f-msg.error { background: #fdecec; color: #b91c1c; border-radius: 10px; padding: 8px 12px; }

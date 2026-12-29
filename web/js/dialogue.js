@@ -226,13 +226,16 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
   if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');
   mot.className = 'bulle-texte';
-  mot.textContent = `${texte} ✓`;
+  mot.textContent = !annuler && !ouverte ? texte : `${texte} ✓`;
   bulle.replaceChildren(mot);
   bulle.classList.toggle('avec-annuler', !!annuler);
+  // Sans « Annuler » ni fenêtre ouverte : au milieu de l'écran, en carte, à l'endroit où était la fenêtre d'attente
+  // (Tanguy 29/12 : « le toast noir en bas, ça devrait se faire dans la popup, c'est bien plus visible »).
+  bulle.classList.toggle('centre', !annuler && !ouverte);
   if (annuler) bulle.append(boutonAnnuler(annuler));
   bulle.classList.add('visible');
   clearTimeout(minuterie);
-  minuterie = setTimeout(() => bulle.classList.remove('visible', 'avec-annuler'), annuler ? DUREE_ANNULER : 2200);
+  minuterie = setTimeout(() => bulle.classList.remove('visible', 'avec-annuler'), annuler ? DUREE_ANNULER : bulle.classList.contains('centre') ? 1600 : 2200);
 }
 function boutonAnnuler(annuler) {
   const b = document.createElement('button');
