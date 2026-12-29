@@ -19,8 +19,9 @@ async function rienEnGrand(b, quand) {
 }
 
 // Arrivée à « heure », avec tout ce qui attend déjà.
-async function arriver(heure, { rappels = [], anniversaires = [], posts = [] } = {}) {
+async function arriver(heure, { rappels = [], anniversaires = [], posts = [], secteur = true } = {}) {
   const b = await ouvrir(`${JOUR}T${heure}`, { bonjour: true });
+  await b.etat({ secteur });
   // Comme Sync.java au chargement de la page : le statut d'abord, la famille ensuite.
   await b.android('onStatus', VOYAGE);
   await b.android('onFamily', { people: ['Julie', 'Thomas'].map((name) => ({ uid: name.toLowerCase(), name, tel: '0600000000' })), faces: {}, birthdays: anniversaires });
@@ -100,5 +101,17 @@ test('« Redire Bonjour » un autre jour ne cache pas le rappel en cours', async
     await b.android('onStatus', { state: 'ok' });
     await b.avancer(70000);
     assert.ok(await b.visible('#reminder-alert'));
+  } finally { await b.fermer(); }
+});
+
+test('pas branchée à l’arrivée : « Branchez la tablette » avant l’accueil', async () => {
+  const b = await arriver('10:00:20', { posts: [envoi({ diaporama: true })], secteur: false });
+  try {
+    await b.avancer(8000);
+    assert.match(await b.texte('.a-brancher'), /Branchez la tablette/);
+    await b.etat({ secteur: true }); await b.avancer(700);
+    assert.ok(!(await b.visible('.a-brancher')));
+    assert.ok(await b.visible('#view-home'));
+    assert.deepStrictEqual(await b.appels('erreurJS'), []);
   } finally { await b.fermer(); }
 });

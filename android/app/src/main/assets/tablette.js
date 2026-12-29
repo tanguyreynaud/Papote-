@@ -1965,7 +1965,10 @@
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
     var nom = familyName || (chezPapote && chezPapote.nom) || '';
     if (nom === 'Votre proche') nom = '';
-    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, attend: function () { return !!chezPapote && window.PapoteBienvenue.attendSuivant(chezPapote); } }, function () {
+    var a = arrivee();
+    // « Branchez la tablette » : seulement à l'arrivée, pas pour un « Redire Bonjour » des jours d'après.
+    var brancher = !!chezPapote || a === -1 || (a > 0 && Date.now() - a < 10 * 60000);
+    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, brancher: brancher, attend: function () { return !!chezPapote && window.PapoteBienvenue.attendSuivant(chezPapote); } }, function () {
       // Seulement le « Bonjour » encore à l'écran : pas celui qu'un appel a interrompu, ni celui que le filet a repris.
       if (bonjourEtat !== 2) return;
       clearTimeout(bonjourGarde);
@@ -1988,9 +1991,9 @@
   // (jamais « Bonjour » en boucle).
   var bonjourGarde = null;
   var bonjourReprises = 0;
-  // Tablette sur box : « Bonjour » attend « Suivant », aussi longtemps qu'il est à l'écran.
+  // Tablette sur box : « Bonjour » attend « Commencer », et « Branchez la tablette » la prise, tant qu'ils sont à l'écran.
   function bonjourSurveille() {
-    if (bonjourEtat === 2 && document.querySelector('.welcome:not([hidden]) .bonjour.sur-box')) bonjourGarde = setTimeout(bonjourSurveille, 12000);
+    if (bonjourEtat === 2 && document.querySelector('.welcome:not([hidden]) .bonjour.sur-box, .welcome:not([hidden]) .a-brancher')) bonjourGarde = setTimeout(bonjourSurveille, 12000);
     else bonjourPerdu();
   }
   function bonjourPerdu() {

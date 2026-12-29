@@ -345,9 +345,9 @@ test('installation : box lente, internet n\'arrive qu\'après le message d\'éch
     // La box finit par donner internet, 45 s après.
     await b.etat({ reseau: { wifi: 'Livebox-1234', internet: true, mobile: false, sim: false, via: 'wifi' } });
     await b.avancer(2000);
-    assert.match(await b.texte('.welcome-ok'), /la tablette a internet/);
+    assert.match(await b.texte('.welcome-reussi'), /C’est connecté.*Livebox-1234.*signal très bon/);
     assert.ok(!(await b.page.locator('.welcome-error').count()), 'plus de message d\'échec');
-    await b.avancer(2000);
+    await b.avancer(3000);
     assert.strictEqual((await b.appels('wifiDone')).length, 1, 'étape suivante sans retaper le mot de passe');
     await sansErreur(b);
   } finally { await b.fermer(); }
@@ -363,7 +363,7 @@ test('installation : mauvais mot de passe, la tablette reste sur son ancien wifi
     await b.avancer(3000);
     await b.page.getByText('Livebox-1234').click();
     await b.avancer(500);
-    await b.page.locator('.welcome-input').fill('faux');
+    await b.page.locator('.welcome-input').fill('mauvaise-cle');
     await b.page.getByText('Se connecter').click();
     await b.avancer(33000);
     // Un autre wifi déjà connu reprend la main : ce n'est pas celui qu'on vient de choisir.

@@ -257,6 +257,14 @@ public class MainActivity extends Activity implements Sync.Listener {
             return true;
         });
         setContentView(root);
+        // Papote est en plein écran : la page ne rétrécit pas quand le clavier s'ouvre. On lui dit la part de l'écran
+        // qu'il couvre, pour centrer le mot de passe du Wi-Fi dans ce qui reste (29/12).
+        if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bas = insets.isVisible(android.view.WindowInsets.Type.ime()) ? insets.getInsets(android.view.WindowInsets.Type.ime()).bottom : 0;
+            int pourCent = v.getHeight() > 0 ? Math.min(70, Math.round(100f * bas / v.getHeight())) : 0;
+            if (web != null) web.evaluateJavascript("window.PapoteBienvenue && PapoteBienvenue.clavier(" + pourCent + ")", null);
+            return v.onApplyWindowInsets(insets);
+        });
         callAudio = new CallAudio(this);
         voicePlayer = new VoicePlayer(this, () -> callPage("onVoiceEnded", new JSONObject()));
         if ((checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
