@@ -90,7 +90,8 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   assert.strictEqual(rappels.find((r) => r.title === 'Coiffeur').date, jour(1));
 
   // Modifier : le Doliprane passe à 10 h 30.
-  await doliprane.locator('button', { hasText: 'Modifier' }).click();
+  const menu = async (ligne, choix) => { await ligne.locator('.member-more').click(); await g.repondre(julie, choix); };
+  await menu(doliprane, 'Modifier');
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await julie.page.inputValue('#rem-title'), 'Prendre le Doliprane');
   await julie.page.fill('#rem-time', '10:30');
@@ -99,11 +100,11 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await doliprane.filter({ hasText: 'Tous les jours à 10 h 30' }).waitFor();
 
   // Pause d'une semaine, puis reprise.
-  await doliprane.locator('button', { hasText: 'Mettre en pause' }).click();
+  await menu(doliprane, 'Mettre en pause');
   await g.repondre(julie, '1 semaine');
   await g.toast(julie, 'Rappel en pause');
   await doliprane.locator('.pause-note', { hasText: 'En pause jusqu\'au' }).waitFor();
-  await doliprane.locator('button', { hasText: 'Reprendre' }).click();
+  await menu(doliprane, 'Reprendre');
   await g.toast(julie, 'Rappel repris');
   await doliprane.locator('.pause-note').waitFor({ state: 'detached' });
 
@@ -121,7 +122,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
     return null;
   })();
   const jourDit = new Date(`${prochain}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
-  await kine.locator('button', { hasText: 'Mettre en pause' }).click();
+  await menu(kine, 'Mettre en pause');
   await julie.page.locator('button', { hasText: 'Aujourd\'hui seulement' }).waitFor({ state: 'detached' });
   await g.repondre(julie, `Seulement ${jourDit}`);
   await g.toast(julie, `Le rappel ne sonnera pas ${jourDit}`);
@@ -137,7 +138,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await s.db.doc(`families/${fid}/reminders/${kineId}`).update({ enPauseJusquau: auj, time: '00:00' });
   await kine.locator('.pause-note', { hasText: /^Aujourd'hui : en pause$/ }).waitFor();
   await s.db.doc(`families/${fid}/reminders/${kineId}`).update({ enPauseJusquau: prochain, time: heure });
-  await kine.locator('button', { hasText: `Le laisser sonner ${jourDit.split(' ')[0]}` }).click();
+  await menu(kine, `Le laisser sonner ${jourDit.split(' ')[0]}`);
   await g.toast(julie, `Le rappel sonnera bien ${jourDit}`);
   await kine.locator('.pause-note').waitFor({ state: 'detached' });
   await g.attendreBase(async () => {
@@ -151,7 +152,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await doliprane.locator('.seen', { hasText: 'Mamie Emma a confirmé aujourd\'hui à 10 h 32' }).waitFor();
 
   // Suppression.
-  await kine.locator('button[aria-label="Supprimer ce rappel"]').click();
+  await menu(kine, 'Supprimer');
   await g.repondre(julie, 'Supprimer');
   await kine.waitFor({ state: 'detached' });
   await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).length === 2, 'rappel supprimé');
@@ -185,12 +186,20 @@ test('Anniversaires : ajout, date impossible, modification ; rappel passé effac
   assert.match(await lea.innerText(), /29 février/);
 
   // Modifier l'année.
-  await lea.locator('button', { hasText: 'Modifier' }).click();
+  await lea.locator('.member-more').click();
+  await g.repondre(julie, 'Modifier');
   await julie.page.fill('#bday-year', '2015');
   await julie.page.click('#btn-reminder');
   await g.toast(julie, 'Anniversaire modifié');
   const b = await g.attendreBase(async () => (await g.liste(`families/${fid}/birthdays`)).find((x) => x.name === 'Léa' && x.year === 2015), 'année modifiée');
   assert.deepStrictEqual([b.day, b.month], [29, 2]);
+  // Supprimer, par le même menu.
+  await lea.locator('.member-more').click();
+  await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog', { hasText: 'Supprimer l\'anniversaire de Léa' }).waitFor();
+  await g.repondre(julie, 'Supprimer');
+  await lea.waitFor({ state: 'detached' });
+  await g.attendreBase(async () => !(await g.liste(`families/${fid}/birthdays`)).some((x) => x.name === 'Léa'), 'anniversaire supprimé');
 
   // Un rappel « une seule fois » d'hier (téléphone resté fermé) : effacé à l'ouverture de l'agenda.
   await s.db.collection(`families/${fid}/reminders`).add({
@@ -317,7 +326,9 @@ test('Son anniversaire à elle (21/12) : la carte de l\'onglet, la date sur la f
   assert.strictEqual((await g.liste(`families/${fid}/birthdays`)).some((b) => b.name === nom), false, 'pas dans la liste des anniversaires');
 
   // Modifier : la même fenêtre, remplie.
-  await ligne.locator('.agenda-edit').click();
+  await ligne.locator('.member-more').click();
+  assert.doesNotMatch(await g.texteFenetre({ page: p }), /Supprimer/, 'le sien ne se supprime pas');
+  await g.repondre({ page: p }, 'Modifier');
   await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#bday-year').inputValue(), '1941');
   await p.selectOption('#bday-day', '4');
@@ -330,4 +341,65 @@ test('Son anniversaire à elle (21/12) : la carte de l\'onglet, la date sur la f
   await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#reminder-title').innerText(), 'Nouvel anniversaire');
   assert.strictEqual(await p.locator('#bday-name').isVisible(), true);
+});
+
+// « Ajouter à mon agenda » (Tanguy, 29/12) : une copie du rappel dans l'agenda du proche, même s'il ne peut pas le modifier.
+test('Ajouter à mon agenda : Google rempli à l\'heure de Paris, répétition reprise, pont Android, rien pour un rappel en pause', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.agenda@exemple.fr', prenom: 'Julie' });
+  const base = { kind: 'rdv', days: [], avanceMin: 15, finLe: null, createdBy: 'Paul', auteur: 'paul', createdAt: s.FieldValue.serverTimestamp(), lastAck: null };
+  const col = s.db.collection(`families/${fid}/reminders`);
+  await col.add({ ...base, title: 'Cardiologue', repeat: 'once', date: '2099-07-01', time: '14:30' });
+  await col.add({ ...base, title: 'Kiné', repeat: 'weekly', days: [2, 5], date: null, time: '09:00' });
+  await col.add({ ...base, title: 'Gouttes', repeat: 'daily', date: null, time: '08:00', enPauseJusquau: '9999-12-31' });
+  // Les liens ouverts sont notés, jamais suivis.
+  await julie.page.evaluate(() => {
+    window.__liens = [];
+    const clic = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (/calendar\.google|^blob:/.test(this.href)) window.__liens.push({ href: this.href, cible: this.target, fichier: this.download }); else clic.call(this); };
+  });
+  await g.ouvrirTuile(julie, 'agenda');
+  const ligne = (titre) => julie.page.locator('#reminders li', { hasText: titre });
+  const menu = async (titre) => { await ligne(titre).locator('.member-more').click(); return g.texteFenetre(julie); };
+  const appareil = (nom) => julie.page.evaluate((n) => Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => n }), nom);
+  const liens = () => julie.page.evaluate(() => window.__liens);
+  await ligne('Gouttes').waitFor();
+  assert.doesNotMatch(await menu('Gouttes'), /agenda/, 'en pause sans fin : rien à copier');
+  await julie.page.keyboard.press('Escape');
+  await julie.page.locator('.dialog').waitFor({ state: 'detached' });
+
+  // iPhone : deux agendas possibles, une fenêtre demande lequel.
+  await appareil('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1');
+  await menu('Cardiologue');
+  await g.repondre(julie, 'Ajouter à mon agenda');
+  await julie.page.locator('.dialog-mon-agenda').waitFor();
+  const dit = await julie.page.locator('.dialog-mon-agenda').innerText();
+  assert.match(dit, /C'est une copie : si le rappel change dans Papote, votre agenda ne changera pas/);
+  assert.match(dit, /Agenda de l'iPhone/);
+  assert.doesNotMatch(dit, /répétition/);
+  await g.repondre(julie, 'Google Agenda');
+  const [lien] = await liens();
+  const q = new URL(lien.href).searchParams;
+  assert.strictEqual(lien.cible, '_blank');
+  assert.strictEqual(q.get('text'), 'Cardiologue (Mamie Emma)');
+  assert.strictEqual(q.get('dates'), '20990701T123000Z/20990701T133000Z');
+  await julie.page.locator('.dialog').waitFor({ state: 'detached' });
+
+  // Android : un seul agenda, il s'ouvre au premier toucher ; la répétition à vérifier est dite sous le bouton.
+  await appareil('Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36');
+  assert.match(await menu('Kiné'), /Vérifiez la répétition avant d'enregistrer/);
+  await g.repondre(julie, 'Ajouter à mon agenda');
+  await julie.page.locator('.dialog').waitFor({ state: 'detached' });
+  assert.strictEqual((await liens()).length, 2, 'un toucher, un lien, pas d\'autre fenêtre');
+  assert.strictEqual(new URL((await liens())[1].href).searchParams.get('recur'), 'RRULE:FREQ=WEEKLY;BYDAY=TU,FR');
+
+  // Appli Android Papote qui connaît agenda() : l'agenda du téléphone, répétition comprise, sans lien.
+  await appareil('Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36 PapoteAndroid/1.3');
+  await julie.page.evaluate(() => { window.PapoteAndroid = { agenda: (...a) => { window.__pont = a; } }; });
+  assert.doesNotMatch(await menu('Kiné'), /répétition/);
+  await g.repondre(julie, 'Ajouter à mon agenda');
+  const pont = await julie.page.evaluate(() => window.__pont);
+  assert.strictEqual(pont[0], 'Kiné (Mamie Emma)');
+  assert.strictEqual(pont[3] - pont[2], 3600_000);
+  assert.strictEqual(pont[4], 'FREQ=WEEKLY;BYDAY=TU,FR');
 });
