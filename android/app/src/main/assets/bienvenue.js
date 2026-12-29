@@ -493,7 +493,7 @@
     var carte = el('div', 'welcome-card welcome-entre');
     var box = el('div', 'welcome-box welcome-prepare');
     box.appendChild(el('h1', 'welcome-title', 'L’écran s’éteint'));
-    box.appendChild(el('p', 'welcome-sub', 'Pour la rallumer, appuyez sur le bouton marche/arrêt, sur le côté.'));
+    box.appendChild(el('p', 'welcome-sub', 'Pour le rallumer, appuyez sur le bouton marche/arrêt, sur le côté.'));
     carte.appendChild(box);
     fond.appendChild(carte);
     document.body.appendChild(fond);
