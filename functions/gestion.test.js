@@ -953,6 +953,16 @@ test('lirePapierColis : n° de commande et vendeur ; une réponse illisible renv
   }
 });
 
+test('lecture : relancée une seule fois si le modèle de fiche n\'est pas suivi (« schema_enforcement_failed »)', async () => {
+  const suite = (...fins) => { let n = 0; return { appels: () => n, beta: { messages: { create: async () => ({ stop_reason: fins[n++], content: [{ type: 'text', text: '{"numeros":["12"],"expediteur":null}' }] }) } } }; };
+  const reussie = suite('schema_enforcement_failed', 'end_turn');
+  assert.deepStrictEqual(await g.lirePapierColis('aaaa', 'image/jpeg', { client: reussie }), { numeros: ['12'], expediteur: null });
+  assert.strictEqual(reussie.appels(), 2);
+  const ratee = suite('schema_enforcement_failed', 'schema_enforcement_failed', 'end_turn');
+  await assert.rejects(g.lirePapierColis('aaaa', 'image/jpeg', { client: ratee }), (e) => e.code === 'failed-precondition');
+  assert.strictEqual(ratee.appels(), 2);
+});
+
 // ---- lireDocument : cause exacte de l'échec, reprise seulement pour une panne passagère (19/11) ----
 
 test('lireDocument : cause exacte dans le message ; 400 sans reprise, 529/délai/crédit repris', async () => {

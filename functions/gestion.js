@@ -46,7 +46,7 @@ const chezPapote = require('./chez-papote');
 // Même clé que le chat de support (outils/support/installer-support.bat), jamais dans le dépôt.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // Sonnet : recopier montant, date et vendeur d'une facture est simple, et chaque fiche reste « à vérifier ».
-const MODELE_LECTURE = 'claude-sonnet-5-5';
+const MODELE_LECTURE = 'claude-sonnet-5-6';
 // E-mails : mêmes réglages que le reste des fonctions (index.js).
 const MAIL_SMTP = defineString('MAIL_SMTP', { default: 'smtp.gmail.com:465:' });
 const MAIL_EXPEDITEUR = defineString('MAIL_EXPEDITEUR', { default: '' });
@@ -3383,7 +3383,7 @@ s'il contredit le document, garde le document et signale-le dans « remarque ».
 // 'failed-precondition' pour un 400/413 (paramètre ou document refusé), qui se reproduirait à l'identique.
 // client : pour les tests seulement.
 // Jetons de chaque lecture de facture, par jour (iaFactures/AAAA-MM-JJ) : le coût devient visible (23/12).
-// Prix Sonnet 5.5 en dollars par million de jetons : 2 en entrée, 10 en sortie (réflexion comprise).
+// Prix Sonnet 5.6 en dollars par million de jetons : 2 en entrée, 10 en sortie (réflexion comprise).
 async function noterJetonsLecture(u) {
   if (!u) return;
   const entree = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
@@ -3394,6 +3394,16 @@ async function noterJetonsLecture(u) {
     lectures: FieldValue.increment(1), entree: FieldValue.increment(entree), sortie: FieldValue.increment(sortie),
     microDollars: FieldValue.increment(entree * 2 + sortie * 10),
   }, { merge: true }).catch((e) => logger.warn('Compteur de jetons des factures', e.message));
+}
+
+// Une lecture, relancée une fois si Sonnet 5.6 rend la main sans avoir suivi le modèle de fiche demandé
+// (« schema_enforcement_failed » : une 2e demande suffit en général). Chaque essai est payé, donc compté.
+async function demanderLecture(client, corps, compter) {
+  for (let essai = 1; ; essai++) {
+    const reponse = await client.beta.messages.create(corps);
+    if (compter) await noterJetonsLecture(reponse.usage);
+    if (reponse.stop_reason !== 'schema_enforcement_failed' || essai === 2) return reponse;
+  }
 }
 
 async function lireDocument(contenu, type, { client: clientTest = null, nom = '', commentaire = null, note = null } = {}) {
@@ -3408,16 +3418,15 @@ async function lireDocument(contenu, type, { client: clientTest = null, nom = ''
   try {
     const Anthropic = clientTest ? null : require('@anthropic-ai/sdk');
     const client = clientTest || new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
-    reponse = await client.beta.messages.create({
+    reponse = await demanderLecture(client, {
       model: MODELE_LECTURE,
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: CONSIGNE_LECTURE,
       messages: [{ role: 'user', content: [document, { type: 'text', text: demande }] }],
-      output_config: { format: { type: 'json_schema', schema: SCHEMA_FACTURE } },
-    });
-    if (!clientTest) await noterJetonsLecture(reponse.usage);
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA_FACTURE } },
+    }, !clientTest);
   } catch (e) {
     const cleIA = require('./cle-ia');
     const cause = cleIA.causeErreurIA(e);
@@ -3476,16 +3485,15 @@ async function lirePapierColis(contenu, type, { client: clientTest = null } = {}
   try {
     const Anthropic = clientTest ? null : require('@anthropic-ai/sdk');
     const client = clientTest || new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
-    reponse = await client.beta.messages.create({
+    reponse = await demanderLecture(client, {
       model: MODELE_LECTURE,
       max_tokens: 4000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: CONSIGNE_COLIS,
       messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: contenu } }, { type: 'text', text: 'Lis ce papier.' }] }],
-      output_config: { format: { type: 'json_schema', schema: SCHEMA_COLIS } },
-    });
-    if (!clientTest) await noterJetonsLecture(reponse.usage);
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA_COLIS } },
+    }, !clientTest);
   } catch (e) {
     const cleIA = require('./cle-ia');
     logger.warn('Lecture du papier d\'un colis impossible', cleIA.causeErreurIA(e));

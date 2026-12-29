@@ -32,12 +32,13 @@ const path = require('path');
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // Pour l'e-mail « clé IA refusée » à Papote (cle-ia.js).
 const MAIL_MOT_DE_PASSE = defineSecret('MAIL_MOT_DE_PASSE');
-const MODELE = 'claude-sonnet-5-5';
+const MODELE = 'claude-sonnet-5-6';
 const QUOTA_JOUR = 40; // questions par jour, tous admins confondus
 const MAX_QUESTION = 500;
 const MAX_REPONSE_HISTORIQUE = 1500;
 const MAX_ECHANGES = 4; // échanges précédents gardés dans la conversation
-const MAX_TOKENS = 700; // réponse courte : 1 à 3 phrases, ou 2 à 5 étapes
+// Réponse courte (1 à 3 phrases, ou 2 à 5 étapes), mais la réflexion de l'IA compte aussi dans cette limite.
+const MAX_TOKENS = 4000;
 const MAX_TABLETTES = 80;
 const MAX_COMMANDES = 60;
 const MAX_SIMS = 80;
@@ -526,8 +527,8 @@ function requete(question, etat, maintenant, historique = []) {
   return {
     model: MODELE,
     max_tokens: MAX_TOKENS,
-    // Sonnet 5.5 refuse « disabled » (erreur 400 à chaque question) : « between_tools » = pas de réflexion avant la réponse.
-    thinking: { type: 'between_tools' },
+    // Pas de champ « thinking » : la réflexion de Sonnet 5.6 ne se coupe plus (« disabled » et « between_tools » =
+    // erreur 400 à chaque question). L'effort bas la garde courte.
     output_config: { effort: 'low' },
     system: [
       { type: 'text', text: CONSIGNES },

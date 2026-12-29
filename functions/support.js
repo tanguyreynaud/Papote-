@@ -40,7 +40,7 @@ const MAIL_SMTP = defineString('MAIL_SMTP', { default: 'smtp.gmail.com:465:' });
 const MAIL_EXPEDITEUR = defineString('MAIL_EXPEDITEUR', { default: '' });
 const MAIL_MOT_DE_PASSE = defineSecret('MAIL_MOT_DE_PASSE');
 
-const MODELE = 'claude-sonnet-5-5';
+const MODELE = 'claude-sonnet-5-6';
 const EMAIL_SUPPORT = 'contact@mapapote.fr';
 // 30 questions par appareil et par jour (remis à 30 par Tanguy le 2026-10-22, après la phase de test).
 const QUOTA_VISITEUR = 30;
@@ -527,7 +527,7 @@ async function noterUsage(usage, db = base()) {
   await db.doc(`supportQuota/${jour}`).set({ ia }, { merge: true }).catch((e) => logger.warn('Compteur de jetons du chat', e.message));
 }
 
-// Prix Claude Sonnet 5.5 en dollars par million de jetons (vérifiés le 06/12/2026 sur platform.claude.com).
+// Prix Claude Sonnet 5.6 en dollars par million de jetons (les mêmes que Sonnet 5.5, vérifiés le 06/12/2026 sur platform.claude.com).
 const PRIX_IA = { entree: 2, ecrit: 2.5, lu: 0.1, sortie: 10 };
 // Bilan de la semaine : coût en dollars et part de l'entrée lue dans le cache (0 à 1), ou null sans réponse.
 function bilanIA(jours) {
