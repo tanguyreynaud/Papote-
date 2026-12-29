@@ -364,10 +364,10 @@ export function dialog(message, buttons, extra = null) {
       nouveauxDepuis = toucherIci; // le 2e toucher d'un double appui sur le bouton d'avant ne ferme pas la réponse
       (row.firstChild || croix)?.focus({ preventScroll: true });
     };
-    const faite = (titre, phrase = '', { bref = false, sobre = false } = {}) => {
+    const faite = (titre, phrase = '', { bref = false, sobre = false, garde = false } = {}) => {
       if (back.classList.contains('closing')) { fenetreFaite(titre, phrase); return; }
-      // sobre : ni coche ni vert (arrêt après un décès).
-      reponse(titre, phrase, { icone: sobre ? '' : 'check', classe: sobre ? 'dialog-sobre' : `dialog-fait${bref ? ' bref' : ''}`, boutons: bref ? [] : [{ label: 'OK', value: true, cls: 'primary' }] });
+      // sobre : ni coche ni vert (arrêt après un décès). garde : pas de réseau, ce sera fait à son retour ; jamais « fait ».
+      reponse(titre, phrase, { icone: garde ? 'sans-reseau' : sobre ? '' : 'check', classe: sobre || garde ? 'dialog-sobre' : `dialog-fait${bref ? ' bref' : ''}`, boutons: bref ? [] : [{ label: 'OK', value: true, cls: 'primary' }] });
       if (bref) brefMs = setTimeout(() => close(true), window.__papoteBrefMs || BREF_MS);
     };
     // L'échec aussi, dans la même fenêtre : « Fermer » et « Réessayer », qui refait la même action.
@@ -522,6 +522,9 @@ export function fenetreFaite(titre, phrase = '', { admin = false, api = null } =
 
 const TENIR_MS = 8000; // action plus longue : « Fermer » revient
 const BREF_MS = 1600;
+
+/** Réponse quand le réseau manque : l'action est gardée, elle n'est pas dite faite. */
+export const GARDE = ['Pas de réseau pour le moment', 'Votre changement est gardé. Il se fera tout seul dès le retour du réseau.', { garde: true }];
 
 /** Échec dit dans la fenêtre de l'action (faire() le lance). reessayer : false quand refaire ne servirait à rien. */
 export class Rate extends Error {

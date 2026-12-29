@@ -3,7 +3,7 @@
 import {
   db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
-import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate } from './ui.js';
+import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const JOURS_COURTS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
@@ -203,7 +203,7 @@ async function remove(kind, id) {
   const parti = await ecrireSansAttendre(batch.commit());
   // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11), dans la fenêtre de la question (29/12).
   const mot = kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé';
-  return parti ? [mot, '', { bref: true }] : [mot, 'Pas de réseau : ce sera enregistré dès son retour.'];
+  return parti ? [mot, '', { bref: true }] : GARDE;
 }
 const supprimer = (question, kind, id, li) => questionFaire(question, async () => {
   const depart = partir(li);
