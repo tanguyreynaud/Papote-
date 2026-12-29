@@ -449,8 +449,8 @@ if (!CLE) {
     assert.ok(abo.cancel_at, 'arrêt annoncé');
     const du = 2990 + p.attendu;
     assert.strictEqual((await commande(cmd.id)).dette.montant, du);
-    const arret = (s.boite.find((m) => m.a === cmd.email && /Papote arrête votre abonnement/.test(m.sujet)) || {}).texte;
-    assert.ok(arret && arret.includes(`Il reste ${euros(du)} à régler`), `${euros(du)} dans l'e-mail : ${arret}`);
+    const arret = (s.boite.find((m) => m.a === cmd.email && /^Papote s'arrête le /.test(m.sujet)) || {}).texte;
+    assert.ok(arret && arret.includes(`${euros(du)} à régler avant le`), `${euros(du)} dans l'e-mail : ${arret}`);
     // Le client règle les deux.
     await avancerA(maintenant() + 3 * s.JOUR, 'le client règle');
     const bonne = await carte(cmd.client, 'pm_card_visa');

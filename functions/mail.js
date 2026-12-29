@@ -996,25 +996,28 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
 // d'arrêt et la suite (la loi demande de confirmer une résiliation sur un support durable).
 // Demandée par un responsable qui ne paie pas (Tanguy, 18/11) : par = son prénom dans l'e-mail du payeur ; copie = l'e-mail
 // que reçoit ce responsable (nom = son prénom, payeur = le nom de la commande).
-// dette (impayé) : { montant, liens } des mois restés impayés (dette.js) : la somme est dite et le bouton ouvre la page
+// dette (impayé) : { montant, lien } des mois restés impayés (dette.js) : la somme est dite et le bouton ouvre la page
 // Stripe pour régler (Tanguy, 10/12 : « il faut les réclamer »). Sans dette : seulement « aucun nouveau mois ».
 function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null, dette = null, sansMois = false, enPause = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   // Arrêt automatique après 30 jours de pause pour impayé (Tanguy, 11/11) : plus rien ne marche déjà, pas de
   // dernier mois, et le retour de la tablette est à faire.
   if (impaye) {
-    return message('Papote arrête votre abonnement', [
+    const reste = dette && dette.montant > 0 && dette.lien;
+    const retour = tablettePretee
+      ? `${reste ? 'Sans règlement, aucun nouveau mois ne sera prélevé et la' : 'La'} tablette est à nous renvoyer, sans frais : appli Papote, Réglages, « Mon profil », « Je renvoie la tablette ».${montant ? ` Si elle ne revient pas dans les 30 jours après l'arrêt, ${euros(montant)} seront prélevés pour le matériel prêté.` : ''}` : null;
+    if (!reste) {
+      return message(`Papote s'arrête le ${dateEnClair(le)}`, [
+        bonjour(nom),
+        `Le paiement de l'abonnement Papote${de} n'a pas pu être fait, et Papote est en pause depuis plus de 30 jours. <b>Aucun nouveau mois ne sera prélevé.</b>`,
+        retour,
+      ], APPLI_RETOUR);
+    }
+    return message(`Papote s'arrête le ${dateEnClair(le)}`, [
       bonjour(nom),
-      `<b>L'abonnement Papote${de} prend fin le ${dateEnClair(le)}</b> : le paiement n'a pas pu être fait, et Papote est en pause depuis plus de 30 jours.`,
-      dette && dette.montant > 0
-        ? `<b>Il reste ${euros(dette.montant)} à régler</b> pour les mois passés, sans compter les jours de pause. Réglez avant le ${dateEnClair(le)} et <b>l'abonnement continue</b> : la tablette remarche, vous la gardez. Nous réessaierons le prélèvement dans 7 jours. Pour régler tout de suite, par carte, touchez le bouton ci-dessous.`
-        : 'Aucun nouveau mois ne sera prélevé.',
-      tablettePretee
-        ? { encadre: `${dette && dette.montant > 0 ? 'Sans règlement à cette date, aucun nouveau mois ne sera prélevé et la tablette' : 'La tablette'} est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ».${montant ? ` Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` : ''}` }
-        : null,
-    ].filter(Boolean), dette && dette.montant > 0 && dette.liens && dette.liens[0]
-      ? boutonDette(dette.montant, dette.liens) : APPLI_RETOUR,
-    dette && dette.liens && dette.liens.length > 1 ? { apres: [autresFactures(dette.liens)] } : undefined);
+      sommeDue(dette.montant, `à régler avant le ${dateEnClair(le)}`),
+      `Tout revient dès que c'est réglé, et l'abonnement Papote${de} continue. Les jours de pause ne sont pas comptés.`,
+    ], boutonDette(dette.montant, dette.lien), retour ? { apres: [petitTexte(retour)] } : {});
   }
   if (deces) {
     return message('Nous pensons bien à vous', [
@@ -1220,7 +1223,7 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 // manquants : noms des éléments absents du colis, montant : ce qu'ils ont coûté (centimes), echec : prélèvement refusé.
 // retenue : part de ce montant retirée du remboursement (changement d'avis) au lieu d'être prélevée.
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
-// dette : { montant, liens } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
+// dette : { montant, lien } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
 function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null }) {
   const reste = dette && dette.montant > 0;
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
@@ -1244,38 +1247,40 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
     reste ? `Il reste seulement <b>${euros(dette.montant)}</b> d'abonnement à régler, pour les mois passés : touchez le bouton ci-dessous pour régler par carte.`
       : rembourse ? null : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
     deces ? 'Nous pensons bien à vous et à votre famille.' : null,
-  ], reste && dette.liens && dette.liens[0] ? boutonDette(dette.montant, dette.liens) : undefined,
-  reste && dette.liens && dette.liens.length > 1 ? { apres: [autresFactures(dette.liens)] } : {});
+  ], reste && dette.lien ? boutonDette(dette.montant, dette.lien) : undefined);
 }
 
-// Bouton « Régler » des mois impayés : la page Stripe de la première facture (avec plusieurs mois, il n'ouvre que le
-// premier : il le dit, et autresFactures donne les autres).
-const boutonDette = (montant, liens) => ({ texte: liens.length > 1 ? 'Régler le premier mois' : `Régler ${euros(montant)}`, lien: liens[0] });
-
-// Plusieurs mois impayés = plusieurs factures Stripe : le bouton ouvre la première, les autres ont leur lien ici.
-function autresFactures(liens) {
-  const autres = liens.slice(1);
-  return {
-    html: `<p style="margin:0 0 16px">Les mois suivants ont chacun leur page : ${autres.map((l, i) => lienHtml(l, `mois ${i + 2}`)).join(', ')}.</p>`,
-    texte: `Les mois suivants ont chacun leur page :\n${autres.map((l, i) => `- mois ${i + 2} : ${l}`).join('\n')}`,
-  };
-}
+// Bouton « Régler » des mois impayés : toute la somme en une fois, la carte une seule fois (regler.js).
+// sommeDue : la somme en grand, sa date dessous ; petitTexte : ce qui se passe sinon, sous le bouton (Tanguy, 29/12).
+const sommeDue = (montant, quand) => ({
+  html: `<p style="${P}"><span style="font-size:34px;line-height:1.25;font-weight:700">${euros(montant)}</span><br><b>${quand}</b></p>`,
+  texte: `${euros(montant)} ${quand}`,
+});
+const petitTexte = (t) => ({ html: `<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#5f5a6b">${t}</p>`, texte: sansBalises(t) });
+const boutonDette = (montant, lien) => ({ texte: `Régler ${euros(montant)}`, lien });
 
 // Mois restés impayés après l'arrêt (dette.js) : après un nouvel essai de prélèvement refusé, à J+7 et J+21.
 // dernier : le second rappel (ensuite, Papote appelle). Calme, sans menace ni « mise en demeure ».
 // finLe : l'arrêt n'a pas encore eu lieu (date, ms) : régler avant fait continuer l'abonnement.
-function detteRappel({ nom, famille, montant, liens = [], dernier = false, finLe = null }) {
+function detteRappel({ nom, famille, montant, lien = null, dernier = false, finLe = null }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message(`Il reste ${euros(montant)} à régler pour Papote`, [
     bonjour(nom),
-    finLe
-      ? `<b>${euros(montant)} restent à régler</b> pour l'abonnement Papote${de}. Réglez avant le <b>${dateEnClair(finLe)}</b> et l'abonnement continue : la tablette remarche, vous la gardez. Sinon, il s'arrête ce jour-là. Les jours de pause ne sont pas comptés.`
-      : `L'abonnement Papote${de} est arrêté, mais <b>${euros(montant)} restent à régler</b> pour les mois passés.`,
+    sommeDue(montant, finLe ? `à régler avant le ${dateEnClair(finLe)}` : 'à régler pour les mois passés'),
     `Nous venons de réessayer le prélèvement : il n'est pas passé.`,
-    'Le plus simple : touchez le bouton ci-dessous et réglez par carte, en une minute.',
+    finLe ? `Tout revient dès que c'est réglé, et l'abonnement Papote${de} continue. Les jours de pause ne sont pas comptés.` : `L'abonnement Papote${de} est arrêté.`,
     dernier ? 'Si c\'est difficile en ce moment, demandez à notre assistant : nous vous appellerons pour trouver une solution ensemble.' : null,
-  ], liens[0] ? boutonDette(montant, liens) : APPLI_RETOUR,
-  liens.length > 1 ? { apres: [autresFactures(liens)] } : {});
+  ], lien ? boutonDette(montant, lien) : APPLI_RETOUR);
+}
+
+// Carte donnée sur la page « Régler », refusée par la banque (index.js reglementEnregistre). paye : déjà passé (centimes).
+function reglementRefuse({ nom, famille, paye, reste, lien }) {
+  return message('Votre paiement Papote n\'est pas passé', [
+    bonjour(nom),
+    `<b>La banque a refusé votre carte</b> pour l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.${paye ? ` ${euros(paye)} ont bien été réglés.` : ' Rien n\'a été prélevé.'}`,
+    sommeDue(reste, 'restent à régler'),
+    'Essayez avec une autre carte, ou voyez avec votre banque.',
+  ], boutonDette(reste, lien));
 }
 
 // Tablette jamais rendue dans les 30 jours (restitutions) : le matériel prêté est prélevé.
@@ -1813,7 +1818,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements, moisRembourse, panneRemboursee, retardRegle, moisHospitalisation,
   // fin de contrat
-  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, reglementRefuse, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget, heureParis,
   // outils
