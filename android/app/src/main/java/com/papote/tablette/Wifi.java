@@ -329,6 +329,8 @@ final class Wifi {
             String ssid = info == null || info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
             if ("<unknown ssid>".equals(ssid)) ssid = "";
             j.put("wifi", ssid).put("refus", refus);
+            // Qualité du Wi-Fi (0 à 3), dite une fois connectée (29/12).
+            if (!ssid.isEmpty()) j.put("niveau", WifiManager.calculateSignalLevel(info.getRssi(), 4));
             boolean internet = false;
             boolean mobile = false;
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);

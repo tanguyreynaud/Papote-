@@ -67,11 +67,19 @@ final class ChezPapote {
 
     /**
      * Photo ou vidéo faite avant l'arrivée et jamais vue : directement dans le diaporama, jamais en grand (Tanguy, 17 et
-     * 23/12). Un message écrit ou vocal n'a pas de place dans le diaporama : il s'affiche en grand après « Bonjour »
-     * (relecture du 24/12 : il n'était jamais montré).
+     * 23/12). Un message écrit n'a pas de place dans le diaporama : l'appli des proches n'en envoie plus avant l'arrivée
+     * (Tanguy, 29/12). S'il en reste un (appli pas à jour), il s'affiche après « Bonjour », jamais perdu.
      */
     static boolean auDiaporama(String type, long createdAt, long arriveeLe) {
         return arriveeLe > 0 && createdAt > 0 && createdAt <= arriveeLe && ("photo".equals(type) || "video".equals(type));
+    }
+
+    /**
+     * « Bonjour » vient de finir juste après l'arrivée : l'accueil n'apparaît que maintenant, une photo envoyée pendant
+     * « Bonjour » attendait déjà (Tanguy, 29/12 : une arrivée propre). Pas pour un « Redire Bonjour » d'un autre jour.
+     */
+    static long arriveeApresBonjour(long arriveeLe, long maintenant) {
+        return arriveeLe > 0 && maintenant > arriveeLe && maintenant - arriveeLe < 10 * 60_000L ? maintenant : arriveeLe;
     }
 
     /** Heure du démarrage : l'heure du serveur moins le temps écoulé depuis l'allumage. */

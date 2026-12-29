@@ -146,6 +146,8 @@ final class Sync {
         boolean garder = true;
         /** true = « Sans sonner » (17/12) : photos rangées dans le diaporama, sans carillon ni affichage en grand. */
         boolean diaporama;
+        /** true = sorti des MAX_POSTS derniers envois, gardé pour l'accueil et le diaporama (Anciens.java, 29/12). */
+        boolean ancien;
     }
 
     private final SharedPreferences prefs;
@@ -400,6 +402,9 @@ final class Sync {
 
     private void dropCache() {
         cacheFile().delete();
+        aReprendre.clear();
+        reprisSansPublier = 0;
+        prefs.edit().remove("anciensControle").remove("anciensRepris").apply();
         photosGardees.clear();
         prefs.edit().remove("photosGardees").apply();
         prefs.edit().remove("ecrituresEnAttente").apply(); // écritures pour l'ancienne famille
@@ -417,7 +422,7 @@ final class Sync {
                 .put("imageUrl", p.imageUrl).put("legerUrl", p.legerUrl).put("videoUrl", p.videoUrl)
                 .put("createdAtRaw", p.createdAtRaw).put("createdAt", p.createdAt)
                 .put("seenAt", p.seenAt).put("hearts", p.hearts).put("garder", p.garder)
-                .put("diaporama", p.diaporama)
+                .put("diaporama", p.diaporama).put("ancien", p.ancien)
                 .put("imagePath", p.imagePath).put("audioPath", p.audioPath).put("videoPath", p.videoPath)
                 .put("voiceUrl", p.voiceUrl).put("voicePath", p.voicePath)
                 .put("announceUrl", p.announceUrl).put("announcePath", p.announcePath)
@@ -442,6 +447,7 @@ final class Sync {
         p.hearts = o.optLong("hearts");
         p.garder = o.optBoolean("garder", true);
         p.diaporama = o.optBoolean("diaporama", false);
+        p.ancien = o.optBoolean("ancien", false);
         p.imagePath = o.optString("imagePath", null);
         p.audioPath = o.optString("audioPath", null);
         p.videoPath = o.optString("videoPath", null);
@@ -876,6 +882,7 @@ final class Sync {
                 heartbeat(fid, "lastOnline");
                 return;
             }
+            changements = lastRev == Long.MIN_VALUE ? 0 : rev - lastRev;
             lastRev = rev;
             runCommands(fid); // ordres envoyés depuis l'appli famille (wifi, redémarrage, état)
             lastReminders = 0; // les rappels ont peut-être changé aussi
@@ -921,16 +928,23 @@ final class Sync {
 
         Set<String> seenIds = new HashSet<>();
         boolean newArrival = false;
+        int lus = 0, nouveaux = 0;
+        long plusVieuxLu = Long.MAX_VALUE;
         for (int i = 0; i < result.length(); i++) {
             JSONObject doc = result.getJSONObject(i).optJSONObject("document");
             if (doc == null) continue;
             Post p = parse(doc);
+            lus++;
+            if (p.createdAt > 0) plusVieuxLu = Math.min(plusVieuxLu, p.createdAt);
             if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, prefs.getLong(ChezPapote.ARRIVEE, 0))) p.diaporama = true;
             // Non gardé, déjà vu : absent de seenIds, donc oublié avec ses fichiers au prochain tour complet (et
             // jamais retéléchargé).
             if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
             seenIds.add(p.id);
             Post old = posts.get(p.id);
+            if (old == null) nouveaux++;
+            // Un envoi récent effacé fait revenir un ancien dans la relecture : jamais en grand, il reste au diaporama.
+            if (old != null && old.ancien) p.diaporama = true;
             if (old != null) {
                 p.imagePath = old.imagePath;
                 p.audioPath = old.audioPath;
@@ -951,15 +965,19 @@ final class Sync {
             List<String> gone = new ArrayList<>();
             for (String id : posts.keySet()) if (!seenIds.contains(id)) gone.add(id);
             for (String id : gone) {
-                posts.remove(id);
-                if (prefs.contains("essaisJour:" + id)) prefs.edit().remove("essaisJour:" + id).apply(); // vidéo jamais arrivée
-                File[] files = imageDir.listFiles();
-                if (files != null) {
-                    for (File f : files) {
-                        if (f.getName().startsWith(id + ".") || f.getName().startsWith(id + "_")) f.delete();
-                    }
+                Post p = posts.get(id);
+                if (Anciens.vieilli(lus >= MAX_POSTS, plusVieuxLu, p.createdAt) && Anciens.concerne(p.type, p.garder)
+                        && ("video".equals(p.type) ? p.videoPath != null : p.imagePath != null)) {
+                    p.ancien = true;
+                    p.diaporama = true; // pas vu : il ne revient plus en grand, mais il passe sur l'accueil
+                    continue;
                 }
+                oublierEnvoi(id);
             }
+            retirerEnTrop();
+            // Autre chose qu'un nouvel envoi a changé : peut-être un ancien effacé par la famille.
+            if (changements > nouveaux) controleVoulu = true;
+            changements = 0;
         }
         loadedOnce = true;
         recupererJumelage(fid);
@@ -977,6 +995,238 @@ final class Sync {
         }
         heartbeat(fid, "lastOnline");
         if (newArrival && !paused() && !chezPapote()) listener.onNewArrival();
+        programmerAnciens(5_000);
+    }
+
+    // ---------- Photos et vidéos plus anciennes (Anciens.java, Tanguy 29/12) ----------
+
+    /** Changements de la famille depuis la relecture précédente (différence de « rev »). */
+    private long changements;
+    private boolean controleVoulu;
+    /** Anciens à télécharger, du plus récent au plus vieux (Wi-Fi seulement). */
+    private final List<Post> aReprendre = new ArrayList<>();
+    private int reprisSansPublier;
+    private static final int REPRISE_PAGE = 100;
+
+    private final Runnable tourAnciens = () -> {
+        try {
+            entretenirAnciens();
+        } catch (Exception e) {
+            Log.w(TAG, "Anciens envois", e); // serveur ou réseau : rien n'est effacé, prochain tour
+        }
+    };
+
+    private void programmerAnciens(long dans) {
+        handler.removeCallbacks(tourAnciens);
+        handler.postDelayed(tourAnciens, dans);
+    }
+
+    private void oublierEnvoi(String id) {
+        posts.remove(id);
+        if (prefs.contains("essaisJour:" + id)) prefs.edit().remove("essaisJour:" + id).apply(); // vidéo jamais arrivée
+        File[] files = imageDir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.getName().startsWith(id + ".") || f.getName().startsWith(id + "_")) f.delete();
+        }
+    }
+
+    private List<Post> photosEtVideos() {
+        List<Post> l = new ArrayList<>();
+        for (Post p : posts.values()) if (Anciens.concerne(p.type, p.garder)) l.add(p);
+        Collections.sort(l, (a, b) -> Long.compare(b.createdAt, a.createdAt));
+        return l;
+    }
+
+    private static List<Boolean> tiennent(List<Post> l) {
+        boolean[] videos = new boolean[l.size()];
+        for (int i = 0; i < videos.length; i++) videos[i] = "video".equals(l.get(i).type);
+        return Anciens.tiennent(videos);
+    }
+
+    /** Au-delà des limites, ou presque plus de place : les plus anciens s'en vont (jamais un envoi récent). */
+    private void retirerEnTrop() {
+        List<Post> l = photosEtVideos();
+        List<Boolean> tient = tiennent(l);
+        for (int i = l.size() - 1; i >= 0; i--) {
+            Post p = l.get(i);
+            if (!p.ancien || (tient.get(i) && imageDir.getUsableSpace() >= Anciens.PLACE_MINI)) continue;
+            oublierEnvoi(p.id);
+        }
+    }
+
+    /**
+     * Après chaque relecture, un petit pas à la fois sur le fil de synchronisation, pour ne jamais retarder un appel ou
+     * un envoi : d'abord les anciens effacés par la famille, puis (Wi-Fi seulement) ce qui manque, 2 envois par pas.
+     */
+    private void entretenirAnciens() throws Exception {
+        String fid = familyId();
+        if (fid == null || !loadedOnce || paused()) return;
+        if (AppelGsm.enCours() || MainActivity.occupee()) { programmerAnciens(5 * 60_000L); return; }
+        boolean sim = Forfait.surSim(context);
+        long now = System.currentTimeMillis();
+        long depuis = now - prefs.getLong("anciensControle", 0);
+        if (Anciens.controler(controleVoulu, sim, depuis)) {
+            controlerAnciens(fid);
+            controleVoulu = false;
+            prefs.edit().putLong("anciensControle", now).apply();
+        } else if (controleVoulu) {
+            programmerAnciens((sim ? 30 : 10) * 60_000L - depuis + 1_000); // effacement possible : dès que permis
+        }
+        if (sim) { publierRepris(); return; }
+        // Wi-Fi : d'abord les récents que la carte SIM faisait attendre (photosPermises), 5 par pas.
+        int recentes = 0;
+        for (Post p : posts.values()) if ("photo".equals(p.type) && !p.ancien) recentes++;
+        if (photoLimit < recentes) {
+            photoLimit += 5;
+            downloadMedia(fid);
+            publishPosts();
+            programmerAnciens(5_000);
+            return;
+        }
+        if (imageDir.getUsableSpace() < Anciens.PLACE_REPRISE) { publierRepris(); return; }
+        if (aReprendre.isEmpty()) {
+            long lu = now - prefs.getLong("anciensRepris", 0);
+            if (lu >= 0 && lu < 24 * 3600_000L) return;
+            listerAReprendre(fid);
+        }
+        for (int i = 0; i < 2 && !aReprendre.isEmpty(); i++) reprendre(aReprendre.remove(0));
+        if (aReprendre.isEmpty()) {
+            // Noté seulement à la fin : une reprise coupée (redémarrage) recommence où elle en était.
+            prefs.edit().putLong("anciensRepris", now).apply();
+            retirerEnTrop();
+            publierRepris();
+        } else {
+            if (reprisSansPublier >= 20) publierRepris();
+            programmerAnciens(5_000);
+        }
+    }
+
+    private void publierRepris() {
+        if (reprisSansPublier == 0) return;
+        reprisSansPublier = 0;
+        publishPosts();
+    }
+
+    private static JSONObject filtre(String champ, String op, JSONObject valeur) throws JSONException {
+        return new JSONObject().put("fieldFilter", new JSONObject()
+                .put("field", new JSONObject().put("fieldPath", champ)).put("op", op).put("value", valeur));
+    }
+
+    /** Photos et vidéos de la famille, des plus récentes aux plus anciennes (index type + createdAt). */
+    static JSONObject anciensQuery(String[] champs, String op, String date, int limite) throws JSONException {
+        JSONArray fields = new JSONArray();
+        for (String c : champs) fields.put(new JSONObject().put("fieldPath", c));
+        JSONArray types = new JSONArray().put(new JSONObject().put("stringValue", "photo"))
+                .put(new JSONObject().put("stringValue", "video"));
+        JSONArray filtres = new JSONArray()
+                .put(filtre("type", "IN", new JSONObject().put("arrayValue", new JSONObject().put("values", types))))
+                .put(filtre("createdAt", op, new JSONObject().put("timestampValue", date)));
+        return new JSONObject()
+                .put("select", new JSONObject().put("fields", fields))
+                .put("from", new JSONArray().put(new JSONObject().put("collectionId", "posts")))
+                .put("where", new JSONObject().put("compositeFilter", new JSONObject().put("op", "AND").put("filters", filtres)))
+                .put("orderBy", new JSONArray().put(order("DESCENDING")))
+                .put("limit", limite);
+    }
+
+    private JSONArray lireAnciens(String fid, JSONObject q) throws IOException, JSONException {
+        JSONArray r = firebase.runQuery("families/" + fid, q);
+        // Une réponse coupée en route ne doit rien effacer.
+        if (r.length() == 0) throw new IOException("Réponse vide");
+        for (int i = 0; i < r.length(); i++) if (r.getJSONObject(i).has("error")) throw new IOException("Réponse incomplète");
+        return r;
+    }
+
+    /** Anciens effacés par la famille : effacés de la tablette aussi. Les noms seulement, pour ne pas peser sur la SIM. */
+    private void controlerAnciens(String fid) throws IOException, JSONException {
+        Post vieux = null;
+        for (Post p : posts.values()) {
+            if (p.ancien && p.createdAtRaw != null && (vieux == null || p.createdAt < vieux.createdAt)) vieux = p;
+        }
+        if (vieux == null) return;
+        int limite = 2000; // l'appli garde 1 000 photos et 150 vidéos au plus
+        JSONArray r = lireAnciens(fid, anciensQuery(new String[]{"__name__"}, "GREATER_THAN_OR_EQUAL", vieux.createdAtRaw, limite));
+        if (r.length() >= limite) return;
+        Set<String> la = new HashSet<>();
+        for (int i = 0; i < r.length(); i++) {
+            JSONObject doc = r.getJSONObject(i).optJSONObject("document");
+            if (doc == null) continue;
+            String nom = doc.getString("name");
+            la.add(nom.substring(nom.lastIndexOf('/') + 1));
+        }
+        int effaces = 0;
+        for (Post p : new ArrayList<>(posts.values())) {
+            if (!p.ancien || la.contains(p.id)) continue;
+            oublierEnvoi(p.id);
+            effaces++;
+        }
+        if (effaces > 0) {
+            Journal.log(context, effaces + " ancien(s) envoi(s) effacé(s) par la famille : retiré(s) de la tablette");
+            publishPosts();
+        }
+    }
+
+    /** Wi-Fi : les anciens que la tablette n'a pas (effacés avant le 29/12, tablette neuve ou remplacée). */
+    private void listerAReprendre(String fid) throws IOException, JSONException {
+        Post dernier = null;
+        for (Post p : posts.values()) {
+            if (!p.ancien && p.createdAtRaw != null && (dernier == null || p.createdAt < dernier.createdAt)) dernier = p;
+        }
+        if (dernier == null) return;
+        String avant = dernier.createdAtRaw;
+        List<Post> tous = photosEtVideos();
+        Set<Post> manquants = new HashSet<>();
+        for (int page = 0; page < 12; page++) {
+            JSONArray r = lireAnciens(fid, anciensQuery(new String[]{"type", "text", "authorName", "authorUid", "createdAt",
+                    "seenAt", "hearts", "duration", "mime", "imageUrl", "legerUrl", "videoUrl", "photos", "garder"},
+                    "LESS_THAN", avant, REPRISE_PAGE));
+            int lus = 0;
+            for (int i = 0; i < r.length(); i++) {
+                JSONObject doc = r.getJSONObject(i).optJSONObject("document");
+                if (doc == null) continue;
+                lus++;
+                Post p = parse(doc);
+                avant = p.createdAtRaw;
+                if (posts.containsKey(p.id) || !Anciens.concerne(p.type, p.garder)) continue;
+                if ("video".equals(p.type) ? p.videoUrl == null : p.imageUrl == null) continue; // tout premier format
+                manquants.add(p);
+                tous.add(p);
+            }
+            if (lus < REPRISE_PAGE || tous.size() >= Anciens.MAX_ENVOIS + Anciens.MAX_VIDEOS) break;
+        }
+        Collections.sort(tous, (a, b) -> Long.compare(b.createdAt, a.createdAt));
+        List<Boolean> tient = tiennent(tous);
+        for (int i = 0; i < tous.size(); i++) if (tient.get(i) && manquants.contains(tous.get(i))) aReprendre.add(tous.get(i));
+        if (!aReprendre.isEmpty()) Journal.log(context, aReprendre.size() + " anciens envois à reprendre en Wi-Fi");
+    }
+
+    /** Un ancien envoi, fichiers compris : il n'entre dans la liste qu'entier. Raté : la liste de demain le reprendra. */
+    private void reprendre(Post p) {
+        if (posts.containsKey(p.id)) return;
+        try {
+            File f = existing(p.id);
+            if ("video".equals(p.type)) {
+                if (f == null) f = downloadToFile(p.videoUrl, p.id, p.mime != null && p.mime.contains("webm") ? "webm" : "mp4");
+                p.videoPath = LocalContent.mediaUrl(f.getName());
+            } else {
+                // La copie de 1 280 px suffit à l'écran (1 280 × 800) et prend 2,5 fois moins de place.
+                if (f == null) f = telechargerPhoto(p.imageUrl, p.legerUrl, true, p.id);
+                p.imagePath = LocalContent.mediaUrl(f.getName());
+                for (int i = 0; i < p.extraUrls.size(); i++) {
+                    String id = p.id + "_" + (i + 1);
+                    f = new File(imageDir, id + ".jpg");
+                    if (!f.exists()) f = telechargerPhoto(p.extraUrls.get(i), i < p.extraLegers.size() ? p.extraLegers.get(i) : null, true, id);
+                    p.extraPaths.add(LocalContent.mediaUrl(f.getName()));
+                }
+            }
+            p.ancien = true;
+            p.diaporama = true; // jamais en grand, sans carillon
+            posts.put(p.id, p);
+            reprisSansPublier++;
+        } catch (Exception e) {
+            Log.w(TAG, "Ancien envoi " + p.id, e);
+        }
     }
 
     private JSONObject postsQuery(boolean full) throws JSONException {
@@ -3934,7 +4184,9 @@ final class Sync {
                         .putString("installPar", nz(Firebase.str(f, "claimedName")))
                         .putLong("installDepuis", reservedAt > 0 ? reservedAt : System.currentTimeMillis())
                         // « Bonjour Emma » : dit une fois, à l'arrivée sur l'accueil (bienvenue.js).
-                        .putBoolean("bonjourADire", true).apply();
+                        .putBoolean("bonjourADire", true)
+                        // Entrée directe, sans passer par « chez Papote » : la même arrivée propre.
+                        .putLong(ChezPapote.ARRIVEE, heureSigne() > 0 ? heureSigne() : System.currentTimeMillis()).apply();
                 Journal.log(context, "Tablette reliée à « " + famille + " »");
                 welcome(installScreen());
                 poke();
@@ -4022,13 +4274,11 @@ final class Sync {
         }
         if (!chezPapote()) return;
         boolean dit = prefs.getBoolean(ChezPapote.BONJOUR, false);
-        boolean revient = "reparation".equals(prefs.getString(ChezPapote.MOTIF, null));
         long maintenant = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
         oublierChezPapote();
-        // Réparée : Mamie connaît sa tablette, les derniers envois s'affichent en grand comme après quelques jours d'absence
-        // (24/12) ; pas d'heure d'arrivée, donc rien d'envoyé d'office au diaporama.
-        prefs.edit().putLong(ChezPapote.ARRIVEE, revient ? 0 : maintenant).putBoolean("bonjourADire", !dit).apply();
-        if (!revient) for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, maintenant)) p.diaporama = true;
+        // Même arrivée propre au retour d'une réparation (Tanguy, 29/12 ; avant : derniers envois en grand).
+        prefs.edit().putLong(ChezPapote.ARRIVEE, maintenant).putBoolean("bonjourADire", !dit).apply();
+        envoisDAvant(maintenant);
         lastPostsJson = null;
         lastStatusJson = null;
         lastRemindersJson = null;
@@ -4062,6 +4312,19 @@ final class Sync {
     /** « Bonjour » vu jusqu'au bout : plus jamais redit (jusqu'à une prochaine entrée dans une famille). */
     void bonjourDit() {
         prefs.edit().remove("bonjourADire").putBoolean(ChezPapote.BONJOUR, true).apply();
+        handler.post(() -> {
+            long avant = prefs.getLong(ChezPapote.ARRIVEE, 0);
+            long apres = ChezPapote.arriveeApresBonjour(avant, heureSigne() > 0 ? heureSigne() : System.currentTimeMillis());
+            if (apres == avant) return;
+            prefs.edit().putLong(ChezPapote.ARRIVEE, apres).apply();
+            envoisDAvant(apres);
+            publishPosts();
+        });
+    }
+
+    /** Photos et vidéos d'avant l'arrivée : dans le diaporama, jamais en grand. */
+    private void envoisDAvant(long arrivee) {
+        for (Post p : posts.values()) if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, arrivee)) p.diaporama = true;
     }
 
     /** Ancien bouton « Commencer » (retiré le 09/12), gardé pour une page d'avant la mise à jour. */

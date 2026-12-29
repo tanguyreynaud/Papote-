@@ -1243,19 +1243,22 @@ test('installation : la liste des Wi-Fi se tourne par pages de quatre, le meille
     await b.toucher('.welcome-btn.primary');
     await b.avancer(3000);
     const vus = [];
+    let fleche = '';
     for (let p = 1; p <= 4; p++) {
-      assert.strictEqual(await b.visible('.page-premiers'), p > 1);
-      assert.strictEqual(await b.visible('.page-autres'), p < 4);
+      // Les deux flèches restent à leur place ; au bout de la liste, elles ne font plus rien.
+      assert.deepStrictEqual(await b.page.evaluate(() => ['.page-haut', '.page-bas'].map((s) => document.querySelector(s).disabled)), [p === 1, p === 4]);
+      const ou = await b.page.evaluate(() => JSON.stringify(document.querySelector('.page-bas').getBoundingClientRect()));
+      assert.strictEqual(ou, fleche = fleche || ou, 'les flèches ne bougent pas');
       assert.doesNotMatch(await b.texte('.welcome-sheet'), /Suivant|Précédent|\d sur \d/, 'rien qui ressemble à une étape');
       vus.push(...await noms());
       assert.ok(await b.page.evaluate(() => {
         const s = document.querySelector('.welcome-sheet').getBoundingClientRect(), l = document.querySelector('.welcome-list');
         return s.top >= 0 && s.bottom <= innerHeight && l.scrollHeight <= l.clientHeight + 1 && l.getBoundingClientRect().bottom <= document.querySelector('.welcome-sheet-actions').getBoundingClientRect().top;
       }), 'tout tient, page ' + p);
-      if (p < 4) await b.toucher('.page-autres'); // sans attendre : on tourne vite plusieurs pages
+      if (p < 4) await b.toucher('.page-bas'); // sans attendre : on tourne vite plusieurs pages
     }
     assert.deepStrictEqual(vus, reseaux.map((r) => r.ssid), 'tous les réseaux, dans l\'ordre du signal');
-    await b.toucher('.page-premiers');
+    for (let i = 0; i < 3; i++) await b.toucher('.page-haut');
     await b.toucher('.network');
     await b.avancer(500);
     assert.match(await b.texte('.welcome-title'), /Livebox-0/);
