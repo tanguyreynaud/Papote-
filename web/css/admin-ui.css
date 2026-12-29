@@ -494,25 +494,18 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .frise-action { margin-top: 8px; }
 
 /* Bandeaux en haut d'une fiche : un rond « ! », une phrase, de petits boutons. */
-.admin-body .alerte-couverture, .admin-body .alerte-doublon, .admin-body .bandeau {
+.admin-body .alerte-doublon, .admin-body .bandeau {
   position: relative; display: block; margin: 0 0 12px; padding: 12px 14px 12px 48px; border-radius: 14px; font-size: 14px;
   background: var(--orange-fond); border: 1px solid #f3e2bd; color: var(--text);
 }
-.admin-body .alerte-couverture::before, .admin-body .alerte-doublon::before, .admin-body .bandeau::before {
+.admin-body .alerte-doublon::before, .admin-body .bandeau::before {
   content: '!'; position: absolute; left: 14px; top: 12px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   background: var(--orange); color: #fff; font-weight: 700; font-size: 13px;
 }
 .admin-body .alerte-doublon.grave, .admin-body .bandeau.rouge { background: var(--rouge-fond); border: 1px solid #f6d3d3; font-size: 14px; color: var(--text); }
 .admin-body .alerte-doublon.grave::before, .admin-body .bandeau.rouge::before { background: var(--danger); }
-.admin-body .alerte-couverture.vue { background: var(--surface); border-color: var(--line); color: var(--muted); }
-.admin-body .alerte-couverture.vue::before { content: '✓'; background: var(--ok); }
-.admin-body .alerte-couverture p, .admin-body .alerte-doublon p { margin: 2px 0 0; font-size: 13px; }
-.admin-body .alerte-couverture > strong, .admin-body .alerte-doublon > strong { display: block; font-size: 15px; }
-.admin-body .alerte-couverture .boutons-couverture { gap: 6px; margin: 8px 0; }
-.admin-body .alerte-couverture .boutons-couverture > * {
-  flex: none; min-height: 30px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 700; background: #fff; border: 1px solid var(--line); color: var(--text);
-}
-.admin-body .alerte-couverture label.case { margin: 6px 0 0; font-size: 14px; }
+.admin-body .alerte-doublon p { margin: 2px 0 0; font-size: 13px; }
+.admin-body .alerte-doublon > strong { display: block; font-size: 15px; }
 .admin-body .annonce { border-radius: 14px; background: var(--vert-fond); color: var(--ok); font-size: 14px; padding: 10px 14px; margin-bottom: 12px; }
 .admin-body .annonce.annonce-ko { background: var(--rouge-fond); color: var(--danger); }
 .admin-body dl.fiche.kv { gap: 0; }
@@ -522,7 +515,6 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .page-fiche .contenu-tete { min-height: 36px; margin-bottom: 0; }
 .admin-body .page-fiche [data-panneau] > p:has(> a.retour) { margin: -30px 0 10px; width: fit-content; position: relative; }
 @media (max-width: 860px) { .admin-body .page-fiche [data-panneau] > p:has(> a.retour) { margin: 10px 0 6px; } }
-.admin-body .alerte-couverture label.case input { width: 18px; height: 18px; }
 /* Tableaux dans une carte (factures, paiements) : à plat, sans second cadre. */
 .admin-body .card .table { border: 0; border-radius: 0; margin: 6px 0 0; background: none; }
 .admin-body .card .table th { background: none; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
@@ -533,7 +525,6 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
   .admin-body .tete-fiche .tete-actions:not(:has(> button, > a)) { width: auto; margin-left: auto; }
   .admin-body .tete-fiche .tete-actions > .menu-points { margin-left: auto; }
 }
-.admin-body .contenu .alerte-couverture .boutons-couverture > button { flex: none; min-height: 30px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 700; background: #fff; border: 1px solid var(--line); color: var(--text); }
 .admin-body .contenu-tete .recherche { flex: none; width: 260px; max-width: 100%; }
 @media (max-width: 860px) { .admin-body .contenu-tete .recherche { width: 100%; } }
 
@@ -798,14 +789,6 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body #dt-infos dl.fiche.kv dd > .ligne-vente { margin-block: calc((1lh - 36px) / 2); }
 .admin-body #dt-infos dl.fiche.kv dd { justify-content: flex-end; }
 
-/* Bloc couverture : trois petits boutons identiques, les liens vers l'extérieur marqués d'une flèche. */
-.admin-body .contenu .alerte-couverture .boutons-couverture > a,
-.admin-body .contenu .alerte-couverture .boutons-couverture > button {
-  flex: none !important; min-height: 32px !important; height: 32px !important; padding: 0 12px !important; border-radius: 999px !important;
-  font-size: 13px !important; font-weight: 600 !important; line-height: 30px !important; background: #fff; border: 1px solid var(--line); color: var(--text);
-  box-shadow: none; display: inline-flex; align-items: center; text-decoration: none; width: auto !important;
-}
-.admin-body .alerte-couverture .boutons-couverture > a[target="_blank"]::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
 
 /* Familles sur téléphone : les chiffres deviennent une rangée de pastilles, sans tuile orpheline. */
 @media (max-width: 640px) {
@@ -1085,15 +1068,6 @@ button.action-directe.danger { color: var(--danger); }
   .admin-body [data-panneau] .table.courte tbody tr.total td:empty { display: none; }
   .admin-body [data-panneau] .table.courte tbody:has(tr[tabindex]) tr.total::after { content: '›'; visibility: hidden; font-size: 20px; }
 }
-/* Couverture 4G : un bouton à la place de la case qui enregistrait toute seule. */
-.admin-body .alerte-couverture.vue { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-/* « ✓ Couverture 4G vérifiée le … Revoir » (5/12) : le rond était posé en absolu en haut du bandeau (12 px), la phrase
-   et « Revoir » centrés plus bas sur la hauteur du bouton. Le rond entre dans la rangée et les trois se calent sur la
-   même ligne de base : en face, même si la phrase passe sur deux lignes au téléphone. */
-.admin-body .alerte-couverture.vue { align-items: baseline; padding-left: 14px; gap: 12px; }
-.admin-body .alerte-couverture.vue::before { position: static; flex: none; }
-.admin-body .alerte-couverture.vue > span { flex: 1 1 auto; min-width: 0; }
-.admin-body .alerte-couverture .boutons-couverture-fin { margin-top: 4px; }
 .admin-body .accord-emails { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* Action secondaire répétée sur chaque ligne d’une liste (« Masquer ») : discrète, pour laisser la place au titre. */
 button.action-directe.discret { color: var(--muted); font-weight: 500; font-size: 13px; }

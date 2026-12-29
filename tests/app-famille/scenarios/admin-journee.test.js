@@ -168,7 +168,7 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
 async function commandePrete() {
   await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
   const tablette = await a.tablettePreparee();
-  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000000011' } }, a.TANGUY);
+  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Bouygues', iccid: '8933010000000000011' } }, a.TANGUY);
   const { abonnement: id } = await a.commanderEtPayer({ email: 'claire@exemple.fr', nom: 'Claire Dupont', carte: true });
   return { tablette, id };
 }

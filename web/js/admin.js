@@ -6,7 +6,7 @@ import './retour.js';
 import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
-import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
+import { reseauConseille, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
@@ -446,13 +446,11 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         choixSim.append(option('', libres.length ? 'Carte SIM…' : 'Aucune carte SIM libre', !e.sim),
           ...libres.map((l) => option(l.id, simTexte(l), l.id === e.sim)));
         const alerte = creer('p', { className: 'small error' });
-        // Carte SIM conseillée (29/12) : Bouygues d'abord, Orange ou SFR là où Bouygues capte mal chez le proche
-        // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
-        const reseaux = c.proche && c.proche.reseaux;
-        const aucunReseau = !!reseaux && !Object.values(reseaux).some((n) => n === 'BC' || n === 'TBC');
-        const conseil = internet && !aucunReseau && c.proche && c.proche.sim ? c.proche.sim.carte : null;
+        // Carte SIM à mettre : Bouygues ou Free, choisie à la commande (functions/couverture.js). Une autre reste possible :
+        // on le dit, sans bloquer.
+        const conseil = internet ? reseauConseille(c) : null;
         if (!e.sim && libres.length) {
-          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil)) || libres.find((l) => l.statut === 'stock');
+          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil));
           if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
         }
         const conseilP = creer('p', { className: 'small' });
@@ -468,14 +466,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           const ligneSim = sims.find((l) => l.id === ((t && t.simId) || e.sim));
           const reseau = ligneSim ? reseauDeCarte(ligneSim.operateur) : null;
           conseilP.replaceChildren();
-          if (conseil && reseau && reseau !== conseil) {
-            conseilP.append(creer('strong', {}, `Carte ${nomReseau(reseau)} : chez ce proche, mettez une carte ${nomReseau(conseil)}.`));
-            if (conseil !== 'Bouygues') conseilP.append(creer('br'), 'D\'après la carte de l\'ARCEP, Bouygues capte mal à son adresse.');
-          } else if (conseil) {
-            conseilP.textContent = `Carte conseillée chez ce proche : ${nomReseau(conseil)}.`;
-          }
-          if (internet && aucunReseau) conseilP.textContent = 'La 4G ne passe pas bien chez ce proche : voyez l\'encadré sur la commande.';
           if (!internet) conseilP.textContent = 'Sur la box du client : pas de carte SIM.';
+          else if (!conseil) conseilP.textContent = 'Réseau à vérifier.';
+          else if (ligneSim && ligneSim.operateur && reseau !== conseil) conseilP.append(creer('strong', {}, `Mettez une carte SIM ${conseil}, pas celle-ci.`));
+          else conseilP.textContent = `Carte SIM à mettre : ${conseil}.`;
           maj();
         };
         choix.addEventListener('change', majChoix);
@@ -1029,18 +1023,13 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
 document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton, e.detail.tablette));
 
-// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
-// (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
+// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Bouygues' (B&You compris), 'Free', ou null pour un autre.
 function reseauDeCarte(operateur) {
   const o = String(operateur || '').toLowerCase();
   if (/bouygues|b\s*&\s*you|b and you/.test(o)) return 'Bouygues';
-  if (/sosh|orange/.test(o)) return 'Sosh';
-  if (/\bred\b|sfr/.test(o)) return 'RED';
+  if (/\bfree\b/.test(o)) return 'Free';
   return null;
 }
-
-// À l'écran, le nom du réseau plutôt que celui gardé dans la base (29/12).
-function nomReseau(carte) { return { Sosh: 'Orange', RED: 'SFR' }[carte] || carte; }
 
 // tablette : celle déjà choisie dans « J'envoie un colis » (colis.js).
 async function preparerEnvoi(c, bouton, tablette = null) {

@@ -30,7 +30,7 @@ import { creerPageColis, problemesOuverts, problemeEnClair, commandesEnRetard, t
 import { creerInstallationPc, surPc } from './installer-pc.js';
 import { lieux, listeQuantites } from './quantites.js';
 import { creerPageInventaire, inventaireAFaire } from './inventaire.js';
-import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
+import { reseauConseille, simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1162,9 +1162,6 @@ function afficherAccueil() {
       .map((c) => (c.alerteDoublon.mauvaisPayeur
         ? [1, `⚠ Ne pas envoyer avant vérification : ${c.nom || c.email || 'client'} a déjà été mauvais payeur (${c.alerteDoublon.raisons.join(', ')})`, versCommande(c), 'ko']
         : [1, `2e commande du même client : ${c.nom || c.email || 'client'}, vérifier avant d'envoyer`, versCommande(c), ''])),
-    // Badge « Couverture à vérifier » (Tanguy, 12/11) : regarder la carte de l'ARCEP avant d'envoyer la tablette.
-    ...cmd.filter((c) => c.couvertureAVerifier && !c.couvertureVueLe && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
-      .map((c) => [1, `${titreCouverture(c)} : ${c.nom || c.email || 'client'}`, versCommande(c), '']),
     // Le travail du jour (tests du 30/11 : l'envoi était caché derrière la pastille « Urgent ») : une ligne par
     // commande à envoyer, toujours en tête, qui ouvre la commande et son bouton « Préparer l'envoi ». Au-delà de 3,
     // une seule ligne vers la liste.
@@ -1767,7 +1764,6 @@ async function remplirCommande(id) {
       ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
       ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
     ligne('Chez le proche', c.proche && c.proche.adresse),
-    ligne('4G chez le proche', reseauxTexte(c)),
     ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
     ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
     ligne('Étiquettes', etiquettesDe(c)),
@@ -1796,7 +1792,6 @@ async function remplirCommande(id) {
     ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
     // Fiche « en gros » (Tanguy 29/12) : la tablette en grands chiffres, les lignes utiles, le rare dans les trois points.
     ...ficheGrosCommande(c, t, relais, liv),
-    c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? blocMailErreur(c) : null,
     doublon ? h('div', { class: `alerte-doublon${doublon.mauvaisPayeur ? ' grave' : ''}`, role: 'alert' },
@@ -1997,21 +1992,6 @@ let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affich
 let annonceCommande = null; // Résultat de la dernière action, affiché en haut de la page commande rechargée.
 let annonceRouge = false; // cette phrase annonce un échec : en rouge
 
-// « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11, resserré le 09/12) : commande acceptée sur
-// la ville seule, ou ni Orange ni Bouygues en très bonne couverture à l'adresse. Tanguy regarde la carte de l'ARCEP
-// « Mon réseau mobile » à l'adresse du proche (copiée d'un appui), puis coche « Vu ». La carte ne se centre pas
-// d'elle-même. « petite-commune », « bord-de-zone » et « population-inconnue » : commandes d'avant le 09/12.
-const RAISONS_COUVERTURE = {
-  'commune-seule': () => 'commande acceptée sur la ville seule, sans la rue',
-  'pas-tres-bonne': () => 'ni Orange, ni Bouygues, ni SFR n\'a une très bonne couverture à l\'adresse (internet pas sûr dans la maison)',
-  // 29/12 : Bouygues conseillé d'abord ; Tanguy est prévenu quand il faut une autre carte, ou la box.
-  'autre-carte': (v, c) => `Bouygues capte mal à cette adresse, ${carteSimConseillee(c)} y passe`,
-  'aucun-reseau': () => 'ni Bouygues, ni Orange, ni SFR ne capte bien au centre de la ville. Demandez l\'adresse exacte à la famille ; sinon, il faudra sa box',
-  'mieux-ailleurs': (v, c) => `Bouygues est bon, mais ${reseauTresBon(c)} est très bon à cette adresse : à préférer si les murs sont épais`,
-  'petite-commune': (v) => `petite commune${v.commune ? ` (${v.commune}${Number.isFinite(v.population) ? `, ${v.population.toLocaleString('fr-FR')} habitants` : ''})` : ''}`,
-  'bord-de-zone': () => 'adresse à moins de 200 m d\'une zone sans bonne 4G Bouygues',
-  'population-inconnue': () => 'nombre d\'habitants inconnu (service de l\'IGN indisponible au paiement)',
-};
 // Raison d'un e-mail non parti, en mots simples : les mêmes que le serveur (courriels-perdus.js, raisonSimple). Les
 // commandes notées avant le 08/12 gardent le message technique entre parenthèses (« Invalid login: 535… ») : il est
 // traduit ici (Tanguy, 09/12 : « ça me met ça mais j'ai rien pour l'enlever »).
@@ -2064,82 +2044,6 @@ function blocMailErreur(c) {
     h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
     ...phrases.map((t) => h('p', {}, t)),
     h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
-}
-
-// 4G chez le proche et carte SIM à mettre (29/12 : Bouygues d'abord, Orange ou SFR là où il capte mal), calculés au paiement sur les cartes de l'ARCEP. null pour les commandes d'avant.
-const NIVEAUX_4G = { TBC: 'très bonne', BC: 'bonne', CL: 'limitée' };
-const bonne4G = (n) => n === 'BC' || n === 'TBC';
-function carteSimConseillee(c) {
-  const s = c.proche && c.proche.sim;
-  const r = (c.proche && c.proche.reseaux) || null;
-  if (r && !Object.values(r).some(bonne4G)) return null; // aucun réseau : la box, pas une carte
-  return s && s.carte ? nomReseau(s.carte) : null;
-}
-// La base garde « Sosh » et « RED » (functions/couverture.js) ; à l'écran, le nom du réseau.
-function nomReseau(carte) { return { Sosh: 'Orange', RED: 'SFR' }[carte] || carte; }
-function reseauTresBon(c) {
-  const r = (c.proche && c.proche.reseaux) || {};
-  return r.orange === 'TBC' ? 'Orange' : 'SFR';
-}
-// Ce qu'il y a à faire pour la 4G, en quelques mots : le même titre dans « À faire » et sur la commande.
-function titreCouverture(c) {
-  const raisons = (c.couvertureAVerifier && c.couvertureAVerifier.raisons) || [];
-  if (raisons.includes('aucun-reseau')) return 'Pas de 4G, prévoir la box';
-  if (raisons.includes('autre-carte')) return `Carte SIM ${carteSimConseillee(c)} à commander`;
-  return 'Couverture 4G à vérifier avant l\'envoi';
-}
-function reseauxTexte(c) {
-  const r = c.proche && c.proche.reseaux;
-  const carte = carteSimConseillee(c);
-  if (!r) return null;
-  const mot = (n) => NIVEAUX_4G[n] || 'aucune';
-  const commune = /^commune:/.test(c.proche.couverture4g || '') ? ' (au centre de la commune)' : '';
-  const sfr = 'sfr' in r ? `, SFR ${mot(r.sfr)}` : '';
-  if (!carte) return `aucun réseau ne capte bien${commune}`;
-  return `Bouygues ${mot(r.bouygues)}, Orange ${mot(r.orange)}${sfr}${commune} : carte SIM ${carte}`;
-}
-
-function blocCouverture(c) {
-  const v = c.couvertureAVerifier;
-  // Aucun réseau : cette raison dit déjà que seule la ville est connue.
-  const raisons = (v.raisons || []).filter((r, i, l) => r !== 'commune-seule' || !l.includes('aucun-reseau')).map((r) => (RAISONS_COUVERTURE[r] ? RAISONS_COUVERTURE[r](v, c) : r));
-  const adresse = c.proche && c.proche.adresse;
-  const copier = adresse ? h('button', { type: 'button', class: 'secondary small-btn', onclick: async (e) => {
-    const b = e.currentTarget;
-    try { await navigator.clipboard.writeText(adresse); b.textContent = 'Adresse copiée'; } catch (_) { b.textContent = 'Copie impossible : sélectionnez l\'adresse'; }
-    setTimeout(() => { b.textContent = 'Copier l\'adresse'; }, 2500);
-  } }, 'Copier l\'adresse') : null;
-  const vu = !!c.couvertureVueLe;
-  // Fenêtres claires (29/11) : plus de case qui enregistre dès qu'on la coche ; un bouton dit ce qu'il fait.
-  const noter = async (voulu, b) => {
-    b.disabled = true;
-    boutonCharge(b, true);
-    try {
-      await appeler('gestionCommande', { commande: c.id, action: 'couvertureVue', vu: voulu });
-      commandeAffichee = null;
-      donnees = await lireDonnees(true);
-      afficherTout();
-      signalerChangement();
-    } catch (e) {
-      b.disabled = false;
-      boutonCharge(b, false);
-      prevenir(messageErreur(e), { lien: lienErreur(e) });
-    }
-  };
-  // Épuration du 24/11 : une fois vérifiée, il ne reste qu'une ligne (« Revoir » rouvre le détail).
-  if (vu) return h('div', { class: 'alerte-couverture vue' }, h('span', {}, `Couverture 4G vérifiée le ${jour(c.couvertureVueLe)}`),
-    h('button', { type: 'button', class: 'action-directe', 'aria-label': 'Revoir la couverture 4G', onclick: (e) => noter(false, e.currentTarget) }, 'Revoir'));
-  const pourquoi = raisons.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join('. ');
-  return h('div', { class: 'alerte-couverture', role: 'status' },
-    h('strong', {}, titreCouverture(c)),
-    pourquoi ? h('p', {}, `${pourquoi}.`) : null,
-    adresse ? h('p', {}, h('b', { class: 'selectionnable' }, adresse)) : h('p', {}, 'Adresse du proche inconnue.'),
-    h('div', { class: 'boutons-couverture' },
-      h('a', { class: 'secondary small-btn', href: v.carte || 'https://monreseaumobile.arcep.fr/', target: '_blank', rel: 'noopener' }, 'Carte de l\'ARCEP'),
-      copier,
-      h('a', { class: 'secondary small-btn', href: 'https://www.cartoradio.fr/', target: '_blank', rel: 'noopener' }, 'Antennes')),
-    h('p', { class: 'small' }, 'Sur la carte : 4G, Bouygues Telecom, Orange puis SFR, en collant l\'adresse.'),
-    h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, (v.raisons || []).some((r) => r === 'autre-carte' || r === 'aucun-reseau') ? 'C\'est réglé' : 'La couverture est bonne')));
 }
 
 async function retourEnMain(c, main) {
@@ -2651,11 +2555,11 @@ function prochaineEtape(c, t) {
       const preparer = h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => document.dispatchEvent(
         new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } })) },
       c.preparation && Object.keys(c.preparation.faits || {}).length ? 'Reprendre la préparation' : 'Préparer l\'envoi');
-      // La 4G se vérifie sur la commande, avant le colis (30/11) : le Parcours le dit tant que ce n'est pas vu.
-      const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'régler d\'abord la 4G (encadré ci-dessous), puis ' : '';
-      const sim = carteSimConseillee(c) ? `carte SIM ${carteSimConseillee(c)}` : 'carte SIM';
-      return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
-        : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
+      // Le réseau est choisi à la commande, sur le site (29/12) : l'admin dit seulement quelle carte mettre.
+      const reseau = reseauConseille(c);
+      const sim = c.formule === 'wifi' ? null : reseau ? `carte SIM ${reseau}` : 'carte SIM (réseau à vérifier)';
+      return [(t ? `préparer le colis : ${['tablette', sim, 'accessoires', 'étiquette Mondial Relay'].filter(Boolean).join(', ')}.`
+        : `choisir une tablette du stock${sim ? ` et une ${sim}` : ''} pendant la préparation du colis.`), preparer];
     }
     case 'en-route': return [c.tabletteEntreeLe ? 'attendre le premier allumage de la tablette chez le client.'
       : c.famillePreparee ? 'attendre que la tablette entre dans sa famille : elle y entre seule, allumée chez le client.'
