@@ -880,6 +880,11 @@ export function modifierCarte(titre, dds) {
         fait = true;
       }
       fermer();
+      // « Annuler » dans la bulle remet tout ce qui vient de changer, comme pour une seule ligne.
+      const avant = changes.map(([e, v]) => [e, e.m.ancienne(), v]);
+      if (avant.every(([e, a]) => a !== undefined && e.m.opts.annulable !== false)) {
+        proposerAnnuler(async () => { for (const [e, a] of avant) if (!await e.m.opts.enregistrer(a)) return false; return true; });
+      }
     };
     ok.addEventListener('click', valider);
     non.addEventListener('click', fermer);

@@ -3333,7 +3333,6 @@ function remplirPageSim(id) {
   document.title = `Papote Admin · ${titre}`;
   const t = l.tablette && donnees.stock.find((x) => x.id === l.tablette);
   const c = t && t.commande && donnees.commandes.find((x) => x.id === t.commande);
-  const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const cout = coutLigne(l);
   // Ce que la tablette remonte de sa carte (réseau, data), seulement s'il y a quelque chose.
   const vue = c && c.fid ? simVue(c.fid) : null;
@@ -3356,10 +3355,10 @@ function remplirPageSim(id) {
     l.statut === 'active' ? { libelle: 'Suspendre la ligne', faire: changer({ statut: 'suspendue' }, 'La ligne est suspendue chez l\'opérateur ?\n\nElle passe « Suspendue ».', undefined, { oui: 'Suspendre la ligne' }) } : null,
     l.tablette ? { libelle: 'Retirer de la tablette', faire: changer({ tablette: null }, 'Retirer cette carte de sa tablette ?\n\nLa tablette n\'aura plus de carte SIM notée.', undefined, { oui: 'Retirer la carte' }) } : null,
     ['active', 'suspendue', 'stock', 'commandee'].includes(l.statut) ? { libelle: 'Résilier la ligne', danger: true, faire: changer({ statut: 'resiliee' }, 'La ligne est résiliée chez l\'opérateur ?\n\nElle sort de sa tablette. **Une ligne résiliée ne revient pas.**', undefined, { oui: 'Résilier la ligne', danger: true }) } : null,
-    { libelle: 'Supprimer la carte (erreur de saisie)', danger: true, faire: () => supprimerSim(l.id) },
+    ['commandee', 'stock'].includes(l.statut) ? { libelle: 'Supprimer la carte', danger: true, faire: () => supprimerSim(l.id) } : null,
   ];
   // Le numéro ne se coupe jamais en deux lignes (« 07 45 12 34 » puis « 56 »).
-  const tete = h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, 'Carte SIM ', h('span', { class: 'insecable' }, l.numero || fin4(l.iccid) || '')),
+  const tete = h('div', { class: 'tete-fiche seul-menu' }, h('h2', { 'aria-label': titre }, h('span', { class: 'insecable' }, l.numero || `Carte SIM …${fin4(l.iccid) || ''}`)),
     h('div', { class: 'tete-actions no-print' }, menuPoints(actions, `Actions pour ${titre}`)));
   // Carte chez un client (dans une tablette d'une commande) : ce qui change la ligne ou sa tablette demande un
   // « Changer » (Tanguy 09/12). Le prix, l'achat et les notes restent en un geste ; tout se défait par « Annuler ».
@@ -3368,7 +3367,6 @@ function remplirPageSim(id) {
     ? `Changer « ${libelle} » ?\n\nCette carte est dans la tablette ${t.ref || ''} de ${client}.`.replace('tablette  de', 'tablette de') : null);
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { confirmer: confirmerSim(libelle, champ), ...opts,
     enregistrer: (v) => modifierChampsSim(l.id, { [champ]: v }) });
-  const tablettesPossibles = donnees.stock.filter((x) => x.id === l.tablette || (!x.simId && !x.sim && !['perdue', 'hors-service'].includes(x.etat)));
   const facultatives = [
     [l.finPromo, modif('Fin de la promo', l.finPromo ? jour(l.finPromo) : null, 'finPromo', { valeur: dateChamp(l.finPromo), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) })],
     [l.client, modif('Identifiant client', l.client, 'client', { valeur: l.client })],
@@ -3376,9 +3374,6 @@ function remplirPageSim(id) {
     [l.cbExp, modif('Expiration de la carte', l.cbExp, 'cbExp', { valeur: l.cbExp, type: 'month' })],
     [l.note, modif('Note', l.note, 'note', { valeur: l.note, long: true })],
   ];
-  const remplis = facultatives.filter(([v]) => v);
-  const vides = facultatives.filter(([v]) => !v);
-  const replieOuvert = !!zone.querySelector('details.a-completer[open]'); // reste ouvert après un enregistrement
   // Ce qui compte d'abord : la data utilisée (un seul compteur, celui de la tablette depuis le dernier renouvellement),
   // le prochain renouvellement, le réseau, le hors-forfait.
   const go = l.go != null ? l.go : 1;
@@ -3386,120 +3381,87 @@ function remplirPageSim(id) {
   const pass = estPass(l);
   const prochain = prochainRenouvellement(l);
   const jProchain = prochain ? Math.ceil((prochain - Date.now()) / JOUR_MS) : null;
-  const tuiles = l.statut === 'resiliee' ? [] : [
-    conso ? stat(moOuGo(conso.mo), `utilisés sur ${moOuGo(conso.plafondMo)} ${conso.depuis ? `depuis le ${jourCourt(conso.depuis)}` : 'ce mois'}`,
-      conso.niveau ? PALIERS[conso.niveau] || `${conso.pc} % du forfait` : `${conso.pc} % du forfait`, conso.pc >= 80 ? 'neg' : null) : null,
-    // Fin du pass pas notée : la carte « Pass rechargé à la main » le dit déjà (relecture Fable : écrit deux fois).
-    pass && !l.prochaineRecharge ? null
-    : pass
-      ? stat(jour(l.prochaineRecharge), 'fin du pass', jProchain == null ? null : dansJ(jProchain), jProchain != null && jProchain <= 3 ? 'neg' : null)
-      : stat(prochain ? jourCourt(prochain) : 'à noter', 'prochain renouvellement', prochain ? dansJ(jProchain) : 'jour du mois à noter plus bas'),
-    vue && vue.sim.reseau ? stat(vue.sim.reseau, 'réseau vu par la tablette', vue.sim.signal >= 0 ? `signal ${vue.sim.signal} / 4` : null, vue.sim.signal === 0 ? 'neg' : null) : null,
-    // « Bloqué / hors-forfait » retiré (21/12) : la carte « Blocages chez l'opérateur » le dit juste dessous.
-  ].filter(Boolean);
   tete.querySelector('h2').after(badge(donnees.statutsSim[l.statut] || l.statut, STATUT_CLASSE[l.statut]), h('span', { class: 'espace' }));
-  const antennes = (() => {
-    const r = vue ? reseauMobile(vue.sim) : null;
-    return r && r.antennes.length ? r.antennes.map((a) => `${a.texte}${a.utilisee ? ' (utilisée)' : ''}`).join(' · ') : null;
-  })();
-  const recharges = pass ? carteRecharges(l, modif) : carteForfait(l, modif, conso);
-  const blocages = carteBlocages(l);
+
+  // Fiche « en gros » (Tanguy 29/12 : « + gros, moins de choses, + lisible », puis « applique ça de partout ») :
+  // trois grands chiffres, les lignes utiles, « Modifier le forfait » juste dessous (seulement ce qui change vraiment),
+  // les blocages ; le rare (factures, historique, suspendre, résilier…) dans les trois points.
+  const factures = donnees.depenses.filter((d) => d.sim === l.id).sort((a, b) => (b.date || 0) - (a.date || 0));
+  const pasActivee = !l.activation && ['commandee', 'stock'].includes(l.statut);
+  const champsForfait = [
+    modif('Forfait', `${String(go).replace('.', ',')} Go par mois`, 'go', { valeur: String(go).replace('.', ','), mode: 'decimal', suffixe: 'Go',
+      convertir: (v) => { if (!v.trim()) return null; const n = Number(v.replace(',', '.')); if (!Number.isFinite(n)) throw new Error('Un nombre de Go.'); return n; } }),
+    modif('Prix par mois', l.prix != null ? euros(l.prix) : null, 'prix', { valeur: enEuros(l.prix), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
+    modif('Quand le Go est épuisé', null, 'finForfait', { valeur: l.finForfait === 'bloque' ? 'bloque' : 'reduit', options: FINS_FORFAIT }),
+    ...(l.finPromo || l.prixApres != null ? [
+      modif('Prix après la promo', null, 'prixApres', { valeur: enEuros(l.prixApres), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
+      modif('Fin de la promo', null, 'finPromo', { valeur: dateChamp(l.finPromo), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) })] : []),
+  ];
+  // On ne propose de modifier que ce qui l'est encore (Tanguy 29/12) : une fois la ligne activée, numéro, opérateur,
+  // ICCID et dates ne bougent plus ; restent le forfait, le prix, la fin du Go et la carte bancaire qui paie la ligne.
+  const nonActivee = ['commandee', 'stock'].includes(l.statut);
+  const champ = (cle) => facultatives.find(([, x]) => x[1]._modif && x[1]._modif.libelle === cle)?.[1];
+  const champsModifier = nonActivee ? [
+    modif('Opérateur', l.operateur, 'operateur', { valeur: l.operateur }),
+    modif('Numéro de ligne', l.numero, 'numero', { valeur: l.numero, mode: 'tel' }),
+    modif('ICCID', l.iccid, 'iccid', { valeur: l.iccid, mode: 'numeric' }),
+    ...champsForfait,
+    ...(l.statut === 'stock' ? [modif('À activer avant', null, 'activerAvant', { valeur: dateChamp(l.activerAvant), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) })] : []),
+    modif('Achat', null, 'depense', { valeur: l.depense || '', liste: listeAchats(), convertir: (v) => v || null }),
+    ...facultatives.filter(([, x]) => x[1]._modif.libelle !== 'Fin de la promo').map(([, x]) => x),
+  ] : [...champsForfait, ...(l.cb || l.cbExp ? [champ('Carte bancaire'), champ('Expiration de la carte')] : [])].filter(Boolean);
+  const ddDe = (champs) => champs.map((c) => c[1]);
+  const ouvrirModif = (titreFenetre, champs) => () => modifierCarte(titreFenetre, ddDe(champs));
+  const fin = FINS_FORFAIT.find(([v]) => v === (l.finForfait === 'bloque' ? 'bloque' : 'reduit'))[1];
+  const chiffres = l.statut === 'resiliee' ? [] : [
+    { valeur: conso ? moOuGo(conso.mo) : '—', texte: `sur ${String(go).replace('.', ',')} Go ce mois-ci`, rouge: conso && conso.pc >= 80 },
+    pass
+      ? { valeur: l.prochaineRecharge ? jourCourt(l.prochaineRecharge) : 'à noter', texte: 'fin du pass', rouge: jProchain != null && jProchain <= 3 }
+      : { valeur: prochain ? jourCourt(prochain) : (pasActivee ? 'à l\'activation' : 'à noter'), texte: 'renouvellement' },
+    { valeur: cout != null ? euros(cout) : '—', texte: ['par mois', l.operateur].filter(Boolean).join(', ') },
+  ];
+  const lienTab = t ? h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, t.ref || t.numero || t.modele || 'tablette') : null;
+  const lienClient = c && c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : null;
+  const lignesFiche = [
+    ['Tablette', lienTab || h('span', { class: 'muted' }, 'aucune'), t ? `#tablette/${encodeURIComponent(t.id)}` : null],
+    lienClient ? ['Client', lienClient, `#client/${encodeURIComponent(c.email.toLowerCase())}`] : null,
+    ['Forfait', `${String(go).replace('.', ',')} Go par mois`],
+    pass ? null : ['Go épuisé', fin],
+    vue && vue.sim.reseau ? ['Réseau', `${vue.sim.reseau}${vue.sim.signal >= 0 ? `, signal ${vue.sim.signal} sur 4` : ''}`] : null,
+    l.statut === 'stock' && l.activerAvant ? ['À activer avant', jour(l.activerAvant)] : null,
+  ].filter(Boolean);
+  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle));
+  const boutons = h('div', { class: 'fg-boutons no-print' },
+    principal ? h('button', { type: 'button', class: 'primary fg-bouton', onclick: principal.faire }, principal.libelle.replace('…', '')) : null,
+    l.statut !== 'resiliee' ? h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-forfait': '',
+      onclick: ouvrirModif(nonActivee ? 'Modifier la carte' : 'Modifier le forfait', champsModifier) }, nonActivee ? 'Modifier la carte' : 'Modifier le forfait') : null);
+  // Les trois points : le rare, puis ce qui change l'état de la ligne, puis le dangereux.
+  const rares = [
+    { libelle: 'Factures de la ligne', faire: () => montrerListe('Factures de la ligne', factures.length ? h('div', { class: 'table cartes' }, tableRecharges(factures)) : h('p', {}, 'Aucune facture pour cette ligne.')) },
+    { libelle: 'Historique des changements', faire: () => { const d = carteHistorique('sim', l.id, { traduire: traduireHistorique }); montrerListe('Historique des changements', d); d.open = true; } },
+  ];
+  tete.querySelector('.tete-actions').replaceChildren(menuPoints([...rares, { section: '' },
+    ...actions.filter((a) => a && a !== principal && !a.danger), { section: '' }, ...actions.filter((a) => a && a.danger)], `Actions pour ${titre}`, { menu: true }));
+  const vueIccid = vue && vue.sim.iccid && l.iccid && !String(vue.sim.iccid).endsWith(String(l.iccid).replace(/\D/g, '').slice(-6));
+  if (vueIccid) alertes.push(`la tablette lit une autre carte (ICCID …${String(vue.sim.iccid).slice(-6)})`);
   const pageSim = [
     tete,
-    h('p', { class: 'sous-fiche muted' }, [l.operateur, `${String(go).replace('.', ',')} Go par mois`, cout != null ? `${euros(cout)} par mois` : null].filter(Boolean).join(' · ')),
     alertes.length ? h('div', { class: 'bandeau rouge' }, h('ul', { class: 'bandeau-liste' }, ...alertes.map((a) => h('li', {}, a.charAt(0).toUpperCase() + a.slice(1))))) : null,
-    tuiles.length ? h('div', { class: 'card' }, h('div', { class: `tuiles ${['', '', '', 'trois', 'quatre'][tuiles.length] || ''}` }, ...tuiles)) : null,
-    h('div', { class: 'deux-colonnes egales' },
-      h('div', {},
-        replierCarte(h('div', { class: 'card' }, h('h2', {}, 'Chez qui'),
-          h('dl', { class: 'fiche kv' },
-            ...modif('Tablette', t ? h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'tablette') : null,
-        'tablette', { valeur: l.tablette || '', vide: 'dans aucune tablette',
-          options: [['', 'Aucune'], ...tablettesPossibles.map((x) => [x.id, [x.ref, x.numero || x.modele, donnees.etats[etatTablette(x)]].filter(Boolean).join(' · ')])],
-          convertir: (v) => v || null }),
-            ...ligne('Commande', c ? h('a', { href: `#commande/${encodeURIComponent(c.id)}` }, `Commande ${codeCommande(c.code)}`) : null),
-            ...ligne('Client', c && c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : null))),
-        [t ? t.ref : 'dans aucune tablette', c ? c.nom || c.email : null].filter(Boolean).join(' · ')),
-        recharges),
-      h('div', {},
-        replierCarte(h('div', { class: 'card' }, h('h2', {}, 'La ligne'),
-          h('dl', { class: 'fiche kv' },
-            ...modif('Opérateur', l.operateur, 'operateur', { valeur: l.operateur }),
-            ...modif('Numéro de ligne', l.numero, 'numero', { valeur: l.numero, mode: 'tel' }),
-            ...modif('ICCID', l.iccid ? h('span', { class: 'iccid' }, l.iccid) : null, 'iccid', { valeur: l.iccid, mode: 'numeric' }),
-            // 1 Go sans réglage, comme la tablette : jamais « à compléter » pour une valeur déjà appliquée.
-            ...modif('Forfait', `${String(go).replace('.', ',')} Go par mois`, 'go', { valeur: String(go).replace('.', ','), mode: 'decimal', suffixe: 'Go',
-              convertir: (v) => { if (!v.trim()) return null; const n = Number(v.replace(',', '.')); if (!Number.isFinite(n)) throw new Error('Un nombre de Go.'); return n; } }),
-            ...modif('Prix par mois', l.prix != null ? euros(l.prix) : null, 'prix', { valeur: enEuros(l.prix), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
-            ...(l.finPromo || l.prixApres != null ? modif('Prix après la promo', l.prixApres != null ? euros(l.prixApres) : null, 'prixApres', { valeur: enEuros(l.prixApres), mode: 'decimal', suffixe: '€', convertir: convertirEuros }) : []),
-            ...ligne('Coût actuel', cout != null && cout !== l.prix ? euros(cout) : null),
-            ...modif('Activée le', l.activation ? jour(l.activation) : null, 'activation', { valeur: dateChamp(l.activation), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) }),
-            ...(l.statut === 'stock' ? modif('À activer avant', l.activerAvant ? jour(l.activerAvant) : null, 'activerAvant', { valeur: dateChamp(l.activerAvant), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) }) : []),
-            ...modif('Achat', lienAchat(l.depense), 'depense', { valeur: l.depense || '', liste: listeAchats(), titreListe: 'Choisir l\'achat', convertir: (v) => v || null }),
-            ...remplis.flatMap(([, ligneSim]) => ligneSim)),
-          // Infos facultatives encore vides : repliées, pour ne pas aligner cinq « à compléter » (Tanguy, 20/11).
-          vides.length ? h('details', { class: 'aide-repliee a-completer', open: replieOuvert || null },
-            h('summary', {}, `Autres infos à compléter (${vides.length})`),
-            h('dl', { class: 'fiche kv' }, ...vides.flatMap(([, ligneSim]) => ligneSim))) : null),
-        [l.operateur, l.numero, l.prix != null ? `${euros(l.prix)} par mois` : null].filter(Boolean).join(' · '), replieOuvert),
-        blocages)),
-    vue ? h('details', { class: 'card repli' },
-      h('summary', {}, h('h2', {}, 'Ce que dit la tablette'), (vue.vuLe || vue.vue) ? h('span', { class: 'badge' }, `vue le ${(vue.vuLe || vue.vue).toLocaleDateString('fr-FR')}`) : null),
-      h('dl', { class: 'fiche kv' },
-        ...ligne('Réseau', vue.sim.reseau ? `${vue.sim.reseau}${vue.sim.signal >= 0 ? `, signal ${vue.sim.signal}/4` : ''}` : null),
-        ...ligne('Data utilisée', conso ? `${moOuGo(conso.mo)}${conso.depuis ? ` depuis le ${jourCourt(conso.depuis)}` : ' ce mois'}` : null),
-        ...ligne('Antennes chez le client', antennes),
-        ...ligne('Carte vue le', vue.vuLe ? vue.vuLe.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : null),
-        ...ligne('Tablette en ligne le', vue.vue ? vue.vue.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : null),
-        ...ligne('ICCID lu', vue.sim.iccid && l.iccid && !String(vue.sim.iccid).endsWith(String(l.iccid).replace(/\D/g, '').slice(-6))
-          ? h('span', { class: 'error' }, `…${String(vue.sim.iccid).slice(-6)} : ce n'est pas cette carte`) : null))) : null].filter(Boolean);
+    chiffres.length ? h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))) : null,
+    h('div', { class: 'fg-lignes' }, ...lignesFiche.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v instanceof Node && v.tagName === 'A' ? v.textContent : v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+    boutons,
+    pass ? carteRecharges(l, modif) : null,
+    carteBlocages(l),
+  ].filter(Boolean);
   zone.replaceChildren(...pageSim);
-  // Ordinateur, « Lecture d'abord » (29/12) : « Chez qui » rejoint « La ligne » (3 cartes au lieu de 4) ; Forfait à gauche.
-  if (surOrdinateur.matches) {
-    const carteDe = (nom) => [...zone.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent.trim() === nom);
-    const chez = carteDe('Chez qui');
-    const laLigne = carteDe('La ligne');
-    const dlLigne = laLigne && laLigne.querySelector(':scope > dl.fiche');
-    if (chez && dlLigne) {
-      dlLigne.prepend(...chez.querySelector('dl.fiche').children);
-      const colonneGauche = chez.parentElement;
-      chez.remove();
-      if (colonneGauche && !colonneGauche.children.length) colonneGauche.remove();
-    }
-  }
-
-  zone.querySelectorAll('dl.fiche').forEach((d) => d.classList.add('kv'));
-  zone.append(carteHistorique('sim', l.id, { traduire: traduireHistorique }));
+  zone.classList.add('fiche-gros');
 }
 
 function convertirEuros(v) {
   const c = enCentimes(v);
   if (Number.isNaN(c)) throw new Error('Montant illisible (ex. 2,99).');
   return c;
-}
-
-// Forfait mensuel d'une ligne (Tanguy, 08/12) : il repart tout seul le même jour chaque mois, sans recharge. On note
-// seulement ce jour-là ; les factures de l'opérateur se rangent dessous toutes seules.
-function carteForfait(l, modif, conso) {
-  const factures = donnees.depenses.filter((d) => d.sim === l.id).sort((a, b) => (b.date || 0) - (a.date || 0));
-  if (l.statut === 'resiliee' && !factures.length) return null;
-  const jourN = jourDuForfait(l);
-  const annee = new Date().getFullYear();
-  const cetteAnnee = factures.filter((d) => new Date(d.date).getFullYear() === annee).reduce((t, d) => t + (d.montant || 0), 0);
-  const leN = (n) => (n === 1 ? '1er' : String(n));
-  return h('div', { class: 'card' },
-    h('h2', {}, 'Forfait'),
-    h('dl', { class: 'fiche' },
-      ...modif('Renouvelé le', jourN ? `${leN(jourN)} de chaque mois` : null, 'jourRenouvellement', { valeur: jourN ? String(jourN) : '', mode: 'numeric',
-        // Pas encore activée : le jour viendra de l'activation (le forfait repart à sa date anniversaire), rien à chercher.
-        vide: l.activation || !['commandee', 'stock'].includes(l.statut) ? 'à noter' : 'connu à l\'activation', aide: 'ex. 13', court: 2,
-        convertir: (v) => { if (!v.trim()) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 31) throw new Error('Un jour du mois, de 1 à 31.'); return n; } }),
-      ...ligneFinForfait(l),
-      ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
-    h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment ça marche ?'), h('p', {},
-      `Le forfait repart tout seul ${jourN ? `le ${leN(jourN)}` : 'le même jour'} de chaque mois : rien à recharger. Les factures de l'opérateur envoyées à factures@mapapote.fr se rangent ici toutes seules.`,
-      ` La tablette compte ce qu'elle utilise depuis ce jour-là${jourN > 28 ? ' (au plus tard le 28)' : ''}${conso && conso.depuis ? ` (le ${jourCourt(conso.depuis)})` : ''} : à 65 % puis 70 % elle réduit l'image des appels, à 80 % elle les passe sans image, à 95 % les vidéos attendent le Wi-Fi.`)),
-    factures.length ? h('div', { class: 'table cartes' }, tableRecharges(factures)) : null);
 }
 
 // Ancien pass prépayé (Lyca, abandonné) rechargé à la main : fin du pass, « J'ai rechargé » et les recharges payées.

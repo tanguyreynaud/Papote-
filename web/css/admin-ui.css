@@ -1905,3 +1905,34 @@ html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-ho
   html .admin-body .grosse-liste button.gl-mois { padding: 22px 0 12px !important; border: 0 !important; border-top: 1px solid var(--line) !important; background: none !important; border-radius: 0 !important; box-shadow: none !important; height: auto !important; font-size: 17px !important; }
   html .admin-body .grosse-liste button.gl-ligne.gl-plus { padding: 14px 24px !important; border: 0 !important; border-top: 1px solid #f1ece3 !important; background: none !important; border-radius: 0 !important; box-shadow: none !important; height: auto !important; font-size: 17px !important; font-weight: 600 !important; }
 }
+
+/* Fiche « en gros » (Tanguy 29/12 : « + gros, moins de choses, + lisible », « applique ça de partout ») :
+   trois grands chiffres, lignes hautes (libellé gris, valeur en gras), gros boutons. Téléphone et ordinateur. */
+.fiche-gros { max-width: 860px; }
+.fiche-gros .tete-fiche h2 { font-size: 30px; }
+html .admin-body .fg-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+html .admin-body .fg-chiffre { background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+html .admin-body .fg-chiffre b { font-size: 34px; line-height: 1.1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .admin-body .fg-chiffre span { font-size: 15px; color: var(--muted, #78716c); }
+html .admin-body .fg-chiffre.rouge b { color: #b91c1c; }
+html .admin-body .fg-lignes { background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; overflow: hidden; margin: 0 0 14px; }
+html .admin-body .fg-ligne { display: flex; align-items: center; gap: 16px; min-height: 62px; padding: 0 18px; border-top: 1px solid var(--bord, #e7e5e4); font-size: 18px; color: inherit !important; text-decoration: none !important; }
+html .admin-body .fg-ligne:first-child { border-top: 0; }
+html .admin-body .fg-libelle { flex: 0 0 34%; color: var(--muted, #78716c) !important; font-size: 17px; font-weight: 400 !important; }
+html .admin-body .fg-valeur { flex: 1; min-width: 0; font-weight: 600; }
+html .admin-body a.fg-ligne .fg-valeur { color: var(--accent, #4f46e5); }
+html .admin-body .fg-fleche { color: var(--muted, #a8a29e); font-size: 24px; }
+html .admin-body .fg-boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
+html .admin-body button.fg-bouton { min-height: 52px !important; padding: 0 24px !important; font-size: 17px !important; border-radius: 14px !important; }
+@media (max-width: 860px) {
+  html .admin-body .fg-chiffres { gap: 8px; }
+  html .admin-body .fg-chiffre { padding: 12px; border-radius: 14px; }
+  html .admin-body .fg-chiffre b { font-size: 24px; }
+  html .admin-body .fg-chiffre span { font-size: 13px; }
+  html .admin-body .fg-ligne { min-height: 56px; font-size: 17px; padding: 0 14px; }
+  html .admin-body .fg-libelle { flex-basis: 38%; font-size: 15px; }
+  html .admin-body .fg-boutons > * { flex: 1 1 100%; }
+  .fiche-gros .tete-fiche h2 { font-size: 24px; }
+}
+.dialog-liste .historique-fiche { border: 0; padding: 0; box-shadow: none; }
+.dialog-liste .historique-fiche > summary { display: none; }
