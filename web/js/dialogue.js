@@ -178,6 +178,49 @@ export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette
   return fin;
 }
 
+// Toute l'action dans la même fenêtre (Tanguy 29/12 : « le chargement, la suppression de la carte etc., ça devrait rester
+// dans la même popup, et ça pour tout ») : la question, puis « Suppression… » sur place (boutons retirés, même taille),
+// puis « Carte supprimée » qui se ferme seule, ou l'erreur avec « Réessayer ». travail() fait l'action ; erreur(e) rend
+// le texte à montrer. Rend true si l'action est faite, false si annulée ou abandonnée après une erreur.
+export function confirmerEtFaire(texte, { oui = 'Confirmer', danger = false, enCours = 'Un instant…', fait = 'C\'est fait', travail, erreur = (e) => (e && e.message) || 'Ça n\'a pas marché. Réessayez.' }) {
+  let api = null;
+  let reussi = false;
+  let occupe = false;
+  const lancer = async () => {
+    if (occupe) return;
+    occupe = true;
+    api.classe('mal', false);
+    api.classe('en-cours', true);
+    api.texte(enCours);
+    api.boutons([]);
+    try {
+      await travail();
+      reussi = true;
+      api.classe('en-cours', false);
+      api.classe('bien', true);
+      // Le dessin du haut devient une coche : la corbeille verte se lisait « en train de supprimer ».
+      const use = document.querySelector('.dialog-back:not(.closing) .dialog-suivi .dialog-icone use');
+      if (use) use.setAttribute('href', '#i-check');
+      api.texte(fait);
+      api.boutons([{ label: 'OK', value: true, cls: 'primary' }]);
+      setTimeout(() => { if (api.ouverte()) api.fermer(true); }, 1400);
+    } catch (e) {
+      api.classe('en-cours', false);
+      api.classe('mal', true);
+      api.texte(erreur(e));
+      api.boutons([{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', cls: 'primary', action: lancer }]);
+    }
+    occupe = false;
+  };
+  const fin = dialog(texte, [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: oui, cls: danger ? 'primary danger-btn' : 'primary', action: () => lancer() },
+  ], { icone: iconeAdmin(texte, { danger }), danger, cls: 'dialog-admin dialog-suivi', api: (a) => { api = a; } }).then(() => reussi);
+  mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
 // Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
 // Pendant l'attente : le dessin tourne, « Fermer » laisse l'action continuer. maj({ titre, texte }, 'ok'|'ko') montre
 // la réponse avec « OK » ; une réponse arrivée après « Fermer » rouvre une fenêtre (le code qui appelle s'en charge).

@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="js/gestion-api.js">
   <link rel="modulepreload" href="js/parcours.js">
   <link rel="modulepreload" href="js/colis.js">
+  <link rel="modulepreload" href="js/liste-attente.js">
   <link rel="modulepreload" href="js/installer-pc.js">
   <link rel="modulepreload" href="js/historique.js">
   <link rel="modulepreload" href="js/validation.js">
@@ -252,6 +253,7 @@
         <div class="onglets no-print onglets-caches" role="tablist">
           <button type="button" data-onglet="liste">Clients</button>
           <button type="button" data-onglet="familles">Familles et tablettes</button>
+          <button type="button" data-onglet="attente">Liste d'attente</button>
           <button type="button" data-onglet="email">E-mail d'information</button>
           <button type="button" data-onglet="declarations">Déclarations <span class="pastille" id="declarations-n" hidden></span></button>
           <button type="button" data-onglet="remarques">Remarques <span class="pastille" id="remarques-n" hidden></span></button>
@@ -300,17 +302,9 @@
           <div id="famille-actions"></div>
         </div>
         </div>
+        <!-- Qui attend une tablette, et l'envoi que Papote fait seul (web/js/liste-attente.js). -->
+        <div data-onglet="attente"><div id="liste-attente"></div></div>
         <div data-onglet="email">
-          <!-- Trois cartes, une par geste (Tanguy 27/11 : la page était floue) : prévenir la liste d'attente, écrire un message, relire les envois. -->
-          <div class="card">
-            <h3>Prévenir la liste d'attente</h3>
-            <p><strong>« Une tablette Papote est disponible ».</strong> À envoyer quand il y a de nouveau du stock. Personne ne le reçoit deux fois.</p>
-            <div class="actions no-print">
-              <button type="button" class="secondary" id="lancement-test">M'envoyer un essai</button>
-              <button type="button" class="primary" id="lancement-envoyer">Envoyer à la liste d'attente</button>
-            </div>
-            <p id="lancement-msg" class="small" hidden></p>
-          </div>
           <div class="card">
             <h3>Écrire un message</h3>
             <form id="f-campagne" class="campagne no-print">
