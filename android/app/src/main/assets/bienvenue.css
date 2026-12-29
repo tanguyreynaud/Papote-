@@ -336,6 +336,10 @@
 .welcome-mdp-ligne .welcome-input { box-sizing: border-box; max-width: none; height: 14vmin; margin: 0; padding: 0 46vmin 0 4.5vmin; border-radius: 7vmin; text-align: left; }
 .welcome-mdp-ligne .welcome-btn { position: absolute; top: 1.4vmin; right: 1.4vmin; min-width: 0; min-height: 11.2vmin; margin: 0; padding: 0 5vmin; }
 .welcome-cherche { text-align: center; }
+.welcome-sheet-actions.attend { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-cherche, .welcome-list.arrive, .welcome-sheet-actions.arrive { animation: welcome-fondu .25s ease-out; }
+}
 
 /* ---------- Couleurs du site (Tanguy, 29/12 : « ça manque de couleur de fond ») ----------
    Fond crème (29/12 au soir, avant : blanc) avec une lueur lavande en haut et pêche en bas (son choix, plutôt qu'un dégradé sur tout l'écran). Le même
