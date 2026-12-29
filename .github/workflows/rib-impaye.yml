@@ -1,0 +1,25 @@
+# RIB ajouté pendant un impayé : ce que fait le vrai Stripe de test (functions/parcours/rib-pendant-impaye.reel.js).
+name: RIB pendant un impayé
+on:
+  push:
+    paths: ['functions/parcours/rib-pendant-impaye.reel.js', '.github/workflows/rib-impaye.yml']
+concurrency:
+  group: rib-impaye-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  rib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - env:
+          STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
+        run: node parcours/rib-pendant-impaye.reel.js
