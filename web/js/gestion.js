@@ -6046,18 +6046,19 @@ function carteAjouterFacture(d) {
 function boutonSansFactureVendeur(d) {
   const aDoc = (d.pieces || []).length > 0 || !!d.justificatif;
   const noter = () => appeler('gestionDepense', { action: 'sansFactureVendeur', id: d.id });
-  const b = h('button', { type: 'button', class: 'link small a-faire-sans-facture no-print', id: 'dd-sans-facture' }, `${d.fournisseur || 'Le vendeur'} ne fait pas de facture`);
+  const qui = d.fournisseur || 'Le vendeur';
+  const b = h('button', { type: 'button', class: 'link small a-faire-sans-facture no-print', id: 'dd-sans-facture' }, `${qui} ne fait pas de facture`);
   b.addEventListener('click', async () => {
     if (b.disabled) return;
     if (!aDoc) {
-      if (!await demander('Ajoutez la confirmation de commande (PDF, photo ou capture d\'écran) : elle servira de justificatif.\n\nL\'achat sera noté « sans facture du vendeur » pour le comptable.', { oui: 'Choisir le fichier' })) return;
+      if (!await demander(`${qui} ne fait pas de facture ?\n\nAjoutez la confirmation de commande (PDF, photo ou capture d'écran) : elle servira de justificatif, et l'achat restera noté « sans facture du vendeur » pour le comptable.`, { oui: 'Choisir le fichier' })) return;
       fichierDepense = d.id;
       boutonFichier = b;
       apresFichier = noter;
       choixFichier.click();
       return;
     }
-    if (!await demander('Garder le document joint comme justificatif ?\n\nL\'achat sort de « À faire » et reste noté « sans facture du vendeur » pour le comptable.', { oui: 'Oui, sans facture' })) return;
+    if (!await demander(`${qui} ne fait pas de facture ?\n\nLe document joint sert de justificatif. L'achat sort de « À faire » et reste noté « sans facture du vendeur » pour le comptable.`, { oui: 'Oui, sans facture' })) return;
     b.disabled = true;
     boutonCharge(b, true);
     try {
