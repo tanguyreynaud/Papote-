@@ -1936,3 +1936,24 @@ html .admin-body button.fg-bouton { min-height: 52px !important; padding: 0 24px
 }
 .dialog-liste .historique-fiche { border: 0; padding: 0; box-shadow: none; }
 .dialog-liste .historique-fiche > summary { display: none; }
+/* Fiche tablette en gros : le rare passe dans les trois points (Documents, Parcours, Alertes, Garde-fous, Historique). */
+[data-panneau="tablette"].fiche-gros #dt-pli-alertes, [data-panneau="tablette"].fiche-gros #dt-pli-gardefous,
+[data-panneau="tablette"].fiche-gros #dt-bloc-pieces, [data-panneau="tablette"].fiche-gros #dt-pli-parcours,
+[data-panneau="tablette"].fiche-gros #dt-changements { display: none !important; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > span { font-size: 34px; line-height: 1.1; font-weight: 700; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > p { font-size: 15px; }
+@media (max-width: 860px) { html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > span { font-size: 24px; } }
+.dialog-liste #dt-pieces, .dialog-liste #dt-historique { list-style: none; padding: 0; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves > .card { padding: 0; border: 0; background: none; box-shadow: none; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .tuiles { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat { background: #fff; border: 1px solid var(--bord, #e7e5e4) !important; border-radius: 16px; padding: 16px 18px !important; min-width: 0; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat:nth-child(3):not(:last-child) { display: none; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > span { white-space: nowrap; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .ligne-version { display: none; }
+html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .etat-reseau { margin-top: 8px; }
+@media (max-width: 860px) { html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .tuiles { gap: 8px; } html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat { padding: 12px !important; } }
+@media (max-width: 860px) {
+  html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > span { font-size: 20px !important; white-space: normal; }
+  html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > p { font-size: 13px; }
+  html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .stat > small { display: none; }
+}

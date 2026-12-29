@@ -5104,7 +5104,7 @@ function remplirTablette(id) {
   tabletteOuverte = t.id;
   f.dataset.charge = t.id;
   const nom = [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'sans nom';
-  $('dt-titre').textContent = t.ref ? `Tablette ${t.ref}` : `Tablette ${nom}`;
+  $('dt-titre').textContent = t.ref || `Tablette ${nom}`;
   const etatAffiche = etatTablette(t);
   $('dt-etat').replaceChildren(badge(donnees.etats[etatAffiche] || etatAffiche, classeEtat(etatAffiche)));
   document.title = `Papote Admin · Tablette ${t.ref || ''}`.trim();
@@ -5123,53 +5123,71 @@ function remplirTablette(id) {
   const infos = $('dt-infos');
   if (!(infos.dataset.id === t.id && saisieEnCours(infos))) {
     infos.dataset.id = t.id;
-    // Deux cartes côte à côte : chez qui elle est, ce qu'elle est (maquette du 20/11). La frise est au-dessus.
-    const groupe = (titre, ...lignes) => (lignes.flat().length
-      ? h('section', { class: 'card fiche-groupe' }, h('h2', {}, titre), h('dl', { class: 'fiche kv' }, ...lignes)) : null);
-    infos.replaceChildren(...[
-      groupe('Chez qui',
-      // Jumelée sans commande (tablette de test) : elle reste dans sa famille, hors du stock à vendre, rien à faire.
-      ...ligne('Famille', DISPONIBLES.includes(t.etat) && dansUneFamille(t) ? badge(pasAVendre(t), 'info') : lienFamille(t.fid)),
-      // Attribuée à une commande par « Préparer l'envoi » (SIM, accessoires, étiquette), pas à la main.
-      ...ligne('Commande', c ? h('a', { href: `#commande/${encodeURIComponent(c.id)}` }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''}`) : dansUneFamille(t) ? null : h('span', { class: 'muted' }, 'pas encore attribuée')),
-      ...ligne('Client', c && c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : c ? c.nom : null),
-      ...ligne('Site', ligneVente(t)),
-      ),
-      groupe('La tablette',
-      ...(fichesAchetees(t).length
-        // Fiche créée à l'installation faute d'achat « En stock » : on choisit la tablette achetée qu'elle est
-        // vraiment (la fiche de l'achat prend le T-0… et le n° de série, celle-ci disparaît).
-        ? ligneModifiable('Achat', badge('aucun achat lié', 'neutre'), {
-          valeur: '', options: [['', 'Choisir la tablette achetée…'], ...fichesAchetees(t).map((x) => [x.id, libelleAchetee(x)])],
-          enregistrer: (v) => (v ? enregistrerTablette(async () => {
-            await appeler('gestionParcours', { type: 'lier', id: v, ref: t.ref });
-            $('f-tablette').dataset.charge = '';
-            ouvrirTablette(v);
-          }, `${t.ref} rattachée à son achat`, 'Rattachement à l\'achat…') : Promise.resolve(false)),
-        })
-        : modif('Achat', t.depense ? ligneAchatTablette(t) : badge('aucun achat lié', 'neutre'), 'depense', {
-          valeur: t.depense || '', liste: listeAchats(), titreListe: 'Choisir l\'achat', convertir: (v) => v || null })),
-      ...modif('N° de série', t.numero || t.serieAndroid, 'numero', { valeur: t.numero || t.serieAndroid, vide: 'pas encore noté', confirmer: confirmerTablette('N° de série') }),
-      ...modif('Modèle', t.modele, 'modele', { valeur: t.modele }),
-      ...ligneModifiable('Carte SIM', simDuKit(t), {
-        vide: 'aucune', valeur: t.simId || (t.sim ? 'ancienne' : ''), confirmer: confirmerTablette('Carte SIM'),
-        options: [['', 'Aucune'], ...(t.sim && !t.simId ? [['ancienne', `${t.sim} (ancienne saisie)`]] : []),
-          ...simsPossibles.map((l) => [l.id, [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur, donnees.statutsSim[l.statut]].filter(Boolean).join(' · ')])],
-        // La fiche relue au moment d'enregistrer (après un premier changement, « Annuler » part de la carte actuelle).
-        enregistrer: (v) => enregistrerTablette(async () => {
-          if (v === 'ancienne') return;
-          const tt = donnees.stock.find((x) => x.id === t.id) || t;
-          if (v) await appeler('gestionSim', { action: 'modifier', id: v, champs: { tablette: t.id } });
-          else if (tt.simId) await appeler('gestionSim', { action: 'modifier', id: tt.simId, champs: { tablette: null } });
-          else if (tt.sim) await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { sim: null, simOperateur: null, simCout: null } });
-        }),
-        // L'ancienne saisie libre (« ancienne ») ne se remet pas : pas d'« Annuler » quand on en part.
-        annulable: !(t.sim && !t.simId),
+    // Fiche « en gros » (Tanguy 29/12) : une seule liste de lignes utiles, puis « Modifier » avec seulement ce qui se
+    // modifie encore. Chez le client, la tablette ne change plus d'achat, de modèle ni de n° de série.
+    const partie = ['envoyee', 'chez-client', 'en-retour'].includes(t.etat);
+    const champAchat = fichesAchetees(t).length
+      // Fiche créée à l'installation faute d'achat « En stock » : on choisit la tablette achetée qu'elle est
+      // vraiment (la fiche de l'achat prend le T-0… et le n° de série, celle-ci disparaît).
+      ? ligneModifiable('Achat', null, {
+        valeur: '', options: [['', 'Choisir la tablette achetée…'], ...fichesAchetees(t).map((x) => [x.id, libelleAchetee(x)])],
+        enregistrer: (v) => (v ? enregistrerTablette(async () => {
+          await appeler('gestionParcours', { type: 'lier', id: v, ref: t.ref });
+          $('f-tablette').dataset.charge = '';
+          ouvrirTablette(v);
+        }, `${t.ref} rattachée à son achat`, 'Rattachement à l\'achat…') : Promise.resolve(false)),
+      })
+      : modif('Achat', null, 'depense', { valeur: t.depense || '', liste: listeAchats(), convertir: (v) => v || null });
+    const champSim = ligneModifiable('Carte SIM', null, {
+      valeur: t.simId || (t.sim ? 'ancienne' : ''), confirmer: confirmerTablette('Carte SIM'),
+      options: [['', 'Aucune'], ...(t.sim && !t.simId ? [['ancienne', `${t.sim} (ancienne saisie)`]] : []),
+        ...simsPossibles.map((l) => [l.id, [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur, donnees.statutsSim[l.statut]].filter(Boolean).join(' · ')])],
+      // La fiche relue au moment d'enregistrer (après un premier changement, « Annuler » part de la carte actuelle).
+      enregistrer: (v) => enregistrerTablette(async () => {
+        if (v === 'ancienne') return;
+        const tt = donnees.stock.find((x) => x.id === t.id) || t;
+        if (v) await appeler('gestionSim', { action: 'modifier', id: v, champs: { tablette: t.id } });
+        else if (tt.simId) await appeler('gestionSim', { action: 'modifier', id: tt.simId, champs: { tablette: null } });
+        else if (tt.sim) await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { sim: null, simOperateur: null, simCout: null } });
       }),
-      ...ligne('Installation', ligneInstallation(t)),
-      ...modif('Notes', t.notes, 'notes', { valeur: t.notes, long: true, vide: 'aucune' })),
-      groupe(TITRE_ARTICLES[t.etat] || 'Accessoires', ...articlesDe(t).map(([nom, n]) => [h('dt', { class: 'article' }, nom), h('dd', {}, n)])),
+      // L'ancienne saisie libre (« ancienne ») ne se remet pas : pas d'« Annuler » quand on en part.
+      annulable: !(t.sim && !t.simId),
+    });
+    const champsModifier = [
+      ...(partie || ['perdue', 'hors-service'].includes(t.etat) ? [] : [
+        champAchat,
+        modif('N° de série', null, 'numero', { valeur: t.numero || t.serieAndroid, confirmer: confirmerTablette('N° de série') }),
+        modif('Modèle', null, 'modele', { valeur: t.modele })]),
+      ...(['perdue', 'hors-service'].includes(t.etat) ? [] : [champSim]),
+      modif('Notes', null, 'notes', { valeur: t.notes, long: true }),
+    ];
+    const famille = DISPONIBLES.includes(t.etat) && dansUneFamille(t) ? pasAVendre(t) : t.fid ? lienFamille(t.fid) : null;
+    const lienSim = t.simId ? `#sim/${encodeURIComponent(t.simId)}` : null;
+    const simTexte = (() => { const l = t.simId && donnees.sims.find((x) => x.id === t.simId); return l ? [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur].filter(Boolean).join(', ') : t.sim || null; })();
+    const texteDe = (v) => (v instanceof Node ? v.textContent : v);
+    const lignes = [
+      famille ? ['Famille', texteDe(famille), famille instanceof Node && famille.tagName === 'A' ? famille.getAttribute('href') : null] : null,
+      c && (c.nom || c.email) ? ['Client', c.nom || c.email, c.email ? `#client/${encodeURIComponent(c.email.toLowerCase())}` : null] : null,
+      c ? ['Commande', `${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''}`, `#commande/${encodeURIComponent(c.id)}`] : null,
+      ['Carte SIM', simTexte || 'aucune', lienSim],
+      ['N° de série', t.numero || t.serieAndroid || 'pas encore noté'],
+      (() => { const v = t.fid ? simVue(t.fid) : null; return v && v.sim && v.sim.reseau ? ['Réseau', `${v.sim.reseau}${v.sim.signal >= 0 ? `, signal ${v.sim.signal} sur 4` : ''}`] : null; })(),
+      t.modele ? ['Modèle', t.modele] : null,
+      t.notes ? ['Notes', t.notes] : null,
+    ].filter(Boolean);
+    const vente = ligneVente(t);
+    const installation = ligneInstallation(t);
+    infos.replaceChildren(...[
+      h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
+        h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
+      vente || installation ? h('div', { class: 'card' }, vente, installation) : null,
+      h('div', { class: 'fg-boutons no-print' }, h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-tablette': '',
+        onclick: () => modifierCarte(partie ? 'Modifier' : 'Modifier la tablette', champsModifier.map((x) => x[1])) }, 'Modifier')),
+      articlesDe(t).length ? h('section', { class: 'card fiche-groupe' }, h('h2', {}, TITRE_ARTICLES[t.etat] || 'Accessoires'),
+        h('dl', { class: 'fiche kv' }, ...articlesDe(t).map(([nom, n]) => [h('dt', { class: 'article' }, nom), h('dd', {}, n)]))) : null,
     ].filter(Boolean));
+    infos.classList.remove('deux-colonnes', 'egales');
+    document.querySelector('[data-panneau="tablette"]').classList.add('fiche-gros');
   }
   $('dt-frise').replaceChildren(...[friseTablette(t), actions.carte].filter(Boolean));
   // Changements faits dans l'admin : gardés tant que c'est la même tablette (la carte ne se referme pas à chaque relecture).
@@ -5494,7 +5512,23 @@ function actionsTablette(t, c) {
   }
   const jamaisServi = t.etat === 'en-stock' && !t.commande && (t.historique || []).length <= 1;
   const peut = (etat) => t.etat !== etat && transitionPermise(t.etat, etat);
+  // Le rare de la fiche (Tanguy 29/12) : ouvert dans une fenêtre depuis les trois points, plus dans la page.
+  const voir = (titre, el) => ({ libelle: titre, faire: async () => {
+    const place = el.parentNode;
+    const suivant = el.nextSibling;
+    el.hidden = false;
+    if (el.tagName === 'DETAILS') el.open = true;
+    await montrerListe(titre, el);
+    if (place) place.insertBefore(el, suivant);
+  } });
+  const pieces = $('dt-pieces');
   const menu = menuPoints([
+    voir('Documents', pieces),
+    voir('Parcours de la tablette', $('dt-historique')),
+    voir('Alertes envoyées à la famille', $('dt-alertes')),
+    voir('Garde-fous de la tablette', $('dt-gardefous')),
+    { libelle: 'Historique des changements', faire: () => { const d = carteHistorique('tablette', t.id, { traduire: traduireHistorique }); montrerListe('Historique des changements', d); d.open = true; } },
+    { section: '' },
     { libelle: 'Ajouter un fichier', faire: () => ajouterFichierTablette(t) },
     t.depense ? { libelle: 'Détacher l\'achat (mauvaise tablette)', faire: detacherAchat } : null,
     t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ?\n\nElle passe « Revenue », à vérifier avant de repartir.`, {}, { oui: 'Elle est retrouvée' }) } : null,
@@ -5502,7 +5536,7 @@ function actionsTablette(t, c) {
     peut('hors-service') ? { libelle: 'Déclarer hors service', danger: true, faire: changer('hors-service', `${nom} est hors service ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Hors service', danger: true }) } : null,
     peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
-  ], `Actions pour ${nom}`);
+  ], `Actions pour ${nom}`, { menu: true });
   // L'étape suivante dans la carte « À faire » sous la frise (passe téléphone, 24/12), le reste dans le ⋮ en haut.
   return { carte: principal ? carteAFaire({ texte: principal[1],
     actions: h('button', { type: 'button', class: 'primary no-print', onclick: principal[2] }, principal[0]) }) : null, menu };
