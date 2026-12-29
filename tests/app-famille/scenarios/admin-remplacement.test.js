@@ -56,7 +56,7 @@ test('admin : code de remplacement valable 7 jours, une seule tablette, double c
   await oui(t, 'Préparer');
   await carte(t).locator('.code-remplacement').waitFor();
   const texte = await carte(t).innerText();
-  const code = (texte.match(/-Code ([A-Z0-9]{4}-[A-Z0-9]{4})/) || [])[1];
+  const code = (texte.match(/Code de remplacement : ([A-Z0-9]{4}-[A-Z0-9]{4})/) || [])[1];
   assert.ok(code, texte);
   assert.match(texte, /Pour une seule tablette, jusqu'au/);
   let codes = await codesDeLaFamille();

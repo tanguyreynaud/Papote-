@@ -7,7 +7,7 @@
 //   #colis/boites/T-005,…  les numéros à écrire sur les étiquettes à coller (gardés dans l'adresse : page rechargée, rien de perdu)
 //   #colis/envoi[/id]      quelle famille ? puis quelle tablette ? puis les étapes de « Préparer l'envoi »
 // Recevoir une boîte et l'installer sont deux choses séparées : seul le numéro écrit sur la boîte fait le lien, avec
-// la fenêtre « Installer une tablette » du PC.
+// « J'installe une tablette » (sur le PC seulement, web/js/installer-pc.js).
 import { appeler, messageErreur, signalerChangement } from './gestion-api.js';
 import { demander, patienter, prevenir } from './dialogue.js';
 
@@ -76,6 +76,7 @@ const DESSINS = {
   mail: '<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>',
   papier: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6"/>',
   photo: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.500" r="3.500"/>',
+  installer: '<path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 7v7M9 11.500 12 14.500l3-3M10.500 18h3"/>',
   recu: '<path d="M3 9h18M5 4h14l2 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9zM12 12v5M9.500 14.500 12 17l2.500-2.500"/>',
   envoi: '<path d="M3 9h18M5 4h14l2 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9zM12 17v-5M9.500 14.500 12 12l2.500 2.500"/>',
 };
@@ -83,6 +84,16 @@ const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 const dateCourte = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
 // Trait d'union insécable : « T-005 » ne se coupe jamais.
 const numeroAffiche = (ref) => String(ref).replace(/-/g, '\u2011');
+
+// Où en est une installation (étapes du programme du PC, functions/suivi-installation.js).
+const ETAPES_INSTALLATION = { 2: 'Branchement', 3: 'Installation de Papote', 4: 'Contrôle du matériel', 5: 'Dernier redémarrage' };
+const heureOuJour = (ms) => (new Date(ms).toDateString() === new Date().toDateString()
+  ? `à ${new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : `le ${dateCourte(ms)}`);
+// Son numéro T-… si elle en a un, sinon son modèle et la fin de son n° de série (deux tablettes pareilles côte à côte).
+export function nomInstallation(i, stock) {
+  const ref = stock.find((t) => t.serieAndroid === i.serie)?.ref;
+  return ref ? numeroAffiche(ref) : `${String(i.modele || 'Tablette').replace(/^Blackview /i, '')} (n° …${String(i.serie).slice(-4)})`;
+}
 
 const LIBELLES_PROBLEME = { manquant: 'pas arrivé', abime: 'abîmé' };
 const siens = (p, genre) => p.produits.filter((q) => q.probleme === genre).map((q) => `${q.n} × ${q.nom}`).join(', ');
@@ -131,8 +142,9 @@ function fusionnerEnfants(zone, nouveaux) {
   while (place) { const suivant = place.nextSibling; place.remove(); place = suivant; }
 }
 
-// outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), joindreCommande (fichier → { fait }), releverMails, annoncer }.
-export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer }) {
+// outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), joindreCommande (fichier → { fait }), releverMails, annoncer,
+// installer (ouvre l'installation par câble, ou reprend celle de la tablette donnée ; null ailleurs que sur le PC), oublierInstallation (n° de série) }.
+export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer, installer = null, oublierInstallation }) {
   // Les gestes sont relus à chaque toucher : un élément gardé (fusionner) suit toujours le dernier dessin.
   const h = (tag, attrs, ...enfants) => {
     const paires = Object.entries(attrs || {});
@@ -160,17 +172,43 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
 
   const resteAttendu = () => (manque ? h('p', { class: 'colis-lecture', role: 'status' }, h('strong', {}, 'Pas arrivé : '), `${manque}. Papote l'attend toujours : ça reste dans la liste pour le prochain colis.`) : null);
 
+  // Tablettes en cours d'installation, ou arrêtées en route : d'un coup d'œil, et on reprend (Tanguy, 28/12).
+  function installations(d) {
+    const liste = d.installations || [];
+    if (!liste.length) return [];
+    return [h('h2', { class: 'colis-sous-titre' }, liste.length > 1 ? 'Tablettes en cours d\'installation' : 'Tablette en cours d\'installation'), ...liste.map((i) => {
+      const nom = nomInstallation(i, d.stock);
+      const arretee = i.etat === 'arretee';
+      return h('div', { class: `colis-carte installation${arretee ? ' arretee' : ''}`, 'data-serie': i.serie },
+        h('div', { class: 'installation-tete' }, h('strong', {}, nom), h('span', { class: 'installation-etat' }, arretee ? 'Arrêtée' : 'En cours')),
+        h('div', { class: 'installation-barre', role: 'img', 'aria-label': `Étape ${i.etape - 1} sur 4` }, ...[2, 3, 4, 5].map((n) => h('i', { class: n < i.etape ? 'fait' : n === i.etape ? 'ici' : '' }))),
+        h('small', {}, `${ETAPES_INSTALLATION[i.etape] || 'Installation'}${arretee ? `, arrêtée ${heureOuJour(i.vuLe)}` : ''}${i.pc ? ` · sur « ${i.pc} »` : ''}${i.essai ? ' · tablette d\'essai' : ''}`),
+        arretee && i.raisons?.length ? h('p', { class: 'installation-raison' }, i.raisons[0]) : null,
+        arretee ? h('div', { class: `colis-deux${installer ? '' : ' seul'}` },
+          installer ? h('button', { type: 'button', class: 'primary', onclick: () => installer({ serie: i.serie, nom, essai: i.essai }) }, 'Reprendre') : h('small', {}, 'À reprendre sur un PC, avec le câble.'),
+          h('button', { type: 'button', class: 'secondary', onclick: async () => {
+            if (!await demander(`Retirer ${nom} de cette liste ?\n\nLa tablette et le stock ne changent pas. Tu pourras la réinstaller plus tard.`, { oui: 'Retirer' })) return;
+            try { await oublierInstallation(i.serie); } catch (e) { prevenir(`Elle est encore dans la liste.\n\n${messageErreur(e)}`); }
+          } }, 'Retirer de la liste')) : null);
+    })];
+  }
+
   function accueil(d) {
     const attendues = commandesAttendues(d).length;
     const familles = d.commandes.filter((c) => etatCommande(c) === 'a-envoyer').length;
     const bouton = (href, nom, texte, detail) => h('a', { href, class: 'colis-bouton' }, dessin(nom),
       h('span', {}, h('strong', {}, texte), h('small', {}, detail)));
+    const aInstaller = d.stock.filter(pasInstallee).length;
     const problemes = problemesOuverts(d.depenses);
     return [
       resteAttendu(),
+      ...installations(d),
       ...problemes.map((x) => h('a', { class: 'colis-ligne lien probleme', href: `#colis/probleme/${encodeURIComponent(x.achat.id)}` }, dessin('probleme'),
         h('span', {}, h('strong', {}, 'Problème en cours'), h('small', {}, problemeEnClair(x))), h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'))),
       bouton('#colis/recu', 'recu', 'J\'ai reçu un colis', attendues ? `${pluriel(attendues, 'commande')} attendue${attendues > 1 ? 's' : ''}` : 'Aucune commande attendue'),
+      ...(installer ? [h('p', { class: 'colis-ou' }, 'ou'),
+        h('button', { type: 'button', class: 'colis-bouton', onclick: installer }, dessin('installer'), h('span', {}, h('strong', {}, 'J\'installe une tablette'),
+          h('small', {}, aInstaller ? `${pluriel(aInstaller, 'tablette')} à installer, avec le câble` : 'Branchée à ce PC avec son câble')))] : []),
       h('p', { class: 'colis-ou' }, 'ou'),
       bouton('#colis/envoi', 'envoi', 'J\'envoie un colis', familles ? `${pluriel(familles, 'famille')} attend${familles > 1 ? 'ent leur' : ' sa'} tablette` : 'Aucune famille n\'attend'),
       h('p', { class: 'colis-liens' }, h('a', { href: '#stock' }, 'Voir le stock'), h('a', { href: '#envois' }, 'Voir les envois')),

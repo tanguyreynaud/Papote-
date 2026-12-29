@@ -163,6 +163,58 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   }, pid);
   const apres = opacites.slice(10); // après la fin de son arrivée en fondu (0,3 s)
   assert.ok(Math.min(...apres) > 0.99, `la photo ne doit jamais disparaître (opacité la plus basse : ${Math.min(...apres)})`);
+
+  // Pas seulement la première fois (Tanguy, 26/12) : retour, puis une autre notification de photo. La liste de la visite
+  // d'avant est encore là, puis redessinée : l'éclat doit continuer sur la nouvelle ligne, deux allumages en entier.
+  const autres = [];
+  for (let i = 0; i < 2; i++) {
+    const { id } = await s.db.collection(`families/${fid}/posts`).add({
+      type: 'photo', authorUid: uPaul, authorName: 'Paul', image: PNG, seenAt: null, hearts: 0, createdAt: s.FieldValue.serverTimestamp(),
+    });
+    autres.push(id);
+    await p.locator(`#photos li[data-post="${id}"]`).waitFor({ timeout: 8000 });
+  }
+  // Temps passé allumé (et bien à l'écran), relevé toutes les 40 ms.
+  const mesurerEclat = (id) => p.evaluate(async (pid2) => {
+    let allume = 0;
+    let avant = performance.now();
+    for (const fin = avant + 5000; avant < fin;) {
+      await new Promise((r) => setTimeout(r, 40));
+      const la = performance.now();
+      const li = document.querySelector(`#photos li.eclaire-notif[data-post="${pid2}"]`);
+      const r = li?.getBoundingClientRect();
+      if (r && r.height && r.bottom > 0 && r.top < innerHeight) allume += la - avant;
+      avant = la;
+    }
+    return Math.round(allume);
+  }, id);
+  for (const id of autres) {
+    await p.goBack();
+    await g.attendreVue(julie, 'view-notifs');
+    await p.locator(`#notifs li[data-post="${id}"]`).click();
+    const ms = await mesurerEclat(id);
+    assert.ok(ms > 1100, `notification suivante : la photo s'éclaire en entier (${ms} ms allumée)`);
+  }
+  // Notification du téléphone, l'appli restée ouverte sur Photos (avant : rien ne se passait), puis après un retour.
+  const duTelephone = (id) => p.evaluate(([f, i]) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+    data: { type: 'appel-ouvert', url: `${location.origin}/?famille=${f}&voir=photos&post=${i}` },
+  })), [fid, id]);
+  await duTelephone(autres[0]);
+  let ms = await mesurerEclat(autres[0]);
+  assert.ok(ms > 1100, `notification du téléphone, Photos déjà ouverte (${ms} ms allumée)`);
+  await p.goBack();
+  await g.attendreVue(julie, 'view-home');
+  await duTelephone(autres[1]);
+  ms = await mesurerEclat(autres[1]);
+  assert.ok(ms > 1100, `notification du téléphone, après un retour (${ms} ms allumée)`);
+  // Un envoi en préparation n'est jamais refermé par une notification.
+  await p.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+    data: { type: 'appel-ouvert', url: `${location.origin}/?envoyer=photo` },
+  })));
+  await p.locator('#sheet-post').waitFor();
+  await duTelephone(autres[0]);
+  await p.waitForTimeout(800);
+  assert.ok(await p.locator('#sheet-post').isVisible(), 'la feuille d\'envoi reste ouverte');
 });
 
 test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page', async () => {

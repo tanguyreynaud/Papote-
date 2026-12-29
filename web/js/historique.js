@@ -22,7 +22,7 @@ const CHAMPS = {
   // Famille
   name: 'Nom', proche: 'Proche', admins: 'Responsables', createdBy: 'Propriétaire',
   // Achat, accessoire, réglages
-  date: 'Date', montant: 'Montant', tva: 'dont TVA', categorie: 'Catégorie', verifiee: 'Vérifiée', quantite: 'En stock', seuil: 'Alerte sous',
+  date: 'Date', montant: 'Montant', tva: 'dont TVA', categorie: 'Catégorie', verifiee: 'Vérifiée', quantite: 'En stock', seuil: 'Alerte sous', lien: 'Page d\'achat', lienTablette: 'Page d\'achat des tablettes', lienSim: 'Page d\'achat des cartes SIM',
   parEnvoi: 'Dans un colis', parColis: 'Par colis', rayon: 'Rayon', attendus: 'Commandés', problemes: 'Problèmes', retour: 'Au retour', masquees: 'Alertes masquées',
 };
 

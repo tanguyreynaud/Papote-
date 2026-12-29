@@ -28,7 +28,13 @@ export async function aProposer() {
 }
 export const repousser = () => ecrit(PLUS_TARD, String(Date.now()));
 
-async function inscription() {
+// Inscription du service worker, faite une seule fois et dès que la carte « Être prévenu » s'affiche (27/12, Tanguy :
+// « c'était bizarrement long ») : au toucher, il ne reste que la permission, le jeton et l'enregistrement.
+let inscrite = null;
+const inscription = () => (inscrite ||= inscrire().catch((e) => { inscrite = null; throw e; }));
+export function preparerNotif() { inscription().catch(() => {}); }
+
+async function inscrire() {
   const r = await navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin' });
   if (!r) throw new Error('Ce navigateur ne permet pas les notifications de l\'admin.');
   if (!r.active) {

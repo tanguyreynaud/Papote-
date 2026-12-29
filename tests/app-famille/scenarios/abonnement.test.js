@@ -143,7 +143,7 @@ test('Tablette installée sans commande : 48 h pour relier la commande payée pa
   const { code } = await g.lire(`commandes/${abonnement}`);
   await julie.page.fill(champ, code);
   await julie.page.click('#abo-banner-paid button[type=submit]');
-  await g.toast(julie, 'Commande reliée');
+  await g.toast(julie, 'La commande est reliée à votre famille');
   await s.calme();
   await julie.page.locator('#abo-banner').waitFor({ state: 'hidden' });
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');

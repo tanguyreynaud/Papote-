@@ -161,7 +161,7 @@ test('Notifications autorisées mais pas vérifiées : rien sur l\'accueil, aucu
   // La notification d'essai touchée, appli fermée : Papote s'ouvre sur l'accueil, « C'est bon ».
   await julie.page.goto(`${new URL(julie.page.url()).origin}/?sonnerie=ok`);
   await g.attendreVue(julie, 'view-home', 30_000);
-  await g.toast(julie, 'C\'est bon : ce téléphone sonne quand Mamie Emma appelle.');
+  await g.toast(julie, 'C\'est bon : ce téléphone reçoit les appels de Mamie Emma. Gardez le son allumé.');
   await g.ouvrirProfil(julie);
   await julie.page.locator('#phone-essai').waitFor({ state: 'hidden' });
 });
