@@ -271,3 +271,39 @@ test('Commande pas encore arrivée : « Attendre encore 7 jours » se garde sur 
   assert.deepStrictEqual(apres, avant);
   await assert.rejects(s.appeler('gestionParcours', { type: 'attendre', depense: 'inconnue' }, TANGUY), /introuvable/);
 });
+
+test('Catégorie : un article encore chez un client ne passe pas au bureau ; sinon il sort des colis (29/12)', async () => {
+  const ref = s.db.doc('accessoires/lampe');
+  await ref.set({ nom: 'Lampe', rayon: 'tablette', quantite: 3, parEnvoi: 'tous', retour: true });
+  await s.db.doc('stock/chez-un-client').set({ etat: 'chez-client', articlesPartis: [{ id: 'lampe', nom: 'Lampe', n: 1 }] });
+  const vers = (rayon) => s.appeler('gestionAccessoire', { action: 'modifier', id: 'lampe', champs: { rayon } }, TANGUY);
+  await assert.rejects(vers('bureau'), /chez des clients/);
+  await s.db.doc('stock/chez-un-client').delete();
+  await vers('bureau');
+  assert.deepStrictEqual([(await ref.get()).get('rayon'), (await ref.get()).get('parEnvoi')], ['bureau', '']);
+  await vers('tablette');
+  assert.deepStrictEqual([(await ref.get()).get('rayon'), (await ref.get()).get('parEnvoi')], ['tablette', '']);
+  await ref.delete();
+});
+
+test('Entrées et sorties : 1 500 lignes, la fiche reste légère et rien ne se perd (29/12)', async () => {
+  const g = require('../gestion');
+  const ref = s.db.doc('accessoires/chargeur-1500');
+  const ligne = (i) => ({ le: 1_700_000_000_000 + i * 60_000, n: i % 50 ? -1 : 50, motif: i % 50 ? 'Envoi' : 'Colis reçu' });
+  const toutes = Array.from({ length: 1500 }, (_, i) => ligne(i));
+  await ref.set({ nom: 'Chargeur', quantite: 30, mouvements: toutes.slice(0, 800) });
+  await g.archiverMouvements();
+  assert.strictEqual((await ref.get()).get('mouvements').length, 100);
+  await ref.update({ mouvements: [...(await ref.get()).get('mouvements'), ...toutes.slice(800)] });
+  await g.archiverMouvements();
+  await g.archiverMouvements(); // rien de plus à ranger
+  assert.strictEqual((await ref.collection('anciens').get()).size, 2);
+  const lire = async () => (await s.appeler('gestionAccessoire', { action: 'mouvements', id: ref.id }, TANGUY)).lignes;
+  assert.deepStrictEqual(await lire(), [...toutes].reverse());
+  // Une ligne remise sur la fiche pendant l'archivage ne compte pas deux fois.
+  await ref.update({ mouvements: [toutes[3], ...(await ref.get()).get('mouvements')] });
+  assert.strictEqual((await lire()).length, 1500);
+  await assert.rejects(s.appeler('gestionAccessoire', { action: 'mouvements', id: ref.id }, null), /administrateur/);
+  await s.appeler('gestionAccessoire', { action: 'supprimer', id: ref.id }, TANGUY);
+  assert.strictEqual((await ref.collection('anciens').get()).size, 0);
+});

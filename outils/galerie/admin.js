@@ -219,6 +219,15 @@ function colisDuJour(recu = false, probleme = false) {
 
 // Amazon promis il y a 4 jours, Cdiscount acheté il y a 12 jours sans date annoncée : deux lignes « toujours pas reçue ».
 // Article acheté mais laissé hors des colis (verre trempé avant son réglage).
+// Un chargeur après trois ans : 1 500 entrées et sorties (Tanguy, 29/12).
+function tresRempli() {
+  const clients = ['CMD-EF56', ...gestionDonnees().commandes.map((c) => c.id)];
+  const lignes = Array.from({ length: 1500 }, (_, i) => ({ le: il(i * 0.73 + 0.2), n: -1, motif: 'Envoi', commande: clients[i % clients.length],
+    ...(i % 60 === 5 ? { n: 50, motif: 'Colis reçu', commande: null } : i % 11 === 3 ? { n: 1, motif: 'Retour' } : i % 47 === 9 ? { motif: 'Casse', commande: null, note: 'Prise abîmée' } : {}) }));
+  const g = gestionDonnees();
+  g.accessoires[0].mouvements = lignes.slice(0, 100).reverse();
+  return donnees({ donnees: g, fonctions: { gestionAccessoire: { ok: true, lignes } } });
+}
 function articleJamais() {
   const g = gestionDonnees({});
   Object.assign(g.accessoires.find((x) => x.id === 'X7'), { quantite: 2, prixAchat: 425, parEnvoi: '' });
@@ -712,8 +721,13 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Article qui ne part jamais dans un colis', page: '#accessoire/X7', tailles: ['pc', 'tel'], donnees: () => articleJamais() },
   { groupe: 'Stock', titre: 'Article : modifier', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
   { groupe: 'Stock', titre: 'Article : cassé ou perdu', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('button:has-text("Cassé ou perdu")') },
-  { groupe: 'Stock', titre: 'Article : entrées et sorties, dans la fenêtre', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('.gf .menu-points-bouton', '[role="menuitem"]:has-text("Entrées et sorties")') },
+  { groupe: 'Stock', titre: 'Entrées et sorties : 1 500 lignes', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli() },
+  { groupe: 'Stock', titre: 'Entrées et sorties : recherche', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli(), faire: async (p) => { await p.fill('.mv-recherche', 'casse'); } },
+  { groupe: 'Stock', titre: 'Entrées et sorties : trois lignes', page: '#accessoire/X1/mouvements', tailles: ['tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : bureau', page: '#stock/bureau', tailles: ['pc', 'tel'], donnees: () => bureau() },
+  { groupe: 'Stock', titre: 'Bureau : modifier', page: '#accessoire/B1', tailles: ['tel'], donnees: () => bureau(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
+  { groupe: 'Stock', titre: 'Bureau : devient un accessoire', page: '#accessoire/B1', tailles: ['tel'], donnees: () => bureau(), faire: async (p) => { await p.click('.gf-boutons button:has-text("Modifier")'); await p.selectOption('select[aria-label="Catégorie"]', 'tablette'); await p.selectOption('select[aria-label="Dans les colis"]', 'option'); } },
+  { groupe: 'Stock', titre: 'Entrées et sorties : un mois ouvert', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli(), faire: async (p) => { await p.click('button.mv-mois >> nth=1'); } },
   { groupe: 'Stock', titre: 'Bureau : une souris', page: '#accessoire/B1', tailles: ['pc', 'tel'], donnees: () => bureau() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.

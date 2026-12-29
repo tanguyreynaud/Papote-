@@ -1959,17 +1959,43 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
 }));
 
 // ---------- Entrées et sorties des articles (accessoires et emballage ; Tanguy, 23/12) ----------
-// Tout ce qui change une quantité passe par ici et laisse une ligne dans accessoires/{id}.mouvements (les 100 dernières) :
+// Tout ce qui change une quantité passe par ici et laisse une ligne dans accessoires/{id}.mouvements (les plus récentes ;
+// les autres dans accessoires/{id}/anciens, voir archiverMouvements : rien ne se perd, Tanguy 29/12) :
 // { le, n (négatif : sorti), motif, par, commande?, note? }.
+const MOUVEMENTS_SUR_FICHE = 100; // l'admin lit toutes les fiches à chaque ouverture : elles restent légères
+const MOUVEMENTS_MAX = 2000; // garde-fou (un document Firestore : 1 Mo), jamais atteint si l'heure passe
 const MOTIFS_ARTICLE = { casse: 'Casse', perte: 'Perte', utilise: 'Utilisé hors envoi', compte: 'Recompté' };
 
-// jetes : combien ont été cassés, jetés ou perdus depuis le début (les mouvements, eux, s'effacent après 100).
+// jetes : combien ont été cassés, jetés ou perdus depuis le début (sans relire tous les mouvements).
 const avecMouvement = (x, n, ligne) => ({
   quantite: (x.get('quantite') || 0) + n,
   ...(n < 0 && [MOTIFS_ARTICLE.casse, MOTIFS_ARTICLE.perte].includes(ligne.motif) ? { jetes: (x.get('jetes') || 0) - n } : {}),
-  mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-100),
+  mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-MOUVEMENTS_MAX),
   majLe: FieldValue.serverTimestamp(),
 });
+
+// Toutes les heures : les lignes au-delà des 100 dernières passent dans accessoires/{id}/anciens, par paquets.
+async function archiverMouvements() {
+  for (const { ref, data } of (await db().collection('accessoires').get()).docs.map((x) => ({ ref: x.ref, data: x.data() }))) {
+    if ((data.mouvements || []).length < MOUVEMENTS_SUR_FICHE * 2) continue;
+    await db().runTransaction(async (tx) => {
+      const lignes = (await tx.get(ref)).get('mouvements') || [];
+      const anciens = lignes.slice(0, -MOUVEMENTS_SUR_FICHE);
+      if (!anciens.length) return;
+      tx.set(ref.collection('anciens').doc(), { du: anciens[0].le, lignes: anciens });
+      tx.update(ref, { mouvements: lignes.slice(-MOUVEMENTS_SUR_FICHE) });
+    });
+  }
+}
+exports.archiverMouvements = archiverMouvements;
+// Toutes les lignes d'un article, la plus récente d'abord. Une correction faite pendant l'archivage peut remettre sur la
+// fiche des lignes déjà rangées : la même ligne ne compte qu'une fois.
+async function tousLesMouvements(ref, surFiche) {
+  const vues = new Set();
+  return [...(surFiche || []), ...(await ref.collection('anciens').get()).docs.flatMap((x) => x.get('lignes') || [])]
+    .filter((m) => { const cle = [m.le, m.n, m.motif, m.commande, m.perdus].join('|'); return !vues.has(cle) && vues.add(cle); })
+    .sort((a, b) => b.le - a.le);
+}
 
 // Quantités choisies par la page { id d'article → nombre } : nombres entiers de 0 à 100, null si rien n'est choisi.
 function quantitesPropres(o) {
@@ -2465,6 +2491,11 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     const champs = champsAccessoire(d.champs || {});
     if ('nom' in champs && !champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
     for (const x of champs.depenses || []) await depenseExistante(x);
+    // Encore en route ou chez un client : il ne devient pas du matériel de bureau, il doit d'abord revenir (29/12).
+    if (champs.rayon === 'bureau' && snap.get('rayon') !== 'bureau') {
+      const dehors = (await db().collection('stock').get()).docs.reduce((n, t) => n + ((t.get('articlesPartis') || []).find((x) => x.id === d.id)?.n || 0), 0);
+      if (dehors) throw new HttpsError('failed-precondition', `${dehors} encore en route ou chez des clients : possible une fois revenus.`);
+    }
     // Quantité corrigée au crayon : la différence est un mouvement comme un autre.
     const ecart = 'quantite' in champs ? champs.quantite - (snap.get('quantite') || 0) : 0;
     await ref.update({ ...champs, majLe: FieldValue.serverTimestamp(), ...(ecart ? avecMouvement(snap, ecart, { motif: MOTIFS_ARTICLE.compte, par: qui }) : {}),
@@ -2509,8 +2540,10 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     });
     return { ok: true };
   }
+  // Page « Entrées et sorties » d'un article : toutes, depuis le début.
+  if (d.action === 'mouvements') return { ok: true, lignes: await tousLesMouvements(ref, snap.get('mouvements')) };
   if (d.action === 'supprimer') {
-    await ref.delete();
+    await db().recursiveDelete(ref); // avec ses anciennes entrées et sorties
     return { ok: true };
   }
   throw new HttpsError('invalid-argument', 'Action inconnue.');
@@ -5825,6 +5858,7 @@ const OPTIONS_COURRIER = {
 // Toutes les heures (taches.js).
 exports.gestionCourrier = async () => {
   await rangerArticles().catch((e) => logger.error('Articles pas rangés', e.message));
+  await archiverMouvements().catch((e) => logger.error('Entrées et sorties pas archivées', e.message));
   return releverFactures();
 };
 
