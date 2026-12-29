@@ -543,7 +543,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const guide = paul.page.locator('.guide-back');
   await guide.waitFor();
   assert.strictEqual(await guide.count(), 1, 'une seule fenêtre');
-  const place = async () => (await paul.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true))) && JSON.stringify(await Promise.all(['.guide', '.guide-skip', '.guide-next'].map(async (sel) => {
+  const place = async () => (await paul.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => true))) && JSON.stringify(await Promise.all(['.guide', '.guide-skip', '.guide-next'].map(async (sel) => {
     const b = await guide.locator(sel).boundingBox();
     return b && [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
   })));
