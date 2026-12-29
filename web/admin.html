@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="js/gestion-api.js">
   <link rel="modulepreload" href="js/parcours.js">
   <link rel="modulepreload" href="js/colis.js">
+  <link rel="modulepreload" href="js/installer-pc.js">
   <link rel="modulepreload" href="js/historique.js">
   <link rel="modulepreload" href="js/validation.js">
   <link rel="modulepreload" href="js/validation-donnees.js">
@@ -352,7 +353,8 @@
             <span class="espace"></span>
             <div class="menu-actions no-print" data-texte="+ Ajouter" data-classe="principal" data-titre="Ajouter des tablettes">
               <button type="button" id="btn-recevoir" data-detail="Il arrive du vendeur : un numéro par boîte">J'ai reçu un colis</button>
-              <button type="button" id="btn-installer-qr" data-detail="Sur place, par QR code">Installer une tablette</button>
+              <button type="button" id="btn-installer-pc" data-detail="Branchée à ce PC avec son câble">Installer une tablette</button>
+              <button type="button" id="btn-installer-qr" data-detail="Sans PC, jamais pour un client">Tablette d'essai par QR code</button>
               <button type="button" id="btn-achat" data-detail="Une commande passée chez un vendeur">Ajouter un achat</button>
             </div>
           </div>
@@ -672,6 +674,12 @@
           <ul class="personnes-admin" id="personnes-liste"></ul>
           <p class="error small" id="personnes-erreur" hidden></p>
           <p class="muted small">Chaque changement garde le nom de qui l'a fait, dans « Changements faits dans l'admin ».</p>
+          <!-- PC qui installent les tablettes (28/12) : reliés depuis « J'installe une tablette ». -->
+          <div id="carte-postes" hidden>
+            <h2>PC reliés</h2>
+            <ul class="personnes-admin" id="postes-liste"></ul>
+            <p class="muted small">Ils installent les tablettes. Chacun y fait ce que son compte permet.</p>
+          </div>
         </div>
         <div class="card" data-onglet="expedition">
           <h2>Étiquettes Sendcloud</h2>
@@ -978,6 +986,7 @@
       <label>En stock <input name="quantite" inputmode="numeric" required></label>
       <label>Alerte sous (quantité) (facultatif) <input name="seuil" inputmode="numeric"></label>
       <label>Prix unitaire (€) <input name="prixAchat" inputmode="decimal"></label>
+      <label class="large">Page d'achat chez le vendeur (facultatif) <input name="lien" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://…"></label>
       <label class="case large"><input type="checkbox" name="gratuit"> Gratuit, sans facture (imprimé chez un ami, offert…)</label>
       <label class="case large"><input type="checkbox" name="retour"> Revient avec la tablette et repart chez le client suivant (chargeur, housse…). Sinon : consommé à chaque envoi (carton, papier, fiche).</label>
       <label class="large">Note <textarea name="note" rows="2"></textarea></label>
@@ -992,9 +1001,9 @@
   <!-- Installation d'une tablette par QR code (provisionnement Android) : le wifi tapé ici n'est mis que dans le QR,
        jamais envoyé au serveur ni enregistré (gestion.js, installerParQr). -->
   <dialog id="d-installer" class="fenetre">
-    <div class="fenetre-tete"><h2>Installer une tablette</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
+    <div class="fenetre-tete"><h2>Tablette d'essai par QR code</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-installer" class="grille" autocomplete="off">
-      <p class="large avertissement-qr" role="note">Pour une tablette de client, passez par le PC (« Installer une tablette » sur le bureau).</p>
+      <p class="large avertissement-qr" role="note">Pour une tablette de client, prenez « Installer une tablette », avec le câble.</p>
       <p class="large small">Le QR ne pose ni la limite de charge à 70 %, ni la mini-appli de charge, ni la mise à jour du moteur des pages. Gardez-le pour une tablette d'essai.</p>
       <p class="large small muted"><strong>Sans Wi-Fi : carte SIM sans code PIN</strong> L'installation passe alors par la 4G.</p>
       <label>Nom du Wi-Fi (facultatif) <input name="wifi" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
@@ -1016,6 +1025,37 @@
       </ol>
       <p id="installer-qr-info" class="small muted"></p>
       <div class="boutons"><button type="button" class="secondary" id="installer-autre">Autre tablette</button></div>
+    </div>
+  </dialog>
+
+  <!-- Installation par le câble : la page du programme du PC s'affiche ici (web/js/installer-pc.js). -->
+  <dialog id="d-installer-pc" class="fenetre installer-pc">
+    <div class="fenetre-tete"><h2>Installer une tablette</h2><button type="button" class="fermer fermer-pc" aria-label="Fermer">✕</button></div>
+    <div class="installer-pc-zone">
+      <div class="installer-pc-attente">
+        <p role="status"><span class="installer-pc-roue" aria-hidden="true"></span>Ouverture du programme d'installation…</p>
+        <p class="muted">Si le navigateur demande l'autorisation, réponds « Ouvrir », puis « Autoriser ».</p>
+        <div class="installer-pc-aide" hidden>
+          <h3>Première fois sur ce PC ?</h3>
+          <ol>
+            <li>Touche « Préparer ce PC », puis ouvre le fichier téléchargé.</li>
+            <li>Si Windows affiche un écran bleu : « Informations complémentaires », puis « Exécuter quand même ».</li>
+            <li>La suite s'affiche ici toute seule, en une minute environ. Laisse cette page ouverte.</li>
+          </ol>
+          <div class="boutons">
+            <a class="btn primary installer-pc-preparer" href="Preparer-ce-PC.bat" download="Preparer-ce-PC.bat">Préparer ce PC</a>
+            <button type="button" class="secondary installer-pc-reessayer">Réessayer</button>
+          </div>
+        </div>
+        <div class="installer-pc-autorisation" hidden>
+          <h3>Le navigateur bloque l'accès à ce PC</h3>
+          <ol>
+            <li>Clique sur l'icône à gauche de l'adresse, en haut de la fenêtre.</li>
+            <li>Autorise l'accès aux applications de cet appareil, puis touche « Réessayer ».</li>
+          </ol>
+          <button type="button" class="primary installer-pc-reessayer">Réessayer</button>
+        </div>
+      </div>
     </div>
   </dialog>
 

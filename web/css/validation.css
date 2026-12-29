@@ -42,7 +42,6 @@
 .v-msg.ok { color: var(--ok); }
 .v-msg.error { color: var(--danger); }
 .v-suivant { display: flex; justify-content: center; margin: 18px 0; text-decoration: none; font-weight: 700; }
-.v-commande { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
 
 /* Grand écran : une capture après l'autre. */
 body.v-zoom-ouvert { overflow: hidden; }

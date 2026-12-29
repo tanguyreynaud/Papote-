@@ -1473,8 +1473,30 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre { gap: 0; padding: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre .colis-compte:first-child { border-top: 0; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-compte > span { flex: 1; min-width: 0; }
+.admin-body #page-colis .colis-sous-titre { margin: 0; font: 700 18px var(--display); }
+.admin-body #page-colis .installation-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 18px; }
+.admin-body #page-colis .installation-etat { flex: none; padding: 4px 12px; border-radius: 999px; background: var(--indigo-fond); color: var(--accent); font-size: 14px; font-weight: 700; }
+.admin-body #page-colis .arretee .installation-etat { background: var(--rouge-fond); color: #b91c1c; }
+.admin-body #page-colis .installation-barre { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.admin-body #page-colis .installation-barre i { height: 6px; border-radius: 3px; background: var(--line); }
+.admin-body #page-colis .installation-barre .fait, .admin-body #page-colis .installation-barre .ici { background: var(--accent); }
+.admin-body #page-colis .installation-barre .ici { opacity: .5; }
+.admin-body #page-colis .installation small { font-size: 14px; color: var(--muted); }
+.admin-body #page-colis .installation .colis-deux.seul { grid-template-columns: 1fr; }
+.admin-body #page-colis .installation-raison { margin: 0; font-size: 15px; }
 .admin-body :is(#page-colis, #page-inventaire) .colis-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .admin-body .service-ouvrir { display: inline-block; margin-top: 6px; color: var(--accent); font-weight: 700; text-decoration: none; font-size: 13px; }
+/* Racheter en un clic (Tanguy, 28/12) : lien vers la page du vendeur. Petit dans une liste, plein sur la fiche. */
+.admin-body a.racheter { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.admin-body a.racheter:hover { border-color: var(--accent); }
+.admin-body a.racheter.plein { min-height: 44px; margin: 0 0 14px; padding: 0 20px; border-color: var(--accent); background: var(--accent); color: #fff; }
+.admin-body .a-faire li.ligne-tache > a.racheter { flex: none; gap: 0; padding: 0 12px; border-radius: 12px; }
+.admin-body dl.fiche.kv dd a.racheter::after { content: none; }
+.admin-body .vendeur-racheter { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+@media (max-width: 860px) { .admin-body dl.fiche.kv.seuil-stock:not([hidden]) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } }
+.admin-body .avec-racheter { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-body .avec-racheter > div { min-width: 0; }
+@media (max-width: 860px) { .admin-body a.racheter { min-height: 44px; } .admin-body a.racheter.plein { display: flex; } }
 @media (max-width: 860px) { .admin-body [data-panneau="services"] .table td:nth-child(2) { white-space: normal; text-align: right; } }
 @media (max-width: 860px) { .admin-body .cote-accueil { display: none; } }
 .admin-body :is(#page-colis, #page-inventaire) .colis-carte.serre > strong { padding: 14px 16px 10px; }
@@ -1690,3 +1712,23 @@ dialog.feuille-saisie:focus, dialog.feuille-saisie:focus-visible { outline: none
 .admin-body button.secondary:disabled:not(.charge) { opacity: 1; color: #6b6577; }
 .admin-body .cm-chiffre strong.neg, .admin-body .stat.warn.actif span { color: #b91c1c; }
 .admin-body .crayon { opacity: .85; }
+
+/* Installer une tablette par le câble (28/12, web/js/installer-pc.js) : la page du programme du PC, dans l'admin. */
+.admin-body .installer-pc { width: min(1080px, calc(100vw - 24px)); padding: 0; overflow: hidden; }
+.admin-body .installer-pc .fenetre-tete { margin: 0; padding: 12px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.admin-body .installer-pc-zone { position: relative; height: min(700px, calc(100vh - 110px)); background: #fdfaf5; }
+.admin-body .installer-pc-zone iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.admin-body .installer-pc-zone iframe.prete { visibility: visible; }
+.admin-body .installer-pc-attente:not([hidden]) { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; font-size: 17px; }
+.admin-body .installer-pc-attente > p { margin: 0; }
+.admin-body .installer-pc-attente [role="status"] { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+.admin-body .installer-pc-roue { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: installer-pc-tour 1s linear infinite; }
+@keyframes installer-pc-tour { to { transform: rotate(360deg); } }
+.admin-body :is(.installer-pc-aide, .installer-pc-autorisation) { max-width: 560px; margin-top: 20px; padding: 18px 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; text-align: left; }
+.admin-body :is(.installer-pc-aide, .installer-pc-autorisation) h3 { margin: 0 0 8px; font-size: 18px; }
+.admin-body :is(.installer-pc-aide, .installer-pc-autorisation) ol { margin: 0 0 16px; padding-left: 22px; display: grid; gap: 6px; }
+.admin-body .installer-pc-aide .boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.admin-body #d-installer-pc .installer-pc-aide .boutons > * { flex: 1 1 200px; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin: 0; border-radius: 12px; font-size: 16px; font-weight: 700; text-decoration: none; }
+/* Ligne « À faire » avec deux boutons dessous (document à trier, PC à autoriser) : le texte reste à gauche sur ordinateur. */
+.admin-body .a-faire li.ligne-tache.a-trier > a { justify-content: flex-start; width: 100%; box-sizing: border-box; }
+.admin-body .a-faire li.ligne-tache.a-trier > a .tache { flex: 1 1 auto; }

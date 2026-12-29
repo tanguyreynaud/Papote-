@@ -928,8 +928,18 @@ export async function startCall(fid, caller, ui) {
       } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, callRef.id); }
     },
   });
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
+  // Liaison impossible à préparer (27/12) : la caméra s'éteint avant « L'appel n'a pas pu démarrer ». Elle restait
+  // allumée, et tournait encore derrière la fenêtre.
+  let offer;
+  try {
+    offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+  } catch (err) {
+    arreterCapture();
+    pc.close();
+    sent.stop();
+    throw err;
+  }
   limiterVideo(pc);
   if (cancelled()) { arreterCapture(); pc.close(); sent.stop(); throw abortError(); }
   // Jamais gardé pour plus tard (24/12) : touché sans réseau, l'appel partait à la réouverture de l'appli et la tablette

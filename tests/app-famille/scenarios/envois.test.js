@@ -144,6 +144,16 @@ test('Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans l
     const el = document.getElementById('viewer-video');
     return !el.hidden && el.src.startsWith('https://firebasestorage') && el.readyState >= 1;
   }, null, { timeout: 15_000 });
+  // Un toucher la relance, un double toucher est un « J'adore » (Tanguy, 27/12) et ne la met ni en marche ni en pause.
+  await julie.page.waitForFunction(() => document.getElementById('viewer-video').ended, null, { timeout: 15_000 });
+  const milieu = await g.centre(julie, '#viewer-caption').then(({ x }) => ({ x, y: 200 }));
+  await julie.page.touchscreen.tap(milieu.x, milieu.y);
+  await julie.page.touchscreen.tap(milieu.x, milieu.y);
+  await julie.page.locator('.coeur-double').waitFor({ state: 'attached' });
+  await g.attendreBase(async () => (await postsDe(fid, 'video')).some((p) => Object.values(p.reactions || {}).some((r) => r.e === '❤️')), '❤️ sur la vidéo');
+  assert.strictEqual(await julie.page.evaluate(() => document.getElementById('viewer-video').ended), true, 'le double toucher ne relance pas la vidéo');
+  await julie.page.touchscreen.tap(milieu.x, milieu.y);
+  await julie.page.waitForFunction(() => !document.getElementById('viewer-video').ended, null, { timeout: 5_000 });
   await julie.page.click('#viewer-close');
   await julie.page.locator('#viewer').waitFor({ state: 'hidden' });
 
