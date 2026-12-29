@@ -133,7 +133,7 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   assert.strictEqual(ab.arretPar, 'papote');
   const arrets = mailsA(paul.email).filter((m) => /Papote arrête votre abonnement/.test(m));
   assert.strictEqual(arrets.length, 1);
-  assert.match(arrets[0], /Aucun nouveau mois ne sera prélevé[\s\S]*150 €/);
+  assert.match(arrets[0], /aucun nouveau mois ne sera prélevé[\s\S]*150 €/);
 
   // Fin de l'abonnement, puis 30 jours sans retour, carte refusée : mise en demeure.
   s.avancer((ab.resiliationLe.toMillis() - Date.now()) / s.JOUR + 0.1);
@@ -206,7 +206,7 @@ test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel �
   assert.strictEqual(d.statut, 'due');
   assert.strictEqual(d.montant, 2990);
   const arret = mailsA(paul.email).find((m) => /Papote arrête votre abonnement/.test(m));
-  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés : nous réessaierons le prélèvement dans 7 jours/);
+  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés, sans compter les jours de pause\. Réglez avant .* l'abonnement continue.*Nous réessaierons le prélèvement dans 7 jours/);
 
   // J+7 : nouvel essai refusé, un rappel ; la tâche qui repasse le même jour n'en refait pas.
   s.avancer(7);

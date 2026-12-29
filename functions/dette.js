@@ -35,6 +35,20 @@ async function facturesOuvertes(stripe, abonnementId) {
   return data.filter((f) => f.amount_due > 0).sort((a, b) => (a.created || 0) - (b.created || 0));
 }
 
+// Relances finies, l'abonnement est « unpaid » : Stripe laisse la facture du mois suivant en brouillon, impossible à payer,
+// et l'abonnement ne redevient « active » qu'une fois la plus récente payée. Sans cela, un client qui règle tout ce qu'on
+// lui montre resterait en pause. Un brouillon de plus de 3 h (Stripe finalise les autres en une heure environ) devient
+// une facture ouverte, sans prélèvement tout seul : elle entre dans la somme à régler, comme les autres mois dus.
+// ajuster(facture) : retire d'abord les jours de pause (pause-impaye.js) ; 'annulee' : tout le mois était en pause.
+async function rendrePayables(stripe, abonnementId, { ajuster, maintenant = Date.now() }) {
+  const { data } = await stripe.invoices.list({ subscription: abonnementId, status: 'draft', limit: 20 });
+  const anciens = data.filter((f) => f.amount_due > 0 && (f.created || 0) * 1000 < maintenant - 3 * 3600e3);
+  for (const f of anciens) {
+    if (await ajuster(f.id) !== 'annulee') await stripe.invoices.finalizeInvoice(f.id, { auto_advance: false });
+  }
+  return anciens.length;
+}
+
 const resume = (factures) => ({
   montant: factures.reduce((s, f) => s + f.amount_due, 0),
   factures: factures.map((f) => f.id),
@@ -85,6 +99,7 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
           await envoyerMail(c.email, mail.detteRappel({
             nom: c.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam) : null,
             montant: r.montant, liens: r.liens, dernier: n >= RELANCES_JOURS.length,
+            finLe: c.arretAnnulable && ms(c.resiliationLe) > maintenant ? ms(c.resiliationLe) : null,
           }));
         }
       } else {
@@ -113,4 +128,4 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
 // Une dette encore ouverte (pour les e-mails : jamais « plus rien ne sera prélevé » tant qu'elle reste).
 const enCours = (c) => !!(c && c.dette && ['due', 'a-voir'].includes(c.dette.statut) && c.dette.montant > 0);
 
-module.exports = { etape, noter, reclamer, enCours, facturesOuvertes, resume, RELANCES_JOURS, A_VOIR_JOURS };
+module.exports = { etape, noter, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };

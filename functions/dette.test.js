@@ -83,7 +83,7 @@ test('dette : les e-mails ne disent plus « plus rien ne sera prélevé » tant 
   assert.match(mail.tabletteRecue({ nom: 'Julie', rembourse: 0 }).text, /plus rien ne sera prélevé/, 'sans dette : inchangé');
   const arret = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: T0, tablettePretee: true, parPapote: true, impaye: true, montant: 15000, dette: d }).text;
   assert.doesNotMatch(arret, /restent à régler\./);
-  assert.match(arret, /Il reste 50 € à régler pour les mois passés : nous réessaierons le prélèvement dans 7 jours/);
+  assert.match(arret, /Il reste 50 € à régler pour les mois passés, sans compter les jours de pause\. Réglez avant le .* et l'abonnement continue.*Nous réessaierons le prélèvement dans 7 jours/);
   assert.match(arret, /Régler le premier mois : https:\/\/invoice\.stripe\.com\/a/);
   assert.strictEqual(dette.enCours({ dette: d }), true);
   assert.strictEqual(dette.enCours({ dette: { ...d, statut: 'reglee' } }), false);

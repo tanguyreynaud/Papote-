@@ -370,7 +370,7 @@ test('audit argent 11/11, B3-B4 : contrôle de nuit Stripe ↔ base', () => {
       { id: 'f4', nom: 'Finie', abonnement: { statut: 'resilie', stripeSubscriptionId: 'sub_morte2' } },
     ],
   });
-  const trouve = (motif) => lignes.filter((l) => motif.test(l)).length;
+  const trouve = (motif) => lignes.filter((l) => motif.test(l.texte)).length;
   assert.strictEqual(trouve(/Anne annulée, mais son abonnement Stripe tourne encore/), 1);
   assert.strictEqual(trouve(/René annulée par le client, mais son abonnement Stripe tourne encore/), 1);
   assert.strictEqual(trouve(/Annulation de la commande de René restée en plan/), 1);
@@ -382,6 +382,29 @@ test('audit argent 11/11, B3-B4 : contrôle de nuit Stripe ↔ base', () => {
   assert.strictEqual(trouve(/Famille Mamie Rose notée « active »/), 1);
   assert.strictEqual(lignes.length, 9, JSON.stringify(lignes, null, 1));
   assert.deepStrictEqual(a.ecartsStripe({ maintenant: T0, vivants: new Set(), commandes: [], familles: [] }), []);
+});
+
+// Passage au vrai compte Stripe (25/12) : une commande d'essai restait « active » pour toujours sans que rien ne le dise.
+test('contrôle de nuit : abonnement que Stripe ne connaît pas, service offert encore prélevé', () => {
+  const hier = T0 - 2 * JOUR;
+  const lignes = a.ecartsStripe({
+    maintenant: T0, vivants: new Set(['sub_ok', 'sub_offerte']), connus: new Set(['sub_ok', 'sub_offerte', 'sub_finie']),
+    commandes: [
+      { id: 'sub_ok', nom: 'Sain', expedition: 'envoyee', statutStripe: 'active', creeLe: hier },
+      { id: 'sub_finie', nom: 'Finie', expedition: 'envoyee', statutStripe: 'canceled', restitution: { statut: 'attendue' }, creeLe: hier },
+      { id: 'sub_essai', nom: 'Essai', expedition: 'envoyee', statutStripe: 'active', creeLe: hier },
+      { id: 'sub_retour', nom: 'Retour', expedition: 'envoyee', statutStripe: 'canceled', restitution: { statut: 'attendue' }, creeLe: hier },
+      { id: 'sub_rendue', nom: 'Rendue', expedition: 'envoyee', statutStripe: 'canceled', restitution: { statut: 'rendue' }, creeLe: hier },
+      { id: 'sub_annulee', nom: 'Annulée', expedition: 'annulee', statutStripe: 'active', creeLe: hier },
+      { id: 'sub_neuve', nom: 'Neuve', expedition: 'a-preparer', statutStripe: 'active', creeLe: T0 - 60e3 },
+      { id: 'offerte-1', nom: 'Mamie', offerte: true, expedition: 'envoyee' },
+      { id: 'sub_offerte', nom: 'Emma', offerte: true, expedition: 'envoyee' },
+    ],
+    familles: [{ id: 'f1', nom: 'Essai', abonnement: { statut: 'actif', stripeSubscriptionId: 'sub_essai' } }],
+  });
+  assert.deepStrictEqual(lignes.map((l) => l.commande), ['sub_essai', 'sub_retour', 'sub_offerte'], JSON.stringify(lignes, null, 1));
+  assert.match(lignes[0].texte, /L'abonnement de Essai n'existe pas chez Stripe/);
+  assert.match(lignes[2].texte, /Service offert à Emma, mais son abonnement Stripe tourne encore/);
 });
 
 // A7 (Tanguy, 12/11) : « Laisser plus de temps ».

@@ -232,8 +232,16 @@ function creerFauxStripe(horloge) {
       },
     },
     invoiceItems: {
-      create: async ({ customer, amount, description, metadata }) => {
+      create: async ({ customer, amount, description, metadata, invoice }) => {
         const l = { id: id('ii'), customer, amount, description, metadata };
+        // Comme Stripe : ajoutée à cette facture, qui doit être en brouillon.
+        if (invoice) {
+          const f = lire('factures', 'invoice', invoice);
+          if (f.status !== 'draft') throw new Error(`Invoice is not editable (${f.status})`);
+          f.lines.data.push(l);
+          f.amount_due += amount;
+          return copie(l);
+        }
         etat.lignes.push(l);
         return copie(l);
       },
@@ -290,7 +298,7 @@ function creerFauxStripe(horloge) {
       },
     },
     refunds: {
-      list: ({ created } = {}) => liste(etat.remboursements.filter((r) => !created || !created.gte || r.created >= created.gte)
+      list: ({ created, payment_intent: pi } = {}) => liste(etat.remboursements.filter((r) => (!pi || r.payment_intent === pi) && (!created || !created.gte || r.created >= created.gte))
         .map((r) => ({ ...r, charge: charges().find((c) => c.id === r.charge) || r.charge }))),
       update: async (x, maj) => { const r = etat.remboursements.find((r2) => r2.id === x); if (!r) throw introuvable('refund', x); Object.assign(r, copie(maj)); return copie(r); },
       create: async ({ payment_intent: x, amount, metadata = {} }, options = {}) => {
@@ -550,6 +558,27 @@ function creerFauxStripe(horloge) {
     if (f.status !== 'open') throw new Error(`Facture ${factureId} : pas ouverte (${f.status})`);
     payer(f, lire('clients', 'customer', f.customer));
     evenement('invoice.paid', f);
+    // « unpaid » redevient « active » quand la plus récente facture non annulée (brouillon compris) est payée.
+    const a = f.subscription && etat.abonnements.get(f.subscription);
+    const recente = [...etat.factures.values()].filter((x) => x.subscription === f.subscription && x.status !== 'void').at(-1);
+    if (a && a.status === 'unpaid' && recente && recente.id === f.id) {
+      a.status = 'active';
+      evenement('customer.subscription.updated', a);
+    }
+  }
+
+  // Relances finies : l'abonnement est « unpaid ». Comme Stripe, le mois suivant reste en brouillon, sans prélèvement.
+  // statut 'active' : le mois ordinaire, dans l'heure où Stripe le garde en brouillon.
+  function moisEnBrouillon(abonnementId, statut = 'unpaid') {
+    const a = lire('abonnements', 'subscription', abonnementId);
+    a.status = statut;
+    a.current_period_end = Math.max(a.current_period_end || 0, secondes()) + 30 * 86400;
+    a.items.data[0].current_period_end = a.current_period_end;
+    const mensuel = a.items.data[0].price;
+    const f = nouvelleFacture(lire('clients', 'customer', a.customer), { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
+    evenement('invoice.created', f);
+    evenement('customer.subscription.updated', a);
+    return f.id;
   }
 
   // Date d'arrêt demandée (cancel_at) atteinte : Stripe arrête l'abonnement.
@@ -582,7 +611,7 @@ function creerFauxStripe(horloge) {
     evenement('refund.failed', r);
   }
 
-  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };
