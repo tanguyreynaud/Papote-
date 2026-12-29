@@ -68,7 +68,7 @@
 <meta property="og:url" content="https://mapapote.fr/">
 <meta property="og:title" content="Papote · Toute la famille réunie pour papoter">
 <meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, connexion 4G comprise. 29,90 € par mois tout compris, sans engagement.">
-<meta property="og:image" content="https://mapapote.fr/mamie.jpg">
+<meta property="og:image" content="https://mapapote.fr/partage.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
@@ -226,12 +226,20 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .step::before { counter-increment: step; content: counter(step); width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font: 800 1.2rem/1 var(--display); }
 .step p { color: var(--muted); }
 .step { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.step .visuel { justify-self: stretch; margin: .5rem 0 0; background: var(--band); border-radius: 18px; padding: 1.25rem 1rem; display: grid; place-items: center; min-height: 19rem; overflow: hidden; }
-/* Vrais écrans de l'appli et de la tablette (captures de outils/galerie avec de vraies photos), dans un cadre. */
-.tel { width: 10.5rem; background: var(--device); border-radius: 1.6rem; padding: .38rem; box-shadow: 0 16px 30px -16px rgba(36, 33, 47, .55); }
-.tel img { display: block; width: 100%; height: auto; border-radius: 1.25rem; }
-.tab { width: 100%; max-width: 22rem; background: var(--device); border-radius: 12px; padding: 5px; box-shadow: 0 16px 30px -16px rgba(36, 33, 47, .55); }
-.tab img { display: block; width: 100%; height: auto; border-radius: 6px; }
+/* Les trois images à la même hauteur, même quand un titre tient sur deux lignes. */
+@media (min-width: 761px) { @supports (grid-template-rows: subgrid) { .step { grid-row: span 4; grid-template-rows: subgrid; } } }
+.step .visuel { justify-self: stretch; margin: .5rem 0 0; background: var(--band); border-radius: 18px; padding: 1rem .75rem; display: grid; place-items: center; overflow: hidden; }
+/* Vrais écrans de l'appli et de la tablette, sur les fonds de couleur de « Comprendre Papote ». */
+.step .visuel img { display: block; width: 100%; max-width: 25rem; height: auto; }
+.visuel.v1 { background: linear-gradient(140deg, #fde68a, #fecaca); }
+.visuel.v2 { background: linear-gradient(140deg, #a5f3fc, #c7d2fe); }
+.visuel.v3 { background: linear-gradient(140deg, #c7d2fe, #f5d0fe); }
+/* Les loisirs de la tablette, sous les trois étapes. */
+.loisirs { margin-top: 1.5rem; border-radius: 28px; background: linear-gradient(140deg, #a7f3d0, #bae6fd); padding: 2rem 2.5rem; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 2rem; align-items: center; }
+.loisirs-texte { display: grid; gap: .7rem; }
+.loisirs h3 { font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1.12; }
+.loisirs img { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) { .loisirs { margin-top: 3.5rem; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1.75rem 1.25rem 1.25rem; } }
 /* Pour elle, pour vous */
 .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 5vw, 4rem); }
 @media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
@@ -491,18 +499,26 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <div class="step">
           <h3>Vous envoyez une photo</h3>
           <p>Depuis l'appli Papote sur votre téléphone, Android ou iPhone, sans rien installer depuis un magasin d'applis.</p>
-          <figure class="visuel"><div class="tel"><picture><source type="image/webp" srcset="ecran-envoi-340.webp?v=6a16a854 340w, ecran-envoi-450.webp?v=02eaf3b9 450w, ecran-envoi.webp?v=63dcfbb4 600w" sizes="168px"><img src="ecran-envoi.jpg?v=4aa40bec" alt="L'appli famille : deux photos choisies, une légende, le bouton Envoyer" width="600" height="1298" loading="lazy"></picture></div></figure>
+          <figure class="visuel v1"><img src="bas-envoi.webp?v=e142b454" alt="L'appli famille : la photo d'un bébé choisie, un petit mot, le bouton Envoyer" width="900" height="643" loading="lazy"></figure>
         </div>
         <div class="step">
           <h3>Elle apparaît en grand sur la tablette</h3>
           <p>Avec votre prénom et votre mot. Le reste du temps, la tablette fait défiler les photos de la famille comme un cadre.</p>
-          <figure class="visuel"><div class="tab"><picture><source type="image/webp" srcset="ecran-reception-500.webp?v=ffb97e24 500w, ecran-reception-720.webp?v=20d478ab 720w, ecran-reception-900.webp?v=04269f4f 900w, ecran-reception.webp?v=62f3d486 1000w" sizes="(max-width: 420px) calc(100vw - 4.5rem), 22rem"><img src="ecran-reception.jpg?v=799a54fd" alt="La tablette affiche la photo et le mot reçus, avec un bouton OK" width="1000" height="625" loading="lazy"></picture></div></figure>
+          <figure class="visuel v2"><img src="bas-reception.webp?v=f15ec7ad" alt="La tablette affiche la photo du bébé en grand, avec le mot et le prénom de Julie. Une bulle dit : Mamie a vu votre photo" width="900" height="643" loading="lazy"></figure>
         </div>
         <div class="step">
           <h3>Vous l'appelez en vidéo</h3>
           <p>La tablette sonne, et l'appel démarre dès qu'elle regarde l'écran. Et elle peut vous appeler en touchant votre photo.</p>
-          <figure class="visuel"><div class="tab"><picture><source type="image/webp" srcset="ecran-appel-500.webp?v=fe661cbc 500w, ecran-appel-720.webp?v=27921918 720w, ecran-appel-900.webp?v=5dd426b7 900w, ecran-appel.webp?v=c0317f51 1000w" sizes="(max-width: 420px) calc(100vw - 4.5rem), 22rem"><img src="ecran-appel.jpg?v=c17b78f5" alt="La tablette en appel vidéo avec un proche, bouton Raccrocher" width="1000" height="625" loading="lazy"></picture></div></figure>
+          <figure class="visuel v3"><img src="bas-appel.webp?v=ef907e66" alt="Un appel vidéo : le bébé en grand sur la tablette, sa grand-mère sur le téléphone de la famille" width="900" height="643" loading="lazy"></figure>
         </div>
+      </div>
+      <div class="loisirs">
+        <div class="loisirs-texte">
+          <p class="eyebrow">Loisirs</p>
+          <h3>Et entre deux nouvelles, de quoi s'amuser.</h3>
+          <p>Un défi chaque jour, des jeux, un quiz, un petit journal et la météo de la semaine. Tout est derrière le bouton «&nbsp;Loisirs&nbsp;».</p>
+        </div>
+        <img src="bas-loisirs.webp?v=7089a0fc" srcset="bas-loisirs-700.webp?v=2d4d3fdf 700w, bas-loisirs.webp?v=7089a0fc 1200w" sizes="(max-width: 760px) calc(100vw - 5rem), 34rem" alt="Le menu Loisirs de la tablette : le défi du jour, les jeux, le journal du jour, la météo et le quiz" width="1200" height="857" loading="lazy">
       </div>
     </div>
   </section>
@@ -569,7 +585,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <ul class="included">
             <li class="coche">Tablette prêtée avec sa carte SIM 4G, livrée prête à l'emploi, livraison offerte</li>
             <li class="coche">Appli famille pour tous vos proches, sans supplément</li>
-            <li class="coche">Photos, vidéos, messages, agenda, appels vidéo</li>
+            <li class="coche">Photos, vidéos, messages, agenda, appels vidéo et loisirs</li>
             <li class="coche">30 jours pour changer d'avis, les 60 € remboursés</li>
           </ul>
         </div>
