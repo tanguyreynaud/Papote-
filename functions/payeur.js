@@ -147,6 +147,8 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', demand
     try {
       await stripe.customers.update(resultat.client, {
         email: resultat.email, ...(nom ? { name: nom } : {}),
+        // L'adresse postale est celle de l'ancien payeur : effacée, le nouveau donne la sienne avec sa carte.
+        ...(resultat.code ? { address: '' } : {}),
         // Le numéro écrit sur les prochaines factures (posé au premier paiement, index.js).
         ...(resultat.code ? { invoice_settings: { custom_fields: [{ name: 'Code de commande Papote', value: afficherCode(resultat.code) }] } } : {}),
       });

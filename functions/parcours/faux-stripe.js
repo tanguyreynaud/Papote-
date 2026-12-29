@@ -362,9 +362,10 @@ function creerFauxStripe(horloge) {
       etat.clients.set(client.id, client);
     }
     // carte : payé par carte bancaire (le passage au SEPA se fait ensuite, signerMandatSepa).
+    if (p.billing_address_collection === 'required') client.address = { ...adresse };
     client.moyen = carte
-      ? { id: id('pm'), type: 'card', billing_details: { name: nom }, card: { fingerprint: `carte-${email}`, last4: '4242' } }
-      : { id: id('pm'), type: 'sepa_debit', billing_details: { name: nom }, sepa_debit: { fingerprint: `empreinte-${iban}`, last4: iban.slice(-4) } };
+      ? { id: id('pm'), type: 'card', billing_details: { name: nom, address: adresse }, card: { fingerprint: `carte-${email}`, last4: '4242' } }
+      : { id: id('pm'), type: 'sepa_debit', billing_details: { name: nom, address: adresse }, sepa_debit: { fingerprint: `empreinte-${iban}`, last4: iban.slice(-4) } };
     client.invoice_settings.default_payment_method = client.moyen.id;
     const lignes = p.line_items.map((l) => prix.get(l.price));
     const mensuel = lignes.find((l) => l.recurring);
@@ -411,7 +412,7 @@ function creerFauxStripe(horloge) {
   function signerMandatSepa(sessionId, { iban = 'FR76-9876', nom = 'Julie Martin' } = {}) {
     const s = lire('sessions', 'checkout.session', sessionId);
     if (s.status !== 'open' || s.mode !== 'setup') throw new Error(`Session ${sessionId} : pas une page de mandat ouverte`);
-    const moyen = { id: id('pm'), type: 'sepa_debit', billing_details: { name: nom }, sepa_debit: { fingerprint: `empreinte-${iban}`, last4: iban.slice(-4) } };
+    const moyen = { id: id('pm'), type: 'sepa_debit', billing_details: { name: nom, address: s.params.billing_address_collection === 'required' ? { line1: '5 cours Gambetta', postal_code: '69003', city: 'Lyon', country: 'FR' } : null }, sepa_debit: { fingerprint: `empreinte-${iban}`, last4: iban.slice(-4) } };
     const intention = { id: id('seti'), object: 'setup_intent', status: 'succeeded', customer: s.customer, payment_method: moyen.id };
     etat.mandats.set(moyen.id, { moyen, intention });
     Object.assign(s, { status: 'complete', setup_intent: intention.id });
@@ -420,10 +421,10 @@ function creerFauxStripe(horloge) {
   }
 
   // Un responsable met sa carte sur la page Stripe de « Payer à la place de… » (session « setup » de payerALaPlace).
-  function mettreSaCarte(sessionId, { nom = 'Léa Durand', numero = '4242' } = {}) {
+  function mettreSaCarte(sessionId, { nom = 'Léa Durand', numero = '4242', adresse = { line1: '8 place Bellecour', line2: null, postal_code: '69002', city: 'Lyon', state: null, country: 'FR' } } = {}) {
     const s = lire('sessions', 'checkout.session', sessionId);
     if (s.status !== 'open' || s.mode !== 'setup') throw new Error(`Session ${sessionId} : pas une page de moyen de paiement ouverte`);
-    const moyen = { id: id('pm'), type: 'card', billing_details: { name: nom }, card: { fingerprint: `carte-${numero}`, last4: numero } };
+    const moyen = { id: id('pm'), type: 'card', billing_details: { name: nom, address: s.params.billing_address_collection === 'required' ? adresse : null }, card: { fingerprint: `carte-${numero}`, last4: numero } };
     const intention = { id: id('seti'), object: 'setup_intent', status: 'succeeded', customer: s.customer, payment_method: moyen.id };
     etat.mandats.set(moyen.id, { moyen, intention });
     Object.assign(s, { status: 'complete', setup_intent: intention.id });
