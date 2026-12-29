@@ -831,7 +831,7 @@ function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
   return message('Papote est en pause', [
     bonjour(nom),
     `<b>La tablette${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est en pause : plus de photos, de messages ni d'appels.</b> Seul le bouton SOS fonctionne. Le prélèvement de l'abonnement est refusé depuis 7 jours.`,
-    { encadre: 'Dès que le paiement est réglé, tout revient tout seul, sans toucher à la tablette, et l\'abonnement continue.' },
+    { encadre: 'Dès que le paiement est réglé, tout revient tout seul, sans toucher à la tablette, et l\'abonnement continue. Les jours de pause ne sont pas comptés.' },
     'Pour régler : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler le paiement ».',
   ], { texte: 'Régler le paiement', lien });
 }
@@ -1007,7 +1007,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
       bonjour(nom),
       `<b>L'abonnement Papote${de} prend fin le ${dateEnClair(le)}</b> : le paiement n'a pas pu être fait, et Papote est en pause depuis plus de 30 jours.`,
       dette && dette.montant > 0
-        ? `<b>Il reste ${euros(dette.montant)} à régler</b> pour les mois passés. Réglez avant le ${dateEnClair(le)} et <b>l'abonnement continue</b> : la tablette remarche, vous la gardez. Nous réessaierons le prélèvement dans 7 jours. Pour régler tout de suite, par carte, touchez le bouton ci-dessous.`
+        ? `<b>Il reste ${euros(dette.montant)} à régler</b> pour les mois passés, sans compter les jours de pause. Réglez avant le ${dateEnClair(le)} et <b>l'abonnement continue</b> : la tablette remarche, vous la gardez. Nous réessaierons le prélèvement dans 7 jours. Pour régler tout de suite, par carte, touchez le bouton ci-dessous.`
         : 'Aucun nouveau mois ne sera prélevé.',
       tablettePretee
         ? { encadre: `${dette && dette.montant > 0 ? 'Sans règlement à cette date, aucun nouveau mois ne sera prélevé et la tablette' : 'La tablette'} est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ».${montant ? ` Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` : ''}` }
@@ -1051,7 +1051,7 @@ function retardRegle({ nom, famille, avant, lien, annule = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message(annule ? 'Plus rien à régler : Papote continue' : 'Merci, votre retard est réglé : Papote continue', [
     bonjour(nom),
-    `<b>${annule ? 'Vous n\'avez plus rien à régler.' : 'Merci, votre retard est réglé.'}</b> L'abonnement Papote${de} continue comme avant : la tablette remarche, gardez-la.`,
+    `<b>${annule ? 'Vous n\'avez plus rien à régler.' : 'Merci, votre retard est réglé.'}</b> L'abonnement Papote${de} continue comme avant : la tablette remarche, gardez-la. Les jours de pause seront déduits du prochain prélèvement.`,
     {
       html: `<p style="${P}">Vous pouvez aussi ${lienHtml(lien, 'arrêter l\'abonnement')} avant le <b>${dateEnClair(avant)}</b> : plus rien ne sera prélevé.</p>`,
       texte: `Vous pouvez aussi arrêter l'abonnement avant le ${dateEnClair(avant)} (${lien}) : plus rien ne sera prélevé.`,
@@ -1269,7 +1269,7 @@ function detteRappel({ nom, famille, montant, liens = [], dernier = false, finLe
   return message(`Il reste ${euros(montant)} à régler pour Papote`, [
     bonjour(nom),
     finLe
-      ? `<b>${euros(montant)} restent à régler</b> pour l'abonnement Papote${de}. Réglez avant le <b>${dateEnClair(finLe)}</b> et l'abonnement continue : la tablette remarche, vous la gardez. Sinon, il s'arrête ce jour-là.`
+      ? `<b>${euros(montant)} restent à régler</b> pour l'abonnement Papote${de}. Réglez avant le <b>${dateEnClair(finLe)}</b> et l'abonnement continue : la tablette remarche, vous la gardez. Sinon, il s'arrête ce jour-là. Les jours de pause ne sont pas comptés.`
       : `L'abonnement Papote${de} est arrêté, mais <b>${euros(montant)} restent à régler</b> pour les mois passés.`,
     `Nous venons de réessayer le prélèvement : il n'est pas passé.`,
     'Le plus simple : touchez le bouton ci-dessous et réglez par carte, en une minute.',

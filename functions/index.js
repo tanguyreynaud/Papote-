@@ -58,6 +58,7 @@ const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentDelet
 const { setGlobalOptions, logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
+const pauseImpaye = require('./pause-impaye');
 const regles = require('./abonnement');
 const statuts = require('./statuts');
 const { avecHistorique } = require('./historique-admin');
@@ -694,6 +695,10 @@ async function appliquer(fid, abonnementId) {
       },
       rev: FieldValue.increment(1),
     });
+    // Pause finie : ses jours ne seront pas comptés dans le mois (pause-impaye.js).
+    if (statut !== 'suspendu' && actuel && actuel.statut === 'suspendu' && actuel.stripeSubscriptionId === abo.id && regles.enMillis(actuel.suspenduLe)) {
+      tx.set(db.doc(`commandes/${abo.id}`), { pausesImpaye: FieldValue.arrayUnion({ debut: regles.enMillis(actuel.suspenduLe), fin: Date.now() }) }, { merge: true });
+    }
     // Suspendue pour impayé puis arrêtée (C2) : pas de dernier mois en plus de la dette (prelevementDernierMois).
     if (statut === 'resilie' && actuel && actuel.statut === 'suspendu') {
       tx.set(db.doc(`commandes/${abo.id}`), { dernierMois: { statut: 'aucun', motif: 'famille suspendue pour impayé', le: FieldValue.serverTimestamp() } }, { merge: true });
@@ -1366,7 +1371,7 @@ async function arretsImpayes() {
   for (const snap of suspendues.docs) {
     const id = snap.get('abonnement.stripeSubscriptionId');
     if (id) {
-      await require('./dette').rendrePayables(stripe(), id, maintenant)
+      await require('./dette').rendrePayables(stripe(), id, { maintenant, ajuster: (facture) => retirerJoursDePause(facture, id) })
         .catch((e) => logger.error(`Famille ${snap.id} : mois en brouillon pas rendus payables`, e.message));
     }
     if (!regles.arretAutomatiqueDu(snap.get('abonnement'), maintenant)) continue;
@@ -2133,6 +2138,10 @@ exports.stripeWebhook = onRequest(
           await noterAncienneCarte(event.data.object);
           await retardRegle(event.data.object);
         }
+      } else if (event.type === 'invoice.created') {
+        const f = event.data.object;
+        const id = typeof f.subscription === 'object' && f.subscription ? f.subscription.id : f.subscription;
+        if (id && f.billing_reason === 'subscription_cycle') await retirerJoursDePause(f.id, id);
       } else if (event.type === 'charge.dispute.created') {
         await contestation(event.data.object);
       } else if (event.type === 'refund.failed') {
@@ -2457,6 +2466,17 @@ async function retardRegle(facture) {
   if (!fid) return;
   const fam = await db.doc(`families/${fid}`).get();
   if (fam.exists && fam.get('abonnement.resiliationLe') && fam.get('abonnement.arretPar') === 'papote') await appliquer(fid, id);
+}
+
+// Facture d'un mois, encore en brouillon : les jours de pause pour impayé n'y sont pas comptés (pause-impaye.js).
+async function retirerJoursDePause(facture, id) {
+  const ref = db.doc(`commandes/${id}`);
+  const c = (await ref.get()).data();
+  if (!c || !c.fid) return null;
+  const abonnement = (await db.doc(`families/${c.fid}`).get()).get('abonnement') || null;
+  const fait = await pauseImpaye.ajuster({ stripe: stripe(), facture, commande: id, c, abonnement: abonnement && abonnement.stripeSubscriptionId === id ? abonnement : null });
+  if (fait) logger.info(`Commande ${id} : jours de pause retirés de la facture ${facture} (${fait}).`);
+  return fait;
 }
 
 // Mois d'abonnement prélevé alors que la carte du nouveau payeur est attendue : c'est l'ancien qui a payé.
@@ -2949,7 +2969,8 @@ async function prelevementDernierMois(abo) {
   // Plus de commande (effacée par une remise à zéro, ou abonnement sans commande) : rien à prélever, et surtout ne pas
   // la recréer pour y noter le dernier mois.
   if (!commandeDoc.exists) return;
-  const montant = regles.apresRemises(plein, await remisesDe(abo, Boolean(commandeDoc.get('codePromo'))), finMs, produitAbonnement(abo));
+  const sansPause = regles.apresRemises(plein, await remisesDe(abo, Boolean(commandeDoc.get('codePromo'))), finMs, produitAbonnement(abo));
+  const { montant, jours: joursPause } = pauseImpaye.auProrata(sansPause, finMs, pauseImpaye.joursEnPause(commandeDoc.data()));
   const famille = commandeDoc.exists && commandeDoc.get('fid') ? await db.doc(`families/${commandeDoc.get('fid')}`).get() : null;
   if (famille && famille.exists && famille.get('abonnement.statut') === 'suspendu') {
     logger.info(`Commande ${abo.id} : famille suspendue, pas de dernier mois.`);
@@ -2972,7 +2993,7 @@ async function prelevementDernierMois(abo) {
       return false;
     }
     if (montant === 0) {
-      tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'code promo', le: FieldValue.serverTimestamp() } }, { merge: true });
+      tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: sansPause ? 'en pause tout le mois' : 'code promo', le: FieldValue.serverTimestamp() } }, { merge: true });
       return false;
     }
     tx.set(ref, { dernierMois: { statut: 'en-cours', montant, le: FieldValue.serverTimestamp() } }, { merge: true });
@@ -2985,7 +3006,7 @@ async function prelevementDernierMois(abo) {
       && (typeof abo.default_payment_method === 'string' ? abo.default_payment_method : abo.default_payment_method.id);
     await stripe().invoiceItems.create({
       customer: client, amount: montant, currency: item.price.currency,
-      description: `Dernier mois d'abonnement Papote (mois écoulé${montant < plein ? ', code promo déduit' : ''})`, metadata: { commande: abo.id },
+      description: `Dernier mois d'abonnement Papote (mois écoulé${sansPause < plein ? ', code promo déduit' : ''}${joursPause ? `, sans les ${joursPause} jours de pause` : ''})`, metadata: { commande: abo.id },
     }, { idempotencyKey: `dernier-mois-ligne-${abo.id}` });
     const facture = await stripe().invoices.create({
       customer: client, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include',

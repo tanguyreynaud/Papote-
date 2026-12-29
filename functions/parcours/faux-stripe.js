@@ -232,8 +232,16 @@ function creerFauxStripe(horloge) {
       },
     },
     invoiceItems: {
-      create: async ({ customer, amount, description, metadata }) => {
+      create: async ({ customer, amount, description, metadata, invoice }) => {
         const l = { id: id('ii'), customer, amount, description, metadata };
+        // Comme Stripe : ajoutée à cette facture, qui doit être en brouillon.
+        if (invoice) {
+          const f = lire('factures', 'invoice', invoice);
+          if (f.status !== 'draft') throw new Error(`Invoice is not editable (${f.status})`);
+          f.lines.data.push(l);
+          f.amount_due += amount;
+          return copie(l);
+        }
         etat.lignes.push(l);
         return copie(l);
       },
@@ -560,14 +568,17 @@ function creerFauxStripe(horloge) {
   }
 
   // Relances finies : l'abonnement est « unpaid ». Comme Stripe, le mois suivant reste en brouillon, sans prélèvement.
-  function moisEnBrouillon(abonnementId) {
+  // statut 'active' : le mois ordinaire, dans l'heure où Stripe le garde en brouillon.
+  function moisEnBrouillon(abonnementId, statut = 'unpaid') {
     const a = lire('abonnements', 'subscription', abonnementId);
-    a.status = 'unpaid';
+    a.status = statut;
     a.current_period_end = Math.max(a.current_period_end || 0, secondes()) + 30 * 86400;
     a.items.data[0].current_period_end = a.current_period_end;
     const mensuel = a.items.data[0].price;
-    nouvelleFacture(lire('clients', 'customer', a.customer), { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
+    const f = nouvelleFacture(lire('clients', 'customer', a.customer), { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
+    evenement('invoice.created', f);
     evenement('customer.subscription.updated', a);
+    return f.id;
   }
 
   // Date d'arrêt demandée (cancel_at) atteinte : Stripe arrête l'abonnement.
