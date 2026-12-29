@@ -332,12 +332,12 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
    sans ombre, pastilles douces, une seule touche d'indigo par page. Tout ce qui suit s'applique à toute l'admin.
    ===================================================================================================== */
 
-@font-face { font-family: "Bricolage Grotesque"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 200 800; font-display: block; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-400.woff2) format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/atkinson-700.woff2) format("woff2"); font-weight: 700; font-display: block; }
 /* Chiffres pris dans la police des titres, comme l'appli des proches (25/12) : le zéro barré d'Atkinson faisait écran d'ordinateur. */
-@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+30-39; }
-@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+30-39; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 400; font-display: block; unicode-range: U+30-39; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(../polices/bricolage.woff2) format("woff2"); font-weight: 700; font-display: block; unicode-range: U+30-39; }
 
 .admin-body {
   --line: #ece5d9; --muted: #5d576a; --rayon: 14px; --rayon-petit: 10px; --chevron: #8a8298;

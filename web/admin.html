@@ -36,6 +36,10 @@
   <link rel="stylesheet" href="css/famille.css">
   <!-- Modules de l'administration demandés tous d'un coup : sans cette liste, le navigateur ne découvre chaque fichier
        qu'après avoir lu celui qui l'importe (un aller-retour réseau de plus à chaque niveau). -->
+  <!-- Polices chargées tout de suite (29/12) : sinon le texte s'affiche puis change de forme au rechargement. -->
+  <link rel="preload" href="polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="js/admin.js">
   <link rel="modulepreload" href="js/gestion.js">
   <link rel="modulepreload" href="js/dialogue.js">
