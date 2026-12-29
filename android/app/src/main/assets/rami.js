@@ -71,7 +71,7 @@
     }
     var v = vraies[0].v, places = [];
     for (var k = 0; k < cartes.length; k++) places.push(v);
-    return { ok: true, type: 'groupe', places: places, points: points(v, false) * cartes.length };
+    return { ok: true, type: 'groupe', places: places, completerAvec: completerAvec, points: points(v, false) * cartes.length };
   }
 
   // Suite : les vraies cartes sont rangées par valeur ; le joker bouche le trou s'il y en a un, sinon il prolonge
@@ -106,7 +106,7 @@
         places.push(p);
         total += p === 14 ? 11 : points(p, true);
       }
-      return { ok: true, type: 'suite', places: places, points: total, bas: bas, haut: fin, couleur: vraies[0].c };
+      return { ok: true, type: 'suite', places: places, completerAvec: completerAvec, points: total, bas: bas, haut: fin, couleur: vraies[0].c };
     }
     return { ok: false, raison: 'Ces cartes ne se suivent pas' };
   }
@@ -362,6 +362,15 @@
     return liste.map(function (x) { return x.carte; });
   }
 
+  // En facile, il ne vide pas sa main d'un coup (Tanguy, 29/12 : « il a tout posé d'un coup ») : juste de quoi passer
+  // 51 points la première fois, puis une combinaison par tour ; et rien avant son 4e tour.
+  function peuALaFois(groupes, dejaPose) {
+    if (dejaPose) return groupes.slice(0, 1);
+    var l = groupes.slice().sort(function (a, b) { return combinaison(b).points - combinaison(a).points; }), out = [];
+    while (l.length && totalPoints(out) < PREMIERE_POSE) out.push(l.shift());
+    return out;
+  }
+
   // niveau : 'facile' (par défaut, Tanguy 23/12) ou 'normal'. En facile, l'ordinateur ne prend la carte jetée qu'une
   // fois sur deux, ne complète la table qu'une fois sur deux, attend parfois un tour pour poser, et jette de temps en
   // temps une carte qui lui aurait servi. Il reste honnête : il ne regarde que sa main, la table et la carte jetée.
@@ -376,7 +385,9 @@
     coups.push({ coup: 'piocher', source: source, carte: r.carte });
     // 2. Poser ce qu'il peut (51 points la première fois).
     var groupes = chercherCombinaisons(s.mains[moi].slice());
-    var attend = facile && hasard() < 0.35 && s.mains[moi].length > 4;
+    if (facile) groupes = peuALaFois(groupes, s.aPose[moi]);
+    s.toursOrdi = (s.toursOrdi || 0) + 1;
+    var attend = facile && s.mains[moi].length > 4 && (hasard() < 0.5 || !s.aPose[moi] && s.toursOrdi < 4);
     if (groupes.length && !attend && (s.aPose[moi] || totalPoints(groupes) >= PREMIERE_POSE)) {
       var p = poser(s, moi, groupes.map(ids));
       if (p.ok) coups.push({ coup: 'poser', groupes: groupes });
@@ -391,7 +402,7 @@
           var c = s.mains[moi][i];
           if (estJoker(c) && !jokerPourFinir(s.mains[moi])) continue;
           var n = vaSurLaTable(s, c);
-          if (n >= 0 && completer(s, moi, c.id, n).ok) { coups.push({ coup: 'completer', carte: c, combinaison: n }); encore = true; break; }
+          if (n >= 0 && completer(s, moi, c.id, n).ok) { coups.push({ coup: 'completer', carte: c, combinaison: n }); encore = !facile; break; }
         }
       }
     }
@@ -443,6 +454,34 @@
     return -1;
   }
 
+  // Plusieurs cartes à la fois sur la même combinaison (Tanguy, 29/12) : toutes, dans l'ordre qui marche, ou aucune.
+  function ordrePour(s, joueur, ids, n) {
+    var t = JSON.parse(JSON.stringify({ mains: s.mains, table: s.table })), reste = ids.slice(), ordre = [], avance = true;
+    t.aPose = [true, true]; t.tour = joueur; t.etape = 'jouer'; t.gagnant = -1; t.posesDuTour = 0;
+    while (reste.length && avance) {
+      avance = false;
+      for (var i = 0; i < reste.length; i++) {
+        if (!completer(t, joueur, reste[i], n).ok) continue;
+        ordre.push(reste.splice(i, 1)[0]); avance = true; break;
+      }
+    }
+    return reste.length ? null : ordre;
+  }
+  function completerAvec(s, joueur, ids, n) {
+    if (ids.length === 1 || !s.aPose[joueur]) return completer(s, joueur, ids[0], n);
+    var ordre = ordrePour(s, joueur, ids, n), r = null, joker = false;
+    if (!ordre) return erreur('Ces cartes ne vont pas toutes ici');
+    for (var i = 0; i < ordre.length; i++) { r = completer(s, joueur, ordre[i], n); if (!r.ok) return r; joker = joker || !!r.joker; }
+    if (joker) r.joker = true;
+    return r;
+  }
+  // Pour l'écran : toutes les combinaisons de la table où ces cartes vont ensemble (celles qui s'allument).
+  function places(s, joueur, ids) {
+    var out = [];
+    for (var n = 0; n < s.table.length; n++) if (ordrePour(s, joueur, ids, n)) out.push(n);
+    return out;
+  }
+
   // Pour l'écran : la main rangée par couleur puis valeur (jokers au bout), comme on la tient.
   function trierMain(main) {
     var ordre = { P: 0, C: 1, T: 2, K: 3, J: 4 };
@@ -453,7 +492,7 @@
     PREMIERE_POSE: PREMIERE_POSE,
     paquet: paquet, melanger: melanger, combinaison: combinaison, nouvellePartie: nouvellePartie,
     piocher: piocher, poser: poser, completer: completer, jeter: jeter, ordiJoue: ordiJoue,
-    chercherCombinaisons: chercherCombinaisons, trierMain: trierMain, points: points, conseil: conseil
+    chercherCombinaisons: chercherCombinaisons, trierMain: trierMain, points: points, conseil: conseil, places: places, completerAvec: completerAvec
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.PapoteRami = api;

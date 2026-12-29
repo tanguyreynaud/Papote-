@@ -19,7 +19,7 @@ test('le sac : 106 jetons, 14 chacun', () => {
   const s = J.nouvellePartie(graine(1));
   assert.strictEqual(s.mains[0].length, 14);
   assert.strictEqual(s.mains[1].length, 14);
-  assert.strictEqual(s.pioche.length, 30, 'une partie courte (25/12)');
+  assert.strictEqual(s.pioche.length, 24, 'une partie courte (25/12, 29/12)');
 });
 
 test('combinaisons : groupes de couleurs différentes, suites d\'une couleur, 1 jamais après 13, jokers', () => {
@@ -110,7 +110,7 @@ test('parties entières ordinateur contre ordinateur : elles finissent, aucun je
       } else J.ordiJoue(s, h);
       tours++;
       const total = s.mains[0].length + s.mains[1].length + s.pioche.length + s.table.reduce((t, c) => t + c.jetons.length, 0);
-      assert.strictEqual(total, 58, 'partie ' + g);
+      assert.strictEqual(total, 52, 'partie ' + g);
       for (const c of s.table) assert.ok(J.combinaison(c.jetons).ok);
     }
     assert.ok(s.gagnant >= 0, 'partie ' + g + ' finie');

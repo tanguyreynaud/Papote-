@@ -706,3 +706,47 @@ body.night .jx-etape b { background: #37334f; }
 body.night .jx-etape.libre { background: none; color: #c7c2f0; box-shadow: inset 0 0 0 .35vmin #4b4670; }
 body.night .jx-etape.ici { background: #c7c2f0; color: #1b1830; }
 body.night .jx-etape.ici b { background: #1b1830; color: #c7c2f0; }
+.jx-etape.lui { background: #e0e7ff; color: #312e81; font-size: 4vmin; }
+body.night .jx-etape.lui { background: #37334f; color: #e6e3f0; }
+.an-prise { width: auto !important; height: auto !important; }
+.jx-j.an-dos { background: #b98556; border-color: #9c6a3f; }
+/* Une carte levée : là où elle va s'allume (29/12). */
+.jeux .jx-combi.va { border-color: #fbbf24; background: #fff7dc; box-shadow: 0 0 0 .8vmin #fbbf24; }
+/* « Règles » : à côté du titre, dans le jeu et au choix du niveau ; la page garde « Retour » et « Accueil » à leur place. */
+.jx-haut .jx-regles { display: none; -webkit-flex-shrink: 0; flex-shrink: 0; width: auto; min-height: 8vmin; margin-left: 3vmin; padding: 0 3vmin; font-size: 4.2vmin; }
+.a-regles .jx-haut .jx-regles { display: -webkit-inline-flex; display: inline-flex; }
+.jx-jetons .jx-aide { font-size: 3.8vmin; }
+.jx-lit .jx-haut .jx-regles, .jx-lit .jx-aide { display: none; }
+.jx-lit .jx-accueil { margin-left: auto !important; }
+.jx-lit > .jx-corps, .jx-lit > .jx-bas { visibility: hidden; }
+.jx-regles-page { position: absolute; z-index: 40; left: 0; right: 0; top: 16.5vmin; bottom: 3.5vmin; padding: 0 5vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.jx-regles-liste { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; margin-bottom: 2.4vmin; }
+.jx-regle { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 1vmin; padding: 0 3vmin 0 2vmin; border-radius: 2.6vmin; background: #fff; }
+.jx-regle:last-child { margin-bottom: 0; }
+.jx-regle p { -webkit-flex: 1; flex: 1; margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.1vmin; line-height: 1.15; color: #44403c; }
+.jx-regles-liste.n4 .jx-regle p { font-size: 5vmin; }
+.jx-regle p b { color: #22201d; }
+.jx-regle-i { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 47vmin; margin-right: 2.4vmin; }
+.jx-regle-i .jx-c.p { width: 6.4vmin; height: 9vmin; border-radius: 1.2vmin; }
+.jx-regle-i .jx-c.p b { font-size: 3.7vmin; }
+.jx-regle-i .jx-c.p em { font-size: 2.8vmin; }
+.jx-regle-i .jx-c.p i { display: none; }
+.jx-regle-i .jx-dos-c { width: 6.4vmin; height: 9vmin; margin-right: 1.4vmin; box-sizing: border-box; border-radius: 1.2vmin; }
+.jx-regle-i .jx-c + .jx-c { margin-left: .5vmin; }
+.jx-regle-i .jx-j + .jx-j { margin-left: .5vmin; }
+.jx-regle-i u { width: 2.6vmin; }
+.jx-regle-i > i { margin: 0 1.2vmin; font-style: normal; font-size: 5vmin; font-weight: 700; color: #57534e; }
+.jx-regle-i > em { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-style: normal; font-size: 7vmin; font-weight: 800; color: #3730a3; }
+.jx-regle-i .jx-dp { margin: 0 .5vmin; }
+.jx-regle-i .jx-do { width: 15vmin; height: 7.5vmin; margin: 0 .2vmin; }
+.jx-regle-i .jx-visage { width: 9.4vmin; height: 9.4vmin; }
+.jx-regle-v { height: 9.4vmin; }
+.jx-regle-pioche { width: 15vmin; height: 7.5vmin; border-radius: 1.2vmin; background: #4f46e5; }
+.jx-da-pris2 { opacity: .35; }
+.jx-fleche { width: 7vmin; height: 7vmin; margin-left: 1.4vmin; }
+.jx-fleche path { fill: none; stroke: #3730a3; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+body.night .jx-regle { background: #252238; }
+body.night .jx-regle p { color: #cfc9e2; }
+body.night .jx-regle p b { color: #f1eefb; }
+body.night .jx-regle-i > em, body.night .jx-regle-i > i { color: #c7c2f0; }
+body.night .jx-fleche path { stroke: #c7c2f0; }

@@ -15,8 +15,8 @@
   var COULEURS = ['B', 'R', 'V', 'N']; // bleu, rouge, vert, noir
   var PREMIERE_POSE = 30;
   var EN_MAIN = 14;
-  // Une partie courte (Tanguy, 25/12) : 30 jetons dans la pioche au lieu de 78, et on peut poser après avoir pioché.
-  var EN_PIOCHE = 30;
+  // Une partie courte (Tanguy, 25/12) : une petite pioche au lieu de 78 jetons (106 moins les deux mains).
+  var EN_PIOCHE = 24; // 30 jusqu'au 29/12 : piocher finit maintenant le tour, 24 garde des parties d'environ 18 tours (simulé)
 
   function sac() {
     var out = [], id = 0;
@@ -77,7 +77,7 @@
       var p = estJoker(jetons[i]) ? libres.shift() : jetons[i].v;
       places.push(p); total += p;
     }
-    return { ok: true, type: 'suite', places: places, points: total };
+    return { ok: true, type: 'suite', places: places, completerAvec: completerAvec, points: total };
   }
   function ranger(jetons, c) {
     var idx = jetons.map(function (_, i) { return i; });
@@ -226,6 +226,33 @@
   }
   function totalPoints(gs) { var t = 0; for (var i = 0; i < gs.length; i++) t += combinaison(gs[i]).points; return t; }
   function ids(l) { return l.map(function (j) { return j.id; }); }
+  // Plusieurs jetons à la fois sur la même combinaison (Tanguy, 29/12) : tous, dans l'ordre qui marche, ou aucun.
+  function ordrePour(s, joueur, ids, n) {
+    var t = JSON.parse(JSON.stringify({ mains: s.mains, table: s.table })), reste = ids.slice(), ordre = [], avance = true;
+    t.aPose = [true, true]; t.tour = joueur; t.etape = 'jouer'; t.gagnant = -1; t.posesDuTour = 0;
+    while (reste.length && avance) {
+      avance = false;
+      for (var i = 0; i < reste.length; i++) {
+        if (!completer(t, joueur, reste[i], n).ok) continue;
+        ordre.push(reste.splice(i, 1)[0]); avance = true; break;
+      }
+    }
+    return reste.length ? null : ordre;
+  }
+  function completerAvec(s, joueur, ids, n) {
+    if (ids.length === 1 || !s.aPose[joueur]) return completer(s, joueur, ids[0], n);
+    var ordre = ordrePour(s, joueur, ids, n), r = null, joker = false;
+    if (!ordre) return erreur('Ces jetons ne vont pas tous ici');
+    for (var i = 0; i < ordre.length; i++) { r = completer(s, joueur, ordre[i], n); if (!r.ok) return r; joker = joker || !!r.joker; }
+    if (joker) r.joker = true;
+    return r;
+  }
+  // Pour l'écran : toutes les combinaisons de la table où ces jetons vont ensemble (celles qui s'allument).
+  function places(s, joueur, ids) {
+    var out = [];
+    for (var n = 0; n < s.table.length; n++) if (ordrePour(s, joueur, ids, n)) out.push(n);
+    return out;
+  }
   function vaSurLaTable(s, jeton) {
     for (var n = 0; n < s.table.length; n++) if (combinaison(s.table[n].jetons.concat([jeton])).ok) return n;
     return -1;
@@ -271,8 +298,7 @@
     }
     essayer();
     if (!coups.length && s.pioche.length) {
-      coups.push({ coup: 'piocher', jeton: piocher(s, moi).pioche });
-      essayer();
+      coups.push({ coup: 'piocher', jeton: piocher(s, moi).pioche }); // piocher finit le tour, comme pour Mamie (29/12)
     }
     if (s.gagnant >= 0) return coups;
     finirTour(s, moi);
@@ -287,7 +313,7 @@
   var api = {
     PREMIERE_POSE: PREMIERE_POSE, sac: sac, combinaison: combinaison, nouvellePartie: nouvellePartie, poser: poser,
     completer: completer, piocher: piocher, peutPoser: peutPoser, finirTour: finirTour, conseil: conseil, ordiJoue: ordiJoue, trierMain: trierMain,
-    chercherCombinaisons: chercherCombinaisons, pointsEnMain: pointsEnMain
+    chercherCombinaisons: chercherCombinaisons, pointsEnMain: pointsEnMain, places: places, completerAvec: completerAvec
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.PapoteJetons = api;

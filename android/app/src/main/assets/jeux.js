@@ -239,12 +239,12 @@
   // Les animations (anime.js) sont du décor : sans elles, tout marche pareil.
   var Anime = window.PapoteAnime || null;
   // Redessine un jeu de cartes : ce qui a changé de place glisse jusqu'à la nouvelle.
-  function redessinerAnime(dessiner, origine, apres) {
+  function redessinerAnime(dessiner, origine, apres, lent) {
     var avant = Anime && corps.firstChild ? Anime.photo(corps) : null;
     corps.innerHTML = '';
     dessiner();
     if (!avant) return;
-    Anime.voyager(corps, avant, origine);
+    Anime.voyager(corps, avant, origine, lent ? 160 : 0, lent);
     if (apres) apres(avant);
   }
   // Une main neuve se distribue carte par carte.
@@ -257,13 +257,14 @@
    * écran quitté au milieu : on retrouve la fin du tour, rien n'est rejoué.
    * refaire(copie, coup) rejoue un geste sur la copie ; les combinaisons touchées restent entourées (p.neuves).
    */
-  var ATTENTE_GESTE = 650;
+  // Un geste à la fois, dit et montré (Tanguy, 29/12 : « on voit pas assez bien qu'Anatole tire une carte »).
+  var ATTENTE_GESTE = 1900, VOL_GESTE = 900, VOL_PRISE = 1500;
   function finirDeMontrer(p) {
     if (!p.vrai) return;
     p.s = p.vrai; p.vrai = null;
     if (p.s.gagnant >= 0) p.fini = true;
   }
-  function montrerTour(id, p, jouer, refaire, redessiner, apres) {
+  function montrerTour(id, p, jouer, refaire, redessiner, apres, dire, prendre) {
     var copie = JSON.parse(JSON.stringify(p.s)), coups = jouer(p.s), gestes = [];
     coups.forEach(function (c) {
       if (c.coup !== 'poser') gestes.push(c);
@@ -273,13 +274,17 @@
     garder();
     (function suivant() {
       p.timer = null;
-      var c = gestes.shift();
-      if (gestes.length && ecran === id && parties[id] === p) {
+      var c = gestes.shift(), ici = ecran === id && parties[id] === p;
+      p.geste = c ? dire(c) : '';
+      // La carte part de la pile telle qu'on la voit encore : mesurée avant de redessiner.
+      var vol = ici && Anime && c && c.coup === 'piocher' ? function () { prendre(c); } : null;
+      if (gestes.length && ici) {
         refaire(copie, c);
         var n = c.coup === 'poser' ? copie.table.length - 1 : c.coup === 'completer' ? c.combinaison : -1;
         if (n >= 0 && p.neuves.indexOf(n) < 0) p.neuves.push(n);
         quandVisible(p, suivant, ATTENTE_GESTE); // avant de redessiner : un tour est déjà en route
         redessiner(p);
+        if (vol) vol();
         return;
       }
       // Le dernier geste : l'état gardé, le vrai.
@@ -289,6 +294,8 @@
       garder();
       if (ecran !== id || parties[id] !== p) return; // il a joué ; l'écran se refera à la prochaine ouverture
       redessiner(p);
+      if (vol) vol();
+      p.geste = '';
       apres(coups);
     })();
   }
@@ -382,6 +389,17 @@
     if (!p.page) avant.disabled = true;
     if (p.page === page) suite.disabled = true;
   }
+  // Une carte levée : les combinaisons de la table où elle va s'allument (Tanguy, 29/12). Sur une autre page : on y va.
+  function allumer(p, R) {
+    var l = corps.querySelectorAll('.jx-combi'), i, va = [], visible = false;
+    if (R && p.sel.length) va = R.places(p.s, 0, p.sel);
+    for (i = 0; i < l.length; i++) {
+      var oui = va.indexOf(+l[i].getAttribute('data-combi')) >= 0;
+      l[i].classList[oui ? 'add' : 'remove']('va');
+      if (oui && l[i].style.display !== 'none') visible = true;
+    }
+    return va.length && !visible ? va[0] : -1;
+  }
   function dejaPosee(e) { return e.parentNode.className.indexOf(' deja') >= 0; }
 
   function bouton(texte, cls, fn) {
@@ -461,7 +479,9 @@
     titreEl = el('h1', 'jx-titre');
     aideEl = el('p', 'jx-aide');
     aideEl.setAttribute('aria-live', 'polite');
-    haut.appendChild(titreEl); haut.appendChild(aideEl);
+    haut.appendChild(titreEl);
+    haut.appendChild(bouton('Règles', 'jx-regles', montrerRegles)); // caché hors des jeux qui en ont
+    haut.appendChild(aideEl);
     // « Accueil » en haut à droite, au même endroit sur tous les écrans (Tanguy, 24/12) : le bas est à « Retour » et au jeu.
     accueilBtn = bouton(MAISON + '<span>Accueil</span>', 'jx-accueil', function () { hote.accueil(); });
     haut.appendChild(accueilBtn);
@@ -492,7 +512,78 @@
    * partie attend dessous comme sous un appel (couvert).
    */
   var question = null;
-  function fermerQuestion() { if (question && question.parentNode) question.parentNode.removeChild(question); question = null; }
+  function fermerQuestion() {
+    if (question && question.parentNode) question.parentNode.removeChild(question);
+    if (question && question.regles) { vue.classList.remove('jx-lit'); titreEl.textContent = question.regles; }
+    question = null;
+  }
+  /*
+   * « Règles » (Tanguy, 29/12 : quatre questions sur le rami en jouant) : une seule page, en images, à relire quand on veut.
+   * La partie attend (couvert()). « Retour » à sa place de toujours, « Accueil » reste en haut à droite.
+   */
+  function cartes(l) { return l.map(function (c) { return Rami.carteHtml({ v: c[0], c: c[1] }, 'p'); }).join(''); }
+  function jetonsHtml(l) { return l.map(function (j) { return Jetons.jetonHtml({ v: j[0], c: j[1] }, 'p'); }).join(''); }
+  function rond(v) { return Dames.pieceHtml(v); }
+  var FLECHE = '<svg class="jx-fleche" viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20H32M22 9l11 11-11 11"/></svg>';
+  var REGLES = {
+    rami: ['Les règles du rami', function () { return [
+      ['<span class="jx-dos-c"></span>' + cartes([[9, 'C']]), '<b>Prenez une carte</b> dans la pioche, ou la carte jetée.'],
+      [cartes([[8, 'P'], [8, 'C'], [8, 'T']]) + '<u></u>' + cartes([[5, 'K'], [6, 'K'], [7, 'K']]), '<b>Posez, si vous voulez</b> : trois cartes pareilles, ou trois qui se suivent.'],
+      [cartes([[10, 'C'], [11, 'C'], [12, 'C'], [13, 'C'], [1, 'C']]) + '<u></u><em>51</em>', 'La première fois, il faut <b>51 points</b>. Valet, dame, roi :\u00a010. As :\u00a011.'],
+      [cartes([[5, 'K'], [6, 'K'], [7, 'K']]) + '<i>+</i>' + cartes([[8, 'K']]), 'Ensuite, <b>ajoutez vos cartes</b> à ce qui est sur la table.'],
+      [cartes([[13, 'P'], [0, 'J'], [13, 'C']]), '<b>Le joker</b> remplace la carte qui manque.'],
+      [cartes([[2, 'T']]) + FLECHE, '<b>Jetez une carte</b> pour finir votre tour. Le premier qui n’en a plus gagne.']
+    ]; }],
+    jetons: ['Les règles', function () { return [
+      [jetonsHtml([[8, 'B'], [8, 'R'], [8, 'N']]) + '<u></u>' + jetonsHtml([[5, 'V'], [6, 'V'], [7, 'V']]), '<b>Posez, si vous pouvez</b> : trois nombres pareils, ou trois qui se suivent.'],
+      [jetonsHtml([[9, 'R'], [10, 'R'], [11, 'R']]) + '<u></u><em>30</em>', 'La première fois, il faut <b>30 points</b> : les nombres s’additionnent.'],
+      [jetonsHtml([[5, 'V'], [6, 'V'], [7, 'V']]) + '<i>+</i>' + jetonsHtml([[8, 'V']]), 'Ensuite, <b>ajoutez vos jetons</b> à ce qui est sur la table.'],
+      [jetonsHtml([[4, 'B'], [0, 'J'], [6, 'B']]), '<b>Le joker</b> remplace le jeton qui manque.'],
+      ['<span class="jx-j p an-dos"></span>' + FLECHE, '<b>Rien à poser ?</b> Piochez, et c’est à Anatole.'],
+      [jetonsHtml([[3, 'N']]) + FLECHE, '<b>Le premier sans jeton gagne.</b> Pioche vide : le moins de points gagne.']
+    ]; }],
+    belote: ['Les règles', function () { return [
+      ['<span class="jx-regle-v">' + visage(2) + '</span>', '<b>Philomène joue avec vous</b>, contre Basile et Anatole.'],
+      [cartes([[7, 'K'], [1, 'K']]), '<b>Jouez la couleur demandée</b> : carreau sur carreau, par exemple.'],
+      [cartes([[7, 'C']]) + '<i>&gt;</i>' + cartes([[1, 'P']]), 'Vous n’en avez pas ? <b>Coupez avec un atout</b> : il bat toutes les autres.'],
+      [cartes([[11, 'C'], [9, 'C'], [1, 'C']]), '<b>À l’atout</b>, le plus fort est le valet, puis le 9, puis l’as.'],
+      [cartes([[1, 'P'], [10, 'P'], [13, 'P']]), '<b>Ailleurs</b>, le plus fort est l’as, puis le 10, puis le roi.'],
+      ['<em>501</em>', 'L’équipe qui prend doit faire <b>plus de points que l’autre</b>. On gagne à 501.']
+    ]; }],
+    dames: ['Les règles', function () { return [
+      [rond(1) + FLECHE, '<b>Un pion avance</b> d’une case, en diagonale.'],
+      [rond(1) + rond(-1) + FLECHE, '<b>Pour prendre</b>, il saute par-dessus une pièce, en avant ou en arrière.'],
+      [rond(1) + rond(-1) + rond(-1) + FLECHE, '<b>Il faut prendre</b> quand on peut, et le plus de pièces possible.'],
+      [rond(1) + FLECHE + rond(2), '<b>Au bout du damier</b>, le pion devient une dame.'],
+      [rond(2) + FLECHE, '<b>Une dame</b> va aussi loin qu’elle veut, en diagonale.'],
+      ['<span class="jx-da-pris2">' + rond(-1) + '</span>', '<b>On gagne</b> quand l’autre n’a plus de pièce, ou ne peut plus bouger.']
+    ]; }],
+    dominos: ['Les règles', function () { return [
+      [Dominos.dominoHtml(6, 4) + Dominos.dominoHtml(4, 1), '<b>Posez un domino</b> qui a le même nombre qu’un des deux bouts.'],
+      ['<span class="jx-regle-pioche"></span>' + FLECHE, '<b>Rien à poser ?</b> Piochez jusqu’à pouvoir jouer.'],
+      [Dominos.dominoHtml(3, 3) , '<b>Un double</b> se pose comme les autres.'],
+      [Dominos.dominoHtml(0, 1), '<b>Le premier sans domino gagne.</b> Si tout est bloqué, le moins de points gagne.']
+    ]; }]
+  };
+  function montrerRegles() {
+    var r = REGLES[ecran];
+    if (!r || question) return;
+    question = el('div', 'jx-regles-page');
+    question.regles = titreEl.textContent;
+    var l = r[1](), liste = el('div', 'jx-regles-liste n' + l.length);
+    for (var i = 0; i < l.length; i++) {
+      liste.appendChild(el('div', 'jx-regle', '<span class="jx-regle-i">' + l[i][0] + '</span><p>' + l[i][1].replace(/ ([:?])/g, '\u00a0$1') + '</p>'));
+    }
+    question.appendChild(liste);
+    var pied = el('div', 'jx-bas');
+    pied.appendChild(bouton(RETOUR + '<span>Retour</span>', 'jx-regles-retour', fermerQuestion));
+    question.appendChild(pied);
+    titreEl.textContent = r[0];
+    vue.classList.add('jx-lit');
+    vue.appendChild(question);
+    signe(question, 'jx-entre');
+  }
+
   function demanderRecommencer(id) {
     var p = parties[id];
     if (!p || question) return;
@@ -535,7 +626,7 @@
     ecran = quoi;
     // Jeu à niveaux sans partie en cours (jamais ouverte, ou finie la dernière fois) : d'abord le choix du niveau.
     var auChoix = !!NIVEAUX[quoi] && !parties[quoi];
-    vue.className = 'view jeux jx-' + quoi;
+    vue.className = 'view jeux jx-' + quoi + (REGLES[quoi] ? ' a-regles' : '');
     corps.innerHTML = '';
     if (enHaut) { enHaut.parentNode.removeChild(enHaut); enHaut = null; }
     if (rubrique) {
@@ -1081,7 +1172,12 @@
       if (s.etape === 'piocher') return 'Prenez une carte';
       var n = p.sel.length;
       if (!n) return 'Touchez la carte à jeter';
-      if (n === 1) return s.aPose[0] && s.table.length ? 'Jetez-la, ou ajoutez-la à la table' : 'Touchez « Jeter » pour la jeter';
+      if (n === 1) {
+        var va = window.PapoteRami.places(s, 0, p.sel).length;
+        if (!va) return 'Touchez « Jeter » pour la jeter';
+        return s.aPose[0] ? 'Posez-la sur ce qui s’allume, ou jetez-la' : 'Elle va sur la table, après vos 51 points';
+      }
+      if (s.aPose[0] && window.PapoteRami.places(s, 0, p.sel).length) return 'Posez-les sur ce qui s’allume';
       if (n === 2) return 'Il faut au moins 3 cartes pour poser';
       return aideDePose(window.PapoteRami, Rami.decouper, s.mains[0].filter(function (c) { return p.sel.indexOf(c.id) >= 0; }), s.aPose[0], 'cartes');
     },
@@ -1162,7 +1258,7 @@
     },
     redessiner: function (p) {
       if (ecran !== 'rami' || parties.rami !== p) return;
-      redessinerAnime(function () { Rami.dessiner(p); }, Rami.origine);
+      redessinerAnime(function () { Rami.dessiner(p); }, Rami.origine, null, p.geste ? VOL_GESTE : 0);
       if (Anime && p.s.gagnant >= 0) Anime.arriver(corps.querySelectorAll('.jx-fin-mot, .jx-fin-reste > span'), 70, 500);
       aide(Rami.aide());
       marquerFin(p);
@@ -1181,17 +1277,18 @@
       }
       if (jouer && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
       // « Jeter » reste là tant qu'il faut jeter : c'est ce qui finit le tour (Tanguy, 29/12). Bleu quand une carte est levée.
-      if (jouer && n < 3) jeter.removeAttribute('hidden'); else jeter.setAttribute('hidden', '');
+      if (jouer) jeter.removeAttribute('hidden'); else jeter.setAttribute('hidden', '');
       jeter.classList[n === 1 ? 'add' : 'remove']('plein');
       if (s.tour === 0 && s.gagnant < 0) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+      allumer(p, jouer && s.aPose[0] ? window.PapoteRami : null);
       montrerEtapes('rami', p);
     },
     etapes: function (p) {
       var s = p.s;
       if (s.gagnant >= 0) return null;
-      if (s.tour === 1) return [['Anatole joue…', 'fait']];
+      if (s.tour === 1) return [[p.geste || 'Anatole joue…', 'lui']];
       var pris = s.etape === 'jouer', n = p.sel.length;
-      return [['Prenez une carte', pris ? 'fait' : 'ici'], ['Posez, si vous voulez', pris ? n >= 3 ? 'ici' : 'libre' : ''], ['Jetez une carte', pris && n < 3 ? 'ici' : '']];
+      return [['Prenez une carte', pris ? 'fait' : 'ici'], ['Posez, si vous voulez', pris ? n >= 3 ? 'ici' : 'libre' : ''], ['Jetez une carte', pris ? n < 3 ? 'ici' : 'libre' : '']];
     },
     rappel: function (p) { return p.s.etape === 'piocher' ? 'À vous : prenez une carte' : p.sel.length >= 3 ? 'Touchez « Poser »' : 'Pour finir votre tour, jetez une carte'; },
     classe: function (p, id) {
@@ -1227,7 +1324,7 @@
     piocher: function (p, source) {
       var s = p.s;
       if (s.gagnant >= 0 || s.tour !== 0) { signe(corps.querySelector('[data-rami=' + source + ']')); return; }
-      if (s.etape !== 'piocher') { Rami.erreur(p, 'Vous avez déjà pris une carte'); return; }
+      if (s.etape !== 'piocher') { aide('Vous avez déjà pioché. Posez si vous voulez, sinon jetez une carte', true); return; } // sa main ne tremble pas : on croirait qu'il faut jouer (Tanguy, 29/12)
       var r = window.PapoteRami.piocher(s, 0, source);
       if (!r.ok) { Rami.erreur(p, r.raison); return; }
       p.commence = true; p.neuves = null;
@@ -1237,11 +1334,13 @@
     choisir: function (p, id, b) {
       var s = p.s;
       if (s.gagnant >= 0 || s.tour !== 0) { signe(b); return; }
-      if (s.etape === 'piocher') { Rami.erreur(p, 'Prenez d’abord une carte'); return; }
+      if (s.etape === 'piocher') { aide('Prenez d’abord une carte', true); var un = corps.querySelector('.jx-etape.ici'); if (un) signe(un, 'jx-rappel'); return; }
       var i = p.sel.indexOf(id);
       if (i >= 0) p.sel.splice(i, 1); else p.sel.push(id);
       b.className = Rami.classe(p, id);
       Rami.boutons(p);
+      var loin = s.aPose[0] ? allumer(p, window.PapoteRami) : -1;
+      if (loin >= 0) { p.montrer = loin; Rami.redessiner(p); return; }
       aide(Rami.aide());
       garder();
     },
@@ -1263,8 +1362,8 @@
     completer: function (p, n) {
       var s = p.s;
       if (s.gagnant >= 0 || s.tour !== 0 || s.etape !== 'jouer') { signe(corps.querySelector('[data-combi="' + n + '"]')); return; }
-      if (p.sel.length !== 1) { Rami.erreur(p, 'Choisissez une seule carte'); return; }
-      var r = window.PapoteRami.completer(s, 0, p.sel[0], n);
+      if (!p.sel.length || !s.aPose[0]) { aide(!s.aPose[0] ? 'D’abord, posez 51 points de votre main' : 'Touchez d’abord votre carte', true); return; }
+      var r = window.PapoteRami.completerAvec(s, 0, p.sel, n);
       if (!r.ok) { Rami.erreur(p, r.raison); return; }
       p.sel = [];
       if (s.gagnant === 0) p.fini = true;
@@ -1273,7 +1372,9 @@
     },
     jeter: function (p) {
       var s = p.s;
-      if (p.sel.length !== 1) { Rami.erreur(p, p.sel.length ? 'Choisissez une seule carte à jeter' : 'Touchez d’abord la carte à jeter'); return; }
+      // Plusieurs cartes levées et on préfère jeter : elles redescendent, rien n'oblige à poser (Tanguy, 29/12).
+      if (p.sel.length > 1) { p.sel = []; Rami.redessiner(p); aide('Touchez la carte à jeter'); return; }
+      if (!p.sel.length) { aide('Touchez d’abord la carte à jeter', true); return; }
       var r = window.PapoteRami.jeter(s, 0, p.sel[0]);
       if (!r.ok) { Rami.erreur(p, r.raison); return; }
       p.sel = []; p.nouvelle = null;
@@ -1288,8 +1389,17 @@
           if (p.fini || !dernier || dernier.coup !== 'jeter') return;
           var posees = coups.some(function (c) { return c.coup === 'poser' || c.coup === 'completer'; });
           aide((posees ? 'Anatole a posé, puis jeté ' : 'Anatole a jeté ') + nomCarte(dernier.carte), true);
+        }, Rami.dire, function (c) {
+          var jetee = c.source === 'jetee';
+          Anime.prendre(jetee ? Rami.carteHtml(c.carte) : '<span class="jx-dos-c grand"></span>', corps.querySelector('[data-rami=' + (jetee ? 'jetee' : 'pioche') + '] > span'), corps.querySelector('.jx-ordi-nb .jx-visage'), corps, VOL_PRISE);
         });
       }, ATTENTE_ORDI);
+    },
+    // Ce qu'Anatole fait, en quelques mots, au moment où il le fait.
+    dire: function (c) {
+      if (c.coup === 'piocher') return c.source === 'jetee' ? 'Anatole prend la carte jetée' : 'Anatole pioche une carte';
+      if (c.coup === 'poser') return 'Anatole pose ' + c.groupes[0].length + ' cartes';
+      return 'Anatole ' + (c.coup === 'completer' ? 'ajoute ' : 'jette ') + nomCarte(c.carte) + (c.coup === 'completer' ? ' à la table' : '');
     },
     refaire: function (s, c) {
       var R = window.PapoteRami;
@@ -1598,7 +1708,11 @@
       var n = p.sel.length;
       if (Jetons.bloque(s)) return 'Rien à poser : vous passez';
       if (!n) return s.posesDuTour || s.aPioche ? 'Posez, ou « J’ai fini »' : s.pioche.length ? 'Posez, ou piochez' : 'Pioche vide : posez, ou passez';
-      if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
+      if (n > 1 && s.aPose[0] && window.PapoteJetons.places(s, 0, p.sel).length) return 'Posez-les sur ce qui s’allume';
+      if (n === 1 && window.PapoteJetons.places(s, 0, p.sel).length) {
+        return s.aPose[0] ? 'Posez-le sur ce qui s’allume' : 'Il va sur la table, après vos 30 points';
+      }
+      if (n === 1) return 'Il faut au moins 3 jetons pour poser';
       if (n === 2) return 'Il faut au moins 3 jetons pour poser';
       return aideDePose(window.PapoteJetons, Jetons.decouper, s.mains[0].filter(function (j) { return p.sel.indexOf(j.id) >= 0; }), s.aPose[0], 'jetons');
     },
@@ -1667,7 +1781,7 @@
     },
     redessiner: function (p) {
       if (ecran !== 'jetons' || parties.jetons !== p) { garder(); return; }
-      redessinerAnime(function () { Jetons.dessiner(p); }, Jetons.origine);
+      redessinerAnime(function () { Jetons.dessiner(p); }, Jetons.origine, null, p.geste ? VOL_GESTE : 0);
       if (Anime && p.s.gagnant >= 0) Anime.arriver(corps.querySelectorAll('.jx-fin-mot, .jx-fin-reste > span'), 70, 500);
       aide(Jetons.aide());
       marquerFin(p);
@@ -1684,21 +1798,23 @@
       }
       // Un seul bouton bleu à la fois : « Poser » quand 3 jetons sont levés, sinon « Piocher » / « J'ai fini ».
       if (aMoi && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
-      if (aMoi && n < 3) fin.removeAttribute('hidden'); else fin.setAttribute('hidden', '');
+      if (aMoi) fin.removeAttribute('hidden'); else fin.setAttribute('hidden', '');
+      fin.classList[n < 3 ? 'add' : 'remove']('plein'); // rien n'oblige à poser (Tanguy, 29/12)
       fin.innerHTML = s.posesDuTour || s.aPioche ? 'J’ai fini' : s.pioche.length ? 'Piocher' : 'Passer';
       fin.classList.remove('jx-conseil');
       if (aMoi) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+      allumer(p, aMoi && s.aPose[0] ? window.PapoteJetons : null);
       montrerEtapes('jetons', p);
     },
-    // Ici on pose d'abord, si on peut ; piocher finit le tour, sauf si le jeton pioché permet de poser.
+    // Ici on pose, si on peut et si on veut ; piocher finit le tour.
     etapes: function (p) {
       var s = p.s, encore = s.posesDuTour || s.aPioche;
       if (s.gagnant >= 0) return null;
-      if (s.tour === 1) return [['Anatole joue…', 'fait']];
+      if (s.tour === 1) return [[p.geste || 'Anatole joue…', 'lui']];
       if (Jetons.bloque(s)) return [['Vous passez', 'fait']];
       var poser = p.sel.length >= 3;
       return [[encore ? 'Posez encore, si vous voulez' : 'Posez, si vous pouvez', poser ? 'ici' : 'libre'],
-        [encore ? 'Touchez « J’ai fini »' : s.pioche.length ? 'Sinon, piochez' : 'Sinon, passez', poser ? '' : 'ici']];
+        [encore ? 'Touchez « J’ai fini »' : s.pioche.length ? 'Sinon, piochez' : 'Sinon, passez', poser ? 'libre' : 'ici']];
     },
     rappel: function (p) {
       var s = p.s;
@@ -1713,6 +1829,8 @@
       if (i >= 0) p.sel.splice(i, 1); else p.sel.push(id);
       b.className = 'jx-carte-main' + (i >= 0 ? '' : ' choisie') + (p.nouveau === id ? ' nouvelle' : '');
       Jetons.boutons(p);
+      var loin = s.aPose[0] ? allumer(p, window.PapoteJetons) : -1;
+      if (loin >= 0) { p.montrer = loin; Jetons.redessiner(p); return; }
       aide(Jetons.aide());
       garder();
     },
@@ -1729,25 +1847,17 @@
     completer: function (p, n) {
       var s = p.s;
       if (s.gagnant >= 0 || s.tour !== 0) { signe(corps.querySelector('[data-combi="' + n + '"]')); return; }
-      if (p.sel.length !== 1) { Jetons.erreur(p, 'Choisissez un seul jeton'); return; }
-      var r = window.PapoteJetons.completer(s, 0, p.sel[0], n);
+      if (!p.sel.length || !s.aPose[0]) { aide(!s.aPose[0] ? 'D’abord, posez 30 points à vous' : 'Touchez d’abord votre jeton', true); return; }
+      var r = window.PapoteJetons.completerAvec(s, 0, p.sel, n);
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
       p.sel = []; p.commence = true; p.neuves = null;
       if (s.gagnant === 0) p.fini = true;
       Jetons.redessiner(p);
     },
     finir: function (p) {
-      var J = window.PapoteJetons, s = p.s, pris = null, r;
-      // On pioche d'abord ; si le jeton permet de poser, c'est encore à Mamie, sinon son tour finit tout seul.
-      if (!s.posesDuTour && !s.aPioche && s.pioche.length && s.tour === 0 && s.gagnant < 0) {
-        pris = J.piocher(s, 0).pioche;
-        if (J.peutPoser(s, 0)) {
-          p.sel = []; p.commence = true; p.neuves = null; p.nouveau = pris.id;
-          Jetons.redessiner(p);
-          return;
-        }
-      }
-      r = J.finirTour(s, 0);
+      // « Piocher » pioche et finit toujours le tour ; « J'ai fini » seulement quand on a posé (Tanguy, 29/12 : « quand je
+      // peux poser ça me dit j'ai fini au lieu de juste piocher, ça n'a pas de sens »).
+      var s = p.s, r = window.PapoteJetons.finirTour(s, 0), pris = r.pioche;
       if (!r.ok) { Jetons.erreur(p, r.raison); return; }
       p.sel = []; p.commence = true; p.neuves = null;
       p.nouveau = pris ? pris.id : null;
@@ -1760,8 +1870,14 @@
         var vide = !p.s.pioche.length;
         montrerTour('jetons', p, function (s) { return window.PapoteJetons.ordiJoue(s, null, niveauDe('jetons', p.niveau).ordi); }, Jetons.refaire, Jetons.redessiner, function (coups) {
           if (!p.fini && !Jetons.bloque(p.s)) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'Anatole a posé des jetons' : vide ? 'Anatole passe' : 'Anatole a pioché', true);
+        }, Jetons.dire, function () {
+          Anime.prendre('<span class="jx-j an-dos"></span>', corps.querySelector('.jx-pioche-nb'), corps.querySelector('.jx-ordi-nb .jx-visage'), corps, VOL_PRISE);
         });
       }, ATTENTE_ORDI);
+    },
+    dire: function (c) {
+      if (c.coup === 'piocher') return 'Anatole pioche un jeton';
+      return c.coup === 'poser' ? 'Anatole pose ' + c.groupes[0].length + ' jetons' : 'Anatole ajoute un jeton à la table';
     },
     refaire: function (s, c) {
       var J = window.PapoteJetons;

@@ -32,7 +32,7 @@
    * origine(e) : d'où vient une carte qui n'était pas à l'écran (élément, ou null = elle apparaît sans voyage).
    * decalage : temps entre deux cartes qui arrivent (distribution).
    */
-  function voyager(racine, avant, origine, decalage) {
+  function voyager(racine, avant, origine, decalage, lent) {
     if (!possible()) return;
     var l = racine.querySelectorAll('[data-id]'), plan = [], n = 0, i;
     // Toutes les mesures d'abord, les animations ensuite : une seule mise en page.
@@ -50,7 +50,7 @@
     racine.classList.add('an-vol');
     var fin = 0;
     for (i = 0; i < plan.length; i++) {
-      var p = plan[i], duree = p.attente || Math.abs(p.dy) > 40 ? 480 : 300;
+      var p = plan[i], duree = p.neuve && lent || (p.attente || Math.abs(p.dy) > 40 ? 480 : 300);
       fin = Math.max(fin, p.attente + duree);
       p.e.style.transformOrigin = '0 0';
       jouer(p.e, [
@@ -123,6 +123,26 @@
     setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); sauter(vers); }, 800);
   }
 
+  // Une carte prise par l'ordinateur : elle quitte la pile, grossit un instant sous les yeux, puis rejoint son visage.
+  function prendre(html, de, vers, racine, duree) {
+    if (!possible() || !de || !vers) return;
+    var a = de.getBoundingClientRect(), b = vers.getBoundingClientRect(), r = racine.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    var e = document.createElement('span');
+    e.className = 'an-copie an-prise';
+    e.innerHTML = html;
+    e.style.left = a.left + 'px'; e.style.top = a.top + 'px';
+    racine.appendChild(e);
+    var c = e.getBoundingClientRect(), dx = b.left + b.width / 2 - a.left - c.width / 2, dy = b.top + b.height / 2 - a.top - c.height / 2;
+    jouer(e, [
+      { transform: 'none', opacity: 1 },
+      { transform: 'translate(' + (r.width * 0.2) + 'px,0) scale(1.35)', opacity: 1, offset: 0.35 },
+      { transform: 'translate(' + (r.width * 0.2) + 'px,0) scale(1.35)', opacity: 1, offset: 0.6 },
+      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.3)', opacity: 0.2 }
+    ], { duration: duree, easing: 'ease-in-out', fill: 'both' });
+    setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); sauter(vers); }, duree);
+  }
+
   // ---------- Fête ----------
 
   var TEINTES = ['#fbbf24', '#4f46e5', '#db2777', '#15803d', '#3b82f6'];
@@ -168,7 +188,7 @@
   }
 
   window.PapoteAnime = {
-    photo: photo, voyager: voyager, ramasser: ramasser, sauter: sauter, vague: vague, arriver: arriver, voler: voler,
+    photo: photo, voyager: voyager, ramasser: ramasser, sauter: sauter, vague: vague, arriver: arriver, voler: voler, prendre: prendre,
     confettis: confettis, feter: feter, jouer: jouer, REBOND: REBOND
   };
 })();
