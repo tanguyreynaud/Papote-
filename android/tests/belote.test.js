@@ -142,6 +142,23 @@ test('l\'ordinateur ne joue jamais une carte interdite et ne regarde pas les aut
   }
 });
 
+test('niveau Classique : les adversaires respectent les règles, le partenaire joue de son mieux', () => {
+  const h = graine(77);
+  let adversaires = 0;
+  for (let g = 0; g < 200; g++) {
+    let s;
+    do { s = B.nouvelleDonne(g % 4, h); while (s.etape === 'enchere') B.ordiJoue(s, true, h); } while (s.etape === 'rien');
+    while (s.etape === 'jeu') {
+      const qui = s.tour, mieux = B.choisirCarte(s).id;
+      const r = B.ordiJoue(s, true, h);
+      assert.ok(r.ok, r.raison);
+      if (qui === 2) assert.strictEqual(r.carte.id, mieux);
+      if (qui % 2 && r.carte.id !== mieux) adversaires++;
+    }
+  }
+  assert.ok(adversaires > 200, 'ils jouent moins bien : ' + adversaires);
+});
+
 test('l\'ordinateur prend avec un bon jeu, passe avec un mauvais', () => {
   const s = B.nouvelleDonne(3, graine(4));
   s.retournee = K(7, 'C');

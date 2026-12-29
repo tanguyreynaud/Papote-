@@ -162,8 +162,61 @@ test('météo : le jour, le saint, six jours suivants (nouvel an compris) ; viei
   try {
     await b.toucher('[data-loisir=meteo]');
     assert.deepStrictEqual(await textes(b, '.lz-aujourdhui > *:not(.lz-air)'), ['Vendredi1er janvier', 'Jour de l’An']);
-    assert.strictEqual(await b.texte('.lz-attente'), 'La météo arrive bientôt.');
+    assert.strictEqual(await b.texte('.lz-choisir-ville'), 'Choisir ma ville');
     assert.deepStrictEqual(await debords(b), []);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('météo : sans ville, elle choisit la sienne par le code postal ; elle peut en changer ; ni vieille météo, ni impasse', async () => {
+  const b = await demarrer('2026-12-29T10:00:00');
+  const taper = async (c) => { for (const x of c) await b.toucher(`[data-chiffre="${x}"]`); };
+  const derniere = async () => (await b.appels('meteoChercher')).pop().args;
+  const villes = (n) => Array.from({ length: n }, (_, i) => ({ nom: i ? 'Saint-Julien-en-Saint-Alban ' + i : 'Aubenas', detail: '07200 · Ardèche', lat: 44.6, lon: 4.4 }));
+  try {
+    await b.toucher('[data-loisir=meteo]'); await b.avancer(500);
+    assert.strictEqual(await b.texte('.lz-choisir-ville'), 'Choisir ma ville');
+    assert.ok(!(await b.visible('.lz-changer-ville')));
+    await capture(b, 'ville-1-sans');
+    await b.toucher('.lz-choisir-ville'); await b.avancer(500);
+    await taper('07200');
+    assert.deepStrictEqual(await derniere(), ['07200', 1]);
+    assert.strictEqual(await b.texte('.lz-ville-mot'), 'On cherche…');
+    await capture(b, 'ville-2-code');
+    // Rien trouvé, puis internet qui ne répond pas : on le dit, on efface et on recommence.
+    await b.android('onVilles', { n: 1, villes: [] });
+    assert.match(await b.texte('.lz-ville-mot'), /On ne trouve pas/);
+    assert.deepStrictEqual(await debords(b), []);
+    await b.toucher('[data-chiffre=Effacer]'); await taper('0');
+    await b.avancer(21000);
+    assert.match(await b.texte('.lz-ville-mot'), /n’a pas abouti/);
+    await b.toucher('[data-chiffre=Effacer]'); await taper('0');
+    await b.android('onVilles', { n: 2, villes: villes(1) }); // réponse d'avant : laissée
+    assert.strictEqual(await b.texte('.lz-ville-mot'), 'On cherche…');
+    await b.android('onVilles', { n: 3, villes: villes(8) }); await b.avancer(500);
+    assert.strictEqual((await textes(b, '.lz-commune')).length, 6);
+    assert.deepStrictEqual(await debords(b), []);
+    await capture(b, 'ville-3-liste');
+    await b.toucher('.df-aprespage'); await b.avancer(300);
+    assert.strictEqual((await textes(b, '.lz-commune')).length, 2);
+    await b.toucher('.df-avantpage'); await b.avancer(300);
+    await b.toucher('.lz-commune'); await b.avancer(500);
+    assert.deepStrictEqual((await b.appels('meteoChoose')).map((a) => a.args), [['Aubenas', 44.6, 4.4]]);
+    assert.strictEqual(await b.texte('.lz-attente'), 'La météo arrive bientôt.');
+    await b.android('onWeather', METEO); await b.avancer(500);
+    assert.strictEqual(await b.texte('.lz-ma-ville'), 'Aubenas');
+    assert.strictEqual((await textes(b, '.lz-semaine .lz-carte')).length, 6);
+    await capture(b, 'ville-4-meteo');
+    // « Changer de ville » : le temps de l'ancienne disparaît tout de suite.
+    await b.toucher('.lz-changer-ville'); await b.avancer(300);
+    await taper('69006');
+    await b.android('onVilles', { n: 4, villes: [{ nom: 'Lyon', detail: '69006 · Rhône', lat: 45.7, lon: 4.8 }] }); await b.avancer(500);
+    assert.strictEqual(await b.texte('.jx-titre'), 'C’est bien ici ?');
+    await capture(b, 'ville-5-une');
+    await b.toucher('.lz-commune'); await b.avancer(500);
+    assert.strictEqual((await textes(b, '.lz-semaine .lz-carte')).length, 0);
+    assert.strictEqual(await b.texte('.lz-ma-ville'), 'Lyon');
+    assert.ok(!(await b.visible('.lz-choisir-ville')));
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -194,6 +247,7 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await repondre(b, true);
     assert.strictEqual((await quiz(b)).etoiles, 1);
     await capture(b, 'vrai-7-bonne-reponse');
+    assert.strictEqual(await b.visible('.lz-dit'), false, 'bien répondu : rien à préciser');
     // Répondu : retoucher une réponse ne change rien.
     await b.toucher('.lz-reponse:not(.bonne):not(.retiree)');
     assert.strictEqual((await quiz(b)).etoiles, 1);
@@ -201,6 +255,11 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await repondre(b, false);
     assert.strictEqual((await quiz(b)).etoiles, 1);
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.lz-reponse.bonne').length), 1, 'la bonne est montrée');
+    // Pas la bonne : dit en toutes lettres et par une croix, pas seulement par la couleur (Tanguy, 29/12).
+    assert.strictEqual(await b.texte('.lz-theme'), 'Ce n’était pas ça');
+    assert.strictEqual(await b.texte('.lz-reponse.touchee .lz-dit'), 'Votre réponse');
+    assert.strictEqual(await b.texte('.lz-reponse.bonne .lz-dit'), 'La bonne réponse');
+    assert.ok(await b.visible('.lz-reponse.touchee .lz-coche'));
     assert.doesNotMatch(await b.texte('#view-jeux'), /faux|perdu|erreur|dommage/i);
     // « Accueil » puis « Loisirs » : la question en cours est toujours là, aussi après un redémarrage de la page.
     await b.toucher('.jx-accueil');
@@ -240,14 +299,16 @@ test('quiz : niveau, partie 1, bonne et mauvaise réponse, Aide-moi, médaille g
     await capture(b, 'vrai-4-parties');
     // Les 30 parties, dix par dix ; on revient sur la dizaine de la partie jouée.
     const numeros = async () => (await textes(b, '[data-partie] .lz-num')).join(' ');
-    for (const [bouton, premiers] of [['Parties 11 à 20', '11 12'], ['Parties 21 à 30', '21 22'], ['Parties 1 à 10', '1 2']]) {
-      assert.strictEqual(await b.texte('.lz-page'), bouton);
-      await b.toucher('.lz-page');
+    const pages = () => b.page.evaluate(() => ['.df-avantpage', '.df-aprespage'].map((q) => document.querySelector(q).style.visibility !== 'hidden'));
+    assert.deepStrictEqual(await pages(), [false, true]);
+    for (const [bouton, premiers, ou] of [['.df-aprespage', '11 12', [true, true]], ['.df-aprespage', '21 22', [true, false]], ['.df-avantpage', '11 12', [true, true]], ['.df-avantpage', '1 2', [false, true]]]) {
+      await b.toucher(bouton);
       await b.avancer(500);
       assert.ok((await numeros()).startsWith(premiers + ' '), await numeros());
+      assert.deepStrictEqual(await pages(), ou);
       assert.deepStrictEqual(await debords(b), []);
     }
-    await b.toucher('.lz-page');
+    await b.toucher('.df-aprespage');
     await b.toucher('[data-partie="12"]');
     assert.strictEqual(await b.texte('.lz-retour'), 'Retour');
     await b.toucher('.lz-retour');
@@ -335,7 +396,8 @@ test('animations : rien ne reste après, la fête s\'en va, et sans elles les je
       await b.toucher('.jx-bas .jx-btn');
       // Une donne de belote entière : aucune copie de carte oubliée, chaque carte visible une seule fois.
       await b.toucher('[data-jeu=belote]');
-      for (let i = 0; i < 200 && !(await b.visible('.jx-autre')); i++) {
+      await b.toucher('[data-niveau=classique]');
+      for (let i = 0; i < 260 && !(await b.visible('.jx-autre')); i++) {
         await b.page.evaluate(() => { const e = document.querySelector('[data-prendre], .jx-bel-main .jx-carte-main:not(.interdite)'); if (e && /^(À vous|Prenez|Choisissez)/.test(document.querySelector('.jx-aide').textContent)) e.click(); });
         await b.avancer(950);
         const ids = await b.page.evaluate(() => [...document.querySelectorAll('.jx-corps [data-id]')].map((e) => e.getAttribute('data-id')));
@@ -461,30 +523,58 @@ test('journal : on lit tout de suite en suite, page par page, rien de coupé ; u
       assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
       assert.strictEqual((await textes(b, '.jx-tuile')).length, 6);
       await capture(b, `journal-${d}-01`);
-      await b.toucher('[data-rubrique=femme]');
       let n = 0;
-      for (const [id, nom] of JOURNAL.rubriques) for (let p = 0; p < 2; p++) {
-        await b.avancer(500);
-        assert.strictEqual(await b.texte('.jx-titre'), nom);
-        assert.strictEqual((await b.texte('.lz-texte h2')).replace(/\u00a0/g, ' '), TEXTES[d][id].pages[p][0]);
-        assert.strictEqual(await b.texte('.lz-page-num'), `Page ${p + 1} sur 2`);
-        // Titre, texte et numéro de page ne se touchent pas.
-        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom]; }));
-        if (!(r[0][1] + 4 < r[1][0] && r[1][1] + 30 < r[2][0])) serres.push(d + ' ' + TEXTES[d][id].pages[p][0]);
-        await capture(b, `journal-${d}-${10 + n++}`);
-        if (n < 12) { assert.strictEqual(await b.texte('.lz-fort'), p ? 'Histoire suivante' : 'Lire la suite'); await b.toucher('.lz-fort'); }
+      for (const [id, nom] of JOURNAL.rubriques) {
+        assert.ok(!(await b.visible(`[data-rubrique=${id}] .lz-lu`)), 'pas encore lue');
+        await b.toucher(`[data-rubrique=${id}]`);
+        for (let p = 0; p < 2; p++) {
+          await b.avancer(500);
+          assert.strictEqual(await b.texte('.jx-titre'), nom);
+          assert.strictEqual((await b.texte('.lz-texte h2')).replace(/\u00a0/g, ' '), TEXTES[d][id].pages[p][0]);
+          assert.strictEqual(await b.texte('.lz-page-num'), `Page ${p + 1} sur 2`);
+          // Titre, texte et numéro de page ne se touchent pas.
+          const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => [e.offsetTop, e.offsetTop + e.offsetHeight]));
+          if (!(r[0][1] + 4 < r[1][0] && r[1][1] + 30 < r[2][0])) serres.push(d + ' ' + TEXTES[d][id].pages[p][0]);
+          await capture(b, `journal-${d}-${10 + n++}`);
+          if (!p) { assert.strictEqual(await b.texte('.lz-fort'), 'Lire la suite'); assert.ok(!(await b.visible('.lz-avant'))); await b.toucher('.lz-fort'); }
+        }
+        assert.ok(!(await b.visible('.lz-fort')), 'la dernière page : « Page précédente », rien d’autre à lire');
+        assert.strictEqual(await b.texte('.lz-avant'), 'Page précédente');
+        if (id === 'femme') {
+          await b.toucher('.lz-avant');
+          assert.strictEqual(await b.texte('.lz-page-num'), 'Page 1 sur 2');
+          await b.toucher('.lz-fort');
+        }
+        await b.toucher('.lz-retour'); // de la page 2, droit au journal
+        assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
+        assert.strictEqual(await b.texte(`[data-rubrique=${id}] .lz-lu`), 'Lu');
       }
-      assert.ok(!(await b.visible('.lz-fort')), 'la dernière page : plus de bouton');
-      await b.toucher('.lz-retour');
-      assert.strictEqual(await b.texte('.lz-page-num'), 'Page 1 sur 2');
-      await b.toucher('.lz-retour');
-      assert.strictEqual(await b.texte('.jx-titre'), 'Journal du jour');
+      await capture(b, `journal-${d}-22`);
       await b.toucher('.lz-retour');
       assert.strictEqual((await textes(b, '.lz-tuile')).length, 5);
       assert.deepStrictEqual(await erreurs(b), []);
     } finally { await b.fermer(); }
   }
   assert.deepStrictEqual(serres, []);
+});
+
+test('journal : même avec des lettres un peu plus larges (autre tablette), titre, texte et numéro de page ne se touchent pas', async () => {
+  // Le 4 février, page 2 : sur une autre machine le titre passait sur deux lignes et le texte touchait « Page 2 sur 2 » (25/12).
+  for (const [d, id] of [['02-04', 'nature'], ['04-17', 'region'], ['12-07', 'nature'], ['12-09', 'femme']]) for (const large of ['.004em', '.012em', '.02em']) {
+    const b = await demarrer(`2027-${d}T10:00:00`, METEO);
+    try {
+      await b.page.addStyleTag({ content: `.lz-texte > * { letter-spacing: ${large}; }` });
+      await b.toucher('[data-loisir=journal]');
+      await b.avancer(500);
+      await b.toucher(`[data-rubrique=${id}]`);
+      for (let p = 0; p < 2; p++) {
+        await b.avancer(500);
+        const r = await b.page.evaluate(() => [...document.querySelectorAll('.lz-texte > *')].map((e) => [e.offsetTop, e.offsetTop + e.offsetHeight]));
+        assert.ok(r[0][1] + 4 < r[1][0] && r[1][1] + 30 < r[2][0], `${d} ${id} page ${p + 1}, lettres ${large} : ${JSON.stringify(r)}`);
+        if (!p) await b.toucher('.lz-fort');
+      }
+    } finally { await b.fermer(); }
+  }
 });
 
 test('journal : le mois suivant est lu dès la veille, sans redémarrer la tablette', async () => {

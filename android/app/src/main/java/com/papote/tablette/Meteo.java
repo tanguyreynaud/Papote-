@@ -47,12 +47,17 @@ final class Meteo {
         String lo = String.valueOf(lon);
         if (name.equals(p.getString("meteoNom", null)) && la.equals(p.getString("meteoLat", null))
                 && lo.equals(p.getString("meteoLon", null))) return false;
-        p.edit().putString("meteoNom", name).putString("meteoLat", la).putString("meteoLon", lo).apply();
+        // Le temps gardé est celui de l'ancienne ville : il ne sera ni rejoué ni remontré au démarrage.
+        lastBody = null;
+        lastModified = null;
+        p.edit().putString("meteoNom", name).putString("meteoLat", la).putString("meteoLon", lo)
+                .remove("meteoDerniere").remove("meteoDerniereA").apply();
         return true;
     }
 
     static void forget(Context c) {
-        prefs(c).edit().remove("meteoNom").remove("meteoLat").remove("meteoLon").remove("meteoPassee").apply();
+        prefs(c).edit().remove("meteoNom").remove("meteoLat").remove("meteoLon").remove("meteoPassee")
+                .remove("meteoFamille").remove("meteoAEcrire").apply();
     }
 
     /**
@@ -60,11 +65,18 @@ final class Meteo {
      * Service gratuit de l'État (geo.api.gouv.fr), sans clé.
      */
     static JSONArray searchPostcode(Http http, String code) {
+        JSONArray found = villesDuCode(http, code);
+        return found == null ? new JSONArray() : found;
+    }
+
+    /** Les mêmes, ou null si le service n'a pas répondu : l'écran distingue « aucune ville » et « pas d'internet ». */
+    static JSONArray villesDuCode(Http http, String code) {
         JSONArray out = new JSONArray();
+        if (code == null || !code.matches("\\d{5}")) return out;
         try {
             Http.Response r = http.request("GET", "https://geo.api.gouv.fr/communes?codePostal=" + code
                     + "&fields=nom,centre,departement&format=json", null, null, null);
-            if (!r.ok()) return out;
+            if (!r.ok()) return null;
             JSONArray communes = new JSONArray(r.body);
             List<JSONObject> list = new ArrayList<>();
             for (int i = 0; i < communes.length(); i++) {
@@ -83,6 +95,7 @@ final class Meteo {
             for (JSONObject o : list) out.put(o);
         } catch (Exception e) {
             Log.w(TAG, "Recherche par code postal", e);
+            return null;
         }
         return out;
     }
@@ -311,17 +324,34 @@ final class Meteo {
         name = name.trim();
         Double lat = number(vf, "lat");
         Double lon = number(vf, "lon");
+        // Le dernier qui choisit a raison (Tanguy, 29/12) : le réglage de la famille n'est appliqué que s'il a changé
+        // depuis la dernière fois. Sinon la ville qu'elle vient de choisir elle-même repartait à la lecture suivante.
+        String signature = signature(name, lat, lon);
+        if (signature.equals(prefs(c).getString("meteoFamille", null))) return false;
         if (lat == null || lon == null) {
             // Même nom que la ville en cours : rien à chercher.
-            if (name.equals(name(c)) && hasCity(c)) return false;
+            if (name.equals(name(c)) && hasCity(c)) { familleVue(c, signature); return false; }
             JSONArray found = search(http, name);
             if (found.length() == 0) return false;
             JSONObject first = found.optJSONObject(0);
             lat = first.optDouble("lat");
             lon = first.optDouble("lon");
         }
+        familleVue(c, signature);
         return save(c, name, lat, lon);
     }
+
+    static String signature(String name, Double lat, Double lon) { return name + "|" + lat + "|" + lon; }
+
+    /** Réglage de la famille déjà pris en compte ; il l'emporte sur un choix de la tablette pas encore écrit. */
+    static void familleVue(Context c, String signature) {
+        prefs(c).edit().putString("meteoFamille", signature).remove("meteoAEcrire").apply();
+    }
+
+    /** Ville choisie sur la tablette, à écrire comme réglage de la famille pour que l'appli montre la même. */
+    static void aEcrire(Context c) { prefs(c).edit().putBoolean("meteoAEcrire", true).apply(); }
+
+    static boolean resteAEcrire(Context c) { return prefs(c).getBoolean("meteoAEcrire", false); }
 
     private static Double number(JSONObject fields, String key) {
         JSONObject v = fields.optJSONObject(key);

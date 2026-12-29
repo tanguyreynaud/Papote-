@@ -195,6 +195,20 @@
   var nomMois = ''; // son mois : les dessins propres au mois
   var rang = 0, page = 0;
 
+  // Les histoires lues jusqu'au bout aujourd'hui : « Lu » sur leur tuile (Tanguy, 29/12). Le lendemain, tout est neuf.
+  var CLE = 'papote.journal';
+  function cleJour() { var d = new Date(); return d.getFullYear() + '-' + mois(d) + '-' + d.getDate(); }
+  function luesAujourdhui() {
+    try { var g = JSON.parse(localStorage.getItem(CLE) || 'null'); if (g && g.jour === cleJour() && g.lus) return g.lus; } catch (e) { /* illisible : rien de lu */ }
+    return {};
+  }
+  function marquerLue(id) {
+    var l = luesAujourdhui();
+    if (l[id]) return;
+    l[id] = 1;
+    try { localStorage.setItem(CLE, JSON.stringify({ jour: cleJour(), lus: l })); } catch (e) { /* sans stockage : pas de marque */ }
+  }
+
   function rubrique(id) { for (var i = 0; i < RUBRIQUES.length; i++) if (RUBRIQUES[i][0] === id) return RUBRIQUES[i]; return null; }
 
   // Le fichier du mois de demain est lu dès la veille : le 1er, la tuile est là tout de suite. Un mois pas encore écrit : rien.
@@ -235,6 +249,7 @@
   function journal() {
     lues = duJour();
     jour = new Date().getDate();
+    var deja = luesAujourdhui();
     nomMois = mois(new Date());
     if (!lues.length) { C.montrer('loisirs'); return; }
     C.titre('Journal du jour');
@@ -244,6 +259,7 @@
         var r = rubrique(lues[i].id);
         var b = C.el('button', 'jx-tuile lz-th-' + r[0], dessin(r[2]) + '<span class="jx-nom">' + r[1] + '</span>');
         b.setAttribute('data-rubrique', r[0]);
+        if (deja[r[0]]) b.appendChild(C.el('span', 'lz-lu', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>Lu'));
         C.on(b, 'click', function () { rang = i; page = 0; C.montrer('histoire'); });
         tout.appendChild(b);
       })(i);
@@ -252,6 +268,15 @@
     arriver(tout, '.jx-tuile', 60);
     arriver(tout, '.jx-tuile svg', 60, 200);
     bas([retour('Retour', function () { C.montrer('loisirs'); })]);
+  }
+
+  // Selon la tablette, un titre peut passer sur deux lignes et pousser le texte sur « Page 1 sur 2 » : on réduit alors
+  // le titre, puis le texte, juste ce qu'il faut (offset… : les animations d'arrivée ne comptent pas).
+  function tenir(tx) {
+    var h = tx.children[0], p = tx.children[1], n = tx.children[2], v = Math.min(window.innerWidth, window.innerHeight) / 100;
+    if (!p.offsetHeight) return;
+    if (h.offsetHeight > 12 * v) h.className = 'long';
+    for (var t = 5.4; t > 4.7 && n.offsetTop - p.offsetTop - p.offsetHeight < 4 * v; t -= 0.2) p.style.fontSize = t.toFixed(1) + 'vmin';
   }
 
   function histoire() {
@@ -266,11 +291,14 @@
     tx.appendChild(C.el('p', 'lz-page-num', 'Page ' + (page + 1) + ' sur ' + x.pages.length));
     tout.appendChild(tx);
     C.corps(tout);
+    tenir(tx);
     if (!page) arriver(tout, '.lz-image svg', 0); // le dessin ne bouge plus quand on tourne la page
     arriver(tout, '.lz-texte > *', 90, 60);
-    var boutons = [retour('Retour', function () { if (page) { page--; C.montrer('histoire'); } else C.montrer('journal'); })];
+    if (page + 1 === x.pages.length) marquerLue(x.id);
+    // « Retour » ramène toujours au journal ; les pages ont leurs deux boutons (Tanguy, 29/12).
+    var boutons = [retour('Retour', function () { C.montrer('journal'); })];
+    if (page) boutons.push(C.bouton('Page précédente', 'lz-avant', function () { page--; C.montrer('histoire'); }));
     if (page + 1 < x.pages.length) boutons.push(C.bouton('Lire la suite', 'plein lz-fort', function () { page++; C.montrer('histoire'); }));
-    else if (rang + 1 < lues.length) boutons.push(C.bouton('Histoire suivante', 'plein lz-fort', function () { rang++; page = 0; C.montrer('histoire'); }));
     bas(boutons);
   }
 

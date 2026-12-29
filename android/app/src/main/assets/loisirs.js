@@ -61,6 +61,8 @@
   };
   var RETOUR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var COCHE = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // La réponse touchée quand ce n'était pas la bonne : une croix, pas seulement une couleur.
+  var CROIX = '<svg class="lz-coche" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>';
   var ETOILE = 'M12 2.2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.7 5.9 21l1.2-6.8-5-4.8 6.9-.9z';
   function etoile(pleine) {
     return '<svg class="lz-etoile' + (pleine ? ' pleine' : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ETOILE + '"/></svg>';
@@ -189,12 +191,85 @@
       semaine.appendChild(c);
       n++;
     }
-    if (!n) semaine.appendChild(C.el('p', 'lz-attente', 'La météo arrive bientôt.'));
+    var choix = !!m.chercher, versVille = function () { ville = { code: '', etat: '', villes: [], page: 0 }; C.montrer('ville'); };
+    if (!n && choix && !m.ville) {
+      // Aucune ville réglée par la famille : elle la choisit elle-même (Tanguy, 29/12).
+      var vide = C.el('div', 'lz-sans-ville');
+      vide.appendChild(C.el('p', '', 'Quel temps fait-il chez vous ?'));
+      vide.appendChild(C.bouton('Choisir ma ville', 'plein lz-choisir-ville', versVille));
+      semaine.appendChild(vide);
+    } else if (!n) semaine.appendChild(C.el('p', 'lz-attente', 'La météo arrive bientôt.'));
     page.appendChild(semaine);
     C.corps(page);
     // Une météo neuve arrivée pendant qu'on regarde ne refait pas l'entrée.
     if (!C.surPlace()) { arriver(page, '.lz-carte', 60); arriver(page, '.lz-ciel svg', 60, 250); }
-    bas([retour('Retour', versLoisirs)]);
+    if (m.ville) C.enHaut(C.el('span', 'lz-ma-ville' + (m.ville.length > 18 ? ' long' : ''), m.ville));
+    bas([retour('Retour', versLoisirs)].concat(choix && m.ville ? [C.bouton('Changer de ville', 'lz-changer-ville', versVille)] : []));
+  }
+
+  // Sa ville, par le code postal : dix gros chiffres, puis la liste de ses communes. Ni clavier ni orthographe.
+  var ville = null, VILLES = 6; // { code, etat: '' | 'cherche' | 'choix' | 'rien' | 'coupe', villes, page }
+  function maVille() {
+    if (!ville) ville = { code: '', etat: '', villes: [], page: 0 };
+    var v = ville, m = C.meteo();
+    if (v.etat === 'choix') { communes(v, m); return; }
+    C.titre('Ma ville');
+    var page = C.el('div', 'lz-ville'), g = C.el('div', 'lz-ville-code'), cases = '';
+    g.appendChild(C.el('p', '', 'Tapez votre code postal'));
+    for (var i = 0; i < 5; i++) cases += '<i' + (i === v.code.length ? ' class="ici"' : '') + '>' + (v.code.charAt(i) || '') + '</i>';
+    g.appendChild(C.el('div', 'lz-cases', cases));
+    g.appendChild(C.el('p', 'lz-ville-mot', v.etat === 'cherche' ? 'On cherche…' : v.etat === 'rien' ? 'On ne trouve pas de ville avec ce code postal.'
+      : v.etat === 'coupe' ? 'La recherche n’a pas abouti. Vous pouvez réessayer dans un moment.' : ''));
+    page.appendChild(g);
+    var t = C.el('div', 'lz-chiffres');
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'Effacer'].forEach(function (c) {
+      var b = C.el(c ? 'button' : 'span', c ? 'lz-chiffre' + (c === 'Effacer' ? ' effacer' : '') : 'lz-chiffre vide', c);
+      if (c) { b.setAttribute('data-chiffre', c); C.on(b, 'click', function () { taper(c, this); }); }
+      t.appendChild(b);
+    });
+    page.appendChild(t);
+    C.corps(page);
+    bas([retour('Retour', function () { C.montrer('meteo'); })]);
+  }
+  function taper(c, bouton) {
+    var v = ville;
+    if (c === 'Effacer') { if (!v.code) { C.signe(bouton); return; } v.code = v.code.slice(0, -1); v.etat = ''; }
+    // Complet : un chiffre de plus ne change rien, il faut d'abord effacer.
+    else if (v.code.length === 5) { C.signe(bouton); return; }
+    else v.code += c;
+    if (v.code.length === 5) { v.etat = 'cherche'; chercher(v); }
+    C.montrer('ville', true);
+  }
+  function chercher(v) {
+    var code = v.code, fini = false;
+    var recu = function (villes) {
+      if (fini) return;
+      fini = true;
+      if (ville !== v || v.code !== code || v.etat !== 'cherche') return; // effacé ou quitté entre-temps
+      v.etat = !villes ? 'coupe' : villes.length ? 'choix' : 'rien';
+      v.villes = villes || [];
+      v.page = 0;
+      if (C.vue().className.indexOf('jx-ville') >= 0) C.montrer('ville', v.etat !== 'choix');
+    };
+    setTimeout(function () { recu(null); }, 20000);
+    C.meteo().chercher(code, recu);
+  }
+  function communes(v, m) {
+    C.titre(v.villes.length > 1 ? 'Touchez votre ville' : 'C’est bien ici ?');
+    var l = C.el('div', 'lz-communes' + (v.villes.length === 1 ? ' une' : '')), derniere = Math.ceil(v.villes.length / VILLES) - 1;
+    v.villes.slice(v.page * VILLES, (v.page + 1) * VILLES).forEach(function (c) {
+      var b = C.el('button', 'lz-carte lz-commune' + (c.nom.length > 20 ? ' long' : ''));
+      var nom = C.el('b', ''), detail = C.el('small', '');
+      nom.textContent = c.nom; detail.textContent = c.detail;
+      b.appendChild(nom); b.appendChild(detail);
+      C.on(b, 'click', function () { ville = null; m.choisir(c); C.montrer('meteo'); });
+      l.appendChild(b);
+    });
+    C.corps(l);
+    if (derniere) C.enHaut(C.el('span', 'df-combien', (v.page + 1) + ' sur ' + (derniere + 1)));
+    arriver(l, '.lz-carte', 50);
+    bas([retour('Retour', function () { v.etat = ''; v.code = ''; C.montrer('ville'); })]);
+    C.tourner(v.page, derniere, function (p) { v.page = p; C.montrer('ville'); });
   }
 
   // Couleur du ciel d'une carte, d'après le code météo.
@@ -349,11 +424,10 @@
     }
     C.corps(rang);
     arriver(rang, '.lz-carte', 35);
-    var autre = (page + 1) % (window.PapoteQuestions.parties / 10);
-    bas([
-      retour('Retour', function () { aller('niveaux'); }),
-      C.bouton('Parties ' + (autre * 10 + 1) + ' à ' + (autre * 10 + 10), 'lz-fort lz-page', function () { page = autre; aller('parties'); })
-    ]);
+    var derniere = window.PapoteQuestions.parties / 10 - 1;
+    C.enHaut(C.el('span', 'df-combien', (page + 1) + ' sur ' + (derniere + 1)));
+    bas([retour('Retour', function () { aller('niveaux'); })]);
+    C.tourner(page, derniere, function (p) { page = p; aller('parties'); });
   }
 
   var GENTILS = ['Exact !', 'Bien vu !', 'Juste !', 'C’est ça !', 'Bravo !'];
@@ -375,10 +449,11 @@
     C.enHaut(rang);
 
     var page = C.el('div', 'lz-question');
-    // Bonne réponse : le thème laisse la place à un mot gentil.
-    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', motGentil()) : C.el('span', 'lz-theme', q.theme));
+    // Répondu : le thème laisse la place à un mot gentil, ou dit doucement que ce n'était pas ça (Tanguy, 29/12 : on
+    // touchait la mauvaise, la bonne passait en vert et on croyait avoir trouvé).
+    page.appendChild(juste ? C.el('span', 'lz-theme lz-juste', motGentil()) : fait ? C.el('span', 'lz-theme lz-acote', 'Ce n’était pas ça') : C.el('span', 'lz-theme', q.theme));
     page.appendChild(C.el('h2', q.q.length > 46 ? 'long' : '', q.q));
-    var rep = C.el('div', 'lz-reponses'), premiere = false;
+    var rep = C.el('div', 'lz-reponses' + (fait && !juste ? ' acote' : '')), premiere = false;
     // Les trois réponses à la même taille, celle de la plus longue : aucune ne se remarque. Un mot ne se coupe pas.
     var taille = q.choix.reduce(function (m, t) {
       var mot = t.split(/[\s-]+/).reduce(function (n, x) { return Math.max(n, x.length); }, 0);
@@ -392,7 +467,9 @@
         else if (!premiere) { premiere = true; cls += ' premiere'; }
         if (fait && c === q.bonne) cls += ' bonne';
         else if (fait && c === jeu.repondu) cls += ' touchee';
-        var b = C.el('button', cls, (fait && c === q.bonne ? COCHE : '') + '<span>' + t + '</span>');
+        var dit = fait && !juste ? (c === q.bonne ? 'La bonne réponse' : c === jeu.repondu ? 'Votre réponse' : '') : '';
+        if (fait && !juste && !dit) cls += ' passee';
+        var b = C.el('button', cls, (dit ? '<small class="lz-dit">' + (c === q.bonne ? COCHE : CROIX) + dit + '</small>' : fait && c === q.bonne ? COCHE : '') + '<span>' + t + '</span>');
         if (jeu.retire === c) b.setAttribute('disabled', '');
         C.on(b, 'click', function () { repondre(c, b); });
         rep.appendChild(b);
@@ -418,9 +495,10 @@
     C.montrer('quiz', true);
     if (!Anime) return;
     var bonne = document.querySelector('.lz-reponse.bonne');
-    Anime.sauter(bonne);
     Anime.arriver(document.querySelectorAll('.lz-plus'), 0, 250);
+    // Pas la bonne : rien ne saute, ça ressemblerait à une réussite.
     if (!jeu.etoiles[jeu.i]) return;
+    Anime.sauter(bonne);
     // L'étoile gagnée vole de la réponse jusqu'à sa place en haut.
     Anime.sauter(document.querySelector('.lz-juste'));
     Anime.voler(etoile(true), bonne, document.querySelector('.lz-etoiles .lz-etoile:nth-child(' + total(jeu) + ')'), C.vue());
@@ -495,7 +573,7 @@
     bas(boutons);
   }
 
-  var ECRANS = { loisirs: menu, meteo: meteo, quiz: quiz };
+  var ECRANS = { loisirs: menu, meteo: meteo, ville: maVille, quiz: quiz };
   if (window.PapoteDefi) ECRANS.defi = window.PapoteDefi.dessiner; // defi.js
   if (Journal) { ECRANS.journal = Journal.ecrans.journal; ECRANS.histoire = Journal.ecrans.histoire; }
   window.PapoteLoisirs = {

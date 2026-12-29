@@ -103,6 +103,17 @@ button.lz-carte:active, .lz-reponse:active { -webkit-transform: scale(.98); tran
 .lz-reponse.touchee { border-color: #1e3a8a; }
 .lz-reponse.bonne { background: #15803d; border-color: #15803d; color: #fff; }
 .lz-coche { width: 9vmin; height: 9vmin; }
+/* Quiz, pas la bonne : la réponse touchée porte une croix et « Votre réponse », la bonne le dit aussi, la troisième s'efface. */
+/* Rouge : demandé par Tanguy, 29/12. */
+.lz-reponses .lz-reponse.touchee { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; }
+/* Un peu plus petit, pour la ligne « Votre réponse » au-dessus de deux lignes de texte. */
+.lz-reponses.acote .lz-reponse { font-size: 7.6vmin; padding-top: .4vmin; padding-bottom: .4vmin; }
+.lz-reponses.acote .lz-reponse.long { font-size: 6.6vmin; }
+.lz-reponses.acote .lz-reponse.tres-long { font-size: 5.8vmin; }
+.lz-reponses .lz-reponse.passee { opacity: .45; }
+.lz-dit { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: .6vmin; white-space: nowrap; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.3vmin; font-weight: 700; line-height: 1.1; }
+.lz-dit .lz-coche { width: 5.6vmin; height: 5.6vmin; margin-right: .8vmin; }
+.lz-theme.lz-acote { background: #fee2e2; color: #7f1d1d; }
 .lz-plus { -webkit-flex-shrink: 0; flex-shrink: 0; max-width: 146vmin; margin: 2.4vmin 0 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 700; line-height: 1.2; text-align: center; color: #22201d; }
 
 .lz-fin { position: relative; -webkit-flex: 1; flex: 1; overflow: hidden; background: #fef3c7; border-color: #fcd34d; border-radius: 5vmin; color: #78350f; }
@@ -127,6 +138,8 @@ body.night .lz-etoile:not(.pleine) path { fill: #252238; stroke: #6b6494; }
 body.night .lz-suite { background: #3730a3; border-color: #3730a3; color: #fff; }
 body.night .lz-reponse { background: #22304d; border-color: #3b5788; color: #cfe0ff; }
 body.night .lz-reponse.touchee { border-color: #cfe0ff; }
+body.night .lz-reponses .lz-reponse.touchee { background: #4c1d1d; border-color: #f87171; color: #fecaca; }
+body.night .lz-theme.lz-acote { background: #4c1d1d; color: #fecaca; }
 body.night .lz-reponse.bonne { background: #166534; border-color: #166534; color: #fff; }
 body.night .lz-fin { background: #3b3320; border-color: #6b5a2c; color: #f5deb0; }
 
@@ -206,3 +219,43 @@ body.night .lz-themes svg, body.night .lz-image svg { opacity: .85; }
 .lz-du-jour .lz-etoile:not(.pleine) path { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .7); }
 .lz-plus.deux { max-width: 116vmin; }
 body.night .lz-plus { color: #e6e3f0; }
+
+/* ---------- Journal : « Lu », « Page précédente » (29/12) ---------- */
+.lz-themes .jx-tuile { position: relative; }
+.lz-lu { position: absolute; right: 1.6vmin; top: 1.6vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: .9vmin 2.2vmin; border-radius: 4vmin; background: #15803d; color: #fff; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.9vmin; font-weight: 700; line-height: 1.1; }
+.lz-themes .lz-lu svg { width: 3.6vmin; height: 3.6vmin; margin-right: .9vmin; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 1; }
+.jeux.jx-histoire .jx-bas .lz-avant { width: 46vmin; margin-left: 3vmin; }
+
+/* ---------- Météo : sa ville (29/12) ---------- */
+.lz-ma-ville { margin-left: auto; margin-right: 4vmin; font-size: 5vmin; font-weight: 700; white-space: nowrap; color: #22201d; }
+.lz-ma-ville.long { font-size: 4.2vmin; }
+.jeux.jx-meteo .jx-bas .lz-changer-ville { width: 44vmin; margin-left: auto; }
+.lz-sans-ville { margin: auto; text-align: center; }
+.lz-sans-ville p { margin: 0 0 5vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
+.lz-sans-ville .lz-choisir-ville { margin: 0 auto; width: 62vmin; min-height: 15vmin; font-size: 6vmin; }
+.lz-ville { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-width: 0; }
+.lz-ville-code { -webkit-flex: 1; flex: 1; min-width: 0; margin-right: 5vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; }
+.lz-ville-code p { margin: 0; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6vmin; font-weight: 800; color: #22201d; }
+.lz-ville-code .lz-ville-mot { min-height: 15vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.8vmin; font-weight: 700; line-height: 1.25; }
+.lz-cases { display: -webkit-flex; display: flex; margin: 5vmin 0; }
+.lz-cases i { width: 12vmin; height: 15vmin; margin: 0 .8vmin; border: .5vmin solid #c7c2f0; border-radius: 2.5vmin; background: #fff; font-family: 'Bricolage Grotesque', sans-serif; font-style: normal; font-size: 9vmin; font-weight: 800; line-height: 14vmin; color: #22201d; }
+.lz-cases i.ici { border: .8vmin solid #3730a3; line-height: 13.4vmin; }
+.lz-chiffres { width: 72vmin; -webkit-flex-shrink: 0; flex-shrink: 0; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-content: space-between; align-content: space-between; }
+.lz-chiffre { width: 32%; height: 23%; border: .5vmin solid #bfdbfe; border-radius: 4vmin; background: #dbeafe; color: #1e3a8a; font-family: 'Bricolage Grotesque', sans-serif; font-size: 8.4vmin; font-weight: 800; }
+.lz-chiffre.vide { visibility: hidden; }
+.lz-chiffre.effacer { background: #fff; border-color: #e0ddfb; color: #3730a3; font-size: 4.8vmin; }
+.lz-chiffre:active { -webkit-transform: scale(.97); transform: scale(.97); }
+.lz-communes { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: flex-start; align-content: flex-start; -webkit-justify-content: space-between; justify-content: space-between; }
+.lz-commune { width: 49%; height: 31%; margin-bottom: 1.8vmin; padding: 1vmin 3vmin; text-align: center; }
+.lz-commune b { font-size: 6vmin; line-height: 1.1; }
+.lz-commune.long b { font-size: 4.9vmin; }
+.lz-commune small { margin-top: .8vmin; font-family: 'Bricolage Grotesque', sans-serif; font-size: 4vmin; font-weight: 700; color: #57534e; }
+.lz-communes.une { -webkit-justify-content: center; justify-content: center; -webkit-align-content: center; align-content: center; }
+.lz-communes.une .lz-commune { width: 90vmin; height: 45%; }
+body.night .lz-ma-ville, body.night .lz-sans-ville p, body.night .lz-ville-code p, body.night .lz-cases i { color: #e6e3f0; }
+body.night .lz-cases i { background: #252238; border-color: #5b5490; }
+body.night .lz-chiffre { background: #2b2f5e; border-color: #4a4f8c; color: #e6e3f0; }
+body.night .lz-chiffre.effacer { background: #252238; }
+body.night .lz-commune small { color: #cfc9e2; }
+.lz-semaine .lz-sans-ville, .lz-semaine .lz-attente { width: 100%; height: 100%; margin: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.lz-semaine .lz-choisir-ville { -webkit-flex: none; flex: none; }

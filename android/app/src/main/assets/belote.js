@@ -2,7 +2,7 @@
  * Règles de la belote contre l'ordinateur (menu « Loisirs », 23/12). Rien d'affiché ici : seulement les règles, pour que
  * l'écran (plus tard) et les essais (android/tests/belote.test.js) s'appuient sur la même chose.
  * Belote classique à quatre : Mamie (0) et son partenaire l'ordinateur (2) contre deux ordinateurs (1 et 3), qui jouent
- * dans l'ordre 0, 1, 2, 3. 32 cartes, 5 chacun puis une carte retournée ; on prend à la couleur retournée (1er tour) ou à
+ * dans l'ordre 0, 1, 2, 3 (à l'écran : Mamie, sa gauche, en face, sa droite : le sens des aiguilles d'une montre). 32 cartes, 5 chacun puis une carte retournée ; on prend à la couleur retournée (1er tour) ou à
  * une autre (2e tour) ; le preneur reçoit la retournée et 2 cartes, les autres 3. Il faut fournir ; sinon couper (sauf si
  * son partenaire est maître) ; monter à l'atout ; surcouper quand on peut,
  * sinon jouer un atout plus petit. Belote-rebelote, dix de der, capot.
@@ -218,11 +218,11 @@
     }
     return { force: f, atouts: atouts };
   }
-  function ordiEnchere(s) {
+  function choisirEnchere(s) {
     var moi = s.tour, main = s.mains[moi].concat([s.retournee]);
     if (s.tourEnchere === 1) {
       var f = forceMain(main, s.retournee.c);
-      return encherir(s, moi, f.force >= 6 && f.atouts >= 3 ? s.retournee.c : 'passe');
+      return f.force >= 6 && f.atouts >= 3 ? s.retournee.c : 'passe';
     }
     var best = 'passe', bestF = 5.5;
     for (var i = 0; i < COULEURS.length; i++) {
@@ -230,8 +230,9 @@
       var g = forceMain(s.mains[moi], COULEURS[i]);
       if (g.atouts >= 3 && g.force > bestF) { best = COULEURS[i]; bestF = g.force; }
     }
-    return encherir(s, moi, best);
+    return best;
   }
+  function ordiEnchere(s) { return encherir(s, s.tour, choisirEnchere(s)); }
 
   // Carte la plus forte de sa couleur encore en jeu ?
   function estMaitre(s, carte) {
@@ -289,10 +290,24 @@
     }
     return plusFaible(permis, atout);
   }
-  function ordiJoue(s) {
+  /*
+   * Niveau Classique : les deux adversaires jouent comme des débutants. Ils entament au petit bonheur, ne retiennent pas
+   * les cartes tombées et ne donnent pas de points à leur partenaire ; ils respectent les règles et ne trichent pas.
+   * Le partenaire de Mamie, lui, joue toujours de son mieux.
+   */
+  function choisirFacile(s, hasard) {
+    var moi = s.tour, atout = s.atout, permis = coupsPermis(s, moi);
+    if (!s.pli.length) return permis[Math.floor((hasard || Math.random)() * permis.length)];
+    var gagnantes = equipe(maitreDuPli(s.pli, atout)) === equipe(moi) ? [] : permis.filter(function (c) {
+      return maitreDuPli(s.pli.concat([{ joueur: moi, carte: c }]), atout) === moi;
+    });
+    if (gagnantes.length) return gagnantes.slice().sort(function (a, b) { return force(b, atout) - force(a, atout); })[0];
+    return plusFaible(permis, atout);
+  }
+  function ordiJoue(s, facile, hasard) {
     if (s.etape === 'enchere') return ordiEnchere(s);
     if (s.etape !== 'jeu') return erreur('La donne est finie');
-    return jouer(s, s.tour, choisirCarte(s).id);
+    return jouer(s, s.tour, (facile && equipe(s.tour) === 1 ? choisirFacile(s, hasard) : choisirCarte(s)).id);
   }
 
   // Pour l'écran : la main rangée par couleur (atout en premier), puis par force.
@@ -306,7 +321,7 @@
 
   var api = {
     paquet: paquet, nouvelleDonne: nouvelleDonne, encherir: encherir, coupsPermis: coupsPermis, jouer: jouer,
-    maitreDuPli: maitreDuPli, ordiJoue: ordiJoue, ordiEnchere: ordiEnchere, choisirCarte: choisirCarte,
+    maitreDuPli: maitreDuPli, ordiJoue: ordiJoue, ordiEnchere: ordiEnchere, choisirEnchere: choisirEnchere, choisirFacile: choisirFacile, choisirCarte: choisirCarte,
     trierMain: trierMain, valeur: valeur, equipe: equipe
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

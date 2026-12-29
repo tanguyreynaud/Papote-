@@ -3,7 +3,7 @@
  * dates : année|événement, à remettre dans l'ordre (« Avant, après »).
  * duos : { nom, l: ['à gauche|à droite'] }, à remettre ensemble ; jamais deux réponses possibles dans un même thème ; du plus connu au moins connu.
  * intrus : trois qui vont ensemble|l'intrus|ce que les trois autres ont en commun. doux : Classique ; corses : Expert.
- * croises : mot|définition (« Les mots croisés ») ; les grilles sont fabriquées par defi-exercices.js.
+ * croises : mot|définition (précision, cachée à l'Expert) (« Les mots croisés ») ; les grilles sont fabriquées par defi-exercices.js.
  * On parle à un adulte : ni leçon, ni guerre, ni malheur.
  */
 (function () {
@@ -72,40 +72,40 @@
       ]
     },
     croises: [
-      'PLAGE|On y pose sa serviette', 'LIVRE|Il se dévore sans fourchette', 'RADIO|Elle parle dans la cuisine', 'SABLE|On en fait des châteaux', 'MARCHE|On y va le panier au bras',
-      'VALSE|Elle se danse à trois temps', 'BOUGIE|On la souffle à son anniversaire', 'JARDIN|On y cultive son bonheur', 'FACTEUR|Il passe avec le courrier', 'PHARE|Il guide les marins',
-      'POMME|Newton la vit tomber', 'ORANGE|Fruit et couleur à la fois', 'CITRON|On le presse, même sans être en retard', 'MOULIN|Daudet en a envoyé des lettres', 'TRAIN|Il ne passe pas toujours à l’heure',
-      'GARE|Lieu des retrouvailles', 'QUAI|Au bord du train ou du fleuve', 'OPERA|On y chante au lieu de parler', 'PIANO|Il a des touches noires et blanches', 'VIOLON|Il ne va pas sans archet',
-      'TANGO|Il vient de Buenos Aires', 'CINEMA|Le septième art', 'ECRAN|La toile du projectionniste', 'ACTEUR|Il joue la comédie', 'SCENE|On y monte pour jouer',
-      'BRIE|Un fromage de Meaux', 'BEURRE|Salé, pour les Bretons', 'CREPE|On la retourne à la Chandeleur', 'CIDRE|Il pétille en Normandie', 'HUITRE|Elle cache parfois une perle',
-      'PERLE|Trésor de l’huître', 'BAGUE|Bijou de fiançailles', 'COLLIER|Il se porte autour du cou', 'MONTRE|Elle donne l’heure au poignet', 'HORLOGE|Son tic-tac remplit la maison',
-      'NUAGE|Il passe dans le ciel', 'ORAGE|Il gronde les soirs d’été', 'NEIGE|Le manteau blanc de l’hiver', 'VERGLAS|Il transforme la route en patinoire', 'BRUME|Elle voile le petit matin',
-      'SOLEIL|Celui de minuit brille au nord', 'ETOILE|Le berger a la sienne', 'LUNE|On la décroche par amour', 'AURORE|Quand la nuit s’en va', 'MATIN|Il commence au chant du coq',
-      'CERISE|La dernière touche du gâteau', 'FRAISE|La gariguette en est une', 'MELON|Fruit ou chapeau', 'PECHE|Fruit ou loisir au bord de l’eau', 'RAISIN|En grappe avant d’être en bouteille',
-      'VIGNE|Elle court sur les coteaux', 'CAVE|Les bonnes bouteilles y dorment', 'VERRE|On le lève à votre santé', 'TASSE|Elle attend le café', 'SUCRE|En morceaux ou en poudre',
-      'SALADE|Verte, avec sa vinaigrette', 'OLIVE|Elle donne son huile', 'TOMATE|Farcie, elle régale', 'CAROTTE|Elle rend aimable, dit-on', 'POIREAU|Asperge du pauvre',
-      'OIGNON|Il fait pleurer le cuisinier', 'RECETTE|Le secret du cuisinier', 'TABLIER|On l’enfile pour cuisiner', 'MARMITE|Obélix y tomba petit', 'CASSEROLE|Elle va sur le feu',
-      'ROSE|Reine des fleurs', 'TULIPE|Fleur de Hollande', 'MUGUET|On l’offre le premier mai', 'LILAS|Mauve ou blanc, il embaume', 'VIOLETTE|Fleur modeste de Toulouse',
-      'SAPIN|Roi des forêts à Noël', 'CHENE|Il donne des glands', 'FORET|Le domaine des grands arbres', 'SENTIER|Petit chemin', 'COLLINE|Plus douce que la montagne',
-      'CHAMOIS|Acrobate des Alpes', 'MARMOTTE|Championne de la sieste', 'RENARD|Il flatte le corbeau', 'CORBEAU|Il lâche son fromage', 'CIGALE|Elle chante tout l’été',
-      'FOURMI|Elle n’est pas prêteuse', 'ABEILLE|Ouvrière du miel', 'MIEL|Il coule de la ruche', 'RUCHE|Maison des abeilles', 'PAPILLON|Ancienne chenille',
-      'CANARD|En confit, ou à l’orange', 'CYGNE|Noble oiseau du lac', 'HIBOU|Il veille quand on dort', 'MOUETTE|Elle rit au-dessus du port', 'DAUPHIN|Fils de roi ou roi des vagues',
-      'BALEINE|Géante des mers', 'REQUIN|Spielberg en a fait une vedette', 'BATEAU|Il tangue sur les flots', 'VOILE|Le vent la gonfle', 'ANCRE|On la lève pour partir',
-      'PORT|Abri des bateaux', 'MAREE|Elle monte et descend deux fois par jour', 'CORSE|L’île de Beauté', 'PARIS|Capitale des amoureux',
-      'VENISE|La ville aux gondoles', 'ROME|Tous les chemins y mènent', 'ESPAGNE|On y danse le flamenco', 'EGYPTE|Pays des pyramides', 'BRETAGNE|Terre de menhirs',
-      'VALISE|On la boucle avant de partir', 'VOYAGE|Il forme la jeunesse', 'BILLET|Pour le train ou dans la poche', 'CARTE|Postale, routière ou à jouer', 'LETTRE|Elle voyage sous enveloppe',
-      'TIMBRE|Il fait voyager le courrier', 'STYLO|Il a remplacé la plume', 'PLUME|Légère, elle écrivait bien', 'PAPIER|Celui de verre est rugueux', 'JOURNAL|On y lit les nouvelles',
-      'ROMAN|Une histoire à lire', 'POEME|Il a souvent des rimes', 'THEATRE|Il fait lever le rideau', 'RIDEAU|Il se tire à la fenêtre', 'FENETRE|On y prend l’air',
-      'PORTE|On y frappe avant d’entrer', 'CLEF|Elle ouvre la porte', 'MAISON|Rien ne vaut la sienne', 'GRENIER|On y retrouve de vieux trésors', 'ESCALIER|Une marche après l’autre',
-      'BALCON|Juliette y écoutait Roméo', 'FAUTEUIL|On s’y installe le soir', 'LAMPE|Aladin la frotta', 'MIROIR|Il réfléchit sans penser', 'TAPIS|Il vole dans les contes',
-      'COUSSIN|Doux ami du canapé', 'LAINE|Elle se tricote l’hiver', 'AIGUILLE|Dans une botte de foin', 'BOUTON|Il ferme la chemise', 'CHAPEAU|On le tire pour féliciter',
-      'ECHARPE|Elle tient chaud au cou', 'MANTEAU|On le sort aux premiers froids', 'ROBE|Longue pour le bal', 'SOIE|Le ver la file', 'DENTELLE|Fierté de Calais',
-      'PARFUM|Quelques gouttes suffisent', 'BIJOU|Il se range dans un coffret', 'CADEAU|On le déballe', 'FETE|On y danse jusqu’au matin', 'MUSIQUE|Elle adoucit les mœurs',
-      'REFRAIN|On le reprend en chœur', 'GUITARE|Brassens ne la quittait pas', 'ACCORDEON|Le piano du bal musette', 'TROMPETTE|L’instrument de Louis Armstrong', 'BELOTE|Quatre joueurs et un atout',
-      'ATOUT|Il coupe à la belote', 'DAMIER|Plateau noir et blanc', 'TIERCE|Pari sur les chevaux', 'CHEVAL|Il galope', 'SELLE|Pour monter à cheval ou à vélo',
-      'VELO|La petite reine', 'PEDALE|On appuie dessus pour avancer', 'BALLON|Le footballeur court après', 'TENNIS|On y joue à Roland-Garros', 'MAILLOT|Jaune pour le premier du Tour',
-      'SOURIRE|Celui de la Joconde est célèbre', 'AMOUR|Il rend aveugle', 'BAISER|Celui de Rodin est en marbre', 'COPAIN|Il partage le pain', 'VOISIN|Il habite à côté',
-      'SECRET|Il ne se répète pas', 'REVE|Il vient en dormant', 'SIESTE|Le petit somme d’après déjeuner', 'DIMANCHE|Jour du gigot', 'AUTOMNE|Saison des feuilles mortes'
+      'PLAGE|On y pose sa serviette (bord de mer)', 'LIVRE|Il se dévore sans fourchette (lecture)', 'RADIO|Elle parle dans la cuisine (appareil)', 'SABLE|On en fait des châteaux (bord de mer)', 'MARCHE|On y va le panier au bras (commerçants)',
+      'VALSE|Elle se danse à trois temps (danse)', 'BOUGIE|On la souffle à son anniversaire (lumière)', 'JARDIN|On y cultive son bonheur (fleurs et légumes)', 'FACTEUR|Il passe avec le courrier (métier)', 'PHARE|Il guide les marins (bord de mer)',
+      'POMME|Newton la vit tomber (fruit)', 'ORANGE|Fruit et couleur à la fois (agrume)', 'CITRON|On le presse, même sans être en retard (agrume)', 'MOULIN|Daudet en a envoyé des lettres (grandes ailes)', 'TRAIN|Il ne passe pas toujours à l’heure (transport)',
+      'GARE|Lieu des retrouvailles (voyageurs)', 'QUAI|Au bord du train ou du fleuve (on y attend)', 'OPERA|On y chante au lieu de parler (spectacle)', 'PIANO|Il a des touches noires et blanches (musique)', 'VIOLON|Il ne va pas sans archet (musique)',
+      'TANGO|Il vient de Buenos Aires (danse)', 'CINEMA|Le septième art (films)', 'ECRAN|La toile du projectionniste (films)', 'ACTEUR|Il joue la comédie (métier)', 'SCENE|On y monte pour jouer (théâtre)',
+      'BRIE|Un fromage de Meaux (à pâte molle)', 'BEURRE|Salé, pour les Bretons (tartine)', 'CREPE|On la retourne à la Chandeleur (dessert)', 'CIDRE|Il pétille en Normandie (boisson)', 'HUITRE|Elle cache parfois une perle (fruit de mer)',
+      'PERLE|Trésor de l’huître (bijou)', 'BAGUE|Bijou de fiançailles (au doigt)', 'COLLIER|Il se porte autour du cou (bijou)', 'MONTRE|Elle donne l’heure au poignet (bracelet)', 'HORLOGE|Son tic-tac remplit la maison (grande, dans l’entrée)',
+      'NUAGE|Il passe dans le ciel (météo)', 'ORAGE|Il gronde les soirs d’été (météo)', 'NEIGE|Le manteau blanc de l’hiver (météo)', 'VERGLAS|Il transforme la route en patinoire (météo)', 'BRUME|Elle voile le petit matin (météo)',
+      'SOLEIL|Celui de minuit brille au nord (il chauffe)', 'ETOILE|Le berger a la sienne (ciel de nuit)', 'LUNE|On la décroche par amour (ciel de nuit)', 'AURORE|Quand la nuit s’en va (lever du jour)', 'MATIN|Il commence au chant du coq (moment du jour)',
+      'CERISE|La dernière touche du gâteau (petit fruit rouge)', 'FRAISE|La gariguette en est une (fruit rouge)', 'MELON|Fruit ou chapeau (de Cavaillon)', 'PECHE|Fruit ou loisir au bord de l’eau (à la ligne)', 'RAISIN|En grappe avant d’être en bouteille (fruit)',
+      'VIGNE|Elle court sur les coteaux (pour le vin)', 'CAVE|Les bonnes bouteilles y dorment (sous la maison)', 'VERRE|On le lève à votre santé (pour boire)', 'TASSE|Elle attend le café (avec sa soucoupe)', 'SUCRE|En morceaux ou en poudre (dans le café)',
+      'SALADE|Verte, avec sa vinaigrette (légume)', 'OLIVE|Elle donne son huile (petit fruit du Midi)', 'TOMATE|Farcie, elle régale (rouge et ronde)', 'CAROTTE|Elle rend aimable, dit-on (légume orange)', 'POIREAU|Asperge du pauvre (légume long)',
+      'OIGNON|Il fait pleurer le cuisinier (légume à éplucher)', 'RECETTE|Le secret du cuisinier (à suivre pas à pas)', 'TABLIER|On l’enfile pour cuisiner (vêtement)', 'MARMITE|Obélix y tomba petit (grand récipient)', 'CASSEROLE|Elle va sur le feu (avec un manche)',
+      'ROSE|Reine des fleurs (avec des épines)', 'TULIPE|Fleur de Hollande (à bulbe)', 'MUGUET|On l’offre le premier mai (clochettes blanches)', 'LILAS|Mauve ou blanc, il embaume (arbuste)', 'VIOLETTE|Fleur modeste de Toulouse (fleur et couleur)',
+      'SAPIN|Roi des forêts à Noël (arbre)', 'CHENE|Il donne des glands (arbre)', 'FORET|Le domaine des grands arbres (nature)', 'SENTIER|Petit chemin (promenade)', 'COLLINE|Plus douce que la montagne (petite hauteur)',
+      'CHAMOIS|Acrobate des Alpes (animal)', 'MARMOTTE|Championne de la sieste (animal des montagnes)', 'RENARD|Il flatte le corbeau (animal roux)', 'CORBEAU|Il lâche son fromage (oiseau noir)', 'CIGALE|Elle chante tout l’été (insecte du Midi)',
+      'FOURMI|Elle n’est pas prêteuse (petit insecte)', 'ABEILLE|Ouvrière du miel (insecte)', 'MIEL|Il coule de la ruche (sucré, doré)', 'RUCHE|Maison des abeilles (essaim)', 'PAPILLON|Ancienne chenille (insecte)',
+      'CANARD|En confit, ou à l’orange (il fait coin-coin)', 'CYGNE|Noble oiseau du lac (blanc, long cou)', 'HIBOU|Il veille quand on dort (oiseau de nuit)', 'MOUETTE|Elle rit au-dessus du port (oiseau de mer)', 'DAUPHIN|Fils de roi ou roi des vagues (animal marin)',
+      'BALEINE|Géante des mers (animal)', 'REQUIN|Spielberg en a fait une vedette (poisson à grandes dents)', 'BATEAU|Il tangue sur les flots (transport)', 'VOILE|Le vent la gonfle (sur un mât)', 'ANCRE|On la lève pour partir (elle retient le navire)',
+      'PORT|Abri des bateaux (au bord de l’eau)', 'MAREE|Elle monte et descend deux fois par jour (bord de mer)', 'CORSE|L’île de Beauté (Ajaccio)', 'PARIS|Capitale des amoureux (tour Eiffel)',
+      'VENISE|La ville aux gondoles (Italie)', 'ROME|Tous les chemins y mènent (Italie)', 'ESPAGNE|On y danse le flamenco (Madrid)', 'EGYPTE|Pays des pyramides (le Nil)', 'BRETAGNE|Terre de menhirs (région de Brest)',
+      'VALISE|On la boucle avant de partir (bagage)', 'VOYAGE|Il forme la jeunesse (départ au loin)', 'BILLET|Pour le train ou dans la poche (argent ou transport)', 'CARTE|Postale, routière ou à jouer (rectangle de papier)', 'LETTRE|Elle voyage sous enveloppe (courrier)',
+      'TIMBRE|Il fait voyager le courrier (petit, à coller)', 'STYLO|Il a remplacé la plume (pour écrire)', 'PLUME|Légère, elle écrivait bien (d’oiseau)', 'PAPIER|Celui de verre est rugueux (en feuilles)', 'JOURNAL|On y lit les nouvelles (presse)',
+      'ROMAN|Une histoire à lire (livre)', 'POEME|Il a souvent des rimes (en vers)', 'THEATRE|Il fait lever le rideau (spectacle)', 'RIDEAU|Il se tire à la fenêtre (tissu)', 'FENETRE|On y prend l’air (carreaux)',
+      'PORTE|On y frappe avant d’entrer (à la maison)', 'CLEF|Elle ouvre la porte (trousseau)', 'MAISON|Rien ne vaut la sienne (on y habite)', 'GRENIER|On y retrouve de vieux trésors (sous le toit)', 'ESCALIER|Une marche après l’autre (pour monter)',
+      'BALCON|Juliette y écoutait Roméo (à l’étage)', 'FAUTEUIL|On s’y installe le soir (meuble)', 'LAMPE|Aladin la frotta (lumière)', 'MIROIR|Il réfléchit sans penser (on s’y regarde)', 'TAPIS|Il vole dans les contes (au sol)',
+      'COUSSIN|Doux ami du canapé (moelleux)', 'LAINE|Elle se tricote l’hiver (de mouton)', 'AIGUILLE|Dans une botte de foin (couture)', 'BOUTON|Il ferme la chemise (petit et rond)', 'CHAPEAU|On le tire pour féliciter (sur la tête)',
+      'ECHARPE|Elle tient chaud au cou (vêtement)', 'MANTEAU|On le sort aux premiers froids (vêtement)', 'ROBE|Longue pour le bal (vêtement)', 'SOIE|Le ver la file (tissu fin)', 'DENTELLE|Fierté de Calais (tissu ajouré)',
+      'PARFUM|Quelques gouttes suffisent (ça sent bon)', 'BIJOU|Il se range dans un coffret (or ou argent)', 'CADEAU|On le déballe (avec un ruban)', 'FETE|On y danse jusqu’au matin (entre amis)', 'MUSIQUE|Elle adoucit les mœurs (pour les oreilles)',
+      'REFRAIN|On le reprend en chœur (chanson)', 'GUITARE|Brassens ne la quittait pas (six cordes)', 'ACCORDEON|Le piano du bal musette (musique)', 'TROMPETTE|L’instrument de Louis Armstrong (musique)', 'BELOTE|Quatre joueurs et un atout (cartes)',
+      'ATOUT|Il coupe à la belote (la plus forte couleur)', 'DAMIER|Plateau noir et blanc (jeu)', 'TIERCE|Pari sur les chevaux (trois à l’arrivée)', 'CHEVAL|Il galope (animal)', 'SELLE|Pour monter à cheval ou à vélo (on s’assoit dessus)',
+      'VELO|La petite reine (deux roues)', 'PEDALE|On appuie dessus pour avancer (sous le pied)', 'BALLON|Le footballeur court après (rond, il rebondit)', 'TENNIS|On y joue à Roland-Garros (sport à raquette)', 'MAILLOT|Jaune pour le premier du Tour (vêtement de sport)',
+      'SOURIRE|Celui de la Joconde est célèbre (sur le visage)', 'AMOUR|Il rend aveugle (sentiment)', 'BAISER|Celui de Rodin est en marbre (sur la joue)', 'COPAIN|Il partage le pain (ami)', 'VOISIN|Il habite à côté (sur le palier)',
+      'SECRET|Il ne se répète pas (chut !)', 'REVE|Il vient en dormant (la nuit)', 'SIESTE|Le petit somme d’après déjeuner (repos)', 'DIMANCHE|Jour du gigot (fin de semaine)', 'AUTOMNE|Saison des feuilles mortes (après l’été)'
     ]
   };
 })();

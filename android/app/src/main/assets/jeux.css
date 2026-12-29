@@ -239,8 +239,8 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 /* Chaque carte du pli devant celui qui l'a jouée : en croix, sans se cacher. */
 .jx-pli.j0 { margin: -6vmin 0 0 .8vmin; }
 .jx-pli.j2 { margin: -13vmin 0 0 -14.2vmin; }
-.jx-pli.j1 { margin: -9.5vmin 0 0 15.8vmin; }
-.jx-pli.j3 { margin: -9.5vmin 0 0 -29.2vmin; }
+.jx-pli.j3 { margin: -9.5vmin 0 0 15.8vmin; }
+.jx-pli.j1 { margin: -9.5vmin 0 0 -29.2vmin; }
 .jx-bel-enchere { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .jx-bel-choix { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-left: 4vmin; }
 .jx-bel-choix .jx-btn { min-height: 9vmin; width: 34vmin; font-size: 4.6vmin; margin-bottom: 1.6vmin; }
@@ -464,7 +464,7 @@ body.night .jx-carte .jx-dos { background-color: #3730a3; }
 .jx-dp svg { position: relative; width: 66%; height: 66%; }
 .jx-dp svg path { fill: #d99a16; stroke: #a56f06; stroke-width: 1; stroke-linejoin: round; }
 .jx-dp.n svg path { fill: #fbbf24; stroke: #fbbf24; }
-.jx-da-pion.doit .jx-dp { outline: none; box-shadow: 0 0 0 .7vmin #fbbf24, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
+.jx-damier:not(.rafle) .jx-da-pion.doit .jx-dp { outline: none; box-shadow: 0 0 0 .7vmin #fbbf24, 0 .9vmin 1.2vmin rgba(40, 20, 0, .35); }
 .jx-da-pion.choisie .jx-dp, .jx-da-pion.porte .jx-dp { box-shadow: 0 0 0 .8vmin #4f46e5, 0 1vmin 1.6vmin rgba(40, 20, 0, .4); }
 .jx-da-pile { width: 31vmin; padding-top: 1vmin; }
 .jx-da-pris { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
@@ -546,12 +546,6 @@ body.night .jx-mot-a-trouver.cherche { color: #a5b4fc; }
 body.night .jx-case.indice { box-shadow: 0 0 0 .7vmin #a5b4fc; }
 
 /* ---------- Belote, rami et jetons : plus clair et plus vivant (25/12) ---------- */
-.jx-coiffe { position: absolute; top: 1.1vmin; right: 2.1vmin; width: 4.6vmin; height: 4.6vmin; }
-.jx-c.p .jx-coiffe { width: 3.4vmin; height: 3.4vmin; top: .8vmin; right: .5vmin; }
-/* Dessous d'une autre carte, elle serait coupée. */
-.jx-combi .jx-c:not(:last-child) .jx-coiffe, .jx-mini-rami .jx-c:not(:last-child) .jx-coiffe { display: none; }
-.jx-pli .jx-coiffe { width: 5vmin; height: 5vmin; right: .7vmin; }
-.jx-table.serre .jx-coiffe, .jx-table.tres-serre .jx-coiffe { display: none; }
 /* Ce que l'ordinateur vient de poser. */
 .jeux .jx-combi.neuve { border-color: #fbbf24; box-shadow: 0 0 0 .5vmin #fbbf24; }
 /* Belote : l'atout dans une pastille, les plis de chaque équipe, la carte qui gagne, les points à la fin. */
@@ -603,7 +597,6 @@ body.night .jx-reprendre { background: #b98a1a; }
 .jx-fin-mot b { display: block; margin-bottom: .8vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; font-size: 6vmin; line-height: 1.1; color: #3730a3; }
 .jx-fin-reste { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 3vmin; }
 .jx-fin-reste .jx-c + .jx-c { margin-left: -3.6vmin; }
-.jx-fin-reste .jx-c:not(:last-child) .jx-coiffe { display: none; }
 .jx-fin-reste .jx-j + .jx-j { margin-left: -1vmin; }
 body.night .jx-main.jx-fin { background: #252238; box-shadow: none; }
 body.night .jx-fin-mot, body.night .jx-fin-mot b { color: #c7c2f0; }
@@ -666,3 +659,131 @@ body.night .jx-bel-info .jx-rouge, body.night .jx-prendre .jx-rouge { color: #ff
 body.night .jx-bel-info .jx-noir, body.night .jx-prendre .jx-noir { color: #fff; }
 /* « Sur la table », posé sur le tapis ou sur le bois : blanc sur un fond assombri. */
 .jx-rami .jx-table .jx-lab, .jeux.jx-jetons .jx-table .jx-lab { -webkit-align-self: flex-start; align-self: flex-start; padding: 0 1.8vmin; border-radius: 99vmin; background: rgba(0, 0, 0, .42); color: #fff; }
+
+/* ---------- Belote : qui passe, qui prend ; « Recommencer » (29/12) ---------- */
+.jx-bel-info .jx-rouge, .jx-bel-info .jx-noir { font-size: 5.4vmin; line-height: .8; vertical-align: -.5vmin; }
+.jx-bel-joueur { position: relative; }
+.jx-bulle { position: absolute; z-index: 6; padding: 1vmin 2.2vmin; border-radius: 2.8vmin; background: #fff; box-shadow: 0 .5vmin 2vmin rgba(0, 0, 0, .3); font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 4vmin; font-weight: 800; line-height: 1.15; text-align: center; white-space: nowrap; color: #22201d; }
+.jx-bulle:before { content: ''; position: absolute; width: 2.6vmin; height: 2.6vmin; background: #fff; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+.jx-bulle .jx-rouge { color: #c81e1e; }
+.jx-bulle br { display: none; }
+.j1 .jx-bulle br, .j3 .jx-bulle br { display: inline; }
+.j1 .jx-bulle { left: 22.5vmin; top: 4.5vmin; }
+.j1 .jx-bulle:before { left: -1vmin; top: 2.4vmin; }
+.j3 .jx-bulle { right: 22.5vmin; top: 4.5vmin; }
+.j3 .jx-bulle:before { right: -1vmin; top: 2.4vmin; }
+.j2 .jx-bulle { left: 3vmin; top: 13vmin; }
+.j2 .jx-bulle:before { left: 3.4vmin; top: -1vmin; }
+.jx-bulle.neuve { -webkit-animation: jx-parle .32s cubic-bezier(.3, 1.5, .6, 1) both; animation: jx-parle .32s cubic-bezier(.3, 1.5, .6, 1) both; }
+@-webkit-keyframes jx-parle { from { -webkit-transform: scale(.6); opacity: 0; } to { -webkit-transform: none; opacity: 1; } }
+@keyframes jx-parle { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+/* La barre du bas a une place de plus : « Retour » garde la sienne, les autres se serrent. */
+.jeux .jx-bas .jx-recommencer, .jeux.jx-puzzle .jx-bas .jx-recommencer { width: 35vmin; padding: 0 1vmin; font-size: 4.3vmin; }
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn, .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn { margin-left: 2vmin; }
+.jeux.jx-rami .jx-bas .jx-btn + .jx-btn:not(.jx-recommencer):not(.jx-autre), .jeux.jx-jetons .jx-bas .jx-btn + .jx-btn:not(.jx-recommencer):not(.jx-autre) { width: 24.6vmin; }
+.jx-question { position: absolute; z-index: 40; left: 0; top: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; background: rgba(34, 32, 29, .55); }
+.jx-question-boite { width: 116vmin; padding: 6vmin; border-radius: 5vmin; background: #fcf6ee; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; color: #22201d; }
+.jx-question-boite h2 { margin: 0 0 2vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 8vmin; font-weight: 800; line-height: 1.1; }
+.jx-question-boite p { margin: 0 0 5vmin; font-size: 5.4vmin; font-weight: 700; }
+.jx-question-choix { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; }
+.jx-question-choix .jx-btn { width: 50vmin; min-height: 13vmin; font-size: 5.2vmin; }
+body.night .jx-question-boite { background: #252238; color: #e6e3f0; }
+/* Rami, rami à jetons : les gestes du tour au-dessus de la main, celui qu'on attend en plein (29/12). */
+.jx-etapes { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; height: 6vmin; margin: 2.2vmin 0 -.8vmin; }
+.jx-etape { display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: center; align-items: center; height: 6vmin; margin: 0 1vmin; padding: 0 2.6vmin 0 .8vmin; box-sizing: border-box; border-radius: 3vmin; background: #efe8df; color: #6b645c; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.7vmin; font-weight: 700; white-space: nowrap; }
+.jx-etape:only-child { padding: 0 2.6vmin; }
+.jx-etape b { width: 4.4vmin; margin-right: 1.4vmin; border-radius: 50%; background: #fff; line-height: 4.4vmin; text-align: center; font-size: 3.4vmin; }
+.jx-etape.libre { background: #fff; color: #3730a3; box-shadow: inset 0 0 0 .35vmin #c7d2fe; }
+.jx-etape.libre b { background: #e0e7ff; }
+.jx-etape.ici { background: #3730a3; color: #fff; }
+.jx-etape.ici b { color: #3730a3; }
+.jx-etape.jx-rappel { -webkit-animation: jx-rappel .9s ease-in-out 2; animation: jx-rappel .9s ease-in-out 2; }
+@-webkit-keyframes jx-rappel { 50% { -webkit-transform: scale(1.08); } }
+@keyframes jx-rappel { 50% { transform: scale(1.08); } }
+.jeux.jx-rami .jx-main:not(.jx-fin), .jeux.jx-jetons .jx-main:not(.jx-fin) { margin-top: 0; }
+body.night .jx-etape { background: #252238; color: #aaa4c2; }
+body.night .jx-etape b { background: #37334f; }
+body.night .jx-etape.libre { background: none; color: #c7c2f0; box-shadow: inset 0 0 0 .35vmin #4b4670; }
+body.night .jx-etape.ici { background: #c7c2f0; color: #1b1830; }
+body.night .jx-etape.ici b { background: #1b1830; color: #c7c2f0; }
+.jx-etape.lui { background: #e0e7ff; color: #312e81; font-size: 4vmin; }
+body.night .jx-etape.lui { background: #37334f; color: #e6e3f0; }
+.an-prise { width: auto !important; height: auto !important; }
+.jx-j.an-dos { background: #b98556; border-color: #9c6a3f; }
+/* Une carte levée : là où elle va s'allume (29/12). */
+.jeux .jx-combi.va { border-color: #fbbf24; background: #fff7dc; box-shadow: 0 0 0 .8vmin #fbbf24; }
+/* « Règles » : à côté du titre, dans le jeu et au choix du niveau ; la page garde « Retour » et « Accueil » à leur place. */
+.jx-haut .jx-regles { display: none; -webkit-flex-shrink: 0; flex-shrink: 0; width: auto; min-height: 8vmin; margin-left: 3vmin; padding: 0 3vmin; font-size: 4.2vmin; }
+.a-regles .jx-haut .jx-regles { display: -webkit-inline-flex; display: inline-flex; }
+.jx-jetons .jx-aide { font-size: 3.8vmin; }
+.jx-lit .jx-haut .jx-regles, .jx-lit .jx-aide { display: none; }
+.jx-lit .jx-accueil { margin-left: auto !important; }
+.jx-lit > .jx-corps, .jx-lit > .jx-bas { visibility: hidden; }
+.jx-regles-page { position: absolute; z-index: 40; left: 0; right: 0; top: 16.5vmin; bottom: 3.5vmin; padding: 0 5vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.jx-regles-liste { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; margin-bottom: 2.4vmin; }
+.jx-regle { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 1vmin; padding: 0 3vmin 0 2vmin; border-radius: 2.6vmin; background: #fff; }
+.jx-regle:last-child { margin-bottom: 0; }
+.jx-regle p { -webkit-flex: 1; flex: 1; margin: 0; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.1vmin; line-height: 1.15; color: #44403c; }
+.jx-regles-liste.n4 .jx-regle p { font-size: 5vmin; }
+.jx-regle p b { color: #22201d; }
+.jx-regle-i { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; -webkit-flex-shrink: 0; flex-shrink: 0; width: 47vmin; margin-right: 2.4vmin; }
+.jx-regle-i .jx-c.p { width: 6.4vmin; height: 9vmin; border-radius: 1.2vmin; }
+.jx-regle-i .jx-c.p b { font-size: 3.7vmin; }
+.jx-regle-i .jx-c.p em { font-size: 2.8vmin; }
+.jx-regle-i .jx-c.p i { display: none; }
+.jx-regle-i .jx-dos-c { width: 6.4vmin; height: 9vmin; margin-right: 1.4vmin; box-sizing: border-box; border-radius: 1.2vmin; }
+.jx-regle-i .jx-c + .jx-c { margin-left: .5vmin; }
+.jx-regle-i .jx-j + .jx-j { margin-left: .5vmin; }
+.jx-regle-i u { width: 2.6vmin; }
+.jx-regle-i > i { margin: 0 1.2vmin; font-style: normal; font-size: 5vmin; font-weight: 700; color: #57534e; }
+.jx-regle-i > em { font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-style: normal; font-size: 7vmin; font-weight: 800; color: #3730a3; }
+.jx-regle-i .jx-dp { margin: 0 .5vmin; }
+.jx-regle-i .jx-do { width: 15vmin; height: 7.5vmin; margin: 0 .2vmin; }
+.jx-regle-i .jx-visage { width: 9.4vmin; height: 9.4vmin; }
+.jx-regle-v { height: 9.4vmin; }
+.jx-regle-pioche { width: 15vmin; height: 7.5vmin; border-radius: 1.2vmin; background: #4f46e5; }
+.jx-da-pris2 { opacity: .35; }
+.jx-fleche { width: 7vmin; height: 7vmin; margin-left: 1.4vmin; }
+.jx-fleche path { fill: none; stroke: #3730a3; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+body.night .jx-regle { background: #252238; }
+body.night .jx-regle p { color: #cfc9e2; }
+body.night .jx-regle p b { color: #f1eefb; }
+body.night .jx-regle-i > em, body.night .jx-regle-i > i { color: #c7c2f0; }
+body.night .jx-fleche path { stroke: #c7c2f0; }
+/* Rami à jetons : la table se défait et se refait (29/12). */
+.jx-combi .jx-j.leve { border-color: #4f46e5; box-shadow: 0 0 0 .6vmin #818cf8, 0 1vmin 2vmin rgba(40, 20, 0, .35); -webkit-transform: translateY(-1vmin); transform: translateY(-1vmin); }
+.jeux .jx-combi.bancale { border: .5vmin dashed #ea580c; background: #ffedd5; }
+.jeux .jx-combi.bancale.va { border-color: #fbbf24; border-style: solid; }
+.jeux.jx-jetons .jx-bas .jx-btn + .jx-btn.jx-remettre:not(.jx-recommencer):not(.jx-autre) { width: 35vmin; }
+.jeux.jx-jetons .jx-bas .jx-finir { margin-left: auto !important; }
+.jeux.jx-jetons .jx-bas .jx-poser:not([hidden]) ~ .jx-finir { margin-left: 2vmin !important; }
+.jeux.jx-jetons .jx-bas .jx-aide-moi[hidden] ~ .jx-poser { margin-left: auto !important; }
+.jeux.jx-jetons .jx-bas .jx-btn + .jx-btn[hidden] + .jx-btn { margin-left: 2vmin; }
+/* Dominos en plusieurs manches, jusqu'à 50 ou 100 points (29/12). */
+.jx-do-ardoise { white-space: nowrap; }
+.jx-do-ardoise b { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; margin-top: .6vmin; }
+.jx-do-ardoise i { min-width: 9vmin; padding: 0 1vmin; border-radius: 1.4vmin; background: #134a4e; color: #fff; text-align: center; font-style: normal; }
+.jx-main.jx-do-fin { display: block; position: relative; padding: 0 4vmin; border-radius: 3vmin; background: #1d666b; }
+.jx-do-fin .jx-bilan { padding: 0 4vmin; }
+.jx-do-fin .jx-bilan-l { height: 9.6vmin; }
+.jx-do-fin .jx-bilan-l span { width: 36vmin; }
+.jeux.jx-dominos .jx-bas .jx-but { width: 40vmin; }
+.jeux.jx-dominos .jx-bas .jx-but[data-but="50"] { margin-left: auto; }
+/* Dames : « Recommencer » dans la colonne de gauche, au-dessus de « Retour », jamais sur le damier (29/12). */
+.jeux.jx-dames .jx-bas .jx-recommencer { position: absolute; left: 0; bottom: 12.5vmin; margin: 0; width: 33vmin; font-size: 4.1vmin; }
+
+/* ---------- Puzzle : vu de près, pas la bonne place, « Annuler » (29/12) ---------- */
+.jx-pz-vue { position: absolute; }
+.jx-pz-cadre { overflow: hidden; }
+.jx-pz-rouge { position: absolute; z-index: 4; pointer-events: none; -webkit-animation: jx-rougir .9s ease-out both; animation: jx-rougir .9s ease-out both; }
+.jx-pz-rouge svg { display: block; }
+.jx-pz-rouge path { fill: rgba(220, 38, 38, .38); stroke: #dc2626; stroke-width: 5; stroke-linejoin: round; }
+.jx-pz-piece.ratee canvas { -webkit-filter: drop-shadow(0 0 .6vmin #dc2626) drop-shadow(0 0 1.1vmin #dc2626); filter: drop-shadow(0 0 .6vmin #dc2626) drop-shadow(0 0 1.1vmin #dc2626); }
+@-webkit-keyframes jx-rougir { 0% { opacity: 0; } 20%, 55% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes jx-rougir { 0% { opacity: 0; } 20%, 55% { opacity: 1; } 100% { opacity: 0; } }
+.jeux.jx-puzzle .jx-bas .jx-recommencer { width: 37vmin; }
+.jeux.jx-puzzle .jx-bas .jx-pz-loupe, .jeux.jx-puzzle .jx-bas .jx-aide-moi { width: 33vmin; margin-left: 3vmin; }
+/* Deux boutons jumeaux en bas de la photo commencée (Tanguy, 29/12). */
+.jx-pz-photo span, .jx-pz-photo .jx-pz-annuler { left: 1.4vmin; right: auto; bottom: 1.4vmin; width: 23.4vmin; box-sizing: border-box; padding: 0; border-radius: 99vmin; -webkit-transform: none; transform: none; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 3.9vmin; font-weight: 800; line-height: 8.4vmin; text-align: center; }
+.jx-pz-photo .jx-pz-annuler { position: absolute; left: auto; right: 1.4vmin; width: 18.4vmin; background: #fff; color: #3730a3; }
+body.night .jx-pz-photo .jx-pz-annuler { background: #252238; color: #e6e3f0; }

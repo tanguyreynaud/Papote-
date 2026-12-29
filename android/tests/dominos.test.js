@@ -124,3 +124,46 @@ for (const niveau of ['classique', 'releve', 'expert']) {
     } finally { await b.fermer(); }
   });
 }
+
+// Tanguy, 29/12 : « domino ça devrait aller en 50 ou en 100 non ? »
+test('écran : la partie se joue en 50 ou en 100, l\'ardoise suit d\'une manche à l\'autre et après un redémarrage', async () => {
+  const b = await ouvrirDominos('classique');
+  try {
+    assert.strictEqual((await etat(b)).but, 50);
+    await b.toucher('.jx-bas .jx-btn');
+    await b.toucher('[data-but="100"]');
+    await b.toucher('[data-niveau=releve]');
+    assert.strictEqual((await etat(b)).but, 100);
+    // Fin de manche fabriquée : à Mamie de poser son dernier domino, il reste 11 points à Philomène.
+    const manche = async (ardoise) => {
+      await b.page.evaluate((a) => {
+        const g = JSON.parse(localStorage.getItem('papote.jeux')), p = g.parties.dominos;
+        Object.assign(p, { ardoise: a, compte: false, fini: false, commence: true });
+        Object.assign(p.s, { chaine: [{ id: 27, g: 6, d: 6 }, { id: 24, g: 6, d: 3 }], tour: 0, gagnant: -1, bloque: false, mains: [[{ id: 12, a: 1, b: 6 }], [{ id: 20, a: 3, b: 5 }, { id: 8, a: 1, b: 2 }]] });
+        window.onbeforeunload = null; localStorage.setItem('papote.jeux', JSON.stringify(g));
+      }, ardoise);
+      await b.page.reload();
+      await b.android('onStatus', { state: 'ok' });
+      await b.android('onPosts', lot([envoi({ seen: true })], { options: { lecture: true, sos: true, meteo: true, rappelsAccueil: true, jeux: { paires: true, mots: true } } }));
+      await b.avancer(9000);
+      await b.toucher('.jeux-btn');
+      await b.toucher('[data-domino="12"]');
+      if (await b.visible('.jx-do-but')) await b.toucher('.jx-do-but');
+      await b.avancer(500);
+    };
+    await manche([23, 17]);
+    assert.deepStrictEqual((await etat(b)).ardoise, [34, 17]);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Domino ! Vous marquez 11 points');
+    assert.strictEqual(await b.texte('.jx-autre'), 'Manche suivante');
+    assert.ok(!(await b.visible('.an-fete')));
+    await b.toucher('.jx-autre');
+    assert.deepStrictEqual([(await etat(b)).ardoise, (await etat(b)).but, (await etat(b)).fini], [[34, 17], 100, false]);
+    await manche([90, 95]);
+    assert.deepStrictEqual((await etat(b)).ardoise, [101, 95]);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Vous gagnez la partie, bravo !');
+    assert.strictEqual(await b.texte('.jx-autre'), 'Autre partie');
+    await b.toucher('.jx-autre');
+    assert.deepStrictEqual([(await etat(b)).ardoise, (await etat(b)).but], [[0, 0], 100]);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});

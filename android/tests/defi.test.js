@@ -73,7 +73,8 @@ const VERIFIE = {
     assert.ok(mots.length >= 5 && new Set(mots).size === mots.length, mots.join());
     assert.ok(d.large <= 8 && d.haut <= 7);
     for (const p of d.mots) {
-      assert.strictEqual(CULTURE.croises.find((x) => x.startsWith(p.mot + '|')), p.mot + '|' + p.def);
+      const entiere = CULTURE.croises.find((x) => x.startsWith(p.mot + '|'));
+      assert.ok([entiere, entiere.replace(/ \([^)]*\)$/, '')].includes(p.mot + '|' + p.def));
       assert.deepStrictEqual([...p.tirage].sort((a, b) => a - b), [...p.lettres.keys()]); assert.strictEqual(p.lettres.slice(0, p.mot.length).join(''), p.mot);
       [...p.mot].forEach((c, i) => { const k = [p.x + (p.bas ? 0 : i), p.y + (p.bas ? i : 0)]; assert.ok(!g[k] || g[k] === c); g[k] = c; });
     }
@@ -198,7 +199,7 @@ test('mots : bien formés, sans doublon ; rien ne revient avant plusieurs mois ;
 test('culture : bien formée, sans doublon ; chaque famille tient des semaines avant de se répéter', () => {
   const cles = (l) => assert.strictEqual(new Set(l).size, l.length, l.filter((x, i) => l.indexOf(x) !== i).join());
   cles(CULTURE.croises.map((t) => t.split('|')[0])); cles(CULTURE.dates.map((t) => t.split('|')[1]));
-  for (const t of CULTURE.croises) assert.match(t, /^[A-Z]{4,9}\|.{8,42}$/);
+  for (const t of CULTURE.croises) assert.match(t, /^[A-Z]{4,9}\|.{8,60}$/);
   for (const t of CULTURE.dates) assert.match(t, /^\d{3,4}\|.{6,38}$/);
   for (const d of CULTURE.duos) { cles(d.l.map((x) => x.split('|')[0])); cles(d.l.map((x) => x.split('|')[1])); assert.ok(d.l.length >= 15, d.nom); }
   const tous = [...CULTURE.intrus.doux, ...CULTURE.intrus.corses];
@@ -526,4 +527,37 @@ test('les textes les plus longs : rien ne dépasse, à deux tailles d’écran, 
       assert.strictEqual(maux.familles, 20);
     }
   } finally { await b.fermer(); }
+});
+
+// Tanguy, 29/12 : « il faut pouvoir passer si jamais ça ne plaît pas ».
+test('« Passer » : un autre exercice prend la place, rien n’est compté, jamais le même deux fois de suite ; gardé après un redémarrage', async () => {
+  const b = await demarrer('2026-12-24T10:00:00');
+  try {
+    await clic(b, '.lz-fort'); await b.avancer(600);
+    const vus = [(await etat(b)).exos[0].id];
+    for (let i = 0; i < 25; i++) {
+      await clic(b, '.df-passer'); await b.avancer(600);
+      const e = await etat(b), ids = e.exos.map((x) => x.id);
+      assert.strictEqual(new Set(ids).size, 4, ids.join());
+      assert.notStrictEqual(ids[0], vus[vus.length - 1]);
+      assert.deepStrictEqual([...e.res], [null, null, null, null]);
+      assert.deepStrictEqual(await debords(b), [], ids[0]);
+      vus.push(ids[0]);
+    }
+    assert.ok(new Set(vus).size >= 16, vus.join());
+    const garde = await b.page.evaluate(() => localStorage.getItem('papote.defi'));
+    await relancer(b, garde);
+    if ((await etat(b)).etape !== 'exercice') { await b.toucher('[data-loisir=defi]'); await b.avancer(600); await clic(b, '.lz-fort'); await b.avancer(600); }
+    assert.strictEqual((await etat(b)).exos[0].id, vus[vus.length - 1]);
+    await resoudre(b, {});
+    assert.strictEqual((await etat(b)).res[0], 1);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('mots croisés : au Classique, les lettres du mot et rien d’autre, avec une précision ; à l’Expert, sans la précision', () => {
+  for (let n = 0; n < 12; n++) for (let v = 0; v < 3; v++) for (const m of X.creer(n, 'croises', n, v).mots) {
+    assert.strictEqual(m.lettres.length - m.mot.length, [0, 2, 3][v]);
+    assert.strictEqual(/\(.+\)$/.test(m.def), v < 2, m.def);
+  }
 });

@@ -453,6 +453,14 @@
   }
 
   var weatherReady = false;
+  var villesAttendues = null, nRecherche = 0; // recherche de sa ville en cours (écran Météo de « Loisirs »)
+  // { n, villes } ; villes absent : internet n'a pas répondu.
+  function onVilles(r) {
+    var a = villesAttendues;
+    if (!a || !r || r.n !== a.n) return;
+    villesAttendues = null;
+    a.recu(r.villes || null);
+  }
   var meteoRecue = null; // gardée pour l'écran Météo de « Loisirs »
   function onWeather(data) {
     try {
@@ -5149,6 +5157,17 @@
         meteo: function () {
           return {
             permise: options.meteo !== false, data: meteoRecue,
+            // Sa ville, choisie ou changée par elle (Tanguy, 29/12) : la recherche se fait côté Android, la page ne s'arrête pas.
+            ville: android() && android().meteoVille ? android().meteoVille() : '',
+            chercher: android() && android().meteoChercher ? function (code, recu) {
+              villesAttendues = { n: ++nRecherche, recu: recu };
+              android().meteoChercher(code, nRecherche);
+            } : null,
+            choisir: function (v) {
+              // Une autre ville : plus une seule seconde le temps de l'ancienne.
+              if (v.nom !== android().meteoVille()) { meteoRecue = null; weatherReady = false; show($('weather'), false); }
+              android().meteoChoose(v.nom, v.lat, v.lon);
+            },
             dessin: function (code, jour) { return weatherSvg((WEATHER[code] || ['cloudy'])[0], jour); }
           };
         },
@@ -5732,6 +5751,7 @@
     onStatus: onStatus,
     onPosts: onPosts,
     onWeather: onWeather,
+    onVilles: onVilles,
     onReminders: onReminders,
     onFamily: onFamily,
     onVoiceEnded: voiceEnded,

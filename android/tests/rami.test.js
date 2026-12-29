@@ -248,3 +248,38 @@ test('« Aide-moi » : aucun conseil quand ce n\'est pas son tour ou que la part
   s.tour = 0; s.gagnant = 1;
   assert.strictEqual(R.conseil(s, 0), null);
 });
+
+// Tanguy, 29/12 : « il faut cliquer un par un ».
+test('compléter la table avec plusieurs cartes : toutes, dans l\'ordre qui marche, ou aucune', () => {
+  const s = partie([C(12, 'T'), C(11, 'T'), C(2, 'C'), C(3, 'K')]);
+  s.aPose[0] = true;
+  s.table = [{ cartes: [C(8, 'T'), C(9, 'T'), C(10, 'T')], joueur: 1 }, { cartes: [C(2, 'P'), C(2, 'K'), C(2, 'T')], joueur: 1 }];
+  s.table.forEach((t) => { t.places = R.combinaison(t.cartes).places; });
+  R.piocher(s, 0, 'pioche');
+  const [dame, valet, deux, trois] = s.mains[0].map((c) => c.id);
+  assert.deepStrictEqual(R.places(s, 0, [dame]), [], 'la dame seule ne va pas');
+  assert.deepStrictEqual(R.places(s, 0, [dame, valet]), [0]);
+  assert.deepStrictEqual(R.places(s, 0, [deux]), [1]);
+  assert.ok(!R.completerAvec(s, 0, [dame, valet, trois], 0).ok);
+  assert.strictEqual(s.table[0].cartes.length, 3, 'rien n\'a bougé');
+  assert.ok(R.completerAvec(s, 0, [dame, valet], 0).ok);
+  assert.deepStrictEqual(s.table[0].cartes.map((c) => c.v), [8, 9, 10, 11, 12]);
+  assert.ok(R.jeter(s, 0, trois).ok);
+});
+
+test('en facile, l\'ordinateur ne pose rien avant son 4e tour, puis une combinaison à la fois', () => {
+  const h = graine(99);
+  let posees = 0;
+  for (let g = 0; g < 60; g++) {
+    const s = R.nouvellePartie(h);
+    for (let n = 1; n < 40 && s.gagnant < 0; n++) {
+      R.piocher(s, 0, 'pioche', h); R.jeter(s, 0, s.mains[0][0].id);
+      const deja = s.aPose[1], pose = R.ordiJoue(s, h).filter((c) => c.coup === 'poser');
+      if (!pose.length) continue;
+      posees++;
+      if (n < 4) assert.fail('posé au tour ' + n);
+      if (deja) assert.strictEqual(pose[0].groupes.length, 1);
+    }
+  }
+  assert.ok(posees > 60);
+});
