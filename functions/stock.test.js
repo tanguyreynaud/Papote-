@@ -81,6 +81,7 @@ test('accueil : l\'état du stock est écrit dans la page, une seule fois, et ri
   assert.match(pageAvecStock(html, true), /<html lang="fr" data-stock="ok">/);
   assert.match(pageAvecStock(html, false), /<html lang="fr" data-stock="complet">/);
   assert.match(pageAvecStock(html, 'bientot'), /<html lang="fr" data-stock="bientot">/, 'commandes pas encore ouvertes');
+  assert.match(pageAvecStock(html, 'succes'), /<html lang="fr" data-stock="succes">/);
   assert.strictEqual(pageAvecStock(html, null), html);
   assert.strictEqual(pageAvecStock(pageAvecStock(html, true), false), pageAvecStock(html, true), 'jamais deux fois');
   // Le vrai gabarit du site commence bien ainsi (sinon le stock ne serait jamais écrit).
@@ -127,7 +128,7 @@ test('site : chaque lien d\'image porte l\'empreinte du fichier (sinon : node ou
   const outil = require('../outils/empreintes-images');
   assert.deepStrictEqual(outil.pagesEnRetard(), [], 'pages dont un lien d\'image n\'est pas à jour');
   const accueil = fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'accueil.html'), 'utf8');
-  assert.ok((accueil.match(/\.webp\?v=[0-9a-f]{8}/g) || []).length >= 15, 'les images de l\'accueil sont bien vues par l\'outil');
+  assert.ok((accueil.match(/\.(?:webp|avif)\?v=[0-9a-f]{8}/g) || []).length >= 15, 'les images de l\'accueil sont bien vues par l\'outil');
   // Image changée → lien changé ; adresse complète et nom inconnu laissés tels quels ; relancer ne change rien.
   const d = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'empreintes-'));
   try {
@@ -141,4 +142,28 @@ test('site : chaque lien d\'image porte l\'empreinte du fichier (sinon : node ou
   } finally {
     fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+// Tanguy, 28/12 : « A partir de 5 familles on peut dire ça s'il y a plus de stock ? »
+test('« victime de son succès » : à partir de 5 vraies familles clientes, et le nombre ne sort jamais', async () => {
+  const { assezDeFamilles, routeDisponible } = require('./stock');
+  const cliente = (n, plus) => ({ id: `sub_${n}`, stripeCustomerId: `cus_${n}`, livemode: true, expedition: 'envoyee', ...plus });
+  const cinq = [1, 2, 3, 4, 5].map((n) => cliente(n));
+  assert.strictEqual(assezDeFamilles(cinq), true);
+  assert.strictEqual(assezDeFamilles(cinq.slice(1)), false);
+  for (const [cas, plus] of Object.entries({
+    essai: { livemode: false }, offerte: { offerte: true }, 'code promo à 100 %': { codePromo: { pourcent: 100, duree: 'forever' } },
+    annulée: { expedition: 'annulee' }, 'pas encore payée': { expedition: 'paiement-en-attente' }, rétractée: { retractation: { le: 1 } },
+    résiliée: { statutStripe: 'canceled' }, 'déjà comptée': { stripeCustomerId: 'cus_2' },
+  })) assert.strictEqual(assezDeFamilles([cliente(1, plus), ...cinq.slice(1)]), false, cas);
+
+  const base = (commandes) => ({ collection: (nom) => ({ where: (champ) => ({ get: async () => ({
+    docs: (nom === 'commandes' && champ === 'livemode' ? commandes : []).map((c) => ({ id: c.id, data: () => c })) }) }) }) });
+  const lire = async (commandes) => {
+    const r = { set() { return r; }, json(d) { r.corps = d; return r; }, status() { return r; } };
+    await routeDisponible(base(commandes), { error() {} })({}, r);
+    return r.corps;
+  };
+  assert.deepStrictEqual(await lire(cinq), { disponible: false, ouvert: true, precommande: true, attenteLongue: false, succes: true });
+  assert.ok(!('succes' in await lire(cinq.slice(1))));
 });

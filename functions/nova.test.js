@@ -31,7 +31,7 @@ test('NOVA : le chat ne lit pas le texte caché (sans numéro) ni l\'ancien prix
   assert.doesNotMatch(avec, /class="[^"]*sans-nova/);
   // Rien d'autre n'a disparu : la FAQ et les tarifs restent.
   assert.match(avec, /id="tarifs"/);
-  assert.match(avec, /Sans qu'elle touche à rien/);
+  assert.match(avec, /Toute la famille réunie/);
 });
 
 test('NOVA : balises imbriquées retirées entières', () => {

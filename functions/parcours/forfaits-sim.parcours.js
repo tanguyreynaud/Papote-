@@ -59,10 +59,12 @@ test('garde-fou du forfait : la famille de la tablette reçoit le forfait de sa 
   const { id } = await s.appeler('gestionSim', { action: 'ajouter', champs: {
     statut: 'active', operateur: 'Lyca', periode: 'jours', numero: '07 51 23 45 67', prix: 499, go: 1, activation: Date.now(), tablette: t.fiche,
   } }, TANGUY);
-  const jour = Math.min(Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }).slice(8)), 28);
-  assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 1000, jour, finForfait: 'reduit' });
+  // Le jour de l'activation (29 à 31 : jourReel en plus, gestion.js forfaitFamille) : sans ça, l'essai cassait du 29 au 31.
+  const jourDuMois = Number(new Date(Date.now()).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }).slice(8));
+  const jour = Math.min(jourDuMois, 28);
+  assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 1000, jour, ...(jourDuMois > 28 ? { jourReel: jourDuMois } : {}), finForfait: 'reduit' });
   await s.appeler('gestionSim', { action: 'recharger', id }, TANGUY);
-  const aujourdhui = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+  const aujourdhui = new Date(Date.now()).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
   assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 1000, debut: aujourdhui, finForfait: 'reduit' });
   await s.appeler('gestionSim', { action: 'modifier', id, champs: { go: 2 } }, TANGUY);
   assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 2000, debut: aujourdhui, finForfait: 'reduit' });

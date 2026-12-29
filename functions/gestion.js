@@ -3529,6 +3529,7 @@ exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
     verifierAdmin(request, 'gestionLireFacture');
+    if (reveil(request)) return { ok: true };
     const d = request.data || {};
     const qui = request.auth.token.email || request.auth.uid;
     if (d.trier !== undefined) return trierDocument(d, request, qui);
@@ -4224,6 +4225,7 @@ exports.etiquetteRetourClient = (commande, qui) => creerEtiquette(commande, 'ret
 // Aller : renvoie le n° de suivi pour le formulaire d'envoi. Retour : le client la reçoit par e-mail.
 exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, avecHistorique('gestionEtiquette', async (request) => {
   verifierAdmin(request, 'gestionEtiquette');
+  if (reveil(request)) return { ok: true };
   const qui = request.auth.token.email || request.auth.uid;
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande || !['aller', 'retour'].includes(d.sens)) {
