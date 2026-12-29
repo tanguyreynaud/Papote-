@@ -2012,4 +2012,39 @@ html .admin-body [data-panneau="tablette"].fiche-gros #dt-releves .etat-reseau {
 @media (max-width: 860px) {
   .admin-body .gf .mv button.mv-mois { min-height: 54px !important; padding: 10px 16px !important; font-size: 17px !important; }
   .admin-body .page-fiche .contenu-tete:has(> .recherche[hidden]) { min-height: 0; }
+/* Liste d'attente (Site internet), « plus gros, moins de choses » (Tanguy 29/12), ordinateur et téléphone. */
+.admin-body #liste-attente { max-width: 860px; font-size: 17px; }
+#liste-attente .at-total { margin: 4px 0 0; }
+#liste-attente .at-total b { display: block; font: 700 56px/1.05 var(--display); font-variant-numeric: tabular-nums; }
+#liste-attente .at-total span { color: var(--muted); font-size: 18px; }
+#liste-attente .at-phrase { margin: 18px 0 0; font-size: 18px; font-weight: 600; }
+#liste-attente .at-phrase i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #b9b2a5; margin-right: 10px; }
+#liste-attente .at-phrase i.vert { background: #16a34a; }
+#liste-attente .at-phrase i.orange { background: #ea8a1a; }
+#liste-attente .at-boutons { display: flex; gap: 12px; margin: 20px 0 26px; }
+html .admin-body #liste-attente .at-boutons button { min-height: 52px !important; padding: 0 22px !important; font-size: 17px !important; border-radius: 14px !important; margin: 0 !important; }
+#liste-attente .at-bloc { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 20px; }
+#liste-attente .at-ligne { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 14px 24px; box-sizing: border-box; border-top: 1px solid #f1ece3; }
+#liste-attente .at-bloc > :first-child { border-top: 0 !important; }
+#liste-attente .at-nom { flex: 1; min-width: 0; }
+#liste-attente .at-nom b { display: block; font-size: 18px; overflow-wrap: anywhere; }
+#liste-attente .at-nom a { display: inline-block; margin-top: 3px; font-size: 16px; }
+#liste-attente .at-etat { flex: none; font-size: 16px; font-weight: 600; }
+#liste-attente .at-etat.date { color: #6b6458; font-weight: 400; }
+#liste-attente .at-etat.vert { color: #166534; }
+#liste-attente .at-etat.rouge { color: #b42318; }
+/* Des lignes, pas des boutons (la règle des boutons de l'admin est très forte). */
+html .admin-body #liste-attente button.at-plus, html .admin-body #liste-attente button.at-titre { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin: 0 !important; background: none !important; border: 0 !important; border-top: 1px solid #f1ece3 !important; border-radius: 0 !important; box-shadow: none !important; text-align: left; justify-content: flex-start; }
+html .admin-body #liste-attente button.at-plus { padding: 14px 24px !important; font-size: 17px !important; font-weight: 600 !important; color: #6b6458 !important; }
+html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !important; border-top-color: var(--line) !important; font: 700 22px/1.1 var(--display) !important; color: var(--text) !important; }
+#liste-attente .at-titre span { font: 400 18px/1 var(--texte, inherit); color: #6b6458; }
+#liste-attente .at-titre em { margin-left: auto; font-style: normal; width: 10px; height: 10px; box-sizing: border-box; border: solid #8a8478; border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); margin-right: 8px; transition: transform .15s; }
+#liste-attente .at-titre.ouvert em { transform: rotate(135deg); }
+@media (max-width: 860px) {
+  #liste-attente .at-boutons { flex-direction: column; }
+  #liste-attente .at-ligne { padding: 14px 16px; gap: 10px; }
+  html .admin-body #liste-attente button.at-plus { padding: 14px 16px !important; }
+  /* Quatre onglets : ils tiennent tous, même à 360 px. */
+  .admin-body .onglets:has(a[href="#clients/attente"]) { justify-content: space-between; gap: 0; }
+  .admin-body .onglets:has(a[href="#clients/attente"]) a { padding-left: 3px; padding-right: 3px; }
 }

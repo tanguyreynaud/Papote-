@@ -25,6 +25,7 @@ import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { montrerListeAttente } from './liste-attente.js';
 import { creerPageColis, problemesOuverts, problemeEnClair, commandesEnRetard, titreRetard, detailRetard } from './colis.js';
 import { creerInstallationPc, surPc } from './installer-pc.js';
 import { lieux, listeQuantites } from './quantites.js';
@@ -442,13 +443,13 @@ const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes',
 // en haut (<nav data-sous>). [libellé, adresse, page, onglet] ; l'onglet allumé est celui de l'adresse en cours.
 const SOUS_MENUS = {
   clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Demandes', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques']],
-  site: [['Statistiques', '#statistiques', 'statistiques'], ['Contacts', '#clients/liste', 'clients', 'liste'], ['E-mail d\'information', '#clients/email', 'clients', 'email']],
+  site: [['Statistiques', '#statistiques', 'statistiques'], ['Contacts', '#clients/liste', 'clients', 'liste'], ['Liste d\'attente', '#clients/attente', 'clients', 'attente'], ['E-mail', '#clients/email', 'clients', 'email']],
   reglages: [['Automatique', '#outils/automatique', 'outils', 'automatique'], ['Personnes', '#outils/personnes', 'outils', 'personnes'], ['Expédition', '#outils/expedition', 'outils', 'expedition'],
     // Maintenance et Validation (jamais au quotidien, 25/12) : hors des onglets, toujours ouvrables par leur adresse.
     ['Calculs', '#outils/calculs', 'outils', 'calculs']],
 };
-// Onglets de la page Clients rangés dans la rubrique Site (contacts sans commande, e-mail d'information).
-const ONGLETS_SITE = ['liste', 'email'];
+// Onglets de la page Clients rangés dans la rubrique Site (contacts sans commande, liste d'attente, e-mail d'information).
+const ONGLETS_SITE = ['liste', 'attente', 'email'];
 document.querySelectorAll('nav[data-sous]').forEach((nav) => {
   nav.replaceChildren(...SOUS_MENUS[nav.dataset.sous].map(([texte, href, page, onglet]) => {
     const a = document.createElement('a');
@@ -596,6 +597,7 @@ function afficherPage() {
   // Clients déjà lus : affichés tout de suite, relus en fond s'ils datent de plus d'une minute.
   // Clients et Envois partagent la page : ses pastilles changent avec l'adresse.
   if (page === 'commandes' && donnees) afficherCommandes();
+  if (page === 'clients' && ongletVu === 'attente' && connecte) montrerListeAttente();
   if ((page === 'clients' || page === 'client') && connecte && (!clients || Date.now() - clientsLus > 60_000)) chargerClients();
   afficherFiche();
 }
@@ -686,6 +688,7 @@ onAuthStateChanged(getAuth(getApp('admin')), async (user) => {
   reveiller();
   // Lus dès la connexion, pour que la page Clients s'ouvre sans attendre.
   chargerClients();
+  if (pageCourante() === 'clients' && document.querySelector('[data-panneau="clients"] .onglets button.actif')?.dataset.onglet === 'attente') montrerListeAttente();
   chargerDonnees();
   chargerMois();
   changerPeriode();
@@ -8028,31 +8031,6 @@ async function envoyerCampagne(test) {
 $('campagne-test').addEventListener('click', () => envoyerCampagne(true));
 $('campagne-a-qui').addEventListener('change', (e) => { $('filtre-clients').value = e.target.value; afficherClients(); });
 
-// E-mail d'ouverture des commandes à la liste d'attente (lancementListeAttente, functions/index.js).
-async function envoyerLancement(test) {
-  if (!test && !await demander("Envoyer « Une tablette Papote est disponible » à la liste d'attente ?\n\n"
-    + "Seules les personnes pas encore prévenues le reçoivent. Pensez à vous envoyer un essai d'abord.", { oui: 'Envoyer' })) return;
-  const msg = $('lancement-msg');
-  const boutons = [$('lancement-test'), $('lancement-envoyer')];
-  boutons.forEach((b) => { b.disabled = true; });
-  msg.hidden = false;
-  msg.className = 'small';
-  msg.textContent = test ? 'Envoi de l\'essai…' : 'Envoi à la liste d\'attente…';
-  try {
-    const r = await appeler('lancementListeAttente', test ? { test: true } : {});
-    msg.textContent = test ? 'Essai envoyé à votre adresse.'
-      : `${pluriel(r.envoyes || 0, 'e-mail')} envoyé${r.envoyes > 1 ? 's' : ''}${r.erreurs ? `, ${pluriel(r.erreurs, 'échec')} (voir les journaux)` : ''}.`
-        // Liste longue : le serveur s'arrête avant la fin de son temps (functions/index.js, lancementListeAttente).
-        + (r.restants > 0 ? ` Il en reste ${r.restants} : touchez «\u00a0Envoyer à la liste d'attente\u00a0» à nouveau.` : '');
-    if (!test && r.erreurs) msg.className = 'small error';
-  } catch (e) {
-    msg.className = 'small error';
-    afficherErreur(msg, e);
-  }
-  boutons.forEach((b) => { b.disabled = false; });
-}
-$('lancement-test').addEventListener('click', () => envoyerLancement(true));
-$('lancement-envoyer').addEventListener('click', () => envoyerLancement(false));
 $('f-campagne').addEventListener('submit', (e) => { e.preventDefault(); return envoyerCampagne(false); });
 
 
