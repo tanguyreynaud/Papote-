@@ -1893,6 +1893,8 @@ html .admin-body .fg-valeur { flex: 1; min-width: 0; font-weight: 600; line-heig
 html .admin-body .fg-valeur.long { font-weight: 400; }
 html .admin-body .fg-libelle { line-height: 1.4; }
 html .admin-body a.fg-ligne .fg-valeur { color: var(--accent, #4f46e5); }
+/* Une ligne-lien ne pâlit pas au survol (texte trop clair, balayage accessibilité) : rien ne bouge, comme le reste. */
+html .admin-body [data-panneau] a.fg-ligne:hover { opacity: 1; }
 html .admin-body .fg-fleche { color: var(--muted, #a8a29e); font-size: 24px; }
 html .admin-body .fg-boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
 html .admin-body button.fg-bouton { min-height: 52px !important; padding: 0 24px !important; font-size: 17px !important; border-radius: 14px !important; }
