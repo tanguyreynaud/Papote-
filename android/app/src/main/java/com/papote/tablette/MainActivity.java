@@ -118,7 +118,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         // Papote relancée la nuit (mise à jour à distance publiée le soir, page refaite…) : l'écran s'allumait à la
-        // luminosité du système, logo sur fond crème, le temps que la page démarre (journée de Mamie rejouée, 2e passe,
+        // luminosité du système, logo sur fond blanc, le temps que la page démarre (journée de Mamie rejouée, 2e passe,
         // 10/12). Il reste au plus bas ; la page redit la veille (setSleep) dès ses réglages lus. Si elle ne la redit pas
         // en 20 s (veille finie entre-temps, réglage changé), la luminosité normale revient.
         if (Veille.isNight(this)) {
@@ -136,7 +136,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             WebView.setWebContentsDebuggingEnabled(true);
         }
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#FDFAF5"));
+        web.setBackgroundColor(Color.parseColor("#FFFFFF"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -1101,8 +1101,8 @@ public class MainActivity extends Activity implements Sync.Listener {
             lp.gravity = Gravity.CENTER;
         }
         videoView.setLayoutParams(lp);
-        // Plein écran : rien derrière la vidéo, la page est masquée, fond crème des écrans.
-        ((View) videoView.getParent()).setBackgroundColor(0xFFF6EFE4);
+        // Plein écran : rien derrière la vidéo, la page est masquée, fond blanc des écrans.
+        ((View) videoView.getParent()).setBackgroundColor(0xFFFFFFFF);
         if (plein && web != null) web.setVisibility(View.INVISIBLE);
         videoView.setVisibility(View.VISIBLE);
         videoView.setVideoPath(file.getAbsolutePath());

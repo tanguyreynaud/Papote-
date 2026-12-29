@@ -69,7 +69,7 @@ public class ControleActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#FDFAF5"));
+        root.setBackgroundColor(Color.parseColor("#FFFFFF"));
         setContentView(root);
         run(getIntent().getStringExtra("etape"));
     }
@@ -310,7 +310,7 @@ public class ControleActivity extends Activity {
     private void page(String url, boolean galerie) {
         if (!galerie) media(volume); // passage des écrans : le volume de la tablette ne change pas
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#FDFAF5"));
+        web.setBackgroundColor(Color.parseColor("#FFFFFF"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

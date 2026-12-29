@@ -68,7 +68,7 @@ final class Redemarrage {
         void non();
     }
 
-    /** Même fenêtre que la page : fond crème, Oui en indigo, Non clair, deux boutons de même taille. */
+    /** Même fenêtre que la page : fond blanc, Oui en indigo, Non clair, deux boutons de même taille. */
     static View fenetre(Activity a, Choix choix) {
         FrameLayout voile = new FrameLayout(a);
         voile.setBackgroundColor(Color.argb(140, 28, 25, 23));
@@ -84,7 +84,7 @@ final class Redemarrage {
         LinearLayout carte = new LinearLayout(a);
         carte.setOrientation(LinearLayout.VERTICAL);
         carte.setGravity(Gravity.CENTER_HORIZONTAL);
-        carte.setBackground(fond(Color.parseColor("#fdfaf5"), 4 * vmin));
+        carte.setBackground(fond(Color.parseColor("#ffffff"), 4 * vmin));
         int pad = Math.round(6 * vmin);
         carte.setPadding(pad, pad, pad, pad);
 

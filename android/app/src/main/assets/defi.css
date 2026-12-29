@@ -16,7 +16,7 @@
 .df-jour { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; min-width: 0; }
 .df-tableau { position: relative; -webkit-flex-shrink: 0; flex-shrink: 0; width: 88vmin; height: 100%; }
 .df-tableau > span { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; border: 1.2vmin solid #b98a4a; border-radius: 2vmin; box-shadow: 0 1vmin 3vmin rgba(55, 48, 163, .14); background: #e8e6fd center / cover no-repeat; }
-.df-tableau i { position: absolute; height: 50.2%; background: #dcd8fb; border: .4vmin solid #fbf6ef; box-sizing: border-box; }
+.df-tableau i { position: absolute; height: 50.2%; background: #dcd8fb; border: .4vmin solid #fff; box-sizing: border-box; }
 .df-liste { -webkit-flex: 1; flex: 1; min-width: 0; margin-left: 4vmin; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between; }
 .df-liste .lz-carte { -webkit-flex-direction: row; flex-direction: row; -webkit-justify-content: space-between; justify-content: space-between; height: 22.6%; padding: 0 3vmin; border-radius: 4vmin; font-size: 5.6vmin; line-height: 1.05; text-align: left; }
 .df-liste .lz-suite { color: #fff; } .df-liste .lz-suite .lz-etoile path { fill: #3730a3; stroke: #a5a0dc; }
@@ -149,7 +149,7 @@ body.night .df-expressions b { color: #86d9a4; } body.night .df-expressions i { 
 /* ---------- Deuxième passe : mots croisés, avant après, duos, intrus, détail ---------- */
 .df-cadre-croises { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .df-croises { position: relative; } .df-croix { position: absolute; padding: 0; box-sizing: border-box; border: .35vmin solid #a5a0dc; background: #fff; font-size: inherit; font-weight: 800; line-height: 1; }
-.df-croix.ici { background: #dbeafe; border-color: #3730a3; } .jx-defi .df-croix.su { background: #3730a3; border-color: #fbf6ef; color: #fff; } .jx-defi .df-croix.su.ici { background: #4f46c8; }
+.df-croix.ici { background: #dbeafe; border-color: #3730a3; } .jx-defi .df-croix.su { background: #3730a3; border-color: #fff; color: #fff; } .jx-defi .df-croix.su.ici { background: #4f46c8; }
 .dp-croises .df-droite { width: 74vmin; -webkit-justify-content: center; justify-content: center; } .dp-croises h2 { text-align: center; }
 .df-definition { margin: 0; font-size: 7vmin; font-weight: 800; line-height: 1.15; text-align: center; }
 .lettres.croix { margin-top: 5vmin; } .lettres.croix .df-tuile { width: 12.6vmin; height: 15vmin; margin: .8vmin; font-size: 9.4vmin; }
