@@ -30,7 +30,7 @@ test('tablette pas partie après une semaine : le client est prévenu une seule 
   assert.strictEqual(retards('claire@exemple.fr'), 1);
   const m = s.boite.find((x) => x.a === 'claire@exemple.fr' && x.sujet === RETARD);
   assert.match(m.texte, /Rien n'est prélevé d'ici là/);
-  assert.match(m.texte, /je vous rembourse/);
+  assert.doesNotMatch(m.texte, /ne pas attendre|annule|rembourse/);
   await jours(10);
   assert.strictEqual(retards('claire@exemple.fr'), 1, 'jamais deux fois');
   assert.strictEqual(retards('hugo@exemple.fr'), 0);

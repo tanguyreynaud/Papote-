@@ -732,13 +732,12 @@ function tablettesRetenues({ n }) {
 }
 
 // Tablette pas encore partie après le délai annoncé (index.js, envoisEnRetard) : à celui qui a payé, une seule fois. La
-// vérité, ce que ça change pour lui (rien) et la porte de sortie, sans attendre qu'il s'inquiète.
+// vérité et ce que ça change pour lui (rien). Pas de « Vous préférez ne pas attendre ? » (Tanguy, 29/12 : « horrible »).
 function envoiEnRetard({ nom }) {
   return message('Votre tablette Papote part un peu plus tard', [
     bonjour(nom),
     '<b>Votre tablette n\'est pas encore partie. Je la prépare à la main, et cela prend un peu plus de temps que prévu.</b> Vous recevrez un e-mail dès son départ, avec le suivi du colis.',
     'Rien n\'est prélevé d\'ici là : votre premier mois commence seulement quand la tablette est chez votre proche.',
-    'Vous préférez ne pas attendre ? Répondez à cet e-mail : j\'annule votre commande et je vous rembourse.',
     'Merci de votre patience,<br>Tanguy, de Papote',
   ]);
 }
