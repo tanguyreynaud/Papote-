@@ -534,7 +534,8 @@ prevoirSuites();
 function montrerRecherche(page) {
   const onglet = document.querySelector(`[data-panneau="${page}"] .onglets button[data-onglet].actif`)?.dataset.onglet;
   const site = page === 'statistiques' || (page === 'clients' && ONGLETS_SITE.includes(onglet));
-  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service', 'colis', 'inventaire'].includes(page);
+  document.querySelector('.contenu-tete .recherche').hidden = site || (page === 'compta' && onglet !== 'depenses') || ['services', 'service', 'colis', 'inventaire'].includes(page)
+    || (page === 'accessoire' && location.hash.endsWith('/mouvements')); // cette page a sa propre recherche
 }
 
 // Adresses qui ouvrent une page sur un bloc précis (id de l'élément) plutôt qu'en haut.
@@ -617,7 +618,7 @@ function afficherFiche() {
   if (page === 'client') remplirClient(decodeURIComponent(id));
   if (page === 'depense') remplirPageDepense(decodeURIComponent(id));
   if (page === 'sim') remplirPageSim(decodeURIComponent(id));
-  if (page === 'accessoire') remplirPageAccessoire(decodeURIComponent(id));
+  if (page === 'accessoire') (sous === 'mouvements' ? remplirPageMouvements : remplirPageAccessoire)(decodeURIComponent(id));
   if (page === 'service') remplirPageService(decodeURIComponent(id));
   if (page === 'nouveau') remplirNouveau(id);
 }
@@ -3901,6 +3902,7 @@ const entier = (v) => (String(v).trim() === '' ? null : /^-?\d+$/.test(String(v)
 
 function remplirPageAccessoire(id) {
   const zone = $('dx-corps');
+  $('retour-accessoire').textContent = 'Matériel';
   if (id === 'nouveau') {
     $('titre-page').textContent = 'Nouvel article';
     const f = $('f-accessoire');
@@ -3941,18 +3943,27 @@ function remplirPageAccessoire(id) {
   const achat = achatsDe(a)[0];
   // Pas de page en plus (Tanguy, 29/12) : l'utile est ici, « Modifier » ne propose que ce qui change vraiment, le rare
   // est dans le ⋮.
-  const champs = (...listes) => listes.flat().filter((x) => x && x._modif);
-  const souvent = bureau ? null : champs(
-    modif('Dans les colis', phraseColis(a), 'parEnvoi', { valeur: a.parEnvoi || '', options: choixColis(a.parEnvoi) }),
-    a.parEnvoi ? modif('Combien par colis', String(a.parColis || 1), 'parColis', { valeur: a.parColis || 1, mode: 'numeric', convertir: (v) => { const n = nombre(v); if (!n) throw new Error('Au moins 1.'); return n; } }) : [],
-    modif('M\'alerter s\'il en reste moins de', a.seuil != null ? String(a.seuil) : null, 'seuil', { valeur: a.seuil ?? '', mode: 'numeric', aide: 'pas d\'alerte', convertir: (v) => nombre(v, true) }),
-    estGratuit(a) ? [] : lignePageAchat(a.lien, (v) => changer({ lien: v })));
+  const champs = (...listes) => listes.flat(2).filter((x) => x && x._modif);
+  // Les réglages suivent la catégorie choisie (Tanguy, 29/12) : du matériel de bureau n'a ni colis, ni retour, ni alerte.
+  const cat = (lire) => lire('Catégorie') ?? rayonDe(a);
+  const dehors = l.transit + l.clients;
+  const nombreDe = modif('Nombre', String(a.quantite || 0), 'quantite', { valeur: a.quantite || 0, mode: 'numeric', convertir: (v) => nombre(v) });
+  const categorie = modif('Catégorie', RAYONS[rayonDe(a)], 'rayon', { valeur: rayonDe(a), options: Object.entries(RAYONS), convertir: (v) => {
+    if (v === 'bureau' && dehors) throw new Error(`${dehors > 1 ? `${dehors} sont encore en route ou chez des clients` : 'il y en a encore un en route ou chez un client'}. Possible une fois revenu${dehors > 1 ? 's' : ''}.`);
+    return v;
+  } });
+  const colis = [
+    modif('Dans les colis', phraseColis(a), 'parEnvoi', { valeur: a.parEnvoi || '', options: choixColis(a.parEnvoi), si: (lire) => cat(lire) !== 'bureau' }),
+    modif('Combien par colis', String(a.parColis || 1), 'parColis', { valeur: a.parColis || 1, mode: 'numeric', si: (lire) => !!lire('Dans les colis'), convertir: (v) => { const n = nombre(v); if (!n) throw new Error('Au moins 1.'); return n; } })];
+  const auRetour = ligneModifiable('Au retour', null, { valeur: a.retour ? 'stock' : a.colle ? 'colle' : '', options: SORTS_AU_RETOUR, si: (lire) => cat(lire) === 'tablette' && lire('Dans les colis') !== '', enregistrer: (v) => changer({ retour: v === 'stock', colle: v === 'colle' }) });
+  const alerte = modif('M\'alerter s\'il en reste moins de', a.seuil != null ? String(a.seuil) : null, 'seuil', { valeur: a.seuil ?? '', mode: 'numeric', aide: 'pas d\'alerte', si: (lire) => cat(lire) !== 'bureau', convertir: (v) => nombre(v, true) });
+  const souvent = bureau ? champs(categorie, nombreDe, colis, auRetour, alerte)
+    : champs(colis, alerte, estGratuit(a) ? [] : lignePageAchat(a.lien, (v) => changer({ lien: v })));
   const corriger = () => modifierCarte('Corriger la fiche', champs(
     modif('Nom', a.nom, 'nom', { valeur: a.nom }),
-    modif('Nombre', String(a.quantite || 0), 'quantite', { valeur: a.quantite || 0, mode: 'numeric', convertir: (v) => nombre(v) }),
+    bureau ? [] : nombreDe,
     estGratuit(a) ? [] : modif('Prix d\'une pièce', a.prixAchat != null ? euros(a.prixAchat) : null, 'prixAchat', { valeur: enEuros(a.prixAchat), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
-    suivi ? ligneModifiable('Au retour', null, { valeur: a.retour ? 'stock' : a.colle ? 'colle' : '', options: SORTS_AU_RETOUR, enregistrer: (v) => changer({ retour: v === 'stock', colle: v === 'colle' }) }) : [],
-    modif('Rayon', RAYONS[rayonDe(a)], 'rayon', { valeur: rayonDe(a), options: Object.entries(RAYONS) }),
+    bureau ? [] : [categorie, auRetour],
     (a.depenses || []).length ? [] : modif('Payé', null, 'gratuit', { valeur: a.gratuit ? 'oui' : '', options: [['', 'Acheté, avec facture'], ['oui', 'Gratuit, sans facture']], convertir: (v) => v === 'oui' }),
     modif('Note', a.note || null, 'note', { valeur: a.note || '' })));
   const relier = async () => {
@@ -3963,8 +3974,8 @@ function remplirPageAccessoire(id) {
     ...(a.attendus || []).map((x) => ({ libelle: `Commande de ${x.quantite} annulée`, faire: async () => {
       if (await demander(`Les ${x.quantite} « ${a.nom} » commandés n'arriveront pas ?\n\nIls ne sont plus attendus. Le stock ne change pas.`, { oui: 'Ne plus attendre' })) await sauverAccessoire({ action: 'oublier', id: a.id, cle: x.cle }, 'Plus attendu', 'Enregistrement…');
     } })),
-    { libelle: 'Entrées et sorties', faire: () => montrerMouvements(a) },
-    { libelle: 'Corriger la fiche', detail: 'Nom, nombre, prix…', faire: corriger },
+    { libelle: 'Entrées et sorties', faire: () => { location.hash = `#accessoire/${encodeURIComponent(a.id)}/mouvements`; } },
+    { libelle: 'Corriger la fiche', detail: bureau ? 'Nom, prix, note' : 'Nom, nombre, prix…', faire: corriger },
     estGratuit(a) ? null : { libelle: 'Relier un achat', faire: relier },
     { libelle: 'Supprimer l\'article', danger: true, faire: async () => {
       if (!await demander(`Supprimer « ${a.nom} » du stock ?`, { oui: 'Supprimer', danger: true })) return;
@@ -3973,54 +3984,124 @@ function remplirPageAccessoire(id) {
   ], `Actions pour ${a.nom}`, { menu: true });
 
   const chiffre = (n, texte, ko) => h('div', { class: ko ? 'ko' : null }, h('b', {}, String(n)), h('span', {}, texte));
-  const enStock = a.manque ? `en stock, il en manque ${a.manque}` : a.besoin ? `en stock, dont ${Math.min(a.besoin, a.quantite || 0)} à envoyer` : a.bas ? 'en stock, bientôt fini' : bureau ? 'au bureau' : 'en stock';
+  const enStock = a.manque ? `en stock, il en manque ${a.manque}` : a.besoin ? `en stock, dont ${Math.min(a.besoin, a.quantite || 0)} à envoyer` : a.bas ? 'en stock, bientôt fini' : 'en stock';
   const retour = a.parEnvoi && suivi ? SORTS_AU_RETOUR.find(([k]) => k === (a.retour ? 'stock' : a.colle ? 'colle' : ''))[1] : null;
   zone.replaceChildren(h('div', { class: 'gf' },
     h('div', { class: 'gf-tete' }, h('h2', {}, a.nom), h('div', { class: 'no-print' }, menu)),
-    h('div', { class: 'gf-chiffres' },
+    bureau ? null : h('div', { class: 'gf-chiffres' },
       chiffre(a.quantite || 0, enStock, a.manque || a.bas),
       a.commandes ? chiffre(a.commandes, `commandé${a.commandes > 1 ? 's' : ''}`) : null,
       suivi && (a.parEnvoi || l.transit) ? chiffre(l.transit, 'en route') : null,
       suivi && (a.parEnvoi || l.clients) ? chiffre(l.clients, 'chez les clients') : null),
     h('dl', { class: 'gf-bloc gf-infos' },
-      ...(bureau ? [] : ligneLue('Dans les colis', a.parEnvoi ? phraseColis(a) : 'Jamais')),
+      ...(bureau ? [...ligneLue('Catégorie', RAYONS.bureau), ...ligneLue('Nombre', `${a.quantite || 0}${a.commandes ? `, et ${a.commandes} commandé${a.commandes > 1 ? 's' : ''}` : ''}`)] : ligneLue('Dans les colis', a.parEnvoi ? phraseColis(a) : 'Jamais')),
       ...(retour ? ligneLue('Au retour', retour) : []),
       ...ligneLue('Prix', estGratuit(a) ? 'Gratuit' : a.prixAchat != null ? `${euros(a.prixAchat)}${(a.quantite || 0) > 1 ? ' pièce' : ''}` : 'pas noté'),
       ...(achat ? ligneLue('Achat', h('a', { href: `#depense/${encodeURIComponent(achat.id)}` }, [achat.fournisseur, jour(achat.date)].filter(Boolean).join(', '))) : [])),
     h('div', { class: 'gf-boutons no-print' },
-      souvent ? h('button', { type: 'button', class: 'primary', onclick: () => modifierCarte(a.nom, souvent) }, 'Modifier') : null,
+      h('button', { type: 'button', class: 'primary', onclick: () => modifierCarte(a.nom, souvent) }, 'Modifier'),
       a.commandes ? h('a', { class: 'bouton secondary', href: '#colis/recu' }, 'J\'ai reçu un colis') : null,
       racheter(a.lien),
       a.quantite ? h('button', { type: 'button', class: 'secondary', onclick: () => sortirArticle(a) }, 'Cassé ou perdu') : null)));
 }
 
 const SORTS_AU_RETOUR = [['stock', 'Revient au stock'], ['colle', 'Reste collé sur la tablette'], ['', 'Ne revient pas']];
-function montrerMouvements(a) {
-  const d = h('dialog', { class: 'feuille-saisie', 'aria-label': `Entrées et sorties : ${a.nom}` }, mouvementsArticle(a),
-    carteHistorique('accessoire', a.id, { traduire: traduireHistorique }),
-    h('div', { class: 'feuille-boutons' }, h('button', { type: 'button', class: 'primary', onclick: () => d.close() }, 'Fermer')));
-  const fermer = () => d.close();
-  addEventListener('hashchange', fermer);
-  d.addEventListener('close', () => { removeEventListener('hashchange', fermer); d.remove(); });
-  document.body.append(d);
-  d.showModal();
-}
-
 // Une ligne qui se lit seulement, au même dessin que ligneModifiable.
 const ligneLue = (libelle, valeur) => [h('dt', {}, libelle), h('dd', {}, valeur)];
 
-// Entrées et sorties, les plus récentes d'abord.
-function mouvementsArticle(a) {
+// ---------- Entrées et sorties d'un article (#accessoire/{id}/mouvements) ----------
+// Sa propre page (Tanguy, 29/12 : « imagine 1500 lignes d'entrées sorties de chargeur, c'est horrible ») : un mois par
+// ligne, avec ses totaux ; on touche un mois pour voir son détail, ou on cherche un client, une casse…
+const MOIS_MONTRES = 12;
+let vueMouvements = {}; // { id, derniere, lignes, q, ouverts, tousLesMois, suites }
+async function remplirPageMouvements(id) {
+  const zone = $('dx-corps');
+  $('d-accessoire').append($('f-accessoire'));
+  const a = accessoiresAPrevoir().find((x) => x.id === id);
+  if (!a) { remplirPageAccessoire(id); return; }
+  const surFiche = a.mouvements || [];
+  const derniere = surFiche.length ? surFiche[surFiche.length - 1].le : 0;
+  // Données relues sans rien de neuf : la page ne bouge pas (recherche et mois ouverts compris).
+  if (zone.dataset.id === `${id}/mouvements` && vueMouvements.id === id && vueMouvements.derniere === derniere) return;
+  const meme = zone.dataset.id === `${id}/mouvements` && vueMouvements.id === id;
+  zone.dataset.id = `${id}/mouvements`;
+  document.title = `Papote Admin · ${a.nom}, entrées et sorties`;
+  $('retour-accessoire').textContent = a.nom;
+  $('retour-accessoire').href = `#accessoire/${encodeURIComponent(id)}`;
+  const vue = vueMouvements = { q: '', ouverts: null, tousLesMois: false, suites: new Set(), lignes: null, ...(vueMouvements.id === id ? vueMouvements : {}), id, derniere };
+  const corps = h('div', {});
+  const champ = h('input', { type: 'search', class: 'mv-recherche no-print', placeholder: 'Un client, une casse…', 'aria-label': 'Rechercher dans les entrées et sorties', value: vue.q, oninput: () => { vue.q = champ.value; vue.suites.clear(); dessiner(); } });
+  const dessiner = () => dessinerMouvements(corps, vue, dessiner);
+  const montrer = () => {
+    champ.hidden = vue.lignes.length <= LIGNES_TELEPHONE;
+    // Tout replié : douze mois se lisent d'un coup d'œil. Une courte liste se lit telle quelle.
+    if (!vue.ouverts) vue.ouverts = new Set(vue.lignes.length <= LIGNES_TELEPHONE ? vue.lignes.map((m) => moisCle(m.le)) : []);
+    dessiner();
+  };
+  if (!meme) {
+    champ.hidden = true;
+    zone.replaceChildren(h('div', { class: 'gf' }, h('div', { class: 'gf-tete' }, h('h2', {}, 'Entrées et sorties')), champ, corps,
+      carteHistorique('accessoire', a.id, { traduire: traduireHistorique })));
+  } else zone.querySelector('.gf').replaceChildren(zone.querySelector('.gf-tete'), champ, corps, zone.querySelector('.historique-fiche'));
+  // Moins de 100 lignes sur la fiche : il n'y en a pas d'autres (archiverMouvements en laisse toujours 100).
+  if (surFiche.length < 100) { vue.lignes = [...surFiche].reverse(); montrer(); return; }
+  if (vue.lignes) montrer(); else corps.replaceChildren(h('p', { class: 'muted' }, 'Lecture…'));
+  try {
+    const { lignes } = await appeler('gestionAccessoire', { action: 'mouvements', id });
+    if (vueMouvements !== vue) return;
+    vue.lignes = lignes;
+    montrer();
+  } catch (e) {
+    if (vueMouvements !== vue) return;
+    corps.replaceChildren(h('p', { role: 'alert' }, messageErreur(e)), h('div', { class: 'gf-boutons' },
+      h('button', { type: 'button', class: 'secondary', onclick: () => { vueMouvements = {}; zone.dataset.id = ''; remplirPageMouvements(id); } }, 'Réessayer')));
+  }
+}
+function dessinerMouvements(corps, vue, redessiner) {
   const parCommande = new Map(donnees.commandes.map((c) => [c.id, c]));
-  const lignes = [...(a.mouvements || [])].reverse();
-  return h('div', { class: 'card' }, h('h2', {}, 'Entrées et sorties'), lignes.length
-    ? h('ul', { class: 'mouvements' }, ...lignes.slice(0, 30).map((m) => {
-      const c = m.commande && parCommande.get(m.commande);
+  const client = (m) => { const c = m.commande && parCommande.get(m.commande); return c ? c.nom || c.email || 'client' : null; };
+  const entrees = (l) => l.reduce((s, m) => s + Math.max(m.n, 0), 0);
+  const sorties = (l) => l.reduce((s, m) => s - Math.min(m.n, 0), 0);
+  const plus = (n) => h('b', { class: n ? 'entre' : 'rien' }, n ? `+${n}` : '0');
+  const moins = (n) => h('b', { class: n ? 'sorti' : 'rien' }, n ? `−${n}` : '0');
+  const parPage = matchMedia('(max-width: 860px)').matches ? LIGNES_TELEPHONE : LIGNES_ORDINATEUR;
+  // cle : le mois, ou « q » pour les réponses de la recherche.
+  const detail = (cle, lignes) => {
+    const n = vue.suites.has(cle) ? lignes.length : parPage;
+    return h('ul', { class: 'mv-lignes' }, ...lignes.slice(0, n).map((m) => {
+      const qui = client(m);
       // perdus : ils étaient déjà sortis du stock, seul l'endroit change.
-      return h('li', {}, h('strong', { class: m.n < 0 || m.perdus ? 'sorti' : 'entre' }, m.perdus ? `${m.perdus} ×` : `${m.n > 0 ? '+' : '−'}${Math.abs(m.n)}`),
-        h('span', {}, c ? h('a', { href: `#commande/${encodeURIComponent(c.id)}` }, `${m.motif} · ${c.nom || c.email || 'client'}`) : m.motif, m.note ? h('small', { class: 'muted' }, m.note) : null),
-        h('span', { class: 'muted' }, jour(m.le)));
-    })) : h('p', { class: 'muted small' }, 'Rien pour l\'instant.'));
+      return h('li', {}, h('time', {}, cle === 'q' ? jour(m.le) : new Date(m.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })),
+        h('span', {}, qui ? h('a', { href: `#commande/${encodeURIComponent(m.commande)}` }, qui) : m.motif,
+          qui || m.note ? h('small', {}, [qui ? m.motif : null, m.note].filter(Boolean).join(', ')) : null),
+        m.perdus ? h('b', { class: 'sorti' }, `${m.perdus} perdu${m.perdus > 1 ? 's' : ''}`) : m.n > 0 ? plus(m.n) : moins(-m.n));
+    }), lignes.length > n ? h('li', { class: 'mv-suite' }, h('button', { type: 'button', class: 'link', onclick: () => { vue.suites.add(cle); redessiner(); } },
+      lignes.length - n > 1 ? `Voir les ${lignes.length - n} suivants` : 'Voir le suivant')) : null);
+  };
+  if (!vue.lignes.length) { corps.replaceChildren(h('p', { class: 'muted' }, 'Rien pour l\'instant.')); return; }
+  const mots = normaliser(vue.q).split(/\s+/).filter(Boolean);
+  if (mots.length) {
+    const vus = vue.lignes.filter((m) => { const t = normaliser([m.motif, m.note, client(m), m.perdus ? 'perdu' : ''].join(' ')); return mots.every((x) => t.includes(x)); });
+    corps.replaceChildren(vus.length ? h('div', { class: 'gf-bloc mv' },
+      h('div', { class: 'mv-mois mv-total' }, h('span', {}, pluriel(vus.length, 'ligne')), plus(entrees(vus)), moins(sorties(vus))), detail('q', vus)) : h('p', { class: 'muted' }, 'Rien trouvé.'));
+    return;
+  }
+  const mois = new Map();
+  for (const m of vue.lignes) { const cle = moisCle(m.le); if (!mois.has(cle)) mois.set(cle, []); mois.get(cle).push(m); }
+  const tous = [...mois];
+  const montres = vue.tousLesMois ? tous : tous.slice(0, MOIS_MONTRES);
+  corps.replaceChildren(...[h('div', { class: 'gf-bloc mv' },
+    h('div', { class: 'mv-mois mv-titres' }, h('span', {}, 'Mois'), h('span', {}, 'Entrés'), h('span', {}, 'Sortis')),
+    ...montres.flatMap(([cle, lignes]) => {
+      const ouvert = vue.ouverts.has(cle);
+      const nom = new Date(lignes[0].le).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      return [h('button', { type: 'button', class: 'mv-mois', 'aria-expanded': String(ouvert), 'data-mois': cle, onclick: () => {
+        if (ouvert) vue.ouverts.delete(cle); else vue.ouverts.add(cle);
+        redessiner();
+        corps.querySelector(`[data-mois="${cle}"]`).focus({ preventScroll: true });
+      } }, h('span', {}, nom[0].toUpperCase() + nom.slice(1)), plus(entrees(lignes)), moins(sorties(lignes))), ouvert ? detail(cle, lignes) : null].filter(Boolean);
+    })),
+  tous.length > montres.length ? h('div', { class: 'gf-boutons no-print' }, h('button', { type: 'button', class: 'secondary', onclick: () => { vue.tousLesMois = true; redessiner(); } }, 'Voir les mois d\'avant')) : null].filter(Boolean));
 }
 
 // « Cassé ou perdu » : combien et pourquoi. Le résultat (ou l'erreur) s'affiche dans la fenêtre (Tanguy, 29/12).

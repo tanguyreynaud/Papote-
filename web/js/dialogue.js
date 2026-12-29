@@ -878,6 +878,13 @@ export function modifierCarte(titre, dds) {
         h('span', { class: 'feuille-ligne' }, champ, opts.suffixe ? h('span', { class: 'feuille-suffixe' }, opts.suffixe) : null), m.datalist || null);
       return { m, champ, brut, etiquette };
     });
+    // opts.si(lire) : ligne montrée seulement selon ce qui est choisi plus haut (catégorie d'un article, 29/12). Cachée,
+    // elle ne s'enregistre pas. lire('Catégorie') : valeur du champ, null s'il est caché ou absent.
+    const cachee = (e) => e.etiquette.style.display === 'none';
+    const lire = (libelle) => { const e = entrees.find((x) => x.m.libelle === libelle); return e && !cachee(e) ? e.champ.value : null; };
+    const ajuster = () => entrees.forEach((e) => { if (e.m.opts.si) e.etiquette.style.display = e.m.opts.si(lire) ? '' : 'none'; });
+    entrees.forEach((e) => e.champ.addEventListener('change', ajuster));
+    ajuster();
     const msg = h('p', { class: 'feuille-erreur error', hidden: true });
     const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
     const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
@@ -893,7 +900,7 @@ export function modifierCarte(titre, dds) {
       const changes = [];
       for (const e of entrees) {
         const saisi = e.champ.value;
-        if (saisi === e.brut) continue;
+        if (saisi === e.brut || cachee(e)) continue;
         let v;
         try { v = e.m.opts.convertir ? e.m.opts.convertir(saisi) : saisi; } catch (err) { msg.textContent = `${e.m.libelle} : ${err.message}`; msg.hidden = false; e.champ.focus(); return; }
         if (memeValeur(v, e.m.ancienne())) continue;

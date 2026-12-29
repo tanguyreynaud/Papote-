@@ -1430,14 +1430,6 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .quantite-ligne button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--accent); font-size: 22px; font-weight: 700; }
 .admin-body .quantite-ligne button:disabled { color: #b9b2c3; }
 .admin-body .quantites > .link { justify-self: start; min-height: 44px; }
-.admin-body .mouvements { list-style: none; margin: 0; padding: 0; }
-.admin-body .mouvements li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.admin-body .mouvements li:first-child { border-top: 0; }
-.admin-body .mouvements li > span:nth-child(2) { flex: 1; min-width: 0; }
-.admin-body .mouvements small { display: block; }
-.admin-body .mouvements strong { min-width: 34px; }
-.admin-body .mouvements .entre { color: #047857; }
-.admin-body .mouvements .sorti { color: var(--danger); }
 .admin-body .remplacement-articles { flex-basis: 100%; }
 .admin-body .remplacement-articles[hidden] { display: none; }
 
@@ -1889,5 +1881,36 @@ dialog.visionneuse::backdrop { background: rgba(36, 33, 47, .55); }
   .admin-body .gf-infos > dt, .admin-body .gf-infos > dd { padding: 12px 16px; }
   .admin-body .gf-infos > dd { padding-left: 0; font-size: 17px; }
 }
-.feuille-saisie .mouvements a { color: var(--accent); }
 .feuille-saisie .feuille-boutons > button:only-child { flex: 1 1 100%; grid-column: 1 / -1; }
+/* Entrées et sorties d'un article : un mois par ligne, son détail dessous (29/12). */
+.admin-body .gf .mv-recherche { width: 100%; height: 52px; margin: 0 0 16px; padding: 0 18px; border-radius: 14px; font-size: 17px; box-sizing: border-box; }
+.admin-body .gf .mv .mv-mois { display: grid; grid-template-columns: minmax(0, 1fr) 90px 90px 20px; align-items: center; gap: 8px; width: 100%; min-height: 64px; height: auto; margin: 0; padding: 12px 24px; box-sizing: border-box; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; font-size: 18px; text-align: left; box-shadow: none; }
+.admin-body .gf .mv .mv-mois:first-child { border-top: 0; }
+.admin-body .gf .mv-mois > span:first-child { font-weight: 600; }
+.admin-body .gf .mv-mois > :nth-child(2), .admin-body .gf .mv-mois > :nth-child(3) { text-align: right; }
+.admin-body .gf .mv button.mv-mois::after { content: '›'; color: var(--muted); font-size: 22px; text-align: center; transition: transform .15s; }
+.admin-body .gf .mv button.mv-mois[aria-expanded="true"]::after { transform: rotate(90deg); }
+.admin-body .gf .mv .mv-titres { min-height: 44px; font-size: 15px; color: var(--muted); }
+.admin-body .gf .mv-titres > span:first-child { font-weight: 400; }
+.admin-body .mv .entre { color: #047857; }
+.admin-body .mv .sorti { color: var(--danger); }
+.admin-body .mv .rien { color: var(--muted); font-weight: 400; }
+.admin-body .mv-lignes { list-style: none; margin: 0; padding: 0 24px 8px; background: var(--bg); border-top: 1px solid var(--line); }
+.admin-body .mv-lignes li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px 8px 0; border-top: 1px solid var(--line); font-size: 16px; }
+.admin-body .mv-lignes li:first-child { border-top: 0; }
+.admin-body .mv-lignes time { color: var(--muted); font-size: 15px; }
+.admin-body .mv-lignes a { color: var(--accent); font-weight: 600; }
+.admin-body .mv-lignes small { display: block; color: var(--muted); font-size: 14px; }
+.admin-body .mv-lignes .mv-suite { display: block; padding: 14px 0; }
+@media (max-width: 860px) {
+  .admin-body .gf .mv .mv-mois { grid-template-columns: minmax(0, 1fr) 58px 58px 16px; padding: 12px 16px; font-size: 17px; }
+  .admin-body .mv-lignes { padding: 0 16px 8px; }
+  .admin-body .mv-lignes li { grid-template-columns: 84px minmax(0, 1fr) auto; padding-right: 24px; }
+}
+/* Les boutons de l'admin ont une règle très précise (en haut du fichier) : un mois est une ligne, pas un bouton. */
+.admin-body .gf .mv button.mv-mois { min-height: 60px !important; padding: 12px 24px !important; border-width: 1px 0 0 !important; border-radius: 0 !important; font-size: 18px !important; font-weight: 400 !important; }
+.admin-body .gf .mv button.mv-mois b { font-weight: 700; }
+@media (max-width: 860px) {
+  .admin-body .gf .mv button.mv-mois { min-height: 54px !important; padding: 10px 16px !important; font-size: 17px !important; }
+  .admin-body .page-fiche .contenu-tete:has(> .recherche[hidden]) { min-height: 0; }
+}
