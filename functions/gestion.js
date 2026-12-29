@@ -1897,6 +1897,8 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
       }
     }
     await ref.update(maj);
+    // « Plus que 2 tablettes » du site : combien il y en a à vendre après ce réassort (stock.js).
+    if (maj.enVente === true) await require('./stock').noterMiseEnVente(db(), snap.data()).catch((e) => logger.warn('Repère du stock', e.message));
     // Changée de commande ou sortie du parcours pendant qu'elle était chez Papote : elle quitte aussi sa famille.
     if (snap.get('fid') && ('commande' in maj || 'etat' in maj)) await exports.suivreChezPapote(snap.get('fid')).catch((e) => logger.error(`Tablette ${ref.id} : statut « chez Papote » non suivi`, e.message));
     return { ok: true, accessoires: sortis };

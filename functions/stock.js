@@ -35,15 +35,18 @@ const ms = (v) => (v == null ? null : typeof v === 'number' ? v : v.toMillis ? v
 
 // { stock: [{ etat, commande, fid }], commandes: [{ id, expedition }], reservations: [{ expireLe }] } → tablettes du stock
 // encore libres, négatif quand des commandes attendent une tablette pas encore achetée.
-function solde({ stock, commandes, reservations, maintenant }) {
+const solde = (d) => detail(d).n;
+// Le même calcul avec ce que « Plus que 2 tablettes » doit savoir (resteAAnnoncer) : enPaiement = tablettes retenues par
+// un paiement pas fini, qui peuvent revenir ; pasEnVente = tablettes libres au stock, pas encore mises en vente.
+function detail({ stock, commandes, reservations, maintenant }) {
   // Tablette d'essai, installée hors critères sans accord, jumelée à une famille, ou pas mise en vente : pas à vendre.
-  const libres = stock.filter((t) => ETATS_LIBRES.includes(t.etat) && !t.commande && !t.fid && t.essai !== true && !t.horsCriteres
-    && t.enVente !== false).length;
+  const aNous = stock.filter((t) => ETATS_LIBRES.includes(t.etat) && !t.commande && !t.fid && t.essai !== true && !t.horsCriteres);
+  const libres = aNous.filter((t) => t.enVente !== false).length;
   const reliees = new Set(stock.map((t) => t.commande).filter(Boolean));
   const enAttente = commandes.filter((c) => A_SERVIR.includes(c.expedition) && !reliees.has(c.id)).length;
   // Essai noté sans tablette mise de côté (plafond RESERVATIONS_MAX atteint) : ne compte pas dans le stock.
   const enPaiement = reservations.filter((r) => r.bloque !== false && (ms(r.expireLe) || 0) > maintenant).length;
-  return libres - enAttente - enPaiement;
+  return { n: libres - enAttente - enPaiement, enPaiement, pasEnVente: aNous.length - libres };
 }
 // Tablettes en stock pour une nouvelle commande (≥ 0).
 const tablettesDisponibles = (d) => Math.max(0, solde(d));
@@ -53,20 +56,21 @@ const placesDisponibles = (n) => Math.max(0, n + PRECOMMANDES);
 const vendable = (n, sansStock = VENDRE_SANS_STOCK) => n >= 1 || (sansStock && placesDisponibles(n) > 0);
 
 // Lectures communes au calcul simple et à la transaction (lire = db ou tx).
-async function lireEtCompter(db, lire, maintenant) {
+async function lireDetail(db, lire, maintenant) {
   const [stock, commandes, reservations] = await Promise.all([
     lire(db.collection('stock').where('etat', 'in', ETATS_LIBRES)),
     lire(db.collection('commandes').where('expedition', 'in', A_SERVIR)),
     lire(db.collection('reservations').where('expireLe', '>', Timestamp.fromMillis(maintenant))),
   ]);
   // Les fiches reliées à une commande à préparer sont dans les états libres : elles suffisent pour « reliees ».
-  return solde({
+  return detail({
     stock: stock.docs.map((d) => d.data()),
     commandes: commandes.docs.map((d) => ({ id: d.id, ...d.data() })),
     reservations: reservations.docs.map((d) => d.data()),
     maintenant,
   });
 }
+const lireEtCompter = async (db, lire, maintenant) => (await lireDetail(db, lire, maintenant)).n;
 
 // Commandes encore possibles (précommandes comprises quand on vend sans stock).
 async function nombreDisponibles(db) {
@@ -212,7 +216,49 @@ async function victimeDeSonSucces(db) {
   }
 }
 
-// Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), pas de nombre.
+// « Plus que 2 tablettes disponibles » (Tanguy, 29/12) : seulement quand il reste peu PAR RAPPORT au dernier réassort,
+// moins de 10 % si le réassort était de moins de 50 tablettes, moins de 5 % s'il était de moins de 100, moins de 2 %
+// au-delà. Donc jamais avec un petit stock (10 tablettes ou moins), où la phrase serait là presque tout le temps.
+// repere : tablettes à vendre juste après le dernier réassort, noté dans gestion/stock (noterMiseEnVente).
+const partAnnoncee = (repere) => (repere < 50 ? 10 : repere < 100 ? 5 : 2);
+const ilEnRestePeu = (n, repere) => n >= 1 && n * 100 < partAnnoncee(repere) * repere;
+// Le nombre à annoncer, ou null. Jamais une fausse rareté :
+//  - les paiements en cours peuvent échouer : il doit en rester peu même s'ils échouent tous ;
+//  - d'autres tablettes sont là, juste pas encore mises en vente : rien.
+function resteAAnnoncer({ n, enPaiement, pasEnVente }, repere) {
+  if (!(n >= 1) || !(repere > 0) || pasEnVente > 0) return null;
+  return ilEnRestePeu(n + enPaiement, repere) ? n : null;
+}
+// bientot : d'autres sont commandées, pas encore reçues.
+async function peuDeTablettes(db, d) {
+  if (!(d.n >= 1) || d.pasEnVente > 0) return {};
+  try {
+    const reste = resteAAnnoncer(d, (await db.doc('gestion/stock').get()).get('repere'));
+    if (!reste) return {};
+    const attendues = await db.collection('stock').where('etat', '==', 'commandee').limit(1).get();
+    return { reste, bientot: !attendues.empty };
+  } catch (_) {
+    return {}; // illisible : pas de phrase, la commande marche quand même
+  }
+}
+
+// Réassort = une tablette mise en vente pour la première fois : le repère devient ce qu'il y a à vendre maintenant
+// (mises en vente une par une, la dernière donne le bon total). Une tablette revenue d'un client, ou retirée puis
+// remise en vente, n'est pas un réassort : le repère reste, sauf si le stock le dépasse.
+const dejaVendable = (fiche) => (fiche.historique || []).some((h) => h.motif === 'mise en vente' || ['envoyee', 'chez-client', 'en-retour', 'revenue'].includes(h.etat));
+async function noterMiseEnVente(db, ficheAvant) {
+  const ref = db.doc('gestion/stock');
+  await db.runTransaction(async (tx) => {
+    const ancien = (await tx.get(ref)).get('repere') || 0;
+    const d = await lireDetail(db, (q) => tx.get(q), Date.now());
+    const total = Math.max(0, d.n + d.enPaiement);
+    const repere = dejaVendable(ficheAvant) ? Math.max(ancien, total) : total;
+    if (repere !== ancien) tx.set(ref, { repere, repereLe: FieldValue.serverTimestamp() }, { merge: true });
+  });
+}
+
+// Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), et { reste, bientot } seulement
+// quand il en reste peu (peuDeTablettes) ; sinon pas de nombre.
 // disponible : une commande peut être payée (sinon le site propose « Être prévenu ») ; precommande : plus de
 // tablette en stock ; attenteLongue : au-delà de stock + 10. Le site n'affiche plus ces deux-là (29/10/2026).
 // ouvert(req) : les commandes sont-elles ouvertes (index.js, commandePermise : « ?essai=1 » pour nos essais) ? Fermées : { disponible: false, ouvert: false }.
@@ -224,13 +270,15 @@ function routeDisponible(db, logger, { ouvert = () => true } = {}) {
         res.json({ disponible: false, ouvert: false, precommande: false, attenteLongue: false });
         return;
       }
-      const n = await lireEtCompter(db, (q) => q.get(), Date.now());
+      const compte = await lireDetail(db, (q) => q.get(), Date.now());
+      const { n } = compte;
       const succes = !vendable(n) && await victimeDeSonSucces(db);
       // Gardé 60 s par le navigateur et par le cache du site (/api/stock, firebase.vitrine.json) : l'accueil
       // reçoit la réponse en quelques dizaines de millisecondes au lieu d'un démarrage à froid (Tanguy, 12/11).
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
       const d = delai(n);
-      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long', ...(succes ? { succes } : {}) });
+      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long', ...(succes ? { succes } : {}),
+        ...(await peuDeTablettes(db, compte)) });
     } catch (e) {
       logger.error('stockDisponible', e);
       res.set('Cache-Control', 'no-store');
@@ -252,4 +300,4 @@ function pageAvecStock(html, etat) {
 const ERREUR_COMPLET = () => new HttpsError('resource-exhausted',
   "Plus de tablette pour l'instant. Sur mapapote.fr, touchez « Être prévenu » : nous vous écrivons dès qu'il y en a.");
 
-module.exports = { assezDeFamilles, victimeDeSonSucces, noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
+module.exports = { detail, resteAAnnoncer, noterMiseEnVente, assezDeFamilles, victimeDeSonSucces, noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
