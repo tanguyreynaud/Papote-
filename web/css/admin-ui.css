@@ -245,7 +245,7 @@
   display: flex; align-items: center; gap: 12px; max-width: none; min-height: 44px; margin: 0; padding: 6px 0; border: 0; border-radius: 0;
   border-bottom: 1px solid var(--line); background: none; color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; transform: none;
 }
-.admin-body label.ligne-case input { width: 22px; height: 22px; margin: 0; accent-color: var(--ok); flex: none; cursor: pointer; }
+.admin-body label.ligne-case input { width: 32px; height: 32px; margin: 0; accent-color: var(--ok); flex: none; cursor: pointer; }
 .admin-body label.ligne-case:has(input:disabled) { opacity: .6; cursor: progress; }
 .admin-body .liste-blocages > label.ligne-case:last-child { border-bottom: 0; }
 .admin-body .card button[data-enregistrer-blocages] { margin-top: 12px; }
@@ -569,7 +569,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 }
 .admin-body .pc-champ { font-size: 13px; font-weight: 700; }
 .admin-body .pc-case { gap: 12px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; font-weight: 400; }
-.admin-body .pc-case input { width: 20px; height: 20px; }
+.admin-body .pc-case input { width: 32px; height: 32px; }
 .admin-body .pc-case:has(input:checked) { border-color: var(--ok); background: var(--vert-fond); }
 .admin-body .pc-liste, .admin-body .pc-sim-info, .admin-body .pc-sim-message { font-size: 14px; }
 .admin-body .pc-sim-coches li { padding: 8px 12px; font-size: 14px; border-radius: 10px; }
@@ -1134,7 +1134,7 @@ button.action-directe.discret:hover { color: var(--text); }
    dans une barre de liste, pastilles, boutons et champ de recherche ont la même hauteur et le même milieu. */
 .admin-body .barre-liste .filtres { margin: 0; align-items: center; }
 .admin-body .barre-liste .filtres button { height: 36px; }
-.admin-body .barre-liste > button, .admin-body .barre-liste > a.secondary, .admin-body .barre-liste > a.primary,
+.admin-body .barre-liste > button, .admin-body .barre-liste > a.secondary, .admin-body .barre-liste > a.primary, .admin-body .barre-liste > a.petit-inventaire,
 .admin-body .barre-liste .menu-points-bouton { height: 36px; min-height: 36px; margin-top: 0; margin-bottom: 0; }
 .admin-body .barre-liste input.cherche-liste { height: 36px; min-height: 36px; margin: 0; padding-top: 0; padding-bottom: 0; }
 
@@ -1479,10 +1479,10 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .pc-reliee .link { display: inline; min-height: 0; padding: 0; font-size: 14px; }
 .admin-body .pc-choix-deux { display: flex; gap: 8px; margin: 4px 0 10px; }
 .admin-body .pc-choix { flex: 1; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 15px; cursor: pointer; }
-.admin-body .pc-choix input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.admin-body .pc-choix input { width: 32px; height: 32px; flex: none; margin: 0; accent-color: var(--accent); }
 .admin-body .pc-choix:has(input:checked) { border-color: var(--accent); background: var(--indigo-fond); font-weight: 700; }
 .admin-body .quantite-ligne.avec-coche { padding-left: 10px; cursor: pointer; }
-.admin-body .quantite-ligne .pc-coche { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ok); }
+.admin-body .quantite-ligne .pc-coche { width: 32px; height: 32px; margin: 0; flex: none; accent-color: var(--ok); }
 .admin-body .quantite-ligne:has(.pc-coche:checked) { border-color: var(--ok); background: var(--vert-fond); }
 /* Ligne qu'on ne peut pas cocher : seule la case pâlit, le texte reste lisible (contraste). */
 .admin-body .quantite-ligne .pc-coche:disabled { opacity: .5; }
@@ -1758,6 +1758,9 @@ dialog.visionneuse::backdrop { background: rgba(36, 33, 47, .55); }
   .admin-body .tuiles .stat { background: none; border-radius: 0; padding: 2px 28px 2px 0; margin-right: 28px; border-right: 1px solid var(--line); flex: 0 1 auto; }
   .admin-body .tuiles .stat:last-child { border-right: 0; margin-right: 0; }
   .admin-body .tuiles .stat > span { font-size: 20px; }
+  /* Colonne étroite de l'accueil (« Ce mois-ci ») : deux par ligne, sinon chaque chiffre s'écrit en colonne. */
+  .admin-body .cote-accueil .tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  .admin-body .cote-accueil .tuiles .stat { padding: 0; margin: 0; border-right: 0; }
   .feuille-carte .feuille-champs { display: grid; gap: 10px; }
   .feuille-carte select.feuille-champ { width: 100%; }
   .feuille-carte .feuille-erreur { margin: 10px 0 0; }
@@ -1882,10 +1885,12 @@ html .admin-body .fg-chiffre b { font-size: 40px; line-height: 1.1; font-weight:
 html .admin-body .fg-chiffre span { font-size: 15px; color: var(--muted, #78716c); }
 html .admin-body .fg-chiffre.rouge b { color: #b91c1c; }
 html .admin-body .fg-lignes { background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; overflow: hidden; margin: 0 0 14px; }
-html .admin-body .fg-ligne { display: flex; align-items: center; gap: 16px; min-height: 62px; padding: 0 18px; border-top: 1px solid var(--bord, #e7e5e4); font-size: 18px; color: inherit !important; text-decoration: none !important; }
+html .admin-body .fg-ligne { display: flex; align-items: baseline; gap: 16px; min-height: 62px; padding: 16px 18px; border-top: 1px solid var(--bord, #e7e5e4); font-size: 18px; color: inherit !important; text-decoration: none !important; }
 html .admin-body .fg-ligne:first-child { border-top: 0; }
 html .admin-body .fg-libelle { flex: 0 0 34%; color: var(--muted, #78716c) !important; font-size: 17px; font-weight: 400 !important; }
-html .admin-body .fg-valeur { flex: 1; min-width: 0; font-weight: 600; }
+html .admin-body .fg-valeur { flex: 1; min-width: 0; font-weight: 600; line-height: 1.4; }
+html .admin-body .fg-valeur.long { font-weight: 400; }
+html .admin-body .fg-libelle { line-height: 1.4; }
 html .admin-body a.fg-ligne .fg-valeur { color: var(--accent, #4f46e5); }
 html .admin-body .fg-fleche { color: var(--muted, #a8a29e); font-size: 24px; }
 html .admin-body .fg-boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
@@ -1895,7 +1900,7 @@ html .admin-body button.fg-bouton { min-height: 52px !important; padding: 0 24px
   html .admin-body .fg-chiffre { padding: 12px; border-radius: 14px; }
   html .admin-body .fg-chiffre b { font-size: 24px; }
   html .admin-body .fg-chiffre span { font-size: 13px; }
-  html .admin-body .fg-ligne { min-height: 56px; font-size: 17px; padding: 0 14px; }
+  html .admin-body .fg-ligne { min-height: 56px; font-size: 17px; padding: 14px 14px; }
   html .admin-body .fg-libelle { flex-basis: 38%; font-size: 15px; }
   html .admin-body .fg-boutons > * { flex: 1 1 100%; }
   .fiche-gros .tete-fiche h2 { font-size: 24px; }
@@ -2021,4 +2026,8 @@ html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !importan
   /* Quatre onglets : ils tiennent tous, même à 360 px. */
   .admin-body .onglets:has(a[href="#clients/attente"]) { justify-content: space-between; gap: 0; }
   .admin-body .onglets:has(a[href="#clients/attente"]) a { padding-left: 3px; padding-right: 3px; }
+}
+/* Carte repliable ouverte au toucher : le contenu arrive en fondu (gestion.js, ouvreEnFondu). */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-body .repliable.vient-ouvrir > :not(.repliable-tete) { animation: admin-fondu .2s ease-out; }
 }
