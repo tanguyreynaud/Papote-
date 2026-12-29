@@ -865,16 +865,15 @@ export function modifierCarte(titre, dds) {
         champ.value = brut;
       } else {
         const long = opts.long || /commentaire|remarque|note|message/i.test(libelle);
-        champ = long || (!opts.type && !opts.mode && !opts.court && brut.length > 40)
+        champ = long || (!opts.type && !opts.mode && !opts.court && brut.length > 24)
           ? h('textarea', { rows: long ? 4 : 2, class: 'feuille-champ' })
           : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
         champ.value = brut;
         if (opts.aide) champ.placeholder = opts.aide;
+        // Vendeurs déjà utilisés proposés sous le champ (sans majuscules ni accents), comme pour une seule ligne.
         if (opts.propositions) {
           const liste = typeof opts.propositions === 'function' ? opts.propositions() : opts.propositions;
-          const id = `prop-${Math.random().toString(36).slice(2, 8)}`;
-          champ.setAttribute('list', id);
-          m.datalist = h('datalist', { id }, (liste || []).map((x) => h('option', { value: typeof x === 'string' ? x : (x.valeur || x.titre || '') })));
+          m.datalist = propositionsSous(champ, (liste || []).map((x) => (typeof x === 'string' ? x : (x.valeur || x.titre || ''))));
         }
       }
       champ.setAttribute('aria-label', libelle);
