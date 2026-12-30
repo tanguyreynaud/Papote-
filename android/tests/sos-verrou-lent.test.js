@@ -47,7 +47,7 @@ async function jouer(verrou) {
     await b.toucher(verrou ? '.perdue-sos' : '#sos-btn');
     await b.avancer(5500);
     await b.patienter(1500);
-    assert.match(await ecran(b), /SOS pas encore parti/);
+    assert.match(await ecran(b), /Votre SOS n’est pas parti/);
     await b.avancer(1000);
     await b.toucher('.urgence-fermer');
     // Le réseau revient, lent : l'écriture de l'appel met 5 secondes.
