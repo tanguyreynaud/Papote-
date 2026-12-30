@@ -1167,6 +1167,9 @@ function afficherAccueil() {
   const versTablette = (t) => `#tablette/${encodeURIComponent(t.id)}`;
   const versCommande = (c) => `#commande/${encodeURIComponent(c.id)}`;
   let taches = [
+    // Paiement douteux (fausses-commandes.js) : à regarder avant l'envoi, jusqu'à « C'est vérifié ».
+    ...cmd.filter((c) => paiementDouteux(c) && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
+      .map((c) => [1, `Vérifier avant d'envoyer : ${c.nom || c.email || 'client'}`, versCommande(c), 'ko']),
     // Client qui recommande (même IBAN, e-mail, téléphone ou adresse), avant l'envoi : gros signal s'il a déjà mal payé.
     ...cmd.filter((c) => c.alerteDoublon && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
       .map((c) => (c.alerteDoublon.mauvaisPayeur
@@ -1798,6 +1801,15 @@ async function remplirCommande(id) {
         menuCommande(c, t && partie && ['active', 'en-route'].includes(etatCommande(c)) ? zoneRemplacement : null,
           partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour')), raresCommande))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
+    // Paiement douteux : avant la carte « À faire », dont « Préparer l'envoi » attend cette vérification.
+    paiementDouteux(c) ? h('div', { class: 'alerte-doublon grave', role: 'alert' },
+      h('strong', {}, c.envoyeeLe ? 'Paiement à vérifier' : 'Paiement à vérifier avant d\'envoyer la tablette'),
+      h('p', {}, `Pourquoi : ${c.alerteFraude.raisons.join(' ; ')}.`),
+      h('p', {}, `Appelez le client${c.telephone ? ` au ${telLisible(c.telephone)}` : ''} : est-ce bien lui qui a commandé, et pour qui ? Au moindre doute, annulez la commande, il est remboursé.`),
+      h('p', { class: 'geste' }, boutonAction('C\'est vérifié', async () => {
+        await appeler('gestionCommande', { commande: c.id, action: 'paiementVerifie' });
+        return 'Paiement vérifié. L\'alerte est retirée.';
+      }))) : null,
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
     ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
     // Fiche « en gros » (Tanguy 29/12) : la tablette en grands chiffres, les lignes utiles, le rare dans les trois points.
@@ -1906,6 +1918,7 @@ async function remplirCommande(id) {
 
 // Actions rares ou définitives de la commande, rangées dans le ⋮ ; chacune s'explique dans sa confirmation.
 let actionCommandeEnCours = false; // une action du ⋮ à la fois : un double appui ne lance pas deux appels
+const paiementDouteux = (c) => !!c.alerteFraude && !c.alerteFraude.verifieeLe;
 async function lancerActionCommande(faire) {
   {
     if (actionCommandeEnCours) return;
