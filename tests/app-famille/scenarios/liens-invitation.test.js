@@ -30,7 +30,7 @@ test('Compte neuf : le lien propose « Rejoignez la famille de Mamie Emma », sa
   const marc = await banc.telephone('Marc');
   await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: lienDe(code) });
   await g.attendreVue(marc, 'view-join');
-  assert.strictEqual(await marc.page.locator('#join-title').innerText(), 'Rejoignez la famille de Mamie Emma');
+  assert.strictEqual(await marc.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false, 'code déjà rempli, caché');
   // Pas encore de famille : ni « Plus tard » ni « Retour », mais « Se déconnecter ».
   assert.strictEqual(await marc.page.locator('#join-later').isVisible(), false);
@@ -49,7 +49,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   // Paul, sur l'accueil de Papi Jean, ouvre le lien de Julie (même chose par le QR code).
   await g.ouvrir(paul, lienDe(code));
   await g.attendreVue(paul, 'view-join');
-  assert.strictEqual(await paul.page.locator('#join-title').innerText(), 'Rejoignez la famille de Mamie Emma');
+  assert.strictEqual(await paul.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.match(await paul.page.locator('#join-help').innerText(), /Vous gardez aussi vos autres familles/);
   assert.strictEqual(await paul.page.locator('#join-later').isVisible(), true);
   assert.strictEqual(await paul.page.locator('#join-code-wrap').isVisible(), false);
@@ -143,7 +143,7 @@ test('Invitation par e-mail d\'un proche déjà inscrit : l\'invitation, puis la
   // « Plus tard » sur l'invitation : retour sur Papi Jean, sans 2e question pour le même lien.
   await g.ouvrir(paul, lien[1]);
   await g.attendreVue(paul, 'view-invited');
-  assert.match(await paul.page.locator('#invited-titre').innerText(), /famille\s+de\s+Mamie\s+Emma/i);
+  assert.match(await paul.page.locator('#invited-titre').textContent(), /famille\s+de\s+Mamie\s+Emma/i);
   await paul.page.click('#btn-skip-invites');
   await g.attendreVue(paul, 'view-home');
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), jean);
@@ -171,7 +171,7 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await julie.page.locator('#join-error', { hasText: 'pas le bon code' }).waitFor();
   assert.strictEqual(await julie.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await julie.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
-  assert.strictEqual(await julie.page.locator('#join-title').innerText(), 'Rejoindre une famille');
+  assert.strictEqual(await julie.page.locator('#join-title').textContent(), 'Rejoindre une famille');
   assert.strictEqual(await julie.page.locator('#join-later').isVisible(), false);
   await julie.page.click('#btn-join-back');
   await g.attendreVue(julie, 'view-home');
@@ -296,7 +296,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   chrome.email = 'marc@exemple.fr';
   await g.remplirMoi(chrome, { prenom: 'Marc', genre: 'homme' });
   await g.attendreVue(chrome, 'view-join');
-  assert.strictEqual(await chrome.page.locator('#join-title').innerText(), 'Rejoignez la famille de Mamie Emma');
+  assert.strictEqual(await chrome.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.strictEqual(await chrome.page.locator('#join-code-wrap').isVisible(), false, 'aucun code à taper');
 
   // « Rejoindre » : « Demande envoyée » arrive sans repasser par l'écran de chargement de l'appli.
@@ -309,7 +309,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   await g.attendreVue(chrome, 'view-pending');
   assert.strictEqual(await chrome.page.evaluate(() => window.__chargements), 0, 'pas d\'écran de chargement entre « Rejoindre » et « Demande envoyée »');
   assert.strictEqual(await chrome.page.locator('#view-pending .spinner').count(), 0, 'pas de roue qui tourne sans fin');
-  assert.match(await chrome.page.locator('#view-pending').innerText(), /Il n'y a plus qu'à patienter[\s\S]*Un responsable de la famille doit vous accepter/);
+  assert.match(await chrome.page.locator('#view-pending').innerText(), /Il\s*n'y\s*a\s*plus\s*qu'à\s*patienter[\s\S]*Un responsable de la famille doit vous accepter/);
   // Une seule sortie, discrète : ni « Supprimer mon compte » ni « Se déconnecter » ici (Tanguy, 14/12).
   assert.strictEqual(await chrome.page.locator('#view-pending button').count(), 1);
   assert.strictEqual(await codeGarde(chrome), null);
@@ -339,7 +339,7 @@ test('Mauvaise adresse : « Se déconnecter » depuis « Rejoindre la famille »
 
   await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme' });
   await g.attendreVue(marc, 'view-join');
-  assert.strictEqual(await marc.page.locator('#join-title').innerText(), 'Rejoignez la famille de Mamie Emma');
+  assert.strictEqual(await marc.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false);
 });
 

@@ -250,7 +250,7 @@ test('A29 : ?tablette= n\'a plus aucun effet : ni écran d\'installation, ni fam
   await g.attendreVue(paul, 'view-join', 30_000);
   await paul.page.waitForTimeout(1500);
   assert.strictEqual(await g.vue(paul), 'view-join', 'toujours « Rejoindre une famille »');
-  assert.strictEqual(await paul.page.locator('#join-title').innerText(), 'Rejoindre une famille', 'pas « Vous êtes invité » : personne ne l\'a invité (V7)');
+  assert.strictEqual(await paul.page.locator('#join-title').textContent(), 'Rejoindre une famille', 'pas « Vous êtes invité » : personne ne l\'a invité (V7)');
   for (const sel of ['#view-setup', '#view-pair', '#join-pair-card', '#btn-join-pair']) {
     assert.strictEqual(await paul.page.locator(sel).count(), 0, `${sel} retiré de l'appli`);
   }
@@ -360,10 +360,10 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 15_000 });
   assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'une seule fenêtre');
-  assert.match(await intro.locator('[data-step="0"]').innerText(), /La tablette est arrivée[\s\S]*Réglons-la ensemble, une minute suffit\./);
+  assert.match(await intro.locator('[data-step="0"]').innerText(), /La\s*tablette\s*est\s*arrivée[\s\S]*Réglons-la ensemble, une minute suffit\./);
   // Au milieu de l'écran à chaque page (Tanguy, 29/12 : « ce n'est pas centré »), deux boutons de même taille.
   const centree = async (page) => {
-    await julie.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true));
+    await julie.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => true));
     const [f, bp, bn] = await Promise.all(['form', '.intro-prev', '.intro-next'].map((sel) => intro.locator(sel).boundingBox()));
     const e = await julie.page.evaluate(() => ({ l: innerWidth, h: innerHeight }));
     assert.ok(Math.abs(f.x + f.width / 2 - e.l / 2) <= 1 && (f.height > e.h * 0.9 ? bn.y + bn.height <= e.h : Math.abs(f.y + f.height / 2 - e.h / 2) <= 1), `${page} : au milieu de l'écran (${JSON.stringify(f)}, écran ${JSON.stringify(e)})`);
@@ -535,7 +535,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const premier = p.locator('#sheet-post.premier');
   await premier.waitFor();
   assert.strictEqual(await p.locator('.guide-back').count(), 0, 'une seule fenêtre');
-  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez votre première photo Mamie Emma la voit tout de suite sur sa tablette\. Envoyer une photo Plus tard/);
+  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez\s*votre\s*première\s*photo Mamie Emma la voit tout de suite sur sa tablette\. Envoyer une photo Plus tard/);
   // « Envoyer une photo », puis « Appareil photo » ou « Galerie » (Tanguy, 30/12) ; le retour du téléphone ne ferme que ce choix.
   const menu = p.locator('.dialog-photo');
   await p.click('#premier-envoyer');
@@ -547,7 +547,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const choisir = async () => { await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Première' })); await p.locator('#btn-send:not([disabled])', { hasText: 'Envoyer à Mamie Emma' }).waitFor(); };
   await choisir();
   assert.strictEqual(await p.locator('#garder-choix').isVisible(), false);
-  assert.strictEqual(await p.locator('#premier-titre').innerText(), 'Ajoutez un petit mot');
+  assert.strictEqual(await p.locator('#premier-titre').textContent(), 'Ajoutez un petit mot');
   // La flèche, puis le retour du téléphone : la première page, sans la photo ; rien n'est quitté.
   await p.click('#premier-retour');
   await p.locator('#premier-tard').waitFor({ state: 'visible' });

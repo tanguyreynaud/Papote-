@@ -12436,7 +12436,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
       const c = String(err?.code || '').replace('functions/', '');
       if (c === 'already-exists') return telDejaPris(err.message);
       mort = ['deadline-exceeded', 'failed-precondition', 'resource-exhausted'].includes(c);
-      return mort ? 'Ce code n\'est plus valable' : 'Vérifiez la connexion internet, puis réessayez.';
+      return mort ? 'Ce code n\'est plus valable' : 'Le code n\'a pas pu être vérifié. Vérifiez la connexion, puis réessayez.';
     }
   });
   if (erreur === undefined || $('view-moi-tel').hidden) return;
@@ -12973,7 +12973,7 @@ function identiteDuCompte(uid) {
 // Écrans de la famille vidés : rien d'elle ne reste dans la page, même caché (déconnexion, retrait de la famille).
 function viderEcransFamille() {
   for (const s of document.querySelectorAll('.af-scene')) s.remove(); // petites scènes : elles portent le nom et le visage du proche
-  for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans', 'opt-raccrocher-sous']) $(id)?.replaceChildren();
+  for (const id of ['invite-accroche', 'members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans', 'opt-raccrocher-sous']) $(id)?.replaceChildren();
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
   zipOublier();
 }
@@ -13792,7 +13792,7 @@ $('form-code').addEventListener('submit', async (e) => {
     // Le message du serveur, sans le « [403] » technique que le téléphone peut y coller (vrai iPhone, 03/12).
     const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
     const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
-    erreurCodeMail(clair ? mot : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
+    erreurCodeMail(clair ? mot.replace(/^(Ce n'est pas le bon code)\. .*$/, '$1') : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
     $('login-code').value = '';
     peindreCases($('login-code'));
     $('login-code').focus();

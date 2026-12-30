@@ -175,6 +175,7 @@ export function poserTitre(h1, texte, em = '') {
   const cle = `${texte}|${em}`;
   if (h1.papoteCle === cle) return;
   h1.papoteCle = cle;
+  h1.setAttribute('aria-label', texte); // les mots sont séparés pour l'animation : lus d'un trait
   // « ! » et « ? » ne se retrouvent jamais seuls au début d'une ligne.
   const mots = String(texte).replace(/ ([!?])/g, '\u00a0$1');
   const coupe = em ? mots.lastIndexOf(em) : -1;

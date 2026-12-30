@@ -51,7 +51,7 @@ test('Code famille : demande en attente, acceptée par la responsable, l\'app s\
   const marc = await banc.telephone('Marc');
   await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: `?code=${code}&pour=Mamie%20Emma` });
   await g.attendreVue(marc, 'view-join');
-  assert.match(await marc.page.locator('#join-title').innerText(), /Rejoignez la famille de Mamie Emma/);
+  assert.match(await marc.page.locator('#join-title').textContent(), /Rejoignez la famille de Mamie Emma/);
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');
 

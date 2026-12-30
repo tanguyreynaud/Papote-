@@ -66,7 +66,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await julie.page.evaluate(() => { window.__appli.etats.camera = 'autorise'; });
   await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape !== 'camera', null, { timeout: 6_000 });
   if (await page.getAttribute('data-etape') === 'fin') {
-    assert.match(await page.locator('h1').innerText(), /Tout est prêt/);
+    assert.match(await page.locator('h1').innerText(), /Tout\s*est\s*prêt/);
     await page.locator('.configurer-action').click();
   } else {
     // Le numéro du proche : « Déjà fait » à la place de « Plus tard », puis « Tout est prêt ! ».
