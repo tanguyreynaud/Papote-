@@ -35,6 +35,9 @@ const coeur = (x, y, w, r, t, c = ROSE) => el('coeur', { x, y, w, r, t, c }, COE
 const envole = (x, y, w, r, t, c, dx) => el('coeur pp-vole', { x, y, w, r, t, c, dx }, COEUR);
 export const envol = (x, y, t) => envole(x, y, 26, -14, t, ROSE, -34) + envole(x + 34, y + 8, 20, 12, t + 0.35, PALE, 22)
   + envole(x + 14, y - 4, 16, -6, t + 0.7, VIOLET, -8) + envole(x + 52, y, 22, 16, t + 1.05, ROSE, 40);
+// Flèche dessinée à la main, comme sur le site (Tanguy, 30/12 : « ça manque un peu de flèches ») : elle mène l'œil d'un
+// bout de l'histoire à l'autre. tr : la courbe ; po : la pointe. Elle pousse depuis son départ (ox, oy).
+const fleche = (x, y, w, h, t, tr, po, ox = '0%', oy = '0%') => el('fleche', { x, y, w, t, ox, oy }, `<svg viewBox="0 0 ${w} ${h}"><path d="${tr}"/><path d="${po}"/></svg>`);
 const notif = (y, r, t, dessin, titre, texte = '') => el('notif', { y, r, t }, `${dessin}<span><b>${propre(titre)}</b>${propre(texte)}</span>`);
 const rond = (x, y, t, dessin, c = '#4f46e5') => el('rond', { x, y, t, c }, dessin);
 const visage = (photo, nom) => (photo ? `<img class="pp-visage" src="${propre(photo)}" alt="">` : `<span class="pp-visage">${propre(initialeDe(nom))}</span>`);
@@ -67,7 +70,8 @@ const SCENES = {
   connexion: [260, () => telephone(image('tel-album') + image('tel-flou', 'pp-net'), 92, 34, 6)
     + el('cadenas', { x: 118, y: 100, t: 1 }, `<i>${ANSE}</i><i>${CORPS_CADENAS}</i>`)],
   mail: [340, () => telephone(image('tel-mail'), 78, 24, -6, 0.45, { w: 284 }) + el('doigt', { x: 196, y: 226, t: 2.8 })
-    + el('objet', { x: 10, y: 262, w: 104, r: -10, t: 1.3, dx: -190, dy: 60, pl: 4 }, LETTRE)],
+    + el('objet', { x: 10, y: 262, w: 104, r: -10, t: 1.3, dx: -190, dy: 60, pl: 4 }, LETTRE)
+    + fleche(18, 128, 62, 120, 2.2, 'M24 116C2 78 8 34 52 18', 'M30 6 54 17 40 40', '40%', '100%')],
   invitation: [400, (d) => {
     const p = (d.photos || []).slice(0, 3);
     const s = [0, 1, 2].map((i) => p[i] || `${IMG}photo-${['plage', 'repas', 'pluie'][i]}.jpg`);
@@ -76,14 +80,18 @@ const SCENES = {
       + el('objet fixe', { x: 30, y: 150, w: 330, pl: 3 }, ENV_FACE)) + coeur(34, 62, 42, -16, 3.2) + coeur(326, 76, 28, 14, 3.4, PALE) + envol(170, 216, 3.4);
   }],
   envoyee: [340, () => telephone(image('accueil') + suite('tel-demande', 2.9), 98, 26, 7, 0.45, { w: 276 })
-    + el('avion', { x: 46, y: 164, t: 1.4 }, AVION)],
+    + el('avion', { x: 46, y: 164, t: 1.4 }, AVION)
+    + fleche(10, 262, 74, 104, 2.4, 'M8 100C-2 62 22 58 26 78 28 96 4 88 14 58 20 38 34 24 58 12', 'M36 6 60 11 52 34', '10%', '100%')],
   espace: [380, () => tablette(accueils(), 14, 70, -5, 0.45, { w: 362 }) + coeur(40, 14, 40, -16, 3) + coeur(330, 300, 28, 14, 3.2, PALE) + envol(180, 90, 3.2)],
 
   // « Vos informations » : ce que le proche verra sur la tablette. Les textes suivent ce qui est tapé (majMoi).
-  prenom: [262, (d) => tablette(`${image('tab-appelle')}<span class="pp-qui-appelle" data-prenom>${propre(d.prenom || 'Vous')}</span>`, 14, 24, -5, 0.7, { dx: -420 })],
-  photo: [262, (d) => tablette(`${image('tab-qui')}<span class="pp-case"><i data-initiale>${propre(initialeDe(d.prenom))}</i>${d.photo ? `<img class="pp-pop" src="${propre(d.photo)}" alt="">` : ''}</span><span class="pp-case-nom" data-prenom>${propre(d.prenom || 'Vous')}</span>`, 14, 24, 4, 0.7, { w: 362, dx: 420 })],
-  numero: [300, (d) => telephone(appel(d.nom, visage(d.photo, d.nom)), 78, 22, 6, 0.7)],
-  code: [270, () => telSms(20, 1.3)],
+  prenom: [262, (d) => tablette(`${image('tab-appelle')}<span class="pp-qui-appelle" data-prenom>${propre(d.prenom || 'Vous')}</span>`, 14, 24, -5, 0.7, { dx: -420 })
+    + fleche(262, -4, 90, 90, 2.3, 'M76 4C96 44 62 76 14 74', 'M34 54 12 74 36 90', '85%', '0%')],
+  photo: [262, (d) => tablette(`${image('tab-qui')}<span class="pp-case"><i data-initiale>${propre(initialeDe(d.prenom))}</i>${d.photo ? `<img class="pp-pop" src="${propre(d.photo)}" alt="">` : ''}</span><span class="pp-case-nom" data-prenom>${propre(d.prenom || 'Vous')}</span>`, 14, 24, 4, 0.7, { w: 362, dx: 420 })
+    + fleche(26, -34, 84, 92, 2.3, 'M80 10C36 2 14 30 28 76', 'M8 58 29 80 46 54', '100%', '10%')],
+  numero: [300, (d) => telephone(appel(d.nom, visage(d.photo, d.nom)), 78, 22, 6, 0.7)
+    + fleche(18, 2, 84, 110, 2.3, 'M12 4C2 50 24 82 74 84', 'M54 64 77 85 52 100', '10%', '0%')],
+  code: [270, () => telSms(20, 1.3) + fleche(318, -2, 60, 144, 2.4, 'M22 140C58 100 58 50 26 10', 'M20 38 25 8 52 20', '40%', '100%')],
   anniversaire: [270, (d) => tablette(`${image('tab-anniv')}<span class="pp-fete"><span class="pp-fete-photo">${d.photo ? `<img src="${propre(d.photo)}" alt="">` : `<i data-initiale>${propre(initialeDe(d.prenom))}</i>`}</span><span class="pp-fete-texte">Aujourd'hui, c'est l'anniversaire de <span data-prenom>${propre(d.prenom || 'vous')}</span>&nbsp;!<b data-age></b></span></span>`, 14, 30, -4, 0.7, { dx: -420, w: 362 })
     + coeur(34, 2, 38, -14, 2.8) + coeur(330, 232, 30, 14, 3, PALE) + envol(200, 60, 2.8)],
 
@@ -96,7 +104,8 @@ const SCENES = {
   fin: [330, () => telephone(image('accueil'), 65, 24, 6) + rond(44, 100, 1.7, COCHE, '#15803d')],
 
   // Petit guide
-  'guide-photo': [420, () => telephone(image('tel-photo'), 30, 20, -8) + tablette(image('plage') + suite('tab-photo', 3), 22, 236, 5, 1.1, { dx: 420 }) + coeur(318, 90, 48, 14, 3.2) + coeur(300, 162, 24, -14, 3.4, PALE) + envol(230, 250, 3.4)],
+  'guide-photo': [420, () => telephone(image('tel-photo'), 30, 20, -8) + tablette(image('plage') + suite('tab-photo', 3), 22, 236, 5, 1.1, { dx: 420 }) + fleche(290, 96, 84, 140, 2.4, 'M6 14C66 10 84 62 52 122', 'M34 98 50 126 76 108')
+    + coeur(330, 40, 42, 14, 3.2) + coeur(300, 20, 24, -14, 3.4, PALE) + envol(230, 250, 3.4)],
 
   // Du colis à la tablette allumée
   preparation: [350, () => el('objet', { x: 168, y: 14, w: 206, r: 6, t: 0.4, dy: -260 }, `<svg viewBox="0 0 200 170">${COLIS}</svg>`)

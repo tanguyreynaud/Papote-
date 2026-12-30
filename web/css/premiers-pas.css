@@ -31,6 +31,7 @@
 .pas-pied p { color: var(--lueur-texte); font-size: 16px; line-height: 1.35; text-wrap: balance; }
 .pas-petits { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; }
 .pas-petits .lien-aide { margin: 0; }
+.error[hidden] ~ .pas-pied .lien-aide { display: none; } /* « Besoin d'aide ? » : seulement après une erreur */
 .pas-petits .link { width: auto; min-height: 40px; padding: 4px; font-size: 14px; font-weight: 500; }
 
 /* Bouton gris tant que la page n'est pas bien remplie ; il se touche quand même et dit ce qui manque. */
@@ -123,6 +124,9 @@
 .pp-camion { width: 258px; animation: pp-roule 2.4s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
 .pp-camion > i { position: absolute; top: 152px; width: 45px; animation: pp-roue 2.4s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
 .pp-sol { left: 0; top: 268px; width: 390px; height: 4px; background: repeating-linear-gradient(90deg, #cfc8e6 0 26px, transparent 26px 42px); }
+/* Flèche dessinée : au-dessus de tout, elle pousse depuis son départ. */
+.pp-fleche { position: absolute; left: var(--x); top: var(--y); width: var(--w); z-index: 6; transform-origin: var(--ox) var(--oy); animation: pp-pousse .8s var(--t) cubic-bezier(.2, 1.2, .4, 1) both; }
+.pas-cadre .pp-fleche path { fill: none; stroke: #ff5c7f; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
 .pp-doigt { width: 44px; height: 44px; margin: -22px; z-index: 4; border-radius: 50%; background: rgba(36, 33, 47, .32); opacity: 0; animation: pp-doigt 1.2s var(--t) ease-out both; }
 
 .pp-appel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 40px 10px 0; color: #fff; text-align: center; font-size: 14px; background: linear-gradient(165deg, #5b52ee, #312e81 75%); }
@@ -161,6 +165,7 @@
 @keyframes pp-parait { from { opacity: 0; } }
 @keyframes pp-part { from { opacity: 1; } }
 @keyframes pp-notif { from { opacity: 0; transform: translateY(-60px) rotate(var(--r, 0deg)); } }
+@keyframes pp-pousse { from { opacity: 0; transform: scale(.2) rotate(-14deg); } }
 @keyframes pp-saute { from { opacity: 0; transform: scale(.3); } }
 @keyframes pp-sort { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.7); } 25% { opacity: 1; } }
 @keyframes pp-anse { from { transform: none; } }

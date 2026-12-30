@@ -3614,14 +3614,13 @@ const motEnvoyer = () => (premier ? `Envoyer à ${session?.family?.name || 'la t
 function peindrePremier(choisie) {
   const nom = session?.family?.name || 'Votre proche';
   $('sheet-post').classList.toggle('choisie', choisie);
-  $('premier-retour').hidden = !choisie;
   $('premier-tard').hidden = choisie;
   poserTitre($('premier-titre'), choisie ? 'Ajoutez un petit mot' : 'Envoyez votre première photo');
   $('premier-phrase').textContent = choisie ? `${nom} le lira à côté de la photo.` : `${nom} la voit tout de suite sur sa tablette.`;
   if (!choisie) poserScene($('premier-scene'), 'guide-photo');
   else $('premier-scene').firstElementChild?.classList.add('fixe'); // au retour, le dessin est déjà posé
 }
-$('premier-retour').addEventListener('click', () => { if (premiereChoisie()) retirerTout(); });
+$('premier-retour').addEventListener('click', () => { if (premiereChoisie()) retirerTout(); else history.back(); });
 $('premier-tard').addEventListener('click', () => history.back());
 
 function openAdd(kind, titre, repris = false, enPremier = false) {
@@ -12251,7 +12250,12 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
     }
   });
   if (erreur === undefined || $('view-moi-tel').hidden) return;
-  if (erreur) { codeMoiMort(mort); erreurCodeMoi(erreur); return; }
+  if (erreur) {
+    codeMoiMort(mort);
+    erreurCodeMoi(erreur);
+    if (chiffresDuCode($('moi-code').value).length === 6) $('moi-code-plus-tard').hidden = false; // code refusé : une sortie
+    return;
+  }
   toast('Numéro vérifié');
   apresTelMoi();
 });
@@ -13848,6 +13852,8 @@ function showLogin(legacy) {
 const BIENVENUE_KEY = 'papote.bienvenueVue';
 function bienvenueVue() { try { return localStorage.getItem(BIENVENUE_KEY) === '1'; } catch (e) { return false; } }
 function noterBienvenueVue() { try { localStorage.setItem(BIENVENUE_KEY, '1'); } catch (e) { /* rien */ } }
+// Flèche de la connexion : retour à « Bienvenue », ou à l'adresse quand le lien vient de partir (30/12).
+$('login-retour').addEventListener('click', () => { if ($('email-sent').hidden) show('view-bienvenue'); else $('email-changer').click(); });
 $('bienvenue-ok').addEventListener('click', () => { noterBienvenueVue(); show('view-login'); });
 // Arrivé par un lien d'invitation : la connexion dit tout de suite dans quelle famille on entre (vrai iPhone, 03/12 :
 // l'adresse était remplie mais rien ne disait qui invitait ni où). Sinon, la phrase habituelle.

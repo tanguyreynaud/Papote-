@@ -52,7 +52,7 @@ test('Code famille : demande en attente, acceptée par la responsable, l\'app s\
   const marc = await banc.telephone('Marc');
   await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: `?code=${code}&pour=Mamie%20Emma` });
   await g.attendreVue(marc, 'view-join');
-  assert.match(await marc.page.locator('#join-title').innerText(), /Rejoindre la famille de Mamie Emma/);
+  assert.match(await marc.page.locator('#join-title').innerText(), /Rejoignez la famille de Mamie Emma/);
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');
 
@@ -101,7 +101,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await g.attendreVue(paul, 'view-join');
   await paul.page.fill('#join-code', 'ZZZZ-ZZZZ');
   await paul.page.click('#form-join button[type=submit]');
-  await paul.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
+  await paul.page.locator('#join-error', { hasText: 'pas le bon code' }).waitFor();
   banc.tolerer(paul, /CodeInconnuError/);
   // Le bon code.
   await paul.page.fill('#join-code', code);
