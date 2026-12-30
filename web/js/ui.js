@@ -541,7 +541,7 @@ export class Rate extends Error {
  * dans une seule fenêtre qu'on ne quitte pas par mégarde pendant l'action.
  * faire() rend [titre, phrase, { bref }] ; rien : la fenêtre se ferme (la suite est déjà à l'écran) ; lance Rate : l'échec.
  * Fenêtre refermée par la personne pendant une action longue : la réponse s'ouvre dans une nouvelle fenêtre.
- * Rend true si l'action est faite. boutons : comme dialog, celui de l'action porte faire: true.
+ * Rend true si l'action est faite, ou la valeur d'un autre choix si c'est un mot ('deces'). boutons : comme dialog, celui de l'action porte faire: true.
  */
 export function fenetreFaire(message, boutons, extra, faire) {
   let api = null;
@@ -567,7 +567,7 @@ export function fenetreFaire(message, boutons, extra, faire) {
   };
   return dialog(message, boutons.map((b) => (b.faire ? { label: b.label, cls: b.cls, action: lancer } : b)),
     { mot: 'Un instant…', ...extra, tenir: true, api: (a) => { api = a; } })
-    .then(async () => { await enCours; return faite; });
+    .then(async (choix) => { await enCours; return faite || (typeof choix === 'string' ? choix : false); });
 }
 
 /** « Supprimer… ? », « Inviter… ? » : la question d'askConfirm, suivie jusqu'à sa réponse (fenetreFaire). */
@@ -577,6 +577,18 @@ export function questionFaire(message, faire, okLabel = actionLabel(message), no
     { label: nonLabel, value: false, cls: 'secondary' },
     { label: okLabel, cls: danger ? 'primary danger-btn' : 'primary', faire: true },
   ], { icone: iconeDe(message), danger, adresse, ...plus }, faire);
+}
+
+/**
+ * « Annuler ma commande » (30 premiers jours). Rend 'deces' si la famille dit que son proche est mort : pendant ces
+ * 30 jours, rien ne permettait de le dire, et elle recevait les relances ordinaires (24/12).
+ */
+export function questionAnnulation(message, faire, qui) {
+  return fenetreFaire(message, [
+    { label: 'Annuler ma commande', cls: 'primary', faire: true },
+    { label: 'Garder Papote', value: false, cls: 'secondary' },
+    { label: `${qui} nous a quittés`, value: 'deces', cls: 'link' },
+  ], { icone: iconeDe(message), stack: true }, faire);
 }
 
 // Le bouton reprend l'action demandée : « Supprimer… ? » → Supprimer.

@@ -1,4 +1,5 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
+import { libelleFormule, questionReprise, surBox, gesteArrivee, textesSos } from './prix-formule.js';
 import './retour.js';
 import './vieux-navigateur.js';
 import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid } from './appli-android.js';
@@ -28,7 +29,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, Rate, GARDE } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
@@ -284,7 +285,8 @@ function glisserCase(depart) {
 function majBadges() {
   const slot = $('badges');
   // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
-  const horsLigne = !$('hors-ligne-bandeau').hidden;
+  // Abonnement arrêté : l'installer ne sert plus (24/12, et mal venu après un décès).
+  const horsLigne = !$('hors-ligne-bandeau').hidden || session?.family?.abonnement?.statut === 'resilie';
   const autres = BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
   const dus = session?.member?.role === 'tablette' ? []
     : autres[0] === 'btn-install' ? ['btn-install', ...demandesDues, ...autres.slice(1)] : [...demandesDues, ...autres];
@@ -2724,7 +2726,7 @@ function showIntroTablette() {
         <h2>Les options</h2>
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span id="intro-sos-texte"></span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
@@ -2755,6 +2757,7 @@ function showIntroTablette() {
   }
   $i('#intro-lecture').checked = choix.options.lecture;
   $i('#intro-sos').checked = choix.options.sos;
+  $i('#intro-sos-texte').textContent = textesSos(surBox(session?.family?.abonnement)).option;
 
   // Étape plus haute que la fenêtre (téléphone couché) : un fondu en bas montre qu'il y a une suite à faire défiler.
   const suite = () => steps.forEach((s) => s.classList.toggle('suite', !s.hidden && s.scrollTop + s.clientHeight < s.scrollHeight - 4));
@@ -8608,7 +8611,8 @@ function renderSepa() {
   const fid = session.fid;
   const fam = session.family;
   // Payeur changé par Papote : d'abord sa carte. L'encart mène à la page qui dit pourquoi, avec le bouton.
-  badgeDu('carte-encart', !!fid && amFamilyAdmin() && maCarteAttendue());
+  // Décès déclaré : l'accueil ne le réclame plus, la page « Abonnement et paiement » le propose encore.
+  badgeDu('carte-encart', !!fid && amFamilyAdmin() && maCarteAttendue() && !enDeuil());
   // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
   // Seulement à celui qui paie (10/12) : le compte bancaire devient celui de l'abonnement (le serveur le vérifie aussi).
   const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause && !carteAttendue();
@@ -8700,15 +8704,24 @@ $('btn-resilier').addEventListener('click', async () => {
 
 // Décès du proche (audit « mauvais jours », 5/11) : pas d'« Avant de partir » ni de « Merci de rester », un seul
 // geste, des mots justes ; le serveur envoie des e-mails de deuil et n'écrit plus de nouvelles à cette adresse.
-async function resilierDeces() {
+// annulation : { jusqua, montant } pendant les 30 premiers jours. Le serveur annule alors la commande (rien n'est prélevé,
+// tout est remboursé), avec les e-mails de deuil et 60 jours pour rendre la tablette.
+async function resilierDeces(annulation = null) {
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
     ? '\nMerci de nous renvoyer la tablette dans les deux mois. Le retour est offert.' : '';
-  await questionFaire(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, () => aboIci('Ce n\'est pas encore enregistré', async () => {
+  const garder = 'Les photos, les vidéos et les messages restent dans l\'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.';
+  const chezLui = !annulation || (annulation.jusqua !== null && annulation.jusqua !== undefined);
+  const rendu = annulation?.montant ? ` Les ${euros(annulation.montant)} payés vous sont remboursés ${chezLui ? 'à son retour' : 'tout de suite'}.` : '';
+  const question = annulation
+    ? `Nous sommes sincèrement désolés. Papote s'arrête tout de suite, sans autre démarche ni justificatif, et rien n'est prélevé.\n${chezLui ? `${garder}${tablette}${rendu}` : rendu.trim()}`
+    : `Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\n${garder}${tablette}`;
+  await questionFaire(question, () => aboIci('Ce n\'est pas encore enregistré', async () => {
     await resilier(session.fid, { motif: 'deces' });
+    if (annulation) { finCle = null; await renderFinDeContrat(session.family.abonnement); }
     return ['C\'est noté', 'Toutes nos pensées vous accompagnent.', { sobre: true }];
-  }), 'Arrêter Papote');
+  }), 'Arrêter Papote', annulation ? 'Retour' : 'Annuler'); // « Annuler » tout court : la commande, ou la fenêtre ?
 }
 
 $('btn-garder').addEventListener('click', () => withAboError(async () => {
@@ -8968,10 +8981,11 @@ function reprisePossible() {
 }
 $('btn-reprendre').addEventListener('click', async () => {
   const abo = session.family.abonnement || {};
-  const formule = 'sim'; // offre unique (29/10/2026)
+  // La formule qu'avait la famille (box ou carte SIM) : le serveur la reprend aussi de lui-même (formuleDeReprise).
+  const formule = abo.formule === 'wifi' ? 'wifi' : 'sim';
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
     ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés vous sont remboursés.` : '';
-  await questionFaire(`Garder la tablette ? L'abonnement reprend à 29,90 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`,
+  await questionFaire(questionReprise(formule, rembourse),
     () => aboIci('L\'abonnement n\'a pas repris', () => ouvrirPaiement(payer(session.fid, formule, abo.tablette || 'incluse'))), 'Reprendre');
 });
 
@@ -8982,7 +8996,8 @@ $('btn-retracter').addEventListener('click', async () => {
   const montant = r.montant ? ` Tout ce que vous avez payé (${euros(r.montant)}) vous est remboursé ${quand}.` : '';
   // « Annuler » à côté d'« Annuler ma commande » ne disait pas lequel des deux garde Papote (24/12).
   let mener = false;
-  const fait = await questionFaire(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
+  const qui = session.family.nomAChoisir || !session.family.name ? 'Votre proche' : session.family.name;
+  const fait = await questionAnnulation(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
     const res = await retracter(session.fid);
     // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
     // jusqu'à la réouverture de l'appli (24/12).
@@ -8991,7 +9006,8 @@ $('btn-retracter').addEventListener('click', async () => {
     if (res?.remboursement === 'fait') return ['Commande annulée', res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''];
     mener = true;
     return ['Commande annulée', 'Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.'];
-  }), 'Annuler ma commande', 'Garder Papote');
+  }), qui);
+  if (fait === 'deces') { await resilierDeces(r); return; }
   // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).
   if (!fait || !mener || page !== 'abonnement') return;
   history.back();
@@ -9031,8 +9047,8 @@ function renderAbonnement() {
     const details = [];
     // Famille offerte (celle de Mamie, 6e passe du 10/12) : la commande garde sa formule, mais « 29,90 € par mois » sous
     // « Offert » faisait croire à un prélèvement.
-    if (statut === 'offert') details.push('Tout compris, carte SIM incluse : rien à régler');
-    else if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 29,90 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
+    if (statut === 'offert') details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
+    else if (abo.formule) details.push(`${libelleFormule(abo.formule)}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
     if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
@@ -9082,7 +9098,7 @@ function renderAbonnement() {
   renderTuileTelephone();
   // Arrêt, décès, retour ou panne déclarée (families/{fid}.fin) : l'état de la tablette se dit autrement (texteFin).
   const cleFin = JSON.stringify([session.family.fin || null, statut || null]);
-  if (cleFin !== dernierFin) { dernierFin = cleFin; renderActivity(); }
+  if (cleFin !== dernierFin) { dernierFin = cleFin; renderActivity(); majBadges(); }
   // Bandeaux : retard de paiement (responsables), pause (tout le monde).
   let text = '';
   if (statut === 'impaye' && admin) {
@@ -11089,7 +11105,8 @@ function applyFamily() {
   renderSleep();
   $('alerte-pas-vue-card').hidden = !amFamilyAdmin();
   renderAlertePasVue();
-  $('qualite-visio-card').hidden = !amFamilyAdmin();
+  // Sur la box, pas de carte SIM : cette qualité ne règle rien.
+  $('qualite-visio-card').hidden = !amFamilyAdmin() || surBox(session.family?.abonnement);
   renderQualiteVisio();
   $('volume-card').hidden = !amFamilyAdmin();
   renderVolume();
@@ -11146,6 +11163,9 @@ function renderPreparee() {
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
   $('tablette-en-route').hidden = nomADonner || !tabletteEnRoute();
   if (!$('tablette-en-route').hidden) renderColis(fam);
+  const sos = textesSos(surBox(fam.abonnement));
+  $('sos-ordre-aide').textContent = sos.ordre;
+  $('aide-sos').textContent = sos.aide;
 }
 
 // Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
@@ -11154,21 +11174,21 @@ function renderPreparee() {
 const TEXTES_COLIS = {
   paiement: () => 'Votre commande est enregistrée. La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.',
   preparation: (nom) => `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`,
-  'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
-  arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
+  'en-route': (nom, box) => `La tablette est en route. À son arrivée, ${gesteArrivee(box)}`,
+  arrivee: (nom, box) => `La tablette est arrivée. ${gesteArrivee(box).replace(/^b/, 'B')}`,
 };
 // En réparation chez Papote, ou une autre part à sa place : le colis d'origine (fam.colis) ne parle plus de celle-ci.
 function texteReparation(fam) {
   const e = Object.values(fam.chezPapote || {}).find((x) => x.motif === 'reparation' || x.motif === 'remplacement');
   if (!e) return null;
-  if (e.renvoyeeLe) return TEXTES_COLIS['en-route']();
+  if (e.renvoyeeLe) return TEXTES_COLIS['en-route'](fam.name, surBox(fam.abonnement));
   return e.motif === 'reparation' ? `La tablette ${deOuD(fam.name)}${fam.name} est chez Papote pour une réparation. Vos envois l'attendent.`
     : `Nous préparons une autre tablette pour ${fam.name}. Vos envois l'attendent.`;
 }
 function renderColis(fam) {
   const reparation = texteReparation(fam);
   const colis = reparation ? {} : fam.colis || {};
-  const texte = reparation || (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  const texte = reparation || (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name, surBox(fam.abonnement));
   const carte = $('tablette-en-route');
   // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
   const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
@@ -12182,9 +12202,10 @@ function renderContact() {
   const tel = numeroTablette();
   // Proche sans numéro : la tablette ne l'appellera jamais, la carte n'a pas de sens pour lui.
   const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
-  // Abonnement arrêté : la tablette n'appelle plus, « Enregistrez son numéro » ne sert plus à rien (passe du 09/12).
+  // Abonnement arrêté : la tablette n'appelle plus, « Enregistrez son numéro » ne sert plus à rien (passe du 09/12) ;
+  // après un décès non plus, même si l'abonnement court encore quelques semaines.
   const voir = !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
-    && session.family?.abonnement?.statut !== 'resilie'
+    && session.family?.abonnement?.statut !== 'resilie' && !enDeuil()
     && telPropre(session.member.telephone) && (lireContact()[session.fid] !== tel || suite));
   // La ligne s'efface avec sa carte (la place des cartes glisse depuis sa hauteur), jamais avant : les tuiles
   // auraient sauté. Revenue pour un nouveau numéro, la carte repart sans elle.
