@@ -69,6 +69,9 @@ test('admin : « Changer le payeur » fait du proche choisi le responsable princ
   await ligne(t, 'Léa').locator('[title^="Actions pour"]').click();
   await t.page.locator('.menu-points-liste:not([hidden]) button', { hasText: 'Changer le payeur' }).click();
   await fenetre(t).locator('input').fill('Léa Durand');
+  // Même garde qu'au-dessus : sous WebKit, « Changer le payeur » de la fenêtre tombe à moins de 40 px de l'article du
+  // menu qui l'a ouverte, et le remplissage du champ prend moins de 0,5 s : le toucher était pris pour un double appui.
+  await t.page.waitForTimeout(600);
   await fenetre(t).locator('button', { hasText: 'Changer le payeur' }).click();
   await t.page.locator('.membre-ligne', { hasText: 'Léa' }).filter({ hasText: 'Responsable principal' }).waitFor();
   assert.match(await ligne(t, 'Paul').innerText(), /Responsable · paul@exemple\.fr/);
