@@ -4467,6 +4467,10 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHisto
   return { ok: true, a };
 }));
 
+// Stripe refuse de rembourser un paiement contesté : la banque du client lui a déjà rendu l'argent.
+const repriseParLaBanque = (e) => Boolean(e && (e.code === 'charge_disputed' || /charged back/i.test(e.message || '')));
+exports.repriseParLaBanque = repriseParLaBanque;
+
 // Abonnement Stripe arrêté (s'il tourne encore) et chaque facture payée remboursée de ce qui reste à rendre.
 // Rejouable : une facture déjà remboursée (ici ou à la main dans Stripe) est sautée.
 async function arreterEtRembourser(id, motif = 'admin') {
@@ -4479,6 +4483,7 @@ async function arreterEtRembourser(id, motif = 'admin') {
     await stripe().subscriptions.cancel(id, { prorate: false, invoice_now: false });
   }
   let rembourse = 0;
+  let conteste = false;
   const payees = await tout(stripe().invoices.list({ subscription: id, status: 'paid', limit: 100 }));
   for (const f of payees.filter((x) => x.amount_paid > 0 && x.payment_intent)) {
     const pi = await stripe().paymentIntents.retrieve(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id,
@@ -4488,11 +4493,17 @@ async function arreterEtRembourser(id, motif = 'admin') {
     if (pi.status !== 'succeeded' || !charge) continue;
     const reste = charge.amount - (charge.amount_refunded || 0);
     if (reste <= 0) continue;
-    const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id, motif: 'annulation' } },
-      { idempotencyKey: `annulation-${f.id}-${reste}` });
-    rembourse += r.amount;
+    try {
+      const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id, motif: 'annulation' } },
+        { idempotencyKey: `annulation-${f.id}-${reste}` });
+      rembourse += r.amount;
+    } catch (e) {
+      // Prélèvement contesté : la banque a déjà repris l'argent, il n'y a rien à rendre et la commande s'annule quand même.
+      if (!repriseParLaBanque(e)) throw e;
+      conteste = true;
+    }
   }
-  return rembourse;
+  return { rembourse, conteste };
 }
 
 // Annulation d'une commande pas encore partie : abonnement Stripe arrêté, tout ce qui a été payé remboursé,
@@ -4530,12 +4541,13 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     return c;
   });
   let rembourse = 0;
+  let conteste = false;
   // Abonnement inconnu de Stripe (commande de test, abonnement effacé) : rien à arrêter ni à rembourser,
   // la commande s'annule quand même, sans e-mail au client.
   let stripeIntrouvable = false;
   if (!c.offerte && id.startsWith('sub_')) {
     try {
-      rembourse = await arreterEtRembourser(id, colisRevenu ? 'colis-revenu' : 'admin');
+      ({ rembourse, conteste } = await arreterEtRembourser(id, colisRevenu ? 'colis-revenu' : 'admin'));
     } catch (e) {
       if (e.code === 'resource_missing' || /No such subscription/i.test(e.message || '')) {
         stripeIntrouvable = true;
@@ -4564,7 +4576,8 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     });
   }
   let mailEnvoye = false;
-  if (c.email && !c.offerte && !stripeIntrouvable) {
+  // Paiement contesté : ni « rien prélevé » ni « remboursé » ne serait vrai, et l'adresse est peut-être celle d'un fraudeur.
+  if (c.email && !c.offerte && !stripeIntrouvable && !conteste) {
     try {
       await mail.envoyer({
         smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
@@ -4575,7 +4588,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
       logger.error(`Commande ${id} : e-mail d'annulation non parti`, e.message);
     }
   }
-  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable };
+  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(conteste ? { conteste } : {}) };
 }));
 
 // « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » (ou « Tablette remise ») touché trop tôt ou par erreur,
