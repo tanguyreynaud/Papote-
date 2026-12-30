@@ -119,3 +119,17 @@ test('stock épuisé : pas de rappel de panier ni d\'« Une tablette est disponi
   await s.appeler('lancementListeAttente', {}, a.TANGUY);
   assert.strictEqual(mailsA('attend@exemple.fr').filter((m) => /est disponible/.test(m)).length, 1);
 });
+
+// Répétition du lancement (25/12) : inscrit à la rupture, il voit la tablette revenue et commande avant que Papote
+// prévienne la liste. « Une tablette est disponible » ne lui parle plus ; celui qui attend toujours le reçoit.
+test('liste d\'attente : celui qui a commandé entre-temps n\'est plus prévenu', async () => {
+  for (const email of ['rapide@exemple.fr', 'attend@exemple.fr']) await s.requete('listeAttente', { corps: { email, accord: false }, depuis: '198.51.100.7' });
+  await s.calme();
+  await a.tablettePreparee();
+  await a.tablettePreparee();
+  await a.commanderEtPayer({ email: 'rapide@exemple.fr', nom: 'Rose Rapide' });
+  const r = await s.appeler('lancementListeAttente', {}, a.TANGUY);
+  assert.deepStrictEqual(r, { envoyes: 1, erreurs: 0, restants: 0 });
+  const prevenu = (email) => mailsA(email).filter((m) => /est disponible/.test(m)).length;
+  assert.deepStrictEqual([prevenu('rapide@exemple.fr'), prevenu('attend@exemple.fr')], [0, 1]);
+});

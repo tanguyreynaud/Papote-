@@ -387,6 +387,21 @@ async function reserverTablette(qui = {}) {
   return { id: null, expireA: null };
 }
 
+// Le site dit « complet » alors que des tablettes attendent des paiements qui ne viennent pas (stock.js) : Papote est
+// prévenu, au plus une fois toutes les 6 heures.
+async function prevenirTablettesRetenues(maintenant = Date.now()) {
+  const n = await stock.retenuesSansPaiement(db, maintenant);
+  if (!n) return;
+  const ref = db.doc('interne/tablettesRetenues');
+  const aEcrire = await db.runTransaction(async (tx) => {
+    const le = (await tx.get(ref)).get('le');
+    if (le && le.toMillis() > maintenant - 6 * 3600e3) return false;
+    tx.set(ref, { le: Timestamp.fromMillis(maintenant), n });
+    return true;
+  });
+  if (aEcrire) await envoyerMail(EMAIL_PAPOTE, mail.tablettesRetenues({ n }));
+}
+
 // Remboursement du matériel non rendu prélevé, après une reprise de l'abonnement (A5) ou un retour arrivé après le
 // prélèvement (A6, tabletteRendue). Une clé d'idempotence par paiement : jamais deux remboursements, même rejoué
 // (message Stripe en double, tâche du matin). Refusé par Stripe : reste « a-faire », la tâche du matin réessaie.
@@ -901,7 +916,7 @@ async function fermerPaiement(r) {
   await stock.remplacer(db, r.doc);
 }
 
-exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
+exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   if (!commandePermise(req)) {
     // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
@@ -959,6 +974,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     // (10/12 ; avant, retour à l'accueil).
     const reservation = await reserverTablette({ ip, email });
     if (!reservation) {
+      await prevenirTablettesRetenues().catch((e) => logger.error('Tablettes retenues : Papote pas prévenu', e.message));
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1${await stock.victimeDeSonSucces(db) ? '&succes=1' : ''}`);
       return;
     }
@@ -1037,7 +1053,7 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
     return { url: session.url };
   }
-  const reservation = await reserverTablette();
+  const reservation = await reserverTablette({ ip: `compte:${request.auth.uid}`, email });
   if (!reservation) throw stock.ERREUR_COMPLET();
   const session = await sessionPaiement({ formule, tablette, fid, email, client, reservation });
   return { url: session.url };
@@ -2317,7 +2333,7 @@ async function paiementTermine(session) {
     await paiementApresAnnulation(ref, existante);
     return;
   }
-  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer' });
+  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer', paiementConfirmeLe: FieldValue.serverTimestamp() });
   // Commande du site : sa famille est préparée tout de suite (plus de recherche par l'e-mail du client, A14-1).
   const fid = meta.fid || (existante.exists && existante.get('fid')) || await famillePreparee.creer(ref, meta);
   if (fid) await appliquer(fid, session.subscription);
@@ -4270,6 +4286,32 @@ async function premieresPhotos(maintenant = Date.now()) {
   }
 }
 
+// Tablette pas partie après le délai annoncé (« sous 3 à 5 jours ouvrés » ; répétition du lancement, 25/12) : trop de
+// commandes d'un coup, réassort en route… Un seul e-mail à celui qui a payé (retardMail), avant qu'il ne s'inquiète.
+// Pas après « Colis perdu » ou « Reprendre le colis » : il a déjà eu ses nouvelles.
+const RETARD_JOURS = regles.ATTENTE_ENVOI; // 5 jours ouvrés et un week-end
+const RETARD_MAX_JOURS = 30; // les commandes d'avant ne reçoivent rien d'un coup
+function retardDu(c, maintenant) {
+  if (c.expedition !== 'a-preparer' || c.retardMail || !c.email || c.offerte || c.colisPerdu || c.colisRepris) return false;
+  // Prélèvement : le délai court du jour où la banque a confirmé.
+  const depuis = maintenant - ((c.paiementConfirmeLe || c.creeLe || {}).toMillis ? (c.paiementConfirmeLe || c.creeLe).toMillis() : maintenant);
+  return depuis > RETARD_JOURS * JOUR_MS && depuis < RETARD_MAX_JOURS * JOUR_MS;
+}
+
+async function envoisEnRetard(maintenant = Date.now()) {
+  const aPreparer = await db.collection('commandes').where('expedition', '==', 'a-preparer').get();
+  for (const snap of aPreparer.docs) {
+    const c = snap.data();
+    if (!retardDu(c, maintenant) || regles.finDemandee(c)) continue;
+    try {
+      await envoyerMail(c.email, mail.envoiEnRetard({ nom: c.nom }));
+      await snap.ref.update({ retardMail: FieldValue.serverTimestamp() });
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : e-mail « part un peu plus tard » non parti`, e.message);
+    }
+  }
+}
+
 async function rappelsJumelage() {
   const maintenant = Date.now();
   const envoyees = await db.collection('commandes').where('expedition', '==', 'envoyee').get();
@@ -4632,7 +4674,8 @@ exports.tachesHoraires = require('./taches').planifier({
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
-    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
+    const [rappels, menage, photos, avis, retards] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), envoisEnRetard()]);
+    if (retards.status === 'rejected') logger.error('E-mails « part un peu plus tard » en erreur', retards.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);
