@@ -2041,3 +2041,27 @@ html .admin-body .rentabilite-titre { margin: 18px 0 8px; font-size: 18px; }
 html .admin-body .rentabilite-boutons { flex-wrap: nowrap; align-items: center; }
 html .admin-body .rentabilite-boutons > .fg-bouton { flex: 1 1 auto; }
 html .admin-body .rentabilite-boutons > .menu-points { flex: 0 0 auto; }
+/* Petit titre entre deux listes d'une fiche en gros (« Ses dépenses », 30/12). */
+html .admin-body .fg-titre { margin: 22px 0 8px; font-size: 18px; }
+html .admin-body .fg-detail { display: block; font-size: 15px; font-weight: 400; color: var(--muted, #78716c); }
+html .admin-body #famille-liens { background: none; border: 0; padding: 0; box-shadow: none; }
+/* Fiche famille en gros (30/12) : les membres en grandes lignes, comme les fiches. */
+html .admin-body #famille-fiche .members-out, html .admin-body #famille-fiche .replace { background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; overflow: hidden; margin: 8px 0 0; }
+html .admin-body #famille-fiche .membre-ligne { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 14px 18px; margin: 0; border-top: 1px solid var(--bord, #e7e5e4); font-size: 18px; font-weight: 600; }
+html .admin-body #famille-fiche .membre-ligne:first-child { border-top: 0; }
+html .admin-body #famille-fiche .membre-nom { flex: 1; min-width: 0; }
+html .admin-body #famille-fiche .membre-nom small { display: block; font-size: 15px; font-weight: 400; color: var(--muted, #78716c); overflow-wrap: anywhere; }
+@media (max-width: 860px) { html .admin-body #famille-fiche .membre-ligne { font-size: 17px; padding: 12px 14px; } }
+/* Déclarations en gros (30/12). */
+html .admin-body .declarations-gros > .fg-titre:first-of-type { margin-top: 8px; }
+html .admin-body .fg-note { margin: -4px 0 8px; font-size: 15px; }
+html .admin-body button.fg-ligne-bouton { width: 100%; background: none; border: 0; border-top: 1px solid var(--bord, #e7e5e4); border-radius: 0; text-align: left; cursor: pointer; font: inherit; font-size: 18px; min-height: 62px !important; padding: 16px 18px !important; }
+html .admin-body button.fg-ligne-bouton:first-child { border-top: 0; }
+html .admin-body .fg-liste { margin: 0 0 14px; padding-left: 20px; font-size: 16px; }
+html .admin-body .fg-detail.texte-ko { color: #b91c1c; font-weight: 600; }
+html .admin-body button.fg-ligne-bouton .fg-libelle { font-size: 17px; }
+html .admin-body button.fg-ligne-bouton .fg-valeur { font-size: 18px; }
+@media (max-width: 860px) { html .admin-body button.fg-ligne-bouton { font-size: 17px; padding: 14px 14px !important; } html .admin-body button.fg-ligne-bouton .fg-libelle { font-size: 15px; } html .admin-body button.fg-ligne-bouton .fg-valeur { font-size: 17px; } }
+/* Lien qui a l'air d'un bouton (« Racheter ↗ », 30/12). */
+html .admin-body a.fg-bouton { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 24px; font-size: 17px; font-weight: 600; border-radius: 14px; text-decoration: none; }
+html .admin-body .seuil-stock { margin-top: 16px; }

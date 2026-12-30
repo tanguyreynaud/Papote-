@@ -352,7 +352,7 @@
           </div>
           <select id="filtre-stock" aria-label="Filtrer" hidden><option value="">Toutes</option></select>
           <div class="table courte"><table id="t-stock"></table></div>
-          <dl class="fiche kv seuil-stock no-print" id="seuil-stock"></dl>
+          <div class="seuil-stock no-print" id="seuil-stock"></div>
           <p class="small muted kpi-suite" id="kpi-stock-suite"></p>
           <!-- L'export seul ne mérite pas un bouton ⋮ en haut (Tanguy 27/11) : un lien discret sous la liste. -->
           <p class="small no-print export-liste"><button type="button" class="link" id="x-stock">Exporter la liste pour Excel</button></p>
@@ -367,7 +367,7 @@
           </div>
           <select id="filtre-sim" aria-label="Filtrer" hidden><option value="">Toutes sauf résiliées</option></select>
           <div class="table courte"><table id="t-sim"></table></div>
-          <dl class="fiche kv seuil-stock no-print" id="seuil-sim"></dl>
+          <div class="seuil-stock no-print" id="seuil-sim"></div>
           <p class="muted small kpi-suite" id="sim-resume"></p>
         </div>
         <div data-onglet="accessoires">
@@ -561,49 +561,37 @@
           </div>
         </div>
         <div data-onglet="impots">
-          <div class="deux-colonnes">
-          <div>
-          <div class="card">
-            <h2>Impôt sur les sociétés</h2>
-            <div class="table"><table id="t-is"></table></div>
-            <p class="muted small" id="is-note"></p>
-          </div>
-          <div class="card">
-            <h2>À faire chaque année</h2>
-            <ul class="small" id="is-echeances"></ul>
-          </div>
-          <!-- NOVA (functions/attestations.js) : cachée tant qu'aucune attestation n'existe. -->
-          <div class="card" id="attestations-carte" hidden>
-            <h2>Attestations fiscales</h2>
-            <p class="muted small">Envoyées chaque année du 10 janvier au 31 mars à ceux qui ont payé l'année d'avant. « Adresse à compléter » : mettez le nom et l'adresse du client dans Stripe, l'attestation part le lendemain matin.</p>
-            <div class="table cartes"><table id="t-attestations"></table></div>
-          </div>
-          </div>
-          <div>
-          <div class="card">
-            <h2>Franchise de TVA</h2>
+          <!-- Déclarations en gros (30/12) : trois grands chiffres, puis une liste par sujet ; le détail dans « Voir ». -->
+          <div class="fiche-gros declarations-gros">
+            <div id="impots-chiffres"></div>
+            <h3 class="fg-titre">Impôt sur les sociétés</h3>
+            <div id="is-corps"></div>
+            <h3 class="fg-titre">Franchise de TVA</h3>
             <div id="tva"></div>
+            <h3 class="fg-titre">À faire chaque année</h3>
+            <div id="is-echeances"></div>
+            <!-- NOVA (functions/attestations.js) : cachée tant qu'aucune attestation n'existe. -->
+            <div class="card" id="attestations-carte" hidden>
+              <h2>Attestations fiscales</h2>
+              <p class="muted small">Envoyées chaque année du 10 janvier au 31 mars à ceux qui ont payé l'année d'avant. « Adresse à compléter » : mettez le nom et l'adresse du client dans Stripe, l'attestation part le lendemain matin.</p>
+              <div class="table cartes"><table id="t-attestations"></table></div>
+            </div>
+            <div class="card">
+              <h2>Virements Stripe vers la banque</h2>
+              <div class="table"><table id="t-virements"></table></div>
+            </div>
           </div>
-          <div class="card">
-            <h2>Virements Stripe vers la banque</h2>
-            <div class="table"><table id="t-virements"></table></div>
-          </div>
-          </div>
-          </div>
-          <h2 class="titre-section" id="registres">Registres</h2>
+          <div class="fiche-gros declarations-gros">
+          <h3 class="fg-titre" id="registres">Registres</h3>
           <div class="card">
             <h2>Livre des recettes</h2>
             <div class="table cartes"><table id="t-recettes"></table></div>
           </div>
-          <div class="card">
-            <div class="tete">
-              <h2>Livres archivés</h2>
-              <button type="button" class="secondary small-btn no-print" id="btn-cloturer">Archiver le mois dernier</button>
-            </div>
-            <p class="muted small">Figés le 1er de chaque mois et envoyés à contact@mapapote.fr : registres obligatoires, à garder.</p>
-            <p id="cloture" class="muted small" hidden></p>
-            <div class="table cartes"><table id="t-archives"></table></div>
-            <div class="table"><table id="t-impots"></table></div>
+          <div id="archives-corps"></div>
+          <p id="cloture" class="muted" hidden></p>
+          <div class="fg-boutons no-print"><button type="button" class="secondary fg-bouton" id="btn-cloturer">Archiver le mois dernier</button></div>
+          <div class="table" hidden><table id="t-archives"></table></div>
+          <div class="table"><table id="t-impots"></table></div>
           </div>
         </div>
       </section>
@@ -694,11 +682,11 @@
         <div class="card" data-onglet="expedition">
           <h2>Étiquettes Sendcloud</h2>
           <p class="muted small">Adresse de départ des colis et d'arrivée des retours.</p>
-          <dl class="fiche" id="reglages-expediteur"></dl>
+          <div id="reglages-expediteur"></div>
         </div>
         <div class="card" data-onglet="calculs">
           <h2>Calculs de la comptabilité</h2>
-          <dl class="fiche kv" id="reglages-calculs"></dl>
+          <div id="reglages-calculs"></div>
         </div>
         <div class="card migrate" data-onglet="maintenance">
           <h2>Anciennes photos et vidéos</h2>

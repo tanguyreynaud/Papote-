@@ -7,7 +7,7 @@ import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
 import { reseauConseille, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
-import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
+import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler, modifierCarte } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
@@ -1596,11 +1596,13 @@ function carteFamille(f) {
     el('span', `badge ${s.cls === 'on' ? 'ok' : s.cls === 'off' ? 'ko' : 'neutre'}`, s.label),
     el('span', `badge ${['impaye', 'suspendu'].includes(abo) ? 'ko' : ['actif', 'offert'].includes(abo) ? 'info' : 'neutre'}`, `Abonnement : ${(ABONNEMENT_FAMILLE[abo] || 'Aucun').toLowerCase()}`),
     el('span', 'espace'), place);
-  // Ce qu'on regarde d'abord : la tablette sert-elle, la famille envoie-t-elle.
-  const tuile = (valeur, texte) => { const t = el('div', 'stat'); t.append(el('span', null, String(valeur)), el('p', null, texte)); return t; };
-  const tuiles = el('div', 'tuiles');
-  tuiles.append(tuile(f.hasTablet ? ago(f.active) : '–', 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
-    tuile(f.people ?? '–', 'proches'), tuile(f.posts ?? '–', 'photos et messages'));
+  // Ce qu'on regarde d'abord, en grand (fiche en gros, 30/12) : la tablette sert-elle, la famille envoie-t-elle.
+  const chiffre = (valeur, texte) => { const t = el('div', 'fg-chiffre'); t.append(el('b', null, String(valeur)), el('span', null, texte)); return t; };
+  const tuiles = el('div', 'fg-chiffres');
+  // « il y a 7 h » : « 7 h » en grand, « depuis… » dessous (le chiffre tient sur un téléphone).
+  const depuis = (texte, quoi) => (/^il y a /.test(texte) ? [texte.replace(/^il y a /, ''), `depuis ${quoi}`] : texte === 'jamais' ? ['—', `aucun ${quoi.replace(/^le dernier /, '')}`] : [texte, quoi]);
+  tuiles.append(chiffre(...depuis(f.hasTablet ? ago(f.active) : '–', 'le dernier usage')), chiffre(...depuis(ago(f.lastPost), 'le dernier envoi')),
+    chiffre(f.people ?? '–', f.people === 1 ? 'proche' : 'proches'));
   // Impayé (30/11) : dit sous le nom, avec qui appeler. « Arrêter l'abonnement » se fait sur la commande.
   const placeImpaye = el('div');
   placeImpaye.hidden = true;
@@ -1618,10 +1620,9 @@ function carteFamille(f) {
       placeImpaye.replaceChildren(bloc);
       placeImpaye.hidden = false;
     });
-  const dl = el('dl', 'fiche kv');
   // Le nom se corrige au crayon, comme sur les pages tablette et carte SIM.
   // Le nom se voit chez tous les proches : un « Changer » avant, « Annuler » après (Tanguy 09/12).
-  dl.append(...ligneModifiable('Nom', f.name, { valeur: f.name,
+  const ligneNom = ligneModifiable('Nom', f.name, { valeur: f.name,
     confirmer: (v) => `Renommer la famille « ${f.name} » en « ${String(v).trim()} » ?\n\nLe nouveau nom s'affiche chez tous ses proches.`,
     enregistrer: async (v) => {
     const nom = v.trim();
@@ -1641,15 +1642,14 @@ function carteFamille(f) {
       prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
       return false;
     }
-  } }));
-  for (const [k, v] of [
+  } });
+  const infos = [
     ['Code de la famille', f.code ? `${f.code.slice(0, 4)}-${f.code.slice(4)}` : '–'],
     ['Version de Papote', f.version || '–'],
-    ['Créée', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'],
-  ]) dl.append(el('dt', null, k), el('dd', null, v));
+    ['Créée le', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '–'],
+  ];
   // Luminosité : touchée, la ligne ouvre la liste de 40 à 100 %. La tablette la prend tout de suite (rev).
   const lumActuelle = Number.isInteger(f.luminosite) && f.luminosite >= 40 && f.luminosite <= 100 ? f.luminosite : null;
-  const placeLum = dl.querySelectorAll('dt')[3] || null;
   const ligneLum = ligneModifiable('Luminosité de jour', luminositeTexte(f.luminosite), {
     valeur: String(lumActuelle ?? 70),
     titreListe: 'Luminosité de la tablette le jour',
@@ -1674,8 +1674,21 @@ function carteFamille(f) {
         return false;
       }
     } });
-  if (placeLum) dl.insertBefore(ligneLum[0], placeLum), dl.insertBefore(ligneLum[1], placeLum); else dl.append(...ligneLum);
-  tete.append(titre, placeImpaye, tuiles, dl);
+  infos.push(['Luminosité de jour', luminositeTexte(f.luminosite)], ['Photos et messages', String(f.posts ?? '–')]);
+  const dl = el('div', 'fg-lignes');
+  for (const [k, v] of infos.filter(([, x]) => x && x !== '–')) {
+    const l = el('div', 'fg-ligne');
+    l.append(el('span', 'fg-libelle', k), el('b', 'fg-valeur', v));
+    dl.append(l);
+  }
+  const boutons = el('div', 'fg-boutons no-print');
+  const modifier = el('button', 'secondary fg-bouton', 'Modifier');
+  modifier.type = 'button';
+  modifier.dataset.modifierFamille = '';
+  modifier.addEventListener('click', () => modifierCarte(`Modifier ${f.name}`, [ligneNom[1], ligneLum[1]]));
+  boutons.append(modifier);
+  // Commande, client et tablette (remplis par gestion.js, remplirLiensFamille) juste sous les chiffres.
+  tete.append(titre, placeImpaye, tuiles, ...($('famille-liens') ? [$('famille-liens')] : []), dl, boutons);
 
   // Membres affichés d'office, avec les demandes « veut rejoindre » en tête.
   const membres = el('li', 'card');
