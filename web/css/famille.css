@@ -3935,7 +3935,7 @@ label.inv-rond:active { background: #e4e1fd; }
 @media (prefers-reduced-motion: reduce) { .inv-scene *, .inv-scene { animation: none !important; } }
 
 /* ---------- Aide vivante (Tanguy, 30/12) : un grand bouton, trois tuiles dessinées, les questions rangées par sujet ---------- */
-#view-support .page-pad { padding-top: 4px; }
+#view-support .page-pad { padding-top: 12px; }
 .aide-assistant { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 14px 18px; border-radius: 20px; text-align: left; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #5b54ee); box-shadow: 0 8px 20px rgba(79, 70, 229, .32); }
 .aide-assistant > span { flex: 1; min-width: 0; }
 .aide-assistant > svg { width: 42px; height: 42px; }

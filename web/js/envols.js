@@ -164,10 +164,11 @@ export function montrerAdore({ kind, image, texte = '', auteur = '', nom }) {
 }
 
 // ---------- Message ----------
-/** La bulle monte du champ de saisie jusqu'à sa place dans la conversation. */
-export function monterBulle(li, champ, age, duree) {
+/** De combien la bulle monte : du champ de saisie à sa place dans la conversation. */
+export const hauteurMontee = (li, champ) => Math.min(320, Math.max(40, champ.getBoundingClientRect().top - li.getBoundingClientRect().top));
+/** La bulle monte de dy px jusqu'à sa place ; age : depuis combien de temps elle est partie (carte remplacée en plein vol). */
+export function monterBulle(li, dy, age, duree) {
   if (calme() || !li.isConnected || age >= duree) return;
-  const dy = Math.min(320, Math.max(40, champ.getBoundingClientRect().top - li.getBoundingClientRect().top));
   li.animate([{ opacity: 0, transform: `translateY(${dy}px) scale(.8)` }, { opacity: 1, offset: 0.15 }, { opacity: 1, transform: 'none' }],
     { duration: duree, delay: -age, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' });
 }
