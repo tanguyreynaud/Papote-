@@ -80,8 +80,8 @@ test('prélèvement refusé : responsables prévenus, pause 7 jours plus tard, p
   assert.deepStrictEqual(avis.uids, [julie.uid], 'aux responsables de la famille');
   assert.strictEqual(avis.fid, fid, 'l\'appli ouvre la bonne famille');
   assert.deepStrictEqual(mailsA(paul.email), ['Le paiement de Papote n\'a pas abouti'], 'e-mail à l\'adresse de la commande');
-  // A4 (12/11) : le bouton ouvre la page Abonnement de l'appli, là où se trouve « Régler le paiement ».
-  assert.match(s.boite.find((m) => m.a === paul.email).texte, /Régler le paiement : https:\/\/app\.mapapote\.fr\/\?abonnement=1/);
+  // Le bouton mène droit au paiement (Tanguy, 29/12), sans connexion.
+  assert.match(s.boite.find((m) => m.a === paul.email).texte, /Régler : https:\/\/mapapote\.fr\/regler\?c=/);
 
   s.avancer(8);
   await s.tache('finDeGrace');
@@ -251,7 +251,7 @@ test('abonnement résilié, tablette encore là : reprise sans les 60 €, retou
   assert.strictEqual(fiche.fid, fid);
   assert.ok(!regles.retractationPossible(nouvelle, Date.now()), 'rien à annuler : pas de mise en service payée');
 
-  // 30 jours plus tard : la tâche des restitutions ne prélève pas les 150 € de l'ancienne commande.
+  // 30 jours plus tard : la tâche des restitutions ne prélève pas les 200 € de l'ancienne commande.
   s.avancer(31);
   await s.tache('restitutions');
   const apres = (await commande(id)).restitution;
@@ -591,12 +591,12 @@ test('tâches regroupées (tachesHoraires) : l\'alerte « pas vue » part à 10 
   // Mercredi 4 novembre 2026 à 3 h (Paris) : les tâches horaires seulement.
   const nuit = await s.fonctions.tachesHoraires.run({ scheduleTime: '2026-11-04T02:00:00.000Z' });
   // alerteNonVus (21/11) est lancée chaque heure mais ne fait rien hors de 9 h-20 h ; bilanSurveillance (04/12) aussi chaque heure.
-  assert.deepStrictEqual(nuit, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', courrielsAReessayer: 'ok', suivreChezPapote: 'ok' });
+  assert.deepStrictEqual(nuit, { relancesPaniers: 'ok', prevenirListeAttente: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', courrielsAReessayer: 'ok', suivreChezPapote: 'ok' });
   await s.calme();
   assert.strictEqual(alertes().length, 0, '3 h : pas d\'alerte « pas vue »');
   // Le même jour à 10 h : en plus, rappels de jumelage et alerte du matin.
   const matin = await s.fonctions.tachesHoraires.run({ scheduleTime: '2026-11-04T09:00:00.000Z' });
-  assert.deepStrictEqual(matin, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', rappelsJumelage: 'ok', alerteMatin: 'ok', courrielsAReessayer: 'ok', suivreChezPapote: 'ok' });
+  assert.deepStrictEqual(matin, { relancesPaniers: 'ok', prevenirListeAttente: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', rappelsJumelage: 'ok', alerteMatin: 'ok', courrielsAReessayer: 'ok', suivreChezPapote: 'ok' });
   await s.calme();
   assert.strictEqual(alertes().length, 1, '10 h : alerte « pas vue »');
 });

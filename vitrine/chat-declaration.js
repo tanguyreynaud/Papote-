@@ -18,6 +18,7 @@
   var COTE_MAX = 1600; // px : assez pour voir une fissure, léger à envoyer (≈ 200 à 400 Ko)
 
   // q : questions à toucher (multi = plusieurs réponses possibles, seul = la réponse qui ne se cumule pas) ; t : champ texte facultatif ;
+  // conseil : phrase sous une réponse ; photoSi : réponse qui rend la photo obligatoire, avec son titre et son rappel ;
   // photo : 'oui' obligatoire, 'non' pas de photo, sinon facultative ; aide : phrase sous les photos.
   var MOTIFS = [
     { id: 'chargeur', libelle: 'Chargeur perdu ou abîmé', photo: 'facultative',
@@ -36,9 +37,13 @@
         { titre: 'Qu’est-ce qui est abîmé ?', choix: ['La coque ou le dos', 'Le socle', 'Un bouton', 'Autre chose'] },
         { titre: 'La tablette marche-t-elle encore ?', choix: ['Oui, normalement', 'Oui, mais pas bien', 'Non'] },
       ] },
-    { id: 'vol', libelle: 'Tablette volée ou perdue', photo: 'facultative', aide: 'Si vous avez déposé plainte, une photo du récépissé nous aide.',
+    { id: 'vol', libelle: 'Tablette volée ou perdue', photo: 'facultative',
+      // Volée avec un dépôt de plainte : moins cher que perdue (Tanguy, 29/12 ; conditions de vente, article 9). Plainte
+      // pas encore déposée : la demande part tout de suite (tablette bloquée), la photo suit dans une 2e demande.
       q: [
-        { titre: 'Que s’est-il passé ?', choix: ['Elle a été volée', 'Elle est perdue', 'Je ne sais pas'] },
+        { titre: 'Que s’est-il passé ?', choix: ['Elle est perdue', 'Elle a été volée, j’ai porté plainte', 'Elle a été volée, pas encore de plainte'],
+          conseil: { 'Elle a été volée, pas encore de plainte': 'Envoyez déjà cette demande. Dès que vous avez porté plainte, revenez ici nous envoyer la photo du document : le remplacement vous coûtera moins cher.' },
+          photoSi: { 'Elle a été volée, j’ai porté plainte': { titre: 'Photo de votre dépôt de plainte', rappel: 'Ajoutez la photo de votre dépôt de plainte.' } } },
         { titre: 'Depuis quand ?', choix: ['Aujourd’hui', 'Cette semaine', 'Plus longtemps'] },
       ], t: 'Où était-elle ? (facultatif)' },
     { id: 'colis', libelle: 'Colis abîmé ou incomplet', photo: 'oui', aide: 'Photographiez le colis, puis ce qui est abîmé ou ce qui reste dans le carton.',
@@ -404,6 +409,25 @@
     return null;
   }
 
+  // Réponse qui demande une photo précise (photoSi), sinon null.
+  function photoDemandee(f) {
+    var m = motifDe(f);
+    for (var i = 0; m && i < m.q.length; i++) {
+      var p = m.q[i].photoSi && m.q[i].photoSi[(f.reponses[i] || [])[0]];
+      if (p) return p;
+    }
+    return null;
+  }
+  function titrePhotos(f, m) {
+    var p = photoDemandee(f);
+    return p ? p.titre : m.photo === 'oui' ? 'Photos (au moins une, 3 au plus)' : 'Photos (facultatif, 3 au plus)';
+  }
+  function majPhotoSi(f) {
+    if (!f.titrePhotos) return;
+    f.titrePhotos.textContent = '';
+    titre(f.titrePhotos, titrePhotos(f, motifDe(f)));
+  }
+
   function details(f) {
     var m = motifDe(f);
     var carte = f.carte;
@@ -433,6 +457,7 @@
         var texteConseil = q.conseil && pris.map(function (p) { return q.conseil[p]; }).filter(Boolean)[0];
         conseil.textContent = texteConseil || '';
         conseil.hidden = !texteConseil;
+        if (q.photoSi) majPhotoSi(f);
       };
       q.choix.forEach(function (c) {
         var bc = choix.appendChild(bouton('', c, function () {
@@ -474,7 +499,7 @@
 
     if (m.photo !== 'non') {
       var gp = el('fieldset');
-      gp.appendChild(titre(el('legend'), m.photo === 'oui' ? 'Photos (au moins une, 3 au plus)' : 'Photos (facultatif, 3 au plus)'));
+      f.titrePhotos = gp.appendChild(titre(el('legend'), titrePhotos(f, m)));
       if (m.aide) gp.appendChild(el('p', 'ps-d-petit', m.aide));
       if (f.photosPerdues && !f.photos.length) f.rappelPhotos = gp.appendChild(el('p', 'ps-d-petit', 'Vos photos n’ont pas été gardées : ajoutez-les de nouveau.'));
       f.zonePhotos = el('div', 'ps-d-photos');
@@ -483,7 +508,7 @@
       f.groupePhotos = gp;
       dessinerPhotos(f);
     } else {
-      f.zonePhotos = f.groupePhotos = null;
+      f.titrePhotos = f.zonePhotos = f.groupePhotos = null;
     }
 
     var lm = el('label', 'ps-d-champ');
@@ -607,6 +632,8 @@
     }
     if (m.messageObligatoire && !(f.message || '').trim()) return { texte: 'Dites-nous en quelques mots ce qui se passe.', sous: f.groupeMessage };
     if (f.enPrepa) return { texte: 'Une photo est en préparation, un instant…', sous: f.groupePhotos };
+    var demandee = photoDemandee(f);
+    if (demandee && !f.photos.length) return { texte: demandee.rappel, sous: f.groupePhotos };
     if (m.photo === 'oui' && !f.photos.length) return { texte: 'Ajoutez au moins une photo, elle nous aide à vous répondre vite.', sous: f.groupePhotos };
     return null;
   }

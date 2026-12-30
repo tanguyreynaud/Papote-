@@ -133,7 +133,7 @@ function creerFauxStripe(horloge) {
         const c = lire('clients', 'customer', x);
         // Moyen de paiement par défaut changé (mandat SEPA signé, passerAuSepa) : c'est lui qui sera prélevé.
         const pm = maj.invoice_settings && maj.invoice_settings.default_payment_method;
-        if (pm && etat.mandats.has(pm)) c.moyen = copie(etat.mandats.get(pm).moyen);
+        if (pm && etat.mandats.has(pm)) { c.moyen = copie(etat.mandats.get(pm).moyen); c.carteExpiree = !!c.moyen.card && c.moyen.card.last4 === '0341'; }
         return Object.assign(c, copie(maj));
       },
       retrieve: async (x) => copie(lire('clients', 'customer', x)),
@@ -218,22 +218,32 @@ function creerFauxStripe(horloge) {
         }
         return copie(f);
       },
-      pay: async (x) => {
+      pay: async (x, { payment_method: avec } = {}) => {
         const f = lire('factures', 'invoice', x);
         const client = lire('clients', 'customer', f.customer);
+        const refusee = avec && etat.mandats.has(avec) && (etat.mandats.get(avec).moyen.card || {}).last4 === '0341';
         // Comme Stripe : carte expirée, la facture reste ouverte (payable depuis sa page) et le refus part au webhook.
-        if (client.carteExpiree) {
+        if (avec ? refusee : client.carteExpiree) {
           evenement('invoice.payment_failed', f);
           throw Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
         }
         payer(f, client);
         evenement('invoice.paid', f);
+        revenirActif(f);
         return copie(f);
       },
     },
     invoiceItems: {
-      create: async ({ customer, amount, description, metadata }) => {
+      create: async ({ customer, amount, description, metadata, invoice }) => {
         const l = { id: id('ii'), customer, amount, description, metadata };
+        // Comme Stripe : ajoutée à cette facture, qui doit être en brouillon.
+        if (invoice) {
+          const f = lire('factures', 'invoice', invoice);
+          if (f.status !== 'draft') throw new Error(`Invoice is not editable (${f.status})`);
+          f.lines.data.push(l);
+          f.amount_due += amount;
+          return copie(l);
+        }
         etat.lignes.push(l);
         return copie(l);
       },
@@ -547,9 +557,34 @@ function creerFauxStripe(horloge) {
   // Le client paie une facture ouverte depuis sa page Stripe (lien « Payer » de « Abonnement et paiement »).
   function payerFacture(factureId) {
     const f = lire('factures', 'invoice', factureId);
-    if (f.status !== 'open') throw new Error(`Facture ${factureId} : pas ouverte (${f.status})`);
+    if (!['open', 'draft'].includes(f.status)) throw new Error(`Facture ${factureId} : pas à payer (${f.status})`);
     payer(f, lire('clients', 'customer', f.customer));
     evenement('invoice.paid', f);
+    revenirActif(f);
+  }
+
+  // « unpaid » ou « past_due » redevient « active » quand la plus récente facture non annulée (brouillon compris) est payée.
+  function revenirActif(f) {
+    const a = f.subscription && etat.abonnements.get(f.subscription);
+    const recente = [...etat.factures.values()].filter((x) => x.subscription === f.subscription && x.status !== 'void').at(-1);
+    if (a && ['unpaid', 'past_due'].includes(a.status) && recente && recente.id === f.id) {
+      a.status = 'active';
+      evenement('customer.subscription.updated', a);
+    }
+  }
+
+  // Relances finies : l'abonnement est « unpaid ». Comme Stripe, le mois suivant reste en brouillon, sans prélèvement.
+  // statut 'active' : le mois ordinaire, dans l'heure où Stripe le garde en brouillon.
+  function moisEnBrouillon(abonnementId, statut = 'unpaid') {
+    const a = lire('abonnements', 'subscription', abonnementId);
+    a.status = statut;
+    a.current_period_end = Math.max(a.current_period_end || 0, secondes()) + 30 * 86400;
+    a.items.data[0].current_period_end = a.current_period_end;
+    const mensuel = a.items.data[0].price;
+    const f = nouvelleFacture(lire('clients', 'customer', a.customer), { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
+    evenement('invoice.created', f);
+    evenement('customer.subscription.updated', a);
+    return f.id;
   }
 
   // Date d'arrêt demandée (cancel_at) atteinte : Stripe arrête l'abonnement.
@@ -582,7 +617,7 @@ function creerFauxStripe(horloge) {
     evenement('refund.failed', r);
   }
 
-  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };

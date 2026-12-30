@@ -206,7 +206,6 @@ test('matériel non rendu : prix par élément, plafonné au matériel prêté',
   assert.strictEqual(a.montantManquants({}, ['chargeur', 'cable']), 1000, 'les deux : 10 €, comme avant');
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, ['enceinte']), 0);
   assert.strictEqual(a.montantManquants({ enceinteFournie: true }, []), 0);
-  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
 });
 
 test('reprise d\'un abonnement résilié : rien à annuler (pas de mise en service)', () => {
@@ -303,6 +302,33 @@ test('SEPA : encart et e-mails 15 jours après le premier prélèvement par cart
   assert.strictEqual(a.mailSepaDu(fam({ moyen: 'carte', premierLe: { toMillis: () => T0 } }), T0 + 15 * JOUR), 'mail');
 });
 
+test('SEPA sans attendre (Tanguy, 29/12) : carte refusée puis réglée, carte qui expire', () => {
+  const fam = (paiement, statut = 'actif') => ({ paiement: { moyen: 'carte', ...paiement }, abonnement: { statut } });
+  // Refus : rien tant que le retard n'est pas réglé, puis un seul e-mail, sans attendre les 15 jours.
+  const refus = { premierLe: T0, refusLe: T0 };
+  assert.strictEqual(a.sepaRaison(fam(refus, 'impaye'), T0 + JOUR), null);
+  assert.strictEqual(a.mailSepaDu(fam(refus), T0 + JOUR), 'refus');
+  const envoye = { ...refus, sepaRefusMailLe: T0 + JOUR, sepaMailLe: T0 + JOUR };
+  assert.strictEqual(a.sepaRaison(fam(envoye), T0 + 2 * JOUR), 'refus');
+  assert.strictEqual(a.mailSepaDu(fam(envoye), T0 + 20 * JOUR), null);
+  assert.strictEqual(a.mailSepaDu(fam(envoye), T0 + 31 * JOUR), 'relance');
+  assert.strictEqual(a.mailSepaDu(fam({ ...envoye, refusLe: T0 + 60 * JOUR }), T0 + 61 * JOUR), 'refus', 'un nouveau refus');
+  // Relance déjà due : pas le lendemain de l'e-mail « réglé ».
+  assert.strictEqual(a.mailSepaDu(fam({ premierLe: T0, sepaMailLe: T0 + 15 * JOUR, refusLe: T0 + 60 * JOUR, sepaRefusMailLe: T0 + 61 * JOUR }), T0 + 62 * JOUR), null);
+  // Carte valable jusqu'à fin janvier 2027.
+  const le = (m, j) => Date.UTC(2027, m - 1, j);
+  const exp = { premierLe: Date.UTC(2026, 11, 28), carteExpire: '2027-01' };
+  assert.strictEqual(a.sepaRaison(fam(exp), le(1, 1)), null);
+  assert.strictEqual(a.mailSepaDu(fam(exp), le(1, 3)), 'expire');
+  assert.strictEqual(a.mailSepaDu(fam({ ...exp, sepaExpireMail: '2027-01', sepaExpireMailLe: le(1, 3), sepaMailLe: le(1, 3) }), le(1, 13)), null);
+  assert.strictEqual(a.sepaRaison(fam({ ...exp }), le(2, 10)), 'expire');
+  assert.strictEqual(a.sepaRaison(fam({ ...exp }), le(3, 20)), 'mois');
+  assert.strictEqual(a.sepaRaison({ paiement: { moyen: 'sepa', refusLe: T0, carteExpire: '2027-01' }, abonnement: { statut: 'actif' } }, le(1, 20)), null);
+  assert.deepStrictEqual(a.moisAVerifier(le(1, 31)), ['2026-11', '2026-12', '2027-01', '2027-02']);
+  assert.strictEqual(a.expirationDe({ type: 'card', card: { exp_month: 3, exp_year: 2028 } }), '2028-03');
+  assert.strictEqual(a.expirationDe({ type: 'sepa_debit', sepa_debit: {} }), null);
+});
+
 test('SEPA : rien pour le SEPA, sans premier prélèvement, en retard, en pause, arrêt prévu ou offerte', () => {
   const tard = T0 + 100 * JOUR;
   const carte = { moyen: 'carte', premierLe: T0 };
@@ -327,10 +353,11 @@ test('arrêt automatique (Tanguy, 11/11) : suspendue depuis 30 jours, pas encore
   assert.strictEqual(a.arretAutomatiqueDu({ ...base, statut: 'offert' }, T0), false);
 });
 
-test('remplacement de la tablette (Tanguy, 11/11) : panne gratuite, casse 130 €, perte 150 € (carte SIM comprise), offerte jamais', () => {
+test('remplacement de la tablette (Tanguy, 11/11) : panne gratuite, casse 130 €, perte ou vol 150 € avant le barème 2, offerte jamais', () => {
   assert.strictEqual(a.montantRemplacement('panne', {}), 0);
   assert.strictEqual(a.montantRemplacement('casse', {}), 13000);
   assert.strictEqual(a.montantRemplacement('perte', {}), 15000);
+  assert.strictEqual(a.montantRemplacement('vol', {}), 15000);
   assert.strictEqual(a.montantRemplacement('perte', { enceinteFournie: true }), 15000);
   assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
   assert.strictEqual(a.montantRemplacement('autre', {}), null);
@@ -568,13 +595,13 @@ test('code promo 100 % pour toujours : casse, perte, non rendu et carte SIM jama
   assert.strictEqual(a.montantManquants(famille, ['tablette', 'sim']), 0);
   assert.strictEqual(a.montantRemplacement('casse', famille), 0);
   assert.strictEqual(a.montantRemplacement('perte', famille), 0);
+  assert.strictEqual(a.montantRemplacement('vol', famille), 0);
   for (const autre of [{ pourcent: 100, duree: 'repeating', mois: 3 }, { pourcent: 50, duree: 'forever' }, { pourcent: 100, duree: 'once' }]) {
     const c = { codePromo: { code: 'AMI', ...autre } };
     assert.strictEqual(a.materielOffert(c), false, JSON.stringify(autre));
     assert.strictEqual(a.penaliteRestitution(c), 15000);
     assert.strictEqual(a.montantRemplacement('casse', c), 13000);
   }
-  assert.strictEqual(a.PENALITE_NON_RESTITUTION, 15000);
   assert.strictEqual(a.montantRemplacement('casse', { offerte: true }), 0);
 });
 
@@ -617,4 +644,41 @@ test('reprise dans l\'appli : une famille sur la box reprend sur la box (19,90 �
   assert.strictEqual(a.formuleDeReprise('sim', 'sim'), 'sim');
   assert.strictEqual(a.formuleDeReprise('sim', undefined), 'sim');
   assert.strictEqual(a.formuleDeReprise('sim', null), 'sim');
+});
+
+test('tablette jamais rendue (Tanguy, 29/12) : 200 €, 160 € sur la box ; une commande d\'avant garde 150 € et 140 €', () => {
+  const sim = { formule: 'sim', bareme: a.BAREME };
+  const box = { formule: 'wifi', bareme: a.BAREME };
+  assert.strictEqual(a.penaliteRestitution(sim), 20000);
+  assert.strictEqual(a.penaliteRestitution(box), 16000);
+  assert.strictEqual(a.penaliteRestitution({ formule: 'sim' }), 15000, 'commande signée avant : son ancien prix');
+  assert.strictEqual(a.penaliteRestitution({ formule: 'wifi' }), 14000);
+  assert.strictEqual(a.penaliteRestitution({ ...sim, offerte: true }), 0);
+  // Colis incomplet : un accessoire oublié ne change pas de prix ; la tablette qui manque, si.
+  assert.strictEqual(a.montantManquants(sim, ['chargeur', 'cable', 'sim']), 2000);
+  assert.strictEqual(a.montantManquants(sim, ['tablette', 'sim']), 19000);
+  assert.strictEqual(a.montantManquants(sim, ['tablette']), 15000, 'sa carte SIM est revenue');
+  // Volée, dépôt de plainte reçu : 150 €. Perdue : comme jamais rendue, sinon il suffirait de le dire pour payer moins.
+  assert.strictEqual(a.montantManquants(sim, ['tablette', 'chargeur', 'cable', 'sim'], { vol: true }), 15000);
+  assert.strictEqual(a.montantRemplacement('vol', sim), 15000);
+  assert.strictEqual(a.montantRemplacement('perte', sim), 20000);
+  assert.strictEqual(a.montantRemplacement('vol', box), 14000);
+  assert.strictEqual(a.montantRemplacement('perte', box), 16000);
+  assert.strictEqual(a.montantRemplacement('casse', sim), 13000);
+  // Le détail écrit dans l'e-mail fait bien le total prélevé.
+  for (const c of [sim, box, { formule: 'sim' }, { formule: 'wifi' }]) {
+    const somme = [...a.detailNonRendu(c).matchAll(/(\d+) €/g)].reduce((t, m) => t + Number(m[1]), 0);
+    assert.strictEqual(somme * 100, a.penaliteRestitution(c), a.detailNonRendu(c));
+  }
+});
+
+test('les conditions de vente disent les mêmes montants que le code', () => {
+  const cgv = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'vitrine', 'cgv.html'), 'utf8').replace(/[\u00a0\u202f]/g, ' ');
+  const euros = (n) => `${n / 100} €`;
+  const sim = { formule: 'sim', bareme: a.BAREME };
+  const box = { formule: 'wifi', bareme: a.BAREME };
+  assert.ok(cgv.includes(`${euros(a.penaliteRestitution(sim))} sont prélevés sur le moyen de paiement enregistré : ${a.detailNonRendu(sim)}`));
+  assert.ok(cgv.includes(`${euros(a.penaliteRestitution(box))} sont prélevés`));
+  assert.ok(cgv.includes(`Perte : facturée ${euros(a.montantRemplacement('perte', sim))} avec la carte SIM, ou ${euros(a.montantRemplacement('perte', box))} sur la box`));
+  assert.ok(cgv.includes(`Vol : facturé ${euros(a.montantRemplacement('vol', sim))} avec la carte SIM, ou ${euros(a.montantRemplacement('vol', box))} sur la box, si vous nous envoyez une copie de votre dépôt de plainte`));
 });

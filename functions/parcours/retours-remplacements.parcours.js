@@ -1,5 +1,5 @@
 // 2e passe « commande → colis → retours » (10/12, Opus) : ce qui arrive APRÈS la réception, quand la tablette repart
-// ou est remplacée. Panne remplacée puis fin de contrat (150 € si rien ne revient, QR code de retour), carte SIM pas
+// ou est remplacée. Panne remplacée puis fin de contrat (200 € si rien ne revient, QR code de retour), carte SIM pas
 // rendue (ligne suspendue, tablette sans carte), panne en attente puis départ du client (plus de remplaçante), panne
 // en attente avec son étiquette (la même sert à la fin de contrat), casse remplacée puis fin de contrat, changement
 // d'avis sans la carte SIM (60 € rendus, 10 € prélevés), un payeur et deux familles, deux préparations qui prennent la
@@ -41,7 +41,7 @@ async function pannePuisRemplacee(id) {
   return n;
 }
 
-test('panne remplacée puis fin de contrat sans retour : 150 € prélevés', async () => {
+test('panne remplacée puis fin de contrat sans retour : 200 € prélevés', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid } = await familleAbonnee(paul);
   await pannePuisRemplacee(id);
@@ -207,7 +207,7 @@ test('deux commandes préparées en même temps, même tablette choisie deux foi
 // Réponse de Tanguy (10/12) : commande annulée pendant que le colis roule, la tablette n'entre pas dans la famille et
 // le mode d'emploi du retour attend le retrait du colis. Avant : elle entrait (abonnement arrêté) et l'e-mail partait
 // alors que le client n'avait pas encore le colis.
-test('annulée pendant que le colis roule : la tablette n\'entre pas, l\'e-mail de retour part au retrait, pas de 150 € avant', async () => {
+test('annulée pendant que le colis roule : la tablette n\'entre pas, l\'e-mail de retour part au retrait, pas de 200 € avant', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const t = await a.tablettePreparee();
   const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
@@ -236,7 +236,7 @@ test('annulée pendant que le colis roule : la tablette n\'entre pas, l\'e-mail 
   assert.strictEqual(mailsA(paul.email).filter((m) => /rendre la tablette/.test(m)).length, 1);
 });
 
-test('annulée pendant que le colis roule, colis jamais retiré : ni rappel ni 150 €, « Matériel reçu » au retour', async () => {
+test('annulée pendant que le colis roule, colis jamais retiré : ni rappel ni 200 €, « Matériel reçu » au retour', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const t = await a.tablettePreparee();
   const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });

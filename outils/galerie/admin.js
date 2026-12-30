@@ -694,7 +694,7 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client (batterie, SIM, famille)', page: '#tablette/T-001', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client, carte SIM sans réseau ici (antennes)', page: '#tablette/T-006', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Tablette chez le client : modifier le n° de série (libellé centré sur le champ)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Relecture Fable 08/12 : la fiche tablette gardait le libellé en haut.', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : N° de série"]') },
+  { groupe: 'Stock', titre: 'Tablette chez le client : « Modifier » (carte SIM et notes seulement)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Fiche en gros (Tanguy 29/12) : chez le client, seuls la carte SIM et les notes changent encore.', donnees: () => donnees(), faire: async (p) => { await toucher('[data-modifier-tablette]')(p); await p.locator('dialog[open]').last().waitFor({ timeout: 5000 }); await p.waitForTimeout(400); } },
   { groupe: 'Stock', titre: 'Tablette en stock', page: '#tablette/T-002', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette préparée pour une commande', page: '#tablette/T-003', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette revenue, à vérifier', page: '#tablette/T-008', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -722,13 +722,10 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Tablette d’essai installée par QR', page: '#tablette/E-001', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : cartes SIM', page: '#stock/sim', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : forfait Sosh mensuel qui repart le 13 (fiche d’avant le 08/12)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le jour de renouvellement', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Petit champ à droite, libellé centré sur le champ (Tanguy, 08/12).', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Renouvelé le"]') },
   // Au téléphone, « La ligne » est repliée (25/12) : ouverte d'abord. Le prix se modifie dans la fenêtre « Modifier ».
-  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (fenêtre « Modifier », prix et unité)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
-    const ligne = p.locator('#dsi-corps .repliable', { hasText: 'La ligne' }).first();
-    if (await ligne.count() && !await ligne.evaluate((c) => c.classList.contains('ouvert'))) { await ligne.locator('.repliable-tete').click(); await pause(p); }
-    await toucher('[aria-label="Modifier : Prix par mois"]')(p);
-    await p.locator('dialog.feuille-saisie[open]').waitFor({ timeout: 5000 });
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : « Modifier le forfait » (forfait, prix, fin du Go)', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Ligne active (Tanguy 29/12) : numéro, opérateur et renouvellement ne se modifient plus.', donnees: () => donnees(), faire: async (p) => {
+    await toucher('#dsi-corps [data-modifier-forfait]')(p);
+    await p.locator('dialog[open]').last().waitFor({ timeout: 5000 });
     await p.waitForTimeout(400);
   } },
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
@@ -832,7 +829,9 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Une dépense reçue par e-mail, à vérifier', page: '#depense/D-M1', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Achat lu par e-mail : « Ce n\'est pas la facture »', page: '#depense/D-S5', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Achat : « Ce n\'est pas la facture » touché', page: '#depense/D-S5', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDepense: { ok: true } } }), faire: async (p) => {
-    await p.click('#dd-pas-la-facture');
+    // Fiche en gros (29/12) : « Ce n'est pas la facture » est dans les trois points de la dépense.
+    await p.click('#dd-corps .menu-points-bouton');
+    await p.locator('.menu-points-item', { hasText: 'Ce n\'est pas la facture' }).first().click({ timeout: 5000 });
     // Lot 7 admin (ad02) : une question avant l'action ; on répond « Ce n'est pas la facture ».
     // Fenêtre arrivée et posée (fin de son entrée) avant de répondre : sous WebKit (iPhone SE), un toucher pendant
     // l'entrée ne la fermait pas.

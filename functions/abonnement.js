@@ -40,12 +40,20 @@ function premierPrelevementDe(abo, maintenant) {
 }
 // Tablette incluse : à rendre dans les 30 jours après la fin de l'abonnement, sinon facturée
 // (Tanguy, 2026-10-20, comme les conditions de vente) : tablette 130 €, chargeur 5 €, câble 5 € (Tanguy,
-// 24/12 : deux éléments séparés, 10 € les deux comme avant), carte SIM 10 € (09/12), soit 150 € au plus. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
+// 24/12 : deux éléments séparés, 10 € les deux comme avant), carte SIM 10 € (09/12). Tablette jamais rendue : plus, voir PRIX_NON_RENDU. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
 const RESTITUTION_JOURS = 30;
 // Après le décès du proche (resilierAbonnement { motif: 'deces' }) : 60 jours pour rendre la tablette (Tanguy, 5/11).
 const RESTITUTION_DECES_JOURS = 60;
 // Prix de chaque élément prêté, en centimes : un élément manquant au retour est facturé seul.
 const PRIX_MATERIEL = { tablette: 13000, chargeur: 500, cable: 500, sim: 1000 };
+// Tablette jamais rendue (Tanguy, 29/12/2026) : 200 €, au plus près de la vraie perte. Une tablette neuve coûte 130 à
+// 170 €, et la ligne de la carte SIM doit être résiliée (40 €, carte comprise). Sur la box, sans carte SIM : 160 €.
+// Seulement pour les commandes passées depuis : bareme 2, noté au paiement avec les conditions acceptées ce jour-là
+// (index.js, sessionPaiement). Sans lui, une commande garde les prix d'avant (150 €, 140 € sans carte SIM).
+// Perdue : le même prix, sinon il suffirait de « signaler une perte » pour payer 50 € de moins (Tanguy, 29/12). Volée,
+// avec le dépôt de plainte : 150 € (140 € sur la box). Un chargeur, un câble ou une carte SIM oublié garde son prix.
+const BAREME = 2;
+const PRIX_NON_RENDU = { ...PRIX_MATERIEL, tablette: 15000, sim: 4000 };
 const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur', cable: 'câble', sim: 'carte SIM' };
 // Le même matériel pour toutes les commandes : plus d'enceinte envoyée (Tanguy, 27/11). Une ancienne commande
 // marquée enceinteFournie n'est plus facturée pour elle. La carte SIM (dans la tablette) est prêtée avec toute
@@ -55,31 +63,46 @@ const materielPrete = (commande) => (commande && commande.formule === 'wifi'
 // Matériel jamais facturé (casse, perte, non rendu, carte SIM) : commande offerte, ou code promo à 100 % sans date
 // de fin, ceux que Tanguy donne à sa famille (Tanguy, 23/12/2026 : « seulement pour ces codes-là »).
 const materielOffert = (commande) => Boolean(commande && (commande.offerte || abonnementOffertParCode(commande.codePromo)));
-// Montant des éléments manquants (seulement ceux prêtés avec cette commande).
-function montantManquants(commande, manquants) {
+// Prix appliqués : ceux de la tablette jamais rendue si elle manque sans dépôt de plainte, sinon les prix par élément.
+const prixManquants = (commande, manquants, vol) => (!vol && (manquants || []).includes('tablette')
+  && Number(commande && commande.bareme) >= BAREME ? PRIX_NON_RENDU : PRIX_MATERIEL);
+// Montant des éléments manquants (seulement ceux prêtés avec cette commande). vol : volée, dépôt de plainte reçu.
+function montantManquants(commande, manquants, { vol = false } = {}) {
   if (materielOffert(commande)) return 0;
   const pretes = materielPrete(commande);
+  const prix = prixManquants(commande, manquants, vol);
   return [...new Set(manquants || [])].filter((m) => pretes.includes(m))
-    .reduce((total, m) => total + PRIX_MATERIEL[m], 0);
+    .reduce((total, m) => total + prix[m], 0);
 }
-// Rien de rendu : tout le matériel prêté (150 €, carte SIM comprise).
+// Rien de rendu : tout le matériel prêté (200 € avec la carte SIM, 160 € sur la box ; 150 € et 140 € avant le barème 2).
 const penaliteRestitution = (commande) => montantManquants(commande, materielPrete(commande));
-const PENALITE_NON_RESTITUTION = penaliteRestitution({});
+// Le même montant, élément par élément, pour l'e-mail du prélèvement.
+function detailNonRendu(commande) {
+  const pretes = materielPrete(commande);
+  const prix = prixManquants(commande, pretes, false);
+  const euros = (centimes) => `${centimes / 100} €`;
+  return [`tablette ${euros(prix.tablette)}`, `chargeur et câble ${euros(prix.chargeur + prix.cable)}`,
+    ...(pretes.includes('sim') ? [`carte SIM${prix === PRIX_NON_RENDU ? ' et arrêt de sa ligne' : ''} ${euros(prix.sim)}`] : [])].join(', ');
+}
 
 // Remplacement de la tablette chez un client (Tanguy, 11/11) : selon la raison, ce qui est prélevé avant l'envoi.
 //   panne : rien (défaut du matériel) ; casse : la tablette (130 €, la carte SIM revient
-//   dedans) ; perte ou vol : tout le matériel prêté (150 €, carte SIM comprise). Commande offerte ou code promo à
+//   dedans) ; perdue, ou volée sans plainte : tout le matériel prêté (200 €, comme jamais rendue) ;
+//   volée avec le dépôt de plainte : 150 €. Commande offerte ou code promo à
 //   100 % pour toujours (materielOffert) : jamais rien.
 const RAISONS_REMPLACEMENT = {
   panne: 'panne',
   casse: 'tablette cassée',
-  perte: 'tablette perdue ou volée',
+  perte: 'tablette perdue',
+  vol: 'tablette volée',
 };
 function montantRemplacement(raison, commande) {
   if (!RAISONS_REMPLACEMENT[raison]) return null;
   if (materielOffert(commande) || raison === 'panne') return 0;
-  return raison === 'casse' ? PRIX_MATERIEL.tablette : penaliteRestitution(commande);
+  return raison === 'casse' ? PRIX_MATERIEL.tablette : montantManquants(commande, materielPrete(commande), { vol: raison === 'vol' });
 }
+// Perdue ou volée : l'ancienne tablette et sa carte SIM ne reviendront pas.
+const sansRetour = (raison) => raison === 'perte' || raison === 'vol';
 // Libellé du prélèvement chez Stripe (et de sa facture, gestion.js natureMouvement : « remplac »).
 const descriptionRemplacement = (raison) => `Papote : ${RAISONS_REMPLACEMENT[raison]}, remplacée`;
 
@@ -408,6 +431,13 @@ function moisAvant(finMs) {
   d.setUTCDate(Math.min(jour, dernier));
   return d.getTime();
 }
+// Début du mois qui finit à finMs, d'après Stripe (debutS, en secondes : period_start de la facture, ou début de la période de
+// l'abonnement). Un abonnement du 30 est prélevé le 28 février : ce mois-là va du 30 janvier au 28 février, pas du 28 au 28.
+// Date absente ou trop loin d'un mois (premier mois, arrêt en cours de mois) : moisAvant.
+function debutDuMois(finMs, debutS) {
+  const jours = debutS ? (finMs - debutS * 1000) / JOUR : 0;
+  return jours > 27.5 && jours < 31.5 ? debutS * 1000 : moisAvant(finMs);
+}
 // Le mois qui finit à finMs (prélevé à cette date) est-il offert pour hospitalisation ?
 function moisOffertHospitalisation(c, finMs) {
   if (finMs == null) return false;
@@ -513,6 +543,11 @@ function factureClient(f) {
 // encart doré sur l'accueil de l'appli et reçoit un e-mail ; une seule relance 30 jours plus tard. Rien pour une
 // famille déjà en SEPA, en retard de paiement, en pause ou dont l'arrêt est prévu.
 // families/{fid}.paiement = { moyen: 'carte'|'sepa'|autre, premierLe, sepaMailLe, sepaRelanceLe, sepaLe }.
+// Aussi proposé (Tanguy, 29/12) sans attendre les 15 jours :
+//   refusLe      dernier refus d'un prélèvement par carte : dès que le retard est réglé, pendant 45 jours (jamais avant :
+//                un RIB met des jours à passer et ne règle pas la somme déjà refusée) ; sepaRefusMailLe : e-mail parti ;
+//   carteExpire  « AAAA-MM », posé 30 jours avant la fin de la carte ; sepaExpireMail : le mois pour lequel l'e-mail est
+//                parti. Le reste du temps, le mois n'est noté que sur commandes/{id}.carteExpire (admin seulement).
 const SEPA_APRES_JOURS = 15;
 const SEPA_RELANCE_JOURS = 30;
 // Type du moyen de paiement Stripe → moyen noté sur la famille (Link = carte enregistrée chez Stripe).
@@ -521,13 +556,40 @@ function moyenDe(typeStripe) {
   if (typeStripe === 'card' || typeStripe === 'link') return 'carte';
   return typeStripe || null;
 }
-// L'encart et l'e-mail sont-ils dus ? (même règle que web/js/abonnement.js inciterSepa).
-function sepaPropose(famille, maintenant) {
+// Mois de fin de la carte « AAAA-MM » (elle marche jusqu'au dernier jour de ce mois), null pour un RIB ou inconnu.
+function expirationDe(pm) {
+  const c = pm && pm.card;
+  return c && c.exp_month && c.exp_year ? `${c.exp_year}-${String(c.exp_month).padStart(2, '0')}` : null;
+}
+const finDeCarte = (mois) => (/^\d{4}-\d{2}$/.test(mois || '') ? Date.UTC(Number(mois.slice(0, 4)), Number(mois.slice(5)), 1) : null);
+const CARTE_AVANT_JOURS = 30;
+// Au-delà, la carte a expiré sans rien bloquer (la banque l'a renouvelée d'elle-même) : on n'en parle plus.
+const CARTE_APRES_JOURS = 35;
+const SEPA_REFUS_JOURS = 45;
+function carteBientotFinie(mois, maintenant) {
+  const fin = finDeCarte(mois);
+  return fin != null && maintenant >= fin - CARTE_AVANT_JOURS * JOUR && maintenant < fin + CARTE_APRES_JOURS * JOUR;
+}
+// Les mois de fin de carte à relire aujourd'hui : du mois d'il y a deux mois au mois prochain.
+function moisAVerifier(maintenant) {
+  const d = new Date(maintenant);
+  return [-2, -1, 0, 1].map((n) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 7));
+}
+// Pourquoi proposer le prélèvement aujourd'hui : 'expire', 'refus' (réglé depuis), 'mois' (15 jours après le premier
+// prélèvement) ou null. Même règle que web/js/abonnement.js raisonSepa.
+function sepaRaison(famille, maintenant) {
   const p = famille && famille.paiement;
   const abo = famille && famille.abonnement;
-  if (!p || p.moyen !== 'carte' || !abo || abo.statut !== 'actif' || abo.resiliationLe) return false;
+  if (!p || p.moyen !== 'carte' || !abo || abo.statut !== 'actif' || abo.resiliationLe) return null;
+  if (carteBientotFinie(p.carteExpire, maintenant)) return 'expire';
+  const refus = enMillis(p.refusLe);
+  if (refus != null && maintenant < refus + SEPA_REFUS_JOURS * JOUR) return 'refus';
   const premier = enMillis(p.premierLe);
-  return premier != null && maintenant >= premier + SEPA_APRES_JOURS * JOUR;
+  return premier != null && maintenant >= premier + SEPA_APRES_JOURS * JOUR ? 'mois' : null;
+}
+// L'encart et l'e-mail sont-ils dus ?
+function sepaPropose(famille, maintenant) {
+  return sepaRaison(famille, maintenant) != null;
 }
 // Prélèvements en pause pour une hospitalisation (commandes/{id}.pause = { jusqua }, pauseHospitalisation) : l'e-mail
 // « Plus jamais de souci de carte » attend la fin de la pause (3e relecture des e-mails, 10/12).
@@ -546,9 +608,18 @@ function sepaAttendPause(commande, maintenant) {
   return fin != null && maintenant < fin + SEPA_APRES_PAUSE_JOURS * JOUR;
 }
 // E-mail à envoyer aujourd'hui : 'mail' (le premier), 'relance' (30 jours après, une seule fois) ou null.
+// ou, au plus une fois par carte et par refus : 'expire', 'refus'. Rien d'autre dans les 14 jours qui suivent.
 function mailSepaDu(famille, maintenant) {
-  if (!sepaPropose(famille, maintenant)) return null;
+  const raison = sepaRaison(famille, maintenant);
+  if (!raison) return null;
   const p = famille.paiement;
+  if (raison === 'expire' && p.sepaExpireMail !== p.carteExpire && maintenant < finDeCarte(p.carteExpire)) return 'expire';
+  const refus = enMillis(p.refusLe);
+  if (raison === 'refus' && !(enMillis(p.sepaRefusMailLe) >= refus)) return 'refus';
+  const special = Math.max(enMillis(p.sepaRefusMailLe) || 0, enMillis(p.sepaExpireMailLe) || 0);
+  if (special && maintenant < special + 14 * JOUR) return null;
+  const premier = enMillis(p.premierLe);
+  if (premier == null || maintenant < premier + SEPA_APRES_JOURS * JOUR) return null;
   if (!p.sepaMailLe) return 'mail';
   const mailLe = enMillis(p.sepaMailLe);
   if (!p.sepaRelanceLe && mailLe != null && maintenant >= mailLe + SEPA_RELANCE_JOURS * JOUR) return 'relance';
@@ -641,7 +712,7 @@ function codePromoResume(promo, coupon, produitAbonnement = null) {
 }
 
 // Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »). Fonction (pas const) : lue au
-// chargement du fichier par PENALITE_NON_RESTITUTION, plus haut.
+// chargement du fichier, plus haut.
 function abonnementOffertParCode(p) {
   return Boolean(p && p.pourcent === 100 && p.duree === 'forever' && !p.horsAbonnement);
 }
@@ -661,6 +732,7 @@ module.exports = {
   periodesHospitalisation,
   dureeHospitalisation,
   moisAvant,
+  debutDuMois,
   moisOffertHospitalisation,
   prelevementsHospitalisation,
   premierARepousser,
@@ -671,6 +743,10 @@ module.exports = {
   SEPA_RELANCE_JOURS,
   moyenDe,
   sepaPropose,
+  sepaRaison,
+  expirationDe,
+  carteBientotFinie,
+  moisAVerifier,
   mailSepaDu,
   DELAI_GRACE_JOURS,
   ATTENTE_ENVOI,
@@ -679,12 +755,14 @@ module.exports = {
   premierPrelevementDe,
   RESTITUTION_JOURS,
   RESTITUTION_DECES_JOURS,
-  PENALITE_NON_RESTITUTION,
+  BAREME,
+  detailNonRendu,
   penaliteRestitution,
   PRIX_MATERIEL,
   NOMS_MATERIEL,
   RAISONS_REMPLACEMENT,
   montantRemplacement,
+  sansRetour,
   descriptionRemplacement,
   arretAutomatiqueDu,
   materielPrete,

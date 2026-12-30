@@ -5,7 +5,9 @@
 //   2. carte refusée : famille prévenue, 7 jours de grâce, Papote en pause, puis tout revient après paiement ;
 //   3. carte refusée et jamais réglée : ce que fait le réglage de relance du bac à sable, arrêt par Papote après 30 jours ;
 //   4. résiliation : arrêt à la fin du mois payé, puis le dernier mois (29,90 €) prélevé ;
-//   5. prélèvement SEPA : accepté, puis refusé par la banque.
+//   5. prélèvement SEPA : accepté, puis refusé par la banque ;
+//   6. retard réglé en cours de mois : jours de pause retirés du prélèvement suivant (pause-impaye.js) ;
+//   7. retard réglé après l'annonce de l'arrêt : mois suivant au prorata, l'abonnement redevient « active » et continue.
 //
 // Une horloge par scénario, son client y est rattaché dès sa création (la page de paiement le crée sinon, sans horloge) :
 // le client est créé ici avec l'horloge puis donné à la page à la place de son e-mail. L'heure des fonctions
@@ -367,6 +369,144 @@ if (!CLE) {
     await s.calme();
     noter(`sepa : à la fin de la grâce, Stripe ${(await abonnement(cmd.id)).status}, famille ${(await famille(cmd.fid)).statut}`);
     assert.strictEqual((await famille(cmd.fid)).statut, 'suspendu', 'en pause après les 7 jours');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
+  });
+
+  // Fait naître la facture du mois et envoie « invoice.created » avant que Stripe la prélève (il la garde une heure en
+  // brouillon ; l'horloge, elle, n'attend pas la réponse du webhook si on saute l'heure d'un coup).
+  async function brouillonDuMois(cmd, quand, pourquoi) {
+    const avant = new Set((await factures(cmd.client)).map((f) => f.id));
+    await avancerA(quand + 10 * 60 * 1000, pourquoi);
+    const f = (await factures(cmd.client)).filter((x) => !avant.has(x.id)).pop();
+    assert.ok(f, 'facture du mois créée');
+    return f;
+  }
+  const prorata = (f) => {
+    const l = f.lines.data.find((x) => (x.metadata || {}).pauseImpaye);
+    if (!l) return null;
+    const [jours, sur] = l.metadata.pauseImpaye.split('/').map(Number);
+    return { jours, sur, attendu: Math.round((2990 * (sur - jours)) / sur) };
+  };
+  async function refuseeEtEnPause(nom) {
+    const cmd = await commandeEnService(nom);
+    await changerMoyen(cmd.client, cmd.id, await carte(cmd.client, 'pm_card_chargeCustomerFail'));
+    const f = await moisSuivant(cmd, cmd.premier, '1er prélèvement, carte refusée');
+    assert.strictEqual(f.status, 'open');
+    await avancerA((await famille(cmd.fid)).graceJusqua.toMillis() + HEURE, 'fin des 7 jours de grâce');
+    await s.tache('finDeGrace');
+    await s.calme();
+    assert.strictEqual((await famille(cmd.fid)).statut, 'suspendu');
+    return { cmd, f, pauseLe: maintenant() };
+  }
+
+  test('6. retard réglé en cours de mois : les jours de pause sont retirés du prélèvement suivant', async () => {
+    const { cmd, f, pauseLe } = await refuseeEtEnPause('encours');
+    await avancerA(pauseLe + 10 * s.JOUR, 'dix jours de pause');
+    noter(`encours : avant règlement, Stripe ${(await abonnement(cmd.id)).status}`);
+    const bonne = await carte(cmd.client, 'pm_card_visa');
+    await changerMoyen(cmd.client, cmd.id, bonne);
+    await api.invoices.pay(f.id, { payment_method: bonne });
+    await s.calme();
+    await s.calme();
+    const abo = await abonnement(cmd.id);
+    assert.strictEqual(abo.status, 'active');
+    assert.strictEqual((await famille(cmd.fid)).statut, 'actif');
+    const b = await brouillonDuMois(cmd, finPeriode(abo), 'mois suivant');
+    const p = prorata(b);
+    noter(`encours : facture du mois ${resume(b)}, prorata ${JSON.stringify(p)}`);
+    assert.ok(p, 'jours de pause retirés');
+    assert.strictEqual(p.jours, 10);
+    await avancerA(maintenant() + 3 * HEURE, 'Stripe prélève');
+    const paye = await api.invoices.retrieve(b.id);
+    noter(`encours : prélevé ${resume(paye)}`);
+    assert.deepStrictEqual([paye.status, paye.amount_paid], ['paid', p.attendu]);
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
+  });
+
+  test('8. « Régler » : la page de carte dit la somme, puis la facture est payée avec cette carte', async () => {
+    const regler = require('../regler');
+    const { cmd, f } = await refuseeEtEnPause('regler');
+    const url = await regler.page({ stripe: api, id: cmd.id, retour: 'https://app.mapapote.fr/?regle=ok' });
+    assert.match(url, /^https:\/\/checkout\.stripe\.com\//);
+    const page = (await api.checkout.sessions.list({ customer: cmd.client, limit: 5 })).data.find((x) => (x.metadata || {}).regler === '1');
+    noter(`regler : page ${page.mode}, « ${page.custom_text.submit.message} »`);
+    assert.deepStrictEqual([page.mode, page.metadata.abonnement], ['setup', cmd.id]);
+    assert.match(page.custom_text.submit.message, /^29,90 € en retard/);
+    // Une carte qui demande l'accord du client (3D Secure) : comptée comme un refus, jamais une erreur qui relance le webhook.
+    const accord = await carte(cmd.client, 'pm_card_authenticationRequired');
+    const refus = await regler.payer({ stripe: api, id: cmd.id, pm: accord, session: { id: `${page.id}-3ds`, metadata: page.metadata }, logger: console });
+    noter(`regler : carte à accord ${JSON.stringify(refus)}`);
+    assert.deepStrictEqual(refus, { paye: 0, reste: 2990, refuse: true });
+    // La page elle-même se remplit à la main : ici, la même carte enregistrée, puis ce que fait le webhook.
+    const bonne = await carte(cmd.client, 'pm_card_visa');
+    const si = await api.setupIntents.create({ customer: cmd.client, payment_method: bonne, payment_method_types: ['card'], confirm: true, usage: 'off_session' });
+    const session = { ...page, setup_intent: si.id };
+    const fait = await regler.encaisser({ stripe: api, session, logger: console });
+    noter(`regler : ${JSON.stringify(fait)}`);
+    assert.deepStrictEqual(fait, { paye: 2990, reste: 0, refuse: false });
+    assert.deepStrictEqual(await regler.encaisser({ stripe: api, session, logger: console }), { paye: 0, reste: 0, refuse: false }, 'reçu deux fois : rien de plus');
+    await s.calme();
+    await s.calme();
+    assert.strictEqual((await api.invoices.retrieve(f.id)).status, 'paid');
+    assert.strictEqual((await abonnement(cmd.id)).status, 'active');
+    assert.strictEqual((await famille(cmd.fid)).statut, 'actif');
+    assert.strictEqual(await regler.page({ stripe: api, id: cmd.id, retour: 'https://app.mapapote.fr/' }), null);
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
+  });
+
+  test('7. retard réglé après l\'annonce de l\'arrêt : mois suivant au prorata, l\'abonnement redevient actif et continue', async () => {
+    const { cmd, f, pauseLe } = await refuseeEtEnPause('repart');
+    let abo = await abonnement(cmd.id);
+    const finMois = finPeriode(abo);
+    await avancerA(finMois - s.JOUR, 'veille du mois suivant');
+    noter(`repart : veille du mois suivant, Stripe ${(await abonnement(cmd.id)).status}`);
+    const b = await brouillonDuMois(cmd, finMois, 'mois suivant, en pause');
+    const p = prorata(b);
+    noter(`repart : facture du mois en pause ${resume(b)}, prorata ${JSON.stringify(p)}`);
+    assert.ok(p, 'jours de pause retirés');
+    assert.ok(p.sur - p.jours >= 7 && p.sur - p.jours <= 9, 'seuls les jours avant la pause sont dus');
+    assert.strictEqual(b.amount_due, p.attendu);
+    // Un matin après l'autre : le brouillon devient payable, puis l'arrêt automatique est annoncé (30 jours de pause).
+    await avancerA(finMois + s.JOUR, 'lendemain');
+    await s.tache('restitutions');
+    await s.calme();
+    const payable = await api.invoices.retrieve(b.id);
+    noter(`repart : lendemain ${resume(payable)}, Stripe ${(await abonnement(cmd.id)).status}`);
+    assert.deepStrictEqual([payable.status, payable.amount_due], ['open', p.attendu]);
+    await avancerA(pauseLe + 30 * s.JOUR + 2 * HEURE, '30 jours de pause');
+    await s.tache('restitutions');
+    await s.calme();
+    abo = await abonnement(cmd.id);
+    assert.ok(abo.cancel_at, 'arrêt annoncé');
+    const du = 2990 + p.attendu;
+    assert.strictEqual((await commande(cmd.id)).dette.montant, du);
+    const arret = (s.boite.find((m) => m.a === cmd.email && /^Papote s'arrête le /.test(m.sujet)) || {}).texte;
+    assert.ok(arret && arret.includes(`${euros(du)} à régler avant le`), `${euros(du)} dans l'e-mail : ${arret}`);
+    // Le client règle les deux.
+    await avancerA(maintenant() + 3 * s.JOUR, 'le client règle');
+    const bonne = await carte(cmd.client, 'pm_card_visa');
+    await changerMoyen(cmd.client, cmd.id, bonne);
+    await api.invoices.pay(f.id, { payment_method: bonne });
+    await s.calme();
+    abo = await abonnement(cmd.id);
+    noter(`repart : premier mois réglé, Stripe ${abo.status}, arrêt ${abo.cancel_at ? 'toujours prévu' : 'annulé'}`);
+    assert.ok(abo.cancel_at, 'il reste un mois à régler');
+    await api.invoices.pay(b.id, { payment_method: bonne });
+    await s.calme();
+    await s.calme();
+    abo = await abonnement(cmd.id);
+    noter(`repart : tout réglé, Stripe ${abo.status}, arrêt ${abo.cancel_at ? 'TOUJOURS PRÉVU' : 'annulé'}, famille ${(await famille(cmd.fid)).statut}`);
+    assert.deepStrictEqual([abo.status, abo.cancel_at], ['active', null]);
+    assert.strictEqual((await famille(cmd.fid)).statut, 'actif');
+    assert.strictEqual(mailsA(cmd.email).filter((m) => /Papote continue/.test(m)).length, 1);
+    // Le mois d'après : ses jours de pause sont retirés aussi, puis Stripe prélève tout seul.
+    const s2 = await brouillonDuMois(cmd, finPeriode(abo), 'mois d\'après');
+    const p2 = prorata(s2);
+    assert.ok(p2, 'jours de pause retirés du mois d\'après');
+    await avancerA(maintenant() + 3 * HEURE, 'Stripe prélève');
+    const paye = await api.invoices.retrieve(s2.id);
+    noter(`repart : mois d'après ${resume(paye)}, prorata ${JSON.stringify(p2)}, Stripe ${(await abonnement(cmd.id)).status}`);
+    assert.deepStrictEqual([paye.status, paye.amount_paid], ['paid', p2.attendu]);
     assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 }
