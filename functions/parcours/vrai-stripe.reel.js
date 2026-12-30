@@ -250,4 +250,78 @@ if (!CLE) {
       await api.coupons.del(coupon.id).catch(() => null);
     }
   });
+
+  // Code promo qui n'offre que les 60 € (« une fois »), puis paiement contesté (30/12) : ce que le faux Stripe imitait.
+  // Le mois suivant et le dernier mois restent dus en entier ; la carte de test de Stripe conteste ensuite ce dernier mois.
+  test('vrai Stripe : code promo « une fois » (60 € offerts, mois dus), puis dernier mois contesté à la banque et repris', async () => {
+    await s.remettreAZero();
+    const email = `unefois.${Date.now()}@exemple.fr`;
+    const t = await a.tablettePreparee();
+    await a.afficherCode(t);
+    const coupon = await api.coupons.create({ percent_off: 100, duration: 'once', name: 'Essai Papote mise en service offerte' });
+    const nomCode = `UNEFOIS${Date.now().toString(36).toUpperCase()}`;
+    const code = await api.promotionCodes.create({ coupon: coupon.id, code: nomCode, max_redemptions: 1 });
+    try {
+      const r = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email } });
+      assert.match(r.redirection || '', /^https:\/\/checkout\.stripe\.com\//, 'page de paiement ouverte');
+      const sessionId = (await s.db.collection('reservations').get()).docs.map((d) => d.get('session')).find(Boolean);
+      s.stripeReel.nos.add(sessionId);
+      try {
+        await payerSurLaVraiePage(r.redirection, { email, codePromo: nomCode, prefixe: 'une-fois-' });
+      } finally {
+        const fin = await api.checkout.sessions.retrieve(sessionId);
+        if (fin.customer) { clients.push(fin.customer); s.stripeReel.nos.add(fin.customer); }
+        if (fin.status === 'open') await api.checkout.sessions.expire(sessionId).catch(() => null);
+      }
+      const session = await api.checkout.sessions.retrieve(sessionId);
+      assert.strictEqual(session.amount_total, 0, '0 € aujourd\'hui avec le code');
+      let trouvee = null;
+      for (let i = 0; i < 10 && !trouvee; i += 1) {
+        await s.calme();
+        trouvee = (await s.db.collection('commandes').where('email', '==', email).get()).docs[0] || null;
+      }
+      assert.ok(trouvee, 'commande créée par le webhook');
+      const id = trouvee.id;
+      assert.strictEqual(trouvee.get('codePromo').duree, 'once');
+      await a.preparerEtEnvoyer(id, t);
+      const abo = await api.subscriptions.retrieve(id, { expand: ['discounts'] });
+      console.log(`Après la commande : remises encore sur l'abonnement = ${JSON.stringify((abo.discounts || []).map((d) => ({ duree: d.coupon && d.coupon.duration, fin: d.end })))}`);
+      const apercu = await api.invoices.createPreview({ subscription: id });
+      assert.strictEqual(apercu.amount_due, 2990, `mois suivant : ${apercu.amount_due} centimes dus`);
+
+      // Dernier mois à l'arrêt : 29,90 € en entier, sur une carte dont le porteur conteste tout de suite le paiement.
+      const carte = await api.paymentMethods.attach('pm_card_createDispute', { customer: session.customer });
+      await api.subscriptions.update(id, { default_payment_method: carte.id });
+      await api.subscriptions.cancel(id);
+      let c;
+      for (let i = 0; i < 10; i += 1) {
+        await s.calme();
+        c = await commande(id);
+        if ((c.contestations || []).length) break;
+      }
+      assert.deepStrictEqual([c.dernierMois && c.dernierMois.statut, c.dernierMois && c.dernierMois.montant], ['fait', 2990], JSON.stringify(c.dernierMois));
+      assert.deepStrictEqual((c.contestations || []).map((x) => x.montant), [2990], 'contestation notée sur la commande');
+      const [litige] = c.contestations;
+      const paiement = (await api.disputes.retrieve(litige.id)).payment_intent;
+      await assert.rejects(api.refunds.create({ payment_intent: paiement }), (e) => {
+        console.log(`Remboursement d'un paiement contesté : ${e.code} / ${e.message}`);
+        return require('../gestion').repriseParLaBanque(e);
+      }, 'remboursement impossible, reconnu par Papote');
+
+      // Litige perdu (preuve de test de Stripe) : le message de fin arrive, la somme reste à suivre.
+      await api.disputes.update(litige.id, { evidence: { uncategorized_text: 'losing_evidence' }, submit: true });
+      for (let i = 0; i < 10; i += 1) {
+        await s.calme();
+        c = await commande(id);
+        if (c.contestations[0].issue) break;
+      }
+      assert.strictEqual(c.contestations[0].issue, 'perdue');
+      assert.match(require('../contestations').ligne(c, (x) => `${x / 100} €`), /repris par la banque .* 29.9 €/);
+      s.secretsLus.forEach((m) => s.erreurs.splice(s.erreurs.indexOf(m), 1));
+      assert.deepStrictEqual(s.erreurs, [], 'erreurs des fonctions');
+    } finally {
+      await api.promotionCodes.update(code.id, { active: false }).catch(() => null);
+      await api.coupons.del(coupon.id).catch(() => null);
+    }
+  });
 }

@@ -40,6 +40,7 @@ const livraison = require('./livraison');
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const regles = require('./abonnement');
+const contestations = require('./contestations');
 const statuts = require('./statuts');
 const simInstallation = require('./sim-installation');
 const chezPapote = require('./chez-papote');
@@ -1071,7 +1072,8 @@ exports.gestionDonnees = onCall(async (request) => {
           // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
           recueLe: ms(c.restitution.recueLe) || null, manquants: c.restitution.recueLe ? (c.restitution.manquants || []) : [], montant: c.restitution.recueLe ? c.restitution.montant || 0 : null, erreur: c.restitution.recueLe ? c.restitution.erreur || null : null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
-          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null,
+          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null,
+            deja: c.restitution.rembourse.deja || null, conteste: c.restitution.rembourse.conteste || null } : null,
           // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
           manquants: c.restitution.manquants || [] } : null,
         // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
@@ -1100,6 +1102,8 @@ exports.gestionDonnees = onCall(async (request) => {
         // Réclamation à la main (reclamation.js) : ce qu'il y a à faire maintenant ; null si la commande n'est pas concernée.
         reclamation: require('./reclamation').resume(c),
         contestations: c.contestations || null,
+        // La ligne « À faire » du paiement contesté, tant qu'il n'est pas réglé (contestations.js).
+        contestationAFaire: contestations.ligne(c, mail.euros),
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
         alerteFraude: c.alerteFraude ? { raisons: c.alerteFraude.raisons || [], le: ms(c.alerteFraude.le) || null, verifieeLe: ms(c.alerteFraude.verifieeLe) || null } : null,
@@ -3138,6 +3142,12 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     await require('./fausses-commandes').verifiee(snap.ref, request.auth.token.email || request.auth.uid);
     return { ok: true };
   }
+  // { action: 'contestationReglee' } : « C'est réglé » sur un paiement repris par la banque (contestations.js).
+  if (request.data.action === 'contestationReglee') {
+    const n = await contestations.regler(db(), snap.ref, request.auth.token.email || request.auth.uid);
+    if (!n) throw new HttpsError('failed-precondition', 'Aucun paiement contesté à régler sur cette commande : rechargez la page.');
+    return { ok: true };
+  }
   // { action: 'relance', moyen } : appel ou e-mail au client pour un impayé, noté pour s'en souvenir (24/12). 20 au plus.
   if (request.data.action === 'relance') {
     const moyen = ['appel', 'e-mail'].includes(request.data.moyen) ? request.data.moyen : null;
@@ -5061,7 +5071,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     liste.push(c.motif === 'deces' ? `Mois impayés après un décès : décider pour ${c.nom || c.email || 'la famille'} ${somme}` : `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} ${somme}`);
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec' && aReclamer(c)).length, 'prélèvement(s) du matériel non rendu refusé(s), à réclamer depuis la fiche du client');
-  ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Reste montré tant que ce n'est pas gagné ou noté réglé (contestations.js).
+  for (const c of commandes) { const l = contestations.ligne(c, mail.euros); if (l) liste.push(l); }
   // Payeur changé, sa carte pas encore ajoutée : l'ancienne est toujours prélevée (carte-attendue.js).
   for (const c of commandes) {
     const l = carteAttendue.ligne(c, c.abonnement);

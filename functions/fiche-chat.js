@@ -96,6 +96,7 @@ async function lireFamille(db, { fid, famille }) {
   const abonnement = {
     statut: f('abonnement.statut'), graceJusqua: f('abonnement.graceJusqua'), finPeriode: f('abonnement.finPeriode'),
     essaiJusqua: f('abonnement.essaiJusqua'), resiliationLe: f('abonnement.resiliationLe'), formule: f('abonnement.formule'),
+    gratuit: f('abonnement.gratuit') === true,
     commande: idSur(f('abonnement.stripeSubscriptionId')),
   };
   const [membres, stock] = await Promise.all([
@@ -276,12 +277,13 @@ function resumeFamille(d, qui, maintenant) {
       if (arret && ['actif', 'impaye'].includes(abo.statut)) a += `, arrêt demandé : l’abonnement s’arrête le ${date(arret)}`;
       const fin = enMillis(abo.finPeriode);
       const essai = enMillis(abo.essaiJusqua);
-      if (abo.statut === 'actif' && !arret && essai && essai > maintenant) {
+      if (abo.gratuit) a += ', gratuit grâce à son code promo : aucun mois n’est prélevé, ni le dernier mois à l’arrêt, ni le matériel (ne jamais lui annoncer de prélèvement)';
+      else if (abo.statut === 'actif' && !arret && essai && essai > maintenant) {
         // Hospitalisation dès le premier mois : lui non plus n'est pas prélevé.
         const suite = prochainPrelevement(d.commande, essai);
         a += suite.startsWith(', prochain') ? `, premier prélèvement le ${date(essai)}` : suite;
       }
-      if (abo.statut === 'actif' && !arret && !(essai && essai > maintenant) && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
+      if (!abo.gratuit && abo.statut === 'actif' && !arret && !(essai && essai > maintenant) && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
     }
     l.push(`${a}.`);
     if (!responsable && ['impaye', 'suspendu', 'resilie'].includes(abo.statut)) {

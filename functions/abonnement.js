@@ -690,6 +690,8 @@ function apresRemises(montant, remises, finMs = Date.now(), produit = null) {
     // coupon.valid passe à false dès que le code est épuisé (une seule utilisation) : la remise déjà donnée, elle, dure.
     if (!coupon || typeof coupon !== 'object') continue;
     if (r.end && r.end * 1000 < finMs) continue;
+    // « Une seule fois » : déjà servi à la commande, jamais une deuxième fois sur le dernier mois.
+    if (coupon.duration === 'once') continue;
     if (!couponVise(coupon, produit)) continue;
     if (coupon.percent_off) reste -= Math.round((reste * coupon.percent_off) / 100);
     else if (coupon.amount_off) reste -= coupon.amount_off;

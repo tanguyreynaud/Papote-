@@ -365,7 +365,7 @@ function commandeConfirmee(infos) {
 
 // Code promo de la commande (Tanguy, 23/12/2026) : ce qui a été réglé et ce qui vient ensuite, en mots.
 // → { regle, ensuite, offert } ; null sans code promo (les textes habituels restent).
-function textesCodePromo(codePromo, payeAujourdhui, formule) {
+function textesCodePromo(codePromo, payeAujourdhui, formule, le = Date.now()) {
   if (!codePromo) return null;
   const regle = payeAujourdhui === 0 ? 'rien (code promo)'
     : typeof payeAujourdhui === 'number' ? `${euros(payeAujourdhui)} de mise en service (code promo déduit)` : null;
@@ -375,8 +375,12 @@ function textesCodePromo(codePromo, payeAujourdhui, formule) {
     return { regle, ensuite: 'rien non plus : votre code promo couvre aussi l\'abonnement, sans limite de durée. Sans engagement.', offert: true };
   }
   if (codePromo.duree === 'repeating' && codePromo.mois) {
-    const remise = codePromo.pourcent === 100 ? 'offert' : 'réduit par votre code promo';
-    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis ${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
+    // Stripe compte ces mois à partir de la commande, et le premier prélèvement tombe plus d'un mois après : une date est
+    // juste, « pendant 3 mois » promettait un prélèvement offert de trop.
+    const fin = new Date(le);
+    fin.setMonth(fin.getMonth() + codePromo.mois);
+    const remise = codePromo.pourcent === 100 ? 'rien à payer' : `${prixMois(formule)} par mois moins votre code promo`;
+    return { regle, ensuite: `${remise} jusqu'au ${dateEnClair(fin.getTime())}, puis ${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
   }
   if (codePromo.duree === 'forever') {
     return { regle, ensuite: `${prixMois(formule)} par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };

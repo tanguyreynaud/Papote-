@@ -45,31 +45,40 @@ function anneeAEnvoyer(ms) {
   return null;
 }
 
+// L'année où compte une somme rendue (remboursement, ou paiement repris par la banque) : celle du paiement tant que son
+// attestation n'est pas partie (jusqu'au 10 janvier), sinon celle où elle est rendue. Ainsi jamais oubliée ni déduite deux fois.
+function anneeDuRetour(payeeLe, le) {
+  const p = anneeParis(payeeLe);
+  return le < bornesAnnee(p).fin + 9 * 86400e3 ? p : anneeParis(le);
+}
+
 // Somme par client (pure, testée).
 //   factures : [{ id, client, payeeLe (ms), lignes: [{ description, montant (centimes, remises déduites) }], fid }]
-//   remboursements : [{ facture, montant, le (ms) }]
+//   remboursements : [{ facture, montant, le (ms) }], contestations perdues comprises
 // → { [client]: { centimes, factures: [id], fid } } ; seulement les clients à plus de 0 €.
 function montantsParClient({ factures, remboursements, annee }) {
   const { debut, fin } = bornesAnnee(annee);
   const dans = (ms) => ms >= debut && ms < fin;
   const eligibleDe = {};
   const clientDe = {};
+  const payeeDe = {};
   const res = {};
   for (const f of factures || []) {
     // Lignes négatives comprises (jours de pause retirés d'un mois, pause-impaye.js) : ce qui a vraiment été payé.
     const eligible = Math.max(0, (f.lignes || []).filter(ligneEligible).reduce((t, l) => t + (Number(l.montant) || 0), 0));
     eligibleDe[f.id] = eligible;
     clientDe[f.id] = f.client;
+    payeeDe[f.id] = f.payeeLe;
     if (!f.client || !dans(f.payeeLe) || !eligible) continue;
     const r = res[f.client] || (res[f.client] = { centimes: 0, factures: [], fid: null });
     r.centimes += eligible;
     r.factures.push(f.id);
     r.fid = r.fid || f.fid || null;
   }
-  // Remboursement dans l'année : déduit, sans dépasser la part « service » de sa facture.
+  // Remboursement qui compte pour cette année : déduit, sans dépasser la part « service » de sa facture.
   const deja = {};
   for (const rb of remboursements || []) {
-    if (!dans(rb.le) || !clientDe[rb.facture] || !res[clientDe[rb.facture]]) continue;
+    if (!clientDe[rb.facture] || anneeDuRetour(payeeDe[rb.facture], rb.le) !== annee || !res[clientDe[rb.facture]]) continue;
     const reste = (eligibleDe[rb.facture] || 0) - (deja[rb.facture] || 0);
     const moins = Math.min(reste, Math.max(0, Number(rb.montant) || 0));
     deja[rb.facture] = (deja[rb.facture] || 0) + moins;
@@ -184,8 +193,12 @@ async function attestationsDuJour({ db, stripe, bucket, envoyerMail, mail, numer
   // Une facture créée jusqu'à 2 mois avant l'année peut avoir été payée dedans (prélèvement SEPA en retard).
   const factures = (await tout(stripe.invoices.list({ status: 'paid', created: { gte: s(debut / 1000) - 62 * 86400, lt: s(fin / 1000) }, limit: 100 })))
     .map(versFacture);
-  const remboursements = (await tout(stripe.refunds.list({ created: { gte: s(debut / 1000), lt: s(fin / 1000) }, limit: 100, expand: ['data.charge'] })))
-    .filter((r) => r.status === 'succeeded' && r.charge && typeof r.charge === 'object' && r.charge.invoice)
+  // Jusqu'au 10 janvier suivant (anneeDuRetour). Paiement contesté et pas gagné : la banque a rendu l'argent au client.
+  const rendus = { created: { gte: s(debut / 1000), lt: s(fin / 1000) + 9 * 86400 }, limit: 100, expand: ['data.charge'] };
+  const remboursements = [
+    ...(await tout(stripe.refunds.list(rendus))).filter((r) => r.status === 'succeeded'),
+    ...(await tout(stripe.disputes.list(rendus))).filter((d) => !['won', 'warning_closed', 'warning_needs_response', 'warning_under_review'].includes(d.status)),
+  ].filter((r) => r.charge && typeof r.charge === 'object' && r.charge.invoice)
     .map((r) => ({ facture: typeof r.charge.invoice === 'string' ? r.charge.invoice : r.charge.invoice.id, montant: r.amount, le: r.created * 1000 }));
   const montants = montantsParClient({ factures, remboursements, annee });
   const bilan = { annee, envoyees: 0, deja: 0, sansAdresse: [], erreurs: [] };
