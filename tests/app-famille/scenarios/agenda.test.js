@@ -403,3 +403,38 @@ test('Ajouter à mon agenda : Google rempli à l\'heure de Paris, répétition r
   assert.strictEqual(pont[3] - pont[2], 3600_000);
   assert.strictEqual(pont[4], 'FREQ=WEEKLY;BYDAY=TU,FR');
 });
+
+// 30/12 : 9 h et « Aujourd'hui » sont proposés d'office. L'après-midi, « Rappel ajouté » s'affichait et la tablette ne
+// sonnait jamais (elle ne montre un rappel que jusqu'à une heure après).
+test('Rappel d\'une seule fois à une heure ou un jour déjà passés : dit sous le champ, rien n\'est ajouté pour rien', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  await ouvrirAjout(julie);
+  await julie.page.fill('#rem-title', 'Appeler le docteur');
+  await julie.page.selectOption('#rem-repeat', 'once');
+  await julie.page.fill('#rem-date', jour(0));
+  await julie.page.fill('#rem-time', '00:00');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#rem-error', { hasText: 'Cette heure est déjà passée aujourd\'hui' }).waitFor();
+  await julie.page.fill('#rem-date', jour(-1));
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#rem-error', { hasText: 'Ce jour est déjà passé' }).waitFor();
+  assert.strictEqual((await g.liste(`families/${fid}/reminders`)).length, 0);
+  // Une heure à venir : ajouté.
+  await julie.page.fill('#rem-date', jour(1));
+  await julie.page.click('#btn-reminder');
+  const ligne = julie.page.locator('#reminders li', { hasText: 'Appeler le docteur' });
+  await ligne.waitFor();
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  // Rappel d'aujourd'hui déjà sonné : corriger seulement son texte reste possible.
+  const [r] = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/reminders`); return l.length === 1 && l; }, 'rappel écrit');
+  await s.db.doc(`families/${fid}/reminders/${r.id}`).update({ date: jour(0) });
+  await ligne.locator('.member-more').click();
+  await g.repondre(julie, 'Modifier');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await julie.page.waitForFunction((d) => document.getElementById('rem-date').value === d, jour(0));
+  await julie.page.fill('#rem-title', 'Appeler le docteur Roux');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#reminders li', { hasText: 'docteur Roux' }).waitFor();
+});

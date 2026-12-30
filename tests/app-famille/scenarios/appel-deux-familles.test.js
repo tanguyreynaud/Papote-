@@ -101,3 +101,23 @@ test('code d\'une autre famille retapé alors que la demande attend déjà : la 
     assert.strictEqual((await g.liste(`families/${chezPapi.fid}/members`)).find((m) => m.email === JULIE).status, 'pending');
   }
 });
+
+test('notification touchée pendant un appel : l\'appel continue, son écran ne repasse pas sur « Connexion »', async () => {
+  const { julie, fid, uid, mamie } = await julieEtMamie();
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await toucherNotification(julie, `/?appel=${cid}&famille=${fid}`);
+  await enLigne(julie, mamie, cid);
+  const audio = await julie.page.locator('#call').evaluate((e) => e.classList.contains('audio'));
+  // La même notification, restée en haut de l'écran, puis celle d'une autre famille.
+  for (const url of [`/?appel=${cid}&famille=${fid}`, '/?voir=photos&famille=autreFamille']) {
+    await toucherNotification(julie, url);
+    await julie.page.waitForTimeout(500);
+    assert.match(await julie.page.locator('#call-timer').innerText(), /0:\d\d/);
+    assert.strictEqual(await julie.page.locator('#call').evaluate((e) => e.classList.contains('audio')), audio);
+    assert.doesNotMatch(await julie.page.locator('#call').innerText(), /Connexion/);
+    assert.strictEqual(await julie.page.evaluate(() => localStorage.getItem('papote.familyId') !== 'autreFamille'), true);
+  }
+  await julie.page.click('#call-hangup');
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  await mamie.arreterRelais();
+});

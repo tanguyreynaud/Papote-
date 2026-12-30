@@ -561,6 +561,9 @@ function ouvrirAjout(quoi) {
   $('rem-avance').value = '15';
   $('rem-fin').value = '';
   $('rem-fin').min = todayKey();
+  // Appli restée ouverte depuis hier : « Aujourd'hui » est le jour d'aujourd'hui (30/12).
+  $('rem-date').min = todayKey();
+  if ($('rem-date').value < todayKey()) $('rem-date').value = todayKey();
   // Brouillon repris seulement dans sa sorte. Il n'y en a qu'un : écrire dans l'autre sorte le remplace (accepté).
   const brouillon = lireBrouillon();
   if (brouillon && (brouillon.seg === 'birthday' ? 'birthday' : 'reminder') === quoi) reprendreBrouillon();
@@ -726,7 +729,8 @@ function fail(message, champ) {
   erreur.hidden = false;
   // Jour et année d'un anniversaire : sous la ligne Jour / Mois / Année (placé dans la ligne, il la décalait).
   // Les jours de la semaine, la photo : sous eux (avant, sous « Ajouter le rappel », loin de ce qu'il fallait changer).
-  const ancre = champ?.closest('.bday-date, .bday-photo') || champ?.closest('label')
+  // L'heure et « Prévenir » sont côte à côte : sous les deux, sinon « Prévenir » était poussé à la ligne suivante (30/12).
+  const ancre = (champ === $('rem-time') ? $('rem-avance').closest('label') : null) || champ?.closest('.bday-date, .bday-photo') || champ?.closest('label')
     || (champ && !champ.matches('input, select, textarea') ? champ : null) || $('btn-reminder');
   ancre.after(erreur);
   (champ?.closest('label') || erreur).scrollIntoView({ block: 'center' });
@@ -769,6 +773,18 @@ function reminderData() {
   if (repeat === 'weekly' && !days.length) return fail('Choisissez au moins un jour.', $('rem-days'));
   if (repeat === 'once' && !$('rem-date').value) return fail('Choisissez une date.', $('rem-date'));
   if (!$('rem-time').value) return fail('Choisissez une heure.', $('rem-time'));
+  // Une seule fois, un moment déjà passé : la tablette ne sonnera jamais, et « Rappel ajouté » faisait croire le contraire
+  // (30/12). L'heure proposée est 9 h et le jour, aujourd'hui : il suffisait d'oublier l'un des deux l'après-midi.
+  // Rappel déjà enregistré dont on ne change ni le jour ni l'heure : rien à redire.
+  if (repeat === 'once') {
+    const auj = paris(0);
+    const date = $('rem-date').value;
+    const garde = editing && reminders.find((x) => x.id === editing.id);
+    if (!(garde && garde.repeat === 'once' && garde.date === date && garde.time === $('rem-time').value)) {
+      if (date < auj.cle) return fail('Ce jour est déjà passé. Choisissez une autre date.', $('rem-date'));
+      if (date === auj.cle && $('rem-time').value < auj.heure) return fail("Cette heure est déjà passée aujourd'hui. Changez l'heure ou la date.", $('rem-time'));
+    }
+  }
   const finLe = repeat === 'once' ? null : $('rem-fin').value || null;
   if (finLe && finLe < todayKey()) return fail('La date de fin est déjà passée.', $('rem-fin'));
   return {

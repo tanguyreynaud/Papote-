@@ -6673,6 +6673,9 @@ async function verifierAppelAttendu(cid) {
   setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
 }
 function answerOnArrival(cid) {
+  // Déjà en communication (notification touchée après avoir décroché dans l'appli) : l'appel continue, sans que son
+  // écran repasse sur « Connexion… » avec l'image cachée et « Raccrocher » bloqué (30/12).
+  if (currentCall || callStarting) return;
   answerPending = cid;
   marquerPriseIci(cid); // la marque « je réponds » posée par l'autre écran ne doit pas cacher l'appel ici
   fenetresSousAppel();
@@ -7328,6 +7331,8 @@ function ouvrirSansRecharger(url) {
   // lue à l'ouverture (acceptée depuis, 30/12) : l'entrée relit ses familles, et reste dans une des siennes sinon.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
   if (famille && session && famille !== session.fid) {
+    // En communication : changer de famille maintenant mélangeait l'écran d'appel et la famille suivante (30/12).
+    if (currentCall || callStarting) { toast('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
     reglagesPending = url.includes('reglages');
     abonnementPending = url.includes('abonnement=1');
     envoyerPending = url.includes('envoyer=photo');
