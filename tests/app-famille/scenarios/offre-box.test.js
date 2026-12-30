@@ -65,7 +65,7 @@ test('Offre sur la box : réglages, Aide et abonnement disent un SOS par l\'appl
   await capture(julie, 'box-abonnement', '#abo-details');
   await formule(fid, 'sim');
   await attendre('#abo-details', 'Tout compris, 29,90 € par mois');
-  await attendre('#sos-ordre-aide', 'un SMS part aux 5 premiers');
+  await attendre('#sos-ordre-aide', 'Le SOS envoie un SMS aux 5 premiers');
   await attendre('#aide-sos', 'La tablette envoie un SMS aux 5 premiers');
   await julie.page.locator('#qualite-visio-card').waitFor({ state: 'visible' });
 });
