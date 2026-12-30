@@ -731,9 +731,8 @@ async function ouvrirTuile(t, pageNom) {
   await tuile.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
   // La tuile Photos peut encore disparaître à l'instant où le numéro de la tablette arrive : la barre du bas prend le relais.
   const touchee = await tuile.isVisible() && await tuile.click({ timeout: 5000 }).then(() => true, async (e) => { if (await tuile.isVisible()) throw e; return false; });
-  if (touchee) { /* page ouverte */ }
   // Réglages n'a plus de tuile (remplacée par « Inviter », Tanguy 09/12) : son bouton de la barre du bas.
-  else await t.page.click(pageNom === 'settings' ? '#nav-reglages' : `.nav-item[data-page="${pageNom}"]`);
+  if (!touchee) await t.page.click(pageNom === 'settings' ? '#nav-reglages' : `.nav-item[data-page="${pageNom}"]`);
   await attendreVue(t, `view-${pageNom}`);
 }
 
