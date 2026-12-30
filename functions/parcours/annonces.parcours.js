@@ -27,6 +27,7 @@ async function quatre() {
   const [julie, thomas, anne, marc] = [await s.compte('Julie', 'julie@exemple.fr'), await s.compte('Thomas', 'thomas@exemple.fr'), await s.compte('Anne', 'anne@exemple.fr'), await s.compte('Marc', 'marc@exemple.fr')];
   await famille('f1', [julie, thomas], [anne]);
   await famille('f2', [julie]); // responsable de deux familles : un seul e-mail
+  await s.db.doc('families/f4').set({ name: 'Papi', code: 'Cf4', createdBy: 'personne', admins: [], abonnement: { statut: 'actif' } }); // préparée, vide
   await famille('f3', [marc], [], { fin: { etat: 'deces' } });
   s.boite.length = 0;
   return { julie, thomas, anne, marc };
@@ -59,6 +60,9 @@ test('réparé : remplace la panne et arrête ses e-mails ; retirer ne touche pa
   assert.strictEqual(recus(p.julie), 0);
   assert.strictEqual((await agir('retirer', { id: 'message-1' })).enCours.id, 'message-2');
   assert.strictEqual((await agir('retirer', { id: 'message-2' })).enCours, null);
+  assert.strictEqual(await s.lire('config/annonce'), undefined);
+  // Une page restée sur l'ancien numéro : jamais « envoyé » si rien n'est publié.
+  await refuse(agir('envoyer', { id: 'message-2', ...PANNE, courriel: true }), 'failed-precondition');
   assert.strictEqual(await s.lire('config/annonce'), undefined);
   // Sans e-mail demandé, aucun ne part, même à l'heure suivante.
   await s.tache('courrielsAReessayer');
@@ -107,5 +111,11 @@ test('réservé aux responsables de l\'admin ; l\'essai n\'arrive qu\'à celui q
   await refuse(agir('tout'), 'invalid-argument');
   await agir('essai', PANNE);
   assert.deepStrictEqual(s.boite.map((m) => m.a), [a.TANGUY.email]);
+  // Essai raté : dit clairement, et jamais renvoyé tout seul une heure plus tard.
+  const vrai = mail.expedier;
+  mail.expedier = async () => { throw new Error('refusé'); };
+  try { await refuse(agir('essai', PANNE), 'failed-precondition'); } finally { mail.expedier = vrai; }
+  await s.tache('courrielsAReessayer');
+  assert.strictEqual(s.boite.length, 1);
   assert.strictEqual(await s.lire('config/annonce'), undefined);
 });

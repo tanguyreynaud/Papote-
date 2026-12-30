@@ -24,6 +24,7 @@ const LOT = 4;
 const TITRE_MAX = 40; // une ligne sur un petit téléphone
 const TEXTE_MAX = 600;
 
+const sansAdresse = (e) => String((e && e.message) || e).replace(/[^\s<>]+@[^\s<>]+/g, '…'); // un refus répète souvent l'adresse
 const empreinte = (email) => require('node:crypto').createHash('sha256').update(email).digest('hex').slice(0, 32);
 
 // Ce que la page envoie, nettoyé, ou une erreur à montrer.
@@ -58,14 +59,16 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
     ]);
     const gardees = familles.docs.filter((f) => aPrevenir(f.data(), pauses.has(f.id), maintenant));
     const refs = gardees.flatMap((f) => responsablesInscrits(f.data()).map((uid) => db.doc(`families/${f.id}/members/${uid}`)));
+    const habitees = new Set(); // une famille préparée où personne n'est encore entré ne compte pas
     const personnes = new Map();
     for (let i = 0; i < refs.length; i += 200) {
       for (const m of await db.getAll(...refs.slice(i, i + 200))) {
+        if (encoreLa(m)) habitees.add(m.ref.parent.parent.id);
         const email = encoreLa(m) ? String(m.get('email') || '').trim().toLowerCase() : '';
         if (/^[^\s@]+@[^\s@]+$/.test(email) && !personnes.has(email)) personnes.set(email, { cle: empreinte(email), email, prenom: m.get('name') || '' });
       }
     }
-    return { familles: gardees.length, personnes: [...personnes.values()] };
+    return { familles: habitees.size, personnes: [...personnes.values()] };
   }
 
   async function etat(maintenant = Date.now()) {
@@ -86,12 +89,13 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
     }
   }
 
+  // Rend false si ce message a déjà été envoyé, puis retiré ou remplacé : rien n'est publié.
   // Le bandeau tout de suite ; les e-mails ensuite (courriels), pour ne pas faire attendre la page.
   async function publier(id, { titre, texte }, { courriel, par }, maintenant = Date.now()) {
     const prevus = courriel ? (await cibles(maintenant)).personnes.length : 0;
     const remplace = await db.runTransaction(async (tx) => {
       const [deja, avant, ouverts] = await Promise.all([tx.get(refDe(id)), tx.get(db.doc(EN_COURS)), tx.get(db.collection('annonces').where('etat', '==', 'encours'))]);
-      if (deja.exists) return [];
+      if (deja.exists) return avant.exists && avant.get('id') === id ? [] : null;
       for (const d of ouverts.docs) tx.update(d.ref, { etat: 'arrete' });
       if (avant.exists && !ouverts.docs.some((d) => d.id === avant.get('id'))) tx.set(refDe(avant.get('id')), { retireLe: maintenant }, { merge: true });
       for (const d of ouverts.docs) if (avant.exists && d.id === avant.get('id')) tx.update(d.ref, { retireLe: maintenant });
@@ -99,7 +103,9 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
       tx.set(db.doc(EN_COURS), { id, titre, texte, le: maintenant, jusqua: maintenant + DUREE_MS });
       return ouverts.docs.map((d) => d.id);
     });
+    if (!remplace) return false;
     for (const x of remplace) await effacerEnvois(x);
+    return true;
   }
 
   // « Retirer » : plus de bandeau, et les e-mails pas encore partis ne partent plus. Une page restée ouverte sur un
@@ -150,7 +156,7 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
         try {
           await envoyer(p.email, { titre, texte, prenom: p.prenom });
         } catch (e) {
-          logger.warn(`Message aux familles : e-mail pas parti (${p.cle})`, e.message);
+          logger.warn(`Message aux familles : e-mail pas parti (${p.cle})`, sansAdresse(e));
           await ref.update({ etat: 'echec' }).catch(() => null);
           return 0;
         }

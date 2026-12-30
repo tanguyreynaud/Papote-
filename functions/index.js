@@ -3103,13 +3103,24 @@ exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 
   if (action === 'essai') {
     const email = request.auth.token.email;
     if (!email) throw new HttpsError('failed-precondition', 'Compte sans e-mail.');
-    await envoyerMail(email, mail.messageFamilles({ ...ecrit, prenom: String(request.auth.token.name || '').trim().split(/\s+/)[0] }));
+    try {
+      // Pas de nouvel essai tout seul plus tard : l'échec est montré, et l'essai se redemande d'un toucher.
+      await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, sansReprise: true,
+        contenu: mail.messageFamilles({ ...ecrit, prenom: String(request.auth.token.name || '').trim().split(/\s+/)[0] }) });
+    } catch (e) {
+      logger.warn('Message aux familles : essai pas parti', e.message);
+      throw new HttpsError('failed-precondition', 'L\'essai n\'est pas parti : l\'envoi des e-mails ne marche pas en ce moment.');
+    }
     return { a: email };
   }
-  if (action === 'envoyer') await annonces.publier(d.id, ecrit, { courriel: d.courriel === true, par: request.auth.token.email || request.auth.uid });
+  if (action === 'envoyer' && !(await annonces.publier(d.id, ecrit, { courriel: d.courriel === true, par: request.auth.token.email || request.auth.uid }))) {
+    throw new HttpsError('failed-precondition', 'Ce message a déjà été envoyé, puis retiré. Rechargez la page pour l\'envoyer de nouveau.');
+  }
   if (action === 'courriels') await annonces.courriels(d.id);
   if (action === 'retirer') await annonces.retirer(d.id);
-  return annonces.etat();
+  if (action === 'lire') return annonces.etat();
+  // Fait : une relecture qui échoue ne doit pas le faire passer pour raté (la page relit seule).
+  return annonces.etat().catch((e) => { logger.warn('Message aux familles : état illisible', e.message); return null; });
 });
 
 async function abonnementModifie(abo) {
