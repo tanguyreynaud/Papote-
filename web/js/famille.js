@@ -832,7 +832,7 @@ function ouvrirAssistant(demande) {
   else document.body.classList.add('chat-libre');
   try { if (window.papoteChat) { window.papoteChat.ouvrir(typeof demande === 'string' ? demande : undefined); return; } } catch (e) { /* plus bas */ }
   // Assistant pas chargé (hors ligne, ou chat-support.js pas encore là) : connecté, la page Aide qui s'ouvre est le
-  // retour visible ; déjà sur l'Aide (« Poser une question à l'assistant »), rien ne bougeait : on le dit
+  // retour visible ; déjà sur l'Aide (« Poser une question »), rien ne bougeait : on le dit
   // (banc du 21/11 : 4 proches ont abandonné sur ce bouton muet).
   if (!connecte || dejaSurAide) notice("L'assistant ne répond pas pour l'instant. Écrivez-nous à contact@mapapote.fr, nous vous répondons vite.");
 }
@@ -896,7 +896,7 @@ async function ecrireReglage(ecriture, dire = true) {
   return parti;
 }
 // « Besoin d'aide ? » de Réglages et de Mon profil ouvre la page Aide, sans lancer l'assistant (Tanguy, 27/11) : on y
-// lit d'abord les réponses toutes prêtes ; « Poser une question à l'assistant » est là si elles ne suffisent pas.
+// lit d'abord les réponses toutes prêtes ; « Poser une question » est là si elles ne suffisent pas.
 document.querySelectorAll('[data-aide]').forEach((b) => b.addEventListener('click', () => {
   if (b.classList.contains('aide-pastille')) ouvrirOnglet('support');
   else ouvrirAssistant(b.dataset.aide || undefined);
@@ -1069,7 +1069,7 @@ function surUnOnglet() {
 // Notifications, Profil, Aide : une entrée d'historique au-dessus de l'accueil, remplacée d'un onglet à l'autre.
 // depuisBarre : touché dans la barre du bas (on change d'onglet) ; sinon un bouton de la page (« Besoin d'aide ? »).
 function ouvrirOnglet(nom, depuisBarre = false) {
-  // Déjà sur cette page (« Poser une question à l'assistant » depuis l'Aide, double toucher) : rien à empiler, sinon
+  // Déjà sur cette page (« Poser une question » depuis l'Aide, double toucher) : rien à empiler, sinon
   // il fallait autant de « retour » que de touchers pour quitter l'Aide (Tanguy, 27/11).
   if (history.state?.vue === nom && !$(`view-${nom}`).hidden) return;
   const etat = depuisBarre ? { vue: nom, barre: true } : { vue: nom };
