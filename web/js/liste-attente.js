@@ -18,7 +18,7 @@ const court = (ms) => new Date(ms).toLocaleDateString('fr-FR', { ...PARIS, day: 
 const quand = (ms) => new Date(ms).toLocaleDateString('fr-FR', { ...PARIS, weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
 const heure = (ms) => Number(new Date(ms).toLocaleTimeString('en-GB', { ...PARIS, hour: '2-digit' }).slice(0, 2));
 const numero = (t) => t.replace(/\D/g, '').replace(/(\d\d)(?=\d)/g, '$1 ');
-const MONTREES = 3;
+const MONTREES = 15; // 15, puis « Voir 15 de plus » (Tanguy 30/12)
 
 let etat = null;
 let luLe = 0;
