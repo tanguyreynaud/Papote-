@@ -506,6 +506,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .alerte-doublon.grave, .admin-body .bandeau.rouge { background: var(--rouge-fond); border: 1px solid #f6d3d3; font-size: 14px; color: var(--text); }
 .admin-body .alerte-doublon.grave::before, .admin-body .bandeau.rouge::before { background: var(--danger); }
 .admin-body .alerte-doublon p { margin: 2px 0 0; font-size: 13px; }
+.admin-body .alerte-doublon p.geste { margin-top: 10px; }
 .admin-body .alerte-doublon > strong { display: block; font-size: 15px; }
 .admin-body .annonce { border-radius: 14px; background: var(--vert-fond); color: var(--ok); font-size: 14px; padding: 10px 14px; margin-bottom: 12px; }
 .admin-body .annonce.annonce-ko { background: var(--rouge-fond); color: var(--danger); }
