@@ -323,11 +323,15 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
   // Le code d'installation d'une tablette ne sert pas à rejoindre depuis un téléphone.
   if (kind === 'tablette' && role !== 'tablette') throw new CodeInconnuError();
   const memberRef = doc(db, 'families', fid, 'members', user.uid);
-  let alreadyMember = false;
+  let fiche = null;
   try {
-    alreadyMember = (await getDoc(memberRef)).exists();
+    const snap = await getDoc(memberRef);
+    if (snap.exists()) fiche = snap.data();
   } catch (e) { /* pas encore membre : lecture refusée */ }
-  if (alreadyMember) await updateDoc(memberRef, { name });
+  // Demande déjà envoyée, code retapé : elle attend toujours, rien à écrire (30/12 : les règles refusent d'y toucher,
+  // et l'appli disait de vérifier la connexion).
+  if (fiche?.status === 'pending') suite.status = 'pending';
+  else if (fiche) await updateDoc(memberRef, { name });
   else {
     const base = {
       name, role, code, joinedAt: serverTimestamp(), uid: user.uid, email: (user.email || '').toLowerCase(),

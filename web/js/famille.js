@@ -7300,9 +7300,13 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
 // un appel ou un envoi en cours. Service worker (message « appel-ouvert ») et applis Papote (window.papoteOuvrir).
 function ouvrirSansRecharger(url) {
   if (url && new URL(url, location.origin).searchParams.get('sonnerie') === 'ok') { sonnerieConfirmee(); return; }
-  // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus.
+  // Appel à prendre ou à rendre, l'appli ouverte mais pas encore dans la famille (page d'invitation, « Vos
+  // informations », chargement) : la page repart avec cet appel, comme à l'ouverture (30/12 : rien ne se passait).
+  if (url && !session && /[?&](appel|rappeler)=/.test(url) && isRealAccount(auth.currentUser)) { location.assign(url); return; }
+  // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus. Même si elle n'est pas dans la liste
+  // lue à l'ouverture (acceptée depuis, 30/12) : l'entrée relit ses familles, et reste dans une des siennes sinon.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
-  if (famille && session && famille !== session.fid && myFamilies.some((f) => f.fid === famille)) {
+  if (famille && session && famille !== session.fid) {
     reglagesPending = url.includes('reglages');
     abonnementPending = url.includes('abonnement=1');
     envoyerPending = url.includes('envoyer=photo');
@@ -14422,6 +14426,7 @@ async function entrerDansLAppli() {
   // base au lieu de six avant d'afficher la famille.
   let lectureSession = null;
   let illisible = null;
+  let urgent = false;
   try {
     const saved = savedFamilyId();
     const [completee, lues, invitationsLues] = await Promise.all([
@@ -14437,8 +14442,14 @@ async function entrerDansLAppli() {
     // un numéro déjà pris : la fiche existe, l'invitation est effacée ; serveur, lienFamille).
     fidFicheMoi = memberships.find((m) => m.member && m.member.role !== 'tablette')?.fid || '';
     inviteParEmail = invitationsLues.length > 0 || !!fidFicheMoi;
-    // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
-    if (!window.PapoteNatif && !connaitMoi(memberships)) { const commande = invitationsLues.find((inv) => inv.preparee); showMoi(commande?.prenom, commande?.telephone); return; }
+    const active = memberships.filter((m) => m.status !== 'pending');
+    // Un appel à prendre ou à rendre (notification touchée, écran d'appel de l'appli Android) passe avant tout : la
+    // page d'invitation d'une autre famille, un lien gardé ou un numéro à revoir le laissaient sonner derrière
+    // (30/12). Ils reviennent à l'ouverture d'après.
+    urgent = active.length > 0
+      && !!(window.PapoteNatif || answerPending || rappelerPending || appelerPending || currentCall || callStarting);
+    // « Vos informations » : jamais dans l'écran d'appel de l'app Android, ni devant un appel.
+    if (!window.PapoteNatif && !connaitMoi(memberships) && !urgent) { const commande = invitationsLues.find((inv) => inv.preparee); showMoi(commande?.prenom, commande?.telephone); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
     // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.
@@ -14456,8 +14467,7 @@ async function entrerDansLAppli() {
         } catch (err) { console.error('Invitation directe', err); }
       }
     }
-    if (invitations.length && !skipInvites) { showInvitations(invitations); return; }
-    const active = memberships.filter((m) => m.status !== 'pending');
+    if (invitations.length && !skipInvites && !urgent) { showInvitations(invitations); return; }
     if (!active.length) {
       const pending = memberships.find((m) => m.status === 'pending');
       if (pending) showPending(pending.fid);
@@ -14468,7 +14478,7 @@ async function entrerDansLAppli() {
     // oublié sans un mot. Déjà dans cette famille : l'appli s'y ouvre. Demande déjà faite ou invitation par e-mail
     // laissée pour plus tard : rien de plus. Sinon : « Rejoindre la famille de X » (Rejoindre / Plus tard).
     let choisie = saved;
-    const lien = inviteCode();
+    const lien = urgent ? null : inviteCode();
     if (lien) {
       const fidLien = await familleDuCode(lien);
       if (fidLien && active.some((m) => m.fid === fidLien)) choisie = fidLien;
@@ -14494,8 +14504,10 @@ async function entrerDansLAppli() {
   if (!session && illisible) throw illisible;
   if (!session) { showJoin(false); return; }
   // Mon numéro, s'il manque à ma fiche : écrit seulement s'il n'est celui d'aucun autre proche de la famille.
-  if (await telALEntree()) return;
-  forgetInviteCode();
+  if (!urgent) {
+    if (await telALEntree()) return;
+    forgetInviteCode();
+  }
   applyFamily();
   watchFamily();
   abonnerMembres();
