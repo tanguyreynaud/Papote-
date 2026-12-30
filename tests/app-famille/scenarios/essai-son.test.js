@@ -61,7 +61,9 @@ test('volumes : une seule fenêtre, « La tablette sonne » quand elle sonne vra
   await julie.page.locator('#volume-sonnerie').fill('90');
   assert.strictEqual((await ordres(fid)).length, 0, 'glisser une barre ne fait rien sonner');
   const place = async () => { const b = await bouton(julie).boundingBox(); return [b.x, b.y, b.width].map(Math.round); };
-  const avant = await place();
+  // La fenêtre a fini de s'ouvrir (elle glisse) : deux mesures pareilles de suite.
+  let avant = await place();
+  for (let i = 0; i < 20; i += 1) { await julie.page.waitForTimeout(150); const p = await place(); if (p.join() === avant.join()) break; avant = p; }
   await toucher(julie, 'Faire sonner');
   await dit(julie, 'On attend la tablette…');
   await bouton(julie).click(); // double appui : n'arrête pas
