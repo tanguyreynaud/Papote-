@@ -187,7 +187,11 @@ function creerFauxStripe(horloge) {
         .filter((f) => (!subscription || f.subscription === subscription) && (!customer || f.customer === customer)
           && (!status || f.status === status) && (!created || !created.gte || f.created >= created.gte)
           && (!created || !created.lt || f.created < created.lt))),
-      retrieve: async (x) => copie(lire('factures', 'invoice', x)),
+      retrieve: async (x, options = {}) => {
+        const f = copie(lire('factures', 'invoice', x));
+        if ((options.expand || []).includes('payment_intent.latest_charge') && f.payment_intent) f.payment_intent = copie(lire('paiements', 'payment_intent', f.payment_intent));
+        return f;
+      },
       // Seule recherche utilisée : metadata['charge']:'ch_…' (facture déjà faite pour un prélèvement hors abonnement).
       search: async ({ query }) => {
         const m = /metadata\['(\w+)'\]:'([^']+)'/.exec(query || '');
@@ -257,7 +261,11 @@ function creerFauxStripe(horloge) {
       },
     },
     paymentIntents: {
-      retrieve: async (x) => copie(lire('paiements', 'payment_intent', x)),
+      retrieve: async (x, options = {}) => {
+        const p = copie(lire('paiements', 'payment_intent', x));
+        if ((options.expand || []).includes('invoice') && p.invoice) p.invoice = copie(lire('factures', 'invoice', p.invoice));
+        return p;
+      },
       list: ({ customer } = {}) => liste([...etat.paiements.values()].filter((p) => !customer || p.customer === customer).reverse()),
       // Comme Stripe : une même clé d'idempotence rend le même paiement, sans prélever deux fois.
       create: async ({ amount, customer, description, metadata }, options = {}) => {
@@ -361,7 +369,7 @@ function creerFauxStripe(horloge) {
   // ---------- Ce que font le client et sa banque ----------
 
   // Le client remplit la page de paiement : IBAN, nom, e-mail. sepaEnAttente : la banque confirme plus tard.
-  function payerSession(sessionId, { email, nom = 'Julie Martin', telephone = '+33612345678', iban = 'FR76-1234', sepaEnAttente = false, carte = false, coupon = null } = {}) {
+  function payerSession(sessionId, { email, nom = 'Julie Martin', telephone = '+33612345678', iban = 'FR76-1234', sepaEnAttente = false, carte = false, coupon = null, controle = null } = {}) {
     const s = lire('sessions', 'checkout.session', sessionId);
     if (s.status !== 'open') throw new Error(`Session ${sessionId} déjà ${s.status}`);
     const p = s.params;
@@ -404,12 +412,13 @@ function creerFauxStripe(horloge) {
       a.discounts = [{ id: id('di'), coupon: sansLimite, end: null }];
       s.discounts = [{ coupon: c.id, promotion_code: null }];
     }
-    if (!sepaEnAttente) payer(f, client);
+    // controle : ce que Stripe dit du paiement (outcome, payment_method_details…), rien par défaut.
+    if (!sepaEnAttente) Object.assign(payer(f, client).latest_charge, controle || {});
     else { numeroter(f); f.status = 'open'; }
     Object.assign(s, {
       status: 'complete', payment_status: sepaEnAttente ? 'unpaid' : 'paid', subscription: a.id, customer: client.id,
       customer_details: { email: email || p.customer_email, name: nom, phone: telephone, address: adresse },
-      amount_total: f.amount_due,
+      amount_total: f.amount_due, invoice: f.id,
     });
     evenement('customer.subscription.created', a);
     evenement('checkout.session.completed', s);

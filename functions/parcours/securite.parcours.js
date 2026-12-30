@@ -82,8 +82,9 @@ test('pages de paiement ouvertes à la chaîne : 5 par adresse et 2 par e-mail e
   // Assez de tablettes pour que chaque page en mette une de côté (sans stock, une commande d'essai passerait sans réserver).
   for (let i = 0; i < 12; i++) await a.tablettePreparee();
   const stock = require('../stock');
+  let pages = 0;
   const essai = (depuis, email, autre = {}) => s.requete('commander', {
-    query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, ...(email ? { email } : {}), essai: '', ...autre }, depuis,
+    query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: email || `page${++pages}@exemple.fr`, essai: '', ...autre }, depuis,
   });
   const deA = '203.0.113.7';
   for (let i = 0; i < stock.ESSAIS_HEURE_IP; i++) {
@@ -187,7 +188,8 @@ test('en-tête X-Forwarded-For inventé : la limite par adresse tient ; 3 tablet
   for (let i = 0; i < 8; i++) await a.tablettePreparee();
   const stock = require('../stock');
   const ouvert = (r) => r.statut === 303 && /checkout\.stripe\.test/.test(r.redirection || '');
-  const payer = (entetes, depuis) => s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, accord: '1', essai: '' }, entetes, depuis });
+  let pages = 0;
+  const payer = (entetes, depuis) => s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: `page${++pages}@exemple.fr`, accord: '1', essai: '' }, entetes, depuis });
   const res = [];
   for (let i = 0; i < 8; i++) res.push(ouvert(await payer({ 'x-forwarded-for': `10.0.${i}.7` })));
   assert.deepStrictEqual(res, [true, true, true, true, true, false, false, false], 'même vraie adresse : 5 puis refus');

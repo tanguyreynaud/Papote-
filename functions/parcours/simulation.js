@@ -31,6 +31,7 @@ Object.assign(process.env, {
   MAIL_SMTP: 'smtp.simulation:465:papote',
   MAIL_EXPEDITEUR: 'Papote <contact@mapapote.fr>',
   SITE_VITRINE: 'https://mapapote.fr',
+  ESSAI_EMPREINTE: require('node:crypto').createHash('sha256').update('code-des-essais').digest('hex'),
   COMMANDES_OUVERTES: 'oui', // comme après le lancement ; fermées : accueil-stock.parcours.js
   ANTHROPIC_API_KEY: 'simulation',
   SENDCLOUD_API: 'simulation:simulation',

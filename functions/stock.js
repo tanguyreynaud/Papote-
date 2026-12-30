@@ -245,7 +245,7 @@ async function victimeDeSonSucces(db) {
 // Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), pas de nombre.
 // disponible : une commande peut être payée (sinon le site propose « Être prévenu ») ; precommande : plus de
 // tablette en stock ; attenteLongue : au-delà de stock + 10. Le site n'affiche plus ces deux-là (29/10/2026).
-// ouvert(req) : les commandes sont-elles ouvertes (index.js, commandePermise : « ?essai=1 » pour nos essais) ? Fermées : { disponible: false, ouvert: false }.
+// ouvert(req) : les commandes sont-elles ouvertes (index.js, commandePermise : « ?essai=<code> » pour nos essais) ? Fermées : { disponible: false, ouvert: false }.
 function routeDisponible(db, logger, { ouvert = () => true } = {}) {
   return async (req, res) => {
     try {
