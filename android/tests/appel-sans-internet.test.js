@@ -25,7 +25,7 @@ test('internet coupé : dit tout de suite, avec des mots simples, et rien ne par
   const b = await box(false);
   try {
     await b.avancer(1500);
-    assert.match(await ecran(b), /Pas de connexion pour le moment/);
+    assert.match(await ecran(b), /Pas de connexion/);
     assert.strictEqual(await b.page.evaluate(() => window.__partis), 0);
     await b.avancer(6000);
     assert.match(await ecran(b), /Paul/, 'la liste revient');

@@ -3873,7 +3873,7 @@
     var p = uid ? personOf(uid) : null;
     if (p && p.tel && gsmReady()) { startGsmCall(uid, name, p.tel); return; }
     if (!callApiReady()) {
-      if (sansInternet()) renderCall('failed', 'Pas de connexion pour le moment', 'Réessayez un peu plus tard.', uid, name);
+      if (sansInternet()) renderCall('failed', 'Pas de connexion', 'Réessayez un peu plus tard.', uid, name);
       else renderCall('failed', 'L’appel n’est pas encore disponible', 'Réessayez dans un moment.', uid, name);
       setTimeout(closeCallScreen, 4000);
       return;
@@ -3896,7 +3896,7 @@
     }
     // Sans internet, l'appel n'atteint personne : dit tout de suite. Annoncé présent mais muet : dit au bout de 25 s.
     // Avant (relecture du 30/12), « Appel vers Julie… » restait 3 minutes, puis l'accueil revenait sans un mot.
-    if (sansInternet()) { finish('Pas de connexion pour le moment', 'Réessayez un peu plus tard.', true); return; }
+    if (sansInternet()) { finish('Pas de connexion', 'Réessayez un peu plus tard.', true); return; }
     var laisse = null;
     departMax = setTimeout(function () {
       if (finished || outCall !== laisse) return;
