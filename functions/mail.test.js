@@ -428,6 +428,8 @@ test('nouvelleCommande : l\'adresse du proche et la carte SIM à mettre, rien d\
   assert.match(box, /PAS de carte SIM/);
   assert.match(box, /Le Bourg, Accons/);
   assert.doesNotMatch(box, /Carte SIM à mettre|Réseau à vérifier/);
+  // Depuis le 30/12, la box ne demande plus la ville : seul le nom arrive.
+  assert.doesNotMatch(mail.nouvelleCommande({ ...base, formule: 'wifi', proche: { nom: 'Mamie Emma' } }).text, /Chez le proche|undefined/);
 });
 
 // Relecture de tous les e-mails comme un vrai proche (10/12) : un essai par type de défaut trouvé.

@@ -452,19 +452,20 @@ body .ps-bouton { bottom: 6.5rem; }
   </form>
 
   <section class="etape" id="etape-proche">
-    <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
+    <h2><span class="n">1</span>Chez votre proche<span class="ok" id="ok1" hidden>✓</span></h2>
     <fieldset class="formules" id="formules">
       <legend>A-t-il une box internet&nbsp;?</legend>
       <label class="opt"><input type="radio" name="formule" value="sim" checked><span><b>Non, ou je ne sais pas</b><small>La tablette a sa carte SIM.</small></span><span class="prix">29,90&nbsp;€<small>par mois</small></span></label>
       <label class="opt"><input type="radio" name="formule" value="wifi"><span><b>Oui</b><small>La tablette passe par sa box.</small></span><span class="prix">19,90&nbsp;€<small>par mois</small></span></label>
     </fieldset>
-    <label class="champ"><span id="adresse-titre">Sa ville</span>
+    <!-- Avec une box, ni ville ni 4G (Tanguy, 30/12) : la ville ne servirait à rien. -->
+    <label class="champ sans-box"><span id="adresse-titre">Sa ville</span>
       <input id="adresse" autocomplete="section-proche address-level2" maxlength="200" placeholder="Nom de la ville, ou code postal" aria-describedby="adresse-aide">
       <small id="adresse-aide" hidden></small>
     </label>
-    <button class="lien" type="button" id="autre-ville" hidden>Changer de ville</button>
-    <div class="points" id="suggestions" hidden></div>
-    <p class="muted" id="verification" hidden>Vérification…</p>
+    <button class="lien sans-box" type="button" id="autre-ville" hidden>Changer de ville</button>
+    <div class="points sans-box" id="suggestions" hidden></div>
+    <p class="muted sans-box" id="verification" hidden>Vérification…</p>
     <p class="verdict" id="verdict" hidden></p>
     <!-- Le nom du proche, demandé ici (Tanguy, 09/12) : la famille, les e-mails et la tablette (« Bonjour Emma »)
          le portent dès le paiement. Il se change ensuite dans l'appli. -->
@@ -486,7 +487,8 @@ body .ps-bouton { bottom: 6.5rem; }
       <label id="ville-champ" hidden>Ville<select id="ville"></select></label>
       <label id="ville-libre" hidden>Ville<input id="ville-texte" autocomplete="address-level2" maxlength="60"></label>
     </div>
-    <p class="petit">Points relais Mondial Relay près de chez votre proche, ou tapez un autre code postal.</p>
+    <p class="petit sans-box">Points relais Mondial Relay près de chez votre proche, ou tapez un autre code postal.</p>
+    <p class="petit avec-box">Points relais Mondial Relay, près de chez vous ou de votre proche.</p>
     <p class="alerte" id="erreur-position" hidden>Votre position n'a pas été trouvée.<small>Tapez votre code postal.</small></p>
     <p class="muted" id="recherche" hidden>Recherche des points relais…</p>
     <div class="points" id="points" hidden></div>
@@ -673,7 +675,8 @@ body .ps-bouton { bottom: 6.5rem; }
   var verification = document.getElementById('verification');
   var verdict = document.getElementById('verdict');
   var proche = null; // { adresse, lat, lon, cp, niveau, eligible, insee si la ville seule suffit }
-  function procheOk() { return !!(proche && proche.eligible); }
+  // Sur la box, rien à vérifier : ni ville ni adresse (Tanguy, 30/12).
+  function procheOk() { return CHOIX.box || !!(proche && proche.eligible); }
   // D'abord la ville seule (Tanguy, 29/10) : elle suffit si la 4G passe bien sur au moins 95 % de la commune.
   // Sinon on demande la rue, dans cette ville seulement (villeProche = { insee, nom }).
   var villeProche = null;
@@ -825,7 +828,7 @@ body .ps-bouton { bottom: 6.5rem; }
     var commune = p.type === 'municipality' && p.citycode;
     var c = f.geometry && f.geometry.coordinates;
     verdict.hidden = true;
-    verification.hidden = CHOIX.box;
+    verification.hidden = false;
     // Les points relais se cherchent tout de suite, en même temps que la 4G (Tanguy, 2/11) : on ne les attend
     // plus l'un après l'autre. S'ils sont inutiles (4G trop faible), la liste est retirée au verdict.
     if (!relais && c) {
@@ -833,19 +836,11 @@ body .ps-bouton { bottom: 6.5rem; }
       villesDe = pays.value + cp.value;
       chercher({ latitude: c[1], longitude: c[0] });
     }
-    // Sur la box du proche, pas de carte SIM : la ville suffit (pour les points relais), aucune 4G à vérifier.
-    if (CHOIX.box) {
-      proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: 'box', eligible: true };
-      montrerVerdict();
-      if (!discret && !champNomProche.value.trim()) viser(champNomProche);
-      lienPaiement();
-      retenir();
-      return;
-    }
     fetch(COUVERTURE + (commune ? '?insee=' + encodeURIComponent(p.citycode) : '?lat=' + c[1] + '&lon=' + c[0]), { signal: limite(20000) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
         verification.hidden = true;
+        if (CHOIX.box) return; // passé à la box pendant la vérification ; elle repart au retour vers la carte SIM
         if (commune && !d.eligible) {
           demanderRue({ insee: p.citycode, nom: p.name || p.label });
           lienPaiement(); // la barre dit « la rue », plus « la ville »
@@ -870,6 +865,7 @@ body .ps-bouton { bottom: 6.5rem; }
       })
       .catch(function () {
         verification.hidden = true;
+        if (CHOIX.box) return;
         dire(false, 'La vérification ne répond pas.', null, function () { choisirAdresse(derniereAdresse, discret); });
       });
   }
@@ -888,7 +884,7 @@ body .ps-bouton { bottom: 6.5rem; }
     }
     verdict.hidden = false;
   }
-  // Changer d'offre en route : la ville déjà donnée est gardée. Vers la carte SIM, la 4G est vérifiée ; vers la box, plus rien à vérifier.
+  // Changer d'offre en route. Vers la box : plus de ville. Vers la carte SIM : la ville déjà donnée revient et sa 4G est vérifiée.
   var optsFormule = [].slice.call(document.querySelectorAll('#formules input'));
   function montrerFormule() {
     document.documentElement.classList.toggle('box', CHOIX.box);
@@ -898,9 +894,14 @@ body .ps-bouton { bottom: 6.5rem; }
     CHOIX.box = box;
     montrerFormule();
     if (box && villeProche) demanderRue(null);
-    if (derniereAdresse) choisirAdresse(derniereAdresse, true);
-    else if (proche && box) { proche.niveau = 'box'; proche.eligible = true; montrerVerdict(); }
-    else if (proche) { proche = null; champAdresse.value = ''; verdict.hidden = true; }
+    if (box) {
+      montrerVerdict();
+      // La 4G ne passait pas : les points relais avaient été retirés, ils reviennent autour de la même ville.
+      var c = derniereAdresse && derniereAdresse.geometry && derniereAdresse.geometry.coordinates;
+      if (c && !relais) chercher({ latitude: c[1], longitude: c[0] });
+    } else if (derniereAdresse) choisirAdresse(derniereAdresse, true);
+    else if (proche) montrerVerdict();
+    else verdict.hidden = true;
     lienPaiement();
     retenir();
   }
@@ -910,7 +911,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function montrerVerdict() {
     if (CHOIX.box) {
       // Honnête : la tablette arrive prête, mais c'est le code de la box qui la relie à internet.
-      dire(true, 'La tablette passera par sa box.', 'Au premier allumage, elle demandera le code Wi-Fi de la box.');
+      dire(true, 'Gardez le code Wi-Fi de sa box.', 'La tablette le demandera au premier allumage.');
     } else if (proche.eligible) {
       // Carte ARCEP : « bonne » = dehors, et seulement parfois dans la maison (couverture.js) : on le dit sans promettre.
       // Une seule phrase (Tanguy, 24/11 : « ARCEP et tout ça perd plus qu'autre chose »). La prudence reste dans la 2e ligne.
@@ -988,6 +989,7 @@ body .ps-bouton { bottom: 6.5rem; }
     var nomOk = nom.split(' ').length >= 2;
     var nomProche = champNomProche.value.trim().replace(/\s+/g, ' ');
     var nomProcheOk = nomProcheValide(nomProche);
+    if (CHOIX.box && nomProcheOk) compter('adresse'); // étape 1 faite, sans ville sur la box
     ok[0].hidden = !(procheOk() && nomProcheOk);
     ok[1].hidden = !relais;
     ok[2].hidden = !(nomOk && melOk);
@@ -1008,11 +1010,14 @@ body .ps-bouton { bottom: 6.5rem; }
     var params = new URLSearchParams({
       rdest: nom, email: mel, accord: accord.checked ? '1' : '0',
       formule: CHOIX.box ? 'wifi' : 'sim', tablette: 'incluse',
-      padr: proche.adresse, plat: String(proche.lat), plon: String(proche.lon), pnom: nomProche,
+      pnom: nomProche,
       relais: String(relais.id), rnom: relais.name, radr: relais.adresse,
       rcp: relais.postal_code, rville: relais.city, rpays: (relais.country || 'FR').toUpperCase()
     });
-    if (proche.insee) params.set('pinsee', proche.insee);
+    if (!CHOIX.box) {
+      params.set('padr', proche.adresse); params.set('plat', String(proche.lat)); params.set('plon', String(proche.lon));
+      if (proche.insee) params.set('pinsee', proche.insee);
+    }
     if (window.papoteEssai) params.set('essai', '1');
     if (CHOIX.paie) params.set('paie', CHOIX.paie);
     payer.href = COMMANDER + '?' + params.toString();
@@ -1367,7 +1372,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function retenir() {
     try {
       localStorage.setItem(CLE, JSON.stringify({
-        t: Date.now(), p: paiementOuvertLe || undefined, proche: proche, ville: villeProche, cp: cp.value, pays: pays.value,
+        t: Date.now(), p: paiementOuvertLe || undefined, box: CHOIX.box, proche: proche, ville: villeProche, cp: cp.value, pays: pays.value,
         relais: relais, nom: destinataire.value, email: champEmail.value, accord: accord.checked, nomProche: champNomProche.value
       }));
     } catch (_) {}
@@ -1384,11 +1389,12 @@ body .ps-bouton { bottom: 6.5rem; }
     var perime = d.p ? Date.now() - d.p > 3600000 : Date.now() - d.t > 24 * 3600000;
     if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} viderRestes(); return; }
     paiementOuvertLe = d.p || 0;
+    // Offre gardée avec la commande : un retour sans « ?formule » (refus du serveur, page rechargée) ne repasse pas à la carte SIM.
+    if (!q.get('formule') && !document.body.classList.contains('verif-4g') && d.box) CHOIX.box = true;
+    montrerFormule();
     if (d.ville && d.ville.insee && !CHOIX.box) demanderRue(d.ville);
-    // Ville gardée pour l'offre sur la box (aucune 4G vérifiée) : pas reprise pour l'offre avec carte SIM.
-    if (d.proche && d.proche.niveau === 'box' && !CHOIX.box) d.proche = null;
-    if (d.proche && CHOIX.box) { d.proche.niveau = 'box'; d.proche.eligible = true; }
-    if (d.proche && d.proche.adresse) { proche = d.proche; champAdresse.value = proche.adresse; montrerVerdict(); }
+    // « box » : ville gardée par la page d'avant le 30/12, 4G jamais vérifiée.
+    if (d.proche && d.proche.adresse && d.proche.niveau !== 'box') { proche = d.proche; champAdresse.value = proche.adresse; if (!CHOIX.box) montrerVerdict(); }
     if (d.cp) cp.value = d.cp;
     destinataire.value = d.nom || '';
     champNomProche.value = d.nomProche || '';
@@ -1450,9 +1456,10 @@ body .ps-bouton { bottom: 6.5rem; }
   // au-dessus d'un « Payer » gris qui disait l'inverse.
   var repriseComplete = false;
   reprendre();
+  if (CHOIX.box) montrerVerdict();
   // Ville déjà donnée dans « Voir mon prix » (passe « vrai client », 24/12) : reprise ici, avec ses points relais. Après
   // « pageshow », où une page sans commande gardée vide ses champs. Jamais par-dessus une commande gardée ou déjà payée.
-  if (CHOIX.lieu) addEventListener('pageshow', function (e) {
+  if (CHOIX.lieu && !CHOIX.box) addEventListener('pageshow', function (e) {
     if (e.persisted || proche || villeProche || champAdresse.value || payeeRecemment()) return;
     choisirAdresse(CHOIX.lieu, true);
   });
