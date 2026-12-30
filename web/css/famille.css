@@ -3412,6 +3412,10 @@ body.abo-arrete #message-text { pointer-events: none; }
 #invite-email-card[hidden] + .invite-ou { display: none; }
 /* « Mise à jour de l'état de la tablette… » : point bleu, écriture normale. Le vert reste à « tout va bien ». */
 .activity.attente::before { background: var(--accent); }
+/* Message de Papote à toutes les familles (annonce.js) : un message long défile dans sa fenêtre. */
+.annonce-fenetre { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
+.annonce-fenetre p { white-space: pre-line; overflow-wrap: anywhere; }
+.annonce-fenetre .annonce-date { margin: 6px 0 18px; font-size: 14px; color: var(--muted); }
 /* Anniversaire : Jour, Mois et Année à la même hauteur (l'Année, champ texte, dépassait de 2 px ; Tanguy, 11/12). */
 :root .bday-date > label > :is(input, .liste-papote) { box-sizing: border-box; height: 52px; min-height: 0; }
 

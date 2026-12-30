@@ -54,6 +54,7 @@
   <link rel="modulepreload" href="js/parcours.js">
   <link rel="modulepreload" href="js/colis.js">
   <link rel="modulepreload" href="js/liste-attente.js">
+  <link rel="modulepreload" href="js/prevenir.js">
   <link rel="modulepreload" href="js/installer-pc.js">
   <link rel="modulepreload" href="js/historique.js">
   <link rel="modulepreload" href="js/validation.js">
@@ -252,8 +253,11 @@
           <button type="button" data-onglet="attente">Liste d'attente</button>
           <button type="button" data-onglet="email">E-mail d'information</button>
           <button type="button" data-onglet="declarations">Déclarations <span class="pastille" id="declarations-n" hidden></span></button>
+          <button type="button" data-onglet="prevenir">Prévenir</button>
           <button type="button" data-onglet="remarques">Remarques <span class="pastille" id="remarques-n" hidden></span></button>
         </div>
+        <!-- Un message à toutes les familles d'un coup, par exemple une panne (web/js/prevenir.js). -->
+        <div data-onglet="prevenir"><div id="prevenir"></div></div>
         <!-- Remarques et idées des familles (chat d'aide de l'appli, e-mail « un mois après »), declarations.js -->
         <div data-onglet="remarques" id="remarques">
           <div class="attente" role="status"><span class="roue"></span><p>Chargement des remarques…</p></div>
@@ -758,7 +762,8 @@
           <ol class="aide-etapes">
             <li><p><strong>Vérifiez que la panne vient de Google.</strong> La page d'état de Firebase dit si un service est en panne et depuis quand. Si l'admin elle-même ne s'ouvre plus, c'est sans doute ça.</p>
               <p class="aide-liens"><a class="secondary small-btn" href="https://status.firebase.google.com" target="_blank" rel="noopener">État de Firebase ↗</a></p></li>
-            <li><p><strong>Ne touchez à rien.</strong> Pas de remise à zéro des tablettes pendant la panne. Si elle dure, prévenez les familles par téléphone ou depuis votre propre messagerie (l'e-mail d'information de l'admin passe lui aussi par Google).</p></li>
+            <li><p><strong>Ne touchez à rien.</strong> Pas de remise à zéro des tablettes pendant la panne. Si elle dure et que l'admin s'ouvre encore, prévenez toutes les familles d'un coup : un message dans l'appli et un e-mail. Si l'admin ne s'ouvre plus, cet envoi ne marche pas non plus : prévenez par téléphone ou depuis votre propre messagerie.</p>
+              <p><a href="#clients/prevenir">Prévenir les familles</a></p></li>
             <li><p><strong>Une fois revenu.</strong> Regardez l'accueil, puis la page de chaque tablette : « En ligne » doit redevenir récent. Une tablette toujours muette : « Redémarrer ».</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#accueil" target="_blank" rel="noopener">Ouvrir l'accueil</a><a class="secondary small-btn" href="#stock/tablettes" target="_blank" rel="noopener">Ouvrir les tablettes</a></p></li>
           </ol>
