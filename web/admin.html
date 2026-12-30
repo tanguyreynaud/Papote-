@@ -576,10 +576,8 @@
               <p class="muted small">Envoyées chaque année du 10 janvier au 31 mars à ceux qui ont payé l'année d'avant. « Adresse à compléter » : mettez le nom et l'adresse du client dans Stripe, l'attestation part le lendemain matin.</p>
               <div class="table cartes"><table id="t-attestations"></table></div>
             </div>
-            <div class="card">
-              <h2>Virements Stripe vers la banque</h2>
-              <div class="table"><table id="t-virements"></table></div>
-            </div>
+            <h3 class="fg-titre">Virements Stripe vers la banque</h3>
+            <div id="virements-corps"></div>
           </div>
           <div class="fiche-gros declarations-gros">
           <h3 class="fg-titre" id="registres">Registres</h3>
@@ -679,13 +677,11 @@
             <p class="muted small">Ils installent les tablettes. Chacun y fait ce que son compte permet.</p>
           </div>
         </div>
-        <div class="card" data-onglet="expedition">
-          <h2>Étiquettes Sendcloud</h2>
-          <p class="muted small">Adresse de départ des colis et d'arrivée des retours.</p>
+        <div class="fiche-gros reglages-gros" data-onglet="expedition">
+          <h3 class="fg-titre">Adresse de départ et de retour des colis</h3>
           <div id="reglages-expediteur"></div>
         </div>
-        <div class="card" data-onglet="calculs">
-          <h2>Calculs de la comptabilité</h2>
+        <div class="fiche-gros reglages-gros" data-onglet="calculs">
           <div id="reglages-calculs"></div>
         </div>
         <div class="card migrate" data-onglet="maintenance">
@@ -910,7 +906,7 @@
     <form id="f-depense" class="grille">
       <label class="large depot">Justificatif (PDF ou photo, 6 Mo au plus)
         <input type="file" name="piece" accept="application/pdf,image/*" multiple>
-        <span class="muted small">Il est lu automatiquement pour remplir la fiche : vérifiez avant d'enregistrer.</span></label>
+        <span class="muted small">Lu tout seul pour remplir la fiche.</span></label>
       <label>Date <input type="date" name="date" required></label>
       <label>Catégorie <select name="categorie" required></select></label>
       <label>Fournisseur <input name="fournisseur"></label>

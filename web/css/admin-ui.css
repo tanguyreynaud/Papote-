@@ -2070,3 +2070,16 @@ html .admin-body .seuil-stock { margin-top: 16px; }
 html .admin-body dialog.fenetre .boutons { display: flex; gap: 12px; }
 html .admin-body dialog.fenetre .boutons:has(> .primary:first-child) { flex-direction: row-reverse; }
 html .admin-body dialog.fenetre .boutons > button { flex: 1 1 0; min-height: 52px; font-size: 17px; border-radius: 14px; }
+/* Fiche famille « en gros » (30/12) : les liens sont dans la fiche, plus de 2e colonne vide sur ordinateur ;
+   même largeur que les autres fiches. */
+.admin-body #famille-fiche:not([hidden]) { grid-template-columns: minmax(0, 1fr); max-width: 860px; }
+.admin-body #famille-fiche > #families, .admin-body #famille-fiche > #famille-liens, .admin-body #famille-fiche > #famille-actions { grid-column: 1; grid-row: auto; }
+.admin-body #famille-fiche .family-head .badge { font-size: 15px; padding: 4px 10px; }
+/* Déclarations sur ordinateur (30/12) : le livre des recettes (registre à imprimer) replié comme au téléphone. */
+.admin-body .declarations-gros .repliable-tete { cursor: pointer; }
+.admin-body .declarations-gros .repliable-tete small, .admin-body .declarations-gros .repliable-tete .fleche { display: block; }
+.admin-body .declarations-gros .repliable-tete small { font-size: 16px; }
+.admin-body .declarations-gros .repliable-tete h2 { font-size: 18px; }
+.admin-body .declarations-gros .repliable:not(.ouvert) > :not(.repliable-tete) { display: none; }
+.admin-body .declarations-gros .repliable.ouvert .repliable-tete .fleche { transform: rotate(90deg); }
+@media print { .admin-body .declarations-gros .repliable > * { display: revert !important; } }

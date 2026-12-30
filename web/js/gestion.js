@@ -6080,9 +6080,11 @@ function afficherCompta() {
   { total: lignes.length ? ['Total', '', '', '', signe(somme('montant')), euros(somme('frais')), signe(somme('net'))] : null });
 
   const virements = stripe.mouvements.filter((m) => m.nature === 'virement').sort((a, b) => a.le - b.le);
-  remplirTable($('t-virements'), [{ titre: 'Date' }, { titre: 'Arrivée prévue' }, { titre: 'Montant', n: 1 }],
-    virements.map((m) => [jour(m.le), jour(m.disponibleLe), euros(-m.montant)]),
-    { vide: 'Aucun virement sur cette période.' });
+  // En gros (30/12) : une ligne par virement, le plus récent d'abord, 10 au plus.
+  const recents = virements.slice().reverse();
+  const vLignes = grossesLignes(recents.slice(0, 10).map((m) => [jour(m.le), `${euros(-m.montant)}${m.disponibleLe ? `, arrivée le ${jour(m.disponibleLe)}` : ''}`]));
+  $('virements-corps').replaceChildren(vLignes || h('p', { class: 'fg-note' }, 'Aucun virement sur cette période.'),
+    recents.length > 10 ? h('p', { class: 'fg-note' }, `Et ${recents.length - 10} plus anciens.`) : '');
 }
 
 // Ordinateur, « plus gros, moins de choses » (Tanguy 29/12, images 16 et 19 de admin-calme-29-12) : le total en très
@@ -7753,7 +7755,7 @@ $('btn-courrier').addEventListener('click', async () => {
 
 // Déclarations au téléphone (relecture Fable 24/12 : 6 196 px) : les registres et les tableaux longs repliés, leur titre
 // et une ligne qui dit ce qu'il y a dedans ; ce qui demande un geste (impôt, échéances, TVA) reste ouvert.
-for (const [table, resume] of [['t-recettes', 'chaque paiement reçu, pour le contrôle'], ['t-virements', 'chaque virement, sa date et son montant']]) {
+for (const [table, resume] of [['t-recettes', 'chaque paiement reçu, pour le contrôle']]) {
   replierCarte($(table) && $(table).closest('.card'), resume);
 }
 
