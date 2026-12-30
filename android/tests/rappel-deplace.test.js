@@ -13,17 +13,19 @@ async function depart(r) {
   await b.android('onReminders', { reminders: [r] });
   return b;
 }
+// Les longues attentes d'un bond, minute par minute (chaque seconde simulée prendrait des minutes).
+const sauter = async (b, min) => { for (let i = 0; i < min; i += 1) { await b.page.clock.fastForward(58000); await b.avancer(2000); } };
 const affiche = (b) => b.visible('#reminder-alert');
 
-test('manqué deux fois, puis déplacé à 15 h par la famille : il sonne à 15 h', async () => {
+test('manqué deux fois, puis déplacé à 11 h 30 par la famille : il sonne à 11 h 30', async () => {
   const b = await depart(rappel());
   try {
-    await b.avancer(3 * 60000);
+    await sauter(b, 3);
     assert.ok(await affiche(b), 'il sonne à 10 h 02');
-    await b.avancer(45 * 60000);
+    await sauter(b, 45);
     assert.ok(!await affiche(b));
     await b.android('onReminders', { reminders: [rappel({ time: '11:30' })] });
-    await b.avancer(44 * 60000);
+    await sauter(b, 44);
     assert.ok(await affiche(b), 'il sonne à sa nouvelle heure');
   } finally { await b.fermer(); }
 });
@@ -38,10 +40,10 @@ test('rendez-vous noté à l’annonce, puis repoussé : la nouvelle heure est a
     await b.avancer(2000);
     assert.ok(!await affiche(b));
     const lastAck = '2026-12-30 10:01';
-    await b.avancer(20 * 60000);
+    await sauter(b, 20);
     assert.ok(!await affiche(b), 'noté : il ne sonne pas à 10 h 15');
     await b.android('onReminders', { reminders: [rdv({ time: '11:00', lastAck })] });
-    await b.avancer(26 * 60000);
+    await sauter(b, 26);
     assert.ok(await affiche(b), 'la nouvelle heure est annoncée');
   } finally { await b.fermer(); }
 });
@@ -49,11 +51,11 @@ test('rendez-vous noté à l’annonce, puis repoussé : la nouvelle heure est a
 test('médicament pris (« C’est fait »), puis heure changée : il ne resonne pas le même jour (jamais deux prises)', async () => {
   const b = await depart(rappel());
   try {
-    await b.avancer(3 * 60000);
+    await sauter(b, 3);
     await b.toucher('#reminder-done');
     await b.avancer(2000);
     await b.android('onReminders', { reminders: [rappel({ time: '10:20', lastAck: '2026-12-30 10:03' })] });
-    await b.avancer(20 * 60000);
+    await sauter(b, 20);
     assert.ok(!await affiche(b));
   } finally { await b.fermer(); }
 });
@@ -61,12 +63,12 @@ test('médicament pris (« C’est fait »), puis heure changée : il ne resonne
 test('déplacé plus tard pendant qu’il est à l’écran : il se ferme et revient à la nouvelle heure', async () => {
   const b = await depart(rappel());
   try {
-    await b.avancer(2.5 * 60000);
+    await sauter(b, 3);
     assert.ok(await affiche(b));
     await b.android('onReminders', { reminders: [rappel({ time: '10:30' })] });
     await b.avancer(1000);
     assert.ok(!await affiche(b), 'plus l’heure : il s’en va');
-    await b.avancer(28 * 60000);
+    await sauter(b, 28);
     assert.ok(await affiche(b), 'il sonne à 10 h 30');
   } finally { await b.fermer(); }
 });
