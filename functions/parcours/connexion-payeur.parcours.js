@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const admin = require('firebase-admin');
+const admin = require('../admin-sdk');
 const s = require('./simulation');
 const a = require('./acteurs');
 

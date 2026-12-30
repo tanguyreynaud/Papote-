@@ -17,7 +17,7 @@
 //   - service de notifications injoignable, ou erreur passagère sur un jeton : UN nouvel essai une demi-seconde plus
 //     tard (un appel ou un SOS ne se perd pas pour un hoquet du réseau), puis l'erreur remonte comme avant.
 
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 
 const LOT = 500; // maximum de sendEachForMulticast
 const JETON_MAX = 4096;

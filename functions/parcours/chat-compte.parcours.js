@@ -41,7 +41,7 @@ test.beforeEach(() => { requetesIA.length = 0; });
 
 // Vrai jeton de connexion de l'émulateur Auth, comme auth.currentUser.getIdToken() dans l'appli.
 async function jeton(uid) {
-  const admin = require('firebase-admin');
+  const admin = require('../admin-sdk');
   const ct = await admin.auth().createCustomToken(uid);
   const r = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=simulation`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: ct, returnSecureToken: true }),
@@ -208,7 +208,7 @@ test('appli : pas de fiche pour une autre famille, la tablette, un membre en att
   assert.doesNotMatch(sienne.fiche, /Mamie Emma|MR778899/);
 
   // Le compte de la tablette elle-même : rien (la tablette n'a pas de bulle).
-  await require('firebase-admin').auth().createUser({ uid: t.tabletUid });
+  await require('../admin-sdk').auth().createUser({ uid: t.tabletUid });
   assert.strictEqual((await demander('test', { idToken: await jeton(t.tabletUid), famille: fid })).fiche, null);
 
   // Une demande pour rejoindre pas encore acceptée : rien.

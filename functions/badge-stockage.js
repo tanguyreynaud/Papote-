@@ -18,7 +18,7 @@
 //                  rafraîchit ensuite son jeton (getIdToken(true)). Rattrape aussi les comptes d'avant ce badge.
 // Un badge retiré reste valable jusqu'au prochain jeton du téléphone (une heure au plus) : accepté (19/12).
 
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
 const { onDocumentWritten, onDocumentUpdated } = require('./base').declencheurs;

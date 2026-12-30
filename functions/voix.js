@@ -8,7 +8,7 @@
 // Coût : Chirp 3 HD, 1 million de caractères gratuits par mois puis 30 $ le million (~0,09 $ par tablette
 // et par mois à 50 messages de 60 caractères au-delà de la part gratuite).
 const crypto = require('crypto');
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const { BUCKET_STORAGE } = require('./base');
 const economie = require('./economie');
 

@@ -78,9 +78,14 @@ jobs:
         run: npm test
       - name: Parcours client (émulateurs)
         run: npm run parcours
+      # Les outils du PC gardent leur propre firebase-admin 13 (outils/admin/package.json), pas la 14 des fonctions :
+      # ils sont essayés ici comme ils tournent en vrai. Pas de package-lock.json dans outils/, donc npm install.
+      - name: Outils d'administration, leurs dépendances
+        working-directory: outils/admin
+        run: npm install --no-audit --no-fund
       - name: Sauvegarde et restauration (émulateurs)
         env:
-          NODE_PATH: ${{ github.workspace }}/functions/node_modules
+          NODE_PATH: ${{ github.workspace }}/outils/admin/node_modules
         run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json "node --test --test-concurrency=1 ../outils/admin/sauvegarde.test.js ../outils/admin/commandes-reelles.test.js ../outils/admin/remise-a-zero-lancement.test.js"
       - name: Copie chiffrée des sauvegardes
         run: node --test ../outils/admin/chiffrement.test.js

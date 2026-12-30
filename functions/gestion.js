@@ -31,7 +31,7 @@ const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https')
 const { onDocumentUpdated } = require('./base').declencheurs;
 const { logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const droitsAdmin = require('./droits-admin');
 const mail = require('./mail');
 const { avecHistorique, noter: noterHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
@@ -3477,7 +3477,7 @@ async function mailDeLAdmin(m, boite) {
   if (!de) return false;
   if ([EMAIL_PAPOTE, String(boite || '').toLowerCase()].includes(de)) return true;
   try {
-    const compte = await require('firebase-admin').auth().getUserByEmail(de);
+    const compte = await require('./admin-sdk').auth().getUserByEmail(de);
     return !compte.disabled && !!compte.customClaims && compte.customClaims.admin === true;
   } catch (e) {
     if (e.code !== 'auth/user-not-found') logger.warn('Expéditeur d\'une facture : compte illisible', e.code || e.message);
@@ -4670,7 +4670,7 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
       // avant l'envoi, 23/12). Un raté est journalisé et n'empêche pas de préparer l'autre tablette.
       if (t.get('serieAndroid')) {
         const r = await require('./tablette-volee').revoquer({
-          db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => maintenant,
+          db: db(), auth: require('./admin-sdk').auth(), qui, maintenant: () => maintenant,
           supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
         }, { serie: t.get('serieAndroid'), effacer: true }).catch((e) => ({ ok: false, erreur: e.message }));
         // Compte jamais créé (tablette perdue avant son premier allumage, donc sans compte des appels) : rien à fermer.
@@ -5660,7 +5660,7 @@ async function estUnePersonne(adresse) {
   if (adresse === EMAIL_PAPOTE) return true;
   if (!(await db().collection('commandes').where('email', '==', adresse).limit(1).get()).empty) return true;
   try {
-    await require('firebase-admin').auth().getUserByEmail(adresse);
+    await require('./admin-sdk').auth().getUserByEmail(adresse);
     return true;
   } catch (e) {
     if (e.code === 'auth/user-not-found') return false;

@@ -23,7 +23,7 @@ async function familleInstallee(proche) {
 
 // Jeton de connexion d'un compte, comme l'appli l'envoie (émulateur Auth).
 async function jetonDe(compte) {
-  const admin = require('firebase-admin');
+  const admin = require('../admin-sdk');
   const perso = await admin.auth().createCustomToken(compte.uid);
   const r = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=cle-de-test`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: perso, returnSecureToken: true }),
@@ -135,7 +135,7 @@ test('admin : liste, photo, « traitée » ; refusé sans badge ; purge après 1
 
   // Purge : rien avant 12 mois, tout (photos comprises) après.
   const { purgerDeclarations } = require('../declaration');
-  const store = () => require('firebase-admin').storage().bucket();
+  const store = () => require('../admin-sdk').storage().bucket();
   assert.strictEqual(await purgerDeclarations(s.db, Date.now() + 300 * 86400e3, store), 0);
   assert.strictEqual(await purgerDeclarations(s.db, Date.now() + 370 * 86400e3, store), 1);
   assert.strictEqual((await declarations()).length, 0);

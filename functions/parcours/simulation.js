@@ -105,6 +105,18 @@ compteur.bilan = () => Object.fromEntries([...compteur.parFonction].filter(([n])
 const vraiMaintenant = Date.now.bind(Date);
 let decalage = 0;
 Date.now = () => vraiMaintenant() + decalage;
+// Le client gRPC de Firestore garde la vraie heure pour ses délais d'attente : google-gax les fixe avec new Date()
+// (jamais décalé ici) et grpc-js, depuis la 1.14.7, les compare à Date.now(). Sans cela, après avancer(), chaque
+// requête serait « en retard » de plusieurs jours (DEADLINE_EXCEEDED). En ligne les deux horloges sont la même.
+const delaisGrpc = require(path.join(path.dirname(require.resolve('@grpc/grpc-js')), 'deadline.js'));
+for (const nom of ['getDeadlineTimeoutString', 'getRelativeTimeout']) {
+  const vrai = delaisGrpc[nom];
+  delaisGrpc[nom] = (...args) => {
+    const simulee = Date.now;
+    Date.now = vraiMaintenant;
+    try { return vrai(...args); } finally { Date.now = simulee; }
+  };
+}
 const JOUR = 24 * 3600 * 1000;
 function avancer(jours) {
   decalage += Math.round(jours * JOUR);
@@ -299,7 +311,7 @@ global.fetch = async (url, options) => {
   throw new Error(`Simulation : pas d'internet (${url})`);
 };
 
-const admin = require('firebase-admin');
+const admin = require('../admin-sdk');
 const fichiersEffaces = [];
 const fichiersGardes = []; // chemins enregistrés dans Storage (copies des factures…)
 const contenus = new Map(); // chemin → contenu enregistré, relu par download
@@ -320,6 +332,9 @@ logger.error = (...args) => {
   journal.push(`error : ${formater(args)}`);
   erreurs.push(`logger.error : ${formater(args)}`);
 };
+// Depuis firebase-functions 7, « v2 ».logger est un autre objet que firebase-functions/logger : le même remplacement
+// sur les deux, sinon les erreurs des fonctions passeraient inaperçues ici.
+Object.assign(require('firebase-functions/v2').logger, logger);
 
 // ---------- Les vraies fonctions ----------
 const fonctions = require('../index');
@@ -617,7 +632,8 @@ async function demarrer() {
 async function arreter() {
   ecoutes.forEach((stop) => stop());
   await new Promise((r) => serveur.close(r));
-  await Promise.all(admin.apps.map((a) => a.delete()));
+  const { getApps, deleteApp } = require('firebase-admin/app');
+  await Promise.all(getApps().map(deleteApp));
 }
 
 // Remet la simulation à zéro entre deux scénarios.

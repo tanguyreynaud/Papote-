@@ -26,7 +26,7 @@ const { estActif } = require('./abonnement');
 const { db: base } = require('./base');
 const { envoyer } = require('./push');
 const { responsablesActifs } = require('./responsables');
-const { FieldValue } = require('firebase-admin').firestore;
+const { FieldValue } = require('./admin-sdk').firestore;
 const journal = require('./journal-alertes');
 const { veilleSure } = require('./veille');
 

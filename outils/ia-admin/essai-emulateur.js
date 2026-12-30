@@ -11,7 +11,7 @@ const path = require('path');
 const fs = require('fs');
 const F = path.join(__dirname, '..', '..', 'functions');
 if (!process.env.FIRESTORE_EMULATOR_HOST) { console.error('À lancer dans l\'émulateur (voir en tête du fichier).'); process.exit(2); }
-const admin = require(path.join(F, 'node_modules', 'firebase-admin'));
+const admin = require(path.join(F, 'admin-sdk'));
 admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-papote' });
 const db = admin.firestore();
 const { creer } = require(path.join(F, 'ia-admin'))._test;

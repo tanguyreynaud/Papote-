@@ -205,7 +205,7 @@ test('colis perdu : la tablette partie passe « Perdue » avec sa carte SIM susp
 test('colis perdu, tablette déjà reliée à sa famille : elle en sort, une autre peut partir', async () => {
   const mia = await s.compte('Mia', 'mia@exemple.fr');
   const t = await a.tablettePreparee();
-  const auth = require('firebase-admin').auth();
+  const auth = require('../admin-sdk').auth();
   for (const uid of [t.tabletUid, t.callsUid]) await auth.createUser({ uid });
   const { abonnement: id } = await a.commanderEtPayer({ email: mia.email });
   await a.simSurTablette(t);

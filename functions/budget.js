@@ -45,7 +45,7 @@
 const { onMessagePublished } = require('firebase-functions/v2/pubsub');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const { db: base } = require('./base');
 const mail = require('./mail');
 const economie = require('./economie');

@@ -100,7 +100,7 @@ if (require.main === module) {
     if (!cle) throw new Error('--cle=<chemin de la clé admin> manque.');
     const quoi = args.includes('--effacer') ? 'effacer la famille de démonstration et fermer l\'accès' : `poser la famille « Mamie Jeanne » et l'accès par code pour ${lire('email') || '(adresse manquante)'}`;
     if (!args.includes('--en-ligne')) { console.log(`Rien n'est écrit. Avec --en-ligne : ${quoi}.`); return; }
-    const admin = require(require.resolve('firebase-admin', { paths: [path.join(__dirname, '..', '..', 'functions')] }));
+    const admin = require('../../functions/admin-sdk');
     const { getFirestore } = require(require.resolve('firebase-admin/firestore', { paths: [path.join(__dirname, '..', '..', 'functions')] }));
     const app = admin.initializeApp({ credential: admin.credential.cert(JSON.parse(fs.readFileSync(cle, 'utf8'))) });
     const ctx = { db: getFirestore(app, 'europe'), auth: admin.auth() };

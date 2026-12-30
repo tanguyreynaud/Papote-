@@ -98,7 +98,7 @@ test('commentaire : lu avec la facture, gardé sur la dépense, corrigeable', as
 });
 
 test('texte d\'un e-mail : lu seulement s\'il vient d\'une personne de l\'admin', async () => {
-  const auth = require('firebase-admin').auth();
+  const auth = require('../admin-sdk').auth();
   await auth.createUser({ uid: 'mail-admin', email: 'patron@exemple.fr' });
   await auth.setCustomUserClaims('mail-admin', { admin: true });
   await auth.createUser({ uid: 'mail-proche', email: 'proche@exemple.fr' });

@@ -14,7 +14,7 @@ const { onObjectFinalized, onObjectDeleted } = require('firebase-functions/v2/st
 // Déclencheurs coupés pendant une restauration (base.js, sansRestauration).
 const { onDocumentCreated } = require('./base').declencheurs;
 const { logger } = require('firebase-functions/v2');
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const { FieldValue } = require('firebase-admin/firestore');
 const { db: base, BASE_FIRESTORE, REGION_FIRESTORE, BUCKET_STORAGE } = require('./base');
 

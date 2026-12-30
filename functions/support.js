@@ -20,7 +20,7 @@
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');

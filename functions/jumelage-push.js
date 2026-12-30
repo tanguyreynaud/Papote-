@@ -12,7 +12,7 @@
 //
 // Sans jeton (anciennes versions, services Google absents) : rien à envoyer, la tablette relit comme avant.
 
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 
 const jeton = (p) => (p && typeof p.push === 'string' && p.push.length > 0 && p.push.length <= 4096 ? p.push : null);
 const idOrdre = (p) => (p && p.ordre && p.ordre.id) || null;

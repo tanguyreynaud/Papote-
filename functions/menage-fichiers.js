@@ -7,7 +7,7 @@
 // Les voix (families/{fid}/voix/) ne sont pas effacées ici : rangées par leur texte, elles servent à tout envoi
 // ou rappel qui dit la même chose (voix.js).
 
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const { logger } = require('firebase-functions/v2');
 const { onDocumentDeleted } = require('./base').declencheurs;
 const { BASE_FIRESTORE, REGION_FIRESTORE, BUCKET_STORAGE } = require('./base');

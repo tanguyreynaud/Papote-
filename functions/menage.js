@@ -210,7 +210,7 @@ async function menage(db, auth, maintenant = Date.now()) {
   return bilan;
 }
 
-exports.menageQuotidien = () => menage(base(), require('firebase-admin').auth());
+exports.menageQuotidien = () => menage(base(), require('./admin-sdk').auth());
 exports.effacerTracesAppel = effacerTracesAppel;
 exports.vientDeFinir = vientDeFinir;
 exports._test = {

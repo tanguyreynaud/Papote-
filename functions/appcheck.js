@@ -11,7 +11,7 @@
 
 const { onRequest } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
-const admin = require('firebase-admin');
+const admin = require('./admin-sdk');
 const crypto = require('node:crypto');
 const { db: base } = require('./base');
 
