@@ -1097,6 +1097,8 @@ exports.gestionDonnees = onCall(async (request) => {
         })(),
         // Mois impayés réclamés après l'arrêt (dette.js) : statut, somme, rappels faits ; jamais les liens de paiement.
         dette: c.dette ? { statut: c.dette.statut || null, montant: c.dette.montant || 0, relances: c.dette.relances || 0, le: c.dette.le || null } : null,
+        // Réclamation à la main (reclamation.js) : ce qu'il y a à faire maintenant ; null si la commande n'est pas concernée.
+        reclamation: require('./reclamation').resume(c),
         contestations: c.contestations || null,
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
@@ -4443,6 +4445,14 @@ exports.gestionCasse = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], mem
   return casses.gerer(request.data, request.auth.token.email || request.auth.uid);
 }));
 
+// Client qui ne paie plus et ne répond plus (reclamation.js) : la somme due, les papiers à envoyer, ce qui est fait. Rien ne part d'ici.
+const reclamations = require('./reclamation').brancher({ db, stripe, logger, HttpsError });
+exports.gestionReclamation = onCall({ secrets: [STRIPE_SECRET], memory: '512MiB' }, avecHistorique('gestionReclamation', async (request) => {
+  verifierAdmin(request, 'gestionReclamation');
+  if (reveil(request)) return { ok: true };
+  return reclamations.gerer(request.data, request.auth.token.email || request.auth.uid);
+}));
+
 // Lien « Je ne suis pas d'accord » de l'e-mail (mapapote.fr/casse, firebase.vitrine.json) : un GET mène à la page
 // casse.html du site sans rien changer (les antivirus ouvrent les liens) ; le bouton de la page envoie un POST.
 const PAGE_CASSE = 'https://mapapote.fr/casse.html';
@@ -5017,10 +5027,12 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   }
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
-  for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir')) {
+  // Le matériel refusé suit le même chemin (reclamation.js) : plus de ligne tant que le délai de la lettre court, ni une fois fini.
+  const aReclamer = (c) => { const r = require('./reclamation').resume(c); return !r || !!r.prochaine; };
+  for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir' && aReclamer(x))) {
     liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${mail.euros(c.dette.montant || 0)} à régler)`);
   }
-  ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
+  ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec' && aReclamer(c)).length, 'prélèvement(s) du matériel non rendu refusé(s), à réclamer depuis la fiche du client');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
   // Payeur changé, sa carte pas encore ajoutée : l'ancienne est toujours prélevée (carte-attendue.js).
   for (const c of commandes) {

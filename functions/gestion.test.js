@@ -650,7 +650,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
   assert.deepStrictEqual(liste, [
     'Famille Mamie D en pause pour impayé depuis 33 jours : l\'arrêt automatique n\'a pas marché, toucher « Arrêter l\'abonnement » sur sa commande',
     '1 dernier mois refusé par la banque, à relancer depuis Stripe',
-    '1 prélèvement du matériel non rendu refusé, à relancer depuis Stripe',
+    '1 prélèvement du matériel non rendu refusé, à réclamer depuis la fiche du client',
     '1 commande avec un prélèvement contesté à la banque',
     'Colis de Paul Martin en retour chez vous (jamais retiré) : « Colis revenu » sur la commande l\'annule et rembourse',
     '1 tablette à récupérer',

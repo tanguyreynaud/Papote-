@@ -4432,6 +4432,7 @@ exports.gestionCourrielTraite = gestion.gestionCourrielTraite;
 exports.gestionHistorique = gestion.gestionHistorique;
 exports.gestionMailErreurRegle = gestion.gestionMailErreurRegle;
 exports.gestionCasse = gestion.gestionCasse;
+exports.gestionReclamation = gestion.gestionReclamation;
 exports.contesterCasse = gestion.contesterCasse;
 
 // Installation d'une nouvelle tablette depuis le téléphone du premier proche (installation.js).
