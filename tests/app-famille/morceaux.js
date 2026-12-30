@@ -111,6 +111,7 @@ const MORCEAUX = [
     'notifs-historique.test.js',
     'suite-defilement.test.js',
     'premiere-visite.test.js',
+    'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
     'vieux-safari.test.js',
     'admin-ideal.test.js',
     'admin-modifier-telephone.test.js',

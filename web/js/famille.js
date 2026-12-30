@@ -1,4 +1,5 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
+import './page-a-jour.js'; // en premier : rien ne démarre sur une ancienne page gardée
 import { libelleFormule, questionReprise, surBox, gesteArrivee, textesSos } from './prix-formule.js';
 import './retour.js';
 import './vieux-navigateur.js';
@@ -851,6 +852,9 @@ function montrerGuide() {
   }
   // Tablette pas encore arrivée : l'accueil propose déjà d'envoyer des photos, le guide dirait deux fois la même chose.
   if (tabletteEnRoute()) return;
+  // Famille en pause, arrêtée ou en deuil : rien ne peut partir. L'envoi, ouvert tout seul, refusait à chaque ouverture
+  // (« Papote est en pause. Rien n'a été envoyé »). Le guide viendra si tout reprend.
+  if (!abonnementOk(session.family) || enDeuil()) return;
   openAdd('photo', undefined, false, true);
 }
 
@@ -871,7 +875,9 @@ function appelEnAttente() {
 function tabletteEnRoute() {
   const fam = session?.family;
   if (fam?.abonnement?.statut === 'resilie' || fam?.colis?.etape === 'annulee') return false;
-  return !!(fam?.installation?.preparee || fam?.chezPapote) && !membresDuCache && !tabletMembers.length;
+  // Déjà réglée (reglee, écrit une fois la tablette là) puis sortie de la famille (remise à zéro, perte) : elle n'est plus
+  // « en route ». installation.etape ne le dit pas : une famille préparée est « fini » dès la commande.
+  return !!((fam?.installation?.preparee && !fam.reglee) || fam?.chezPapote) && !membresDuCache && !tabletMembers.length;
 }
 // Tablette encore chez Papote (préparation du colis, réparation ; Tanguy, 23/12) : dans la famille, mais pour les proches
 // elle n'est pas arrivée (jamais « en ligne », pas d'appel). Statut écrit par le serveur (functions/chez-papote.js).
