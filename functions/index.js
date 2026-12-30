@@ -1548,6 +1548,10 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
 // ces dates donnent, sans rien noter ni rendre.
 const PAUSE_MAX_JOURS = 186;
 const ENTREE_MAX_JOURS = 366; // certificat envoyé longtemps après
+// Séjour passé en train d'être noté : un second appui au même instant, ou la tâche du matin, laisse le premier finir. Sans
+// cela, si l'autre rendait le mois en premier, le client recevait aussi « Hospitalisation terminée : la suite ».
+const SEJOUR_EN_COURS_MS = 5 * 60e3;
+const sejourEnCours = (c) => Boolean(c && c.hospitalisationVerrou && Date.now() - c.hospitalisationVerrou < SEJOUR_EN_COURS_MS);
 exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('pauseHospitalisation', async (request) => {
   verifierAdmin(request, 'pauseHospitalisation');
   const { commande, jusqua, depuis, apercu } = request.data || {};
@@ -1628,16 +1632,24 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
     const nouveau = await db.runTransaction(async (tx) => {
       const c = (await tx.get(ref)).data() || {};
       const deja = (c.hospitalisations || []).some((h) => h.debut === entree && h.fin === fin);
-      if (!deja) tx.update(ref, { hospitalisations: FieldValue.arrayUnion({ debut: entree, fin }), hospitalisationJusqua: Math.max(regles.enMillis(c.hospitalisationJusqua) || 0, fin), hospitalisationNoteeLe: maintenant });
+      if (deja && sejourEnCours(c)) return null;
+      tx.update(ref, { hospitalisationVerrou: maintenant,
+        ...(deja ? {} : { hospitalisations: FieldValue.arrayUnion({ debut: entree, fin }), hospitalisationJusqua: Math.max(regles.enMillis(c.hospitalisationJusqua) || 0, fin), hospitalisationNoteeLe: maintenant }) });
       return !deja;
     });
-    const suite = await ajusterPauseStripe(commande);
-    const rendu = await rendreMoisHopital(ref, suite.finLe, qui);
-    // Un seul e-mail : celui du mois rendu dit déjà tout.
-    if (nouveau && !rendu.rembourses.length && !rendu.annules.length && suite.date && !regles.materielOffert(snap.data())) {
-      await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
+    if (nouveau === null) return { ok: true, jusqua: fin, passee: true, deja: true, prochainOffert: calculPause(abo, (await ref.get()).data()).offert, rembourses: [], annules: [], echecs: [] };
+    try {
+      const suite = await ajusterPauseStripe(commande);
+      const rendu = await rendreMoisHopital(ref, suite.finLe, qui);
+      // Un seul e-mail : celui du mois rendu dit déjà tout.
+      if (nouveau && !rendu.rembourses.length && !rendu.annules.length && suite.date && !regles.materielOffert(snap.data())) {
+        await prevenir(mail.reprisePrelevements({ nom: snap.get('nom'), famille, prochain: { le: suite.date, offert: suite.offert }, montant: suite.montant }));
+      }
+      return { ok: true, jusqua: fin, passee: true, prochainOffert: suite.offert, ...rendu };
+    } finally {
+      await ref.update({ hospitalisationVerrou: FieldValue.delete() })
+        .catch((e) => logger.warn(`Commande ${commande} : séjour noté, verrou pas retiré (il expire seul)`, e.message));
     }
-    return { ok: true, jusqua: fin, passee: true, prochainOffert: suite.offert, ...rendu };
   }
   // Pause déjà en cours : seule la date de fin change (prolongée ou raccourcie), le début reste. Pause finie : gardée
   // dans hospitalisations[], une nouvelle commence aujourd'hui.
@@ -1716,6 +1728,7 @@ async function pausesHospitalisation() {
   ]);
   const vues = new Map([...recentes.docs, ...notees.docs, ...enCours.docs].map((d) => [d.id, d]));
   for (const d of vues.values()) {
+    if (sejourEnCours((await d.ref.get()).data())) continue;
     try {
       const { finLe } = await ajusterPauseStripe(d.id);
       await rendreMoisHopital(d.ref, finLe);
@@ -2257,8 +2270,8 @@ async function paiementTermine(session) {
       ...(Number(meta.bareme) ? { bareme: Number(meta.bareme) } : {}),
       livraison: livraison.relaisDepuisMeta(meta)
         || (adresse ? { nom: adresse.name || null, adresse: adresse.address || null } : null),
-      // Adresse du proche, où la couverture 4G a été vérifiée avant le paiement, avec le niveau d'Orange, de
-      // Bouygues et de SFR et la carte SIM à mettre (Sosh, Bouygues ou RED, Tanguy 09/12).
+      // Adresse du proche, où la couverture 4G a été vérifiée avant le paiement, avec le niveau de
+      // Bouygues et de Free et la carte SIM à mettre (Tanguy, 29/12).
       proche: couverture.avecReseaux(couverture.procheDepuisMeta(meta)),
       // Tablette à préparer et envoyer par Tanguy (« envoyee » une fois partie).
       expedition: paye ? 'a-preparer' : 'paiement-en-attente',
@@ -2298,7 +2311,6 @@ async function paiementTermine(session) {
     logger.warn(`Commande ${ref.id} : doublon non vérifié, nouvel essai dans l'heure`, e.message);
     await ref.update({ doublonAVerifier: session.id });
   });
-  if (meta.dejaInstallee !== '1') await noterCouvertureAVerifier(ref).catch((e) => logger.warn(`Commande ${ref.id} : couverture à vérifier non calculée`, e.message));
   if (!paye) return;
   // Commande annulée pendant que la banque confirmait le prélèvement SEPA : remboursée, pas confirmée.
   if (existante.exists && existante.get('expedition') === 'annulee') {
@@ -2377,15 +2389,6 @@ async function remisesDe(abo, avecCode = false) {
     if (r.coupon) r.coupon = await couponLu(r.coupon);
   }
   return remises;
-}
-
-// Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11, resserré le 09/12) : commande sans la rue, ou aucun
-// réseau (Orange, Bouygues, SFR) en très bonne couverture à l'adresse. Calculé une fois par commande ; Tanguy coche « Vu » dans l'admin (gestionCommande, couvertureVue).
-async function noterCouvertureAVerifier(ref) {
-  const snap = await ref.get();
-  if (!snap.exists || snap.get('couvertureAVerifier') !== undefined) return;
-  const fiche = await couverture.aVerifier(snap.get('proche'));
-  await ref.update({ couvertureAVerifier: fiche });
 }
 
 // Le prélèvement SEPA d'une commande annulée entre-temps (client ou admin) a fini par passer : l'argent
@@ -2955,6 +2958,7 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
   const ref = db.doc(`contacts/${cleContact(email)}`);
   const snap = await ref.get();
   const jeton = (snap.exists && snap.get('jeton')) || require('node:crypto').randomBytes(16).toString('hex');
+  const garde = snap.exists && snap.get('listeAttente') === true && snap.get('listeAttenteLe') && !snap.get('lancementEnvoyeLe') && !snap.get('desinscritLe');
   await ref.set({
     email, desinscritLe: FieldValue.delete(),
     // Nouvelles acceptées : oui si la case est cochée ; sinon on ne retire pas un accord déjà donné ailleurs.
@@ -2962,7 +2966,8 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
     ...(prenom ? { prenom } : {}),
     ...(telephone ? { telephone } : {}),
     ...(snap.exists ? {} : { source: 'liste-attente', creeLe: FieldValue.serverTimestamp() }),
-    listeAttente: true, listeAttenteLe: FieldValue.serverTimestamp(),
+    // La place dans la file (liste-attente.js) : se réinscrire avant d'avoir été prévenu ne la fait pas perdre.
+    listeAttente: true, ...(garde ? {} : { listeAttenteLe: FieldValue.serverTimestamp() }), lancementEchecs: FieldValue.delete(),
     // Déjà prévenu une fois, puis réinscrit à une rupture suivante : il sera prévenu de nouveau au prochain retour de stock.
     lancementEnvoyeLe: FieldValue.delete(),
     jeton,
@@ -3020,9 +3025,31 @@ async function relancesPaniers() {
   }
 }
 
-// Admin : e-mail d'ouverture des commandes à la liste d'attente. { test: true } l'envoie seulement à l'admin
-// qui appelle. Sinon, une fois par contact (lancementEnvoyeLe), sans désinscription : c'est le service demandé
-// (« Me prévenir »), il ne dépend pas de l'accord pour les nouvelles (30/11).
+// Liste d'attente prévenue toute seule, par petits groupes (liste-attente.js, Tanguy 29/12).
+const attente = require('./liste-attente').brancher({
+  db, logger, ouvert: commandesOuvertes,
+  libres: () => stock.lireEtCompter(db, (q) => q.get(), Date.now()),
+  envoyer: (l, contact) => mail.envoyer({
+    smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: l.email, enNombre: true,
+    contenu: mail.lancement({ prenom: l.prenom, desinscription: contact.jeton ? mail.lienDesinscription(l.id, contact.jeton) : null }),
+  }),
+  // Quota du jour ou du mois, quand l'envoyeur en a un : les autres partent au passage suivant.
+  permis: async (n) => (await quotaCourriels.permisEnNombreMaintenant(db, n)).permis,
+  compter: (n) => quotaCourriels.compter(db, n, logger),
+});
+
+// Admin, page « Liste d'attente » : { action: 'lire' | 'arreter' | 'reprendre' } → la liste et où ça en est.
+// Un nom à part, jamais une option de lancementListeAttente : une page plus récente que le serveur enverrait tout.
+exports.gestionListeAttente = onCall(async (request) => {
+  verifierAdmin(request, 'gestionListeAttente');
+  const { action = 'lire' } = request.data || {};
+  if (!['lire', 'arreter', 'reprendre'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
+  if (action !== 'lire') await attente.arreter(action === 'arreter', request.auth.token.email || request.auth.uid);
+  return attente.etat();
+});
+
+// { test: true } : l'e-mail, seulement à l'admin qui appelle. Sans rien (bouton de l'ancienne page) : le groupe suivant
+// tout de suite, avec les mêmes règles. Sans accord pour les nouvelles aussi : c'est le service demandé (30/11).
 exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
   verifierAdmin(request, 'lancementListeAttente');
   if (request.data && request.data.test === true) {
@@ -3031,42 +3058,17 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
     await envoyerMail(email, mail.lancement({ prenom: 'Tanguy', desinscription: `${mail.DESINSCRIPTION}?test=1` }));
     return { envoyes: 1, test: true };
   }
+  // Commandes fermées : le bouton « Commander » de l'e-mail mènerait à « Être prévenu », et l'unique e-mail serait perdu.
+  if (!commandesOuvertes()) {
+    throw new HttpsError('failed-precondition', 'Les commandes ne sont pas encore ouvertes : la liste d\'attente sera prévenue à l\'ouverture. Rien n\'est parti.');
+  }
+  const e = await attente.lire();
   // « Une tablette est disponible » alors qu'aucune n'est en vente : la personne arriverait sur « Être prévenu » (10/12).
-  if (!stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) {
+  if (!stock.vendable(e.libres)) {
     throw new HttpsError('failed-precondition', 'Aucune tablette n\'est en vente : mettez-en une « en vente » dans Stock avant de prévenir la liste d\'attente.');
   }
-  const contacts = await db.collection('contacts').where('listeAttente', '==', true).get();
-  const aPrevenir = contacts.docs.filter((c) => {
-    const d = c.data();
-    return d.email && !d.desinscritLe && !d.lancementEnvoyeLe;
-  });
-  // Quota du jour (Brevo seulement, BREVO_PLAFOND_JOUR) : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
-  // les autres partent quand on relance le lendemain (lancementEnvoyeLe évite les doublons).
-  // Avec un envoyeur plafonné par mois (MAIL_PLAFOND_MOIS) : jamais non plus les 30 derniers pour cent du mois (08/12).
-  const { permis } = await quotaCourriels.permisEnNombreMaintenant(db, aPrevenir.length);
-  let envoyes = 0;
-  let erreurs = 0;
-  // Sans plafond par jour, la liste peut dépasser ce que la fonction envoie en 9 min : on s'arrête à 7 min 30, les
-  // autres partent quand on relance (« restants », lancementEnvoyeLe évite les doublons).
-  const finAvant = Date.now() + 450 * 1000;
-  for (const c of aPrevenir.slice(0, permis)) {
-    if (Date.now() > finAvant) break;
-    const d = c.data();
-    try {
-      const desinscription = d.jeton ? mail.lienDesinscription(c.id, d.jeton) : null;
-      await mail.envoyer({
-        smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-        a: d.email, contenu: mail.lancement({ prenom: d.prenom, desinscription }), enNombre: true,
-      });
-      await c.ref.update({ lancementEnvoyeLe: FieldValue.serverTimestamp() });
-      envoyes += 1;
-    } catch (e) {
-      erreurs += 1;
-      logger.error(`E-mail de lancement non envoyé (${c.id})`, e.message);
-    }
-  }
-  if (envoyes) await quotaCourriels.compter(db, envoyes, logger);
-  return { envoyes, erreurs, restants: aPrevenir.length - envoyes - erreurs };
+  const r = await attente.prevenir(require('./liste-attente').groupe(e.lignes, e.libres, Date.now()));
+  return { ...r, restants: e.lignes.filter((l) => l.etat === 'attend').length - r.envoyes - r.erreurs };
 });
 
 async function abonnementModifie(abo) {
@@ -4617,6 +4619,7 @@ exports.brevoWebhook = onRequest({ secrets: [BREVO_WEBHOOK_SECRET], maxInstances
 // Scheduler est gratuit jusqu'à 3 tâches). Chacune garde son heure : voir taches.PLANNING.
 exports.tachesHoraires = require('./taches').planifier({
   relancesPaniers, restitutions, relancesSepa,
+  prevenirListeAttente: () => attente.passage(),
   finDeGrace: async () => {
     const [grace, reprise] = await Promise.allSettled([finDeGrace(), reprendreCeQuiEstEnPlan()]);
     for (const r of [grace, reprise]) if (r.status === 'rejected') throw r.reason;
@@ -4707,7 +4710,14 @@ exports.envoiVu = onDocumentUpdated(
     if (!apres) return;
     const vu = require('./vu-mamie');
     const { fid, pid } = event.params;
-    if (!(avant && avant.seenAt) && apres.seenAt) {
+    // Le cœur de Mamie dit déjà qu'elle a vu : une seule notification quand les deux arrivent ensemble.
+    if (vu.nouveauCoeur(avant, apres)) {
+      try {
+        await vu.coeurDonne({ db, fid, pid, avant, apres });
+      } catch (e) {
+        logger.error(`Cœur ${fid}/${pid} : notification pas partie`, e.message);
+      }
+    } else if (!(avant && avant.seenAt) && apres.seenAt) {
       try {
         await vu.envoiVu({ db, fid, pid, avant, apres });
       } catch (e) {

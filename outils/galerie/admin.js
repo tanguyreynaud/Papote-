@@ -31,16 +31,13 @@ const cmd = (id, o) => ({
 // Toutes les situations à la fois : chaque ligne « À faire » et chaque état de commande, de tablette et de carte SIM.
 function gestionDonnees(o = {}) {
   const commandes = [
-    // Badge « Couverture à vérifier » (12/11, resserré le 09/12) : ni Orange ni Bouygues en très bonne couverture, pas
-    // encore vu ; 4G des deux réseaux et carte SIM à mettre (Sosh à égalité).
+    // Carte SIM à mettre, choisie à la commande (29/12) : Bouygues.
     cmd('CMD-AB12', { nom: 'Claire Dupont', email: 'claire@exemple.fr', creeLe: il(1), extra: {
       proche: { adresse: 'Le Village 07160 Jaunac', lat: 44.93, lon: 4.39, couverture4g: 'BC',
-        reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'BC' }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: false } },
-      couvertureAVerifier: { raisons: ['pas-tres-bonne'], commune: 'Jaunac', population: 125, carte: 'https://monreseaumobile.arcep.fr/' } } }),
+        reseaux: { bouygues: 'BC', free: 'BC' }, sim: { reseau: 'bouygues', carte: 'Bouygues' } } } }),
     cmd('CMD-CD34', { nom: 'Marc Petit', email: 'marc@exemple.fr', creeLe: il(0.1), extra: { alerteDoublon: { mauvaisPayeur: false, raisons: ['même adresse'], commandes: [{ id: 'CMD-RB10', code: 'PAPO-RB10', nom: 'Chantal Blanc' }] } } }),
     cmd('CMD-SE01', { nom: 'Hélène Roux', email: 'helene@exemple.fr', expedition: 'paiement-en-attente', creeLe: il(12), extra: {
-      proche: { adresse: 'Brousse', lat: 45.7578, lon: 4.832, couverture4g: 'commune:96' }, couvertureVueLe: il(0.5),
-      couvertureAVerifier: { raisons: ['commune-seule', 'population-inconnue'], commune: null, population: null, carte: 'https://monreseaumobile.arcep.fr/' } } }),
+      proche: { adresse: 'Brousse', lat: 45.7578, lon: 4.832, couverture4g: 'commune:96' } } }),
     // Famille préparée (05/11) : la commande a sa famille dès le paiement ; la tablette n'y entre qu'à tabletteRelieeLe.
     // Colis partis, tablettes pas encore entrées : « En route » (audit de l'admin du 11/11, point 1).
     cmd('CMD-EF56', { nom: 'Sophie Bernard', email: 'sophie@exemple.fr', expedition: 'envoyee', envoyeeLe: il(3), suivi: '12345678', creeLe: il(5),
@@ -217,6 +214,47 @@ function colisDuJour(recu = false, probleme = false) {
   return donnees({ donnees: d });
 }
 
+// Amazon promis il y a 4 jours, Cdiscount acheté il y a 12 jours sans date annoncée : deux lignes « toujours pas reçue ».
+// Article acheté mais laissé hors des colis (verre trempé avant son réglage).
+// Un chargeur après trois ans : 1 500 entrées et sorties (Tanguy, 29/12).
+function tresRempli() {
+  const clients = ['CMD-EF56', ...gestionDonnees().commandes.map((c) => c.id)];
+  const lignes = Array.from({ length: 1500 }, (_, i) => ({ le: il(i * 0.73 + 0.2), n: -1, motif: 'Envoi', commande: clients[i % clients.length],
+    ...(i % 60 === 5 ? { n: 50, motif: 'Colis reçu', commande: null } : i % 11 === 3 ? { n: 1, motif: 'Retour' } : i % 47 === 9 ? { motif: 'Casse', commande: null, note: 'Prise abîmée' } : {}) }));
+  const g = gestionDonnees();
+  g.accessoires[0].mouvements = lignes.slice(0, 100).reverse();
+  return donnees({ donnees: g, fonctions: { gestionAccessoire: { ok: true, lignes } } });
+}
+function articleJamais() {
+  const g = gestionDonnees({});
+  Object.assign(g.accessoires.find((x) => x.id === 'X7'), { quantite: 2, prixAchat: 425, parEnvoi: '' });
+  for (const t of g.stock) if (t.articlesPartis) t.articlesPartis = t.articlesPartis.filter((x) => x.id !== 'X7');
+  return donnees({ donnees: g });
+}
+function bureau() {
+  const g = gestionDonnees({});
+  const achat = g.depenses.find((x) => x.categorie === 'materiel') || g.depenses[0];
+  g.accessoires.push(...[['B1', 'Souris', 1, 4494], ['B2', 'Pile AAA', 12, 83], ['B3', 'Multiprise', 1, 795], ['B4', 'Écran 27 pouces', 1, 15900]]
+    .map(([id, nom, quantite, prixAchat]) => ({ id, nom, quantite, prixAchat, rayon: 'bureau', parEnvoi: '', depenses: [achat.id] })));
+  return donnees({ donnees: g });
+}
+function colisEnRetard() {
+  const d = colisDuJour();
+  // Le reste est rangé : ces lignes se voient sans dérouler « À faire ».
+  const x = d.fonctions.gestionDonnees;
+  Object.assign(x, { reglages: { ...x.reglages, seuilTablettes: null, seuilSim: null }, commandes: [], familles: [], services: [], stock: x.stock.filter((t) => t.etat === 'commandee' && /^D-C/.test(t.depense || '')), sims: x.sims.filter((l) => l.id === 'SIM-C'),
+    accessoires: x.accessoires.slice(0, 1).map((a) => ({ ...a, quantite: 20, seuil: null })), depenses: x.depenses.filter((e) => /^D-C/.test(e.id)) });
+  const { depenses, stock } = x;
+  const dater = (id, champs, le) => {
+    Object.assign(depenses.find((x) => x.id === id), { date: il(le), ...champs });
+    for (const t of stock) if (t.depense === id) t.acheteeLe = il(le);
+  };
+  dater('D-C3', { livraisonPrevue: il(4) }, 9);
+  dater('D-C1', {}, 12);
+  d.fonctions.gestionParcours = { ok: true, attendreJusqua: il(-7) };
+  return d;
+}
+
 const STRIPE = {
   factures: [
     { id: 'in_1', numero: 'PAP-0004', le: il(3), client: 'Julie Martin', email: 'julie@exemple.fr', abonnement: 'sub_1', statut: 'paid', total: 2500, ht: 2500, tva: 0, paye: 2500, du: 0, lignes: 'Papote tout compris', lienPdf: 'https://exemple.invalid/f.pdf' },
@@ -253,6 +291,20 @@ const CLIENTS = {
   envoisMax: 300,
 };
 
+// Liste d'attente du site (gestionListeAttente, functions/liste-attente.js) : 1 tablette encore en vente, les 4 premiers
+// prévenus hier, l'un d'eux a commandé.
+const attend = (email, jours, o = {}) => ({ email, prenom: '', telephone: '', inscritLe: il(jours), prevenuLe: null, etat: 'attend', ...o });
+const LISTE_ATTENTE = {
+  ouvert: true, arrete: false, libres: 1, prochainLe: il(-1),
+  personnes: [
+    attend('odile.faure@exemple.fr', 14, { etat: 'commande', prevenuLe: il(1) }), attend('jean.morin@exemple.fr', 12, { etat: 'prevenu', prevenuLe: il(1), telephone: '0612345678' }),
+    attend('sylvie.colin@exemple.fr', 11, { etat: 'prevenu', prevenuLe: il(1) }), attend('marc.vidal@exemple.fr', 9, { etat: 'prevenu', prevenuLe: il(1) }),
+    attend('helene.brun@exemple.fr', 7, { telephone: '0781224590' }), attend('paul.giraud@exemple.fr', 4), attend('anne.roche@exemple.fr', 3, { telephone: '0698765432' }),
+    attend('famille.perrin@exemple.fr', 2), attend('luc.masson@exemple.fr', 1),
+  ],
+};
+const avantOuverture = (l) => ({ ...l, ouvert: false, prochainLe: null, personnes: l.personnes.map((p) => ({ ...p, etat: 'attend', prevenuLe: null })) });
+
 // Commande ouverte : factures et paiements Stripe (gestionCommande).
 const COMMANDE = {
   factures: [STRIPE.factures[2]],
@@ -260,6 +312,13 @@ const COMMANDE = {
   // commande l'affichait une 2e fois sous la facture et les tests IA du 30/11 y ont vu deux prélèvements.
   paiements: [{ id: 'ch_1', le: il(1), montant: 6000, rembourse: 0, statut: 'succeeded', description: 'Mise en service', recu: 'https://exemple.invalid/r', facture: 'in_galerie' }],
 };
+
+// Commande de Claire avec cette carte SIM à mettre (null : aucun réseau au point donné, « réseau à vérifier »).
+function donneesSim(sim) {
+  const g = gestionDonnees({});
+  return donnees({ donnees: { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-AB12'
+    ? { ...c, proche: { ...c.proche, reseaux: { bouygues: 'CL', free: sim ? 'BC' : null }, sim } } : c)) } });
+}
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
 // etape : rang parmi les étapes affichées (« Relier à la famille » sautée ici, pas de famille préparée) ;
@@ -342,6 +401,7 @@ function donnees(o = {}) {
       gestionDonnees: o.donnees || gestionDonnees(o),
       gestionStripe: o.vide ? { factures: [], mouvements: [], abonnements: [] } : STRIPE,
       gestionClients: o.vide ? { contacts: [], campagnes: [], envoisMax: 300 } : CLIENTS,
+      gestionListeAttente: o.vide ? { ouvert: true, arrete: false, libres: 0, prochainLe: null, personnes: [] } : LISTE_ATTENTE,
       gestionCommande: COMMANDE,
       gestionReglages: { ok: true, masquees: [] },
       stockDisponible: { disponible: 2 },
@@ -540,8 +600,10 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commandes : à récupérer', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('à récupérer') },
   { groupe: 'Commandes', titre: 'Commandes : toutes', page: '#commandes', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande à envoyer (2e commande du même client)', page: '#commande/CMD-CD34', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Commandes', titre: 'Commande à envoyer, tablette préparée, couverture 4G à vérifier', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Commandes', titre: 'Commande : paiement SEPA en attente, couverture déjà vue', page: '#commande/CMD-SE01', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Commandes', titre: 'Commande à envoyer, tablette préparée, carte SIM Bouygues', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Commandes', titre: 'Commande à envoyer : carte SIM Free', page: '#commande/CMD-AB12', tailles: ['tel'], plein: true, donnees: () => donneesSim({ reseau: 'free', carte: 'Free' }) },
+  { groupe: 'Commandes', titre: 'Commande à envoyer : réseau à vérifier', page: '#commande/CMD-AB12', tailles: ['tel'], plein: true, donnees: () => donneesSim(null) },
+  { groupe: 'Commandes', titre: 'Commande : paiement SEPA en attente, ville seule', page: '#commande/CMD-SE01', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en route', page: '#commande/CMD-EF56', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Tanguy, 09/12 : bandeau « e-mail pas arrivé » ancien (message technique du 08/12) ; texte simple, bon conseil, « Réglé ».
   { groupe: 'Commandes', titre: 'Commande : e-mail pas arrivé (panne du service d\'envoi), « Réglé »', page: '#commande/CMD-EF56', tailles: ['pc'], donnees: () => {
@@ -623,12 +685,16 @@ const SCENES = [
   { groupe: 'Clients', titre: 'Un client', page: '#client/julie%40exemple.fr', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Clients', titre: 'Un panier abandonné', page: '#client/gerard%40exemple.fr', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Clients', titre: 'Un contact venu du chat (sans commande)', page: '#client/marie%40exemple.fr', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Clients', titre: 'Liste d’attente', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Clients', titre: 'Liste d’attente, déjà prévenus', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#liste-attente .at-titre') },
+  { groupe: 'Clients', titre: 'Liste d’attente avant l’ouverture', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: avantOuverture(LISTE_ATTENTE) } }) },
+  { groupe: 'Clients', titre: 'Liste d’attente, envoi arrêté', page: '#clients/attente', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: { ...LISTE_ATTENTE, arrete: true } } }) },
   { groupe: 'Clients', titre: 'E-mail d’information', page: '#clients/email', tailles: ['pc'], plein: true, donnees: () => donnees() },
 
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client (batterie, SIM, famille)', page: '#tablette/T-001', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client, carte SIM sans réseau ici (antennes)', page: '#tablette/T-006', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Tablette chez le client : modifier le n° de série (libellé centré sur le champ)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Relecture Fable 08/12 : la fiche tablette gardait le libellé en haut.', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : N° de série"]') },
+  { groupe: 'Stock', titre: 'Tablette chez le client : « Modifier » (carte SIM et notes seulement)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Fiche en gros (Tanguy 29/12) : chez le client, seuls la carte SIM et les notes changent encore.', donnees: () => donnees(), faire: async (p) => { await toucher('[data-modifier-tablette]')(p); await p.locator('dialog[open]').last().waitFor({ timeout: 5000 }); await p.waitForTimeout(400); } },
   { groupe: 'Stock', titre: 'Tablette en stock', page: '#tablette/T-002', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette préparée pour une commande', page: '#tablette/T-003', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette revenue, à vérifier', page: '#tablette/T-008', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -656,13 +722,10 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Tablette d’essai installée par QR', page: '#tablette/E-001', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : cartes SIM', page: '#stock/sim', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : forfait Sosh mensuel qui repart le 13 (fiche d’avant le 08/12)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le jour de renouvellement', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Petit champ à droite, libellé centré sur le champ (Tanguy, 08/12).', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Renouvelé le"]') },
   // Au téléphone, « La ligne » est repliée (25/12) : ouverte d'abord. Le prix se modifie dans la fenêtre « Modifier ».
-  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (fenêtre « Modifier », prix et unité)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: async (p) => {
-    const ligne = p.locator('#dsi-corps .repliable', { hasText: 'La ligne' }).first();
-    if (await ligne.count() && !await ligne.evaluate((c) => c.classList.contains('ouvert'))) { await ligne.locator('.repliable-tete').click(); await pause(p); }
-    await toucher('[aria-label="Modifier : Prix par mois"]')(p);
-    await p.locator('dialog.feuille-saisie[open]').waitFor({ timeout: 5000 });
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : « Modifier le forfait » (forfait, prix, fin du Go)', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Ligne active (Tanguy 29/12) : numéro, opérateur et renouvellement ne se modifient plus.', donnees: () => donnees(), faire: async (p) => {
+    await toucher('#dsi-corps [data-modifier-forfait]')(p);
+    await p.locator('dialog[open]').last().waitFor({ timeout: 5000 });
     await p.waitForTimeout(400);
   } },
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
@@ -677,6 +740,17 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Inventaire : ceux déjà faits', page: '#inventaire', tailles: ['tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), inventaires: [{ id: 'inv-1', le: il(20), valeur: 84320, ecarts: 2, sansPrix: 1, articles: [], tablettes: [], sims: [], clients: { nombre: 1, valeur: 9900 } }] } }) },
   { groupe: 'Stock', titre: 'Stock : emballage', page: '#stock/emballage', tailles: ['pc', 'tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Article qui ne part jamais dans un colis', page: '#accessoire/X7', tailles: ['pc', 'tel'], donnees: () => articleJamais() },
+  { groupe: 'Stock', titre: 'Article : modifier', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
+  { groupe: 'Stock', titre: 'Article : cassé ou perdu', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('button:has-text("Cassé ou perdu")') },
+  { groupe: 'Stock', titre: 'Entrées et sorties : 1 500 lignes', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli() },
+  { groupe: 'Stock', titre: 'Entrées et sorties : recherche', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli(), faire: async (p) => { await p.fill('.mv-recherche', 'casse'); } },
+  { groupe: 'Stock', titre: 'Entrées et sorties : trois lignes', page: '#accessoire/X1/mouvements', tailles: ['tel'], donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Stock : bureau', page: '#stock/bureau', tailles: ['pc', 'tel'], donnees: () => bureau() },
+  { groupe: 'Stock', titre: 'Bureau : modifier', page: '#accessoire/B1', tailles: ['tel'], donnees: () => bureau(), faire: toucher('.gf-boutons button:has-text("Modifier")') },
+  { groupe: 'Stock', titre: 'Bureau : devient un accessoire', page: '#accessoire/B1', tailles: ['tel'], donnees: () => bureau(), faire: async (p) => { await p.click('.gf-boutons button:has-text("Modifier")'); await p.selectOption('select[aria-label="Catégorie"]', 'tablette'); await p.selectOption('select[aria-label="Dans les colis"]', 'option'); } },
+  { groupe: 'Stock', titre: 'Entrées et sorties : un mois ouvert', page: '#accessoire/X1/mouvements', tailles: ['pc', 'tel'], donnees: () => tresRempli(), faire: async (p) => { await p.click('button.mv-mois >> nth=1'); } },
+  { groupe: 'Stock', titre: 'Bureau : une souris', page: '#accessoire/B1', tailles: ['pc', 'tel'], donnees: () => bureau() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
   { groupe: 'Stock', titre: 'Services : une fiche et ses dépenses', page: '#service/postmark', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
@@ -755,7 +829,9 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Une dépense reçue par e-mail, à vérifier', page: '#depense/D-M1', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Achat lu par e-mail : « Ce n\'est pas la facture »', page: '#depense/D-S5', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Achat : « Ce n\'est pas la facture » touché', page: '#depense/D-S5', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDepense: { ok: true } } }), faire: async (p) => {
-    await p.click('#dd-pas-la-facture');
+    // Fiche en gros (29/12) : « Ce n'est pas la facture » est dans les trois points de la dépense.
+    await p.click('#dd-corps .menu-points-bouton');
+    await p.locator('.menu-points-item', { hasText: 'Ce n\'est pas la facture' }).first().click({ timeout: 5000 });
     // Lot 7 admin (ad02) : une question avant l'action ; on répond « Ce n'est pas la facture ».
     // Fenêtre arrivée et posée (fin de son entrée) avant de répondre : sous WebKit (iPhone SE), un toucher pendant
     // l'entrée ne la fermait pas.
@@ -833,6 +909,14 @@ const SCENES = [
   { groupe: 'Colis', titre: 'Problème : pas arrivé ou abîmé', page: '#colis/probleme/D-C3', tailles: ['tel'], donnees: () => colisDuJour(), faire: toucher('.colis-compte button >> nth=1', '.colis-compte button >> nth=7') },
   { groupe: 'Colis', titre: 'Problème : signalé, message pour le vendeur', page: '#colis/probleme/D-C1', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
   { groupe: 'Colis', titre: 'Problème : rappelé à l’accueil des colis', page: '#colis', tailles: ['tel'], donnees: () => colisDuJour(false, true) },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : dans « À faire »', page: '#accueil', tailles: ['pc'], donnees: () => colisEnRetard() },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : au téléphone', page: '#colis', tailles: ['tel'], plein: true, donnees: () => colisEnRetard() },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : les trois réponses', page: '#colis', tailles: ['tel'], donnees: () => colisEnRetard(), faire: toucher('li.ligne-tache:visible a:has-text("toujours pas reçue")') },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : attendre encore', page: '#colis', tailles: ['tel'], donnees: () => colisEnRetard(), async faire(p) {
+    await toucher('li.ligne-tache:visible a:has-text("toujours pas reçue")', '.dialog button:has-text("Attendre")')(p);
+    await p.locator('.dialog-suivi.bien').waitFor();
+  } },
+  { groupe: 'Colis', titre: 'Commande toujours pas reçue : pas arrivé', page: '#colis/probleme/D-C3/pas-arrive', tailles: ['tel'], donnees: () => colisEnRetard() },
   { groupe: 'Colis', titre: 'Colis reçu : commande à joindre', page: '#colis/commande', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis reçu : numéros à écrire', page: '#colis/boites/T-020,T-021,T-022,T-023,T-024', tailles: ['tel'], donnees: () => colisDuJour(true) },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle famille', page: '#colis/envoi', tailles: ['tel'], donnees: () => colisDuJour() },

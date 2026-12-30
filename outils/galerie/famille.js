@@ -280,8 +280,8 @@ const SCENES = [
   // view-setup (code de la tablette, nom, photo, son, options, annuler) ont quitté l'app. Reste « Réglons la tablette ».
   { groupe: 'Installation de la tablette', titre: 'Réglons la tablette (famille toute neuve)', note: 'Propriétaire, famille sans veille ni options : réglages proposés d’un coup.', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }) },
   { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : la nuit', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { await p.locator('.intro-next').click(); await pause(p); } },
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : le son', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 2; i++) await p.locator('.intro-next').click(); await pause(p); } },
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : les options', plein: true, donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 3; i++) await p.locator('.intro-next').click(); await pause(p); } },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : le son', plein: true, donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 2; i++) { await p.locator('.intro-next').click(); await pause(p, 500); } } },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : les options', plein: true, donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 3; i++) { await p.locator('.intro-next').click(); await pause(p, 500); } } },
   { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : c’est prêt', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 4; i++) { await p.locator('.intro-next').click(); await pause(p, 500); } } },
 
   { groupe: 'Accueil', titre: 'Accueil', plein: true, donnees: () => connecte() },
@@ -407,7 +407,7 @@ const SCENES = [
   { groupe: 'Messages et agenda', titre: 'Nouveau rappel : sans titre', plein: true, donnees: () => connecte(), faire: async (p) => {
     await toucher(page('agenda'), '#add-reminder', '#btn-reminder')(p);
   } },
-  { groupe: 'Messages et agenda', titre: 'Modifier un rappel', donnees: () => connecte(), faire: toucher(page('agenda'), '#reminders .agenda-edit') },
+  { groupe: 'Messages et agenda', titre: 'Modifier un rappel', donnees: () => connecte(), faire: toucher(page('agenda'), '#reminders li.reminder') },  // toucher le rappel l'ouvre en « Modifier » (29/12)
   { groupe: 'Messages et agenda', titre: 'Anniversaires', plein: true, donnees: () => connecte(), faire: async (p) => { await ouvrirAnniversaires(p); } },
   { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire', donnees: () => connecte(), faire: ajoutAnniversaire },
   { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire : déjà dans l’agenda', plein: true, donnees: () => connecte(), faire: async (p) => {
@@ -460,7 +460,7 @@ const SCENES = [
   } },
   // Durée d'un envoi et luminosité plus réglables, Jeux = un seul interrupteur (Tanguy, 14/12).
   { groupe: 'Réglages', titre: 'Modifier : volumes (sonnerie, vidéos et messages)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('volume-card')) },
-  { groupe: 'Réglages', titre: 'Modifier : veille la nuit (23 h - 5 h par défaut)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('sleep-card')) },
+  { groupe: 'Réglages', titre: 'Modifier : veille la nuit (23 h - 5 h sans réglage)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('sleep-card')) },
   // « Veille coupée » retirée : la nuit est toujours active, plus d'interrupteur (Tanguy, 15/12).
   { groupe: 'Réglages', titre: 'Wifi de la tablette', donnees: () => connecte(), faire: toucher(page('settings'), '#wifi-modify') },
   { groupe: 'Réglages', titre: 'Wifi : réseaux trouvés par la tablette', donnees: () => connecte(), faire: async (p) => {

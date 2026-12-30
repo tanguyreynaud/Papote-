@@ -233,3 +233,68 @@ test('réaction : notification discrète à l\'auteur, même place à chaque foi
   assert.strictEqual(envois[2].data.discret, '1');
   assert.ok(!db.docs['reactionsEnAttente/F_p']);
 });
+
+// ── Le cœur de Mamie ──
+const { coeurDonne, nouveauCoeur, messageCoeur } = require('./vu-mamie');
+
+test('cœur : tout de suite à l\'auteur, à la place de « a vu » ; les suivants mettent à jour sans son ; pas répété 2 h après', async () => {
+  const db = base({ 'families/F': { name: 'Mamie Emma' }, 'families/F/members/j': { status: 'active' } });
+  const envois = [];
+  const pousser = async (_d, _f, uids, data) => { envois.push({ uids, data }); };
+  const P = { a: { type: 'photo', authorUid: 'j', createdAt: paris('09:10'), hearts: 0 }, b: { type: 'photo', authorUid: 'j', photos: [1, 2], createdAt: paris('09:20'), hearts: 0 }, c: { type: 'video', authorUid: 'j', createdAt: paris('09:30'), hearts: 0 } };
+  const ecrire = (pid, champs) => { const avant = P[pid]; P[pid] = { ...avant, ...champs }; db.docs[`families/F/posts/${pid}`] = P[pid]; return { db, fid: 'F', pid, avant, apres: P[pid], pousser }; };
+  await envoiVu({ ...ecrire('a', { seenAt: paris('10:00') }), maintenant: paris('10:00') });
+  assert.strictEqual(await coeurDonne({ ...ecrire('a', { hearts: 1, seenAt: paris('10:01') }), maintenant: paris('10:01') }), 'envoye');
+  assert.deepStrictEqual(envois[1], { uids: ['j'], data: { type: 'alerte', groupe: 'vu', fid: 'F', titre: 'Mamie Emma a adoré votre photo ❤️', texte: 'Envoyée aujourd\'hui à 9 h 10', voir: 'photos', place: 'a', post: 'a' } });
+  assert.strictEqual(envois[0].data.place, 'a', 'même place que « a vu »');
+  assert.strictEqual(await envoiVu({ ...ecrire('b', { seenAt: paris('10:05') }), maintenant: paris('10:05') }), 'groupe');
+  assert.strictEqual(await coeurDonne({ ...ecrire('b', { hearts: 1 }), maintenant: paris('10:06') }), 'mise à jour');
+  assert.strictEqual(envois[2].data.titre, 'Mamie Emma a adoré vos 3 photos ❤️');
+  assert.strictEqual(envois[2].data.place, 'a');
+  assert.strictEqual(envois[2].data.discret, '1');
+  assert.strictEqual(await envoiVu({ ...ecrire('c', { seenAt: paris('10:10') }), maintenant: paris('10:10') }), 'groupe');
+  assert.strictEqual(await vusGroupes({ db, maintenant: paris('12:05'), pousser }), 1);
+  assert.strictEqual(envois[3].data.titre, 'Mamie Emma a vu votre vidéo', 'la photo aimée n\'est pas annoncée deux fois');
+  assert.strictEqual(envois.length, 4);
+  // Un cœur l'après-midi : une nouvelle notification, avec le son.
+  assert.strictEqual(await coeurDonne({ ...ecrire('c', { hearts: 1 }), maintenant: paris('15:00') }), 'envoye');
+  assert.ok(!envois[4].data.discret);
+});
+
+test('cœur sur un message écrit : qui a adoré, et quoi', () => {
+  const m = messageCoeur([{ type: 'message', authorUid: 'j', createdAt: paris('09:10') }], 'Mamie Emma', paris('10:00'));
+  assert.deepStrictEqual([m.titre, m.texte, m.voir], ['Mamie Emma a adoré votre message ❤️', 'Envoyé aujourd\'hui à 9 h 10', 'messages']);
+  assert.strictEqual(messageCoeur([{ type: 'photo', authorUid: 'j' }, { type: 'message', authorUid: 'j' }], '', paris('10:00')).titre, 'Votre proche a adoré votre photo et votre message ❤️');
+});
+
+test('cœur la nuit : le matin, « a adoré » et « a vu » séparés ; un cœur annoncé le soir n\'est pas redit', async () => {
+  const db = base({
+    'families/F': { name: 'Mamie' }, 'families/F/members/j': { status: 'active' },
+    'families/F/posts/soir': { type: 'photo', authorUid: 'j', hearts: 1, seenAt: paris('21:30') },
+    'families/F/posts/b': { type: 'photo', authorUid: 'j', hearts: 0, seenAt: paris('22:10') },
+    'vusFenetre/F_j': { fid: 'F', uid: 'j', fin: paris('23:00'), pids: ['soir', 'b'] },
+    'coeursFenetre/F_j': { fid: 'F', uid: 'j', fin: paris('23:30'), pids: ['soir'] },
+  });
+  const envois = [];
+  const pousser = async (_d, _f, _u, data) => { envois.push(data); };
+  await vusGroupes({ db, maintenant: paris('23:00'), pousser });
+  assert.ok(!db.docs['vusEnAttente/F_soir'] && db.docs['vusEnAttente/F_b']);
+  const c = { type: 'video', authorUid: 'j', hearts: 1, seenAt: 1 };
+  db.docs['families/F/posts/c'] = c;
+  assert.strictEqual(await coeurDonne({ db, fid: 'F', pid: 'c', avant: { ...c, hearts: 0, seenAt: null }, apres: c, maintenant: paris('23:12'), pousser }), 'attente');
+  assert.strictEqual(await vusDuMatin({ db, maintenant: Date.parse('2026-12-24T08:00:00+01:00'), pousser }), 2);
+  assert.deepStrictEqual(envois.map((e) => e.titre), ['Mamie a adoré votre vidéo ❤️', 'Mamie a vu votre photo']);
+  assert.ok(!db.docs['coeursFenetre/F_j'], 'fenêtre d\'hier effacée');
+});
+
+test('cœur : jamais deux fois pour le même envoi, ni pour une réponse, ni à un proche parti', async () => {
+  const p = { type: 'photo', authorUid: 'j', hearts: 0 };
+  assert.ok(nouveauCoeur(p, { ...p, hearts: 1 }));
+  assert.ok(nouveauCoeur({ type: 'photo', authorUid: 'j' }, { ...p, hearts: 1 }), 'ancien envoi sans le champ');
+  assert.ok(!nouveauCoeur({ ...p, hearts: 1 }, { ...p, hearts: 2 }));
+  assert.ok(!nouveauCoeur({ ...p, hearts: 1 }, { ...p, hearts: 1, seenAt: 1 }));
+  assert.ok(!nouveauCoeur({ type: 'reply', authorUid: 't' }, { type: 'reply', authorUid: 't', hearts: 1 }));
+  assert.strictEqual(messageCoeur([], 'Mamie', paris('10:00')), null);
+  const db = base({ 'families/F': { name: 'Mamie' } });
+  assert.strictEqual(await coeurDonne({ db, fid: 'F', pid: 'p', avant: p, apres: { ...p, hearts: 1 }, maintenant: paris('10:00'), pousser: async () => assert.fail('parti') }), 'rien');
+});

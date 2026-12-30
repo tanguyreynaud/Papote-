@@ -45,6 +45,7 @@ const FONCTIONS = {
   gestionSupprimerFamille: [E],
   gestionStatistiques: [E],
   lancementListeAttente: [E],
+  gestionListeAttente: [E],
   resilierAbonnement: [E],
   annulerResiliation: [E],
   pauseHospitalisation: [E],

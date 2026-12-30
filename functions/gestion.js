@@ -112,20 +112,23 @@ const ETATS = {
   perdue: 'Perdue',
   'hors-service': 'Hors service',
 };
-// Les clés déjà enregistrées ne changent pas (materiel = accessoires). « autre » reste en dernier.
+// Les clés déjà enregistrées ne changent pas (materiel = accessoires). « autre » reste en dernier. Noms assez larges
+// pour tout ce qu'ils rangent (29/12 : le compte Apple rangé sous « Google Play »).
 const CATEGORIES = {
   tablettes: 'Achat de tablettes',
   sim: 'Cartes SIM et forfaits',
   materiel: 'Accessoires (support, câble…)',
   reparations: 'Réparations et remplacements',
-  expedition: 'Envoi des colis (Mondial Relay, Sendcloud)',
+  bureau: 'Matériel de bureau (souris, écran, chaise…)',
+  loyer: 'Loyer',
+  expedition: 'Envoi des colis (Mondial Relay, Sendcloud…)',
   emballage: 'Emballage et impression',
-  deplacements: 'Déplacements (remise en main propre)',
+  deplacements: 'Déplacements',
   hebergement: 'Hébergement, serveurs et nom de domaine',
   logiciels: 'Logiciels et abonnements (Brevo, IA…)',
-  stores: 'Comptes développeur (Google Play)',
+  stores: 'Comptes développeur (Apple, Google)',
   publicite: 'Publicité',
-  assurance: 'Assurance (RC Pro)',
+  assurance: 'Assurances (RC Pro…)',
   mediateur: 'Médiateur de la consommation',
   juridique: 'Création de société et juridique',
   comptabilite: 'Comptabilité',
@@ -668,7 +671,7 @@ function registreDesAchats(depenses) {
     csv: csvTexte(
       ['Date', 'Fournisseur', 'N° de facture', 'Libellé', 'Catégorie', 'Montant TTC', 'dont TVA', 'Justificatifs'],
       [...lignes.map((d) => [jourParis(ms(d.date)), d.fournisseur, d.numero, d.libelle, CATEGORIES[d.categorie] || d.categorie,
-        montantCsv(d.montant), montantCsv(d.tva), [...(d.pieces || []).map((p) => p.nom), d.justificatif].filter(Boolean).join(', ')]),
+        montantCsv(d.montant), montantCsv(d.tva), [d.sansFactureVendeur ? 'Sans facture du vendeur' : null, ...(d.pieces || []).map((p) => p.nom), d.justificatif].filter(Boolean).join(', ')]),
       ['', '', '', 'Total', '', montantCsv(total), '', '']]),
   };
 }
@@ -701,6 +704,7 @@ function lectureVersFormulaire(o) {
     numero: estUneDate(o.numero) ? null : texte(o.numero, 80),
     numeroCommande: texte(o.numeroCommande, 80),
     date: Number.isFinite(date) ? date : null,
+    livraisonPrevue: livraisonLue(o.livraisonPrevue, date),
     montant: euros(o.totalTTC),
     tva: euros(o.tva),
     devise: codeDevise(o.devise),
@@ -719,6 +723,15 @@ function lectureVersFormulaire(o) {
     remarque: texte(o.remarque, 300),
   };
   return lecture.devise && lecture.devise !== 'EUR' ? enEuros(lecture, euros(o.montantDebiteEuros)) : lecture;
+}
+
+// Date de livraison annoncée par le vendeur (Tanguy, 29/12 : rappel quand une commande n'arrive pas). Une date d'avant
+// l'achat ou à plus de six mois est mal lue : mieux vaut ne rien savoir (le rappel compte alors depuis l'achat).
+function livraisonLue(v, achat) {
+  const le = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00Z`) : NaN;
+  if (!Number.isFinite(le)) return null;
+  const depuis = Number.isFinite(achat) && achat ? achat : Date.now();
+  return le >= depuis - 864e5 && le <= depuis + 180 * 864e5 ? le : null;
 }
 
 function codeDevise(v) {
@@ -750,11 +763,21 @@ const enDevise = (r) => (r.montantDevise != null ? `${(r.montantDevise / 100).to
 const montantAEcrire = (r) => r.facture && autreMonnaie(r) && r.montant == null;
 
 // « Lot de 5 câbles » acheté une fois : 5 câbles au stock, au prix d'un câble (24/12, comptait pour 1).
+// Rayon du stock d'après l'usage lu sur la facture (Tanguy, 29/12 : souris, écran, chaise à part, onglet « Bureau »).
+const USAGES = { client: 'tablette', emballage: 'emballage', bureau: 'bureau' };
 const parLot = (a) => (Number.isInteger(a.piecesParLot) && a.piecesParLot > 1 && a.piecesParLot <= 1000 ? a.piecesParLot : 1);
+// Le lot reste écrit sur l'achat (Tanguy, 29/12) : « Lot de 5 câbles » et « Câbles (lot de 5) » → « Câble ».
+const auSingulier = (m) => (m.length > 3 ? m.replace(/([^su])s$/i, '$1') : m);
 const sansLot = (nom) => {
   const t = String(nom || '').trim();
-  const court = t.replace(/^(lot|pack|paquet|set)\s+(de\s+)?\d+\s+/i, '');
-  return court === t ? t : court.charAt(0).toUpperCase() + court.slice(1);
+  const court = t.replace(/^(lot|pack|paquet|set)\s+(de\s+)?\d+\s+/i, '')
+    .replace(/\s*\(?\b(lot|pack|paquet|set)\s+de\s+\d+(\s+(pi[èe]ces?|unit[ée]s?))?\)?\s*$/i, '').trim();
+  if (!court || court === t) return t;
+  // Le nom et ses adjectifs au singulier, jusqu'à la marque ou au modèle : « Verres trempés Lenovo » → « Verre trempé Lenovo ».
+  const mots = court.split(' ');
+  for (let i = 0; i < mots.length && (i === 0 || /^\p{Ll}/u.test(mots[i])); i += 1) mots[i] = auSingulier(mots[i]);
+  const propre = mots.join(' ');
+  return propre.charAt(0).toUpperCase() + propre.slice(1);
 };
 // Cartes SIM et accessoires d'une facture, depuis la lecture (euros) ou depuis la page (centimes).
 function materielLu(o, enCentimes = false) {
@@ -781,6 +804,7 @@ function materielLu(o, enCentimes = false) {
     } : null,
     accessoires: (Array.isArray(o.accessoires) ? o.accessoires : []).map((a) => ({
       nom: texte(sansLot(a && a.nom), 80),
+      ...(a && USAGES[a.usage] ? { rayon: USAGES[a.usage] } : a && Object.values(USAGES).includes(a.rayon) ? { rayon: a.rayon } : {}),
       quantite: a && Number.isInteger(a.quantite) && a.quantite >= 1 && a.quantite * parLot(a) <= 10000 ? a.quantite * parLot(a) : null,
       prixUnitaire: prix(a && (enCentimes ? a.prixUnitaire : Number.isFinite(a.prixUnitaireTTC) ? a.prixUnitaireTTC / parLot(a) : null)),
     })).filter((a) => a.nom && a.quantite).slice(0, 20),
@@ -789,7 +813,7 @@ function materielLu(o, enCentimes = false) {
 
 // Même accessoire sous un nom un peu différent (« Clé 4G » / « Clé USB 4G LTE ») : mots du plus court tous présents.
 const motsNom = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  .split(/[^a-z0-9]+/).filter((m) => m.length >= 2);
+  .split(/[^a-z0-9]+/).filter((m) => m.length >= 2).map(auSingulier);
 function memeAccessoire(a, b) {
   const [x, y] = [motsNom(a), motsNom(b)].sort((u, v) => u.length - v.length);
   return x.length > 0 && x.every((m) => y.includes(m));
@@ -812,7 +836,7 @@ function champsDeuxTypes(schema) {
 const SCHEMA_FACTURE = {
   type: 'object',
   additionalProperties: false,
-  required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'numeroCommande', 'date', 'totalTTC', 'tva', 'devise', 'montantDebiteEuros', 'categorie',
+  required: ['estUneFacture', 'confirmationCommande', 'fournisseur', 'numero', 'numeroCommande', 'date', 'livraisonPrevue', 'totalTTC', 'tva', 'devise', 'montantDebiteEuros', 'categorie',
     'libelle', 'tablettes', 'cartesSim', 'ligneMobile', 'accessoires', 'pourPapote', 'factures', 'remarque'],
   properties: {
     estUneFacture: { type: 'boolean', description: 'Faux si le document n\'est ni une facture, ni un ticket de caisse, ni une confirmation de commande avec le montant payé.' },
@@ -821,6 +845,7 @@ const SCHEMA_FACTURE = {
     numero: texteOuVide('Numéro de la facture.'),
     numeroCommande: texteOuVide('Numéro de la commande s\'il est écrit à part (facture d\'un site marchand : Cdiscount, Amazon…), tel qu\'imprimé ; sinon celui du nom du fichier s\'il en contient un (ex. « 2610201554N6KT7-SP-10.30.pdf » → 2610201554N6KT7).'),
     date: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }], description: 'Date de la facture (AAAA-MM-JJ).' },
+    livraisonPrevue: texteOuVide('Date de livraison annoncée par le vendeur (AAAA-MM-JJ) ; la dernière si c\'est une période (« entre le 5 et le 12 janvier » → le 12).'),
     totalTTC: { ...nul('number'), description: 'Total payé, toutes taxes comprises, tel qu\'imprimé, dans la devise du document (jamais converti).' },
     tva: { ...nul('number'), description: 'Montant total de la TVA, dans la même devise, null si aucune.' },
     devise: texteOuVide('Code ISO de la devise des montants du document, EUR le plus souvent, USD pour des dollars.'),
@@ -876,13 +901,14 @@ const SCHEMA_FACTURE = {
     accessoires: {
       type: 'array',
       description: 'Petit matériel à suivre en stock : envoyé avec les tablettes (clé ou routeur 4G, prise USB, chargeur, câble, '
-        + 'support, notice…) ou emballage du colis (cartons, pochettes, étiquettes…), une entrée par article, quantité en '
+        + 'support, notice…), emballage du colis (cartons, pochettes, étiquettes…) ou équipement de bureau (souris, écran, chaise…), une entrée par article, quantité en '
         + 'pièces (un lot de 25 cartons = 25). Vide sinon (pas les tablettes ni les cartes SIM).',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['nom', 'quantite', 'piecesParLot', 'prixUnitaireTTC'],
-        properties: { nom: { type: 'string', description: 'Nom court en français, au singulier et sans le lot, ex. « Clé 4G USB », « Câble USB-C ».' },
+        required: ['nom', 'usage', 'quantite', 'piecesParLot', 'prixUnitaireTTC'],
+        properties: { nom: { type: 'string', description: 'Nom court en français, au singulier, sans le lot ni la marque ni le modèle de tablette, ex. « Clé 4G USB », « Câble USB-C », « Verre trempé ».' },
+          usage: { type: 'string', enum: Object.keys(USAGES), description: '« client » : reste chez la personne avec la tablette ; « emballage » : sert au colis ; « bureau » : équipement de travail de Papote (souris, écran, chaise, imprimante, piles).' },
           quantite: { type: 'integer', description: 'Quantité achetée, telle qu\'imprimée (1 pour un seul lot).' },
           piecesParLot: { type: 'integer', description: 'Pièces dans chaque article acheté : 5 pour « lot de 5 câbles », 2 pour « pack de 2 verres », 1 si l\'article est vendu à la pièce.' },
           prixUnitaireTTC: { ...nul('number'), description: 'Prix d\'un article tel que facturé (le lot entier pour un lot).' } },
@@ -1074,12 +1100,9 @@ exports.gestionDonnees = onCall(async (request) => {
         contestations: c.contestations || null,
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
-        // Adresse du proche (vérification 4G) et badge « Couverture à vérifier » (Tanguy, 12/11).
-        // reseaux { orange, bouygues, sfr } et sim { reseau, carte, tresBonne } : commandes depuis le 09/12 (couverture.js).
+        // Adresse du proche (4G vérifiée à la commande), niveau des réseaux et sim { reseau, carte } à mettre (couverture.js).
         proche: c.proche ? { adresse: c.proche.adresse || null, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null,
           reseaux: c.proche.reseaux || null, sim: c.proche.sim || null } : null,
-        couvertureAVerifier: c.couvertureAVerifier || null,
-        couvertureVueLe: c.couvertureVueLe || null,
         titulaire: (c.empreinte && c.empreinte.titulaire) || null,
         etiquettes: c.etiquettes || null,
         preparation: c.preparation || null,
@@ -1214,6 +1237,8 @@ async function ajouterAchat(d, qui) {
       categorie: 'tablettes',
       fournisseur: texte(d.fournisseur),
       numero: texte(d.numeroFacture, 80),
+      // N° de commande lu à part sur la facture (29/12, Tanguy : « le numéro de commande ça le remplit pas tout seul ? »).
+      ...(texte(d.numeroCommande, 80) && texte(d.numeroCommande, 80) !== texte(d.numeroFacture, 80) ? { numeroCommande: texte(d.numeroCommande, 80) } : {}),
       libelle: `${quantite} tablette${quantite > 1 ? 's' : ''} ${texte(d.modele) || ''}`.trim(),
       montant: prix * quantite,
       tva: centimes(d.tva) != null ? centimes(d.tva) * quantite : null,
@@ -1446,10 +1471,15 @@ async function articlesRemplacement(d, qui, kit, neuve, commande) {
   // Perte ou vol : tout le matériel prêté est facturé perdu, rien ne reviendra avec la nouvelle.
   const perte = regles.sansRetour(d.raison);
   if (perte) await noterPerdus(kit.get('articlesPartis') || [], { motif: 'Perdu avec la tablette', par: qui, commande });
-  const total = new Map((perte ? [] : kit.get('articlesPartis') || []).map((a) => [a.id, { ...a }]));
+  // Ce qui est collé sur l'ancienne (verre trempé) reste dessus : la nouvelle part avec le sien.
+  const avant = kit.get('articlesPartis') || [];
+  const poses = perte || !avant.length ? {} : await articlesColles(avant);
+  const total = new Map((perte ? [] : avant.filter((a) => !poses[a.id])).map((a) => [a.id, { ...a }]));
   for (const a of partis) total.set(a.id, { ...a, n: a.n + ((total.get(a.id) || {}).n || 0) });
-  await neuve.ref.update({ articlesPartis: [...total.values()] });
-  await kit.ref.update({ articlesPartis: [] });
+  // Déjà collé sur la nouvelle, revenue d'un autre client.
+  for (const [id, x] of Object.entries(neuve.get('poses') || {})) if (!total.has(id)) total.set(id, { id, nom: x.nom, n: x.n });
+  await neuve.ref.update({ articlesPartis: [...total.values()], poses: FieldValue.delete() });
+  await kit.ref.update({ articlesPartis: [], ...(Object.keys(poses).length ? { poses } : {}) });
 }
 
 async function remplacerPanne(d, qui, kit, commande, motif) {
@@ -1874,14 +1904,17 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
           if (!premier) return { ok: true, accessoires: [], deja: true };
           let partis;
           try {
-            partis = await sortirAccessoires(commande, quantitesPropres(champs.articles), qui);
+            const poses = snap.get('poses') || {};
+            partis = await sortirAccessoires(commande, quantitesPropres(champs.articles), qui, poses);
+            // Déjà collé dessus depuis le client d'avant (verre trempé) : il part avec elle sans sortir du stock.
+            for (const [id, x] of Object.entries(poses)) if (!partis.some((a) => a.id === id)) partis.push({ id, nom: x.nom, n: x.n });
           } catch (e) {
             await ref.update({ etat: snap.get('etat'), departLe: FieldValue.delete() });
             throw e;
           }
           sortis = nomsArticles(partis);
           // Noté tout de suite : si la suite échoue, un nouvel appui répond « déjà parti » et ce qui est sorti reste su.
-          await ref.update({ articlesPartis: partis, accessoires: sortis, enVente: false });
+          await ref.update({ articlesPartis: partis, accessoires: sortis, enVente: false, poses: FieldValue.delete() });
           maj.articlesPartis = partis;
           // Partie chez un client : à son retour, elle ne se revend qu'une fois remise en vente à la main.
           maj.enVente = false;
@@ -1899,6 +1932,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
         if (['revenue', 'perdue', 'hors-service'].includes(champs.etat) && (snap.get('articlesPartis') || []).length) {
           await rentrerArticles(snap.get('articlesPartis'), quantitesPropres(champs.articlesRevenus), champs.etat, { par: qui, commande });
           maj.articlesPartis = [];
+          if (champs.etat === 'revenue') maj.poses = await articlesColles(snap.get('articlesPartis'));
         }
         maj.historique = FieldValue.arrayUnion({
           le: Date.now(), etat: champs.etat, par: qui, commande, ...(sortis.length ? { accessoires: sortis } : {}),
@@ -1932,17 +1966,43 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
 }));
 
 // ---------- Entrées et sorties des articles (accessoires et emballage ; Tanguy, 23/12) ----------
-// Tout ce qui change une quantité passe par ici et laisse une ligne dans accessoires/{id}.mouvements (les 100 dernières) :
+// Tout ce qui change une quantité passe par ici et laisse une ligne dans accessoires/{id}.mouvements (les plus récentes ;
+// les autres dans accessoires/{id}/anciens, voir archiverMouvements : rien ne se perd, Tanguy 29/12) :
 // { le, n (négatif : sorti), motif, par, commande?, note? }.
+const MOUVEMENTS_SUR_FICHE = 100; // l'admin lit toutes les fiches à chaque ouverture : elles restent légères
+const MOUVEMENTS_MAX = 2000; // garde-fou (un document Firestore : 1 Mo), jamais atteint si l'heure passe
 const MOTIFS_ARTICLE = { casse: 'Casse', perte: 'Perte', utilise: 'Utilisé hors envoi', compte: 'Recompté' };
 
-// jetes : combien ont été cassés, jetés ou perdus depuis le début (les mouvements, eux, s'effacent après 100).
+// jetes : combien ont été cassés, jetés ou perdus depuis le début (sans relire tous les mouvements).
 const avecMouvement = (x, n, ligne) => ({
   quantite: (x.get('quantite') || 0) + n,
   ...(n < 0 && [MOTIFS_ARTICLE.casse, MOTIFS_ARTICLE.perte].includes(ligne.motif) ? { jetes: (x.get('jetes') || 0) - n } : {}),
-  mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-100),
+  mouvements: [...(x.get('mouvements') || []), { le: Date.now(), n, ...ligne }].slice(-MOUVEMENTS_MAX),
   majLe: FieldValue.serverTimestamp(),
 });
+
+// Toutes les heures : les lignes au-delà des 100 dernières passent dans accessoires/{id}/anciens, par paquets.
+async function archiverMouvements() {
+  for (const { ref, data } of (await db().collection('accessoires').get()).docs.map((x) => ({ ref: x.ref, data: x.data() }))) {
+    if ((data.mouvements || []).length < MOUVEMENTS_SUR_FICHE * 2) continue;
+    await db().runTransaction(async (tx) => {
+      const lignes = (await tx.get(ref)).get('mouvements') || [];
+      const anciens = lignes.slice(0, -MOUVEMENTS_SUR_FICHE);
+      if (!anciens.length) return;
+      tx.set(ref.collection('anciens').doc(), { du: anciens[0].le, lignes: anciens });
+      tx.update(ref, { mouvements: lignes.slice(-MOUVEMENTS_SUR_FICHE) });
+    });
+  }
+}
+exports.archiverMouvements = archiverMouvements;
+// Toutes les lignes d'un article, la plus récente d'abord. Une correction faite pendant l'archivage peut remettre sur la
+// fiche des lignes déjà rangées : la même ligne ne compte qu'une fois.
+async function tousLesMouvements(ref, surFiche) {
+  const vues = new Set();
+  return [...(surFiche || []), ...(await ref.collection('anciens').get()).docs.flatMap((x) => x.get('lignes') || [])]
+    .filter((m) => { const cle = [m.le, m.n, m.motif, m.commande, m.perdus].join('|'); return !vues.has(cle) && vues.add(cle); })
+    .sort((a, b) => b.le - a.le);
+}
 
 // Quantités choisies par la page { id d'article → nombre } : nombres entiers de 0 à 100, null si rien n'est choisi.
 function quantitesPropres(o) {
@@ -1998,10 +2058,15 @@ async function rentrerArticles(partis, revenus, etat, ligne) {
   await bougerArticles(rentres, 1, { motif: 'Retour d\'un client', ...ligne });
   await noterPerdus(partis.map((a) => ({ id: a.id, n: a.n - rentres[a.id] })), { motif: 'Pas revenu d\'un client', ...ligne });
 }
+// Ce qui reste collé sur une tablette revenue : { id → { nom, n } }.
+async function articlesColles(partis) {
+  const fiches = await db().getAll(...partis.map((a) => db().doc(`accessoires/${a.id}`)));
+  return Object.fromEntries(partis.filter((a) => a.n > 0 && fiches.some((x) => x.id === a.id && x.get('colle') === true)).map((a) => [a.id, { nom: a.nom, n: a.n }]));
+}
 const nomsArticles = (partis) => partis.map((a) => (a.n > 1 ? `${a.n} × ${a.nom}` : a.nom));
 
 // Ce qui part avec un colis : les quantités choisies à « Ce qui part », sinon ce que prévoit chaque fiche (parColis).
-async function sortirAccessoires(commandeId, choisies, par) {
+async function sortirAccessoires(commandeId, choisies, par, poses = {}) {
   const commande = await db().doc(`commandes/${commandeId}`).get();
   const formule = commande.get('formule');
   const accessoires = await db().collection('accessoires').get();
@@ -2009,7 +2074,7 @@ async function sortirAccessoires(commandeId, choisies, par) {
   for (const a of accessoires.docs) {
     const envoi = a.get('parEnvoi');
     if (!envoi || (envoi !== 'tous' && envoi !== formule)) continue;
-    prevues[a.id] = a.get('parColis') || 1;
+    if (!poses[a.id]) prevues[a.id] = a.get('parColis') || 1;
   }
   return bougerArticles(choisies || prevues, -1, { motif: 'Envoi', par, commande: commandeId });
 }
@@ -2062,7 +2127,7 @@ async function entrerMateriel(m, { depense, numeroFacture, source }, qui) {
       fait.push(`${a.quantite} × ${existant.get('nom')}`);
     } else {
       await db().collection('accessoires').add({
-        nom: a.nom, quantite: 0, attendus: [attendu], prixAchat: a.prixUnitaire, parEnvoi: '', seuil: null,
+        nom: a.nom, quantite: 0, attendus: [attendu], prixAchat: a.prixUnitaire, parEnvoi: '', seuil: null, ...(a.rayon ? { rayon: a.rayon } : {}),
         creeLe: FieldValue.serverTimestamp(), par: qui,
       });
       fait.push(`${a.quantite} × ${a.nom} (nouvel accessoire)`);
@@ -2338,16 +2403,21 @@ exports.gestionSim = onCall(avecHistorique('gestionSim', async (request) => {
 function champsAccessoire(c) {
   const champs = {};
   if ('nom' in c) champs.nom = texte(c.nom, 80);
-  // Rayon du stock (Tanguy, 23/12) : ce qui reste chez la personne, ou l'emballage du colis.
-  if ('rayon' in c) champs.rayon = c.rayon === 'emballage' ? 'emballage' : 'tablette';
+  // Rayon du stock : ce qui reste chez la personne, l'emballage du colis, ou le matériel de bureau (29/12, jamais dans un colis).
+  if ('rayon' in c) champs.rayon = ['emballage', 'bureau'].includes(c.rayon) ? c.rayon : 'tablette';
   if ('parEnvoi' in c) champs.parEnvoi = c.parEnvoi in ENVOIS_ACCESSOIRE ? c.parEnvoi : '';
   if ('quantite' in c) champs.quantite = Number.isInteger(c.quantite) && Math.abs(c.quantite) <= 10000 ? c.quantite : 0;
+  if (champs.rayon === 'bureau') champs.parEnvoi = '';
   // Combien partent dans un colis (1 par défaut), modifiable à chaque envoi.
   if ('parColis' in c) champs.parColis = Number.isInteger(c.parColis) && c.parColis >= 1 && c.parColis <= 100 ? c.parColis : 1;
   if ('seuil' in c) champs.seuil = Number.isInteger(c.seuil) && c.seuil >= 0 ? c.seuil : null;
   if ('prixAchat' in c) champs.prixAchat = centimes(c.prixAchat);
-  // Revient avec la tablette et repart chez le client suivant (chargeur, housse), sinon consommé à chaque envoi.
+  // Revient avec la tablette et repart chez le client suivant (chargeur, support). colle : reste sur sa tablette (verre
+  // trempé, Tanguy 29/12), ne rentre pas au stock et ne se remet pas au colis suivant de cette tablette.
   if ('retour' in c) champs.retour = c.retour === true;
+  if ('colle' in c) champs.colle = c.colle === true;
+  if (champs.colle) champs.retour = false;
+  if (champs.retour) champs.colle = false;
   // Gratuit, sans facture (feuillet imprimé chez un ami, Tanguy 24/12) : 0 € dans les calculs, aucun achat attendu.
   if ('gratuit' in c) champs.gratuit = c.gratuit === true;
   if ('note' in c) champs.note = texte(c.note, 1000);
@@ -2378,7 +2448,9 @@ async function faireInventaire(d, qui) {
     const [deja, articles, stock, sims] = await Promise.all([tx.get(ref), tx.get(db().collection('accessoires')),
       tx.get(db().collection('stock')), tx.get(db().collection('sims'))]);
     if (deja.exists) return { ok: true, deja: true }; // renvoyé après une coupure
-    const lignes = articles.docs.map((x) => {
+    // Le matériel de bureau n'est pas du stock.
+    const comptables = articles.docs.filter((x) => x.get('rayon') !== 'bureau');
+    const lignes = comptables.map((x) => {
       const c = comptes[x.id] || {};
       const attendu = x.get('quantite') || 0;
       if (!Number.isInteger(c.n) || c.n < 0 || c.n > 10000) throw new HttpsError('invalid-argument', `« ${x.get('nom')} » n'est pas compté.`);
@@ -2392,7 +2464,7 @@ async function faireInventaire(d, qui) {
     const clients = stock.docs.filter((x) => CHEZ_LES_CLIENTS.includes(x.get('etat')));
     const somme = (l) => l.reduce((s, v) => s + (v || 0), 0);
     lignes.forEach((l, i) => {
-      if (l.compte !== l.attendu) tx.update(articles.docs[i].ref, avecMouvement(articles.docs[i], l.compte - l.attendu, { motif: 'Inventaire', par: qui }));
+      if (l.compte !== l.attendu) tx.update(comptables[i].ref, avecMouvement(comptables[i], l.compte - l.attendu, { motif: 'Inventaire', par: qui }));
     });
     tx.create(ref, {
       le: Date.now(), par: qui, articles: lignes, tablettes, sims: libres,
@@ -2426,6 +2498,11 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     const champs = champsAccessoire(d.champs || {});
     if ('nom' in champs && !champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
     for (const x of champs.depenses || []) await depenseExistante(x);
+    // Encore en route ou chez un client : il ne devient pas du matériel de bureau, il doit d'abord revenir (29/12).
+    if (champs.rayon === 'bureau' && snap.get('rayon') !== 'bureau') {
+      const dehors = (await db().collection('stock').get()).docs.reduce((n, t) => n + ((t.get('articlesPartis') || []).find((x) => x.id === d.id)?.n || 0), 0);
+      if (dehors) throw new HttpsError('failed-precondition', `${dehors} encore en route ou chez des clients : possible une fois revenus.`);
+    }
     // Quantité corrigée au crayon : la différence est un mouvement comme un autre.
     const ecart = 'quantite' in champs ? champs.quantite - (snap.get('quantite') || 0) : 0;
     await ref.update({ ...champs, majLe: FieldValue.serverTimestamp(), ...(ecart ? avecMouvement(snap, ecart, { motif: MOTIFS_ARTICLE.compte, par: qui }) : {}),
@@ -2470,8 +2547,10 @@ exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (re
     });
     return { ok: true };
   }
+  // Page « Entrées et sorties » d'un article : toutes, depuis le début.
+  if (d.action === 'mouvements') return { ok: true, lignes: await tousLesMouvements(ref, snap.get('mouvements')) };
   if (d.action === 'supprimer') {
-    await ref.delete();
+    await db().recursiveDelete(ref); // avec ses anciennes entrées et sorties
     return { ok: true };
   }
   throw new HttpsError('invalid-argument', 'Action inconnue.');
@@ -2493,6 +2572,8 @@ async function ajouterDepense(d, qui) {
     categorie: d.categorie,
     fournisseur: texte(d.fournisseur),
     numero: texte(d.numero, 80),
+    // N° de commande lu à part sur la facture (29/12), s'il n'est pas déjà le numéro.
+    ...(texte(d.numeroCommande, 80) && texte(d.numeroCommande, 80) !== texte(d.numero, 80) ? { numeroCommande: texte(d.numeroCommande, 80) } : {}),
     libelle,
     montant,
     tva: centimes(d.tva),
@@ -2520,6 +2601,7 @@ function champsDepense(c) {
   }
   if ('fournisseur' in c) maj.fournisseur = texte(c.fournisseur);
   if ('numero' in c) maj.numero = texte(c.numero, 80);
+  if ('numeroCommande' in c) maj.numeroCommande = texte(c.numeroCommande, 80);
   if ('commentaire' in c) maj.commentaire = texte(c.commentaire, MAX_COMMENTAIRE) || null;
   if ('montant' in c) {
     maj.montant = centimes(c.montant);
@@ -2607,8 +2689,26 @@ exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request)
   // « Ce n'est pas la facture » : un justificatif pris pour la facture repasse en « facture pas encore reçue ».
   if (d.action === 'attendreFacture') {
     const ref = db().doc(`depenses/${d.id || '-'}`);
-    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Dépense introuvable.');
-    await ref.update({ confirmation: true, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    // Dépense née seulement de ce document (lu dans un e-mail ou glissé, un seul fichier, pas de matériel) : la page
+    // propose de la supprimer au lieu d'attendre une facture qui ne viendra pas (un devis, 29/12).
+    const seulDocument = !!snap.get('source') && (snap.get('pieces') || []).length <= 1 && !snap.get('depuis')
+      && !(snap.get('materiel') || []).length && !(await db().collection('stock').where('depense', '==', ref.id).limit(1).get()).size;
+    // Plus « à vérifier » non plus (29/12 : la ligne « Facture … à vérifier » restait dans « À faire » après ce geste).
+    await ref.update({ confirmation: true, aVerifier: false, sansFactureVendeur: FieldValue.delete(), majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
+    return { ok: true, seulDocument };
+  }
+  // Vendeur qui ne fait pas de facture (Temu, Tanguy 29/12) : la confirmation de commande jointe sert de justificatif,
+  // l'achat sort de « À faire » et reste marqué « sans facture du vendeur » pour le comptable. Sans document, refusé.
+  if (d.action === 'sansFactureVendeur') {
+    const ref = db().doc(`depenses/${d.id || '-'}`);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Dépense introuvable.');
+    if (!(snap.get('pieces') || []).length && !snap.get('justificatif')) {
+      throw new HttpsError('failed-precondition', 'Ajoutez d\'abord la confirmation de commande ou une capture de la commande.');
+    }
+    await ref.update({ confirmation: false, sansFactureVendeur: true, majLe: FieldValue.serverTimestamp(), majPar: request.auth.token.email || request.auth.uid });
     return { ok: true };
   }
   if (d.action === 'arreter') {
@@ -3066,14 +3166,6 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     if (request.data.action === 'panneNon') return { ok: true, deja: !(await panneProrata.refuser({ db: db(), ref: snap.ref, debut, qui })) };
     return rembourserPanne(snap, { debut, montant, qui });
   }
-  // { action: 'couvertureVue', vu } : Tanguy a regardé la carte de l'ARCEP à l'adresse du proche (badge
-  // « Couverture à vérifier », 12/11). vu: false retire la coche.
-  if (request.data.action === 'couvertureVue') {
-    if (!snap.get('couvertureAVerifier')) throw new HttpsError('failed-precondition', 'Rien à vérifier pour cette commande.');
-    const vu = request.data.vu !== false;
-    await snap.ref.update({ couvertureVueLe: vu ? FieldValue.serverTimestamp() : FieldValue.delete() });
-    return { ok: true, vu };
-  }
   // Commande offerte : ni facture ni paiement.
   if (snap.get('offerte')) return { factures: [], paiements: [] };
   const client = snap.get('stripeCustomerId');
@@ -3396,8 +3488,8 @@ async function mailDeLAdmin(m, boite) {
 const CONSIGNE_LECTURE = `Tu lis une facture d'achat (ou un ticket) reçue par Papote, une petite entreprise française
 qui prête des tablettes à des personnes âgées et leur famille. Remplis chaque champ d'après le document seulement :
 null (ou chaîne vide pour un texte, 0 ou « inconnu » quand le champ le demande) quand l'information n'y figure pas, jamais d'invention. Montants tels qu'imprimés, sans jamais les convertir.
-Catégories : tablettes (achat de tablettes), sim (cartes SIM, forfaits mobiles), materiel (accessoires : câbles,
-chargeurs, supports), reparations (réparation ou remplacement de matériel), expedition (transport, colis,
+Catégories : tablettes (achat de tablettes), sim (cartes SIM, forfaits mobiles), materiel (ce qui part avec les tablettes : câbles,
+chargeurs, supports), bureau (équipement de travail de Papote : souris, écran, chaise, imprimante, multiprise, piles), loyer (loyer et charges d'un local ou bureau), reparations (réparation ou remplacement de matériel), expedition (transport, colis,
 étiquettes Mondial Relay ou Sendcloud), emballage (cartons, papier bulle, impression), deplacements (train, carburant,
 péage), hebergement (serveurs, Firebase, Google Cloud, nom de domaine), logiciels (abonnements logiciels, Brevo, IA),
 stores (Google Play, Apple Developer), publicite (annonces, réseaux sociaux), assurance (RC Pro, assurances),
@@ -5448,8 +5540,9 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
       const p = trouvee.depense;
       Object.assign(suivi, { id: p.id, avant: p.brut });
       await p.ref.update({
-        confirmation: false, numero: r.numero || p.numero || null, ...(deLaBoite(source) ? { factureDe: source } : {}),
-        ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero } : {}),
+        confirmation: false, numero: r.numero || p.numero || null, ...(r.livraisonPrevue ? { livraisonPrevue: r.livraisonPrevue } : {}), ...(deLaBoite(source) ? { factureDe: source } : {}),
+        ...(p.numero && r.numero && p.numero !== r.numero ? { numeroCommande: p.numero }
+          : r.numeroCommande && !p.brut.numeroCommande && r.numeroCommande !== (r.numero || p.numero) ? { numeroCommande: r.numeroCommande } : {}),
         ...(trouvee.montantAjuste ? { montant: r.montant, tva: r.tva == null ? null : r.tva } : {}),
         ...(trouvee.montantLoin ? { aVerifier: true, remarque: `Montant prévu ${eurosTexte(p.montant)}, facture de ${eurosTexte(r.montant)} : vérifier que c'est bien la facture de cette dépense.` } : {}),
         ...(trouvee.montantDifferent ? {
@@ -5483,7 +5576,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
     ({ depense: id } = await ajouterAchat({
       quantite: t.quantite, modele: t.modele, fournisseur: r.fournisseur, prixAchat: prix,
       tva: r.tva != null ? Math.round(r.tva / t.quantite) : null, acheteeLe: r.date, numeros: t.numeros,
-      numeroFacture: r.numero, aVerifier: true, source, aRecevoir: true,
+      numeroFacture: r.numero, numeroCommande: r.numeroCommande, aVerifier: true, source, aRecevoir: true,
     }, qui));
   } else {
     if (r.montant == null) throw new Error('montant illisible');
@@ -5499,6 +5592,7 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
     ({ id } = await ajouterDepense({
       date: r.date, categorie: r.categorie, fournisseur: r.fournisseur, numero: r.numero, sim: ligneSim && ligneSim.id,
       libelle: r.libelle || (qui === 'e-mail' ? 'Facture reçue par e-mail' : 'Facture'), montant: r.montant, tva: r.tva, aVerifier: true, source,
+      numeroCommande: r.numeroCommande,
     }, qui));
     if (peutEtre) {
       const jj = new Date((peutEtre.date || 0) + decalageParis(peutEtre.date || 0)).toISOString().slice(0, 10).split('-').reverse().join('/');
@@ -5509,7 +5603,9 @@ async function rangerFacture(r, piece, source, { qui = 'e-mail', depense = null,
   }
   suivi.id = id;
   if (autreMonnaie(r)) await noterDevise(id, r);
-  if (r.confirmation) await db().doc(`depenses/${id}`).update({ confirmation: true });
+  if (r.confirmation || r.livraisonPrevue) {
+    await db().doc(`depenses/${id}`).update({ ...(r.confirmation ? { confirmation: true } : {}), ...(r.livraisonPrevue ? { livraisonPrevue: r.livraisonPrevue } : {}) });
+  }
   await enregistrerPiece('depenses', id, piece.filename || 'facture', piece.contentType, piece.content);
   const materiel = await entrerMateriel(r, { depense: id, numeroFacture: r.numero, source }, qui);
   if (ligneSim) return { materiel, sim: ligneSim.numero || ligneSim.operateur || 'SIM' };
@@ -5799,7 +5895,44 @@ const OPTIONS_COURRIER = {
 };
 
 // Toutes les heures (taches.js).
-exports.gestionCourrier = () => releverFactures();
+exports.gestionCourrier = async () => {
+  await rangerArticles().catch((e) => logger.error('Articles pas rangés', e.message));
+  await archiverMouvements().catch((e) => logger.error('Entrées et sorties pas archivées', e.message));
+  return releverFactures();
+};
+
+// Articles entrés avant le 29/12 avec le nom du vendeur ou comptés au paquet : remis en ordre une seule fois, d'après la
+// liste montrée à Tanguy. Sauté si le nom ou le nombre a changé entre-temps. À retirer une fois passé en production.
+const ARTICLES_A_RANGER = {
+  pdz0s6gPoBeKPPYCw0nG: ['Câbles USB Type-C (lot de 5)', { nom: 'Câble USB-C', retour: true }, '2IHa9qR7dar6p3KcmWeg'],
+  '0o875ljrnPDfjXaoOhig': ['Pack de 2 verres trempés Lenovo Tab TB311', { nom: 'Verre trempé', colle: true }, '6USyyTnxNYiWawHZTg2a'],
+  O7wXPXIg6uxQrotoouSk: ['Support pliable pour tablette', { nom: 'Support pliable', retour: true }, 'L6v1pzR3jmGPl5W0bDz2'],
+  hZeqTJwYE9aBBvsvq87E: ['Support tablette/téléphone en bambou', { nom: 'Support en bambou', retour: true }, 'sTQ10Pvfr5rzQszGMh4C'],
+  jRwBCW7ngLNE25jhO9xK: ['Support de tablette', { nom: 'Support en métal', retour: true }],
+  XXL3es1naKm8fTMT3HfR: ['Piles Duracell LR03 AAA x12', { nom: 'Pile AAA', rayon: 'bureau', prixAchat: 83 }, 'pcAjkmUdQpOSDmPp0elr', 12],
+  '7Mg82V9BrFXH32hIKc7m': ['Souris Logitech MX Vertical', { nom: 'Souris', rayon: 'bureau' }, 'pcAjkmUdQpOSDmPp0elr'],
+  '1bhbCbhMB8tvbQHrzuXb': ['Multiprise silicone 5 prises', { nom: 'Multiprise', rayon: 'bureau' }, 'pcAjkmUdQpOSDmPp0elr'],
+  JCfyZvdpNahfHjRu20ge: ['Hub USB 3.0 3 ports', { nom: 'Hub USB', rayon: 'bureau' }, 'L6v1pzR3jmGPl5W0bDz2'],
+  pFkGFi9e2AY2kgFE7QuS: ['Enceinte filaire USB', { nom: 'Enceinte USB', rayon: 'bureau' }],
+};
+async function rangerArticles() {
+  const fait = db().doc('gestion/articlesRanges');
+  if ((await fait.get()).exists) return;
+  const ids = Object.keys(ARTICLES_A_RANGER);
+  await db().runTransaction(async (tx) => {
+    const fiches = await tx.getAll(...ids.map((id) => db().doc(`accessoires/${id}`)));
+    for (const x of fiches) {
+      const [avant, champs, depense, pieces] = ARTICLES_A_RANGER[x.id];
+      if (!x.exists || x.get('nom') !== avant) continue;
+      // Compté au paquet : seulement s'il en reste un paquet, comme sur la liste.
+      if (pieces && x.get('quantite') !== 1) continue;
+      tx.update(x.ref, { ...(pieces ? avecMouvement(x, pieces - 1, { motif: MOTIFS_ARTICLE.compte, note: 'Compté à la pièce' }) : {}), ...champs,
+        ...(depense && !(x.get('depenses') || []).length ? { depenses: [depense] } : {}), majLe: FieldValue.serverTimestamp() });
+    }
+    tx.set(fait, { le: FieldValue.serverTimestamp() });
+  });
+}
+exports.rangerArticles = rangerArticles;
 
 exports.gestionCourrierMaintenant = onCall(OPTIONS_COURRIER, async (request) => {
   verifierAdmin(request, 'gestionCourrierMaintenant');
@@ -6412,6 +6545,16 @@ async function signalerProbleme(d, qui) {
   });
 }
 
+// Commande pas encore arrivée, « Attendre encore 7 jours » (Tanguy, 29/12) : la ligne « À faire » de l'admin revient après.
+// Quand la montrer : commandesEnRetard (web/js/colis.js).
+async function attendreEncore(d) {
+  const ref = db().doc(`depenses/${texte(d.depense, 100) || '-'}`);
+  if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Commande introuvable.');
+  const attendreJusqua = Date.now() + 7 * 864e5;
+  await ref.update({ attendreJusqua });
+  return { ok: true, attendreJusqua };
+}
+
 // Fournis dans la boîte de chaque tablette (Tanguy, 24/12) : en stock avec elle, sans achat à part (compris dans son prix).
 // Fiches créées à la première réception, sous un identifiant fixe : renommées ou réglées ensuite comme les autres.
 const DANS_LA_BOITE = { chargeur: 'Chargeur', cable: 'Câble USB-C de la boîte' };
@@ -6529,6 +6672,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
     return { ok: true };
   }
   if (d.type === 'probleme') return signalerProbleme(d, qui);
+  if (d.type === 'attendre') return attendreEncore(d);
   if (d.type === 'reception') {
     const ref = db().doc(`stock/${texte(d.id, 100) || '-'}`);
     const snap = await ref.get();

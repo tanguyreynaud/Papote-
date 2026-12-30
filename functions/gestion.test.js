@@ -997,6 +997,13 @@ test('lireDocument : cause exacte dans le message ; 400 sans reprise, 529/délai
   }
 });
 
+test('date de livraison annoncée : gardée si elle est plausible, sinon rien (rappel compté depuis l\'achat)', () => {
+  const lue = (livraisonPrevue, date = '2026-12-19') => g.lectureVersFormulaire({ date, livraisonPrevue }).livraisonPrevue;
+  assert.strictEqual(lue('2026-12-24'), Date.UTC(2026, 11, 24, 12));
+  assert.strictEqual(lue('2026-12-19'), Date.UTC(2026, 11, 19, 12));
+  for (const v of ['', null, 'jeudi', '2026-10-01', '2028-01-01']) assert.strictEqual(lue(v), null);
+});
+
 // Incident du 20/11 : avec 22 champs à deux types (« anyOf »), l'API refusait le schéma (erreur 400) et plus aucune
 // facture n'était lue. Les tests simulent l'API : seul ce compte protège de la limite.
 test('schéma de lecture des factures : peu de champs à deux types, textes absents remis à null', () => {
@@ -1163,6 +1170,14 @@ test('facture en dollars : les euros débités, sinon aucun montant (Anthropic, 
   assert.deepStrictEqual(['EUR', '€', ''].map((devise) => lu({ devise, totalTTC: 18, tva: 3, montantDebiteEuros: 0 })).map((r) => [r.montant, r.tva]), [[1800, 300], [1800, 300], [1800, 300]]);
 });
 
+test('le lot ne reste pas dans le nom de l\'article, et un nouvel achat retrouve sa fiche (29/12)', () => {
+  const nom = (n) => g.lectureVersFormulaire({ accessoires: [{ nom: n, quantite: 1, piecesParLot: 5, prixUnitaireTTC: 5 }] }).accessoires[0].nom;
+  assert.deepStrictEqual(['Câbles USB Type-C (lot de 5)', 'Pack de 2 verres trempés Lenovo Tab', 'Cartons, lot de 25 pièces', 'Support de tablette', 'Lot de 2'].map(nom),
+    ['Câble USB Type-C', 'Verre trempé Lenovo Tab', 'Cartons,', 'Support de tablette', 'Lot de 2']);
+  assert.ok(g.memeAccessoire('Câble USB-C', 'Câbles USB Type-C'));
+  assert.ok(g.memeAccessoire('Verre trempé', 'Verres trempés Lenovo Tab TB311'));
+});
+
 test('un lot compte pour ses pièces dans le stock, au prix d\'une pièce (24/12)', () => {
   const { accessoires } = g.lectureVersFormulaire({ accessoires: [
     { nom: 'Lot de 5 câbles USB-C', quantite: 1, piecesParLot: 5, prixUnitaireTTC: 9.99 },
@@ -1171,7 +1186,7 @@ test('un lot compte pour ses pièces dans le stock, au prix d\'une pièce (24/12
     { nom: 'Support', quantite: 4, prixUnitaireTTC: null },
   ] });
   assert.deepStrictEqual(accessoires, [
-    { nom: 'Câbles USB-C', quantite: 5, prixUnitaire: 200 }, { nom: 'Verre trempé', quantite: 6, prixUnitaire: 400 },
+    { nom: 'Câble USB-C', quantite: 5, prixUnitaire: 200 }, { nom: 'Verre trempé', quantite: 6, prixUnitaire: 400 },
     { nom: 'Chargeur', quantite: 2, prixUnitaire: 1250 }, { nom: 'Support', quantite: 4, prixUnitaire: null },
   ]);
 });

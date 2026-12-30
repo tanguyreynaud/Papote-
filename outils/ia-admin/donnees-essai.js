@@ -64,7 +64,7 @@ function donnees(maintenant) {
   cmd('CMD-OF01', { nom: 'Tanguy Reynaud', fid: 'f-lucette', formule: 'wifi', offerte: true, expedition: 'envoyee', envoyeeLe: d(maintenant - 20 * J), creeLe: d(maintenant - 21 * J) });
   cmd('CMD-MA11', { nom: 'Bernard Rival', fid: 'f-marcel', expedition: 'envoyee', envoyeeLe: d(maintenant - 33 * J), creeLe: d(maintenant - 35 * J), famillePreparee: true, tabletteRelieeLe: d(maintenant - 31 * J) });
   cmd('CMD-AB12', { nom: 'Claire Dupont', expedition: 'a-preparer', creeLe: d(maintenant - 20 * H), livraison: { adresse: '3 place du Marché', ville: 'Joyeuse', cp: '07260' },
-    proche: { adresse: 'Le Village 07160 Jaunac', couverture4g: 'TBC' }, couvertureAVerifier: { raisons: ['petite-commune'] } });
+    proche: { adresse: 'Le Village 07160 Jaunac', couverture4g: 'TBC' } });
   cmd('CMD-AN77', { nom: 'Bruno Lefèvre', expedition: 'annulee', creeLe: d(maintenant - 15 * J), annulation: { le: d(maintenant - 14 * J), par: 'client' }, remboursement: { statut: 'fait', montant: 6000 } });
 
   const alerte = (id, genre, heures, fid, tablette, telephones) => { docs[`alertes/${id}`] = { genre, le: d(maintenant - heures * H), fid, tablette, telephones }; };

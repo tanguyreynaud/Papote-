@@ -13,7 +13,7 @@ const db = () => base.db();
 // (mouvements : la fiche d'un article les montre déjà un par un.)
 const IGNORES = new Set(['paiementLe', 'historique', 'mouvements', 'jetes', 'colisRecus', 'articlesPartis', 'rev', 'majLe', 'majPar', 'modifieLe', 'misAJourLe', 'creeLe', 'creePar', 'derniereLecture', 'lastActive', 'lastOnline', 'updatedAt']);
 // Actions qui ne font que lire (ou réveiller la fonction) : rien à noter.
-const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avantColis']);
+const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avantColis', 'mouvements']);
 // Appels sans changement voulu : la fiche d'une commande lue (gestionCommande sans action), l'avancement d'un parcours
 // gardé à chaque étape (envoi, réception : les vrais gestes du parcours passent par d'autres fonctions, notées).
 const LECTURE_PROPRE = {
@@ -75,7 +75,7 @@ const CIBLES = {
   gestionRenvoyerCode: commandeEt,
   gestionCommandeOfferte: (d, r) => fiche('commande', 'commandes', r && (r.commande || r.id)),
   gestionParcours: (d) => [...fiche('commande', 'commandes', d.commande), ...fiche('tablette', 'stock', d.id),
-    ...(d.type === 'probleme' ? fiche('depense', 'depenses', d.depense) : []),
+    ...(['probleme', 'attendre'].includes(d.type) ? fiche('depense', 'depenses', d.depense) : []),
     ...(d.type === 'colis' && Array.isArray(d.ids) ? d.ids.flatMap((id) => fiche('tablette', 'stock', id)) : []),
     ...(d.type === 'colis' && Array.isArray(d.accessoires) ? d.accessoires.flatMap((a) => fiche('accessoire', 'accessoires', a && a.id)) : [])],
   gestionFamilleOfferte: (d) => fiche('famille', 'families', d.fid),

@@ -115,6 +115,40 @@ test('certificat reçu après le premier prélèvement : ce mois est rendu une s
   assert.deepStrictEqual(rendus(), [2990]);
 });
 
+// Vu une fois sur GitHub (25/12) : deux appuis au même instant, le second rend le mois avant le premier. Ordre forcé ici.
+test('double appui, le second plus rapide que le premier : un seul e-mail, celui du mois remboursé', async () => {
+  const { paul, id } = await installee('double-appui@exemple.fr');
+  await finDuMois(id);
+  s.avancer(4);
+  const dates = { depuis: ilYA(28) };
+  const sortie = ilYA(6);
+  const { list } = s.stripe.api.invoices;
+  let lectures = 0;
+  // La première lecture des factures (celle de l'appui qui a noté le séjour) traîne ; la tâche du matin passe aussi.
+  s.stripe.api.invoices.list = async (...x) => {
+    lectures += 1;
+    if (lectures === 1) await new Promise((r) => { setTimeout(r, 2500); });
+    return list(...x);
+  };
+  try {
+    const premier = noter(id, sortie, dates);
+    while (!lectures) await new Promise((r) => { setTimeout(r, 20); });
+    await noter(id, sortie, dates);
+    await s.tache('restitutions');
+    await premier;
+  } finally {
+    s.stripe.api.invoices.list = list;
+  }
+  await s.calme();
+  assert.deepStrictEqual(rendus(), [2990]);
+  assert.deepStrictEqual(sujets(paul.email, /ospitalisation/), ['Hospitalisation : un mois vous est remboursé']);
+  assert.strictEqual((await commande(id)).hospitalisationVerrou, undefined);
+  // Noté encore une fois plus tard : rien de plus.
+  await noter(id, sortie, dates);
+  await s.calme();
+  assert.strictEqual(sujets(paul.email, /ospitalisation/).length, 1);
+});
+
 test('encore à l\'hôpital, à cheval sur deux mois : le mois prélevé est rendu et le suivant n\'est pas pris', async () => {
   const { paul, id } = await installee('a-cheval@exemple.fr');
   await finDuMois(id);
