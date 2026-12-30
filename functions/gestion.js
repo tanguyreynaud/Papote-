@@ -4040,6 +4040,12 @@ async function rapprocherStripe(bilan, maintenant) {
     familles: familles.docs.map((f) => ({ id: f.id, nom: f.get('name') || null, abonnement: f.get('abonnement') || null })),
     vivants, connus, maintenant,
   });
+  // Aucun impayé oublié : toute facture pas payée est réclamée, ou montrée ici (dette.js).
+  bilan.rapprochement.push(...await require('./dette').controler({
+    db: db(), stripe: stripe(), logger, maintenant, euros: mail.euros,
+    finis: new Set(abonnements.filter((a) => a.status === 'canceled').map((a) => a.id)),
+    familles: familles.docs.map((f) => ({ id: f.id, abonnement: f.get('abonnement') || null })),
+  }).catch((e) => { bilan.erreurs.push(`Contrôle des impayés : ${e.message}`); return []; }));
   if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.texte));
 }
 
@@ -4340,7 +4346,7 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
     // Remplacement d'un élément du kit : l'étiquette part tout de suite.
     await mail.envoyer({
       smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-      a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, lien: url, avant: null,
+      a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, formule: c.formule, lien: url, avant: null,
         panne: (c.remplacement || {}).statut === 'attente-retour',
         cassee: (c.remplacement || {}).raison === 'casse' && !!(c.remplacement || {}).nouvelle }),
     });
@@ -5038,12 +5044,14 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     if (!depuis || maintenant - depuis < JOURS(regles.SUSPENSION_RETOUR_JOURS + 2)) continue;
     liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
   }
-  ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
+  // Réclamé tout seul (dette.noterALaFin) : une ligne seulement s'il ne l'est pas.
+  ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec' && !c.dette).length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
   // Le matériel refusé suit le même chemin (reclamation.js) : plus de ligne tant que le délai de la lettre court, ni une fois fini.
   const aReclamer = (c) => { const r = require('./reclamation').resume(c); return !r || !!r.prochaine; };
   for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir' && aReclamer(x))) {
-    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${mail.euros(c.dette.montant || 0)} à régler)`);
+    const somme = `(${mail.euros(c.dette.montant || 0)} à régler)`;
+    liste.push(c.motif === 'deces' ? `Mois impayés après un décès : décider pour ${c.nom || c.email || 'la famille'} ${somme}` : `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} ${somme}`);
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec' && aReclamer(c)).length, 'prélèvement(s) du matériel non rendu refusé(s), à réclamer depuis la fiche du client');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');

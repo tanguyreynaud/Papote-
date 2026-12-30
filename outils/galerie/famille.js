@@ -217,21 +217,29 @@ const videoChoisie = (sens) => async (p) => {
 };
 const appelVisio = toucher('#tile-call', '.dialog button.primary, dialog button.primary');
 
+// « Vos informations », une question par page (29/12) : prénom, photo, puis le numéro.
+async function jusquauNumero(p) {
+  await p.fill('#moi-prenom', 'Julie'); await p.click('#moi-suite');
+  await p.locator('[data-moi="photo"]').waitFor({ state: 'visible' });
+  await p.click('#moi-suite');
+  await p.locator('#moi-tel').waitFor({ state: 'visible' });
+}
 const SCENES = [
   { groupe: 'Connexion', titre: 'Chargement', donnees: () => ({ user: null }), avant: true },
-  { groupe: 'Connexion', titre: 'Se connecter', donnees: () => ({ user: null }) },
+  { groupe: 'Connexion', titre: 'Bienvenue', donnees: () => ({ user: null }) },
+  { groupe: 'Connexion', titre: 'Se connecter', donnees: () => ({ user: null }), faire: async (p) => { await toucher('#bienvenue-ok')(p); await pause(p); } },
   { groupe: 'Connexion', titre: 'Lien de connexion envoyé', donnees: () => ({ user: null }), faire: async (p) => {
-    await p.fill('input[type="email"]', 'julie@exemple.fr'); await toucher('#btn-email')(p);
+    await toucher('#bienvenue-ok')(p); await p.fill('input[type="email"]', 'julie@exemple.fr'); await toucher('#btn-email')(p);
   } },
   { groupe: 'Connexion', titre: 'Pas de connexion internet à l’ouverture', donnees: () => ({ user: null }), faire: async (p) => {
     await p.evaluate(() => window.papoteHorsLigne && window.papoteHorsLigne()); await pause(p, 800);
   } },
   { groupe: 'Connexion', titre: 'Vos informations (premier lancement, numéro vide)', plein: true, donnees: () => { const d = aCompleter(); d.local = { 'papote.fid': FID }; return d; } },
   { groupe: 'Connexion', titre: 'Vos informations : numéro faux', plein: true, note: 'Sans numéro, « Continuer » reste grisé.', donnees: () => aCompleter(), faire: async (p) => {
-    await p.click('#form-moi .genre-btn[data-genre="femme"]'); await p.fill('#moi-tel', '06 12'); await p.dispatchEvent('#moi-tel', 'input'); await p.locator('#form-moi button[type="submit"]').click(); await pause(p);
+    await jusquauNumero(p); await p.fill('#moi-tel', '06 12'); await p.click('#moi-suite'); await pause(p);
   } },
-  { groupe: 'Connexion', titre: 'Vos informations : tout est rempli', plein: true, donnees: () => aCompleter(), faire: async (p) => {
-    await p.click('#form-moi .genre-btn[data-genre="femme"]'); await p.fill('#moi-tel', '06 12 34 56 78'); await p.dispatchEvent('#moi-tel', 'input'); await pause(p);
+  { groupe: 'Connexion', titre: 'Vos informations : numéro rempli', plein: true, donnees: () => aCompleter(), faire: async (p) => {
+    await jusquauNumero(p); await p.fill('#moi-tel', '06 12 34 56 78'); await pause(p);
   } },
   { groupe: 'Connexion', titre: 'Proche déjà inscrit sans numéro (au lancement)', plein: true, note: 'Depuis le 03/12, « Vos informations » n\'est plus redemandé : l\'accueil s\'ouvre et rappelle « Ajoutez votre numéro ».', donnees: () => sansNumero() },
   { groupe: 'Connexion', titre: 'Rejoindre ou installer', plein: true, donnees: () => sansFamille() },
@@ -271,10 +279,7 @@ const SCENES = [
     [`families/${FID}`]: { name: 'Mamie Jeanne', createdBy: 'u-thomas' },
     [`families/${FID}/members/${MOI.uid}`]: membre(MOI.uid, 'Julie', { email: MOI.email, status: 'pending' }),
   }) },
-  { groupe: 'Connexion', titre: 'Premier lancement : petit guide (1/3)', donnees: () => connecte({ nouvelle: true, local: { 'papote.guideVu': '' } }) },
-  { groupe: 'Connexion', titre: 'Premier lancement : petit guide (3/3)', donnees: () => connecte({ nouvelle: true, local: { 'papote.guideVu': '' } }), faire: async (p) => {
-    await p.locator('.guide-next').click(); await p.locator('.guide-next').click(); await pause(p);
-  } },
+  { groupe: 'Connexion', titre: 'Premier lancement : petit guide', donnees: () => connecte({ nouvelle: true, local: { 'papote.guideVu': '' } }) },
 
   // Plus d'installation depuis le téléphone (A29, 12/11) : seul Papote relie une tablette, les écrans view-pair et
   // view-setup (code de la tablette, nom, photo, son, options, annuler) ont quitté l'app. Reste « Réglons la tablette ».

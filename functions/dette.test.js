@@ -31,7 +31,7 @@ function monde({ ouvertes, payable = false, relances = 0, le = T0, statut = 'due
   };
   let factures = ouvertes.map((id) => ({ id, amount_due: 2500, created: 1, hosted_invoice_url: `https://invoice.stripe.com/${id}` }));
   const essais = [];
-  const stripe = { invoices: {
+  const stripe = { subscriptions: { retrieve: async () => ({ id: 'sub_1', status: 'active' }) }, invoices: {
     list: async () => ({ data: factures }),
     pay: async (id) => { essais.push(id); if (payable) { factures = factures.filter((f) => f.id !== id); return {}; } throw new Error('carte refusée'); },
   } };
@@ -86,4 +86,31 @@ test('dette : les e-mails ne disent plus « plus rien ne sera prélevé » tant 
   assert.match(arret, /Régler 50 € : https:\/\/mapapote\.fr\/regler/);
   assert.strictEqual(dette.enCours({ dette: d }), true);
   assert.strictEqual(dette.enCours({ dette: { ...d, statut: 'reglee' } }), false);
+});
+
+test('dette : après un décès, ni essai ni rappel ; Papote décide, prévenu une seule fois', async () => {
+  const m = monde({ ouvertes: ['in_1'] });
+  m.doc.motif = 'deces';
+  await m.lancer(T0 + 1 * J);
+  await m.lancer(T0 + 7 * J);
+  await m.lancer(T0 + 30 * J);
+  assert.deepStrictEqual([m.essais.length, m.envois.length, m.alertes.length], [0, 0, 1]);
+  assert.match(m.alertes[0], /après un décès : Julie/);
+  assert.strictEqual(m.doc.dette.statut, 'a-voir');
+});
+
+test('filet de nuit : une facture pas payée est suivie ou montrée, jamais oubliée', () => {
+  const vieille = (T0 - 10 * J) / 1000;
+  const f = (id, plus) => ({ subscription: id, amount_due: 2990, created: vieille, ...plus });
+  const abo = (id, statut, plus) => ({ stripeSubscriptionId: id, statut, ...plus });
+  const vues = dette.oubliees({
+    maintenant: T0,
+    factures: [f('sub_due'), f('sub_pause'), f('sub_delai'), f('sub_offerte'), f('sub_annulee'), f('sub_recent', { created: (T0 - 2 * J) / 1000 }), f('sub_zero', { amount_due: 0 }),
+      f('sub_actif'), f('sub_actif'), f('sub_bloque'), f('sub_deux'), f(null, { metadata: { commande: 'sub_fini', dernierMois: '1' } }), f('sub_inconnu'), f(null)],
+    commandes: [{ id: 'sub_due', dette: { statut: 'due', montant: 2990 } }, { id: 'sub_pause', fid: 'p' }, { id: 'sub_delai', fid: 'd' }, { id: 'sub_offerte', offerte: true }, { id: 'sub_annulee', expedition: 'annulee' },
+      { id: 'sub_recent' }, { id: 'sub_zero' }, { id: 'sub_actif', fid: 'a' }, { id: 'sub_bloque', fid: 'b' }, { id: 'sub_deux', fid: 'a' }, { id: 'sub_fini', fid: 'effacee', dette: { statut: 'reglee', montant: 2990 } }],
+    familles: [{ id: 'p', abonnement: abo('sub_pause', 'suspendu') }, { id: 'd', abonnement: abo('sub_delai', 'impaye', { graceJusqua: T0 + J }) }, { id: 'a', abonnement: abo('sub_actif', 'actif') },
+      { id: 'b', abonnement: abo('sub_bloque', 'impaye', { graceJusqua: T0 - 3 * J }) }],
+  });
+  assert.deepStrictEqual(vues.map((l) => [l.commande, l.montant]), [['sub_actif', 5980], ['sub_bloque', 2990], ['sub_deux', 2990], ['sub_fini', 2990], [null, 5980]]);
 });

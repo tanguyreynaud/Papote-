@@ -7,7 +7,8 @@
 //   4. résiliation : arrêt à la fin du mois payé, puis le dernier mois (29,90 €) prélevé ;
 //   5. prélèvement SEPA : accepté, puis refusé par la banque ;
 //   6. retard réglé en cours de mois : jours de pause retirés du prélèvement suivant (pause-impaye.js) ;
-//   7. retard réglé après l'annonce de l'arrêt : mois suivant au prorata, l'abonnement redevient « active » et continue.
+//   7. retard réglé après l'annonce de l'arrêt : mois suivant au prorata, l'abonnement redevient « active » et continue ;
+//   9 à 11. aucun impayé oublié : résilié avec un mois dû, décès, dernier mois SEPA refusé après l'arrêt (dette.js).
 //
 // Une horloge par scénario, son client y est rattaché dès sa création (la page de paiement le crée sinon, sans horloge) :
 // le client est créé ici avec l'horloge puis donné à la page à la place de son e-mail. L'heure des fonctions
@@ -451,6 +452,107 @@ if (!CLE) {
     assert.strictEqual((await abonnement(cmd.id)).status, 'active');
     assert.strictEqual((await famille(cmd.fid)).statut, 'actif');
     assert.strictEqual(await regler.page({ stripe: api, id: cmd.id, retour: 'https://app.mapapote.fr/' }), null);
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
+  });
+
+  // Aucun impayé oublié (Tanguy, 30/12) : ce que le faux Stripe ne prouve pas, avec les vraies factures et leurs vrais statuts.
+  // Les listes générales de Stripe taisent les clients d'une horloge : elles sont lues ici pour ce client seulement.
+  const controle = async (cmd) => {
+    const listes = [api.subscriptions, api.invoices].map((x) => [Object.getPrototypeOf(x), Object.getPrototypeOf(x).list]);
+    for (const [proto, liste] of listes) {
+      proto.list = function list(params = {}, ...reste) {
+        return liste.call(this, params.customer || params.subscription ? params : { ...params, customer: cmd.client }, ...reste);
+      };
+    }
+    try {
+      await s.tache('gestionAutomatique');
+      await s.calme();
+    } finally { for (const [proto, liste] of listes) proto.list = liste; }
+    return (((await s.lire('gestion/automatique')) || {}).rapprochement || []).filter((l) => l.commande === cmd.id).map((l) => l.texte);
+  };
+  const ouvertes = async (cmd) => (await factures(cmd.client)).filter((x) => x.status === 'open' && x.amount_due > 0);
+
+  test('9. résilié avec un mois refusé : les deux mois sont réclamés après l\'arrêt, puis réglés', async () => {
+    const cmd = await commandeEnService('resiliedu');
+    await changerMoyen(cmd.client, cmd.id, await carte(cmd.client, 'pm_card_chargeCustomerFail'));
+    await moisSuivant(cmd, cmd.premier, '1er prélèvement, carte refusée');
+    await s.appeler('resilierAbonnement', { fid: cmd.fid }, cmd.payeur);
+    await s.calme();
+    assert.ok(s.boite.some((m) => m.a === cmd.email && /29,90 € à régler pour les mois passés/.test(m.texte)), 'somme dite dans l\'e-mail');
+    let abo = await abonnement(cmd.id);
+    await avancerA(abo.cancel_at * 1000 + 3 * HEURE, 'date d\'arrêt passée');
+    abo = await abonnement(cmd.id);
+    const c = await commande(cmd.id);
+    noter(`resiliedu : Stripe ${abo.status}, dernier mois ${JSON.stringify((c.dernierMois || {}).statut)}, dette ${JSON.stringify([c.dette && c.dette.statut, c.dette && c.dette.montant])}, factures ${(await factures(cmd.client)).map(resume).join(' | ')}`);
+    assert.strictEqual(abo.status, 'canceled');
+    const du = (await ouvertes(cmd)).reduce((t, x) => t + x.amount_due, 0);
+    assert.ok(du >= 2990);
+    assert.deepStrictEqual([c.dette.statut, c.dette.montant], ['due', du], 'tout ce que Stripe montre ouvert est réclamé');
+    // Dette effacée comme si le message de Stripe s'était perdu : la nuit la retrouve.
+    await s.db.doc(`commandes/${cmd.id}`).update({ dette: s.FieldValue.delete() });
+    await avancerA(maintenant() + 4 * s.JOUR, 'quatre jours plus tard');
+    const lignes = await controle(cmd);
+    assert.strictEqual(((await commande(cmd.id)).dette || {}).montant, (await ouvertes(cmd)).reduce((t, x) => t + x.amount_due, 0), 'retrouvée par le contrôle de nuit');
+    assert.deepStrictEqual(lignes, [], 'réclamée toute seule, pas de ligne');
+    // Bonne carte : le nouvel essai du rappel règle tout.
+    await changerMoyenFini(cmd, 'pm_card_visa');
+    await avancerA(maintenant() + 8 * s.JOUR, 'premier rappel');
+    await s.tache('restitutions');
+    await s.calme();
+    noter(`resiliedu : après le rappel, dette ${(await commande(cmd.id)).dette.statut}, factures ${(await factures(cmd.client)).map(resume).join(' | ')}`);
+    assert.deepStrictEqual([(await ouvertes(cmd)).length, (await commande(cmd.id)).dette.statut], [0, 'reglee']);
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
+  });
+
+  // Abonnement fini : la carte se change sur le client seulement (comme regler.js), et sur ses factures ouvertes.
+  async function changerMoyenFini(cmd, jeton) {
+    const pm = await carte(cmd.client, jeton);
+    await api.customers.update(cmd.client, { invoice_settings: { default_payment_method: pm } });
+    for (const f of await ouvertes(cmd)) await api.invoices.update(f.id, { default_payment_method: pm });
+  }
+
+  test('10. décès avec un mois refusé : rien n\'est réclamé, la somme reste dans « À faire »', async () => {
+    const cmd = await commandeEnService('deces');
+    await changerMoyen(cmd.client, cmd.id, await carte(cmd.client, 'pm_card_chargeCustomerFail'));
+    await moisSuivant(cmd, cmd.premier, '1er prélèvement, carte refusée');
+    await s.appeler('resilierAbonnement', { fid: cmd.fid, motif: 'deces' }, cmd.payeur);
+    await s.calme();
+    const abo = await abonnement(cmd.id);
+    await avancerA(abo.cancel_at * 1000 + 3 * HEURE, 'date d\'arrêt passée');
+    const avant = s.boite.length;
+    await avancerA(maintenant() + 9 * s.JOUR, 'neuf jours après');
+    await s.tache('restitutions');
+    await s.calme();
+    const c = await commande(cmd.id);
+    const du = (await ouvertes(cmd)).reduce((t, x) => t + x.amount_due, 0);
+    noter(`deces : dette ${JSON.stringify([c.dette && c.dette.statut, c.dette && c.dette.montant])}, ouvert chez Stripe ${euros(du)}`);
+    assert.deepStrictEqual([c.dette.statut, c.dette.montant], ['a-voir', du]);
+    assert.ok(du >= 2990);
+    assert.ok(!s.boite.slice(avant).some((m) => m.a === cmd.email && /à régler/.test(m.texte)), 'rien demandé à la famille');
+    assert.ok(s.boite.slice(avant).some((m) => /Mois impayés après un décès/.test(m.sujet)), 'Papote prévenu');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
+  });
+
+  test('11. SEPA : le dernier mois est refusé par la banque après l\'arrêt, il est réclamé', async () => {
+    const cmd = await commandeEnService('sepafin');
+    const f1 = await moisSuivant(cmd, cmd.premier, '1er prélèvement');
+    assert.strictEqual(f1.status, 'paid');
+    await changerMoyen(cmd.client, cmd.id, await mandatSepa(cmd.client, 'FR8420041010050500013M02607', cmd.email));
+    await s.appeler('resilierAbonnement', { fid: cmd.fid }, cmd.payeur);
+    await s.calme();
+    const abo = await abonnement(cmd.id);
+    await avancerA(abo.cancel_at * 1000 + 3 * HEURE, 'date d\'arrêt passée');
+    const dernier = (await factures(cmd.client)).find((x) => (x.metadata || {}).dernierMois === '1');
+    assert.ok(dernier, 'facture du dernier mois');
+    await attendreSepa(dernier, cmd.client);
+    let c = await commande(cmd.id);
+    for (let i = 0; i < 12 && !c.dette; i += 1) {
+      await new Promise((ok) => setTimeout(ok, 5000));
+      await s.calme();
+      c = await commande(cmd.id);
+    }
+    noter(`sepafin : facture ${resume(await api.invoices.retrieve(dernier.id))}, dernier mois ${(c.dernierMois || {}).statut}, dette ${JSON.stringify([c.dette && c.dette.statut, c.dette && c.dette.montant])}`);
+    assert.deepStrictEqual([c.dernierMois.statut, (c.dette || {}).statut, (c.dette || {}).montant], ['echec', 'due', 2990]);
     assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 
