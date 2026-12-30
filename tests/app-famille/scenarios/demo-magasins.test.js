@@ -108,6 +108,23 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.page.locator('#call').waitFor({ state: 'hidden', timeout: 20_000 });
   await g.attendreBase(async () => (await g.liste('families/demo-magasins/calls'))[0].state === 'ended', 'appel fini');
 
+  // Appel parti avant que la tablette simulée soit prête (appli Android : la page d'appel s'ouvre en appelant) : elle décroche
+  // quand même. Un vieil appel jamais raccroché ne bloque pas.
+  await s.db.doc('families/demo-magasins/calls/oublie').set({ callerUid: 'demo-magasins-examinateur', callerName: 'Julie', state: 'accepted', offer: null, answer: null, endedAt: null, createdAt: s.Timestamp.fromMillis(Date.now() - 3 * 60e3) });
+  await t.context.route('**/tabletteDemo', async (r) => { await new Promise((ok) => setTimeout(ok, 4_000)); await r.continue(); });
+  await t.page.reload();
+  await g.attendreVue(t, 'view-home', 30_000);
+  await g.attendreBase(async () => (await g.lire('families/demo-magasins/calls/oublie')).state === 'ended', 'vieil appel raccroché');
+  await t.page.reload();
+  await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor({ timeout: 20_000 });
+  await t.page.click('#tile-call');
+  await g.repondre(t, 'Appeler');
+  await t.page.waitForFunction(() => { const v = document.getElementById('call-remote'); return v && v.videoWidth > 0 && v.currentTime > 1; }, null, { timeout: 30_000 });
+  await capture(t, 'app-appel-2');
+  await t.page.locator('#call').click({ position: { x: 195, y: 200 } }).catch(() => {});
+  await t.page.click('#call-hangup');
+  await t.page.locator('#call').waitFor({ state: 'hidden', timeout: 20_000 });
+
   // Dépanner : état, écran, redémarrage ; Wi-Fi.
   await g.ouvrirTuile(t, 'settings');
   await t.page.click('#remote-card summary');

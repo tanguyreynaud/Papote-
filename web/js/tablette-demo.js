@@ -10,15 +10,17 @@ import { initializeApp, deleteApp, getApp } from 'https://www.gstatic.com/fireba
 import { initializeAppCheck, CustomProvider } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js';
 import { initializeAuth, inMemoryPersistence, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
-  initializeFirestore, doc, getDoc, updateDoc, deleteDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, serverTimestamp,
+  initializeFirestore, doc, getDoc, updateDoc, deleteDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, serverTimestamp, getDocs, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
 import { jetonsRest, reglagesBase } from './firebase.js';
-import { iceServers } from './appel.js';
+import { iceServers, dernierAppel } from './appel.js';
 
 const BATTEMENT_MS = 60_000;
 const VU_MS = 5_000; // le temps qu'une photo arrive et se montre
 const SONNE_MS = 3_000; // sonne, puis décroche
+const OUBLIE_DEPART_MS = 2 * 60_000;
+const OUBLIE_MS = 15 * 60_000; // un autre examinateur peut être en plein appel
 const FIN = ['ended', 'declined', 'missed'];
 const VERSION = '2.99.999'; // jamais « en retard » dans l'admin (functions/maj-tablettes.js)
 const WIFI = 'Maison';
@@ -34,10 +36,15 @@ const rien = () => {};
 function appCheckDeLaPage() {
   return new CustomProvider({
     getToken: async () => {
-      const { appli } = await jetonsRest();
-      if (!appli) throw new Error('Pas de jeton App Check');
-      const { exp } = JSON.parse(atob(appli.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return { token: appli, expireTimeMillis: exp * 1000 };
+      const lire = async (r) => {
+        const { appli } = await jetonsRest(r);
+        if (!appli) throw new Error('Pas de jeton App Check');
+        const { exp } = JSON.parse(atob(appli.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        return { token: appli, expireTimeMillis: exp * 1000 };
+      };
+      const jeton = await lire();
+      // Presque fini : un neuf, sinon celui-ci serait redemandé en boucle.
+      return jeton.expireTimeMillis - Date.now() > 10 * 60_000 ? jeton : lire({ appliNeuve: true });
     },
   });
 }
@@ -57,24 +64,45 @@ export function demarrerTabletteDemo(fid) {
   const arrets = [];
   let arretee = false;
   let appli = null;
-  const arreter = () => {
-    if (arretee) return;
-    arretee = true;
-    arrets.splice(0).forEach((f) => f());
-    if (appli) deleteApp(appli).catch(rien);
-  };
-  (async () => {
+  let essais = 0;
+  let attente = null;
+  const quitter = () => { if (appli) deleteApp(appli).catch(rien); appli = null; };
+  const demarrer = async () => {
     const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'tabletteDemo', { timeout: 60_000 })({});
     if (arretee) return;
     const { config, database } = reglagesBase();
-    appli = initializeApp(config, 'tablette-demo');
+    appli = initializeApp(config, `tablette-demo-${essais}`);
     if ((await jetonsRest()).appli) initializeAppCheck(appli, { provider: appCheckDeLaPage(), isTokenAutoRefreshEnabled: true });
+    if (arretee) { quitter(); return; }
     const { user } = await signInWithCustomToken(initializeAuth(appli, { persistence: inMemoryPersistence }), data.jeton);
+    if (arretee) { quitter(); return; }
+    jouer(initializeFirestore(appli, {}, database !== '(default)' ? database : undefined), fid, user.uid, arrets);
+  };
+  // Sans réseau ou serveur muet : on réessaie, de moins en moins souvent, et dès que le réseau ou la page revient.
+  const essayer = () => {
+    clearTimeout(attente);
+    attente = null;
+    demarrer().catch((err) => {
+      quitter();
+      if (arretee) return;
+      console.warn('Tablette de démonstration pas démarrée', err);
+      if (err?.code === 'functions/permission-denied') return; // fermée depuis l'admin
+      essais += 1;
+      attente = setTimeout(essayer, Math.min(60_000, 3_000 * 2 ** essais));
+    });
+  };
+  const retour = () => { if (attente && !document.hidden) essayer(); };
+  window.addEventListener('online', retour);
+  document.addEventListener('visibilitychange', retour);
+  arrets.push(() => { window.removeEventListener('online', retour); document.removeEventListener('visibilitychange', retour); });
+  essayer();
+  return () => {
     if (arretee) return;
-    const db = initializeFirestore(appli, {}, database !== '(default)' ? database : undefined);
-    jouer(db, fid, user.uid, arrets);
-  })().catch((err) => { if (!arretee) console.warn('Tablette de démonstration pas démarrée', err); arreter(); });
-  return arreter;
+    arretee = true;
+    clearTimeout(attente);
+    arrets.splice(0).forEach((f) => f());
+    quitter();
+  };
 }
 
 function jouer(db, fid, uid, arrets) {
@@ -88,7 +116,15 @@ function jouer(db, fid, uid, arrets) {
     updateDoc(moi, { lastOnline: serverTimestamp(), lastSeen: serverTimestamp(), battery: { level: 100, charging: true }, ...plus }).catch(rien);
   };
   battre({ lastActive: serverTimestamp(), appVersion: VERSION, wifi: { ssid: wifi } });
-  const battement = setInterval(battre, BATTEMENT_MS);
+  // Appli fermée en plein appel : la tablette simulée est partie avec elle, personne n'a raccroché. Passé un délai, elle le
+  // fait, sinon la visio dirait « déjà en appel » pendant 2 h (appel.js, isBusyCall).
+  const raccrocherOublies = async (plusDe) => {
+    const s = await getDocs(query(collection(famille, 'calls'), where('state', 'in', ['ringing', 'accepted'])));
+    s.docs.filter((d) => d.get('createdAt') && Date.now() - d.get('createdAt').toMillis() > plusDe)
+      .forEach((d) => updateDoc(d.ref, { state: 'ended', endedAt: serverTimestamp() }).catch(rien));
+  };
+  raccrocherOublies(OUBLIE_DEPART_MS).catch(rien);
+  const battement = setInterval(() => { battre(); raccrocherOublies(OUBLIE_MS).catch(rien); }, BATTEMENT_MS);
   const retour = () => { if (!document.hidden) battre(); };
   document.addEventListener('visibilitychange', retour);
   arrets.push(() => { clearInterval(battement); document.removeEventListener('visibilitychange', retour); });
@@ -148,9 +184,16 @@ function jouer(db, fid, uid, arrets) {
   });
 
   // Appels : ceux de CETTE page seulement (appel.js les annonce). Deux examinateurs en même temps ne se mélangent pas.
-  const appel = (e) => { if (e.detail.fid === fid) repondre(doc(famille, 'calls', e.detail.id), arrets).catch((err) => console.warn('Appel de démonstration', err)); };
+  const appelsPris = new Set();
+  const decrocher = (a) => {
+    if (!a || a.fid !== fid || appelsPris.has(a.id)) return;
+    appelsPris.add(a.id);
+    repondre(db, doc(famille, 'calls', a.id), arrets).catch((err) => console.warn('Appel de démonstration', err));
+  };
+  const appel = (e) => decrocher(e.detail);
   window.addEventListener('papote-appel-ecrit', appel);
   arrets.push(() => window.removeEventListener('papote-appel-ecrit', appel));
+  decrocher(dernierAppel); // écrit pendant que la tablette démarrait
 }
 
 // L'image envoyée : la photo de la grand-mère inventée, avec un très léger mouvement, et la mention de la simulation.
@@ -167,9 +210,9 @@ async function imageDeMamie() {
     const z = 1.04 + 0.02 * Math.sin(t / 2);
     const [l, h] = [toile.width * z, toile.height * z];
     c.drawImage(photo, (toile.width - l) / 2 + 3 * Math.sin(t / 3), (toile.height - h) / 2, l, h);
-    c.font = '600 17px system-ui, sans-serif';
+    c.font = '600 15px system-ui, sans-serif';
     c.textAlign = 'center';
-    const mention = 'Démonstration : tablette simulée';
+    const mention = 'Démonstration : tablette simulée, sans son';
     const large = c.measureText(mention).width + 24;
     c.fillStyle = 'rgba(40, 30, 25, .62)';
     c.fillRect((toile.width - large) / 2, 14, large, 30);
@@ -180,13 +223,15 @@ async function imageDeMamie() {
   const minuterie = setInterval(dessiner, 66);
   const flux = toile.captureStream(15);
   // Une piste de son, muette : l'appel a la même forme qu'un vrai.
-  const Audio = window.AudioContext || window.webkitAudioContext;
-  const son = new Audio();
-  son.createMediaStreamDestination().stream.getAudioTracks().forEach((p) => flux.addTrack(p));
-  return { flux, arreter: () => { clearInterval(minuterie); flux.getTracks().forEach((p) => p.stop()); son.close().catch(rien); } };
+  let son = null;
+  try {
+    son = new (window.AudioContext || window.webkitAudioContext)();
+    son.createMediaStreamDestination().stream.getAudioTracks().forEach((p) => flux.addTrack(p));
+  } catch (e) { /* sans piste de son : l'image suffit */ }
+  return { flux, arreter: () => { clearInterval(minuterie); flux.getTracks().forEach((p) => p.stop()); if (son) son.close().catch(rien); } };
 }
 
-async function repondre(ref, arrets) {
+async function repondre(db, ref, arrets) {
   let fini = false;
   let pc = null;
   let image = null;
@@ -201,6 +246,7 @@ async function repondre(ref, arrets) {
   arrets.push(finir);
   ecoutes.push(onSnapshot(ref, (snap) => { if (!snap.exists() || FIN.includes(snap.get('state'))) finir(); }, finir));
   try {
+    if ((await getDoc(ref)).get('state') !== 'ringing') { finir(); return; }
     await updateDoc(ref, { sonneA: serverTimestamp() });
     const [glace, vue] = await Promise.all([iceServers(), imageDeMamie(), attendre(SONNE_MS)]);
     image = vue;
@@ -219,7 +265,13 @@ async function repondre(ref, arrets) {
     image.flux.getTracks().forEach((p) => pc.addTrack(p, image.flux));
     const reponse = await pc.createAnswer();
     await pc.setLocalDescription(reponse);
-    await updateDoc(ref, { state: 'accepted', answer: { type: reponse.type, sdp: reponse.sdp, reseau: 'wifi' } });
+    // Raccroché au même instant : l'appel reste fini.
+    const ok = await runTransaction(db, async (tx) => {
+      if ((await tx.get(ref)).get('state') !== 'ringing') return false;
+      tx.update(ref, { state: 'accepted', answer: { type: reponse.type, sdp: reponse.sdp, reseau: 'wifi' } });
+      return true;
+    });
+    if (!ok) { finir(); return; }
     enAttente.forEach(donner);
     enAttente = null;
     if (fini) return;

@@ -12,14 +12,14 @@ let ouvert = false;
 
 function montrer(d) {
   ouvert = !!d.ouvert;
-  $('demo-etat').textContent = !ouvert ? 'Fermée.'
+  $('demo-etat').textContent = !ouvert ? (d.reste ? 'La fermeture n\'est pas allée au bout. Touchez « Fermer » pour finir.' : 'Fermée.')
     : `Ouverte depuis le ${leJour(d.le)}. ${d.visiteLe ? `Dernière visite le ${leJour(d.visiteLe)}.` : 'Aucune visite pour le moment.'}`;
   $('demo-adresse').textContent = ouvert ? `Adresse : ${d.email}` : '';
   $('demo-adresse').hidden = !ouvert;
   $('btn-demo-ouvrir').textContent = ouvert ? 'Changer l\'adresse et le code' : 'Ouvrir';
   $('btn-demo-ouvrir').className = ouvert ? 'secondary small-btn' : 'primary small-btn';
   $('btn-demo-ouvrir').hidden = false;
-  $('btn-demo-fermer').hidden = !ouvert;
+  $('btn-demo-fermer').hidden = !ouvert && !d.reste;
 }
 
 export async function chargerDemo() {

@@ -854,6 +854,8 @@ const PREPARATION_MS = 15_000;
  * Renvoie { hangup() }, ou lève une AbortError si l'appel a été annulé pendant le démarrage, une PasDeReseauError si le
  * téléphone n'a pas de réseau (ou si le serveur reste muet).
  */
+// Dernier appel écrit par cette page (tablette-demo.js, qui peut finir de démarrer après lui).
+export let dernierAppel = null;
 export async function startCall(fid, caller, ui) {
   // Raccrocher pendant le démarrage ne doit jamais laisser la caméra tourner ni l'appel sonner
   // chez Mamie (elle peut décrocher toute seule en regardant l'écran).
@@ -966,7 +968,8 @@ export async function startCall(fid, caller, ui) {
   enAttente.forEach(donnerCandidat);
   enAttente = null;
   // Compte de démonstration des magasins : sa tablette, jouée par cette page, ne répond qu'à cet appel (tablette-demo.js).
-  window.dispatchEvent(new CustomEvent('papote-appel-ecrit', { detail: { fid, id: callRef.id } }));
+  dernierAppel = { fid, id: callRef.id };
+  window.dispatchEvent(new CustomEvent('papote-appel-ecrit', { detail: dernierAppel }));
   // Deux proches qui appellent au même instant passent tous deux la vérification d'avant la caméra (audit du 19/11) :
   // l'appel écrit le premier garde la tablette, l'autre s'efface et entend « déjà en communication » au lieu de sonner
   // dans le vide puis de lire « n'a pas répondu ». Même instant au serveur : le plus petit identifiant l'emporte.
