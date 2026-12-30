@@ -2106,3 +2106,5 @@ html .admin-body dialog.fenetre .boutons > button { flex: 1 1 0; min-height: 52p
 }
 .admin-body .table tr.voir-suite td { display: table-cell; width: auto; text-align: center; }
 @media (max-width: 860px) { .admin-body .table tr.voir-suite td { display: block; width: 100%; } }
+/* Personnes : la case de 32 px centrée sur la 1re ligne de son texte (19,5 px). */
+html .admin-body .dialog-personne .case-espace > input { margin-top: -6px; margin-bottom: 0; }
