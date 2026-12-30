@@ -90,6 +90,10 @@ test('Collage : code à 6 chiffres, lien de connexion, numéro « +33 (0)6 », �
 
   // Numéro collé d'une signature d'e-mail, puis d'un annuaire.
   const p = lea.page;
+  await p.fill('#moi-prenom', 'Léa');
+  await g.moiSuite(lea);
+  await p.click('#moi-sans');
+  await g.moiPage(lea, 'tel');
   for (const [colle, attendu] of [['+33 (0)6 12 34 56 78', '+33612345678'], ['0033 6 12 34 56 78', '+33612345678'], ['06 12 34 56 78', '0612345678']]) {
     await p.fill('#moi-tel', '');
     await p.locator('#moi-tel').tap();

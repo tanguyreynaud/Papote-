@@ -123,6 +123,7 @@ test('Appui long : réactions sur une photo, menu d\'actions sur un message ; po
   await julie.page.click('#btn-send');
   await julie.page.locator('#photos li.shot').first().waitFor({ timeout: 30_000 });
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
+  await julie.page.locator('.envol').waitFor({ state: 'detached', timeout: 15_000 }); // « Photo envoyée » finie
   const rouge = await julie.page.evaluate(() => {
     const del = document.querySelector('#photos li.shot .icon-btn.del');
     return getComputedStyle(del).color === getComputedStyle(document.querySelector('.error') || document.body).getPropertyValue('color')

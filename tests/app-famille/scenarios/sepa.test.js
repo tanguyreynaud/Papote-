@@ -16,7 +16,7 @@ const encart = (t) => t.page.locator('#sepa-encart');
 // Carte compacte (Tanguy, 23/12) : son toucher ouvre une petite fenêtre avec les deux boutons d'avant.
 const ouvrir = (t) => g.ouvrirCarte(t, '#sepa-encart');
 const OUI = '.dialog-back:not(.closing) .dialog button.primary'; // « Passer au prélèvement »
-const TARD = '.dialog-back:not(.closing) .dialog button.secondary'; // « Plus tard »
+const TARD = '.dialog-back:not(.closing) .dialog button.link'; // « Plus tard »
 
 // Famille installée, payée par carte (ou SEPA), premier mois prélevé : { fid, tab }.
 async function famillePayee(t, { carte = true } = {}) {
@@ -58,10 +58,10 @@ test('Payé par carte : rien avant 15 jours, puis l\'encart doré ; « Plus tard
   assert.match(await encart(julie).innerText(), /Passer au prélèvement[\s\S]*Plus jamais de souci de carte/);
   await ouvrir(julie);
   assert.match(await g.texteFenetre(julie), /Plus jamais de souci de carte[\s\S]*plus de carte à mettre à jour[\s\S]*Même montant, même date/);
-  // Deux boutons de même taille. La carte a la couleur des autres choses à faire de l'accueil (Tanguy, 03/12 : toutes
+  // « Plus tard » est un simple lien sous le bouton (fenêtre illustrée, 29/12), aussi large et facile à toucher. La carte a la couleur des autres choses à faire de l'accueil (Tanguy, 03/12 : toutes
   // de la même couleur ; avant, celle-ci était dorée).
   const [oui, tard] = await Promise.all([OUI, TARD].map((sel) => julie.page.locator(sel).boundingBox()));
-  assert.strictEqual(Math.round(oui.height), Math.round(tard.height));
+  assert.ok(tard.height >= 44, `« Plus tard » facile à toucher : ${tard.height}`);
   assert.strictEqual(Math.round(oui.width), Math.round(tard.width), 'boutons de même largeur');
   const fonds = await julie.page.evaluate(() => ['sepa-encart', 'face-nudge'].map((id) => getComputedStyle(document.getElementById(id)).backgroundColor));
   assert.strictEqual(fonds[0], fonds[1], 'même fond que les autres cartes');
@@ -198,9 +198,9 @@ test('Autres proches, famille en SEPA, retard de paiement : jamais d\'encart ; p
   assert.ok(contraste >= 4.5, `contraste ${contraste}`);
   await julie.page.emulateMedia({ colorScheme: 'light' });
 
-  // Retard de paiement : l'encart laisse la place au bandeau « Le dernier paiement a échoué ».
+  // Retard de paiement : l'encart laisse la place au bandeau « Paiement refusé ».
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': s.Timestamp.fromMillis(Date.now() + 7 * s.JOUR) });
-  await julie.page.locator('#abo-banner', { hasText: 'Le dernier paiement a échoué' }).waitFor();
+  await julie.page.locator('#abo-banner', { hasText: 'Paiement refusé' }).waitFor();
   assert.strictEqual(await encart(julie).isVisible(), false);
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif' });
   await encart(julie).waitFor({ state: 'visible' });
@@ -216,4 +216,66 @@ test('Payé en SEPA dès la commande : jamais d\'encart', async () => {
   await recharger(julie);
   await julie.page.waitForTimeout(500);
   assert.strictEqual(await encart(julie).isVisible(), false);
+});
+
+test('Carte refusée puis réglée : proposé tout de suite, même après « Plus tard » ; carte qui expire : prélèvement ou autre carte', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await famillePayee(julie);
+  const maintenant = await julie.page.evaluate(() => Date.now());
+  const ts = (ms) => s.Timestamp.fromMillis(ms);
+  const images = process.env.IMAGES;
+  const photo = async (nom) => { if (images) { await julie.page.waitForTimeout(600); await julie.page.screenshot({ path: `${images}/${nom}.png` }); } };
+  await julie.page.evaluate((f) => localStorage.setItem('papote.sepaPlusTard', JSON.stringify({ [f]: Date.now() + 3 * 24 * 3600e3 })), fid);
+  // Refusée : d'abord régler, pas de prélèvement proposé.
+  await s.db.doc(`families/${fid}`).update({ 'paiement.refusLe': ts(maintenant - 3600e3), 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': ts(maintenant + 7 * JOUR) });
+  await recharger(julie);
+  await julie.page.locator('#abo-banner', { hasText: 'Paiement refusé' }).waitFor();
+  assert.strictEqual(await encart(julie).isVisible(), false, 'on règle d\'abord');
+  await photo('1-retard');
+  // Réglé : la carte arrive sans recharger, malgré le « Plus tard » d'avant le refus.
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif', 'abonnement.graceJusqua': null });
+  await encart(julie).waitFor({ state: 'visible' });
+  assert.match(await encart(julie).innerText(), /Passer au prélèvement[\s\S]*Un RIB n'expire pas/);
+  await julie.page.evaluate(() => document.getElementById('sepa-encart').scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' }));
+  await photo('2-regle-carte');
+  await ouvrir(julie);
+  assert.match(await g.texteFenetre(julie), /Votre paiement est réglé, merci/);
+  await photo('3-regle-fenetre');
+  await g.repondre(julie, 'Plus tard');
+  assert.strictEqual(await encart(julie).isVisible(), false, '« Plus tard » après le refus : respecté');
+
+  // La carte finit ce mois-ci.
+  const d = new Date(maintenant);
+  const fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+  const mois = d.toISOString().slice(0, 7);
+  if (fin - maintenant < 30 * JOUR) {
+    await julie.page.evaluate(() => localStorage.removeItem('papote.sepaPlusTard'));
+    await s.db.doc(`families/${fid}`).update({ 'paiement.carteExpire': mois });
+    await recharger(julie);
+    await encart(julie).waitFor({ state: 'visible' });
+    assert.match(await encart(julie).innerText(), /Votre carte expire[\s\S]*Fin \S+ : à changer/);
+    await julie.page.evaluate(() => document.getElementById('sepa-encart').scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' }));
+    await photo('4-expire-carte');
+    await ouvrir(julie);
+    await photo('5-expire-fenetre');
+    assert.strictEqual(await julie.page.locator('.dialog .sc-cb strong').innerText(), `Fin ${mois.slice(5)}/${mois.slice(2, 4)}`, 'la date dessinée est celle de sa carte');
+    const [r] = await Promise.all([
+      julie.page.waitForRequest((x) => /stripe\.test/.test(x.url())),
+      g.repondre(julie, 'Changer de carte'),
+    ]);
+    assert.ok(r);
+    assert.strictEqual(g.nbAppels('portailClient'), 1);
+    assert.strictEqual(g.nbAppels('passerAuSepa'), 0);
+  }
+});
+
+// Tanguy, 29/12 : la date dessinée suit la vraie carte de chaque client, jamais une date d'exemple.
+test('Carte dessinée : la date de chaque client, aucune si elle manque', async () => {
+  const julie = await banc.telephone('Julie');
+  await famillePayee(julie);
+  const vues = await julie.page.evaluate(async () => {
+    const { sceneCarteExpire } = await import(new URL('js/scenes.js', document.baseURI).href);
+    return ['2026-12', '2027-03', '', undefined].map((fin) => sceneCarteExpire({ fin }).querySelector('.sc-cb strong')?.textContent ?? null);
+  });
+  assert.deepStrictEqual(vues, ['Fin 12/26', 'Fin 03/27', null, null]);
 });

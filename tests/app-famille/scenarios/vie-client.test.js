@@ -52,31 +52,25 @@ async function marieCommande({ arrivee = false, code = 'taper', largeur = 360, h
   await g.toucherLeLien(marie.page, g.adresseDuLienMail((await g.codesEmail('marie@exemple.fr'))[0]));
   await g.attendreVue(marie, 'view-moi', 30_000);
   if (code === 'sans-numero') {
-    await marie.page.fill('#moi-prenom', 'Marie');
-    await marie.page.fill('#moi-tel', ''); // le numéro de la commande est proposé : elle n'en veut pas
-    await marie.page.selectOption('#moi-jour', '12');
-    await marie.page.selectOption('#moi-mois', '5');
-    await marie.page.selectOption('#moi-annee', '1985');
-    await marie.page.click('#form-moi button[type=submit]');
-    await g.repondre(marie, 'Continuer');
+    // Le numéro de la commande est proposé : « Je n'en ai pas ».
+    await g.remplirMoi(marie, { prenom: 'Marie', tel: '', sansPhoto: true });
   } else await g.remplirMoi(marie, { prenom: 'Marie' });
   await g.attendreVue(marie, 'view-home', 30_000);
   await g.fermerAccueil(marie).catch(() => {});
   return { tablette, id, marie, arriver, fid: (await s.lire(`commandes/${id}`)).fid };
 }
 
-test('avant l\'arrivée : « Appel vidéo » tient dans sa case, pas de question sur le diaporama, jamais « Mamie Emma a vu » ensuite', async () => {
+test('avant l\'arrivée : photos et invitation seulement, pas de question sur le diaporama, jamais « Mamie Emma a vu » ensuite', async () => {
   const { marie, fid, arriver } = await marieCommande();
   const p = marie.page;
   for (const [width, height] of [[360, 660], [360, 740], [375, 667], [320, 568], [393, 659]]) {
     await p.setViewportSize({ width, height });
     await p.waitForTimeout(400);
-    const deborde = await p.evaluate(() => {
-      const c = document.getElementById('tile-call').getBoundingClientRect();
-      return [...document.querySelectorAll('#tile-call .tile-icon, #tile-call > span, #tile-call .tile-note')]
-        .map((e) => e.getBoundingClientRect()).filter((r) => r.bottom > c.bottom - 2 || r.top < c.top + 2 || r.right > c.right).length;
-    });
-    assert.strictEqual(deborde, 0, `${width} × ${height} : « Appel vidéo » et « À son arrivée » dans leur case`);
+    // Avant l'arrivée (Tanguy, 29/12), l'accueil ne propose qu'envoyer des photos et inviter : pas de tuile grisée.
+    assert.strictEqual(await p.locator('#tile-call').isVisible(), false);
+    const deborde = await p.evaluate(() => [...document.querySelectorAll('.attente-tablette > button')].filter((b) => b.offsetParent)
+      .map((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth + 1; }));
+    assert.deepStrictEqual(deborde, [false, false], `${width} × ${height} : les deux boutons tiennent dans l'écran`);
   }
   await p.setViewportSize({ width: 360, height: 660 });
   await capture(marie, 'tuile-avant-arrivee');
@@ -131,7 +125,7 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   await g.attendreVue(marie, 'view-abonnement');
   await p.locator('#btn-retracter').click();
   const fenetre = p.locator('.dialog-back:not(.closing) .dialog').last();
-  assert.deepStrictEqual((await fenetre.getByRole('button').allInnerTexts()).filter((x) => x.trim()).sort(), ['Annuler ma commande', 'Garder Papote']);
+  assert.deepStrictEqual((await fenetre.getByRole('button').allInnerTexts()).filter((x) => x.trim()).sort(), ['Annuler ma commande', 'Garder Papote', 'Mamie Emma nous a quittés']);
   await capture(marie, 'annuler-la-commande');
   await g.repondre(marie, 'Annuler ma commande');
   await p.locator('.dialog-back:not(.closing)', { hasText: 'Je renvoie la tablette' }).waitFor({ timeout: 15_000 });
@@ -158,9 +152,9 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
     await s.calme();
   };
   await bouton(tg, 'Matériel reçu').click();
-  await corps(tg).locator('label', { hasText: 'la tablette (130' }).click();
+  await corps(tg).locator('label', { hasText: 'la tablette (150' }).click();
   await enregistrer('Enregistrer le retour');
-  assert.match(await corps(tg).innerText(), /Le prélèvement de 80,00\s€ n'est pas passé/, 'la somme refusée, pas les 140 €');
+  assert.match(await corps(tg).innerText(), /Le prélèvement de 130,00\s€ n'est pas passé/, 'la somme refusée, pas les 190 €');
   await capture(tg, 'admin-carte-refusee');
   const recu = s.boite.slice(n).find((m) => m.a === 'marie@exemple.fr');
   assert.match(recu.sujet, /reçu votre colis/);
@@ -168,7 +162,7 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   await p.reload();
   await g.attendreVue(marie, 'view-profile', 30_000).catch(() => {});
   if (await g.vue(marie) !== 'view-profile') await g.ouvrirProfil(marie);
-  await p.locator('#retour-info', { hasText: /Il reste 80\s€ à régler/ }).waitFor({ timeout: 15_000 });
+  await p.locator('#retour-info', { hasText: /Il reste 130\s€ à régler/ }).waitFor({ timeout: 15_000 });
   assert.doesNotMatch(await p.locator('#abo-card').innerText(), /à nous rendre|remboursés/);
   await p.locator('#retour-box').scrollIntoViewIfNeeded();
   await capture(marie, 'reste-a-regler');
@@ -176,9 +170,9 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   s.stripe.carteChangee(id);
   await bouton(tg, 'Matériel reçu').click();
   // « Matériel reçu » rouvert garde la case déjà cochée (la toucher la décocherait : tablette retrouvée).
-  const caseTablette = corps(tg).locator('label', { hasText: 'la tablette (130' }).locator('input');
+  const caseTablette = corps(tg).locator('label', { hasText: 'la tablette (150' }).locator('input');
   assert.ok(await caseTablette.isChecked(), 'la case de la tablette est restée cochée');
-  await enregistrer(/Prélever 80\s€/);
+  await enregistrer(/Prélever 130\s€/);
   assert.strictEqual((await s.lire(`commandes/${id}`)).restitution.statut, 'rendue');
 });
 
@@ -217,9 +211,11 @@ test('numéro tapé à la commande : proposé à celui qui a payé, confirmé pa
   await g.toucherLeLien(p, g.adresseDuLienMail((await g.codesEmail('marie.tel@exemple.fr'))[0]));
   await g.attendreVue(marie, 'view-moi', 30_000);
   const champ = () => p.inputValue('#moi-tel');
-  const aide = () => p.locator('#moi-tel-aide').innerText();
   assert.strictEqual(await champ(), '06 12 34 56 78');
-  assert.match(await aide(), /^C'est le numéro de votre commande, à confirmer par un code SMS\./);
+  await g.moiSuite(marie); // prénom de la commande déjà là
+  await g.moiPage(marie, 'photo');
+  await p.click('#moi-sans');
+  await g.moiPage(marie, 'tel');
   await p.locator('#moi-tel').scrollIntoViewIfNeeded();
   await capture(marie, 'tel-commande');
 
@@ -230,16 +226,16 @@ test('numéro tapé à la commande : proposé à celui qui a payé, confirmé pa
   await p.keyboard.type('9');
   assert.strictEqual(await champ(), '0612395678');
 
-  // Changé : la phrase s'en va. Effacé, puis page rechargée par le téléphone : il ne revient pas.
-  await p.fill('#moi-tel', '0698765432');
-  assert.doesNotMatch(await aide(), /commande/);
+  // Effacé, puis page rechargée par le téléphone : il ne revient pas.
   await p.fill('#moi-tel', '');
   await p.waitForTimeout(600);
   await p.reload();
   await g.attendreVue(marie, 'view-moi', 30_000);
   assert.strictEqual(await champ(), '');
 
-  // Gardé : rien sur sa fiche tant que le code du SMS n'est pas tapé.
+  // La page du numéro est revenue (04/12) : retour aux premières. Gardé : rien sur sa fiche tant que le code du SMS n'est pas tapé.
+  await p.click('#moi-retour');
+  await p.click('#moi-retour');
   await g.remplirMoi(marie, { prenom: 'Marie', tel: '06 12 34 56 78', code: 'plus-tard' });
   await p.getByRole('button', { name: 'Entrer dans ma famille' }).click(); // page rechargée : le lien de l'e-mail est déjà servi
   await g.attendreVue(marie, 'view-home', 30_000);
@@ -253,7 +249,6 @@ test('numéro tapé à la commande : proposé à celui qui a payé, confirmé pa
   await g.seConnecter(paul, 'paul.tel@exemple.fr', `?code=${(await s.lire(`families/${fid}`)).code}`);
   await g.attendreVue(paul, 'view-moi', 30_000);
   assert.strictEqual(await paul.page.inputValue('#moi-tel'), '');
-  assert.doesNotMatch(await paul.page.locator('#moi-tel-aide').innerText(), /commande/);
 });
 
 test('numéro de la commande gardé tel quel, avec ses espaces : le SMS part, le code le pose sur la fiche', async () => {
@@ -264,12 +259,15 @@ test('numéro de la commande gardé tel quel, avec ses espaces : le SMS part, le
   await g.toucherLeLien(p, g.adresseDuLienMail((await g.codesEmail('lea.tel@exemple.fr'))[0]));
   await g.attendreVue(lea, 'view-moi', 30_000);
   assert.strictEqual(await p.inputValue('#moi-tel'), '06 12 34 56 78');
-  await p.selectOption('#moi-jour', '12');
-  await p.selectOption('#moi-mois', '5');
-  await p.selectOption('#moi-annee', '1985');
-  await p.click('#form-moi button[type=submit]');
-  await g.repondre(lea, 'Continuer'); // sans photo
+  await g.moiSuite(lea);
+  await g.moiPage(lea, 'photo');
+  await p.click('#moi-sans');
+  await g.moiPage(lea, 'tel');
+  await g.moiSuite(lea);
   await g.etapeCode(lea);
+  await g.moiPage(lea, 'anniv');
+  await g.choisirAnniv(lea);
+  await g.moiSuite(lea);
   await g.attendreVue(lea, 'view-home', 30_000);
   await g.attendreBase(async () => (await g.liste(`families/${fid}/members`)).some((m) => m.telephone === '06 12 34 56 78'), 'numéro confirmé sur la fiche');
 });

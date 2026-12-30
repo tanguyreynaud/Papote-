@@ -269,8 +269,8 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
   await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
-  await paul.page.locator('.guide-back').waitFor();
-  assert.match(await paul.page.locator('.guide').innerText(), /Touchez « Envoyer une photo », en haut de l'accueil/);
+  await paul.page.locator('#sheet-post.premier').waitFor();
+  assert.match(await paul.page.locator('#sheet-post').innerText(), /Envoyez\s*votre\s*première\s*photo/);
 });
 
 // Barre du bas Accueil, Photos, Réglages, Aide (Tanguy, 07/12) ; « Besoin d'aide ? » gardé en haut de Réglages et de

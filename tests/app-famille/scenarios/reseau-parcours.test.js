@@ -146,16 +146,18 @@ test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour
   await g.seConnecter(paul, 'paul@exemple.fr', `?code=${code}`);
   await g.attendreVue(paul, 'view-moi');
   await p.fill('#moi-prenom', 'Paul');
-  await p.fill('#moi-tel', '0611223344');
   await p.click('#form-moi .genre-btn[data-genre="homme"]');
-  await p.selectOption('#moi-mois', '5');
+  await g.moiSuite(paul);
+  await p.click('#moi-sans');
+  await p.fill('#moi-tel', '0611223344');
   await p.reload();
-  await g.attendreVue(paul, 'view-moi');
+  await g.moiPage(paul, 'tel'); // la page où il en était
   // Ce qui était tapé est toujours là (un iPhone recharge la page au retour de l'appareil photo).
   assert.strictEqual(await p.inputValue('#moi-prenom'), 'Paul', 'le prénom tapé est gardé');
   assert.strictEqual(await p.inputValue('#moi-tel'), '0611223344', 'le numéro tapé est gardé');
-  assert.strictEqual(await p.inputValue('#moi-mois'), '5', 'le mois choisi est gardé');
   assert.strictEqual(await p.locator('#form-moi .genre-btn[data-genre="homme"]').getAttribute('aria-checked'), 'true', '« Je suis » est gardé');
+  await p.click('#moi-retour');
+  await p.click('#moi-retour');
   await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme' });
   await g.attendreVue(paul, 'view-join');
   await p.reload();

@@ -3,7 +3,7 @@
 import {
   db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
-import { notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate } from './ui.js';
+import { notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
 import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
 
 const $ = (id) => document.getElementById(id);
@@ -205,9 +205,7 @@ async function remove(kind, id) {
   const parti = await ecrireSansAttendre(batch.commit());
   // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11), dans la fenêtre de la question (29/12).
   const mot = kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé';
-  // Sans réseau, rien n'est encore supprimé : on ne le dit pas fait.
-  return parti ? [mot, '', { bref: true }]
-    : ['Pas de réseau', `${kind === 'reminders' ? 'Le rappel' : 'L\'anniversaire'} sera supprimé dès son retour.`, { sobre: true }];
+  return parti ? [mot, '', { bref: true }] : GARDE;
 }
 const supprimer = (question, kind, id, li) => questionFaire(question, async () => {
   const depart = partir(li);

@@ -39,7 +39,7 @@ test('Entrée dans la famille avec le numéro de Julie : refusé avec son préno
 
   // Accepté : « Vos informations » revient, le numéro refusé et le message affichés.
   await g.attendreVue(paul, 'view-moi', 30_000);
-  await paul.page.locator('#moi-error', { hasText: 'Ce numéro est déjà celui de Julie dans la famille.' }).waitFor();
+  await paul.page.locator('#moi-error', { hasText: "C'est déjà le numéro de Julie" }).waitFor();
   assert.strictEqual((await paul.page.inputValue('#moi-tel')).replace(/\D/g, '').slice(-9), telJulie.slice(1));
   const fichePaul = async () => (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'paul@exemple.fr');
   assert.ok(!(await fichePaul()).telephone, 'aucun numéro écrit sur la fiche de Paul');

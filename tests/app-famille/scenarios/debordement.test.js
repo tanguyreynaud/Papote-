@@ -174,7 +174,8 @@ async function installerCache(t) {
       await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       const b = bouton.getBoundingClientRect();
       const ici = `défilé de ${Math.round(scrollY)} px`;
-      if (getComputedStyle(bouton).position !== 'static') out.add(`bouton ${getComputedStyle(bouton).position}`);
+      // « relative » sans décalage : dans la page aussi (sa petite image s'y place, 29/12).
+      if (!['static', 'relative'].includes(getComputedStyle(bouton).position)) out.add(`bouton ${getComputedStyle(bouton).position}`);
       // Une ligne de la page, pas une pastille posée : la largeur des tuiles.
       const tuiles = document.querySelector('#view-home .tiles').getBoundingClientRect();
       if (Math.abs(b.left - tuiles.left) > 1 || Math.abs(b.right - tuiles.right) > 1) out.add(`bouton pas de la largeur des tuiles (${Math.round(b.left)}-${Math.round(b.right)} / ${Math.round(tuiles.left)}-${Math.round(tuiles.right)})`);
