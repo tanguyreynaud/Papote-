@@ -517,6 +517,18 @@ async function revenirSurAppli(t) {
   await t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 }
 
+/** « Réglons la tablette » : `n` fois « Suivant », en laissant passer la garde du double appui (INTRO_PAUSE_MS). */
+async function introSuivant(t, n = 1) {
+  for (let i = 0; i < n; i++) {
+    const points = t.page.locator('.intro-back .guide-dots span');
+    const avant = await points.evaluateAll((ps) => ps.findIndex((p) => p.classList.contains('on')));
+    await t.page.waitForTimeout(450);
+    await t.page.locator('.intro-back .intro-next').click();
+    await t.page.waitForFunction((a) => [...document.querySelectorAll('.intro-back .guide-dots span')].findIndex((p) => p.classList.contains('on')) === a + 1, avant);
+  }
+  await t.page.waitForTimeout(450);
+}
+
 /** Ferme le réglage pas à pas (« Plus tard ») et le petit guide (« Passer ») s'ils s'affichent. */
 async function fermerAccueil(t) {
   await t.page.waitForTimeout(300);
@@ -1154,7 +1166,7 @@ module.exports = {
   clavierHaut, clavierRange, CAPTURES_CLAVIER,
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
-  vue, attendreVue, visible, repondre, faitBref, rate, texteFenetre, photo, video,
-  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
+  vue, attendreVue, visible, repondre, texteFenetre, photo, video, faitBref, rate,
+  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, introSuivant, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };

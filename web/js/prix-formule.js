@@ -28,10 +28,10 @@ export function textesSos(box) {
   return box ? {
     option: 'Fait sonner l\'appli Papote de toute la famille. Ce n\'est pas un service d\'urgence : 15 ou 112.',
     ordre: '« Appeler » suit cet ordre. Le SOS fait sonner l\'appli Papote de toute la famille en même temps, sans SMS : gardez les notifications autorisées.',
-    aide: 'Toute la famille en même temps : l\'appli Papote sonne sur chaque téléphone, et le premier qui décroche a l\'appel. Il n\'y a ni SMS ni appel téléphonique : chacun garde l\'appli Papote avec les notifications autorisées. Si la box est en panne ou débranchée, le SOS ne peut pas partir. Ce n\'est pas un service d\'urgence : en cas d\'urgence, appelez le 15 ou le 112.',
+    aide: 'Toute la famille en même temps : l\'appli Papote sonne sur chaque téléphone, et le premier qui décroche a l\'appel. Il n\'y a ni SMS ni appel téléphonique : chacun garde l\'appli Papote avec les notifications autorisées. Si la box est en panne ou débranchée, le SOS ne peut pas partir. Ce n\'est pas un service d\'urgence : en cas d\'urgence, appelez le 15 ou le 112.',
   } : {
     option: 'Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.',
     ordre: '« Appeler » et le SOS suivent cet ordre. Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un. Si aucun ne répond, l\'appli prévient toute la famille.',
-    aide: 'La tablette envoie un SMS aux 5 premiers de l\'ordre d\'appel, puis les appelle un par un, jusqu\'à ce que l\'un d\'eux réponde. Les autres proches ne reçoivent ni SMS ni appel. Si aucun des 5 ne répond, l\'appli prévient toute la famille. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d\'appel et SOS ». Ce n\'est pas un service d\'urgence : en cas d\'urgence, appelez le 15 ou le 112.',
+    aide: 'La tablette envoie un SMS aux 5 premiers de l\'ordre d\'appel, puis les appelle un par un, jusqu\'à ce que l\'un d\'eux réponde. Les autres proches ne reçoivent ni SMS ni appel. Si aucun des 5 ne répond, l\'appli prévient toute la famille. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d\'appel et SOS ». Ce n\'est pas un service d\'urgence : en cas d\'urgence, appelez le 15 ou le 112.',
   };
 }

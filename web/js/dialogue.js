@@ -178,6 +178,83 @@ export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette
   return fin;
 }
 
+// Toute l'action dans la même fenêtre (Tanguy 29/12 : « le chargement, la suppression de la carte etc., ça devrait rester
+// dans la même popup, et ça pour tout ») : la question, puis « Suppression… » sur place (boutons retirés, même taille),
+// puis « Carte supprimée » qui se ferme seule, ou l'erreur avec « Réessayer ». travail() fait l'action ; erreur(e) rend
+// le texte à montrer. Rend true si l'action est faite, false si annulée ou abandonnée après une erreur.
+export function confirmerEtFaire(texte, { oui = 'Confirmer', danger = false, enCours = 'Un instant…', fait = 'C\'est fait', travail, erreur = (e) => (e && e.message) || 'Ça n\'a pas marché. Réessayez.' }) {
+  let api = null;
+  let reussi = false;
+  let occupe = false;
+  const lancer = async () => {
+    if (occupe) return;
+    occupe = true;
+    api.classe('mal', false);
+    api.classe('en-cours', true);
+    api.texte(enCours);
+    api.boutons([]);
+    try {
+      await travail();
+      reussi = true;
+      api.classe('en-cours', false);
+      api.classe('bien', true);
+      // Le dessin du haut devient une coche : la corbeille verte se lisait « en train de supprimer ».
+      const use = document.querySelector('.dialog-back:not(.closing) .dialog-suivi .dialog-icone use');
+      if (use) use.setAttribute('href', '#i-check');
+      api.texte(fait);
+      api.boutons([{ label: 'OK', value: true, cls: 'primary' }]);
+      setTimeout(() => { if (api.ouverte()) api.fermer(true); }, 1400);
+    } catch (e) {
+      api.classe('en-cours', false);
+      api.classe('mal', true);
+      api.texte(erreur(e));
+      api.boutons([{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', cls: 'primary', action: lancer }]);
+    }
+    occupe = false;
+  };
+  const fin = dialog(texte, [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: oui, cls: danger ? 'primary danger-btn' : 'primary', action: () => lancer() },
+  ], { icone: iconeAdmin(texte, { danger }), danger, cls: 'dialog-admin dialog-suivi', api: (a) => { api = a; } }).then(() => reussi);
+  mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
+// Plusieurs réponses possibles dans une fenêtre, l'une sous l'autre : [{ libelle, valeur, principal }]. Celle qui a un travail
+// (enCours, travail, puis fait et suite : titre et texte de la fin, erreur) le fait dans la même fenêtre. Rend la valeur touchée, sinon null.
+export function choisirReponse(titre, texte, reponses) {
+  let api = null;
+  let occupe = false;
+  const faire = async (r) => {
+    if (occupe) return;
+    occupe = true;
+    api.classe('mal', false);
+    api.classe('en-cours', true);
+    api.texte(r.enCours);
+    api.boutons([]);
+    try {
+      await r.travail();
+      api.classe('en-cours', false);
+      api.classe('bien', true);
+      api.titre(r.fait);
+      api.texte(r.suite || '');
+      api.boutons([{ label: 'OK', value: r.valeur, cls: 'primary' }]);
+      setTimeout(() => { if (api.ouverte()) api.fermer(r.valeur); }, 1800);
+    } catch (e) {
+      api.classe('en-cours', false);
+      api.classe('mal', true);
+      api.texte(r.erreur(e));
+      api.boutons([{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', cls: 'primary', action: () => faire(r) }]);
+    }
+    occupe = false;
+  };
+  const fin = dialog(texte, reponses.map((r) => ({ label: r.libelle, cls: r.principal ? 'primary' : 'secondary', ...(r.travail ? { action: () => faire(r) } : { value: r.valeur }) })),
+    { title: titre, icone: 'help', cls: 'dialog-admin dialog-suivi', stack: true, croix: true, api: (a) => { api = a; } }).then((v) => v || null);
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
 // Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
 // Pendant l'attente : le dessin tourne, « Fermer » laisse l'action continuer. maj({ titre, texte }, 'ok'|'ko') montre
 // la réponse avec « OK » ; une réponse arrivée après « Fermer » rouvre une fenêtre (le code qui appelle s'en charge).
@@ -223,16 +300,22 @@ export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
   // Sauf la fenêtre d'attente (« Noté… ») et la fenêtre « Modifier » du téléphone, qui se ferment : la bulle y disparaîtrait avec son « Annuler ».
   const ouverte = document.querySelector('dialog[open]:not(.attente-papote):not(.feuille-saisie)');
   const parent = ouverte || document.body;
+  const dejaLa = bulle.classList.contains('visible') && bulle.parentNode === parent;
   if (bulle.parentNode !== parent) parent.append(bulle);
   const mot = document.createElement('span');
   mot.className = 'bulle-texte';
-  mot.textContent = `${texte} ✓`;
+  mot.textContent = !annuler && !ouverte ? texte : `${texte} ✓`;
   bulle.replaceChildren(mot);
   bulle.classList.toggle('avec-annuler', !!annuler);
+  // Sans « Annuler » ni fenêtre ouverte : au milieu de l'écran, en carte, à l'endroit où était la fenêtre d'attente
+  // (Tanguy 29/12 : « le toast noir en bas, ça devrait se faire dans la popup, c'est bien plus visible »).
+  bulle.classList.toggle('centre', !annuler && !ouverte);
   if (annuler) bulle.append(boutonAnnuler(annuler));
+  // Bulle neuve ou déplacée : un premier dessin invisible, pour qu'elle arrive en fondu (balayage fluide, 29/12).
+  if (!dejaLa) { bulle.classList.remove('visible'); void bulle.offsetWidth; }
   bulle.classList.add('visible');
   clearTimeout(minuterie);
-  minuterie = setTimeout(() => bulle.classList.remove('visible', 'avec-annuler'), annuler ? DUREE_ANNULER : 2200);
+  minuterie = setTimeout(() => bulle.classList.remove('visible', 'avec-annuler'), annuler ? DUREE_ANNULER : bulle.classList.contains('centre') ? 1600 : 2200);
 }
 function boutonAnnuler(annuler) {
   const b = document.createElement('button');
@@ -363,9 +446,17 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
   liste.hidden = true;
   const elements = actions.filter(Boolean);
   elements.forEach((a, i) => {
-    if (a.section) {
-      // Un titre de groupe seulement s'il est suivi d'au moins une action.
-      if (!elements[i + 1] || elements[i + 1].section) return;
+    if (a.section != null) {
+      // Un titre de groupe seulement s'il est suivi d'au moins une action (et jamais en tête du menu).
+      if (!elements[i + 1] || elements[i + 1].section != null || (!a.section && !liste.children.length)) return;
+      if (!a.section) {
+        // Section sans titre : un simple trait entre deux groupes d'actions.
+        const trait = document.createElement('div');
+        trait.className = 'menu-points-trait';
+        trait.setAttribute('role', 'separator');
+        liste.append(trait);
+        return;
+      }
       const titreGroupe = document.createElement('p');
       titreGroupe.className = 'menu-points-section';
       titreGroupe.setAttribute('role', 'presentation');
@@ -513,6 +604,8 @@ export function ligneModifiable(libelle, affiche, opts) {
     proposerAnnuler(() => opts.enregistrer(a));
   };
   const dt = h('dt', { class: 'modifiable' }, libelle);
+  // Sur ordinateur, « Modifier » de la carte (modifierCarte) relit chaque ligne par ici.
+  dd._modif = { libelle, opts, ancienne, confirmerChangement };
   const lecture = () => {
     dd.classList.remove('en-saisie');
     dt.classList.remove('en-saisie');
@@ -549,8 +642,10 @@ export function ligneModifiable(libelle, affiche, opts) {
       corps = h('div', { class: 'feuille-liste', role: 'radiogroup', 'aria-label': libelle }, boutons.map(([, b]) => b));
     } else {
       const texte = !opts.type && !opts.mode && !opts.court;
-      champ = texte && (opts.long || brut.length > 24)
-        ? h('textarea', { rows: opts.long ? 5 : 3, class: 'feuille-champ' })
+      // Commentaire, remarque, note : toujours une grande zone de texte (Tanguy 29/12 : « la popup commentaire est trop petite »).
+      const long = opts.long || /commentaire|remarque|note|message/i.test(libelle);
+      champ = texte && (long || brut.length > 24)
+        ? h('textarea', { rows: long ? 6 : 3, class: 'feuille-champ' + (long ? ' feuille-champ-long' : '') })
         : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
       champ.value = brut;
       champ.setAttribute('aria-label', libelle);
@@ -592,9 +687,15 @@ export function ligneModifiable(libelle, affiche, opts) {
     };
     ok.addEventListener('click', valider);
     non.addEventListener('click', fermer);
-    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
-    // Toucher le fond sombre ferme, comme les autres fenêtres.
-    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    // Un toucher à côté ne ferme plus (Tanguy 29/12 : « quand on clique à côté d'une popup ça ne devrait pas nous faire
+    // quitter ») : Annuler, Échap ou le bouton retour. Une saisie changée demande d'abord si on l'abandonne.
+    const change = () => (choix ? choisi : champ.value) !== (choix && opts.liste ? (opts.valeur || '') : brut);
+    feuille.addEventListener('cancel', async (e) => {
+      e.preventDefault();
+      if (ok.disabled) return;
+      // Échap est un geste voulu : il annule tout de suite. Seul un long texte changé demande avant d'être perdu.
+      if (!change() || !(champ && champ.tagName === 'TEXTAREA') || await demander('Abandonner la modification ?', { oui: 'Abandonner', non: 'Continuer' })) fermer();
+    });
     feuille.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'BUTTON' && !e.target.classList.contains('feuille-choix'))) return;
       e.preventDefault();
@@ -628,7 +729,11 @@ export function modifierDansFenetre(titre, champs, enregistrer) {
     const feuille = h('dialog', { class: 'feuille-saisie', 'aria-label': titre }, h('h2', { class: 'feuille-titre' }, titre),
       h('div', { class: 'feuille-champs' }, entrees.map(([, , l]) => l)), h('div', { class: 'feuille-boutons' }, non, ok));
     let fait = false;
-    feuille.addEventListener('close', () => { feuille.remove(); fini(fait); });
+    // Une autre adresse (bouton retour, lien) : la fenêtre se ferme sans rien enregistrer, comme pour une seule ligne.
+    const adresse = location.hash;
+    const surAdresse = () => { if (location.hash !== adresse && !ok.disabled) fermer(); };
+    addEventListener('hashchange', surAdresse);
+    feuille.addEventListener('close', () => { removeEventListener('hashchange', surAdresse); feuille.remove(); fini(fait); });
     const fermer = () => { if (feuille.open) feuille.close(); };
     const valider = async () => {
       if (ok.disabled) return;
@@ -642,8 +747,12 @@ export function modifierDansFenetre(titre, champs, enregistrer) {
     };
     ok.addEventListener('click', valider);
     non.addEventListener('click', fermer);
-    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
-    feuille.addEventListener('click', (e) => { if (e.target === feuille && !ok.disabled) fermer(); });
+    // Pas de fermeture par un toucher à côté (29/12) ; Échap annule.
+    feuille.addEventListener('cancel', async (e) => {
+      e.preventDefault();
+      if (ok.disabled) return;
+      fermer();
+    });
     feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
     document.body.append(feuille);
     feuille.showModal();
@@ -748,4 +857,100 @@ export function faitEnGras(el, texte) {
   const fort = document.createElement('strong');
   fort.textContent = m ? m[1] : t;
   el.replaceChildren(fort, m ? ' ' + m[3] : '');
+}
+
+// Sur ordinateur (style « Lecture d'abord », choix de Tanguy 29/12) : les fiches se lisent, sans crayon ni survol, et un
+// petit « Modifier » par carte ouvre une fenêtre avec toutes ses lignes modifiables. Chaque ligne changée part par son
+// propre enregistrement (celui de ligneModifiable), l'une après l'autre ; une erreur reste dans la fenêtre.
+export function modifierCarte(titre, dds) {
+  const lignes = dds.map((dd) => dd._modif).filter(Boolean);
+  if (!lignes.length) return Promise.resolve(false);
+  return new Promise((fini) => {
+    const entrees = lignes.map((m) => {
+      const { libelle, opts } = m;
+      const choix = opts.liste || (opts.options ? opts.options.map(([valeur, t]) => ({ valeur, titre: t })) : null);
+      const brut = opts.liste ? (opts.valeur || '') : (opts.valeur == null ? '' : String(opts.valeur));
+      let champ;
+      if (choix) {
+        champ = h('select', { class: 'feuille-champ' }, choix.map((c) => h('option', { value: c.valeur }, c.titre)));
+        champ.value = brut;
+      } else {
+        const long = opts.long || /commentaire|remarque|note|message/i.test(libelle);
+        champ = long || (!opts.type && !opts.mode && !opts.court && brut.length > 24)
+          ? h('textarea', { rows: long ? 4 : 2, class: 'feuille-champ' })
+          : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, class: 'feuille-champ', maxlength: opts.court ? String(opts.court) : null });
+        champ.value = brut;
+        if (opts.aide) champ.placeholder = opts.aide;
+        // Vendeurs déjà utilisés proposés sous le champ (sans majuscules ni accents), comme pour une seule ligne.
+        if (opts.propositions) {
+          const liste = typeof opts.propositions === 'function' ? opts.propositions() : opts.propositions;
+          m.datalist = propositionsSous(champ, (liste || []).map((x) => (typeof x === 'string' ? x : (x.valeur || x.titre || ''))));
+        }
+      }
+      champ.setAttribute('aria-label', libelle);
+      const etiquette = h('label', { class: 'feuille-etiquette' }, h('span', {}, libelle),
+        h('span', { class: 'feuille-ligne' }, champ, opts.suffixe ? h('span', { class: 'feuille-suffixe' }, opts.suffixe) : null), m.datalist || null);
+      return { m, champ, brut, etiquette };
+    });
+    // opts.si(lire) : ligne montrée seulement selon ce qui est choisi plus haut (catégorie d'un article, 29/12). Cachée,
+    // elle ne s'enregistre pas. lire('Catégorie') : valeur du champ, null s'il est caché ou absent.
+    const cachee = (e) => e.etiquette.style.display === 'none';
+    const lire = (libelle) => { const e = entrees.find((x) => x.m.libelle === libelle); return e && !cachee(e) ? e.champ.value : null; };
+    const ajuster = () => entrees.forEach((e) => { if (e.m.opts.si) e.etiquette.style.display = e.m.opts.si(lire) ? '' : 'none'; });
+    entrees.forEach((e) => e.champ.addEventListener('change', ajuster));
+    ajuster();
+    const msg = h('p', { class: 'feuille-erreur error', hidden: true });
+    const ok = h('button', { type: 'button', class: 'primary' }, 'Enregistrer');
+    const non = h('button', { type: 'button', class: 'secondary' }, 'Annuler');
+    const feuille = h('dialog', { class: 'feuille-saisie feuille-carte', 'aria-label': `Modifier : ${titre}` }, h('h2', { class: 'feuille-titre' }, titre),
+      h('div', { class: 'feuille-champs' }, entrees.map((e) => e.etiquette)), msg, h('div', { class: 'feuille-boutons' }, non, ok));
+    let fait = false;
+    // Une autre adresse (bouton retour, lien) : la fenêtre se ferme sans rien enregistrer, comme pour une seule ligne.
+    const adresse = location.hash;
+    const surAdresse = () => { if (location.hash !== adresse && !ok.disabled) fermer(); };
+    addEventListener('hashchange', surAdresse);
+    feuille.addEventListener('close', () => { removeEventListener('hashchange', surAdresse); feuille.remove(); fini(fait); });
+    const fermer = () => { if (feuille.open) feuille.close(); };
+    const valider = async () => {
+      if (ok.disabled) return;
+      msg.hidden = true;
+      // D'abord tout lire : une valeur illisible arrête avant le moindre envoi.
+      const changes = [];
+      for (const e of entrees) {
+        const saisi = e.champ.value;
+        if (saisi === e.brut || cachee(e)) continue;
+        let v;
+        try { v = e.m.opts.convertir ? e.m.opts.convertir(saisi) : saisi; } catch (err) { msg.textContent = `${e.m.libelle} : ${err.message}`; msg.hidden = false; e.champ.focus(); return; }
+        if (memeValeur(v, e.m.ancienne())) continue;
+        changes.push([e, v]);
+      }
+      if (!changes.length) { fermer(); return; }
+      for (const [e, v] of changes) if (!await e.m.confirmerChangement(v)) return;
+      retirerAnnuler();
+      ok.disabled = true;
+      boutonCharge(ok, true);
+      for (const [e, v] of changes) {
+        if (!await e.m.opts.enregistrer(v)) {
+          ok.disabled = false; boutonCharge(ok, false);
+          msg.textContent = `${e.m.libelle} : pas enregistré. Réessayez.`; msg.hidden = false;
+          return;
+        }
+        e.brut = e.champ.value;
+        fait = true;
+      }
+      fermer();
+      // « Annuler » dans la bulle remet tout ce qui vient de changer, comme pour une seule ligne.
+      const avant = changes.map(([e, v]) => [e, e.m.ancienne(), v]);
+      if (avant.every(([e, a]) => a !== undefined && e.m.opts.annulable !== false)) {
+        proposerAnnuler(async () => { for (const [e, a] of avant) if (!await e.m.opts.enregistrer(a)) return false; return true; });
+      }
+    };
+    ok.addEventListener('click', valider);
+    non.addEventListener('click', fermer);
+    feuille.addEventListener('cancel', (e) => { e.preventDefault(); if (!ok.disabled) fermer(); });
+    feuille.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); valider(); } });
+    document.body.append(feuille);
+    feuille.showModal();
+    entrees[0].champ.focus();
+  });
 }

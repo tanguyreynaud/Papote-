@@ -9,6 +9,7 @@
 //                                            même quittée ou écran éteint (volet du téléphone)
 //   reglages() : la page Android de Papote (Autorisations), quand caméra ou micro sont refusés pour de bon
 //   autorisation(quoi) / demander(quoi) : notifications, caméra et micro (page « Configurer votre téléphone »)
+//   agenda(titre, texte, debut, fin, regle) : l'agenda du téléphone, évènement rempli (mon-agenda.js)
 //   contact(nom, tel) : fiche « Créer un contact » d'Android ; évènement 'papote-contact' {ok}
 //   preparerVideo(nom, taille, maxSecondes, pour) / annulerVideo() : vidéo rendue légère par le téléphone
 

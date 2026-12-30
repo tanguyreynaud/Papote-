@@ -104,7 +104,7 @@ const GESTES = [
     faire: async (t) => { await t.page.fill('#invite-email', 'marc@exemple.fr'); await t.page.locator('#invite-email').press('Enter'); await repondre(t, 'Inviter'); },
     fait: async (f) => (await g.liste(`families/${f.fid}/invitations`)).some((i) => i.email === 'marc@exemple.fr') },
   { nom: 'Supprimer un rappel', aller: (t) => g.ouvrirTuile(t, 'agenda'), dit: /Rappel supprimé/,
-    faire: async (t) => { await t.page.click('button[aria-label="Supprimer ce rappel"]'); await repondre(t, 'Supprimer'); },
+    faire: async (t) => { await t.page.click('#reminders .member-more'); await repondre(t, 'Supprimer'); await t.page.locator('.dialog', { hasText: 'Supprimer le rappel' }).waitFor(); await repondre(t, 'Supprimer'); },
     fait: async (f) => !(await g.liste(`families/${f.fid}/reminders`)).length },
   { nom: 'Retirer Paul', aller: g.ouvrirFamille, dit: /ne fait plus partie/,
     faire: async (t) => { await membre(t, 'Paul'); await repondre(t, 'Retirer de la famille'); await repondre(t, 'Retirer'); },

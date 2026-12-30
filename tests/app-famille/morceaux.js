@@ -65,6 +65,9 @@ const MORCEAUX = [
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
+    'retard-regle.test.js', // 29/12 (arrêt pour impayé annoncé, puis retard réglé)
+    'offrir-admin.test.js', // 25/12 (service offert à une famille abonnée, contrôle de nuit dans « À faire »)
+    'panne-prorata-admin.test.js', // 29/12 (panne finie : rembourser les jours sans tablette ?)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
     'carte-payeur.test.js', // 24/12 (payeur changé dans l'admin : sa carte est demandée)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
@@ -95,7 +98,7 @@ const MORCEAUX = [
     'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
-    'fenetre-numero.test.js', 'reactions.test.js',
+    'fenetre-numero.test.js', 'reactions.test.js', 'coeur-mamie.test.js',
   ],
   // 28/12 : 8e morceau. Avec 7, Chromium atteignait 34 min (le croisé coupe à 35) et WebKit iPhone 15 jusqu'à 42-45 min :
   // les derniers de chaque morceau y passent.
@@ -115,6 +118,8 @@ const MORCEAUX = [
     'hors-reseau.test.js',
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
+    'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
+    'perdue-volee.test.js', // 29/12 (tablette perdue ou volée, 200 €)
   ],
 ];
 

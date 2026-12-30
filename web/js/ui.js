@@ -291,12 +291,19 @@ export function dialog(message, buttons, extra = null) {
     // action(bouton) : le bouton agit sans fermer la fenêtre (elle change ensuite par l'api) ; sinon il la ferme.
     const poserBoutons = (liste) => {
       row.replaceChildren();
-      for (const { label, value, cls, action, disabled, icone } of liste) {
+      for (const { label, value, cls, action, disabled, icone, sous } of liste) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = cls;
         b.disabled = !!disabled;
         b.textContent = label;
+        if (sous) { // une ligne grise sous le mot du bouton
+          const texte = document.createElement('span');
+          texte.className = 'menu-texte';
+          texte.textContent = label;
+          texte.append(Object.assign(document.createElement('small'), { textContent: sous }));
+          b.replaceChildren(texte);
+        }
         if (icone) {
           const rond = document.createElement('span');
           const { href, fond } = dessin(icone);
@@ -316,7 +323,12 @@ export function dialog(message, buttons, extra = null) {
       }
     };
     poserBoutons(buttons);
-    back.addEventListener('click', (e) => { if (e.target === back && !doublon(e)) close(false); });
+    // Admin (29/12) : une fenêtre où l'on écrit ne se ferme pas d'un toucher à côté (croix ou Annuler).
+    back.addEventListener('click', (e) => {
+      if (e.target !== back || doublon(e)) return;
+      if (document.body.classList.contains('admin-body') && box.querySelector('input:not([type=hidden]), textarea, select')) return;
+      close(false);
+    });
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -846,11 +858,28 @@ export function fenetreInvitation(adresse, quand) {
 
 /** Menu d'actions (bouton « ⋯ ») : renvoie la valeur choisie, ou false si annulé. */
 // icone : le petit logo rond (18/12) ; note : une phrase grise sous le titre, pour dire pourquoi un choix manque
-// (rappels, 19/12).
+// (rappels, 19/12). Une option peut avoir sous (ligne grise) et faire(), lancé pendant le toucher même : c'est ce qui
+// permet au téléphone d'ouvrir une autre appli.
 export function chooseAction(title, options, tete = null, icone = '', note = '') {
+  let api = null;
   return dialog(note, [
-    ...options.map((o) => ({ label: o.label, value: o.value, icone: o.icone, cls: o.danger ? 'secondary action-danger' : 'secondary' })),
-  ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons') + (note ? ' dialog-menu-note' : ''), tete, croix: true, icone });
+    ...options.map((o) => ({ label: o.label, sous: o.sous, value: o.value, icone: o.icone, action: o.faire && (() => { api.fermer(o.value); o.faire(); }), cls: o.danger ? 'secondary action-danger' : 'secondary' })),
+  ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons') + (note ? ' dialog-menu-note' : ''), tete, croix: true, icone, api: (a) => { api = a; } });
+}
+
+/**
+ * « Ajouter à mon agenda » sur un rappel (Tanguy, 29/12, mon-agenda.js) : où le copier, et que c'est une copie.
+ * ouvrir(ou) part pendant le toucher même : c'est ce qui permet au téléphone d'ouvrir l'agenda.
+ */
+export function fenetreMonAgenda(choix, verifierRepetition, ouvrir) {
+  const NOMS = { google: 'Google Agenda', iphone: 'Agenda de l\'iPhone', fichier: 'Outlook ou un autre agenda' };
+  let api = null;
+  return dialog('C\'est une copie : si le rappel change dans Papote, votre agenda ne changera pas.', choix.map((ou) => ({
+    label: NOMS[ou], cls: 'secondary', action: () => { ouvrir(ou); api.fermer(ou); },
+  })), {
+    title: 'Ajouter à mon agenda', stack: true, croix: true, cls: 'dialog-menu dialog-menu-croix dialog-menu-boutons dialog-menu-note dialog-mon-agenda',
+    after: verifierRepetition ? ['Dans Google Agenda, vérifiez la répétition avant d\'enregistrer.'] : null, api: (a) => { api = a; },
+  });
 }
 
 /**

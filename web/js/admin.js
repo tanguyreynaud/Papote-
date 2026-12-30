@@ -6,7 +6,7 @@ import './retour.js';
 import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
-import { BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
+import { reseauConseille, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
@@ -125,12 +125,12 @@ $('btn-signout').addEventListener('click', async () => {
   }
   signOut(auth);
 });
-// Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
-// après plus d'une minute ailleurs (commande arrivée entre-temps).
+// Plus de bouton « Actualiser » : les données se relisent après chaque action, quand on revient sur l'onglet après
+// plus de 15 secondes ailleurs, et toutes les 2 minutes quand la page est à l'écran (gestion.js), sans rien montrer.
 let quitteLe = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { quitteLe = Date.now(); return; }
-  if (auth.currentUser && quitteLe && Date.now() - quitteLe > 60_000) {
+  if (auth.currentUser && quitteLe && Date.now() - quitteLe > 15_000) {
     load();
     signalerChangement();
   }
@@ -155,6 +155,14 @@ async function badgeAdmin(user) {
 }
 onAuthStateChanged(auth, async (user) => {
   const claims = user ? await badgeAdmin(user) : {};
+  // Écran d'ouverture sauté au prochain rechargement seulement pour un compte admin connecté ; sinon tout est oublié
+  // (données gardées pour la session comprises : jamais vues par un autre compte).
+  const oublier = () => {
+    try { localStorage.removeItem('papote-admin-deja'); sessionStorage.removeItem('papote-admin-donnees'); } catch (e) { /* privé */ }
+    document.documentElement.classList.remove('deja');
+  };
+  if (!user || claims.admin !== true) oublier();
+  else try { localStorage.setItem('papote-admin-deja', '1'); } catch (e) { /* privé */ }
   if (user && claims.admin !== true) {
     $('dashboard').hidden = true;
     $('signin').hidden = false;
@@ -356,17 +364,22 @@ function etapeDeReprise(etapes, etat) {
 }
 
 // Étapes de l'envoi d'une commande. ctx : { stock, sims, accessoires } (vide pour seulement compter les étapes).
-function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
+function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
+  // Le matériel de bureau ne part jamais (Tanguy, 29/12).
+  const accessoires = tous.filter((a) => a.rayon !== 'bureau');
   // Carte SIM dans chaque tablette, sauf la tablette sur la box du client (formule « wifi », 25/12) : sans carte,
   // l'étape « La carte SIM » disparaît d'elle-même.
   const internet = c.formule !== 'wifi';
   const tablette = (e) => stock.find((t) => t.id === e.tablette);
   const nom = (e) => { const t = tablette(e); return t ? t.ref || t.numero || t.modele || 'choisie' : ''; };
   const simDe = (e) => { const t = tablette(e); return sims.find((l) => l.id === (e.sim || (t && t.simId))) || null; };
+  // Resté collé sur la tablette depuis le client d'avant (verre trempé).
+  const poses = (e) => (tablette(e) || {}).poses || {};
+  const avecPoses = (e) => accessoires.map((a) => (poses(e)[a.id] ? { ...a, pose: true } : a));
   // Ce qui part vraiment : les quantités choisies à « Ce qui part », sinon celles des fiches.
-  const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule);
+  const choisis = (e) => e.articles || prevusParColis(accessoires, c.formule, poses(e));
   // Chargeur et câble sont des articles du stock depuis le 24/12 ; pas encore dans la liste : rappelés comme avant.
-  const connu = (mot) => accessoires.some((a) => mot.test(a.nom || ''));
+  const connu = (mot) => accessoires.some((a) => a.parEnvoi && mot.test(a.nom || ''));
   const fixes = () => [...(connu(/chargeur/i) ? [] : [['chargeur', 'Le chargeur']]), ...(connu(/c[âa]ble/i) ? [] : [['cable', 'Le câble']])];
   const articles = (e) => {
     const noms = quantitesEnClair(accessoires, choisis(e));
@@ -433,11 +446,11 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         choixSim.append(option('', libres.length ? 'Carte SIM…' : 'Aucune carte SIM libre', !e.sim),
           ...libres.map((l) => option(l.id, simTexte(l), l.id === e.sim)));
         const alerte = creer('p', { className: 'small error' });
-        // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues ou RED là où Orange capte moins bien chez le proche
-        // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
-        const conseil = internet && c.proche && c.proche.sim ? c.proche.sim.carte : null;
+        // Carte SIM à mettre : Bouygues ou Free, choisie à la commande (functions/couverture.js). Une autre reste possible :
+        // on le dit, sans bloquer.
+        const conseil = internet ? reseauConseille(c) : null;
         if (!e.sim && libres.length) {
-          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil)) || libres.find((l) => l.statut === 'stock');
+          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil));
           if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
         }
         const conseilP = creer('p', { className: 'small' });
@@ -453,13 +466,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           const ligneSim = sims.find((l) => l.id === ((t && t.simId) || e.sim));
           const reseau = ligneSim ? reseauDeCarte(ligneSim.operateur) : null;
           conseilP.replaceChildren();
-          if (conseil && reseau && reseau !== conseil) {
-            conseilP.append(creer('strong', {}, `Carte ${reseau} : chez ce proche, mettez une carte ${conseil}.`), creer('br'),
-              `D'après la carte de l'ARCEP, ${{ Bouygues: 'Bouygues', RED: 'SFR' }[conseil] || 'Orange'} capte mieux à son adresse.`);
-          } else if (conseil) {
-            conseilP.textContent = `Chez ce proche, ${conseil} capte le mieux.`;
-          }
           if (!internet) conseilP.textContent = 'Sur la box du client : pas de carte SIM.';
+          else if (!conseil) conseilP.textContent = 'Réseau à vérifier.';
+          else if (ligneSim && ligneSim.operateur && reseau !== conseil) conseilP.append(creer('strong', {}, `Mettez une carte SIM ${conseil}, pas celle-ci.`));
+          else conseilP.textContent = `Carte SIM à mettre : ${conseil}.`;
           maj();
         };
         choix.addEventListener('change', majChoix);
@@ -837,17 +847,17 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: 'Combien de chaque ? Ces quantités sortent du stock. En option : 0 si vous n\'en donnez pas.',
       saute: (e) => !accessoires.length || !enMain(e),
       contenu(zone, e, maj) {
-        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        e.articles = e.articles || prevusParColis(accessoires, c.formule, poses(e));
         const manque = creer('p', { className: 'small texte-ko', role: 'status' });
         const verifier = () => {
-          const noms = oublies(accessoires, e.articles, c.formule);
+          const noms = oublies(accessoires, e.articles, c.formule, poses(e));
           manque.textContent = noms.length ? `Obligatoire : ${noms.join(', ')}.` : '';
           manque.hidden = !noms.length;
         };
         verifier();
-        zone.append(listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }), manque);
+        zone.append(listeQuantites(avecPoses(e), e.articles, () => { verifier(); maj(); }), manque);
       },
-      pret: (e) => !oublies(accessoires, choisis(e), c.formule).length,
+      pret: (e) => !oublies(accessoires, choisis(e), c.formule, poses(e)).length,
     },
     {
       // « Le colis » (Tanguy, 24/12 ; avant : Ce qui part, La tablette dans le carton, Fermer le colis, Le numéro au
@@ -859,7 +869,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       texte: null,
       saute: enMain,
       contenu(zone, e, maj) {
-        e.articles = e.articles || prevusParColis(accessoires, c.formule);
+        e.articles = e.articles || prevusParColis(accessoires, c.formule, poses(e));
         e.coches = e.coches || {};
         const ligneFixe = (cle, texte) => {
           const coche = creer('input', { type: 'checkbox', className: 'pc-coche pc-requis', checked: !!e.coches[cle], ariaLabel: `${texte} : dans le carton` });
@@ -874,12 +884,12 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           ...fixes().map(([cle, texte]) => ligneFixe(cle, texte)));
         const manque = creer('p', { className: 'small texte-ko', role: 'status' });
         const verifier = () => {
-          const noms = oublies(accessoires, e.articles, c.formule);
+          const noms = oublies(accessoires, e.articles, c.formule, poses(e));
           manque.textContent = noms.length ? `Obligatoire dans le colis : ${noms.join(', ')}.` : '';
           manque.hidden = !noms.length;
         };
         verifier();
-        const qtes = listeQuantites(accessoires, e.articles, () => { verifier(); maj(); }, { coches: e.coches });
+        const qtes = listeQuantites(avecPoses(e), e.articles, () => { verifier(); maj(); }, { coches: e.coches });
         liste.append(...qtes.childNodes);
         const lu = creer('input', { placeholder: 'T-003', autocomplete: 'off', value: e.tabletteLue || '', ariaLabel: 'Numéro collé sur la tablette du carton' });
         lu.addEventListener('input', () => { e.tabletteLue = lu.value.trim() || null; maj(); });
@@ -891,7 +901,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       pret: (e) => {
         const k = e.coches || {};
         const q = choisis(e);
-        return !!e.tabletteLue && !oublies(accessoires, q, c.formule).length && !!k.tablette
+        return !!e.tabletteLue && !oublies(accessoires, q, c.formule, poses(e)).length && !!k.tablette
           && fixes().every(([cle]) => k[cle]) && accessoires.every((a) => !(q[a.id] > 0) || k[a.id]);
       },
       pourquoi: (e) => (!e.tabletteLue ? 'Notez le numéro collé sur la tablette du carton.' : 'Cochez chaque chose mise dans le carton.'),
@@ -924,15 +934,13 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           maj();
         };
         bouton.addEventListener('click', async () => {
-          const fenetre = window.open('', '_blank');
           bouton.disabled = true;
           boutonCharge(bouton, true);
           try {
             const r = await appeler('gestionEtiquette', { commande: c.id, sens: 'aller' });
             c.etiquettes = { ...(c.etiquettes || {}), aller: r };
-            if (fenetre) fenetre.location = r.url;
+            // Plus d'onglet ouvert tout seul (29/12) : le lien « Étiquette » de la carte l'ouvre dans l'admin.
           } catch (err) {
-            if (fenetre) fenetre.close();
             prevenir(`L'étiquette n'a pas pu être créée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
           }
           bouton.disabled = false;
@@ -1015,13 +1023,11 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
 document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton, e.detail.tablette));
 
-// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
-// (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
+// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Bouygues' (B&You compris), 'Free', ou null pour un autre.
 function reseauDeCarte(operateur) {
   const o = String(operateur || '').toLowerCase();
   if (/bouygues|b\s*&\s*you|b and you/.test(o)) return 'Bouygues';
-  if (/sosh|orange/.test(o)) return 'Sosh';
-  if (/\bred\b|sfr/.test(o)) return 'RED';
+  if (/\bfree\b/.test(o)) return 'Free';
   return null;
 }
 
@@ -1689,25 +1695,29 @@ function carteFamille(f) {
 function menuFamille(f, tete, commandes) {
   const statut = f.abonnement?.statut || 'aucun';
   const offerte = statut === 'offert';
+  const paie = ['actif', 'impaye', 'suspendu'].includes(statut);
   const enService = ['actif', 'impaye', 'suspendu', 'offert'].includes(statut);
   const aRendre = commandes.find((c) => c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.expedition !== 'annulee');
   const enCours = commandes.find((c) => !['annulee'].includes(c.expedition) && !c.restitution && ['actif', 'impaye', 'suspendu', 'active', 'trialing', 'past_due'].includes(c.abonnement));
   const items = [
     aRendre ? { libelle: 'Voir le retour de la tablette', faire: () => { location.hash = `#commande/${encodeURIComponent(aRendre.id)}`; } } : null,
     enService && f.hasTablet ? { libelle: 'Préparer une tablette de remplacement', faire: () => prepareReplacement(f, $('famille-actions')) } : null,
-    // Offrir : seulement une famille sans abonnement (jamais pour une famille qui paie ou qui a résilié).
-    offerte || statut === 'aucun' ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
+    // Offrir : aussi une famille qui paie (son abonnement s'arrête, sans dernier mois ni retour : functions/passer-offerte.js),
+    // ou arrêtée dont la tablette est encore chez le proche.
+    offerte || statut === 'aucun' || paie || (statut === 'resilie' && aRendre && !aRendre.restitution.recueLe) ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
       if (!await demander(offerte
         ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se met en pause. La tablette et ses accessoires sont à récupérer. Les photos et messages restent.`
-        : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
+        : paie ? `Offrir le service à « ${f.name} » ?\n\nSon abonnement **s'arrête tout de suite** : plus rien n'est prélevé. ${statut === 'actif' ? '' : 'Les mois en retard **sont effacés** : ils ne seront jamais réclamés. '}La tablette reste chez le proche. Les mois déjà payés ne sont pas remboursés.\nAucun e-mail ne part : prévenez la famille.`
+          : aRendre ? `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera plus rien** et garde la tablette : son retour n'est plus demandé.`
+            : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
       { oui: offerte ? 'Ne plus offrir' : 'Offrir le service' })) return;
       const { partie, recupere, annule } = offerte ? await questionMateriel(commandes) : {};
       if (annule) return;
       b.disabled = true;
       try {
         await patienter(offerte ? 'Arrêt du service offert…' : 'Mise en place du service offert…',
-          () => appeler('gestionFamilleOfferte', { fid: f.id, offerte: !offerte, ...(partie ? { recupere } : {}) }));
-        f.abonnement = { ...(f.abonnement || {}), statut: offerte ? 'aucun' : 'offert' };
+          () => appeler('gestionFamilleOfferte', { fid: f.id, offerte: !offerte, ...(paie ? { arreter: true } : {}), ...(partie ? { recupere } : {}) }));
+        f.abonnement = { ...(f.abonnement || {}), statut: offerte ? 'aucun' : 'offert', ...(paie ? { finPeriode: null, resiliationLe: null, graceJusqua: null, essaiJusqua: null } : {}) };
         signalerChangement();
         render();
         annoncer(offerte ? 'Service plus offert' : 'Service offert');
