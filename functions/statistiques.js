@@ -8,7 +8,10 @@
 // outils/admin/statistiques.bat.
 
 // Étapes envoyées par le site, dans l'ordre du tunnel. « paye » et « prevenir » sont comptées par le serveur.
-const ETAPES_SITE = ['visite', 'accueil', 'commande', 'adresse', 'couverture-ok', 'couverture-non', 'relais', 'coordonnees', 'paiement', 'complet'];
+// « decouvrir » : le défilé « Comprendre Papote » ouvert ; « prix-ouvert », « connexion » et « prix-vu » : le jeu « Voir mon
+// prix ». Toute étape qu'une page compte doit être ici (sinon le serveur la refuse) : vérifié par statistiques.test.js.
+const ETAPES_SITE = ['visite', 'accueil', 'decouvrir', 'prix-ouvert', 'connexion', 'prix-vu', 'commande', 'adresse',
+  'couverture-ok', 'couverture-non', 'couverture-rue-ok', 'couverture-rue-non', 'relais', 'coordonnees', 'paiement', 'complet'];
 const ETAPES_SERVEUR = ['paye', 'prevenir'];
 
 // Provenance : seulement une famille de sites, jamais l'adresse exacte (une liste fermée : personne ne peut écrire

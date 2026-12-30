@@ -35,6 +35,23 @@ test('compteur : étape inconnue refusée, visite comptée avec sa provenance, r
   for (const e of s.ETAPES_SITE) assert.ok(s.increments({ e }, FV), e);
 });
 
+test('compteur : chaque étape comptée par une page du site est acceptée par le serveur', () => {
+  const fs = require('node:fs');
+  const dossier = require('node:path').join(__dirname, '..', 'vitrine');
+  const vues = new Set();
+  for (const f of fs.readdirSync(dossier).filter((n) => n.endsWith('.html'))) {
+    for (const l of fs.readFileSync(`${dossier}/${f}`, 'utf8').split('\n')) {
+      for (const [, args] of l.matchAll(/(?<!function )\bcompter\(([^)]*)\)/g)) {
+        // Premier argument seulement, sans les comparaisons (premier === 'tour' ? …).
+        const premier = args.split(/,/)[0].replace(/===? *'[^']*'/g, '');
+        for (const [, e] of premier.matchAll(/'([a-z-]+)'/g)) vues.add(e);
+      }
+    }
+  }
+  assert.ok(vues.has('decouvrir') && vues.has('couverture-non') && vues.size >= 10, [...vues].join(' '));
+  assert.deepStrictEqual([...vues].filter((e) => !s.ETAPES_SITE.includes(e)), []);
+});
+
 test('jour de Paris : minuit à Paris, pas en UTC', () => {
   assert.strictEqual(s.jourDeParis(Date.UTC(2026, 10, 17, 23, 30)), '2026-11-18');
   assert.strictEqual(s.jourDeParis(Date.UTC(2026, 6, 1, 21, 59)), '2026-07-01');
