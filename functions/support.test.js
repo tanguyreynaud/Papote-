@@ -299,7 +299,7 @@ test('passage de main : une promesse « je transmets » sans formulaire affiche 
 
 test('le guide garde les erreurs déjà commises à ne pas refaire', () => {
   const guide = require('fs').readFileSync(require('path').join(__dirname, 'support-connaissances.md'), 'utf8');
-  for (const t of ['Qui appelle qui', 'pas la barre « Sonnerie »', 'ne jamais l\'envoyer vers « Commander »', 'Jamais pour une tablette en panne', 'TOUTES les tablettes Papote ont leur carte SIM']) assert.ok(guide.includes(t), t);
+  for (const t of ['Qui appelle qui', 'pas la barre « Sonnerie »', 'ne jamais l\'envoyer vers « Commander »', 'Jamais pour une tablette en panne', 'avec l\'offre à 29,90 €, la tablette a toujours sa carte SIM 4G', 'Avec l\'offre sur la box (19,90 €), il n\'y en a pas']) assert.ok(guide.includes(t), t);
 });
 
 // Réponses courtes par défaut (Tanguy, 1/12 : « souvent très longues ») ; plus de détails seulement si nécessaire.
