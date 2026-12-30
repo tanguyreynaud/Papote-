@@ -113,7 +113,7 @@ export function blocsReclamation(commande, { surChange = () => {} } = {}) {
     const lignes = {
       lettre: [['À payer', euros(d.total)], d.siRendu != null ? ['Si la tablette revient', euros(d.siRendu)] : null, ['Délai', '15 jours']],
       plainte: [['Contre', nomComplet()], ['Coût', 'Gratuit'], ['Avant l\'envoi', 'Signer et joindre les pièces citées']],
-      tribunal: [['À payer', euros(d.total)], ['À avancer', 'Environ 45 €'], ['Avant l\'envoi', 'Cocher Madame ou Monsieur page 2, signer page 4, joindre les pièces']],
+      tribunal: [['À payer', euros(d.total)], ['À avancer', 'Environ 45 €'], ['Page 2', 'Cocher Madame ou Monsieur'], ['Page 4', 'Signer'], ['À joindre', 'Les pièces citées']],
     }[quoi].filter(Boolean);
     const feuille = h('dialog', { class: 'feuille-saisie rec-feuille', 'aria-label': titre }, h('h2', { class: 'feuille-titre' }, titre),
       h('div', { class: 'fg-lignes' }, lignes.map(([k, v]) => h('div', { class: 'fg-ligne' }, h('span', { class: 'fg-libelle' }, k), h('b', { class: 'fg-valeur' }, v)))),
@@ -183,7 +183,7 @@ export function blocsReclamation(commande, { surChange = () => {} } = {}) {
         h('h3', {}, 'Le tribunal vaut le coup ?', h('span', { class: d.avis.oui ? 'bon' : 'mauvais' }, d.avis.oui ? 'Plutôt oui' : 'Plutôt non')),
         h('div', { class: 'fg-lignes' }, d.avis.lignes.map((l) => h('div', { class: 'fg-ligne' }, h('span', { class: 'fg-libelle' }, h('i', { class: `rec-point ${l.signe}`, 'aria-hidden': 'true' }), l.quoi), h('b', { class: 'fg-valeur' }, l.texte))))) : null,
       h('div', { class: 'fg-lignes' }, h('div', { class: 'fg-ligne rec-adresse' }, h('span', { class: 'fg-libelle' }, 'Adresse'),
-        h('b', { class: `fg-valeur${d.adresseComplete ? '' : ' manque'}` }, d.adresseComplete ? ou : 'À compléter'), h('button', { type: 'button', class: 'link', onclick: modifierAdresse }, 'Modifier'))),
+        h('b', { class: `fg-valeur ${d.adresseComplete ? 'long' : 'manque'}` }, d.adresseComplete ? ou : 'À compléter'), h('button', { type: 'button', class: 'link', onclick: modifierAdresse }, 'Modifier'))),
     ].filter(Boolean));
   }
 

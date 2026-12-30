@@ -2070,3 +2070,5 @@ html .admin-body .rec-feuille button.rec-ouvrir { width: 100%; min-height: 50px 
   .admin-body .rec-texte b { font-size: 17px; }
   html .admin-body button.rec-bouton { padding: 0 16px !important; }
 }
+/* Carte « À faire » : « Matériel reçu » (bouton) aussi haut que « Réclamer l'argent » et « Appeler » (liens). */
+html .admin-body .carte-a-faire .a-faire-actions:has(> a[href^="#client/"]) > button { min-height: 44px !important; }
