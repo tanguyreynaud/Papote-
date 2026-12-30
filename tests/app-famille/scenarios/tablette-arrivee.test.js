@@ -59,11 +59,11 @@ async function familleAvantPuisApresTablette(email, { fermee = false } = {}) {
   await julie.page.locator('.guide-back').waitFor({ timeout: 10_000 });
   await g.fermerAccueil(julie);
   // Avant l'arrivée de la tablette, la carte dit vrai.
-  await julie.page.locator('#tablette-en-route').waitFor({ state: 'visible' });
+  await julie.page.locator('#attente-tablette').waitFor({ state: 'visible' });
   // Appli fermée pendant que la tablette arrive : la copie des fiches gardée sur le téléphone est celle d'avant.
   if (fermee) await julie.page.goto(`${banc.origine}/__vide.html`);
   await acteurs.entrerDansLaFamille(tab);
-  if (!fermee) await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  if (!fermee) await julie.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   return { julie, fid, tab };
 }
 
@@ -94,7 +94,7 @@ test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau le
   await capture(ecran, 'accueil');
   await rienVuEnRoute(ecran);
   await ecran.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
-  assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
+  assert.ok(await julie.page.locator('#attente-tablette').isHidden());
 });
 
 test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent : jamais « tablette en route » à la réouverture', async () => {
@@ -117,7 +117,7 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await julie.page.waitForTimeout(1000);
   await rienVuEnRoute(julie);
   await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
-  assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
+  assert.ok(await julie.page.locator('#attente-tablette').isHidden());
 });
 
 // Relecture du 07/12 : pendant que le serveur tarde (tuile « Appel vidéo » estompée, 8 s au plus), un 2e toucher ne

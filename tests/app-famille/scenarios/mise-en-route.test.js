@@ -16,29 +16,30 @@ const { s, acteurs } = banc;
 test('M5 : proche à l\'étranger : numéro laissé vide, « Continuer sans numéro ? » le laisse entrer', async () => {
   const lea = await banc.telephone('Léa');
   await g.seConnecter(lea, 'lea@exemple.be');
-  await g.attendreVue(lea, 'view-moi');
-  assert.strictEqual(await lea.page.locator('#moi-sans-tel').count(), 0, 'plus de case');
+  await g.moiPage(lea, 'prenom');
   await lea.page.fill('#moi-prenom', 'Léa');
-  await lea.page.fill('#moi-tel', '+32470123456');
-  await lea.page.click('#form-moi .genre-btn[data-genre="femme"]');
-  await lea.page.setInputFiles('#moi-in', await g.photo({ largeur: 800, hauteur: 800, texte: 'Léa' }));
+  await g.moiSuite(lea);
+  await g.moiPage(lea, 'photo');
+  await lea.page.setInputFiles('#in-moi-gallery', await g.photo({ largeur: 800, hauteur: 800, texte: 'Léa' }));
   await lea.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await lea.page.selectOption('#moi-jour', '12');
-  await lea.page.selectOption('#moi-mois', '5');
-  await lea.page.selectOption('#moi-annee', '1995');
+  await g.moiSuite(lea);
+  await g.moiPage(lea, 'tel');
+  await lea.page.fill('#moi-tel', '+32470123456');
   await lea.page.click('#form-moi button[type=submit]');
   await lea.page.locator('#moi-error').waitFor({ state: 'visible' });
-  assert.match(await lea.page.locator('#moi-error').innerText(), /Seuls les portables français sont acceptés\. Sinon, laissez vide\./);
+  assert.match(await lea.page.locator('#moi-error').innerText(), /Il faut un 06 ou 07 français/);
   assert.strictEqual(await g.vue(lea), 'view-moi');
-  await lea.page.fill('#moi-tel', '');
-  await lea.page.click('#form-moi button[type=submit]');
+  await lea.page.click('#moi-sans'); // « Je n'en ai pas »
   assert.match(await g.texteFenetre(lea), /Continuer sans numéro \?/);
   assert.doesNotMatch(await g.texteFenetre(lea), /photo/);
   // « Ajouter » : la fenêtre se ferme, on reste sur « Vos informations ».
   await g.repondre(lea, 'Ajouter');
   assert.strictEqual(await g.vue(lea), 'view-moi');
-  await lea.page.click('#form-moi button[type=submit]');
+  await lea.page.click('#moi-sans');
   await g.repondre(lea, 'Continuer');
+  await g.moiPage(lea, 'anniv');
+  await g.choisirAnniv(lea, '12', '5', '1995');
+  await g.moiSuite(lea);
   await lea.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });
   assert.strictEqual(await lea.page.evaluate(() => localStorage.getItem('papote.telephone')), 'aucun');
   // Rouverte plus tard : « Vos informations » n'est pas redemandé.
@@ -47,25 +48,37 @@ test('M5 : proche à l\'étranger : numéro laissé vide, « Continuer sans num�
   assert.notStrictEqual(await g.vue(lea), 'view-moi');
 });
 
-// M5 (suite). Photo et numéro facultatifs : « Continuer » n'a plus l'air grisé pour eux, une seule fenêtre dit les deux.
-test('M5 : sans photo ni numéro, une seule fenêtre « Continuer sans numéro ni photo ? »', async () => {
+// M5 (suite). Une question par page (Tanguy, 29/12) : « Continuer » gris tant que la page n'est pas remplie, l'appui dit ce qui manque.
+test('M5 : sans photo ni numéro : « Plus tard », puis « Je n\'en ai pas » ; « Continuer » grisé tant que la page n\'est pas remplie', async () => {
   const paul = await banc.telephone('Paul');
   await g.seConnecter(paul, 'paul@exemple.fr');
   await g.attendreVue(paul, 'view-moi');
   await paul.page.fill('#moi-prenom', 'Paul');
   await paul.page.click('#form-moi .genre-btn[data-genre="homme"]');
   const grise = () => paul.page.locator('#form-moi button[type=submit]').evaluate((b) => b.classList.contains('incomplet'));
+  assert.ok(!(await grise()), 'prénom donné');
+  await g.moiSuite(paul);
+  await g.moiPage(paul, 'photo');
+  await paul.page.click('#moi-sans');
+  await g.moiPage(paul, 'tel');
+  assert.ok(await grise(), 'numéro manquant');
+  await paul.page.fill('#moi-tel', '06 11 22 33');
+  await g.moiSuite(paul);
+  await paul.page.locator('#moi-error', { hasText: 'Il manque 2 chiffres' }).waitFor();
+  await paul.page.click('#moi-sans');
+  const texte = await g.texteFenetre(paul);
+  assert.match(texte, /Continuer sans numéro \?/);
+  assert.match(texte, /Votre proche ne pourra pas vous appeler\./);
+  assert.match(texte, /Vous pourrez l'ajouter plus tard dans Réglages\./);
+  await g.repondre(paul, 'Continuer');
+  await g.moiPage(paul, 'anniv');
   assert.ok(await grise(), 'anniversaire manquant');
   await paul.page.selectOption('#moi-jour', '3');
-  await paul.page.selectOption('#moi-mois', '2');
-  await paul.page.selectOption('#moi-annee', '1980');
-  assert.ok(!(await grise()), 'photo et numéro facultatifs');
-  await paul.page.click('#form-moi button[type=submit]');
-  const texte = await g.texteFenetre(paul);
-  assert.match(texte, /Continuer sans numéro ni photo \?/);
-  assert.match(texte, /Votre proche ne pourra ni vous appeler ni vous reconnaître sur sa tablette\./);
-  assert.match(texte, /Vous pourrez les ajouter plus tard dans Réglages\./);
-  await g.repondre(paul, 'Continuer');
+  await g.moiSuite(paul);
+  await paul.page.locator('#moi-error', { hasText: 'Il manque le mois et l\'année' }).waitFor();
+  await g.choisirAnniv(paul, '3', '2', '1980');
+  assert.ok(!(await grise()), 'tout est donné');
+  await g.moiSuite(paul);
   await paul.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.visage')), 'aucune');
 });
@@ -276,7 +289,7 @@ test('A53 : numéro de commande dans « Rejoindre une famille » : refusé, sans
   await paul.page.locator('#join-error').waitFor({ state: 'visible' });
   await paul.page.locator('#form-join button[type=submit]:not([disabled])', { hasText: 'Rejoindre' }).waitFor();
   assert.strictEqual(await paul.page.locator('#join-error').innerText(),
-    'Code inconnu. Vérifiez-le, ou demandez à la personne qui vous l’a envoyé de vous inviter.');
+    'Ce n’est pas le bon code. Vérifiez-le, ou demandez à la personne de vous inviter.');
   assert.strictEqual((await paul.page.evaluate(() => window.__textes))[0], 'Un instant…', 'réaction visible tout de suite');
   await paul.page.waitForTimeout(500);
   assert.strictEqual(refus(), 1, 'double appui : une seule tentative');
@@ -300,7 +313,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   assert.ok(famille.options, 'la famille préparée naît avec ses options');
   await g.ouvrir(julie, `?code=${famille.code}`);
   await g.attendreVue(julie, 'view-invited', 30_000);
-  await julie.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' }).locator('button[type=submit]').click();
+  await julie.page.locator('#invited-rejoindre').click();
   await g.attendreVue(julie, 'view-home', 30_000);
   // 1. Le nom, seul à l'écran.
   await julie.page.locator('#nom-prepare').waitFor({ state: 'visible' });
@@ -340,7 +353,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'rien tant que la tablette n\'est pas là');
   // 3. La tablette est allumée chez Mamie : elle entre dans la famille. Appli ouverte : rien ne surgit.
   await acteurs.entrerDansLaFamille(tab);
-  await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  await julie.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas en plein milieu de ce qu\'elle fait');
   // Julie revient sur l'appli : « Réglons la tablette ».
@@ -349,13 +362,13 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 15_000 });
   assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'une seule fenêtre');
-  assert.match(await intro.locator('[data-step="0"]').innerText(), /Réglons la tablette[\s\S]*Une minute\. Tout reste modifiable dans Réglages\./);
+  assert.match(await intro.locator('[data-step="0"]').innerText(), /La tablette est arrivée[\s\S]*Réglons-la ensemble, une minute suffit\./);
   // Au milieu de l'écran à chaque page (Tanguy, 29/12 : « ce n'est pas centré »), deux boutons de même taille.
   const centree = async (page) => {
     await julie.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true));
     const [f, bp, bn] = await Promise.all(['form', '.intro-prev', '.intro-next'].map((sel) => intro.locator(sel).boundingBox()));
     const e = await julie.page.evaluate(() => ({ l: innerWidth, h: innerHeight }));
-    assert.ok(Math.abs(f.x + f.width / 2 - e.l / 2) <= 1 && Math.abs(f.y + f.height / 2 - e.h / 2) <= 1, `${page} : au milieu de l'écran (${JSON.stringify(f)}, écran ${JSON.stringify(e)})`);
+    assert.ok(Math.abs(f.x + f.width / 2 - e.l / 2) <= 1 && (f.height > e.h * 0.9 ? bn.y + bn.height <= e.h : Math.abs(f.y + f.height / 2 - e.h / 2) <= 1), `${page} : au milieu de l'écran (${JSON.stringify(f)}, écran ${JSON.stringify(e)})`);
     assert.deepStrictEqual([bp.width, bp.height].map(Math.round), [bn.width, bn.height].map(Math.round), `${page} : deux boutons de même taille`);
   };
   await centree('accueil du guide');
@@ -500,14 +513,14 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   assert.strictEqual(await julie.page.locator('.intro-back').count(), 0);
   await g.fermerAccueil(julie);
   await acteurs.entrerDansLaFamille(tab);
-  await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  await julie.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   // Julie revient sur l'appli (passée derrière puis revenue) : « Réglons la tablette ».
   await g.revenirSurAppli(julie);
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 10_000 });
   await g.introSuivant(julie, 4);
   await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);
+  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(800);
@@ -525,8 +538,8 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const guide = paul.page.locator('.guide-back');
   await guide.waitFor();
   assert.strictEqual(await guide.count(), 1, 'une seule fenêtre');
-  const place = async () => (await paul.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true))) && JSON.stringify(await Promise.all(['.guide', '.guide-skip', '.guide-next'].map(async (sel) => {
-    const b = await guide.locator(sel).boundingBox();
+  const place = async () => (await paul.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true))) && JSON.stringify(await Promise.all(['', '.guide-skip', '.guide-next'].map(async (sel) => {
+    const b = await (sel ? guide.locator(sel) : guide).boundingBox();
     return b && [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
   })));
   const depart = await place();
@@ -545,9 +558,9 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const large = [fin[2][0], fin[2][1], fin[2][0] + fin[2][2], fin[2][3]];
   const voulu = [skip[0], suivant[1], suivant[0] + suivant[2], suivant[3]];
   assert.ok(large.every((v, i) => Math.abs(v - voulu[i]) <= 1), `« C'est parti » sur toute la largeur : ${large} au lieu de ${voulu}`);
-  // L'icône est au milieu de la fenêtre (elle était collée à gauche).
-  const milieux = await guide.evaluate((b) => { const f = b.querySelector('.guide').getBoundingClientRect(); const i = b.querySelector('.guide-icon').getBoundingClientRect(); return [Math.round(f.left + f.width / 2), Math.round(i.left + i.width / 2)]; });
-  assert.ok(Math.abs(milieux[0] - milieux[1]) <= 1, `icône au milieu : ${milieux}`);
+  // L'image est au milieu de la page.
+  const milieux = await guide.evaluate((b) => { const f = b.getBoundingClientRect(); const i = b.querySelector('.pas-scene').getBoundingClientRect(); return [Math.round(f.left + f.width / 2), Math.round(i.left + i.width / 2)]; });
+  assert.ok(Math.abs(milieux[0] - milieux[1]) <= 1, `image au milieu : ${milieux}`);
   assert.strictEqual(await guide.locator('.guide-next').innerText(), "C'est parti");
   await guide.locator('.guide-next').click();
   await guide.waitFor({ state: 'detached' });

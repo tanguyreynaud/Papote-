@@ -17,6 +17,11 @@ async function vue(t) {
 /** Attend que l'écran voulu soit affiché (et lui seul). */
 async function attendreVue(t, id, delai = 20_000) {
   try {
+    // Première ouverture sur ce téléphone : « Bienvenue sur Papote » (29/12), un toucher, puis la connexion.
+    if (id === 'view-login') {
+      const venue = await t.page.waitForFunction(() => ['view-login', 'view-bienvenue'].find((v) => { const e = document.getElementById(v); return e && !e.hidden; }), null, { timeout: delai });
+      if (await venue.jsonValue() === 'view-bienvenue') await t.page.click('#bienvenue-ok');
+    }
     await t.page.waitForFunction((v) => {
       const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
       return vues.length === 1 && vues[0] === v;
@@ -300,7 +305,7 @@ async function seConnecter(t, email, suite = '') {
   await t.page.fill('#login-email', email);
   await t.page.click('#btn-email');
   await t.page.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await t.page.locator('#email-sent').innerText(), new RegExp(email.replace('.', '\\.')));
+  assert.match(await t.page.locator('#email-sent-texte').innerText(), new RegExp(email.replace('.', '\\.')));
   let codes = [];
   for (let i = 0; i < 50 && codes.length <= avant; i++) {
     codes = await codesEmail(email);
@@ -321,23 +326,46 @@ function telDe(prenom) {
   return `06${String(h).padStart(8, '0')}`;
 }
 
-/** « Vos informations » : prénom, femme/homme, photo, numéro de téléphone, anniversaire. */
-async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour = '12', mois = '5', annee = '1985', code = 'taper' }) {
+/** La page de « Vos informations » affichée : 'prenom', 'photo', 'tel' ou 'anniv' (une question par page, 29/12). */
+async function moiPage(t, page) {
   await attendreVue(t, 'view-moi');
-  await t.page.fill('#moi-prenom', prenom);
-  await t.page.fill('#moi-tel', tel);
-  if (genre) await t.page.click(`#form-moi .genre-btn[data-genre="${genre}"]`); // null : « Une femme » coché d'office
-  await t.page.setInputFiles('#moi-in', await photo({ largeur: 800, hauteur: 800, texte: prenom }));
-  await t.page.locator('#moi-photo').waitFor({ state: 'visible' });
+  await t.page.locator(`#form-moi [data-moi="${page}"]`).waitFor({ state: 'visible' });
+}
+const moiSuite = (t) => t.page.click('#moi-suite');
+async function choisirAnniv(t, jour = '12', mois = '5', annee = '1985') {
   await t.page.selectOption('#moi-jour', jour);
   await t.page.selectOption('#moi-mois', mois);
   await t.page.selectOption('#moi-annee', annee);
+}
+
+/** « Vos informations » : prénom et femme/homme, photo, numéro (et son code SMS), anniversaire ; une page chacun.
+ *  tel '' : « Je n'en ai pas » ; sansPhoto : « Plus tard ». */
+async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour, mois, annee, code = 'taper', sansPhoto = false }) {
+  await moiPage(t, 'prenom');
+  if (prenom != null) await t.page.fill('#moi-prenom', prenom);
+  if (genre) await t.page.click(`#form-moi .genre-btn[data-genre="${genre}"]`); // null : « Une femme » coché d'office
+  await moiSuite(t);
+  await moiPage(t, 'photo');
+  if (sansPhoto) await t.page.click('#moi-sans');
+  else {
+    await t.page.setInputFiles('#in-moi-gallery', await photo({ largeur: 800, hauteur: 800, texte: prenom || 'Moi' }));
+    await t.page.locator('#moi-photo').waitFor({ state: 'visible' });
+    await moiSuite(t);
+  }
+  await moiPage(t, 'tel');
   // Un même prénom = un même numéro (telDe) d'un essai à l'autre : le plafond de 5 SMS par numéro et par jour
   // (functions/code-telephone.js) serait vite atteint sur une seule journée d'essais. Chaque inscription repart à zéro.
   const avant = tel && code ? await effacerPlafondsSms() : null;
-  await t.page.click('#form-moi button[type=submit]');
+  if (tel) { await t.page.fill('#moi-tel', tel); await moiSuite(t); } else {
+    await t.page.click('#moi-sans');
+    await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: /^Continuer/ }).first().click();
+  }
   t.prenom = prenom;
   if (tel && code) await etapeCode(t, code, avant);
+  else if (tel) return; // le reste (code, anniversaire) à l'essai lui-même
+  await moiPage(t, 'anniv');
+  await choisirAnniv(t, jour, mois, annee);
+  await moiSuite(t);
 }
 
 /**
@@ -355,7 +383,7 @@ async function etapeCode(t, mode = 'taper', avant = null) {
   // pour rien à chaque inscription (la suite complète en prenait des minutes).
   const venue = await t.page.waitForFunction(() => {
     const ici = (id) => { const v = document.getElementById(id); return v && !v.hidden; };
-    return ici('view-moi-tel') ? 'etape' : !ici('view-moi') ? 'ailleurs' : '';
+    return ici('view-moi-tel') ? 'etape' : !ici('view-moi') || !document.querySelector('[data-moi="anniv"]').hidden ? 'ailleurs' : '';
   }, null, { timeout: 6_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => '');
   if (venue !== 'etape') return false;
   if (mode === 'plus-tard') {
@@ -444,8 +472,8 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   // Lien de l'e-mail « Commande confirmée » : l'appli avec le code famille.
   await ouvrir(t, `?code=${famille.code}`);
   await attendreVue(t, 'view-invited', 30_000);
-  const carte = t.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' });
-  await carte.locator('button[type=submit]', { hasText: 'Entrer dans ma famille' }).click();
+  await t.page.locator('#invited-titre', { hasText: 'Votre espace famille Papote' }).waitFor();
+  await t.page.locator('#invited-rejoindre', { hasText: 'Entrer dans ma famille' }).click();
   await attendreVue(t, 'view-home', 30_000);
   const fid = await t.page.evaluate(() => localStorage.getItem('papote.fid'));
   assert.strictEqual(fid, attendu, 'entrée dans la famille de sa commande');
@@ -456,8 +484,8 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   await t.page.click('#nom-prepare-btn');
   await toast(t, 'Nom enregistré');
   await t.page.locator('#nom-prepare').waitFor({ state: 'hidden' });
-  // En haut de l'accueil : le titre, ou le bouton pour changer de famille quand il y en a plusieurs.
-  await t.page.locator('#family-title, #family-switch').filter({ visible: true, hasText: `Pour ${nom}` }).first().waitFor();
+  // L'accueil d'avant l'arrivée de la tablette (29/12) : la scène, envoyer des photos, inviter.
+  await t.page.locator('#attente-tablette').waitFor({ state: 'visible' });
   await s.calme();
   // Le nom donné : le petit guide ; « Réglons la tablette » attend la tablette (A43, Tanguy 06/12).
   if (!accueil) return attendu;
@@ -468,7 +496,7 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   }
   // La tablette arrive et est branchée : elle entre seule dans la famille (jumelage confirmé par le serveur).
   await acteurs.entrerDansLaFamille(tab);
-  await t.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  await t.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   await revenirSurAppli(t);
   await t.page.locator('.intro-back').waitFor({ timeout: 10_000 });
   await fermerAccueil(t);
@@ -513,6 +541,7 @@ async function fermerAccueil(t) {
     const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog');
     if (await fenetre.count()) throw new Error(`[${t.nom}] fenêtre inattendue sur l'accueil : « ${await fenetre.first().innerText()} »`);
     if (await t.page.locator('.intro-back').count()) { await t.page.click('.intro-back .intro-prev'); continue; }
+    if (await t.page.locator('.fete').count()) { await t.page.click('.fete .fete-tard'); continue; }
     if (await t.page.locator('.guide-back').count()) { await t.page.click('.guide-back .guide-skip'); continue; }
     // Applis Papote : « Configurer votre téléphone » (23/12), laissé pour plus tard.
     // « Plus tard » d'étape en étape (« Déjà fait » sur le numéro du proche mène à « Tout est prêt ! »).
@@ -658,6 +687,7 @@ async function toast(t, motif) {
       const i = vus.findIndex((v) => v.a >= d && norme(v.texte).includes(norme(m)));
       if (i < 0) return false;
       vus.splice(i, 1);
+      document.querySelector('.envol')?.click(); // l'animation d'envoi (29/12) : un toucher la passe
       return true;
     }, { m: motif, d: depuis }, { timeout: 15_000 });
   } catch (e) {
@@ -1146,6 +1176,6 @@ module.exports = {
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
-  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, introSuivant, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
+  ouvrir, ouvrirParApp, seConnecter, remplirMoi, moiPage, moiSuite, choisirAnniv, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, introSuivant, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };

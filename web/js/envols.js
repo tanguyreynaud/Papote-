@@ -38,7 +38,7 @@ function tablette({ kind, image, texte, auteur, adore = false }) {
     const d = new Date();
     noeud('ev-sos', carte, 'SOS');
     noeud('ev-heure', carte, d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
-    noeud('ev-jour', carte, d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (x) => x.toUpperCase()));
+    noeud('ev-jour', carte, d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ').replace(/^./, (x) => x.toUpperCase()));
     const b = noeud('ev-boutons', carte);
     noeud('ev-bouton vert', b, 'Appeler');
     noeud('ev-bouton clair', b, 'Loisirs');

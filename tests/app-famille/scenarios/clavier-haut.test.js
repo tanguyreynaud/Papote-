@@ -153,8 +153,14 @@ for (const tel of TELEPHONES) {
     await g.attendreVue(paul, 'view-moi');
     defauts.push(...await clavierHaut(paul, 'Vos informations, prénom', '#moi-prenom', '#view-moi'));
     await ranger(paul);
+    await p.fill('#moi-prenom', 'Paul');
+    await g.moiSuite(paul);
+    await p.click('#moi-sans');
+    await g.moiPage(paul, 'tel');
     defauts.push(...await clavierHaut(paul, 'Vos informations, numéro', '#moi-tel', '#view-moi'));
     await ranger(paul);
+    await p.click('#moi-retour');
+    await p.click('#moi-retour');
     await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme' });
     await p.locator('#join-code').waitFor({ state: 'visible' });
     defauts.push(...await clavierHaut(paul, 'Code famille', '#join-code', 'body'));
@@ -205,7 +211,7 @@ for (const tel of TELEPHONES) {
     const famille = await g.lire(`families/${fidPrep}`);
     await g.ouvrir(anne, `?code=${famille.code}`);
     await g.attendreVue(anne, 'view-invited', 30_000);
-    await anne.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' }).locator('button[type=submit]').click();
+    await anne.page.locator('#invited-rejoindre').click();
     await g.attendreVue(anne, 'view-home', 30_000);
     await anne.page.locator('#nom-prepare').waitFor({ state: 'visible' });
     await anne.page.waitForTimeout(600);

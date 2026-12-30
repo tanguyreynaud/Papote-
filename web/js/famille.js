@@ -445,13 +445,27 @@ function dessinerPas(view) {
   if (!pas) return;
   const [h1, titre, em, scene] = pas();
   if (h1) poserTitre($(h1), titre, em);
+  if (view === 'view-invited' && !photosInvitation) return; // les photos arrivent : demanderPhotosInvitation dessine
   const photo = visageGarde();
   poserScene($(view).querySelector('.pas-scene'), scene, {
-    nom: nomDuProche() || 'Votre proche', prenom: $('moi-prenom').value.trim(), photo: view === 'view-moi' && pageMoi !== 'tel' ? photo : '', photos: photosInvitation,
+    nom: nomDuProche() || 'Votre proche', prenom: $('moi-prenom').value.trim(), photo: view === 'view-moi' && pageMoi !== 'tel' ? photo : '', photos: view === 'view-invited' ? photosInvitation : [],
   }, { rejouer: photo && scene === 'photo' ? 'faite' : '' });
   if (view === 'view-moi') suivreMoi($(view), { prenom: $('moi-prenom').value.trim(), age: ageMoi() });
 }
-let photosInvitation = []; // vraies photos de la famille qui invite, quand le serveur les donne
+// Dans l'enveloppe : les vraies photos de la famille, données par le serveur à la seule personne invitée et connectée
+// (functions/photos-invitation.js) ; sinon les photos d'exemple. null : on les attend encore, 2 s au plus.
+let photosInvitation = [];
+const ATTENTE_PHOTOS_MS = 2000;
+async function demanderPhotosInvitation(inv) {
+  photosInvitation = null;
+  const photos = await Promise.race([
+    httpsCallable(getFunctions(getApp(), 'europe-west1'), 'photosInvitation', { timeout: 10000 })({ fid: inv.fid }).then((r) => r.data?.photos, () => []),
+    new Promise((ok) => setTimeout(() => ok([]), ATTENTE_PHOTOS_MS)),
+  ]);
+  if (invitationSeule !== inv) return;
+  photosInvitation = (Array.isArray(photos) ? photos : []).filter((p) => typeof p === 'string' && p.startsWith('data:image/'));
+  if (!$('view-invited').hidden) dessinerPas('view-invited');
+}
 
 // barre : la page est ouverte comme un onglet de la barre du bas (Photos, Réglages) : la barre reste affichée.
 function show(view, barre = false) {
@@ -13872,6 +13886,7 @@ function showInvitations(invitations) {
   const seule = invitations.length === 1 ? invitations[0] : null;
   invitationSeule = seule;
   photosInvitation = [];
+  if (seule && !seule.preparee) demanderPhotosInvitation(seule);
   showError($('invited-error'), '');
   // Famille préparée à la commande (functions/famille-preparee.js) : c'est l'espace de celui qui a payé.
   $('invited-phrase').textContent = seule?.preparee ? 'Votre commande est bien enregistrée.'

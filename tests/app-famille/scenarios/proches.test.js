@@ -307,7 +307,7 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   // Paul rouvre l'appli : l'invitation l'attend, il entre directement.
   await g.ouvrir(paul);
   await g.attendreVue(paul, 'view-invited');
-  await paul.page.click('#invitations button[type=submit]');
+  await paul.page.click('#invited-rejoindre');
   await g.attendreVue(paul, 'view-home');
 });
 

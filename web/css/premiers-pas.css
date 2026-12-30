@@ -189,7 +189,9 @@
 
 /* Petits écrans, texte agrandi, clavier ouvert : la saisie et le bouton d'abord. */
 @media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } :is(p.pas-phrase, .intro p.pas-phrase) { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
-@media (max-width: 340px) { .pas h1 { font-size: 29px; } }
+@media (max-height: 700px) { .attente-tablette .pas-scene { flex-basis: 150px; min-height: 150px; margin-bottom: 14px; } #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; } }
+@media (max-height: 600px) and (orientation: portrait) { .pas { padding-top: calc(28px + env(safe-area-inset-top)); } .pas h1 { font-size: 27px; } .pas-scene { min-height: 120px; } .pas-pied .primary, .pas-pied .secondary { min-height: 50px; } .pas-pied .link { min-height: 40px; } }
+@media (max-width: 340px) { .pas h1 { font-size: 27px; } .pas-retour { left: 2px; top: calc(2px + env(safe-area-inset-top)); width: 40px; height: 40px; } }
 .clavier-ouvert .pas { min-height: 0; }
 .clavier-ouvert .pas-scene { flex: 0 0 24px; min-height: 0; visibility: hidden; }
 .clavier-ouvert .pas-pied { padding-top: 6px; background: none; }
@@ -236,7 +238,7 @@
 
 /* « Réglons la tablette » : la première et la dernière page prennent tout l'écran. */
 .guide-back.intro-back.pas { padding: calc(24px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); }
-.pas > .intro { display: flex; flex: 1 0 auto; height: auto; max-height: none; max-width: 430px; padding: 0; overflow: visible; background: none; border-radius: 0; box-shadow: none; animation: none; text-align: center; }
+.pas > .intro { display: flex; border: 0; flex: 1 0 auto; height: auto; max-height: none; max-width: 430px; padding: 0; overflow: visible; background: none; border-radius: 0; box-shadow: none; animation: none; text-align: center; }
 .pas > .intro .intro-step:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 .pas > .intro .intro-step > * { margin-top: 0; }
 .pas > .intro .guide-dots { margin: 0 0 8px; }
