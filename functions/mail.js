@@ -729,6 +729,26 @@ function premierePhoto({ nom, proche, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
+// À Papote : le site affiche « complet » à cause de pages de paiement ouvertes et jamais payées (index.js).
+function tablettesRetenues({ n }) {
+  return message('Le site dit « complet », mais personne ne paie', [
+    `<b>${n} tablettes sont mises de côté par des pages de paiement ouvertes, et aucune commande n'a été payée depuis une demi-heure.</b>`,
+    'Chaque tablette revient en vente toute seule 32 minutes après l\'ouverture de sa page. En général, il n\'y a rien à faire.',
+    'Si vous recevez encore cet e-mail plus tard, dites-le à Claude : quelqu\'un ouvre peut-être des pages sans vouloir acheter.',
+  ], null, { interne: true });
+}
+
+// Tablette pas encore partie après le délai annoncé (index.js, envoisEnRetard) : à celui qui a payé, une seule fois. La
+// vérité et ce que ça change pour lui (rien). Pas de « Vous préférez ne pas attendre ? » (Tanguy, 29/12 : « horrible »).
+function envoiEnRetard({ nom }) {
+  return message('Votre tablette Papote part un peu plus tard', [
+    bonjour(nom),
+    '<b>Votre tablette n\'est pas encore partie. Je la prépare à la main, et cela prend un peu plus de temps que prévu.</b> Vous recevrez un e-mail dès son départ, avec le suivi du colis.',
+    'Rien n\'est prélevé d\'ici là : votre premier mois commence seulement quand la tablette est chez votre proche.',
+    'Merci de votre patience,<br>Tanguy, de Papote',
+  ]);
+}
+
 // Un mois après la mise en service (avis-un-mois.js, Tanguy 15-16/12) : un seul e-mail aux responsables, qui demande
 // leur avis. « Donner mon avis » ouvre l'appli directement sur la carte « Votre remarque ou idée » du chat d'aide
 // (?avis=1) ; répondre à l'e-mail marche aussi (la réponse arrive à contact@). Signé de Tanguy, sans jargon.
@@ -1853,7 +1873,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 module.exports = {
   deOuD, reglagesEnvoi,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto,
+  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement

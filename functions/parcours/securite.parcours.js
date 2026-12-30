@@ -82,8 +82,9 @@ test('pages de paiement ouvertes à la chaîne : 5 par adresse et 2 par e-mail e
   // Assez de tablettes pour que chaque page en mette une de côté (sans stock, une commande d'essai passerait sans réserver).
   for (let i = 0; i < 12; i++) await a.tablettePreparee();
   const stock = require('../stock');
+  let pages = 0;
   const essai = (depuis, email, autre = {}) => s.requete('commander', {
-    query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, ...(email ? { email } : {}), essai: '', ...autre }, depuis,
+    query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: email || `page${++pages}@exemple.fr`, essai: '', ...autre }, depuis,
   });
   const deA = '203.0.113.7';
   for (let i = 0; i < stock.ESSAIS_HEURE_IP; i++) {
@@ -181,21 +182,22 @@ test('refus de commander : chaque renvoi vers la page de commande dit son motif'
 });
 
 // Audit 8 (N1, 11/11) : le visiteur écrit ce qu'il veut au début de X-Forwarded-For ; seule l'adresse ajoutée par
-// Google compte. Et jamais plus de 3 tablettes mises de côté en même temps : au-delà, la page de paiement s'ouvre
-// quand même mais ne bloque plus de stock.
-test('en-tête X-Forwarded-For inventé : la limite par adresse tient ; 3 tablettes au plus mises de côté, le site reste « disponible »', async () => {
+// Google compte. Et jamais plus de 3 tablettes mises de côté pour une même adresse : au-delà, la page de paiement
+// s'ouvre quand même mais ne bloque plus de stock.
+test('en-tête X-Forwarded-For inventé : la limite par adresse tient ; 3 tablettes au plus mises de côté par adresse, le site reste « disponible »', async () => {
   for (let i = 0; i < 8; i++) await a.tablettePreparee();
   const stock = require('../stock');
   const ouvert = (r) => r.statut === 303 && /checkout\.stripe\.test/.test(r.redirection || '');
-  const payer = (entetes, depuis) => s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, accord: '1', essai: '' }, entetes, depuis });
+  let pages = 0;
+  const payer = (entetes, depuis) => s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: `page${++pages}@exemple.fr`, accord: '1', essai: '' }, entetes, depuis });
   const res = [];
   for (let i = 0; i < 8; i++) res.push(ouvert(await payer({ 'x-forwarded-for': `10.0.${i}.7` })));
   assert.deepStrictEqual(res, [true, true, true, true, true, false, false, false], 'même vraie adresse : 5 puis refus');
   const bloquees = async () => (await s.db.collection('reservations').get()).docs.filter((d) => d.get('bloque') !== false).length;
   assert.strictEqual(await bloquees(), stock.RESERVATIONS_MAX);
-  // D'autres vraies adresses : la page s'ouvre, sans rien mettre de côté de plus.
+  // D'autres vraies adresses : la page s'ouvre, chacune avec sa tablette mise de côté (25/12).
   for (const depuis of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) assert.ok(ouvert(await payer({}, depuis)));
-  assert.strictEqual(await bloquees(), stock.RESERVATIONS_MAX);
+  assert.strictEqual(await bloquees(), stock.RESERVATIONS_MAX + 3);
   assert.strictEqual((await s.requete('stockDisponible')).json.disponible, true, 'le site vend toujours');
 });
 

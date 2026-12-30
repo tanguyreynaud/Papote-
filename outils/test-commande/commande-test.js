@@ -27,6 +27,13 @@ const admin = require('firebase-admin');
 const { getFirestore } = require('firebase-admin/firestore');
 
 const SITE = process.env.PAPOTE_SITE || 'https://mapapote.fr';
+// Code de nos commandes d'essai (commandes fermées) : jamais écrit ici, le dépôt est public. PAPOTE_ESSAI, ou le fichier
+// essai.txt à côté de ce script (ignoré par git). Son empreinte est dans functions/.env (ESSAI_EMPREINTE).
+function codeEssai() {
+  if (process.env.PAPOTE_ESSAI) return process.env.PAPOTE_ESSAI.trim();
+  try { return require('fs').readFileSync(require('path').join(__dirname, 'essai.txt'), 'utf8').trim(); } catch (_) { return ''; }
+}
+const ESSAI = codeEssai();
 // Boîte qui reçoit les e-mails des commandes TEST (adresse + « +papote-test-… ») : variable PAPOTE_TEST_EMAIL
 // (une adresse personnelle, jamais écrite ici : le dépôt est public), sinon la boîte de Papote.
 const BOITE = process.env.PAPOTE_TEST_EMAIL || 'contact@mapapote.fr';
@@ -83,7 +90,7 @@ function cleStripe() {
 // ---------- Gestes sur le site ----------
 
 async function remplirCommande(page, { nom, email }) {
-  await page.goto(`${SITE}/commande.html?essai=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${SITE}/commande.html?essai=${encodeURIComponent(ESSAI)}`, { waitUntil: 'domcontentloaded' });
   await page.locator('#cp').fill(CP);
   const point = page.locator('#points .point').first();
   await point.waitFor({ timeout: 20000 });
@@ -392,6 +399,7 @@ async function nettoyer(db, stripe) {
   const stripe = cleStripe();
   if (!stripe) console.log('Clé Stripe de test non lue : abonnements non vérifiés.');
   if (options.has('--nettoyer')) { await nettoyer(db, stripe); process.exit(0); }
+  if (!ESSAI) { console.error('Code des commandes d\'essai absent : le mettre dans outils\\test-commande\\essai.txt (le demander à Claude).'); process.exit(1); }
   fs.mkdirSync(CAPTURES, { recursive: true });
   const navigateur = await chromium.launch({ headless: !options.has('--voir') });
   const noms = choisis.length ? choisis : Object.keys(SCENARIOS);

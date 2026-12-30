@@ -111,11 +111,14 @@ const SITE_VITRINE = defineString('SITE_VITRINE', { default: 'https://mapapote.f
 // Avant le lancement, le site affiche une liste d'attente (« Être prévenu ») au lieu de « Commander », quelle que soit
 // la clé Stripe : il faut COMMANDES_OUVERTES=oui dans .env. Site public avant l'ouverture des ventes (28/12) : avant, la
 // clé de test laissait n'importe quel visiteur remplir une fausse commande.
-// Nos essais (clé de test, carte 4242) passent par commande.html?essai=1, jamais avec la clé réelle.
+// Nos essais (clé de test, carte 4242) passent par commande.html?essai=<code connu de Papote seul>, jamais avec la clé réelle.
 const COMMANDES_OUVERTES = defineString('COMMANDES_OUVERTES', { default: 'non' });
 const commandesOuvertes = () => COMMANDES_OUVERTES.value() === 'oui';
 const cleDeTest = () => STRIPE_SECRET.value().startsWith('sk_test_');
-const commandePermise = (req) => commandesOuvertes() || (cleDeTest() && Boolean(req.query) && req.query.essai === '1');
+const ESSAI_EMPREINTE = defineString('ESSAI_EMPREINTE', { default: '' });
+const faussesCommandes = require('./fausses-commandes');
+const commandePermise = (req) => commandesOuvertes()
+  || (cleDeTest() && Boolean(req.query) && faussesCommandes.essaiPermis(req.query.essai, ESSAI_EMPREINTE.value()));
 const APPLI_FAMILLE = 'https://app.mapapote.fr/';
 // Famille préparée dès la commande (famille-preparee.js) : créée au paiement, la tablette y entre seule.
 // Tablette qui a internet mais ne trouve pas sa famille : Papote prévenu tout de suite, une fois (M0).
@@ -225,6 +228,9 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // (attestations.js). Gardée avec la commande (commandes/{id}.facturation), jamais écrasée par celle d'un autre payeur.
     billing_address_collection: 'required',
     phone_number_collection: { enabled: true },
+    // Confirmation par la banque demandée pour toute carte qui le permet (30/12) : une carte volée ne passe pas, et la banque
+    // porte d'habitude la contestation. En Europe c'est déjà la règle ; « any » préfère le parcours sans rien à taper.
+    payment_method_options: { card: { request_three_d_secure: 'any' } },
     metadata,
     subscription_data: subscriptionData,
     // Les CGV sont acceptées ici, sur la page de paiement (Tanguy, 29/10/2026 : plus de bloc sous « À payer »).
@@ -386,6 +392,14 @@ async function reserverTablette(qui = {}) {
   if (resa || !STRIPE_SECRET.value().startsWith('sk_test_')) return resa;
   logger.info("Stock à 0 : commande d'essai acceptée (clé Stripe de test).");
   return { id: null, expireA: null };
+}
+
+// Le site dit « complet » alors que des tablettes attendent des paiements qui ne viennent pas (stock.js) : Papote est
+// prévenu, au plus une fois toutes les 6 heures.
+async function prevenirTablettesRetenues(maintenant = Date.now()) {
+  const n = await stock.retenuesSansPaiement(db, maintenant);
+  if (!n) return;
+  if (await faussesCommandes.uneFoisPar(db, 'tablettesRetenues', 6 * 3600e3, maintenant)) await envoyerMail(EMAIL_PAPOTE, mail.tablettesRetenues({ n }));
 }
 
 // Remboursement du matériel non rendu prélevé, après une reprise de l'abonnement (A5) ou un retour arrivé après le
@@ -902,7 +916,7 @@ async function fermerPaiement(r) {
   await stock.remplacer(db, r.doc);
 }
 
-exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
+exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   if (!commandePermise(req)) {
     // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
@@ -938,6 +952,11 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     return;
   }
   const email = emailValide(req.query.email);
+  // La page demande toujours l'e-mail : sans lui, c'est un programme qui appelle en direct pour échapper à la limite par e-mail.
+  if (!email) {
+    res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}`);
+    return;
+  }
   const accord = req.query.accord === '1';
   try {
     // Une seule page de paiement ouverte par e-mail (stock.js, audit du 11/11) : la même demande rouvre la même
@@ -961,6 +980,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     // (10/12 ; avant, retour à l'accueil).
     const reservation = await reserverTablette({ ip, email });
     if (!reservation) {
+      await prevenirTablettesRetenues().catch((e) => logger.error('Tablettes retenues : Papote pas prévenu', e.message));
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1${await stock.victimeDeSonSucces(db) ? '&succes=1' : ''}`);
       return;
     }
@@ -1039,7 +1059,7 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
     return { url: session.url };
   }
-  const reservation = await reserverTablette();
+  const reservation = await reserverTablette({ ip: `compte:${request.auth.uid}`, email });
   if (!reservation) throw stock.ERREUR_COMPLET();
   const session = await sessionPaiement({ formule, tablette, fid, email, client, reservation });
   return { url: session.url };
@@ -1938,6 +1958,15 @@ async function reprendreCeQuiEstEnPlan() {
       logger.warn(`Commande ${d.id} : doublon toujours pas vérifié`, e.message);
     }
   }
+  // Pareil pour le contrôle du paiement (fausses-commandes.js).
+  for (const d of (await db.collection('commandes').where('risqueAVerifier', '>', '').get()).docs) {
+    try {
+      await verifierRisque(d.ref, await stripe().checkout.sessions.retrieve(d.get('risqueAVerifier')));
+      await d.ref.update({ risqueAVerifier: FieldValue.delete() });
+    } catch (e) {
+      logger.warn(`Commande ${d.id} : paiement toujours pas vérifié`, e.message);
+    }
+  }
 }
 
 // Hospitalisation en cours : date du premier prélèvement qui ne sera pas offert, sans appel à Stripe (fin de période notée
@@ -2224,6 +2253,8 @@ exports.stripeWebhook = onRequest(
         if (id && f.billing_reason === 'subscription_cycle') await retirerJoursDePause(f.id, id);
       } else if (event.type === 'charge.dispute.created') {
         await contestation(event.data.object);
+      } else if (event.type === 'radar.early_fraud_warning.created') {
+        await fraudeSignalee(event.data.object);
       } else if (event.type === 'refund.failed') {
         await remboursementRefuse(event.data.object);
       }
@@ -2321,13 +2352,20 @@ async function paiementTermine(session) {
     logger.warn(`Commande ${ref.id} : doublon non vérifié, nouvel essai dans l'heure`, e.message);
     await ref.update({ doublonAVerifier: session.id });
   });
-  if (!paye) return;
+  if (!paye) {
+    await prevenirPrelevementsEnAttente().catch((e) => logger.warn('Prélèvements en attente non comptés', e.message));
+    return;
+  }
+  await verifierRisque(ref, session).catch(async (e) => {
+    logger.warn(`Commande ${ref.id} : paiement non vérifié, nouvel essai dans l'heure`, e.message);
+    await ref.update({ risqueAVerifier: session.id });
+  });
   // Commande annulée pendant que la banque confirmait le prélèvement SEPA : remboursée, pas confirmée.
   if (existante.exists && existante.get('expedition') === 'annulee') {
     await paiementApresAnnulation(ref, existante);
     return;
   }
-  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer' });
+  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer', paiementConfirmeLe: FieldValue.serverTimestamp() });
   // Commande du site : sa famille est préparée tout de suite (plus de recherche par l'e-mail du client, A14-1).
   const fid = meta.fid || (existante.exists && existante.get('fid')) || await famillePreparee.creer(ref, meta);
   if (fid) await appliquer(fid, session.subscription);
@@ -2472,6 +2510,48 @@ async function verifierDoublon(ref, session, email) {
     await prevenirPapote(`Ne pas envoyer : ${snap.get('nom') || email || 'un client'} a déjà été mauvais payeur`, snap,
       ['Vérifiez avant d\'envoyer la tablette.', `Nouvelle commande d'un client déjà connu (${alerte.raisons.join(', ')}).`]);
   }
+}
+
+// Paiement réussi mais douteux (fausses-commandes.js) : noté sur la commande et Papote prévenu, avant l'envoi. Rien n'est
+// refusé tout seul. Rien à regarder pour une reprise ou un code promo à 100 % (aucun paiement).
+async function verifierRisque(ref, session) {
+  const id = typeof session.invoice === 'string' ? session.invoice : (session.invoice || {}).id;
+  if (!id) return;
+  const facture = await stripe().invoices.retrieve(id, { expand: ['payment_intent.latest_charge'] });
+  const pi = facture.payment_intent;
+  await signalerDoute(ref, faussesCommandes.raisonsDuDoute(pi && typeof pi === 'object' ? pi.latest_charge : null));
+}
+const PAS_PARTIE = ['a-preparer', 'paiement-en-attente'];
+async function signalerDoute(ref, raisons) {
+  const snap = await faussesCommandes.signaler(db, ref, raisons);
+  if (!snap) return;
+  const qui = snap.get('nom') || snap.get('email') || ref.id;
+  const partie = !PAS_PARTIE.includes(snap.get('expedition'));
+  await prevenirPapote(partie ? `Paiement douteux, tablette déjà partie : ${qui}` : `Vérifier avant d'envoyer : ${qui}`, snap, [
+    partie ? 'Appelez le client au numéro de sa commande.' : 'Appelez le client avant d\'envoyer la tablette.',
+    `Ce qui a été vu : ${raisons.join(', ')}. C'est peut-être un vrai client.`,
+    ...(partie ? [] : ['S\'il répond et que tout est normal, touchez « C\'est vérifié » sur la commande. Sinon, annulez-la : il est remboursé.']),
+  ]);
+}
+
+// Beaucoup de prélèvements commandés le même jour et pas encore confirmés : chacun garde une tablette quelques jours.
+async function prevenirPrelevementsEnAttente() {
+  const n = await faussesCommandes.prelevementsEnAttente(db);
+  if (n < faussesCommandes.PRELEVEMENTS_JOUR || !await faussesCommandes.uneFoisPar(db, 'prelevementsEnAttente', 24 * 3600e3)) return;
+  await prevenirPapote(`${n} commandes par prélèvement en un jour, pas encore confirmées`, null, [
+    'Regardez si les noms et les adresses ont l\'air vrais.',
+    'Chacune garde une tablette jusqu\'à la réponse de la banque, quelques jours. Si une commande est fausse, annulez-la dans l\'admin : sa tablette revient en vente tout de suite.',
+  ]);
+}
+
+// Paiements refusés en rafale sur la page de commande : quelqu'un essaie peut-être des cartes volées.
+async function refusSurLaPage(paiement) {
+  const n = await faussesCommandes.noterRefus(db, paiement);
+  if (n < faussesCommandes.REFUS_HEURE || !await faussesCommandes.uneFoisPar(db, 'refusEnRafale', 6 * 3600e3)) return;
+  await prevenirPapote(`${n} paiements refusés en une heure sur le site`, null, [
+    'Quelqu\'un essaie peut-être des cartes volées. Rien n\'a été encaissé sur ces essais.',
+    'Regardez les nouvelles commandes avant d\'envoyer une tablette. Si cet e-mail revient, dites-le à Claude : les commandes peuvent être fermées un moment.',
+  ]);
 }
 
 // Prélèvement SEPA refusé par la banque : commande annulée, abonnement arrêté, Papote prévenu.
@@ -2740,6 +2820,7 @@ async function sepaEnregistre(session) {
 // dans « À faire » (dernierMois.statut ou restitution.statut « echec »).
 async function paiementAPart(type, objet) {
   const meta = objet.metadata || {};
+  if (type === 'payment_intent.payment_failed' && !meta.commande) await refusSurLaPage(objet).catch((e) => logger.warn('Refus non compté', e.message));
   if (!meta.commande || !/^[A-Za-z0-9_]{5,80}$/.test(meta.commande)) return;
   const ref = db.doc(`commandes/${meta.commande}`);
   const snap = await ref.get();
@@ -2781,20 +2862,32 @@ async function paiementAPart(type, objet) {
   }
 }
 
-const erreurPaiement = (e) => (e && (e.message || e.code)) || null;
-
-// Prélèvement contesté par le client auprès de sa banque (SEPA : 8 semaines sans motif, 13 mois sinon).
-async function contestation(litige) {
+async function commandeDuPaiement(paiement) {
   let commande = null;
   try {
-    const pi = litige.payment_intent && await stripe().paymentIntents.retrieve(
-      typeof litige.payment_intent === 'string' ? litige.payment_intent : litige.payment_intent.id, { expand: ['invoice'] });
+    const pi = paiement && await stripe().paymentIntents.retrieve(
+      typeof paiement === 'string' ? paiement : paiement.id, { expand: ['invoice'] });
     commande = (pi && pi.metadata && pi.metadata.commande)
       || (pi && pi.invoice && typeof pi.invoice === 'object' && (pi.invoice.subscription || (pi.invoice.metadata || {}).commande)) || null;
   } catch (e) {
     logger.warn('Contestation : paiement illisible', e.message);
   }
-  if (typeof commande === 'object' && commande) commande = commande.id;
+  return typeof commande === 'object' && commande ? commande.id : commande;
+}
+
+// La banque du porteur annonce une carte volée, souvent des jours avant la contestation (« early fraud warning »).
+async function fraudeSignalee(avis) {
+  const commande = await commandeDuPaiement(avis.payment_intent);
+  const ref = commande ? db.doc(`commandes/${commande}`) : null;
+  if (ref && (await ref.get()).exists) await signalerDoute(ref, ['la banque annonce une carte volée ou utilisée sans accord']);
+  else await prevenirPapote('Une banque annonce une carte volée : commande inconnue', null, ['Regardez ce paiement dans Stripe.']);
+}
+
+const erreurPaiement = (e) => (e && (e.message || e.code)) || null;
+
+// Prélèvement contesté par le client auprès de sa banque (SEPA : 8 semaines sans motif, 13 mois sinon).
+async function contestation(litige) {
+  const commande = await commandeDuPaiement(litige.payment_intent);
   const ref = commande ? db.doc(`commandes/${commande}`) : null;
   const snap = ref ? await ref.get() : null;
   if (snap && snap.exists) {
@@ -2803,7 +2896,7 @@ async function contestation(litige) {
     }) });
   }
   await prevenirPapote(`Prélèvement contesté (${mail.euros(litige.amount)}) : ${snap && snap.exists ? snap.get('nom') || snap.get('email') || snap.id : 'commande inconnue'}`,
-    snap && snap.exists ? snap : null, ['Répondre au litige dans Stripe.', 'Le client a contesté un prélèvement auprès de sa banque, qui reprend l\'argent.']);
+    snap && snap.exists ? snap : null, [snap && snap.exists && PAS_PARTIE.includes(snap.get('expedition')) ? 'N\'envoyez pas la tablette. Répondre au litige dans Stripe.' : 'Répondre au litige dans Stripe.', 'Le client a contesté un prélèvement auprès de sa banque, qui reprend l\'argent.']);
 }
 
 // Remboursement accepté par Stripe puis refusé plus tard par la banque du client (carte ou compte fermé) : Stripe garde
@@ -4290,6 +4383,32 @@ async function premieresPhotos(maintenant = Date.now()) {
   }
 }
 
+// Tablette pas partie après le délai annoncé (« sous 3 à 5 jours ouvrés » ; répétition du lancement, 25/12) : trop de
+// commandes d'un coup, réassort en route… Un seul e-mail à celui qui a payé (retardMail), avant qu'il ne s'inquiète.
+// Pas après « Colis perdu » ou « Reprendre le colis » : il a déjà eu ses nouvelles.
+const RETARD_JOURS = regles.ATTENTE_ENVOI; // 5 jours ouvrés et un week-end
+const RETARD_MAX_JOURS = 30; // les commandes d'avant ne reçoivent rien d'un coup
+function retardDu(c, maintenant) {
+  if (c.expedition !== 'a-preparer' || c.retardMail || !c.email || c.offerte || c.colisPerdu || c.colisRepris) return false;
+  // Prélèvement : le délai court du jour où la banque a confirmé.
+  const depuis = maintenant - ((c.paiementConfirmeLe || c.creeLe || {}).toMillis ? (c.paiementConfirmeLe || c.creeLe).toMillis() : maintenant);
+  return depuis > RETARD_JOURS * JOUR_MS && depuis < RETARD_MAX_JOURS * JOUR_MS;
+}
+
+async function envoisEnRetard(maintenant = Date.now()) {
+  const aPreparer = await db.collection('commandes').where('expedition', '==', 'a-preparer').get();
+  for (const snap of aPreparer.docs) {
+    const c = snap.data();
+    if (!retardDu(c, maintenant) || regles.finDemandee(c)) continue;
+    try {
+      await envoyerMail(c.email, mail.envoiEnRetard({ nom: c.nom }));
+      await snap.ref.update({ retardMail: FieldValue.serverTimestamp() });
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : e-mail « part un peu plus tard » non parti`, e.message);
+    }
+  }
+}
+
 async function rappelsJumelage() {
   const maintenant = Date.now();
   const envoyees = await db.collection('commandes').where('expedition', '==', 'envoyee').get();
@@ -4654,8 +4773,9 @@ exports.tachesHoraires = require('./taches').planifier({
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
     // + l'avis « vos photos seront effacées le … » (purge.js) : en journée, plus à 4 h du matin avec la purge.
-    const [rappels, menage, photos, avis, effacements] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement()]);
+    const [rappels, menage, photos, avis, effacements, retards] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement(), envoisEnRetard()]);
     if (effacements.status === 'rejected') logger.error('E-mails « vos photos seront effacées » en erreur', effacements.reason);
+    if (retards.status === 'rejected') logger.error('E-mails « part un peu plus tard » en erreur', retards.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);
