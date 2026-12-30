@@ -4606,7 +4606,8 @@
     abandonTimer = setTimeout(function () { if (!parti) abandonner(); }, SOS_ESSAI_MS);
     if (attendreGsm) {
       // Le réseau téléphonique revient pendant que ça sonne : les appels par la carte SIM partent aussitôt.
-      veille = setInterval(function () { if (!connecte && gsmReady()) passerALaCarteSim(); }, SOS_VEILLE_GSM_MS);
+      // Pas pendant l'appel d'un proche : il recouvrirait son « Décrocher ».
+      veille = setInterval(function () { if (!connecte && !gsm && gsmReady()) passerALaCarteSim(); }, SOS_VEILLE_GSM_MS);
     }
     try {
       appel = window.papoteCallFamily({
