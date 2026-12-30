@@ -260,6 +260,9 @@ p.pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; lin
 .intro-choix { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .intro-choix button { min-height: 56px; margin: 0; padding: 6px 8px; justify-content: center; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--lueur-texte); font-size: 17px; font-weight: 700; line-height: 1.2; text-align: center; transition: background-color .2s, border-color .2s, color .2s; }
 .intro-choix button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); }
+/* Petits téléphones : chaque réponse tient sur une ligne. */
+@media (max-width: 379px) { .intro-back .intro-page { padding-left: 12px; padding-right: 12px; } .intro-choix { gap: 8px; } .intro-choix button { padding: 6px 3px; font-size: 16px; } }
+@media (max-width: 340px) { .intro-back .intro-page { margin-left: 12px; margin-right: 12px; } .intro-choix { gap: 6px; } .intro-choix button { padding: 6px 1px; font-size: 15px; } }
 .intro-essai { margin: 12px 0 0; padding: 0; border: 0; }
 .intro-essai .setup-son-ctrl { justify-content: center; }
 .intro-essai .volume-aide { margin: 0 0 8px; }

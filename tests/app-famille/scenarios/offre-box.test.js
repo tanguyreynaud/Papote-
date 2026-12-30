@@ -19,7 +19,7 @@ const capture = async (t, nom, sel) => {
 };
 const formule = (fid, f) => s.db.doc(`families/${fid}`).update({ 'abonnement.formule': f });
 
-test('Offre sur la box : le code Wi-Fi est annoncé à l\'arrivée, « Les options » ne promettent pas de SMS', async () => {
+test('Offre sur la box : le code Wi-Fi est annoncé à l\'arrivée, le guide ne promet pas de SMS', async () => {
   const julie = await banc.telephone('Julie');
   await g.inscrire(julie, 'julie@exemple.fr', 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email: 'julie@exemple.fr' } });
@@ -39,7 +39,9 @@ test('Offre sur la box : le code Wi-Fi est annoncé à l\'arrivée, « Les optio
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.locator('.intro-back').waitFor({ timeout: 20_000 });
-  assert.match(await julie.page.locator('#intro-sos-texte').textContent(), /^Fait sonner l'appli Papote de toute la famille\. Ce n'est pas un service d'urgence : 15 ou 112\.$/);
+  await g.introSuivant(julie, 5);
+  await capture(julie, 'box-guide-sos');
+  assert.match(await julie.page.locator('.intro-back .pas-phrase').textContent(), /^Il fait sonner l'appli Papote de toute la famille\. Ce n'est pas un service d'urgence : 15 ou 112\.$/);
 });
 
 test('Offre sur la box : réglages, Aide et abonnement disent un SOS par l\'appli et 19,90 €, puis tout revient avec la carte SIM', async () => {

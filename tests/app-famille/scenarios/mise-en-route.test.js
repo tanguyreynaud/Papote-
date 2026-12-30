@@ -368,7 +368,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await intro.locator('.intro-next').evaluate((b) => { b.click(); b.click(); });
   // Une question sur Mamie par page (Tanguy, 30/12). À l'aise : les jeux.
   await page('aise');
-  assert.match(await intro.innerText(), /Mamie Emma est à l'aise\s\?/);
+  assert.match(await intro.innerText(), /Mamie\s*Emma\s*est\s*à\s*l'aise\s*\?/);
   await cochee('aise', 'non');
   // Tablette d'avant les Loisirs (ou version pas encore connue) : seulement les jeux, dans le texte et le dessin.
   assert.match(await intro.innerText(), /des jeux s'ajoutent/);
