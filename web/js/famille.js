@@ -2810,10 +2810,11 @@ function introVue() {
 // Une question sur la personne par page (Tanguy, 30/12 : « Mamie est à l'aise, réglez le son… »), avec sa scène
 // (js/premiers-pas.js). « Mamie entend bien ? » règle les trois volumes d'un coup ; le détail reste dans Réglages.
 const NIVEAUX_SON = {
-  bien: { volumeSonnerie: 80, volume: 60, volumeAppel: 80 },
-  moyen: { volumeSonnerie: 100, volume: 80, volumeAppel: 100 }, // les volumes de départ
+  bien: { volumeSonnerie: 75, volume: 75, volumeAppel: 75 }, // chiffres de Tanguy (30/12)
+  moyen: { volumeSonnerie: 85, volume: 85, volumeAppel: 85 },
   mal: { volumeSonnerie: 100, volume: 100, volumeAppel: 100 },
 };
+const SONS_DE_DEPART = { volumeSonnerie: 100, volume: 80, volumeAppel: 100 }; // une tablette jamais réglée
 const PAGES_INTRO = [
   { cle: 'arrivee', titre: () => 'La tablette est arrivée', scene: 'boite', bouton: 'Commencer', autre: 'Plus tard' },
   { cle: 'aise', titre: (nom) => `${nom} est à l'aise ?`, scene: 'regle-aise', phrase: 'Si oui, des jeux s\'ajoutent sur sa tablette.',
@@ -2835,10 +2836,12 @@ function showIntroTablette() {
   const o = session.family.options || {};
   const veille = session.family.veille ? veilleActuelle() : NUIT_PROPOSEE;
   const sons = { volumeSonnerie: sonnerieActuelle(), volume: volumeActuel(), volumeAppel: appelActuel() };
+  const memesSons = (n) => Object.entries(n).every(([c, v]) => sons[c] === v);
   const reponses = {
     aise: JEUX.some(([j]) => o.jeux?.[j]) ? 'oui' : 'non',
-    // Volumes réglés autrement dans Réglages : aucune réponse cochée, rien n'est changé sans un toucher.
-    son: Object.keys(NIVEAUX_SON).find((k) => Object.entries(NIVEAUX_SON[k]).every(([c, v]) => sons[c] === v)) || '',
+    // Tablette jamais réglée : « Un peu moins » est proposé, et ses volumes sont écrits à la fin (la réponse cochée dit
+    // toujours le vrai). Volumes réglés autrement dans Réglages : rien de coché, rien n'est changé sans un toucher.
+    son: Object.keys(NIVEAUX_SON).find((k) => memesSons(NIVEAUX_SON[k])) || (memesSons(SONS_DE_DEPART) ? 'moyen' : ''),
     voix: o.lecture !== false ? 'oui' : 'non',
     sos: o.sos !== false ? 'oui' : 'non',
   };
@@ -2946,10 +2949,9 @@ function showIntroTablette() {
 
   async function enregistrer() {
     const options = { ...sansVocal(session.family.options), lecture: reponses.voix === 'oui', sos: reponses.sos === 'oui' };
-    // Jeux et volumes : seulement si la réponse a changé (29/12 : « Suivant » coupait les jeux d'une famille qui les avait).
+    // Jeux : seulement si la réponse a changé (29/12 : « Suivant » coupait les jeux d'une famille qui les avait).
     if (reponses.aise !== depart.aise) options.jeux = Object.fromEntries(JEUX.map(([id]) => [id, reponses.aise === 'oui']));
-    const volumes = reponses.son === depart.son ? {}
-      : Object.fromEntries(Object.entries(NIVEAUX_SON[reponses.son]).filter(([c, v]) => v !== sons[c]));
+    const volumes = Object.fromEntries(Object.entries(NIVEAUX_SON[reponses.son] || {}).filter(([c, v]) => v !== sons[c]));
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
     await ecrire({ veille: veilleChoisie(de, a) });

@@ -398,7 +398,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await intro.locator('.volume-essai').click();
   await g.repondre(julie, 'Faire sonner');
   await g.attendreBase(async () => (await essais()).length > 0, 'essai envoyé à la tablette');
-  assert.deepStrictEqual((await essais()).map((c) => [c.quoi, c.volume])[0], ['sonnerie', 80]);
+  assert.deepStrictEqual((await essais()).map((c) => [c.quoi, c.volume])[0], ['sonnerie', 75]);
   assert.ok(await intro.isVisible(), 'le guide est toujours là après l\'essai');
   await reponse('son', 'mal').click();
   await g.introSuivant(julie);
