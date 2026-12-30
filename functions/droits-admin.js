@@ -85,6 +85,7 @@ const FONCTIONS = {
   gestionBudget: 'responsable', // coupe-circuit des dépenses Google : « Relancer », « J'ai vu, ne coupe pas »
   gestionRecapMaintenant: 'responsable',
   adminPersonnes: 'responsable',
+  gestionDemo: 'responsable', // compte de démonstration des magasins d'applis (compte-demo.js)
 };
 
 const estAdmin = (token) => !!token && token.admin === true;

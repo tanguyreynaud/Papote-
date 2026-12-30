@@ -126,7 +126,8 @@ async function famillesEnPause(db, maintenant) {
     commandes.where('motif', '==', 'deces').get(),
     commandes.where('restitution.statut', '==', 'attendue').get(),
   ]);
-  const fids = new Set(pauses.docs.map((d) => d.get('fid')).filter(Boolean));
+  // Famille de démonstration des magasins (compte-demo.js) : sa tablette n'existe que quand l'appli est ouverte.
+  const fids = new Set([require('./compte-demo').FID, ...pauses.docs.map((d) => d.get('fid')).filter(Boolean)]);
   for (const d of [...deuils.docs, ...retours.docs]) if (finEnCours(d.data())) fids.add(d.get('fid'));
   return fids;
 }

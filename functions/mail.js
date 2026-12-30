@@ -1782,6 +1782,8 @@ function surReussite(f) { apresReussite = f; }
 // l'appelant continue comme si l'e-mail était parti. Un échec d'envoi lève l'erreur (l'e-mail important est noté
 // avant pour un nouvel essai, surEchec). Les envois en nombre ont leur propre plafond (permisEnNombre).
 async function envoyer(options) {
+  // Compte de démonstration des magasins (compte-demo.js) : son adresse n'a pas de boîte.
+  if (require('./compte-demo').estAdresseDemo(options.a)) return true;
   if (avantConfort && !options.enNombre && estConfort(options.contenu)) {
     const permis = await Promise.resolve().then(() => avantConfort(options.a, options.contenu)).catch(() => true);
     if (permis === false) return false;

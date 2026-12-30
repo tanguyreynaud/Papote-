@@ -1,46 +1,84 @@
-// Famille de démonstration des examinateurs (outils/magasins/famille-demo.js), sur une vraie base : le code fixe connecte
-// le bon compte, deux fois de suite (les examens se répètent), une vraie famille n'est pas touchée, tout s'efface.
+// Compte de démonstration des examinateurs d'Apple et de Google (compte-demo.js), sur une vraie base : ouvert depuis
+// l'admin, le code fixe connecte le bon compte autant de fois qu'il faut, une vraie famille n'est pas touchée, la famille
+// se remet à neuf entre deux examens, tout s'efface à la fermeture.
 
 const test = require('node:test');
 const assert = require('node:assert');
 const admin = require('firebase-admin');
 const s = require('./simulation');
 const { brancher } = require('./commun');
-const demo = require('../../outils/magasins/famille-demo');
-const connexion = require('../connexion');
+const demo = require('../compte-demo');
 
 brancher();
-const EMAIL = 'examen@exemple.fr';
+const TANGUY = { uid: 'tanguy-admin', email: 'tanguy@mapapote.fr', prenom: 'Tanguy', admin: true };
+const EXAMINATEUR = (email) => ({ uid: demo.UID, email, prenom: 'Julie' });
 const existe = async (chemin) => (await s.db.doc(chemin).get()).exists;
+const entrer = (email, code) => s.fonctions.connexionParCode.run({ data: { email, code }, rawRequest: { headers: {}, ip: '1.2.3.4' } });
+const uidDu = (r) => JSON.parse(Buffer.from(r.jeton.split('.')[1], 'base64url')).uid;
+const refus = (p) => assert.rejects(p, (e) => e.code === 'permission-denied' || e.code === 'functions/permission-denied');
 
-test('famille de démonstration : code fixe réutilisable, contenu en place, puis tout s\'efface', async () => {
+test('ouvrir, se connecter, remettre à neuf, rouvrir, fermer', async () => {
   const julie = await s.compte('Julie', 'julie@exemple.fr');
   await s.db.doc('families/VRAIE').set({ name: 'Mamie Jo', code: 'ABCD2345', createdBy: julie.uid });
-  const outils = { db: s.db, auth: admin.auth() };
-  assert.strictEqual(demo.empreinte(EMAIL, '482915'), connexion.empreinte(EMAIL, '482915'), 'même empreinte que le serveur');
-  await assert.rejects(demo.poser({ ...outils, email: 'julie@exemple.fr', code: '482915' }), /déjà un compte/);
-  await assert.rejects(demo.poser({ ...outils, email: EMAIL, code: '123456' }), /6 chiffres/);
-  assert.strictEqual(await existe('reglages/compte-demo'), false);
 
-  await demo.poser({ ...outils, email: EMAIL, code: '482915' });
-  await demo.poser({ ...outils, email: EMAIL, code: '482915' }); // reposée à neuf : pas de doublon
+  // Réservé aux responsables de l'admin, et la tablette inventée au seul compte de démonstration.
+  await refus(s.appeler('gestionDemo', { action: 'ouvrir' }, julie));
+  await refus(s.appeler('tabletteDemo', {}, julie));
+  await refus(s.appeler('tabletteDemo', {}, EXAMINATEUR('x@exemple.fr'))); // fermé : même ce compte n'obtient rien
+  assert.deepStrictEqual(await s.appeler('gestionDemo', { action: 'etat' }, TANGUY), { ouvert: false });
+
+  const { email, code } = await s.appeler('gestionDemo', { action: 'ouvrir' }, TANGUY);
   await s.calme();
-  assert.strictEqual((await s.db.collection(`families/${demo.FID}/posts`).get()).size, 5);
-  const poids = JSON.stringify((await s.db.doc(`families/${demo.FID}/posts/demo-photo-1`).get()).data()).length;
-  assert.ok(poids < 900_000, `une photo tient dans un document (${poids})`);
+  assert.ok(demo.estAdresseDemo(email));
+  assert.match(code, /^\d{6}$/);
+  const garde = JSON.stringify((await s.db.doc(demo.DOCUMENT).get()).data());
+  assert.ok(!garde.includes(code), 'le code n\'est gardé nulle part');
+  assert.strictEqual((await s.appeler('gestionDemo', { action: 'etat' }, TANGUY)).code, undefined);
+  const fam = await s.lire(`families/${demo.FID}`);
+  assert.strictEqual(fam.nbProches, 3);
+  assert.ok(await existe(`invites/${fam.code}`));
+  const posts = () => s.db.collection(`families/${demo.FID}/posts`).get();
+  assert.strictEqual((await posts()).size, 6);
+  for (const d of (await posts()).docs) assert.ok(JSON.stringify(d.data()).length < 900_000);
 
-  for (let i = 0; i < 2; i++) {
-    const r = await s.fonctions.connexionParCode.run({ data: { email: EMAIL, code: '482915' }, rawRequest: { headers: {}, ip: '1.2.3.4' } });
-    const jeton = r.jeton || r.token;
-    assert.ok(jeton, 'connecté');
-    assert.strictEqual(JSON.parse(Buffer.from(jeton.split('.')[1], 'base64url')).uid, demo.UID);
+  for (let i = 0; i < 2; i++) assert.strictEqual(uidDu(await entrer(email, code)), demo.UID);
+  await assert.rejects(entrer(email, code === '482916' ? '482917' : '482916'));
+  assert.strictEqual(s.boite ? s.boite.filter((m) => m.a === email).length : 0, 0, 'aucun e-mail vers cette adresse');
+
+  // La tablette inventée : un autre compte, seulement dans cette famille.
+  const examinateur = EXAMINATEUR(email);
+  assert.strictEqual(uidDu(await s.appeler('tabletteDemo', {}, examinateur)), demo.UID_TABLETTE);
+
+  // Ce qu'un examinateur laisse derrière lui : là tant que l'examen dure, parti au suivant.
+  await s.db.doc(`families/${demo.FID}/posts/a-lui`).set({ type: 'message', text: 'test', authorUid: demo.UID, authorName: 'Julie', createdAt: new Date() });
+  await s.db.doc(`families/${demo.FID}/members/invite`).set({ uid: 'invite', name: 'Bob', role: 'famille', status: 'active' });
+  await s.appeler('tabletteDemo', {}, examinateur);
+  assert.ok(await existe(`families/${demo.FID}/posts/a-lui`));
+  await s.db.doc(demo.DOCUMENT).update({ remisLe: new Date(Date.now() - demo.REMISE_MS - 1000) });
+  await Promise.all([s.appeler('tabletteDemo', {}, examinateur), s.appeler('tabletteDemo', {}, examinateur)]);
+  await s.calme();
+  assert.strictEqual(await existe(`families/${demo.FID}/posts/a-lui`), false);
+  assert.strictEqual(await existe(`families/${demo.FID}/members/invite`), false);
+  assert.strictEqual((await posts()).size, 6);
+  assert.strictEqual((await s.lire(`families/${demo.FID}`)).nbProches, 3);
+
+  // Aucune alerte « ne répond plus » pour une tablette qui n'existe pas.
+  await s.db.doc(`families/${demo.FID}/members/${demo.UID_TABLETTE}`).update({ lastOnline: new Date(Date.now() - 5 * 86400e3) });
+  assert.ok((await require('../alertes').famillesEnPause(s.db, Date.now())).has(demo.FID));
+
+  // Rouvrir : l'ancien couple ne vaut plus.
+  const neuf = await s.appeler('gestionDemo', { action: 'ouvrir' }, TANGUY);
+  assert.notStrictEqual(neuf.email, email);
+  await assert.rejects(entrer(email, code));
+  assert.strictEqual(uidDu(await entrer(neuf.email, neuf.code)), demo.UID);
+
+  await s.appeler('gestionDemo', { action: 'fermer' }, TANGUY);
+  await s.calme();
+  await assert.rejects(entrer(neuf.email, neuf.code));
+  for (const c of [demo.DOCUMENT, `families/${demo.FID}`, `families/${demo.FID}/posts/demo-photo-1`, `families/${demo.FID}/members/${demo.UID}`, `invites/${fam.code}`]) {
+    assert.strictEqual(await existe(c), false, c);
   }
-  await assert.rejects(s.fonctions.connexionParCode.run({ data: { email: EMAIL, code: '482916' }, rawRequest: { headers: {}, ip: '1.2.3.4' } }));
-
-  await demo.effacer(outils);
-  await s.calme();
-  assert.strictEqual(await existe('reglages/compte-demo'), false);
-  assert.strictEqual(await existe(`families/${demo.FID}`), false);
-  assert.strictEqual(await existe(`families/${demo.FID}/posts/demo-photo-1`), false);
+  for (const uid of [demo.UID, demo.UID_TABLETTE]) await assert.rejects(admin.auth().getUser(uid));
   assert.ok(await existe('families/VRAIE'), 'une vraie famille n\'est pas touchée');
+  assert.strictEqual((await admin.auth().getUserByEmail('julie@exemple.fr')).uid, julie.uid);
 });

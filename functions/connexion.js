@@ -28,6 +28,7 @@ const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { Timestamp } = require('firebase-admin/firestore');
 const sessions = require('./sessions');
+const { estAdresseDemo, UID: UID_DEMO } = require('./compte-demo');
 
 const LIMITES_CONNEXION = { parAdresse: 3, parIp: 10, total: 300, parJour: 1000 };
 const HEURE_MS = 60 * 60 * 1000;
@@ -137,6 +138,13 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     if (!email) throw new HttpsError('invalid-argument', 'Adresse e-mail invalide.');
     const retour = retourPermis(d.retour);
     if (!retour) throw new HttpsError('invalid-argument', 'Adresse de retour refusée.');
+    // Compte de démonstration des examinateurs d'Apple et de Google (compte-demo.js) : rien ne part (l'adresse n'a pas de
+    // boîte), l'appli montre où taper le code fixe. Avant les limites : trois examens dans l'heure ne se bloquent pas.
+    // Une adresse d'une autre forme n'est même pas lue : rien ne change pour les vraies familles.
+    if (estAdresseDemo(email)) {
+      const demo = await db.doc('reglages/compte-demo').get();
+      if (demo.exists && demo.get('email') === email) return { ok: true, code: true };
+    }
     if (!(await envoiPermis(db, { email, ip: adresseAppelant(request.rawRequest) }))) {
       logger.warn('Lien de connexion : limite atteinte');
       throw new HttpsError('resource-exhausted', MESSAGE_LIMITE);
@@ -155,14 +163,7 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     // Appli installée sur l'écran d'accueil d'un iPhone (« code: true ») : un lien touché dans l'e-mail s'ouvre dans le
     // navigateur, jamais dans l'appli installée, et les deux ne partagent pas la connexion (règle d'Apple). L'e-mail
     // porte donc un code à 6 chiffres, à taper dans l'appli (Tanguy, 03/12 : « rien compris au truc de copier le lien »).
-    // Compte de démonstration des examinateurs (reglages/compte-demo, voir creerParCode) : toujours un code, même sur
-    // Android ou dans un navigateur, pour que la page montre où taper le code fixe donné aux examinateurs.
-    let demo = false;
-    try {
-      const snap = (await db.runTransaction((tx) => tx.getAll(db.doc('reglages/compte-demo'))))[0];
-      demo = Boolean(snap && snap.exists && snap.get('email') === email);
-    } catch (e) { /* réglage illisible : cas normal */ }
-    if ((d.code === true || demo) && auth.createCustomToken) {
+    if (d.code === true && auth.createCustomToken) {
       const code = nouveauCode();
       await db.doc(`limites/code-connexion-${hacher(`code:${email}`)}`).set({
         h: empreinte(email, code), essais: 0, expireLe: Timestamp.fromMillis(Date.now() + CODE_MS),
@@ -216,19 +217,19 @@ function creerParCode({ db, auth, logger }) {
     const maintenant = Date.now();
     const refIp = db.doc(`limites/code-ip-${hacher(`code:${adresseAppelant(request.rawRequest) || '?'}`)}`);
     const ref = db.doc(`limites/code-connexion-${hacher(`code:${email}`)}`);
-    // Compte de démonstration des examinateurs d'Apple et de Google (ils ne lisent pas la boîte mail) : un code fixe,
-    // pour une seule adresse, posé à la main par Papote dans reglages/compte-demo { email, h: empreinte(email, code) }.
-    // Absent (cas normal) : rien ne change. Même limite d'essais par adresse internet que les vrais codes.
-    const refDemo = db.doc('reglages/compte-demo');
+    // Compte de démonstration des examinateurs (compte-demo.js) : un code fixe, pour une seule adresse. Fermé (cas normal)
+    // ou adresse d'une autre forme : rien ne change. Même limite d'essais par adresse internet que les vrais codes.
+    const refDemo = estAdresseDemo(email) ? db.doc('reglages/compte-demo') : null;
     const verdict = await db.runTransaction(async (tx) => {
-      const [ip, snap, demo] = await tx.getAll(refIp, ref, refDemo);
+      const [ip, snap, demo] = await tx.getAll(refIp, ref, ...(refDemo ? [refDemo] : []));
       const suite = compterEnvoi(ip.exists ? ip.get('essais') : null, VERIFS_PAR_IP, maintenant);
       if (!suite) return 'trop';
       tx.set(refIp, { essais: suite, expireLe: Timestamp.fromMillis(maintenant + HEURE_MS) });
-      if (demo.exists && demo.get('email') === email && typeof demo.get('h') === 'string') {
+      if (demo && demo.exists && demo.get('email') === email && typeof demo.get('h') === 'string') {
         const a = Buffer.from(demo.get('h'), 'hex');
         const r = Buffer.from(empreinte(email, code), 'hex');
-        if (a.length === r.length && crypto.timingSafeEqual(a, r)) return 'bon';
+        if (a.length === r.length && crypto.timingSafeEqual(a, r)) return 'demo';
+        return 'faux';
       }
       if (!snap.exists) return 'fini';
       const expire = snap.get('expireLe');
@@ -250,6 +251,15 @@ function creerParCode({ db, auth, logger }) {
     }
     if (verdict === 'fini') throw new HttpsError('not-found', MESSAGE_CODE_FINI);
     if (verdict === 'faux') throw new HttpsError('permission-denied', MESSAGE_CODE_FAUX);
+    // Le code fixe ne rend que le compte de démonstration, jamais celui qui porterait cette adresse.
+    if (verdict === 'demo') {
+      try {
+        return { jeton: await auth.createCustomToken(UID_DEMO) };
+      } catch (e) {
+        logger.error('Compte de démonstration : jeton impossible', e);
+        throw new HttpsError('unavailable', 'La connexion n\'a pas pu se faire. Réessayez dans un instant.');
+      }
+    }
     try {
       let compte;
       try {
