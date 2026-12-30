@@ -423,6 +423,11 @@ test('nouvelleCommande : l\'adresse du proche et la carte SIM à mettre, rien d\
   assert.match(html(null), /Le Bourg, Accons\nRéseau à vérifier\n/);
   assert.match(html(undefined), /Réseau à vérifier/);
   assert.doesNotMatch(html(null), /ARCEP|Orange|Sosh/);
+  // Offre sur la box : l'e-mail disait « PAS de carte SIM » puis « Carte SIM à mettre : Bouygues » (30/12).
+  const box = mail.nouvelleCommande({ ...base, formule: 'wifi', proche: { adresse: 'Le Bourg, Accons', couverture4g: 'TBC', sim: { reseau: 'bouygues', carte: 'Bouygues' } } }).text;
+  assert.match(box, /PAS de carte SIM/);
+  assert.match(box, /Le Bourg, Accons/);
+  assert.doesNotMatch(box, /Carte SIM à mettre|Réseau à vérifier/);
 });
 
 // Relecture de tous les e-mails comme un vrai proche (10/12) : un essai par type de défaut trouvé.
