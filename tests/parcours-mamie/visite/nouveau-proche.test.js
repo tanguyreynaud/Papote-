@@ -162,7 +162,7 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
     if ((await g.vue(paul)) === 'view-invited') {
       notes.invitation = await texte(paul);
       await shot(paul, 'invitation');
-      await p.locator('#invitations button[type=submit]').first().click();
+      await p.locator('#invited-rejoindre:visible, #invitations button[type=submit]:visible').first().click();
       await p.waitForTimeout(1000);
     }
   });
@@ -171,18 +171,25 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
     await g.attendreVue(paul, 'view-moi');
     notes.moi = await texte(paul);
     await shot(paul, 'vos-informations-vide', { entier: true });
-    // Il touche « Continuer » sans rien remplir : que lui dit-on ?
-    await p.click('#form-moi button[type=submit]');
-    await p.waitForTimeout(600);
+    // Une question par page (Tanguy, 29/12). Il touche « Continuer » sans rien remplir : que lui dit-on ?
+    const suite = async () => { await p.click('#moi-suite'); await p.waitForTimeout(600); };
+    await p.fill('#moi-prenom', '');
+    await suite();
     notes.moiVide = await p.locator('#form-moi .error:visible').allInnerTexts();
-    await shot(paul, 'vos-informations-continuer-vide', { entier: true });
+    await shot(paul, 'vos-informations-continuer-vide');
     await p.click('#moi-prenom'); await p.keyboard.type('Paul');
     await p.click('#form-moi .genre-btn[data-genre="homme"]');
-    const choix = p.waitForEvent('filechooser');
-    await p.locator('#form-moi .moi-rond').click();
-    await (await choix).setFiles(await g.photo({ largeur: 800, hauteur: 800, texte: 'Paul' }));
+    await suite();
+    await shot(paul, 'votre-photo');
+    await p.setInputFiles('#in-moi-gallery', await g.photo({ largeur: 800, hauteur: 800, texte: 'Paul' }));
     await p.locator('#moi-photo').waitFor({ state: 'visible' });
+    await suite();
+    await shot(paul, 'votre-numero');
+    const avant = await g.effacerPlafondsSms();
     await p.click('#moi-tel'); await p.keyboard.type('0611223344');
+    await suite();
+    await shot(paul, 'votre-code');
+    await g.etapeCode(paul, 'taper', avant);
     const listes = p.locator('#form-moi button.liste-papote:visible');
     for (const [k, tx] of [[0, '12'], [1, 'mai'], [2, '1985']]) {
       await listes.nth(k).click();
@@ -192,14 +199,14 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
       await menu.locator('.liste-papote-choix').filter({ hasText: new RegExp(`^${tx}$`, 'i') }).click();
       await menu.waitFor({ state: 'detached' });
     }
-    await shot(paul, 'vos-informations-remplies', { entier: true });
-    await p.click('#form-moi button[type=submit]');
+    await shot(paul, 'anniversaire-rempli');
+    await suite();
     await p.waitForFunction(() => ['view-home', 'view-invited'].some((v) => !document.getElementById(v).hidden), null, { timeout: 30_000 });
     await p.waitForTimeout(800);
     if ((await g.vue(paul)) === 'view-invited') {
       notes.invitationApresInfos = await texte(paul);
       await shot(paul, 'invitation-apres-infos');
-      await p.locator('#invitations button[type=submit]').first().click();
+      await p.locator('#invited-rejoindre:visible, #invitations button[type=submit]:visible').first().click();
     }
     await g.attendreVue(paul, 'view-home', 30_000);
   });

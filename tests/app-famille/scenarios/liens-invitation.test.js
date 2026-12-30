@@ -170,7 +170,7 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrir(julie, lienDe('ZZZZ-ZZZZ', 'Personne'));
   await g.attendreVue(julie, 'view-join');
-  await julie.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
+  await julie.page.locator('#join-error', { hasText: 'pas le bon code' }).waitFor();
   assert.strictEqual(await julie.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await julie.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
   assert.strictEqual(await julie.page.locator('#join-title').innerText(), 'Rejoindre une famille');
@@ -185,7 +185,7 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await g.attendreVue(marc, 'view-join');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false);
   await marc.page.click('#form-join button[type=submit]');
-  await marc.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
+  await marc.page.locator('#join-error', { hasText: 'pas le bon code' }).waitFor();
   banc.tolerer(marc, /CodeInconnuError|Code refusé/);
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await marc.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
@@ -312,7 +312,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   await g.attendreVue(chrome, 'view-pending');
   assert.strictEqual(await chrome.page.evaluate(() => window.__chargements), 0, 'pas d\'écran de chargement entre « Rejoindre » et « Demande envoyée »');
   assert.strictEqual(await chrome.page.locator('#view-pending .spinner').count(), 0, 'pas de roue qui tourne sans fin');
-  assert.match(await chrome.page.locator('#view-pending').innerText(), /C'est fait, vous n'avez plus rien à faire\.[\s\S]*Inutile d'attendre ici/);
+  assert.match(await chrome.page.locator('#view-pending').innerText(), /C'est envoyé[\s\S]*Un responsable de la famille va vous accepter/);
   // Une seule sortie, discrète : ni « Supprimer mon compte » ni « Se déconnecter » ici (Tanguy, 14/12).
   assert.strictEqual(await chrome.page.locator('#view-pending button').count(), 1);
   assert.strictEqual(await codeGarde(chrome), null);

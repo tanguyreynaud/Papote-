@@ -1166,7 +1166,7 @@ module.exports = {
   ouvrirCarte,
   boutonFenetre,
   toutTelecharger,
-  verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
+  verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode, effacerPlafondsSms,
   fermerAppli, immobile,
   lienInvitation,
   voitEtEntend,

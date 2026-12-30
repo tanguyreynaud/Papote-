@@ -110,8 +110,7 @@ async function entrerDansSaFamille(t, fid, { nom = 'Mamie Emma' } = {}) {
   const famille = await g.lire(`families/${fid}`);
   await g.ouvrir(t, `?code=${famille.code}`);
   await g.attendreVue(t, 'view-invited', 30_000);
-  await t.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' })
-    .locator('button[type=submit]', { hasText: 'Entrer dans ma famille' }).click();
+  await t.page.locator('#invited-rejoindre', { hasText: 'Entrer dans ma famille' }).click();
   await g.attendreVue(t, 'view-home', 30_000);
   // Numéro confirmé par le code SMS (18/12) : sans lui, il reste « à vérifier » et la tablette ne connaît ni son
   // visage ni son numéro (pas d'appel, pas de SOS). Code demandé à l'entrée dans la famille (pas de lien avant).
