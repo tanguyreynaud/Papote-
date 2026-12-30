@@ -364,6 +364,9 @@ const TOLERE_PAGE = WEBKIT ? [
   // Même abandon pour « finDeContrat », encore en route quand la page se ferme (iPhone SE, 04/12) : l'app le rattrape
   // déjà (famille.js, « Fin de contrat illisible »). Seulement cet appel, mot pour mot.
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/finDeContrat due to access control checks\./,
+  // Même abandon pour la relecture discrète de l'admin (gestionDonnees), coupée quand l'essai ferme la page (admin-etat,
+  // 1 fois sur 15 sous WebKit, 30/12) : gestion-api.js la rattrape (cache.catch).
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/gestionDonnees due to access control checks\./,
 ] : [];
 
 async function routerInternet(context) {

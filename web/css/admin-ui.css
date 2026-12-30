@@ -2073,3 +2073,8 @@ html .admin-body .rec-feuille button.rec-ouvrir { width: 100%; min-height: 50px 
 }
 /* Carte « À faire » : « Matériel reçu » (bouton) aussi haut que « Réclamer l'argent » et « Appeler » (liens). */
 html .admin-body .carte-a-faire .a-faire-actions:has(> a[href^="#client/"]) > button { min-height: 44px !important; }
+/* Rentabilité en gros (30/12) : « Modifier » et ⋮ sur une ligne, même au téléphone. */
+html .admin-body .rentabilite-titre { margin: 18px 0 8px; font-size: 18px; }
+html .admin-body .rentabilite-boutons { flex-wrap: nowrap; align-items: center; }
+html .admin-body .rentabilite-boutons > .fg-bouton { flex: 1 1 auto; }
+html .admin-body .rentabilite-boutons > .menu-points { flex: 0 0 auto; }
