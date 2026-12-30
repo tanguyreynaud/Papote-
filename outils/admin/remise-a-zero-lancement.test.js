@@ -1,5 +1,5 @@
 // Remise à zéro du lancement, sur l'émulateur : l'essai à blanc n'écrit rien, les refus arrêtent tout, et après le
-// vrai passage il ne reste que ce qui devait rester. Lancement (depuis functions, qui a firebase-admin) :
+// vrai passage il ne reste que ce qui devait rester. Lancement (depuis functions, après « npm install » dans outils/admin) :
 //   npx firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json
 //     "node --test ../outils/admin/remise-a-zero-lancement.test.js"
 const test = require('node:test');

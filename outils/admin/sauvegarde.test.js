@@ -1,5 +1,5 @@
 // Sauvegarde puis restauration sur l'émulateur : tous les types de valeurs, les sous-collections à plusieurs niveaux,
-// les comptes ; la base restaurée est identique à l'originale. Lancement (depuis functions, qui a firebase-admin) :
+// les comptes ; la base restaurée est identique à l'originale. Lancement (depuis functions, après « npm install » dans outils/admin) :
 //   npx firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json
 //     "node --test ../outils/admin/sauvegarde.test.js"
 const test = require('node:test');

@@ -12,9 +12,10 @@ const BASE_FIRESTORE = process.env.BASE_FIRESTORE || 'europe';
 const REGION_FIRESTORE = process.env.REGION_FIRESTORE || 'europe-west1';
 const BUCKET_STORAGE = process.env.BUCKET_STORAGE || 'papote-famille-eu';
 
-// REST plutôt que gRPC en ligne : la bibliothèque gRPC n'est plus chargée ni sa connexion ouverte au premier
-// appel, ce qui raccourcit le démarrage à froid de chaque fonction (recommandé par Firebase ; les écoutes en
-// direct repassent d'elles-mêmes par gRPC). L'émulateur des tests reste en gRPC : en REST il demande un compte Google.
+// REST plutôt que gRPC en ligne : pas de connexion gRPC ouverte au premier appel, ce qui raccourcit le démarrage à froid
+// de chaque fonction (recommandé par Firebase ; les écoutes en direct repassent d'elles-mêmes par gRPC). Depuis
+// firebase-admin 14, la bibliothèque gRPC est quand même chargée (environ 0,1 s), mais pas utilisée.
+// L'émulateur des tests reste en gRPC : en REST il demande un compte Google.
 let instance;
 function db() {
   if (!instance) {

@@ -1,7 +1,7 @@
 // Garde-fou des outils qui vident la base (audit 12/11, N4) : repartir-des-tests et migrer-europe tournent pour de vrai
 // sur l'émulateur Firestore (clé d'administration factice), avec et sans commande payée en clé réelle de Stripe.
-// Lancement (depuis functions, qui a firebase-admin) :
-//   NODE_PATH=$PWD/node_modules npx firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote
+// Lancement (depuis functions, après « npm install » dans outils/admin) :
+//   npx firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote
 //     --config parcours/firebase.json "node --test ../outils/admin/commandes-reelles.test.js"
 const test = require('node:test');
 const assert = require('node:assert');
