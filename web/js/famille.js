@@ -6058,16 +6058,62 @@ function stopCallTimer() {
 // Une sonnerie en plein écran tant que l'appel sonne pour moi ; « Répondre » ouvre un appel
 // audio. Si un autre proche répond avant, la sonnerie s'arrête toute seule.
 let incoming = null;   // appel qui sonne (données de la tablette)
-let ringTone = null;   // { ctx, timer }
+let ringTone = null;   // { taire, timer }
 
 // iPhone : un son (Web Audio) ne peut démarrer qu'après un toucher dans la page. Le son est donc
 // débloqué au premier toucher dans l'app, puis remis en veille ; la sonnerie le réveille ensuite.
 let sonCtx = null;
 function sonPartage() {
   try {
-    sonCtx = sonCtx && sonCtx.state !== 'closed' ? sonCtx : new (window.AudioContext || window.webkitAudioContext)();
+    // « playback » : une réserve de son plus grande. Le réglage d'office (« interactive ») n'en garde que quelques
+    // millisecondes : un téléphone occupé à ouvrir l'appel en manquait, et la note grésillait.
+    sonCtx = sonCtx && sonCtx.state !== 'closed' ? sonCtx
+      : new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
   } catch (e) { sonCtx = null; }
   return sonCtx;
+}
+
+// Les notes d'une sonnerie (Tanguy, 30/12 : « le bip a un très léger grésillement »). Chaque note monte et descend en
+// 20 ms ou plus : allumée ou coupée d'un coup, elle claque. Toutes passent par une même sortie, qu'on baisse en 30 ms
+// à l'arrêt avant de remettre le son en veille : mis en veille en pleine note, il claquait, et le reste de la note
+// repartait par-dessus l'appel suivant.
+function sortieNotes(ctx) {
+  const sortie = ctx.createGain();
+  sortie.connect(ctx.destination);
+  const notes = new Set();
+  return {
+    note(freq, force, debut, duree, fondu = 0.02) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.value = 0;
+      gain.gain.setValueAtTime(0, debut);
+      gain.gain.linearRampToValueAtTime(force, debut + fondu);
+      gain.gain.setValueAtTime(force, debut + duree - fondu);
+      gain.gain.linearRampToValueAtTime(0, debut + duree);
+      // Branchements séparés : connect() ne rend pas toujours le nœud suivant (Web Audio préfixé des vieux Safari,
+      // webkitAudioContext) ; « connect(gain).connect(…) » y lèverait une erreur : sonnerie muette.
+      osc.connect(gain);
+      gain.connect(sortie);
+      osc.start(debut);
+      osc.stop(debut + duree + 0.05);
+      notes.add(osc);
+      osc.onended = () => { notes.delete(osc); gain.disconnect(); };
+    },
+    taire() {
+      const t = ctx.currentTime + 0.05; // un peu plus tard : l'horloge lue ici retarde sur le son déjà préparé
+      try {
+        sortie.gain.setValueAtTime(1, t);
+        sortie.gain.linearRampToValueAtTime(0, t + 0.03);
+      } catch (e) { /* les notes s'arrêtent quand même, juste après */ }
+      for (const osc of notes) { try { osc.stop(t + 0.04); } catch (e) { /* déjà finie */ } }
+      setTimeout(() => {
+        try { sortie.disconnect(); } catch (e) { /* rien */ }
+        // Le son de l'appel (WebRTC) ne passe pas par ici : on peut remettre en veille, sauf si une autre sonnerie joue.
+        if (!ringTone && !tonalite) ctx.suspend().catch(() => {});
+      }, 200);
+    },
+  };
 }
 function debloquerSon() {
   const ctx = sonPartage();
@@ -6080,32 +6126,26 @@ function startRingTone() {
   if (ringTone) return;
   const ctx = sonPartage();
   ctx?.resume().catch(() => {});
+  let sortie = null;
   const beep = () => {
     try { navigator.vibrate?.([600, 300, 600]); } catch (e) { /* pas de vibreur */ }
     if (!ctx) return;
-    try { [0, 0.45].forEach((at) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 880;
-      gain.gain.value = 0.25;
-      // Deux branchements séparés : connect() ne rend pas toujours le nœud suivant (Web Audio préfixé des vieux
-      // Safari, webkitAudioContext) ; « connect(gain).connect(…) » y lèverait une erreur : sonnerie muette.
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + at);
-      osc.stop(ctx.currentTime + at + 0.3);
-    }); } catch (e) { /* son impossible : l'écran « vous appelle » et le vibreur restent */ }
+    try {
+      sortie = sortie || sortieNotes(ctx);
+      for (const at of [0.05, 0.5]) sortie.note(880, 0.25, ctx.currentTime + at, 0.3);
+    } catch (e) { /* son impossible : l'écran « vous appelle » et le vibreur restent */ }
   };
   beep();
-  ringTone = { ctx, timer: setInterval(beep, 2000) };
+  ringTone = { taire: () => sortie?.taire(), timer: setInterval(beep, 2000) };
 }
 
 function stopRingTone() {
   if (!ringTone) return;
-  clearInterval(ringTone.timer);
-  try { navigator.vibrate?.(0); } catch (e) { /* rien */ }
-  ringTone.ctx?.suspend().catch(() => {});
+  const { taire, timer } = ringTone;
   ringTone = null;
+  clearInterval(timer);
+  try { navigator.vibrate?.(0); } catch (e) { /* rien */ }
+  taire();
 }
 
 // Tonalité d'attente (Tanguy, 13/12 : « pas de sonnerie quand j'ai appelé ») : quand le proche appelle la tablette,
@@ -6113,44 +6153,28 @@ function stopRingTone() {
 // tonalité française), doucement, avec un fondu au début et à la fin de chaque note (rien de brusque). Elle s'arrête
 // dès que Mamie décroche, que l'appel finit ou qu'on raccroche. Même son partagé que la sonnerie (débloqué au
 // toucher sur « Appeler », iPhone compris).
-let tonalite = null; // { ctx, timer, notes }
+let tonalite = null; // { taire, timer }
 function startTonalite() {
   if (tonalite) return;
   const ctx = sonPartage();
   if (!ctx) return;
   ctx.resume().catch(() => {});
-  const notes = [];
+  let sortie = null;
   const note = () => {
     try {
-      const t = ctx.currentTime + 0.05;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 440;
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.12, t + 0.04);
-      gain.gain.setValueAtTime(0.12, t + 1.46);
-      gain.gain.linearRampToValueAtTime(0, t + 1.5);
-      // Deux branchements séparés (vieux Safari, voir startRingTone).
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 1.55);
-      notes.push(osc);
-      osc.onended = () => { const i = notes.indexOf(osc); if (i >= 0) notes.splice(i, 1); };
+      sortie = sortie || sortieNotes(ctx);
+      sortie.note(440, 0.12, ctx.currentTime + 0.05, 1.5, 0.04);
     } catch (e) { /* son impossible : « Ça sonne… » reste écrit */ }
   };
   note();
-  tonalite = { ctx, notes, timer: setInterval(note, 5000) };
+  tonalite = { taire: () => sortie?.taire(), timer: setInterval(note, 5000) };
 }
 function stopTonalite() {
   if (!tonalite) return;
-  const { ctx, notes, timer } = tonalite;
+  const { taire, timer } = tonalite;
   tonalite = null;
   clearInterval(timer);
-  for (const osc of notes.splice(0)) { try { osc.stop(); } catch (e) { /* déjà fini */ } }
-  // Le son de l'appel (WebRTC) ne passe pas par ce contexte : on peut le remettre en veille, sauf si la sonnerie
-  // d'un appel qui arrive s'en sert.
-  if (!ringTone) ctx.suspend().catch(() => {});
+  taire();
 }
 
 // Revue du 04/12 : une fenêtre déjà ouverte (une question, « Appareil photo / Galerie »…) restait AU-DESSUS de
