@@ -62,6 +62,14 @@ test('la veille de nuit est annoncée sans heures fixes, réglée par la famille
   }
 });
 
+// Relecture du 29/12 : l'article 2 des CGV parlait encore de « quelques jeux simples » alors que l'accueil montre les Loisirs.
+test('les CGV décrivent les mêmes loisirs que l\'accueil du site', () => {
+  const accueil = SOURCES['vitrine/accueil.html'], cgv = SOURCES['vitrine/cgv.html'];
+  assert.match(accueil, /Un défi chaque jour, des jeux, un quiz, un journal et la météo de la semaine/, 'accueil changé : revoir aussi l\'article 2 des CGV');
+  assert.match(cgv, /menu « Loisirs »[^.]*des jeux, un quiz, un défi du jour, un journal du jour et la météo de la semaine/);
+  assert.doesNotMatch(cgv, /quelques jeux simples/);
+});
+
 test('l\'alerte « pas vue » annoncée a le délai du code', () => {
   const m = /PAS_VUE_MS = (\d+) \* 60 \* 60 \* 1000/.exec(lire('functions/alertes.js'));
   assert.ok(m, 'PAS_VUE_MS introuvable dans alertes.js');
