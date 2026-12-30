@@ -460,3 +460,19 @@ test('« Ça sonne » retenu par l’appel de Julie : il revient si elle raccroc
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+test('Le téléphone revient et Julie appelle aussitôt : aucun appel à Paul par-dessus son « Décrocher »', async () => {
+  const b = await tablette(SIM);
+  try {
+    await b.avancer(4000);
+    await b.etat({ telephone: true });
+    await sonneJulie(b);
+    await b.avancer(10000);
+    assert.match(await ecran(b), /Julie.*Décrocher/);
+    assert.deepStrictEqual(await tel(b), []);
+    await raccrocheSeule(b);
+    await b.avancer(5000);
+    assert.deepStrictEqual(await tel(b), ['0700000000'], 'pas décrochée : le SOS reprend');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
