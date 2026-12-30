@@ -115,4 +115,4 @@ const petitePage = (titre, texte) => `<!DOCTYPE html><html lang="fr"><head><meta
 body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#24212f;text-align:center;background:radial-gradient(420px 380px at 100% 0,rgba(206,193,255,.6),transparent),radial-gradient(420px 380px at 0 100%,rgba(255,206,188,.6),transparent),#fff}
 main{padding:24px;max-width:380px}h1{font-size:34px;line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}p{margin:0 0 28px;color:#4b4658}a{display:block;padding:16px;border-radius:14px;background:#4f46e5;color:#fff;font-weight:700;text-decoration:none}</style></head><body><main><h1>${titre}</h1><p>${texte}</p><a href="https://app.mapapote.fr/">Ouvrir Papote</a></main></body></html>`;
 
-module.exports = { petitePage, lien, lienPour, du, annonce, page, encaisser, payer };
+module.exports = { trier, petitePage, lien, lienPour, du, annonce, page, encaisser, payer };

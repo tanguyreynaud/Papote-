@@ -221,8 +221,9 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // 26/10) : codes créés par Tanguy dans Stripe (amis, collabs, mamies de la famille). La carte reste demandée même
     // à 0 € (payment_method_collection ci-dessous) ; le dernier mois à l'arrêt tient compte du code (prelevementDernierMois).
     allow_promotion_codes: true,
-    // Avec NOVA, l'adresse postale complète du payeur est demandée : elle va sur son attestation fiscale (attestations.js).
-    billing_address_collection: require('./nova').NUMERO ? 'required' : 'auto',
+    // Adresse postale complète, toujours (Tanguy, 29/12) : sans elle, ni lettre en cas d'impayé, ni attestation fiscale
+    // (attestations.js). Gardée avec la commande (commandes/{id}.facturation), jamais écrasée par celle d'un autre payeur.
+    billing_address_collection: 'required',
     phone_number_collection: { enabled: true },
     metadata,
     subscription_data: subscriptionData,
@@ -918,10 +919,11 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
   }
   // Couverture 4G vérifiée par Papote à l'adresse du proche (Tanguy, 2026-10-29), à nouveau ici : la page ne
   // laisse payer que si elle passe, mais un lien ancien ou modifié ne doit pas ouvrir le paiement.
-  const proche = await couverture.procheDepuisRequete(req.query);
+  // Sur la box du proche, pas de carte SIM : ni ville ni 4G (Tanguy, 30/12), seulement le nom donné au proche.
+  const surBox = formule === regles.FORMULE_BOX;
+  const proche = surBox ? {} : await couverture.procheDepuisRequete(req.query);
   // Chaque refus dit son motif à la page de commande (audit du 11/11) : avant, elle revenait remplie sans un mot.
-  // Sur la box du proche, pas de carte SIM : la 4G n'entre pas en compte, seule sa ville est demandée.
-  if (!proche || (formule !== regles.FORMULE_BOX && !proche.eligible)) {
+  if (!surBox && !(proche && proche.eligible)) {
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?refus=4g`);
     return;
   }
@@ -1157,6 +1159,8 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     mode: 'setup',
     currency: 'eur',
     payment_method_types: ['sepa_debit'],
+    // Souvent le compte d'un proche : son adresse reste sur ce moyen de paiement, celle du client ne bouge pas (Tanguy, 29/12).
+    billing_address_collection: 'required',
     customer: abo.stripeCustomerId,
     locale: 'fr',
     metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId },
@@ -1187,9 +1191,13 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
     mode: 'setup',
     currency: 'eur',
     payment_method_types: ['card', 'sepa_debit'],
+    // Son adresse postale, comme à la commande, et les mêmes conditions : sans son accord, il ne devrait rien à Papote en
+    // cas d'impayé (payer pour un autre n'engage pas ; Tanguy, 29/12).
+    billing_address_collection: 'required',
+    // En retard, la page dit aussi la somme prélevée (un seul texte : sinon la somme effaçait l'accord sur les conditions).
+    custom_text: { submit: { message: `${retard ? `${retard.texte} ` : ''}En validant, vous reprenez l'abonnement à votre nom et vous acceptez les [conditions générales de vente](${SITE_VITRINE.value()}/cgv.html).` } },
     customer: abo.stripeCustomerId,
     locale: 'fr',
-    ...(retard ? { custom_text: { submit: { message: retard.texte } } } : {}),
     metadata: { payeur: '1', ...(retard ? { factures: retard.factures } : {}), fid, uid, abonnement: abo.stripeSubscriptionId },
     success_url: `${APPLI_FAMILLE}?payeur=ok`,
     cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
@@ -1574,7 +1582,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
       logger.error(`Commande ${commande} : e-mail de pause non parti`, e.message);
     }
   };
-  const famille = snap.get('fid') ? (await db.doc(`families/${snap.get('fid')}`).get()).get('name') : null;
+  const famille = snap.get('fid') ? require('./nom-famille').nomDonne(await db.doc(`families/${snap.get('fid')}`).get()) : null;
   const maintenant = Date.now();
   const enCours = (p) => p && regles.enMillis(p.jusqua) > maintenant;
   const qui = request.auth.token.email || request.auth.uid;
@@ -2264,6 +2272,8 @@ async function paiementTermine(session) {
       email,
       nom: details.name || null,
       telephone: details.phone || null,
+      // Nom et adresse de facturation donnés à la commande : gardés même si un autre reprend le paiement (payeur.js).
+      facturation: details.address ? { nom: details.name || null, adresse: details.address } : null,
       formule: meta.formule || null,
       ...(regles.payeurAnnonce(meta.paie) ? { paie: meta.paie } : {}),
       tablette: meta.tablette || null,
@@ -2638,7 +2648,11 @@ async function payeurEnregistre(session) {
   const suivie = await db.doc(`commandes/${abo.id}`).get();
   const note = suivie.get('carteAttendue') || null;
   const r = deja ? { ancien: null } : await require('./payeur').changer({ db, stripe: stripe(), fid: meta.fid, uid: meta.uid, nom, qui: `appli:${meta.uid}`, logger });
-  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+  // L'adresse tapée avec sa carte devient celle du client (factures, attestation, lettre en cas d'impayé).
+  const tapee = [moyen && moyen.billing_details && moyen.billing_details.address, session.customer_details && session.customer_details.address]
+    .find((a) => a && a.line1 && a.postal_code && a.city);
+  const adresse = tapee && { line1: tapee.line1, line2: tapee.line2 || '', postal_code: tapee.postal_code, city: tapee.city, state: tapee.state || '', country: tapee.country || 'FR' };
+  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm }, ...(adresse ? { address: adresse } : {}) });
   await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
   // Les anciens moyens de paiement quittent la fiche : la carte de l'ancien payeur ne peut plus être prélevée, ni
   // choisie par le nouveau sur la page Stripe. Un échec ici ne défait rien (le sien est déjà celui de l'abonnement).
@@ -3012,8 +3026,12 @@ async function relancesPaniers() {
         await p.ref.update({ relances: relances.RELANCES_MAX, relanceArretee: true });
         continue;
       }
-      const desinscription = contact.exists && contact.get('jeton')
-        ? mail.lienDesinscription(contact.id, contact.get('jeton')) : null;
+      // Pas de lien « Ne plus recevoir » possible (fiche effacée depuis) : pas de relance du tout.
+      if (!contact.exists || !contact.get('jeton')) {
+        await p.ref.update({ relances: relances.RELANCES_MAX, relanceArretee: true });
+        continue;
+      }
+      const desinscription = mail.lienDesinscription(contact.id, contact.get('jeton'));
       const lien = `${URL_COMMANDER}?${d.requete}&email=${encodeURIComponent(d.email)}&relance=${p.id}`;
       // Le seul rappel garde le texte court de l'ancien rappel du lendemain (etape 2, « Une question avant de vous
       // décider ? ») : Tanguy, 14/12 : « l'email est beaucoup trop long, garde l'ancien ».
@@ -3167,7 +3185,7 @@ async function prelevementDernierMois(abo) {
 // ---------- Page « Témoignages » du site vitrine (functions/avis.js, 21/12) ----------
 // firebase.vitrine.json envoie « /temoignages » ici ; le gabarit vitrine/temoignages.html (non indexé) est relu toutes
 // les 5 minutes. Seuls les avis visibles, datés et avec l'accord de la famille y paraissent ; sinon la page garde son
-// message « Papote vient de démarrer ». Gardée 10 minutes, comme l'accueil.
+// message « Les premiers témoignages arrivent bientôt ». Gardée 10 minutes, comme l'accueil.
 async function relireGabarit(g, fichier) {
   if (g.html && Date.now() - g.lu <= 300e3) return;
   const r = await fetch(`${SITE_VITRINE.value()}/${fichier}`);
@@ -3289,7 +3307,9 @@ async function avisPaiementDuMatin() {
 async function finDeGrace() {
   const maintenant = Date.now();
   await avisPaiementDuMatin();
-  const impayes = await db.collection('families').where('abonnement.statut', '==', 'impaye').get();
+  // La mise en pause (et son e-mail) attend le jour, 8 h-20 h : jamais « Papote est en pause » à 3 h du matin.
+  const impayes = require('./heures').deJour(maintenant)
+    ? await db.collection('families').where('abonnement.statut', '==', 'impaye').get() : { docs: [] };
   for (const snap of impayes.docs) {
     // Relue dans une transaction : la tâche lancée deux fois au même instant (rare, chez Google) ne prévient qu'une fois,
     // et une famille qui vient de régler n'est pas mise en pause.
@@ -4422,6 +4442,7 @@ exports.gestionCourrielTraite = gestion.gestionCourrielTraite;
 exports.gestionHistorique = gestion.gestionHistorique;
 exports.gestionMailErreurRegle = gestion.gestionMailErreurRegle;
 exports.gestionCasse = gestion.gestionCasse;
+exports.gestionReclamation = gestion.gestionReclamation;
 exports.contesterCasse = gestion.contesterCasse;
 
 // Installation d'une nouvelle tablette depuis le téléphone du premier proche (installation.js).
@@ -4632,7 +4653,9 @@ exports.tachesHoraires = require('./taches').planifier({
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
-    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
+    // + l'avis « vos photos seront effacées le … » (purge.js) : en journée, plus à 4 h du matin avec la purge.
+    const [rappels, menage, photos, avis, effacements] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement()]);
+    if (effacements.status === 'rejected') logger.error('E-mails « vos photos seront effacées » en erreur', effacements.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);

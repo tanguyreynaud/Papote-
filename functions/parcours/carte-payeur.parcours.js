@@ -13,6 +13,11 @@ const PAPOTE = 'contact@mapapote.fr';
 const famille = (fid) => s.lire(`families/${fid}`);
 const sujets = (adresse) => s.boite.filter((m) => m.a === adresse).map((m) => m.sujet);
 const cartes = async (client) => (await s.stripe.api.paymentMethods.list({ customer: client })).data.map((m) => m.id);
+const adresse = async (id) => {
+  const { aCommande, comptePreleve } = await s.appeler('gestionCommande', { commande: id }, a.TANGUY);
+  return [aCommande, comptePreleve].map((x) => x && `${x.nom}, ${x.adresse}`);
+};
+const PAUL = 'Paul Martin, 3 rue des Lilas, 69006 Lyon';
 const ligneAdmin = async (id) => (await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((c) => c.id === id).carteAttendue;
 
 // Paul paie depuis un mois, Léa est dans la famille ; l'admin fait de Léa le payeur.
@@ -32,8 +37,11 @@ async function payeurChange(prenom = 'carte') {
   const client = (await famille(fid)).abonnement.stripeCustomerId;
   const carteDePaul = s.stripe.etat.clients.get(client).moyen.id;
   s.boite.length = 0;
+  assert.deepStrictEqual(await adresse(id), [PAUL, PAUL], 'demandée à la commande, sans attendre NOVA');
   const r = await s.appeler('gestionChangerPayeur', { fid, uid: lea.uid, nom: 'Léa Durand' }, a.TANGUY);
   await s.calme();
+  assert.deepStrictEqual(await adresse(id), [PAUL, PAUL], 'le compte de Paul est encore prélevé');
+  assert.strictEqual(s.stripe.etat.clients.get(client).address, '', 'jamais l\'adresse de Paul sur une facture de Léa');
   assert.strictEqual(r.carte, true);
   return { paul, lea, id, fid, client, carteDePaul };
 }
@@ -75,6 +83,8 @@ test('payeur changé : demande envoyée, ligne « À faire », Papote prévenu d
   const { url } = await s.appeler('payerALaPlace', { fid }, lea);
   s.stripe.mettreSaCarte(url.split('/').pop(), { nom: 'Léa Durand' });
   await s.calme();
+  assert.deepStrictEqual(await adresse(id), [PAUL, 'Léa Durand, 8 place Bellecour, 69002 Lyon'], 'les deux gardées');
+  assert.strictEqual(s.stripe.etat.clients.get(client).address.line1, '8 place Bellecour', 'ses factures et son attestation');
   const restantes = await cartes(client);
   assert.strictEqual(restantes.length, 1);
   assert.notStrictEqual(restantes[0], carteDePaul);

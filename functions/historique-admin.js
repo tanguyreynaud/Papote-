@@ -17,6 +17,7 @@ const LECTURES = new Set(['reveil', 'lire', 'simEtat', 'lister', 'photo', 'avant
 // Appels sans changement voulu : la fiche d'une commande lue (gestionCommande sans action), l'avancement d'un parcours
 // gardé à chaque étape (envoi, réception : les vrais gestes du parcours passent par d'autres fonctions, notées).
 const LECTURE_PROPRE = {
+  gestionReclamation: (d) => d.action !== 'noter',
   gestionCommande: (d) => !d.action,
   pauseHospitalisation: (d) => d.apercu === true,
   gestionParcours: (d) => d.type === 'envoi' || d.type === 'reception',
@@ -88,6 +89,7 @@ const CIBLES = {
   gestionMailErreurRegle: (d) => fiche('commande', 'commandes', d.commande),
   // Matériel rendu cassé (casse.js, 21/12) : annonce, contestation notée, prélèvement, annulation, remboursement.
   gestionCasse: commandeEt,
+  gestionReclamation: commandeEt,
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
   gestionCartePayeur: commandeEt,
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.

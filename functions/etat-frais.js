@@ -39,7 +39,8 @@ function lirePhrase(texte) {
 }
 
 // Bloc ajouté à la fiche du compte. r : { repondu, phrase, secondes } ou { repondu: false }.
-function blocEtat(r) {
+// surBox : offre sans carte SIM. Le Wi-Fi n'y est pas un secours, et il n'y a aucune carte à faire vérifier.
+function blocEtat(r, surBox = false) {
   if (!r) return '';
   if (r.repondu) {
     const mots = lirePhrase(r.phrase);
@@ -49,9 +50,11 @@ function blocEtat(r) {
   }
   return '# Nouvelles de la tablette demandées à l’instant\n\nLa tablette n’a pas répondu en 10 secondes. Elle est peut-être '
     + 'éteinte, débranchée, sans connexion, ou en train de redémarrer. Dis-le calmement, sans inquiéter, et propose de '
-    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer). Si elle est branchée, demande '
-    + 'si quelqu’un est à côté d’elle, puis guide pas à pas vers un Wi-Fi de secours (Dépannage, « Tablette injoignable ») : un secours, '
-    + 'la carte SIM reste à faire vérifier par l’équipe.';
+    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer). '
+    + (surBox ? 'Cette tablette passe par la box, sans carte SIM : fais aussi vérifier que la box est allumée et que son internet marche '
+      + 'sur un autre appareil. Nouvelle box ou nouveau code : le Wi-Fi se choisit sur la tablette, « Pas de connexion » en haut de l’écran.'
+      : 'Si elle est branchée, demande si quelqu’un est à côté d’elle, puis guide pas à pas vers un Wi-Fi de secours (Dépannage, '
+      + '« Tablette injoignable ») : un secours, la carte SIM reste à faire vérifier par l’équipe.');
 }
 
 // Pose l'ordre et attend la réponse. deps : { db (Firestore), maintenant(), horodatage(), attenteMs }.
@@ -93,7 +96,31 @@ async function demander(deps, fid, tablette) {
   return resultat;
 }
 
-// Questions qui parlent de la tablette elle-même.
-const SUJET_TABLETTE = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
+// Questions où l'état de la tablette MAINTENANT change la réponse : une panne, ou une question sur son état. Le seul mot
+// « tablette » ou « appeler » ne suffit pas (Tanguy, 30/12 : « Papote vérifie la tablette » s'affichait pour une question
+// sans rapport, et la réponse attendait la tablette jusqu'à 10 s pour rien). Dans le doute, on n'interroge pas : la
+// fiche du compte donne déjà le dernier état connu.
+const ETAT_TABLETTE = /hors[ -]ligne|en ligne|batterie|(?:ne |n[’'])(?:se )?charge|d[ée]branch|[ée]cran (?:tout |reste |est )*(?:noir|fig|gel|blanc|bloqu)|[ée]teinte?s?(?![a-zà-ÿ])|(?:s[’']|se r|r)allume|red[ée]marr|sans (?:r[ée]seau|internet)|(?:pas|plus) (?:de |d[’'])(?:r[ée]seau|internet|connexion|son|image)|wi-?fi ?\?|tablette (?:est|a|va|marche|fonctionne|capte)(?:-t)?(?:-elle)? ?(?:bien|encore|toujours|branch|allum|du r|\?|$)|[ée]tat de la tablette/i;
+const PANNE = /(?:ne |n[’']|\b)(?:se |s[’'])?(?:r[ée]pond(?:ent)?|marche(?:nt)?|fonctionne(?:nt)?|sonne(?:nt)?|arrive(?:nt)?|affiche(?:nt)?|allume|capte|re[çc]oit|d[ée]croche|bouge)(?: toujours| encore)? (?:pas|plus|rien)|en panne|bloqu[ée]|fig[ée]e?(?![a-zà-ÿ])|(?:se |s[’'])(?:coupe|bloque|[ée]teint)|\bbug/i;
+// Pannes qui ne viennent pas de la tablette : paiement, compte, invitation, colis, l'équipe Papote, le téléphone d'un proche.
+const AUTRE_SUJET = /pa(?:ie|y)|carte (?:bancaire|bleue)|factur|pr[ée]l[èe]v|abonnement|r[ée]sili|rembours|command|colis|livr|relais|invit|connecter|mot de passe|\bcode|e-?mail|\bmails?\b|\bsms\b|\bliens?\b|contact|joindre|(?:vous|votre) (?:appel|[ée]quipe|num[ée]ro|t[ée]l[ée]phone)|\b(?:je|j[’']) ?n[’']?arrive|mon t[ée]l[ée]phone|mon iphone|notification|google/i;
 
-module.exports = { demander, blocEtat, lirePhrase, SUJET_TABLETTE, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
+// Quelqu'un est peut-être en danger (« maman est tombée, elle ne répond plus »). Une phrase qui nomme la tablette,
+// l'écran… parle d'elle, pas d'une personne. La réponse part alors sans attendre l'état de la tablette (10 s). Même règle dans vitrine/chat-support.js (parleDeDanger).
+const DANGER = /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i;
+const NOMME_LA_TABLETTE = /tablette|écran|ecran|batterie|charg|wi-?fi/i;
+// « Mamie est tombée à côté de la tablette » : la tablette est nommée, mais c'est bien la personne qui est tombée.
+const PERSONNE_EN_DANGER = /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i;
+// Idées suicidaires : le 3114 (numéro national, gratuit, jour et nuit), en plus du 15. « Mourir de rire », « en finir
+// avec l'abonnement » et un décès annoncé n'en sont pas.
+const IDEES_NOIRES = /suicid|(?:veu[xt]|voudrais?t?|aimerais?t?|envie d[e’']|pr[ée]f[èe]re) ?(?:mourir(?! de rire)|en finir(?! avec (?!la vie))|ne plus vivre|plus vivre)|(?:me|se) tuer|mettre fin [àa] (?:mes|ses) jours/i;
+const ideesNoires = (q) => IDEES_NOIRES.test(q);
+const danger = (q) => (DANGER.test(q) && !NOMME_LA_TABLETTE.test(q)) || PERSONNE_EN_DANGER.test(q) || ideesNoires(q);
+const aInterroger = (q) => {
+  if (danger(q)) return false;
+  if (ETAT_TABLETTE.test(q)) return true;
+  // « La tablette que j'ai commandée ne s'allume pas » : elle est nommée et en panne, l'autre sujet ne compte pas.
+  return PANNE.test(q) && (/tablette (?:ne|n[’']|est|se|s[’']|reste)/i.test(q) || !AUTRE_SUJET.test(q));
+};
+
+module.exports = { demander, blocEtat, lirePhrase, aInterroger, danger, ideesNoires, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };

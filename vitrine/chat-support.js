@@ -215,7 +215,7 @@
     // Peu de hauteur (clavier du téléphone ouvert, petit écran) : la conversation garde la place. En-tête et champ
     // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12). Le titre garde sa taille : il ne
     // rétrécit plus d'un coup quand le clavier s'ouvre (7e passe clavier, 10/12).
-    '.ps-panneau.ps-serre .ps-note{display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
+    '.ps-note.ps-plein{color:var(--ps-texte);font-weight:700}.ps-panneau.ps-serre .ps-note:not(.ps-plein){display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
     '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
   // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
@@ -377,7 +377,7 @@
     var saisie = el('form', 'ps-saisie');
     var zone = el('textarea');
     zone.rows = 1;
-    zone.maxLength = 1000;
+    zone.maxLength = 2000;
     zone.placeholder = 'Écrivez votre question';
     zone.setAttribute('aria-label', 'Votre question');
     var envoyer = el('button');
@@ -396,7 +396,8 @@
     saisie.appendChild(joindre);
     var apercu = el('div', 'ps-apercu');
     apercu.hidden = true;
-    var note = el('div', 'ps-note', 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.');
+    var NOTE = 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.';
+    var note = el('div', 'ps-note', NOTE);
     var ligneRemarque = el('button', 'ps-remarque');
     ligneRemarque.type = 'button';
     ligneRemarque.hidden = true;
@@ -424,7 +425,7 @@
         numero++; // la réponse d'une demande encore en route ne s'affichera pas
         if (enAttente) { enAttente.attente.remove(); if (enAttente.controle) enAttente.controle.abort(); enAttente = null; }
         historique = [];
-        imageEnRoute = null;
+        garderImage(null);
         retirerImage();
         sauver();
         bonjourVu = false; // le bonjour revient comme à la première ouverture
@@ -620,6 +621,9 @@
       if (ancien) ancien.remove();
       var form = el('form', 'ps-rappel');
       form.noValidate = true;
+      // Tirée une fois par formulaire : « Réessayer » après une réponse perdue ne crée pas une 2e demande.
+      var cle = '';
+      try { cle = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* vieux navigateur : sans clé */ }
       var c = contact || {};
       var prenom = champ('Votre prénom', 'text', 'given-name', 60, c.prenom);
       var nom = champ('Votre nom', 'text', 'family-name', 60, c.nom);
@@ -697,7 +701,7 @@
           .then(function () {
             contact = v;
             try { localStorage.setItem(CLE_CONTACT, JSON.stringify(v)); } catch (e) { /* navigation privée */ }
-            return poster({ messages: conversation, contact: { nom: v.prenom + ' ' + v.nom, telephone: v.telephone, email: v.email } });
+            return poster({ messages: conversation, contact: { nom: v.prenom + ' ' + v.nom, telephone: v.telephone, email: v.email, cle: cle } });
           })
           .then(function () {
             form.remove();
@@ -806,8 +810,11 @@
     // ou « Réessayer » si la réponse n'est pas arrivée. Pareil à l'arrivée de la réponse et quand on retrouve la
     // conversation plus tard : rien de ce qui était proposé ne manque au retour.
     function suites(m) {
-      if (m.erreur) { boutonReessayer(); if (m.indispo) boutonEcrire(); return; }
-      boutonsAller(m.actions, m.remarque);
+      // L'assistant est en panne (m.contact) : « Réessayer », puis « Contacter l'équipe » comme d'habitude.
+      if (m.erreur) { boutonReessayer(); if (m.indispo) boutonEcrire(); if (!m.contact) return; }
+      if (Array.isArray(m.choix)) {
+        if (boutonsChoix(m)) return;
+      } else boutonsAller(m.actions, m.remarque);
       if (m.contact) {
         // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Un bouton, et la demande (ou « Être
         // rappelé » sur le site) seulement si elle le touche ; touché une fois, elle revient ouverte au retour.
@@ -834,6 +841,21 @@
       var force = !!m.motifForce;
       if (force) { delete m.motifForce; sauver(); }
       if (declarationPossible()) proposerDeclaration(m.motif, force); else proposerRappel(true);
+    }
+
+    // Même règle que functions/etat-frais.js (danger) : la question, tout ce qui est resté sans réponse, parle peut-être
+    // d'une personne en danger ; la phrase à ajouter, ou ''. Lu ici, sur l'appareil : il n'y a pas de connexion.
+    function parleDeDanger() {
+      var q = '';
+      for (var i = historique.length - 1; i >= 0; i--) {
+        if (historique[i].role === 'user') q = String(historique[i].content || '') + '\n' + q;
+        else if (!historique[i].erreur) break;
+      }
+      var noires = /suicid|(?:veu[xt]|voudrais?t?|aimerais?t?|envie d[e’']|pr[ée]f[èe]re) ?(?:mourir(?! de rire)|en finir(?! avec (?!la vie))|ne plus vivre|plus vivre)|(?:me|se) tuer|mettre fin [àa] (?:mes|ses) jours/i.test(q);
+      var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i.test(q)
+        || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
+      if (!oui) return '';
+      return '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.' + (noires ? ' Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.' : '');
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
@@ -902,6 +924,55 @@
       if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
     }
     if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
+
+    // Appeler le proche : la tuile de l'accueil de l'appli, avec ses propres précautions (déjà en appel, numéro à donner) ;
+    // tablette sans numéro (offre sur la box) : l'appel vidéo. null : aucune des deux n'est utilisable.
+    function tuileAppeler() {
+      var t = document.getElementById('tile-phone');
+      if (t && !t.hidden && !t.classList.contains('tile-off')) return t;
+      t = document.getElementById('tile-call');
+      return t && !t.hidden && !t.classList.contains('tile-off') ? t : null;
+    }
+    // Demande qui peut vouloir dire deux choses (Tanguy, 30/12) : deux boutons, les mots viennent du serveur.
+    // Rend false si la demande à l'équipe, déjà ouverte, doit se réafficher.
+    function boutonsChoix(m) {
+      if (m.contactOuvert) return false;
+      m.choix.slice(0, 2).forEach(function (c) {
+        if (!c || typeof c.texte !== 'string') return;
+        if (c.action === 'appeler' && PAGE === 'appli' && !tuileAppeler()) return;
+        var b;
+        if (c.action === 'appeler' && PAGE !== 'appli') {
+          b = el('a', 'ps-aller', c.texte + ', dans l’appli');
+          b.href = LIENS.appli[1]; b.target = '_blank'; b.rel = 'noopener';
+        } else {
+          b = el('button', 'ps-aller' + (c.action === 'equipe' ? ' ps-contacter' : ''), c.texte);
+          b.type = 'button';
+          b.onclick = function () {
+            if (b.disabled) return; // double clic : un seul geste
+            if (c.action === 'equipe') {
+              Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
+              m.contactOuvert = true; sauver(); ouvrirContact(m);
+              return;
+            }
+            b.disabled = true;
+            setTimeout(function () { b.disabled = false; }, 1500);
+            if (c.action === 'appeler') {
+              var t = tuileAppeler();
+              if (!t) { b.remove(); return; }
+              ouvrir(false);
+              setTimeout(function () { t.click(); }, 300); // la fenêtre est partie : la suite s'ouvre au-dessus de l'accueil
+              return;
+            }
+            var fait = false;
+            try { fait = typeof window.papoteAller === 'function' && (window.papoteAller(c.action) === true || (!!REPLI[c.action] && window.papoteAller(REPLI[c.action]) === true)); } catch (e) { fait = false; }
+            if (fait) ouvrir(false); else b.remove();
+          };
+        }
+        fil.appendChild(b);
+      });
+      enBas();
+      return true;
+    }
 
     // Un bouton par action proposée, sous la dernière réponse seulement.
     function boutonsAller(actions, remarque) {
@@ -1063,7 +1134,7 @@
       });
       // Question avec une image : la mention en tête (le serveur ne joint l'image qu'à un message qui la porte).
       return liste.slice(-12).map(function (m) {
-        var c = m.image ? (MENTION_IMAGE + ' ' + m.content).trim().slice(0, 1000) : m.content.slice(-1000);
+        var c = m.image ? (MENTION_IMAGE + ' ' + m.content).trim().slice(0, 2000) : m.content.slice(-2000);
         return { role: m.role, content: c };
       });
     }
@@ -1115,6 +1186,7 @@
 
     // Question avec une image : même chemin, l'image part avec elle (gardée jusqu'à la réponse, pour « Réessayer »).
     function poserAvecImage(question, image) {
+      if (bonjourEnRoute) contenu(false); // image partie avant la fin du bonjour : pareil que pour une question écrite
       var idees = fil.querySelector('.ps-idees');
       if (idees) idees.remove();
       ['.ps-rappel', '.ps-decl', '.ps-reessayer', '.ps-rouvrir'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
@@ -1124,7 +1196,7 @@
       if (avant && jourDe(avant) !== jourDe(Date.now())) fil.appendChild(el('div', 'ps-jour', 'Aujourd’hui'));
       var entree = { role: 'user', content: question, t: Date.now(), image: image.vignette };
       historique.push(entree);
-      imageEnRoute = { t: entree.t, type: 'image/jpeg', data: image.data };
+      garderImage({ t: entree.t, type: 'image/jpeg', data: image.data });
       retirerImage();
       sauver();
       ajouter('user', question, '', false, image.vignette);
@@ -1138,6 +1210,24 @@
     // ---------- Image jointe ----------
     var imageJointe = null; // { data, vignette } prête, { rate: true }, ou {} en préparation
     var imageEnRoute = null; // { t, type, data } : l'image de la question en attente de réponse
+    // Gardée aussi dans l'onglet jusqu'à la réponse : page rechargée pendant l'attente, la question repart avec elle.
+    var CLE_IMAGE = 'papote-support-image';
+    try { imageEnRoute = JSON.parse(sessionStorage.getItem(CLE_IMAGE)); } catch (e) { imageEnRoute = null; }
+    if (!imageEnRoute || typeof imageEnRoute.data !== 'string') imageEnRoute = null;
+    function garderImage(i) {
+      imageEnRoute = i;
+      try { if (i) sessionStorage.setItem(CLE_IMAGE, JSON.stringify(i)); else sessionStorage.removeItem(CLE_IMAGE); } catch (e) { /* trop lourde ou navigation privée */ }
+    }
+    // L'image va avec la question en attente, même si la personne a ajouté un message depuis (elle se corrige).
+    function imageAEnvoyer() {
+      if (!imageEnRoute) return false;
+      for (var i = historique.length - 1; i >= 0; i--) {
+        if (historique[i].erreur) continue;
+        if (historique[i].role !== 'user') return false;
+        if (historique[i].t === imageEnRoute.t) return true;
+      }
+      return false;
+    }
     var tourImage = 0;
     function ouvrirImage(fichier) {
       if (window.createImageBitmap) {
@@ -1234,8 +1324,7 @@
       }
       // Bulle « … » : trois points qui montent et descendent tant que la réponse se prépare (quelques secondes),
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
-      var derniere = historique[historique.length - 1] || {};
-      var avecImage = !!(imageEnRoute && derniere.role === 'user' && derniere.t === imageEnRoute.t);
+      var avecImage = imageAEnvoyer();
       var attente = etapesDAttente();
       var moi = enAttente = { attente: attente, controle: null };
       majSaisie();
@@ -1297,17 +1386,22 @@
           var entree;
           if (d.reponse) {
             dejaRepondu = true;
-            if (avecImage) imageEnRoute = null; // l'image a été lue : elle ne repart plus
+            if (avecImage && !d.panne) garderImage(null); // l'image a été lue : elle ne repart plus
             entree = { role: 'assistant', content: String(d.reponse), t: Date.now() };
             if (d.contact) entree.contact = true;
+            // Panne de l'IA, dite par le serveur : comme un message de la bulle, il ne repart pas vers l'assistant.
+            if (d.panne === true) entree.erreur = true;
             if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
+            if (Array.isArray(d.choix) && d.choix.length) entree.choix = d.choix.slice(0, 2);
             if (typeof d.remarque === 'string' && d.remarque.trim()) entree.remarque = d.remarque.trim().slice(0, 800);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
             // Papote lui-même en panne (pas la connexion) : « Réessayer » et « Nous écrire » (Tanguy 23/12).
-            entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
-              : 'Je suis indisponible pour le moment. Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.' };
+            // Danger possible : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy 29/12).
+            var constat = d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée.' : 'Je suis indisponible pour le moment.';
+            entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? parleDeDanger()
+              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.') };
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
@@ -1347,6 +1441,10 @@
     try { zone.value = sessionStorage.getItem(CLE_BROUILLON) || ''; } catch (e) { /* navigation privée */ }
     // Le champ grandit avec le texte, jusqu'à cinq lignes, puis défile (avant : une seule ligne visible, 07/12).
     function hauteurZone() {
+      // Texte collé plus long que la zone : le navigateur coupe la fin sans rien dire, la bulle le dit.
+      var plein = zone.value.length >= zone.maxLength;
+      note.firstChild.nodeValue = plein ? 'Message trop long : la fin a été coupée. Envoyez-le en deux fois.' : NOTE;
+      note.classList.toggle('ps-plein', plein);
       zone.style.height = 'auto';
       if (zone.value) zone.style.height = Math.min(zone.scrollHeight + 2, 132) + 'px';
       zone.style.overflowY = zone.scrollHeight > 132 ? 'auto' : 'hidden';
@@ -1458,7 +1556,7 @@
         enAttente = null;
       }
       historique = [];
-      imageEnRoute = null;
+      garderImage(null);
       retirerImage();
       sauver();
       contact = null;

@@ -221,7 +221,7 @@ test('Rien de bancaire ni de secret dans ce que le navigateur garde de la comman
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
   const cles = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('papote-commande'))).sort());
-  assert.deepStrictEqual(cles, ['accord', 'cp', 'email', 'nom', 'nomProche', 'pays', 'proche', 'relais', 't', 'ville'].sort());
+  assert.deepStrictEqual(cles, ['accord', 'box', 'cp', 'email', 'nom', 'nomProche', 'pays', 'proche', 'relais', 't', 'ville'].sort());
   await ctx.close();
 });
 
@@ -1053,30 +1053,63 @@ test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « C
   await ctx.close();
 });
 
-test('Offre sur la box (29/12), sans NOVA : 19,90 €, ville acceptée sans vérifier la 4G, « Payer » demande la formule wifi', async () => {
+// Sur la box, ni ville ni adresse (Tanguy, 30/12) : elles ne servaient à rien.
+async function remplirBox(page) {
+  await page.fill('#proche-nom', 'Mamie Emma');
+  await page.fill('#cp', '69001');
+  await page.locator('#points .point:not(.fantome)').first().click();
+  await page.fill('#destinataire', 'Marie Dupont');
+  await page.fill('#email', 'marie@exemple.fr');
+  await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
+}
+
+test('Offre sur la box : 19,90 €, la ville n\'est jamais demandée ni envoyée, gardée au rechargement', async () => {
   const { ctx, page, erreurs, appels } = await ouvrir('commande.html?formule=wifi', { commander: 'attend' });
   assert.ok(await page.locator('#formules input[value=wifi]').isChecked());
   assert.match(await page.locator('#barre-mensuel').innerText(), /19,90/);
-  await remplir(page);
-  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  assert.ok(!(await visible(page, '#adresse')), 'la ville est encore demandée');
+  assert.ok(!(await visible(page, '#verdict')), 'encadré sous le choix de la box');
+  await page.fill('#email', 'marie@exemple.fr');
+  assert.match(await page.locator('#manque').innerText(), /comment vous appelez votre proche/);
+  await remplirBox(page);
+  // Retour du serveur sans « ?formule » : toujours la box, toujours prête à payer.
+  await page.goto(page.url().replace(/commande\.html.*/, 'commande.html?erreur=1'));
+  assert.ok(await page.locator('#formules input[value=wifi]').isChecked(), 'repassée à la carte SIM');
+  assert.ok(!(await visible(page, '#adresse')));
   await page.locator('#payer').click();
   await page.waitForTimeout(300);
   assert.match(appels[0], /formule=wifi/);
+  assert.doesNotMatch(appels[0], /padr|plat=|plon=|pinsee/);
+  assert.match(appels[0], /pnom=Mamie/);
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
 });
 
-test('Offre changée en route : la ville reste, la 4G est vérifiée pour la carte SIM, plus pour la box', async () => {
+test('Offre changée en route : la ville disparaît avec la box, revient avec la carte SIM et sa 4G est vérifiée', async () => {
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   assert.ok(await page.locator('#formules input[value=sim]').isChecked());
+  assert.ok(await visible(page, '#adresse'));
   await remplir(page);
-  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim.*padr=/);
   await page.locator('#formules input[value=wifi]').check();
-  assert.match(await page.locator('#verdict').innerText(), /passera par sa box/);
+  assert.ok(!(await visible(page, '#adresse')));
+  assert.ok(!(await visible(page, '#verdict')), 'encadré sous le choix de la box');
   assert.match(await page.locator('#payer').getAttribute('href'), /formule=wifi/);
+  assert.doesNotMatch(await page.locator('#payer').getAttribute('href'), /padr/);
   await page.locator('#formules input[value=sim]').check();
   await page.getByText('La 4G passe bien chez votre proche.').waitFor();
-  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim/);
+  assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim.*padr=/);
+  await ctx.close();
+});
+
+test('Box puis carte SIM sans ville donnée : la ville est demandée, « Payer » attend', async () => {
+  const { ctx, page } = await ouvrir('commande.html?formule=wifi');
+  await remplirBox(page);
+  await page.locator('#formules input[value=sim]').check();
+  assert.ok(await visible(page, '#adresse'));
+  assert.ok(!(await visible(page, '#verdict')));
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  assert.match(await page.locator('#manque').innerText(), /la ville de votre proche/);
   await ctx.close();
 });
 

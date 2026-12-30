@@ -115,3 +115,9 @@ test('commune seule : acceptée à partir de 95 % bien couverts, sinon la rue es
   const blanc = async () => ({ ok: true, json: async () => ({ features: [{ geometry: carre(...ARDECHE.rien, 200) }] }) });
   assert.strictEqual((await c.procheDepuisRequete(bof, { chercher: blanc })).eligible, false);
 });
+
+test('offre sur la box : le nom du proche voyage seul, sans ville ni réseau (30/12)', () => {
+  const p = c.procheDepuisMeta(c.procheVersMeta({ nom: 'Mamie Emma' }));
+  assert.deepStrictEqual(c.avecReseaux(p), { nom: 'Mamie Emma' });
+  assert.strictEqual(c.procheDepuisMeta(c.procheVersMeta({})), null);
+});

@@ -55,7 +55,7 @@
 <!-- Référencement (21/12) : titre et description du lot C gardés (textes validés le 24/12) ; fiche de l'entreprise pour Google. -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
- {"@type":"Organization","@id":"https://mapapote.fr/#papote","name":"Papote","url":"https://mapapote.fr/","areaServed":"FR","description":"Tablette simple pour personnes âgées, reliée à toute la famille : photos, messages et appels vidéo, connexion 4G comprise."},
+ {"@type":"Organization","@id":"https://mapapote.fr/#papote","name":"Papote","url":"https://mapapote.fr/","areaServed":"FR","description":"Tablette simple pour personnes âgées, reliée à toute la famille : photos, messages et appels vidéo, avec ou sans box internet."},
  {"@type":"WebSite","@id":"https://mapapote.fr/#site","name":"Papote","url":"https://mapapote.fr/","inLanguage":"fr-FR","publisher":{"@id":"https://mapapote.fr/#papote"}}
 ]}
 </script>
@@ -642,7 +642,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <li class="coche"><b>60&nbsp;€ une seule fois</b> à la commande, pour la mise en service</li>
           <li class="coche">Tablette prêtée, prête à l'emploi, livraison offerte</li>
           <li class="coche">Appli famille pour tous vos proches, sans supplément</li>
-          <li class="coche">30&nbsp;jours pour changer d'avis, les 60&nbsp;€ remboursés</li>
+          <li class="coche"><b>30&nbsp;jours satisfait ou remboursé</b>, retour offert</li>
         </ul>
         <div class="impot avec-nova" data-nosnippet><p>* Crédit d'impôt de 50&nbsp;%, selon votre situation. Il vaut aussi pour la mise en service&nbsp;: 30&nbsp;€ remboursés sur 60&nbsp;€.</p><button type="button" class="elig-btn">Suis-je éligible&nbsp;? <span aria-hidden="true">→</span></button></div>
       </div>
@@ -666,13 +666,13 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </div>
         <div class="moment essai">
           <span class="quand">Pendant 30&nbsp;jours</span>
-          <span class="combien">0&nbsp;€ <small>vous essayez</small></span>
+          <span class="combien">0&nbsp;€ <small>à payer</small></span>
           <p>Vous changez d'avis&nbsp;? Le retour est offert et vos 60&nbsp;€ sont remboursés.</p>
         </div>
         <div class="moment">
           <span class="quand">Ensuite</span>
           <span class="combien"><small>dès</small> 19,90&nbsp;€ <small>par mois</small></span>
-          <p>Sur sa box, ou 29,90&nbsp;€ avec la carte SIM&nbsp;: <b>moins d'1&nbsp;€ par jour</b>. Vous arrêtez quand vous voulez.</p>
+          <p>Sur sa box, ou 29,90&nbsp;€ avec la carte SIM. <b>Chaque mois se paie à la fin</b>, le premier aussi. Sans engagement.</p>
         </div>
       </div>
       <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
@@ -726,7 +726,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </details>
         <details>
           <summary>Je veux l'offrir, comment faire&nbsp;?</summary>
-          <p>Commandez à votre nom et choisissez un point relais près de chez votre proche, ou près de chez vous si vous la lui apportez. La tablette arrive prête et déjà reliée à votre famille : on la branche, c'est tout. Votre proche n'a rien à régler, et c'est vous qui gérez l'abonnement.</p>
+          <p>Commandez à votre nom et choisissez un point relais près de chez votre proche, ou près de chez vous si vous la lui apportez. La tablette arrive prête et déjà reliée à votre famille : on la branche, c'est tout (sur sa box, on tape aussi son code, une fois). Votre proche n'a rien à régler, et c'est vous qui gérez l'abonnement.</p>
         </details>
         <details>
           <summary>Et si ça ne lui plaît pas&nbsp;?</summary>
@@ -742,17 +742,17 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </details>
         <details>
           <summary>Que deviennent nos photos et nos données&nbsp;?</summary>
-          <p>Elles servent uniquement à les afficher sur la tablette de votre famille. Elles ne sont ni revendues ni utilisées pour de la publicité. Votre e-mail et votre téléphone servent seulement à votre commande et à vous aider : jamais vendus, et nos nouvelles seulement si vous avez coché la case. La page « Vos données » de l'appli montre ce qui est conservé, et chacun peut supprimer ses envois à tout moment. Pour effacer toute la famille, il suffit de nous écrire. Et chacun peut supprimer son propre compte dans l'appli (Réglages, « Mon profil », « Supprimer mon compte »).</p>
+          <p>Elles servent uniquement à les afficher sur la tablette de votre famille. Elles ne sont ni revendues ni utilisées pour de la publicité. Votre e-mail et votre téléphone servent seulement à votre commande et à vous aider : jamais vendus, et nos nouvelles seulement si vous avez coché la case. La page « Vos données » de l'appli montre ce qui est conservé, et chacun peut supprimer ses envois à tout moment. Pour effacer toute la famille, il suffit de nous écrire. Et chacun peut supprimer son propre compte dans l'appli (Réglages, « Mon profil », « Vos données », « Supprimer mon compte »).</p>
         </details>
         <button class="faq-plus" type="button" id="faq-plus">Voir toutes les questions →</button>
         <div class="suite">
           <details>
             <summary>Mon proche peut-il appeler la famille&nbsp;?</summary>
-            <p>Oui. Sur l'accueil, le bouton « Appeler » montre les photos de la famille : elle touche celle du proche voulu et son portable sonne (appel audio, pour les proches qui ont donné leur numéro dans l'appli). En option, le bouton « SOS famille » envoie un SMS aux 5 premiers proches de l'ordre choisi, puis la tablette les appelle un par un jusqu'à ce que l'un d'eux réponde, avec 5 secondes pour annuler en cas d'appui par erreur. Ce n'est pas un service d'urgence : pour une urgence, c'est le 15 ou le 112. Et quand c'est la famille qui appelle en vidéo, l'appel démarre dès qu'elle regarde l'écran (ou d'un toucher sur « Décrocher »).</p>
+            <p>Oui. Sur l'accueil, le bouton « Appeler » montre les photos de la famille : elle touche celle du proche voulu et son portable sonne (appel audio, pour les proches qui ont donné leur numéro dans l'appli). En option, le bouton « SOS famille » envoie un SMS aux 5 premiers proches de l'ordre choisi, puis la tablette les appelle un par un jusqu'à ce que l'un d'eux réponde, avec 5 secondes pour annuler en cas d'appui par erreur. Sur la box de votre proche, sans carte SIM, les appels et le SOS passent par l'appli de la famille, sans SMS ni appel téléphonique. Ce n'est pas un service d'urgence : pour une urgence, c'est le 15 ou le 112. Et quand c'est la famille qui appelle en vidéo, l'appel démarre dès qu'elle regarde l'écran (ou d'un toucher sur « Décrocher »).</p>
           </details>
           <details>
             <summary>Comment la tablette est-elle livrée&nbsp;?</summary>
-            <p>Gratuitement, en point relais Mondial Relay, en France métropolitaine : vous choisissez le point qui vous arrange au moment de commander, près de chez vous ou de chez votre proche. Nous préparons et vérifions chaque tablette à la main, avec sa carte SIM : elle est expédiée sous 3 à 5 jours ouvrés. Dès que la tablette part, vous recevez un e-mail avec le lien de suivi, puis un message de Mondial Relay quand elle vous attend.</p>
+            <p>Gratuitement, en point relais Mondial Relay, en France métropolitaine : vous choisissez le point qui vous arrange au moment de commander, près de chez vous ou de chez votre proche. Nous préparons et vérifions chaque tablette à la main : elle est expédiée sous 3 à 5 jours ouvrés. Dès que la tablette part, vous recevez un e-mail avec le lien de suivi, puis un message de Mondial Relay quand elle vous attend.</p>
           </details>
           <details>
             <summary>Qui peut envoyer des photos&nbsp;?</summary>
@@ -772,7 +772,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           </details>
           <details>
             <summary>Quelles garanties sur la tablette&nbsp;?</summary>
-            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une tablette perdue est facturée 200&nbsp;€, ou 150&nbsp;€ si elle a été volée et que vous avez porté plainte.</p>
+            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une tablette perdue est facturée 200&nbsp;€ (160&nbsp;€ sur la box), ou 150&nbsp;€ (140&nbsp;€ sur la box) si elle a été volée et que vous avez porté plainte.</p>
           </details>
           <details>
             <summary>Et si un paiement échoue&nbsp;?</summary>

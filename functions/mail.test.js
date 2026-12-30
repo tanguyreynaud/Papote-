@@ -47,7 +47,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   const l = mail.listeAttenteConfirmee({ prenom: 'Julie', telephone: '06 12 34 56 78', desinscription: 'https://x/d' });
   assert.match(l.text, /06 12 34 56 78/);
   assert.match(l.text, /Se désinscrire des e-mails d'information : https:\/\/x\/d/);
-  assert.match(l.html, /demandé un e-mail dès qu'une tablette/);
+  assert.match(l.html.replace(/<\/?span[^>]*>/g, ''), /demandé un e-mail dès qu'une tablette/);
   const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20), montant: 2990,
     prelevements: [{ le: Date.UTC(2026, 11, 12), offert: true }, { le: Date.UTC(2027, 0, 12), offert: false }] });
   assert.match(p.text, /hospitalisation de Mamie Jeanne jusqu'au 20 décembre 2026/);
@@ -423,6 +423,13 @@ test('nouvelleCommande : l\'adresse du proche et la carte SIM à mettre, rien d\
   assert.match(html(null), /Le Bourg, Accons\nRéseau à vérifier\n/);
   assert.match(html(undefined), /Réseau à vérifier/);
   assert.doesNotMatch(html(null), /ARCEP|Orange|Sosh/);
+  // Offre sur la box : l'e-mail disait « PAS de carte SIM » puis « Carte SIM à mettre : Bouygues » (30/12).
+  const box = mail.nouvelleCommande({ ...base, formule: 'wifi', proche: { adresse: 'Le Bourg, Accons', couverture4g: 'TBC', sim: { reseau: 'bouygues', carte: 'Bouygues' } } }).text;
+  assert.match(box, /PAS de carte SIM/);
+  assert.match(box, /Le Bourg, Accons/);
+  assert.doesNotMatch(box, /Carte SIM à mettre|Réseau à vérifier/);
+  // Depuis le 30/12, la box ne demande plus la ville : seul le nom arrive.
+  assert.doesNotMatch(mail.nouvelleCommande({ ...base, formule: 'wifi', proche: { nom: 'Mamie Emma' } }).text, /Chez le proche|undefined/);
 });
 
 // Relecture de tous les e-mails comme un vrai proche (10/12) : un essai par type de défaut trouvé.
@@ -702,4 +709,27 @@ test('offre sur la box : chaque e-mail d\'arrivée annonce le code Wi-Fi, jamais
     assert.doesNotMatch(t, /aucun code|rien à régler/);
   }
   for (const t of tous('sim')) assert.doesNotMatch(t, /Wi-Fi|box/);
+});
+
+// Relecture du 24/12 : ce qui se coupait en bout de ligne sur un téléphone.
+test('« e-mail », « 1 000 € » et « 10 h 30 » ne se coupent jamais en fin de ligne', () => {
+  const retour = mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.fr/a.pdf', qr: false, fin: true, avant: Date.UTC(2027, 0, 20), montant: 15000 });
+  assert.match(retour.html, /cet <span style="white-space:nowrap">e-mail<\/span>/);
+  assert.match(retour.text, /si vous montrez cet e-mail/, 'le texte brut ne change pas');
+  // « Le retour est offert. Imprimez-le » : on n'imprime pas un retour.
+  assert.match(retour.text, /Imprimez le bon de retour avec le bouton/);
+  const m = mail.message('Titre', ['Capital de 1 000 €, à 10 h 30, écrire à jean@e-mail.fr']);
+  assert.match(m.html, /1&nbsp;000&nbsp;€, à 10&nbsp;h&nbsp;30/);
+  assert.doesNotMatch(m.html, /@<span/, 'une adresse e-mail reste entière');
+});
+
+test('la photo des dégâts : le « : » reste collé à sa phrase', () => {
+  const c = mail.casseAnnoncee({ nom: 'Julie', montant: 13000, cas: ['écran fissuré'], date: Date.UTC(2027, 0, 20), lien: 'https://x.fr', photos: 2 });
+  assert.match(c.html, /arrivée du colis&nbsp;:/);
+});
+
+test('e-mails internes : « la banque » (pas « votre banque »), « tablette d\'Odette »', () => {
+  assert.strictEqual(mail.sepaRefuse({ nom: 'Julie', papote: true }).subject, 'Commande annulée : prélèvement refusé par la banque');
+  assert.match(mail.alerteSimHorsService({ nom: 'Odette', ref: 'T-003', motif: 'service', depuis: 0, duree: '2 h' }).subject, /T-003 d'Odette/);
+  assert.match(mail.alerteSimBloquee({ nom: 'Odette', code: 'pin', depuis: 0 }).subject, /tablette d'Odette/);
 });

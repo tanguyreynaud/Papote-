@@ -101,7 +101,7 @@ function sectionTemoignages(liste) {
   return `${resume}${cartes ? `  <div class="temoignages">\n${cartes}\n  </div>` : ''}`;
 }
 
-// Le gabarit garde son bloc « Papote vient de démarrer » entre les deux marqueurs : remplacé dès qu'il y a un témoignage.
+// Le gabarit garde son bloc « Les premiers témoignages arrivent bientôt » entre les deux marqueurs : remplacé dès qu'il y a un témoignage.
 function pageAvecTemoignages(gabarit, liste) {
   const section = sectionTemoignages(liste);
   if (!section) return gabarit;

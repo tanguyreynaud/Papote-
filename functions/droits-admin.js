@@ -54,6 +54,7 @@ const FONCTIONS = {
   gestionDeclarations: [E, C],
   gestionEchangesMail: [E],
   gestionCasse: [E, C], // casse d'une tablette rendue : photos, e-mail, prélèvement 14 jours après
+  gestionReclamation: [E], // client disparu : lettre recommandée, plainte, demande au tribunal
   // Stock et envois : tablettes, cartes SIM, accessoires, colis, retours.
   gestionStock: [S],
   gestionSim: [S],
