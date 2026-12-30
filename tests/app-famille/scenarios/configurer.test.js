@@ -48,7 +48,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
 
   // Notifications : la question du téléphone tout de suite, la coche verte, puis l'étape suivante toute seule.
   await page.locator('.configurer-action').click();
-  await page.locator('.configurer-rond.ok').waitFor({ timeout: 5_000 });
+  await page.locator('.configurer-action.fait').waitFor({ timeout: 5_000 });
   await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape === 'camera', null, { timeout: 5_000 });
   assert.deepStrictEqual(await julie.page.evaluate(() => window.__appli.demandes), ['notifications']);
   assert.strictEqual(await page.locator('.configurer-points i.fait').count(), 1);
@@ -66,7 +66,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await julie.page.evaluate(() => { window.__appli.etats.camera = 'autorise'; });
   await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape !== 'camera', null, { timeout: 6_000 });
   if (await page.getAttribute('data-etape') === 'fin') {
-    assert.match(await page.locator('h1').innerText(), /Tout est prêt/);
+    assert.match(await page.locator('h1').innerText(), /Tout\s*est\s*prêt/);
     await page.locator('.configurer-action').click();
   } else {
     // Le numéro du proche : « Déjà fait » à la place de « Plus tard », puis « Tout est prêt ! ».

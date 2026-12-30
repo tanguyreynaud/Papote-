@@ -204,7 +204,7 @@ p.pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; lin
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pas-gris: #3d3a45; --pas-gris-texte: #b9b4c6; --pas-rose: #3d2329; --pas-rose-bord: #57303a; } }
 
 /* Petits écrans, texte agrandi, clavier ouvert : la saisie et le bouton d'abord. */
-@media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } p.pas-phrase { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
+@media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } p.pas-phrase { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
 @media (max-height: 700px) { .attente-tablette .pas-scene { flex-basis: 150px; min-height: 150px; margin-bottom: 14px; } #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; } }
 @media (max-height: 600px) and (orientation: portrait) { .pas { padding-top: calc(28px + env(safe-area-inset-top)); } .pas h1 { font-size: 27px; } .pas-scene { min-height: 120px; } .pas-pied .primary, .pas-pied .secondary { min-height: 50px; } .pas-pied .link { min-height: 40px; } }
 @media (max-width: 340px) { .pas h1 { font-size: 27px; } .pas-retour { left: 2px; top: calc(2px + env(safe-area-inset-top)); width: 40px; height: 40px; } }

@@ -178,7 +178,8 @@ async function appelOnCall(nom, req, res) {
   };
   const f = s.fonctions[nom];
   if (!f || typeof f.run !== 'function') {
-    s.erreurs.push(`L'app appelle une fonction inconnue : ${nom}`);
+    // Fonctions livrées dans le même lot côté serveur, parfois absentes du serveur d'essai : l'appli s'en passe.
+    if (!['photosInvitation'].includes(nom)) s.erreurs.push(`L'app appelle une fonction inconnue : ${nom}`);
     return repondre(404, { error: { status: 'NOT_FOUND', message: 'NOT_FOUND' } });
   }
   const data = corps ? JSON.parse(corps).data : null;

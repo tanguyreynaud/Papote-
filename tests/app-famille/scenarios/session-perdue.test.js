@@ -104,7 +104,7 @@ test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', asy
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Marc")');
-  await g.repondre(julie, 'Accepter');
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' });
   await g.attendreVue(marc, 'view-home', 30_000);
 
   const marc2 = await reconnecter('Marc, téléphone vidé', 'marc@exemple.fr');
@@ -210,7 +210,7 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await g.attendreVue(safari, 'view-link-email');
   // Le navigateur ne se connecte pas à la place de l'appli, et ne redemande pas l'adresse (03/12).
   await safari.page.locator('#link-appli').waitFor({ state: 'visible' });
-  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore une étape/);
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore\s*une\s*étape/);
   assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
   assert.ok(await safari.page.locator('#link-ios').isHidden(), 'un seul bouton pour copier');
   await g.verifierLargeur(safari, 'Encore une étape, sur iPhone');
@@ -250,7 +250,7 @@ test('iPhone, appli installée sur l\'écran d\'accueil : le code à 6 chiffres 
   await p.fill('#login-email', 'paul@exemple.fr');
   await p.click('#btn-email');
   await g.attendreVue(appli, 'view-code');
-  assert.match(await p.locator('#view-code').innerText(), /Entrez votre code\s+Envoyé à paul@exemple\.fr/);
+  assert.match(await p.locator('#view-code').innerText(), /Votre\s*code\s+[\s\S]*paul@exemple\.fr/);
   await g.verifierLargeur(appli, 'page du code, sur iPhone');
   const code = g.codeRecu('paul@exemple.fr');
   assert.match(code, /^\d{6}$/, 'l\'e-mail porte le code dans son objet');
@@ -275,12 +275,12 @@ test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvr
   await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
-  // Retour du mandat SEPA : le message « C'est noté », seul.
+  // Retour du mandat SEPA : le message « C'est fait », seul.
   await guidePasVu();
   await g.ouvrir(julie, '?sepa=ok');
   await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus « C\'est noté »');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus « C\'est fait »');
   // Ouverture suivante, sans lien : le guide vient, et se ferme comme d'habitude.
   await g.ouvrir(julie);
   await julie.page.locator('#sheet-post.premier').waitFor({ state: 'visible' });

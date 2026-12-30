@@ -692,7 +692,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(104px + env(safe-area-inset-bottom));
+  bottom: var(--toast-bas, calc(104px + env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   /* Toujours devant : fenêtres (40), feuilles du bas (15), photo en grand (25), écran d'appel (36), voile de l'appui
      long (950). À 18, « Nouveau code envoyé par SMS. » passait derrière la fenêtre du code, sous son voile (Tanguy,
@@ -1429,9 +1429,6 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .lien-aide { display: block; margin: 6px auto 0; }
 /* Place sous le dernier élément pour la barre du bas et le bouton du chat. */
 .support-pad { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
-.support-ou { margin: 22px 0 16px; font-size: 16px; }
-.support-pad .gros-pb-titre { margin: 26px 4px 10px; }
-.support-pad .gros-pb { margin-bottom: 0; }
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
@@ -1887,39 +1884,30 @@ a { text-decoration: none; }
 .app-android body::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: env(safe-area-inset-bottom); background: #7a756f; z-index: 2147483647; pointer-events: none; }
 @media (prefers-color-scheme: dark) { .app-android body::after { background: #2a2826; } }
 
-/* Invitations par e-mail pas encore utilisées (refonte du 23/11) : l'adresse seule sur sa ligne (jamais coupée en
-   deux, « … » si elle est vraiment trop longue), la date d'envoi dessous, les actions à droite de la date. */
-/* « Inviter par e-mail » accordé aux listes d'aujourd'hui (Tanguy, 11/12), sans rien alourdir : le rond des membres,
-   un vrai petit titre, la date en gris, « Annuler » et « Renvoyer » en mots bleus comme « Modifier » dans les Rappels. */
-.invitations-titre { margin: 20px 0 0; font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--text); }
-.invitations li.invitation { position: relative; z-index: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "rond email email" "rond etat actions"; align-items: center; gap: 0 12px; padding: 12px 0; overflow-x: visible; overflow-y: clip; }
-.invitation-rond { grid-area: rond; width: 40px; height: 40px; font-weight: 800; font-size: 17px; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
-.invitation-email { grid-area: email; display: block; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.invitation-etat { grid-area: etat; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 14px; color: var(--muted); }
-.invitation-etat svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.invitation-ok { color: var(--ok); font-weight: 600; }
-.invitation-expiree .invitation-etat { font-weight: 600; }
-.invitation-actions { grid-area: actions; display: flex; align-items: center; gap: 18px; }
-.invitation-actions .link { min-height: 44px; margin: -10px 0; padding: 0 2px; font-size: 15px; font-weight: 700; white-space: nowrap; border-radius: 8px; }
-/* Variante B : les invitations en attente dans un encart clair, comme la carte d'une demande pour rejoindre. */
-.invitations:not(:empty) { margin-top: 8px; padding: 2px 14px; border-radius: 16px; background: var(--bg); }
-.invitations li.invitation::before { inset: 3px -8px; }
-/* Invitation expirée : « Renvoyer » et « Annuler » sous l'état, comme « Modifier » et « Mettre en pause » sous un rappel
-   (à côté, « Invitation expirée » passait sur deux lignes). */
-.invitations li.invitation-expiree { grid-template-areas: "rond email email" "rond etat etat" "rond actions actions"; }
-.invitation-expiree .invitation-actions { justify-self: start; margin-top: 6px; }
-.invitation-renvoyer { color: var(--accent); }
-.invitation-annuler { color: var(--muted); }
-/* Ligne d'une invitation : adresse, date, puis « Renvoyer ou annuler » sur sa ligne (la date ne passe plus sur 3 lignes). */
-.invitations li.invitation { grid-template-areas: "rond email" "rond etat" "rond actions"; grid-template-columns: 40px minmax(0, 1fr); }
-.invitations li.invitation .invitation-actions { justify-self: start; margin-top: 4px; }
-.invitations li.invitation .invitation-actions .link { margin: -10px 0 -12px; }
-.invitation-actions .spinner-inline { width: 12px; height: 12px; margin-right: 6px; }
-.invitation-expiree .invitation-rond { opacity: .55; }
+/* Invitations par e-mail pas encore utilisées (Tanguy, 29/12) : une carte à part, en bas de « Inviter la famille ». Une
+   ligne par personne : rond en pointillé (sa place l'attend), adresse sur une ligne (« … » si elle est vraiment trop
+   longue), puis le jour, « Renvoyer » et « Annuler » côte à côte. */
+.invitations { margin-top: 14px; }
+.invitations li.invitation { position: relative; z-index: 0; display: grid; grid-template-columns: 50px minmax(0, 1fr); grid-template-areas: "rond email" "rond bas"; align-items: center; gap: 0 12px; padding: 13px 0 9px; border-bottom: 0; border-top: 1px solid var(--line); overflow-x: visible; overflow-y: clip; }
+.invitation-rond { grid-area: rond; position: relative; box-sizing: border-box; width: 50px; height: 50px; font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 2.5px dashed color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.invitation-rond svg { position: absolute; right: -8px; bottom: -6px; box-sizing: border-box; width: 25px; height: 25px; padding: 4px; border: 2px solid var(--surface); border-radius: 50%; background: #db2777; color: #fff; stroke-width: 2.6; }
+.invitation-email { grid-area: email; display: block; min-width: 0; font-size: 16px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.invitation-bas { grid-area: bas; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.invitation-etat { flex: 1 1 auto; display: flex; align-items: center; min-height: 44px; margin-right: 8px; font-size: 16px; color: var(--muted); }
+.invitation-expiree .invitation-etat { font-weight: 700; }
+.invitation-expiree .invitation-rond { opacity: .6; }
+.invitation-actions { display: flex; align-items: center; }
+/* Le fond clair fait 38 px, la zone à toucher 44. */
+.invitation-actions button { min-height: 44px; padding: 0 0 0 13px; background: none; font-size: 15.5px; font-weight: 700; white-space: nowrap; color: var(--muted); }
+.invitation-actions .invitation-renvoyer { padding: 0 13px; position: relative; z-index: 0; color: var(--accent); }
+.invitation-renvoyer::before { content: ""; position: absolute; z-index: -1; inset: 3px 0; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, var(--surface)); }
+.invitation-etat .spinner-inline { width: 12px; height: 12px; margin-right: 6px; }
+@media (max-width: 379px) { .invitation-etat { margin-right: 4px; font-size: 15px; } .invitation-actions button { padding-left: 10px; } .invitation-actions .invitation-renvoyer { padding: 0 10px; } }
+#invitations-toutes { color: var(--accent); font-weight: 700; min-height: 48px; margin: 0; padding: 6px 0 0; border-top: 1px solid var(--line); border-radius: 0; }
 /* Le bouton « Inviter » pendant l'envoi : même taille, la roue seule (blanche sur l'indigo). */
 #form-invite button[type=submit] .spinner-inline { margin: 0; border-color: color-mix(in srgb, #fff 35%, transparent); border-top-color: #fff; }
 /* Une invitation qui vient de partir glisse à sa place et s'éclaire un instant ; une invitation annulée se replie. */
-@keyframes invitation-arrive { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 90px; } }
+@keyframes invitation-arrive { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 110px; } }
 /* L'éclat déborde un peu de chaque côté de la ligne, pour ne pas coller au texte. */
 .invitations li.invitation::before { content: ''; position: absolute; inset: 3px -10px; z-index: -1; border-radius: 12px; pointer-events: none; }
 @keyframes invitation-eclaire { from { background: color-mix(in srgb, var(--accent) 12%, transparent); } to { background: transparent; } }
@@ -1927,10 +1915,10 @@ a { text-decoration: none; }
 .invitations li.invitation-arrive { animation: invitation-arrive .38s cubic-bezier(.2, .8, .2, 1) both; }
 .invitations li.invitation-arrive::before { animation: invitation-eclaire 3s ease-out .15s both; }
 .invitations li.invitation-eclaire::before { animation: invitation-eclaire 3s ease-out both; }
-.invitations-titre.invitation-arrive { animation: invitation-titre .38s ease-out both; }
+#invitations-carte.invitation-arrive { animation: invitation-titre .38s ease-out both; }
 .invitations li.invitation-part { overflow: hidden; height: 0 !important; padding-top: 0; padding-bottom: 0; opacity: 0; border-bottom-color: transparent; transition: height .26s ease, padding .26s ease, opacity .2s ease; }
 @media (prefers-reduced-motion: reduce) {
-  .invitations li.invitation-arrive, .invitations li.invitation-arrive::before, .invitations li.invitation-eclaire::before, .invitations-titre.invitation-arrive { animation: none; }
+  .invitations li.invitation-arrive, .invitations li.invitation-arrive::before, .invitations li.invitation-eclaire::before, #invitations-carte.invitation-arrive { animation: none; }
   .invitations li.invitation-part { transition: none; }
 }
 #form-invite button[disabled] { opacity: 1; }
@@ -2173,6 +2161,21 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
 .dialog-camera .dialog-buttons:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
+/* « C'est fait » dans la fenêtre (ui.js, faite) : coche verte, titre vert, une phrase, « OK ». */
+.dialog-fait { text-align: center; }
+.dialog-fait .dialog-icone { background: #16a34a; color: #fff; animation: fait-coche .3s ease-out; }
+.dialog-fait .dialog-title { color: #15803d; animation: fait-texte .25s ease-out; }
+.dialog-fait > p { white-space: pre-line; overflow-wrap: anywhere; animation: fait-texte .25s ease-out; }
+@keyframes fait-coche { from { opacity: 0; transform: scale(.6); } }
+@keyframes fait-texte { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dialog-fait .dialog-icone, .dialog-fait .dialog-title, .dialog-fait > p { animation: none; } }
+/* Action en cours dans la fenêtre (ui.js, tenir) : la roue dans le bouton touché, la croix s'efface. */
+.dialog .dialog-buttons button.tourne { opacity: 1; }
+.dialog .dialog-buttons button.tourne::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -3px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: spin .8s linear infinite; }
+.dialog[aria-busy=true]:not(:has(.dialog-lente)) .dialog-croix { opacity: .3; }
+.dialog-lente { margin: 4px 0 12px; font-size: 16px; color: var(--muted); text-align: center; }
+.dialog-rate { text-align: center; }
+.dialog-fait.bref .dialog-buttons:empty { display: none; }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule
    phrase) ; chacune occupe sa ligne sans retour à la ligne écrit. */
 .dialog p.dialog-msg { margin: 0 0 20px; line-height: 0; }
@@ -2299,8 +2302,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .invite-code-cote { display: grid; gap: 10px; }
 .invite-code .code { margin: 0; padding: 10px 4px; font-size: 21px; letter-spacing: 2px; white-space: nowrap; }
 .invite-code .primary { min-height: 44px; padding: 8px 12px; font-size: 16px; }
-#view-invite .card h2 { font-size: 18px; }
-#view-invite .card > p.muted { font-size: 16px; margin: 0; }
 #view-invite .inline-field .primary { min-height: 48px; padding: 8px 16px; }
 
 /* ---------- « Réglons la tablette » : la première et la dernière page centrées dans la hauteur ---------- */
@@ -2786,10 +2787,9 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
 }
 /* Tanguy, 28/11 : très petits écrans (320 px), un bouton reste sur une ligne (marges intérieures et texte un peu réduits). */
 @media (max-width: 349px) {
-  #btn-google, #btn-share, #btn-portail-page, #support-assistant { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+  #btn-google, #btn-share, #btn-portail-page { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
   #btn-google { padding-left: 34px; font-size: 15px; }
   #btn-share { font-size: 15px; }
-  #support-assistant { font-size: 16px; }
   .dialog-buttons .photo-case { padding-left: 4px; padding-right: 4px; font-size: 15px; white-space: nowrap; }
 }
 
@@ -2862,9 +2862,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root .inline-field { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .inline-field input { flex: 1 1 11em; } }
 @media (max-width: 300px) { :root .inline-field button { flex: 1 1 auto; } }
-@media (max-width: 300px) { :root .invitations li.invitation { grid-template-columns: 40px minmax(0, 1fr); grid-template-areas: "rond email" "rond etat" "rond actions"; } }
 @media (max-width: 300px) { :root .invitation-email { white-space: normal; overflow-wrap: anywhere; } }
-@media (max-width: 300px) { :root .invitation-actions { justify-self: start; margin-top: 6px; } }
+@media (max-width: 300px) { :root .invitation-actions { flex-wrap: wrap; } }
 /* Appel sans image : photo plus petite pour laisser la place au texte, et l'écran défile s'il le faut. */
 @media (max-width: 300px) { :root :is(.incoming, .call.sonne, .call.audio) { --photo: min(42vw, calc(var(--H) * .22), 300px); overflow-y: auto; } }
 /* Photo en grand : « Envoyer une photo » et « Télécharger » l'un sous l'autre. */
@@ -2875,12 +2874,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root #message-text:placeholder-shown { min-height: 4.4em; } }
 /* Les boutons gardés sur une ligne pour les petits écrans (320 px) repassent à la ligne ici : sur une ligne,
    « Changer de moyen de paiement » rendait la page plus large que l'écran (270 px pour 240). */
-@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, #support-assistant, .dialog-buttons .photo-case) { white-space: normal; } }
+@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, .dialog-buttons .photo-case) { white-space: normal; } }
 /* ---------- Passe « fenêtres claires » (29/11) : dans une fenêtre, un titre en gras puis le texte en noir (plus de
    paragraphe gris) ; dans les pages, les explications de 3 lignes et plus passent en noir elles aussi. ---------- */
 .dialog-d, .dialog-que-faire > p, .etape-texte, .dialog p.dialog-tete-sous { color: var(--text); }
 #join-help, #sans-abo-panel-deja > p.muted.small, #sans-abo-panel-prendre > p.muted.small, #abo-details, #abo-page-details,
-#abo-choices > p.muted.small, #retract-info, #phone-push-text, #view-invite .card > p.muted { color: var(--text); }
+#abo-choices > p.muted.small, #retract-info, #phone-push-text { color: var(--text); }
 
 /* ---------- Revue mesurée de l'appli (30/11) : trois défauts de forme ---------- */
 /* « Papote » posé sur la carte du dessous, sans air (Vos informations, Demande envoyée, Pas encore activée). */
@@ -3756,12 +3755,9 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 .member-name { font-weight: 700; }
 .member-name :is(.member-email, .member-tel, .member-vcard) { font-weight: 400; }
 
-/* 7. Aide et « Regardez vos e-mails » : les mêmes carrés de couleur que dans Réglages. */
-.gros-pb .rg-ligne:nth-child(1) .rg-ico { --f1: #0b5fa5; --f2: #1f7dba; }
-.gros-pb .rg-ligne:nth-child(2) .rg-ico { --f1: #9a4a08; --f2: #c26a14; }
-.gros-pb .rg-ligne:nth-child(3) .rg-ico { --f1: #4338ca; --f2: #6366f1; }
+/* 7. (l'Aide et « Regardez vos e-mails » ont leurs propres images) */
 /* Aide ouverte depuis une page : la flèche et le titre à la même place que sur les autres pages. */
-#view-support:not(.depuis-barre) .page-head { padding-left: 8px; }
+body:not(.depuis-barre) #view-support .page-head { padding-left: 8px; }
 /* Titre vert de « C'est fait » : le vert clair du mode sombre, lisible sur fond noir. */
 body:not(.admin-body) :is(.dialog-fait, .dialog-camera.bien) .dialog-title { color: var(--ok); }
 body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
@@ -3828,6 +3824,100 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
 .case-effacer strong { display: block; font-size: 17px; line-height: 1.3; }
 .case-effacer small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--muted); }
 .case-effacer:has(input:checked) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+
+/* ---------- « Inviter la famille » vivante (Tanguy, 29/12) : la tablette, la famille autour, une place vide ---------- */
+/* La lueur reste en place pendant que la page défile ; l'en-tête la reprend au même endroit, donc sans raccord visible. */
+:is(#view-invite, #view-support) { isolation: isolate; --lueur: radial-gradient(330px 330px at 100% 31px, rgba(206, 193, 255, .62), rgba(206, 193, 255, 0)), radial-gradient(330px 280px at 0 230px, rgba(255, 206, 188, .5), rgba(255, 206, 188, 0)); }
+:is(#view-invite, #view-support)::before { content: ""; position: fixed; z-index: -1; top: var(--bandeau, 0px); left: 0; right: 0; height: 520px; background: var(--lueur) no-repeat; pointer-events: none; }
+:is(#view-invite, #view-support) .page-head { border-bottom: 0; background: var(--lueur) 0 0 / 100% 520px no-repeat, var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(#view-invite, #view-support) { --lueur: radial-gradient(330px 330px at 100% 31px, rgba(129, 110, 230, .3), rgba(129, 110, 230, 0)), radial-gradient(330px 280px at 0 230px, rgba(200, 110, 80, .18), rgba(200, 110, 80, 0)); } }
+:root[data-theme="dark"] :is(#view-invite, #view-support) { --lueur: radial-gradient(330px 330px at 100% 31px, rgba(129, 110, 230, .3), rgba(129, 110, 230, 0)), radial-gradient(330px 280px at 0 230px, rgba(200, 110, 80, .18), rgba(200, 110, 80, 0)); }
+/* Les proches arrivent des bords : rien ne dépasse, sinon le téléphone élargit la page. */
+#view-invite .page-pad { padding-top: 0; overflow: hidden; }
+/* Ordinateur : l'en-tête est plus étroit que la fenêtre, sa lueur suit quand même celle de la page. */
+@media (min-width: 600px) { :is(#view-invite, #view-support) .page-head { background-size: 100vw 520px, 100vw 520px, auto; background-attachment: fixed, fixed, scroll; } }
+/* Taille fixe, centrée ; les petits écrans la réduisent d'un bloc (--z). */
+.inv-scene { --z: 1; position: relative; left: 50%; width: 358px; height: 196px; margin: 0 0 calc(196px * (var(--z) - 1)) -179px; transform: scale(var(--z)); transform-origin: 50% 0; }
+.inv-tablette { position: absolute; left: 53px; top: 12px; box-sizing: border-box; width: 252px; padding: 7px; border-radius: 18px; background: #22201d; transform: rotate(-4deg); box-shadow: 0 16px 30px rgba(50, 35, 90, .26); animation: inv-tablette 1.1s .1s cubic-bezier(.16, 1, .3, 1) both; }
+.inv-tablette > div { position: relative; overflow: hidden; border-radius: 12px; aspect-ratio: 8 / 5; background: #fdfaf5; }
+.inv-tablette img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.inv-tablette img:nth-child(2) { animation: inv-fondu .8s 1.8s ease-in-out both; }
+.inv-tablette img:nth-child(3) { animation: inv-fondu .8s 2.9s ease-in-out both; }
+.inv-rond { position: absolute; display: grid; place-items: center; box-sizing: border-box; width: 66px; height: 66px; border: 4px solid #fff; border-radius: 50%; background: #e4e1fd; color: #4338ca; font: 800 26px var(--display); box-shadow: 0 6px 16px rgba(50, 35, 90, .22); animation: inv-rond .9s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.inv-rond .avatar { width: 100%; height: 100%; }
+.inv-rond.p1 { left: 6px; top: 14px; --dx: -90px; --t: .7s; }
+.inv-rond.p2 { left: 0; top: 106px; --dx: -90px; --t: 1.1s; }
+.inv-rond.p3 { left: 290px; top: 16px; --dx: 90px; --t: 1.5s; }
+.inv-rond.p4 { left: 292px; top: 108px; --dx: 60px; --t: 2s; }
+.inv-rond.vide { border: 3px dashed #8b83f0; background: #fff; color: #4f46e5; box-shadow: none; }
+.inv-rond.vide.prise { border-style: solid; }
+.inv-coche { position: absolute; right: -9px; bottom: -9px; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; border: 3px solid #fff; border-radius: 50%; background: #15803d; color: #fff; animation: inv-coche .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.inv-coche svg { width: 18px; height: 18px; stroke-width: 3.5; }
+.inv-coeur { position: absolute; width: 25px; height: 23px; color: #ff4d74; }
+.inv-coeur.c1 { left: 266px; top: 2px; transform: rotate(14deg); animation: inv-coeur .8s 3s cubic-bezier(.16, 1, .3, 1) both; }
+.inv-coeur.c2 { left: 76px; top: 164px; color: #ff8aa5; transform: rotate(-14deg); animation: inv-coeur .8s 2.3s cubic-bezier(.16, 1, .3, 1) both; }
+.inv-lettre { position: fixed; z-index: 60; width: 74px; pointer-events: none; will-change: transform, opacity; }
+.inv-lettre svg { display: block; width: 100%; height: auto; }
+.inv-accroche { max-width: 340px; margin: 4px auto 16px; font-size: 18px; line-height: 1.35; text-align: center; text-wrap: balance; overflow-wrap: anywhere; color: var(--text); }
+#view-invite .inv-carte { padding: 16px; }
+.inv-tete { display: flex; align-items: center; gap: 12px; }
+.inv-tete > div { flex: 1; min-width: 0; }
+.inv-tete h2 { margin: 0; font-size: 18px; line-height: 1.2; }
+.inv-tete p { margin: 2px 0 0; font-size: 16px; line-height: 1.3; }
+.inv-ico { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; }
+.inv-ico svg { width: 34px; height: 34px; }
+.inv-ico.mail { background: linear-gradient(135deg, #9d174d, #db2777); }
+.inv-ico.lien { background: linear-gradient(135deg, #312e81, #4f46e5); }
+.inv-ico.attente { background: linear-gradient(135deg, #8a2c0d, #cf4d14); }
+#form-invite { margin-top: 14px; }
+#view-invite .invite-code .code { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+@keyframes inv-tablette { from { opacity: 0; transform: translateY(70px) rotate(-10deg); } }
+@keyframes inv-fondu { from { opacity: 0; } }
+@keyframes inv-rond { from { opacity: 0; transform: translateX(var(--dx)) scale(.5); } }
+@keyframes inv-coche { from { opacity: 0; transform: scale(.2); } }
+@keyframes inv-coeur { from { opacity: 0; transform: translateY(26px) scale(.4); } }
+@media (max-width: 379px) { .inv-scene { --z: .9; } }
+@media (max-width: 345px) { .inv-scene { --z: .78; } }
+@media (max-width: 300px) { .inv-scene { --z: .62; } .inv-accroche { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .inv-scene *, .inv-scene { animation: none !important; } }
+
+/* ---------- Aide vivante (Tanguy, 30/12) : un grand bouton, trois tuiles dessinées, les questions rangées par sujet ---------- */
+#view-support .page-pad { padding-top: 4px; }
+.aide-assistant { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 14px 18px; border-radius: 20px; text-align: left; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #5b54ee); box-shadow: 0 8px 20px rgba(79, 70, 229, .32); }
+.aide-assistant > span { flex: 1; min-width: 0; }
+.aide-assistant > svg { width: 42px; height: 42px; }
+.aide-assistant > .aide-chev { width: 24px; height: 24px; stroke-width: 2.6; }
+.aide-assistant strong { display: block; font: 800 20px/1.2 var(--display); }
+.aide-assistant small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; line-height: 1.3; }
+.aide-titre { margin: 24px 4px 12px; font-size: 19px; line-height: 1.2; }
+.gros-pb { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.gros-pb-tuile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; padding: 14px 6px; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: 15.5px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+.gros-pb-tuile svg { width: 78px; max-width: 100%; height: 62px; overflow: visible; stroke: none; }
+.pb-cadre { stroke: #6b6677; stroke-width: 1.5; }
+.pb-fissure { stroke-dasharray: 110; animation: pb-fissure 1s .5s ease-out both; }
+.pb-prise { animation: pb-prise .8s .6s cubic-bezier(.2, 1.2, .4, 1) both; }
+.pb-epingle { animation: pb-epingle .8s .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes pb-fissure { from { stroke-dashoffset: 110; } }
+@keyframes pb-prise { from { opacity: 0; transform: translateX(16px); } }
+@keyframes pb-epingle { from { opacity: 0; transform: translateY(-26px); } }
+.faq-sujet { padding: 14px 14px 2px; margin-bottom: 14px; }
+.faq-sujet h3 { margin: 0; font-size: 18px; line-height: 1.2; }
+.faq-sujet .inv-ico { width: 38px; height: 38px; border-radius: 11px; }
+.faq-sujet .inv-ico svg { width: 28px; height: 28px; }
+.inv-ico.tablette { background: linear-gradient(135deg, #0b5fa5, #1f7dba); }
+.inv-ico.appels { background: linear-gradient(135deg, #0c4f33, #1f8a55); }
+.inv-ico.envois { background: linear-gradient(135deg, #9d174d, #db2777); }
+.inv-ico.appli { background: linear-gradient(135deg, #8a2c0d, #cf4d14); }
+.faq .faq-sujet details { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.faq .faq-sujet details + details { border-top: 1px solid var(--line); }
+.faq .faq-sujet summary { min-height: 50px; box-sizing: border-box; padding: 14px 32px 14px 0; font-size: 17px; font-weight: 400; line-height: 1.3; }
+.faq .faq-sujet details[open] summary { font-weight: 700; }
+@media (max-width: 379px) { .aide-assistant { gap: 12px; padding: 14px; } .aide-assistant > svg { width: 38px; height: 38px; } .aide-assistant > .aide-chev { width: 22px; height: 22px; } .aide-assistant small { font-size: 15.5px; } }
+@media (max-width: 345px) { .aide-assistant strong { font-size: 18px; } .aide-assistant small { font-size: 15px; } }
+@media (max-width: 359px) { .gros-pb { gap: 8px; } .gros-pb-tuile { padding: 12px 4px; font-size: 15px; } }
+@media (max-width: 300px) { .gros-pb { grid-template-columns: minmax(0, 1fr); } .gros-pb-tuile { flex-direction: row; padding: 10px 14px; text-align: left; } .aide-assistant { gap: 10px; padding: 14px; } }
+@media (prefers-reduced-motion: reduce) { .pb-fissure, .pb-prise, .pb-epingle { animation: none; } }
+
 /* Le ⋮ d'un rappel ou d'un anniversaire en face de la 1re ligne (« MÉDICAMENT »), pas plus bas (balayage mesures, 29/12). */
 .reminder > .member-more { margin-top: -12px; margin-bottom: -12px; }
 

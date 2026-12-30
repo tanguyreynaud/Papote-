@@ -43,7 +43,7 @@ test('Tablette muette : « Que faire ? » donne 3 étapes, puis mène à « Dép
   await julie.page.locator('#remote-card').waitFor({ state: 'visible' });
 });
 
-test('Assistant pas chargé : « Poser une question à l\'assistant » le dit au lieu de ne rien faire', async () => {
+test('Assistant pas chargé : « Poser une question » le dit au lieu de ne rien faire', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await julie.page.evaluate(() => { delete window.papoteChat; });
@@ -59,7 +59,7 @@ test('Assistant pas chargé : « Poser une question à l\'assistant » le dit au
 });
 
 // « Besoin d'aide ? » dans Réglages et Mon profil ouvre la page Aide sans lancer l'assistant (Tanguy, 27/11) ;
-// l'assistant ne s'ouvre qu'avec « Poser une question à l'assistant », sans demande toute faite.
+// l'assistant ne s'ouvre qu'avec « Poser une question », sans demande toute faite.
 test('« Besoin d\'aide ? » dans Réglages et Mon profil : la page Aide s\'ouvre, l\'assistant seulement si on le demande', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });

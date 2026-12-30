@@ -94,7 +94,10 @@ test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau le
 });
 
 test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent : jamais « tablette en route » à la réouverture', async () => {
-  const { julie } = await familleAvantPuisApresTablette('julie2@exemple.fr', { fermee: true });
+  const { julie, fid } = await familleAvantPuisApresTablette('julie2@exemple.fr', { fermee: true });
+  // Volumes déjà choisis un par un : le guide ne coche rien et n'y touche pas.
+  const choisis = { volumeSonnerie: 90, volume: 50, volumeAppel: 70 };
+  await banc.s.db.doc(`families/${fid}`).update(choisis);
   // Le téléphone garde sa copie de la base (fiches d'avant : pas de tablette) ; guide pas encore vu sur ce téléphone.
   await julie.context.addInitScript(NOTER_EN_ROUTE);
   await julie.page.evaluate(() => localStorage.removeItem('papote.guideVu'));
@@ -106,8 +109,12 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await julie.page.waitForTimeout(300);
   await capture(julie, 'reouverture');
-  await g.introSuivant(julie, 6);
+  await g.introSuivant(julie, 2);
+  assert.strictEqual(await intro.locator('[data-page="son"] [aria-checked="true"]').count(), 0, 'volumes à part : aucune réponse cochée');
+  await g.introSuivant(julie, 4);
   assert.match(await intro.innerText(), /C'est prêt/);
+  const { volumeSonnerie, volume, volumeAppel } = await g.lire(`families/${fid}`);
+  assert.deepStrictEqual({ volumeSonnerie, volume, volumeAppel }, choisis);
   await intro.locator('.intro-prev').click(); // Terminer
   await julie.page.waitForTimeout(1000);
   await rienVuEnRoute(julie);

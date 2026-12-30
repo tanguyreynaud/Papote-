@@ -118,7 +118,7 @@ test('Compte supprimé mais réponse perdue : « Votre compte est supprimé », 
   await g.attendreVue(leo, 'view-join');
   await leo.page.click('#join-supprimer');
   await g.repondre(leo, 'Supprimer');
-  await g.toast(leo, 'Votre compte est supprimé');
+  await g.fait(leo, 'Votre compte est supprimé');
   assert.ok(!(await leo.page.evaluate(() => window.__dits)).some((d) => /n'a pas pu être supprimé/.test(d)));
   banc.tolerer(leo, BRUIT);
 });

@@ -250,7 +250,7 @@ test('A29 : ?tablette= n\'a plus aucun effet : ni écran d\'installation, ni fam
   await g.attendreVue(paul, 'view-join', 30_000);
   await paul.page.waitForTimeout(1500);
   assert.strictEqual(await g.vue(paul), 'view-join', 'toujours « Rejoindre une famille »');
-  assert.strictEqual(await paul.page.locator('#join-title').innerText(), 'Rejoindre une famille', 'pas « Vous êtes invité » : personne ne l\'a invité (V7)');
+  assert.strictEqual(await paul.page.locator('#join-title').textContent(), 'Rejoindre une famille', 'pas « Vous êtes invité » : personne ne l\'a invité (V7)');
   for (const sel of ['#view-setup', '#view-pair', '#join-pair-card', '#btn-join-pair']) {
     assert.strictEqual(await paul.page.locator(sel).count(), 0, `${sel} retiré de l'appli`);
   }
@@ -363,7 +363,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   const page = (cle) => julie.page.waitForFunction((c) => document.querySelector('.intro-back')?.dataset.page === c, cle);
   const reponse = (cle, r) => intro.locator(`[data-page="${cle}"] [data-reponse="${r}"]`);
   const cochee = async (cle, r) => assert.strictEqual(await reponse(cle, r).getAttribute('aria-checked'), 'true', `${cle} : ${r}`);
-  assert.match(await intro.innerText(), /La tablette est arrivée[\s\S]*Quelques questions sur Mamie Emma, et tout est réglé\./);
+  assert.match(await intro.innerText(), /La tablette est arrivée[\s\S]*Quelques questions sur Mamie Emma\. Tout reste réglable plus tard, dans Réglages\./);
   // Double appui sur « Commencer » : une seule page tournée.
   await intro.locator('.intro-next').evaluate((b) => { b.click(); b.click(); });
   // Une question sur Mamie par page (Tanguy, 30/12). À l'aise : les jeux.
@@ -522,6 +522,9 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await intro.waitFor({ timeout: 10_000 });
   await g.introSuivant(julie, 6);
   assert.match(await intro.innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
+  // Aucune réponse touchée : « Un peu moins » était coché, la tablette prend bien ces volumes-là.
+  const sons = await g.lire(`families/${fid}`);
+  assert.deepStrictEqual([sons.volumeSonnerie, sons.volume, sons.volumeAppel], [85, 85, 85]);
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(800);
@@ -534,14 +537,14 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   // Une seule page (Tanguy, 30/12) : elle mène droit à l'envoi d'une première photo, sans quitter ce style.
   const p = paul.page;
   const premier = p.locator('#sheet-post.premier');
   await premier.waitFor();
   assert.strictEqual(await p.locator('.guide-back').count(), 0, 'une seule fenêtre');
-  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez votre première photo Mamie Emma la voit tout de suite sur sa tablette\. Envoyer une photo Plus tard/);
+  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez\s*votre\s*première\s*photo Mamie Emma la voit tout de suite sur sa tablette\. Envoyer une photo Plus tard/);
   // « Envoyer une photo », puis « Appareil photo » ou « Galerie » (Tanguy, 30/12) ; le retour du téléphone ne ferme que ce choix.
   const menu = p.locator('.dialog-photo');
   await p.click('#premier-envoyer');
@@ -553,7 +556,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const choisir = async () => { await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Première' })); await p.locator('#btn-send:not([disabled])', { hasText: 'Envoyer à Mamie Emma' }).waitFor(); };
   await choisir();
   assert.strictEqual(await p.locator('#garder-choix').isVisible(), false);
-  assert.strictEqual(await p.locator('#premier-titre').innerText(), 'Ajoutez un petit mot');
+  assert.strictEqual(await p.locator('#premier-titre').textContent(), 'Ajoutez un petit mot');
   // La flèche, puis le retour du téléphone : la première page, sans la photo ; rien n'est quitté.
   await p.click('#premier-retour');
   await p.locator('#premier-tard').waitFor({ state: 'visible' });

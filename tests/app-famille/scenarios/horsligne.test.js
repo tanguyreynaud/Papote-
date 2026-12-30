@@ -92,7 +92,7 @@ test('Sans réseau, mon message en attente se supprime (19/11) : il ne part pas 
   await julie.page.locator('.dialog-back:not(.closing) .dialog').first().waitFor();
   assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing) .dialog').count(), 1, 'une seule question');
   await g.repondre(julie, 'Supprimer');
-  await g.toast(julie, 'Message supprimé');
+  await g.faitBref(julie, 'Message supprimé');
   await bulle.waitFor({ state: 'detached' });
   await julie.page.locator('#view-messages .outbox', { hasText: '1 envoi en attente de réseau' }).waitFor();
 
