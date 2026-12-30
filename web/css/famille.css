@@ -2703,9 +2703,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .rg-qui-photo .photo-changer { flex: 1 1 auto; min-height: 50px; padding: 8px 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; touch-action: manipulation; }
 .rg-qui-photo .photo-changer svg { flex: none; width: 21px; height: 21px; color: inherit; stroke: currentColor; }
 .rg-qui-photo .photo-changer:active { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
-.dialog-reglage .setting-edit .photo-attente { margin: 8px 0 -8px; text-align: center; font-size: 15px; }
-.photo-attente .link { display: inline-flex; min-height: 44px; padding: 0 6px; align-items: center; font-size: 15px; text-decoration: underline; }
-.photo-attente .link[hidden] { display: none; }
 .dialog.avec-croix { position: relative; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
@@ -3554,7 +3551,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 .dialog-accueil .dialog-title { padding-right: 40px; text-align: left; }
 
 /* Photo choisie pas encore enregistrée (Tanguy, 14/12) : une ligne d'indigo sous les boutons, qui arrive en fondu. */
-.photo-attente { margin: 10px 0 0; color: var(--accent); font-weight: 700; animation: fade-in .25s ease-out; }
 /* Photo ronde ouverte en grand (Tanguy, 14/12) : le prénom et « Fermer », rien d'autre. */
 .viewer.viewer-portrait .viewer-auteur-tete, .viewer.viewer-portrait > .viewer-etat, .viewer.viewer-portrait > .viewer-actions,
 .viewer.viewer-portrait .viewer-fleche, .viewer.viewer-portrait > .viewer-caption { display: none; }

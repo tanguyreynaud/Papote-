@@ -5023,9 +5023,8 @@ const PHOTO_ATTENTE = { photo: 'Touchez Enregistrer pour la garder.', retiree: '
 function montrerAttente(id, carte) {
   const attente = photoEnAttente.get(carte);
   $(id).hidden = !attente;
-  if (!attente) return;
-  $(id).firstElementChild.textContent = attente.face ? PHOTO_ATTENTE.photo : PHOTO_ATTENTE.retiree;
-  $(id).lastElementChild.hidden = !!attente.face; // « Remettre » : seulement après la croix
+  // Pour les lecteurs d'écran seulement : à l'écran, la photo et « Enregistrer » suffisent (Tanguy, 30/12).
+  if (attente) $(id).textContent = attente.face ? PHOTO_ATTENTE.photo : PHOTO_ATTENTE.retiree;
 }
 
 function avatar(src) {
@@ -5137,7 +5136,7 @@ for (const prefixe of ['face', 'tface']) {
   // Vérifié avant d'ouvrir, comme « Envoyer une photo » (04/12).
   $(`${prefixe}-camera`).addEventListener('click', () => ouvrirAppareilVerifie({ id: `in-${prefixe}-camera`, usage: 'photo' }));
 }
-// La croix de la photo : elle disparaît de l'aperçu, « Remettre » (au même endroit que le mot) ou « Annuler » la rend ;
+// La croix de la photo : elle disparaît de l'aperçu, « Annuler » la rend ;
 // seul « Enregistrer » la retire vraiment. Sans photo enregistrée, il n'y a rien à retirer : l'essai est oublié.
 function photoVide(prefixe, champ) {
   $(`${prefixe}-vide`).textContent = [...$(champ).value.trim()][0]?.toUpperCase() || '';
@@ -5147,9 +5146,8 @@ for (const [prefixe, carte, champ, enregistree] of [['face', 'my-name-card', 'my
   const oublier = () => { photoEnAttente.delete(carte); renderFace(); renderTabletFace(); };
   $(`${prefixe}-remove`).addEventListener('click', () => {
     if (enregistree()) mettreEnAttente(carte, null); else oublier();
-    $(enregistree() ? `${prefixe}-remettre` : `${prefixe}-galerie`).focus({ preventScroll: true });
+    $(`${prefixe}-galerie`).focus({ preventScroll: true });
   });
-  $(`${prefixe}-remettre`).addEventListener('click', () => { oublier(); $(`${prefixe}-remove`).focus({ preventScroll: true }); });
   $(champ).addEventListener('input', () => photoVide(prefixe, champ));
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;

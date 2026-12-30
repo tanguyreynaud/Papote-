@@ -413,19 +413,17 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   await enregistrer(paul, 'my-name-card');
   await g.toast(paul, 'Photo enregistrée');
   await paul.page.locator('#face-img').waitFor({ state: 'visible' });
-  // La croix sur la photo (Tanguy, 30/12) : au moins 48 px sous le doigt ; « Remettre » rend la photo, rien n'est écrit.
+  // La croix sur la photo (Tanguy, 30/12) : au moins 48 px sous le doigt ; « Annuler » rend la photo, rien n'est écrit.
   await modifier(paul, 'my-name-card');
   const croix = await paul.page.locator('#face-remove').boundingBox();
   assert.ok(croix.width >= 48 && croix.height >= 48, `croix trop petite : ${croix.width}x${croix.height}`);
   await paul.page.click('#face-remove');
   await paul.page.locator('#face-apercu').waitFor({ state: 'hidden' });
   assert.strictEqual(await paul.page.locator('#face-vide').innerText(), 'P');
-  await paul.page.click('#face-remettre');
-  await paul.page.locator('#face-apercu').waitFor({ state: 'visible' });
-  assert.strictEqual(await paul.page.locator('#face-attente').isVisible(), false);
-  assert.ok((await g.lire(`families/${fid}/members/${uid}`)).face, 'la photo est toujours là');
   await paul.page.click('.dialog-reglage .setting-cancel');
   await paul.page.locator('.dialog-reglage').waitFor({ state: 'detached' });
+  await paul.page.locator('#face-img').waitFor({ state: 'visible' });
+  assert.ok((await g.lire(`families/${fid}/members/${uid}`)).face, 'la photo est toujours là');
   await paul.page.click('#apparence-card summary');
   await paul.page.click('[data-theme-choice="dark"]');
   assert.strictEqual(await paul.page.evaluate(() => document.documentElement.dataset.theme), 'dark');
