@@ -29,7 +29,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, COEUR, MAMIE } from './reactions.js';
-import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, coeursBulle, fermerEnvol } from './envols.js';
+import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
@@ -2485,7 +2485,7 @@ function fonduMesMessages(list, mesCartes) {
   const maintenant = performance.now();
   for (const [li, id] of mesCartes) {
     if (!mesMessagesVus.has(id)) mesMessagesVus.set(id, premiere ? -Infinity : maintenant);
-    if (!premiere && montee && maintenant - montee < MONTEE_MS && mesMessagesVus.get(id) >= montee) monterQuandPose(li);
+    if (!premiere && montee && maintenant - montee < MONTEE_MS && mesMessagesVus.get(id) >= montee) monter(li);
     else fonduDepuis(li, mesMessagesVus.get(id));
   }
 }
@@ -2493,10 +2493,9 @@ function fonduMesMessages(list, mesCartes) {
 // remplace en plein vol, continuent le même mouvement.
 let montee = null; // performance.now() de l'envoi
 const MONTEE_MS = 1000;
-function monterQuandPose(li) {
-  const depart = montee;
-  requestAnimationFrame(() => monterBulle(li, $('form-message'), performance.now() - depart, MONTEE_MS));
-}
+let monteeDy = 40;
+// Tout de suite, sans attendre l'image suivante : la carte serait déjà posée, puis repartirait d'en bas.
+const monter = (li) => monterBulle(li, monteeDy, performance.now() - montee, MONTEE_MS);
 
 function renderMessages(posts) {
   const list = $('messages');
@@ -2726,7 +2725,9 @@ async function envoyerMessage(text) {
   bullesEnRoute.push(bulle);
   montee = performance.now();
   montrerBullesEnRoute();
-  monterQuandPose(bulle.li);
+  window.scrollTo(0, document.body.scrollHeight); // sa place définitive, pour partir du champ de saisie
+  monteeDy = hauteurMontee(bulle.li, $('form-message'));
+  monter(bulle.li);
   try {
     if (!navigator.onLine) throw new Error('hors ligne');
     const envoi = envoyerGarde(item);
