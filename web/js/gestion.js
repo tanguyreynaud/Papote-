@@ -7451,67 +7451,103 @@ function afficherTva(t) {
 
 // ---------- Rentabilité par formule ----------
 
-// Un abonné rapporte chaque mois (prix − Stripe − forfait SIM, avant l'impôt sur les sociétés) et coûte au départ : la tablette et ce qui
-// revient avec elle (achetés une fois, réutilisés), ce qui part pour de bon (carton, papier, fiche), le port
-// aller et retour, moins la mise en service. Les accessoires « en option » ne sont pas comptés.
-function afficherRentabilite() {
+// Rentabilité « en gros » (Tanguy, 30/12 : hypothèses refaites avec lui, seuil ≈ 15 abonnés) : trois grands chiffres
+// (ce que rapporte un abonné chaque mois, combien d'abonnés paient les frais fixes, en combien de mois un client est
+// remboursé), les lignes du calcul, « Modifier » pour ses hypothèses ; le contenu du colis et l'explication dans le ⋮.
+// Par abonné et par mois : prix − Stripe − carte SIM − casse/pertes/impayés − coût de départ réparti sur la durée
+// pendant laquelle un client reste. Coût de départ : tablette et ce qui part avec elle, port aller et retour,
+// publicité pour trouver le client, moins la mise en service. Avant l'impôt sur les sociétés. Accessoires « en option »
+// non comptés.
+function calculRentabilite() {
   const r = donnees.reglages;
-  // Frais Stripe réels de la période (part du montant encaissé), sinon ~3 % : carte, le cas le moins favorable
-  // (1,5 % + 0,25 € et 0,7 % d'abonnement Stripe sur 29,90 €, Tanguy 2026-10-30).
+  // Frais Stripe réels de la période (part du montant encaissé), sinon ~3 % : carte, le cas le moins favorable.
   const paiements = stripe.mouvements.filter((m) => ENCAISSEMENTS.includes(m.nature));
   const encaisse = paiements.reduce((s, m) => s + m.montant, 0);
   const tauxFrais = encaisse ? paiements.reduce((s, m) => s + m.frais, 0) / encaisse : 0.03;
-  const prixTablettes = donnees.stock.map((t) => t.prixAchat).filter((p) => p > 0);
-  const tablette = prixTablettes.length ? Math.round(prixTablettes.reduce((s, p) => s + p, 0) / prixTablettes.length) : 12500; // ~125 € (Tab 60 Pro)
-  const enService = lignesSim().filter((l) => !l.aResilier);
-  const forfait = enService.length ? Math.round(enService.reduce((s, l) => s + coutSim(l.t), 0) / enService.length) : r.forfaitSim;
-  const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
-  const somme = (liste) => liste.reduce((s, a) => s + (prixAccessoire(a) || 0) * (a.parColis || 1), 0);
   const charges = (montant) => Math.round(montant * tauxFrais);
-  // Offre unique : l'ancienne formule Wi-Fi n'apparaît que s'il reste un abonné.
-  const lignes = Object.entries(FORMULES).filter(([cle]) => cle === 'sim' || payants.some((a) => a.formule === cle)).map(([cle, nom]) => {
-    const abos = payants.filter((a) => a.formule === cle);
-    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 2990 : 2000);
-    const sim = cle === 'sim' ? forfait : 0;
-    const parMois = prix - charges(prix) - sim;
-    const colis = (donnees.accessoires || []).filter((a) => a.parEnvoi === 'tous' || a.parEnvoi === cle);
-    const materiel = tablette + somme(colis.filter((a) => a.retour));
-    const envoi = somme(colis.filter((a) => !a.retour)) + r.fraisEnvoi + r.fraisRetour;
-    const depart = materiel + envoi - (r.miseEnService - charges(r.miseEnService));
-    const mois = parMois > 0 ? Math.max(0, Math.ceil(depart / parMois)) : null;
-    // Une fois amorti : le matériel réparti sur sa durée de vie, un client par tablette sur cette durée.
-    const amorti = parMois - Math.round(Math.max(0, depart) / Math.max(1, r.vieTablette));
-    return { nom, n: abos.length, prix, charges: charges(prix) + sim, parMois, depart, mois, amorti };
+  const prixTablettes = donnees.stock.map((t) => t.prixAchat).filter((p) => p > 0);
+  const tablette = prixTablettes.length ? Math.round(prixTablettes.reduce((s, p) => s + p, 0) / prixTablettes.length) : 15000;
+  const enService = lignesSim().filter((l) => !l.aResilier);
+  const sim = enService.length ? Math.round(enService.reduce((s, l) => s + coutSim(l.t), 0) / enService.length) : r.forfaitSim;
+  const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
+  const abosSim = payants.filter((a) => (a.formule || 'sim') === 'sim');
+  const prix = abosSim.length ? Math.round(abosSim.reduce((s, a) => s + a.mensuel, 0) / abosSim.length) : 2990;
+  const colis = (donnees.accessoires || []).filter((a) => a.parEnvoi === 'tous' || a.parEnvoi === 'sim');
+  const somme = (liste) => liste.reduce((s, a) => s + (prixAccessoire(a) || 0) * (a.parColis || 1), 0);
+  const duree = Math.max(1, r.dureeClient || 24);
+  const pertes = r.pertesMois ?? 150;
+  const acquisition = r.acquisition ?? 3000;
+  const fixes = r.fraisFixes ?? 21500;
+  const depart = tablette + somme(colis) + r.fraisEnvoi + r.fraisRetour + acquisition - (r.miseEnService - charges(r.miseEnService));
+  const avantDepart = prix - charges(prix) - sim - pertes;
+  const parMois = avantDepart - Math.round(Math.max(0, depart) / duree);
+  return {
+    prix, stripe: charges(prix), sim, simMoyenne: enService.length > 0, pertes, acquisition, fixes, duree, depart, tablette,
+    tabletteDuStock: prixTablettes.length > 0, parMois, n: payants.length,
+    seuil: parMois > 0 ? Math.ceil(fixes / parMois) : null,
+    rembourse: avantDepart > 0 ? Math.max(1, Math.ceil(Math.max(0, depart) / avantDepart)) : null,
+  };
+}
+
+function afficherRentabilite() {
+  const r = donnees.reglages;
+  const c = calculRentabilite();
+  const chiffres = [
+    { valeur: euros(c.parMois).replace(/,00\s?€/, ' €'), texte: 'par abonné et par mois', rouge: c.parMois <= 0 },
+    { valeur: c.seuil == null ? '—' : String(c.seuil), texte: 'abonnés pour payer les frais' },
+    { valeur: c.rembourse == null ? 'jamais' : `${c.rembourse} mois`, texte: 'pour rembourser un client', rouge: c.rembourse == null },
+  ];
+  const resultat = c.n * c.parMois - c.fixes;
+  const lignes = [
+    ['Prix', euros(c.prix)],
+    ['Stripe', euros(c.stripe)],
+    ['Carte SIM', euros(c.sim)],
+    ['Casse, pertes, impayés', euros(c.pertes)],
+    ['Départ d\'un client', `${euros(c.depart)} sur ${c.duree} mois`],
+    ['Frais fixes', euros(c.fixes)],
+    [`Avec ${pluriel(c.n, 'abonné')}`, h('span', { class: resultat < 0 ? 'neg' : null }, euros(resultat))],
+  ];
+  $('rentabilite-resume').textContent = `${euros(c.parMois)} par abonné`;
+  const champ = (nom, libelle, valeur, suffixe) => ({ nom, libelle, valeur, suffixe, mode: 'decimal' });
+  const modifier = () => modifierDansFenetre('Modifier les hypothèses', [
+    { nom: 'dureeClient', libelle: 'Un client reste', valeur: c.duree, suffixe: 'mois', mode: 'numeric' },
+    champ('acquisition', 'Publicité pour trouver un client', enEuros(c.acquisition), '€'),
+    champ('pertesMois', 'Casse, pertes, impayés', enEuros(c.pertes), '€ par mois'),
+    champ('fraisFixes', 'Frais fixes', enEuros(c.fixes), '€ par mois'),
+    champ('fraisEnvoi', 'Envoi d\'un colis', enEuros(r.fraisEnvoi), '€'),
+    champ('fraisRetour', 'Retour d\'un colis', enEuros(r.fraisRetour), '€'),
+    champ('miseEnService', 'Mise en service', enEuros(r.miseEnService), '€'),
+  ], async (v) => {
+    let maj;
+    try {
+      maj = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'dureeClient'
+        ? nombreSaisi(x, { entier: true, min: 1, max: 120 }) : nombreSaisi(x, { centimes: true })]));
+    } catch (e) { prevenir('Un chiffre est illisible. Écrivez par exemple 29,90.'); return false; }
+    return sauverReglages(maj, 'Hypothèses enregistrées');
   });
-  const signe = (c) => h('span', { class: c < 0 ? 'neg' : null }, euros(c));
-  remplirTable($('t-rentabilite'), [
-    { titre: 'Formule' }, { titre: 'Abonnés', n: 1 }, { titre: 'Prix', n: 1 }, { titre: 'Stripe, SIM', n: 1 },
-    { titre: 'Reste / mois', n: 1 }, { titre: 'Coût de départ', n: 1 },
-    { titre: 'Remboursé en', n: 1 }, { titre: 'Reste amorti / mois', n: 1 }, { titre: 'Total / mois', n: 1 },
-  ], lignes.map((l) => [l.nom, String(l.n), euros(l.prix), euros(l.charges), signe(l.parMois), signe(l.depart), l.mois == null ? 'jamais' : `${l.mois} mois`, signe(l.amorti), signe(l.amorti * l.n)]), {
-    total: lignes.length > 1 ? ['Total', String(lignes.reduce((s, l) => s + l.n, 0)), '', '', '', '', '', '',
-      signe(lignes.reduce((s, l) => s + l.amorti * l.n, 0))] : null,
-  });
-  // Le titre dit « d'un abonné » : ce qu'il rapporte, lui (2e passe téléphone, 10/12 : le total de tous les abonnés
-  // était affiché, 31,70 € pour deux abonnés à 15,85 €). Le total reste dans la dernière colonne.
-  const nAbonnes = lignes.reduce((x, l) => x + l.n, 0);
-  const parAbonne = nAbonnes ? Math.round(lignes.reduce((x, l) => x + l.amorti * l.n, 0) / nAbonnes) : (lignes[0] ? lignes[0].amorti : 0);
-  $('rentabilite-resume').textContent = `${euros(parAbonne)} par mois`;
   const accessoires = (donnees.accessoires || []).filter((a) => a.parEnvoi);
-  const ligne = (nom, prix, note) => h('li', null, `${nom} : ${euros(prix)}`, note ? h('span', { class: 'muted' }, ` (${note})`) : null);
-  $('rentabilite-colis').replaceChildren(
-    h('ul', { class: 'small' },
-      ligne('Tablette', tablette, prixTablettes.length ? 'prix moyen du stock, revient au retour' : 'prix par défaut, aucun prix dans le stock'),
-      ...accessoires.map((a) => ligne((a.parColis || 1) > 1 ? `${a.parColis} × ${a.nom}` : a.nom, (prixAccessoire(a) || 0) * (a.parColis || 1), [
+  const ligneColis = (nom, prix, note) => h('li', null, `${nom} : ${euros(prix)}`, note ? h('span', { class: 'muted' }, ` (${note})`) : null);
+  const contenuColis = () => montrerListe('Départ d\'un client', h('div', {},
+    h('ul', { class: 'liste-colis' },
+      ligneColis('Tablette', c.tablette, c.tabletteDuStock ? 'prix moyen du stock' : 'aucun prix dans le stock'),
+      ...accessoires.map((a) => ligneColis((a.parColis || 1) > 1 ? `${a.parColis} × ${a.nom}` : a.nom, (prixAccessoire(a) || 0) * (a.parColis || 1), [
         estGratuit(a) ? 'gratuit' : null,
         a.parEnvoi === 'option' ? 'en option, non compté' : a.parEnvoi === 'tous' ? null : donnees.envoisAccessoire[a.parEnvoi],
-        a.parEnvoi !== 'option' && a.retour ? 'revient au retour' : null,
       ].filter(Boolean).join(', '))),
-      ligne('Envoi', r.fraisEnvoi), ligne('Retour', r.fraisRetour), ligne('Mise en service (en moins)', r.miseEnService)),
-    h('p', { class: 'small' }, accessoires.length
-      ? 'Modifier le contenu : Matériel, Accessoires.'
-      : 'Aucun article de colis. Ajoutez-les dans Matériel, Accessoires, avec « Dans un colis : Obligatoire ».',
-    ' ', lienOnglet('#stock/accessoires', 'Ouvrir les accessoires')),
+      ligneColis('Envoi', r.fraisEnvoi), ligneColis('Retour', r.fraisRetour), ligneColis('Publicité', c.acquisition),
+      ligneColis('Mise en service (en moins)', r.miseEnService)),
+    lienOnglet('#stock/accessoires', 'Modifier le contenu du colis')));
+  const explication = () => montrerListe('Comment c\'est calculé', h('div', {},
+    h('p', {}, 'Un abonné rapporte son prix, moins Stripe, la carte SIM, la casse, les pertes et les impayés, et moins son départ (tablette, colis, envois, publicité, moins les 60 € de mise en service) réparti sur le temps qu\'il reste.'),
+    h('p', {}, 'Les frais fixes divisés par ce qu\'il rapporte donnent le nombre d\'abonnés qu\'il faut pour ne rien perdre. Avant l\'impôt sur les sociétés.')));
+  $('rentabilite-corps').replaceChildren(
+    h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))),
+    h('h3', { class: 'rentabilite-titre' }, 'Chaque mois'),
+    h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v]) => h('div', { class: 'fg-ligne' },
+      h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(typeof v === 'string' ? v : '') }, v)))),
+    h('div', { class: 'fg-boutons rentabilite-boutons no-print' },
+      h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-rentabilite': '', onclick: modifier }, 'Modifier'),
+      menuPoints([{ libelle: 'Départ d\'un client, en détail', faire: contenuColis }, { libelle: 'Comment c\'est calculé', faire: explication }], 'Plus sur la rentabilité', { menu: true })),
   );
   afficherReglagesCalculs();
 }

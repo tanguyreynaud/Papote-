@@ -2035,3 +2035,9 @@ html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !importan
 @media (prefers-reduced-motion: no-preference) {
   .admin-body .repliable.vient-ouvrir > :not(.repliable-tete) { animation: admin-fondu .2s ease-out; }
 }
+
+/* Rentabilité en gros (30/12) : « Modifier » et ⋮ sur une ligne, même au téléphone. */
+html .admin-body .rentabilite-titre { margin: 18px 0 8px; font-size: 18px; }
+html .admin-body .rentabilite-boutons { flex-wrap: nowrap; align-items: center; }
+html .admin-body .rentabilite-boutons > .fg-bouton { flex: 1 1 auto; }
+html .admin-body .rentabilite-boutons > .menu-points { flex: 0 0 auto; }
