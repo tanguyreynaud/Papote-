@@ -67,7 +67,11 @@ test('« Besoin d\'aide ? » dans Réglages et Mon profil : la page Aide s\'ouvr
   const demandes = () => julie.page.evaluate(() => window.demandes);
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
+  // Un réglage s'ouvre dans une fenêtre (29/12) : refermée, la pastille répond.
   await julie.page.click('#sleep-card .setting-modify');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor();
+  await g.repondre(julie, 'Annuler');
+  await julie.page.locator('.dialog-back').waitFor({ state: 'detached' });
   await julie.page.click('#view-settings .aide-pastille');
   await g.attendreVue(julie, 'view-support');
   await julie.page.locator('#support-assistant').waitFor({ state: 'visible' });
