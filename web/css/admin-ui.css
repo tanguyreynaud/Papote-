@@ -1824,7 +1824,7 @@ html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-ho
 /* Dépenses sur ordinateur, « plus gros, moins de choses » (Tanguy 29/12, images 16 et 19) : texte 17-18 px,
    total 56 px, lignes de 64 px au moins, colonne de 860 px. Le téléphone garde son tableau. */
 #l-depenses { display: none; }
-@media (min-width: 861px) {
+@media all { /* téléphone aussi depuis le 30/12 : même écran Dépenses partout */
   .admin-body .depenses-en-gros #l-depenses { display: block; max-width: 860px; font-size: 17px; }
   .admin-body .depenses-en-gros [data-onglet="depenses"] > .table:has(#t-achats),
   .admin-body .depenses-en-gros [data-onglet="depenses"] > .card:has(#kpi-depenses) { display: none; }
@@ -1863,14 +1863,14 @@ html .admin-body .badge.badge.etat-perdue, html .admin-body .badge.badge.etat-ho
   .admin-body .grosse-liste .gl-plus .gl-fleche { margin-left: auto; }
   .grosse-liste .gl-vide { color: var(--muted); margin: 20px 0; }
 }
-@media (min-width: 861px) {
+@media all { /* téléphone aussi depuis le 30/12 : même écran Dépenses partout */
   html .admin-body .grosse-liste a.gl-ligne, html .admin-body .grosse-liste a.gl-ligne:hover { color: var(--text); font-weight: 400; text-decoration: none; }
   html .admin-body .grosse-liste a.gl-ligne .gl-montant { color: var(--text); }
   html .admin-body .grosse-liste .gl-nom small { font-weight: 400; }
   html .admin-body .grosse-liste button.gl-mois, html .admin-body .grosse-liste button.gl-mois:hover { background: none; border-radius: 0; box-shadow: none; padding: 22px 0 12px; min-height: 0; color: var(--text); }
   html .admin-body .grosse-liste button.gl-ligne.gl-plus, html .admin-body .grosse-liste button.gl-ligne.gl-plus:hover { padding: 14px 24px; min-height: 60px; border-radius: 0; box-shadow: none; font-size: 17px; color: #6b6458; }
 }
-@media (min-width: 861px) {
+@media all { /* téléphone aussi depuis le 30/12 : même écran Dépenses partout */
   /* Les boutons de l'admin ont une règle très forte (.contenu button:not(…)) : ces deux-là sont des lignes, pas des boutons. */
   html .admin-body .grosse-liste button.gl-mois { padding: 22px 0 12px !important; border: 0 !important; border-top: 1px solid var(--line) !important; background: none !important; border-radius: 0 !important; box-shadow: none !important; height: auto !important; font-size: 17px !important; }
   html .admin-body .grosse-liste button.gl-ligne.gl-plus { padding: 14px 24px !important; border: 0 !important; border-top: 1px solid #f1ece3 !important; background: none !important; border-radius: 0 !important; box-shadow: none !important; height: auto !important; font-size: 17px !important; font-weight: 600 !important; }
@@ -2130,3 +2130,17 @@ html .admin-body a.petit-inventaire { min-height: 40px; display: inline-flex; al
   html .admin-body .fg-boutons.carte-tablette-client > button, html .admin-body .boutons-fiche > :is(button, a) { flex: 1 1 100%; }
 }
 html body.admin-body .boutons-fiche > :is(button, a), html body.admin-body .fg-boutons.carte-tablette-client > button { height: auto !important; min-height: 52px !important; }
+
+/* Dépenses au téléphone (30/12) : le même écran que sur ordinateur, à la taille du téléphone. */
+@media (max-width: 860px) {
+  .grosse-liste .gl-total b { font-size: 44px; }
+  html .admin-body .grosse-liste .gl-ligne { padding: 12px 16px; gap: 10px; flex-wrap: wrap; min-height: 64px; }
+  html .admin-body .grosse-liste button.gl-ligne.gl-plus { padding: 12px 16px !important; }
+  .grosse-liste .gl-nom { flex: 1 1 calc(100% - 140px); }
+  .grosse-liste .gl-date { display: none; }
+  .grosse-liste .gl-montant { min-width: 0; }
+  .grosse-liste .gl-etat { order: 5; flex-basis: 100%; font-size: 15px; }
+  .grosse-liste .gl-mois .gl-somme { font-size: 20px; }
+}/* Fiche tablette reliée : un seul ⋮ (celui des ordres, qui reprend les lignes de la fiche). */
+html .admin-body .tete-actions:has(#dt-agir-menu > *) #dt-actions { display: none; }
+html .admin-body .fg-ligne.fg-ko b { color: #b91c1c; }

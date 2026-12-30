@@ -646,18 +646,19 @@
           <!-- Maintenance et Validation (jamais au quotidien, 25/12) : ouvrables par leur adresse seulement. -->
           <button type="button" data-onglet="maintenance" hidden>Maintenance</button>
         </div>
-        <div class="card" data-onglet="automatique">
-          <div class="tete-fiche">
-            <h2>Tâches automatiques</h2>
-            <div class="tete-actions no-print">
-              <div class="menu-actions" data-texte="Actions" data-titre="Lancer à la main">
-                <button type="button" id="btn-automatiser" data-detail="Les tâches de la nuit, tout de suite">Lancer maintenant</button>
-                <button type="button" id="btn-recap" data-detail="Le récap de la semaine à contact@mapapote.fr">Envoyer le récap</button>
-              </div>
-            </div>
+        <!-- Automatique « en gros » (30/12) : ce qui a été fait au dernier passage, quand ça tourne, deux boutons. -->
+        <div class="fiche-gros reglages-gros" data-onglet="automatique">
+          <h3 class="fg-titre">Dernier passage</h3>
+          <div id="automatique"></div>
+          <h3 class="fg-titre">Quand ça tourne</h3>
+          <div class="fg-lignes">
+            <div class="fg-ligne"><span class="fg-libelle">Chaque nuit</span><b class="fg-valeur">Factures, avoirs, dépenses mensuelles</b></div>
+            <div class="fg-ligne"><span class="fg-libelle">Chaque lundi, 8 h</span><b class="fg-valeur">Récap de la semaine par e-mail</b></div>
           </div>
-          <p class="small">Chaque nuit : facture du matériel non rendu, avoirs des remboursements, dépenses mensuelles. Chaque lundi à 8 h : récap de la semaine.</p>
-          <p id="automatique" class="small"></p>
+          <div class="fg-boutons no-print">
+            <button type="button" id="btn-automatiser" class="secondary fg-bouton">Lancer maintenant</button>
+            <button type="button" id="btn-recap" class="secondary fg-bouton">Envoyer le récap</button>
+          </div>
         </div>
         <!-- Personnes de l'admin (21/12) : qui a accès, à quels espaces (web/js/personnes-admin.js). -->
         <div class="card" data-onglet="personnes">

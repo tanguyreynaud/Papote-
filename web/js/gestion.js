@@ -5070,9 +5070,21 @@ function blocAgir(zone, t) {
     'Tablette volée : tout couper', h('small', {}, 'Verrouille (ou efface), sort de la famille, désactive ses comptes'));
   volee.addEventListener('click', () => couperTablette(volee));
   boutons.set('volee', volee);
-  const menu = h('div', { class: 'menu-actions', 'data-texte': 'Actions', 'data-titre': 'Actions à distance sur la tablette' },
+  // Un seul menu ⋮ sur la fiche (relecture à neuf 30/12 : « Actions ▾ » et ⋮ côte à côte) : les ordres à distance,
+  // puis ce qui touche la fiche elle-même (historique, fichiers, état) dans un groupe ; le ⋮ de la fiche est caché
+  // (#dt-actions), chaque ligne de ce groupe touche la sienne.
+  const lignesFiche = [...$('dt-actions').querySelectorAll('.menu-points-liste > button.menu-points-item')];
+  const groupeFiche = lignesFiche.length ? h('div', { 'data-groupe': 'La fiche', 'data-detail': 'Historique, fichiers, état de la tablette' },
+    ...lignesFiche.map((b) => {
+      const texte = b.firstChild.textContent;
+      const p = h('button', { type: 'button', class: b.classList.contains('danger') ? 'danger' : null }, texte);
+      p.addEventListener('click', () => [...$('dt-actions').querySelectorAll('.menu-points-item')].find((x) => x.firstChild.textContent === texte)?.click());
+      return p;
+    })) : null;
+  const menu = h('div', { class: 'menu-actions', 'data-titre': `Actions pour ${nomTablette(t)}` },
     ...ordres(COURANTS),
     h('div', { 'data-groupe': 'Dépannage', 'data-detail': 'État complet, journal, écran figé, volumes' }, ...ordres(DEPANNAGE)),
+    groupeFiche,
     h('div', { 'data-groupe': 'Perdue ou volée', 'data-detail': 'Verrouiller, remettre à zéro, tout couper', 'data-danger': '' }, ...ordres(PERDUE), volee));
   $('dt-agir-menu').append(menu);
   menusDansLaPage($('dt-agir-menu'));
@@ -5366,6 +5378,7 @@ function remplirTablette(id) {
   afficherDocumentsTablette(t);
   // Relevés en direct et actions à distance : redessinés seulement si on change de tablette (un ordre en
   // cours garde son retour affiché quand les données se relisent).
+  $('dt-actions').replaceChildren(actions.menu); // avant le menu des ordres, qui reprend ses lignes
   const cleAgir = [t.id, t.fid || '', t.tabletUid || '', t.etat || ''].join('|');
   if ($('dt-agir').dataset.id !== cleAgir) {
     $('dt-agir').dataset.id = cleAgir;
@@ -5386,7 +5399,6 @@ function remplirTablette(id) {
     h('span', { class: 'quand' }, new Date(le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })), ' ', texte)));
   $('dt-n-historique').textContent = $('dt-historique').children.length ? pluriel($('dt-historique').children.length, 'ligne') : 'vide';
   if (!$('dt-historique').children.length) $('dt-historique').append(h('li', {}, 'Rien de noté pour l\'instant.'));
-  $('dt-actions').replaceChildren(actions.menu);
   f.querySelector('.f-msg').hidden = true;
 }
 
@@ -5992,6 +6004,8 @@ function afficherCompta() {
   }
   $('carte-mensuelles').hidden = !mensuel;
   $('carte-categories').hidden = mensuel;
+  // « Chaque mois » : sa propre carte, pas la grande liste (la classe restait d'avant le toucher, 30/12).
+  document.querySelector('[data-panneau="compta"]')?.classList.toggle('depenses-en-gros', !mensuel);
   if (mensuel) {
     afficherMensuelles();
   } else {
@@ -6014,8 +6028,9 @@ function afficherCompta() {
     return null;
   };
   // Ordinateur : la liste en gros, rangée par mois (depensesParMois) ; le téléphone garde son tableau.
-  document.querySelector('[data-panneau="compta"]')?.classList.toggle('depenses-en-gros', surOrdinateur.matches && !mensuel);
-  if (surOrdinateur.matches) depensesParMois(deps);
+  // Téléphone aussi depuis le 30/12 (relecture à neuf : deux écrans différents pour la même chose).
+  document.querySelector('[data-panneau="compta"]')?.classList.toggle('depenses-en-gros', !mensuel);
+  if (!mensuel) depensesParMois(deps);
   else remplirTable($('t-achats'), [
     { titre: 'Dépense' }, { titre: 'État' }, { titre: 'Date', classe: 'pc' }, { titre: 'Catégorie', classe: 'pc' },
     { titre: 'TTC', n: 1 }, { titre: '', classe: 'pc' },
@@ -6985,10 +7000,9 @@ document.addEventListener('drop', (e) => {
 function afficherAutomatique() {
   const a = donnees && donnees.automatique;
   if (!a) {
-    $('automatique').replaceChildren('Premier passage cette nuit.');
+    $('automatique').replaceChildren(h('p', { class: 'fg-note' }, 'Premier passage cette nuit.'));
     return;
   }
-  const quand = new Date(a.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   const fait = [
     a.factures.length ? `${pluriel(a.factures.length, 'facture')} créée${a.factures.length > 1 ? 's' : ''} (${a.factures.join(', ')})` : null,
     a.avoirs.length ? `${pluriel(a.avoirs.length, 'avoir')} (${a.avoirs.join(', ')})` : null,
@@ -6997,10 +7011,21 @@ function afficherAutomatique() {
     (a.etiquettes || []).length ? `étiquette de retour envoyée à ${a.etiquettes.join(', ')}` : null,
     (a.livres || []).length ? `colis reçu par ${a.livres.join(', ')}` : null,
   ].filter(Boolean);
-  $('automatique').replaceChildren(
-    `Dernier passage le ${quand} : ${fait.length ? fait.join(', ') : 'rien à faire'}.`,
-    ...(a.erreurs || []).map((x) => h('span', { class: 'error' }, h('br'), x)),
-  );
+  // En lignes (30/12) : la date, puis une ligne par chose faite ; un souci en rouge.
+  const quandCourt = new Date(a.le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const lignes = [
+    ['Le', quandCourt],
+    a.factures.length ? ['Factures créées', a.factures.join(', ')] : null,
+    a.avoirs.length ? ['Avoirs', a.avoirs.join(', ')] : null,
+    a.depenses ? ['Dépenses mensuelles', `${a.depenses} ajoutée${a.depenses > 1 ? 's' : ''}`] : null,
+    (a.stock || []).length ? ['Stock mis à jour', a.stock.join(', ')] : null,
+    (a.etiquettes || []).length ? ['Étiquette de retour', a.etiquettes.join(', ')] : null,
+    (a.livres || []).length ? ['Colis reçu', a.livres.join(', ')] : null,
+    fait.length ? null : ['Fait', 'rien à faire'],
+  ];
+  const bloc = grossesLignes(lignes);
+  for (const x of a.erreurs || []) bloc.append(h('div', { class: 'fg-ligne fg-ko' }, h('span', { class: 'fg-libelle' }, 'Souci'), h('b', { class: classeValeur(x) }, x)));
+  $('automatique').replaceChildren(bloc);
 }
 
 $('btn-automatiser').addEventListener('click', async () => {
