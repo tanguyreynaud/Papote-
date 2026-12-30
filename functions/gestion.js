@@ -1102,6 +1102,7 @@ exports.gestionDonnees = onCall(async (request) => {
         contestations: c.contestations || null,
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
+        alerteFraude: c.alerteFraude ? { raisons: c.alerteFraude.raisons || [], le: ms(c.alerteFraude.le) || null, verifieeLe: ms(c.alerteFraude.verifieeLe) || null } : null,
         // Adresse du proche (4G vérifiée à la commande), niveau des réseaux et sim { reseau, carte } à mettre (couverture.js).
         proche: c.proche ? { adresse: c.proche.adresse || null, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null,
           reseaux: c.proche.reseaux || null, sim: c.proche.sim || null } : null,
@@ -3130,6 +3131,12 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     const main = request.data.main === true;
     await snap.ref.update({ 'restitution.mainPropreLe': main ? FieldValue.serverTimestamp() : FieldValue.delete() });
     return { ok: true, main };
+  }
+  // { action: 'paiementVerifie' } : « C'est vérifié » sur un paiement douteux (fausses-commandes.js).
+  if (request.data.action === 'paiementVerifie') {
+    if (!snap.get('alerteFraude')) throw new HttpsError('failed-precondition', 'Rien à vérifier sur cette commande.');
+    await require('./fausses-commandes').verifiee(snap.ref, request.auth.token.email || request.auth.uid);
+    return { ok: true };
   }
   // { action: 'relance', moyen } : appel ou e-mail au client pour un impayé, noté pour s'en souvenir (24/12). 20 au plus.
   if (request.data.action === 'relance') {

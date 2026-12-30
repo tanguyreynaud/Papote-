@@ -55,3 +55,5 @@ node_modules
 
 # Banc du chat (réponses et dépense)
 outils/support/resultats/
+# Code de nos commandes d’essai (outils/test-commande/commande-test.js)
+outils/test-commande/essai.txt
