@@ -358,9 +358,9 @@ test('cache : consignes + guide + site forment un préfixe identique pour tous, 
 
 test('cache : le contenu envoyé à l\'IA ne change pas (mêmes blocs, même ordre qu\'avant le 06/12)', () => {
   const r = req({ compte: '# Suivi de commande X' });
-  const { CONSIGNES, consigneActions, consigneMain } = require('./support')._test;
+  const { CONSIGNES, consigneActions, consigneChoix, consigneMain } = require('./support')._test;
   assert.deepStrictEqual(r.system.map((x) => x.text), [CONSIGNES, r.system[1].text, '# État du stock\n\nDisponible', '# Suivi de commande X', 'iPhone, Safari',
-    r.system[5].text, consigneActions('site'), consigneMain('site', false, '')]);
+    r.system[5].text, `${consigneActions('site')}\n\n${consigneChoix('site')}`, consigneMain('site', false, '')]);
   assert.ok(r.system[5].text.startsWith('La personne écrit depuis le site : elle découvre peut-être Papote.'));
   assert.strictEqual(r.model, 'claude-sonnet-5-5');
   assert.deepStrictEqual(r.output_config, { effort: 'low' });
@@ -534,4 +534,32 @@ test('limite du jour ou panne : la panne d\'abord, puis le 15 si la personne par
   assert.strictEqual(dit('Papa est tombé, il a très mal'), 'Je suis indisponible pour le moment.\n\nSi quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.');
   assert.strictEqual(dit('La tablette est tombée'), texte);
   assert.strictEqual(dit('Combien ça coûte ?'), texte);
+});
+
+// Deux boutons quand la demande peut vouloir dire deux choses (Tanguy, 30/12 : « je veux appeler »).
+test('choix : une question courte et deux boutons, avec le nom du proche ; mots tenus par le serveur', () => {
+  const { lireReponse, CHOIX, ACTIONS } = require('./support')._test;
+  const fiche = require('./fiche-chat');
+  const compte = (role) => fiche.blocFiche(fiche.resumeFamille({ nom: 'Mamie Emma', tablettes: [], membres: [], abonnement: {} }, { role }, Date.now()), Date.now());
+  const lire = (t, page, role) => lireReponse(t, page, true, '', '', 'je veux appeler', page === 'appli' ? compte(role) : '');
+  assert.deepStrictEqual(lire('Bien sûr !\n[CHOIX:appeler]', 'appli', 'responsable'), { reponse: 'Qui voulez-vous appeler ?', contact: true,
+    choix: [{ action: 'appeler', texte: 'Appeler Mamie Emma' }, { action: 'equipe', texte: 'Contacter l’équipe' }] });
+  assert.strictEqual(lire('[CHOIX:appeler]', 'site').choix[0].texte, 'Appeler votre proche');
+  assert.deepStrictEqual(lire('[CHOIX:son]', 'appli', 'responsable').actions, ['volumes', 'sonnerie'], 'bulle d\'avant : ses boutons habituels');
+  // Réglages fermés à un simple proche, cas inconnu, page qui ne l'a pas : la balise disparaît, rien d'autre.
+  for (const [t, page, role] of [['A. [CHOIX:son]', 'appli', 'membre'], ['A. [CHOIX:inconnu]', 'appli', 'responsable'], ['A. [CHOIX:son]', 'site']]) {
+    assert.deepStrictEqual(lire(t, page, role), { reponse: 'A.', contact: false });
+  }
+  for (const [nom, c] of Object.entries(CHOIX)) {
+    assert.strictEqual(c.boutons.length, 2, nom);
+    assert.ok(c.question.length <= 40, nom);
+    for (const [a, texte] of c.boutons) { assert.ok(['appeler', 'equipe'].includes(a) || Object.hasOwn(ACTIONS.appli, a), a); assert.ok(texte.length <= 24, texte); }
+  }
+});
+
+test('deux boutons en tout quand la main est passée', () => {
+  const { lireReponse } = require('./support')._test;
+  const lu = lireReponse('Voyez ici.\n[ALLER:abonnement] [ALLER:wifi]\n[CONTACT]', 'appli');
+  assert.ok(lu.contact);
+  assert.deepStrictEqual(lu.actions, ['abonnement']);
 });

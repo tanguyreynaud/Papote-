@@ -518,7 +518,7 @@ function requeteChat({ texte, etat, compte, appareil, page, declaration, message
       { type: 'text', text: page === 'appli'
         ? 'La personne écrit depuis l\u2019appli famille : elle est déjà cliente. Guide-la dans l\u2019appli (« dans Réglages… »).'
         : 'La personne écrit depuis le site : elle découvre peut-être Papote. Ici, tu ne vois rien de son compte, de sa commande ni de sa tablette. Si elle est déjà cliente et demande si tu la vois, si tu peux vérifier sa tablette, ou décrit un souci avec sa tablette ou son compte : dis-le en une phrase, puis dis qu\u2019en écrivant depuis l\u2019appli Papote (onglet « Aide », en bas de l\u2019écran), après connexion, tu vois sa famille, sa commande et l\u2019état de sa tablette (en ligne ou non, batterie, réseau, forfait) et peux l\u2019aider précisément ; mets le bouton de l\u2019appli. Ne dis jamais que, depuis l\u2019appli, tu n\u2019aurais pas accès à son compte ou à sa tablette : c\u2019est faux.' },
-      { type: 'text', text: consigneActions(page, etat) },
+      { type: 'text', text: `${consigneActions(page, etat)}\n\n${consigneChoix(page, compte)}` },
       { type: 'text', text: consigneMain(page, declaration, etatMain(messages)) },
       ...(consigneImage ? [{ type: 'text', text: consigneImage }] : []),
     ],
@@ -550,6 +550,46 @@ function bilanIA(jours) {
   const dollars = (t.entree * PRIX_IA.entree + t.ecrit * PRIX_IA.ecrit + t.lu * PRIX_IA.lu + t.sortie * PRIX_IA.sortie) / 1e6;
   const entreeTotale = t.lu + t.ecrit + t.entree;
   return { reponses: t.reponses, dollars, partCache: entreeTotale ? t.lu / entreeTotale : 0 };
+}
+
+// Une demande qui peut vouloir dire deux choses (Tanguy, 30/12 : « je veux appeler », Papote ou Mamie ?) : une question
+// courte et deux boutons, jamais plus. L'IA choisit seulement le cas ([CHOIX:appeler]) ; les mots et les boutons sont ici.
+// tous : proposé aussi à un proche qui n'est pas responsable (les réglages de la tablette lui sont fermés).
+// « equipe » ouvre la demande de contact. {nom} : le nom donné à la tablette.
+const CHOIX = {
+  appeler: { quand: 'elle veut appeler ou téléphoner, sans dire qui (« je veux appeler », « le téléphone ? »)', tous: true, site: true,
+    question: 'Qui voulez-vous appeler ?', boutons: [['appeler', 'Appeler {nom}'], ['equipe', 'Contacter l’équipe']] },
+  numero: { quand: 'elle parle d\'un numéro de téléphone sans dire lequel (« changer le numéro », « où est le numéro ? »)', tous: true,
+    question: 'De quel numéro parlez-vous ?', boutons: [['numero', 'Celui de {nom}'], ['profil', 'Le mien']] },
+  photo: { quand: 'elle veut changer la photo de profil sans dire de qui (« changer la photo »)',
+    question: 'Quelle photo voulez-vous changer ?', boutons: [['profil', 'Ma photo'], ['options', 'Celle de {nom}']] },
+  prenom: { quand: 'elle veut changer le nom ou le prénom sans dire lequel (« changer le nom »)',
+    question: 'Quel nom voulez-vous changer ?', boutons: [['profil', 'Mon prénom'], ['options', 'Le nom de la tablette']] },
+  son: { quand: 'elle veut régler le son sans dire si c\'est le volume ou la sonnerie (« changer le son »)',
+    question: 'Que voulez-vous changer ?', boutons: [['volumes', 'Le volume'], ['sonnerie', 'La sonnerie']] },
+  date: { quand: 'elle veut ajouter une date ou un événement sans dire quoi (« ajouter une date »)', tous: true,
+    question: 'Que voulez-vous ajouter ?', boutons: [['agenda', 'Un rappel'], ['anniversaires', 'Un anniversaire']] },
+};
+const BALISE_CHOIX = /\[CHOIX\s*:\s*([a-z]+)\s*\]/gi;
+// Ce que dit la fiche du compte (fiche-chat.js) : le nom de la tablette, et si la personne est responsable.
+const nomDeLaFiche = (compte) => (/^Nom donné à la tablette : « (.+?) »\.$/m.exec(String(compte || '').replace(/^- /gm, '')) || [])[1] || '';
+const simpleProche = (compte) => /Personne qui écrit : proche/.test(String(compte || ''));
+function choixPermis(page, compte) {
+  return Object.entries(CHOIX).filter(([, c]) => (page === 'appli' ? c.tous || !simpleProche(compte) : c.site));
+}
+function consigneChoix(page, compte) {
+  return `Demande qui peut vouloir dire deux choses : dans les cas ci-dessous, et seulement si ni son message ni la conversation ne disent laquelle, n'explique rien. Écris pour toute réponse la balise du cas, seule : une question courte et deux boutons s'afficheront à la place. ${choixPermis(page, compte).map(([nom, c]) => `[CHOIX:${nom}] : ${c.quand}`).join(' ; ')}. Dès que la demande est claire (« appeler Mamie », « comment vous appeler ? », « changer ma photo », « la tablette est trop forte »), pas de [CHOIX] : réponds normalement. Jamais deux fois le même choix de suite, jamais pour une panne ni un danger.`;
+}
+// La réponse « deux boutons », ou null si l'IA n'a pas choisi de cas permis.
+function lireChoix(texte, page, compte) {
+  const noms = [...String(texte).matchAll(BALISE_CHOIX)].map((m) => m[1].toLowerCase());
+  const trouve = choixPermis(page, compte).find(([nom]) => nom === noms[0]);
+  if (!trouve) return null;
+  const nom = nomDeLaFiche(compte) || 'votre proche';
+  const boutons = trouve[1].boutons.map(([action, libelle]) => ({ action, texte: libelle.replace('{nom}', nom) }));
+  // actions, contact : pour une bulle d'avant, encore ouverte sur un téléphone (elle ne connaît pas « choix »).
+  const actions = boutons.map((b) => b.action).filter((a) => a !== 'equipe' && a !== 'appeler');
+  return { reponse: trouve[1].question, contact: boutons.some((b) => b.action === 'equipe'), ...(actions.length ? { actions } : {}), choix: boutons };
 }
 
 const MAX_ACTIONS = 2;
@@ -612,11 +652,14 @@ function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
   if (page === 'site') liste += `. Si la personne est clairement déjà cliente et doit faire quelque chose dans l'appli, tu peux aussi mettre un écran de l'appli (le bouton ouvrira l'appli au bon endroit, avec la conversation) : ${enListe(ACTIONS.appli)}`;
-  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. Prends toujours le bouton le plus précis, celui qui mène droit à ce que la personne veut faire : pour redémarrer la tablette, [ALLER:redemarrer] (pas « depanner ») ; pour la météo, [ALLER:meteo] (pas « options ») ; dès que la personne cherche le numéro de téléphone de son proche ou de la tablette, veut l’enregistrer dans ses contacts, a changé de téléphone ou ne reconnaît pas ses appels, [ALLER:numero] en premier (pas « membres ») ; « options » seulement si aucun autre ne convient. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
+  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (une seule quand la réponse est claire ; ${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. Prends toujours le bouton le plus précis, celui qui mène droit à ce que la personne veut faire : pour redémarrer la tablette, [ALLER:redemarrer] (pas « depanner ») ; pour la météo, [ALLER:meteo] (pas « options ») ; dès que la personne cherche le numéro de téléphone de son proche ou de la tablette, veut l’enregistrer dans ses contacts, a changé de téléphone ou ne reconnaît pas ses appels, [ALLER:numero] en premier (pas « membres ») ; « options » seulement si aucun autre ne convient. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
-function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuestion = '') {
+function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuestion = '', compte = '') {
+  const choix = lireChoix(texte, page, compte);
+  if (choix) return choix;
+  texte = String(texte).replace(BALISE_CHOIX, '');
   // Balises de bouton : retirées du texte dans tous les cas, gardées seulement si elles sont dans la liste de la page.
   // Sur le site, les écrans de l'appli sont permis aussi : la bulle en fait un bouton « Dans l'appli ».
   const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : page === 'appli' ? { ...ACTIONS.appli, remarque: 'carte « Votre remarque ou idée »' } : (ACTIONS[page] || {});
@@ -657,6 +700,7 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   if (contact && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
   if (actions.length) actions.splice(0, actions.length, ...affinerBoutons(actions, reponse, page));
   else actions.push(...boutonsDeduits(reponse, page));
+  if (contact) actions.splice(MAX_ACTIONS - 1); // « Contacter l'équipe » s'ajoute : deux boutons en tout
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
   if (actions.includes('remarque')) { const r = remarque.length >= 3 ? remarque : derniereQuestion; if (r) lu.remarque = r; }
@@ -822,13 +866,13 @@ exports.supportChat = onRequest(
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const derniere = messages.length && messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content.replace(MENTION_IMAGE, '').trim().slice(0, 600) : '';
-      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat, derniere);
+      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat, derniere, compte);
       if (lu.remarque) {
         const qui = await fiche.quiEcrit(req, { db: base, verifier: (j) => admin.auth().verifyIdToken(j) }).catch(() => null);
         lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
       }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
-      if (lu.contact) {
+      if (lu.contact && !lu.choix) { // un choix n'est pas une question restée sans réponse
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
           creeLe: admin.firestore.FieldValue.serverTimestamp(),
@@ -868,4 +912,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
+exports._test = { CHOIX, consigneChoix, lireChoix, etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };

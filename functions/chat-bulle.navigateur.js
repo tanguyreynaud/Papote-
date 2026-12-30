@@ -118,6 +118,43 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // Demande qui peut vouloir dire deux choses (Tanguy, 30/12) : deux boutons, chacun mène où il le dit.
+    test('choix : « Appeler Mamie Emma » touche la tuile de l\'accueil, « Contacter l\'équipe » ouvre la demande, retrouvés au retour', async () => {
+      const tuiles = APPLI + "window.__vus = []; document.addEventListener('DOMContentLoaded', function () { ['tile-phone', 'tile-call'].forEach(function (id) { var b = document.createElement('button'); b.id = id; b.onclick = function () { window.__vus.push(id); }; document.querySelector('main').appendChild(b); }); }); window.papoteAller = function (n) { window.__vus.push(n); return true; };";
+      const choix = [{ action: 'appeler', texte: 'Appeler Mamie Emma' }, { action: 'equipe', texte: 'Contacter l\u2019équipe' }];
+      let reponse = { reponse: 'Qui voulez-vous appeler ?', contact: true, choix };
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: tuiles, repondre: (req, route) => json(route, reponse) });
+      await envoyerQuestion(p, 'Je veux appeler');
+      const boutons = p.locator('.ps-aller');
+      await p.getByRole('button', { name: 'Appeler Mamie Emma' }).waitFor();
+      assert.deepStrictEqual(await boutons.allTextContents(), choix.map((c) => c.texte), 'deux boutons, pas un de plus');
+      await p.getByRole('button', { name: 'Appeler Mamie Emma' }).dblclick();
+      await p.waitForFunction(() => window.__vus.length > 0);
+      await p.waitForTimeout(400);
+      assert.deepStrictEqual(await p.evaluate(() => window.__vus), ['tile-phone'], 'double clic : un seul appel');
+      // Tablette sans numéro (offre sur la box) : l'appel vidéo.
+      await p.evaluate(() => { document.getElementById('tile-phone').hidden = true; });
+      await bulle(p);
+      await p.getByRole('button', { name: 'Appeler Mamie Emma' }).click();
+      await p.waitForFunction(() => window.__vus[1] === 'tile-call');
+      // L'équipe : la demande s'ouvre, les deux boutons s'en vont ; toujours ouverte après rechargement.
+      await bulle(p);
+      await p.getByRole('button', { name: 'Contacter l\u2019équipe' }).click();
+      await p.locator('.ps-decl, .ps-rappel').first().waitFor();
+      assert.strictEqual(await p.getByRole('button', { name: 'Appeler Mamie Emma' }).count(), 0);
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-decl, .ps-rappel').first().waitFor();
+      await contexte.close();
+      // Un autre choix : l'écran cité.
+      reponse = { reponse: 'Que voulez-vous changer ?', contact: false, actions: ['volumes', 'sonnerie'], choix: [{ action: 'volumes', texte: 'Le volume' }, { action: 'sonnerie', texte: 'La sonnerie' }] };
+      const autre = await ouvrir(navigateur, nom, { crochets: tuiles, repondre: (req, route) => json(route, reponse) });
+      await envoyerQuestion(autre.p, 'changer le son');
+      await autre.p.getByRole('button', { name: 'La sonnerie' }).click();
+      assert.deepStrictEqual(await autre.p.evaluate(() => window.__vus), ['sonnerie']);
+      await autre.contexte.close();
+    });
+
     test('étapes de l\'attente : réponse en lignes arrivée d\'un bloc, et ancien serveur (JSON seul), toutes deux lues', async () => {
       let n = 0;
       const { p, contexte } = await ouvrir(navigateur, nom, {

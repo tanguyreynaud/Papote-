@@ -812,7 +812,9 @@
     function suites(m) {
       // L'assistant est en panne (m.contact) : « Réessayer », puis « Contacter l'équipe » comme d'habitude.
       if (m.erreur) { boutonReessayer(); if (m.indispo) boutonEcrire(); if (!m.contact) return; }
-      boutonsAller(m.actions, m.remarque);
+      if (Array.isArray(m.choix)) {
+        if (boutonsChoix(m)) return;
+      } else boutonsAller(m.actions, m.remarque);
       if (m.contact) {
         // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Un bouton, et la demande (ou « Être
         // rappelé » sur le site) seulement si elle le touche ; touché une fois, elle revient ouverte au retour.
@@ -919,6 +921,55 @@
       if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
     }
     if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
+
+    // Appeler le proche : la tuile de l'accueil de l'appli, avec ses propres précautions (déjà en appel, numéro à donner) ;
+    // tablette sans numéro (offre sur la box) : l'appel vidéo. null : aucune des deux n'est utilisable.
+    function tuileAppeler() {
+      var t = document.getElementById('tile-phone');
+      if (t && !t.hidden && !t.classList.contains('tile-off')) return t;
+      t = document.getElementById('tile-call');
+      return t && !t.hidden && !t.classList.contains('tile-off') ? t : null;
+    }
+    // Demande qui peut vouloir dire deux choses (Tanguy, 30/12) : deux boutons, les mots viennent du serveur.
+    // Rend false si la demande à l'équipe, déjà ouverte, doit se réafficher.
+    function boutonsChoix(m) {
+      if (m.contactOuvert) return false;
+      m.choix.slice(0, 2).forEach(function (c) {
+        if (!c || typeof c.texte !== 'string') return;
+        if (c.action === 'appeler' && PAGE === 'appli' && !tuileAppeler()) return;
+        var b;
+        if (c.action === 'appeler' && PAGE !== 'appli') {
+          b = el('a', 'ps-aller', c.texte + ', dans l’appli');
+          b.href = LIENS.appli[1]; b.target = '_blank'; b.rel = 'noopener';
+        } else {
+          b = el('button', 'ps-aller' + (c.action === 'equipe' ? ' ps-contacter' : ''), c.texte);
+          b.type = 'button';
+          b.onclick = function () {
+            if (b.disabled) return; // double clic : un seul geste
+            if (c.action === 'equipe') {
+              Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
+              m.contactOuvert = true; sauver(); ouvrirContact(m);
+              return;
+            }
+            b.disabled = true;
+            setTimeout(function () { b.disabled = false; }, 1500);
+            if (c.action === 'appeler') {
+              var t = tuileAppeler();
+              if (!t) { b.remove(); return; }
+              ouvrir(false);
+              setTimeout(function () { t.click(); }, 300); // la fenêtre est partie : la suite s'ouvre au-dessus de l'accueil
+              return;
+            }
+            var fait = false;
+            try { fait = typeof window.papoteAller === 'function' && (window.papoteAller(c.action) === true || (!!REPLI[c.action] && window.papoteAller(REPLI[c.action]) === true)); } catch (e) { fait = false; }
+            if (fait) ouvrir(false); else b.remove();
+          };
+        }
+        fil.appendChild(b);
+      });
+      enBas();
+      return true;
+    }
 
     // Un bouton par action proposée, sous la dernière réponse seulement.
     function boutonsAller(actions, remarque) {
@@ -1339,6 +1390,7 @@
             if (d.panne === true) entree.erreur = true;
             if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
+            if (Array.isArray(d.choix) && d.choix.length) entree.choix = d.choix.slice(0, 2);
             if (typeof d.remarque === 'string' && d.remarque.trim()) entree.remarque = d.remarque.trim().slice(0, 800);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
