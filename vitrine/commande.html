@@ -910,8 +910,8 @@ body .ps-bouton { bottom: 6.5rem; }
   addEventListener('pageshow', montrerFormule); // le navigateur remet parfois l'ancien rond coché au retour
   function montrerVerdict() {
     if (CHOIX.box) {
-      // Honnête : la tablette arrive prête, mais c'est le code de la box qui la relie à internet.
-      dire(true, 'Gardez le code Wi-Fi de sa box.', 'La tablette le demandera au premier allumage.');
+      // Rien sous le choix (Tanguy, 30/12) : ils savent qu'ils vont la brancher à la box.
+      verdict.hidden = true;
     } else if (proche.eligible) {
       // Carte ARCEP : « bonne » = dehors, et seulement parfois dans la maison (couverture.js) : on le dit sans promettre.
       // Une seule phrase (Tanguy, 24/11 : « ARCEP et tout ça perd plus qu'autre chose »). La prudence reste dans la 2e ligne.
@@ -1456,7 +1456,6 @@ body .ps-bouton { bottom: 6.5rem; }
   // au-dessus d'un « Payer » gris qui disait l'inverse.
   var repriseComplete = false;
   reprendre();
-  if (CHOIX.box) montrerVerdict();
   // Ville déjà donnée dans « Voir mon prix » (passe « vrai client », 24/12) : reprise ici, avec ses points relais. Après
   // « pageshow », où une page sans commande gardée vide ses champs. Jamais par-dessus une commande gardée ou déjà payée.
   if (CHOIX.lieu && !CHOIX.box) addEventListener('pageshow', function (e) {

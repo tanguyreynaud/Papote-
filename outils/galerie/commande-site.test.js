@@ -1068,7 +1068,7 @@ test('Offre sur la box : 19,90 €, la ville n\'est jamais demandée ni envoyée
   assert.ok(await page.locator('#formules input[value=wifi]').isChecked());
   assert.match(await page.locator('#barre-mensuel').innerText(), /19,90/);
   assert.ok(!(await visible(page, '#adresse')), 'la ville est encore demandée');
-  assert.match(await page.locator('#verdict').innerText(), /code Wi-Fi de sa box/);
+  assert.ok(!(await visible(page, '#verdict')), 'encadré sous le choix de la box');
   await page.fill('#email', 'marie@exemple.fr');
   assert.match(await page.locator('#manque').innerText(), /comment vous appelez votre proche/);
   await remplirBox(page);
@@ -1093,7 +1093,7 @@ test('Offre changée en route : la ville disparaît avec la box, revient avec la
   assert.match(await page.locator('#payer').getAttribute('href'), /formule=sim.*padr=/);
   await page.locator('#formules input[value=wifi]').check();
   assert.ok(!(await visible(page, '#adresse')));
-  assert.match(await page.locator('#verdict').innerText(), /code Wi-Fi de sa box/);
+  assert.ok(!(await visible(page, '#verdict')), 'encadré sous le choix de la box');
   assert.match(await page.locator('#payer').getAttribute('href'), /formule=wifi/);
   assert.doesNotMatch(await page.locator('#payer').getAttribute('href'), /padr/);
   await page.locator('#formules input[value=sim]').check();
