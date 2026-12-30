@@ -6,6 +6,7 @@ import './retour.js';
 import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
+import { rangerTableau } from './tableaux.js';
 import { reseauConseille, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler, modifierCarte } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
@@ -1818,6 +1819,7 @@ function render() {
     : `<tr><td class="vide premier" colspan="${tete.length}"><strong>Aucune famille pour l'instant.</strong></td></tr>`;
   table.classList.toggle('sans-ligne', !families.length);
   table.replaceChildren(thead, tbody);
+  rangerTableau(table);
   ficheFamille = familleDeLAdresse();
   const ouverte = families.find((f) => f.id === ficheFamille);
   $('familles-liste').hidden = !!ouverte;

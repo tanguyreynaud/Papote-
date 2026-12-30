@@ -23,7 +23,7 @@ const MONTREES = 3;
 let etat = null;
 let luLe = 0;
 let enCours = false;
-const enEntier = new Set();
+const enEntier = new Map(); // bloc → combien de lignes montrées (3, puis 15 de plus, 30/12)
 let prevenusOuverts = false;
 
 // L'état en une phrase : [couleur, texte].
@@ -47,9 +47,10 @@ function ligne(p) {
 }
 
 function bloc(cle, personnes) {
-  const tout = enEntier.has(cle) || personnes.length <= MONTREES + 1;
-  return h('div', { class: 'at-bloc' }, (tout ? personnes : personnes.slice(0, MONTREES)).map(ligne),
-    tout ? null : h('button', { type: 'button', class: 'at-plus', onclick: () => { enEntier.add(cle); dessiner(); } }, `Voir les ${personnes.length - MONTREES} autres`));
+  const n = personnes.length <= MONTREES + 1 ? personnes.length : (enEntier.get(cle) || MONTREES);
+  const reste = personnes.length - n;
+  return h('div', { class: 'at-bloc' }, personnes.slice(0, n).map(ligne),
+    reste > 0 ? h('button', { type: 'button', class: 'at-plus', onclick: () => { enEntier.set(cle, n + 15); dessiner(); } }, `Voir ${Math.min(15, reste)} de plus`) : null);
 }
 
 function dessiner() {

@@ -4,6 +4,7 @@
 // Les factures déposées sont lues et rangées automatiquement (gestionLireFacture, factures-deposees.js).
 // La connexion et les sections familles, envois et maintenance sont dans admin.js.
 import './retour.js';
+import { rangerTableau, PAR_PAGE } from './tableaux.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import { blocPlainte } from './declarations.js';
@@ -149,30 +150,11 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
   couperAuTelephone(table);
 }
 
-// Au téléphone, une longue liste montre 10 lignes, puis « Voir les N suivants » (Tanguy 25/12 : pages trop longues).
-// La liste reste ouverte en entier une fois dépliée, jusqu'au changement de page.
-const LIGNES_TELEPHONE = 10;
-const LIGNES_ORDINATEUR = 25;
-const listesOuvertes = new Set();
-addEventListener('hashchange', () => listesOuvertes.clear());
-function couperAuTelephone(table) {
-  // Toutes les listes, celles d'une fiche comprises (les factures d'une famille après 4 ans : 50 lignes, Tanguy 25/12).
-  // Sur ordinateur aussi, à 25 lignes (29/12, « Lecture d'abord ») ; les dépenses rangées par mois ne se coupent pas.
-  const parPage = matchMedia('(max-width: 860px)').matches ? LIGNES_TELEPHONE : LIGNES_ORDINATEUR;
-  if (table.classList.contains('par-mois')) return;
-  const corps = table.tBodies[0];
-  if (!corps) return;
-  const lignes = [...corps.rows].filter((tr) => !tr.classList.contains('total') && !tr.classList.contains('voir-suite') && !tr.querySelector('td.vide'));
-  const montrees = (table.id ? listesOuvertes.has(table.id) : table.ouverteEnEntier) ? lignes.length : parPage;
-  lignes.forEach((tr, i) => { tr.hidden = i >= montrees; });
-  const reste = lignes.length - montrees;
-  if (reste <= 0) return;
-  const bouton = h('button', { type: 'button', class: 'link', onclick: () => { if (table.id) listesOuvertes.add(table.id); else table.ouverteEnEntier = true; suite.remove(); couperAuTelephone(table); } },
-    reste > 1 ? `Voir les ${reste} suivants` : 'Voir le suivant');
-  const suite = h('tr', { class: 'voir-suite' }, h('td', { colSpan: table.tHead ? table.tHead.rows[0].cells.length : 1 }, bouton));
-  const total = corps.querySelector('tr.total');
-  corps.insertBefore(suite, total || null);
-}
+// Listes : 15 lignes puis « Voir 15 de plus », tri par colonne, filtre (Tanguy 30/12, web/js/tableaux.js).
+const LIGNES_TELEPHONE = PAR_PAGE;
+const LIGNES_ORDINATEUR = PAR_PAGE;
+// Les dépenses rangées par mois gardent leur ordre et ne se coupent pas.
+const couperAuTelephone = (table) => (table.classList.contains('par-mois') ? rangerTableau(table, { trier: false, couper: false }) : rangerTableau(table));
 
 function stat(valeur, texte, detail, classe) {
   // La police des gros chiffres n'a pas l'espace fine des milliers (« 1658,69 € » collé) : espace insécable ordinaire.
@@ -2862,7 +2844,7 @@ const ECHANGES_COURT = 6;
 const appelsEnAttente = new Map();
 // E-mails de contact@ avec la famille (25/12), gardés 5 minutes : la fiche est redessinée souvent, la boîte lue une fois.
 const mailsLus = new Map();
-const echangesTousVus = new Set();
+const echangesTousVus = new Map();
 const mailsOuverts = new Set();
 const coupe = (t) => (t.length > 300 ? `${t.slice(0, 300).trimEnd()}…` : t);
 const MAILS_GARDES_MS = 5 * 60e3;
@@ -2885,7 +2867,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
   let remarques = [];
   let mails = null;
   let mailsEnPanne = false;
-  let tout = echangesTousVus.has(c.id); // « Voir les plus anciens » tient quand la fiche est redessinée
+  let combien = echangesTousVus.get(c.id) || ECHANGES_COURT; // « Voir 15 de plus » tient quand la fiche est redessinée
   // Écrire ou répondre à la famille, de contact@, sans quitter la fiche. Répondre garde la conversation (même fil).
   const ouvrirEcrire = (m = null) => {
     const zone = h('textarea', { rows: 7, 'aria-label': `E-mail à ${prenom}` });
@@ -2942,7 +2924,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
     const mots = remarques.map((d) => [d.creeLe, sansCoupure(`« ${String(d.message || d.libelle || '').slice(0, 160)} »`), 'elle', d.auteur && d.auteur.prenom
       ? `${d.motif === 'remarque' ? 'remarque' : (d.libelle || 'demande').toLowerCase()} de ${d.auteur.prenom}` : null]);
     const tous = [...appels, ...parcours, ...mots, ...courriels].filter((x) => x[0]).sort((a, b) => b[0] - a[0]);
-    const vus = tout ? tous : tous.slice(0, ECHANGES_COURT);
+    const vus = tous.slice(0, combien);
     liste.replaceChildren(...vus.map(([le, texte, qui, sous, m]) => h('li', { class: qui }, texte,
       h('small', {}, [jour(le), sous].filter(Boolean).join(' · '),
         // Un e-mail long se lit en entier avant d'y répondre (relecture admin-8, point 12).
@@ -2950,8 +2932,8 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
           ? [' · ', h('button', { type: 'button', class: 'link', onclick: () => { mailsOuverts.add(m.id); dessiner(); } }, 'Lire la suite')] : null,
         m && m.sens === 'recu' ? [' · ', h('button', { type: 'button', class: 'link', onclick: () => ouvrirEcrire(m) }, 'Répondre')] : null))));
     if (mailsEnPanne) liste.append(h('li', { class: 'auto muted small' }, 'E-mails de contact@ pas lus pour l\'instant (boîte injoignable).'));
-    pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { tout = true; echangesTousVus.add(c.id); dessiner(); } },
-      tous.length - vus.length > 1 ? `Voir les ${tous.length - vus.length} plus anciens` : 'Voir le plus ancien') : null].filter(Boolean));
+    pied.replaceChildren(...[tous.length > vus.length ? h('button', { type: 'button', class: 'link', onclick: () => { combien = vus.length + PAR_PAGE; echangesTousVus.set(c.id, combien); dessiner(); } },
+      `Voir ${Math.min(PAR_PAGE, tous.length - vus.length)} de plus`) : null].filter(Boolean));
   };
   // Noté tout de suite à l'écran (la carte « À faire » aussi), écrit au serveur après le délai d'« Annuler » :
   // un appui de trop ne compte pas comme une relance. Page quittée avant : écrit aussitôt.
@@ -3994,7 +3976,7 @@ async function remplirPageMouvements(id) {
   document.title = `Papote Admin · ${a.nom}, entrées et sorties`;
   $('retour-accessoire').textContent = a.nom;
   $('retour-accessoire').href = `#accessoire/${encodeURIComponent(id)}`;
-  const vue = vueMouvements = { q: '', ouverts: null, tousLesMois: false, suites: new Set(), lignes: null, ...(vueMouvements.id === id ? vueMouvements : {}), id, derniere };
+  const vue = vueMouvements = { q: '', ouverts: null, tousLesMois: false, suites: new Map(), lignes: null, ...(vueMouvements.id === id ? vueMouvements : {}), id, derniere };
   const corps = h('div', {});
   const champ = h('input', { type: 'search', class: 'mv-recherche no-print', placeholder: 'Un client, une casse…', 'aria-label': 'Rechercher dans les entrées et sorties', value: vue.q, oninput: () => { vue.q = champ.value; vue.suites.clear(); dessiner(); } });
   const dessiner = () => dessinerMouvements(corps, vue, dessiner);
@@ -4033,7 +4015,7 @@ function dessinerMouvements(corps, vue, redessiner) {
   const parPage = matchMedia('(max-width: 860px)').matches ? LIGNES_TELEPHONE : LIGNES_ORDINATEUR;
   // cle : le mois, ou « q » pour les réponses de la recherche.
   const detail = (cle, lignes) => {
-    const n = vue.suites.has(cle) ? lignes.length : parPage;
+    const n = vue.suites.get(cle) || PAR_PAGE; // 15, puis 15 de plus à chaque toucher (30/12)
     return h('ul', { class: 'mv-lignes' }, ...lignes.slice(0, n).map((m) => {
       const qui = client(m);
       // perdus : ils étaient déjà sortis du stock, seul l'endroit change.
@@ -4041,8 +4023,8 @@ function dessinerMouvements(corps, vue, redessiner) {
         h('span', {}, qui ? h('a', { href: `#commande/${encodeURIComponent(m.commande)}` }, qui) : m.motif,
           qui || m.note ? h('small', {}, [qui ? m.motif : null, m.note].filter(Boolean).join(', ')) : null),
         m.perdus ? h('b', { class: 'sorti' }, `${m.perdus} perdu${m.perdus > 1 ? 's' : ''}`) : m.n > 0 ? plus(m.n) : moins(-m.n));
-    }), lignes.length > n ? h('li', { class: 'mv-suite' }, h('button', { type: 'button', class: 'link', onclick: () => { vue.suites.add(cle); redessiner(); } },
-      lignes.length - n > 1 ? `Voir les ${lignes.length - n} suivants` : 'Voir le suivant')) : null);
+    }), lignes.length > n ? h('li', { class: 'mv-suite' }, h('button', { type: 'button', class: 'link', onclick: () => { vue.suites.set(cle, n + PAR_PAGE); redessiner(); } },
+      `Voir ${Math.min(PAR_PAGE, lignes.length - n)} de plus`)) : null);
   };
   if (!vue.lignes.length) { corps.replaceChildren(h('p', { class: 'muted' }, 'Rien pour l\'instant.')); return; }
   const mots = normaliser(vue.q).split(/\s+/).filter(Boolean);
@@ -8058,13 +8040,8 @@ async function remplirClient(email) {
         p.recu ? h('a', { href: p.recu, target: '_blank', rel: 'noopener' }, 'Reçu') : '']),
       { vide: 'Aucun paiement pour l\'instant.' });
     const total = lignes.filter((p) => p.statut === 'succeeded').reduce((s, p) => s + p.montant - (p.rembourse || 0), 0);
-    // Beaucoup de paiements (un par mois) : les 5 derniers d'abord, le reste à la demande.
-    const suite = [...table.querySelectorAll('tbody tr')].slice(5);
-    suite.forEach((tr) => { tr.hidden = true; });
-    const voir = suite.length ? h('button', { type: 'button', class: 'link small voir-suite', onclick: () => {
-      suite.forEach((tr) => { tr.hidden = false; });
-      voir.remove();
-    } }, `Voir les ${suite.length} paiement${suite.length > 1 ? 's' : ''} plus ancien${suite.length > 1 ? 's' : ''}`) : null;
+    // Beaucoup de paiements (un par mois) : 15, puis 15 de plus (remplirTable, 30/12).
+    const voir = null;
     const nPayes = lignes.filter((p) => p.statut === 'succeeded').length;
     chiffrePaye.textContent = euros(total);
     paiements.replaceChildren(h('p', { class: 'total-paiements' }, h('strong', {}, `${pluriel(nPayes, 'prélèvement')} · ${euros(total)} payés au total`)),

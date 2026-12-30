@@ -2083,3 +2083,26 @@ html .admin-body dialog.fenetre .boutons > button { flex: 1 1 0; min-height: 52p
 .admin-body .declarations-gros .repliable:not(.ouvert) > :not(.repliable-tete) { display: none; }
 .admin-body .declarations-gros .repliable.ouvert .repliable-tete .fleche { transform: rotate(90deg); }
 @media print { .admin-body .declarations-gros .repliable > * { display: revert !important; } }
+/* Listes (30/12, web/js/tableaux.js) : filtre et tri au-dessus, titres de colonnes qui trient, « Voir 15 de plus ». */
+.admin-body .liste-outils { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; flex-wrap: wrap; }
+.admin-body .liste-outils[hidden] { display: none; }
+.admin-body .liste-outils .liste-filtre { flex: 1 1 260px; min-height: 48px; font-size: 17px; padding: 0 16px; border-radius: 12px; }
+.admin-body .liste-outils .liste-tri-place { display: none; }
+.admin-body .table th.triable { cursor: pointer; user-select: none; white-space: nowrap; }
+.admin-body .table th.triable:hover { color: var(--text, #222); }
+.admin-body .table th.triable::after { content: ' ↕'; opacity: .35; font-weight: 400; }
+.admin-body .table th[aria-sort="ascending"]::after { content: ' ↑'; opacity: 1; }
+.admin-body .table th[aria-sort="descending"]::after { content: ' ↓'; opacity: 1; }
+.admin-body .table th.triable:focus-visible { outline: 2px solid var(--accent, #4f46e5); outline-offset: -2px; }
+.admin-body tr.voir-suite td { display: table-cell; text-align: center; padding: 14px 12px; }
+.admin-body tr.voir-suite .voir-compte { display: block; color: var(--muted); font-size: 15px; margin-bottom: 8px; }
+.admin-body tr.voir-suite .voir-plus-bouton { min-height: 48px; padding: 0 28px; font-size: 17px; border-radius: 12px; }
+@media (max-width: 860px) {
+  .admin-body .liste-outils .liste-tri-place { display: block; flex: 1 1 100%; }
+  .admin-body .liste-outils .liste-tri-place .liste-papote { width: 100%; min-height: 48px; font-size: 17px; }
+  .admin-body .liste-outils .liste-filtre { flex: 1 1 100%; }
+  .admin-body .table tr.voir-suite td { display: block; width: 100%; }
+  .admin-body tr.voir-suite .voir-plus-bouton { width: 100%; }
+}
+.admin-body .table tr.voir-suite td { display: table-cell; width: auto; text-align: center; }
+@media (max-width: 860px) { .admin-body .table tr.voir-suite td { display: block; width: 100%; } }

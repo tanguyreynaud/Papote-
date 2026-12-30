@@ -113,7 +113,9 @@ test('entrées et sorties : leur propre page, un mois par ligne, et la recherche
   const septembre = page.locator('button[data-mois="2026-09"]');
   assert.match((await septembre.innerText()).replace(/\s+/g, ' '), /Septembre 2026 \+50 −30/);
   await septembre.click();
-  await page.getByRole('button', { name: 'Voir les 21 suivants' }).click();
+  // 15 lignes, puis 15 de plus à chaque toucher (Tanguy 30/12).
+  await page.getByRole('button', { name: 'Voir 15 de plus' }).click();
+  await page.getByRole('button', { name: 'Voir 1 de plus' }).click();
   assert.strictEqual(await page.locator('.mv-lignes li').count(), 32);
   await page.locator('.mv-recherche').fill('abimee');
   await page.getByText('1 ligne').waitFor();
