@@ -49,7 +49,7 @@ const sos = (b) => b.page.evaluate(() => JSON.parse(localStorage.getItem('papote
 async function sansErreur(b) {
   assert.deepStrictEqual((await b.appels('erreurJS')).concat(await b.appels('logError')), [], 'erreurs JavaScript');
 }
-const ATTENTE_BOX = /Votre SOS n’est pas parti.*téléphone portable, ou demandez à un voisin.*Si c’est grave, appelez le 15\..*La tablette réessaie toute seule\./; // sans carte SIM
+const ATTENTE_BOX = /Votre SOS n’est pas parti.*téléphone, ou demandez à un voisin.*Si c’est grave, appelez le 15 avec un téléphone\..*La tablette réessaie toute seule\./; // sans carte SIM
 const ATTENTE = /SOS pas encore parti.*Pas de réseau\. La tablette réessaie\./;
 
 test('Sans carte SIM, box sans internet : dit en 15 s, reste à l’écran, et le SOS part dès qu’internet revient', async () => {
@@ -302,6 +302,96 @@ test('Un proche appelle pendant l’attente sans être décroché : l’écran r
     await b.android('onGsm', { etat: 'fin' });
     await b.avancer(5000);
     assert.match(await ecran(b), ATTENTE_BOX);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+const JULIE = { etat: 'sonne', uid: 'julie', name: 'Julie', numero: '0612345678' };
+async function apresDeuxTours(etat) {
+  const b = await tablette({ telephone: true, reseau: reseau(false, true), ...etat });
+  for (let i = 0; i < 4; i++) { await b.android('onGsm', { etat: 'fin' }); await b.avancer(i < 3 ? 6000 : 600); }
+  assert.deepStrictEqual(await departs(b), [2]);
+  return b;
+}
+
+test('Carte SIM, après les deux tours : l’essai par internet garde ses 15 s, même si Android dit internet coupé', async () => {
+  const b = await apresDeuxTours();
+  try {
+    await b.avancer(7000);
+    assert.deepStrictEqual(await internet(b), [2], 'pas abandonné à 4 s');
+    await b.page.evaluate(() => window.__fin('ringing', { names: ['Julie'] }));
+    assert.match(await ecran(b), /Ça sonne encore/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Julie rappelle pendant cet essai : « Décrocher » reste ; décrochée, le SOS est fini, rien ne repart', async () => {
+  const b = await apresDeuxTours();
+  try {
+    await b.avancer(5000);
+    await b.etat({ appelGsm: JULIE });
+    await b.android('onGsm', JULIE);
+    for (let i = 0; i < 18; i++) {
+      await b.avancer(1000);
+      assert.match(await ecran(b), /Julie.*Décrocher/, 'seconde ' + i);
+    }
+    await b.etat({ appelGsm: { ...JULIE, etat: 'enLigne' } });
+    await b.android('onGsm', { ...JULIE, etat: 'enLigne' });
+    await b.avancer(10000);
+    assert.match(await ecran(b), /En ligne avec Julie/);
+    assert.strictEqual(await sos(b), null);
+    await b.etat({ appelGsm: {} });
+    await b.android('onGsm', { ...JULIE, etat: 'fin' });
+    await b.avancer(30000);
+    assert.strictEqual(await ecran(b), '(accueil)');
+    assert.deepStrictEqual(await departs(b), [2]);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Julie rappelle pendant cet essai, pas décrochée, SMS pas parti : les essais reprennent', async () => {
+  const b = await apresDeuxTours({ smsKo: true });
+  try {
+    await b.avancer(5000);
+    await b.etat({ appelGsm: JULIE });
+    await b.android('onGsm', JULIE);
+    await b.avancer(18000);
+    assert.match(await ecran(b), /Julie.*Décrocher/);
+    await b.etat({ appelGsm: {} });
+    await b.android('onGsm', { ...JULIE, etat: 'fin' });
+    await genre(b, 'sonne');
+    await b.etat({ reseau: reseau(true, true) });
+    await b.avancer(10000);
+    assert.match(await ecran(b), /Ça sonne encore/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Le téléphone revient pendant le premier essai : deux tours, jamais trois', async () => {
+  const b = await tablette(SIM);
+  try {
+    await b.avancer(17000);
+    await b.etat({ telephone: true });
+    await b.avancer(3500);
+    for (let i = 0; i < 4; i++) { await b.android('onGsm', { etat: 'fin' }); await b.avancer(6000); }
+    await b.avancer(30000);
+    assert.strictEqual((await tel(b)).length, 4);
+    assert.strictEqual((await b.appels('sendSms')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Box revenue juste après l’appui, premier essai muet : un essai neuf part vite ; la phrase suit l’état d’internet', async () => {
+  const b = await tablette(BOX);
+  try {
+    await b.avancer(500);
+    await b.etat({ reseau: reseau(true, false) });
+    await b.avancer(18500);
+    assert.deepStrictEqual(await internet(b), [1, 'abandon', 1]);
+    assert.match(await ecran(b), /L’appel ne passe pas/);
+    await b.etat({ reseau: reseau(false, false) });
+    await b.avancer(3500);
+    assert.match(await ecran(b), /Internet est coupé/);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

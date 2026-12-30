@@ -56,7 +56,7 @@ test('1. Vrai appels.js : sans serveur, l’écran le dit ; au retour, l’appel
     await b.avancer(5500);
     await b.patienter(1500);
     assert.match(await ecran(b), /Votre SOS n’est pas parti.*La tablette réessaie toute seule\./);
-    assert.match(await ecran(b), /Si c’est grave, appelez le 15\./);
+    assert.match(await ecran(b), /Si c’est grave, appelez le 15 avec un téléphone\./);
     assert.deepStrictEqual(await appelsEcrits(b), [], 'rien n’est gardé en attente dans la base');
     await retablir(b);
     await b.etat({ reseau: { ...BOX.reseau, internet: true } });

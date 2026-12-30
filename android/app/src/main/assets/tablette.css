@@ -2472,7 +2472,7 @@ html .call-out.sos-box .call-face { display: none; }
 html .call-out.sos-box .call-title { grid-row: 2; }
 html .call-out.sos-box .call-sub { grid-row: 3; margin-top: 4vmin; font-size: calc(7vmin * var(--ts, 1)); font-weight: 700; line-height: 1.2; color: #24212f; }
 html .call-out.sos-box .sos-box-15 { font-family: 'Atkinson Hyperlegible', sans-serif; letter-spacing: 0; grid-column: 1; grid-row: 4; z-index: 1; margin: 3vmin 6vmin 0; font-size: calc(7vmin * var(--ts, 1)); font-weight: 700; line-height: 1.2; color: #b91c1c; }
-html .call-out.sos-box .sos-box-panne { font-family: 'Atkinson Hyperlegible', sans-serif; letter-spacing: 0; grid-column: 1; grid-row: 5; z-index: 1; margin: 4vmin 6vmin 0; font-size: calc(4.6vmin * var(--ts, 1)); line-height: 1.25; color: #524d5f; }
+html .call-out.sos-box .sos-box-panne { font-family: 'Atkinson Hyperlegible', sans-serif; letter-spacing: 0; grid-column: 1; grid-row: 5; z-index: 1; margin: 4vmin 6vmin 0; font-size: calc(5.2vmin * var(--ts, 1)); line-height: 1.25; color: #524d5f; }
 html .call-out.sos-box .urgence-boutons { grid-row: 7; }
 /* Appel du 15 : pas de photo, le texte reste dans la carte. */
 html .call-out.urgence .call-title { grid-row: 3; }
