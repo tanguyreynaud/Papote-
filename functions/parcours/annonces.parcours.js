@@ -39,7 +39,7 @@ test('panne : bandeau pour tous, un e-mail par responsable, jamais deux, rien à
   assert.deepStrictEqual([avant.enCours, avant.familles, avant.personnes, avant.messages], [null, 2, 2, []]);
   await agir('envoyer', { id: 'message-1', ...PANNE, courriel: true });
   // Dans la fiche lue par toutes les applis : ni auteur, ni compte de familles.
-  assert.deepStrictEqual(Object.keys(await s.lire('config/annonce')).sort(), ['id', 'jusqua', 'le', 'texte', 'titre']);
+  assert.deepStrictEqual(Object.keys(await s.lire('config/annonce')).sort(), ['id', 'jusqua', 'le', 'pour', 'secours', 'sorte', 'texte', 'titre']);
   assert.strictEqual(s.boite.length, 0, 'les e-mails partent après, la page n\'attend pas');
   // Deux passages en même temps, puis la page qui redemande : une seule fois chacun.
   await Promise.all([agir('courriels', { id: 'message-1' }), agir('courriels', { id: 'message-1' })]);
@@ -50,6 +50,21 @@ test('panne : bandeau pour tous, un e-mail par responsable, jamais deux, rien à
   const { etat, prevus, envoyes, echecs, par } = fin.messages[0];
   assert.deepStrictEqual([etat, prevus, envoyes, echecs, par], ['fini', 2, 2, 0, a.TANGUY.email]);
   assert.ok((await s.db.collection('annonces/message-1/envois').get()).empty, 'aucune trace des adresses');
+});
+
+test('chacun lit ce que devient le SOS chez lui : carte SIM, box, et les deux', async () => {
+  const [sim, box, deux] = [await s.compte('Sim', 'sim@exemple.fr'), await s.compte('Box', 'box@exemple.fr'), await s.compte('Deux', 'deux@exemple.fr')];
+  const surBox = { abonnement: { statut: 'actif', formule: 'wifi' } };
+  await famille('f1', [sim, deux]);
+  await famille('f2', [box, deux], [], surBox);
+  s.boite.length = 0;
+  await envoyer('message-1', { sorte: 'tout', pour: 'responsables' });
+  const texte = (p) => s.boite.find((m) => m.a === p.email).texte;
+  assert.match(texte(sim), /SOS ne sont pas touchés/);
+  assert.match(texte(box), /SOS ne marche pas non plus/);
+  assert.match(texte(deux), /SOS ne marche pas non plus/);
+  const lu = await s.lire('config/annonce');
+  assert.deepStrictEqual([lu.sorte, lu.pour, Object.keys(lu.secours).sort()], ['tout', 'responsables', ['box', 'sim']]);
 });
 
 test('réparé : remplace la panne et arrête ses e-mails ; retirer ne touche pas un message plus récent', async () => {

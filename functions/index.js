@@ -3084,8 +3084,8 @@ const annonces = require('./annonces').brancher({
 
 // Responsables de l'admin seulement. { action } :
 //   lire                                   le message en cours, les derniers, combien de familles et de personnes
-//   essai { titre, texte }                 l'e-mail, seulement à celui qui appelle
-//   envoyer { id, titre, texte, courriel } le bandeau tout de suite
+//   essai { titre, texte, sorte }          l'e-mail, seulement à celui qui appelle
+//   envoyer { id, titre, texte, sorte, pour, courriel }  le bandeau tout de suite ; pour : 'tous' ou 'responsables'
 //   courriels { id }                       puis ses e-mails (la page n'attend pas la réponse ; le reste part dans l'heure)
 //   retirer { id }                         plus de bandeau, et les e-mails pas partis ne partent plus
 exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
@@ -3106,7 +3106,7 @@ exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 
     try {
       // Pas de nouvel essai tout seul plus tard : l'échec est montré, et l'essai se redemande d'un toucher.
       await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, sansReprise: true,
-        contenu: mail.messageFamilles({ ...ecrit, prenom: String(request.auth.token.name || '').trim().split(/\s+/)[0] }) });
+        contenu: mail.messageFamilles({ titre: ecrit.titre, texte: [ecrit.texte, ...(ecrit.sorte ? [`Avec carte SIM : ${require('./annonces').ligneSecours(ecrit.sorte, false)}`, `Sur la box : ${require('./annonces').ligneSecours(ecrit.sorte, true)}`] : [])].join('\n\n'), prenom: String(request.auth.token.name || '').trim().split(/\s+/)[0] }) });
     } catch (e) {
       logger.warn('Message aux familles : essai pas parti', e.message);
       throw new HttpsError('failed-precondition', 'L\'essai n\'est pas parti : l\'envoi des e-mails ne marche pas en ce moment.');

@@ -1,13 +1,23 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { lireMessage, aPrevenir, TITRE_MAX, TEXTE_MAX } = require('./annonces');
+const { lireMessage, ligneSecours, aPrevenir, TITRE_MAX, TEXTE_MAX } = require('./annonces');
 const mail = require('./mail');
 
 test('message aux familles : titre d\'une ligne, texte nettoyé, limites', () => {
-  assert.deepStrictEqual(lireMessage({ titre: '  Panne\n de  Papote ', texte: ' Un.\r\n\r\n\r\n\r\nDeux. ' }), { titre: 'Panne de Papote', texte: 'Un.\n\nDeux.' });
+  assert.deepStrictEqual(lireMessage({ titre: '  Panne\n de  Papote ', texte: ' Un.\r\n\r\n\r\n\r\nDeux. ' }), { titre: 'Panne de Papote', texte: 'Un.\n\nDeux.', sorte: null, pour: 'tous' });
   for (const d of [null, {}, { titre: 'a' }, { titre: ' ', texte: 'b' }, { titre: { x: 1 }, texte: 'b' }]) assert.throws(() => lireMessage(d), /Écrivez un titre/);
   assert.throws(() => lireMessage({ titre: 'a'.repeat(TITRE_MAX + 1), texte: 'b' }), /Titre trop long/);
   assert.throws(() => lireMessage({ titre: 'a', texte: 'b'.repeat(TEXTE_MAX + 1) }), /Message trop long/);
+});
+
+test('message aux familles : ce qui est en panne et qui le voit, rien d\'inventé ; le SOS selon la formule', () => {
+  const lu = (d) => { const m = lireMessage({ titre: 'a', texte: 'b', ...d }); return [m.sorte, m.pour]; };
+  assert.deepStrictEqual(lu({ sorte: 'video', pour: 'responsables' }), ['video', 'responsables']);
+  assert.deepStrictEqual(lu({ sorte: 'constructor', pour: 'personne' }), [null, 'tous']);
+  assert.match(ligneSecours('tout', false), /SOS ne sont pas touchés/);
+  assert.match(ligneSecours('tout', true), /SOS ne marche pas/);
+  assert.match(ligneSecours('video', true), /peut ne pas marcher/);
+  assert.strictEqual(ligneSecours(null, true), '');
 });
 
 test('message aux familles : abonnement en cours, jamais un décès, un retour ou une hospitalisation', () => {

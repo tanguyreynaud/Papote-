@@ -292,11 +292,11 @@ const CLIENTS = {
 };
 
 // Prévenir toutes les familles (gestionAnnonce, functions/annonces.js) : rien en ce moment, puis une panne annoncée.
-const ANNONCES = { enCours: null, familles: 12, personnes: 17, messages: [
+const ANNONCES = { enCours: null, familles: 12, personnes: 17, secours: require('../../functions/annonces').SECOURS, messages: [
   { id: 'a3', titre: 'Papote remarche', texte: 'La panne est réparée.', le: il(9), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 16, echecs: 0, etat: 'fini' },
-  { id: 'a2', titre: 'Panne de Papote en cours', texte: 'Nous la réparons.', le: il(9.1), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 14, echecs: 2, etat: 'fini' },
+  { id: 'a2', titre: 'Appels vidéo en panne', texte: 'Nous la réparons.', le: il(9.1), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 14, echecs: 2, etat: 'fini' },
   { id: 'a1', titre: 'Bonne année', texte: 'Bonne année à tous.', le: il(20), jusqua: il(17), par: 'x', courriel: false, prevus: 0, envoyes: 0, echecs: 0, etat: 'fini' }] };
-const PANNE = { id: 'a4', titre: 'Panne de Papote en cours', texte: 'Papote a une panne en ce moment : nous la réparons. Vous n\'avez rien à faire.\n\nEn attendant, appelez votre proche au téléphone.', le: il(0.02), jusqua: il(-2.98) };
+const PANNE = { id: 'a4', sorte: 'video', pour: 'tous', titre: 'Appels vidéo en panne', texte: 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.', le: il(0.02), jusqua: il(-2.98) };
 const ANNONCE_PANNE = { ...ANNONCES, enCours: PANNE, messages: [{ ...PANNE, par: 'x', courriel: true, prevus: 17, envoyes: 17, echecs: 0, etat: 'fini' }, ...ANNONCES.messages] };
 // Liste d'attente du site (gestionListeAttente, functions/liste-attente.js) : 1 tablette encore en vente, les 4 premiers
 // prévenus hier, l'un d'eux a commandé.
@@ -698,6 +698,7 @@ const SCENES = [
   { groupe: 'Clients', titre: 'Liste d’attente avant l’ouverture', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: avantOuverture(LISTE_ATTENTE) } }) },
   { groupe: 'Clients', titre: 'Liste d’attente, envoi arrêté', page: '#clients/attente', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: { ...LISTE_ATTENTE, arrete: true } } }) },
   { groupe: 'Clients', titre: 'Prévenir les familles', page: '#clients/prevenir', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Clients', titre: 'Prévenir les familles : tout Papote en panne', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees(), faire: toucher('#prevenir [data-modele="tout"]') },
   { groupe: 'Clients', titre: 'Prévenir les familles : dernière question', page: '#clients/prevenir', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('#prevenir .pv-boutons .primary') },
   { groupe: 'Clients', titre: 'Prévenir les familles : panne annoncée', page: '#clients/prevenir', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionAnnonce: ANNONCE_PANNE } }) },
   { groupe: 'Clients', titre: 'Prévenir les familles : c’est réparé', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionAnnonce: ANNONCE_PANNE } }), faire: toucher('#prevenir .pv-boutons .primary') },

@@ -1,7 +1,7 @@
 // Prévenir toutes les familles d'un coup (Tanguy, 30/12), par exemple en cas de panne : un message dans l'appli de tous les
 // proches (bandeau de l'accueil), et un e-mail aux responsables de chaque famille.
 //
-// config/annonce : { id, titre, texte, le, jusqua }, le message en cours. Lu par toute appli connectée (règles : config,
+// config/annonce : { id, titre, texte, le, jusqua, sorte, pour, secours }, le message en cours. Lu par toute appli connectée (règles : config,
 //   lecture seule), donc jamais rien d'autre que ce que tout le monde peut lire : ni auteur, ni compte.
 // annonces/{id} : le même, avec { par, courriel, prevus, envoyes, echecs, etat: 'encours' | 'fini' | 'arrete', retireLe }.
 //   L'identifiant vient de la page : un double toucher ou une réponse perdue ne crée pas un 2e envoi.
@@ -24,6 +24,18 @@ const LOT = 4;
 const TITRE_MAX = 40; // une ligne sur un petit téléphone
 const TEXTE_MAX = 600;
 
+// Ce qui est en panne (Tanguy, 30/12 : « on pense que plus rien ne fonctionne ») : le message ne parle que de ça, et chaque
+// famille lit en plus ce que devient le SOS chez elle. Avec une carte SIM, le SOS et le téléphone ne passent pas par
+// Papote ; sur la box, le SOS est un appel Papote (textesSos, web/js/prix-formule.js).
+const SIM = 'Les appels par téléphone et le SOS ne sont pas touchés.';
+const SECOURS = {
+  video: { sim: SIM, box: 'Le SOS peut ne pas marcher non plus. En attendant, prenez des nouvelles autrement.' },
+  photos: { sim: SIM, box: 'Cette panne ne touche pas le SOS.' },
+  tout: { sim: SIM, box: 'Le SOS ne marche pas non plus. En attendant, prenez des nouvelles autrement.' },
+};
+const ligneSecours = (sorte, box) => (Object.hasOwn(SECOURS, sorte) ? SECOURS[sorte][box ? 'box' : 'sim'] : '');
+const surBox = (abo) => Boolean(abo) && abo.formule === 'wifi';
+
 const sansAdresse = (e) => String((e && e.message) || e).replace(/[^\s<>]+@[^\s<>]+/g, '…'); // un refus répète souvent l'adresse
 const empreinte = (email) => require('node:crypto').createHash('sha256').update(email).digest('hex').slice(0, 32);
 
@@ -34,7 +46,7 @@ function lireMessage(d) {
   if (!titre || !texte) throw new Error('Écrivez un titre et un message.');
   if (titre.length > TITRE_MAX) throw new Error(`Titre trop long : ${TITRE_MAX} lettres au plus.`);
   if (texte.length > TEXTE_MAX) throw new Error(`Message trop long : ${TEXTE_MAX} lettres au plus.`);
-  return { titre, texte };
+  return { titre, texte, sorte: Object.hasOwn(SECOURS, d.sorte) ? d.sorte : null, pour: d.pour === 'responsables' ? 'responsables' : 'tous' };
 }
 
 // Une famille à qui écrire : abonnement en cours, et ni décès, ni retour, ni hospitalisation (enPause, alertes.js).
@@ -51,7 +63,7 @@ function aPrevenir(famille, enPause, maintenant) {
 function brancher({ db, logger, envoyer, permis, compter, enPause }) {
   const refDe = (id) => db.doc(`annonces/${id}`);
 
-  // Les responsables à qui écrire, une seule fois par adresse : { familles, personnes: [{ cle, email, prenom }] }.
+  // Les responsables à qui écrire, une seule fois par adresse : { familles, personnes: [{ cle, email, prenom, box }] }.
   async function cibles(maintenant = Date.now()) {
     const [familles, pauses] = await Promise.all([
       db.collection('families').select('abonnement', 'fin', 'createdBy', 'admins').get(),
@@ -60,12 +72,16 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
     const gardees = familles.docs.filter((f) => aPrevenir(f.data(), pauses.has(f.id), maintenant));
     const refs = gardees.flatMap((f) => responsablesInscrits(f.data()).map((uid) => db.doc(`families/${f.id}/members/${uid}`)));
     const habitees = new Set(); // une famille préparée où personne n'est encore entré ne compte pas
+    const boxes = new Set(gardees.filter((f) => surBox(f.get('abonnement'))).map((f) => f.id));
     const personnes = new Map();
     for (let i = 0; i < refs.length; i += 200) {
       for (const m of await db.getAll(...refs.slice(i, i + 200))) {
         if (encoreLa(m)) habitees.add(m.ref.parent.parent.id);
         const email = encoreLa(m) ? String(m.get('email') || '').trim().toLowerCase() : '';
-        if (/^[^\s@]+@[^\s@]+$/.test(email) && !personnes.has(email)) personnes.set(email, { cle: empreinte(email), email, prenom: m.get('name') || '' });
+        if (!/^[^\s@]+@[^\s@]+$/.test(email)) continue;
+        if (!personnes.has(email)) personnes.set(email, { cle: empreinte(email), email, prenom: m.get('name') || '', box: false });
+        // Deux familles, dont une sur la box : la phrase la plus prudente.
+        if (boxes.has(m.ref.parent.parent.id)) personnes.get(email).box = true;
       }
     }
     return { familles: habitees.size, personnes: [...personnes.values()] };
@@ -76,7 +92,7 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
       db.doc(EN_COURS).get(), db.collection('annonces').orderBy('le', 'desc').limit(20).get(), cibles(maintenant),
     ]);
     const visible = enCours.exists && enCours.get('jusqua') > maintenant ? enCours.data() : null;
-    return { enCours: visible, familles: c.familles, personnes: c.personnes.length, messages: derniers.docs.map((d) => ({ ...d.data(), id: d.id })) };
+    return { enCours: visible, familles: c.familles, personnes: c.personnes.length, secours: SECOURS, messages: derniers.docs.map((d) => ({ ...d.data(), id: d.id })) };
   }
 
   async function effacerEnvois(id) {
@@ -91,7 +107,7 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
 
   // Rend false si ce message a déjà été envoyé, puis retiré ou remplacé : rien n'est publié.
   // Le bandeau tout de suite ; les e-mails ensuite (courriels), pour ne pas faire attendre la page.
-  async function publier(id, { titre, texte }, { courriel, par }, maintenant = Date.now()) {
+  async function publier(id, { titre, texte, sorte = null, pour = 'tous' }, { courriel, par }, maintenant = Date.now()) {
     const prevus = courriel ? (await cibles(maintenant)).personnes.length : 0;
     const remplace = await db.runTransaction(async (tx) => {
       const [deja, avant, ouverts] = await Promise.all([tx.get(refDe(id)), tx.get(db.doc(EN_COURS)), tx.get(db.collection('annonces').where('etat', '==', 'encours'))]);
@@ -99,8 +115,8 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
       for (const d of ouverts.docs) tx.update(d.ref, { etat: 'arrete' });
       if (avant.exists && !ouverts.docs.some((d) => d.id === avant.get('id'))) tx.set(refDe(avant.get('id')), { retireLe: maintenant }, { merge: true });
       for (const d of ouverts.docs) if (avant.exists && d.id === avant.get('id')) tx.update(d.ref, { retireLe: maintenant });
-      tx.create(refDe(id), { titre, texte, le: maintenant, jusqua: maintenant + DUREE_MS, par, courriel, prevus, envoyes: 0, echecs: 0, etat: prevus ? 'encours' : 'fini' });
-      tx.set(db.doc(EN_COURS), { id, titre, texte, le: maintenant, jusqua: maintenant + DUREE_MS });
+      tx.create(refDe(id), { titre, texte, sorte, pour, le: maintenant, jusqua: maintenant + DUREE_MS, par, courriel, prevus, envoyes: 0, echecs: 0, etat: prevus ? 'encours' : 'fini' });
+      tx.set(db.doc(EN_COURS), { id, titre, texte, sorte, pour, secours: sorte ? SECOURS[sorte] : null, le: maintenant, jusqua: maintenant + DUREE_MS });
       return ouverts.docs.map((d) => d.id);
     });
     if (!remplace) return false;
@@ -139,7 +155,7 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
   async function courriels(id, maintenant = Date.now()) {
     const a = await refDe(id).get();
     if (!a.exists || a.get('etat') !== 'encours') return;
-    const { titre, texte, le } = a.data();
+    const { titre, texte, sorte, le } = a.data();
     const enRetard = maintenant - le > COURRIELS_MAX_MS;
     const { personnes } = await cibles(maintenant);
     const dejaFaits = new Map((await a.ref.collection('envois').get()).docs.map((d) => [d.id, d.data()]));
@@ -154,7 +170,7 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
         if (ref === 'arrete') arrete = true;
         if (typeof ref === 'string') return 0;
         try {
-          await envoyer(p.email, { titre, texte, prenom: p.prenom });
+          await envoyer(p.email, { titre, texte: [texte, ligneSecours(sorte, p.box)].filter(Boolean).join('\n\n'), prenom: p.prenom });
         } catch (e) {
           logger.warn(`Message aux familles : e-mail pas parti (${p.cle})`, sansAdresse(e));
           await ref.update({ etat: 'echec' }).catch(() => null);
@@ -204,4 +220,4 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
   return { cibles, etat, publier, retirer, courriels, passage };
 }
 
-module.exports = { brancher, lireMessage, aPrevenir, TITRE_MAX, TEXTE_MAX, DUREE_MS, ESSAIS_MAX };
+module.exports = { brancher, lireMessage, ligneSecours, SECOURS, aPrevenir, TITRE_MAX, TEXTE_MAX, DUREE_MS, ESSAIS_MAX };
