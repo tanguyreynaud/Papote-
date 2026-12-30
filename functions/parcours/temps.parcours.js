@@ -122,9 +122,13 @@ test('cinq mois d\'une famille, jour par jour : prélèvements, refus puis retar
   const total = paiements.reduce((t2, p) => t2 + p.amount, 0);
   JOURNAL.push(`total prélevé ${total / 100} € en ${paiements.length} paiements ; e-mails à Paul : ${s.boite.filter((m) => m.a === paul.email).map((m) => m.sujet).join(' / ')}`);
   console.log(JOURNAL.join('\n'));
-  // Réglé 12 jours après le refus : 5 jours en pause, dans le mois qui devient le dernier (31 jours) ; ils n'y sont pas comptés.
+  // Réglé 12 jours après le refus : 5 jours en pause, dans le mois qui devient le dernier ; ils n'y sont pas comptés.
+  // Longueur de ce mois : 28 à 31 jours selon le jour où l'essai tourne (d'une date à la même date du mois suivant).
   const mois = paiements.map((p) => p.amount).filter((x) => x !== 6000);
-  const reduit = Math.round((2990 * 26) / 31);
+  const fin = new Date(s.stripe.etat.abonnements.get(id).ended_at * 1000);
+  const moisAvant = new Date(Date.UTC(fin.getUTCFullYear(), fin.getUTCMonth(), 0)).getUTCDate();
+  const jours = fin.getUTCDate() + moisAvant - Math.min(fin.getUTCDate(), moisAvant);
+  const reduit = Math.round((2990 * (jours - 5)) / jours);
   assert.strictEqual(mois.length, prelevements + 1, 'chaque mois prélevé une fois, plus le dernier mois à l\'arrêt');
   assert.deepStrictEqual(mois.filter((x) => x !== 2990), [reduit], 'le dernier mois, sans les jours de pause');
   assert.strictEqual(total, 6000 + 2990 * prelevements + reduit, '60 € de mise en service + les mois, rien d\'autre');
