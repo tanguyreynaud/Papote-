@@ -2035,3 +2035,10 @@ html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !importan
 @media (prefers-reduced-motion: no-preference) {
   .admin-body .repliable.vient-ouvrir > :not(.repliable-tete) { animation: admin-fondu .2s ease-out; }
 }
+
+/* Démonstration pour Apple et Google (Réglages > Personnes) */
+.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.demo-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; text-align: left; }
+.demo-ligne > span { display: grid; min-width: 0; }
+.demo-ligne:last-child { margin-bottom: 12px; }
+.demo-ligne strong { font-size: .88rem; overflow-wrap: anywhere; user-select: all; }

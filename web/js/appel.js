@@ -48,7 +48,7 @@ const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:
 // c'était l'étape la plus lente au moment de répondre.
 let iceCache = null;
 let iceEnCours = null; // demande déjà partie : partagée, jamais deux à la fois (27/12)
-async function iceServers() {
+export async function iceServers() {
   if (iceCache && Date.now() - iceCache.at < 30 * 60_000) return iceCache.value;
   if (!iceEnCours) {
     iceEnCours = loadIceServers().then((value) => {
@@ -965,6 +965,8 @@ export async function startCall(fid, caller, ui) {
   }
   enAttente.forEach(donnerCandidat);
   enAttente = null;
+  // Compte de démonstration des magasins : sa tablette, jouée par cette page, ne répond qu'à cet appel (tablette-demo.js).
+  window.dispatchEvent(new CustomEvent('papote-appel-ecrit', { detail: { fid, id: callRef.id } }));
   // Deux proches qui appellent au même instant passent tous deux la vérification d'avant la caméra (audit du 19/11) :
   // l'appel écrit le premier garde la tablette, l'autre s'efface et entend « déjà en communication » au lieu de sonner
   // dans le vide puis de lire « n'a pas répondu ». Même instant au serveur : le plus petit identifiant l'emporte.

@@ -96,6 +96,9 @@ function ouvrirBase(database) {
 let db = ouvrirBase(base.database);
 export { db };
 
+/** De quoi ouvrir la même base avec un autre compte (tablette de démonstration, tablette-demo.js). */
+export const reglagesBase = () => ({ config: firebaseConfig, database: base.database });
+
 /** Bucket Storage à utiliser (undefined = celui d'origine). */
 export function bucketUrl() {
   return base.bucket ? `gs://${base.bucket}` : undefined;

@@ -11789,8 +11789,22 @@ $('nom-prepare').addEventListener('submit', async (e) => {
   }
 });
 
+// Examinateurs d'Apple et de Google Play : ils n'ont pas de tablette, l'appli joue celle de leur famille inventée. Ce seul
+// compte (functions/compte-demo.js) ; rien n'est chargé pour les vraies familles.
+const COMPTE_DEMO = 'demo-magasins-examinateur';
+let stopDemo = null;
+function tabletteDemo() {
+  if (session.uid !== COMPTE_DEMO || stopDemo) return;
+  const { fid } = session;
+  let arretee = false;
+  stopDemo = () => { arretee = true; };
+  import('./tablette-demo.js').then((m) => { if (!arretee) stopDemo = m.demarrerTabletteDemo(fid); })
+    .catch((err) => { stopDemo = null; console.warn('Tablette de démonstration pas chargée', err); });
+}
+
 let stopFamily = null;
 function watchFamily() {
+  tabletteDemo();
   stopFamily?.();
   stopFamily = onSnapshot(doc(db, 'families', session.fid), (snap) => {
     if (!snap.exists()) return;
@@ -13689,6 +13703,8 @@ function stopSession() {
   appelsEntrants([]);
   stopFamily?.();
   stopFamily = null;
+  stopDemo?.();
+  stopDemo = null;
   stopInvitations?.();
   stopInvitations = null;
   stopPending?.();
