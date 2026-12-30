@@ -3,7 +3,8 @@
 import {
   db, doc, getDoc, collection, ecouter, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
-import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD } from './ui.js';
+import { notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
+import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
 
 const $ = (id) => document.getElementById(id);
 const JOURS_COURTS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
@@ -186,14 +187,15 @@ function nonAutorise(x, quoi) {
   notice(`Seuls ${qui ? `${qui} et ` : ''}les responsables de la famille peuvent modifier ${quoi}.`);
 }
 
-function deleteButton(label, onConfirm) {
-  const del = document.createElement('button');
-  del.type = 'button';
-  del.className = 'icon-btn del';
-  del.setAttribute('aria-label', label);
-  del.innerHTML = '<svg><use href="#i-trash"/></svg>';
-  del.addEventListener('click', onConfirm);
-  return del;
+// Le bouton « ⋮ » d'une ligne (Tanguy, 29/12) : tout ce qu'on peut y faire est dans son menu.
+function boutonMenu(label, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'icon-btn member-more';
+  b.setAttribute('aria-label', label);
+  b.textContent = '⋮';
+  b.addEventListener('click', onClick);
+  return b;
 }
 
 async function remove(kind, id) {
@@ -201,19 +203,19 @@ async function remove(kind, id) {
   batch.delete(doc(db, 'families', session.fid, kind, id));
   bumpRev(batch, session.fid);
   const parti = await ecrireSansAttendre(batch.commit());
-  // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11).
-  toastAgenda(!parti ? GARDE_SANS_RESEAU : kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé');
+  // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11), dans la fenêtre de la question (29/12).
+  const mot = kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé';
+  return parti ? [mot, '', { bref: true }] : GARDE;
 }
-
-function editButton(label, onClick) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'link small agenda-edit';
-  b.textContent = 'Modifier';
-  b.setAttribute('aria-label', label);
-  b.addEventListener('click', onClick);
-  return b;
-}
+const supprimer = (question, kind, id, li) => questionFaire(question, async () => {
+  const depart = partir(li);
+  await depart.fini;
+  try { return await remove(kind, id); } catch (err) {
+    depart.revenir();
+    console.error(err);
+    throw new Rate(kind === 'reminders' ? 'Le rappel est toujours là' : 'L\'anniversaire est toujours là', 'La suppression n\'a pas marché. Vérifiez la connexion de ce téléphone.');
+  }
+});
 
 // Ligne touchée hors de ses boutons : comme « Modifier » (audit des touchers, 17/11 : rien ne se passait).
 // Icône illustrée à gauche de la ligne (Tanguy, 24/12), dans le style des tuiles de l'accueil. Un rendez-vous à une
@@ -284,6 +286,27 @@ function inchangee(ul, lignes) {
   return false;
 }
 
+/** Le menu « ⋮ » d'un rappel. */
+async function menuRappel(r, li, gere, copiable) {
+  const options = [];
+  if (gere && !document.body.classList.contains('abo-arrete')) { // abonnement arrêté : rien ne part vers la tablette
+    options.push({ label: 'Modifier', value: 'modifier', icone: 'crayon' });
+    options.push(enPause(r)
+      ? { label: unJourSaute(r) && !dejaPasse(r) ? `Le laisser sonner ${jourLong(r.enPauseJusquau).split(' ')[0]}` : 'Reprendre', value: 'pause', icone: 'play' }
+      : { label: 'Mettre en pause', value: 'pause', icone: 'chrono' });
+  }
+  if (copiable) {
+    const sous = noteAgenda(r); // un seul agenda possible : il s'ouvre pendant ce toucher
+    options.push({ label: 'Ajouter à mon agenda', value: 'agenda', icone: 'plus', sous, faire: sous ? () => ajouterAMonAgenda(r, session.family.name) : null });
+  }
+  if (gere) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+  const choix = await chooseAction(r.title, options);
+  if (choix === 'modifier') openEdit('reminders', r);
+  else if (choix === 'pause') pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); });
+  else if (choix === 'agenda' && !noteAgenda(r)) ajouterAMonAgenda(r, session.family.name);
+  else if (choix === 'supprimer') await supprimer(`Supprimer le rappel « ${r.title} » ?`, 'reminders', r.id, li);
+}
+
 function renderReminders() {
   const ul = $('reminders');
   reminders.sort((a, b) => String(a.time || '').localeCompare(String(b.time || ''))); // un rappel sans heure ne casse plus la liste
@@ -321,17 +344,11 @@ function renderReminders() {
       seen.textContent = `${session.family.name} a vu le rappel à ${heureFr(r.lastSeen.slice(11))}`;
       body.append(seen);
     }
-    if (!gere) { ul.append(li); continue; }
-    body.append(editButton(`Modifier le rappel « ${r.title} »`, () => openEdit('reminders', r)));
-    const bPause = document.createElement('button');
-    bPause.type = 'button';
-    bPause.className = 'link small agenda-edit';
-    bPause.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'Reprendre' : `Le laisser sonner ${jourLong(r.enPauseJusquau).split(' ')[0]}`) : enPause(r) ? 'Reprendre' : 'Mettre en pause';
-    bPause.addEventListener('click', () => pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); }));
-    body.append(bPause);
-    li.append(deleteButton('Supprimer ce rappel', async () => {
-      if (await askConfirm(`Supprimer le rappel « ${r.title} » ?`)) { const depart = partir(li); await depart.fini; await remove('reminders', r.id).catch((e) => { depart.revenir(); throw e; }); }
-    }));
+    // Tout est dans le menu « ⋮ » (Tanguy, 29/12), comme pour un membre de la famille ; toucher la carte modifie aussi.
+    // « Ajouter à mon agenda » est pour tous les proches, même ceux qui ne peuvent pas modifier le rappel ; rien à
+    // copier d'un rappel terminé, passé, ou en pause sans date de fin.
+    const copiable = !!premierJour(r);
+    if (gere || copiable) li.append(boutonMenu(`Actions pour le rappel « ${r.title} »`, () => menuRappel(r, li, gere, copiable)));
     ul.append(li);
   }
   });
@@ -366,6 +383,16 @@ function naissanceSoi() {
 /** La fiche de la famille a changé (nom, date de son anniversaire, responsables) : l'onglet suit. */
 export function majAnniversaireSoi() { if (session) renderBirthdays(); }
 
+/** Le menu « ⋮ » d'un anniversaire. Le sien (b.soi) ne se supprime pas : sa date se modifie. */
+async function menuAnniversaire(b, li = null) {
+  const options = [];
+  if (!document.body.classList.contains('abo-arrete')) options.push({ label: 'Modifier', value: 'modifier', icone: 'crayon' });
+  if (!b.soi) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+  const choix = await chooseAction(`Anniversaire ${deOuD(b.name)}${b.name}`, options);
+  if (choix === 'modifier') { if (b.soi) ouvrirSoi(); else openEdit('birthdays', b); }
+  else if (choix === 'supprimer') await supprimer(`Supprimer l'anniversaire ${deOuD(b.name)}${b.name} ?`, 'birthdays', b.id, li);
+}
+
 function renderBirthdays() {
   const ul = $('birthdays');
   const soi = naissanceSoi();
@@ -390,10 +417,7 @@ function renderBirthdays() {
     s.textContent = soon;
     body.append(s);
     if (!gere) { ul.append(li); continue; }
-    body.append(editButton(`Modifier l'anniversaire ${deOuD(b.name)}${b.name}`, () => openEdit('birthdays', b)));
-    li.append(deleteButton("Supprimer l'anniversaire", async () => {
-      if (await askConfirm(`Supprimer l'anniversaire ${deOuD(b.name)}${b.name} ?`)) { const depart = partir(li); await depart.fini; await remove('birthdays', b.id).catch((e) => { depart.revenir(); throw e; }); }
-    }));
+    li.append(boutonMenu(`Actions pour l'anniversaire ${deOuD(b.name)}${b.name}`, () => menuAnniversaire(b, li)));
     ul.append(li);
   }
   });
@@ -412,7 +436,7 @@ function ligneSoi(b) {
   s.className = b.days === 0 ? 'seen small' : 'muted small';
   s.textContent = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
   body.append(s);
-  if (responsable()) body.append(editButton(`Modifier l'anniversaire ${deOuD(b.name)}${b.name}`, ouvrirSoi));
+  if (responsable()) li.append(boutonMenu(`Actions pour l'anniversaire ${deOuD(b.name)}${b.name}`, () => menuAnniversaire(b)));
   return li;
 }
 

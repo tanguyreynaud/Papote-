@@ -93,7 +93,7 @@ test('Résilier : double appui, appui long et retour d\'Android n\'ouvrent qu\'u
 
   // « Résilier quand même » touché deux fois : un seul appel, une seule confirmation.
   await g.doubleAppui(julie, '.dialog-back:not(.closing) .dialog button:has-text("Résilier quand même")');
-  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\. Papote s'arrêtera le/);
+  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\s+Papote s'arrêtera le/);
   await julie.page.waitForTimeout(300);
   assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'une seule confirmation');
   await g.repondre(julie, 'OK');
@@ -109,7 +109,7 @@ test('Résilier : double appui, appui long et retour d\'Android n\'ouvrent qu\'u
 
   // « Garder mon abonnement » touché deux fois : un seul appel, la roue tourne puis la confirmation.
   await g.doubleAppui(julie, '#btn-garder');
-  assert.match(await g.texteFenetre(julie), /Résiliation annulée : votre abonnement continue/);
+  assert.match(await g.texteFenetre(julie), /Résiliation annulée\s+Votre abonnement continue/);
   await g.repondre(julie, 'OK');
   await s.calme();
   assert.strictEqual(g.nbAppels('annulerResiliation'), 1, 'reprise demandée une seule fois');
@@ -126,8 +126,9 @@ test('Résilier sans réseau : message clair et rien d\'enregistré ; le réseau
   await julie.page.click('#btn-resilier');
   await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
-  await julie.page.locator('#abo-page-error', { hasText: /Réessayez|réseau|connexion/ }).waitFor({ timeout: 20_000 });
-  assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'pas de confirmation trompeuse');
+  await g.rate(julie, /connexion/);
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'l\'échec dans la même fenêtre');
+  await g.repondre(julie, 'Fermer');
   assert.ok(!(await famille(fid)).abonnement.resiliationLe, 'rien d\'enregistré');
   // Le bouton est de nouveau utilisable (pas de roue sans fin).
   await julie.page.locator('#btn-resilier:not([data-retour])').waitFor({ state: 'visible' });
@@ -171,12 +172,11 @@ test('Serveur muet puis en panne : la roue tourne, un 2e appui ne relance rien ;
   await julie.page.click('#btn-resilier');
   await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
-  await g.attendreRetourVisible(julie, '#btn-resilier');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog button.tourne').waitFor();
   // Appuis pendant l'attente : ni nouvelle fenêtre, ni nouvel appel.
-  await g.doubleAppui(julie, '#btn-resilier');
   await julie.page.click('#btn-resilier', { force: true }).catch(() => {});
   await julie.page.waitForTimeout(400);
-  assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'pas de 2e « Avant de partir » pendant l\'attente');
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'la même fenêtre, pas de 2e « Avant de partir »');
   assert.strictEqual(muet.attente, 1, 'une seule demande en route');
   await muet.lacher();
   assert.match(await g.texteFenetre(julie), /Résiliation enregistrée/);
@@ -245,7 +245,8 @@ test('Annuler la commande (30 jours) : retour d\'Android = rien d\'annulé ; pen
   await julie.context.setOffline(true);
   await julie.page.click('#btn-retracter');
   await g.repondre(julie, 'Annuler ma commande');
-  await julie.page.locator('#abo-page-error', { hasText: /Réessayez|réseau|connexion/ }).waitFor({ timeout: 20_000 });
+  await g.rate(julie, /connexion/);
+  await g.repondre(julie, 'Fermer');
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');
   await julie.context.setOffline(false);
 
@@ -253,10 +254,10 @@ test('Annuler la commande (30 jours) : retour d\'Android = rien d\'annulé ; pen
   const muet = await g.serveurMuet(julie, 'retracter');
   await julie.page.click('#btn-retracter');
   await g.doubleAppui(julie, '.dialog-back:not(.closing) .dialog button:has-text("Annuler ma commande")');
-  await g.attendreRetourVisible(julie, '#btn-retracter');
-  if (await julie.page.locator('#btn-retracter').isVisible()) await julie.page.click('#btn-retracter', { force: true }).catch(() => {});
+  await julie.page.locator('.dialog-back:not(.closing) .dialog button.tourne').waitFor();
+  await julie.page.click('#btn-retracter', { force: true }).catch(() => {});
   await julie.page.waitForTimeout(400);
-  assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'pas de 2e question pendant l\'attente');
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'la même fenêtre, pas de 2e question');
   assert.strictEqual(muet.attente, 1, 'une seule demande en route');
   await muet.lacher();
   assert.match(await g.texteFenetre(julie), /Commande annulée/);
@@ -297,7 +298,8 @@ test('Résilié, tablette pas rendue : « Garder la tablette et reprendre », re
   await julie.context.setOffline(true);
   await julie.page.click('#btn-reprendre');
   await g.repondre(julie, 'Reprendre');
-  await julie.page.locator('#abo-error', { hasText: /Réessayez|réseau|connexion/ }).waitFor({ timeout: 20_000 });
+  await g.rate(julie, /connexion/);
+  await g.repondre(julie, 'Fermer');
   await julie.context.setOffline(false);
 
   // « Reprendre » touché deux fois : une seule page de paiement demandée, la roue tourne en attendant.

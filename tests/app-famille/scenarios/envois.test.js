@@ -367,11 +367,12 @@ test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, 
   await julie.page.click('#btn-message');
   await julie.page.locator('#messages li.msg.mine', { hasText: 'Bisous de Lyon' }).waitFor();
   assert.strictEqual(await julie.page.inputValue('#message-text'), '');
-  await julie.page.click('.quick-msg:has-text("Bonne nuit")');
-  await julie.page.locator('#messages li.msg.mine', { hasText: 'Bonne nuit' }).waitFor();
+  // Les phrases suivent l'heure (messages-rapides.js) : « Je pense à toi » est là à tout moment.
+  await julie.page.click('.quick-msg:has-text("Je pense à toi")');
+  await julie.page.locator('#messages li.msg.mine', { hasText: 'Je pense à toi' }).waitFor();
   // La bulle s'affiche avant l'accord du serveur : on attend qu'il ait bien les deux.
   const messages = await g.attendreBase(async () => { const l = await postsDe(fid, 'message'); return l.length === 2 && l; }, '2 messages');
-  assert.deepStrictEqual(messages.map((m) => m.text).sort(), ['Bisous de Lyon, à dimanche !', 'Bonne nuit']);
+  assert.deepStrictEqual(messages.map((m) => m.text).sort(), ['Bisous de Lyon, à dimanche !', 'Je pense à toi']);
 
   // Le compteur n'apparaît qu'à 40 caractères de la limite (160).
   await julie.page.fill('#message-text', 'x'.repeat(130));
@@ -394,12 +395,12 @@ test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, 
   await reponse.waitFor();
   assert.match(await reponse.locator('.msg-qui').innerText(), /Mamie Emma/);
 
-  // Julie supprime son message « Bonne nuit » : plus de corbeille sur la carte (23/12), appui long puis « Supprimer ».
+  // Julie supprime son message « Je pense à toi » : plus de corbeille sur la carte (23/12), appui long puis « Supprimer ».
   assert.strictEqual(await julie.page.locator('#messages .bubble-del').count(), 0, 'plus de corbeille sur les messages');
-  await g.appuiLong(julie, '#messages li.msg.mine:has-text("Bonne nuit") .msg-texte', 800);
+  await g.appuiLong(julie, '#messages li.msg.mine:has-text("Je pense à toi") .msg-texte', 800);
   await julie.page.locator('.reac-menu').getByRole('button', { name: 'Supprimer' }).click();
   await g.repondre(julie, 'Supprimer');
-  await julie.page.locator('#messages li.msg', { hasText: 'Bonne nuit' }).waitFor({ state: 'detached' });
+  await julie.page.locator('#messages li.msg', { hasText: 'Je pense à toi' }).waitFor({ state: 'detached' });
   // La bulle part avant l'accord du serveur (vu une fois dans WebKit, 27/11) : on attend qu'il ait bien supprimé.
   const restants = await g.attendreBase(async () => { const l = await postsDe(fid, 'message'); return l.length === 1 && l; }, '1 message');
   assert.deepStrictEqual(restants.map((m) => m.text), ['Bisous de Lyon, à dimanche !']);
@@ -436,7 +437,7 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
 

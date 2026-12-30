@@ -239,6 +239,7 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
     await choix.selectOption({ label: await choix.locator('option', { hasText: tablette.ref }).innerText() });
     const sim = corps.locator('select[aria-label="Carte SIM"]');
     if (await sim.isVisible()) await sim.selectOption({ index: 1 });
+    assert.match(await corps.innerText(), /Carte SIM à mettre : Bouygues\./);
   }
   const numero = corps.locator('.pc-champ', { hasText: 'Numéro de la ligne' }).locator('input');
   if (await numero.count()) {
@@ -276,7 +277,7 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
 async function stockPret() {
   await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
   const tablette = await a.tablettePreparee();
-  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000000011' } }, a.TANGUY);
+  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Bouygues', iccid: '8933010000000000011' } }, a.TANGUY);
   return tablette;
 }
 
@@ -358,6 +359,10 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await tg.page.goto(`${tg.page.url().split('#')[0]}#colis`, { waitUntil: 'commit' });
   await tg.page.locator('[data-taches="Envois,Matériel"] a', { hasText: 'Commande à envoyer' }).click();
   await tg.page.waitForURL(new RegExp(`#commande/${id}$`), { waitUntil: 'commit' });
+  // Une seule information sur la 4G (Tanguy, 29/12) : la carte SIM à mettre.
+  await tg.page.getByText('carte SIM Bouygues').first().waitFor({ timeout: 10_000 });
+  const fiche = await tg.page.locator('body').innerText();
+  assert.doesNotMatch(fiche, /ARCEP|Couverture 4G|Sosh|prévoir la box/);
   await tg.page.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(tg).waitFor();
   const etapes = [];
@@ -394,13 +399,13 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   s.avancer(3);
   assert.strictEqual(tablette.fid, c.fid, 'dans la famille de la commande depuis la préparation du colis');
   assert.ok(!c.tabletteRelieeLe, 'pas encore arrivée');
-  assert.ok(await p.locator('#tablette-en-route').isVisible(), 'l\'appli ne la montre pas arrivée');
+  assert.ok(await p.locator('#attente-tablette').isVisible(), 'l\'appli ne la montre pas arrivée');
   await a.allumer(tablette);
   c = await s.lire(`commandes/${id}`);
   assert.ok(c.tabletteRelieeLe, 'commande : tablette reliée notée');
   assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'chez-client', 'stock : chez le client');
   // L'appli de Marie : « Réglons la tablette » au retour sur l'appli.
-  await p.locator('#tablette-en-route').waitFor({ state: 'hidden', timeout: 20_000 });
+  await p.locator('#attente-tablette').waitFor({ state: 'hidden', timeout: 20_000 });
   await g.revenirSurAppli(marie);
   await p.locator('.intro-back').waitFor({ timeout: 15_000 });
   await capture(marie, 'appli-reglons-la-tablette');
@@ -418,8 +423,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await p.locator('#invite-email-card').waitFor({ state: 'visible' });
   await p.fill('#invite-email', 'paul@exemple.fr');
   await p.click('#form-invite button[type=submit]');
-  await g.repondre(marie, 'Inviter');
-  await g.toast(marie, 'Invitation envoyée à');
+  await g.repondre(marie, 'Inviter', { fait: 'Invitation envoyée' });
   const invit = g.dernierMail('paul@exemple.fr');
   assert.ok(invit, 'e-mail d\'invitation parti');
   const codes = await g.codesEmail('paul@exemple.fr');
@@ -431,7 +435,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   const ecran = await g.vue(paul);
   if (ecran === 'view-moi') { await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme' }); }
   await paul.page.waitForTimeout(1500);
-  if (await g.vue(paul) === 'view-invited') await paul.page.click('#invitations button[type=submit]');
+  if (await g.vue(paul) === 'view-invited') await paul.page.click('#invited-rejoindre');
   await g.attendreVue(paul, 'view-home', 30_000);
   await g.fermerAccueil(paul).catch(() => {});
   await capture(paul, 'proche-invite-accueil');
@@ -598,7 +602,7 @@ test('colis revenu au dépôt (jamais retiré) : commande annulée et remboursé
 test('colis perdu par Mondial Relay : « Colis perdu » dans le ⋮, une autre tablette part avec un nouveau suivi et entre dans la famille ; la perdue jamais', async () => {
   const perdue = await stockPret();
   const autre = await a.tablettePreparee();
-  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000000022' } }, a.TANGUY);
+  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Bouygues', iccid: '8933010000000000022' } }, a.TANGUY);
   const { abonnement: id } = await a.commanderEtPayer({ email: 'marie@exemple.fr', nom: 'Marie Dupont', carte: true, proche: 'Mamie Emma' });
   const tg = await ouvrirAdmin('Tanguy (admin)');
   await envoyerDepuisAdmin(tg, id, perdue);

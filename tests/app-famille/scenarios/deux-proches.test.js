@@ -36,8 +36,8 @@ test('Le même rappel modifié par deux proches en même temps : une seule versi
   await chezPaul.waitFor();
 
   // Les deux ouvrent « Modifier », changent l'heure et valident au même instant.
-  await chezJulie.locator('button', { hasText: 'Modifier' }).click();
-  await chezPaul.locator('button', { hasText: 'Modifier' }).click();
+  await chezJulie.locator('.reminder-title').click();
+  await chezPaul.locator('.reminder-title').click();
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   await paul.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   await julie.page.fill('#rem-time', '10:30');

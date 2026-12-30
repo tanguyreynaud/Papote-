@@ -14,9 +14,9 @@ const espaces = (tel) => tel.replace(/(\d{2})(?=\d)/g, '$1 ');
 
 async function modifier(t, carte) {
   await t.page.click(`#${carte} .setting-modify`);
-  await t.page.locator(`#${carte} .setting-edit`).waitFor({ state: 'visible' });
+  await t.page.locator(`[data-reglage="${carte}"]`).waitFor({ state: 'visible' });
 }
-const enregistrer = (t, carte) => t.page.click(`#${carte} .setting-edit button[type=submit]`);
+const enregistrer = (t, carte) => t.page.click(`[data-reglage="${carte}"] button[type=submit]`);
 
 async function profil(t) {
   await g.ouvrirProfil(t);
@@ -122,7 +122,7 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await paul.page.evaluate(() => history.back());
   await paul.page.locator('#viewer').waitFor({ state: 'hidden' });
   assert.strictEqual(await g.vue(paul), 'view-profile');
-  assert.ok(await paul.page.locator('#my-name-card .setting-edit').isHidden(), 'la carte ne s\'est pas ouverte');
+  assert.ok(await paul.page.locator('[data-reglage="my-name-card"]').isHidden(), 'la carte ne s\'est pas ouverte');
   // Gardés aussi sur ce téléphone : « Vos informations » reprendrait les nouveaux.
   const local = await paul.page.evaluate(() => ({ p: localStorage.getItem('papote.prenom'), g: localStorage.getItem('papote.genre'),
     t: localStorage.getItem('papote.telephone'), v: localStorage.getItem('papote.visage') }));
@@ -139,7 +139,7 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await paul.page.click('#face-remove');
   await paul.page.locator('#face-img').waitFor({ state: 'hidden' });
   await paul.page.locator('#face-attente', { hasText: 'Touchez Enregistrer pour la retirer.' }).waitFor();
-  await paul.page.click('#my-name-card .setting-cancel');
+  await paul.page.click('[data-reglage="my-name-card"] .setting-cancel');
   await paul.page.locator('#face-img').waitFor({ state: 'visible' });
   assert.strictEqual(await paul.page.locator('#face-img').getAttribute('src'), photo, 'Annuler remet la photo');
   assert.strictEqual((await fiche()).face, photo, 'toujours en base après Annuler');
@@ -162,21 +162,12 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   // Paul entre sans numéro (champ laissé vide).
   const { code } = await g.lire(`families/${fid}`);
   await g.seConnecter(paul, 'paul@exemple.fr', `?code=${code}`);
-  await g.attendreVue(paul, 'view-moi');
-  await paul.page.fill('#moi-prenom', 'Paul');
-  await paul.page.click('#form-moi .genre-btn[data-genre="homme"]');
-  await paul.page.setInputFiles('#moi-in', await g.photo({ largeur: 600, hauteur: 600, texte: 'Paul' }));
-  await paul.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await paul.page.selectOption('#moi-jour', '3');
-  await paul.page.selectOption('#moi-mois', '4');
-  await paul.page.selectOption('#moi-annee', '1990');
-  await paul.page.click('#form-moi button[type=submit]');
-  await g.repondre(paul, 'Continuer'); // « Continuer sans numéro ? » (17/12)
+  await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme', tel: '' }); // « Je n'en ai pas », « Continuer sans numéro ? »
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home', 30_000);
   await g.fermerAccueil(paul);
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'paul@exemple.fr').id;
@@ -222,7 +213,12 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
 test('Numéro collé avec des espaces ou en +33 (V4) : gardé en entier, dans « Vos informations » et dans Profil', async () => {
   const paul = await banc.telephone('Paul');
   await g.seConnecter(paul, 'paul@exemple.fr');
-  await g.attendreVue(paul, 'view-moi');
+  await g.moiPage(paul, 'prenom');
+  await paul.page.fill('#moi-prenom', 'Paul');
+  await g.moiSuite(paul);
+  await g.moiPage(paul, 'photo');
+  await paul.page.click('#moi-sans');
+  await g.moiPage(paul, 'tel');
   // Collé (ou rempli par le téléphone) : le texte arrive d'un coup, espaces compris.
   await paul.page.click('#moi-tel');
   await paul.page.keyboard.insertText('06 12 34 56 78');
@@ -256,7 +252,7 @@ test('Prénom vidé (V6) : refusé avec un mot ; prénom changé (V5) : l\'anniv
   await julie.page.fill('#my-name', '   ');
   await enregistrer(julie, 'my-name-card');
   await julie.page.locator('#my-name-error', { hasText: 'Indiquez votre prénom' }).waitFor();
-  assert.ok(await julie.page.locator('#my-name-card .setting-edit').isVisible(), 'la case reste ouverte');
+  assert.ok(await julie.page.locator('[data-reglage="my-name-card"]').isVisible(), 'la case reste ouverte');
   assert.strictEqual((await g.lire(`families/${fid}/members/${uid}`)).name, 'Julie', 'rien d\'écrit');
 
   const rev = (await g.lire(`families/${fid}`)).rev || 0;
@@ -297,24 +293,18 @@ async function motSousLeChamp(t, champ, erreur, motif) {
 }
 
 async function prenomRefuseDansVosInformations(t, quoi) {
-  await g.attendreVue(t, 'view-moi');
-  await t.page.fill('#moi-tel', g.telDe(quoi));
-  await t.page.click('#form-moi .genre-btn[data-genre="homme"]');
-  await t.page.setInputFiles('#moi-in', await g.photo({ largeur: 400, hauteur: 400, texte: quoi }));
-  await t.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await t.page.selectOption('#moi-jour', '3');
-  await t.page.selectOption('#moi-mois', '4');
-  await t.page.selectOption('#moi-annee', '1980');
+  await g.moiPage(t, 'prenom');
   for (const vide of ['', '   ', "- '"]) {
     await t.page.fill('#moi-prenom', vide);
     await t.page.click('#form-moi button[type=submit]');
-    await motSousLeChamp(t, '#moi-prenom', '#moi-prenom-error', /Indiquez votre prénom/);
-    assert.ok(await t.page.locator('#moi-error').isHidden(), `${quoi} : pas d'autre message en bas`);
+    await t.page.locator('#moi-error', { hasText: 'Indiquez votre prénom' }).waitFor({ state: 'visible', timeout: 5_000 });
+    assert.ok(await t.page.locator('#moi-prenom').evaluate((e) => !!e.closest('.pas-faux')), `${quoi} : le champ est montré`);
+    assert.ok(await t.page.locator('[data-moi="prenom"]').isVisible(), `${quoi} : la page du prénom reste`);
     assert.strictEqual(await g.vue(t), 'view-moi', `${quoi} : « Vos informations » reste ouvert (« ${vide} »)`);
   }
   // Une lettre tapée : le mot s'en va tout de suite, avant même « Continuer ».
   await t.page.locator('#moi-prenom').pressSequentially('P');
-  await t.page.locator('#moi-prenom-error').waitFor({ state: 'hidden', timeout: 2_000 });
+  await t.page.locator('#moi-error').waitFor({ state: 'hidden', timeout: 2_000 });
 }
 
 test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape un prénom, parti dès qu\'il est corrigé, rien d\'envoyé', async () => {
@@ -323,8 +313,7 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
   await g.seConnecter(julie, 'julie@exemple.fr');
   await prenomRefuseDansVosInformations(julie, 'premier lancement');
   assert.deepStrictEqual(await g.liste('families'), [], 'rien d\'écrit');
-  await julie.page.fill('#moi-prenom', 'Julie');
-  await julie.page.click('#form-moi button[type=submit]');
+  await g.remplirMoi(julie, { prenom: 'Julie' });
   await julie.page.waitForFunction(() => document.getElementById('view-moi').hidden);
   const tab = await g.tabletteAllumee({ commande: { email: 'julie@exemple.fr' } });
   const fid = await g.installer(julie, tab, { nom: 'Mamie Emma' });
@@ -342,8 +331,7 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'lea@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
-  await g.toast(julie, 'Invitation envoyée à');
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
   const lien = g.lienInvitation(g.dernierMail('lea@exemple.fr').texte);
   const lea = await banc.telephone('Léa');
   await g.seConnecter(lea, 'lea@exemple.fr', `?code=${lien.code}&pour=${lien.pour}`);
@@ -368,8 +356,10 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
 
   // Agenda : prénom d'un anniversaire. Le prénom effacé n'est pas enregistré : en partant, « Enregistrer vos
   // changements ? » (14/12), « Ne pas enregistrer ».
-  await julie.page.click('.nav-item[data-tab="home"]');
+  await julie.page.waitForTimeout(600);
+  await julie.page.click('.dialog-croix');
   await g.repondre(julie, 'Ne pas enregistrer');
+  await julie.page.click('.nav-item[data-tab="home"]');
   await g.attendreVue(julie, 'view-home');
   await g.ouvrirTuile(julie, 'anniversaires');
   const avant = (await g.liste(`families/${fid}/birthdays`)).length;

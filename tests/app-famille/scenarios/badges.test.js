@@ -241,18 +241,28 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
   assert.strictEqual(intents.filter((u) => u.startsWith('intent://sans-pause')).length, 1, 'un seul réglage ouvert');
   assert.strictEqual(await g.vue(julie), 'view-home', 'le 2e appui n\'a pas ouvert la photo de profil');
 
-  // 4. « Ajoutez votre photo » : double appui, le profil s'ouvre, rien d'autre.
+  // 4. « Ajoutez votre photo » (29/12) : double appui, sa fenêtre s'ouvre, rien d'autre. « Plus tard » la laisse due ;
+  // « Choisir ma photo » ouvre le Profil et sa fenêtre « Photo et prénom », avec Appareil photo et Galerie.
   let fichiers = 0;
   julie.page.on('filechooser', () => { fichiers++; });
   await g.doubleAppui(julie, '#face-nudge');
-  await g.attendreVue(julie, 'view-profile');
   await julie.page.waitForTimeout(500);
-  assert.strictEqual(fichiers, 0, 'le 2e appui n\'a rien ouvert dans le profil');
-  assert.strictEqual(await g.fenetresOuvertes(julie), 0);
+  assert.strictEqual(await g.vue(julie), 'view-home', 'le 2e appui n\'a rien choisi dans la fenêtre');
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1);
+  assert.match(await g.texteFenetre(julie), /Ajoutez votre photo[\s\S]*vous reconnaîtra tout de suite/);
+  await g.repondre(julie, 'Plus tard');
+  await seule(julie, 'face-nudge', '1 / 2');
+  await g.ouvrirCarte(julie, '#face-nudge');
+  await g.repondre(julie, 'Choisir ma photo');
+  await g.attendreVue(julie, 'view-profile');
+  await julie.page.locator('[data-reglage="my-name-card"] #face-galerie').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(500);
+  assert.strictEqual(fichiers, 0, 'aucun choix de fichier sans le demander');
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'une seule fenêtre');
   await julie.page.setInputFiles('#in-face-gallery', await g.photo({ texte: 'Julie' }));
   await julie.page.locator('#face-img').waitFor({ state: 'visible' });
   // Écrite au toucher de « Enregistrer » (Tanguy, 14/12).
-  await julie.page.click('#my-name-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="my-name-card"] button[type=submit]');
   await g.toast(julie, 'Photo enregistrée');
   await g.retourAccueil(julie);
 
@@ -426,8 +436,8 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne man
   const texte = await julie.page.locator('#phone-push-text').innerText();
   if (/^Non autorisées/.test(texte)) {
     const etapes = await g.texteFenetre(julie);
-    assert.match(etapes, /Notifications non autorisées/);
-    assert.match(etapes, /Revenez dans Papote/);
+    assert.match(etapes, /Activez les\s+notifications/);
+    assert.match(etapes, /Fermez Papote, puis rouvrez-la/);
     assert.doesNotMatch(etapes, /refus/i);
     await g.repondre(julie, 'Compris');
   } else {

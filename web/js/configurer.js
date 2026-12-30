@@ -8,12 +8,12 @@
 // L'appli parle par window.PapoteAndroid (Ouverture.java) ou window.PapoteiOS + messageHandlers (ios/, Pont.swift).
 
 import { fenetreAutoriser } from './ui.js';
+import { poserScene, poserTitre } from './premiers-pas.js';
 import { dansAppliAndroid, reglagesPuis } from './appli-android.js';
 import { inIosApp, ouvrirReglagesIos, appliIosPrete } from './push.js';
 import { messageNotifications, messageMedia, appareil } from './autorisations.js';
 
 const VU_KEY = 'papote.configure';
-const icone = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
 
 const dansAppli = () => dansAppliAndroid() || inIosApp();
 const ios = () => (inIosApp() ? window.PapoteiOS : {});
@@ -46,7 +46,8 @@ function aFaire(d) {
   const reste = [];
   if (etatAutorisation('notifications') !== 'autorise') reste.push('notifs');
   if (etatAutorisation('camera') !== 'autorise') reste.push('camera');
-  if (!d.monNumero()) reste.push('tel');
+  // « Je n'en ai pas » répondu dans « Vos informations » : pas redemandé ici (Tanguy, 29/12).
+  if (!d.monNumero() && !d.sansNumero?.()) reste.push('tel');
   if (d.contactAFaire()) reste.push('contact');
   return reste;
 }
@@ -66,13 +67,13 @@ export function configurerAFaire(d) {
 /**
  * Ouvre la page. d = {
  *   uid, nom (prénom du proche de la tablette), photo() (sa photo ou null), monNumero() (numéro vérifié ou ''),
- *   ajouterNumero() (fenêtre du numéro puis du code, promesse), contactAFaire(), telTablette() ('06 12 34 56 78'),
+ *   sansNumero() (« Je n'en ai pas » déjà répondu), ajouterNumero() (fenêtre du numéro puis du code, promesse), contactAFaire(), telTablette() ('06 12 34 56 78'),
  *   noterContact(), notifsAutorisees() (range le jeton de ce téléphone : il sonnera)
  * }. Rend une promesse tenue quand la page se ferme.
  *
- * Version A (Tanguy 23/12) : une étape par écran, tout centré, une seule action et une raison qui parle du proche.
- * Étape faite : le rond passe au vert avec une coche, puis l'étape suivante glisse à sa place. « Plus tard » passe à
- * la suivante. Tout fait : « Tout est prêt ! ».
+ * Une étape par écran (Tanguy 23/12), en scène depuis le 30/12 : titre, dessin qui raconte l'étape, une seule action.
+ * Étape faite : le bouton passe au vert, puis l'étape suivante arrive. « Plus tard » passe à la suivante, la flèche
+ * revient à la précédente. Tout fait : « Tout est prêt ! ».
  */
 export function ouvrirConfigurer(d) {
   const lignes = aFaire(d);
@@ -80,74 +81,64 @@ export function ouvrirConfigurer(d) {
   const etat = Object.fromEntries(lignes.map((k) => [k, 'a']));
   const nom = d.nom || 'votre proche';
   const DEF = {
-    notifs: { icone: 'i-bell', titre: `Sachez quand ${nom} voit vos photos`,
+    notifs: { titre: `Sachez quand ${nom} voit vos photos`,
       texte: 'Papote vous prévient dès qu\'elles sont vues.',
       bouton: 'Autoriser les notifications' },
-    camera: { icone: 'i-camera', titre: `Appelez ${nom} en vidéo`,
+    camera: { titre: `Appelez ${nom} en vidéo`,
       texte: 'Papote a besoin de la caméra et du micro, aussi pour envoyer photos et vidéos.', bouton: 'Autoriser la caméra et le micro' },
-    tel: { icone: 'i-phone', titre: `${nom} pourra vous appeler`,
+    tel: { titre: `${nom} pourra vous appeler`,
       texte: 'Sa tablette appellera ce numéro. Un code par SMS le confirme.', bouton: 'Ajouter mon numéro' },
-    contact: { icone: 'i-user-plus', titre: 'Reconnaissez ses appels',
+    contact: { titre: 'Reconnaissez ses appels',
       texte: `Le nom de ${nom} s'affichera quand sa tablette vous appelle.`, bouton: 'Enregistrer son numéro' },
   };
   const bouger = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const page = document.createElement('section');
   page.id = 'configurer';
+  page.className = 'pas pas-plein';
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-modal', 'true');
   page.setAttribute('aria-labelledby', 'configurer-titre');
-  page.innerHTML = `<div class="configurer-haut"><div class="configurer-points" aria-hidden="true">${lignes.map(() => '<i></i>').join('')}</div>
-    <p class="configurer-etape" aria-live="polite"></p></div>
-    <div class="configurer-centre">
-      <div class="configurer-scene">
-        <div class="configurer-hero"><span class="configurer-rond"></span><span class="configurer-proche" aria-hidden="true"></span></div>
-        <h1 id="configurer-titre" tabindex="-1"></h1>
-        <p class="configurer-texte"></p>
-      </div>
+  page.innerHTML = `<button type="button" class="pas-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div class="pas-etapes configurer-points" aria-hidden="true">${lignes.length > 1 ? lignes.map(() => '<i></i>').join('') : ''}</div>
+    <p class="configurer-etape sr-only" aria-live="polite"></p>
+    <div class="pas-corps">
+      <div class="pas-haut"><h1 id="configurer-titre" tabindex="-1"></h1><p class="pas-phrase configurer-texte"></p></div>
+      <div class="pas-scene"></div>
+    </div>
+    <div class="pas-pied">
       <button type="button" class="primary configurer-action"></button>
       <button type="button" class="link configurer-tard">Plus tard</button>
     </div>`;
   const $ = (sel) => page.querySelector(sel);
-  const scene = $('.configurer-scene');
-  const rond = $('.configurer-rond');
+  const corps = $('.pas-corps');
   const action = $('.configurer-action');
   const tard = $('.configurer-tard');
   const points = [...page.querySelectorAll('.configurer-points i')];
-
-  // Le proche, en petit sur le rond : sa photo, sinon son initiale.
-  const proche = $('.configurer-proche');
-  const photo = d.photo?.();
-  if (photo) {
-    const img = document.createElement('img');
-    img.src = photo;
-    img.alt = '';
-    img.addEventListener('error', () => { img.remove(); proche.textContent = initiale(); });
-    proche.append(img);
-  } else proche.textContent = initiale();
-  function initiale() { return (nom.replace(/^(mamie|mamy|papi|papy|grand-m[eè]re|grand-p[eè]re)\s+/i, '')[0] || '♥').toUpperCase(); }
+  const photo = d.photo?.() || '';
 
   let ici = 0; // l'étape à l'écran ; lignes.length = « Tout est prêt ! »
   let occupe = false;
   let enRelais = false;
+  // Revenir en arrière sur une étape déjà faite n'a pas de sens : la flèche mène à la précédente encore à faire.
+  const avant = () => { for (let i = Math.min(ici, lignes.length) - 1; i >= 0; i--) if (etat[lignes[i]] !== 'ok') return i; return -1; };
 
   function peindre() {
     const fin = ici >= lignes.length;
     page.dataset.etape = fin ? 'fin' : lignes[ici];
+    const def = fin ? { titre: 'Tout est prêt !', texte: `${nom} peut vous appeler, et vous ne raterez rien.`, bouton: 'Commencer' } : DEF[lignes[ici]];
     points.forEach((p, i) => { p.className = etat[lignes[i]] === 'ok' ? 'fait' : i === ici ? 'ici' : ''; });
     $('.configurer-etape').textContent = fin ? 'C\'est prêt' : lignes.length > 1 ? `Étape ${ici + 1} sur ${lignes.length}` : '';
-    rond.classList.toggle('ok', fin);
-    rond.innerHTML = icone(fin ? 'i-check' : DEF[lignes[ici]].icone);
-    $('h1').textContent = fin ? 'Tout est prêt !' : DEF[lignes[ici]].titre;
-    $('.configurer-texte').textContent = fin ? `${nom} peut vous appeler, et vous ne raterez rien.` : DEF[lignes[ici]].texte;
-    action.textContent = fin ? 'Aller à l\'accueil' : DEF[lignes[ici]].bouton;
+    $('.pas-retour').hidden = fin || avant() < 0;
+    poserTitre($('h1'), def.titre, def.titre.includes(nom) ? nom : '');
+    $('.configurer-texte').textContent = def.texte;
+    poserScene($('.pas-scene'), fin ? 'fin' : lignes[ici], { nom, photo, tel: d.telTablette?.() || '' });
+    action.textContent = def.bouton;
     action.classList.toggle('attente', occupe);
     action.classList.remove('fait');
-    // Caché sans bouger le reste : la place reste prise, rien ne saute.
     // Le numéro du proche : peut-être déjà dans ses contacts → « Déjà fait » à la place de « Plus tard » (Tanguy 23/12).
     tard.textContent = !fin && lignes[ici] === 'contact' ? 'Déjà fait' : 'Plus tard';
-    tard.style.visibility = fin ? 'hidden' : '';
-    tard.tabIndex = fin ? -1 : 0;
+    tard.hidden = fin;
   }
 
   // L'étape suivante encore à faire (après celle-ci), sinon la fin si tout est fait, sinon fermer.
@@ -156,36 +147,25 @@ export function ouvrirConfigurer(d) {
     return lignes.every((k) => etat[k] === 'ok') ? lignes.length : -1;
   }
 
-  // Passer à l'étape i : l'écran actuel s'efface vers la gauche, le suivant arrive de la droite (comme les onglets).
+  // Passer à l'étape i : l'écran actuel s'efface, le suivant arrive (son titre et sa scène s'animent d'eux-mêmes).
   async function aller(i) {
     if (i < 0) { fermer(); return; }
-    if (bouger) {
-      await Promise.all([scene, action].map((el) => el.animate(
-        [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-24px)' }],
-        { duration: 140, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {})));
-    }
+    if (bouger) await corps.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
     ici = i;
     peindre();
-    if (bouger) {
-      [scene, action].forEach((el) => {
-        el.getAnimations().forEach((a) => a.cancel());
-        el.animate([{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }],
-          { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      });
-    }
+    page.scrollTop = 0;
+    corps.getAnimations().forEach((a) => a.cancel());
+    if (bouger) corps.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     $('h1').focus({ preventScroll: true });
   }
 
-  // Étape faite : coche verte sur le rond, un temps pour la voir, puis la suivante.
+  // Étape faite : bouton vert, un temps pour la voir, puis la suivante.
   async function reussie() {
     if (enRelais) return;
     enRelais = true;
     action.classList.add('attente', 'fait');
     action.textContent = 'C\'est fait';
-    rond.classList.add('ok');
-    rond.innerHTML = icone('i-check');
-    points[ici].className = 'fait';
-    if (bouger) rond.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+    if (points[ici]) points[ici].className = 'fait';
     await new Promise((r) => setTimeout(r, bouger ? 650 : 300));
     // Libre seulement une fois l'étape suivante à l'écran : une relecture pendant le fondu comptait celle-ci deux fois et
     // sautait la suivante (29/12).
@@ -288,8 +268,8 @@ export function ouvrirConfigurer(d) {
   const retour = () => { if (document.visibilityState === 'visible') relire(); };
   const minuterie = setInterval(relire, 1500);
   document.addEventListener('visibilitychange', retour);
+  document.body.append(page); // d'abord dans la page : la scène se mesure
   peindre();
-  document.body.append(page);
   $('h1').focus({ preventScroll: true });
 
   let fini;
@@ -306,6 +286,7 @@ export function ouvrirConfigurer(d) {
     fini();
   }
   action.addEventListener('click', () => { if (ici >= lignes.length) fermer(); else agir(lignes[ici]); });
+  $('.pas-retour').addEventListener('click', () => { const i = avant(); if (!enRelais && !occupe && i >= 0) aller(i); });
   tard.addEventListener('click', () => {
     if (enRelais || occupe) return;
     if (lignes[ici] === 'contact') { d.noterContact(); relire(); return; }

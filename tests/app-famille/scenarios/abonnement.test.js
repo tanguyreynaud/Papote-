@@ -95,7 +95,7 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
 
   await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
-  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\. Papote s'arrêtera le/);
+  assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\s+Papote s'arrêtera le/);
   await g.repondre(julie, 'OK');
   await s.calme();
   await julie.page.locator('#btn-resilier').waitFor({ state: 'hidden' });
@@ -106,7 +106,7 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
 
   await julie.page.click('#btn-garder');
   // Pendant l'appel au serveur, le bouton tourne (retour.js), puis la confirmation reste à l'écran.
-  assert.match(await g.texteFenetre(julie), /Résiliation annulée : votre abonnement continue/);
+  assert.match(await g.texteFenetre(julie), /Résiliation annulée\s+Votre abonnement continue/);
   await g.repondre(julie, 'OK');
   await s.calme();
   await pageAbonnement(julie);
@@ -169,7 +169,7 @@ test('Tablette installée sans commande : prendre l\'abonnement depuis l\'app (p
   await s.calme();
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');
   await julie.page.goto(`${banc.origine}/?abonnement=ok`);
-  assert.match(await g.texteFenetre(julie), /Abonnement activé\. Merci/);
+  assert.match(await g.texteFenetre(julie), /Abonnement activé\s+Merci/);
   await g.repondre(julie, 'OK');
   await g.attendreVue(julie, 'view-home');
   await g.fermerAccueil(julie);
@@ -184,11 +184,15 @@ test('En pause (paiement non réglé) : envois et appels bloqués avec une expli
   // Retard de paiement : bandeau pour la propriétaire, rien de bloqué.
   const graceJusqua = s.Timestamp.fromMillis(Date.now() + 7 * s.JOUR);
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': graceJusqua });
-  await julie.page.locator('#abo-banner', { hasText: 'Le dernier paiement a échoué' }).waitFor();
+  await julie.page.locator('#abo-banner', { hasText: 'Paiement refusé' }).waitFor();
   assert.strictEqual(await paul.page.locator('#abo-banner').isVisible(), false, 'les autres proches ne sont pas inquiétés');
+  assert.match(await julie.page.locator('#abo-banner').innerText(), /À régler avant le .*Tout fonctionne encore jusque-là\./s);
+  // Rien n'est dû chez Stripe dans cet essai (l'état est posé à la main) : le bouton le dit, sans page de paiement.
+  await julie.page.click('#abo-banner-btn');
+  await g.toast(julie, 'Tout est réglé.');
   const [portail] = await Promise.all([
     julie.page.waitForRequest((r) => r.url().startsWith('https://billing.stripe.test/')),
-    julie.page.click('#abo-banner-btn'),
+    g.ouvrirProfil(julie).then(() => julie.page.click('#btn-abo-page')).then(() => julie.page.click('#btn-portail-page')),
   ]);
   assert.ok(portail);
   await julie.page.goto(banc.origine);
@@ -197,21 +201,23 @@ test('En pause (paiement non réglé) : envois et appels bloqués avec une expli
   // Suspendu : tout est en pause, avec une explication adaptée.
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'suspendu' });
   await paul.page.locator('#abo-banner', { hasText: "C'est Julie qui peut régler l'abonnement" }).waitFor();
-  await g.ouvrirTuile(paul, 'messages');
+  // L'accueil n'est plus que cet écran : rien à envoyer ni à appeler (Tanguy, 29/12). Un message déjà ouvert est refusé aussi.
+  for (const id of ['#photo-nudge', '#tile-call', '#tile-phone', '#btn-invite']) assert.strictEqual(await paul.page.locator(id).isVisible(), false, `${id} retiré`);
+  assert.strictEqual(await paul.page.locator('#abo-banner-btn').isVisible(), false, 'rien à régler pour un proche');
+  await paul.page.evaluate(() => document.querySelector('#view-home [data-page="messages"]').click());
+  await g.attendreVue(paul, 'view-messages');
   await paul.page.fill('#message-text', 'Coucou');
   await paul.page.click('#btn-message');
   assert.match(await g.texteFenetre(paul), /Papote est en pause\. Rien n'a été envoyé\. C'est Julie qui peut régler l'abonnement : pensez à lui en parler\./);
   await g.repondre(paul, 'OK');
   await paul.page.click('#view-messages .back');
-  await g.ouvrirTuile(paul, 'photos');
+  await paul.page.click('.nav-item[data-page="photos"]');
+  await g.attendreVue(paul, 'view-photos');
   await paul.page.click('.fab[data-add="photo"]');
   assert.match(await g.texteFenetre(paul), /Papote est en pause/);
   await g.repondre(paul, 'OK');
   assert.strictEqual(await paul.page.locator('#sheet-post').isVisible(), false);
   await g.retourAccueil(paul); // Photos : la barre du bas, plus de flèche (cohérence, 23/11)
-  await paul.page.click('#tile-call');
-  assert.match(await g.texteFenetre(paul), /Papote est en pause/);
-  await g.repondre(paul, 'OK');
-  await julie.page.locator('#abo-banner', { hasText: "Papote est en pause. Réglez l'abonnement : tout revient tout seul." }).waitFor();
+  await julie.page.locator('#abo-banner', { hasText: /Papote est en pause.*Tout revient dès que c'est réglé\./s }).waitFor();
   assert.strictEqual((await g.liste(`families/${fid}/posts`)).some((p) => p.text === 'Coucou'), false);
 });

@@ -1,0 +1,78 @@
+/* Les grands moments animés (Tanguy, 29 et 30/12), js/envols.js : envoi, message, « J'adore », « Mamie a adoré ».
+   L'image FINIE est écrite ici, les animations n'en donnent que le départ ; transform et opacity seulement. */
+.envol { position: fixed; inset: 0; z-index: 930; overflow: hidden; color: var(--text); animation: ev-parait .5s ease-out both; }
+.envol::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, color-mix(in srgb, var(--lueur-fond) 96%, transparent) 46%, var(--lueur-fond)); }
+.envol.ev-sort { opacity: 0; transition: opacity .4s ease-in; pointer-events: none; }
+.envol > * { position: absolute; }
+.ev-tab { left: calc(50% - var(--l) / 2); top: var(--haut); box-sizing: border-box; width: var(--l); height: calc((var(--l) - 18px) / 1.6 + 18px); padding: 9px; border-radius: 22px; background: #1c1a20; box-shadow: inset 0 0 0 1.5px #57525f, 0 22px 46px rgba(50, 35, 90, .34); font-size: calc(var(--l) / 33); animation: ev-tablette 1.2s .1s cubic-bezier(.2, 1.15, .4, 1) both; }
+.ev-adore .ev-tab { transform: rotate(-4deg); }
+.ev-ecran { position: relative; display: flex; gap: .55em; width: 100%; height: 100%; box-sizing: border-box; padding: .55em; overflow: hidden; border-radius: 14px; background: #f3ece1; color: #2e2a78; }
+.ev-carte { flex: 0 0 42%; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 1em; border-radius: .7em; background: #fdfaf5; }
+.ev-video .ev-carte { flex-basis: 48%; }
+.ev-accueil .ev-carte { align-items: center; padding: .5em; background: none; color: #24212f; }
+.ev-accueil .ev-ecran { padding: 0; gap: 0; background: #fdfaf5; }
+.ev-accueil .ev-carte { flex-basis: 45%; }
+.ev-texte { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font: 800 1.75em/1.12 var(--display); overflow-wrap: anywhere; }
+.ev-qui { margin-top: .5em; text-align: right; font-size: 1.05em; font-weight: 700; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-boutons { display: flex; gap: .5em; justify-content: center; margin-top: 1.3em; }
+.ev-bouton { padding: .55em 1.1em; border-radius: 2em; background: #4f46e5; color: #fff; font-size: 1.15em; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.ev-bouton.vert { background: #15803d; }
+.ev-bouton.clair { background: #fff; color: #24212f; box-shadow: 0 1px 4px rgba(50, 35, 90, .2); }
+.ev-accueil .ev-bouton { padding: .55em .8em; font-size: 1em; }
+.ev-sos { padding: .15em .9em; border: 1px solid #fecdd3; border-radius: 2em; background: #fff; color: #be123c; font-weight: 800; }
+.ev-heure { font: 800 3.9em/1.1 var(--display); letter-spacing: -.03em; }
+.ev-jour { font-size: 1.05em; font-weight: 700; }
+.ev-accueil .ev-boutons { margin-top: 1em; }
+.ev-aime { display: grid; place-items: center; width: 2.5em; border-radius: 50%; background: #e11d48; }
+.ev-aime .ev-coeur { position: static; }
+.ev-place { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: .4em; }
+.ev-accueil .ev-place { border-radius: 0; }
+.ev-place > img, .ev-vole-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ev-envoi .ev-place > * { animation: ev-parait .01s 1.36s both; }
+.ev-lire { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 3.6em; height: 3.6em; margin: -1.8em; box-sizing: border-box; padding-left: .2em; border-radius: 50%; background: rgba(255, 255, 255, .95); color: #4f46e5; font-size: 1.2em; }
+.ev-signe { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6em .8em .6em; background: linear-gradient(transparent, rgba(0, 0, 0, .6)); color: #fff; font-size: 1em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* La photo quitte la page : le parent la déplace, l'enfant lui fait faire un arc. Posée, elle laisse sa place à celle de la tablette. */
+.ev-vole { z-index: 2; opacity: 0; animation: ev-vole 1.2s .15s cubic-bezier(.6, 0, .3, 1) backwards, ev-reste 1.55s linear; }
+.ev-vole-image { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; box-shadow: 0 18px 40px rgba(50, 35, 90, .35); animation: ev-arc 1.2s .15s ease-in-out both; }
+@keyframes ev-vole { from { transform: translate(var(--fx), var(--fy)) scale(var(--fz)); } }
+@keyframes ev-reste { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ev-arc { 50% { transform: translateY(-46px) rotate(-8deg); } }
+
+.ev-dit { left: 20px; right: 20px; top: calc(var(--haut) + (var(--l) - 18px) / 1.6 + 44px); display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; font: 800 26px/1.15 var(--display); animation: ev-dit .8s 1.4s cubic-bezier(.16, 1, .3, 1) both; }
+.ev-mots { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.ev-adore .ev-dit { font-size: 28px; animation-delay: 2.3s; }
+.ev-coche { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #15803d; }
+.ev-coche svg { width: 20px; fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.ev-lu { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Les cœurs. */
+.ev-coeur { position: absolute; display: block; pointer-events: none; }
+.ev-coeur svg { display: block; width: 100%; height: auto; stroke: none; }
+.envol .ev-monte { top: calc(var(--haut) + 30px); z-index: 3; }
+.ev-monte { opacity: 0; animation: ev-monte 2s var(--t) cubic-bezier(.2, .6, .4, 1) backwards; }
+.ev-libre { position: fixed; inset: 0; z-index: 935; pointer-events: none; }
+.ev-grand { z-index: 4; animation: ev-grand 1.2s 1.75s cubic-bezier(.2, 1.1, .4, 1) both; }
+.ev-adore .ev-aime .ev-coeur { animation: ev-saute .5s 1.6s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes ev-parait { from { opacity: 0; } }
+@keyframes ev-tablette { from { transform: translateY(480px); } }
+@keyframes ev-dit { from { opacity: 0; transform: translateY(24px); } }
+@keyframes ev-saute { from { opacity: 0; transform: scale(.2); } }
+@keyframes ev-grand { 0% { opacity: 0; transform: translate(var(--gx), var(--gy)) scale(.12); } 12% { opacity: 1; } }
+@keyframes ev-monte { 0% { opacity: 0; transform: scale(.3) rotate(var(--r)); } 16% { opacity: 1; } 65% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--monte)) rotate(calc(var(--r) * -1)); } }
+
+/* « J'adore » : le grand cœur, ses éclats, son vol. */
+.coeur-double { position: fixed; z-index: 940; width: 0; height: 0; pointer-events: none; }
+.ev-battant { left: -66px; top: -61px; animation: ev-battant .9s ease-out both; }
+.ev-eclat { left: -10px; top: -10px; opacity: 0; animation: ev-eclat 1.4s var(--t) cubic-bezier(.16, .8, .4, 1) backwards; }
+@keyframes ev-battant { 0% { opacity: 0; transform: scale(.2) rotate(-10deg); } 30% { opacity: 1; transform: scale(1.16); } 55% { transform: scale(.95); } 80% { transform: scale(1.03); } }
+@keyframes ev-eclat { 0% { opacity: 0; transform: scale(.3); } 15% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); } }
+
+.envol.fixe, .envol.fixe * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ev-battant { animation: ev-parait .15s both; } }
+
+/* L'anniversaire du proche, à l'ouverture de l'appli ce jour-là. */
+.pp-tirage.pp-fete-tirage { padding: 7px 7px 20px; }
+.pp-portrait { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--w); z-index: 3; display: grid; place-items: center; overflow: hidden; box-sizing: border-box; border: 6px solid #fff; border-radius: 50%; background: #4f46e5; color: #fff; font: 800 54px/1 var(--display); box-shadow: 0 14px 30px rgba(50, 35, 90, .3); animation: pp-saute 1s var(--t) cubic-bezier(.2, 1.3, .4, 1) both; }
+.pp-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.fete h1 { outline: none; }

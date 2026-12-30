@@ -66,12 +66,15 @@ const MORCEAUX = [
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
+    'panne-prorata-admin.test.js', // 29/12 (panne finie : rembourser les jours sans tablette ?)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
     'carte-payeur.test.js', // 24/12 (payeur changé dans l'admin : sa carte est demandée)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [
+    'essai-son.test.js', // 29/12 (essai du son dans une seule fenêtre), ~1 min 30
+    'actions-fenetre.test.js', // 29/12 (attente, échec, réponse dans la fenêtre)
     'chaine-commande.test.js', 'roles-etats.test.js', 'roles-etats-7e.test.js', 'clavier-7e.test.js',
     'vieux-telephones-3.test.js', // iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
     // Venus du morceau 2 (iPhone 15 coupé à 25 min le 10/12, le 6e finissait en 5 min).
@@ -91,11 +94,13 @@ const MORCEAUX = [
     'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js', 'admin-payeur.test.js',
     'notifications-2e-passe.test.js', 'fin-accueil.test.js',
     'raccrocher-tablette.test.js', 'retourner-camera.test.js', 'verifier-camera.test.js', 'voir-ecran.test.js',
-    'enregistrer-changements.test.js',
+    'enregistrer-changements.test.js', 'reglages-fenetres.test.js',
     'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
-    'fenetre-numero.test.js', 'reactions.test.js',
+    'fenetre-numero.test.js', 'reactions.test.js', 'coeur-mamie.test.js',
+    'retard-regle.test.js', // 29/12, déplacé du 5 le 30/12 (croisé coupé à 35 min) (arrêt pour impayé annoncé, puis retard réglé)
+    'offrir-admin.test.js', // 25/12 (service offert à une famille abonnée, contrôle de nuit dans « À faire »)
   ],
   // 28/12 : 8e morceau. Avec 7, Chromium atteignait 34 min (le croisé coupe à 35) et WebKit iPhone 15 jusqu'à 42-45 min :
   // les derniers de chaque morceau y passent.
@@ -104,10 +109,11 @@ const MORCEAUX = [
     'visionneuse-bout.test.js',
     'acces.test.js',
     'badge-stockage.test.js',
-    'vie-client.test.js',
+    'vie-client.test.js', 'offre-box.test.js',
     'notifs-historique.test.js',
     'suite-defilement.test.js',
     'premiere-visite.test.js',
+    'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
     'vieux-safari.test.js',
     'admin-ideal.test.js',
     'admin-modifier-telephone.test.js',
@@ -115,6 +121,8 @@ const MORCEAUX = [
     'hors-reseau.test.js',
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
+    'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
+    'perdue-volee.test.js', // 29/12 (tablette perdue ou volée, 200 €)
   ],
 ];
 
