@@ -706,14 +706,18 @@
             </div>
             <form id="form-family-name" class="setting-edit" hidden novalidate>
               <div id="tablet-face-card" class="rg-qui-photo" hidden>
-                <img id="tface-apercu" class="avatar avatar-apercu" alt="" hidden>
-                <!-- Appareil photo, galerie, retirer : dans la fenêtre du réglage, sans en ouvrir une autre (Tanguy, 29/12). -->
-                <div class="face-buttons">
-                  <button type="button" class="secondary photo-changer" id="tface-camera"><svg><use href="#i-camera"/></svg>Appareil photo</button>
-                  <button type="button" class="secondary photo-changer" id="tface-galerie"><svg><use href="#i-photo"/></svg>Galerie</button>
-                  <button type="button" class="secondary photo-retirer-btn" id="tface-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
+                <div class="photo-grande">
+                  <svg class="photo-coeur un" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg><svg class="photo-coeur deux" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg>
+                  <span id="tface-vide" class="photo-vide" aria-hidden="true"></span>
+                  <img id="tface-apercu" alt="Sa photo" hidden>
+                  <!-- Petite croix sur la photo (Tanguy, 30/12) ; « Remettre » la rend, rien n'est écrit avant « Enregistrer ». -->
+                  <button type="button" class="photo-croix" id="tface-remove" aria-label="Retirer la photo" hidden><svg aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
-                <p id="tface-attente" class="photo-attente small" aria-live="polite" hidden></p>
+                <div class="face-buttons">
+                  <button type="button" class="photo-changer" id="tface-camera"><svg aria-hidden="true"><use href="#i-camera"/></svg>Appareil photo</button>
+                  <button type="button" class="photo-changer" id="tface-galerie"><svg aria-hidden="true"><use href="#i-photo"/></svg>Galerie</button>
+                </div>
+                <p id="tface-attente" class="photo-attente" aria-live="polite" hidden><span></span> <button type="button" class="link" id="tface-remettre">Remettre</button></p>
                 <input id="in-tface-camera" type="file" accept="image/*" capture="environment" hidden>
                 <input id="in-tface-gallery" type="file" accept="image/*" hidden>
               </div>
@@ -782,7 +786,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><h2>Sonnerie</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="sons-value" class="setting-value"></p>
             <form id="form-sons" class="setting-edit" hidden>
-              <p class="muted small">« Écouter » joue le son sur votre téléphone, pas sur la tablette.</p>
+              <p class="muted small">Touchez <svg class="son-play" role="img" aria-label="Écouter"><use href="#i-play"/></svg> pour écouter sur votre téléphone.</p>
               <div id="sons-appel" class="son-choix"></div>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
@@ -1062,25 +1066,23 @@
             <div class="setting-head">
               <img id="face-img" class="avatar avatar-qui" alt="" hidden>
               <span id="face-empty" class="avatar avatar-qui avatar-empty"><svg><use href="#i-user"/></svg></span>
-              <div class="rg-qui-tete"><h2 id="my-name-value"></h2><p class="rg-qui-sous">Ma photo et mon prénom</p></div>
+              <div class="rg-qui-tete"><h2 id="my-name-value"></h2><p class="rg-qui-sous">Photo et prénom</p></div>
               <button type="button" class="link setting-modify">Modifier</button>
             </div>
             <form id="form-my-name" class="setting-edit" hidden>
               <div id="ma-photo-card" class="rg-qui-photo">
-                <!-- L'écran d'appel de la tablette en petit : la photo et le prénom y changent en direct (Tanguy, 30/12). -->
-                <p id="face-vue-mot" class="muted">Ce que <span class="grand-name"></span> voit quand vous appelez :</p>
-                <div id="face-vue" class="vue-tablette">
-                  <div class="vue-ecran">
-                    <div class="vue-carte" aria-hidden="true"><b id="face-vue-nom"></b><span class="vue-appelle">vous appelle</span><span class="vue-decrocher">Décrocher</span></div>
-                    <img id="face-apercu" alt="" hidden>
-                  </div>
+                <div class="photo-grande">
+                  <svg class="photo-coeur un" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg><svg class="photo-coeur deux" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg>
+                  <span id="face-vide" class="photo-vide" aria-hidden="true"></span>
+                  <img id="face-apercu" alt="Ma photo" hidden>
+                  <!-- Petite croix sur la photo (Tanguy, 30/12) ; « Remettre » la rend, rien n'est écrit avant « Enregistrer ». -->
+                  <button type="button" class="photo-croix" id="face-remove" aria-label="Retirer la photo" hidden><svg aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
                 <div class="face-buttons">
-                  <button type="button" class="secondary photo-changer" id="face-camera"><svg><use href="#i-camera"/></svg>Appareil photo</button>
-                  <button type="button" class="secondary photo-changer" id="face-galerie"><svg><use href="#i-photo"/></svg>Galerie</button>
-                  <button type="button" class="secondary photo-retirer-btn" id="face-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
+                  <button type="button" class="photo-changer" id="face-camera"><svg aria-hidden="true"><use href="#i-camera"/></svg>Appareil photo</button>
+                  <button type="button" class="photo-changer" id="face-galerie"><svg aria-hidden="true"><use href="#i-photo"/></svg>Galerie</button>
                 </div>
-                <p id="face-attente" class="photo-attente small" aria-live="polite" hidden></p>
+                <p id="face-attente" class="photo-attente" aria-live="polite" hidden><span></span> <button type="button" class="link" id="face-remettre">Remettre</button></p>
                 <input id="in-face-camera" type="file" accept="image/*" capture="user" hidden>
                 <input id="in-face-gallery" type="file" accept="image/*" hidden>
               </div>

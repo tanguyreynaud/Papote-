@@ -5023,7 +5023,9 @@ const PHOTO_ATTENTE = { photo: 'Touchez Enregistrer pour la garder.', retiree: '
 function montrerAttente(id, carte) {
   const attente = photoEnAttente.get(carte);
   $(id).hidden = !attente;
-  if (attente) $(id).textContent = attente.face ? PHOTO_ATTENTE.photo : PHOTO_ATTENTE.retiree;
+  if (!attente) return;
+  $(id).firstElementChild.textContent = attente.face ? PHOTO_ATTENTE.photo : PHOTO_ATTENTE.retiree;
+  $(id).lastElementChild.hidden = !!attente.face; // « Remettre » : seulement après la croix
 }
 
 function avatar(src) {
@@ -5128,23 +5130,35 @@ async function saveTabletFace(face) {
 
 function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => photoChoisie('family-name-card', file)); }
 
-// Changer une photo : « Appareil photo », « Galerie » et « Retirer » sont dans la fenêtre du réglage (29/12 ; avant, une
+// Changer une photo : « Appareil photo », « Galerie » et la croix sont dans la fenêtre du réglage (29/12 ; avant, une
 // deuxième fenêtre les proposait). Ouverts dans le toucher même, sinon le navigateur refuse.
 for (const prefixe of ['face', 'tface']) {
   $(`${prefixe}-galerie`).addEventListener('click', () => ouvrirSelecteur(`in-${prefixe}-gallery`));
   // Vérifié avant d'ouvrir, comme « Envoyer une photo » (04/12).
   $(`${prefixe}-camera`).addEventListener('click', () => ouvrirAppareilVerifie({ id: `in-${prefixe}-camera`, usage: 'photo' }));
 }
+// La croix de la photo : elle disparaît de l'aperçu, « Remettre » (au même endroit que le mot) ou « Annuler » la rend ;
+// seul « Enregistrer » la retire vraiment. Sans photo enregistrée, il n'y a rien à retirer : l'essai est oublié.
+function photoVide(prefixe, champ) {
+  $(`${prefixe}-vide`).textContent = [...$(champ).value.trim()][0]?.toUpperCase() || '';
+  $(`${prefixe}-vide`).parentElement.classList.toggle('sans-coeur', enDeuil());
+}
+for (const [prefixe, carte, champ, enregistree] of [['face', 'my-name-card', 'my-name', () => myFace], ['tface', 'family-name-card', 'family-name', () => photoTablette()]]) {
+  const oublier = () => { photoEnAttente.delete(carte); renderFace(); renderTabletFace(); };
+  $(`${prefixe}-remove`).addEventListener('click', () => {
+    if (enregistree()) mettreEnAttente(carte, null); else oublier();
+    $(enregistree() ? `${prefixe}-remettre` : `${prefixe}-galerie`).focus({ preventScroll: true });
+  });
+  $(`${prefixe}-remettre`).addEventListener('click', () => { oublier(); $(`${prefixe}-remove`).focus({ preventScroll: true }); });
+  $(champ).addEventListener('input', () => photoVide(prefixe, champ));
+}
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
-// « Retirer » attend aussi « Enregistrer » : la photo disparaît de l'aperçu, « Annuler » la remet (plus de question).
-$('tface-remove').addEventListener('click', () => mettreEnAttente('family-name-card', null));
 // La photo touchée s'ouvre en grand, dans la visionneuse des photos (Tanguy, 14/12) ; « Modifier » reste là pour la
 // changer. Sans photo, le rond vide ouvre la fenêtre du réglage, comme toute la ligne.
 $('tface-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPortrait($('tface-img').src, session.family.name); });
 $('in-tface-camera').addEventListener('change', onTabletFaceChosen);
 $('in-tface-gallery').addEventListener('change', onTabletFaceChosen);
 
-$('face-remove').addEventListener('click', () => mettreEnAttente('my-name-card', null));
 $('face-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPortrait($('face-img').src, session.member.name); });
 $('in-face-camera').addEventListener('change', onFaceChosen);
 $('in-face-gallery').addEventListener('change', onFaceChosen);
@@ -9681,11 +9695,16 @@ async function enregistrerReglage(card) {
   const rate = form.querySelector('.reglage-rate');
   rate.hidden = true;
   btn.disabled = true;
-  btn.textContent = 'Un instant…';
+  // Presque toujours écrit en un clin d'œil : « Un instant… » n'apparaît que si ça dure.
+  const lent = setTimeout(() => { btn.textContent = 'Un instant…'; }, 300);
+  let fait = false;
   try {
     if (horsReseau()) throw new PasDeReseauError();
     const avant = reglagesGardes;
+    reglageEcrit = card;
     const rendu = await SETTINGS[card.id].save();
+    // 'suite' : pas fini, la suite arrive (code du numéro de portable) ; la fenêtre se ferme sans dire « Enregistré ».
+    fait = rendu !== false && rendu !== 'suite' && reglagesGardes === avant;
     // Dit à la fin : il remplace « Volumes enregistrés », qui n'est pas encore vrai.
     if (reglagesGardes !== avant) toast(TOAST_REGLAGE_GARDE, 4000);
     return rendu !== false;
@@ -9695,9 +9714,38 @@ async function enregistrerReglage(card) {
     rate.hidden = false;
     return false;
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Enregistrer';
+    clearTimeout(lent);
+    reglageEcrit = null;
+    btn.disabled = fait; // enregistré : la fenêtre se ferme, un 2e appui ne fait rien
+    if (!fait) btn.textContent = 'Enregistrer';
+    else montrerEnregistre(card, btn);
   }
+}
+// Enregistré (Tanguy, 30/12) : le bouton devient vert, « ✓ Enregistré », puis la fenêtre se ferme et la ligne du réglage
+// s'éclaire un instant avec sa nouvelle valeur. Le petit message du bas ne le répète pas (direFait) ; il reste pour ce
+// qui apprend quelque chose : la tablette applique, elle est hors ligne, pas de réseau.
+const ENREGISTRE_MS = 750;
+let reglageEcrit = null; // la carte dont « Enregistrer » est en train d'écrire
+function montrerEnregistre(card, btn) {
+  btn.classList.add('enregistre');
+  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>Enregistré';
+  etatsOuverture.set(card, etatReglage(card)); // croix ou Retour pendant ce temps : plus rien à demander
+}
+async function fermerEnregistre(card) {
+  const fenetre = fenetresReglage.get(card);
+  const btn = formes.get(card).querySelector('button[type=submit]');
+  if (!btn.classList.contains('enregistre')) { closeSetting(card); return; }
+  await new Promise((r) => { setTimeout(r, ENREGISTRE_MS); });
+  if (fenetresReglage.get(card) === fenetre) closeSetting(card); // pas celle qu'on aurait rouverte entre-temps
+  card.classList.remove('vient-de-changer');
+  void card.offsetWidth;
+  card.classList.add('vient-de-changer');
+}
+document.addEventListener('animationend', (e) => { if (e.animationName === 'reglage-eclaire') e.target.classList.remove('vient-de-changer'); });
+// « Photo enregistrée » et les autres : dit dans la fenêtre (et aux lecteurs d'écran), sinon en bas comme avant.
+function direFait(texte, ligne = null) {
+  const mot = reglageEcrit && formes.get(reglageEcrit).querySelector('.reglage-fait');
+  if (mot) mot.textContent = texte; else direSurLigne(ligne, texte);
 }
 
 // On quitte un réglage modifié sans toucher Annuler ni Enregistrer (croix, Retour du téléphone, toucher à côté) : la même
@@ -9716,6 +9764,11 @@ function openSetting(card) {
   const form = formes.get(card);
   reglage.fill?.();
   form.querySelector('.reglage-rate').hidden = true;
+  form.querySelector('.reglage-fait').textContent = '';
+  const enregistrer = form.querySelector('button[type=submit]');
+  enregistrer.classList.remove('enregistre');
+  enregistrer.disabled = false;
+  enregistrer.textContent = 'Enregistrer';
   demanderAvantDePartir(form, false);
   // Ancien numéro : sélectionné quand la personne touche le champ, ce qu'elle tape le remplace (banc du 20/11 : Paul
   // et Inès tapaient à la suite ; Tanguy, 20/11).
@@ -9778,14 +9831,17 @@ document.querySelectorAll('.setting').forEach((card) => {
   rate.className = 'error small reglage-rate';
   rate.setAttribute('role', 'alert');
   rate.hidden = true;
-  actions.before(rate, mot);
+  const fait = document.createElement('p');
+  fait.className = 'sr-only reglage-fait';
+  fait.setAttribute('role', 'status');
+  actions.before(rate, mot, fait);
   // Toute la ligne (icône, titre, valeur, chevron) ouvre le réglage.
   card.addEventListener('click', () => openSetting(card));
   form.addEventListener('input', () => { if (form.classList.contains('quitter')) demanderAvantDePartir(form, false); });
   form.querySelector('.setting-cancel').addEventListener('click', () => closeSetting(card));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (await enregistrerReglage(card)) closeSetting(card);
+    if (await enregistrerReglage(card)) await fermerEnregistre(card);
   });
 });
 
@@ -9869,7 +9925,7 @@ const saveFamily = (data, message, ou = null) => {
     if (!parti) return; // gardé : ecrireReglage le dit
     if (horsLigne) direSurLigne(ligne, `${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
     else if (pourLaTablette) attendreTablette(avant, ligne);
-    else direSurLigne(ligne, message);
+    else direFait(message, ligne);
   });
 };
 
@@ -9904,6 +9960,7 @@ SETTINGS['family-name-card'] = {
   fill() {
     $('family-name').value = session.family.name;
     showError($('family-name-error'), '');
+    photoVide('tface', 'family-name');
   },
   async save() {
     const name = $('family-name').value.trim();
@@ -9923,19 +9980,10 @@ SETTINGS['family-name-card'] = {
       if (session.family.nomAChoisir) await nommerFamillePreparee(session.fid, name);
       else await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { name }));
     }
-    if (photo || nomChange) toast(messagePhoto(photo, nomChange, 'Nom enregistré', 'Photo et nom enregistrés'));
+    if (photo || nomChange) direFait(messagePhoto(photo, nomChange, 'Nom enregistré', 'Photo et nom enregistrés'));
     return true;
   },
 };
-
-// Le prénom tapé s'écrit en même temps sur la petite tablette de la fenêtre.
-function montrerPrenomVue() {
-  const nom = $('my-name').value.trim();
-  $('face-vue-nom').textContent = nom || '\u00a0';
-  // Un long mot (« Bernadette ») s'écrit plus petit, au lieu d'être coupé à côté de la photo.
-  $('face-vue-nom').classList.toggle('long', nom.split(/[\s-]+/).some((mot) => mot.length > 8));
-}
-$('my-name').addEventListener('input', montrerPrenomVue);
 
 // Message après « Enregistrer » d'une carte avec photo : ce qui a vraiment changé.
 const messagePhoto = (photo, autreChange, seulAutre, lesDeux) => (photo && autreChange ? lesDeux
@@ -9943,16 +9991,8 @@ const messagePhoto = (photo, autreChange, seulAutre, lesDeux) => (photo && autre
 
 // Ma photo et mon prénom (Profil) : écrits ensemble, en une fois, au toucher de « Enregistrer ».
 SETTINGS['my-name-card'] = {
-  titre: 'Ma photo et mon prénom',
-  fill() {
-    $('my-name').value = session.member.name;
-    showError($('my-name-error'), '');
-    // Après un décès, plus d'appel : la photo seule, sans la tablette autour.
-    const seule = enDeuil();
-    $('face-vue-mot').hidden = seule;
-    $('face-vue').classList.toggle('photo-seule', seule);
-    montrerPrenomVue();
-  },
+  titre: 'Photo et prénom',
+  fill() { $('my-name').value = session.member.name; showError($('my-name-error'), ''); photoVide('face', 'my-name'); },
   async save() {
     const name = prenomPropre($('my-name').value);
     // Vide (ou sans lettre) : refusé avec un mot, le prénom d'avant reste (audit 17/11 : ignoré sans rien dire).
@@ -9978,7 +10018,7 @@ SETTINGS['my-name-card'] = {
       rememberVisage(photo.face || SANS_VISAGE);
       renderFace();
     }
-    toast(messagePhoto(photo, !!champs.name, 'Prénom enregistré', 'Photo et prénom enregistrés'));
+    direFait(messagePhoto(photo, !!champs.name, 'Prénom enregistré', 'Photo et prénom enregistrés'));
     return true;
   },
 };
@@ -10002,7 +10042,7 @@ SETTINGS['my-tel-card'] = {
     showError($('my-tel-error'), tel ? '' : $('my-tel').value.trim() ? TEL_INVALIDE : TEL_MANQUANT);
     if (!tel) return false;
     if (tel === telPropre(session.member.telephone) && session.member.telephoneVerifieLe) return true;
-    if (tel === telAVerifier() && !codeTelADemander()) { setTimeout(fenetreCodeTel, 300); return true; }
+    if (tel === telAVerifier() && !codeTelADemander()) { setTimeout(fenetreCodeTel, 300); return 'suite'; }
     // Un numéro par proche dans la famille (Tanguy, 13/11) : déjà celui d'un autre proche → refusé, rien n'est écrit.
     const pris = await telPrisPar(tel);
     if (pris) { showError($('my-tel-error'), telDouble(pris)); return false; }
@@ -10011,7 +10051,7 @@ SETTINGS['my-tel-card'] = {
     if (erreur) { showError($('my-tel-error'), erreur); return false; }
     rememberTel(tel);
     setTimeout(fenetreCodeTel, 300); // la carte du réglage se referme d'abord
-    return true;
+    return 'suite';
   },
 };
 
@@ -10032,7 +10072,7 @@ SETTINGS['my-genre-card'] = {
     session.member.genre = genre;
     rememberGenre(genre);
     renderGenre();
-    toast('Enregistré');
+    direFait('Enregistré');
     return true;
   },
 };
@@ -10163,7 +10203,7 @@ SETTINGS['alerte-pas-vue-card'] = {
     const choisi = Number($('alerte-pas-vue-liste').value);
     if (!Number.isInteger(choisi) || choisi < 1 || choisi > 5) return false;
     const message = `Alerte enregistrée : après ${joursTexte(choisi)}`;
-    if (choisi === session.family?.alertePasVueJours) { toast(message); return true; }
+    if (choisi === session.family?.alertePasVueJours) { direFait(message); return true; }
     alertePasVueEnCours = true;
     try {
       await saveFamily({ alertePasVueJours: choisi }, message);
@@ -10211,7 +10251,7 @@ SETTINGS['qualite-visio-card'] = {
     const choisi = document.querySelector('input[name="qualite-visio"]:checked')?.value;
     if (!QUALITES_VISIO[choisi]) return false;
     const message = `Image des appels : ${QUALITES_VISIO[choisi].nom}`;
-    if (choisi === qualiteVisio()) { toast(message); return true; }
+    if (choisi === qualiteVisio()) { direFait(message); return true; }
     const q = QUALITES_VISIO[choisi];
     qualiteVisioEnCours = true;
     try {
@@ -10315,7 +10355,7 @@ SETTINGS['diaporama-card'] = {
     const choisi = document.querySelector('input[name="vitesse-diaporama"]:checked')?.value;
     if (!VITESSES_DIAPORAMA[choisi]) return false;
     const message = `Défilement des photos : ${VITESSES_DIAPORAMA[choisi].toLowerCase()}`;
-    if (choisi === vitesseDiaporama(optionsActuelles())) { toast(message); return true; }
+    if (choisi === vitesseDiaporama(optionsActuelles())) { direFait(message); return true; }
     const { diaporama, ...reste } = sansVocal(optionsActuelles());
     diaporamaEnCours = true;
     try {
@@ -10812,8 +10852,13 @@ function arreterEcoute() {
   try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch { /* déjà arrêté */ }
   bouton.classList.remove('en-cours');
   bouton.removeAttribute('aria-pressed');
-  bouton.querySelector('span').textContent = 'Écouter';
+  icoEcoute(bouton, false);
   motEcoute(bouton, '');
+}
+// Un petit bouton rond (Tanguy, 30/12 : quatre gros « Écouter », c'était chargé) : ▶, puis ■ pendant le son.
+function icoEcoute(bouton, joue) {
+  bouton.innerHTML = `<svg aria-hidden="true"><use href="#i-${joue ? 'stop' : 'play'}"/></svg>`;
+  bouton.setAttribute('aria-label', `${joue ? 'Arrêter' : 'Écouter sur ce téléphone'} : ${bouton.dataset.nom}`);
 }
 // Un mot sous le nom du son, à la place de son petit texte (Tanguy, 29/12). Une page web ne peut pas lire le volume du
 // téléphone : pendant l'écoute, elle rappelle seulement de le monter.
@@ -10838,7 +10883,7 @@ function ecouterSon(bouton, fichier) {
   ecoute = { audio, bouton, veille };
   bouton.classList.add('en-cours');
   bouton.setAttribute('aria-pressed', 'true');
-  bouton.querySelector('span').textContent = 'Arrêter';
+  icoEcoute(bouton, true);
   motEcoute(bouton, MONTER_LE_SON);
   let passes = 1;
   const fini = () => {
@@ -10886,9 +10931,9 @@ $('sons-appel').replaceChildren(...SONS_APPEL.map((x) => {
   if (!x.fichier) { ligne.append(label); return ligne; }
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'setup-essai son-essai';
-  b.setAttribute('aria-label', `Écouter sur ce téléphone : ${x.nom}`);
-  b.innerHTML = '<svg><use href="#i-play"/></svg><span>Écouter</span>';
+  b.className = 'son-essai';
+  b.dataset.nom = x.nom;
+  icoEcoute(b, false);
   b.addEventListener('click', () => ecouterSon(b, x.fichier));
   ligne.append(label, b);
   return ligne;
@@ -10901,8 +10946,9 @@ SETTINGS['sons-card'] = {
     document.querySelectorAll('#sons-appel input').forEach((r) => { r.checked = r.value === id; });
   },
   async save() {
+    arreterEcoute(); // le son se tait dès « Enregistrer »
     const sonAppel = document.querySelector('#sons-appel input:checked')?.value || SONS_APPEL[0].id;
-    if (sonAppel === sonChoisi()) { direSurLigne($('sons-card'), 'Sonnerie enregistrée'); return true; }
+    if (sonAppel === sonChoisi()) { direFait('Sonnerie enregistrée', $('sons-card')); return true; }
     await saveFamily({ sonAppel }, 'Sonnerie enregistrée', $('sons-card'));
     return true;
   },
@@ -11007,7 +11053,8 @@ SETTINGS['meteo-card'] = {
     // Seulement l'interrupteur touché (la ville en place n'a pas changé) : il part seul.
     if (!nouvelle) {
       if (bascule) await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
-      else toast(enPlace ? `Météo : ${enPlace}` : 'Ville pas encore choisie');
+      else if (enPlace) direFait(`Météo : ${enPlace}`);
+      else { toast('Ville pas encore choisie'); return 'suite'; }
       return true;
     }
     // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options

@@ -188,7 +188,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
     await g.attendreBase(async () => (await essaisSon()).length === 0, '« Arrêter » retire la demande');
   }
   await g.repondre(julie, 'Enregistrer');
-  await surLigne(julie, 'volume-card', 'Volumes enregistrés');
+  await g.toast(julie, 'Volumes enregistrés');
   // La tablette repart hors ligne pour la suite (dépannage : « ne redémarrera qu'une fois reconnectée »).
   for (const m of (await g.liste(`families/${fid}/members`)).filter((x) => x.role === 'tablette')) {
     await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.FieldValue.delete() });
@@ -208,7 +208,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true);
   // « Écouter » joue le son SUR LE TÉLÉPHONE (Tanguy, 09/12) : rien n'est demandé à la tablette, la coche ne bouge
   // pas, un seul son à la fois, « Arrêter » ou fermer la carte coupe le son. Chaque son a son « Écouter » (14/12).
-  await julie.page.locator('#form-sons', { hasText: '« Écouter » joue le son sur votre téléphone, pas sur la tablette.' }).waitFor();
+  await julie.page.locator('#form-sons', { hasText: 'pour écouter sur votre téléphone.' }).waitFor();
   assert.strictEqual(await julie.page.locator('#form-sons .son-essai').count(), 4, 'un « Écouter » par son, Défaut compris');
   await julie.page.evaluate(() => {
     window.__sons = [];
@@ -222,23 +222,23 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const classique = '#sons-appel .son-ligne:nth-child(3) .son-essai';
   const defaut = '#sons-appel .son-ligne:nth-child(1) .son-essai'; // 3,7 s
   await julie.page.locator(autrefois).click();
-  await julie.page.locator(`${autrefois}.en-cours`, { hasText: 'Arrêter' }).waitFor();
+  await julie.page.locator(`${autrefois}.en-cours[aria-label^=\"Arrêter\"]`).waitFor();
   assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3']);
   assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true, 'écouter n\'est pas choisir');
   // Un autre son : le premier se tait.
   await julie.page.locator(classique).click();
-  await julie.page.locator(`${classique}.en-cours`, { hasText: 'Arrêter' }).waitFor();
-  await julie.page.locator(`${autrefois}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
+  await julie.page.locator(`${classique}.en-cours[aria-label^=\"Arrêter\"]`).waitFor();
+  await julie.page.locator(`${autrefois}:not(.en-cours)[aria-label^=\"Écouter\"]`).waitFor();
   assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3', 'coupe /sons/sonnerie_autrefois.mp3', 'joue /sons/sonnerie_classique.mp3']);
   // Le même bouton : « Arrêter ».
   await julie.page.locator(classique).click();
-  await julie.page.locator(`${classique}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
+  await julie.page.locator(`${classique}:not(.en-cours)[aria-label^=\"Écouter\"]`).waitFor();
   assert.strictEqual((await sons()).at(-1), 'coupe /sons/sonnerie_classique.mp3');
   // Le son passe deux fois (4 s chacun), puis se tait de lui-même (Tanguy, 14/12).
   await julie.page.evaluate(() => { window.__sons = []; });
   await julie.page.locator(defaut).click();
   await julie.page.locator(`${defaut}.en-cours`).waitFor();
-  await julie.page.locator(`${defaut}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor({ timeout: 15000 });
+  await julie.page.locator(`${defaut}:not(.en-cours)[aria-label^=\"Écouter\"]`).waitFor({ timeout: 15000 });
   assert.deepStrictEqual((await sons()).filter((x) => x.startsWith('joue')), ['joue /sons/sonnerie_defaut.mp3', 'joue /sons/sonnerie_defaut.mp3']);
   // Fermer la carte pendant un son : il se tait.
   await julie.page.locator(autrefois).click();
@@ -251,7 +251,9 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await modifier(julie, 'sons-card');
   await julie.page.locator('#sons-appel .son-ligne:nth-child(4) label').click();
   await enregistrer(julie, 'sons-card');
-  await surLigne(julie, 'sons-card', 'Sonnerie enregistrée');
+  // Dit dans la fenêtre, ou sur la ligne si la tablette est déjà vue hors ligne (l'essai dure plus d'une minute).
+  await julie.page.locator('[data-reglage="sons-card"] .enregistre').waitFor();
+  await julie.page.locator('.dialog-reglage').waitFor({ state: 'detached' });
   const famSons = await g.lire(`families/${fid}`);
   assert.strictEqual(famSons.sonAppel, 'titania');
   assert.ok(!('sonArrivee' in famSons), 'le son des envois n\'est plus écrit');
@@ -392,17 +394,18 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   await g.attendreVue(paul, 'view-profile');
   assert.match(await paul.page.locator('#account-email').innerText(), /paul@exemple\.fr/);
   await modifier(paul, 'my-name-card');
-  // La petite tablette de la fenêtre : le prénom tapé s'y écrit en direct (Tanguy, 30/12).
-  const vue = paul.page.locator('#face-vue');
-  assert.match(await vue.innerText(), /^Paul\s+vous appelle\s+Décrocher$/);
   await paul.page.fill('#my-name', 'Paulo');
-  assert.match(await vue.innerText(), /^Paulo\s+vous appelle/);
   await enregistrer(paul, 'my-name-card');
   await g.toast(paul, 'Prénom enregistré');
   await modifier(paul, 'my-genre-card');
   assert.strictEqual(await paul.page.isChecked('input[name="my-genre"][value="homme"]'), true);
   await paul.page.check('input[name="my-genre"][value="femme"]');
   await enregistrer(paul, 'my-genre-card');
+  // « ✓ Enregistré » dans le bouton, la fenêtre se ferme seule, la ligne s'éclaire ; rien ne le répète en bas (30/12).
+  await paul.page.locator('.dialog-reglage .enregistre', { hasText: 'Enregistré' }).waitFor();
+  await paul.page.locator('#my-genre-card.vient-de-changer').waitFor();
+  await paul.page.locator('.dialog-reglage').waitFor({ state: 'detached' });
+  assert.strictEqual(await paul.page.locator('#toast').isVisible(), false);
   await g.toast(paul, 'Enregistré');
   await g.attendreBase(async () => { const m = await g.lire(`families/${fid}/members/${uid}`); return m.name === 'Paulo' && m.genre === 'femme'; }, 'profil enregistré');
   await paul.page.setInputFiles('#in-face-gallery', await g.photo({ texte: 'Paulo' }));
@@ -410,6 +413,19 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   await enregistrer(paul, 'my-name-card');
   await g.toast(paul, 'Photo enregistrée');
   await paul.page.locator('#face-img').waitFor({ state: 'visible' });
+  // La croix sur la photo (Tanguy, 30/12) : au moins 48 px sous le doigt ; « Remettre » rend la photo, rien n'est écrit.
+  await modifier(paul, 'my-name-card');
+  const croix = await paul.page.locator('#face-remove').boundingBox();
+  assert.ok(croix.width >= 48 && croix.height >= 48, `croix trop petite : ${croix.width}x${croix.height}`);
+  await paul.page.click('#face-remove');
+  await paul.page.locator('#face-apercu').waitFor({ state: 'hidden' });
+  assert.strictEqual(await paul.page.locator('#face-vide').innerText(), 'P');
+  await paul.page.click('#face-remettre');
+  await paul.page.locator('#face-apercu').waitFor({ state: 'visible' });
+  assert.strictEqual(await paul.page.locator('#face-attente').isVisible(), false);
+  assert.ok((await g.lire(`families/${fid}/members/${uid}`)).face, 'la photo est toujours là');
+  await paul.page.click('.dialog-reglage .setting-cancel');
+  await paul.page.locator('.dialog-reglage').waitFor({ state: 'detached' });
   await paul.page.click('#apparence-card summary');
   await paul.page.click('[data-theme-choice="dark"]');
   assert.strictEqual(await paul.page.evaluate(() => document.documentElement.dataset.theme), 'dark');

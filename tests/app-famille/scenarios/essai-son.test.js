@@ -110,7 +110,7 @@ test('volumes : une seule fenêtre, « La tablette sonne » quand elle sonne vra
   // « Enregistrer » enregistre, ferme, et la page le montre.
   await fenetre(julie).locator('button', { hasText: 'Enregistrer' }).click();
   await fenetre(julie).waitFor({ state: 'detached' });
-  await julie.page.locator('#volume-card.dit .reglage-etat', { hasText: 'Volumes enregistrés' }).waitFor();
+  await g.toast(julie, 'Volumes enregistrés');
   await capture(julie, 'volumes-5-enregistre');
   assert.strictEqual((await g.lire(`families/${fid}`)).volumeSonnerie, 60);
   await julie.page.locator('#volume-text', { hasText: 'Sonnerie 60 · Vidéos 80' }).waitFor();

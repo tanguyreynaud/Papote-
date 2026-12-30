@@ -17,7 +17,7 @@ const capture = async (t, nom) => {
 const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog-reglage');
 const TABLETTE = { 'family-name-card': 'Photo et nom', 'volume-card': 'Volumes de la tablette', 'sons-card': 'Sonnerie', 'qualite-visio-card': 'Qualité des appels vidéo',
   'sleep-card': 'Nuit', 'diaporama-card': 'Défilement des photos', 'meteo-card': 'Météo', 'sos-ordre-card': 'Ordre d\'appel et SOS', 'alerte-pas-vue-card': 'Alerte d\'inactivité' };
-const PROFIL = { 'my-name-card': 'Ma photo et mon prénom', 'my-tel-card': 'Mon numéro de portable', 'my-genre-card': 'Je suis' };
+const PROFIL = { 'my-name-card': 'Photo et prénom', 'my-tel-card': 'Mon numéro de portable', 'my-genre-card': 'Je suis' };
 
 async function ouvrirChacun(t, cartes) {
   const { page } = t;
