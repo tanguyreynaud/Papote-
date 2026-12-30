@@ -44,6 +44,12 @@ test('Attestations : un remboursement ne dépasse jamais la part service de sa f
   assert.deepStrictEqual(m, {});
 });
 
+test('Attestations : jours de pause retirés de la facture (ligne négative) déduits', () => {
+  const factures = [{ id: 'f', client: 'c', payeeLe: paris('2027-05-01T10:00:00+02:00'), lignes: [{ description: 'Papote', montant: 2990 }, { description: 'Jours de pause non comptés : 20 sur 30', montant: -1993 }] }];
+  assert.strictEqual(a.montantsParClient({ factures, remboursements: [], annee: 2027 }).c.centimes, 997);
+  assert.deepStrictEqual(a.montantsParClient({ factures, remboursements: [{ facture: 'f', montant: 997, le: paris('2027-05-10T10:00:00+02:00') }], annee: 2027 }), {});
+});
+
 test('Attestations : remises Stripe déduites de la ligne', () => {
   const f = a.versFacture({ id: 'in_1', customer: 'cus_1', created: 1, status_transitions: { paid_at: 2 }, subscription_details: { metadata: { fid: 'F' } },
     lines: { data: [{ description: 'Mise en service', amount: 6000, discount_amounts: [{ amount: 6000 }] }, { description: 'Papote', amount: 2990 }] } });

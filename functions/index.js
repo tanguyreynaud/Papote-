@@ -1344,14 +1344,17 @@ exports.resilierSansCompte = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.a
       res.json({ etat: 'termine', famille: require('./nom-famille').nomDonne(fam) });
       return;
     }
-    if (abo.cancel_at) {
+    // Arrêt automatique pour impayé : régler l'annulerait. Le client qui résilie ici est enregistré à son tour, comme dans l'appli.
+    if (abo.cancel_at && !arretAnnulable(abo)) {
       res.json({ etat: 'deja', le: abo.cancel_at * 1000, famille: require('./nom-famille').nomDonne(fam) });
       return;
     }
     if (d.confirmer !== true) {
       const maintenant = Date.now();
       const le = regles.premierPrelevementDe(abo, maintenant) || regles.dateResiliation(finDePeriodeMs(abo), maintenant);
-      res.json({ etat: 'a-confirmer', le, famille: require('./nom-famille').nomDonne(fam) });
+      // enPause : la page ne dit pas « tout continue de marcher » à une famille en pause pour impayé.
+      const enPause = Boolean(fam && fam.abonnement && fam.abonnement.stripeSubscriptionId === commande.id && fam.abonnement.statut === 'suspendu');
+      res.json({ etat: 'a-confirmer', le, famille: require('./nom-famille').nomDonne(fam), ...(enPause ? { enPause } : {}) });
       return;
     }
     const { le } = await arreterAbonnement({ fid, fam, id: commande.id, parPapote: false });
@@ -1757,6 +1760,9 @@ async function montantPaye(abonnementId) {
   return (await facturesPayees(abonnementId)).reduce((t, f) => t + f.amount_paid, 0);
 }
 
+// Prélèvement contesté puis commande annulée : rendre la somme à la main la rendrait deux fois.
+const DEJA_REPRIS = ['Ne rien rembourser à la main pour l\'instant : regardez d\'abord le litige dans Stripe.', 'Le client a contesté ce prélèvement : sa banque lui a déjà rendu l\'argent.'];
+
 // Rembourse tout ce qui a été payé pour cet abonnement, moins « retenue » (éléments manquants au retour, centimes).
 // Rejouable sans double remboursement ; ce qui a déjà été remboursé, ici ou à la main dans Stripe, compte comme fait.
 // → total rendu au client.
@@ -1906,7 +1912,7 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
     await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'retractation.enCours': FieldValue.delete() });
     // Papote est prévenu (audit argent, 11/11, A2) : le client vient de lire « nous le faisons à la main ».
     await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, await ref.get(),
-      [`Rembourser ${mail.euros(montant)} depuis Stripe.`, `La commande est annulée (avant l'envoi), mais Stripe a refusé le remboursement (${e.message}).`]);
+      gestion.repriseParLaBanque(e) ? DEJA_REPRIS : [`Rembourser ${mail.euros(montant)} depuis Stripe.`, `La commande est annulée (avant l'envoi), mais Stripe a refusé le remboursement (${e.message}).`]);
     throw new HttpsError('internal', 'La commande est annulée, mais le remboursement a échoué : nous le faisons à la main.');
   }
 }
@@ -2734,6 +2740,19 @@ async function sepaEnregistre(session) {
   logger.info(`Famille ${meta.fid} : passée au prélèvement SEPA.`);
 }
 
+// Tablette jamais rendue, prélèvement SEPA refusé par la banque quelques jours après : mise en demeure au client et Papote
+// prévenu, comme pour un refus immédiat (restitutions).
+async function direNonRenduRefuse(snap, erreur) {
+  const c = snap.data();
+  const montant = regles.penaliteRestitution(c);
+  if (c.email) {
+    await envoyerMail(c.email, mail.miseEnDemeure({ nom: c.nom, montant, impaye: require('./dette').enCours(c) }))
+      .catch((e) => logger.error(`Commande ${snap.id} : mise en demeure non partie`, e.message));
+  }
+  await prevenirPapote(`Tablette non rendue, prélèvement refusé : ${c.nom || c.email || snap.id}`, snap,
+    ['Relancer le prélèvement depuis Stripe, ou voir avec le client.', `La tablette n'a pas été rendue avant le ${mail.dateEnClair(c.restitution.avant.toMillis())} et le prélèvement de ${mail.euros(montant)} a été refusé (${erreur}).`]);
+}
+
 // Prélèvements faits hors de l'abonnement : le dernier mois (facture « dernierMois ») et le matériel non
 // rendu (paiement « non rendu »). En SEPA, la banque peut refuser quelques jours après : l'admin le voit
 // dans « À faire » (dernierMois.statut ou restitution.statut « echec »).
@@ -2767,16 +2786,21 @@ async function paiementAPart(type, objet) {
     // « non rendu » ci-dessous : la description de la casse le contient aussi (facture du matériel).
     await gestion.casses.refusTardif(meta.commande, objet.id, erreurPaiement(objet.last_payment_error));
   } else if (type === 'payment_intent.payment_failed' && /non rendu/.test(objet.description || '')) {
-    const r = snap.get('restitution');
-    if (!r) return;
-    // Refus d'un ancien essai arrivé en retard : le retour est réglé par un autre paiement.
-    if (r.statut === 'rendue' && r.paiement && r.paiement !== objet.id) return;
-    await ref.update({
-      'restitution.statut': 'echec',
-      'restitution.erreur': erreurPaiement(objet.last_payment_error) || 'Prélèvement refusé par la banque',
-      'restitution.majLe': FieldValue.serverTimestamp(),
+    const erreur = erreurPaiement(objet.last_payment_error) || 'Prélèvement refusé par la banque';
+    const avant = await db.runTransaction(async (tx) => {
+      const c = await tx.get(ref);
+      const r = c.get('restitution');
+      // Encore « attendue » : refus immédiat, noté et annoncé par celui qui vient de prélever (restitutions, tabletteRendue).
+      if (!r || !['facturee', 'rendue'].includes(r.statut)) return null;
+      // Refus d'un ancien essai arrivé en retard : le retour est réglé, ou par un autre paiement.
+      if (r.paiement !== objet.id) return null;
+      tx.update(ref, { 'restitution.statut': 'echec', 'restitution.erreur': erreur, 'restitution.majLe': FieldValue.serverTimestamp() });
+      return r.statut;
     });
-    await prevenirPapote(`Prélèvement du matériel refusé : ${snap.get('nom') || snap.get('email') || snap.id}`, snap);
+    if (!avant) return;
+    // Matériel jamais rendu, prélevé en SEPA puis refusé quelques jours après : même suite qu'un refus immédiat.
+    if (avant === 'facturee') await direNonRenduRefuse(snap, erreur);
+    else await prevenirPapote(`Prélèvement du matériel refusé : ${snap.get('nom') || snap.get('email') || snap.id}`, snap);
   }
 }
 
@@ -4224,7 +4248,7 @@ async function finirRetour(snap) {
       const aRendre = retractation - (r.retenue || 0);
       await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': aRendre });
       await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, snap,
-        [`Rembourser ${mail.euros(aRendre)} depuis Stripe.`, `La tablette est revenue, mais Stripe a refusé le remboursement (${e.message}).`]);
+        gestion.repriseParLaBanque(e) ? DEJA_REPRIS : [`Rembourser ${mail.euros(aRendre)} depuis Stripe.`, `La tablette est revenue, mais Stripe a refusé le remboursement (${e.message}).`]);
       return;
     }
   }

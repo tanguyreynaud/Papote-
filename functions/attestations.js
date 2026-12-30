@@ -56,7 +56,8 @@ function montantsParClient({ factures, remboursements, annee }) {
   const clientDe = {};
   const res = {};
   for (const f of factures || []) {
-    const eligible = (f.lignes || []).filter(ligneEligible).reduce((t, l) => t + Math.max(0, Number(l.montant) || 0), 0);
+    // Lignes négatives comprises (jours de pause retirés d'un mois, pause-impaye.js) : ce qui a vraiment été payé.
+    const eligible = Math.max(0, (f.lignes || []).filter(ligneEligible).reduce((t, l) => t + (Number(l.montant) || 0), 0));
     eligibleDe[f.id] = eligible;
     clientDe[f.id] = f.client;
     if (!f.client || !dans(f.payeeLe) || !eligible) continue;
