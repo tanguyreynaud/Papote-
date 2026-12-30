@@ -57,7 +57,7 @@ function scene(haut, html, cls = '') {
 
 // Téléphone qui peine : si les images de l'animation arrivent trop lentement, la scène se pose tout de suite, finie.
 const SACCADE_MS = 50;
-function menager(s) {
+export function menager(s) {
   if ((navigator.deviceMemory && navigator.deviceMemory <= 2) || navigator.connection?.saveData) { s.classList.add('fixe'); return; }
   let avant = 0;
   let lentes = 0;

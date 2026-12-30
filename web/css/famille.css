@@ -1211,41 +1211,15 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 
 /* ---------- Connexion ---------- */
 
-.login-hero { text-align: center; margin: 6vh 0 24px; }
-.login-logo { width: 88px; height: 88px; }
-.login-hero .brand { margin-top: 10px; }
-.login-hero p { margin: 4px 0 0; }
 .google-btn { background: var(--surface); color: var(--text); border: 1px solid var(--line); min-height: 54px; margin-top: 0; }
 .google-btn svg { width: 22px; height: 22px; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin: 16px 0 0; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-/* Lien de connexion parti (08/12, refaite le 09/12) : le dessin et le titre sur une ligne, l'adresse dans son cadre,
-   une phrase, puis deux petits boutons de même taille côte à côte, avec une touche de bleu. */
-.mail-parti { animation: arrive .28s ease both; }
-/* Centrée (Tanguy, 17/12) : le dessin au-dessus du titre, tout le texte au milieu, comme le logo et la phrase au-dessus. */
-/* Même chose pour les autres cartes « un message, un bouton » de la connexion : « Entrer dans Papote », « Encore une
-   étape » (lien à copier pour l'appli iPhone), « Entrez votre code », et le mot sur Messenger. Les formulaires à remplir
-   (adresse, « Confirmez votre adresse ») restent alignés à gauche, comme leurs champs. */
-.mail-parti, #link-direct, #link-appli, #form-code, #login-autre-appli { text-align: center; }
-#form-code .error { text-align: center; }
+#login-autre-appli { text-align: center; }
 /* Le titre « Recevoir un lien de connexion par e-mail » au milieu, comme « Continuer avec Google » au-dessus (Tanguy,
    17/12). L'adresse se tape toujours depuis la gauche ; le message d'erreur sous la carte suit le titre. */
 #login-email-titre { display: block; text-align: center; }
 #login-error { text-align: center; }
-.mail-parti-tete { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 12px; }
-.mail-parti-icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.mail-parti-icone svg { width: 22px; height: 22px; }
-.mail-parti h2 { margin: 0; }
-.mail-parti p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.mail-parti-adresse { display: block; margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-weight: 700; }
-/* Côte à côte et de même taille quand les deux tiennent sur une ligne, l'un sous l'autre sinon (petits téléphones) :
-   jamais un bouton coupé sur deux lignes (revue mesurée, 09/12). */
-.mail-parti-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: 10px; margin-top: 14px; }
-/* Deux couleurs (Tanguy, 10/12) : « Renvoyer le lien » en bleu plein, « Changer d'adresse » en contour, même taille.
-   11/12 (Tanguy, « pas la même taille ») : même taille de texte aussi, 16 px (« Changer d'adresse » gardait les 15 px des
-   boutons clairs). */
-.mail-parti-actions .primary { font-size: 16px; white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; font-weight: 700; }
-.mail-parti-actions .secondary { font-size: 16px; border-color: rgba(79, 70, 229, .35); white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
 /* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
 /* Gris lisible (contraste 5:1) plutôt qu'estompé : le texte reste net pour une vue faible (revue d'accessibilité, 09/12). */
 .grise-explique { filter: grayscale(1); }
@@ -1255,9 +1229,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }
 #email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
 /* « Demande envoyée » : un mot posé, pas une roue qui tourne sans fin (elle faisait croire à un chargement, 14/12). */
-.pending-fort { font-weight: 700; margin: 10px 0 14px; }
-#view-pending .card .muted { margin: 0 0 10px; }
-#view-pending .card .muted:last-child { margin-bottom: 2px; }
 .pending-sortie { font-size: .9rem; font-weight: 500; }
 
 /* ---------- Plusieurs familles, demandes ---------- */
@@ -1802,18 +1773,9 @@ a { text-decoration: none; }
 .genre-btn[aria-checked="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .genre-choix + .primary { margin-top: 20px; }
 /* Ma photo à l'inscription : un petit rond (souhait de Tanguy), centré, avec un badge appareil photo. */
-.moi-visage { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; margin: 4px 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; }
-.moi-rond { position: relative; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); }
-.moi-rond img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .moi-rond > svg[hidden], .moi-rond img[hidden] { display: none; }
-.moi-rond > svg { width: 40px; height: 40px; color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.moi-rond:has(img:not([hidden])) { border-style: solid; border-color: var(--accent); }
-.moi-badge { position: absolute; right: -2px; bottom: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fond); color: var(--accent-text); border: 3px solid var(--surface); }
-.moi-badge svg { width: 16px; height: 16px; }
-#moi-visage-titre { color: var(--accent); margin-top: 6px; }
 .moi-date { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.3fr); gap: 8px; }
 .moi-date select, .moi-date .liste-papote { margin-top: 0; padding-left: 12px; padding-right: 8px; }
-#form-moi .primary { margin-top: 20px; }
 
 /* 50 messages écrits aujourd'hui (A12) : la barre d'écriture laisse place à un mot calme jusqu'à minuit. */
 .chat-bar.limite > :not(.limite-note) { display: none; }
@@ -3128,8 +3090,6 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
   .error:not([hidden]) { animation: fade-in .2s ease-out; }
 }
 /* Code à 6 chiffres (appli installée sur iPhone) : gros chiffres centrés, espacés, lisibles d'un coup d'œil. */
-.code-saisie { text-align: center; font-size: 1.9rem; font-weight: 700; letter-spacing: .18em; font-family: var(--display); font-feature-settings: 'zero' 0; padding-block: 14px; margin-bottom: 14px; }
-.code-saisie::placeholder { font-weight: 400; opacity: .75; }
 /* Écran d'appel : « Vidéo » et « Raccrocher » gardent leur dessin d'avant (Tanguy, 03/12 au soir : la même largeur
    forcée allait trop loin pour Raccrocher). Les autres boutons côte à côte restent de même largeur. */
 
@@ -3577,9 +3537,6 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .dialog-champ { text-align: center; }
 .dialog-champ .dialog-icone { display: flex; margin: 0 auto 14px; }
 /* Étape « Confirmez votre numéro » (17/12) */
-.moi-tel .tel-code { margin: 14px 0 6px; }
-.moi-tel button.wide { margin-top: 10px; }
-.moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }
 /* Phrase grise sous le titre d'un menu : pourquoi un choix manque (rappels, 19/12). */
 .dialog-menu-note > p { color: var(--muted); font-size: .92em; margin: 0 0 4px; }
 
@@ -3930,7 +3887,6 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 .gros-pb .rg-ligne:nth-child(1) .rg-ico { --f1: #0b5fa5; --f2: #1f7dba; }
 .gros-pb .rg-ligne:nth-child(2) .rg-ico { --f1: #9a4a08; --f2: #c26a14; }
 .gros-pb .rg-ligne:nth-child(3) .rg-ico { --f1: #4338ca; --f2: #6366f1; }
-.mail-parti-icone { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
 /* Aide ouverte depuis une page : la flèche et le titre à la même place que sur les autres pages. */
 #view-support:not(.depuis-barre) .page-head { padding-left: 8px; }
 /* Titre vert de « C'est fait » : le vert clair du mode sombre, lisible sur fond noir. */

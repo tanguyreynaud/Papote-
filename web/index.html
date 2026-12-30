@@ -48,6 +48,7 @@
   </style>
   <link rel="stylesheet" href="css/famille.css">
   <link rel="stylesheet" href="css/scenes.css">
+  <link rel="stylesheet" href="css/premiers-pas.css">
   <!-- Modules de l'app demandés tous d'un coup : sans cette liste, le navigateur ne découvre chaque fichier
        qu'après avoir lu celui qui l'importe (un aller-retour réseau de plus à chaque niveau). -->
   <link rel="modulepreload" href="js/famille.js">
@@ -211,18 +212,26 @@
     </script>
 
     <!-- Connexion -->
-    <section id="view-login" class="page-pad" hidden>
-      <div class="login-hero">
-        <img src="icons/icon.svg" alt="" class="login-logo">
-        <h1 class="brand">Papote</h1>
-        <p class="muted" id="login-phrase">Les photos et les messages de la famille, en sécurité.</p>
+    <section id="view-bienvenue" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="bienvenue-titre">Bienvenue sur Papote</h1>
+        <p class="pas-phrase">Les photos, les messages et les appels de toute la famille.</p>
+      </div>
+      <div class="pas-scene"></div>
+      <div class="pas-pied"><button type="button" class="primary" id="bienvenue-ok">Commencer</button></div>
+    </section>
+
+    <section id="view-login" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="login-titre">Connectez-vous</h1>
+        <p class="pas-phrase" id="login-phrase">Les photos et les messages de la famille, en sécurité.</p>
+        <p class="pas-phrase" id="email-sent-texte" hidden></p>
       </div>
       <!-- Messenger, WhatsApp, Instagram… : leur mini-navigateur oublie la connexion (Tanguy, 14/12). -->
-      <p id="login-autre-appli" class="card small" hidden></p>
+      <p id="login-autre-appli" class="pas-carte small" hidden></p>
       <div id="login-autre-appli-ou" class="or" hidden><span>ou</span></div>
-      <p id="login-legacy" class="card small" hidden>Pour protéger les photos de la famille, connectez-vous une fois. Vous gardez votre profil et votre famille.</p>
-      <div class="card">
-        <div id="login-choix">
+      <p id="login-legacy" class="pas-carte small" hidden>Pour protéger les photos de la famille, connectez-vous une fois. Vous gardez votre profil et votre famille.</p>
+      <div class="pas-carte" id="login-choix">
         <button type="button" id="btn-google" class="google-btn wide"><svg><use href="#i-google"/></svg>Continuer avec Google</button>
         <div class="or"><span>ou</span></div>
         <form id="form-email">
@@ -231,168 +240,185 @@
           </label>
           <button type="submit" class="primary wide" id="btn-email">Recevoir le lien</button>
         </form>
-        </div>
-        <!-- Le lien est parti : la carte ne montre plus que cela (Tanguy, 08/12 : la petite ligne verte collée sous le
-             bouton était « un vieux texte pas du tout joli »). -->
-        <div id="email-sent" class="mail-parti" hidden>
-          <!-- Refaite le 09/12 (Tanguy : « c'est moche ») : le dessin et le titre sur une ligne, l'adresse dans son
-               cadre, une seule phrase, et deux vrais petits boutons de même taille côte à côte. -->
-          <div class="mail-parti-tete">
-            <span class="mail-parti-icone"><svg><use href="#i-mail"/></svg></span>
-            <h2>Regardez vos e-mails</h2>
-          </div>
-          <p id="email-sent-texte"></p>
-          <p class="muted small">Rien reçu ? Regardez dans les courriers indésirables.</p>
-          <div class="mail-parti-actions">
-            <button type="button" class="primary" id="email-renvoyer">Renvoyer le lien</button>
-            <button type="button" class="secondary" id="email-changer">Changer d'adresse</button>
-          </div>
-        </div>
-        <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
-        <form id="form-paste-link" hidden>
-          <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
-          <label>Lien reçu par e-mail
-            <input id="paste-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
-          </label>
-          <button type="submit" class="primary wide">Se connecter</button>
-        </form>
-        <p id="login-error" class="error" hidden></p>
-        <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
       </div>
-      <!-- Applis Android et iPhone (25/12) : règles acceptées en se connectant, exigé par les deux magasins. -->
-      <p id="login-regles" class="login-regles" hidden>En continuant, vous acceptez les <a href="https://mapapote.fr/regles.html" target="_blank" rel="noopener">règles</a> et la <a href="https://mapapote.fr/confidentialite.html" target="_blank" rel="noopener">confidentialité</a> de Papote.</p>
-      <button type="button" class="link wide" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
+      <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
+      <form id="form-paste-link" class="pas-carte" hidden>
+        <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
+        <label>Lien reçu par e-mail
+          <input id="paste-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
+        </label>
+        <button type="submit" class="primary wide">Se connecter</button>
+      </form>
+      <p id="login-error" class="error" hidden></p>
+      <div class="pas-scene"></div>
+      <div class="pas-pied">
+        <!-- Le lien est parti : la page ne montre plus que cela (Tanguy, 08/12). -->
+        <div id="email-sent" class="mail-parti" hidden>
+          <p>Rien reçu ? Regardez dans les courriers indésirables.</p>
+          <button type="button" class="primary" id="email-renvoyer">Renvoyer le lien</button>
+          <button type="button" class="link" id="email-changer">Changer d'adresse</button>
+        </div>
+        <!-- Applis Android et iPhone (25/12) : règles acceptées en se connectant, exigé par les deux magasins. -->
+        <p id="login-regles" class="login-regles" hidden>En continuant, vous acceptez les <a href="https://mapapote.fr/regles.html" target="_blank" rel="noopener">règles</a> et la <a href="https://mapapote.fr/confidentialite.html" target="_blank" rel="noopener">confidentialité</a> de Papote.</p>
+        <button type="button" class="link" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
+        <div class="pas-petits"><button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button></div>
+      </div>
     </section>
 
     <!-- Appli installée sur l'écran d'accueil d'un iPhone : un lien d'e-mail ne peut pas l'ouvrir (règle d'Apple).
          L'e-mail donne un code à 6 chiffres, tapé sur cette page à part (Tanguy, 03/12). -->
-    <section id="view-code" class="page-pad" hidden>
-      <!-- Retour à l'adresse, en haut comme sur les autres pages (Tanguy, 03/12 : à la place de « Changer d'adresse »). -->
-      <div class="join-top">
-        <h1 class="brand">Papote</h1>
-        <button type="button" id="code-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
-      </div>
-      <form id="form-code" class="card" novalidate>
-        <h2>Entrez votre code</h2>
-        <p class="muted" id="code-envoye"></p>
-        <input id="login-code" class="code-saisie" inputmode="numeric" autocapitalize="off" autocomplete="one-time-code" autocorrect="off" spellcheck="false" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
-        <p id="code-error" class="error" hidden></p>
-        <button type="submit" class="primary wide" id="btn-code">Entrer</button>
+    <section id="view-code" class="pas" hidden>
+      <button type="button" id="code-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <form id="form-code" class="pas-corps" novalidate>
+        <div class="pas-haut">
+          <h1 id="code-titre">Votre code</h1>
+          <p class="pas-phrase" id="code-envoye"></p>
+        </div>
+        <div class="pas-code">
+          <label class="code-cases"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><input id="login-code" inputmode="numeric" autocapitalize="off" autocomplete="one-time-code" autocorrect="off" spellcheck="false" aria-label="Code à 6 chiffres" aria-describedby="code-error"></label>
+          <p id="code-error" class="error" hidden></p>
+        </div>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" class="primary" id="btn-code">Valider</button>
+          <button type="button" class="link" id="code-renvoyer">Renvoyer un code</button>
+        </div>
       </form>
-      <button type="button" class="link wide" id="code-renvoyer">Recevoir un nouveau code</button>
     </section>
 
     <!-- Lien e-mail ouvert sur un autre appareil : redemander l'adresse -->
-    <section id="view-link-email" class="page-pad" hidden>
-      <div class="join-top">
-        <h1 class="brand">Papote</h1>
-        <button type="button" id="link-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
-      </div>
-      <form id="form-link-email" class="card">
+    <section id="view-link-email" class="pas" hidden>
+      <button type="button" id="link-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <form id="form-link-email" class="pas-corps">
         <!-- Seulement quand le lien ne porte pas l'adresse (ancien e-mail) : sinon la connexion est directe (03/12). -->
         <div id="link-confirmer">
-          <h2>Confirmez votre adresse</h2>
-          <p class="muted">Retapez l'adresse e-mail qui a reçu le lien.</p>
-          <label>Adresse e-mail
+          <div class="pas-haut">
+            <h1>Confirmez votre adresse</h1>
+            <p class="pas-phrase">Retapez l'adresse e-mail qui a reçu le lien.</p>
+          </div>
+          <div class="pas-carte"><label>Adresse e-mail
             <input id="link-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="prenom@exemple.fr" required>
-          </label>
+          </label></div>
         </div>
         <!-- Lien ouvert dans un autre navigateur que celui qui l'a demandé (Messenger → Chrome, 14/12) : un seul toucher.
              Pas de connexion toute seule ici : les messageries qui ouvrent chaque lien pour le vérifier (Outlook…)
              l'useraient avant la personne. -->
-        <div id="link-direct" hidden>
-          <h2>Entrer dans Papote</h2>
-          <p id="link-direct-texte"></p>
+        <div id="link-direct" class="pas-haut" hidden>
+          <h1>Entrer dans Papote</h1>
+          <p id="link-direct-texte" class="pas-phrase"></p>
         </div>
         <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Une seule chose
              à faire, un seul bouton (Tanguy, 03/12 : « rien compris au truc de copier le lien »). -->
-        <div id="link-appli" hidden>
-          <h2 id="link-appli-titre">Encore une étape</h2>
-          <p id="link-appli-texte">Touchez « Copier le lien ». Ensuite, ouvrez Papote depuis l'écran d'accueil et collez le lien.</p>
-          <button type="button" id="btn-copy-appli" class="primary wide">Copier le lien</button>
+        <div id="link-appli" class="pas-haut" hidden>
+          <h1 id="link-appli-titre">Encore une étape</h1>
+          <p id="link-appli-texte" class="pas-phrase">Touchez « Copier le lien ». Ensuite, ouvrez Papote depuis l'écran d'accueil et collez le lien.</p>
         </div>
         <p id="link-error" class="error" hidden></p>
-        <button type="submit" class="primary wide" id="link-entrer">Se connecter</button>
-        <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
-        <!-- iPhone : lien demandé depuis l'app de l'écran d'accueil, ouvert ici dans le navigateur. -->
-        <div id="link-ios" hidden>
-          <p class="small muted">Vous l'avez demandé depuis l'appli Papote de l'écran d'accueil ? Copiez ce lien, puis ouvrez l'appli et collez-le.</p>
-          <button type="button" id="btn-copy-link" class="secondary wide">Copier le lien pour l'appli</button>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="button" id="btn-copy-appli" class="primary" hidden>Copier le lien</button>
+          <button type="submit" class="primary" id="link-entrer">Se connecter</button>
+          <!-- iPhone : lien demandé depuis l'app de l'écran d'accueil, ouvert ici dans le navigateur. -->
+          <div id="link-ios" hidden>
+            <p>Vous l'avez demandé depuis l'appli Papote de l'écran d'accueil ? Copiez ce lien, puis ouvrez l'appli et collez-le.</p>
+            <button type="button" id="btn-copy-link" class="secondary">Copier le lien pour l'appli</button>
+          </div>
+          <div class="pas-petits"><button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button></div>
         </div>
       </form>
     </section>
 
     <!-- Invité par e-mail -->
     <!-- Juste après l'inscription, une seule fois : prénom et genre (voix de la tablette) -->
-    <section id="view-moi" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
-      <form id="form-moi" class="card" novalidate>
-        <h2>Vos informations</h2>
-        <label>Votre prénom
-          <input id="moi-prenom" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Votre prénom" aria-describedby="moi-prenom-error">
-        </label>
-        <p id="moi-prenom-error" class="error" hidden></p>
-        <p class="genre-titre">Vous êtes</p><div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
-        <p class="genre-titre" id="moi-photo-titre">Votre photo</p>
-        <button type="button" class="moi-visage" id="moi-visage">
-          <span class="moi-rond"><img id="moi-photo" alt="" hidden><svg id="moi-photo-vide"><use href="#i-user"/></svg><span class="moi-badge"><svg><use href="#i-camera"/></svg></span></span>
-          <strong id="moi-visage-titre">Ajouter ma photo</strong>
-          <span class="muted small" id="moi-visage-aide">Pour que votre proche vous reconnaisse</span>
-        </button>
-        <input id="moi-in" type="file" accept="image/*" hidden>
-        <p class="genre-titre" id="moi-tel-titre">Votre numéro de portable</p>
-        <!-- Numéro facultatif (Tanguy 17/12) : laissé vide, « Continuer » demande « Continuer sans numéro ? ». Proche sans
-             portable français : il laisse vide, la tablette l'appelle par internet, sur l'appli. -->
-        <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
-        <p class="muted small" id="moi-tel-aide">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
-        <p class="genre-titre">Votre anniversaire</p>
-        <div class="moi-date">
-          <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>
-          <select id="moi-mois" aria-label="Mois"><option value="">Mois</option></select>
-          <select id="moi-annee" aria-label="Année"><option value="">Année</option></select>
+    <section id="view-moi" class="pas" hidden>
+      <button type="button" id="moi-retour" class="pas-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div id="moi-etapes" class="pas-etapes" aria-hidden="true"><i class="ici"></i><i></i><i></i><i></i></div>
+      <!-- Une question par page (Tanguy, 29/12) : prénom, photo, numéro, anniversaire. Un seul formulaire, un seul bouton. -->
+      <form id="form-moi" class="pas-corps" novalidate>
+        <div class="pas-haut">
+          <h1 id="moi-titre">Votre prénom</h1>
+          <p class="pas-phrase" id="moi-phrase"></p>
         </div>
-        <button type="submit" class="primary wide">Continuer</button>
+        <div class="pas-carte" data-moi="prenom">
+          <input id="moi-prenom" class="champ-grand" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Votre prénom" aria-label="Votre prénom" aria-describedby="moi-error">
+          <div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
+        </div>
+        <button type="button" class="moi-visage portrait" id="moi-visage" data-moi="photo" aria-label="Ajouter ma photo" hidden>
+          <span class="moi-rond"><img id="moi-photo" alt="" hidden><svg id="moi-photo-vide" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.500"/><path d="M3.500 21c0-5 3.800-7.500 8.500-7.500s8.500 2.500 8.500 7.500z"/></svg><span class="moi-badge"><svg><use href="#i-camera"/></svg></span></span>
+        </button>
+        <input id="in-moi-camera" type="file" accept="image/*" capture="user" hidden>
+        <input id="in-moi-gallery" type="file" accept="image/*" hidden>
+        <!-- Numéro facultatif (Tanguy 17/12) : « Je n'en ai pas » demande « Continuer sans numéro ? ». -->
+        <div class="pas-carte" data-moi="tel" hidden>
+          <input id="moi-tel" class="champ-grand" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable" aria-describedby="moi-error">
+        </div>
+        <div class="pas-carte" data-moi="anniv" hidden>
+          <div class="moi-date">
+            <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>
+            <select id="moi-mois" aria-label="Mois"><option value="">Mois</option></select>
+            <select id="moi-annee" aria-label="Année"><option value="">Année</option></select>
+          </div>
+        </div>
         <p id="moi-error" class="error" hidden></p>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" class="primary" id="moi-suite">Continuer</button>
+          <button type="button" class="link" id="moi-sans" hidden></button>
+          <div class="pas-petits" id="moi-compte">
+            <button type="button" class="link" data-action="logout">Se déconnecter</button>
+            <button type="button" class="link" data-action="supprimer-compte">Supprimer mon compte</button>
+          </div>
+        </div>
       </form>
-      <button type="button" class="link wide" data-action="logout">Se déconnecter</button>
-      <button type="button" class="link wide" data-action="supprimer-compte">Supprimer mon compte</button>
     </section>
 
     <!-- Étape « Confirmez votre numéro » juste après « Vos informations » (Tanguy, 17/12) : code envoyé par SMS par
          Papote. « Je le ferai plus tard » laisse entrer : la carte de l'accueil reprend alors le code. -->
-    <section id="view-moi-tel" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
-      <form id="form-moi-tel" class="card moi-tel" novalidate>
-        <h2>Confirmez votre numéro</h2>
-        <p id="moi-tel-texte" class="muted">Code envoyé par SMS au <span id="moi-tel-numero" class="numero"></span>.</p>
-        <div class="tel-code">
-          <input id="moi-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autocorrect="off" spellcheck="false" placeholder="Code à 6 chiffres" aria-label="Code à 6 chiffres" aria-describedby="moi-code-error">
+    <section id="view-moi-tel" class="pas" hidden>
+      <button type="button" id="moi-code-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="pas-etapes" aria-hidden="true"><i class="fait"></i><i class="fait"></i><i class="ici"></i><i></i></div>
+      <form id="form-moi-tel" class="pas-corps" novalidate>
+        <div class="pas-haut">
+          <h1 id="moi-code-titre">Votre code</h1>
+          <p id="moi-tel-texte" class="pas-phrase">Il part par SMS au <span id="moi-tel-numero" class="numero"></span>.</p>
+        </div>
+        <div class="pas-code">
+          <label class="code-cases"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><input id="moi-code" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" spellcheck="false" aria-label="Code à 6 chiffres" aria-describedby="moi-code-error"></label>
           <p id="moi-code-error" class="error" hidden></p>
         </div>
-        <button type="submit" id="moi-code-valider" class="primary wide">Valider</button>
-        <button type="button" id="moi-code-renvoyer" class="secondary wide">Renvoyer un code</button>
-        <button type="button" id="moi-code-modifier" class="link wide">Modifier mon numéro</button>
-        <button type="button" id="moi-code-plus-tard" class="link wide">Je le ferai plus tard</button>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" id="moi-code-valider" class="primary">Valider</button>
+          <button type="button" id="moi-code-renvoyer" class="link">Renvoyer un code</button>
+          <button type="button" id="moi-code-modifier" class="link">Modifier mon numéro</button>
+          <button type="button" id="moi-code-plus-tard" class="link" hidden>Je le ferai plus tard</button>
+        </div>
       </form>
     </section>
 
-    <section id="view-invited" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
+    <section id="view-invited" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="invited-titre"></h1>
+        <p class="pas-phrase" id="invited-phrase"></p>
+      </div>
       <div id="invitations"></div>
-      <button type="button" id="btn-skip-invites" class="link wide" hidden>Plus tard</button>
+      <p id="invited-error" class="error" hidden></p>
+      <div class="pas-scene"></div>
+      <div class="pas-pied">
+        <button type="button" id="invited-rejoindre" class="primary">Rejoindre la famille</button>
+        <button type="button" id="btn-skip-invites" class="link" hidden>Plus tard</button>
+      </div>
     </section>
 
     <!-- En attente de validation -->
-    <section id="view-pending" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
-      <div class="card center">
-        <h2>Demande envoyée</h2>
-        <p class="pending-fort">C'est fait, vous n'avez plus rien à faire.</p>
-        <p class="muted">Un responsable de la famille doit maintenant vous accepter.</p>
-        <p class="muted">Inutile d'attendre ici : vous recevrez un e‑mail dès que c'est bon.</p>
+    <section id="view-pending" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="pending-titre">C'est envoyé !</h1>
+        <p class="pas-phrase">Un responsable de la famille va vous accepter. Vous recevrez un e‑mail.</p>
       </div>
+      <div class="pas-scene"></div>
       <!-- Une seule sortie, discrète (Tanguy, 14/12) : mauvais code ou mauvaise adresse. « Se déconnecter » est sur l'écran suivant. -->
-      <button type="button" class="link wide pending-sortie" data-action="other-family">Ce n'est pas la bonne famille ?</button>
+      <div class="pas-pied"><button type="button" class="link pending-sortie" data-action="other-family">Ce n'est pas la bonne famille ?</button></div>
     </section>
 
     <!-- Famille sans abonnement (tablette installée sans commande reliée) : à la place de l'accueil -->
@@ -431,26 +457,26 @@
     </section>
 
     <!-- Pas encore dans une famille -->
-    <section id="view-join" class="page-pad" hidden>
-      <div class="join-top">
-        <h1 class="brand">Papote</h1>
-        <button type="button" id="btn-join-back" class="back-pill" hidden><svg><use href="#i-back"/></svg>Retour</button>
-      </div>
-      <div class="card">
-        <h2 id="join-title">Rejoindre une famille</h2>
-        <p id="join-help" class="muted">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
-        <form id="form-join">
-          <label id="join-code-wrap">Code famille
-            <input id="join-code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-1234" required>
-          </label>
-          <p id="join-error" class="error" hidden></p>
-          <button type="submit" class="primary wide">Rejoindre</button>
-          <button type="button" id="join-later" class="secondary wide" hidden>Plus tard</button>
-          <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à rejoindre la famille.">Besoin d'aide ?</button>
-        </form>
-      </div>
-      <button type="button" id="join-logout" class="link wide" data-action="logout">Se déconnecter</button>
-      <button type="button" id="join-supprimer" class="link wide" data-action="supprimer-compte">Supprimer mon compte</button>
+    <section id="view-join" class="pas" hidden>
+      <button type="button" id="btn-join-back" class="pas-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <form id="form-join" class="pas-corps">
+        <div class="pas-haut">
+          <h1 id="join-title">Rejoindre une famille</h1>
+          <p id="join-help" class="pas-phrase">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
+        </div>
+        <div class="pas-carte" id="join-code-wrap"><input id="join-code" class="champ-grand" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-1234" aria-label="Code famille" aria-describedby="join-error" required></div>
+        <p id="join-error" class="error" hidden></p>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" class="primary">Rejoindre</button>
+          <button type="button" id="join-later" class="link" hidden>Plus tard</button>
+          <div class="pas-petits">
+            <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à rejoindre la famille.">Besoin d'aide ?</button>
+            <button type="button" id="join-logout" class="link" data-action="logout">Se déconnecter</button>
+            <button type="button" id="join-supprimer" class="link" data-action="supprimer-compte">Supprimer mon compte</button>
+          </div>
+        </div>
+      </form>
     </section>
 
     <!-- Accueil -->

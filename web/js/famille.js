@@ -32,6 +32,7 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
+import { poserScene, poserTitre, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -131,7 +132,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-donnees', 'view-support'];
+const VIEWS = ['view-bienvenue', 'view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-donnees', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -419,6 +420,36 @@ function entrerAuCalme(el) {
   requestAnimationFrame(image);
 }
 
+// Premiers pas illustrés (js/premiers-pas.js) : chaque page a son titre, qui arrive mot à mot, et sa scène.
+const PAS = {
+  'view-bienvenue': () => ['bienvenue-titre', 'Bienvenue sur Papote', 'Papote', 'bienvenue'],
+  'view-login': () => ($('email-sent').hidden ? ['login-titre', 'Connectez-vous', '', 'connexion'] : ['login-titre', 'Regardez vos e-mails', '', 'mail']),
+  'view-code': () => ['code-titre', 'Votre code', '', 'mail'],
+  'view-link-email': () => ['', '', '', 'connexion'],
+  'view-moi': () => ['moi-titre', PAGES_MOI[pageMoi].titre, '', PAGES_MOI[pageMoi].scene],
+  'view-moi-tel': () => ['moi-code-titre', 'Votre code', '', 'code'],
+  'view-invited': () => (invitationSeule?.preparee ? ['invited-titre', 'Votre espace famille Papote', 'Papote', 'espace']
+    : invitationSeule ? ['invited-titre', `Rejoignez la famille ${deOuD(invitationSeule.familyName)}${invitationSeule.familyName}`, invitationSeule.familyName, 'invitation']
+      : ['invited-titre', 'Rejoignez votre famille', '', 'invitation']),
+  'view-pending': () => ['pending-titre', 'C\'est envoyé !', '', 'envoyee'],
+  'view-join': () => {
+    const pour = $('join-code-wrap').hidden && inviteCode() ? invitePour() : '';
+    return ['join-title', pour ? `Rejoignez la famille ${deOuD(pour)}${pour}` : $('join-code-wrap').hidden ? 'Rejoignez la famille' : 'Rejoindre une famille', pour, 'invitation'];
+  },
+};
+function dessinerPas(view) {
+  const pas = PAS[view];
+  if (!pas) return;
+  const [h1, titre, em, scene] = pas();
+  if (h1) poserTitre($(h1), titre, em);
+  const photo = visageGarde();
+  poserScene($(view).querySelector('.pas-scene'), scene, {
+    nom: nomDuProche() || 'Votre proche', prenom: $('moi-prenom').value.trim(), photo: view === 'view-moi' && pageMoi !== 'tel' ? photo : '', photos: photosInvitation,
+  }, { rejouer: photo && scene === 'photo' ? 'faite' : '' });
+  if (view === 'view-moi') suivreMoi($(view), { prenom: $('moi-prenom').value.trim(), age: ageMoi() });
+}
+let photosInvitation = []; // vraies photos de la famille qui invite, quand le serveur les donne
+
 // barre : la page est ouverte comme un onglet de la barre du bas (Photos, Réglages) : la barre reste affichée.
 function show(view, barre = false) {
   // L'accueil ou un écran de parcours (connexion, rejoindre…) : on redescend sur l'entrée de l'accueil,
@@ -434,6 +465,7 @@ function show(view, barre = false) {
   // Un réglage resté ouvert sur la page quittée est refermé : on le retrouve fermé en revenant (Tanguy, 07/12).
   if (change) document.querySelectorAll('.setting.editing').forEach((c) => { if (!$(view).contains(c)) closeSetting(c, false); });
   for (const id of VIEWS) $(id).hidden = id !== view;
+  dessinerPas(view);
   if (view === 'view-home' && change) { dessinerCases?.(); entrerAuCalme($(view)); } else entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
@@ -546,7 +578,7 @@ tenirLaMain({
 // Seul le code famille fait entrer ici (le numéro de commande ne sert plus à entrer : A53, Tanguy 16/11 ; celui qui a
 // payé entre par son invitation ou le lien de l'e-mail de confirmation). Un seul appel à la fois (double appui).
 let dernierCodeRefuse = null;
-const CODE_INCONNU = 'Code inconnu. Vérifiez-le, ou demandez à la personne qui vous l’a envoyé de vous inviter.';
+const CODE_INCONNU = 'Ce n’est pas le bon code. Vérifiez-le, ou demandez à la personne de vous inviter.';
 // 2e refus du même code : ton calme, et quoi vérifier (tests du 21/11 : « Toujours refusé » en rouge était vécu comme un échec).
 const CODE_ENCORE_INCONNU = 'Ce code n’est toujours pas reconnu. Comparez-le lettre par lettre avec celui reçu (le tiret s’ajoute tout seul), ou demandez à la personne qui vous l’a envoyé de vous inviter avec votre adresse e-mail.';
 $('form-join').addEventListener('submit', async (e) => {
@@ -582,11 +614,12 @@ $('form-join').addEventListener('submit', async (e) => {
       // Code venu d'un lien : il était caché ; on le montre pour qu'il puisse être corrigé.
       forgetInviteCode();
       $('join-code-wrap').hidden = false;
+      dessinerPas('view-join');
     } else console.error(err);
     // Même code refusé une 2e fois : le message change pour montrer que l'app a bien réessayé (banc du 19/11).
     const encore = err instanceof CodeInconnuError && dernierCodeRefuse === code;
     if (err instanceof CodeInconnuError) dernierCodeRefuse = code;
-    showError($('join-error'), encore ? CODE_ENCORE_INCONNU : err instanceof CodeInconnuError ? CODE_INCONNU
+    erreurDouce($('join-error'), err instanceof CodeInconnuError ? $('join-code') : null, encore ? CODE_ENCORE_INCONNU : err instanceof CodeInconnuError ? CODE_INCONNU
       : 'Impossible de rejoindre pour le moment. Vérifiez la connexion internet.');
   } finally {
     button.disabled = false;
@@ -594,7 +627,7 @@ $('form-join').addEventListener('submit', async (e) => {
   }
 });
 // Le code est retouché : l'ancien message d'erreur s'en va.
-$('join-code').addEventListener('input', () => { if (!$('join-error').hidden) showError($('join-error'), ''); });
+$('join-code').addEventListener('input', () => { if (!$('join-error').hidden) erreurDouce($('join-error'), $('join-code'), ''); });
 
 // ---------- Navigation : l'accueil et une page par type d'envoi ----------
 // Chaque page ouverte ajoute une entrée d'historique : le bouton retour d'Android ramène à l'écran
@@ -1437,14 +1470,14 @@ window.addEventListener('popstate', (e) => {
   else goHome();
 });
 
-const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-moi-tel', 'view-invited', 'view-pending', 'view-join'];
+const VUES_PARCOURS = ['view-bienvenue', 'view-login', 'view-code', 'view-link-email', 'view-moi', 'view-moi-tel', 'view-invited', 'view-pending', 'view-join'];
 
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
 function retourParcours(vue) {
   // Le bouton de retour visible de l'écran : flèche « Retour » (code à 6 chiffres, confirmer l'adresse, rejoindre),
   // « Plus tard », ou « Changer d'adresse » quand le lien de connexion vient de partir (retour à l'adresse).
-  const bouton = [...$(vue).querySelectorAll('.back-pill, #join-later, #email-changer')].find((b) => !b.hidden && b.offsetParent);
+  const bouton = [...$(vue).querySelectorAll('.pas-retour, .back-pill, #join-later, #email-changer')].find((b) => !b.hidden && b.offsetParent);
   if (bouton) { bouton.click(); return true; }
   if (!dansAppAndroid() || !peutFermer()) return false;
   proposerDeQuitter(false);
@@ -11982,8 +12015,14 @@ const SANS_FAMILLE = 'sans-famille';
 let inviteParEmail = false;
 let fidFicheMoi = ''; // famille où ce compte a déjà sa fiche (même en attente), sans y être encore entré
 const lienFamilleIci = () => !!(session?.fid || inviteCode() || inviteParEmail);
-async function envoyerCodeMoi() {
-  showError($('moi-code-error'), '');
+// Le code ne sert plus (trop d'essais, trop vieux) : le bouton principal devient « Renvoyer un code ».
+function codeMoiMort(mort) {
+  $('moi-code-valider').hidden = mort;
+  $('moi-code-renvoyer').className = mort ? 'primary' : 'link';
+}
+function erreurCodeMoi(texte) { erreurDouce($('moi-code-error'), $('moi-code').closest('.code-cases'), texte); }
+async function envoyerCodeMoi(encore = true) {
+  erreurCodeMoi('');
   const b = $('moi-code-renvoyer');
   // Numéro corrigé pendant la minute d'attente : le décompte du numéro d'avant ne bloque pas le nouveau.
   if (b.dataset.attente && b.dataset.tel !== b.dataset.envoyeA) { b.disabled = false; codeEnvoyeLe = 0; }
@@ -11995,62 +12034,84 @@ async function envoyerCodeMoi() {
       return '';
     } catch (err) {
       console.warn('Code du numéro', err);
+      const c = String(err?.code || '').replace('functions/', '');
       // Le serveur ne voit aucun lien avec une famille (lien d'invitation changé entre-temps…) : pas de SMS, l'étape
       // est passée, le code sera demandé à l'entrée dans la famille.
-      if (String(err?.code || '').replace('functions/', '') === 'permission-denied') return SANS_FAMILLE;
+      if (c === 'permission-denied') return SANS_FAMILLE;
+      if (c === 'already-exists') return telDejaPris(err.message);
       return texteErreurCodeTel(err);
     }
   });
-  if (erreur === SANS_FAMILLE) { if (!$('view-moi-tel').hidden) enterApp(); return; }
-  if (erreur) showError($('moi-code-error'), erreur);
-  else if (erreur === '') attenteRenvoi($('moi-code-renvoyer'));
+  if (erreur === SANS_FAMILLE) { if (!$('view-moi-tel').hidden) apresTelMoi(); return; }
+  if (erreur === undefined || $('view-moi-tel').hidden) return;
+  // Une sortie si le SMS n'arrive pas : « Je le ferai plus tard », après un nouvel envoi ou un envoi raté.
+  if (erreur || encore) $('moi-code-plus-tard').hidden = false;
+  if (erreur) { erreurCodeMoi(erreur); return; }
+  codeMoiMort(false);
+  $('moi-code').value = '';
+  codeMoiTape();
+  garderBrouillonMoi();
+  attenteRenvoi(b);
 }
 function showMoiTel(tel) {
   moiTel = tel;
   $('moi-tel-numero').textContent = tel;
   $('moi-code').value = '';
-  showError($('moi-code-error'), '');
+  codeMoiTape();
+  codeMoiMort(false);
+  $('moi-code-plus-tard').hidden = true;
   show('view-moi-tel');
-  // Un code déjà parti pour ce numéro il y a moins d'une minute (retour sur l'étape) : pas de nouveau SMS.
-  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS && $('moi-code-renvoyer').dataset.tel === tel) attenteRenvoi($('moi-code-renvoyer'));
-  else { $('moi-code-renvoyer').dataset.tel = tel; envoyerCodeMoi(); }
+  // Un code déjà parti pour ce numéro il y a moins d'une minute (retour sur l'étape), ou page rechargée le temps de
+  // lire le SMS : pas de nouveau SMS, « Renvoyer un code » est là.
+  const b = $('moi-code-renvoyer');
+  const brouillon = brouillonLire(MOI_BROUILLON_KEY, authUser?.uid);
+  const deja = brouillon?.codeTel === tel && Date.now() - brouillon.codeLe < 10 * 60_000;
+  if (deja && !(b.dataset.tel === tel)) { codeEnvoyeLe = brouillon.codeLe; b.dataset.envoyeA = tel; }
+  b.dataset.tel = tel;
+  if (deja || Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS && b.dataset.envoyeA === tel) attenteRenvoi(b);
+  else envoyerCodeMoi(false);
+  garderBrouillonMoi();
 }
+// Les six cases suivent ce qui est tapé ; « Valider » est gris tant que les six chiffres n'y sont pas.
+function codeMoiTape() {
+  const c = chiffresDuCode($('moi-code').value);
+  $('moi-code').value = c;
+  peindreCases($('moi-code'));
+  erreurCodeMoi('');
+  $('moi-code-valider').classList.toggle('incomplet', c.length !== 6);
+}
+$('moi-code').addEventListener('input', codeMoiTape);
+const manqueChiffres = (n) => (n > 1 ? `Il manque ${n} chiffres` : 'Il manque 1 chiffre');
 $('form-moi-tel').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if ($('view-moi-tel').hidden) return;
-  showError($('moi-code-error'), '');
+  if ($('view-moi-tel').hidden || $('moi-code-valider').hidden) return;
+  erreurCodeMoi('');
+  let mort = false;
   const erreur = await occupe($('moi-code-valider'), 'Vérification…', async () => {
     const code = $('moi-code').value.replace(/\D/g, '');
-    if (code.length !== 6) return 'Le code a 6 chiffres.';
+    if (!code) return 'Tapez le code reçu par SMS';
+    if (code.length !== 6) return manqueChiffres(6 - code.length);
     try {
       const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || fidFicheMoi || null, code })).data || {};
-      if (!r.ok) return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.` : 'Code incorrect. Touchez « Renvoyer un code ».';
+      if (!r.ok) { mort = !(r.restants > 0); return mort ? 'Ce code n\'est plus valable' : 'Ce n\'est pas le bon code'; }
       noterTelVerifieIci(moiTel);
       return '';
     } catch (err) {
       const c = String(err?.code || '').replace('functions/', '');
-      if (c === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
-      return c === 'deadline-exceeded' || c === 'failed-precondition' ? 'Ce code n\'est plus valable. Touchez « Renvoyer un code ».'
-        : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».' : 'Le code n\'a pas pu être vérifié. Vérifiez la connexion, puis réessayez.';
+      if (c === 'already-exists') return telDejaPris(err.message);
+      mort = ['deadline-exceeded', 'failed-precondition', 'resource-exhausted'].includes(c);
+      return mort ? 'Ce code n\'est plus valable' : 'Vérifiez la connexion internet, puis réessayez.';
     }
   });
-  if (erreur === undefined) return;
-  if (erreur) { showError($('moi-code-error'), erreur); return; }
+  if (erreur === undefined || $('view-moi-tel').hidden) return;
+  if (erreur) { codeMoiMort(mort); erreurCodeMoi(erreur); return; }
   toast('Numéro vérifié');
-  enterApp();
+  apresTelMoi();
 });
-$('moi-code-renvoyer').addEventListener('click', envoyerCodeMoi);
-// « Modifier mon numéro » : « Vos informations » tout rempli, mais la page arrive directement sur le champ du numéro
-// (Tanguy, 17/12 : pas tout en haut). Le clavier ne s'ouvre pas tout seul (règle du 07/12, clavier.js) : un toucher
-// sur le champ suffit.
-$('moi-code-modifier').addEventListener('click', () => {
-  showMoi();
-  setTimeout(() => {
-    $('moi-tel-titre').scrollIntoView({ block: 'start', behavior: 'auto' });
-    window.scrollBy({ top: -16, behavior: 'auto' });
-  }, 120);
-});
-$('moi-code-plus-tard').addEventListener('click', () => { if (!$('view-moi-tel').hidden) enterApp(); });
+$('moi-code-renvoyer').addEventListener('click', () => envoyerCodeMoi());
+// « Modifier mon numéro » et la flèche : la page du numéro, tout le reste gardé. Le clavier ne s'ouvre pas tout seul.
+for (const id of ['moi-code-modifier', 'moi-code-retour']) $(id).addEventListener('click', () => allerPageMoi('tel'));
+$('moi-code-plus-tard').addEventListener('click', () => { if (!$('view-moi-tel').hidden) apresTelMoi(); });
 
 // Bouton occupé pendant une demande au serveur : grisé, son mot change (« Vérification… »), jamais deux fois.
 async function occupe(bouton, mot, faire) {
@@ -12477,28 +12538,27 @@ async function telALEntree() {
   stopSession();
   showMoi();
   $('moi-tel').value = telPropre(tel) || tel;
-  erreurMoi(telDouble(pris, true), '#moi-tel');
-  moiComplet();
+  allerPageMoi('tel');
+  erreurMoi(telDejaPris(pris));
   return true;
 }
-// L'erreur de « Vos informations » s'affiche juste sous le champ concerné (Tanguy, 24/11 : « numéro incomplet » était
-// tout en bas, sous « Continuer »).
-function erreurMoi(texte, sous) {
-  const cible = typeof sous === 'string' ? document.querySelector(sous) : sous;
-  if (cible) cible.after($('moi-error'));
-  showError($('moi-error'), texte);
-  // Le champ en cause reste à l'écran avec son message : « Continuer » est tout en bas de la page, et le message seul
-  // remontait juste sous le bord haut, son champ caché au-dessus (parcours rejoué le 09/12, 360 x 780). Après le
-  // défilement de showError (image suivante), on remonte jusqu'au titre du champ s'il est sorti par le haut.
-  if (!cible) return;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    const titre = cible.id === 'moi-tel' ? $('moi-tel-titre')
-      : cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
-    if (titre.getBoundingClientRect().top < 8) window.scrollBy({ top: titre.getBoundingClientRect().top - 16, behavior: 'auto' });
-  }));
+// Première installation : la phrase courte (Tanguy, 29/12, piste 1). Dans Réglages, telDouble garde la phrase entière.
+const telDejaPris = (prenom) => `C'est déjà le numéro ${deOuD(prenom || 'un')}${prenom || 'un autre proche'}`;
+// Ce qui ne va pas dans un numéro tapé ('' s'il est bon) : ce qui manque, ou le bon genre de numéro.
+function motTel(v) {
+  if (telPropre(v)) return '';
+  let c = String(v || '').replace(/[^\d+]/g, '');
+  if (!c || c === '+') return 'Tapez votre numéro';
+  if (/^(\+|00)33/.test(c)) c = `0${c.replace(/^(\+|00)33/, '')}`;
+  if ((c === '0' || /^0[67]/.test(c)) && c.length < 10) return manqueChiffres(10 - c.length);
+  return 'Il faut un 06 ou 07 français';
+}
+// L'erreur d'une page de « Vos informations » : son champ en rose clair, le petit « ! » et la phrase dessous.
+function erreurMoi(texte) {
+  const champ = { prenom: $('moi-prenom'), photo: null, tel: $('moi-tel'), anniv: document.querySelector('#form-moi .moi-date') }[pageMoi];
+  erreurDouce($('moi-error'), champ, texte);
 }
 const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
-const TEL_ETRANGER = 'Seuls les portables français sont acceptés. Sinon, laissez vide.';
 // À la frappe : seulement des chiffres, avec « + » possible en tête ; 10 caractères (06…) ou 12 (+33…), rien d'autre.
 // Collé d'une signature d'e-mail ou d'un annuaire : « +33 (0)6 12 34 56 78 » et « 0033 6 12 34 56 78 » donnaient un
 // chiffre de trop, et le dernier était coupé : « Numéro incomplet » (5e passe clavier, 10/12). Ramenés à +33 6….
@@ -12532,9 +12592,6 @@ function savedPrenom() { try { return localStorage.getItem(PRENOM_KEY) || ''; } 
 const GENRE_KEY = 'papote.genre';
 // « Une femme » déjà touché au départ (Tanguy, 14/12 : rien de coché, « pas très beau ») ; un toucher sur « Un homme » le change.
 const GENRE_PAR_DEFAUT = 'femme';
-// Deux phrases : la première (le fait) reste en gras, la suite passe en texte normal (faitPuisSuite). En une seule phrase,
-// le message faisait trois lignes rouges en gras sur un téléphone de 360 px (parcours rejoué le 09/12).
-const GENRE_MANQUANT = 'Touchez « Une femme » ou « Un homme ». La tablette choisit ainsi la voix qui lit vos messages à voix haute.';
 const VISAGE_KEY = 'papote.visage';
 function savedVisage() { try { return localStorage.getItem(VISAGE_KEY) || ''; } catch (e) { return ''; } }
 // Photo retirée dans Profil : notée ainsi, pour ne pas la remettre sur ma fiche à l'ouverture suivante (elle revenait).
@@ -12679,12 +12736,6 @@ function profilPourLaFiche() {
 // Numéro tapé à la commande (24/12), proposé dans « Vos informations » à celui qui a payé, lui seul. Il le confirme par
 // le code SMS, le change ou l'efface ; rien n'en est écrit sur sa fiche avant.
 let telCommande = '';
-function aideTelMoi() {
-  const qui = nomDuProche() || 'Votre proche';
-  $('moi-tel-aide').textContent = telCommande && telPropre($('moi-tel').value) === telCommande
-    ? `C'est le numéro de votre commande, à confirmer par un code SMS. ${qui} vous appelle à ce numéro, seule la famille le voit.`
-    : `${qui} vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.`;
-}
 // propose, tel : prénom et numéro de celui qui a payé, donnés à la commande (invitation préparée) ; ils restent modifiables.
 function showMoi(propose = '', tel = '') {
   telCommande = savedTel() ? '' : telPropre(tel);
@@ -12696,15 +12747,53 @@ function showMoi(propose = '', tel = '') {
   $('moi-mois').value = a ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
   $('moi-tel').value = telGarde() || telCommande; // « 06 12 34 56 78 », plus facile à relire
-  const qui = nomDuProche();
-  $('moi-visage-aide').textContent = `Pour que ${qui || 'votre proche'} vous reconnaisse`;
-  $('moi-error').hidden = true;
-  $('moi-prenom-error').hidden = true;
-  reprendreBrouillonMoi();
-  aideTelMoi();
-  moiComplet();
-  show('view-moi');
+  const b = reprendreBrouillonMoi();
+  // Page rechargée pendant qu'on lisait le SMS : la page du code, directement.
+  const tape = telPropre($('moi-tel').value);
+  if (b?.page === 'code' && tape && b.codeTel === tape && lienFamilleIci() && telVerifieIci() !== tape) { pageMoi = 'tel'; showMoiTel(tape); return; }
+  allerPageMoi(PAGES_MOI[b?.page] ? b.page : 'prenom');
 }
+
+// Une question par page (Tanguy, 29/12) : prénom, photo, numéro (puis son code SMS, view-moi-tel), anniversaire.
+// Chaque page dit à quoi ça sert : ce que le proche verra sur la tablette. « Continuer » est gris tant que ce n'est pas
+// rempli ; il se touche quand même et dit ce qui manque. La flèche revient en arrière, les réponses restent.
+const PAGES_MOI = {
+  prenom: { titre: 'Votre prénom', scene: 'prenom', phrase: (qui) => `${qui} saura que c'est vous.` },
+  photo: { titre: 'Votre photo', scene: 'photo', phrase: (qui) => `${qui} vous reconnaîtra tout de suite.` },
+  tel: { titre: 'Votre numéro', scene: 'numero', phrase: (qui) => `${qui} pourra vous appeler. Seule la famille le voit.` },
+  anniv: { titre: 'Votre anniversaire', scene: 'anniversaire', phrase: (qui) => `${qui} pensera à vous le souhaiter.` },
+};
+const ORDRE_MOI = Object.keys(PAGES_MOI);
+let pageMoi = 'prenom';
+const nomPourMoi = () => nomDuProche() || 'Votre proche';
+function allerPageMoi(p) {
+  pageMoi = p;
+  const ou = ORDRE_MOI.indexOf(p);
+  $('form-moi').querySelectorAll('[data-moi]').forEach((e) => { e.hidden = e.dataset.moi !== p; });
+  [...$('moi-etapes').children].forEach((i, k) => { i.className = k < ou ? 'fait' : k === ou ? 'ici' : ''; });
+  $('moi-retour').hidden = ou === 0;
+  $('moi-compte').hidden = ou !== 0;
+  $('moi-phrase').textContent = PAGES_MOI[p].phrase(nomPourMoi());
+  for (const q of ORDRE_MOI) { pageMoi = q; erreurMoi(''); }
+  pageMoi = p;
+  moiComplet();
+  if ($('view-moi').hidden) show('view-moi');
+  else { document.activeElement?.blur?.(); dessinerPas('view-moi'); entrer($('form-moi')); window.scrollTo(0, 0); }
+  garderBrouillonMoi();
+}
+$('moi-retour').addEventListener('click', () => allerPageMoi(ORDRE_MOI[Math.max(0, ORDRE_MOI.indexOf(pageMoi) - 1)]));
+// Âge que la personne aura à son prochain anniversaire (écrit sur la tablette dessinée) ; 0 tant que la date est à choisir.
+function ageMoi() {
+  const [j, m, a] = ['moi-jour', 'moi-mois', 'moi-annee'].map((id) => Number($(id).value));
+  if (!j || !m || !a) return 0;
+  const n = new Date();
+  const passe = n.getMonth() + 1 > m || (n.getMonth() + 1 === m && n.getDate() > j);
+  return n.getFullYear() - a + (passe ? 1 : 0);
+}
+const dateMoiExiste = () => {
+  const d = new Date(Number($('moi-annee').value), Number($('moi-mois').value) - 1, Number($('moi-jour').value));
+  return d.getMonth() + 1 === Number($('moi-mois').value);
+};
 // Brouillon de « Vos informations » : un iPhone recharge souvent la page au retour de l'appareil photo ou de la boîte
 // mail (mémoire reprise par Safari). Ce qui était déjà tapé revient (nuit du 02/12 : le prénom et le numéro étaient
 // à retaper), même appli fermée entre-temps (04/12). Effacé à « Continuer » et à la déconnexion.
@@ -12715,19 +12804,22 @@ function garderBrouillonMoi() {
     uid: authUser.uid, // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
     prenom: $('moi-prenom').value, tel: $('moi-tel').value,
     jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
+    page: $('view-moi-tel').hidden ? pageMoi : 'code',
+    ...(moiTel && codeEnvoyeLe ? { codeTel: moiTel, codeLe: codeEnvoyeLe } : {}),
   });
 }
 function reprendreBrouillonMoi() {
   try {
     sessionStorage.removeItem(MOI_BROUILLON_KEY); // version d'avant
     const b = brouillonLire(MOI_BROUILLON_KEY, authUser?.uid);
-    if (!b) return;
+    if (!b) return null;
     if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
     // Numéro de la commande effacé avant le rechargement : il ne revient pas.
     if (b.tel || telCommande) $('moi-tel').value = String(b.tel || '').slice(0, 20);
     for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
     if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
-  } catch (e) { /* rien */ }
+    return b;
+  } catch (e) { return null; }
 }
 // Numéro et photo facultatifs (Tanguy, 17/12) : laissés vides, « Continuer » demande une fois « Continuer sans… ? ».
 // « Ajouter » (en bleu) ferme la fenêtre et amène au champ en cause (la photo d'abord, plus haut) ; « Continuer » passe.
@@ -12738,61 +12830,58 @@ function nomDuProche() {
   if (session?.family?.name && !session.family.nomAChoisir) return session.family.name;
   return invitePour() || nomInvitationMoi || '';
 }
-function continuerSans(sansPhoto, sansTel) {
-  const qui = nomDuProche() || 'Votre proche';
-  const quoi = sansPhoto && sansTel ? 'numéro ni photo' : sansTel ? 'numéro' : 'photo';
-  const lignes = [`Continuer sans ${quoi} ?`];
-  // Les deux manquent : une seule ligne (Tanguy, 18/12).
-  if (sansTel && sansPhoto) lignes.push(`${qui} ne pourra ni vous appeler ni vous reconnaître sur sa tablette.`);
-  else if (sansTel) lignes.push(`${qui} ne pourra pas vous appeler.`);
-  else lignes.push(`${qui} ne vous reconnaîtra pas sur sa tablette.`);
-  lignes.push(`Vous pourrez ${sansPhoto && sansTel ? 'les ajouter' : "l'ajouter"} plus tard dans Réglages.`);
-  return fenetreContinuerSans(lignes.join('\n'));
-}
-function allerAuChamp(id) {
-  $(id).scrollIntoView({ block: 'start', behavior: 'smooth' });
-  setTimeout(() => window.scrollBy({ top: -16, behavior: 'auto' }), 400);
+// « Je n'en ai pas » (numéro) : une question, une fois (Tanguy, 17/12 et 29/12). La photo, elle, se passe d'un toucher.
+function continuerSansNumero() {
+  return fenetreContinuerSans(`Continuer sans numéro ?\n${nomPourMoi()} ne pourra pas vous appeler.\nVous pourrez l'ajouter plus tard dans Réglages.`);
 }
 let moiEnCours = false;
-$('form-moi').addEventListener('submit', async (e) => {
+$('form-moi').addEventListener('submit', (e) => {
   e.preventDefault();
-  // Double appui sur « Continuer » : la famille ne s'ouvre qu'une fois (l'écran est déjà parti au premier).
+  if ($('view-moi').hidden || moiEnCours) return undefined;
+  if (pageMoi === 'prenom') {
+    if (!/\p{L}/u.test($('moi-prenom').value)) { erreurMoi('Indiquez votre prénom'); $('moi-prenom').focus(); return undefined; }
+    return allerPageMoi('photo');
+  }
+  if (pageMoi === 'photo') return visageGarde() ? allerPageMoi('tel') : menuPhoto('Votre photo', 'moi');
+  if (pageMoi === 'tel') {
+    const mot = motTel($('moi-tel').value);
+    if (mot) { erreurMoi(mot); $('moi-tel').focus(); return undefined; }
+    // Numéro pas encore confirmé sur ce téléphone : le code SMS tout de suite (Tanguy, 17/12).
+    const tel = telPropre($('moi-tel').value);
+    if (lienFamilleIci() && telVerifieIci() !== tel) return showMoiTel(tel);
+    return apresTelMoi();
+  }
+  const manque = [['moi-jour', 'le jour'], ['moi-mois', 'le mois'], ['moi-annee', 'l\'année']].filter(([id]) => !$(id).value).map(([, mot]) => mot);
+  if (manque.length === 3) { erreurMoi('Choisissez votre date de naissance'); return undefined; }
+  if (manque.length) { erreurMoi(`Il manque ${manque.join(' et ')}`); return undefined; }
+  if (!dateMoiExiste()) { erreurMoi('Cette date n\'existe pas'); return undefined; }
+  return finirMoi();
+});
+$('moi-sans').addEventListener('click', async () => {
   if ($('view-moi').hidden || moiEnCours) return;
-  const prenom = $('moi-prenom').value.trim();
-  // Vide (ou sans lettre) : le mot sous le champ, pas en bas sous « Continuer » où on ne le voyait pas (18/11).
-  if (!/\p{L}/u.test(prenom)) {
-    $('moi-error').hidden = true;
-    showError($('moi-prenom-error'), PRENOM_MANQUANT);
-    $('moi-prenom').focus();
-    return;
-  }
-  if (!genreDe($('form-moi'))) { erreurMoi(GENRE_MANQUANT, '#form-moi .genre-choix'); return; }
-  const sansTel = !$('moi-tel').value.trim();
-  if (!sansTel && !telPropre($('moi-tel').value)) { erreurMoi(`${TEL_INVALIDE} ${TEL_ETRANGER}`, '#moi-tel'); return; }
-  if (!$('moi-jour').value || !$('moi-mois').value || !$('moi-annee').value) {
-    erreurMoi('Indiquez votre date de naissance : jour, mois et année.', '#form-moi .moi-date');
-    return;
-  }
-  $('moi-error').hidden = true;
-  const sansPhoto = !visageGarde();
-  if (sansPhoto || sansTel) {
-    moiEnCours = true;
-    const choix = await continuerSans(sansPhoto, sansTel).finally(() => { moiEnCours = false; });
-    if (choix === 'ajouter') allerAuChamp(sansPhoto ? 'moi-photo-titre' : 'moi-tel-titre');
-    if (choix !== 'continuer') return;
-    if ($('view-moi').hidden) return;
-  }
-  if (sansPhoto) rememberVisage(SANS_VISAGE);
+  if (pageMoi === 'photo') { if (visageGarde()) menuPhoto('Votre photo', 'moi'); else allerPageMoi('tel'); return; }
+  moiEnCours = true;
+  const choix = await continuerSansNumero().finally(() => { moiEnCours = false; });
+  if (choix !== 'continuer' || $('view-moi').hidden) return;
+  $('moi-tel').value = '';
+  apresTelMoi();
+});
+// Après le numéro : l'anniversaire, sauf s'il est déjà connu (numéro déjà pris, à changer à l'entrée dans la famille).
+function apresTelMoi() {
+  if (savedAnniv()?.year && savedPrenom()) return finirMoi();
+  return allerPageMoi('anniv');
+}
+function finirMoi() {
+  const tel = telPropre($('moi-tel').value);
+  if (!visageGarde()) rememberVisage(SANS_VISAGE);
   rememberAnniv({ day: Number($('moi-jour').value), month: Number($('moi-mois').value), year: Number($('moi-annee').value) });
-  rememberPrenom(prenom);
+  rememberPrenom($('moi-prenom').value.trim());
   rememberGenre(genreDe($('form-moi')));
-  rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
+  rememberTel(tel || SANS_TEL);
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
   brouillonEcrire(MOI_BROUILLON_KEY, null);
-  // Numéro donné et pas encore confirmé sur ce téléphone : l'étape du code SMS d'abord (Tanguy, 17/12).
-  if (!sansTel && lienFamilleIci() && telVerifieIci() !== telPropre($('moi-tel').value)) return showMoiTel(telPropre($('moi-tel').value));
   return enterApp();
-});
+}
 
 // Listes du jour, du mois et de l'année (l'âge s'affiche sur la tablette).
 (() => {
@@ -12804,21 +12893,30 @@ $('form-moi').addEventListener('submit', async (e) => {
   for (let y = an - 10; y >= an - 100; y--) $('moi-annee').append(opt(y, String(y)));
 })();
 
-// « Continuer » a l'air grisé tant qu'il manque le prénom, le genre ou l'anniversaire (photo et numéro facultatifs) ; il reste
-// touchable : l'appui dit ce qui manque (audit 17/11, V11 : un bouton éteint ne disait rien).
+// « Continuer » gris tant que la page n'est pas bien remplie ; il reste touchable : l'appui dit ce qui manque.
 function moiComplet() {
-  const b = $('form-moi').querySelector('button[type=submit]');
+  const b = $('moi-suite');
+  const photo = !!visageGarde();
+  const bon = pageMoi === 'prenom' ? /\p{L}/u.test($('moi-prenom').value)
+    : pageMoi === 'tel' ? !!telPropre($('moi-tel').value)
+      : pageMoi === 'photo' || !!($('moi-jour').value && $('moi-mois').value && $('moi-annee').value && dateMoiExiste());
   b.disabled = false;
-  b.classList.toggle('incomplet', !($('moi-prenom').value.trim()
-    && genreDe($('form-moi')) && $('moi-jour').value && $('moi-mois').value && $('moi-annee').value));
-  // « Changer ma photo » une fois la photo choisie (V12).
-  $('moi-visage-titre').textContent = visageGarde() ? 'Changer ma photo' : 'Ajouter ma photo';
+  b.classList.toggle('incomplet', !bon);
+  b.textContent = pageMoi === 'photo' && !photo ? 'Ajouter ma photo' : 'Continuer';
+  $('moi-sans').hidden = !['photo', 'tel'].includes(pageMoi);
+  $('moi-sans').textContent = pageMoi === 'tel' ? 'Je n\'en ai pas' : photo ? 'Changer ma photo' : 'Plus tard';
+  $('moi-visage').setAttribute('aria-label', photo ? 'Changer ma photo' : 'Ajouter ma photo');
+}
+function moiChange() {
+  erreurMoi('');
+  moiComplet();
+  suivreMoi($('view-moi'), { prenom: $('moi-prenom').value.trim(), age: ageMoi() });
 }
 // Prénom : seulement des lettres (accents compris), espace, tiret et apostrophe.
 const HORS_PRENOM = /[^\p{L}\p{M} '’-]/gu;
 // Prénom vide ou sans lettre (« Vos informations », Profil) : ce mot sous le champ, parti dès qu'une lettre est tapée.
 const PRENOM_MANQUANT = 'Indiquez votre prénom. La famille le verra.';
-for (const [champ, erreur] of [['moi-prenom', 'moi-prenom-error'], ['my-name', 'my-name-error']]) {
+for (const [champ, erreur] of [['my-name', 'my-name-error']]) {
   $(champ).addEventListener('input', () => { if (/\p{L}/u.test($(champ).value)) $(erreur).hidden = true; });
 }
 // Pas pendant que le clavier tient un mot (dictée « Jean-Pierre. ») : récrire le champ à ce moment-là fait perdre le
@@ -12835,10 +12933,9 @@ document.addEventListener('input', (e) => {
   el.value = propre;
   el.setSelectionRange(pos, pos);
 }, true);
-$('moi-tel').addEventListener('input', aideTelMoi);
 for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee']) {
-  $(id).addEventListener('input', moiComplet);
-  $(id).addEventListener('change', moiComplet);
+  // Pas « change » pour un texte : il part aussi quand le clavier se range, et effaçait l'erreur tout juste écrite.
+  $(id).addEventListener($(id).matches('select') ? 'change' : 'input', moiChange);
 }
 $('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(() => { moiComplet(); garderBrouillonMoi(); }); });
 $('form-moi').addEventListener('input', garderBrouillonMoi);
@@ -12849,19 +12946,19 @@ function montrerVisage(v) {
   $('moi-photo-vide').toggleAttribute('hidden', !!v); // SVG : pas de propriété hidden
   if (v) $('moi-photo').src = v;
 }
-// Un seul bouton : le téléphone propose lui-même l'appareil photo ou la galerie.
-$('moi-visage').addEventListener('click', () => ouvrirSelecteur('moi-in'));
-$('moi-in').addEventListener('change', (e) => avecFichiers(e, async ([file]) => {
+// « Appareil photo » ou « Galerie » (Tanguy, 29/12), comme partout ; la photo saute dans son rond, puis « Continuer ».
+$('moi-visage').addEventListener('click', () => menuPhoto('Votre photo', 'moi'));
+for (const id of ['in-moi-camera', 'in-moi-gallery']) $(id).addEventListener('change', (e) => avecFichiers(e, async ([file]) => {
   if (!file) return;
   try {
     const v = await visageCarre(file);
     rememberVisage(v);
     montrerVisage(v);
-    $('moi-error').hidden = true;
-    moiComplet();
+    moiChange();
+    dessinerPas('view-moi');
   } catch (err) {
     console.error(err);
-    erreurMoi('Cette photo ne peut pas être lue. Essayez-en une autre.', '#moi-visage');
+    erreurMoi('Cette photo ne peut pas être lue. Essayez-en une autre.');
   }
 }));
 
@@ -13063,6 +13160,8 @@ function stopSession() {
 }
 
 function showLoginError(message) {
+  // Un mot à lire (lien trop vieux, réseau) : la connexion tout de suite, pas « Bienvenue ».
+  if (message && !$('view-bienvenue').hidden) show('view-login');
   $('login-error').textContent = message;
   $('login-error').hidden = !message;
 }
@@ -13180,13 +13279,17 @@ function erreurLien(err) {
 // toucher le lien (il s'ouvrirait dans Safari), on le colle dessous.
 function montrerLienParti(email, coller) {
   const adresse = document.createElement('strong');
-  adresse.className = 'mail-parti-adresse';
   adresse.textContent = email;
-  $('email-sent-texte').replaceChildren('Le lien de connexion est parti à ', adresse,
-    ...(coller ? [] : ['Ouvrez l\'e-mail sur ce téléphone, puis touchez son bouton.']));
-  $('login-choix').hidden = true;
-  $('email-sent').hidden = false;
+  $('email-sent-texte').replaceChildren('Le lien de connexion est parti à ', adresse, '.');
+  lienParti(true);
   $('form-paste-link').hidden = !coller;
+}
+// La même page dans ses deux états : se connecter, ou « Regardez vos e-mails ».
+function lienParti(oui) {
+  $('view-login').classList.toggle('envoye', oui);
+  for (const id of ['login-choix', 'login-phrase']) $(id).hidden = oui;
+  for (const id of ['email-sent', 'email-sent-texte']) $(id).hidden = !oui;
+  if (!$('view-login').hidden) { dessinerPas('view-login'); window.scrollTo(0, 0); }
 }
 // Un lien renvoyé à la même adresse au plus toutes les 60 s (Tanguy, 17/12) : le bouton dit « Renvoyer dans 42 s » et
 // compte à rebours, puis redevient lui-même. L'heure du dernier envoi est gardée sur le téléphone : la page rechargée
@@ -13291,24 +13394,25 @@ $('email-renvoyer').addEventListener('click', async () => {
 $('email-changer').addEventListener('click', () => {
   oublierCode();
   showLoginError('');
-  $('email-sent').hidden = true;
   $('form-paste-link').hidden = true;
-  $('login-choix').hidden = false;
+  lienParti(false);
 });
 
 // ---------- Code à 6 chiffres (appli installée sur l'écran d'accueil d'un iPhone) ----------
 // Une page à part : l'adresse où le code est parti, les 6 chiffres, « Entrer ». Le serveur dit en clair ce qui ne va
 // pas (mauvais code, code qui ne marche plus, trop d'essais) ; sinon c'est le réseau. L'erreur est sous le champ.
 let adresseDuCode = '';
+function erreurCodeMail(texte) { erreurDouce($('code-error'), $('login-code').closest('.code-cases'), texte); peindreCases($('login-code')); }
 function showCode(email) {
   adresseDuCode = email;
-  $('code-envoye').textContent = `Envoyé à ${email}. Pensez aux courriers indésirables.`;
+  $('code-envoye').textContent = `Il est parti à ${email}. Pensez aux courriers indésirables.`;
   $('login-code').value = '';
-  showError($('code-error'), '');
+  erreurCodeMail('');
+  $('btn-code').classList.add('incomplet');
   show('view-code');
   $('login-code').focus();
 }
-// Les chiffres se rangent en « 123 456 » pendant la frappe ; le 6e chiffre valide tout seul.
+// Un chiffre par case ; le 6e chiffre valide tout seul.
 // Collé avec des mots autour (« Votre code : 123 456 », 5e passe clavier, 10/12) : les 6 chiffres du code sont pris,
 // pas les chiffres d'une date ou d'une durée écrites à côté. Le champ n'a plus de longueur maximale : elle coupait
 // le texte collé AVANT que l'appli le lise (il ne restait que « Votre c »).
@@ -13319,8 +13423,9 @@ function chiffresDuCode(brut) {
 }
 $('login-code').addEventListener('input', () => {
   const c = chiffresDuCode($('login-code').value);
-  $('login-code').value = c.length > 3 ? `${c.slice(0, 3)} ${c.slice(3)}` : c;
-  showError($('code-error'), '');
+  $('login-code').value = c;
+  $('btn-code').classList.toggle('incomplet', c.length !== 6);
+  erreurCodeMail('');
   // requestSubmit n'existe pas avant Safari 16 (iPhone 6s, 7 : iOS 15 au plus) : le 6e chiffre ne faisait rien.
   if (c.length === 6) { const f = $('form-code'); if (f.requestSubmit) f.requestSubmit(); else $('btn-code').click(); }
 });
@@ -13329,9 +13434,9 @@ $('form-code').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (codeEnCours) return;
   const code = $('login-code').value.replace(/\D/g, '');
-  if (code.length !== 6) { showError($('code-error'), 'Tapez les 6 chiffres reçus par e-mail.'); return; }
+  if (code.length !== 6) { erreurCodeMail('Tapez les 6 chiffres reçus par e-mail.'); return; }
   codeEnCours = true;
-  showError($('code-error'), '');
+  erreurCodeMail('');
   try {
     await completeCode(adresseDuCode, code);
     await enterApp();
@@ -13341,23 +13446,25 @@ $('form-code').addEventListener('submit', async (e) => {
     // Le message du serveur, sans le « [403] » technique que le téléphone peut y coller (vrai iPhone, 03/12).
     const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
     const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
-    showError($('code-error'), clair ? mot : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
+    erreurCodeMail(clair ? mot : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
     $('login-code').value = '';
+    peindreCases($('login-code'));
     $('login-code').focus();
   } finally {
     codeEnCours = false;
   }
 });
 $('code-renvoyer').addEventListener('click', async () => {
-  showError($('code-error'), '');
+  erreurCodeMail('');
   try {
     await sendEmailLink(adresseDuCode);
     if (!codeAttendu()) { showLogin(false); return; } // secours : un lien est parti à la place, il se colle
     $('login-code').value = '';
+    peindreCases($('login-code'));
     toast('Nouveau code envoyé');
   } catch (err) {
     console.error(err);
-    showError($('code-error'), erreurLien(err).replace(/lien/g, 'code').replace('« Recevoir le code »', '« Recevoir un nouveau code »'));
+    erreurCodeMail(erreurLien(err).replace(/lien/g, 'code').replace('« Recevoir le code »', '« Renvoyer un code »'));
   }
 });
 $('code-retour').addEventListener('click', () => {
@@ -13397,6 +13504,7 @@ $('form-paste-link').addEventListener('submit', async (e) => {
 function showLienPourAppli(oui) {
   $('link-direct').hidden = true;
   $('link-appli').hidden = !oui;
+  $('btn-copy-appli').hidden = !oui;
   $('link-confirmer').hidden = oui;
   $('link-email').disabled = oui;
   $('link-entrer').hidden = oui;
@@ -13412,6 +13520,7 @@ function showLienPourAppli(oui) {
 // Même navigateur que la demande : connexion directe, comme avant (un robot n'a pas la mémoire de ce navigateur).
 function showLienDirect(adresse) {
   $('link-appli').hidden = true;
+  $('btn-copy-appli').hidden = true;
   $('link-confirmer').hidden = true;
   $('link-ios').hidden = true;
   $('link-error').hidden = true;
@@ -13567,8 +13676,7 @@ $('family-switch').addEventListener('click', async () => {
 
 function showLogin(legacy) {
   $('login-legacy').hidden = !legacy;
-  $('email-sent').hidden = true;
-  $('login-choix').hidden = false;
+  lienParti(false);
   // iPhone, app installée, rouverte après être allée chercher le lien dans l'e-mail : on peut le coller.
   const attendu = isIos() && launchedFromHomeScreen() ? pendingEmail() : '';
   // Appli rouverte après être allée lire le code dans l'e-mail : la page du code, directement.
@@ -13585,9 +13693,14 @@ function showLogin(legacy) {
   else if (!$('login-email').value && pendingEmail()) $('login-email').value = pendingEmail();
   phraseInvitation();
   showLoginError('');
-  show('view-login');
+  // La toute première ouverture commence par « Bienvenue sur Papote » (Tanguy, 29/12), une fois par téléphone.
+  show(legacy || bienvenueVue() || attendu || pendingEmail() ? 'view-login' : 'view-bienvenue');
   majAttenteLien();
 }
+const BIENVENUE_KEY = 'papote.bienvenueVue';
+function bienvenueVue() { try { return localStorage.getItem(BIENVENUE_KEY) === '1'; } catch (e) { return false; } }
+function noterBienvenueVue() { try { localStorage.setItem(BIENVENUE_KEY, '1'); } catch (e) { /* rien */ } }
+$('bienvenue-ok').addEventListener('click', () => { noterBienvenueVue(); show('view-login'); });
 // Arrivé par un lien d'invitation : la connexion dit tout de suite dans quelle famille on entre (vrai iPhone, 03/12 :
 // l'adresse était remplie mais rien ne disait qui invitait ni où). Sinon, la phrase habituelle.
 const PHRASE_CONNEXION = $('login-phrase').textContent;
@@ -13609,7 +13722,7 @@ const JOIN_AIDE = 'Entrez le code famille reçu. Pas de code ? Demandez à un pr
 let joinSansFamille = false; // « Rejoindre » ouvert pour quelqu'un qui n'a encore aucune famille
 function showJoin(canGoBack, { lienInconnu = false } = {}) {
   joinSansFamille = !canGoBack;
-  showError($('join-error'), '');
+  erreurDouce($('join-error'), $('join-code'), '');
   let code = inviteCode();
   const pour = code ? invitePour() : null;
   if (lienInconnu) {
@@ -13627,13 +13740,9 @@ function showJoin(canGoBack, { lienInconnu = false } = {}) {
   $('join-supprimer').hidden = canGoBack;
   // Lien d'invitation d'un proche : le code est déjà là, il n'y a qu'à toucher « Rejoindre ».
   $('join-code-wrap').hidden = !!code;
-  $('join-title').textContent = code
-    ? (pour ? `Rejoindre la famille ${deOuD(pour)}${pour}` : 'Rejoindre la famille')
-    : 'Rejoindre une famille'; // pas « Vous êtes invité » : il ne l'est peut-être pas (V7 du 17/11)
   $('join-help').textContent = !code ? JOIN_AIDE
-    : proposition
-      ? 'Touchez « Rejoindre » : un responsable de la famille acceptera votre arrivée. Vous gardez aussi vos autres familles.'
-      : 'Touchez « Rejoindre » : un responsable de la famille acceptera votre arrivée.';
+    : `Un responsable de la famille va vous accepter.${proposition ? ' Vous gardez aussi vos autres familles.' : ''}`;
+  $('form-join').querySelector('button[type=submit]').textContent = code ? 'Rejoindre la famille' : 'Rejoindre';
   show('view-join');
 }
 
@@ -13645,45 +13754,52 @@ function defaultName() {
 let authUser = null;
 const currentAuthUser = () => authUser;
 
+let invitationSeule = null;
+async function rejoindreInvitation(inv, bouton, erreur) {
+  const mot = bouton.textContent;
+  showError(erreur, '');
+  // Réseau lent : le bouton grisé seul ne disait pas que ça travaille (revue du 28/11).
+  bouton.disabled = true;
+  bouton.textContent = 'Un instant…';
+  try {
+    await acceptInvitation(inv, savedPrenom());
+    saveFamilyId(inv.fid);
+    await enterApp();
+  } catch (err) {
+    console.error(err);
+    showError(erreur, err?.code === 'pas-de-reseau' ? 'Vérifiez la connexion internet, puis réessayez.'
+      : 'Impossible de rejoindre pour le moment. L\'invitation a peut-être été annulée.');
+  } finally {
+    bouton.textContent = mot;
+    bouton.disabled = false;
+  }
+}
+// Une invitation : toute la page pour elle. Plusieurs familles : une carte chacune, au-dessus de l'enveloppe.
 function showInvitations(invitations) {
-  const box = $('invitations');
-  box.replaceChildren(...invitations.map((inv) => {
-    const card = document.createElement('form');
-    card.className = 'card';
-    card.innerHTML = '<h2></h2><p class="muted"></p>'
-      + '<button type="submit" class="primary wide">Rejoindre la famille</button><p class="error" hidden></p>';
-    // Famille préparée à la commande (functions/famille-preparee.js) : c'est l'espace de celui qui a payé.
-    card.querySelector('h2').textContent = inv.preparee ? 'Votre espace famille Papote' : `Famille ${deOuD(inv.familyName)}${inv.familyName}`;
-    card.querySelector('p.muted').textContent = inv.preparee
-      ? 'Votre commande est bien enregistrée.'
-      : `${inv.invitedBy || 'Un responsable'} vous invite à rejoindre la famille.`;
-    if (inv.preparee) card.querySelector('button[type=submit]').textContent = 'Entrer dans ma famille';
-    card.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const entrer = card.querySelector('button[type=submit]');
-      const mot = entrer.textContent;
-      entrer.disabled = true;
-      // Réseau lent : le bouton grisé seul ne disait pas que ça travaille (revue du 28/11).
-      entrer.textContent = 'Un instant…';
-      try {
-        await acceptInvitation(inv, savedPrenom());
-        saveFamilyId(inv.fid);
-        await enterApp();
-      } catch (err) {
-        console.error(err);
-        const p = card.querySelector('.error');
-        p.textContent = err?.code === 'pas-de-reseau' ? 'Impossible de rejoindre pour le moment. Vérifiez la connexion internet.'
-          : "Impossible de rejoindre pour le moment. L'invitation a peut-être été annulée.";
-        p.hidden = false;
-        entrer.textContent = mot;
-        entrer.disabled = false;
-      }
-    });
-    return card;
-  }));
+  const seule = invitations.length === 1 ? invitations[0] : null;
+  invitationSeule = seule;
+  photosInvitation = [];
+  showError($('invited-error'), '');
+  // Famille préparée à la commande (functions/famille-preparee.js) : c'est l'espace de celui qui a payé.
+  $('invited-phrase').textContent = seule?.preparee ? 'Votre commande est bien enregistrée.'
+    : seule ? `${seule.invitedBy || 'Un responsable'} vous invite.` : `${invitations.length} familles vous invitent.`;
+  $('invited-rejoindre').hidden = !seule;
+  $('invited-rejoindre').textContent = seule?.preparee ? 'Entrer dans ma famille' : 'Rejoindre la famille';
+  $('invitations').replaceChildren(...(seule ? [] : invitations.map((inv) => {
+    const carte = document.createElement('div');
+    carte.className = 'pas-carte pas-invitation';
+    carte.innerHTML = '<div><strong></strong><span></span></div><button type="button" class="primary">Rejoindre</button>';
+    carte.querySelector('strong').textContent = inv.preparee ? 'Votre espace famille' : `Famille ${deOuD(inv.familyName)}${inv.familyName}`;
+    carte.querySelector('span').textContent = inv.preparee ? 'Votre commande est enregistrée.' : `${inv.invitedBy || 'Un responsable'} vous invite.`;
+    const b = carte.querySelector('button');
+    if (inv.preparee) b.textContent = 'Entrer';
+    b.addEventListener('click', () => rejoindreInvitation(inv, b, $('invited-error')));
+    return carte;
+  })));
   $('btn-skip-invites').hidden = false;
   show('view-invited');
 }
+$('invited-rejoindre').addEventListener('click', () => { if (invitationSeule) rejoindreInvitation(invitationSeule, $('invited-rejoindre'), $('invited-error')); });
 
 // En attente : on écoute sa propre fiche, l'app s'ouvre dès qu'un responsable accepte.
 function showPending(fid) {
@@ -13751,6 +13867,7 @@ async function entrerDansLAppli() {
   // est prouvée, le serveur ferme les connexions d'avant (compte.js). Sans la marque : aucun appel, rien ne change.
   await prouverBoite();
   identiteDuCompte(authUser.uid);
+  noterBienvenueVue(); // déjà entré sur ce téléphone : après « Se déconnecter », la connexion directement
   // Bascule en Europe : la bonne base et le bon bucket avant toute lecture.
   await choisirBase();
   if (bucketUrl()) ouvrirStorage(bucketUrl());
@@ -14143,7 +14260,7 @@ if ('serviceWorker' in navigator) {
 // « Regardez vos e-mails » jusqu'à ce qu'on l'actualise. Le téléphone prévient chaque onglet du changement de compte :
 // un onglet resté sur la connexion entre alors tout seul dans l'appli. Une connexion faite ici même (Google, code,
 // lien collé) entre déjà par son propre bouton : on laisse 0,4 s, et on ne fait rien si elle a déjà quitté la page.
-const VUES_CONNEXION = ['view-login', 'view-code', 'view-link-email'];
+const VUES_CONNEXION = ['view-bienvenue', 'view-login', 'view-code', 'view-link-email'];
 const surLaConnexion = () => VUES_CONNEXION.some((v) => !$(v).hidden);
 let entreeSeule = null;
 function entrerSiConnecteAilleurs(user) {
