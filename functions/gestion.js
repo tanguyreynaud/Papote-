@@ -3100,6 +3100,19 @@ exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT
   throw new HttpsError('invalid-argument', 'Action inconnue.');
 });
 
+// Fiche commande, qui réclamer en cas d'impayé (Tanguy, 29/12) : { nom, adresse } donnés à la commande, et ceux du titulaire
+// du compte prélevé aujourd'hui, souvent un proche. null tant que rien n'est connu.
+const nomEtAdresse = (nom, a) => {
+  const lignes = require('./attestations').adresseClient({ address: a });
+  return nom || lignes ? { nom: nom || null, adresse: lignes ? lignes.join(', ') : null } : null;
+};
+function titulairePreleve(abo) {
+  const objet = (x) => (x && typeof x === 'object' ? x : null);
+  const client = abo && objet(abo.customer);
+  const pm = abo && (objet(abo.default_payment_method) || (client && client.invoice_settings && objet(client.invoice_settings.default_payment_method)));
+  return pm && pm.billing_details ? nomEtAdresse(pm.billing_details.name, pm.billing_details.address) : null;
+}
+
 exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionCommande', async (request) => {
   verifierAdmin(request, 'gestionCommande');
   if (reveil(request)) return { ok: true };
@@ -3170,18 +3183,24 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   if (snap.get('offerte')) return { factures: [], paiements: [] };
   const client = snap.get('stripeCustomerId');
   // Commande sans abonnement Stripe lisible (commande d'essai, clé de test changée) : on le dit au lieu d'échouer.
+  // Titulaire du moyen prélevé, souvent un proche, avec son adresse : illisible, la fiche s'ouvre sans.
   let factures;
   let paiements;
+  let abo;
   try {
-    [factures, paiements] = await Promise.all([
+    [factures, paiements, abo] = await Promise.all([
       commande.startsWith('sub_') ? tout(stripe().invoices.list({ subscription: commande, limit: 100 })) : [],
       client ? tout(stripe().charges.list({ customer: client, limit: 100 })) : [],
+      commande.startsWith('sub_')
+        ? stripe().subscriptions.retrieve(commande, { expand: ['default_payment_method', 'customer.invoice_settings.default_payment_method'] }).catch(() => null) : null,
     ]);
   } catch (e) {
     logger.warn(`Commande ${commande} : Stripe illisible`, e.message);
     return { factures: [], paiements: [], erreur: `Stripe ne connaît pas cette commande (${e.message}).` };
   }
   return {
+    aCommande: snap.get('facturation') ? nomEtAdresse(snap.get('facturation').nom, snap.get('facturation').adresse) : null,
+    comptePreleve: titulairePreleve(abo),
     factures: factures.map(versFacture),
     paiements: paiements.map((c) => ({
       id: c.id,
