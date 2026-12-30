@@ -136,7 +136,9 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
 
   // Un rappel supprimé : place libre. Le compteur du jour en est à 9 rappels ajoutés.
   const premier = julie.page.locator('#reminders li').first();
-  await premier.locator('.del').click();
+  await premier.locator('.member-more').click();
+  await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog', { hasText: 'Supprimer le rappel' }).waitFor();
   await g.repondre(julie, 'Supprimer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).length === 29, '29 rappels');
   await compteur(fid).set({ jour: jourParis(), messages: 0, parAuteur: {}, rappels: 9 });
@@ -152,7 +154,9 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
 
   // Le suivant : refusé par les règles, dit calmement dans la fenêtre, qui reste ouverte (rien de perdu).
   // (L'agenda est de nouveau à 30 : un rappel est retiré pour ne voir que la limite du jour.)
-  await julie.page.locator('#reminders li', { hasText: 'Dixième' }).locator('.del').click();
+  await julie.page.locator('#reminders li', { hasText: 'Dixième' }).locator('.member-more').click();
+  await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog', { hasText: 'Supprimer le rappel' }).waitFor();
   await g.repondre(julie, 'Supprimer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).length === 29, '29 rappels');
   await ouvrirAjout(julie);
@@ -168,7 +172,7 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
   // Modifier un rappel existant reste possible.
   await julie.page.click('#reminder-close');
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
-  await julie.page.locator('#reminders li').first().locator('.agenda-edit', { hasText: 'Modifier' }).click();
+  await julie.page.locator('#reminders li').first().locator('.reminder-title').click(); // toucher le rappel le modifie
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await note.isVisible(), false);
   await julie.page.fill('#rem-title', 'Rappel modifié');

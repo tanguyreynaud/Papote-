@@ -168,7 +168,7 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
 async function commandePrete() {
   await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
   const tablette = await a.tablettePreparee();
-  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000000011' } }, a.TANGUY);
+  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Bouygues', iccid: '8933010000000000011' } }, a.TANGUY);
   const { abonnement: id } = await a.commanderEtPayer({ email: 'claire@exemple.fr', nom: 'Claire Dupont', carte: true });
   return { tablette, id };
 }
@@ -435,11 +435,9 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   // Impayé : « Appeler » et « E-mail » sont dans la carte « À faire », pas répétés dans Échanges.
   assert.doesNotMatch(await echanges.innerText(), /Appeler/);
   assert.match(await echanges.innerText(), /Joint/);
-  // Au téléphone, « Client » est replié sur une ligne ; un toucher l'ouvre.
-  const client = p.locator('#dc-corps .repliable').filter({ hasText: 'Client' }).first();
-  assert.strictEqual(await client.locator('dl').isVisible(), false);
-  await client.locator('.repliable-tete').click();
-  assert.strictEqual(await client.locator('dl').isVisible(), true);
+  // Fiche « en gros » (29/12) : le client et son téléphone se lisent tout de suite, en lignes hautes.
+  const lignesFiche = p.locator('#dc-corps .fg-lignes');
+  assert.match(await lignesFiche.innerText(), /Client[\s\S]*Téléphone/);
   await capture('fiche');
   // « Pas de réponse » touché par erreur : « Annuler » dans la bulle, rien n'est écrit.
   const avant = ((await cmd.ref.get()).get('relances') || []).length;

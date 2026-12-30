@@ -27,7 +27,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR } from './reactions.js';
+import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR, MAMIE } from './reactions.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, Rate } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -35,6 +35,7 @@ import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
+import { messagesRapides } from './messages-rapides.js';
 import { listeParMorceaux, guetterBout, garderPlace } from './suite.js';
 import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
@@ -663,7 +664,7 @@ function watchMessages(render) {
 const PAGES = {
   photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
-  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
+  messages: () => { poserMessagesRapides(); verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
@@ -1723,7 +1724,7 @@ function galleryItem(post, what, onOpen) {
     li.append(bonjour);
   }
   // Réactions des proches (ap11) : « ❤️ 😂 Julie et Paul », en bas de la carte ; touchée, qui a mis quoi.
-  const reac = ligneReactions(post, session.uid, () => voirReactions(post));
+  const reac = ligneReactions(post, session.uid, () => voirReactions(post), session.family.name);
   if (reac) li.append(reac);
   return li;
 }
@@ -1744,7 +1745,7 @@ function aimerAuDouble(li, post, cible = () => li) {
   });
 }
 async function voirReactions(post) {
-  if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
+  if (await fenetreQuiAReagi(post, session.uid, (uid) => (uid === MAMIE ? tabletMembers.map((m) => m.face).find(Boolean) : faces[uid]) || '', session.family.name) === 'retirer') poserReaction(post, null);
 }
 
 // Ma réaction posée (ou retirée) : la ligne de la carte change tout de suite (la base répond d'abord sur ce téléphone).
@@ -2307,7 +2308,7 @@ function carteMessage(post, grand) {
     text.textContent = post.text;
     li.append(text);
   }
-  const reac = ligneReactions(post, session.uid, () => voirReactions(post));
+  const reac = ligneReactions(post, session.uid, () => voirReactions(post), session.family.name);
   if (reac) { reac.classList.add('msg-reac'); li.append(reac); }
   // Appui long : les réactions (comme sur une photo) et, dessous, Copier / Supprimer (Tanguy, 07/12 puis 23/12).
   appuiLong(li, async () => {
@@ -3259,6 +3260,15 @@ function zipOublier() {
 // sans passer par un « submit » du formulaire (retour.js ignorait ce submit tant que le message
 // précédent partait : message perdu, vu par le test « Messages » le 31/10, corrigé aussi dans retour.js).
 // Un double appui sur le même bouton n'en envoie qu'un.
+// Les phrases suivent le moment de la journée (messages-rapides.js). Posées à l'ouverture de la page et au retour sur
+// l'appli, jamais pendant qu'on regarde : un bouton ne change pas de texte sous le doigt.
+function poserMessagesRapides() {
+  const phrases = messagesRapides(session?.family?.veille);
+  document.querySelectorAll('.quick-msg').forEach((b, i) => { b.textContent = phrases[i]; });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && page === 'messages') poserMessagesRapides();
+});
 document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click', () => {
   if (Date.now() - (b.dernier || 0) < 2000) return;
   b.dernier = Date.now();
@@ -8020,7 +8030,7 @@ function paused() {
 // Abonnement arrêté (Tanguy, 09/12) : tout ce qui part vers la tablette reste à sa place, grisé (même liste dans
 // famille.css), et le toucher dit pourquoi au lieu d'ouvrir un écran qui ne servirait à rien. Ce qui reste utile ne
 // change pas : regarder, télécharger, supprimer, son profil, l'abonnement, l'aide.
-const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
+const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, #birthdays [data-anniv="personne"] .member-more, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
 const aboArrete = () => document.body.classList.contains('abo-arrete');
 document.addEventListener('click', (e) => {
   if (!aboArrete() || !e.target.closest?.(ARRETE_GRIS)) return;

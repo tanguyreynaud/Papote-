@@ -2,6 +2,7 @@
 // Utilise l'app Firebase « admin » créée par admin.js (même connexion Google).
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
+import { getAuth } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 
 let fonctions;
 // Fine barre de chargement en haut de la page tant qu'un appel au serveur est en cours.
@@ -15,13 +16,19 @@ function chargement(delta) {
     barre.setAttribute('aria-hidden', 'true');
     document.body.append(barre);
   }
-  barre.classList.toggle('active', enCours > 0);
+  // Visible au moins 0,6 s, comme l'appli des proches (29/12 : on doit voir que ça se met à jour), jamais un clignotement.
+  clearTimeout(barre.fin);
+  if (enCours > 0) { barre.classList.add('active'); barre.depuis = barre.depuis || Date.now(); }
+  else {
+    barre.fin = setTimeout(() => { barre.classList.remove('active'); barre.depuis = 0; }, Math.max(0, 600 - (Date.now() - (barre.depuis || 0))));
+  }
 }
-export function appeler(nom, data) {
+// discret : relecture automatique (toutes les 2 minutes), sans barre.
+export function appeler(nom, data, { discret = false } = {}) {
   if (!fonctions) fonctions = getFunctions(getApp('admin'), 'europe-west1');
-  chargement(1);
+  if (!discret) chargement(1);
   return httpsCallable(fonctions, nom, { timeout: 130_000 })(data).then((r) => r.data)
-    .finally(() => chargement(-1));
+    .finally(() => { if (!discret) chargement(-1); });
 }
 
 // Fonctions qui enregistrent les modifications : chacune démarre à froid (2 à 4 s) quand elle n'a pas servi depuis
@@ -44,12 +51,24 @@ export function reveiller() {
 
 // Commandes, stock et dépenses : un seul appel partagé, relu après chaque changement.
 let cache = null;
-export function donnees(relire = false) {
+export function donnees(relire = false, { discret = false } = {}) {
   if (relire || !cache) {
-    cache = appeler('gestionDonnees');
+    cache = appeler('gestionDonnees', undefined, { discret });
     cache.catch(() => { cache = null; });
+    // Gardées pour cet onglet seulement (sessionStorage, oublié à la fermeture et à la déconnexion), au nom du compte :
+    // au rechargement, la page se remplit tout de suite avec elles, puis se met à jour en silence (29/12).
+    const uid = getAuth(getApp('admin')).currentUser?.uid;
+    cache.then((d) => { try { sessionStorage.setItem('papote-admin-donnees', JSON.stringify({ uid, d })); } catch (e) { /* trop gros ou privé */ } }).catch(() => {});
   }
   return cache;
+}
+// Dernières données connues de ce compte dans cet onglet, ou null.
+export function donneesConnues() {
+  try {
+    const x = JSON.parse(sessionStorage.getItem('papote-admin-donnees') || 'null');
+    const uid = getAuth(getApp('admin')).currentUser?.uid;
+    return x && uid && x.uid === uid ? x.d : null;
+  } catch (e) { return null; }
 }
 
 // Prévient les autres parties de la page qu'il faut relire (tablette envoyée, achat ajouté…).
