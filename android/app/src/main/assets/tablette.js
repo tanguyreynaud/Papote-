@@ -2745,7 +2745,9 @@
     // remplacement arrivée chez le client) : l'écran du wifi s'ouvre tout de suite, une fois.
     if (!st.internet && !st.mobile && !hasData && !wifiAutoOpened && window.PapoteBienvenue) {
       wifiAutoOpened = true;
-      window.PapoteBienvenue.openWifi(true);
+      // Reliée à sa famille, mais sans aucun envoi encore : l'écran se ferme comme les autres au bout de 3 minutes, sinon
+      // il retenait les rappels et cachait le SOS tant que la box restait éteinte (vérification du 30/12 soir).
+      window.PapoteBienvenue.openWifi(!people.length && !reminders.length);
     }
     // Une petite étiquette « Pas d'internet » sur la photo, comme « Tablette débranchée » : Mamie garde
     // ses photos et le diaporama (Tanguy, 02/11). Sur une tablette à wifi, la toucher ouvre le wifi.

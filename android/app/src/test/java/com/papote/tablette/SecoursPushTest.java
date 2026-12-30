@@ -127,4 +127,17 @@ public class SecoursPushTest {
         assertFalse(SecoursPush.nouveauJetonDu(6 * H + 20_000, 6 * H + 50_000));
         assertTrue(SecoursPush.nouveauJetonDu(12 * H - 1, 12 * H));
     }
+
+    /** Tablette sur la box, push en panne (30/12) : les appels continuent de sonner, et les 24 h de la SIM restent entières. */
+    @Test
+    public void surLeWifiJamaisBride() {
+        SecoursPush.Compteurs c = neuf();
+        for (long t = 0; t < 5 * JOUR; t += PAS) SecoursPush.avancer(c, false, true, PAS, true);
+        assertEquals(0, c.direct);
+        assertEquals(SecoursPush.DIRECT, SecoursPush.mode(false, c.direct, true));
+        passer(c, false, true, 2 * JOUR); // passée sur la carte SIM : le verrou de 24 h joue
+        assertEquals(SecoursPush.BRIDE, SecoursPush.mode(false, c.direct, false));
+        assertEquals("revenue sur la box", SecoursPush.DIRECT, SecoursPush.mode(false, c.direct, true));
+        assertEquals(SecoursPush.PUSH, SecoursPush.mode(true, c.direct, true));
+    }
 }

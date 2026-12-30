@@ -235,7 +235,14 @@ public class AppelGsm extends InCallService {
 
     @Override
     public void onDestroy() {
-        if (instance == this) instance = null;
+        if (instance == this) {
+            instance = null;
+            // Android ne nous relie plus : il n'y a plus d'appel. Un « appel en cours » oublié ici refusait ensuite tous
+            // les appels et le SOS par téléphone, jusqu'au redémarrage. La page s'en aperçoit seule (phoneState).
+            if (courant != null) Journal.log(this, "Appel téléphone : fin jamais dite par Android, oublié");
+            courant = null;
+            attente = null;
+        }
         super.onDestroy();
     }
 

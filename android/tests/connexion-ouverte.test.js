@@ -61,3 +61,32 @@ test('mot de passe en cours de saisie : l’écran du Wi-Fi reste', async () => 
     assert.ok(await b.visible('.welcome'));
   } finally { await b.fermer(); }
 });
+
+test('famille reliée sans aucune photo, tablette rallumée box éteinte : l’écran du Wi-Fi ne bloque pas les rappels', async () => {
+  const b = await ouvrir('2026-12-30T10:00:00', { telephone: true, reseau: { wifi: '', internet: false, mobile: false, sim: false } });
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onFamily', { faces: {}, birthdays: [], people: [{ uid: 'julie', name: 'Julie', tel: '0612345678' }] });
+    await b.android('onReminders', { reminders: [{ id: 'r1', title: 'Prendre les gouttes', kind: 'medicament', time: '10:02', repeat: 'daily', date: '', days: [], lastAck: '', avanceMin: 0, finLe: '', enPauseJusquau: '', voice: '' }] });
+    await b.avancer(20000);
+    assert.ok(await b.visible('.welcome'), 'l’écran du Wi-Fi s’ouvre tout seul');
+    await b.avancer(200000);
+    assert.ok(!(await b.visible('.welcome')), 'l’accueil est revenu');
+    assert.ok(await touchable(b, '#reminder-done'), 'le rappel sonne');
+  } finally { await b.fermer(); }
+});
+
+test('écran du Wi-Fi ouvert : la sonnerie et l’écran d’un appel vidéo passent devant', async () => {
+  const b = await wifiOuvert();
+  try {
+    const devant = await b.page.evaluate(() => ['call-ring', 'call-view'].map((id) => {
+      const e = document.getElementById(id);
+      e.hidden = false;
+      const d = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      const ok = e.contains(d);
+      e.hidden = true;
+      return ok;
+    }));
+    assert.deepStrictEqual(devant, [true, true]);
+  } finally { await b.fermer(); }
+});

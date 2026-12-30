@@ -1749,7 +1749,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         @Override
         public void onReceive(Context context, Intent intent) {
             Journal.log(MainActivity.this, "Écran éteint (bouton marche/arrêt ou système)");
-            if (enRepos || kioskPaused() || Veille.isNight(MainActivity.this)) return;
+            if (enRepos || kioskPaused()) return;
+            resterEveillee(true);
+            if (Veille.isNight(MainActivity.this)) return;
             handler.post(() -> {
                 try {
                     PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -1764,6 +1766,25 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     };
 
+    /**
+     * Écran éteint au bouton la nuit (Mamie croit éteindre la tablette) : le processeur reste éveillé, sinon Android
+     * l'endort et toutes nos minuteries s'arrêtent, le rallumage du matin et l'heure d'un médicament compris (30/12).
+     * D'habitude l'écran reste allumé en noir toute la nuit : cela consomme moins, pas plus. Rendu dès que l'écran revient.
+     */
+    private PowerManager.WakeLock eveil;
+    private void resterEveillee(boolean oui) {
+        try {
+            if (eveil != null && eveil.isHeld()) eveil.release();
+            eveil = null;
+            if (!oui) return;
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            eveil = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "papote:nuit");
+            eveil.acquire(16 * 3600_000L);
+        } catch (Exception e) {
+            Log.w(TAG, "Rester éveillée", e);
+        }
+    }
+
     // ---------- Sans famille, l'écran s'éteint (Tanguy, 28 et 29/12) : Repos.java ----------
     private volatile boolean enRepos;
     private volatile long dernierGeste = SystemClock.elapsedRealtime();
@@ -1773,6 +1794,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     /** Bouton marche/arrêt pendant le repos : l'écran reste allumé et la recherche de la famille repart. */
     private final android.content.BroadcastReceiver ecranRallume = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            resterEveillee(false);
             finRepos(true);
         }
     };
@@ -2370,6 +2392,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
         try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
         try { unregisterReceiver(ecranRallume); } catch (Exception ignored) { }
+        resterEveillee(false);
         handler.removeCallbacks(eteindreEcran);
         delaiEcran(false);
         try { unregisterReceiver(powerChange); } catch (Exception ignored) { }

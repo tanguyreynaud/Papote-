@@ -26,6 +26,8 @@ import android.os.SystemClock;
  *  - sans réseau du tout, rien n'est compté (ce n'est pas une panne du push, et rien n'est consommé) ;
  *  - le temps est compté au chronomètre interne (jamais à l'horloge murale, qui peut sauter), par pas
  *    de 2 min au plus : un trou (tablette endormie, redémarrage) ne compte pas ;
+ *  - en Wi-Fi (30/12), rien n'est compté ni bridé : l'écoute directe n'y coûte rien au forfait, et une tablette sur la
+ *    box, sans carte SIM, n'a aucun autre moyen de recevoir un appel ;
  *  - le mode part dans le signal « en ligne » (sim.push, sim.pushDirectMin) pour l'admin.
  */
 final class SecoursPush {
@@ -62,8 +64,17 @@ final class SecoursPush {
         return directMs < DIRECT_MAX_MS ? DIRECT : BRIDE;
     }
 
-    /** Un pas de temps (chronomètre interne) vient de passer dans cet état. */
+    /** Le même, sur un réseau sans compteur (Wi-Fi) : jamais bridé. */
+    static String mode(boolean pushPret, long directMs, boolean sansCompteur) {
+        return !pushPret && sansCompteur ? DIRECT : mode(pushPret, directMs);
+    }
+
+    /** Un pas de temps (chronomètre interne) vient de passer dans cet état, sur la carte SIM. */
     static void avancer(Compteurs c, boolean pushPret, boolean enLigne, long pasMs) {
+        avancer(c, pushPret, enLigne, pasMs, false);
+    }
+
+    static void avancer(Compteurs c, boolean pushPret, boolean enLigne, long pasMs, boolean sansCompteur) {
         if (!enLigne || pasMs <= 0) return; // sans réseau : ni panne, ni consommation
         long pas = Math.min(pasMs, PAS_MAX_MS);
         if (pushPret) {
@@ -74,7 +85,7 @@ final class SecoursPush {
         }
         c.hors += pas;
         if (c.hors >= PANNE_MS) c.sain = 0;
-        if (c.direct < DIRECT_MAX_MS) c.direct = Math.min(DIRECT_MAX_MS, c.direct + pas);
+        if (!sansCompteur && c.direct < DIRECT_MAX_MS) c.direct = Math.min(DIRECT_MAX_MS, c.direct + pas);
     }
 
     /** Vrai quand le temps de panne vient de franchir 6 h, 12 h, 18 h… : un nouveau jeton est demandé. */
@@ -119,7 +130,8 @@ final class SecoursPush {
             dernierTic = maintenant;
             boolean pret = Push.pret(app);
             long directAvant = c.direct, horsAvant = c.hors, sainAvant = c.sain;
-            avancer(c, pret, enLigne(app), pas);
+            boolean wifi = !pret && Updater.sansCompteur(app);
+            avancer(c, pret, enLigne(app), pas, wifi);
             SharedPreferences.Editor e = null;
             if (c.direct != directAvant) e = prefs(app).edit().putLong("secoursDirectMs", c.direct);
             // Le temps « sain » avance sans arrêt : enregistré une fois par heure seulement, et à sa remise à zéro.
@@ -129,7 +141,7 @@ final class SecoursPush {
             }
             if (e != null) e.apply();
             jeton = !pret && nouveauJetonDu(horsAvant, c.hors);
-            String m = mode(pret, c.direct);
+            String m = mode(pret, c.direct, wifi);
             if (!m.equals(dernierMode)) {
                 if (dernierMode != null || !PUSH.equals(m)) change = m;
                 dernierMode = m;
@@ -137,7 +149,7 @@ final class SecoursPush {
         }
         if (change != null) {
             Journal.log(app, PUSH.equals(change) ? "Push : réveil par le serveur revenu, écoutes fermées"
-                    : DIRECT.equals(change) ? "Push en panne : écoute en direct (secours, 24 h au plus, "
+                    : DIRECT.equals(change) ? "Push en panne : écoute en direct (secours ; sur la carte SIM 24 h au plus, "
                             + (directMs(app) / 60_000) + " min déjà dépensées)"
                     : "Push en panne depuis trop longtemps : secours bridé, relecture toutes les 5 min, écoutes fermées");
             MainActivity.surPush("jeton", null); // la page relit son mode tout de suite
@@ -148,7 +160,8 @@ final class SecoursPush {
     /** Mode demandé par la page (pont modeReseau) et par Sync. */
     static String mode(Context c) {
         synchronized (VERROU) {
-            return mode(Push.pret(c), lus(c).direct);
+            boolean pret = Push.pret(c);
+            return mode(pret, lus(c).direct, !pret && Updater.sansCompteur(c));
         }
     }
 
