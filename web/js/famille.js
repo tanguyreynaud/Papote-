@@ -2834,10 +2834,10 @@ const NIVEAUX_SON = {
 const SONS_DE_DEPART = { volumeSonnerie: 100, volume: 80, volumeAppel: 100 }; // une tablette jamais réglée
 const PAGES_INTRO = [
   { cle: 'arrivee', titre: () => 'La tablette est arrivée', scene: 'boite', bouton: 'Commencer', autre: 'Plus tard' },
-  { cle: 'aise', titre: (nom) => `${nom} est à l'aise ?`, scene: 'regle-aise', phrase: 'Si oui, des jeux s\'ajoutent sur sa tablette.',
+  { cle: 'aise', titre: (nom) => `${nom} est à l'aise ?`, scene: 'regle-aise',
     choix: [['oui', 'Oui'], ['non', 'Pas vraiment']] },
   { cle: 'son', titre: (nom) => `${nom} entend bien ?`, scene: 'regle-son', phrase: 'La tablette sonnera et parlera au bon volume.',
-    choix: [['bien', 'Très bien'], ['moyen', 'Un peu moins'], ['mal', 'Mal']] },
+    choix: [['bien', 'Très bien'], ['moyen', 'Moyen'], ['mal', 'Mal']] },
   { cle: 'voix', titre: (nom) => `Lire les messages à ${nom} ?`, scene: 'regle-voix', phrase: 'La tablette les affiche toujours. Elle peut aussi les lire à voix haute.',
     choix: [['oui', 'Oui, à voix haute'], ['non', 'Non']] },
   { cle: 'nuit', titre: (nom) => `Quand dort ${nom} ?`, scene: 'regle-nuit', phrase: 'La nuit, l\'écran s\'éteint. Un toucher, un appel ou un rappel le rallume.' },
@@ -2856,7 +2856,7 @@ function showIntroTablette() {
   const memesSons = (n) => Object.entries(n).every(([c, v]) => sons[c] === v);
   const reponses = {
     aise: JEUX.some(([j]) => o.jeux?.[j]) ? 'oui' : 'non',
-    // Tablette jamais réglée : « Un peu moins » est proposé, et ses volumes sont écrits à la fin (la réponse cochée dit
+    // Tablette jamais réglée : « Moyen » est proposé, et ses volumes sont écrits à la fin (la réponse cochée dit
     // toujours le vrai). Volumes réglés autrement dans Réglages : rien de coché, rien n'est changé sans un toucher.
     son: Object.keys(NIVEAUX_SON).find((k) => memesSons(NIVEAUX_SON[k])) || (memesSons(SONS_DE_DEPART) ? 'moyen' : ''),
     voix: o.lecture !== false ? 'oui' : 'non',
@@ -2924,6 +2924,9 @@ function showIntroTablette() {
     $i('.intro-error').hidden = true;
     let titre = page.titre?.(nom);
     let { phrase } = page;
+    // La vraie page de SA tablette : jamais de Loisirs promis à une tablette qui n'a encore que les jeux.
+    const loisirs = tabletteALoisirs();
+    if (page.cle === 'aise') phrase = loisirs ? 'Si oui, des loisirs s\'ajoutent sur sa tablette : jeux, quiz, journal.' : 'Si oui, des jeux s\'ajoutent sur sa tablette.';
     if (page.cle === 'sos') phrase = `Il ${textesSos(surBox(session.family.abonnement)).option.replace(/^./, (l) => l.toLowerCase())}`;
     if (page.cle === 'arrivee') phrase = `Quelques questions sur ${nom}. Tout reste réglable plus tard, dans Réglages.`;
     // Le dernier mot dit le vrai (testeur, V7 du 17/11) : « est réglée » seulement si la tablette est là ; en route,
@@ -2937,7 +2940,7 @@ function showIntroTablette() {
     }
     poserTitre($i('h1'), titre, titre.includes(nom) ? nom : '');
     $i('.pas-phrase').textContent = phrase;
-    poserScene(scene, page.scene, { prenom: session.member.name || 'Julie', jeux: reponses.aise === 'oui' });
+    poserScene(scene, page.scene, { prenom: session.member.name || 'Julie', jeux: reponses.aise === 'oui', loisirs });
     montrer();
     back.scrollTop = 0;
   };
@@ -2949,6 +2952,8 @@ function showIntroTablette() {
   back.addEventListener('click', (e) => {
     const b = e.target.closest('[data-reponse]');
     if (b?.closest('.intro-choix')) { reponses[PAGES_INTRO[i].cle] = b.dataset.reponse; montrer(); }
+    // « + » de la dernière page (Tanguy, 30/12) : comme « Inviter la famille ».
+    if (e.target.closest('.pp-plus')) $i('.intro-next').click();
   });
   back.addEventListener('keydown', (e) => { // flèches du clavier, comme de vrais boutons radio
     const b = e.target.closest?.('.intro-choix button');
@@ -5870,15 +5875,19 @@ const END_MESSAGES = {
 const TABLETTE_SONNE_DES = [2, 99, 142];
 // La version est sur la fiche principale de la tablette, pas sur celle de son compte des appels : on prend toutes les
 // fiches « tablette » qui portent une version.
-function tabletteDitSonne() {
-  // Toutes les tablettes de la famille doivent savoir le dire (une ancienne qui sonnerait serait coupée à tort).
+const tabletteDitSonne = () => tablettesDepuis(TABLETTE_SONNE_DES);
+// La page « Loisirs » (défi, jeux, journal, météo, quiz) est sur la tablette depuis l'APK 2.99.149 ; avant : « Jeux ».
+const TABLETTE_LOISIRS_DES = [2, 99, 149];
+const tabletteALoisirs = () => tablettesDepuis(TABLETTE_LOISIRS_DES);
+function tablettesDepuis(seuil) {
+  // Toutes les tablettes de la famille doivent savoir le faire (une ancienne qui sonnerait serait coupée à tort).
   const versions = tabletMembers.filter((m) => m.appVersion);
   return versions.length > 0 && versions.every((m) => {
     const v = String(m.appVersion || '').split('.').map((n) => parseInt(n, 10));
     if (!m.appVersion || v.some(Number.isNaN)) return false;
-    for (let i = 0; i < TABLETTE_SONNE_DES.length; i++) {
+    for (let i = 0; i < seuil.length; i++) {
       const a = v[i] || 0;
-      if (a !== TABLETTE_SONNE_DES[i]) return a > TABLETTE_SONNE_DES[i];
+      if (a !== seuil[i]) return a > seuil[i];
     }
     return true;
   });
@@ -8155,7 +8164,9 @@ function dessinerVisages() {
   for (let k = 0; k < 4; k += 1) {
     const m = proches[k];
     if (!m && k < 3) continue; // une seule place vide, celle de la prochaine personne
-    const rond = document.createElement('span');
+    // La place vide est l'étiquette du champ « Par e-mail » : la toucher y mène, clavier ouvert (Tanguy, 30/12).
+    const rond = document.createElement(k === 3 && !m ? 'label' : 'span');
+    if (k === 3 && !m) rond.htmlFor = 'invite-email';
     rond.className = `inv-rond p${k + 1}`;
     if (m?.face) rond.append(avatar(m.face));
     else if (m) rond.append(initialeDe(m.name));

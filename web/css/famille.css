@@ -3850,6 +3850,8 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
 .inv-rond.p3 { left: 290px; top: 16px; --dx: 90px; --t: 1.5s; }
 .inv-rond.p4 { left: 292px; top: 108px; --dx: 60px; --t: 2s; }
 .inv-rond.vide { border: 3px dashed #8b83f0; background: #fff; color: #4f46e5; box-shadow: none; }
+label.inv-rond { margin: 0; cursor: pointer; }
+label.inv-rond:active { background: #e4e1fd; }
 .inv-rond.vide.prise { border-style: solid; }
 .inv-coche { position: absolute; right: -9px; bottom: -9px; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; border: 3px solid #fff; border-radius: 50%; background: #15803d; color: #fff; animation: inv-coche .5s cubic-bezier(.2, 1.5, .4, 1) both; }
 .inv-coche svg { width: 18px; height: 18px; stroke-width: 3.5; }

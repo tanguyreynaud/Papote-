@@ -266,6 +266,9 @@ p.pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; lin
 .intro-essai .volume-aide:empty { display: none; }
 .intro-page .sleep-hours label { margin: 0; text-align: center; }
 .intro-page .sleep-hours :is(select, .liste-papote) { width: 100%; margin: 6px 0 0; }
+/* Le « + » de « C'est prêt ! » se touche : tout le rond. */
+.intro-back .pp-plus { pointer-events: auto; cursor: pointer; }
+.intro-back .pp-plus { width: 100%; height: 100%; padding: 16px; }
 .intro-page .small { margin: 12px 0 0; }
 
 /* ---------- L'accueil avant l'arrivée de la tablette ---------- */

@@ -370,6 +370,9 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await page('aise');
   assert.match(await intro.innerText(), /Mamie Emma est à l'aise\s\?/);
   await cochee('aise', 'non');
+  // Tablette d'avant les Loisirs (ou version pas encore connue) : seulement les jeux, dans le texte et le dessin.
+  assert.match(await intro.innerText(), /des jeux s'ajoutent/);
+  assert.strictEqual(await intro.locator('.pas-scene img[src*="tab-loisirs"]').count(), 0);
   // Continuer tient à l'écran sans défiler, la page n'est jamais plus large que le téléphone.
   const tient = async () => assert.ok(await julie.page.evaluate(() => document.querySelector('.intro-next').getBoundingClientRect().bottom <= innerHeight
     && document.documentElement.scrollWidth <= innerWidth), '« Continuer » visible');
@@ -520,13 +523,25 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await g.revenirSurAppli(julie);
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 10_000 });
-  await g.introSuivant(julie, 6);
+  // Tablette qui a la page « Loisirs » : c'est elle qu'on montre (Tanguy, 30/12).
+  await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ appVersion: '2.99.153' });
+  await julie.page.waitForTimeout(500);
+  await g.introSuivant(julie);
+  assert.match(await intro.innerText(), /des loisirs s'ajoutent sur sa tablette : jeux, quiz, journal\./);
+  assert.strictEqual(await intro.locator('.pas-scene img[src*="tab-loisirs"]').count(), 1);
+  await g.introSuivant(julie, 5);
   assert.match(await intro.innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
-  // Aucune réponse touchée : « Un peu moins » était coché, la tablette prend bien ces volumes-là.
+  // Aucune réponse touchée : « Moyen » était coché, la tablette prend bien ces volumes-là.
   const sons = await g.lire(`families/${fid}`);
   assert.deepStrictEqual([sons.volumeSonnerie, sons.volume, sons.volumeAppel], [85, 85, 85]);
-  await intro.locator('.intro-prev').click(); // Terminer
+  // Le « + » du dessin fait comme « Inviter la famille » ; celui de la page mène au champ de l'e-mail (Tanguy, 30/12).
+  await intro.locator('.pp-plus').click();
   await intro.waitFor({ state: 'detached' });
+  await g.attendreVue(julie, 'view-invite');
+  await julie.page.locator('#invite-place').click();
+  assert.strictEqual(await julie.page.evaluate(() => document.activeElement.id), 'invite-email');
+  await julie.page.locator('#view-invite .back').click();
+  await g.attendreVue(julie, 'view-home');
   await julie.page.waitForTimeout(800);
   assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'une seule fenêtre au démarrage');
 

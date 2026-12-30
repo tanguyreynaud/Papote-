@@ -124,19 +124,20 @@ const SCENES = {
     + coeur(14, 34, 40, -16, 3.3) + coeur(346, 268, 28, 14, 3.5, PALE) + envol(60, 190, 3.2) + envol(230, 190, 3.5)],
   proches: [430, () => tablette(accueils(), 12, 60, -5, 0.4, { w: 366 })
     + ['julie', 'thomas', 'anne'].map((v, i) => el('rond pp-photo', { x: 30 + i * 86, y: 330 - i * 8, t: 1.4 + i * 0.7 }, image(`visage-${v}`))).join('')
-    + rond(286, 306, 3.6, '<svg viewBox="0 0 30 30"><path d="M15 4v22M4 15h22" class="pp-trait" style="stroke-width:5"/></svg>') + coeur(330, 22, 42, 14, 4) + coeur(18, 40, 26, -14, 4.2, PALE)],
+    + rond(286, 306, 3.6, '<svg class="pp-plus" viewBox="0 0 30 30"><path d="M15 4v22M4 15h22" class="pp-trait" style="stroke-width:5"/></svg>') + coeur(330, 22, 42, 14, 4) + coeur(18, 40, 26, -14, 4.2, PALE)],
 
   // « Réglons la tablette » : une question par page, la scène montre la réponse choisie (repondreScene).
-  'regle-aise': [290, () => tablette(`${image('tab-simple')}${si('oui', image('plage') + suite('tab-paires', 2.6))}`, 14, 44, -5, 0.6, { w: 362, dx: -420 })
+  // d.loisirs : la tablette a la page « Loisirs » (et son bouton sur l'accueil) ; sinon, un de ses jeux.
+  'regle-aise': [290, (d) => tablette(`${image('tab-simple')}${si('oui', d.loisirs ? image('plage') + suite('tab-loisirs', 2.6) : image('tab-paires'))}`, 14, 44, -5, 0.6, { w: 362, dx: -420 })
     + fleche(312, -34, 66, 76, 2.3, 'M50 6C64 34 46 58 16 66', 'M32 44 12 67 38 78', '85%', '0%')],
   'regle-son': [290, (d) => tablette(`${image('tab-appelle')}<span class="pp-qui-appelle${d.prenom.length > 9 ? ' long' : ''}">${propre(d.prenom)}</span>`, 55, 56, 4, 0.6, { w: 280, dy: 300 })
     + el('ondes', { x: -2, y: 70, t: 1.7 }, ONDES) + el('ondes', { x: 332, y: 78, t: 1.7, r: 180 }, ONDES)],
   'regle-voix': [300, () => tablette(image('tab-photo'), 14, 70, -4, 0.6, { w: 352, dx: 420 })
     + si('oui', el('bulle', { x: 150, y: 4, r: 3, t: 1.8 }, `${HAUT_PARLEUR}<b>Léo et son meilleur copain !</b>`)
       + fleche(46, 6, 92, 70, 2.5, 'M22 66C14 30 40 12 80 20', 'M62 2 83 21 60 38', '20%', '100%'))],
-  'regle-nuit': [300, (d) => tablette(`${image(d.jeux ? 'plage' : 'tab-simple')}<span class="pp-nuit"></span>`, 20, 30, -4, 0.6, { w: 350, dx: -420 })
+  'regle-nuit': [300, (d) => tablette(`${image(d.jeux && d.loisirs ? 'plage' : 'tab-simple')}<span class="pp-nuit"></span>`, 20, 30, -4, 0.6, { w: 350, dx: -420 })
     + heure(34, 206, 2, LUNE, 'de', d.de) + heure(262, 194, 2.5, SOLEIL, 'a', d.a) + fleche(146, 232, 104, 50, 3, 'M8 14C34 50 70 46 94 20', 'M70 16 95 18 92 44', '0%', '0%')],
-  'regle-sos': [320, (d) => tablette(`${image(d.jeux ? 'plage' : 'tab-simple')}${si('non', '<span class="pp-cache-sos"></span>')}`, 14, 62, -4, 0.6, { w: 362, dx: 420 })
+  'regle-sos': [320, (d) => tablette(`${image(d.jeux && d.loisirs ? 'plage' : 'tab-simple')}${si('non', '<span class="pp-cache-sos"></span>')}`, 14, 62, -4, 0.6, { w: 362, dx: 420 })
     + si('oui', ['julie', 'thomas', 'anne'].map((v, i) => el('rond pp-photo', { x: 176 + i * 68, y: 34 - i * 5, t: 2.2 + i * 0.35 }, image(`visage-${v}`))).join('')
       + fleche(86, 18, 88, 74, 1.6, 'M12 66C10 26 34 12 74 24', 'M54 6 77 25 52 40', '10%', '100%'))],
 
