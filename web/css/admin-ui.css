@@ -2126,3 +2126,6 @@ html .admin-body .gf-boutons, html .admin-body .fg-boutons.carte-tablette-client
 html .admin-body .gf-boutons > a.racheter { color: inherit; }
 /* Matériel : « Faire l'inventaire » à la taille de « + Ajouter ». */
 html .admin-body a.petit-inventaire { min-height: 40px; display: inline-flex; align-items: center; font-size: 14px; }
+@media (max-width: 860px) {
+  html .admin-body .fg-boutons.carte-tablette-client > button, html .admin-body .boutons-fiche > :is(button, a) { flex: 1 1 100%; }
+}
