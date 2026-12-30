@@ -263,7 +263,7 @@ export function dialog(message, buttons, extra = null) {
         return;
       }
       clearTimeout(brefMs);
-      ouvertes.splice(ouvertes.indexOf(close), 1);
+      ouvertes.splice(ouvertes.indexOf(demanderFermer), 1);
       back.classList.add('closing');
       setTimeout(() => back.remove(), 150);
       suivreFenetres(false);
@@ -346,12 +346,15 @@ export function dialog(message, buttons, extra = null) {
       }
     };
     poserBoutons(buttons);
-    // Admin (29/12) : une fenêtre où l'on écrit ne se ferme pas d'un toucher à côté (croix ou Annuler).
+    // fondInerte : une fenêtre où l'on règle quelque chose ne se ferme pas d'un toucher à côté (barre lâchée dehors).
+    // Admin (29/12) : une fenêtre où l'on écrit non plus (croix ou Annuler).
     back.addEventListener('click', (e) => {
-      if (e.target !== back || doublon(e)) return;
+      if (e.target !== back || extra?.fondInerte || doublon(e)) return;
       if (document.body.classList.contains('admin-body') && box.querySelector('input:not([type=hidden]), textarea, select')) return;
-      close(false);
+      demanderFermer();
     });
+    // Croix, toucher à côté, Retour, Échap : la fenêtre peut se retenir (un réglage changé pas enregistré).
+    function demanderFermer() { if (!extra?.retenir?.()) close(false); }
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -362,7 +365,7 @@ export function dialog(message, buttons, extra = null) {
       x.className = 'icon-btn dialog-croix';
       x.setAttribute('aria-label', 'Fermer');
       x.innerHTML = '<svg><use href="#i-close"/></svg>';
-      x.addEventListener('click', (e) => { if (!doublon(e)) close(false); });
+      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(); });
       box.append(x);
       // Croix ajoutée d'office : la marque est sur la croix, pas sur la fenêtre (les classes de la fenêtre servent de
       // repère à la revue mesurée : les changer faisait ressortir des textes déjà acceptés).
@@ -513,7 +516,7 @@ export function dialog(message, buttons, extra = null) {
     // page inerte) va DANS ce parcours, sinon elle serait dessous, ni visible ni touchable (relecture 19/12).
     const modale = /\bdialog-admin\b/.test(extra?.cls || '') && [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal') && !d.classList.contains('attente-papote')).pop();
     (modale || document.body).append(back);
-    ouvertes.push(close);
+    ouvertes.push(demanderFermer);
     suivreFenetres(true);
     // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
     // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
@@ -796,6 +799,21 @@ export function fenetreCamera(etat) {
   };
 }
 
+/**
+ * Un réglage dans sa fenêtre (Tanguy, 29/12 : « c'est mieux une version popup, c'est plus aéré ») : son formulaire, avec
+ * ses boutons « Annuler » / « Enregistrer ». retenir() : vrai si la croix, le Retour ou un toucher à côté ne ferment pas
+ * (quelque chose a changé, la fenêtre le demande). Rend { fin, fermer() }.
+ */
+export function fenetreReglage(titre, form, { retenir, fondInerte = false }) {
+  let api = null;
+  const fin = dialog('', [], { title: titre, corps: form, croix: true, cls: 'dialog-reglage', retenir, fondInerte, api: (a) => { api = a; } });
+  // La main va à la fenêtre, jamais à un champ : le clavier ne s'ouvre pas tout seul (Tanguy, 07/12).
+  const boite = form.closest('.dialog');
+  boite.tabIndex = -1;
+  boite.focus({ preventScroll: true });
+  return { fin, fermer: () => api.fermer(false) };
+}
+
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
@@ -917,7 +935,7 @@ export function fenetreMonAgenda(choix, verifierRepetition, ouvrir) {
 }
 
 /**
- * Changer une photo (Tanguy, 23/11) : deux grandes cases « Appareil photo » et « Galerie », une croix en haut à
+ * Choisir une photo depuis une page entière (première ouverture, première photo ; Tanguy, 23/11) : deux grandes cases « Appareil photo » et « Galerie », une croix en haut à
  * droite pour fermer. Renvoie 'camera', 'gallery', ou false si fermé.
  */
 export function choisirPhoto(titre) {
@@ -1152,19 +1170,6 @@ export function fermerFenetre() {
   if (!close) return false;
   close(false);
   return true;
-}
-
-/**
- * Un réglage modifié qu'on quitte sans toucher Annuler ni Enregistrer (Retour du téléphone, flèche, croix, barre du bas,
- * un autre réglage) : on demande avant (Tanguy, 14/12). Rend 'non' (Ne pas enregistrer), 'oui' (Enregistrer) ou false
- * (croix, toucher à côté, Retour du téléphone : on reste dans le réglage, rien n'est perdu).
- * titre : le nom du réglage (« Nuit ») ; icone : son dessin dans la liste des réglages.
- */
-export function demanderEnregistrer(titre, icone = 'gear') {
-  return dialog(titre ? `Enregistrer vos changements ?\nVous avez modifié « ${titre} ».` : 'Enregistrer vos changements ?', [
-    { label: 'Ne pas enregistrer', value: 'non', cls: 'secondary' },
-    { label: 'Enregistrer', value: 'oui', cls: 'primary' },
-  ], { icone, cls: 'dialog-enregistrer' });
 }
 
 /** Retour arrière qui fermerait l'app : on demande d'abord. true = quitter. */

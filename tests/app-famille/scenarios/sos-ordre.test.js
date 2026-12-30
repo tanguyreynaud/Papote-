@@ -12,6 +12,7 @@ const g = require('../gestes');
 banc.brancher();
 
 const CARTE = '#sos-ordre-card';
+const FENETRE = '[data-reglage="sos-ordre-card"]'; // son formulaire, dans la fenêtre une fois ouvert
 const lignes = (t) => t.page.locator('#sos-ordre-liste .sos-ordre-prenom').allInnerTexts();
 // Position du bouton dans la page (pas à l'écran : le doigt fait défiler jusqu'à la flèche).
 const hautDansLaPage = (t, sel) => t.page.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
@@ -21,7 +22,7 @@ const fleche = (t, prenom, sens) => `#sos-ordre-liste li:has(.sos-ordre-prenom:t
 
 async function modifier(t) {
   await t.page.click(`${CARTE} .setting-modify`);
-  await t.page.locator(`${CARTE} .setting-edit`).waitFor({ state: 'visible' });
+  await t.page.locator(`${FENETRE}`).waitFor({ state: 'visible' });
 }
 
 // L'ordre d'appel, lu en dépliant la carte (puis repliée sans rien changer).
@@ -35,12 +36,12 @@ async function attendreResume(t, attendu, message) {
     if (JSON.stringify(vu) === JSON.stringify(attendu)) break;
     await t.page.waitForTimeout(150);
   }
-  await t.page.click(`${CARTE} .setting-cancel`);
-  await t.page.locator(`${CARTE} .setting-edit`).waitFor({ state: 'hidden' });
+  await t.page.click(`${FENETRE} .setting-cancel`);
+  await t.page.locator(`${FENETRE}`).waitFor({ state: 'hidden' });
   assert.deepStrictEqual(vu, attendu, message);
 }
 
-test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actualisation, nouveau proche en dernier, ordre par défaut ; caché pour un proche', async () => {
+test('Ordre d\'appel SOS : monter, double appui, enregistré, relu après actualisation, nouveau proche en dernier, ordre par défaut ; caché pour un proche', async () => {
   const julie = await banc.telephone('Julie');
   const paul = await banc.telephone('Paul');
   const lea = await banc.telephone('Léa');
@@ -64,15 +65,17 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await julie.page.locator('#sos-ordre-zone', { hasText: 'Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un.' }).waitFor();
   assert.strictEqual(await julie.page.locator('#sos-ordre-liste .sos-ordre-apres').count(), 0);
   assert.strictEqual(await julie.page.locator('#sos-ordre-zone', { hasText: 'SMS seulement' }).count(), 0);
-  // Même taille pour toutes les flèches ; la première ne monte pas, la dernière ne descend pas.
+  // Une seule flèche par personne, pour monter (Tanguy, 29/12) ; le premier n'en a pas, il est marqué « En premier ».
   const tailles = await julie.page.locator('#sos-ordre-liste .sos-ordre-btn').evaluateAll((bs) => bs.map((b) => `${b.offsetWidth}x${b.offsetHeight}`));
   assert.strictEqual(new Set(tailles).size, 1, `flèches de tailles différentes : ${tailles}`);
   assert.ok(parseInt(tailles[0], 10) >= 48, `flèches trop petites : ${tailles[0]}`);
-  assert.strictEqual(await julie.page.locator(fleche(julie, 'Julie', 'monter')).isDisabled(), true);
-  assert.strictEqual(await julie.page.locator(fleche(julie, 'Paul', 'descendre')).isDisabled(), true);
+  assert.strictEqual(tailles.length, 2, 'une flèche par personne, sauf la première');
+  assert.strictEqual(await julie.page.locator(fleche(julie, 'Julie', 'monter')).count(), 0);
+  assert.strictEqual(await julie.page.locator('#sos-ordre-liste li:has(.sos-ordre-premier) .sos-ordre-prenom').innerText(), 'Julie');
 
   // Rien ne bouge sous le doigt : les boutons du bas restent à leur place quand le mot apparaît.
-  const avant = await hautDansLaPage(julie, `${CARTE} button[type=submit]`);
+  await julie.page.waitForTimeout(400); // la fenêtre a fini de s'ouvrir
+  const avant = await hautDansLaPage(julie, `${FENETRE} button[type=submit]`);
 
   // Double appui sur ↑ de Paul : il monte d'une place seulement (le 2e appui ne fait pas monter Léa, arrivée dessous).
   // D'abord, la carte a fini de s'ouvrir (elle glisse en douceur) : sur une machine lente, la flèche bougeait encore
@@ -91,7 +94,7 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   assert.deepStrictEqual(await lignes(julie), ['Julie', 'Paul', 'Léa'], 'un seul déplacement au double appui');
   await julie.page.locator('#sos-ordre-liste li.vient-de-bouger .sos-ordre-prenom', { hasText: 'Paul' }).waitFor();
   await julie.page.locator('#sos-ordre-annonce', { hasText: 'Paul passe en n° 2' }).waitFor();
-  assert.strictEqual(await hautDansLaPage(julie, `${CARTE} button[type=submit]`), avant, 'Enregistrer n\'a pas bougé');
+  assert.strictEqual(await hautDansLaPage(julie, `${FENETRE} button[type=submit]`), avant, 'Enregistrer n\'a pas bougé');
   // Rien d'écrit avant Enregistrer.
   assert.strictEqual((await g.lire(`families/${fid}`)).sosOrdre, undefined);
 
@@ -100,18 +103,19 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await julie.page.click(fleche(julie, 'Paul', 'monter'));
   assert.deepStrictEqual(await lignes(julie), ['Paul', 'Julie', 'Léa']);
   await julie.page.locator('#sos-ordre-annonce', { hasText: 'Paul passe en n° 1' }).waitFor();
-  assert.strictEqual(await julie.page.locator(fleche(julie, 'Paul', 'monter')).isDisabled(), true);
+  assert.strictEqual(await julie.page.locator(fleche(julie, 'Paul', 'monter')).count(), 0);
+  assert.strictEqual(await julie.page.locator('#sos-ordre-liste li:has(.sos-ordre-premier) .sos-ordre-prenom').innerText(), 'Paul');
 
   // Enregistrer en double appui : une seule écriture (rev + 1), l'ordre des uid.
   const rev = (await g.lire(`families/${fid}`)).rev || 0;
-  await g.doubleAppui(julie, `${CARTE} .setting-edit button[type=submit]`);
+  await g.doubleAppui(julie, `${FENETRE} button[type=submit]`);
   await g.toast(julie, 'Ordre d\'appel envoyé à la tablette');
   await g.attendreBase(async () => Array.isArray((await g.lire(`families/${fid}`)).sosOrdre), 'ordre enregistré');
   await julie.page.waitForTimeout(1000);
   const fam = await g.lire(`families/${fid}`);
   assert.deepStrictEqual(fam.sosOrdre, [uidPaul, uidJulie, uidLea]);
   assert.strictEqual(fam.rev, rev + 1, 'une seule écriture');
-  await julie.page.locator(`${CARTE} .setting-edit`).waitFor({ state: 'hidden' });
+  await julie.page.locator(`${FENETRE}`).waitFor({ state: 'hidden' });
   await attendreResume(julie, ['Paul', 'Julie', 'Léa'], 'résumé après Enregistrer');
 
   // Page rechargée : l'ordre enregistré revient, dans le résumé et dans la liste à modifier.
@@ -121,7 +125,7 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await attendreResume(julie, ['Paul', 'Julie', 'Léa'], 'ordre relu après actualisation');
   await modifier(julie);
   assert.deepStrictEqual(await lignes(julie), ['Paul', 'Julie', 'Léa']);
-  await julie.page.click(`${CARTE} .setting-cancel`);
+  await julie.page.click(`${FENETRE} .setting-cancel`);
 
   // Paul n'est pas responsable : pas de carte.
   await g.ouvrirFamille(paul);
@@ -143,7 +147,7 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await julie.page.click('#sos-ordre-defaut');
   assert.deepStrictEqual(await lignes(julie), ['Julie', 'Léa', 'Marc', 'Paul']);
   await julie.page.locator('#sos-ordre-annonce', { hasText: 'Ordre par défaut remis' }).waitFor();
-  await julie.page.click(`${CARTE} .setting-edit button[type=submit]`);
+  await julie.page.click(`${FENETRE} button[type=submit]`);
   await g.toast(julie, 'Ordre par défaut envoyé à la tablette');
   await g.attendreBase(async () => !('sosOrdre' in (await g.lire(`families/${fid}`))), 'ordre effacé');
   await attendreResume(julie, ['Julie', 'Léa', 'Marc', 'Paul'], 'ordre par défaut après Enregistrer');

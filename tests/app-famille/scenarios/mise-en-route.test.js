@@ -391,17 +391,26 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await vueLe(Date.now() - 24 * 3600_000);
   await julie.page.waitForTimeout(1000);
   await intro.locator('.volume-essai').click();
-  await g.toast(julie, 'La tablette est hors ligne');
+  // L'essai se passe sur la ligne, sans fenêtre par-dessus le guide (essai-son.test.js).
+  await intro.locator('.volume-aide', { hasText: 'La tablette est hors ligne.' }).waitFor();
   assert.strictEqual((await essais()).length, 0, 'hors ligne : rien n\'est envoyé');
   assert.ok(await intro.locator('.intro-next').isEnabled(), '« Continuer » pas bloqué');
-  // En ligne : la question, puis l'essai au volume de la réponse choisie.
+  // En ligne : l'essai au volume de la réponse choisie, « Arrêter » à la même place.
   await vueLe(Date.now());
   await julie.page.waitForTimeout(1000);
   await reponse('son', 'bien').click();
   await intro.locator('.volume-essai').click();
-  await g.repondre(julie, 'Faire sonner');
   await g.attendreBase(async () => (await essais()).length > 0, 'essai envoyé à la tablette');
-  assert.deepStrictEqual((await essais()).map((c) => [c.quoi, c.volume])[0], ['sonnerie', 75]);
+  const demandes = await essais();
+  assert.deepStrictEqual([demandes[0].quoi, demandes[0].volume], ['sonnerie', 75]);
+  await s.db.doc(`families/${fid}/commands/${demandes[0].id}`).update({ state: 'running' });
+  await intro.locator('.volume-aide', { hasText: 'La tablette sonne à 75 %.' }).waitFor();
+  await tient();
+  if (process.env.CAPTURES) await julie.page.screenshot({ path: `${process.env.CAPTURES}/guide-son-essai.png` });
+  await julie.page.waitForTimeout(700);
+  await intro.locator('.volume-essai').click();
+  await intro.locator('.volume-aide', { hasText: 'Arrêté.' }).waitFor();
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'pas de fenêtre par-dessus le guide');
   assert.ok(await intro.isVisible(), 'le guide est toujours là après l\'essai');
   await reponse('son', 'mal').click();
   await g.introSuivant(julie);

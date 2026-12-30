@@ -124,7 +124,7 @@ test('Session perdue : photo de profil retirée, pas redemandée', async () => {
   if (!(await lea.page.locator('#face-remove').isVisible())) await lea.page.click('#my-name-card .setting-modify');
   await lea.page.click('#face-remove');
   // Retirée de l'aperçu, écrite au toucher de « Enregistrer » (Tanguy, 14/12).
-  await lea.page.click('#my-name-card .setting-edit button[type=submit]');
+  await lea.page.click('[data-reglage="my-name-card"] button[type=submit]');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).find((m) => m.email === 'lea@exemple.fr').face, 'photo retirée');
 
   const lea2 = await reconnecter('Léa, téléphone vidé', 'lea@exemple.fr');

@@ -59,7 +59,7 @@ test('Offre sur la box : réglages, Aide et abonnement disent un SOS par l\'appl
   await julie.page.click('#sos-ordre-card .setting-modify');
   await julie.page.locator('#sos-ordre-aide').waitFor({ state: 'visible' });
   await capture(julie, 'box-sos', '#sos-ordre-aide');
-  await julie.page.click('#sos-ordre-card .setting-cancel');
+  await julie.page.click('[data-reglage="sos-ordre-card"] .setting-cancel');
   await attendre('#abo-details', 'Sur la box de la maison, 19,90 € par mois');
   assert.doesNotMatch(await texte('#abo-details'), /29,90|20 €/);
   await capture(julie, 'box-abonnement', '#abo-details');

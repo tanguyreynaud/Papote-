@@ -74,8 +74,13 @@ test('« Vérifier la caméra » : on prévient, la tablette répond en direct, 
   // 2. « Commencer » : on attend la tablette, sans bouton (la croix reste).
   await toucher(julie, 'Allumer la caméra');
   await fenetre(julie).locator('p', { hasText: 'On attend la réponse de la tablette…' }).waitFor();
-  const o = await ordre(fid);
-  assert.strictEqual(o.target, tab.id);
+  await ordre(fid);
+  // La demande part aux deux comptes de la tablette (Android et page) ; seule la page sait y répondre.
+  const demandes = await ordres(fid);
+  const comptes = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette').map((m) => m.id);
+  assert.ok(comptes.includes(tab.id));
+  assert.deepStrictEqual(demandes.map((c) => c.target).sort(), comptes.sort());
+  const o = demandes.find((c) => c.target.startsWith('tablette-'));
   assert.strictEqual(await fenetre(julie).locator('.dialog-buttons button').count(), 0, 'aucun bouton pendant l\'attente');
   assert.ok(await fenetre(julie).locator('.dialog-croix').isVisible(), 'la croix reste');
   await capture(julie, 'appli-3-attente');

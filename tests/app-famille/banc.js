@@ -440,6 +440,12 @@ function NOTER_TOASTS() {
   if (window.top !== window || window.__toastsVus) return;
   window.__toastsVus = [];
   const brancher = () => {
+    // « Enregistré » dit dans la fenêtre d'un réglage (30/12) : compté comme un petit message.
+    document.querySelectorAll('.setting-edit').forEach((form) => new MutationObserver(() => {
+      const mot = form.querySelector('.reglage-fait');
+      if (mot?.textContent && mot.textContent !== form.__faitVu) window.__toastsVus.push({ texte: mot.textContent, a: Date.now() });
+      form.__faitVu = mot?.textContent;
+    }).observe(form, { childList: true, subtree: true }));
     const el = document.getElementById('toast');
     if (!el) return;
     const noter = () => { if (!el.hidden && el.textContent) window.__toastsVus.push({ texte: el.textContent, a: Date.now() }); };

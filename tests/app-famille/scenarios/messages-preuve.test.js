@@ -61,15 +61,16 @@ async function repondre(t, libelle) {
   const fenetre = await t.page.locator('.dialog-back:not(.closing)', { has: t.page.locator('button', { hasText: libelle }) }).first().elementHandle();
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first().click();
-  // Fermée, ou l'action et sa réponse s'y affichent (29/12).
-  await t.page.waitForFunction((f) => !f.isConnected || (!f.classList.contains('closing') && f.querySelector('.dialog[aria-busy=true], .dialog-fait, .dialog-rate')), fenetre);
+  // Partie, ou la même fenêtre attend ou dit le résultat (29/12 : question, attente et réponse au même endroit).
+  await t.page.waitForFunction((f) => !f.isConnected || f.classList.contains('closing')
+    || !!f.querySelector('.dialog[aria-busy=true], .dialog-fait, .dialog-sobre, .dialog-rate') || f.matches('.dialog-fait, .dialog-sobre, .dialog-rate'), fenetre);
 }
 
 const membre = (t, prenom) => t.page.click(`button[aria-label="Actions pour ${prenom}"]`);
 const reglage = async (t, carte, remplir) => {
   await t.page.click(`#${carte} .setting-modify`);
   await remplir();
-  await t.page.click(`#${carte} .setting-edit button[type=submit]`);
+  await t.page.click(`[data-reglage="${carte}"] button[type=submit]`);
 };
 // Retour à l'accueil d'où que l'on soit (page ouverte par une autre : deux flèches à toucher).
 async function accueil(t) {
@@ -134,7 +135,7 @@ async function preparer(avant = async () => {}) {
 async function banc_photo() { const p = await g.photo({ texte: 'Plage' }); return typeof p === 'string' ? fs.readFileSync(p) : p.buffer || p; }
 
 // Ce que l'appli répond quand rien n'est fait.
-const REPONSE = /Réessayer|n'a pas pu|a échoué|Pas de réseau/i;
+const REPONSE = /Réessayer|Pas enregistré|n'a pas pu|a échoué|Pas de réseau/i;
 const BRUIT = /permission|false for '|insufficient|Could not reach|WebChannel|net::|Failed to load resource|access control|Failed to fetch|Load failed|offline|unavailable|internet|hors ligne|Pas de réseau|refus|Unexpected state|INTERNAL|failed-precondition/i;
 
 for (const [mode, couper] of [

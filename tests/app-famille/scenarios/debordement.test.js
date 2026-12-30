@@ -71,7 +71,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await g.ouvrirTuile(julie, 'settings');
   await julie.page.click('#family-name-card .setting-modify');
   await julie.page.fill('#family-name', NOM_TABLETTE);
-  await julie.page.click('#family-name-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="family-name-card"] button[type=submit]');
   await g.toast(julie, 'Nom enregistré');
   await debordements(julie, 'Réglages, La tablette');
   await g.panneau(julie, 'famille');
@@ -85,7 +85,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   const choix = julie.page.locator('#meteo-villes .ville-choix', { hasText: 'Saint-Germain-au-Mont-d\'Or' });
   await choix.waitFor();
   await debordements(julie, 'Météo, deux communes');
-  await julie.page.click('#meteo-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="meteo-card"] button[type=submit]');
   await julie.page.locator('#meteo-error', { hasText: 'Touchez la ville dans la liste.' }).waitFor();
   await julie.page.fill('#meteo-ville', '51290');
   const longue = julie.page.locator('#meteo-villes .ville-choix', { hasText: COMMUNE_LONGUE });
@@ -95,7 +95,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await debordements(julie, 'Météo, liste, commune longue');
   await longue.click();
   await debordements(julie, 'Météo, commune longue');
-  await julie.page.click('#meteo-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="meteo-card"] button[type=submit]');
   await g.toast(julie, 'Ville envoyée à la tablette');
   assert.strictEqual((await g.lire(`families/${fid}`)).meteoVille.nom, COMMUNE_LONGUE);
   await julie.page.locator('#meteo-current', { hasText: COMMUNE_LONGUE }).waitFor();

@@ -14,9 +14,9 @@ const espaces = (tel) => tel.replace(/(\d{2})(?=\d)/g, '$1 ');
 
 async function modifier(t, carte) {
   await t.page.click(`#${carte} .setting-modify`);
-  await t.page.locator(`#${carte} .setting-edit`).waitFor({ state: 'visible' });
+  await t.page.locator(`[data-reglage="${carte}"]`).waitFor({ state: 'visible' });
 }
-const enregistrer = (t, carte) => t.page.click(`#${carte} .setting-edit button[type=submit]`);
+const enregistrer = (t, carte) => t.page.click(`[data-reglage="${carte}"] button[type=submit]`);
 
 async function profil(t) {
   await g.ouvrirProfil(t);
@@ -124,7 +124,7 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await paul.page.evaluate(() => history.back());
   await paul.page.locator('#viewer').waitFor({ state: 'hidden' });
   assert.strictEqual(await g.vue(paul), 'view-profile');
-  assert.ok(await paul.page.locator('#my-name-card .setting-edit').isHidden(), 'la carte ne s\'est pas ouverte');
+  assert.ok(await paul.page.locator('[data-reglage="my-name-card"]').isHidden(), 'la carte ne s\'est pas ouverte');
   // Gardés aussi sur ce téléphone : « Vos informations » reprendrait les nouveaux.
   const local = await paul.page.evaluate(() => ({ p: localStorage.getItem('papote.prenom'), g: localStorage.getItem('papote.genre'),
     t: localStorage.getItem('papote.telephone'), v: localStorage.getItem('papote.visage') }));
@@ -141,7 +141,7 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await paul.page.click('#face-remove');
   await paul.page.locator('#face-img').waitFor({ state: 'hidden' });
   await paul.page.locator('#face-attente', { hasText: 'Touchez Enregistrer pour la retirer.' }).waitFor();
-  await paul.page.click('#my-name-card .setting-cancel');
+  await paul.page.click('[data-reglage="my-name-card"] .setting-cancel');
   await paul.page.locator('#face-img').waitFor({ state: 'visible' });
   assert.strictEqual(await paul.page.locator('#face-img').getAttribute('src'), photo, 'Annuler remet la photo');
   assert.strictEqual((await fiche()).face, photo, 'toujours en base après Annuler');
@@ -255,7 +255,7 @@ test('Prénom vidé (V6) : refusé avec un mot ; prénom changé (V5) : l\'anniv
   await julie.page.fill('#my-name', '   ');
   await enregistrer(julie, 'my-name-card');
   await julie.page.locator('#my-name-error', { hasText: 'Indiquez votre prénom' }).waitFor();
-  assert.ok(await julie.page.locator('#my-name-card .setting-edit').isVisible(), 'la case reste ouverte');
+  assert.ok(await julie.page.locator('[data-reglage="my-name-card"]').isVisible(), 'la case reste ouverte');
   assert.strictEqual((await g.lire(`families/${fid}/members/${uid}`)).name, 'Julie', 'rien d\'écrit');
 
   const rev = (await g.lire(`families/${fid}`)).rev || 0;
@@ -359,8 +359,10 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
 
   // Agenda : prénom d'un anniversaire. Le prénom effacé n'est pas enregistré : en partant, « Enregistrer vos
   // changements ? » (14/12), « Ne pas enregistrer ».
-  await julie.page.click('.nav-item[data-tab="home"]');
+  await julie.page.waitForTimeout(600);
+  await julie.page.click('.dialog-croix');
   await g.repondre(julie, 'Ne pas enregistrer');
+  await julie.page.click('.nav-item[data-tab="home"]');
   await g.attendreVue(julie, 'view-home');
   await g.ouvrirTuile(julie, 'anniversaires');
   const avant = (await g.liste(`families/${fid}/birthdays`)).length;

@@ -131,6 +131,9 @@ test('Collage : code postal de la météo « 07 200 », mot de passe du Wi-Fi av
   await coller(julie, '07 200');
   await p.waitForTimeout(50);
   assert.strictEqual(await p.inputValue('#meteo-ville'), '07200', 'code postal collé avec une espace');
+  await p.waitForTimeout(600);
+  await p.click('[data-reglage="meteo-card"] .setting-cancel');
+  await p.locator('.dialog-back').waitFor({ state: 'detached' });
 
   const tab = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
   await banc.s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: banc.s.Timestamp.now(), wifi: { ssid: 'Livebox-Emma' } });
