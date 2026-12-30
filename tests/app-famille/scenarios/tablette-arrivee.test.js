@@ -85,7 +85,7 @@ test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau le
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await ecran.page.waitForTimeout(300);
   await capture(ecran, 'ouverture');
-  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
+  await g.introSuivant(ecran, 4);
   await intro.locator('[data-step="5"]').waitFor();
   assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);
   await intro.locator('.intro-prev').click(); // Terminer
@@ -110,7 +110,7 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await julie.page.waitForTimeout(300);
   await capture(julie, 'reouverture');
-  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
+  await g.introSuivant(julie, 4);
   await intro.locator('[data-step="5"]').waitFor();
   assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt/);
   await intro.locator('.intro-prev').click(); // Terminer

@@ -97,7 +97,7 @@ const MORCEAUX = [
     'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
-    'fenetre-numero.test.js', 'reactions.test.js',
+    'fenetre-numero.test.js', 'reactions.test.js', 'coeur-mamie.test.js',
   ],
   // 28/12 : 8e morceau. Avec 7, Chromium atteignait 34 min (le croisé coupe à 35) et WebKit iPhone 15 jusqu'à 42-45 min :
   // les derniers de chaque morceau y passent.
@@ -117,6 +117,7 @@ const MORCEAUX = [
     'hors-reseau.test.js',
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
+    'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
   ],
 ];
 
