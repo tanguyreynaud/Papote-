@@ -2252,16 +2252,11 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .rg-qui .rg-qui-tete { flex: 1; min-width: 0; }
 .rg-qui .rg-etat { margin-bottom: 0; }
 .rg-qui-photo { margin-top: 12px; }
-.rg-qui-photo .face-buttons { flex-direction: row; flex-wrap: wrap; gap: 8px; }
-.rg-qui-photo .face-buttons .secondary { flex: 1 1 150px; justify-content: center; white-space: nowrap; }
-.rg-qui-photo .face-buttons .link { flex-basis: 100%; justify-content: center; }
 #ma-photo-card .rg-qui-tete .muted { margin: 2px 0 0; font-size: 16px; }
 /* SOS : l'ordre d'appel sur une ligne (1. Julie  2. Anne  3. Thomas). */
 .card.rg .sos-ordre-resume { display: flex; flex-wrap: wrap; gap: 0 12px; padding-left: 0; list-style: none; counter-reset: sos; }
 .card.rg .sos-ordre-resume li { counter-increment: sos; }
 .card.rg .sos-ordre-resume li::before { content: counter(sos) '. '; }
-.rg-qui-photo .face-buttons .secondary { flex: 1 1 0; min-width: 0; padding: 8px 6px; gap: 6px; font-size: 15px; }
-@media (max-width: 359px) { .rg-qui-photo .face-buttons .secondary { flex-basis: 100%; } }
 
    Une touche d'indigo plutôt que du tout indigo, des boutons plus petits, le même dessin partout. */
 
@@ -2674,17 +2669,36 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .son-texte .small { line-height: 1.3; font-weight: 400; }
 .son-ligne .setup-essai { width: auto; min-height: 44px; padding: 0 12px; font-size: 15px; }
 
-/* Photo : « Appareil photo » et « Galerie » côte à côte dans la fenêtre du réglage, « Retirer » dessous (29/12). */
-.rg-qui-photo .face-buttons .photo-changer { flex: 1 1 130px; padding: 8px 10px; gap: 8px; font-size: 15px; }
+/* Photo : trois boutons ronds sous la photo (Tanguy, 30/12). Texte agrandi : le mot passe à la ligne sous son rond. */
+.rg-qui-photo .face-buttons { flex-flow: row nowrap; justify-content: space-evenly; align-items: flex-start; gap: 8px; margin: 16px 0 18px; }
+.rg-qui-photo .face-buttons button.secondary:not([hidden]) { flex: 0 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; width: auto; min-width: 64px; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; line-height: 1.2; white-space: normal; text-align: center; color: var(--text); }
+.rg-qui-photo .face-buttons button.secondary svg { flex: none; box-sizing: border-box; width: 56px; height: 56px; padding: 15px; border-radius: 50%; color: var(--accent); stroke: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.rg-qui-photo .face-buttons button.photo-retirer-btn:not([hidden]) { color: var(--danger); }
+.rg-qui-photo .face-buttons button.photo-retirer-btn svg { color: var(--danger); stroke: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
+.rg-qui-photo .face-buttons button.secondary:active svg { transform: scale(.94); }
+.rg-qui-photo .avatar-apercu { width: 132px; height: 132px; margin: 4px auto 0; }
+/* L'écran « … vous appelle » de la tablette, en petit : mêmes couleurs que la vraie, thème sombre compris.
+   Tailles en part de la largeur (cqw) ; les pixels d'abord, pour les navigateurs d'avant 2023. */
+.vue-tablette { container-type: inline-size; box-sizing: border-box; max-width: 340px; margin: 0 auto; aspect-ratio: 16 / 10; border: 9px solid #2b2733; border-radius: 20px; overflow: hidden; background: #f6efe4; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent), 0 10px 24px rgba(46, 42, 57, .2); }
+.vue-ecran { box-sizing: border-box; height: 100%; padding: 6px; padding: 2cqw; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 6px; gap: 2cqw; }
+.vue-ecran:has(> img:not([hidden])) { grid-template-columns: minmax(0, 1fr) 48%; }
+.vue-carte { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 6px 38px; padding: 0 2cqw 13cqw; border-radius: 6px; text-align: center; background: #fdfaf5; color: #312e81; }
+.vue-carte b { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 24px; font-size: 9cqw; line-height: 1.1; }
+.vue-carte b.long { font-size: 17px; font-size: 6.6cqw; }
+.vue-appelle { font-size: 13px; font-size: 4.6cqw; font-weight: 600; color: #5b5794; }
+.vue-decrocher { position: absolute; bottom: 14px; bottom: 4.5cqw; padding: 6px 14px; padding: 2.2cqw 5cqw; border-radius: 99px; font-size: 14px; font-size: 5cqw; font-weight: 800; line-height: 1.2; color: #fff; background: #166534; }
+.vue-ecran img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 6px; }
+.vue-ecran img[hidden] { display: none; }
+.vue-tablette.photo-seule { width: 132px; aspect-ratio: 1; border: 0; border-radius: 50%; box-shadow: none; }
+.vue-tablette.photo-seule .vue-carte { display: none; }
+.vue-tablette.photo-seule .vue-ecran { padding: 0; grid-template-columns: 1fr; }
+.vue-tablette.photo-seule:has(img[hidden]) { display: none; }
 .dialog.avec-croix { position: relative; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
 /* Croix posée sur toutes les fenêtres (03/12) : sans dessin rond en tête, le texte commence sous la croix. */
 .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) { padding-top: 48px; }
 .dialog-croix.ajoutee { top: 6px; right: 6px; }
-/* « Retirer », en rouge discret. */
-.rg-qui-photo .face-buttons .photo-retirer-btn { flex: 0 1 auto; padding: 8px 14px; gap: 6px; font-size: 15px; color: var(--danger); }
-.rg-qui-photo .face-buttons .photo-retirer-btn svg { color: var(--danger); stroke: var(--danger); }
 
 /* ---------- Cohérence de toute l'app (23/11) : mêmes règles sur chaque page et chaque fenêtre ---------- */
 /* Un bouton tient sur une ligne. Dans une fenêtre à deux boutons, ils gardent la même largeur tant que les deux mots

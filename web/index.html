@@ -704,11 +704,10 @@
             <form id="form-family-name" class="setting-edit" hidden novalidate>
               <div id="tablet-face-card" class="rg-qui-photo" hidden>
                 <img id="tface-apercu" class="avatar avatar-apercu" alt="" hidden>
-                <p class="choice-titre">Sa photo</p>
                 <!-- Appareil photo, galerie, retirer : dans la fenêtre du réglage, sans en ouvrir une autre (Tanguy, 29/12). -->
                 <div class="face-buttons">
                   <button type="button" class="secondary photo-changer" id="tface-camera"><svg><use href="#i-camera"/></svg>Appareil photo</button>
-                  <button type="button" class="secondary photo-changer" id="tface-galerie"><svg><use href="#i-gallery"/></svg>Galerie</button>
+                  <button type="button" class="secondary photo-changer" id="tface-galerie"><svg><use href="#i-photo"/></svg>Galerie</button>
                   <button type="button" class="secondary photo-retirer-btn" id="tface-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
                 </div>
                 <p id="tface-attente" class="photo-attente small" aria-live="polite" hidden></p>
@@ -1065,12 +1064,17 @@
             </div>
             <form id="form-my-name" class="setting-edit" hidden>
               <div id="ma-photo-card" class="rg-qui-photo">
-                <img id="face-apercu" class="avatar avatar-apercu" alt="" hidden>
-                <p class="choice-titre">Ma photo</p>
-                <p class="muted small">Pour que <span class="grand-name"></span> vous reconnaisse</p>
+                <!-- L'écran d'appel de la tablette en petit : la photo et le prénom y changent en direct (Tanguy, 30/12). -->
+                <p id="face-vue-mot" class="muted">Ce que <span class="grand-name"></span> voit quand vous appelez :</p>
+                <div id="face-vue" class="vue-tablette">
+                  <div class="vue-ecran">
+                    <div class="vue-carte" aria-hidden="true"><b id="face-vue-nom"></b><span class="vue-appelle">vous appelle</span><span class="vue-decrocher">Décrocher</span></div>
+                    <img id="face-apercu" alt="" hidden>
+                  </div>
+                </div>
                 <div class="face-buttons">
                   <button type="button" class="secondary photo-changer" id="face-camera"><svg><use href="#i-camera"/></svg>Appareil photo</button>
-                  <button type="button" class="secondary photo-changer" id="face-galerie"><svg><use href="#i-gallery"/></svg>Galerie</button>
+                  <button type="button" class="secondary photo-changer" id="face-galerie"><svg><use href="#i-photo"/></svg>Galerie</button>
                   <button type="button" class="secondary photo-retirer-btn" id="face-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
                 </div>
                 <p id="face-attente" class="photo-attente small" aria-live="polite" hidden></p>

@@ -390,7 +390,11 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   await g.attendreVue(paul, 'view-profile');
   assert.match(await paul.page.locator('#account-email').innerText(), /paul@exemple\.fr/);
   await modifier(paul, 'my-name-card');
+  // La petite tablette de la fenêtre : le prénom tapé s'y écrit en direct (Tanguy, 30/12).
+  const vue = paul.page.locator('#face-vue');
+  assert.match(await vue.innerText(), /^Paul\s+vous appelle\s+Décrocher$/);
   await paul.page.fill('#my-name', 'Paulo');
+  assert.match(await vue.innerText(), /^Paulo\s+vous appelle/);
   await enregistrer(paul, 'my-name-card');
   await g.toast(paul, 'Prénom enregistré');
   await modifier(paul, 'my-genre-card');

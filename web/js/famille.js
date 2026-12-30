@@ -9918,6 +9918,15 @@ SETTINGS['family-name-card'] = {
   },
 };
 
+// Le prénom tapé s'écrit en même temps sur la petite tablette de la fenêtre.
+function montrerPrenomVue() {
+  const nom = $('my-name').value.trim();
+  $('face-vue-nom').textContent = nom || '\u00a0';
+  // Un long mot (« Bernadette ») s'écrit plus petit, au lieu d'être coupé à côté de la photo.
+  $('face-vue-nom').classList.toggle('long', nom.split(/[\s-]+/).some((mot) => mot.length > 8));
+}
+$('my-name').addEventListener('input', montrerPrenomVue);
+
 // Message après « Enregistrer » d'une carte avec photo : ce qui a vraiment changé.
 const messagePhoto = (photo, autreChange, seulAutre, lesDeux) => (photo && autreChange ? lesDeux
   : photo ? (photo.face ? 'Photo enregistrée' : 'Photo retirée') : seulAutre);
@@ -9925,7 +9934,15 @@ const messagePhoto = (photo, autreChange, seulAutre, lesDeux) => (photo && autre
 // Ma photo et mon prénom (Profil) : écrits ensemble, en une fois, au toucher de « Enregistrer ».
 SETTINGS['my-name-card'] = {
   titre: 'Ma photo et mon prénom',
-  fill() { $('my-name').value = session.member.name; showError($('my-name-error'), ''); },
+  fill() {
+    $('my-name').value = session.member.name;
+    showError($('my-name-error'), '');
+    // Après un décès, plus d'appel : la photo seule, sans la tablette autour.
+    const seule = enDeuil();
+    $('face-vue-mot').hidden = seule;
+    $('face-vue').classList.toggle('photo-seule', seule);
+    montrerPrenomVue();
+  },
   async save() {
     const name = prenomPropre($('my-name').value);
     // Vide (ou sans lettre) : refusé avec un mot, le prénom d'avant reste (audit 17/11 : ignoré sans rien dire).
