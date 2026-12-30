@@ -318,7 +318,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   // 1. Le nom, seul à l'écran.
   await julie.page.locator('#nom-prepare').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'ni réglages ni guide avant le nom');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'ni réglages ni guide avant le nom');
   assert.doesNotMatch(await julie.page.evaluate(() => document.body.innerText), /Votre proche la voit/);
   // V7 : avant le nom, ni « Pour Votre proche » ni « la tablette de Votre proche ».
   assert.strictEqual(await julie.page.locator('#family-title').innerText(), 'Votre espace famille');
@@ -343,17 +343,17 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   // « Réglons la tablette ».
   await julie.page.locator('.attente-tablette:not([hidden])').waitFor({ timeout: 15_000 });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'rien par-dessus l\'accueil');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'rien par-dessus l\'accueil');
   // Rouverte avant l'arrivée : toujours rien.
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(2000);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'rien tant que la tablette n\'est pas là');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'rien tant que la tablette n\'est pas là');
   // 3. La tablette est allumée chez Mamie : elle entre dans la famille. Appli ouverte : rien ne surgit.
   await acteurs.entrerDansLaFamille(tab);
   await julie.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas en plein milieu de ce qu\'elle fait');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas en plein milieu de ce qu\'elle fait');
   // Julie revient sur l'appli : « Réglons la tablette ».
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
@@ -433,13 +433,13 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   // 4. Pas de deuxième fenêtre : l'accueil, tout simplement.
   await intro.waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(1000);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de petit guide après les réglages');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de petit guide après les réglages');
   await julie.page.locator('#photo-nudge').waitFor({ state: 'visible' });
   // Rouverte : ni réglages ni guide une deuxième fois.
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0);
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0);
 
   // Vrai essai de Tanguy (10/12) : sur un nouveau PC, « Réglons la tablette » revenait pour une famille déjà réglée.
   // Le souvenir suit la famille (families/{fid}.reglee), plus seulement l'appareil.
@@ -454,7 +454,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   };
   await nouvelAppareil();
   assert.strictEqual(await julie.page.locator('.intro-back').count(), 0, '« Réglons la tablette » ne revient pas sur un nouvel appareil');
-  if (await julie.page.locator('.guide-back').count()) await julie.page.click('.guide-back .guide-skip'); // arrivée du jour : le petit guide est normal
+  await g.fermerAccueil(julie); // arrivée du jour : le petit guide est normal
   // Famille d'avant ce champ. Tablette arrivée aujourd'hui : le guide est encore proposé (l'essai garde ses dents)…
   await s.db.doc(`families/${fid}`).update({ reglee: s.FieldValue.delete() });
   await nouvelAppareil();
@@ -464,7 +464,7 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   for (const m of await g.liste(`families/${fid}/members`)) await s.db.doc(`families/${fid}/members/${m.id}`).update({ joinedAt: avantHier });
   await s.db.doc(`families/${fid}`).update({ reglee: s.FieldValue.delete() });
   await nouvelAppareil();
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'ni « Réglons la tablette » ni petit guide après un jour');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'ni « Réglons la tablette » ni petit guide après un jour');
 });
 
 // A43 : dans la liste des membres, les responsables voient l'adresse e-mail de chaque proche (pour retirer un doublon),
@@ -519,7 +519,7 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(800);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'une seule fenêtre au démarrage');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'une seule fenêtre au démarrage');
 
   const { code } = await g.lire(`families/${fid}`);
   const paul = await banc.telephone('Paul');
@@ -530,17 +530,47 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
-  const guide = paul.page.locator('.guide-back');
-  await guide.waitFor();
-  assert.strictEqual(await guide.count(), 1, 'une seule fenêtre');
-  // Une seule page (Tanguy, 30/12) : elle mène droit à l'envoi d'une première photo.
-  assert.match(await guide.innerText(), /Envoyez votre première photo[\s\S]*Mamie Emma la voit tout de suite[\s\S]*Choisir une photo[\s\S]*Plus tard/);
-  await guide.locator('.guide-photo').click();
-  await guide.waitFor({ state: 'detached' });
-  await paul.page.locator('#sheet-post').waitFor({ state: 'visible' });
-  assert.strictEqual(await paul.page.locator('#post-title').innerText(), 'Envoyer une photo');
-  await paul.page.reload();
+  // Une seule page (Tanguy, 30/12) : elle mène droit à l'envoi d'une première photo, sans quitter ce style.
+  const p = paul.page;
+  const premier = p.locator('#sheet-post.premier');
+  await premier.waitFor();
+  assert.strictEqual(await p.locator('.guide-back').count(), 0, 'une seule fenêtre');
+  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez votre première photo Mamie Emma la voit tout de suite sur sa tablette\. Appareil photo Galerie Plus tard/);
+  // Une photo choisie : en grand, un petit mot facultatif, aucune question sur le diaporama.
+  const choisir = async () => { await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Première' })); await p.locator('#btn-send:not([disabled])', { hasText: 'Envoyer à Mamie Emma' }).waitFor(); };
+  await choisir();
+  assert.strictEqual(await p.locator('#garder-choix').isVisible(), false);
+  assert.strictEqual(await p.locator('#premier-titre').innerText(), 'Ajoutez un petit mot');
+  // La flèche, puis le retour du téléphone : la première page, sans la photo ; rien n'est quitté.
+  await p.click('#premier-retour');
+  await p.locator('#premier-tard').waitFor({ state: 'visible' });
+  await choisir();
+  await p.goBack();
+  await p.locator('#premier-tard').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('.preview').count(), 0);
+  // Papote rouverte à ce moment-là : la même page revient (rien n'a encore été envoyé).
+  await p.reload();
   await g.attendreVue(paul, 'view-home', 30_000);
-  await paul.page.waitForTimeout(1500);
-  assert.strictEqual(await paul.page.locator('.guide-back').count(), 0, 'une seule fois');
+  await premier.waitFor();
+  // Réseau coupé : la photo est gardée, l'accueil revient, et elle part toute seule.
+  await choisir();
+  await p.fill('#post-text', 'Coucou Mamie');
+  await g.reseau(paul, true);
+  await p.click('#btn-send');
+  await premier.waitFor({ state: 'hidden' });
+  await g.reseau(paul, false);
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).some((x) => x.text === 'Coucou Mamie'), 'première photo partie au retour du réseau');
+  const envoi = (await g.liste(`families/${fid}/posts`)).find((x) => x.text === 'Coucou Mamie');
+  assert.strictEqual(envoi.garder, undefined, 'dans le diaporama, comme d\'habitude');
+  // Une seule fois ; et la fenêtre d'envoi ordinaire ensuite.
+  await p.reload();
+  await g.attendreVue(paul, 'view-home', 30_000);
+  await p.waitForTimeout(1500);
+  assert.strictEqual(await p.locator('#sheet-post').isVisible(), false, 'une seule fois');
+  await p.click('#photo-nudge');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  assert.strictEqual(await premier.count(), 0);
+  assert.strictEqual(await p.locator('#btn-send').textContent(), 'Envoyer');
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 });

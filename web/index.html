@@ -415,8 +415,8 @@
     <!-- En attente de validation -->
     <section id="view-pending" class="pas" hidden>
       <div class="pas-haut">
-        <h1 id="pending-titre">C'est envoyé !</h1>
-        <p class="pas-phrase">Un responsable de la famille va vous accepter. Vous recevrez un e‑mail.</p>
+        <h1 id="pending-titre">Il n'y a plus qu'à patienter</h1>
+        <p class="pas-phrase">Un responsable de la famille doit vous accepter. Vous recevrez un e‑mail dès que c'est fait.</p>
       </div>
       <div class="pas-scene"></div>
       <!-- Une seule sortie, discrète (Tanguy, 14/12) : mauvais code ou mauvaise adresse. « Se déconnecter » est sur l'écran suivant. -->
@@ -1373,6 +1373,10 @@
         <h2 id="post-title"></h2>
         <button type="button" class="icon-btn" id="post-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
       </div>
+      <!-- Le tout premier envoi : la même fenêtre en page pleine, dans le style des premiers pas (Tanguy, 30/12). -->
+      <button type="button" class="pas-retour premier-seul" id="premier-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="pas-haut premier-seul"><h1 id="premier-titre"></h1><p class="pas-phrase" id="premier-phrase"></p></div>
+      <div class="pas-scene premier-seul" id="premier-scene"></div>
       <div id="pickers" class="pickers">
         <button type="button" class="picker" id="pick-camera"><svg><use href="#il-camera"/></svg><span id="pick-camera-label"></span></button>
         <button type="button" class="picker" id="pick-gallery"><svg><use href="#il-photo"/></svg><span id="pick-gallery-label"></span></button>
@@ -1426,6 +1430,7 @@
       <p id="post-status" class="muted small" hidden></p>
       <!-- Fenêtre refermée, tout est gardé 24 h (Tanguy, 22/12) : ce lien efface photos, vidéo et légende. -->
       <button type="button" class="link wide post-retirer" id="post-retirer" hidden>Tout retirer</button>
+      <button type="button" class="link premier-seul" id="premier-tard">Plus tard</button>
       <!-- Dans la page (invisibles) plutôt que « hidden » : certains iPhone n'ouvrent pas l'appareil photo ou la galerie
            depuis un champ retiré de la page (précaution du 2/12, « Envoyer une photo » sans effet à la première connexion). -->
       <input id="in-photo-camera" type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Prendre une photo">

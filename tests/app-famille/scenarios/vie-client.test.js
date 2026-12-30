@@ -60,18 +60,17 @@ async function marieCommande({ arrivee = false, code = 'taper', largeur = 360, h
   return { tablette, id, marie, arriver, fid: (await s.lire(`commandes/${id}`)).fid };
 }
 
-test('avant l\'arrivée : « Appel vidéo » tient dans sa case, pas de question sur le diaporama, jamais « Mamie Emma a vu » ensuite', async () => {
+test('avant l\'arrivée : photos et invitation seulement, pas de question sur le diaporama, jamais « Mamie Emma a vu » ensuite', async () => {
   const { marie, fid, arriver } = await marieCommande();
   const p = marie.page;
   for (const [width, height] of [[360, 660], [360, 740], [375, 667], [320, 568], [393, 659]]) {
     await p.setViewportSize({ width, height });
     await p.waitForTimeout(400);
-    const deborde = await p.evaluate(() => {
-      const c = document.getElementById('tile-call').getBoundingClientRect();
-      return [...document.querySelectorAll('#tile-call .tile-icon, #tile-call > span, #tile-call .tile-note')]
-        .map((e) => e.getBoundingClientRect()).filter((r) => r.bottom > c.bottom - 2 || r.top < c.top + 2 || r.right > c.right).length;
-    });
-    assert.strictEqual(deborde, 0, `${width} × ${height} : « Appel vidéo » et « À son arrivée » dans leur case`);
+    // Avant l'arrivée (Tanguy, 29/12), l'accueil ne propose qu'envoyer des photos et inviter : pas de tuile grisée.
+    assert.strictEqual(await p.locator('#tile-call').isVisible(), false);
+    const deborde = await p.evaluate(() => [...document.querySelectorAll('.attente-tablette > button')].filter((b) => b.offsetParent)
+      .map((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth + 1; }));
+    assert.deepStrictEqual(deborde, [false, false], `${width} × ${height} : les deux boutons tiennent dans l'écran`);
   }
   await p.setViewportSize({ width: 360, height: 660 });
   await capture(marie, 'tuile-avant-arrivee');

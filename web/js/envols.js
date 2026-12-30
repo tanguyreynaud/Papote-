@@ -59,6 +59,14 @@ function tablette({ kind, image, texte, auteur, adore = false }) {
   return tab;
 }
 
+// La première fois, l'animation entière ; ensuite, la même en deux fois plus court et sans les cœurs, pour quelqu'un
+// qui envoie plusieurs photos par jour (30/12).
+const VITE = 1.8;
+function dejaVue(quoi) {
+  const cle = `papote.envolVu.${quoi}`;
+  try { const vue = localStorage.getItem(cle) === '1'; localStorage.setItem(cle, '1'); return vue; } catch (e) { return true; }
+}
+
 let ouvert = null;
 /** Un appel, une fenêtre : l'animation s'efface aussitôt. */
 export function fermerEnvol() { ouvert?.(); }
@@ -118,7 +126,8 @@ export function montrerEnvoi({ kind, image, texte = '', auteur = '', nom = '', n
   const phrase = noeud('ev-mots', null, kind === 'video' ? 'Vidéo envoyée' : nombre > 1 ? 'Photos envoyées' : 'Photo envoyée');
   noeud('ev-lu', phrase, ` à ${nom}`); // pour les lecteurs d'écran ; à l'œil, la tablette le dit
   const tab = tablette({ kind, image, texte, auteur });
-  const fond = poser('ev-envoi', tab, phrase, 4100);
+  const court = dejaVue(kind);
+  const fond = poser('ev-envoi', tab, phrase, court ? 4100 / VITE : 4100);
   const place = tab.querySelector('.ev-place');
   // Où elle se pose : mesuré sans l'animation d'entrée de la tablette.
   const l = tab.offsetWidth;
@@ -130,7 +139,8 @@ export function montrerEnvoi({ kind, image, texte = '', auteur = '', nom = '', n
   const d = depuis?.width ? depuis : { left: innerWidth / 2 - 130, top: innerHeight * 0.16, width: 260, height: 300 };
   const taille = Math.max(0.6, Math.min(3, Math.max(d.width / but.w, d.height / but.h)));
   variables(vole, { fx: d.left + d.width / 2 - but.x - but.w / 2, fy: d.top + d.height / 2 - but.y - but.h / 2, fz: taille.toFixed(3) });
-  pluieDeCoeurs(fond, 9, 1.45, 0.09, l);
+  if (court) fond.getAnimations?.({ subtree: true }).forEach((a) => { a.playbackRate = VITE; });
+  else pluieDeCoeurs(fond, 9, 1.45, 0.09, l);
   return true;
 }
 
@@ -161,9 +171,9 @@ export function monterBulle(li, champ, age, duree) {
   li.animate([{ opacity: 0, transform: `translateY(${dy}px) scale(.8)` }, { opacity: 1, offset: 0.15 }, { opacity: 1, transform: 'none' }],
     { duration: duree, delay: -age, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' });
 }
-/** Le message est arrivé : quelques cœurs s'échappent de la bulle. */
+/** Le tout premier message est arrivé : quelques cœurs s'échappent de la bulle. */
 export function coeursBulle(li) {
-  if (calme() || !li?.isConnected || document.visibilityState !== 'visible') return;
+  if (calme() || !li?.isConnected || document.visibilityState !== 'visible' || dejaVue('message')) return;
   const r = li.getBoundingClientRect();
   if (r.bottom < 0 || r.top > innerHeight) return;
   const hote = noeud('ev-libre', document.body);

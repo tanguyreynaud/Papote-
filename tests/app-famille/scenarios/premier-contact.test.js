@@ -91,8 +91,8 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await c.etape('Continuer : dans la famille');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/invitations`)).length, 'invitation utilisée, effacée');
   // Le petit guide, une seule page (30/12) : « Plus tard ».
-  await p.locator('.guide-back button', { hasText: 'Plus tard' }).click();
-  await p.locator('.guide-back').waitFor({ state: 'detached' });
+  await p.click('#premier-tard');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await c.etape('Petit guide : « Plus tard »');
   // La première photo : « Envoyer une photo », la galerie (choisir, valider : 2 touchers hors de l'appli), « Envoyer ».
   await p.click('#photo-nudge');

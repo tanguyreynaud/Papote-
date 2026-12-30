@@ -216,11 +216,11 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
     notes.accueil1 = await texte(paul);
     await shot(paul, 'accueil-arrivee');
     // Le petit guide, page par page.
-    for (let i = 0; i < 6 && await p.locator('.guide-back').count(); i++) {
-      notes[`guide${i}`] = (await p.locator('.guide-back').innerText()).replace(/\n+/g, ' | ');
+    for (let i = 0; i < 6 && await p.locator('.guide-back, .premier').count(); i++) {
+      notes[`guide${i}`] = (await p.locator('.guide-back, .premier').first().innerText()).replace(/\n+/g, ' | ');
       await shot(paul, `guide-${i + 1}`);
       const suivant = p.locator('.guide-back button').filter({ hasText: /Suivant|Compris|Terminer|C'est parti|Commencer/ }).first();
-      if (await suivant.count()) await suivant.click(); else await p.locator('.guide-back .guide-skip').click();
+      if (await suivant.count()) await suivant.click(); else await p.click('#premier-tard');
       await p.waitForTimeout(700);
     }
     await p.waitForTimeout(800);

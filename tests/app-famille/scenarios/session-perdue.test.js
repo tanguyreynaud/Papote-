@@ -274,18 +274,18 @@ test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvr
   await g.ouvrir(julie, `?famille=${fid}&envoyer=photo`);
   await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
   // Retour du mandat SEPA : le message « C'est noté », seul.
   await guidePasVu();
   await g.ouvrir(julie, '?sepa=ok');
   await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus « C\'est noté »');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus « C\'est noté »');
   // Ouverture suivante, sans lien : le guide vient, et se ferme comme d'habitude.
   await g.ouvrir(julie);
-  await julie.page.locator('.guide-back').waitFor({ state: 'visible' });
-  await julie.page.click('.guide-back .guide-skip');
-  await julie.page.locator('.guide-back').waitFor({ state: 'detached' });
+  await julie.page.locator('#sheet-post.premier').waitFor({ state: 'visible' });
+  await julie.page.click('#premier-tard');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
 });
 
 // Vrai iPhone, 03/12 : « Une photo pour Mamie ? » touchée alors que la famille n'a pas d'abonnement. L'envoi ne

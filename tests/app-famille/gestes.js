@@ -387,6 +387,9 @@ async function etapeCode(t, mode = 'taper', avant = null) {
   }, null, { timeout: 6_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => '');
   if (venue !== 'etape') return false;
   if (mode === 'plus-tard') {
+    // « Je le ferai plus tard » ne vient qu'après un code faux ou un renvoi (29/12).
+    await t.page.fill('#moi-code', '000000');
+    await t.page.click('#moi-code-valider');
     await t.page.click('#moi-code-plus-tard');
   } else {
     const tel = await t.page.locator('#moi-tel-numero').innerText();
@@ -537,7 +540,7 @@ async function fermerAccueil(t) {
     if (await fenetre.count()) throw new Error(`[${t.nom}] fenêtre inattendue sur l'accueil : « ${await fenetre.first().innerText()} »`);
     if (await t.page.locator('.intro-back').count()) { await t.page.click('.intro-back .intro-prev'); continue; }
     if (await t.page.locator('.fete').count()) { await t.page.click('.fete .fete-tard'); continue; }
-    if (await t.page.locator('.guide-back').count()) { await t.page.click('.guide-back .guide-skip'); continue; }
+    if (await t.page.locator('#premier-tard').isVisible()) { await t.page.click('#premier-tard'); await t.page.locator('#sheet-post').waitFor({ state: 'hidden' }); continue; }
     // Applis Papote : « Configurer votre téléphone » (23/12), laissé pour plus tard.
     // « Plus tard » d'étape en étape (« Déjà fait » sur le numéro du proche mène à « Tout est prêt ! »).
     if (await t.page.locator('#configurer').count()) {

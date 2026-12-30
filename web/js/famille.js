@@ -33,7 +33,7 @@ import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, coeursBulle, fer
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
-import { showGuideOnce, guideVu } from './guide.js';
+import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
@@ -73,7 +73,7 @@ function ouvrirSelecteur(id) {
   // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
   if (input.hasAttribute('capture') && !currentCall && !callStarting) libererCameras();
   // Appli Android : la galerie d'Android bloque elle-même au nombre de photos qui reste (5 par envoi, Tanguy 18/12).
-  if (id === 'in-photo-gallery') limiterGalerie(MAX_PHOTOS - pendingPhotos.length);
+  if (id === 'in-photo-gallery') limiterGalerie(photosMax() - pendingPhotos.length);
   suivreSelecteur(input);
   if (input.hasAttribute('capture')) guetterAppareilPasOuvert(input);
   input.click();
@@ -434,7 +434,7 @@ const PAS = {
   'view-invited': () => (invitationSeule?.preparee ? ['invited-titre', 'Votre espace famille Papote', 'Papote', 'espace']
     : invitationSeule ? ['invited-titre', `Rejoignez la famille ${deOuD(invitationSeule.familyName)}${invitationSeule.familyName}`, invitationSeule.familyName, 'invitation']
       : ['invited-titre', 'Rejoignez votre famille', '', 'invitation']),
-  'view-pending': () => ['pending-titre', 'C\'est envoyé !', '', 'envoyee'],
+  'view-pending': () => ['pending-titre', 'Il n\'y a plus qu\'à patienter', '', 'envoyee'],
   'view-join': () => {
     const pour = $('join-code-wrap').hidden && inviteCode() ? invitePour() : '';
     return ['join-title', pour ? `Rejoignez la famille ${deOuD(pour)}${pour}` : $('join-code-wrap').hidden ? 'Rejoignez la famille' : 'Rejoindre une famille', pour, 'invitation'];
@@ -585,7 +585,7 @@ const effacerToast = () => { if (!$('toast').classList.contains('attente')) $('t
 ['call', 'incoming'].forEach((id) => new MutationObserver(() => { if (!$(id).hidden) { effacerToast(); fermerEnvol(); } })
   .observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
 tenirLaMain({
-  auDessus: () => !$('call').hidden || !$('incoming').hidden || !!document.querySelector('.guide-back'),
+  auDessus: () => !$('call').hidden || !$('incoming').hidden || premier || !!document.querySelector('.guide-back'),
   ouverture: effacerToast,
   retour: () => history.back(),
 });
@@ -826,7 +826,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function montrerGuide() {
-  if (!session || document.querySelector('.guide-back')) return;
+  if (!session || guideDejaVu() || document.querySelector('.guide-back') || !$('sheet-post').hidden) return;
   // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
   // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
   // (Les deux lignes ci-dessous, écrites le 02/12, avaient disparu dans une fusion : le guide revenait sur chaque
@@ -849,7 +849,7 @@ function montrerGuide() {
   }
   // Tablette pas encore arrivée : l'accueil propose déjà d'envoyer des photos, le guide dirait deux fois la même chose.
   if (tabletteEnRoute()) return;
-  showGuideOnce(session.family.name, () => openAdd('photo'));
+  openAdd('photo', undefined, false, true);
 }
 
 // Rien d'autre à l'écran que l'accueil (pas d'appel, de feuille, de fenêtre ni de guide).
@@ -1451,6 +1451,7 @@ window.addEventListener('popstate', (e) => {
   const pleine = document.querySelector('.guide-back') || $('configurer');
   if (pleine) { const b = pleine.querySelector('.pas-retour, .fete-tard'); if (b && !b.hidden) b.click(); annulerRetour(); return; }
   // Une feuille ou la visionneuse ouverte se ferme d'abord.
+  if (premier && premiereChoisie()) { annulerRetour(); retirerTout(); return; } // retour à la première page
   if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden || !$('sheet-zip').hidden) {
     closeSheets();
     closeViewer();
@@ -3594,10 +3595,39 @@ $('camera-noire').addEventListener('click', expliquerCameraNoire);
 // L'envoi commencé de cette sorte (photos, vidéo prête ou en préparation, légende) revient tel qu'il a été laissé,
 // fenêtre refermée ou appli fermée (24 h, voir « Envois commencés »). repris : rouverte toute seule à l'ouverture
 // de l'appli, parce qu'elle était ouverte quand l'appli a été fermée ou rechargée.
-function openAdd(kind, titre, repris = false) {
+// Le tout premier envoi (Tanguy, 30/12) : la même fenêtre, en page pleine dans le style des premiers pas, de
+// « Envoyez votre première photo » à « Envoyer à … ». Une seule photo, pas de question sur le diaporama. Tout le reste
+// (appareil photo pas autorisé, réseau coupé, Papote fermée pendant la photo) est celui de la fenêtre d'envoi.
+let premier = false;
+const photosMax = () => (premier ? 1 : MAX_PHOTOS);
+const premiereChoisie = () => !!commence && !commence.fini && !$('form-post').classList.contains('busy') && pendingPhotos.length + photosAPreparer > 0;
+function modePremier(oui) {
+  if (premier === oui) return;
+  premier = oui;
+  $('sheet-post').classList.toggle('premier', oui);
+  $('in-photo-gallery').multiple = !oui;
+  $('post-text').placeholder = oui ? 'Votre petit mot (facultatif)' : 'Légende courte (60 caractères)';
+  $('btn-send').textContent = motEnvoyer();
+  if (oui) premierEnvoiOuvert(); else guideVu();
+}
+const motEnvoyer = () => (premier ? `Envoyer à ${session?.family?.name || 'la tablette'}` : 'Envoyer');
+function peindrePremier(choisie) {
+  const nom = session?.family?.name || 'Votre proche';
+  $('sheet-post').classList.toggle('choisie', choisie);
+  $('premier-retour').hidden = !choisie;
+  $('premier-tard').hidden = choisie;
+  poserTitre($('premier-titre'), choisie ? 'Ajoutez un petit mot' : 'Envoyez votre première photo');
+  $('premier-phrase').textContent = choisie ? `${nom} le lira à côté de la photo.` : `${nom} la voit tout de suite sur sa tablette.`;
+  if (!choisie) poserScene($('premier-scene'), 'guide-photo');
+  else $('premier-scene').firstElementChild?.classList.add('fixe'); // au retour, le dessin est déjà posé
+}
+$('premier-retour').addEventListener('click', () => { if (premiereChoisie()) retirerTout(); });
+$('premier-tard').addEventListener('click', () => history.back());
+
+function openAdd(kind, titre, repris = false, enPremier = false) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
   if (!$('sheet-post').hidden) { notePhoto('déjà ouverte'); return; } // double toucher : une seule entrée d'historique
-  feuillePhoto = true;
+  feuillePhoto = !enPremier; // ouverte toute seule : rien n'est encore commencé (pas de relevé si l'appli est rechargée)
   notePhoto(`ouverte ${kind}`);
   ouverturePhoto = performance.now();
   addMode = kind;
@@ -3638,6 +3668,7 @@ function openAdd(kind, titre, repris = false) {
   }
   if (repris && kind === 'photo' && !pendingPhotos.length && filmPartiSansRetour('photo')) setStatus('La photo n\'est pas arrivée. Touchez « Appareil photo » pour la reprendre.');
   noterFilmParti(false);
+  modePremier(kind === 'photo' && (enPremier || (repris && premierEnvoiEnCours())));
   $('sheet-post').hidden = false;
   brouillonReprise = true; // remis en place, pas retouché : l'envoi commencé garde son heure
   syncAddSheet();
@@ -3665,6 +3696,7 @@ function syncAddSheet() {
   $('video-hint').textContent = '1 minute au maximum, le reste est coupé.';
   $('post-extra').hidden = !chosen;
   $('previews').hidden = addMode !== 'photo';
+  if (premier) peindrePremier(chosen);
   $('video-review').hidden = addMode !== 'video' || !chosen;
   renderPreviews();
   // Photos encore en préparation : « Envoyer » attend qu'elles soient toutes prêtes.
@@ -3697,6 +3729,7 @@ function closeSheets() {
     noterFilmParti(false);
   }
   $('sheet-post').hidden = true;
+  modePremier(false);
   $('video-go').hidden = true;
   preparationVideo(null);
   $('form-post').classList.remove('video-attend');
@@ -3731,9 +3764,10 @@ $('sheet-post').addEventListener('click', (e) => {
   history.back();
 });
 // « Tout retirer » : photos, vidéo (même en préparation) et légende sont effacés, la fenêtre redevient neuve.
-$('post-retirer').addEventListener('click', () => {
+$('post-retirer').addEventListener('click', () => { if (retirerTout()) toast('Tout est retiré', 2500); });
+function retirerTout() {
   const b = commence;
-  if (!b || $('form-post').classList.contains('busy')) return;
+  if (!b || $('form-post').classList.contains('busy')) return false;
   notePhoto('tout retiré');
   oublierCommence(b);
   const neuf = commenceDe(b.kind);
@@ -3752,8 +3786,8 @@ $('post-retirer').addEventListener('click', () => {
   textesGarder(b.kind, true);
   setStatus('');
   syncAddSheet();
-  toast('Tout est retiré', 2500);
-});
+  return true;
+}
 
 function oublierApercuVideo() {
   const v = $('video-preview');
@@ -3923,10 +3957,12 @@ async function ouvrirAppareilVerifie(cible, su = null) {
   try { await verifierPuisOuvrir(cible); } catch (err) { await cameraPasPrete(err, cible); }
 }
 $('pick-camera').addEventListener('click', () => {
+  feuillePhoto = true;
   if (addMode === 'video') { filmer(); return undefined; }
   return ouvrirAppareilVerifie(CIBLE_PHOTO, cameraSue);
 });
 $('pick-gallery').addEventListener('click', () => {
+  feuillePhoto = true;
   dernierChoix = 'galerie';
   if (addMode === 'video' && videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   if (addMode === 'video') unlockVideo();
@@ -4012,7 +4048,7 @@ function setBusy(label) {
     spin.className = 'spinner';
     btn.append(spin, label);
   } else {
-    btn.textContent = 'Envoyer';
+    btn.textContent = motEnvoyer();
     $('send-progress').hidden = true;
     $('send-progress').firstElementChild.style.width = '0';
   }
@@ -4036,11 +4072,11 @@ const MAX_PHOTOS = 5;
 
 async function addPhotoFiles(all) {
   if (!all.length) return;
-  const room = MAX_PHOTOS - pendingPhotos.length;
+  const room = photosMax() - pendingPhotos.length;
   const files = all.slice(0, Math.max(0, room));
   if (all.length > room) {
     const gardees = files.length === 0 ? 'aucune autre n\'est ajoutée' : files.length === 1 ? 'seule la première est gardée' : `les ${files.length} premières sont gardées`;
-    notice(`${MAX_PHOTOS} photos au plus par envoi : ${gardees}.`);
+    notice(premier ? 'Une seule photo pour commencer : la première est gardée.' : `${MAX_PHOTOS} photos au plus par envoi : ${gardees}.`);
   }
   setStatus('');
   preparationPhoto++;
@@ -4305,6 +4341,9 @@ $('form-post').addEventListener('submit', async (e) => {
     }
     console.warn('Envoi mis en attente', err);
     for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = err.code === 'permission-denied'; await queue(item); }
+    // Notée dans les envois en attente : elle partira de là. L'envoi commencé, lui, s'efface, sinon la même photo revenait
+    // dans la fenêtre à la réouverture, comme si elle n'était pas partie (30/12).
+    if (items.slice(sent).every((item) => item.id != null)) oublierCommence(commenceEnvoye);
     fermer();
   } finally {
     if (ici()) setBusy('');

@@ -40,7 +40,7 @@ const NOTER_EN_ROUTE = () => {
     const carte = document.getElementById('tablette-en-route');
     const accueil = document.getElementById('view-home');
     if (carte && accueil && !accueil.hidden && carte.offsetParent !== null) window.__enRouteVu.push('carte « en route »');
-    const guide = document.querySelector('.guide-back p');
+    const guide = document.querySelector('.guide-back p, .premier .pas-phrase');
     if (guide && /dès son arrivée/.test(guide.textContent)) window.__enRouteVu.push(`guide : ${guide.textContent}`);
     // Même essai : « Appel vidéo » grisé tant que la copie d'avant était seule là.
     const appel = document.getElementById('tile-call');
@@ -134,7 +134,7 @@ test('Copie d\'avant, réseau lent : deux touchers sur « Appel vidéo » pendan
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await question.count(), 1, 'une seule question « Appeler … en vidéo ? »');
   assert.match(await question.innerText(), /Appeler .* en vidéo \?/);
-  assert.strictEqual(await julie.page.locator('.intro-back, .guide-back').count(), 0, 'ni « Réglons la tablette » ni le guide par-dessus la question');
+  assert.strictEqual(await julie.page.locator('.intro-back, .guide-back, .premier').count(), 0, 'ni « Réglons la tablette » ni le guide par-dessus la question');
   await question.getByRole('button', { name: 'Annuler' }).click();
   await question.waitFor({ state: 'detached' });
   await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
