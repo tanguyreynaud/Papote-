@@ -3678,8 +3678,11 @@
     closeCallScreen();
   }
 
+  // SOS, quelqu'un déjà en ligne, un proche rappelle : « Décrocher » seulement (Tanguy, 30/12). Mamie est devant la
+  // tablette, son visage aurait raccroché le premier sans qu'elle ait rien choisi. Le SAMU, lui, garde le visage.
   function gsmVisageGuetter(yes) {
     gsmVisageStop();
+    if (gsm && gsm.auDoigt) return;
     if (typeof window.papoteWatchPresence === 'function') {
       try {
         gsmVisage = window.papoteWatchPresence(function () {
@@ -3732,6 +3735,8 @@
       // Déjà en visio par internet : pas de deuxième appel par-dessus, le proche entend « occupé ».
       if (!gsm && !etat.rappel && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) { gsmHangup(); return; }
       if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: false, enLigne: false, timer: null, who: etat.name || 'Un proche', rappel: !!etat.rappel, dessus: !!etat.enPlus && !etat.rappel };
+      // Redit sans enPlus quand la conversation d'avant est finie : plus personne à couper, le visage décroche de nouveau.
+      gsm.auDoigt = !!etat.enPlus && !etat.rappel;
       showGsmRing(etat);
       gsmSurveiller();
       return;

@@ -200,3 +200,74 @@ test('délai du répondeur en 3G réglé à distance : un répondeur en ligne à
     } finally { await b.fermer(); }
   }
 });
+
+// Tanguy, 30/12 : Mamie est devant la tablette, son visage raccrochait le premier proche sans qu'elle ait rien choisi.
+const decroches = (b) => compte(b, 'phoneAnswer');
+const visage = (b) => b.page.evaluate(() => window.__visage());
+
+test('Paul en ligne, Julie rappelle : le visage ne décroche pas, même plus tard ; « Décrocher » oui', async () => {
+  const b = await sosVersPaul({ reseauLent: true });
+  try {
+    await b.avancer(15000);
+    await gsm(b, { etat: 'enLigne', ...VERS_PAUL });
+    await b.avancer(5000);
+    const raccroches = await compte(b, 'phoneHangup');
+    await gsm(b, { etat: 'sonne', enPlus: true, ...DE_JULIE });
+    await visage(b);
+    await b.avancer(8000);
+    await gsm(b, { etat: 'sonne', enPlus: true, ...DE_JULIE }); // redit par Android
+    await visage(b);
+    await b.avancer(2000);
+    assert.strictEqual(await decroches(b), 0, 'pas décroché par le visage');
+    assert.strictEqual(await compte(b, 'phoneHangup'), raccroches, 'Paul pas raccroché');
+    // « Décrocher » touché mais pas pris par Android : le bouton revient, toujours sans le visage.
+    await b.toucher('.call-answer');
+    assert.strictEqual(await decroches(b), 1);
+    await b.avancer(6000);
+    await visage(b);
+    assert.strictEqual(await decroches(b), 1, 'le visage ne décroche pas après un premier essai');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Paul raccroche pendant que Julie sonne : plus personne à couper, le visage décroche', async () => {
+  const b = await sosVersPaul({ reseauLent: true });
+  try {
+    await b.avancer(15000);
+    await gsm(b, { etat: 'enLigne', ...VERS_PAUL });
+    await b.avancer(5000);
+    await gsm(b, { etat: 'sonne', enPlus: true, ...DE_JULIE });
+    await visage(b);
+    assert.strictEqual(await decroches(b), 0);
+    await gsm(b, { etat: 'fin', dessous: true, cause: 'raccroche', ...VERS_PAUL });
+    await gsm(b, { etat: 'sonne', ...DE_JULIE });
+    await visage(b);
+    assert.strictEqual(await decroches(b), 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('ça sonne encore chez Paul, Julie rappelle : le visage décroche, il n’y a personne à couper', async () => {
+  const b = await sosVersPaul();
+  try {
+    await b.android('onGsm', { etat: 'place', uid: 'julie', name: 'Julie' });
+    await gsm(b, { etat: 'fin', cause: 'raccroche', ...VERS_PAUL });
+    await gsm(b, { etat: 'sonne', ...DE_JULIE });
+    await visage(b);
+    assert.strictEqual(await decroches(b), 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Paul en ligne, le SAMU rappelle : le visage décroche toujours', async () => {
+  const b = await sosVersPaul({ reseauLent: true });
+  try {
+    await b.avancer(15000);
+    await gsm(b, { etat: 'enLigne', ...VERS_PAUL });
+    await b.avancer(5000);
+    await gsm(b, { etat: 'sonne', enPlus: true, rappel: true, sortant: false, numero: '' });
+    await visage(b);
+    assert.strictEqual(await decroches(b), 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
