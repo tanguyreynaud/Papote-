@@ -271,3 +271,56 @@ test('Paul en ligne, le SAMU rappelle : le visage décroche toujours', async () 
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// Tablette sur la box, sans carte SIM : le SOS part par internet (30/12, l'appel du proche était refusé).
+async function sosParInternet() {
+  const b = await ouvrir('2026-12-26T14:00:00', { ...FAMILLE, telephone: false, reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' } });
+  await b.android('onPosts', lot([], { options: { sos: true } }));
+  await b.android('onFamily', PROCHES);
+  await b.avancer(8000);
+  await b.toucher('#sos-btn');
+  await b.avancer(8000);
+  assert.match(await ecran(b), /Ça sonne/);
+  return b;
+}
+const julieEnVideo = async (b) => {
+  const offer = await b.page.evaluate(async () => {
+    const pc = new RTCPeerConnection();
+    pc.addTransceiver('audio'); pc.addTransceiver('video');
+    const o = await pc.createOffer();
+    await pc.setLocalDescription(o);
+    return { type: o.type, sdp: o.sdp };
+  });
+  await b.ecrire('families/F1/calls/V1', { callerUid: 'julie', callerName: 'Julie', state: 'ringing', offer, answer: null, createdAt: { __serverTimestamp: true }, endedAt: null });
+  await b.avancer(1000);
+};
+
+test('sans carte SIM, le SOS sonne par internet, Julie appelle en vidéo : elle sonne ; décrochée, le SOS ne repart pas', async () => {
+  const b = await sosParInternet();
+  try {
+    await julieEnVideo(b);
+    assert.strictEqual((await b.lire('families/F1/calls/V1')).state, 'ringing', 'pas refusée');
+    assert.ok(await b.visible('#call-ring'), 'elle sonne');
+    assert.ok(!(await b.visible('.call-out')), 'l’écran du SOS lui laisse la place');
+    await b.toucher('#ring-answer');
+    await b.patienter(2500);
+    assert.strictEqual((await b.lire('families/F1/calls/V1')).state, 'accepted');
+    await b.avancer(15000);
+    assert.ok(!(await decompte(b)));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('sans carte SIM, Julie appelle en vidéo pendant le SOS mais raccroche : le SOS repart tout seul', async () => {
+  const b = await sosParInternet();
+  try {
+    await julieEnVideo(b);
+    assert.ok(await b.visible('#call-ring'));
+    await b.ecrire('families/F1/calls/V1', { ...(await b.lire('families/F1/calls/V1')), state: 'missed' });
+    await b.avancer(7000);
+    assert.ok(await decompte(b), 'nouveau décompte');
+    await b.avancer(8000);
+    assert.match(await ecran(b), /Ça sonne/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});

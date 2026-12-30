@@ -1442,6 +1442,12 @@ function traiterAppels(snap) {
     }
     // L'appel qui sonnait a été annulé par l'appelant.
     if (ringing && !fresh.some((d) => d.id === ringing.id)) { const { data } = ringing; hideRing(); noteEssai(data); }
+    // SOS par internet que personne n'a encore décroché, un proche appelle en vidéo : c'est la réponse, le SOS lui laisse la
+    // place, comme avec la carte SIM (30/12). Tablette en pause ou verrouillée : le SOS continue, elle ne pourrait pas décrocher.
+    if (active && active.outgoing && active.sos && !active.call.answered && window.papotePaused !== true) {
+      const rappelle = fresh.filter((d) => d.id !== active.id).pop();
+      if (rappelle) { try { window.Papote.sosPlaceVisio(rappelle.data().callerName || ''); } catch (e) { /* page sans cette aide : refusé, comme avant */ } }
+    }
     // Déjà en communication : un deuxième appel est refusé tout de suite (« Pas de réponse »).
     const current = (active && active.id) || enReponse || (ringing && ringing.id);
     const avec = ringing ? ringing.data.callerUid : active ? active.avec : enReponseAvec;

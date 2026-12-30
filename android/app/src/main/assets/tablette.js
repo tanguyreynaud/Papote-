@@ -3712,6 +3712,12 @@
     return !gsm || !!(gsm.sos && gsm.sortant && !gsm.enLigne && !gsm.messagerie);
   }
   function sosPlaceVisio(name) {
+    if (sosEtat && sosEssai && !gsm) { // SOS par internet, pas encore décroché (tablette sur la box)
+      sosLaisserPlace(name, 'en vidéo'); // l'essai par internet s'arrête avec le SOS (sosFini)
+      outCall = null;
+      closeCallScreen();
+      return;
+    }
     if (!sosEtat || sosEtat.phase !== 'tel' || !visioPossible()) return;
     var enCours = !!gsm;
     sosLaisserPlace(name, 'en vidéo');
